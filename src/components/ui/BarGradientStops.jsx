@@ -2,8 +2,8 @@
 // child of the chart so React can render the gradient definitions normally.
 export default function BarGradientStops({ id, horizontal = false }) {
   const gradients = [
-    ['produced', '#34d399', '#059669', 1, 1],
-    ['target', '#e2e8f0', '#94a3b8', 1, 1],
+    ['produced', '#22d3ee', '#0284c7', 1, 1],
+    ['target', '#a78bfa', '#7c3aed', 0.7, 0.45],
     ['warning', '#fcd34d', '#d97706', 1, 1],
     ['blue', '#38bdf8', '#2563eb', 1, 1],
     ['area', '#34d399', '#059669', 0.35, 0.02],

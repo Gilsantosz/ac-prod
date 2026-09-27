@@ -11,9 +11,11 @@ const HOURS_KEY = { '1º Turno': 'hoursShift1', '2º Turno': 'hoursShift2', '3º
 export function useCells() {
   const { user } = useAuth();
   const { data: cells = [], isLoading, refetch } = useQuery({
-    queryKey: ['cells'],
+    queryKey: ['cells', user?.id, user?.permission_version],
     queryFn: getCells,
     initialData: [],
+    initialDataUpdatedAt: 0,
+    enabled: Boolean(user?.id),
     refetchOnMount: 'always',
     refetchOnReconnect: true,
   });

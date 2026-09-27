@@ -36,7 +36,7 @@ export default function GeneralLotProgressPanel({ lotIds = [] }) {
   return (
     <div className="rounded-2xl border border-white/60 dark:border-white/10 bg-white/80 dark:bg-card/75 backdrop-blur-md p-5 sm:p-6 space-y-5 shadow-[0_8px_30px_rgb(0,0,0,0.06)] dark:shadow-[0_8px_30px_rgb(0,0,0,0.25)] transition-all">
       {/* Cabeçalho com recuo à direita para não colidir com os controles flutuantes do painel */}
-      <div className="pr-48 sm:pr-56">
+      <div>
         <div className="flex items-center gap-2 flex-wrap">
           <Layers3 className="w-5 h-5 text-blue-500 shrink-0" />
           <h3 className="font-semibold text-base text-foreground tracking-tight">Andamento dos pedidos por célula produtiva</h3>

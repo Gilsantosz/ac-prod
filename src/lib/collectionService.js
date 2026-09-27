@@ -308,13 +308,16 @@ export async function getCollectionKpis({
       snapshotUnavailableUntil = 0;
       if (!snapshotV2?.lot_kpis) throw unavailableCollectionMetrics();
       const kpis = snapshotV2.lot_kpis;
+      const knownMetric = (value) => value == null || !Number.isFinite(Number(value)) ? null : Number(value);
       return {
-        expected: Number(kpis.expected) || 0,
-        approved: Number(kpis.approved) || 0,
-        rejected: Number(kpis.rejected) || 0,
-        pending: Number(kpis.pending) || 0,
-        rework: Number(kpis.rework) || 0,
-        replacement: Number(kpis.replacement) || 0,
+        expected: knownMetric(kpis.expected),
+        approved: knownMetric(kpis.approved),
+        rejected: knownMetric(kpis.rejected),
+        pending: knownMetric(kpis.pending),
+        rework: knownMetric(kpis.rework),
+        replacement: knownMetric(kpis.replacement),
+        metrics_scope: snapshotV2.metrics_scope,
+        planning_status: snapshotV2.planning_status,
         state_version: snapshotV2.state_version,
         active_context: snapshotV2.active_context,
         active_general_lots: Array.isArray(snapshotV2.active_general_lots)

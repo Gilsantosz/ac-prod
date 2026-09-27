@@ -3,7 +3,7 @@ import { base44 } from '@/lib/localDb';
 import { toast } from 'sonner';
 
 const OLD_CHARTS = ['hourly', 'cellChart', 'shiftChart'];
-const DEFAULT_HALF_PANELS = ['hourly', 'cellChart', 'shiftChart', 'weeklyTrend'];
+const DEFAULT_HALF_PANELS = ['hourly', 'cellChart', 'shiftChart', 'weeklyTrend', 'productionMix'];
 
 export function mergeDashboardLayout(saved, defaultIds) {
   const source = Array.isArray(saved) ? { order: saved } : saved && typeof saved === 'object' ? saved : {};

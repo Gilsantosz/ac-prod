@@ -143,6 +143,7 @@ function historyQueryMatches(queryKey, row) {
 
 function addCounter(previous, key, amount) {
   if (!key || !Number.isFinite(amount) || amount === 0) return previous;
+  if (previous?.metrics_scope === 'cell_recorded_volume_v1' && previous[key] == null) return previous;
   return {
     ...previous,
     [key]: Math.max(0, (Number(previous?.[key]) || 0) + amount),
@@ -186,9 +187,8 @@ function applyActiveContext(previous, row, result = {}) {
       active_lot_id: row.lot_id,
       active_lot_code: row.lot_code,
       customer_name: row.client_name,
-      progress_percent: result.general_lot?.progress_percent
-        ?? result.lot_progress_percent
-        ?? result.progress_percent,
+      progress_percent: previous.metrics_scope === 'cell_recorded_volume_v1' ? undefined : result.general_lot?.progress_percent
+        ?? result.lot_progress_percent ?? result.progress_percent,
       source_client_event_id: row.client_event_id,
     }),
   };

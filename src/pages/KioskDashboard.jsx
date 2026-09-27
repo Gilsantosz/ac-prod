@@ -73,11 +73,11 @@ export default function KioskDashboard() {
     <div className="relative w-screen h-screen flex flex-col bg-background text-foreground overflow-hidden select-none">
       {/* Banner Informativo Superior */}
       {needsWarningBanner && (
-        <div className="flex items-center justify-between gap-3 px-4 py-3 bg-amber-500/10 border-b border-amber-500/20 text-amber-800 dark:text-amber-200 animate-slide-in text-sm shrink-0">
+        <div className="flex items-center justify-between gap-3 px-4 py-2 bg-card border-b border-border text-muted-foreground text-sm shrink-0">
           <div className="flex items-center gap-2 font-medium">
             <AlertTriangle className="w-4 h-4 text-amber-500 dark:text-amber-400 shrink-0" />
             <span>
-              Você está rodando no navegador comum. Para ocultar a barra de endereços, instale o <strong>Leo Flow</strong> como PWA ou ative a Tela Cheia.
+              Ative a tela cheia para acompanhar os indicadores do AC.Prod2 na TV.
             </span>
           </div>
           <div className="flex items-center gap-2">
@@ -101,7 +101,7 @@ export default function KioskDashboard() {
       )}
 
       {/* Floating Kiosk Controls (Discretos e flutuantes para não poluir o layout) */}
-      <div className="absolute top-4 right-4 z-50 flex items-center gap-2 opacity-20 hover:opacity-100 focus-within:opacity-100 transition-opacity duration-300">
+      <div className="absolute bottom-4 right-4 z-50 flex items-center gap-2 opacity-0 hover:opacity-100 focus-within:opacity-100 transition-opacity duration-300">
         {!isFullscreen && isFullscreenSupported() && (
           <Button
             size="sm"
@@ -136,7 +136,7 @@ export default function KioskDashboard() {
       </div>
 
       {/* Container Principal do Dashboard */}
-      <div className="flex-1 overflow-y-auto overflow-x-hidden p-4 sm:p-6 lg:p-8">
+      <div className="flex-1 overflow-y-auto overflow-x-hidden">
         <Dashboard kioskModeOverride={true} />
       </div>
     </div>

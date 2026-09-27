@@ -274,10 +274,11 @@ export default function CollectionFullscreenKiosk({
           </h3>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <KioskMetricCard label="Previsto" value={lotExpected} hint="Total da célula" icon={Activity} tone="slate" />
-            <KioskMetricCard label="Aprovado" value={lotApproved} hint="Sucesso no lote" icon={CheckCircle2} tone="emerald" />
-            <KioskMetricCard label="Reprovado" value={lotRejected} hint="NC do lote" icon={XCircle} tone="rose" />
+            <KioskMetricCard label="Aprovado" value={lotApproved} hint={cellStats?.metrics_scope === 'cell_recorded_volume_v1' ? 'Volume nesta célula' : 'Sucesso no lote'} icon={CheckCircle2} tone="emerald" />
+            <KioskMetricCard label="Reprovado" value={lotRejected} hint={cellStats?.metrics_scope === 'cell_recorded_volume_v1' ? 'Volume nesta célula' : 'NC do lote'} icon={XCircle} tone="rose" />
             <KioskMetricCard label="Pendente" value={lotPending} hint="Aguardando bipagem" icon={Clock} tone="amber" />
           </div>
+          {cellStats?.metrics_scope === 'cell_recorded_volume_v1' && <p className="text-xs text-slate-400">Volumes deste posto e célula. Previsto e pendente aguardam programação por célula.</p>}
         </section>
 
         {/* 3. Indicadores do turno da estação */}

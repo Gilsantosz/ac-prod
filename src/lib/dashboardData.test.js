@@ -11,6 +11,8 @@ import {
   fetchDashboardProductionEntries,
   fetchDashboardDailyGoals,
   fetchDashboardGoalContext,
+  fetchDashboardYearBounds,
+  fetchDashboardQualityContext,
 } from '@/lib/dashboardData';
 
 function productionQuery(page) {
@@ -19,6 +21,10 @@ function productionQuery(page) {
     gte: vi.fn(),
     lt: vi.fn(),
     order: vi.fn(),
+    in: vi.fn(),
+    or: vi.fn(),
+    not: vi.fn(),
+    limit: vi.fn().mockResolvedValue({ data: page, error: null }),
     range: vi.fn().mockResolvedValue({ data: page, error: null }),
   };
 
@@ -26,6 +32,9 @@ function productionQuery(page) {
   query.gte.mockReturnValue(query);
   query.lt.mockReturnValue(query);
   query.order.mockReturnValue(query);
+  query.in.mockReturnValue(query);
+  query.or.mockReturnValue(query);
+  query.not.mockReturnValue(query);
   return query;
 }
 
@@ -138,6 +147,68 @@ function productionQuery(page) {
     calendar.range.mockResolvedValue({ data: null, error: new Error('calendar failed') });
     fromMock.mockImplementation((table) => table === 'production_daily_goals' ? goals : calendar);
     await expect(fetchDashboardGoalContext('2026-09-21', 'disabled')).rejects.toThrow('calendar failed');
+  });
+
+  it('escopo vazio impede consultas de produção, metas, calendário e anos', async () => {
+    expect(await fetchDashboardProductionEntries('2026-09-21', 'disabled', { cellNames: [] })).toEqual([]);
+    expect(await fetchDashboardGoalContext('2026-09-21', 'disabled', { cellNames: [] })).toEqual({ goals: [], calendar: [] });
+    expect(await fetchDashboardYearBounds({ cellNames: [] })).toEqual({ oldestDate: undefined, newestDate: undefined });
+    expect(await fetchDashboardQualityContext('2026-09-21', 'disabled', { cellNames: [] })).toEqual([]);
+    expect(fromMock).not.toHaveBeenCalled();
+  });
+  it('filtra produção e anos por células do setor no servidor, preservando nomes legados', async () => {
+    const query = productionQuery([]);
+    fromMock.mockReturnValue(query);
+    await fetchDashboardProductionEntries('2026-09-21', 'disabled', { cellNames: ['Furação '] });
+    await fetchDashboardYearBounds({ cellNames: ['Furação '] });
+    expect(query.in).toHaveBeenCalledTimes(3);
+    expect(query.in).toHaveBeenCalledWith('cell', ['Furação ', 'Furação']);
+  });
+  it('escopo de metas inclui calendário global sem buscar células de outros setores', async () => {
+    const goals = productionQuery([]), calendar = productionQuery([]);
+    fromMock.mockImplementation((table) => table === 'production_daily_goals' ? goals : calendar);
+    await fetchDashboardGoalContext('2026-09-21', 'disabled', { cellNames: ['Corte', 'Bordo'] });
+    expect(goals.in).toHaveBeenCalledWith('cell_name', ['Corte', 'Bordo']);
+    expect(calendar.or).toHaveBeenCalledWith('cell.is.null,cell.eq."",cell.in.("Corte","Bordo")');
+  });
+  it('escapa pontuação de nomes no filtro PostgREST de calendário', async () => {
+    const query = productionQuery([]);
+    fromMock.mockReturnValue(query);
+    await fetchDashboardGoalContext('2026-09-21', 'disabled', { cellNames: ['Célula "A", 1'] });
+    expect(query.or).toHaveBeenCalledWith('cell.is.null,cell.eq."",cell.in.("Célula \\"A\\", 1")');
+  });
+
+  it('consulta NCs somente no dia operacional selecionado, em São Paulo', async () => {
+    const query = productionQuery([{ id: 'nc-1', cell_name: 'Usinagem CNC', quantity: 2, status: 'open' }]);
+    fromMock.mockReturnValue(query);
+    const rows = await fetchDashboardQualityContext('2026-09-05', 'disabled', { cellNames: ['Usinagem CNC'] });
+    expect(fromMock).toHaveBeenCalledWith('quality_nonconformities');
+    expect(query.gte).toHaveBeenCalledWith('created_at', '2026-09-05T03:00:00.000Z');
+    expect(query.lt).toHaveBeenCalledWith('created_at', '2026-09-06T03:00:00.000Z');
+    expect(query.in).toHaveBeenCalledWith('cell_name', ['Usinagem CNC']);
+    expect(query.order).toHaveBeenCalledWith('id', { ascending: true });
+    expect(rows).toHaveLength(1);
+  });
+  it('carrega NCs do ano inteiro sem confundir seleção diária nem fim do ano', async () => {
+    const query = productionQuery([]);
+    fromMock.mockReturnValue(query);
+    await fetchDashboardQualityContext('2026-09-05', '2024');
+    expect(query.gte).toHaveBeenCalledWith('created_at', '2024-01-01T03:00:00.000Z');
+    expect(query.lt).toHaveBeenCalledWith('created_at', '2025-01-01T03:00:00.000Z');
+    await fetchDashboardQualityContext('2026-12-31', 'disabled');
+    expect(query.lt).toHaveBeenCalledWith('created_at', '2027-01-01T03:00:00.000Z');
+  });
+  it('pagina NCs e não retorna total parcial quando a segunda página falha', async () => {
+    const first = productionQuery(Array.from({ length: 1000 }, (_, id) => ({ id })));
+    const second = productionQuery([]);
+    second.range.mockResolvedValue({ data: null, error: new Error('Sem acesso') });
+    fromMock.mockReturnValueOnce(first).mockReturnValueOnce(second);
+    await expect(fetchDashboardQualityContext('2026-09-05', 'disabled')).rejects.toThrow('Sem acesso');
+    expect(second.range).toHaveBeenCalledWith(1000, 1999);
+  });
+  it('rejeita datas inválidas antes de consultar NCs', async () => {
+    await expect(fetchDashboardQualityContext('2026-02-31', 'disabled')).rejects.toThrow('Data inválida');
+    expect(fromMock).not.toHaveBeenCalled();
   });
 
 });

@@ -17,8 +17,11 @@ export function normalizeDashboardProduction(rows = []) {
     let reportedUnit = row._reportedUnit;
     const pieceProtocol = row.entry_mode === 'manual_volume'
       || ['manual_untraceable_stage', 'collection_fabric_v3'].includes(row.source);
+    // Numeric physical measurements retain decimals; the legacy produced
+    // column is integer and must not round meters down in dashboard totals.
+    const measured = n(row[unit === 'sheets' ? 'sheet_count' : unit === 'meters' ? 'edge_meters' : unit === 'covers' ? 'covers_quantity' : 'pieces_quantity']);
+    if (measured > 0) produced = measured;
     if (pieceProtocol && ['sheets', 'meters'].includes(unit) && n(row.pieces_quantity) > 0) {
-      const measured = n(row[unit === 'sheets' ? 'sheet_count' : 'edge_meters']);
       if (measured > 0) produced = measured;
       else { reportedUnit = unit; unit = 'pieces'; produced = n(row.pieces_quantity); }
     }
@@ -127,7 +130,8 @@ export function buildDashboardGoalAnalysis(source = [], goals = [], options = {}
     if (buckets.has(key)) return buckets.get(key);
     const scheduled = isScheduled(date, row.cell, row.shift, calendar, sector(row));
     const target = status === 'ready' && scheduled && goal && goal.target != null && Number.isFinite(Number(goal.target)) && Number(goal.target) >= 0 ? Number(goal.target) : null;
-    const b = { key, date, cell: row.cell, shift: row.shift, sector_id: sector(row), metric_unit: row.metric_unit,
+    const capacity = status === 'ready' && scheduled && goal?.capacity != null && Number.isFinite(Number(goal.capacity)) && Number(goal.capacity) > 0 ? Number(goal.capacity) : null;
+    const b = { key, date, cell: row.cell, shift: row.shift, sector_id: sector(row), metric_unit: row.metric_unit, capacity,
       unitLabel: getUnitLabel(row.metric_unit), produced: 0, target, scrap: 0, downtime: 0, count: 0,
       measurementPending: 0, goal_id: goal?.id, goal_date: goal?.date, is_inherited: Boolean(goal && goal.date < date),
       unavailable: status !== 'ready',
@@ -167,7 +171,7 @@ export function buildDashboardGoalAnalysis(source = [], goals = [], options = {}
   if (mismatches.length) {
     const parts = [...new Set(mismatches.map((e) => e.cell))].map((cell) => `${cell}: ${formatMetric(mismatches.filter((e) => e.cell === cell).reduce((s, e) => s + e.produced, 0))} peças`).join('; ');
     add('measurement-unit', 'attention', 'Peças não são metros nem chapas', parts + '. As baixas informam peças, sem a medição física necessária para comparar com essas metas.',
-      'Confira metros de borda ou chapas consumidas na origem. O painel preserva a contagem em peças e não faz conversão 1:1.');
+      'Registre metros de borda ou chapas na coleta para comparar com a meta física. Se o planejamento desta célula for por peças, cadastre uma meta em peças em Células e Metas, mantendo sua vigência.');
   }
   if (status === 'ready') {
     const missing = rows.filter((b) => b.count > 0 && ['missing', 'zero', 'invalid', 'non_workday'].includes(b.status));
