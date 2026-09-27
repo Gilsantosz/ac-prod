@@ -6,6 +6,7 @@
  */
 
 import { supabase } from '@/lib/supabaseClient';
+import { fetchLatestMesReadings } from '@/lib/mesLatestReadings';
 
 export const ACTIVE_ALERTS_QUERY_KEY = ['unresolved-alerts-list'];
 
@@ -199,23 +200,8 @@ export async function runOperationalAlertDiagnostics() {
       });
     }
 
-    // Buscar operador e máquina das peças paradas em uma consulta única
-    const readingsMap = {};
-    if (stuckPieceIds.length > 0) {
-      const { data: readings } = await supabase
-        .from('production_stage_readings')
-        .select('piece_id, operator, machine_name, created_at')
-        .in('piece_id', stuckPieceIds)
-        .order('created_at', { ascending: false });
-
-      if (readings) {
-        readings.forEach(r => {
-          if (!readingsMap[r.piece_id]) {
-            readingsMap[r.piece_id] = r;
-          }
-        });
-      }
-    }
+    // Consultas curtas, paginadas e com concorrência limitada evitam HTTP 400.
+    const readingsMap = await fetchLatestMesReadings(supabase, stuckPieceIds);
 
     // Criar alertas agrupados de peças paradas por lote geral + pedido + etapa
     Object.values(groupedStuckPieces).forEach(group => {
