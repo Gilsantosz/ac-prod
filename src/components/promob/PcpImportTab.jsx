@@ -28,6 +28,79 @@ export default function PcpImportTab({ preselectedFile, clearPreselected }) {
     return s;
   };
 
+  const getFileExtension = (fileName = '') => {
+    const ext = String(fileName).split('.').pop()?.toLowerCase();
+    return ext && ext !== fileName ? ext : 'bin';
+  };
+
+  const getContentType = (file) => {
+    if (file?.type) return file.type;
+    const ext = getFileExtension(file?.name);
+    const contentTypes = {
+      csv: 'text/csv',
+      html: 'text/html',
+      htm: 'text/html',
+      txt: 'text/plain',
+      tsv: 'text/tab-separated-values',
+      xls: 'application/vnd.ms-excel',
+      xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      xml: 'application/xml',
+    };
+    return contentTypes[ext] || 'application/octet-stream';
+  };
+
+  const safeStorageSegment = (value, fallback = 'sem-identificacao') => {
+    const clean = String(value || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-zA-Z0-9._-]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 80);
+    return clean || fallback;
+  };
+
+  const buildOriginalFileStoragePath = (file, preview) => {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const lotOrOrder = safeStorageSegment(
+      preview?.order_code || preview?.general_lot_code || file?.name,
+      'pcp'
+    );
+    const uniqueId = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const fileName = safeStorageSegment(file?.name, `pcp-original.${getFileExtension(file?.name)}`);
+    return `${year}/${month}/${lotOrOrder}/${uniqueId}/${fileName}`;
+  };
+
+  const archiveOriginalFile = async (file, preview) => {
+    const storagePath = buildOriginalFileStoragePath(file, preview);
+    const { error } = await supabase.storage
+      .from('productive-backups')
+      .upload(storagePath, file, {
+        contentType: getContentType(file),
+        upsert: false,
+      });
+
+    if (error) {
+      throw new Error(`Falha ao salvar o arquivo original no Storage: ${error.message}`);
+    }
+
+    return {
+      storagePath,
+      retentionUntil: new Date(Date.now() + 4 * 365.25 * 24 * 60 * 60 * 1000).toISOString(),
+    };
+  };
+
+  const removeArchivedFile = async (storagePath) => {
+    if (!storagePath) return;
+    const { error } = await supabase.storage
+      .from('productive-backups')
+      .remove([storagePath]);
+    if (error) {
+      console.warn('Nao foi possivel remover arquivo original apos falha de importacao:', error);
+    }
+  };
+
   const buildManualJoineryUid = (colsClean, rowNumber) => {
     const raw = [
       'MARCENARIA',
@@ -394,6 +467,9 @@ export default function PcpImportTab({ preselectedFile, clearPreselected }) {
       });
 
       let batchId = preview.import_batch_id || null;
+      let archivedPath = preview.raw_xml_storage_path || null;
+      let retentionUntil = preview.retention_until || null;
+      let archiveCreatedBeforeBatch = null;
 
       try {
         if (batchId) {
@@ -401,14 +477,26 @@ export default function PcpImportTab({ preselectedFile, clearPreselected }) {
             .from('promob_import_batches')
             .update({ status: 'pending', error_message: null })
             .eq('id', batchId)
-            .select('id')
+            .select('id, raw_xml_storage_path, retention_until')
             .maybeSingle();
 
           if (resetError) throw resetError;
           if (!existingBatch) {
             batchId = null;
             item.preview.import_batch_id = null;
+            item.preview.raw_xml_storage_path = null;
+            item.preview.retention_until = null;
+          } else {
+            archivedPath = existingBatch.raw_xml_storage_path || archivedPath;
+            retentionUntil = existingBatch.retention_until || retentionUntil;
           }
+        }
+
+        if (!archivedPath) {
+          const archived = await archiveOriginalFile(fileObj, preview);
+          archivedPath = archived.storagePath;
+          retentionUntil = archived.retentionUntil;
+          archiveCreatedBeforeBatch = archived.storagePath;
         }
 
         if (!batchId) {
@@ -426,6 +514,10 @@ export default function PcpImportTab({ preselectedFile, clearPreselected }) {
               total_lines: preview.total_lines,
               valid_lines: preview.valid_lines,
               imported_by: userId,
+              imported_at: new Date().toISOString(),
+              raw_xml_storage_path: archivedPath,
+              retention_until: retentionUntil,
+              backup_status: "realizado",
             })
             .select()
             .single();
@@ -433,6 +525,23 @@ export default function PcpImportTab({ preselectedFile, clearPreselected }) {
           if (batchError) throw batchError;
           batchId = batch.id;
           item.preview.import_batch_id = batchId;
+          item.preview.raw_xml_storage_path = archivedPath;
+          item.preview.retention_until = retentionUntil;
+          archiveCreatedBeforeBatch = null;
+        } else if (archivedPath && archivedPath !== preview.raw_xml_storage_path) {
+          const { error: archiveUpdateError } = await supabase
+            .from('promob_import_batches')
+            .update({
+              raw_xml_storage_path: archivedPath,
+              retention_until: retentionUntil,
+              backup_status: 'realizado',
+              file_size: fileObj.size,
+            })
+            .eq('id', batchId);
+
+          if (archiveUpdateError) throw archiveUpdateError;
+          item.preview.raw_xml_storage_path = archivedPath;
+          item.preview.retention_until = retentionUntil;
         }
 
         const chunkSize = 50;
@@ -477,6 +586,9 @@ export default function PcpImportTab({ preselectedFile, clearPreselected }) {
         item.preview.import_batch_id = batchId;
         item.preview.import_error = null;
       } catch (err) {
+        if (!batchId && archiveCreatedBeforeBatch) {
+          await removeArchivedFile(archiveCreatedBeforeBatch);
+        }
         if (batchId) {
           await supabase
             .from('promob_import_batches')

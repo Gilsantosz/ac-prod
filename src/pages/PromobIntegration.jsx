@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
 import { supabase } from '@/lib/supabaseClient';
+import { downloadBlob } from '@/lib/reportBranding';
 import {
   Upload, Plug, History, FileText, Database, Shield, Settings, Download, Search,
   RefreshCw, Trash2, Check, Lock, Cloud
@@ -146,24 +147,59 @@ export default function PromobIntegration() {
     }
   };
 
-  const downloadOriginalFile = async (storagePath, fileName) => {
-    if (!storagePath) {
-      toast.error('Caminho do arquivo não encontrado.');
+  const resolveOriginalFilePath = async ({ storagePath, batchId }) => {
+    if (storagePath) {
+      return { storagePath };
+    }
+
+    if (!batchId) {
+      return { storagePath: null };
+    }
+
+    const { data, error } = await supabase
+      .from('backup_files')
+      .select('storage_path, file_name')
+      .eq('import_batch_id', batchId)
+      .eq('status', 'available')
+      .order('generated_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (error) {
+      throw error;
+    }
+
+    return {
+      storagePath: data?.storage_path || null,
+      fileName: data?.file_name || null,
+    };
+  };
+
+  const downloadOriginalFile = async ({ storagePath, fileName, batchId }) => {
+    let resolved;
+    try {
+      resolved = await resolveOriginalFilePath({ storagePath, batchId });
+    } catch (err) {
+      toast.error(`Falha ao localizar arquivo arquivado: ${err.message}`);
       return;
     }
+
+    const finalPath = resolved.storagePath;
+    const finalName = fileName || resolved.fileName || 'arquivo-original';
+
+    if (!finalPath) {
+      toast.error('Arquivo original não foi arquivado nesta importação. Reimporte o arquivo para habilitar o download.');
+      return;
+    }
+
     try {
       const { data, error } = await supabase.storage
         .from('productive-backups')
-        .download(storagePath);
+        .download(finalPath);
       
       if (error) throw error;
 
-      const url = URL.createObjectURL(data);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = fileName || 'original_file';
-      link.click();
-      URL.revokeObjectURL(url);
+      downloadBlob(data, finalName);
       toast.success('Arquivo baixado com sucesso!');
     } catch (err) {
       toast.error(`Falha ao baixar arquivo: ${err.message}`);
@@ -730,7 +766,11 @@ export default function PromobIntegration() {
                             size="sm"
                             id={`btn-download-${batch.id}`}
                             className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground inline-flex items-center justify-center"
-                            onClick={() => downloadOriginalFile(batch.raw_xml_storage_path, batch.file_name)}
+                            onClick={() => downloadOriginalFile({
+                              storagePath: batch.raw_xml_storage_path,
+                              fileName: batch.file_name,
+                              batchId: batch.id,
+                            })}
                           >
                             <Download className="w-4 h-4" />
                           </Button>
@@ -1121,7 +1161,10 @@ export default function PromobIntegration() {
                               variant="ghost"
                               size="sm"
                               className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
-                              onClick={() => downloadOriginalFile(file.storage_path, file.file_name)}
+                              onClick={() => downloadOriginalFile({
+                                storagePath: file.storage_path,
+                                fileName: file.file_name,
+                              })}
                             >
                               <Download className="w-4 h-4" />
                             </Button>
