@@ -7,11 +7,13 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import {
   BellRing, RefreshCw, AlertTriangle, AlertCircle, CheckCircle,
-  MapPin, Cpu, User, Box, Truck, Landmark, Search, Clock, History, FileText
+  MapPin, Cpu, User, Box, Truck, Landmark, Search, Clock, History, FileText,
+  Barcode, Ruler, Send, RotateCcw, ClipboardList
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { supabase } from '@/lib/supabaseClient';
 import { formatPieceOrientingHeader } from '@/lib/pieceFormat';
+import { requestPieceReplacement } from '@/lib/collectionService';
 import {
   Dialog,
   DialogContent,
@@ -87,12 +89,72 @@ function getOriginQuery(alert) {
   return metadata.piece_id || metadata.lot_id || metadata.production_order_id || '';
 }
 
+function firstValue(...values) {
+  return values.find((value) => value !== undefined && value !== null && String(value).trim() !== '') || null;
+}
+
+function getRelationObject(row, key) {
+  const value = row?.[key];
+  return Array.isArray(value) ? value[0] : value;
+}
+
+export function getPieceTraceabilityCode(piece) {
+  const candidates = [
+    piece?.traceability_code,
+    piece?.piece_uid,
+    piece?.piece_code,
+    piece?.tag_value,
+    piece?.raw_value,
+  ].filter(Boolean).map(String);
+
+  return candidates.find((candidate) => /^\d{8}$/.test(candidate.trim()))
+    || candidates[0]
+    || 'N/A';
+}
+
+export function formatPieceMeasure(piece) {
+  const width = firstValue(piece?.width, piece?.width_mm, piece?.cut_width);
+  const thickness = firstValue(piece?.thickness, piece?.thickness_mm);
+  const length = firstValue(piece?.length, piece?.length_mm, piece?.height, piece?.height_mm, piece?.cut_length);
+
+  if (width && thickness && length) return `${width} x ${thickness} x ${length} mm`;
+  if (width && length) return `${width} x ${length} mm`;
+  return firstValue(piece?.measure, piece?.measurement, piece?.dimensions, piece?.dimension) || 'N/A';
+}
+
+export function getPieceOrderLabel(piece, lot) {
+  const order = getRelationObject(piece, 'production_orders') || getRelationObject(lot, 'production_orders');
+  return firstValue(
+    order?.order_number,
+    order?.customer_order_number,
+    order?.system_order_number,
+    order?.order_code,
+    piece?.order_number,
+    lot?.order_number
+  ) || 'N/A';
+}
+
+export function getPieceCustomerLabel(piece, lot, alert) {
+  const order = getRelationObject(piece, 'production_orders') || getRelationObject(lot, 'production_orders');
+  const pieceLot = getRelationObject(piece, 'production_lots');
+  return firstValue(
+    order?.customer_trade_name,
+    order?.customer_legal_name,
+    order?.customer_name,
+    piece?.customer_name,
+    pieceLot?.customer_name,
+    lot?.customer_name,
+    alert?.metadata?.customer_name
+  ) || 'Geral';
+}
+
 export default function OperationalAlertsPanel() {
   const qc = useQueryClient();
   const [runningDiag, setRunningDiag] = useState(false);
   const [selectedAlert, setSelectedAlert] = useState(null);
   const [alertDetails, setAlertDetails] = useState(null);
   const [loadingDetails, setLoadingDetails] = useState(false);
+  const [replacementSubmitting, setReplacementSubmitting] = useState({});
   
   // Estado para os filtros
   const [filterSeverity, setFilterSeverity] = useState('all');
@@ -212,51 +274,91 @@ export default function OperationalAlertsPanel() {
     try {
       const metadata = alert.metadata || {};
       const pieceId = metadata.piece_id;
+      const pieceIds = Array.from(new Set([
+        ...(Array.isArray(metadata.piece_ids) ? metadata.piece_ids : []),
+        pieceId
+      ].filter(Boolean)));
       const lotId = metadata.lot_id || metadata.client_lot_id;
 
       let pieceData = null;
+      let piecesData = [];
       let lastReading = null;
+      let readingsByPieceId = {};
       let lotData = null;
+      let replacementsByPieceId = {};
 
-      if (pieceId) {
+      if (pieceIds.length > 0) {
+        const { data: pieces, error: piecesError } = await supabase
+          .from('production_pieces')
+          .select(`
+            *,
+            production_orders (
+              id,
+              order_code,
+              order_number,
+              system_order_number,
+              customer_order_number,
+              customer_name,
+              customer_trade_name,
+              customer_legal_name,
+              load_number
+            ),
+            production_lots (
+              id,
+              lot_code,
+              customer_name,
+              order_number,
+              load_number
+            )
+          `)
+          .in('id', pieceIds);
+        if (piecesError) throw piecesError;
+
+        const pieceOrder = new Map(pieceIds.map((id, index) => [id, index]));
+        piecesData = (pieces || []).sort((a, b) => (pieceOrder.get(a.id) ?? 0) - (pieceOrder.get(b.id) ?? 0));
+        pieceData = piecesData.find((p) => p.id === pieceId) || piecesData[0] || null;
+
+        const { data: readings } = await supabase
+          .from('production_stage_readings')
+          .select('piece_id, operator, machine_name, cell_name, step_name, created_at, tag_value, piece_code, load_number')
+          .in('piece_id', pieceIds)
+          .order('created_at', { ascending: false });
+
+        if (readings) {
+          readings.forEach((reading) => {
+            if (reading.piece_id && !readingsByPieceId[reading.piece_id]) {
+              readingsByPieceId[reading.piece_id] = reading;
+            }
+          });
+          lastReading = readings[0] || null;
+        }
+
+        const { data: activeReplacements } = await supabase
+          .from('replacement_orders')
+          .select('id, original_piece_id, replacement_code, status, priority, created_at')
+          .in('original_piece_id', pieceIds)
+          .not('status', 'in', '(completed,cancelled)')
+          .order('created_at', { ascending: false });
+
+        if (activeReplacements) {
+          activeReplacements.forEach((order) => {
+            if (order.original_piece_id && !replacementsByPieceId[order.original_piece_id]) {
+              replacementsByPieceId[order.original_piece_id] = order;
+            }
+          });
+        }
+      } else if (pieceId) {
         const { data: piece } = await supabase
           .from('production_pieces')
           .select('*')
           .eq('id', pieceId)
           .maybeSingle();
         pieceData = piece;
-
-        if (piece) {
-          const { data: reading } = await supabase
-            .from('production_stage_readings')
-            .select('*')
-            .or(`tag_value.eq.${piece.piece_uid},piece_code.eq.${piece.piece_uid}`)
-            .order('created_at', { ascending: false })
-            .limit(1)
-            .maybeSingle();
-          lastReading = reading;
-
-          if (!lastReading) {
-            const { data: colEvent } = await supabase
-              .from('production_collection_events')
-              .select('*')
-              .or(`raw_value.eq.${piece.piece_uid},piece_code.eq.${piece.piece_uid}`)
-              .order('created_at', { ascending: false })
-              .limit(1)
-              .maybeSingle();
-            if (colEvent) {
-              lastReading = {
-                cell_name: colEvent.cell_name,
-                machine_name: colEvent.machine_name,
-                operator: colEvent.operator_name,
-                load_number: colEvent.load_number
-              };
-            }
-          }
-        }
+        piecesData = piece ? [piece] : [];
       }
 
-      if (lotId) {
+      const resolvedLotId = lotId || pieceData?.lot_id || piecesData[0]?.lot_id;
+      if (resolvedLotId) {
         const { data: lot } = await supabase
           .from('production_lots')
           .select(`
@@ -264,14 +366,22 @@ export default function OperationalAlertsPanel() {
             lot_code,
             status,
             current_stage,
+            customer_name,
+            order_number,
+            load_number,
             production_orders:production_orders!production_order_id (
               id,
               order_code,
+              order_number,
+              system_order_number,
+              customer_order_number,
               customer_name,
+              customer_trade_name,
+              customer_legal_name,
               load_number
             )
           `)
-          .eq('id', lotId)
+          .eq('id', resolvedLotId)
           .maybeSingle();
         lotData = lot;
       } else if (pieceData && pieceData.production_order_id) {
@@ -285,7 +395,12 @@ export default function OperationalAlertsPanel() {
             production_orders:production_orders!production_order_id (
               id,
               order_code,
+              order_number,
+              system_order_number,
+              customer_order_number,
               customer_name,
+              customer_trade_name,
+              customer_legal_name,
               load_number
             )
           `)
@@ -297,7 +412,10 @@ export default function OperationalAlertsPanel() {
 
       setAlertDetails({
         piece: pieceData,
+        pieces: piecesData,
         lastReading,
+        readingsByPieceId,
+        replacementsByPieceId,
         lot: lotData
       });
     } catch (e) {
@@ -361,6 +479,89 @@ export default function OperationalAlertsPanel() {
     } finally {
       setResolvingIds(prev => ({ ...prev, [alertId]: false }));
     }
+  };
+
+  const requestReplacementForPiece = async (piece, { silent = false } = {}) => {
+    if (!piece?.id) return { ok: false, error: new Error('Peça inválida para reposição.') };
+    setReplacementSubmitting(prev => ({ ...prev, [piece.id]: true }));
+
+    try {
+      const traceabilityCode = getPieceTraceabilityCode(piece);
+      const result = await requestPieceReplacement({
+        pieceId: piece.id,
+        reason: 'Peça retida em alerta MES',
+        priority: 'critical',
+        notes: [
+          `Envio para reposição a partir do alerta de retenção MES.`,
+          `Alerta: ${selectedAlert?.signature || selectedAlert?.id || 'N/A'}.`,
+          `Código da peça: ${traceabilityCode}.`,
+          `Etapa retida: ${selectedAlert?.metadata?.stage_name || selectedAlert?.cell || piece.current_stage || 'N/A'}.`
+        ].join(' ')
+      });
+
+      const replacementOrder = {
+        id: result?.replacement_order_id,
+        original_piece_id: piece.id,
+        replacement_code: result?.replacement_code,
+        status: result?.status || 'requested',
+        priority: 'critical',
+        created_at: new Date().toISOString()
+      };
+
+      setAlertDetails(prev => ({
+        ...prev,
+        replacementsByPieceId: {
+          ...(prev?.replacementsByPieceId || {}),
+          [piece.id]: replacementOrder
+        }
+      }));
+
+      qc.invalidateQueries({ queryKey: ['replacement-orders'] });
+      qc.invalidateQueries({ queryKey: ['replacements'] });
+      qc.invalidateQueries({ queryKey: ['all-alerts-list'] });
+
+      if (!silent) {
+        toast.success(`Peça ${traceabilityCode} enviada para reposição (${replacementOrder.replacement_code || 'ordem criada'}).`);
+      }
+      return { ok: true, result: replacementOrder };
+    } catch (err) {
+      if (!silent) {
+        toast.error(err.message || 'Falha ao enviar peça para reposição.');
+      }
+      return { ok: false, error: err };
+    } finally {
+      setReplacementSubmitting(prev => ({ ...prev, [piece.id]: false }));
+    }
+  };
+
+  const handleSendAllDelayedPiecesToReplacement = async () => {
+    const pieces = (alertDetails?.pieces || []).filter((piece) => !alertDetails?.replacementsByPieceId?.[piece.id]);
+    if (!pieces.length) {
+      toast.info('Todas as peças deste alerta já possuem reposição ativa.');
+      return;
+    }
+
+    setReplacementSubmitting(prev => ({ ...prev, __batch: true }));
+    let successCount = 0;
+    const failures = [];
+
+    for (const piece of pieces) {
+      const response = await requestReplacementForPiece(piece, { silent: true });
+      if (response.ok) {
+        successCount += 1;
+      } else {
+        failures.push({ piece, error: response.error });
+      }
+    }
+
+    if (successCount > 0) {
+      toast.success(`${successCount} peça(s) atrasada(s) enviada(s) para o fluxo de reposição.`);
+    }
+    if (failures.length > 0) {
+      toast.error(`${failures.length} peça(s) não foram enviadas para reposição. Verifique se já existe ordem ativa.`);
+    }
+
+    setReplacementSubmitting(prev => ({ ...prev, __batch: false }));
   };
 
   return (
@@ -804,7 +1005,7 @@ export default function OperationalAlertsPanel() {
 
       {/* Modal de Detalhes da Peça / Retenção MES */}
       <Dialog open={!!selectedAlert} onOpenChange={(open) => { if (!open) setSelectedAlert(null); }}>
-        <DialogContent className="max-w-md bg-card border border-border/70 rounded-2xl shadow-2xl p-6">
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto bg-card border border-border/70 rounded-2xl shadow-2xl p-6">
           <DialogHeader className="space-y-1">
             <DialogTitle className="flex items-center gap-2 text-foreground font-bold text-base">
               <AlertTriangle className="w-5 h-5 text-amber-500 shrink-0" />
@@ -823,6 +1024,130 @@ export default function OperationalAlertsPanel() {
             </div>
           ) : alertDetails ? (
             <div className="space-y-4 py-2 text-foreground">
+              {alertDetails.pieces?.length > 0 && (
+                <div className="bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200/70 dark:border-amber-900/50 rounded-xl p-3.5 space-y-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <h4 className="text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
+                        <RotateCcw className="w-3.5 h-3.5" /> Peças atrasadas neste alerta
+                      </h4>
+                      <p className="text-[11px] text-muted-foreground mt-1">
+                        Cada peça abaixo pode ser enviada para o fluxo produtivo de reposição com o código correto de rastreabilidade.
+                      </p>
+                    </div>
+                    {alertDetails.pieces.length > 1 && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        className="h-8 text-[10px] bg-amber-600 hover:bg-amber-700 text-white rounded-xl font-bold shrink-0"
+                        onClick={handleSendAllDelayedPiecesToReplacement}
+                        disabled={replacementSubmitting.__batch || alertDetails.pieces.every((piece) => alertDetails.replacementsByPieceId?.[piece.id])}
+                      >
+                        {replacementSubmitting.__batch ? (
+                          <RefreshCw className="w-3.5 h-3.5 animate-spin mr-1" />
+                        ) : (
+                          <Send className="w-3.5 h-3.5 mr-1" />
+                        )}
+                        Enviar todas
+                      </Button>
+                    )}
+                  </div>
+
+                  <div className="space-y-2.5">
+                    {alertDetails.pieces.map((piece) => {
+                      const traceabilityCode = getPieceTraceabilityCode(piece);
+                      const replacementOrder = alertDetails.replacementsByPieceId?.[piece.id];
+                      const isSubmitting = replacementSubmitting[piece.id] === true;
+                      const pieceReading = alertDetails.readingsByPieceId?.[piece.id];
+
+                      return (
+                        <div key={piece.id} className="bg-card/90 border border-border/60 rounded-xl p-3 space-y-3">
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <p className="font-bold text-sm text-foreground truncate">
+                                {piece.piece_name || piece.description || 'Peça sem descrição'}
+                              </p>
+                              <p className="text-[10px] text-muted-foreground font-mono mt-0.5">
+                                ID peça: {piece.piece_uid || piece.id}
+                              </p>
+                            </div>
+                            {replacementOrder ? (
+                              <Badge className="bg-emerald-500/10 text-emerald-700 border-emerald-200 text-[10px] shrink-0" variant="outline">
+                                Reposição: {replacementOrder.replacement_code || replacementOrder.status}
+                              </Badge>
+                            ) : (
+                              <Badge className="bg-amber-500/10 text-amber-700 border-amber-200 text-[10px] shrink-0" variant="outline">
+                                Aguardando reposição
+                              </Badge>
+                            )}
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                            <div>
+                              <p className="text-[10px] text-muted-foreground leading-none flex items-center gap-1">
+                                <ClipboardList className="w-3.5 h-3.5 text-indigo-500 shrink-0" /> Pedido
+                              </p>
+                              <p className="font-bold text-foreground mt-1 break-words">
+                                {getPieceOrderLabel(piece, alertDetails.lot)}
+                              </p>
+                            </div>
+                            <div>
+                              <p className="text-[10px] text-muted-foreground leading-none flex items-center gap-1">
+                                <Barcode className="w-3.5 h-3.5 text-sky-500 shrink-0" /> Código de barras 8 dígitos
+                              </p>
+                              <p className="font-bold text-foreground mt-1 font-mono tracking-wide">
+                                {traceabilityCode}
+                              </p>
+                            </div>
+                            <div>
+                              <p className="text-[10px] text-muted-foreground leading-none flex items-center gap-1">
+                                <Ruler className="w-3.5 h-3.5 text-amber-500 shrink-0" /> Medida
+                              </p>
+                              <p className="font-bold text-foreground mt-1 break-words">
+                                {formatPieceMeasure(piece)}
+                              </p>
+                            </div>
+                            <div>
+                              <p className="text-[10px] text-muted-foreground leading-none flex items-center gap-1">
+                                <Landmark className="w-3.5 h-3.5 text-teal-500 shrink-0" /> Cliente
+                              </p>
+                              <p className="font-bold text-foreground mt-1 break-words">
+                                {getPieceCustomerLabel(piece, alertDetails.lot, selectedAlert)}
+                              </p>
+                            </div>
+                          </div>
+
+                          {pieceReading && (
+                            <div className="text-[10px] text-muted-foreground border-t border-border/40 pt-2 flex flex-wrap gap-x-3 gap-y-1">
+                              <span>Última célula: <strong className="text-foreground">{pieceReading.cell_name || selectedAlert?.cell || 'N/A'}</strong></span>
+                              <span>Máquina: <strong className="text-foreground">{pieceReading.machine_name || 'N/A'}</strong></span>
+                              <span>Operador: <strong className="text-foreground">{pieceReading.operator || 'N/A'}</strong></span>
+                            </div>
+                          )}
+
+                          <div className="flex justify-end">
+                            <Button
+                              type="button"
+                              size="sm"
+                              className="h-8 text-[10px] bg-[#00522d] hover:bg-[#004022] text-white rounded-xl font-bold"
+                              onClick={() => requestReplacementForPiece(piece)}
+                              disabled={Boolean(replacementOrder) || isSubmitting || replacementSubmitting.__batch}
+                            >
+                              {isSubmitting ? (
+                                <RefreshCw className="w-3.5 h-3.5 animate-spin mr-1.5" />
+                              ) : (
+                                <Send className="w-3.5 h-3.5 mr-1.5" />
+                              )}
+                              {replacementOrder ? 'Já enviada para reposição' : 'Enviar para reposição'}
+                            </Button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               {/* Seção 1: Dados da Peça */}
               {alertDetails.piece && (
                 <div className="bg-slate-50 dark:bg-slate-900/40 border border-border/40 rounded-xl p-3.5 space-y-2">
@@ -885,6 +1210,14 @@ export default function OperationalAlertsPanel() {
                 <div className="grid grid-cols-2 gap-3 text-xs">
                   <div>
                     <p className="text-[10px] text-muted-foreground leading-none flex items-center gap-1">
+                      <ClipboardList className="w-3.5 h-3.5 text-indigo-500 shrink-0" /> Pedido
+                    </p>
+                    <p className="font-bold text-foreground mt-1 break-words">
+                      {getPieceOrderLabel(alertDetails.piece, alertDetails.lot)}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] text-muted-foreground leading-none flex items-center gap-1">
                       <Box className="w-3.5 h-3.5 text-indigo-500 shrink-0" /> Lote
                     </p>
                     <p className="font-bold text-foreground mt-1 break-words">
@@ -896,7 +1229,7 @@ export default function OperationalAlertsPanel() {
                       <Truck className="w-3.5 h-3.5 text-sky-500 shrink-0" /> Carga
                     </p>
                     <p className="font-bold text-foreground mt-1 break-words">
-                      {alertDetails.lot?.production_orders?.load_number || alertDetails.lastReading?.load_number || 'N/A'}
+                      {alertDetails.lot?.production_orders?.load_number || alertDetails.lot?.load_number || alertDetails.lastReading?.load_number || 'N/A'}
                     </p>
                   </div>
                   <div className="col-span-2">
