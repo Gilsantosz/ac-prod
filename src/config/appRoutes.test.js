@@ -91,3 +91,12 @@ describe('controle granular de acesso às páginas', () => {
     expect(canUserEditRoute({ role: 'admin' }, '/configuracoes')).toBe(true);
   });
 });
+
+
+describe('acesso ao dashboard MES', () => {
+  it('herda a permissão da central MES no acesso direto', () => {
+    expect(getRouteAccess('/alertas-mes/dashboard').path).toBe('/alertas-mes');
+    expect(canUserViewRoute({ role: 'viewer', permissions: { view_mes_alerts: false } }, '/alertas-mes/dashboard')).toBe(false);
+    expect(canUserViewRoute({ role: 'viewer', permissions: { view_mes_alerts: true } }, '/alertas-mes/dashboard')).toBe(true);
+  });
+});

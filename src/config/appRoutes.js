@@ -187,7 +187,8 @@ export const appRoutes = [
     permission: 'view_mes_alerts',
     showInSidebar: true,
     showInDashboardHub: true,
-    tabTarget: 'alerts'
+    tabTarget: 'alerts',
+    aliases: ['/rastreabilidade/alertas', '/alertas-mes/dashboard']
   },
   {
     path: '/reposicao',

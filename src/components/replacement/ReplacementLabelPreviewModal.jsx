@@ -292,14 +292,14 @@ export default function ReplacementLabelPreviewModal({
                 </div>
               </div>
 
-              {/* LINHA 4 — LOTES GERAL E CLIENTE */}
+              {/* LINHA 4 — LOTE GERAL E PEDIDO */}
               <div className="grid grid-cols-2 gap-2 border-t border-b border-black py-0.5 text-[9px]">
                 <div>
                   <div className="text-[7px] font-bold text-slate-700 uppercase">LOTE GERAL</div>
                   <div className="font-black text-[10px] truncate">{generalLot}</div>
                 </div>
                 <div>
-                  <div className="text-[7px] font-bold text-slate-700 uppercase">LOTE DO CLIENTE</div>
+                  <div className="text-[7px] font-bold text-slate-700 uppercase">PEDIDO</div>
                   <div className="font-black text-[10px] truncate">{customerLot}</div>
                 </div>
               </div>

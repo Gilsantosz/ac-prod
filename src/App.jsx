@@ -39,6 +39,7 @@ import CollectionPage from '@/pages/CollectionPage';
 import PackagingPage from '@/pages/PackagingPage';
 import ShippingPage from '@/pages/ShippingPage';
 import MesAlertsPage from '@/pages/MesAlertsPage';
+import MesAlertsDashboardPage from '@/pages/MesAlertsDashboardPage';
 import LotIntegrity from '@/pages/LotIntegrity';
 import LotTrackingDashboard from '@/pages/LotTrackingDashboard';
 import IntegrityLogs from '@/pages/IntegrityLogs';
@@ -169,6 +170,7 @@ const AuthenticatedApp = () => {
           <Route path="/embalagem" element={<PackagingPage />} />
           <Route path="/expedicao" element={<ShippingPage />} />
           <Route path="/alertas-mes" element={<MesAlertsPage />} />
+          <Route path="/alertas-mes/dashboard" element={<MesAlertsDashboardPage />} />
           <Route path="/reposicao" element={<ReplacementPage />} />
           <Route path="/reposicao/posto" element={<ReplacementStationPage />} />
           <Route path="/qualidade" element={<QualityPage />} />

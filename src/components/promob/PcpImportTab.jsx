@@ -781,7 +781,7 @@ export default function PcpImportTab({ preselectedFile, clearPreselected }) {
                   <p className="text-2xl font-bold text-green-600 dark:text-green-400 mt-1">{combinedMetrics.validPieces}</p>
                 </Card>
                 <Card className="p-4 border border-border/60 shadow-sm text-center bg-blue-500/5">
-                  <p className="text-xs text-blue-700 dark:text-blue-400 font-medium">Lotes de Clientes</p>
+                  <p className="text-xs text-blue-700 dark:text-blue-400 font-medium">Pedidos</p>
                   <p className="text-2xl font-bold text-blue-600 dark:text-blue-400 mt-1">{combinedMetrics.lotsCount}</p>
                 </Card>
                 <Card className="p-4 border border-border/60 shadow-sm text-center bg-purple-500/5">
@@ -846,7 +846,7 @@ export default function PcpImportTab({ preselectedFile, clearPreselected }) {
 
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
                     <div>
-                      <p className="text-muted-foreground font-medium">Lotes do Cliente</p>
+                      <p className="text-muted-foreground font-medium">Pedidos</p>
                       <p className="font-bold text-foreground mt-0.5">{activePreview.lots_count || 0}</p>
                     </div>
                     <div>
