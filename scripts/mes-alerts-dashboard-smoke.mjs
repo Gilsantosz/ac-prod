@@ -67,7 +67,7 @@ try {
       await page.screenshot({path:path.join(artifacts,`dashboard-${width}-${dark?'dark':'light'}.png`),fullPage:true});
     }
     // All KPI slices open, including the resolved-only case.
-    for (const name of [/^Críticos/,/^Peças retidas/,/^Resolvidos/]) {
+    for (const name of [/^Críticos/,/^Peças retidas/,/^Resolvidos.*Alertas baixados/]) {
       await page.getByRole('button',{name}).click();
       await page.getByRole('dialog').waitFor();
       await page.keyboard.press('Escape');
