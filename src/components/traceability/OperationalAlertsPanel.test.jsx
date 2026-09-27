@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  getAlertIssueTraceabilityCode,
   formatPieceMeasure,
   getPieceCustomerLabel,
   getPieceOrderLabel,
@@ -32,5 +33,23 @@ describe('OperationalAlertsPanel helpers', () => {
 
     expect(getPieceOrderLabel(piece, null)).toBe('PED-143332');
     expect(getPieceCustomerLabel(piece, null, null)).toBe('MARINA MARIA PASETTI DE SOUZA CATANZARO');
+  });
+
+  it('usa o código bruto da coleta quando a peça não foi cadastrada', () => {
+    expect(getAlertIssueTraceabilityCode({
+      kind: 'unregistered',
+      source: { raw_value: '09908881', result_status: 'not_found' },
+      piece: null,
+    })).toBe('09908881');
+  });
+
+  it('resolve pedido e cliente vindos da leitura ou evento do alerta', () => {
+    const source = {
+      order_number: 'PED-778899',
+      customer_name: 'CLIENTE ALERTA',
+    };
+
+    expect(getPieceOrderLabel(null, null, source)).toBe('PED-778899');
+    expect(getPieceCustomerLabel(null, null, null, source)).toBe('CLIENTE ALERTA');
   });
 });

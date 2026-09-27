@@ -73,6 +73,48 @@ function getAlertTypeLabel(type) {
   }
 }
 
+function getAlertKind(alert) {
+  return alert?.metadata?.type || getAlertType(alert);
+}
+
+function getAlertDetailsTitle(alert) {
+  switch (getAlertKind(alert)) {
+    case 'high_duplicates':
+      return 'Detalhes das Leituras Duplicadas';
+    case 'collection_error':
+      return 'Detalhes das Peças Não Registradas';
+    case 'stuck_collection':
+      return 'Detalhes da Coleta Travada';
+    case 'high_rejections':
+      return 'Detalhes das Rejeições';
+    default:
+      return 'Detalhes da Retenção MES';
+  }
+}
+
+function getAlertDetailsDescription(alert) {
+  switch (getAlertKind(alert)) {
+    case 'high_duplicates':
+      return 'Leituras repetidas encontradas no período do alerta, com código lido, pedido, cliente e célula.';
+    case 'collection_error':
+      return 'Tentativas de leitura que não foram registradas corretamente, incluindo código lido e motivo retornado.';
+    case 'stuck_collection':
+      return 'Coleta que ficou presa no processamento e precisa de conferência operacional.';
+    case 'high_rejections':
+      return 'Ocorrências de rejeição registradas no período do alerta.';
+    default:
+      return 'Informações detalhadas sobre onde a peça está retida e sua origem.';
+  }
+}
+
+function getAlertWindow(alert) {
+  const end = new Date(alert?.triggered_at || alert?.created_at || Date.now());
+  const safeEnd = Number.isNaN(end.getTime()) ? new Date() : end;
+  const start = new Date(safeEnd.getTime() - 60 * 60 * 1000);
+  const paddedEnd = new Date(safeEnd.getTime() + 5 * 60 * 1000);
+  return { start: start.toISOString(), end: paddedEnd.toISOString() };
+}
+
 function getAlertDate(alert) {
   const date = alert?.triggered_at || alert?.created_at || alert?.created_date || alert?.date;
   if (!date) return '';
@@ -105,6 +147,9 @@ export function getPieceTraceabilityCode(piece) {
     piece?.piece_code,
     piece?.tag_value,
     piece?.raw_value,
+    piece?.normalized_value,
+    piece?.barcode_raw,
+    piece?.barcode_normalized,
   ].filter(Boolean).map(String);
 
   return candidates.find((candidate) => /^\d{8}$/.test(candidate.trim()))
@@ -122,7 +167,7 @@ export function formatPieceMeasure(piece) {
   return firstValue(piece?.measure, piece?.measurement, piece?.dimensions, piece?.dimension) || 'N/A';
 }
 
-export function getPieceOrderLabel(piece, lot) {
+export function getPieceOrderLabel(piece, lot, source) {
   const order = getRelationObject(piece, 'production_orders') || getRelationObject(lot, 'production_orders');
   return firstValue(
     order?.order_number,
@@ -130,11 +175,13 @@ export function getPieceOrderLabel(piece, lot) {
     order?.system_order_number,
     order?.order_code,
     piece?.order_number,
+    source?.order_number,
+    source?.production_order_number,
     lot?.order_number
   ) || 'N/A';
 }
 
-export function getPieceCustomerLabel(piece, lot, alert) {
+export function getPieceCustomerLabel(piece, lot, alert, source) {
   const order = getRelationObject(piece, 'production_orders') || getRelationObject(lot, 'production_orders');
   const pieceLot = getRelationObject(piece, 'production_lots');
   return firstValue(
@@ -142,10 +189,50 @@ export function getPieceCustomerLabel(piece, lot, alert) {
     order?.customer_legal_name,
     order?.customer_name,
     piece?.customer_name,
+    source?.customer_name,
+    source?.client_name,
     pieceLot?.customer_name,
     lot?.customer_name,
     alert?.metadata?.customer_name
   ) || 'Geral';
+}
+
+function getPieceLoadLabel(piece, lot, source) {
+  const order = getRelationObject(piece, 'production_orders') || getRelationObject(lot, 'production_orders');
+  return firstValue(order?.load_number, piece?.load_number, source?.load_number) || 'N/A';
+}
+
+export function getAlertIssueTraceabilityCode(issue) {
+  const source = issue?.source || issue || {};
+  const piece = issue?.piece || {};
+  return getPieceTraceabilityCode({
+    traceability_code: firstValue(source?.traceability_code, piece?.traceability_code),
+    piece_uid: firstValue(piece?.piece_uid, source?.piece_uid),
+    piece_code: firstValue(source?.piece_code, piece?.piece_code),
+    tag_value: firstValue(source?.tag_value, piece?.tag_value),
+    raw_value: firstValue(source?.raw_value, source?.normalized_value, piece?.raw_value),
+    barcode_raw: firstValue(source?.barcode_raw, source?.barcode_normalized),
+  });
+}
+
+function getIssueStatusLabel(issue) {
+  const status = String(issue?.source?.result_status || issue?.source?.status || issue?.kind || '').toLowerCase();
+  if (status === 'duplicated' || status === 'duplicate') return 'Leitura duplicada';
+  if (status === 'not_found') return 'Peça não cadastrada';
+  if (status === 'invalid') return 'Código inválido';
+  if (status === 'error') return 'Erro de coleta';
+  if (issue?.kind === 'collection_error') return 'Não registrada';
+  return 'Ocorrência';
+}
+
+function getIssueMessage(source) {
+  return firstValue(
+    source?.message,
+    source?.error_message,
+    source?.result_payload?.message,
+    source?.result_payload?.result?.message,
+    source?.result_payload?.error,
+  );
 }
 
 export default function OperationalAlertsPanel() {
@@ -273,6 +360,8 @@ export default function OperationalAlertsPanel() {
     setAlertDetails(null);
     try {
       const metadata = alert.metadata || {};
+      const alertType = getAlertKind(alert);
+      const canSendReplacement = alertType === 'stuck_pieces_group';
       const pieceId = metadata.piece_id;
       const pieceIds = Array.from(new Set([
         ...(Array.isArray(metadata.piece_ids) ? metadata.piece_ids : []),
@@ -286,8 +375,13 @@ export default function OperationalAlertsPanel() {
       let readingsByPieceId = {};
       let lotData = null;
       let replacementsByPieceId = {};
+      let duplicateReadings = [];
+      let collectionEvents = [];
+      let issueItems = [];
 
-      if (pieceIds.length > 0) {
+      const loadPiecesByIds = async (ids) => {
+        const cleanIds = Array.from(new Set((ids || []).filter(Boolean)));
+        if (!cleanIds.length) return [];
         const { data: pieces, error: piecesError } = await supabase
           .from('production_pieces')
           .select(`
@@ -307,20 +401,80 @@ export default function OperationalAlertsPanel() {
               id,
               lot_code,
               customer_name,
-              order_number,
-              load_number
+              order_number
             )
           `)
-          .in('id', pieceIds);
+          .in('id', cleanIds);
         if (piecesError) throw piecesError;
+        const order = new Map(cleanIds.map((id, index) => [id, index]));
+        return (pieces || []).sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+      };
 
-        const pieceOrder = new Map(pieceIds.map((id, index) => [id, index]));
-        piecesData = (pieces || []).sort((a, b) => (pieceOrder.get(a.id) ?? 0) - (pieceOrder.get(b.id) ?? 0));
+      const loadDuplicateReadings = async () => {
+        const { start, end } = getAlertWindow(alert);
+        const selectFull = 'id, piece_id, operator, machine_name, cell_name, step_name, created_at, tag_value, piece_code, raw_value, traceability_code, load_number, status, lot_id, lot_code, order_number, customer_name';
+        const selectFallback = 'id, piece_id, operator, machine_name, cell_name, step_name, created_at, tag_value, piece_code, load_number, status';
+        const buildQuery = (select) => {
+          let query = supabase
+            .from('production_stage_readings')
+            .select(select)
+            .in('status', ['duplicate', 'duplicated'])
+            .gte('created_at', start)
+            .lte('created_at', end)
+            .order('created_at', { ascending: false })
+            .limit(30);
+          if (alert.cell) query = query.eq('cell_name', alert.cell);
+          return query;
+        };
+
+        let { data, error } = await buildQuery(selectFull);
+        if (error) {
+          const fallback = await buildQuery(selectFallback);
+          data = fallback.data;
+          error = fallback.error;
+        }
+        if (error) throw error;
+        return data || [];
+      };
+
+      const loadCollectionEvents = async () => {
+        const { start, end } = getAlertWindow(alert);
+        const selectFull = 'id, piece_id, reading_id, created_at, created_at_client, processed_at, raw_value, normalized_value, piece_code, cell_name, machine_name, station_name, operator_name, result_status, status, error_message, lot_id, lot_code, order_number, load_number, customer_name, result_payload';
+        const selectFallback = 'id, piece_id, reading_id, created_at, created_at_client, processed_at, raw_value, normalized_value, cell_name, operator_name, result_status, status, error_message, lot_id, lot_code, customer_name';
+        const buildQuery = (select) => {
+          let query = supabase
+            .from('production_collection_events')
+            .select(select)
+            .order('created_at', { ascending: false })
+            .limit(metadata.event_id ? 1 : 30);
+          if (metadata.event_id) {
+            return query.eq('id', metadata.event_id);
+          }
+          query = query
+            .gte('created_at', start)
+            .lte('created_at', end)
+            .or('status.eq.error,result_status.eq.error,result_status.eq.not_found,result_status.eq.invalid');
+          if (alert.cell) query = query.eq('cell_name', alert.cell);
+          return query;
+        };
+
+        let { data, error } = await buildQuery(selectFull);
+        if (error) {
+          const fallback = await buildQuery(selectFallback);
+          data = fallback.data;
+          error = fallback.error;
+        }
+        if (error) throw error;
+        return data || [];
+      };
+
+      if (pieceIds.length > 0) {
+        piecesData = await loadPiecesByIds(pieceIds);
         pieceData = piecesData.find((p) => p.id === pieceId) || piecesData[0] || null;
 
         const { data: readings } = await supabase
           .from('production_stage_readings')
-          .select('piece_id, operator, machine_name, cell_name, step_name, created_at, tag_value, piece_code, load_number')
+          .select('id, piece_id, operator, machine_name, cell_name, step_name, created_at, tag_value, piece_code, load_number, status')
           .in('piece_id', pieceIds)
           .order('created_at', { ascending: false });
 
@@ -357,7 +511,51 @@ export default function OperationalAlertsPanel() {
         piecesData = piece ? [piece] : [];
       }
 
-      const resolvedLotId = lotId || pieceData?.lot_id || piecesData[0]?.lot_id;
+      if (alertType === 'high_duplicates') {
+        duplicateReadings = await loadDuplicateReadings();
+      }
+
+      if (['collection_error', 'stuck_collection'].includes(alertType) || metadata.event_id) {
+        collectionEvents = await loadCollectionEvents();
+      }
+
+      const detailPieceIds = [
+        ...duplicateReadings.map((reading) => reading.piece_id),
+        ...collectionEvents.map((event) => event.piece_id),
+      ].filter(Boolean);
+      const loadedPieceIds = new Set(piecesData.map((piece) => piece.id));
+      const missingDetailPieceIds = detailPieceIds.filter((id) => !loadedPieceIds.has(id));
+      if (missingDetailPieceIds.length > 0) {
+        piecesData = [...piecesData, ...await loadPiecesByIds(missingDetailPieceIds)];
+      }
+
+      const piecesById = new Map(piecesData.map((piece) => [piece.id, piece]));
+      issueItems = [
+        ...duplicateReadings.map((reading) => ({
+          id: `duplicate:${reading.id || reading.created_at || reading.piece_id}`,
+          kind: 'duplicate',
+          source: reading,
+          piece: piecesById.get(reading.piece_id) || null,
+        })),
+        ...collectionEvents.map((event) => {
+          const resultStatus = String(event.result_status || event.status || '').toLowerCase();
+          return {
+            id: `event:${event.id}`,
+            kind: ['not_found', 'invalid'].includes(resultStatus) ? 'unregistered' : 'collection_error',
+            source: event,
+            piece: piecesById.get(event.piece_id) || null,
+          };
+        }),
+      ];
+
+      if (!pieceData) {
+        pieceData = issueItems.find((item) => item.piece)?.piece || piecesData[0] || null;
+      }
+      if (!lastReading) {
+        lastReading = duplicateReadings[0] || collectionEvents[0] || null;
+      }
+
+      const resolvedLotId = lotId || pieceData?.lot_id || piecesData[0]?.lot_id || duplicateReadings[0]?.lot_id || collectionEvents[0]?.lot_id;
       if (resolvedLotId) {
         const { data: lot } = await supabase
           .from('production_lots')
@@ -368,7 +566,6 @@ export default function OperationalAlertsPanel() {
             current_stage,
             customer_name,
             order_number,
-            load_number,
             production_orders:production_orders!production_order_id (
               id,
               order_code,
@@ -392,6 +589,8 @@ export default function OperationalAlertsPanel() {
             lot_code,
             status,
             current_stage,
+            customer_name,
+            order_number,
             production_orders:production_orders!production_order_id (
               id,
               order_code,
@@ -416,6 +615,11 @@ export default function OperationalAlertsPanel() {
         lastReading,
         readingsByPieceId,
         replacementsByPieceId,
+        issueItems,
+        duplicateReadings,
+        collectionEvents,
+        alertType,
+        canSendReplacement,
         lot: lotData
       });
     } catch (e) {
@@ -1009,10 +1213,10 @@ export default function OperationalAlertsPanel() {
           <DialogHeader className="space-y-1">
             <DialogTitle className="flex items-center gap-2 text-foreground font-bold text-base">
               <AlertTriangle className="w-5 h-5 text-amber-500 shrink-0" />
-              Detalhes da Retenção MES
+              {selectedAlert ? getAlertDetailsTitle(selectedAlert) : 'Detalhes do Alerta MES'}
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
-              Informações detalhadas sobre onde a peça está retida e sua origem.
+              {selectedAlert ? getAlertDetailsDescription(selectedAlert) : 'Informações detalhadas do alerta operacional.'}
             </DialogDescription>
           </DialogHeader>
 
@@ -1024,7 +1228,116 @@ export default function OperationalAlertsPanel() {
             </div>
           ) : alertDetails ? (
             <div className="space-y-4 py-2 text-foreground">
-              {alertDetails.pieces?.length > 0 && (
+              {alertDetails.issueItems?.length > 0 && (
+                <div className={cn(
+                  "border rounded-xl p-3.5 space-y-3",
+                  alertDetails.alertType === 'high_duplicates'
+                    ? "bg-amber-50/70 dark:bg-amber-950/20 border-amber-200/70 dark:border-amber-900/50"
+                    : "bg-rose-50/70 dark:bg-rose-950/20 border-rose-200/70 dark:border-rose-900/50"
+                )}>
+                  <div>
+                    <h4 className={cn(
+                      "text-[10px] font-bold uppercase tracking-wider flex items-center gap-1.5",
+                      alertDetails.alertType === 'high_duplicates' ? "text-amber-700 dark:text-amber-300" : "text-rose-700 dark:text-rose-300"
+                    )}>
+                      <AlertCircle className="w-3.5 h-3.5" />
+                      {alertDetails.alertType === 'high_duplicates' ? 'Leituras duplicadas neste alerta' : 'Leituras não registradas neste alerta'}
+                    </h4>
+                    <p className="text-[11px] text-muted-foreground mt-1">
+                      Conferência dos códigos lidos com pedido, medida, cliente, célula e motivo retornado pela coleta.
+                    </p>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    {alertDetails.issueItems.map((issue, index) => {
+                      const source = issue.source || {};
+                      const piece = issue.piece;
+                      const traceabilityCode = getAlertIssueTraceabilityCode(issue);
+                      const issueDate = source.created_at || source.created_at_client || source.processed_at;
+                      const parsedDate = issueDate ? new Date(issueDate) : null;
+                      const message = getIssueMessage(source);
+
+                      return (
+                        <div key={issue.id || index} className="bg-card/90 border border-border/60 rounded-xl p-3 space-y-3">
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <p className="font-bold text-sm text-foreground truncate">
+                                {piece?.piece_name || (issue.kind === 'duplicate' ? 'Leitura duplicada' : 'Peça não registrada')}
+                              </p>
+                              <p className="text-[10px] text-muted-foreground font-mono mt-0.5">
+                                Código lido: {traceabilityCode}
+                              </p>
+                            </div>
+                            <Badge
+                              className={cn(
+                                "text-[10px] shrink-0",
+                                issue.kind === 'duplicate'
+                                  ? "bg-amber-500/10 text-amber-700 border-amber-200"
+                                  : "bg-rose-500/10 text-rose-700 border-rose-200"
+                              )}
+                              variant="outline"
+                            >
+                              {getIssueStatusLabel(issue)}
+                            </Badge>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                            <div>
+                              <p className="text-[10px] text-muted-foreground leading-none flex items-center gap-1">
+                                <ClipboardList className="w-3.5 h-3.5 text-indigo-500 shrink-0" /> Pedido
+                              </p>
+                              <p className="font-bold text-foreground mt-1 break-words">
+                                {getPieceOrderLabel(piece, alertDetails.lot, source)}
+                              </p>
+                            </div>
+                            <div>
+                              <p className="text-[10px] text-muted-foreground leading-none flex items-center gap-1">
+                                <Barcode className="w-3.5 h-3.5 text-sky-500 shrink-0" /> Código de barras 8 dígitos
+                              </p>
+                              <p className="font-bold text-foreground mt-1 font-mono tracking-wide">
+                                {traceabilityCode}
+                              </p>
+                            </div>
+                            <div>
+                              <p className="text-[10px] text-muted-foreground leading-none flex items-center gap-1">
+                                <Ruler className="w-3.5 h-3.5 text-amber-500 shrink-0" /> Medida
+                              </p>
+                              <p className="font-bold text-foreground mt-1 break-words">
+                                {formatPieceMeasure(piece)}
+                              </p>
+                            </div>
+                            <div>
+                              <p className="text-[10px] text-muted-foreground leading-none flex items-center gap-1">
+                                <Landmark className="w-3.5 h-3.5 text-teal-500 shrink-0" /> Cliente
+                              </p>
+                              <p className="font-bold text-foreground mt-1 break-words">
+                                {getPieceCustomerLabel(piece, alertDetails.lot, selectedAlert, source)}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="text-[10px] text-muted-foreground border-t border-border/40 pt-2 flex flex-wrap gap-x-3 gap-y-1">
+                            <span>Célula: <strong className="text-foreground">{source.cell_name || selectedAlert?.cell || 'N/A'}</strong></span>
+                            <span>Máquina/Posto: <strong className="text-foreground">{source.machine_name || source.station_name || 'N/A'}</strong></span>
+                            <span>Operador: <strong className="text-foreground">{source.operator || source.operator_name || 'N/A'}</strong></span>
+                            {parsedDate && !Number.isNaN(parsedDate.getTime()) && (
+                              <span>Data: <strong className="text-foreground">{parsedDate.toLocaleString('pt-BR')}</strong></span>
+                            )}
+                          </div>
+
+                          {message && (
+                            <div className="text-[11px] text-muted-foreground bg-muted/50 border border-border/40 rounded-lg p-2">
+                              <span className="font-bold text-foreground">Motivo: </span>{message}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {alertDetails.canSendReplacement && alertDetails.pieces?.length > 0 && (
                 <div className="bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200/70 dark:border-amber-900/50 rounded-xl p-3.5 space-y-3">
                   <div className="flex items-start justify-between gap-3">
                     <div>
@@ -1229,7 +1542,7 @@ export default function OperationalAlertsPanel() {
                       <Truck className="w-3.5 h-3.5 text-sky-500 shrink-0" /> Carga
                     </p>
                     <p className="font-bold text-foreground mt-1 break-words">
-                      {alertDetails.lot?.production_orders?.load_number || alertDetails.lot?.load_number || alertDetails.lastReading?.load_number || 'N/A'}
+                      {getPieceLoadLabel(alertDetails.piece, alertDetails.lot, alertDetails.lastReading)}
                     </p>
                   </div>
                   <div className="col-span-2">
@@ -1237,7 +1550,7 @@ export default function OperationalAlertsPanel() {
                       <Landmark className="w-3.5 h-3.5 text-teal-500 shrink-0" /> Cliente
                     </p>
                     <p className="font-bold text-foreground mt-1 break-words">
-                      {alertDetails.lot?.production_orders?.customer_name || selectedAlert?.metadata?.customer_name || 'Geral'}
+                      {getPieceCustomerLabel(alertDetails.piece, alertDetails.lot, selectedAlert, alertDetails.lastReading)}
                     </p>
                   </div>
                 </div>
