@@ -1,0 +1,224 @@
+{
+  "project_id": "uozuzdfvnufsjsonswag",
+  "read_only": true,
+  "result": "passed",
+  "postflight": {
+    "release": {
+      "ready": true,
+      "release_version": "20260927_dashboard_sectors_v1"
+    },
+    "checked_at": "2026-09-27T23:18:32.771+00:00",
+    "legacy_clones": {
+      "count": 5,
+      "all_exact": true,
+      "all_client_execution_revoked": true
+    },
+    "policy_counts": {
+      "all_restrictive": true,
+      "cell_boundaries": 21,
+      "operator_boundaries": 1,
+      "shared_cache_boundaries": 3,
+      "all_neutral_in_preparation": true
+    },
+    "registry_counts": {
+      "sectors": 0,
+      "sector_cells": 0,
+      "sector_profiles": 0,
+      "sector_operators": 0
+    },
+    "preparation_state": {
+      "enforced": false,
+      "enforced_at": null,
+      "enforced_by": null
+    },
+    "registry_security": [
+      {
+        "rls": true,
+        "relname": "sector_cells",
+        "direct_client_writes_revoked": true
+      },
+      {
+        "rls": true,
+        "relname": "sector_operators",
+        "direct_client_writes_revoked": true
+      },
+      {
+        "rls": true,
+        "relname": "sector_profiles",
+        "direct_client_writes_revoked": true
+      },
+      {
+        "rls": true,
+        "relname": "sectors",
+        "direct_client_writes_revoked": true
+      }
+    ],
+    "release_marker_acl": {
+      "security_invoker": true,
+      "anonymous_execution": true
+    },
+    "preparation_helpers": {
+      "count": 5,
+      "all_legacy_branches": true
+    },
+    "global_guard_neutral": true,
+    "original_definitions": {
+      "expected": 21,
+      "mismatches": [],
+      "saved_count": 21,
+      "all_match_preflight": true
+    },
+    "canonical_cell_collisions": 0,
+    "access_status_without_user": {
+      "enforced": false,
+      "can_manage": false,
+      "can_activate": false,
+      "active_sector_count": null,
+      "assigned_cell_count": null,
+      "authorized_profile_count": null,
+      "unassigned_profile_count": null
+    },
+    "collection_preparation_branches": true,
+    "operator_shift_preparation_branches": true
+  },
+  "project": {
+    "id": "uozuzdfvnufsjsonswag",
+    "name": "ac-prod",
+    "region": "sa-east-1",
+    "status": "ACTIVE_HEALTHY",
+    "database": {
+      "host": "db.uozuzdfvnufsjsonswag.supabase.co",
+      "version": "17.6.1.127",
+      "postgres_engine": "17",
+      "release_channel": "ga"
+    }
+  },
+  "applied_migrations": [
+    {
+      "version": "20260927231610",
+      "name": "sector_access_dashboard"
+    },
+    {
+      "version": "20260927231621",
+      "name": "sector_collection_scoped_reads"
+    }
+  ],
+  "advisor_comparison": {
+    "finding_identities_unchanged": true,
+    "counts_unchanged": true,
+    "new_findings": [],
+    "removed_findings": [],
+    "metadata_changes": [
+      {
+        "lint": "authenticated_security_definer_function_executable",
+        "function": "get_authorized_tracking_group_snapshots",
+        "previous": {
+          "name": "get_authorized_tracking_group_snapshots",
+          "schema": "public",
+          "language": "sql",
+          "arguments": "p_batch_ids uuid[]",
+          "security_definer": true
+        },
+        "current": {
+          "name": "get_authorized_tracking_group_snapshots",
+          "schema": "public",
+          "language": "plpgsql",
+          "arguments": "p_batch_ids uuid[]",
+          "security_definer": true
+        }
+      },
+      {
+        "lint": "authenticated_security_definer_function_executable",
+        "function": "get_collection_dashboard_snapshot_v2",
+        "previous": {
+          "name": "get_collection_dashboard_snapshot_v2",
+          "schema": "public",
+          "language": "sql",
+          "arguments": "p_cell_name text, p_workstation_id uuid, p_operator_id uuid, p_pcp_import_batch_id uuid, p_lot_id uuid, p_reference_time timestamp with time zone",
+          "security_definer": true
+        },
+        "current": {
+          "name": "get_collection_dashboard_snapshot_v2",
+          "schema": "public",
+          "language": "plpgsql",
+          "arguments": "p_cell_name text, p_workstation_id uuid, p_operator_id uuid, p_pcp_import_batch_id uuid, p_lot_id uuid, p_reference_time timestamp with time zone",
+          "security_definer": true
+        }
+      },
+      {
+        "lint": "authenticated_security_definer_function_executable",
+        "function": "profile_can_access_cell",
+        "previous": {
+          "name": "profile_can_access_cell",
+          "schema": "public",
+          "language": "plpgsql",
+          "arguments": "p_cell text",
+          "security_definer": true
+        },
+        "current": {
+          "name": "profile_can_access_cell",
+          "schema": "public",
+          "language": "sql",
+          "arguments": "p_cell text",
+          "security_definer": true
+        }
+      }
+    ],
+    "lints": [
+      {
+        "name": "rls_enabled_no_policy",
+        "level": "INFO",
+        "count": 18,
+        "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0008_rls_enabled_no_policy"
+      },
+      {
+        "name": "extension_in_public",
+        "level": "WARN",
+        "count": 1,
+        "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0014_extension_in_public"
+      },
+      {
+        "name": "anon_security_definer_function_executable",
+        "level": "WARN",
+        "count": 11,
+        "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0028_anon_security_definer_function_executable"
+      },
+      {
+        "name": "authenticated_security_definer_function_executable",
+        "level": "WARN",
+        "count": 116,
+        "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0029_authenticated_security_definer_function_executable"
+      }
+    ]
+  },
+  "data_reconciliation": {
+    "unchanged": true,
+    "production_entries": 2223,
+    "production_daily_goals": 294,
+    "production_stage_readings": 3131,
+    "quality_nonconformities": 2,
+    "cells": 9
+  },
+  "legacy_access_checks": {
+    "admin": {
+      "cells": 9,
+      "entries": 2223,
+      "goals": 294,
+      "quality": 2,
+      "unchanged": true
+    },
+    "non_admin": {
+      "cells": 8,
+      "entries": 2186,
+      "goals": 294,
+      "quality": 2,
+      "unchanged": true
+    }
+  },
+  "public_http_checks": {
+    "release_marker": 200,
+    "anonymous_sector_status": 401,
+    "anonymous_sector_registry": 401
+  },
+  "activation": "Not activated. Administrator will register sectors and grant access through the new screen."
+}

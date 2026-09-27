@@ -20,7 +20,7 @@ sector_finish() {
 import datetime, hashlib, json, pathlib, re, sys
 out, code, phase, started, image, schema, root = sys.argv[1:]
 root=pathlib.Path(root)
-paths=[pathlib.Path(schema),*sorted(root.glob('supabase/migrations/*_sector_*reads.sql')),root/'supabase/migrations/20260927223808_sector_access_dashboard.sql']
+paths=[pathlib.Path(schema),*sorted(root.glob('supabase/migrations/*_sector_*reads.sql')),root/'supabase/migrations/20260927231610_sector_access_dashboard.sql']
 report={'status':'passed' if code=='0' else 'failed','exit_code':int(code),'last_phase':phase,'started_at':started,'finished_at':datetime.datetime.now(datetime.timezone.utc).isoformat(),'postgres_image':image,'source_data_copied':False,'release_marker_checks':2 if code=='0' else None,'files':{str(p):hashlib.sha256(p.read_bytes()).hexdigest() for p in paths if p.exists()},'assertion_calls':{p.name:len(re.findall(r'(?:SELECT|PERFORM) pg_temp\.(?:assert_true|expect_denied|expect_failure)',p.read_text())) for p in root.glob('supabase/tests/sector*.sql')}}
 pathlib.Path(out,'result.json').write_text(json.dumps(report,indent=2)+'\n')
 PY
@@ -64,11 +64,11 @@ sector_psql() {
 sector_phase=restore_schema
 sector_psql "$sector_artifacts/schema.sql" source_schema
 sector_phase=initial_migration
-sector_psql "$sector_root/supabase/migrations/20260927223808_sector_access_dashboard.sql" initial_migration
+sector_psql "$sector_root/supabase/migrations/20260927231610_sector_access_dashboard.sql" initial_migration
 sector_phase=initial_rls_tests
 sector_psql "$sector_root/supabase/tests/sector_access_dashboard.sql" initial_rls_tests
 sector_phase=collection_migration
-sector_psql "$sector_root/supabase/migrations/20260927224838_sector_collection_scoped_reads.sql" collection_migration
+sector_psql "$sector_root/supabase/migrations/20260927231621_sector_collection_scoped_reads.sql" collection_migration
 sector_phase=verify_release_marker
 docker exec -i "$sector_container" psql -U postgres -d sector_test -v ON_ERROR_STOP=1 > "$sector_artifacts/verify_release_marker.log" 2>&1 <<'SQL'
 SET ROLE anon;
@@ -82,7 +82,7 @@ SQL
 sector_phase=collection_rls_tests
 sector_psql "$sector_root/supabase/tests/sector_collection_scoped_reads.sql" collection_rls_tests
 sector_phase=rollback
-sector_psql "$sector_root/supabase/rollbacks/20260927223808_sector_access_dashboard.sql" rollback
+sector_psql "$sector_root/supabase/rollbacks/20260927231610_sector_access_dashboard.sql" rollback
 sector_phase=verify_rollback
 docker exec -i "$sector_container" psql -U postgres -d sector_test -v ON_ERROR_STOP=1 > "$sector_artifacts/verify_rollback.log" 2>&1 <<'SQL'
 DO $$ BEGIN

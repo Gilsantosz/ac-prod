@@ -2,7 +2,7 @@
 
 A instalação começa em **preparação**, mantendo as regras anteriores de acesso. O administrador cadastra setores, células, operadores e contas pela nova tela e só depois aciona **Ativar controle por setor**. Nenhuma autorização é deduzida automaticamente dos operadores vinculados.
 
-O alvo verificado é o projeto Supabase `uozuzdfvnufsjsonswag`, aplicação Cloudflare `ac-prod2`, embora o checkout tenha o nome `AC.Prod`. Durante a implementação, as consultas ao Supabase foram somente leitura. As migrações e fixtures foram executadas em bancos locais descartáveis, sem dados de produção.
+O alvo verificado é o projeto Supabase `uozuzdfvnufsjsonswag`, aplicação Cloudflare `ac-prod2`, embora o checkout tenha o nome `AC.Prod`. As duas migrações foram homologadas em PostgreSQL 17 descartável e instaladas em produção em 27/09/2026 às 23:16 UTC, sob as versões `20260927231610` e `20260927231621`. O controle continua em preparação, sem setores ou vínculos criados. O [pós-instalação](sector-production-validation.json) confirmou definições preservadas, regras neutras em preparação, leituras legadas intactas e nenhum novo finding no Advisor.
 
 ## Garantia e limite de escopo
 
@@ -78,4 +78,4 @@ A suite inicial testa instalação sem mudança do acesso legado; ativação nã
 4. Validar painel, TV, metas, qualidade, exportações e coleta com os papéis relevantes. Rotinas da matriz que continuarem globais devem exibir indisponibilidade para contas restritas, sem fallback que restaure o vazamento.
 5. Administrador confirma a ativação. Verificar novamente consultas diretas e troca de setor/conta. Não afirmar publicação antes de haver evidência de build/deploy e testes no ambiente alvo.
 
-A migração inicial preserva as definições anteriores de funções e políticas em tabelas privadas sem privilégios de cliente. `supabase/rollbacks/20260927223808_sector_access_dashboard.sql` restaura as definições, retira os limites adicionados, marca o controle como desativado e desabilita ativação/gravação por cliente. Mantém setores, vínculos e dados de produção para recuperação. A reversão também restaura o acesso amplo anterior; deve acompanhar a reversão do frontend e interromper a implantação, não ser apresentada como correção de segurança.
+A migração inicial preserva as definições anteriores de funções e políticas em tabelas privadas sem privilégios de cliente. `supabase/rollbacks/20260927231610_sector_access_dashboard.sql` restaura as definições, retira os limites adicionados, marca o controle como desativado e desabilita ativação/gravação por cliente. Mantém setores, vínculos e dados de produção para recuperação. A reversão também restaura o acesso amplo anterior; deve acompanhar a reversão do frontend e interromper a implantação, não ser apresentada como correção de segurança.

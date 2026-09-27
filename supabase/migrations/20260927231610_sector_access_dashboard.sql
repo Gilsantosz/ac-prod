@@ -2,6 +2,8 @@
 -- After explicit activation, non-admin accounts need a grant by an active administrator.
 -- A cell belongs to one sector; operators and profiles may belong to several.
 BEGIN;
+SET LOCAL lock_timeout='2s';
+SET LOCAL statement_timeout='30s';
 
 CREATE SCHEMA IF NOT EXISTS private;
 -- Preserve the exact pre-release definitions for a data-preserving rollback.

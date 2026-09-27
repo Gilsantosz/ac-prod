@@ -80,9 +80,13 @@
 .dashboard-tv .recharts-legend-item-text { font-size: 14px; }
 .dashboard-tv .production-mix-legend li { font-size: 1rem; }
 .dashboard-tv .production-mix-total > span { font-size: .875rem; }
+.dashboard-tv .dashboard-panel-grid > .dashboard-sortable-panel:only-child { grid-column: 1 / -1; }
+.dashboard-tv .dashboard-shell-header { padding-block: 1rem; }
+.dashboard-tv .dashboard-unit-switcher { padding-block: .75rem; }
+.dashboard-tv .executive-kpi-coverage { padding-block: .5rem; }
 @media (min-width: 1600px) {
   .dashboard-tv .modern-chart-card { padding: 1.25rem; }
-  .dashboard-tv .executive-kpi { padding: 1.5rem; }
+  .dashboard-tv .executive-kpi { padding: 1.25rem; }
   .dashboard-tv .dashboard-panel-grid { gap: 1.5rem; }
 }
 @media (prefers-reduced-motion: reduce) {

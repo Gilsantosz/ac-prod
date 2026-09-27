@@ -2,7 +2,7 @@
 
 ## Entrega
 
-Implementação na branch `codex/dashboard-sectors`, baseada em `origin/main` (`2419c65`). O checkout original com alterações locais foi preservado. O banco Supabase de produção foi consultado somente para leitura; nenhuma migração desta entrega foi aplicada remotamente e esta versão ainda não foi publicada no Cloudflare.
+Implementação na branch `codex/dashboard-sectors`, baseada em `origin/main` (`2419c65`). O checkout original com alterações locais foi preservado. As duas migrações foram instaladas no Supabase em 27/09/2026 às 23:16 UTC, mantendo o controle em preparação. A integração e publicação do frontend são acompanhadas pela [PR #108](https://github.com/Gilsantosz/ac-prod/pull/108); a confirmação exige correlacionar o commit integrado à versão ativa do Cloudflare com 100% do tráfego.
 
 ## Comportamento
 
@@ -39,7 +39,7 @@ node scripts/dashboard-sector-smoke.mjs
 bash scripts/test-sector-access-db.sh /tmp/sector-baseline-schema.sql
 ```
 
-Os testes de navegador usam as telas reais com dados sintéticos e bloqueiam chamadas ao Supabase. Cobrem larguras de 390 e 1280 pixels e TV 1920×1080: troca de setor altera produção/metas, data permanece, revogação retira dados, exportação Excel reabre, unidade física não é inventada, cadastro/edição conserva vínculos e versão, ativação exige confirmação, arraste funciona com mouse e teclado, campos continuam clicáveis e não há rolagem horizontal. As capturas são geradas em `artifacts/dashboard-sectors` e `goal-kpi-artifacts`.
+Os testes de navegador usam as telas reais com dados sintéticos e bloqueiam chamadas ao Supabase. Cobrem larguras de 390 e 1280 pixels e TV 1920×1080: troca de setor altera produção/metas, data permanece, revogação retira dados, exportação Excel reabre, unidade física não é inventada, cadastro/edição conserva vínculos e versão, ativação exige confirmação, arraste funciona com mouse e teclado, campos continuam clicáveis e não há rolagem horizontal. As capturas são geradas em `artifacts/dashboard-sectors` e `goal-kpi-artifacts`. A rodada final cobre 30 cenários nos temas claro e escuro: painel em 390/1280 pixels, todas as oito páginas de TV e cadastro/editor de setores em celular e desktop. As 16 telas de TV cabem em 1920×1080 sem corte vertical; os gráficos são aguardados até renderizar o SVG. Contraste de texto secundário nos cartões: 4,83:1 no tema claro e 7,52:1 no escuro.
 
 A suíte completa passou com **164 arquivos e 1.046 testes**, usando quatro workers. Uma execução anterior, concorrente com builds, excedeu o timeout de cinco segundos em uma interação; a reexecução com concorrência controlada passou sem relaxar a asserção ou o timeout. Lint, typecheck, build, auditoria estática do rollout e os dois scripts de navegador passaram. `security:check` passou no limite configurado (nenhuma vulnerabilidade alta/crítica e nenhum segredo detectado); o audit continua informando uma vulnerabilidade moderada preexistente em `fflate`. O build mantém os avisos conhecidos de tamanho de chunks.
 
@@ -51,6 +51,6 @@ A execução final passou com **86 verificações SQL** e **duas consultas anôn
 
 ## Situação de liberação
 
-Revisar e homologar as duas migrações junto do frontend antes de integrar/publicar. O workflow consulta `get_dashboard_sector_release_v1` e exige `ready=true` e a versão `20260927_dashboard_sectors_v1` antes de liberar a publicação. O marcador expõe somente a versão instalada, sem dados de produção ou identidade.
+Homologação isolada, instalação das duas migrações e pós-instalação em produção concluídos. O [relatório do banco real](security/sector-production-validation.json) confirma `ACTIVE_HEALTHY`, marcador pronto, controle desativado, cadastros vazios, contagens de produção/metas preservadas e acesso anônimo negado às informações de setor. O workflow do GitHub Pages consulta `get_dashboard_sector_release_v1` e exige `ready=true` e a versão `20260927_dashboard_sectors_v1` antes de liberar a publicação. O marcador expõe somente a versão instalada, sem dados de produção ou identidade. O Workers Builds do Cloudflare é independente desse workflow: seu pré-requisito foi conferido diretamente antes da integração. A publicação é validada pela cadeia commit do GitHub → versão criada pelo check Cloudflare → deployment ativo com 100% do tráfego.
 
 A publicação precisa manter o controle em preparação para o administrador cadastrar os vínculos. A ativação das restrições é uma ação posterior na nova tela. Nenhum setor, vínculo ou concessão de produção foi criado automaticamente.
