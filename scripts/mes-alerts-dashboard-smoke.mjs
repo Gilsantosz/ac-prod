@@ -62,6 +62,8 @@ try {
     assert.match(await active.innerText(),/82/);
     assert.match(await page.getByRole('button',{name:/^Peças retidas/}).innerText(),/80/);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'page overflow');
+    await page.locator('.recharts-pie-sector path').first().waitFor();
+    await page.waitForTimeout(1800); // Finish the chart entrance animation before visual review.
     for (const dark of [false,true]) {
       await page.evaluate(d=>document.documentElement.classList.toggle('dark',d),dark);
       await page.screenshot({path:path.join(artifacts,`dashboard-${width}-${dark?'dark':'light'}.png`),fullPage:true});
@@ -92,7 +94,21 @@ try {
     await page.locator('.recharts-bar-rectangle').first().click();
     await page.getByRole('dialog').getByText(/Tipo:/).waitFor();
     await page.keyboard.press('Escape');
-    await page.locator('.recharts-pie-sector').first().click();
+    await page.getByRole('dialog').waitFor({state:'hidden'});
+    const sector = page.locator('.recharts-pie-sector path').first();
+    await sector.scrollIntoViewIfNeeded();
+    // Click the painted ring, not the empty center of the doughnut's bounding box.
+    const point = await sector.evaluate((node) => {
+      const box=node.getBBox();
+      for(let y=box.y+4;y<box.y+box.height-4;y+=4) for(let x=box.x+4;x<box.x+box.width-4;x+=4) {
+        if(node.isPointInFill(new DOMPoint(x,y)) && node.isPointInFill(new DOMPoint(x+2,y+2))) {
+          const screen=new DOMPoint(x,y).matrixTransform(node.getScreenCTM());
+          return {x:screen.x,y:screen.y};
+        }
+      }
+      throw new Error('No painted pie sector');
+    });
+    await page.mouse.click(point.x,point.y);
     await page.getByRole('dialog').getByText(/Situação:/).waitFor();
     await page.keyboard.press('Escape');
     // Filtering and detail-specific behavior for duplicate and unregistered scans.
