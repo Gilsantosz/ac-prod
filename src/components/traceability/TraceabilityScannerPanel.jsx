@@ -15,7 +15,7 @@ import {
   getCollectionStatePresentation,
 } from '@/lib/collectionStateMachine';
 
-const DUPLICATE_TRIGGER_GUARD_MS = 250;
+const SCANNER_STICKY_FRAME_GUARD_MS = 900;
 
 export default function TraceabilityScannerPanel({
   mode,
@@ -98,14 +98,7 @@ export default function TraceabilityScannerPanel({
       return false;
     }
 
-    const now = performance.now();
-    if (
-      lastCaptureRef.current.code === parsed.value
-      && now - lastCaptureRef.current.at < DUPLICATE_TRIGGER_GUARD_MS
-    ) {
-      return false;
-    }
-    lastCaptureRef.current = { code: parsed.value, at: now };
+    lastCaptureRef.current = { code: parsed.value, at: performance.now() };
 
     // Libera o campo antes de qualquer acesso ao IndexedDB ou à rede. Assim o
     // próximo código já pode ser recebido enquanto o anterior sincroniza.
@@ -157,6 +150,29 @@ export default function TraceabilityScannerPanel({
     const parsed = parseProductionScanCode(rawValue);
 
     if (parsed.overflow) {
+      const lastCapture = lastCaptureRef.current;
+      const withinStickyFrameGuard = mode === 'scanner'
+        && lastCapture.code
+        && performance.now() - lastCapture.at < SCANNER_STICKY_FRAME_GUARD_MS;
+      const stickyRemainder = withinStickyFrameGuard && parsed.compact.startsWith(lastCapture.code)
+        ? parsed.compact.slice(lastCapture.code.length)
+        : '';
+      const remainder = parseProductionScanCode(stickyRemainder);
+
+      if (stickyRemainder && !remainder.overflow) {
+        setValue(remainder.value);
+        setScanError(null);
+        if (remainder.valid) {
+          dispatchCapturedReading(remainder.value, {
+            readerType: 'keyboard_barcode',
+            readerName: 'Scanner Teclado',
+            mode: 'scanner',
+            confirmed: true,
+          });
+        }
+        return;
+      }
+
       setValue('');
       setScanError(getProductionScanCodeError(rawValue));
       refocus();

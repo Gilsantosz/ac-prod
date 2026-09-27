@@ -56,6 +56,24 @@ describe('TraceabilityScannerPanel', () => {
     await waitFor(() => expect(input).toHaveValue(''));
   });
 
+  it('separa uma segunda leitura quando o scanner cola o código anterior no campo', async () => {
+    const onRead = vi.fn().mockResolvedValue({ success: true, status: 'approved' });
+    renderPanel({ onRead });
+    const input = screen.getByLabelText('Identificação produtiva');
+
+    fireEvent.change(input, { target: { value: '09907624' } });
+    await waitFor(() => expect(onRead).toHaveBeenCalledOnce());
+
+    fireEvent.change(input, { target: { value: '0990762409907624' } });
+
+    await waitFor(() => expect(onRead).toHaveBeenCalledTimes(2));
+    expect(onRead.mock.calls.map(([payload]) => payload.rawValue)).toEqual([
+      '09907624',
+      '09907624',
+    ]);
+    expect(screen.queryByText(/excedeu o limite/i)).not.toBeInTheDocument();
+  });
+
   it('devolve o foco ao input para a próxima leitura', async () => {
     const user = userEvent.setup();
     renderPanel();
