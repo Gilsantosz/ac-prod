@@ -102,11 +102,11 @@ function lotSection(summary: any) {
     <div style="padding:16px 18px;background:#064e3b;color:#ffffff">
       <div style="font-size:10px;text-transform:uppercase;color:#a7f3d0;font-weight:700">Lote geral PCP</div>
       <div style="font-size:25px;font-weight:900;margin-top:3px">${escapeHtml(general.general_lot_code || summary.lotContext?.generalLotCode || '—')}</div>
-      <div style="font-size:12px;margin-top:5px">Andamento ${percent(general.progress_percent)} · ${number(general.total_pieces).toLocaleString('pt-BR')} peças · ${clientLots.length} lotes de clientes</div>
+      <div style="font-size:12px;margin-top:5px">Andamento ${percent(general.progress_percent)} · ${number(general.total_pieces).toLocaleString('pt-BR')} peças · ${clientLots.length} pedidos</div>
     </div>
     ${stages.length ? `<table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="padding:10px 18px">${stages.map((stage: any) => progressBar(stage.stage_label, stage.completed_pieces, stage.required_pieces, stage.progress_percent)).join('')}</table>` : ''}
     ${clientLots.length ? `<div style="padding:8px 18px 18px;overflow-x:auto"><table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:11px">
-      <thead><tr style="color:#6b776f;text-transform:uppercase;font-size:9px"><th align="left" style="padding:9px">Lote cliente</th><th align="left" style="padding:9px">Cliente</th><th align="right" style="padding:9px">Prontas</th><th align="right" style="padding:9px">Andamento</th><th align="left" style="padding:9px">Gargalo</th></tr></thead>
+      <thead><tr style="color:#6b776f;text-transform:uppercase;font-size:9px"><th align="left" style="padding:9px">Pedido</th><th align="left" style="padding:9px">Cliente</th><th align="right" style="padding:9px">Prontas</th><th align="right" style="padding:9px">Andamento</th><th align="left" style="padding:9px">Gargalo</th></tr></thead>
       <tbody>${rows}</tbody>
     </table></div>` : ''}
   </div>`;

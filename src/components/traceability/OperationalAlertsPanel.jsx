@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { supabase } from '@/lib/supabaseClient';
+import { fetchMesAlerts, formatAlertMessage } from '@/lib/mesAlertsDashboard';
 import { formatPieceOrientingHeader } from '@/lib/pieceFormat';
 import { requestPieceReplacement } from '@/lib/collectionService';
 import {
@@ -38,7 +39,7 @@ const STAGE_CODE_TO_NAME = {
   shipping: 'Expedição'
 };
 
-function getStageDisplayName(stage) {
+export function getStageDisplayName(stage) {
   if (!stage) return 'Geral';
   const clean = stage.trim().toLowerCase();
   if (STAGE_CODE_TO_NAME[clean]) return STAGE_CODE_TO_NAME[clean];
@@ -47,21 +48,22 @@ function getStageDisplayName(stage) {
   return stage;
 }
 
-function getAlertSignature(alert) {
+export function getAlertSignature(alert) {
   return String(alert?.signature || `alert:${alert?.id || 'sem-id'}`);
 }
 
-function getAlertType(alert) {
+export function getAlertType(alert) {
   const signature = getAlertSignature(alert);
   return signature.includes(':') ? signature.split(':')[0] : 'alerta';
 }
 
-function getAlertTypeLabel(type) {
+export function getAlertTypeLabel(type) {
   switch (type) {
     case 'stuck_pieces_group': return 'Peças Retidas';
     case 'late_lot': return 'Lote Atrasado';
     case 'blocked_lot': return 'Lote Bloqueado';
     case 'pending_rework': return 'Retrabalho Pendente';
+    case 'pending_replacement': return 'Reposição Pendente';
     case 'incomplete_package': return 'Embalagem Incompleta';
     case 'collection_error': return 'Erro de Coleta';
     case 'stuck_collection': return 'Coleta Travada';
@@ -73,7 +75,7 @@ function getAlertTypeLabel(type) {
   }
 }
 
-function getAlertKind(alert) {
+export function getAlertKind(alert) {
   return alert?.metadata?.type || getAlertType(alert);
 }
 
@@ -115,7 +117,7 @@ function getAlertWindow(alert) {
   return { start: start.toISOString(), end: paddedEnd.toISOString() };
 }
 
-function getAlertDate(alert) {
+export function getAlertDate(alert) {
   const date = alert?.triggered_at || alert?.created_at || alert?.created_date || alert?.date;
   if (!date) return '';
   const parsed = new Date(date);
@@ -235,8 +237,14 @@ function getIssueMessage(source) {
   );
 }
 
-export default function OperationalAlertsPanel() {
+export default function OperationalAlertsPanel({ detailAlert = null, onDetailClose, detailsOnly = false }) {
   const qc = useQueryClient();
+  const detailRequest = useRef(0);
+  const closeDetails = () => {
+    detailRequest.current += 1;
+    setSelectedAlert(null);
+    onDetailClose?.();
+  };
   const [runningDiag, setRunningDiag] = useState(false);
   const [selectedAlert, setSelectedAlert] = useState(null);
   const [alertDetails, setAlertDetails] = useState(null);
@@ -257,6 +265,7 @@ export default function OperationalAlertsPanel() {
 
   // Executa o diagnóstico automático ao abrir a página para garantir que os alertas sejam calculados
   useEffect(() => {
+    if (detailsOnly) return;
     let isMounted = true;
     setRunningDiag(true);
     runOperationalAlertDiagnostics()
@@ -281,20 +290,15 @@ export default function OperationalAlertsPanel() {
   // Buscar todos os alertas (para permitir filtragem dinâmica por situação)
   const { data: alerts = [], isLoading, isError, error, refetch } = useQuery({
     queryKey: ['all-alerts-list'],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('alert_logs')
-        .select('*')
-        .order('triggered_at', { ascending: false });
-      if (error) throw error;
-      return data || [];
-    },
+    enabled: !detailsOnly,
+    queryFn: ({ signal }) => fetchMesAlerts(supabase, signal),
     refetchInterval: 15000,
   });
 
   // Buscar histórico de ações
   const { data: actionHistory = [], refetch: refetchHistory } = useQuery({
     queryKey: ['alert-action-history'],
+    enabled: !detailsOnly,
     queryFn: async () => {
       try {
         const { data, error } = await supabase
@@ -355,6 +359,7 @@ export default function OperationalAlertsPanel() {
   }, [alerts, filterSeverity, filterCell, filterType, filterGeneralLot, filterStatus]);
 
   const handleOpenAlertDetails = async (alert) => {
+    const request = ++detailRequest.current;
     setSelectedAlert(alert);
     setLoadingDetails(true);
     setAlertDetails(null);
@@ -609,6 +614,7 @@ export default function OperationalAlertsPanel() {
         lotData = lot;
       }
 
+      if (request !== detailRequest.current) return;
       setAlertDetails({
         piece: pieceData,
         pieces: piecesData,
@@ -623,11 +629,16 @@ export default function OperationalAlertsPanel() {
         lot: lotData
       });
     } catch (e) {
-      toast.error(`Erro ao carregar detalhes: ${e.message}`);
+      if (request === detailRequest.current) toast.error(`Erro ao carregar detalhes: ${e.message}`);
     } finally {
-      setLoadingDetails(false);
+      if (request === detailRequest.current) setLoadingDetails(false);
     }
   };
+
+  useEffect(() => {
+    if (detailAlert) handleOpenAlertDetails(detailAlert);
+    return () => { detailRequest.current += 1; };
+  }, [detailAlert]);
 
   // Rodar diagnóstico
   const handleRunDiagnostics = async () => {
@@ -770,6 +781,7 @@ export default function OperationalAlertsPanel() {
 
   return (
     <div className="space-y-6">
+      {!detailsOnly && <>
       {/* Cabeçalho */}
       <div className="flex items-center justify-between gap-4 flex-wrap pb-2">
         <div>
@@ -1057,10 +1069,10 @@ export default function OperationalAlertsPanel() {
                     </div>
 
                     <p className="text-foreground leading-relaxed text-xs">
-                      {alert.message || 'Alerta operacional sem mensagem detalhada.'}
+                      {formatAlertMessage(alert.message) || 'Alerta operacional sem mensagem detalhada.'}
                     </p>
 
-                    {/* Detalhes de Lote Geral / Lote Cliente e Progresso */}
+                    {/* Detalhes de Lote Geral / Pedido e Progresso */}
                     {alert.metadata && (
                       <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-900/40 border border-border/40 text-[11px]">
                         {alert.metadata.general_lot_code && (
@@ -1078,7 +1090,7 @@ export default function OperationalAlertsPanel() {
                         )}
                         {alert.metadata.client_lot_code && (
                           <div className="space-y-0.5">
-                            <span className="text-muted-foreground block text-[9px] uppercase tracking-wider font-semibold">Lote Cliente</span>
+                            <span className="text-muted-foreground block text-[9px] uppercase tracking-wider font-semibold">Pedido</span>
                             <span className="font-bold text-foreground flex items-center gap-1">
                               {alert.metadata.client_lot_code}
                               {alert.metadata.client_lot_progress !== undefined && (
@@ -1207,8 +1219,9 @@ export default function OperationalAlertsPanel() {
         </DialogContent>
       </Dialog>
 
+      </>}
       {/* Modal de Detalhes da Peça / Retenção MES */}
-      <Dialog open={!!selectedAlert} onOpenChange={(open) => { if (!open) setSelectedAlert(null); }}>
+      <Dialog open={!!selectedAlert} onOpenChange={(open) => { if (!open) closeDetails(); }}>
         <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto bg-card border border-border/70 rounded-2xl shadow-2xl p-6">
           <DialogHeader className="space-y-1">
             <DialogTitle className="flex items-center gap-2 text-foreground font-bold text-base">
@@ -1220,6 +1233,13 @@ export default function OperationalAlertsPanel() {
             </DialogDescription>
           </DialogHeader>
 
+          <div className="rounded-xl border border-border/60 bg-muted/30 p-3 text-xs space-y-2">
+            <p className="font-semibold">{selectedAlert && getAlertTypeLabel(getAlertKind(selectedAlert))} · {selectedAlert?.resolved ? 'Resolvido' : 'Ativo'}</p>
+            <p className="break-words">{formatAlertMessage(selectedAlert?.message)}</p>
+            <p className="text-muted-foreground">{getStageDisplayName(selectedAlert?.cell)} · {getAlertDate(selectedAlert)}</p>
+            {(selectedAlert?.metadata?.order_number || selectedAlert?.metadata?.client_lot_code) && <p>Pedido: {selectedAlert.metadata.order_number || selectedAlert.metadata.client_lot_code}</p>}
+            {selectedAlert?.metadata?.customer_name && <p>Cliente: {selectedAlert.metadata.customer_name}</p>}
+          </div>
           {loadingDetails ? (
             <div className="animate-pulse space-y-4 py-4">
               <div className="h-4 bg-muted rounded w-2/3"></div>
@@ -1576,7 +1596,7 @@ export default function OperationalAlertsPanel() {
             )}
             <Button
               variant="secondary"
-              onClick={() => setSelectedAlert(null)}
+              onClick={closeDetails}
               className="text-xs h-9"
             >
               Fechar

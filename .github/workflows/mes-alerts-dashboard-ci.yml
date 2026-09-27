@@ -1,0 +1,34 @@
+name: MES alerts dashboard interaction
+on:
+  pull_request:
+    paths:
+      - 'src/pages/MesAlerts*'
+      - 'src/components/traceability/OperationalAlertsPanel*'
+      - 'src/lib/mesAlertsDashboard*'
+      - 'src/config/appRoutes*'
+      - 'scripts/mes-alerts-dashboard-smoke.mjs'
+      - '.github/workflows/mes-alerts-dashboard-ci.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  dashboard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run test:unit -- src/lib/mesAlertsDashboard.test.js src/components/traceability/OperationalAlertsPanel.test.jsx src/config/appRoutes.test.js
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/mes-alerts-dashboard-smoke.mjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mes-dashboard-validation
+          path: tmp/mes-dashboard/
