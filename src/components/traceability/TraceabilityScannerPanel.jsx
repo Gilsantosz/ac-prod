@@ -15,6 +15,7 @@ import {
   getCollectionStatePresentation,
 } from '@/lib/collectionStateMachine';
 
+const DUPLICATE_TRIGGER_GUARD_MS = 0;
 const SCANNER_STICKY_FRAME_GUARD_MS = 900;
 
 export default function TraceabilityScannerPanel({
@@ -98,7 +99,15 @@ export default function TraceabilityScannerPanel({
       return false;
     }
 
-    lastCaptureRef.current = { code: parsed.value, at: performance.now() };
+    const now = performance.now();
+    if (
+      DUPLICATE_TRIGGER_GUARD_MS > 0
+      && lastCaptureRef.current.code === parsed.value
+      && now - lastCaptureRef.current.at < DUPLICATE_TRIGGER_GUARD_MS
+    ) {
+      return false;
+    }
+    lastCaptureRef.current = { code: parsed.value, at: now };
 
     // Libera o campo antes de qualquer acesso ao IndexedDB ou à rede. Assim o
     // próximo código já pode ser recebido enquanto o anterior sincroniza.
