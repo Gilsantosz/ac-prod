@@ -55,7 +55,7 @@ const client=new QueryClient({defaultOptions:{queries:{retry:false,refetchOnWind
 function Fixture(){useTheme();const [open,setOpen]=useState(false);const [mode,setMode]=useState('scanner');const [stop,setStop]=useState(false);const [history,setHistory]=useState(false);const [reject,setReject]=useState(false);const [occ,setOcc]=useState(false);const [active,setActive]=useState(null);const [piece,setPiece]=useState(null);const modalOpen=stop||history||reject||occ;const volume=<CollectionVolumeEntryPanel cellName="Embalagem" shift="1º Turno" operator="Operador teste" disabled={Boolean(active)||modalOpen} onSuccess={()=>{f.volumeCallback=true}}/>;const scannerProps={mode,onModeChange:setMode,onRead:code=>f.scans.push(code),cellName:'Embalagem',shift:'1º Turno',operator:'Operador teste',contextReady:true,feedback:null};return <><div data-testid="normal-scanner"><button onClick={()=>setOpen(true)}>Abrir modo foco</button><TraceabilityScannerPanel {...scannerProps} modalOpen={open||modalOpen} onOpenDowntime={()=>setStop(true)} volumeEntry={volume}/></div><DowntimeDialog open={stop} onOpenChange={setStop} cellId="cell-1" cellName="Embalagem" machineId="machine-1" operatorId="op-1" operatorName="Operador teste" shift="1º Turno" onDowntimeStarted={setActive}/><CollectionPieceTraceabilityDrawer open={history} onOpenChange={setHistory} pieceCode="09950001" canReject onReject={()=>setReject(true)}/><CollectionRejectPieceModal open={reject} onOpenChange={setReject} piece={f.read} onSubmit={data=>f.rejections.push(data)}/><OccurrenceQuickDialog open={occ} onOpenChange={setOcc} suggestion={{type:'quality',cell:'Embalagem',shift:'1º Turno',stage_reading_id:'reading-1',tag_value:'09950001'}} onSubmit={data=>{f.occurrences.push(data);setOcc(false)}}/><CollectionFullscreenKiosk open={open} onClose={()=>setOpen(false)} cellId="cell-1" cellName="Embalagem" machine={{id:'machine-1',name:'Posto teste'}} shift="1º Turno" operator="Operador teste" operatorId="op-1" mode={mode} setMode={setMode} handleRead={scannerProps.onRead} feedback={null} cellStats={{expected:100,approved:1,pending:99}} activeDowntime={active} refetchActiveDowntime={()=>setActive(null)} onOpenDowntime={()=>setStop(true)} selectedPiece={piece} onSelectPiece={setPiece} handleOpenRejectModal={()=>setReject(true)} handleOpenReadingOccurrence={()=>setOcc(true)} handleOpenTraceabilityDrawer={()=>setHistory(true)} contextReady realtimeEnabled={false} periodicReconciliationEnabled={false} modalOpen={modalOpen} volumeEntry={volume}/></>}
 createRoot(document.getElementById('root')).render(<MemoryRouter><QueryClientProvider client={client}><Fixture/></QueryClientProvider></MemoryRouter>);
 `);
-let server, browser;
+let server, browser, currentPage;
 const results=[];
 async function layerOrder(page) {
   return page.evaluate(()=>({focus:Number(getComputedStyle(document.querySelector('[data-testid="collection-fullscreen-kiosk"]')).zIndex),dialog:Number(getComputedStyle(document.querySelector('[role="dialog"]')).zIndex)}));
@@ -84,10 +84,13 @@ try {
     await context.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
     await context.addInitScript(({theme,fullscreen})=>{
       localStorage.setItem('theme',theme);
-      if(fullscreen==='denied')document.documentElement.requestFullscreen=()=>Promise.reject(new Error('Fullscreen denied for regression test'));
+      // Init scripts run before documentElement exists. Mock the inherited API,
+      // not a transient/null root node, while preserving the native test path.
+      if(fullscreen==='denied')Element.prototype.requestFullscreen=()=>Promise.reject(new Error('Fullscreen denied for regression test'));
     },{theme,fullscreen});
-    const page=await context.newPage();page.setDefaultTimeout(12000);const errors=[];page.on('pageerror',error=>errors.push(error.message));
+    const page=await context.newPage();currentPage=page;page.setDefaultTimeout(12000);const errors=[];page.on('pageerror',error=>errors.push(error.message));
     const name=`${width}-${theme}-${fullscreen}`;
+    console.log('FOCUS_SCENARIO',name);
     await page.goto(origin);await page.getByRole('button',{name:'Abrir modo foco',exact:true}).click();
     const focus=page.getByTestId('collection-fullscreen-kiosk');await focus.waitFor();
     if(fullscreen==='native')await page.waitForFunction(()=>document.fullscreenElement===document.documentElement);
@@ -131,4 +134,10 @@ try {
   }
   await writeFile(path.join(artifacts,'results.json'),JSON.stringify({passed:true,baseline,scenarios:results.length,results},null,2));
   console.log(baseline?'FOCUS_BASELINE_REPRODUCED':'FOCUS_ACTIONS_PASS',JSON.stringify(results));
+} catch (error) {
+  if(currentPage&&!currentPage.isClosed()){
+    await snapshot(currentPage,'failure').catch(()=>{});
+    await writeFile(path.join(artifacts,'failure-dom.html'),await currentPage.content()).catch(()=>{});
+  }
+  throw error;
 } finally { await browser?.close();if(server)await new Promise(resolve=>server.close(resolve));await rm(root,{recursive:true,force:true}); }
