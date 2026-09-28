@@ -352,7 +352,7 @@ export async function executeAiAction(actionPlan, { user, conversationContext = 
       }).join('\n');
       return {
         content: `Encontrei as seguintes informações de produção:\n\n${details}`,
-        actions: result.lots?.[0] ? [{ label: 'Ver na Rastreabilidade', path: `/rastreabilidade?search=${result.lots[0].lot_code}` }] : [],
+        actions: result.lots?.[0] ? [{ label: 'Ver no Kanban', path: `/rastreabilidade?search=${result.lots[0].lot_code}` }] : [],
       };
     }
     return {

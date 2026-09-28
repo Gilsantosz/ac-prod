@@ -32,7 +32,7 @@ export async function askLeoAssistant(question, context = {}) {
   if (intent === 'lot_missing_code') {
     return {
       content: 'Informe o código do lote ou do pedido. Exemplo: “Qual a situação do lote LOTE-123?”',
-      actions: [{ label: 'Abrir Rastreabilidade', path: '/rastreabilidade' }],
+      actions: [{ label: 'Abrir Kanban', path: '/rastreabilidade' }],
     };
   }
 
@@ -42,19 +42,19 @@ export async function askLeoAssistant(question, context = {}) {
     if (!snapshot.matches.length) {
       return {
         content: `Não encontrei lote ou pedido correspondente a “${search}”. Confira o código e tente novamente.`,
-        actions: [{ label: 'Buscar em Rastreabilidade', path: '/rastreabilidade' }],
+        actions: [{ label: 'Buscar no Kanban', path: '/rastreabilidade' }],
       };
     }
     if (snapshot.matches.length > 1) {
       return {
         content: `Encontrei ${snapshot.matches.length} lotes. Informe um código mais completo:\n${snapshot.matches.map((lot) => `• ${lot.lot_code} · ${lot.production_orders?.order_code || 'pedido sem código'}`).join('\n')}`,
-        actions: [{ label: 'Abrir Rastreabilidade', path: '/rastreabilidade' }],
+        actions: [{ label: 'Abrir Kanban', path: '/rastreabilidade' }],
       };
     }
 
     return {
       content: buildLotAnswer(snapshot),
-      actions: [{ label: 'Abrir Rastreabilidade', path: '/rastreabilidade' }],
+      actions: [{ label: 'Abrir Kanban', path: '/rastreabilidade' }],
       context: { lastLotCode: snapshot.lot.lot_code },
     };
   }
@@ -100,7 +100,7 @@ export async function askLeoAssistant(question, context = {}) {
   if (/\b(rastreabilidade|rota do lote)\b/.test(normalized)) {
     return {
       content: 'A rastreabilidade acompanha o lote desde a importação do Promob até corte, bordo, usinagem, marcenaria, separação, embalagem e expedição. Cada movimentação registrada forma o histórico consultado pelo assistente.',
-      actions: [{ label: 'Abrir Rastreabilidade', path: '/rastreabilidade' }],
+      actions: [{ label: 'Abrir Kanban', path: '/rastreabilidade' }],
     };
   }
 

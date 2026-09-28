@@ -27,7 +27,7 @@ const requestedOrder = {
 };
 
 describe('ReplacementOrderCard', () => {
-  it('abre a Rastreabilidade Geral na aba Kanban ao clicar no botão', async () => {
+  it('abre o Kanban ao clicar no botão, preservando o endereço existente', async () => {
     const user = userEvent.setup();
 
     render(
@@ -50,7 +50,7 @@ describe('ReplacementOrderCard', () => {
       </MemoryRouter>,
     );
 
-    await user.click(screen.getByRole('link', { name: 'Rastreabilidade' }));
+    await user.click(screen.getByRole('link', { name: 'Kanban' }));
 
     expect(screen.getByTestId('traceability-destination'))
       .toHaveTextContent('/rastreabilidade?tab=kanban');
