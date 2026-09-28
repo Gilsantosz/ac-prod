@@ -113,7 +113,7 @@ function CellTooltip({ row, x, y, dark }) {
         position: 'absolute',
         left: x + 14,
         top: y - 24,
-        background: dark ? 'hsl(240 10% 8%)' : '#fff',
+        background: dark ? 'hsl(var(--popover))' : '#fff',
         borderRadius: 12,
         boxShadow: dark
           ? '0 8px 32px rgba(0,0,0,0.5), 0 1px 0 rgba(255,255,255,0.05) inset'
@@ -122,12 +122,12 @@ function CellTooltip({ row, x, y, dark }) {
         pointerEvents: 'none',
         zIndex: 20,
         minWidth: 130,
-        border: dark ? '1px solid rgba(255,255,255,0.08)' : '1px solid #e2e8f0',
+        border: dark ? '1px solid hsl(var(--border) / .65)' : '1px solid #e2e8f0',
       }}
     >
       <p style={{
         fontSize: 11, fontWeight: 700, marginBottom: 6,
-        color: dark ? '#e2e8f0' : '#334155',
+        color: dark ? 'hsl(var(--foreground))' : '#334155',
       }}>
         {row.cell}
       </p>
@@ -171,16 +171,16 @@ export default function OeeByCellChart({ rows = [] }) {
   const rowH = BAR_H * 3 + BAR_GAP * 2 + GROUP_GAP;
 
   // Cores por tema
-  const cardBg = dark ? 'hsl(240 10% 6%)' : '#ffffff';
+  const cardBg = dark ? 'var(--card-gradient)' : '#ffffff';
   const cardShadow = dark
     ? '0 2px 20px rgba(0,0,0,0.4), 0 1px 0 rgba(255,255,255,0.04) inset'
     : '0 2px 16px rgba(0,0,0,0.07)';
-  const titleColor = dark ? '#e2e8f0' : '#1e293b';
-  const iconColor = dark ? '#475569' : '#94a3b8';
-  const labelColor = dark ? '#64748b' : '#475569';
-  const scaleColor = dark ? '#475569' : '#94a3b8';
-  const legendColor = dark ? '#94a3b8' : '#475569';
-  const cardBorder = dark ? '1px solid rgba(255,255,255,0.06)' : 'none';
+  const titleColor = dark ? 'hsl(var(--foreground))' : '#1e293b';
+  const iconColor = dark ? 'hsl(var(--muted-foreground))' : '#94a3b8';
+  const labelColor = dark ? 'hsl(var(--muted-foreground))' : '#475569';
+  const scaleColor = dark ? 'hsl(var(--muted-foreground))' : '#94a3b8';
+  const legendColor = dark ? 'hsl(var(--muted-foreground))' : '#475569';
+  const cardBorder = dark ? '1px solid hsl(var(--border) / .65)' : 'none';
 
   return (
     <div style={{

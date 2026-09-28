@@ -94,15 +94,15 @@ export default function OeeGauge({ value = 0, title, subtitle, index = 0 }) {
   const mainColor = cfg.colors[2];
 
   /* ── Cores por tema ── */
-  const cardBg       = dark ? 'hsl(240 10% 6%)' : '#ffffff';
-  const cardBorder   = dark ? '1px solid rgba(255,255,255,0.07)' : '1px solid rgba(0,0,0,0.05)';
+  const cardBg       = dark ? 'var(--card-gradient)' : '#ffffff';
+  const cardBorder   = dark ? '1px solid hsl(var(--border) / .65)' : '1px solid rgba(0,0,0,0.05)';
   const cardShadow   = dark
     ? '0 4px 24px rgba(0,0,0,0.45), 0 1px 0 rgba(255,255,255,0.04) inset'
     : '0 2px 16px rgba(0,0,0,0.08), 0 1px 4px rgba(0,0,0,0.04)';
-  const titleColor    = dark ? '#cbd5e1' : '#475569';
+  const titleColor    = dark ? 'hsl(var(--foreground))' : '#475569';
   const trackColor    = dark ? cfg.trackDark : cfg.trackLight;
-  const scaleColor    = dark ? '#64748b' : '#94a3b8';
-  const subtitleColor = dark ? '#64748b' : '#94a3b8';
+  const scaleColor    = dark ? 'hsl(var(--muted-foreground))' : '#94a3b8';
+  const subtitleColor = dark ? 'hsl(var(--muted-foreground))' : '#94a3b8';
   const statusBg      = dark ? cfg.statusBgDark : cfg.statusBgLight;
   const dotBorder     = dark ? '#1e293b' : '#fff';
   const waveColor     = dark ? 'rgba(0,0,0,0.22)' : 'rgba(255,255,255,0.26)';

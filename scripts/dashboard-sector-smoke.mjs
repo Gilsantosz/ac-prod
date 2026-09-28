@@ -163,6 +163,14 @@ try {
   await context.route('**/*.supabase.co/**', (route) => route.abort());
   const page = await context.newPage();
   await page.goto(`${url}#tv`); await page.getByRole('navigation', { name: 'Páginas do modo TV' }).waitFor();
+  const tvBrand = page.getByTestId('tv-brand-heading');
+  await page.getByRole('heading', { name: 'Leo Madeiras — Preparação' }).waitFor();
+  await tvBrand.waitFor();
+  assert.equal(await tvBrand.getByAltText('Leo Madeiras').count(), 1);
+  await tvBrand.getByAltText('Leo Madeiras').evaluate((img) => {
+    if (!img.complete || img.naturalWidth === 0) return img.decode();
+  });
+  assert.equal(await page.getByText(/AC\.Prod2/).count(), 0, 'TV must use the LEO logo, not the old system name');
   await page.getByRole('button', { name: 'Pausar alternância', exact: true }).click();
   const totalTvPages = Number((await page.getByRole('navigation', { name: 'Páginas do modo TV' }).innerText()).match(/Painel \d+ de (\d+)/)[1]);
   for (const theme of ['light', 'dark']) {

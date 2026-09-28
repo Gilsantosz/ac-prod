@@ -11,7 +11,13 @@ on:
       - 'src/hooks/useSectors*'
       - 'src/hooks/useTheme*'
       - 'src/hooks/useChartMotion*'
-      - 'src/styles/dashboard-modern.css'
+      - 'src/styles/**'
+      - 'src/main.jsx'
+      - 'src/components/layout/ThemeRoot.jsx'
+      - 'src/components/ui/card.jsx'
+      - 'src/components/oee/**'
+      - 'src/pages/OEE.jsx'
+      - 'scripts/global-theme-smoke.mjs'
       - 'src/index.css'
       - 'src/lib/reports/productionAnalysisReport.js'
       - 'src/components/reports/**'
@@ -30,7 +36,13 @@ on:
       - 'src/hooks/useSectors*'
       - 'src/hooks/useTheme*'
       - 'src/hooks/useChartMotion*'
-      - 'src/styles/dashboard-modern.css'
+      - 'src/styles/**'
+      - 'src/main.jsx'
+      - 'src/components/layout/ThemeRoot.jsx'
+      - 'src/components/ui/card.jsx'
+      - 'src/components/oee/**'
+      - 'src/pages/OEE.jsx'
+      - 'scripts/global-theme-smoke.mjs'
       - 'src/index.css'
       - 'src/lib/reports/productionAnalysisReport.js'
       - 'src/components/reports/**'
@@ -61,6 +73,8 @@ jobs:
         run: node scripts/dashboard-goal-kpi-smoke.mjs
       - name: Sector access, editing, drag controls and all TV pages in light and dark themes
         run: node scripts/dashboard-sector-smoke.mjs
+      - name: Global dark theme, real pages, portals and persistence
+        run: node scripts/global-theme-smoke.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -72,4 +86,10 @@ jobs:
         with:
           name: dashboard-sector-theme-validation
           path: artifacts/dashboard-sectors/
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: global-theme-validation
+          path: artifacts/global-theme/
           retention-days: 7

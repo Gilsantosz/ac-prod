@@ -77,7 +77,7 @@ export default function KioskDashboard() {
           <div className="flex items-center gap-2 font-medium">
             <AlertTriangle className="w-4 h-4 text-amber-500 dark:text-amber-400 shrink-0" />
             <span>
-              Ative a tela cheia para acompanhar os indicadores do AC.Prod2 na TV.
+              Ative a tela cheia para acompanhar os indicadores da LEO na TV.
             </span>
           </div>
           <div className="flex items-center gap-2">

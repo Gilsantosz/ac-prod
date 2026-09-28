@@ -1,5 +1,7 @@
 @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap');
 
+@import './styles/dark-theme.css';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -116,47 +118,7 @@ body {
     --gradient-border: linear-gradient(135deg, hsl(0 0% 85%), hsl(0 0% 95%));
   }
 
-  .dark {
-    --background: 240 10% 3.9%;
-    --foreground: 0 0% 98%;
-    --card: 240 10% 6%;
-    --card-foreground: 0 0% 98%;
-    --popover: 240 10% 5%;
-    --popover-foreground: 0 0% 98%;
-    --primary: 0 0% 100%;
-    --primary-foreground: 240 10% 3.9%;
-    --secondary: 240 10% 12%;
-    --secondary-foreground: 0 0% 98%;
-    --muted: 240 10% 12%;
-    --muted-foreground: 240 5% 65%;
-    --accent: 132 95% 72%;
-    --accent-foreground: 240 10% 3.9%;
-    --destructive: 0 62% 38%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 240 10% 12%;
-    --input: 240 10% 12%;
-    --ring: 0 0% 100%;
-    --chart-1: 0 0% 100%;
-    --chart-2: 132 95% 60%;
-    --chart-3: 30 80% 58%;
-    --chart-4: 0 84% 60%;
-    --chart-5: 200 80% 65%;
-    --sidebar-background: 240 10% 3.9%;
-    --sidebar-foreground: 0 0% 98%;
-    --sidebar-primary: 0 0% 100%;
-    --sidebar-primary-foreground: 240 10% 3.9%;
-    --sidebar-accent: 240 10% 12%;
-    --sidebar-accent-foreground: 0 0% 98%;
-    --sidebar-border: 240 10% 12%;
-    --sidebar-ring: 0 0% 100%;
 
-    /* Dark premium tokens */
-    --glow-primary: 0 0 25px hsl(132 95% 72% / 0.35);
-    --glow-accent: 0 0 40px hsl(132 95% 72% / 0.12);
-    --card-gradient: linear-gradient(145deg, hsl(240 10% 8%) 0%, hsl(240 10% 5%) 100%);
-    --header-gradient: linear-gradient(135deg, hsl(240 10% 10%) 0%, hsl(240 10% 6%) 100%);
-    --gradient-border: linear-gradient(135deg, hsl(240 10% 15%), hsl(240 10% 8%));
-  }
 }
 
 @layer base {
@@ -176,14 +138,6 @@ body {
     letter-spacing: -0.03em;
   }
 
-  /* Fundo com gradiente radial no modo escuro */
-  .dark body {
-    background-image: 
-      radial-gradient(ellipse at 0% 0%, hsl(240 10% 8%) 0%, transparent 60%),
-      radial-gradient(ellipse at 100% 100%, hsl(132 95% 10% / 0.15) 0%, transparent 60%),
-      radial-gradient(ellipse at 50% 50%, hsl(240 10% 4%) 0%, hsl(240 10% 2%) 100%);
-    background-attachment: fixed;
-  }
 
   /* Garantir padding inferior extra para não esconder botões no PWA em smartphones */
   @media (max-width: 767px) {
@@ -206,12 +160,7 @@ body {
     transition: transform 0.25s ease, box-shadow 0.25s ease;
   }
 
-  .dark .card-glass {
-    background: linear-gradient(145deg, hsl(222 50% 9% / 0.95) 0%, hsl(224 55% 7% / 0.9) 100%);
-    box-shadow: 
-      0 4px 24px hsl(224 50% 3% / 0.6),
-      0 1px 0 hsl(215 50% 25% / 0.25) inset;
-  }
+
 
   .card-glass:hover {
     transform: translateY(-1px);
@@ -220,11 +169,7 @@ body {
       0 2px 8px hsl(0 0% 0% / 0.08);
   }
 
-  .dark .card-glass:hover {
-    box-shadow: 
-      0 8px 40px hsl(213 90% 50% / 0.2),
-      0 2px 0 hsl(213 90% 55% / 0.15) inset;
-  }
+
 
   /* Borda gradiente animada nos cards */
   .card-gradient-border {
@@ -275,20 +220,14 @@ body {
     transition: all 0.2s ease-in-out;
   }
 
-  .dark .kpi-card {
-    background: hsl(var(--card));
-    border-color: border-border/40;
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
-  }
+
 
   .kpi-card:hover {
     transform: translateY(-2px);
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.05);
   }
 
-  .dark .kpi-card:hover {
-    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.3);
-  }
+
 
   /* Efeito de Vidro Verde (Account Insights) */
   .glass-green {
@@ -357,13 +296,7 @@ body {
       0 4px 16px rgba(0, 0, 0, 0.02);
   }
 
-  .dark .login-card {
-    background: linear-gradient(145deg, hsl(240 10% 6%) 0%, hsl(240 10% 4%) 100%);
-    border-color: hsl(240 10% 12%);
-    box-shadow: 
-      0 24px 80px rgba(0, 0, 0, 0.5),
-      0 0 0 1px rgba(255, 255, 255, 0.03) inset;
-  }
+
 
   /* Gradiente de acento nos títulos de página */
   .title-gradient {
