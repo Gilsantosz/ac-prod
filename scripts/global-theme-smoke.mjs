@@ -22,7 +22,7 @@ await stub('@/lib/AuthContext', `const user={id:'theme-test',name:'Validação s
 await stub('@/components/layout/NotificationCenter', `export default function Notifications(){return null;}`);
 await stub('@/components/assistant/LeoAssistantChat', `export default function Assistant(){return null;}`);
 await stub('@/hooks/useOperatorSession', `export const useOperatorSession=()=>({session:null});`);
-await stub('@/hooks/useCells', `const cells=[{id:'c1',name:'Embalagem',active:true,hoursShift1:8,shift_hours:{shift1:8}}];export const useCells=()=>({activeCells:cells,cells,getCell:()=>cells[0],getShiftHours:()=>8});`);
+await stub('@/hooks/useCells', `export { HOURS_KEY } from ${JSON.stringify(path.join(repo, 'src/hooks/useCells.js'))};const cells=[{id:'c1',name:'Embalagem',active:true,hoursShift1:8,shift_hours:{shift1:8}}];export const useCells=()=>({activeCells:cells,cells,getCell:()=>cells[0],getShiftHours:()=>8});`);
 await stub('@/lib/localDb', `export const base44={entities:new Proxy({},{get:()=>({filter:async()=>[],list:async()=>[]})})};`);
 await stub('@/lib/reports/productionReportData', `export const fetchProductionReportSnapshot=async({period})=>({entries:[{id:'e1',date:period.from,cell:'Embalagem',shift:'1º Turno',hour:'08:00',produced:800,target:1000,scrap:10,downtime:20}],comparisonEntries:[]});`);
 await stub('@/lib/supabaseClient', `
