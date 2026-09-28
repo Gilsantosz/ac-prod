@@ -19,13 +19,13 @@ SELECT test.ok((SELECT count(*)=1 FROM public.collection_work_teams),'one immuta
 SELECT test.ok(EXISTS(SELECT 1 FROM public.operator_sessions WHERE id=(test.val('solo')->>'session_id')::uuid AND ended_at IS NOT NULL),'successful team login closes previous station session');
 SELECT test.ok((public.set_collection_team_context_v1(test.val('duo')->>'session_token','20000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000001','Coletor Chão de Fábrica')->>'success')::boolean,'duo binds authorized workstation');
 SELECT test.ok((SELECT cell_name='Corte' AND machine_name='Corte 1' FROM public.collection_work_teams WHERE id=(test.val('duo')->'team'->>'id')::uuid),'workstation mirrored in team record');
-SELECT test.expect_error($q$select public.set_collection_team_context_v1(test.val('duo')->>'session_token,'20000000-0000-4000-8000-000000000002','30000000-0000-4000-8000-000000000003','Outro')$q$,'P0001','team workstation immutable');
+SELECT test.expect_error($q$select public.set_collection_team_context_v1(test.val('duo')->>'session_token','20000000-0000-4000-8000-000000000002','30000000-0000-4000-8000-000000000003','Outro')$q$,'P0001','team workstation immutable');
 SELECT test.expect_error($q$select public.operator_login_v2('bob','fixture-b','device-other')$q$,'P0001','solo session cannot overlap an active team');
 SELECT test.ok(NOT (public.operator_team_login_v1('carol','fixture-c','device-third','[{"login_name":"bob","registration":"fixture-b"}]')->>'success')::boolean,'shared member cannot join second team');
 SELECT test.expect_error($q$update public.collection_work_teams set members='[]'$q$,'42501','direct team mutations denied');
 SELECT test.expect_error($q$insert into public.collection_work_teams default values$q$,'42501','direct forged team insert denied');
 SELECT set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000002',false);
-SELECT test.expect_error($q$select public.set_collection_team_context_v1(test.val('duo')->>'session_token,'20000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000001','Corte')$q$,'42501','different auth account cannot use team token');
+SELECT test.expect_error($q$select public.set_collection_team_context_v1(test.val('duo')->>'session_token','20000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000001','Corte')$q$,'42501','different auth account cannot use team token');
 SELECT test.ok((SELECT count(*)=1 FROM public.collection_work_teams),'authorized cell can read team metadata');
 SELECT set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000003',false);
 SELECT test.ok((SELECT count(*)=0 FROM public.collection_work_teams),'other cell cannot read team metadata');

@@ -46,11 +46,11 @@ export function useOperatorSession({ purpose = 'production' } = {}) {
     return () => clearInterval(id);
   }, [session]);
 
-  const login = useCallback(async (loginName, registration) => {
+  const login = useCallback(async (loginName, registration, teammates = []) => {
     setLoading(true);
     setError(null);
     try {
-      const sess = await loginOperator(loginName, registration, { purpose });
+      const sess = await loginOperator(loginName, registration, { purpose, ...(teammates.length ? { teammates } : {}) });
       setSession(sess);
       return sess;
     } catch (err) {

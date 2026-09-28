@@ -20,6 +20,7 @@ export default function CollectionPage() {
     return (
       <div className="p-2 sm:p-6 lg:p-8 max-w-[1600px] mx-auto">
         <OperationalLoginGate
+          allowTeam
           pageTitle="Coleta / Bipagem"
           pageSubtitle="ESTAÇÃO DE CONTROLE OPERACIONAL"
           pageDescription="Identificação do operador para início do turno de produção."
@@ -44,7 +45,7 @@ export default function CollectionPage() {
               className="rounded-xl border-emerald-500/30 hover:bg-emerald-500/10 text-foreground gap-2 h-9"
             >
               <LogOut className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-              <span>Trocar Operador</span>
+              <span>Trocar operador / equipe</span>
             </Button>
           </div>
         }

@@ -21,6 +21,8 @@ afterEach(() => {
   document.documentElement.classList.remove('dark'); vi.clearAllMocks();
 });
 
+vi.mock('@/components/gamification/ProductionLeaderboard', () => ({ default: () => null }));
+
 describe('Gamificação: tema escuro sem alterar produção nem modo claro', () => {
   it('limita todas as regras ao modo escuro da página ou ao seu portal', () => {
     const css = postcss.parse(read('src/styles/gamification-theme.css'));

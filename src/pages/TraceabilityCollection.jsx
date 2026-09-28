@@ -34,6 +34,7 @@ import ActiveDowntimeBanner from '@/components/collection/ActiveDowntimeBanner';
 import DowntimeDialog from '@/components/collection/DowntimeDialog';
 import CollectionFullscreenKiosk from '@/components/collection/CollectionFullscreenKiosk';
 import CollectionLotBanner from '@/components/collection/CollectionLotBanner';
+import CollectionTeamBanner from '@/components/collection/CollectionTeamBanner';
 import { collectionFeedbackMessage, hasCollectionLotIdentity, mergeCollectionFeedback, normalizeCollectionFeedback, resolveCollectionLotContext, restoreCollectionFeedback } from '@/lib/collectionFeedback';
 import CollectionVolumeEntryPanel from '@/components/collection/CollectionVolumeEntryPanel';
 import CollectionErrorBoundary from '@/components/ui/CollectionErrorBoundary';
@@ -891,6 +892,7 @@ export default function TraceabilityCollection({ embedded = false }) {
     const eventPayload = {
       ...payload,
       event_kind: COLLECTION_EVENT_KINDS.PRODUCTION_STAGE,
+      collection_team: opSession?.team || null,
       raw_value: payload.rawValue ?? payload.raw_value ?? '',
       cellName,
       shift,
@@ -983,7 +985,7 @@ export default function TraceabilityCollection({ embedded = false }) {
       updateFeedback(result);
       return result;
     }
-  }, [cellName, shift, operator, operatorId, machine, collectionOnline, enqueue, processNow, updateFeedback, activeDowntime, collectionContextReady, collectionContextMessage, resetRealtimeActiveContextUpdate]);
+  }, [cellName, shift, operator, operatorId, machine, collectionOnline, enqueue, processNow, updateFeedback, activeDowntime, collectionContextReady, collectionContextMessage, resetRealtimeActiveContextUpdate, opSession?.team]);
 
   // Aberturas de modais operacionais
   const handleOpenRejectModal = (piece) => {
@@ -1222,6 +1224,7 @@ export default function TraceabilityCollection({ embedded = false }) {
         />
       )}
 
+      <CollectionTeamBanner team={opSession?.team} operator={operator} cellName={cellName} machineName={machine?.name} />
       {/* Contexto de coleta (célula, máquina, turno, operador) */}
       <div className="flex flex-col sm:flex-row gap-3 sm:items-start bg-card border border-border rounded-2xl p-4">
         <div className="space-y-1.5 flex-1">
@@ -1480,6 +1483,7 @@ export default function TraceabilityCollection({ embedded = false }) {
 
       <CollectionErrorBoundary onReset={() => setKioskOpen(false)}>
         <CollectionFullscreenKiosk
+          team={opSession?.team}
           open={kioskOpen}
           modalOpen={traceabilityOpen || rejectModalOpen || downtimeDialogOpen || readingOccurrenceOpen}
           volumeEntry={scanner.props.volumeEntry}
