@@ -1,0 +1,55 @@
+name: Focus mode interaction regression
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/components/collection/**'
+      - 'src/components/traceability/**'
+      - 'src/components/entry/OccurrenceQuickDialog.jsx'
+      - 'src/components/ui/**'
+      - 'src/pages/TraceabilityCollection.jsx'
+      - 'src/styles/**'
+      - 'src/index.css'
+      - 'scripts/focus-mode-smoke.mjs'
+      - '.github/workflows/focus-mode-ci.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'src/components/collection/**'
+      - 'src/components/traceability/**'
+      - 'src/components/entry/OccurrenceQuickDialog.jsx'
+      - 'src/components/ui/**'
+      - 'src/pages/TraceabilityCollection.jsx'
+      - 'src/styles/**'
+      - 'src/index.css'
+      - 'scripts/focus-mode-smoke.mjs'
+      - '.github/workflows/focus-mode-ci.yml'
+permissions:
+  contents: read
+jobs:
+  focus:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx vitest run src/components/collection/__tests__/focusModeOverlays.test.jsx src/components/collection/__tests__/CollectionFullscreenKiosk.test.jsx src/components/collection/__tests__/CollectionVolumeEntryPanel.test.jsx
+      - name: Install isolated browser
+        run: npx playwright install --with-deps chromium > /tmp/focus-browser.log 2>&1 || { tail -60 /tmp/focus-browser.log; exit 1; }
+      - name: Reproduce hidden dialogs on the original commit with synthetic data
+        run: FOCUS_BASELINE=1 node scripts/focus-mode-smoke.mjs
+      - name: Verify real controls in both themes and fullscreen modes
+        run: node scripts/focus-mode-smoke.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: focus-mode-validation
+          path: artifacts/focus-mode/
+          retention-days: 7
