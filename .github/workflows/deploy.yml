@@ -25,6 +25,7 @@ env:
   REQUIRED_IMMEDIATE_GATE_MIGRATION_VERSION: "20260913043419"
   REQUIRED_IMMEDIATE_GATE_RELEASE_VERSION: "20260913_acprod_collection_immediate_owner_gate_v1_1"
   REQUIRED_SECTOR_RELEASE_VERSION: "20260927_dashboard_sectors_v1"
+  REQUIRED_COLLECTION_TEAMS_RELEASE_VERSION: "20260928_collection_teams_v1"
 
 concurrency:
   group: acprod2-${{ github.workflow }}-${{ github.ref }}
@@ -143,6 +144,37 @@ jobs:
           if payload.get('ready') is not True or payload.get('release_version') != expected_release:
               raise SystemExit('ERRO: as migrações de setores exigidas não foram confirmadas. O front-end não será publicado.')
           print(f'DASHBOARD_SECTOR_RELEASE_OK release={expected_release}')
+          PY
+
+      - name: Confirmar release de equipes da coleta
+        env:
+          SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          set -euo pipefail
+          response_file="$(mktemp)"
+          trap 'rm -f "$response_file"' EXIT
+          curl --fail --silent --show-error \
+            --connect-timeout 10 --max-time 30 \
+            --request POST \
+            --header "apikey: ${SUPABASE_ANON_KEY}" \
+            --header "Authorization: Bearer ${SUPABASE_ANON_KEY}" \
+            --header "Content-Type: application/json" \
+            --data '{}' \
+            "${SUPABASE_URL}/rest/v1/rpc/get_collection_teams_release_v1" \
+            > "$response_file"
+          python3 - "$response_file" <<'PY'
+          import json
+          import os
+          import sys
+          from pathlib import Path
+          payload = json.loads(Path(sys.argv[1]).read_text(encoding='utf-8'))
+          if not isinstance(payload, dict):
+              raise SystemExit('ERRO: marcador de equipes retornou formato inválido. O front-end não será publicado.')
+          expected_release = os.environ['REQUIRED_COLLECTION_TEAMS_RELEASE_VERSION']
+          if payload.get('ready') is not True or payload.get('release_version') != expected_release:
+              raise SystemExit('ERRO: as migrações de equipes exigidas não foram confirmadas. O front-end não será publicado.')
+          print(f'COLLECTION_TEAMS_RELEASE_OK release={expected_release}')
           PY
 
       - name: Consultar marcador fail-closed do banco

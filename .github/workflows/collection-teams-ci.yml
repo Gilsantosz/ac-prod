@@ -43,4 +43,14 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Login, history, attribution and focus regressions
-        run: npx vitest run src/lib/gamificationProduction.test.js src/lib/collectionTeamHistory.test.js src/lib/operatorSessionService.test.js src/components/collection/__tests__/CollectionFullscreenKiosk.test.jsx
+        run: npx vitest run src/lib/gamificationProduction.test.js src/lib/collectionTeamHistory.test.js src/lib/operatorSessionService.test.js src/lib/operatorTeamSession.test.js src/components/collection/__tests__/CollectionFullscreenKiosk.test.jsx
+      - name: Install isolated browser
+        run: npx playwright install --with-deps chromium > /tmp/team-browser.log 2>&1 || { tail -60 /tmp/team-browser.log; exit 1; }
+      - name: Actual login, crew history and complete Gamification in both themes
+        run: node scripts/collection-teams-smoke.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: collection-teams-browser
+          path: artifacts/collection-teams/
+          retention-days: 7
