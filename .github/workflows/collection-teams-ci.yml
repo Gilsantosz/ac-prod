@@ -1,0 +1,46 @@
+name: Collection teams and production ranking
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, codex/collection-teams-gamification]
+    paths:
+      - 'src/**'
+      - 'supabase/migrations/*collection_work_teams*'
+      - 'supabase/rollbacks/*collection_work_teams*'
+      - 'tests/collection-teams/**'
+      - 'scripts/test-collection-work-teams-db.sh'
+      - 'scripts/collection-teams-smoke.mjs'
+      - '.github/workflows/collection-teams-ci.yml'
+permissions:
+  contents: read
+jobs:
+  database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Disposable PostgreSQL 17, permissions, attribution, concurrency and rollback
+        run: bash scripts/test-collection-work-teams-db.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: collection-teams-db
+          path: test-results/collection-teams-db/
+          retention-days: 7
+  participants:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Login, history, attribution and focus regressions
+        run: npx vitest run src/lib/gamificationProduction.test.js src/lib/collectionTeamHistory.test.js src/lib/operatorSessionService.test.js src/components/collection/__tests__/CollectionFullscreenKiosk.test.jsx
