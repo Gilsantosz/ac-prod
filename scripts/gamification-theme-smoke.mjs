@@ -29,7 +29,7 @@ await writeFile(path.join(root, 'transport.js'), `
 const handlers=[];
 const req=(name,args)=>{const promise=Promise.resolve().then(()=>{
  if(name!=='get_gamification_production_v1')throw new Error('Unexpected RPC '+name);
- return {data:{groups:[{cell:'Corte',cell_key:'corte',unit:'pieces',quantity:100,entry_count:2,member_ids:['op-a'],members:[{operator_id:'op-a',name:'Operador teste'}]}],active_teams:[],generated_at:new Date().toISOString()},error:null};
+ return {data:{groups:[{cell:'Corte',cell_key:'corte',unit:'pieces',quantity:100,entry_count:2,member_ids:['op-a'],members:[{operator_id:'op-a',name:'Operador teste'}]}],active_teams:[],attribution_policy:'equal_share_v1',generated_at:new Date().toISOString()},error:null};
 });promise.abortSignal=()=>promise;return promise;};
 export const supabase={
  from(table){const plan={table,filters:[],orders:[]};const query={};
@@ -107,6 +107,10 @@ try {
     const dailyRow = matrix.locator('tbody tr').filter({ has: daily.getByRole('cell', { name: 'Corte', exact: true }) });
     const scoreRow = score.locator('tbody tr').filter({ hasText: 'Corte' });
     await dailyRow.waitFor(); await scoreRow.waitFor();
+    const people = game.getByTestId('production-people-ranking');
+    await people.getByRole('table', { name: 'Ranking de produção' }).waitFor();
+    await people.getByRole('button', { name: 'Operadores', exact: true }).click();
+    await people.getByRole('cell', { name: 'Operador teste', exact: true }).waitFor();
     assert.equal(await dailyRow.locator('td').nth(3).innerText(), '100');
     assert.equal(await dailyRow.locator('td').nth(4).innerText(), '100');
     assert.equal(await scoreRow.locator('td').nth(7).innerText(), '130');
@@ -124,6 +128,8 @@ try {
     await game.getByLabel('Unidade das metas', { exact: true }).selectOption('meters');
     await score.getByRole('cell', { name: '12,75', exact: true }).first().waitFor();
     for (const p of [daily, game]) assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'No page-wide horizontal overflow');
+    assert.equal(await people.getByRole('alert').count(), 0);
+    await daily.locator('.recharts-area-dot').first().waitFor();
     await capture(daily, `summary-${width}-${theme}`); await capture(game, `gamification-${width}-${theme}`);
     await daily.getByRole('button', { name: 'Exportar', exact: true }).click();
     const downloadPromise = daily.waitForEvent('download');
@@ -142,11 +148,15 @@ try {
       });
     });
     assert.ok(checked, 'Export contains authoritative target and unchanged output');
+    await game.getByRole('combobox', { name: 'Mês', exact: true }).click();
+    await game.getByRole('listbox').waitFor();
+    assert.equal(await game.getByRole('option').count(), 12);
+    await game.keyboard.press('Escape');
     await game.evaluate(async () => { window.fixture.denied = true; await window.fixture.invalidate(); });
     await game.getByTestId('goal-ranking').getByRole('alert').waitFor();
     assert.equal(await game.getByRole('table', { name: 'Ranking de metas vigentes' }).count(), 0);
     assert.deepEqual(errors, []);
-    results.push({ width, theme, independentCaches: 2, updatedGoal: 200, preservedProduction: 100, attainment: 50, recalculatedPoints: 40, decimal: 12.75, excel: true, permissionFailure: true });
+    results.push({ width, theme, independentCaches: 2, updatedGoal: 200, preservedProduction: 100, attainment: 50, recalculatedPoints: 40, decimal: 12.75, excel: true, permissionFailure: true, participantRanking: true, singleChartPoint: true, monthMenu: true });
     await Promise.all(contexts.map(c => c.close()));
   }
   await writeFile(path.join(artifacts, 'results.json'), JSON.stringify({ passed: true, results, goalWrites, productionWrites: 0 }, null, 2));
