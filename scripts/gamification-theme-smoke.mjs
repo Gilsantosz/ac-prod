@@ -60,7 +60,7 @@ async function darkMeasurements(page) {
     const titleContrast = ratio(rgb(getComputedStyle(title).color), token('--background'));
     // Worst endpoint of the actual shared gradient, including translucent badge
     // fills and the neutral table-header/row hover layer, not white assumptions.
-    const text = [...pageRoot.querySelectorAll('p, span, th, td, h3')].filter(el => el.children.length === 0 && el.textContent.trim());
+    const text = [...pageRoot.querySelectorAll('p, span, th, td, h3, div[title]')].filter(el => el.children.length === 0 && el.textContent.trim());
     const values = text.map(el => {
       const fg = rgb(getComputedStyle(el).color);
       const bg = rgb(getComputedStyle(el).backgroundColor);
@@ -145,7 +145,14 @@ try {
         assert.ok(await menu.evaluate(el => getComputedStyle(el).backgroundColor.match(/\d+/g).map(Number).every(n => n < 100)));
       }
       await screenshot(page, `fixed-${key}-month-menu`);
-      await page.keyboard.press('Home'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter');
+      // Radix defers arrow-key focus. Wait for each destination before issuing
+      // the next key; otherwise Enter can confirm the still-focused old month.
+      await page.keyboard.press('Home');
+      await page.waitForFunction(() => document.activeElement === document.querySelectorAll('[role="listbox"] [role="option"]')[0]);
+      await page.keyboard.press('ArrowDown');
+      await page.waitForFunction(() => document.activeElement === document.querySelectorAll('[role="listbox"] [role="option"]')[1]);
+      await page.keyboard.press('Enter');
+      await menu.waitFor({ state: 'detached' });
       await page.getByRole('table').getByText('Mês anterior', { exact: true }).waitFor();
       assert.equal(await page.locator('tbody tr').count(), 1);
       await page.evaluate(next => window.fixture.setTheme(next), theme === 'dark' ? 'light' : 'dark');
