@@ -1,0 +1,106 @@
+name: Prepare collection team UI integration
+on:
+  push:
+    branches: [codex/collection-teams-gamification]
+    paths: ['.github/workflows/prepare-team-ui.yml']
+permissions:
+  contents: write
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - name: Apply bounded exact replacements
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          def edit(name,old,new):
+            p=Path(name);s=p.read_text();assert s.count(old)==1,(name,old[:80]);p.write_text(s.replace(old,new,1))
+          p='src/lib/operatorSessionService.js'
+          edit(p,"{ purpose = 'production' } = {}) {","{ purpose = 'production', teammates = [] } = {}) {")
+          edit(p,"  if (!registration?.trim()) throw new Error('Informe a matrícula.');", "  if (!registration?.trim()) throw new Error('Informe a matrícula.');\n  if (!Array.isArray(teammates) || teammates.length > 19 || (purpose !== 'production' && teammates.length)) throw new Error('Equipe inválida para esta sessão.');\n  if (teammates.some(m => !m?.login_name?.trim() || !m?.registration?.trim())) throw new Error('Informe nome/login e matrícula dos colaboradores adicionais.');")
+          edit(p,"    : 'operator_login_v2';", "    : teammates.length ? 'operator_team_login_v1' : 'operator_login_v2';")
+          edit(p,'    p_device_id: deviceId\n',"    p_device_id: deviceId,\n    ...(purpose === 'production' && teammates.length ? { p_members: teammates.map(({ login_name, registration }) => ({ login_name: login_name.trim(), registration: registration.trim() })) } : {}),\n")
+          edit(p,'    device_id: deviceId,\n', '    device_id: deviceId,\n    ...(data.team ? { team: data.team } : {}),\n')
+          edit(p,"supabase.rpc('set_operator_session_context',", "supabase.rpc(session.team?.id ? 'set_collection_team_context_v1' : 'set_operator_session_context',")
+          edit(p,"    if (!data?.success) throw new Error(data?.error || 'Falha ao definir posto operacional.');", "    if (!data?.success) throw new Error(data?.error || 'Falha ao definir posto operacional.');\n    if (session.team?.id && (data.team?.id !== session.team.id || !Array.isArray(data.team?.members))) throw new Error('Não foi possível confirmar os participantes da equipe.');")
+          edit(p,'      context_pending: false,\n','      context_pending: false,\n      ...(data.team ? { team: data.team } : {}),\n')
+          edit(p,"supabase.rpc('heartbeat_operator_session',", "supabase.rpc(session.team?.id ? 'heartbeat_collection_team_v1' : 'heartbeat_operator_session',")
+          p='src/hooks/useOperatorSession.js'
+          edit(p,'async (loginName, registration) =>','async (loginName, registration, teammates = []) =>')
+          edit(p,'loginOperator(loginName, registration, { purpose })','loginOperator(loginName, registration, { purpose, ...(teammates.length ? { teammates } : {}) })')
+          p='src/components/entry/OperationalLoginGate.jsx'
+          edit(p,"import { useAuth } from '@/lib/AuthContext';", "import { useAuth } from '@/lib/AuthContext';\nimport CollectionTeamFields from '@/components/entry/CollectionTeamFields';")
+          edit(p,"  sessionPurpose = 'production',", "  sessionPurpose = 'production',\n  allowTeam = false,")
+          edit(p,"  const [name, setName] = useState('');", "  const [name, setName] = useState('');\n  const [teammates, setTeammates] = useState([]);")
+          edit(p,'      await login(name, registration);',"      if (allowTeam && sessionPurpose === 'production' && teammates.length) await login(name, registration, teammates);\n      else await login(name, registration);\n      setRegistration('');\n      setTeammates([]);")
+          edit(p,'              {/* Exibição de erro */}',"              {allowTeam && sessionPurpose === 'production' && <CollectionTeamFields members={teammates} onChange={setTeammates} disabled={loading} />}\n\n              {/* Exibição de erro */}")
+          edit(p,'disabled={loading || !name.trim() || !registration.trim()}', 'disabled={loading || !name.trim() || !registration.trim() || teammates.some(member => !member.login_name.trim() || !member.registration.trim())}')
+          edit(p,'<span>{submitLabel}</span>',"<span>{sessionPurpose === 'production' && teammates.length ? `Iniciar com ${teammates.length + 1} colaboradores` : submitLabel}</span>")
+          p='src/pages/CollectionPage.jsx'
+          edit(p,'        <OperationalLoginGate\n','        <OperationalLoginGate\n          allowTeam\n')
+          edit(p,'<span>Trocar Operador</span>','<span>Trocar operador / equipe</span>')
+          p='src/pages/TraceabilityCollection.jsx'
+          anchor="import CollectionLotBanner from '@/components/collection/CollectionLotBanner';"
+          edit(p,anchor,anchor+"\nimport CollectionTeamBanner from '@/components/collection/CollectionTeamBanner';")
+          edit(p,'      event_kind: COLLECTION_EVENT_KINDS.PRODUCTION_STAGE,','      event_kind: COLLECTION_EVENT_KINDS.PRODUCTION_STAGE,\n      collection_team: opSession?.team || null,')
+          edit(p,'collectionContextMessage, resetRealtimeActiveContextUpdate]);','collectionContextMessage, resetRealtimeActiveContextUpdate, opSession?.team]);')
+          anchor='      {/* Contexto de coleta (célula, máquina, turno, operador) */}'
+          edit(p,anchor,'      <CollectionTeamBanner team={opSession?.team} operator={operator} cellName={cellName} machineName={machine?.name} />\n'+anchor)
+          edit(p,'        <CollectionFullscreenKiosk\n','        <CollectionFullscreenKiosk\n          team={opSession?.team}\n')
+          p='src/components/collection/CollectionFullscreenKiosk.jsx'
+          anchor="import '@/styles/collection-focus.css';"
+          edit(p,anchor,anchor+"\nimport CollectionTeamBanner from '@/components/collection/CollectionTeamBanner';")
+          edit(p,'  operatorId,\n  mode,','  operatorId,\n  team,\n  mode,')
+          edit(p,'      </header>\n','      </header>\n      {team && <div className="px-4 pt-3 sm:px-6"><CollectionTeamBanner team={team} operator={operator} cellName={cellName} machineName={machine?.name} /></div>}\n')
+          p='src/lib/collectionService.js'
+          anchor="import { supabase } from '@/lib/supabaseClient';"
+          edit(p,anchor,anchor+"\nimport { enrichCollectionTeamHistory } from '@/lib/collectionTeamHistory';")
+          edit(p,'  return enrichCollectionRowsWithCurrentPieceStatus(data || [], status);','  const rows = await enrichCollectionRowsWithCurrentPieceStatus(data || [], status);\n  return enrichCollectionTeamHistory(rows);')
+          p='src/lib/collectionLocalProjection.js'
+          edit(p,'    client_event_id: clientEventId,\n    created_at: createdAt,',"    client_event_id: clientEventId,\n    ...(event.collection_team ? { collection_team: event.collection_team, team_source: 'local-session' } : {}),\n    created_at: createdAt,")
+          p='src/components/collection/CollectionReadItem.jsx'
+          anchor='      {/* Topo do card: Horário, Código e Status */}'
+          edit(p,anchor,'''      {read.collection_team?.members?.length > 1 && <p className="rounded-lg border border-emerald-500/20 bg-emerald-500/10 p-2 text-[11px] text-foreground" data-testid="reading-team">
+                  <strong>{read.collection_team.members.length === 2 ? 'Dupla' : 'Equipe'} ({read.collection_team.members.length}): </strong>{read.collection_team.members.map(m => m.name).join(' + ')}
+                  {read.team_source === 'local-session' && <span className="block text-muted-foreground">Participantes da sessão local; aguardando confirmação do histórico.</span>}
+                </p>}
+                {read.team_unavailable && <p className="text-[11px] text-amber-700 dark:text-amber-300">Participantes da equipe indisponíveis nesta consulta.</p>}
+          '''+anchor)
+          p='src/pages/Gamification.jsx'
+          anchor="import Leaderboard from '@/components/gamification/Leaderboard';"
+          edit(p,anchor,anchor+"\nimport ProductionLeaderboard from '@/components/gamification/ProductionLeaderboard';")
+          anchor='      {monthEntries.length === 0 ? ('
+          edit(p,anchor,'      <ProductionLeaderboard month={month} />\n      <div className="border-t border-border/60 pt-5"><h2 className="text-lg font-bold text-foreground">Metas e conquistas por célula</h2><p className="text-xs text-muted-foreground">Visão anterior por atingimento, baseada nos últimos 2.000 apontamentos carregados. O ranking de produção acima consulta o mês completo.</p></div>\n'+anchor)
+          p='src/pages/Gamification.theme.test.jsx'
+          edit(p,"describe('Gamificação:","vi.mock('@/components/gamification/ProductionLeaderboard', () => ({ default: () => null }));\n\ndescribe('Gamificação:")
+          p='scripts/gamification-theme-smoke.mjs'
+          anchor="await writeFile(path.join(root, 'data.js'),"
+          edit(p,anchor,"// Legacy surfaces retain pixel comparisons; collection-teams-smoke covers the full new page.\nconst currentSource = await readFile(path.join(repo, 'src/pages/Gamification.jsx'), 'utf8');\nawait writeFile(path.join(root, 'LegacyCurrent.jsx'), currentSource.replace(/^import ProductionLeaderboard.*$/m, '').replace(/      <ProductionLeaderboard month=\\{month\\} \\/>\\n/, '').replace(/      <div className=\"border-t border-border/60 pt-5\"><h2 className=\"text-lg font-bold text-foreground\">Metas e conquistas por célula<\\/h2>.*?<\\/div>\\n/s, ''));\n"+anchor)
+          edit(p,"import Gamification from '@/pages/Gamification';", "import Gamification from './LegacyCurrent';")
+          p=Path('.github/workflows/deploy.yml');s=p.read_text()
+          start=s.index('      - name: Confirmar release de setores do painel')
+          end=s.index('      - name: Consultar marcador fail-closed do banco',start)
+          block=s[start:end].replace('Confirmar release de setores do painel','Confirmar release de equipes da coleta').replace('get_dashboard_sector_release_v1','get_collection_teams_release_v1').replace('REQUIRED_SECTOR_RELEASE_VERSION','REQUIRED_COLLECTION_TEAMS_RELEASE_VERSION').replace('DASHBOARD_SECTOR_RELEASE_OK','COLLECTION_TEAMS_RELEASE_OK').replace('setores','equipes')
+          s=s[:end]+block+s[end:]
+          s=s.replace('  REQUIRED_SECTOR_RELEASE_VERSION: "20260927_dashboard_sectors_v1"','  REQUIRED_SECTOR_RELEASE_VERSION: "20260927_dashboard_sectors_v1"\n  REQUIRED_COLLECTION_TEAMS_RELEASE_VERSION: "20260928_collection_teams_v1"',1);p.write_text(s)
+          # Correct two quoted identifiers in the SQL acceptance fixture, retaining assertions.
+          p=Path('tests/collection-teams/acceptance.sql');s=p.read_text();assert s.count("->>'session_token,")==2;s=s.replace("->>'session_token,","->>'session_token',");p.write_text(s)
+          Path('.github/workflows/team-source-inspection.yml').unlink()
+          Path('.github/workflows/prepare-team-ui.yml').unlink()
+          PY
+      - run: npm ci
+      - run: npm run lint && npm run typecheck
+      - name: Commit exact integration without temporary writers
+        run: |
+          git diff --check
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add src scripts/gamification-theme-smoke.mjs tests/collection-teams/acceptance.sql .github/workflows
+          git commit -m 'feat: connect collection crews to live production ranking and history'
+          git push origin HEAD:codex/collection-teams-gamification
