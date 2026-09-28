@@ -10,6 +10,7 @@
     "run_worker_first": ["/api/copilot/*"]
   },
   "ai": { "binding": "AI" },
+  "vars": { "COPILOT_WEB_PROVIDER": "parallel-free" },
   "ratelimits": [
     { "name": "COPILOT_LIMITER", "namespace_id": "9282601", "simple": { "limit": 6, "period": 60 } },
     { "name": "COPILOT_IP_LIMITER", "namespace_id": "9282602", "simple": { "limit": 120, "period": 60 } }

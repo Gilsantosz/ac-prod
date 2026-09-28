@@ -37,11 +37,21 @@ export default function AiConversationPanel({ user }) {
   const [webSearch, setWebSearch] = useState(false);
   const busy = useRef(false);
   const active = useRef(null);
+  const connection = useRef(null);
   const revision = useRef(0);
   const bottom = useRef(null);
   const refreshStatus = useCallback(async (signal) => {
-    try { const result = await getConversationStatus(signal); if (!signal?.aborted) { setStatus(result); setStatusError(''); } }
-    catch (error) { if (!signal?.aborted) { setStatus(null); setStatusError(error.message); } }
+    connection.current?.abort();
+    const controller = new AbortController(); connection.current = controller;
+    const abort = () => controller.abort();
+    if (signal?.aborted) controller.abort();
+    signal?.addEventListener('abort', abort, { once: true });
+    try {
+      const result = await getConversationStatus(controller.signal);
+      if (!controller.signal.aborted) { setStatus(result); setStatusError(''); }
+    } catch (error) {
+      if (!controller.signal.aborted) { setStatus(null); setStatusError(error.message); }
+    } finally { signal?.removeEventListener('abort', abort); }
   }, []);
   useEffect(() => {
     const controller = new AbortController();
@@ -55,7 +65,7 @@ export default function AiConversationPanel({ user }) {
         if (!error && data?.length === 1) setSectorId(data[0].id);
       });
     }
-    return () => { controller.abort(); active.current?.abort(); revision.current += 1; };
+    return () => { controller.abort(); active.current?.abort(); connection.current?.abort(); revision.current += 1; };
   }, [user?.id, refreshStatus]);
   useEffect(() => { bottom.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' }); }, [messages, loading]);
 
@@ -84,6 +94,9 @@ export default function AiConversationPanel({ user }) {
   const stop = () => { revision.current += 1; active.current?.abort(); busy.current = false; setLoading(false);
     setMessages((current) => [...current, { role: 'assistant', error: true, content: 'Espera cancelada. Nenhuma ação operacional foi executada. O provedor pode concluir o processamento já iniciado.' }]); };
   const changeScope = (change) => { resetConversation(); change(); };
+  const researchLabel = !status ? 'Pesquisa web: conexão não confirmada'
+    : status.webSearch ? (status.webSearchProvider === 'parallel-free' ? 'Pesquisa web disponível · acesso gratuito limitado' : 'Pesquisa web configurada')
+      : (status.webSearchNotice || 'Sem pesquisa web configurada');
 
   return <div className="space-y-3">
     <div className="flex flex-wrap gap-2" role="group" aria-label="Modo da IA">
@@ -92,7 +105,7 @@ export default function AiConversationPanel({ user }) {
     </div>
     {mode === 'commands' ? <AiAssistantPanel user={user} /> : <IndustrialSectionCard title="Copilot · Conversa inteligente" subtitle="Ideias, análise crítica, qualidade, produção e aprendizado — com contexto e limites claros." icon={Bot}>
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3 text-xs text-muted-foreground">
-        <span>{status?.conversational ? 'Motor conversacional configurado' : statusError ? 'Conexão não confirmada' : 'Verificando conexão…'} · {status?.webSearch ? 'Pesquisa web configurada' : 'Sem pesquisa web configurada'}</span>
+        <span>{status?.conversational ? 'Motor conversacional configurado' : statusError ? 'Conexão não confirmada' : 'Verificando conexão…'} · {researchLabel}</span>
         <div className="flex gap-2"><Button size="sm" variant="ghost" onClick={() => refreshStatus()} disabled={loading} aria-label="Verificar conexão"><RefreshCw className="h-4 w-4" /></Button><Button size="sm" variant="outline" onClick={resetConversation}>Nova conversa</Button></div>
       </div>
       <div className="rounded-lg border border-border bg-muted/30 p-3 mb-3 space-y-2">
@@ -105,7 +118,8 @@ export default function AiConversationPanel({ user }) {
           <input aria-label="Célula da análise" value={cell} disabled={loading} onChange={(event) => changeScope(() => setCell(event.target.value))} className={selectClass} placeholder="Célula exata (opcional)" />
           <select aria-label="Período da análise" value={days} disabled={loading} onChange={(event) => changeScope(() => setDays(Number(event.target.value)))} className={selectClass}><option value={1}>Hoje</option><option value={7}>Últimos 7 dias</option><option value={30}>Últimos 30 dias</option></select>
         </div>}
-        <p className="text-xs text-muted-foreground">{webSearch ? 'Somente o texto da pergunta será enviado à pesquisa externa. Não inclua informações privadas. O histórico e os dados operacionais não são enviados à pesquisa.' : includeData ? 'Nova consulta ao Supabase a cada pergunta. O período do seletor será usado, salvo quando a pergunta informar hoje, ontem ou últimos N dias. Trocar o escopo inicia nova conversa.' : 'Conversa geral: sem consultar registros internos. Conhecimento do modelo não equivale a pesquisa atual na internet.'}</p>
+        <p className="text-xs text-muted-foreground">{webSearch ? 'Somente o texto da pergunta será enviado ao provedor de pesquisa externa. Não inclua informações privadas. Ativar a pesquisa desmarca os dados internos e inicia nova conversa; o histórico e os registros da fábrica não são enviados.' : includeData ? 'Nova consulta ao Supabase a cada pergunta. O período do seletor será usado, salvo quando a pergunta informar hoje, ontem ou últimos N dias. Trocar o escopo inicia nova conversa.' : 'Conversa geral: sem consultar registros internos. Para pesquisar fontes atuais, marque Pesquisar web. Conhecimento do modelo não equivale a pesquisa na internet.'}</p>
+        {webSearch && status?.webSearchNotice && <p className="text-xs text-muted-foreground">{status.webSearchNotice}</p>}
       </div>
       {statusError && <p role="alert" className="text-sm p-3 mb-3 rounded-md border border-amber-400/40 bg-amber-500/10 text-foreground">{statusError}</p>}
       <div role="log" aria-label="Conversa com a IA" aria-live="polite" aria-busy={loading} className="h-[min(540px,58vh)] min-h-64 overflow-y-auto space-y-4 pr-1">
@@ -114,8 +128,10 @@ export default function AiConversationPanel({ user }) {
           <div className="space-y-2 break-words [&_p]:my-2 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_h2]:font-bold [&_h3]:font-semibold [&_pre]:overflow-x-auto [&_pre]:bg-muted [&_pre]:p-3">
             <ReactMarkdown skipHtml components={{ a: SafeLink, img: () => null }}>{message.content}</ReactMarkdown>
           </div>
-          {message.model && <p className="text-[11px] text-muted-foreground mt-3">{message.webUsed ? 'Internet consultada · fontes abaixo' : 'Internet não consultada'} · {new Date(message.generatedAt).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}</p>}
-          {message.sources?.length > 0 && <div className="mt-2 space-y-1">{message.sources.map((source) => <p key={source.url}><SafeLink href={source.url}>{source.title}</SafeLink></p>)}</div>}
+          {message.generatedAt && <p className="text-[11px] text-muted-foreground mt-3">{message.webUsed ? 'Internet consultada · fontes abaixo' : 'Internet não consultada'} · {new Date(message.generatedAt).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}</p>}
+          {message.sources?.length > 0 && <div className="mt-2 space-y-1">{message.sources.map((source, sourceIndex) => <p key={source.url}><SafeLink href={source.url}>[{source.number || sourceIndex + 1}] {source.title}</SafeLink>{source.publishedAt && <span className="text-xs text-muted-foreground"> · Publicação: {source.publishedAt}</span>}</p>)}</div>}
+          {message.researchNotice && <p className="mt-2 text-xs text-muted-foreground">{message.researchNotice}</p>}
+          {message.warning && <p className="mt-2 text-xs text-amber-600 dark:text-amber-400">{message.warning}</p>}
           {message.snapshot && <details className="mt-3 rounded-md border border-border p-2 text-xs"><summary className="cursor-pointer font-medium">Fontes, período e cobertura {message.snapshot.status === 'unavailable' ? '— consulta indisponível' : `— ${message.snapshot.sector}`}</summary>
             {message.snapshot.range && <p className="mt-2">{message.snapshot.range.startDate} a {message.snapshot.range.endDate} · {message.snapshot.cells?.join(', ')}</p>}
             {message.snapshot.warning && <p className="mt-2">{message.snapshot.warning}</p>}
