@@ -18,6 +18,7 @@ import OperationalInsights from '@/components/reports/OperationalInsights';
 import { aggregateAnalysis } from '@/lib/operationalAnalysis';
 import { buildDashboardGoalAnalysis, aggregateGoalBuckets } from '@/lib/dashboardGoalAnalysis';
 import PageHeader from '@/components/ui/PageHeader';
+import TvBrandHeading from '@/components/dashboard/TvBrandHeading';
 import { useKiosk } from '@/lib/KioskContext';
 import { useCells } from '@/hooks/useCells';
 import {
@@ -368,9 +369,7 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
       )}
       {kiosk && (
         <div className="dashboard-shell-header bg-card/40 border border-border/40 p-4 sm:p-5 rounded-2xl flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-foreground">
-            AC.Prod2 <span className="text-primary">/</span> {scope.name}{activeCell !== 'all' ? ` · ${activeCell}` : ''}
-          </h1>
+          <TvBrandHeading sectorName={scope.name} cellName={activeCell} />
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full sm:w-auto">
             {!scope.preparation && <SectorSelector sectors={scope.available} value={scope.id} onChange={onSectorChange} isAdmin={isAdmin} />}
             <button

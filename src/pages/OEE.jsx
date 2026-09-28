@@ -87,7 +87,7 @@ export default function OEE() {
       style={{
         minHeight: '100vh',
         background: dark
-          ? 'linear-gradient(135deg, hsl(240 10% 3.9%) 0%, hsl(240 10% 5%) 55%, hsl(160 30% 5%) 100%)'
+          ? 'var(--app-background-image), hsl(var(--background))'
           : 'linear-gradient(135deg, #ffffff 0%, #f0fdf4 55%, #dcfce7 100%)',
         transition: 'background 0.4s ease',
       }}
