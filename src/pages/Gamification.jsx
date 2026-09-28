@@ -15,6 +15,7 @@ import {
 import { buildLeaderboard } from '@/lib/gamification';
 import Podium from '@/components/gamification/Podium';
 import Leaderboard from '@/components/gamification/Leaderboard';
+import '@/styles/gamification-theme.css';
 
 export default function Gamification() {
   const [month, setMonth] = useState(format(new Date(), 'yyyy-MM'));
@@ -68,7 +69,7 @@ export default function Gamification() {
   }, [rows]);
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 space-y-6 sm:space-y-8 max-w-[1400px] mx-auto animate-fade-up">
+    <div className="gamification-page p-4 sm:p-6 lg:p-8 space-y-6 sm:space-y-8 max-w-[1400px] mx-auto animate-fade-up">
       {/* Header Customizado de Alta Fidelidade */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-100/60">
         <div className="flex items-center gap-4">
@@ -87,17 +88,17 @@ export default function Gamification() {
 
         {/* Seletor de Mês */}
         <div className="space-y-1.5 self-end sm:self-auto min-w-[180px]">
-          <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block pl-1">
+          <label htmlFor="gamification-month" className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block pl-1">
             Mês
-          </span>
+          </label>
           <Select value={month} onValueChange={setMonth}>
-            <SelectTrigger className="w-full bg-white border border-slate-200 text-slate-700 rounded-2xl shadow-sm pl-3 pr-2 py-1.5 h-10 flex items-center justify-between text-xs font-semibold focus:ring-1 focus:ring-slate-300">
+            <SelectTrigger id="gamification-month" className="w-full bg-white border border-slate-200 text-slate-700 rounded-2xl shadow-sm pl-3 pr-2 py-1.5 h-10 flex items-center justify-between text-xs font-semibold focus:ring-1 focus:ring-slate-300">
               <div className="flex items-center gap-2">
                 <Calendar className="w-4 h-4 text-slate-400 shrink-0" />
                 <SelectValue placeholder="Selecione o mês" />
               </div>
             </SelectTrigger>
-            <SelectContent className="rounded-2xl border-slate-100 shadow-md">
+            <SelectContent className="gamification-month-menu rounded-2xl border-slate-100 shadow-md">
               {months.map((m) => (
                 <SelectItem key={m.val} value={m.val} className="text-xs focus:bg-slate-50 rounded-lg">
                   {m.label}

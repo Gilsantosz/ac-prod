@@ -1,0 +1,82 @@
+/* Legacy gamification components intentionally retain their light classes.
+   Scope every override to this page and its explicitly marked Radix portal;
+   never repaint white document previews or unrelated application screens.
+   Surfaces reuse the approved dashboard tokens, not another dark palette. */
+:root.dark .gamification-page [class~="bg-white"] {
+  background-color: hsl(var(--card));
+  background-image: var(--card-gradient);
+  color: hsl(var(--card-foreground));
+  box-shadow: var(--app-surface-shadow);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+:root.dark .gamification-page :is(.text-slate-700, .text-slate-800, .text-slate-900) {
+  color: hsl(var(--foreground));
+}
+:root.dark .gamification-page :is(.text-slate-400, .text-slate-500, .text-slate-600) {
+  color: hsl(var(--muted-foreground));
+}
+:root.dark .gamification-page :is(.border-slate-100, .border-slate-200, [class~="border-slate-100/60"]) {
+  border-color: hsl(var(--border) / .65);
+}
+:root.dark .gamification-page :is([class~="bg-slate-50/50"], .bg-slate-100) {
+  background-color: hsl(var(--secondary) / .65);
+}
+:root.dark .gamification-page [class~="hover:bg-slate-50/40"]:hover {
+  background-color: hsl(var(--secondary) / .6);
+}
+:root.dark .gamification-page [class~="hover:bg-slate-50"]:hover {
+  background-color: hsl(var(--secondary));
+  color: hsl(var(--foreground));
+}
+
+/* Keep achievement/status meanings, but remove pastel-white backgrounds and
+   give the small labels enough contrast on the dark cards and table rows. */
+:root.dark .gamification-page :is(.bg-emerald-50, [class~="bg-emerald-50/60"]) { background-color: rgb(16 185 129 / .12); }
+:root.dark .gamification-page :is(.text-emerald-500, .text-emerald-600) { color: #6ee7b7; }
+:root.dark .gamification-page .border-emerald-100 { border-color: rgb(16 185 129 / .3); }
+:root.dark .gamification-page :is(.bg-amber-50, [class~="bg-amber-50/60"]) { background-color: rgb(245 158 11 / .12); }
+:root.dark .gamification-page :is(.text-amber-500, .text-amber-600, .text-amber-800) { color: #fcd34d; }
+:root.dark .gamification-page .border-amber-100 { border-color: rgb(245 158 11 / .3); }
+:root.dark .gamification-page .bg-blue-50 { background-color: rgb(59 130 246 / .12); }
+:root.dark .gamification-page .text-blue-600 { color: #93c5fd; }
+:root.dark .gamification-page .bg-purple-50 { background-color: rgb(168 85 247 / .12); }
+:root.dark .gamification-page .text-purple-600 { color: #d8b4fe; }
+:root.dark .gamification-page .bg-red-50 { background-color: rgb(239 68 68 / .12); }
+:root.dark .gamification-page .text-red-600 { color: #fca5a5; }
+:root.dark .gamification-page .border-red-100 { border-color: rgb(239 68 68 / .3); }
+:root.dark .gamification-page [class~="bg-orange-50/50"] { background-color: rgb(249 115 22 / .12); }
+:root.dark .gamification-page .text-orange-600 { color: #fdba74; }
+:root.dark .gamification-page :is(.border-orange-100, .border-orange-200) { border-color: rgb(249 115 22 / .4); }
+:root.dark .gamification-page .bg-yellow-50 { background-color: rgb(234 179 8 / .12); }
+:root.dark .gamification-page .text-yellow-800 { color: #fde047; }
+:root.dark .gamification-page .border-yellow-200 { border-color: rgb(234 179 8 / .3); }
+:root.dark .gamification-page .border-yellow-400 { border-color: rgb(250 204 21 / .65); }
+
+/* SelectContent portals are siblings of the page, not descendants. A solid
+   surface and explicit highlighted text avoid the old white keyboard focus. */
+:root.dark .gamification-month-menu[data-ui-layer="popup"] {
+  background: hsl(var(--popover));
+  border-color: hsl(var(--border) / .8);
+  color: hsl(var(--popover-foreground));
+  box-shadow: var(--app-surface-shadow);
+}
+:root.dark .gamification-month-menu :is([role="option"][data-highlighted], [role="option"][data-state="checked"]) {
+  background-color: hsl(var(--secondary));
+  color: hsl(var(--foreground));
+}
+:root.dark .gamification-page [role="combobox"]:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root.dark .gamification-page,
+  :root.dark .gamification-page *,
+  :root.dark .gamification-month-menu,
+  :root.dark .gamification-month-menu * {
+    animation-duration: .01ms !important;
+    transition-duration: .01ms !important;
+  }
+}

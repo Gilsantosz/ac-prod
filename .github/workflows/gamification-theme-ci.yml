@@ -1,0 +1,53 @@
+name: Gamification theme regression
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/pages/Gamification*'
+      - 'src/components/gamification/**'
+      - 'src/components/ui/**'
+      - 'src/styles/**'
+      - 'src/index.css'
+      - 'src/hooks/useTheme*'
+      - 'src/lib/gamification*'
+      - 'scripts/gamification-theme-smoke.mjs'
+      - '.github/workflows/gamification-theme-ci.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'src/pages/Gamification*'
+      - 'src/components/gamification/**'
+      - 'src/components/ui/**'
+      - 'src/styles/**'
+      - 'src/index.css'
+      - 'src/hooks/useTheme*'
+      - 'src/lib/gamification*'
+      - 'scripts/gamification-theme-smoke.mjs'
+      - '.github/workflows/gamification-theme-ci.yml'
+permissions:
+  contents: read
+jobs:
+  gamification:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx vitest run src/pages/Gamification.theme.test.jsx
+      - name: Install isolated browser
+        run: npx playwright install --with-deps chromium > /tmp/gamification-browser.log 2>&1 || { tail -60 /tmp/gamification-browser.log; exit 1; }
+      - name: Real page, dark contrast, light pixel baseline and month selector
+        run: node scripts/gamification-theme-smoke.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gamification-theme-validation
+          path: artifacts/gamification-theme/
+          retention-days: 7
