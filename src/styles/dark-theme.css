@@ -57,10 +57,11 @@
    explicitly, rather than matching arbitrary substrings such as hover:bg-card. */
 :root.dark :where(div, section, article, aside, header, nav, fieldset):is(
   .card-glass, .kpi-card, .modern-chart-card, .executive-kpi, .login-card,
-  [class~="bg-card"], [class~="bg-card/40"], [class~="bg-card/50"],
-  [class~="bg-card/60"], [class~="bg-card/70"], [class~="bg-card/75"],
+  [class~="bg-card"], [class~="bg-card/20"], [class~="bg-card/25"], [class~="bg-card/30"],
+  [class~="bg-card/40"], [class~="bg-card/45"], [class~="bg-card/50"],
+  [class~="bg-card/60"], [class~="bg-card/65"], [class~="bg-card/70"], [class~="bg-card/75"],
   [class~="bg-card/80"], [class~="bg-card/85"], [class~="bg-card/90"], [class~="bg-card/95"],
-  [class~="dark:bg-card"], [class~="dark:bg-card/75"],
+  [class~="dark:bg-card"], [class~="dark:bg-card/75"], [class~="dark:bg-card/80"],
   [class~="bg-popover"], [class~="bg-sidebar"],
   [class~="bg-slate-900"], [class~="bg-slate-900/60"],
   [class~="bg-slate-900/70"], [class~="bg-slate-900/80"], [class~="bg-slate-900/90"]
@@ -72,7 +73,12 @@
   -webkit-backdrop-filter: none;
 }
 
-:root.dark :is(.card-glass, .kpi-card, .modern-chart-card, .executive-kpi, .login-card, .app-surface) {
+:root.dark :is(.card-glass, .kpi-card, .modern-chart-card, .executive-kpi, .login-card),
+:root.dark .app-surface:is(
+  [class~="border-border"], [class~="border-border/20"], [class~="border-border/30"],
+  [class~="border-border/40"], [class~="border-border/50"], [class~="border-border/60"],
+  [class~="border-border/65"], [class~="border-border/70"], [class~="border-border/80"]
+) {
   border-color: hsl(var(--border) / .65);
 }
 
