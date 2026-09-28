@@ -1,0 +1,42 @@
+name: Finish exact collection integration
+on:
+  push:
+    branches: [codex/collection-teams-gamification]
+    paths: ['.github/workflows/resume-team-ui.yml']
+permissions:
+  contents: write
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - name: Apply reviewed integration and fix the legacy fixture matcher
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import textwrap
+          workflow=Path('.github/workflows/prepare-team-ui.yml').read_text()
+          code=workflow.split("          python3 - <<'PY'\n",1)[1].split('\n          PY\n',1)[0]
+          exec(compile(textwrap.dedent(code),'reviewed-team-integration','exec'))
+          p=Path('scripts/gamification-theme-smoke.mjs');lines=p.read_text().splitlines(True)
+          matches=[i for i,line in enumerate(lines) if "await writeFile(path.join(root, 'LegacyCurrent.jsx')" in line]
+          assert len(matches)==1
+          lines[matches[0]]="await writeFile(path.join(root, 'LegacyCurrent.jsx'), currentSource.replace(/^import ProductionLeaderboard.*$/m, '').replace(/^      <ProductionLeaderboard.*\\n/m, '').replace(/^      <div.*Metas e conquistas por célula.*\\n/m, ''));\n"
+          p.write_text(''.join(lines))
+          Path('.github/workflows/resume-team-ui.yml').unlink()
+          PY
+      - run: npm ci
+      - run: npm run lint && npm run typecheck
+      - name: Commit integration and remove temporary workflows
+        run: |
+          git diff --check
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add src scripts/gamification-theme-smoke.mjs tests/collection-teams/acceptance.sql .github/workflows
+          git commit -m 'feat: bind collection team login, history and participant rankings'
+          git push origin HEAD:codex/collection-teams-gamification
