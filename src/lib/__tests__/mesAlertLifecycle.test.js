@@ -22,6 +22,8 @@ const createMockQueryBuilder = (data) => {
   builder.in = vi.fn().mockImplementation(() => createMockQueryBuilder(data));
   builder.eq = vi.fn().mockImplementation(() => createMockQueryBuilder(data));
   builder.order = vi.fn().mockImplementation(() => createMockQueryBuilder(data));
+  // PostgREST range bounds are inclusive; exhausted pages must return no rows.
+  builder.range = vi.fn().mockImplementation((from, to) => createMockQueryBuilder(data.slice(from, to + 1)));
   return builder;
 };
 
