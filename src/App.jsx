@@ -25,6 +25,7 @@ import Entry from '@/pages/Entry';
 import Occurrences from '@/pages/Occurrences';
 import Automations from '@/pages/Automations';
 import CellsAndGoals from '@/pages/CellsAndGoals';
+import Sectors from '@/pages/Sectors';
 import Gamification from '@/pages/Gamification';
 import Reports from '@/pages/Reports';
 import Users from '@/pages/Users';
@@ -140,6 +141,7 @@ const AuthenticatedApp = () => {
           <Route path="/analise-tendencia" element={<Navigate to="/relatorios?tab=trend" replace />} />
           <Route path="/automacoes" element={<Automations />} />
           <Route path="/celulas-metas" element={<CellsAndGoals />} />
+          <Route path="/setores" element={<Sectors />} />
           <Route path="/gamificacao" element={<Gamification />} />
           <Route path="/operadores" element={<Operators />} />
           <Route path="/metas" element={<Navigate to="/celulas-metas" replace />} />

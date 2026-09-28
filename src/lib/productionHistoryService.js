@@ -1058,7 +1058,11 @@ export async function fetchCollectionContextSummary(lotId = null, orderId = null
     });
     if (error) throw error;
     rpcSummary = normalizeRpcSummary(data);
+    // The server has deliberately removed whole-lot progress from this DTO.
+    // Legacy direct enrichment would reintroduce global fields into the sector view.
+    if (data?.metrics_scope === 'authorized_cells_recorded_volume_v1') return rpcSummary;
   } catch (error) {
+    if (error?.code === '42501') throw error;
     rpcError = error;
   }
 

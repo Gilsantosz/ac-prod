@@ -1,10 +1,17 @@
 import { useState, useMemo, useRef, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { format, subDays } from 'date-fns';
 import { Monitor, Minimize2, LayoutDashboard, Sun, Moon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useTheme } from '@/hooks/useTheme';
+import { useAuth } from '@/lib/AuthContext';
+import { useSectors } from '@/hooks/useSectors';
+import { resolveDashboardSectorScope } from '@/lib/dashboardSectorScope';
+import SectorSelector from '@/components/dashboard/SectorSelector';
+import ProductionMixChart from '@/components/dashboard/ProductionMixChart';
+import DashboardProductivityPanel from '@/components/dashboard/DashboardProductivityPanel';
+import '@/styles/dashboard-modern.css';
 
 import ExecutiveDashboard from '@/components/reports/ExecutiveDashboard';
 import OperationalInsights from '@/components/reports/OperationalInsights';
@@ -49,11 +56,26 @@ import {
   fetchDashboardProductionEntries,
   fetchDashboardYearBounds,
   fetchDashboardGoalContext,
+  fetchDashboardQualityContext,
 } from '@/lib/dashboardData';
 
-const PANEL_IDS = ['generalLotProgress', 'hourly', 'cellChart', 'shiftChart', 'weeklyTrend', 'insights', 'realtimeProgress', 'monthlyTracker', 'goalProgress'];
+const PANEL_IDS = ['productivity', 'generalLotProgress', 'hourly', 'cellChart', 'productionMix', 'shiftChart', 'weeklyTrend', 'insights', 'realtimeProgress', 'monthlyTracker', 'goalProgress'];
 
 export default function Dashboard({ kioskModeOverride = false }) {
+  const { user } = useAuth();
+  const { sectors = [], isLoading, error, refetch, accessEnforced, isAdmin: serverAdmin } = useSectors();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const selectedSector = searchParams.get('sector');
+  const isAdmin = serverAdmin === true && user?.active !== false;
+  const scope = useMemo(() => resolveDashboardSectorScope({ sectors, selectedId: selectedSector, isAdmin, enforced: accessEnforced }), [sectors, selectedSector, isAdmin, accessEnforced]);
+  const selectSector = (id) => setSearchParams((previous) => { const next = new URLSearchParams(previous); next.set('sector', id); return next; }, { replace: true });
+  if (isLoading) return <div className="p-8" role="status">Verificando acesso aos setores…</div>;
+  if (error) return <div className="space-y-3 p-8" role="alert"><p>Não foi possível confirmar seu acesso aos setores.</p><Button variant="outline" onClick={() => refetch()}>Tentar novamente</Button></div>;
+  if (!user || !scope.allowed) return <div className="space-y-2 p-8" role="status"><h1 className="text-xl font-semibold">Nenhum setor autorizado</h1><p className="text-muted-foreground">Solicite ao administrador a autorização para visualizar os indicadores do seu setor.</p></div>;
+  return <DashboardContent key={user.id} kioskModeOverride={kioskModeOverride} scope={scope} onSectorChange={selectSector} isAdmin={isAdmin} userId={user.id} />;
+}
+
+function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, userId }) {
   const navigate = useNavigate();
   const [theme, setTheme] = useTheme();
 
@@ -66,8 +88,8 @@ export default function Dashboard({ kioskModeOverride = false }) {
   const annualMode = isAnnualFilterActive(filters.year);
 
   const { data: all = [], isFetching: productionLoading, isError: productionError, dataUpdatedAt, refetch: refetchProduction } = useQuery({
-    queryKey: ['production', 'dashboard', filters.date, filters.year],
-    queryFn: () => fetchDashboardProductionEntries(filters.date, filters.year),
+    queryKey: ['production', 'dashboard', userId, scope.id, scope.cellNames, filters.date, filters.year],
+    queryFn: () => fetchDashboardProductionEntries(filters.date, filters.year, { cellNames: scope.cellNames }),
     initialData: [],
     initialDataUpdatedAt: 0,
     staleTime: 10_000,
@@ -78,20 +100,27 @@ export default function Dashboard({ kioskModeOverride = false }) {
 
   const { data: goalData, isFetching: goalsLoading, isError: goalsError,
     dataUpdatedAt: goalsUpdatedAt, refetch: refetchGoals } = useQuery({
-    queryKey: ['dailyGoals', 'dashboard', filters.date, filters.year],
-    queryFn: () => fetchDashboardGoalContext(filters.date, filters.year),
+    queryKey: ['dailyGoals', 'dashboard', userId, scope.id, scope.cellNames, filters.date, filters.year],
+    queryFn: () => fetchDashboardGoalContext(filters.date, filters.year, { cellNames: scope.cellNames }),
     staleTime: 30_000,
     refetchOnMount: true,
     refetchInterval: 60_000,
   });
   const goals = goalData?.goals || [];
   const calendar = goalData?.calendar || [];
+  const { data: qualityRecords = [], isError: qualityError, dataUpdatedAt: qualityUpdatedAt, refetch: refetchQuality } = useQuery({
+    queryKey: ['dashboard-quality', userId, scope.id, scope.cellNames, filters.date, filters.year],
+    queryFn: () => fetchDashboardQualityContext(filters.date, filters.year, { cellNames: scope.cellNames }),
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+  });
+  const qualityStatus = qualityError ? 'error' : qualityUpdatedAt ? 'ready' : 'loading';
   const analysisStatus = productionError || goalsError ? 'error'
     : !dataUpdatedAt || !goalsUpdatedAt ? 'loading' : 'ready';
 
   const { data: yearBounds } = useQuery({
-    queryKey: ['dashboard-production-year-bounds'],
-    queryFn: fetchDashboardYearBounds,
+    queryKey: ['dashboard-production-year-bounds', userId, scope.id, scope.cellNames],
+    queryFn: () => fetchDashboardYearBounds({ cellNames: scope.cellNames }),
     staleTime: 5 * 60 * 1000,
   });
 
@@ -100,7 +129,10 @@ export default function Dashboard({ kioskModeOverride = false }) {
     [yearBounds],
   );
 
-  const { activeCells } = useCells();
+  const { activeCells: authorizedCells } = useCells();
+  // Dashboard authorization comes from the server's sector grants. Operational
+  // station assignments (useCells) must not narrow explicitly authorized sectors.
+  const activeCells = useMemo(() => scope.cellNames === undefined ? authorizedCells : (scope.cells || []).map((cell) => ({ ...cell, name: cell.name.trim().replace(/\s+/g, ' ') })), [authorizedCells, scope.cellNames, scope.cells]);
   const validCellNames = useMemo(() => activeCells.map(c => c.name.trim()), [activeCells]);
 
   const cells = useMemo(() => validCellNames, [validCellNames]);
@@ -108,6 +140,16 @@ export default function Dashboard({ kioskModeOverride = false }) {
 
   const { kiosk: contextKiosk, toggleKiosk } = useKiosk();
   const kiosk = kioskModeOverride || contextKiosk;
+  const [tvPage, setTvPage] = useState(0);
+  const [tvCycling, setTvCycling] = useState(true);
+  useEffect(() => {
+    if (!kiosk) return undefined;
+    const timer = setInterval(() => {
+      const today = format(new Date(), 'yyyy-MM-dd');
+      setFilters((previous) => previous.date === today ? previous : { ...previous, date: today });
+    }, 60_000);
+    return () => clearInterval(timer);
+  }, [kiosk]);
 
   const handleOpenKiosk = async () => {
     try {
@@ -117,7 +159,7 @@ export default function Dashboard({ kioskModeOverride = false }) {
     } catch (error) {
       console.warn('Fullscreen bloqueado ou falhou:', error);
     }
-    navigate('/quiosque');
+    navigate(`/quiosque?sector=${encodeURIComponent(scope.id)}`);
   };
 
   const handleExitKiosk = async () => {
@@ -129,7 +171,7 @@ export default function Dashboard({ kioskModeOverride = false }) {
       console.warn('Erro ao sair de tela cheia:', error);
     }
     if (kioskModeOverride) {
-      navigate('/');
+      navigate(`/?sector=${encodeURIComponent(scope.id)}`);
     } else {
       toggleKiosk();
     }
@@ -141,12 +183,17 @@ export default function Dashboard({ kioskModeOverride = false }) {
   // Garante uma célula válida selecionada ao entrar no quiosque
   // Inicia com 'all' para mostrar dados consolidados de todas as células
   useEffect(() => {
-    if (kiosk && kioskCell !== 'all' && cells.length && !cells.includes(kioskCell)) setKioskCell('all');
+    if (kiosk && kioskCell !== 'all' && !cells.includes(kioskCell)) setKioskCell('all');
     if (!kiosk) { setKioskCell('all'); setRotating(false); }
   }, [kiosk, kioskCell, cells]);
 
 
-  const activeCell = kiosk ? kioskCell : filters.cell;
+  const requestedCell = kiosk ? kioskCell : filters.cell;
+  const activeCell = requestedCell === 'all' || cells.includes(requestedCell) ? requestedCell : 'all';
+  useEffect(() => {
+    if (filters.cell !== 'all' && !cells.includes(filters.cell)) setFilters((previous) => ({ ...previous, cell: 'all' }));
+  }, [cells, filters.cell]);
+  const scopedQualityRecords = useMemo(() => activeCell === 'all' ? qualityRecords : qualityRecords.filter((record) => String(record.cell_name || '').trim() === activeCell.trim()), [qualityRecords, activeCell]);
 
   const [selectedUnit, setSelectedUnit] = useState('');
   const setKioskFilterCell = useCallback((cell) => { setKioskCell(cell); setSelectedUnit(''); }, []);
@@ -159,8 +206,7 @@ export default function Dashboard({ kioskModeOverride = false }) {
     period, filters: scopeFilters, validCells: validCellNames, calendar, status: analysisStatus,
   }), [all, goals, calendar, period, scopeFilters, validCellNames, analysisStatus]);
   const chartUnits = useMemo(() => {
-    const result = allUnitAnalysis.units.map((u) => ({ key: u.key, unitLabel: u.unitLabel }));
-    if (selectedUnit && !result.some((u) => u.key === selectedUnit)) result.push({ key: selectedUnit, unitLabel: ({ pieces: 'peças', sheets: 'chapas', meters: 'metros', covers: 'capas' })[selectedUnit] });
+    const result = [...allUnitAnalysis.units].sort((a, b) => Number(b.count > 0) - Number(a.count > 0)).map((u) => ({ key: u.key, unitLabel: u.unitLabel }));
     return result;
   }, [allUnitAnalysis, selectedUnit]);
   const chartUnit = chartUnits.find((u) => u.key === selectedUnit) || chartUnits[0];
@@ -222,8 +268,10 @@ export default function Dashboard({ kioskModeOverride = false }) {
 
   const panels = useMemo(() => {
     const result = [
-      { id: 'generalLotProgress', title: 'Lotes Gerais PCP', node: <GeneralLotProgressPanel lotIds={selectedLotIds} /> },
+      { id: 'productivity', title: 'OEE produtivo e qualidade', node: <DashboardProductivityPanel analysis={analysis} cells={activeCells} status={analysisStatus} kiosk={kiosk} qualityRecords={scopedQualityRecords} qualityStatus={qualityStatus} /> },
+      { id: 'productionMix', title: 'Distribuição por célula', node: <ProductionMixChart grouped={byCell} unitLabel={chartUnit?.unitLabel} /> },
     ];
+    if (isAdmin && scope.id === 'all') result.push({ id: 'generalLotProgress', title: 'Lotes Gerais PCP', node: <GeneralLotProgressPanel lotIds={selectedLotIds} /> });
 
     if (!annualMode) {
       result.push(
@@ -262,10 +310,28 @@ export default function Dashboard({ kioskModeOverride = false }) {
     }
 
     return result;
-  }, [annualMode, filters.date, filters.cell, filters.year, monthAnalysis, goalProgress, weeklyTrend, weeklyTrendLabel, performers, byHour, byShift, byCell, kiosk, kioskCell, productionLoading, analysis, chartEntries, chartUnit, filters.shift, selectedLotIds]);
+  }, [annualMode, filters.date, filters.cell, filters.year, monthAnalysis, goalProgress, weeklyTrend, weeklyTrendLabel, performers, byHour, byShift, byCell, kiosk, kioskCell, productionLoading, analysis, chartEntries, chartUnit, filters.shift, selectedLotIds, activeCells, analysisStatus, isAdmin, scope.id, scopedQualityRecords, qualityStatus]);
+
+  const visiblePanels = useMemo(() => order.map((id) => panels.find((panel) => panel.id === id)).filter((panel) => panel && !hidden.includes(panel.id)), [panels, order, hidden]);
+  const tvPages = useMemo(() => {
+    const pages = [];
+    visiblePanels.forEach((panel) => {
+      const previous = pages.at(-1);
+      if (sizes[panel.id] === 'half' && previous?.length === 1 && sizes[previous[0].id] === 'half') previous.push(panel);
+      else pages.push([panel]);
+    });
+    return pages;
+  }, [visiblePanels, sizes]);
+  const currentTvPage = tvPages.length ? tvPage % tvPages.length : 0;
+  useEffect(() => {
+    if (!kiosk || !tvCycling || tvPages.length < 2) return undefined;
+    const timer = setInterval(() => setTvPage((page) => (page + 1) % tvPages.length), 20_000);
+    return () => clearInterval(timer);
+  }, [kiosk, tvCycling, tvPages.length]);
+  const displayedPanels = kiosk ? tvPages[currentTvPage] || [] : visiblePanels;
 
   return (
-    <div className={kiosk ? 'p-4 space-y-4' : 'p-4 sm:p-6 lg:p-8 space-y-5 sm:space-y-6'}>
+    <div className={kiosk ? 'dashboard-modern dashboard-tv p-4 space-y-4' : 'dashboard-modern p-4 sm:p-6 lg:p-8 space-y-5 sm:space-y-6'}>
       <LowEfficiencyAlertModal open={lowEff.open} alerts={lowEff.alerts} onDismiss={lowEff.dismiss} />
       {!kiosk && (
         <>
@@ -280,6 +346,7 @@ export default function Dashboard({ kioskModeOverride = false }) {
             }
           />
           <div className="flex flex-wrap items-center gap-2.5">
+            {!scope.preparation && <SectorSelector sectors={scope.available} value={scope.id} onChange={onSectorChange} isAdmin={isAdmin} />}
             <CellReportButton
               cells={cells}
               allEntries={all}
@@ -294,17 +361,18 @@ export default function Dashboard({ kioskModeOverride = false }) {
               className="gap-2 bg-card border-border/80 text-foreground hover:bg-secondary/60 rounded-full shadow-sm"
               onClick={handleOpenKiosk}
             >
-              <Monitor className="w-4 h-4" /> Modo Quiosque
+              <Monitor className="w-4 h-4" /> Modo TV
             </Button>
           </div>
         </>
       )}
       {kiosk && (
-        <div className="bg-card/40 backdrop-blur-md border border-border/40 p-4 sm:p-5 rounded-2xl shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 hover:shadow-md transition-all duration-300">
+        <div className="dashboard-shell-header bg-card/40 border border-border/40 p-4 sm:p-5 rounded-2xl flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-foreground">
-            Painéis{kioskCell !== 'all' ? ` · ${kioskCell}` : ''}
+            AC.Prod2 <span className="text-primary">/</span> {scope.name}{activeCell !== 'all' ? ` · ${activeCell}` : ''}
           </h1>
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full sm:w-auto">
+            {!scope.preparation && <SectorSelector sectors={scope.available} value={scope.id} onChange={onSectorChange} isAdmin={isAdmin} />}
             <button
               className="flex items-center justify-center w-10 h-10 shrink-0 rounded-xl border border-border/80 bg-card text-muted-foreground hover:text-foreground active:scale-95 transition-all"
               onClick={() => setTheme(t => t === 'dark' ? 'light' : 'dark')}
@@ -319,7 +387,7 @@ export default function Dashboard({ kioskModeOverride = false }) {
             <DashboardLayoutSettings disabled={!layoutReady} saving={layoutSaving} panels={panels} hidden={hidden} sizes={sizes} toggleHidden={toggleHidden} toggleSize={toggleSize} />
             <KioskCellControl cells={cells} active={kioskCell} setActive={setKioskFilterCell} rotating={rotating} setRotating={setRotating} />
             <Button variant="default" className="w-full sm:w-auto gap-2 min-h-[44px]" onClick={handleExitKiosk}>
-              <Minimize2 className="w-4 h-4" /> Sair do Quiosque
+              <Minimize2 className="w-4 h-4" /> Sair do modo TV
             </Button>
           </div>
         </div>
@@ -327,16 +395,21 @@ export default function Dashboard({ kioskModeOverride = false }) {
 
       {productionError && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">Não foi possível atualizar a produção. Os dados abaixo podem estar desatualizados.</p>}
       {goalsError && <div role="alert" className="rounded-xl border border-amber-500/40 bg-amber-500/5 p-4 text-sm">Não foi possível confirmar as metas ou o calendário. Isso não significa que não há metas cadastradas. Os percentuais estão suspensos.</div>}
-      <div className="flex flex-wrap items-center justify-between gap-2"><p role="status" className="text-xs text-muted-foreground">{productionLoading ? 'Atualizando indicadores…' : dataUpdatedAt ? `Última consulta: ${new Date(dataUpdatedAt).toLocaleTimeString('pt-BR')}` : 'Aguardando dados de produção.'} {goalsLoading ? 'Consultando metas…' : goalsUpdatedAt ? `Metas consultadas: ${new Date(goalsUpdatedAt).toLocaleTimeString('pt-BR')}` : 'Aguardando metas.'}</p><Button variant="outline" size="sm" disabled={productionLoading || goalsLoading} onClick={() => Promise.all([refetchProduction(), refetchGoals()])}>Atualizar produção e metas</Button></div>
+      <div className="dashboard-status flex flex-wrap items-center justify-between gap-2"><p role="status" className="text-xs text-muted-foreground">{productionLoading ? 'Atualizando indicadores…' : dataUpdatedAt ? `Última consulta: ${new Date(dataUpdatedAt).toLocaleTimeString('pt-BR')}` : 'Aguardando dados de produção.'} {goalsLoading ? 'Consultando metas…' : goalsUpdatedAt ? `Metas consultadas: ${new Date(goalsUpdatedAt).toLocaleTimeString('pt-BR')}` : 'Aguardando metas.'}</p><Button variant="outline" size="sm" disabled={productionLoading || goalsLoading} onClick={() => Promise.all([refetchProduction(), refetchGoals(), refetchQuality()])}>Atualizar produção e metas</Button></div>
       {dataUpdatedAt > 0 && <ExecutiveDashboard analysis={analysis} />}
-      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-border/70 bg-card p-4">
+      <div className="dashboard-unit-switcher flex flex-wrap items-center gap-3 rounded-2xl border border-border/70 bg-card p-4">
         <span className="text-sm font-medium">Unidade dos indicadores e gráficos</span>
         {chartUnits.map((unit) => <button type="button" key={unit.key} aria-pressed={unit.key === chartUnit?.key} onClick={() => setSelectedUnit(unit.key)} className={`rounded-full border px-4 py-2 text-sm capitalize ${unit.key === chartUnit?.key ? 'bg-primary text-primary-foreground border-primary' : 'border-border text-muted-foreground'}`}>{unit.unitLabel}</button>)}
-        <span className="text-xs text-muted-foreground">Arraste os gráficos ou use as setas para reposicionar. Ajuste tamanho e visibilidade em Layout.</span>
+        {!kiosk && <span className="text-xs text-muted-foreground">Arraste pelos cantos para reposicionar. Pelo teclado, use Tab e as setas. Ajuste tamanho e visibilidade em Layout.</span>}
       </div>
 
+      {kiosk && tvPages.length > 1 && <nav aria-label="Páginas do modo TV" className="flex flex-wrap items-center justify-between gap-3 text-sm">
+        <span className="text-muted-foreground">{format(new Date(`${filters.date}T12:00:00`), 'dd/MM/yyyy')} · Painel {currentTvPage + 1} de {tvPages.length}</span>
+        <div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => { setTvCycling(false); setTvPage((currentTvPage - 1 + tvPages.length) % tvPages.length); }}>Anterior</Button><Button size="sm" variant="outline" aria-pressed={tvCycling} onClick={() => setTvCycling(!tvCycling)}>{tvCycling ? 'Pausar alternância' : 'Alternar a cada 20 s'}</Button><Button size="sm" variant="outline" onClick={() => { setTvCycling(false); setTvPage((currentTvPage + 1) % tvPages.length); }}>Próximo</Button></div>
+      </nav>}
       <div key="sortable-panels">
-        <SortablePanels editable={layoutReady} panels={panels} order={order} sizes={sizes} onReorder={reorder} onToggleHide={toggleHidden} onToggleSize={toggleSize} />
+        <SortablePanels editable={layoutReady && !kiosk} panels={displayedPanels} order={order} sizes={sizes} onReorder={reorder} onToggleHide={toggleHidden} onToggleSize={toggleSize} />
+        {!displayedPanels.length && <p className="rounded-xl border border-dashed border-border p-8 text-center text-muted-foreground">Nenhum gráfico visível. Selecione os painéis em Layout.</p>}
       </div>
     </div>
   );

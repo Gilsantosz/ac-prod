@@ -1,0 +1,19 @@
+{
+  "status": "passed",
+  "exit_code": 0,
+  "last_phase": "complete",
+  "started_at": "2026-09-27T23:18:39Z",
+  "finished_at": "2026-09-27T23:18:50.169288+00:00",
+  "postgres_image": "public.ecr.aws/supabase/postgres:17.6.1.167",
+  "source_data_copied": false,
+  "release_marker_checks": 2,
+  "files": {
+    "sector-source-schema.sql": "d32b151cc74ea7c385a73c3929350c366c56b04d170526aaef764f806a7957df",
+    "20260927231621_sector_collection_scoped_reads.sql": "50881cc4409c9e3ed53774aff00a7455653f35264d8d7ee30b5351f6ad7db927",
+    "20260927231610_sector_access_dashboard.sql": "3d8084a89bd5f9fd4a0ecae0af89fa1d942f904a2d26024486cbcc3171f0f9b5"
+  },
+  "assertion_calls": {
+    "sector_collection_scoped_reads.sql": 29,
+    "sector_access_dashboard.sql": 57
+  }
+}

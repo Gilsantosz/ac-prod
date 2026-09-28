@@ -516,13 +516,16 @@ export default function TraceabilityCollection({ embedded = false }) {
     refetchInterval: false,
   });
 
+  const displayCellMetric = (value) => kpis.lot_kpis_stale || value == null || !Number.isFinite(Number(value)) ? '—' : Number(value);
+  const scopedCollectionMetrics = kpis.metrics_scope === 'cell_recorded_volume_v1';
   const cellStats = {
-    expected: kpis.lot_kpis_stale ? '—' : Number(kpis.expected) || 0,
-    approved: kpis.lot_kpis_stale ? '—' : Number(kpis.approved) || 0,
-    rejected: kpis.lot_kpis_stale ? '—' : Number(kpis.rejected) || 0,
-    pending: kpis.lot_kpis_stale ? '—' : Number(kpis.pending) || 0,
-    rework: kpis.lot_kpis_stale ? '—' : Number(kpis.rework) || 0,
-    replacement: kpis.lot_kpis_stale ? '—' : Number(kpis.replacement) || 0,
+    metrics_scope: kpis.metrics_scope,
+    expected: displayCellMetric(kpis.expected),
+    approved: displayCellMetric(kpis.approved),
+    rejected: displayCellMetric(kpis.rejected),
+    pending: displayCellMetric(kpis.pending),
+    rework: displayCellMetric(kpis.rework),
+    replacement: displayCellMetric(kpis.replacement),
     shiftApproved: shiftKpisUpdatedAt ? Number(shiftKpis.approved) || 0 : 0,
     shiftRejected: shiftKpisUpdatedAt ? Number(shiftKpis.rejected) || 0 : 0,
     shiftBlocked: shiftKpisUpdatedAt ? Number(shiftKpis.blocked) || 0 : 0,
@@ -1341,11 +1344,11 @@ export default function TraceabilityCollection({ embedded = false }) {
                 <p className="text-xl font-extrabold text-foreground mt-1 tabular-nums">{kpisUpdatedAt ? cellStats.expected : '—'}</p>
               </div>
               <div className="bg-emerald-500/5 border border-emerald-500/10 rounded-xl p-3">
-                <p className="text-[10px] text-emerald-600 font-bold uppercase tracking-wider">Aprovado</p>
+                <p className="text-[10px] text-emerald-600 font-bold uppercase tracking-wider">{scopedCollectionMetrics ? 'Volume aprovado' : 'Aprovado'}</p>
                 <p className="text-xl font-extrabold text-emerald-600 mt-1 tabular-nums">{kpisUpdatedAt ? cellStats.approved : '—'}</p>
               </div>
               <div className="bg-rose-500/5 border border-rose-500/10 rounded-xl p-3">
-                <p className="text-[10px] text-rose-600 font-bold uppercase tracking-wider">Reprovado</p>
+                <p className="text-[10px] text-rose-600 font-bold uppercase tracking-wider">{scopedCollectionMetrics ? 'Volume reprovado' : 'Reprovado'}</p>
                 <p className="text-xl font-extrabold text-rose-600 mt-1 tabular-nums">{kpisUpdatedAt ? cellStats.rejected : '—'}</p>
               </div>
               <div className="bg-amber-500/5 border border-amber-500/10 rounded-xl p-3">
@@ -1363,6 +1366,7 @@ export default function TraceabilityCollection({ embedded = false }) {
             </div>
           </div>
 
+          {scopedCollectionMetrics && <p className="text-xs text-muted-foreground">Volumes registrados nesta célula e posto. Previsto, pendente, retrabalho e reposição aguardam programação própria por célula.</p>}
           {/* Segunda linha: Leituras do Turno, Aprovadas, Reprovadas, Bloqueadas */}
           {shiftKpisUpdatedAt ? <TraceabilityKpiCards kpis={{
             ...kpis,

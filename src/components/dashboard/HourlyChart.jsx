@@ -1,3 +1,4 @@
+import useChartMotion from '@/hooks/useChartMotion';
 import { useId } from 'react';
 import BarGradientStops from '@/components/ui/BarGradientStops';
 import GlassChartCard from '@/components/ui/GlassChartCard';
@@ -6,7 +7,7 @@ import { sortByHour } from '@/lib/productionMetrics';
 
 export default function HourlyChart({ grouped, unitLabel = '', subtitle }) {
   const id = useId().replace(/:/g, '');
-  const isAnimated = process.env.NODE_ENV !== 'test';
+  const isAnimated = useChartMotion();
   const data = sortByHour(grouped).map((g) => ({
     hora: g.key,
     Produzido: g.produced,
@@ -18,12 +19,11 @@ export default function HourlyChart({ grouped, unitLabel = '', subtitle }) {
     <GlassChartCard
       title="Produtividade por Hora"
       subtitle={subtitle || `${unitLabel || 'unidades'} · atingimento no eixo direito`}
-      headerClassName="pr-36"
     >
       <ResponsiveContainer width="100%" height={290}>
-        <ComposedChart data={data} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
+        <ComposedChart accessibilityLayer data={data} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
           <defs><BarGradientStops id={id} /></defs>
-          <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border) / 0.5)" vertical={false} />
+          <CartesianGrid strokeDasharray="2 6" stroke="hsl(var(--border) / 0.5)" vertical={false} />
           <XAxis dataKey="hora" tick={{ fontSize: 12, fill: 'hsl(var(--muted-foreground))' }} axisLine={false} tickLine={false} />
           <YAxis yAxisId="volume" tick={{ fontSize: 12, fill: 'hsl(var(--muted-foreground))' }} axisLine={false} tickLine={false} />
           <YAxis yAxisId="percent" orientation="right" unit="%" domain={[0, 'auto']} tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }} axisLine={false} tickLine={false} />
@@ -33,10 +33,10 @@ export default function HourlyChart({ grouped, unitLabel = '', subtitle }) {
               name,
             ]}
             contentStyle={{
-              background: 'hsl(var(--card) / 0.92)',
+              background: 'hsl(var(--card))',
               backdropFilter: 'blur(8px)',
               border: '1px solid hsl(var(--border) / 0.7)',
-              borderRadius: 12,
+              borderRadius: 14,
               fontSize: 13,
               boxShadow: '0 8px 24px rgba(0, 0, 0, 0.12)',
             }}
@@ -54,36 +54,36 @@ export default function HourlyChart({ grouped, unitLabel = '', subtitle }) {
           <Bar
             yAxisId="volume"
             isAnimationActive={isAnimated}
-            animationDuration={1000}
+            animationDuration={500}
             animationEasing="ease-out"
-            maxBarSize={22}
+            maxBarSize={26}
             dataKey="Meta"
             fill={`url(#${id}-target)`}
-            radius={[6, 6, 0, 0]}
+            radius={[7, 7, 1, 1]}
             name="Meta"
           />
           <Bar
             yAxisId="volume"
             isAnimationActive={isAnimated}
-            animationDuration={1000}
+            animationDuration={500}
             animationEasing="ease-out"
             dataKey="Produzido"
             fill={`url(#${id}-produced)`}
-            maxBarSize={22}
-            radius={[6, 6, 0, 0]}
+            maxBarSize={26}
+            radius={[7, 7, 1, 1]}
             name="Produzido"
           />
           <Line
             type="monotone"
             dataKey="Eficiência"
-            stroke="#0284c7"
-            strokeWidth={2.5}
-            dot={{ r: 3, fill: '#0284c7', stroke: '#fff', strokeWidth: 1.5 }}
+            stroke="var(--dashboard-trend, #b45309)"
+            strokeWidth={3}
+            dot={{ r: 3, fill: 'var(--dashboard-trend, #b45309)', stroke: 'hsl(var(--card))', strokeWidth: 1.5 }}
             activeDot={{ r: 5 }}
             yAxisId="percent"
             name="Atingimento"
             isAnimationActive={isAnimated}
-            animationDuration={1000}
+            animationDuration={500}
             animationEasing="ease-out"
             connectNulls={false}
           />

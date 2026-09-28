@@ -287,6 +287,16 @@ export const appRoutes = [
 
   // ─── GRUPO 5: ADMINISTRAÇÃO ────────────────────────────────────────
   {
+    path: '/setores',
+    label: 'Setores',
+    description: 'Vincule células e operadores e autorize a visualização dos indicadores por setor.',
+    icon: Boxes,
+    group: 'admin',
+    permission: 'adminOnly',
+    showInSidebar: true,
+    showInDashboardHub: true
+  },
+  {
     path: '/configuracoes',
     label: 'Configurações',
     description: 'Configurações básicas e tempo de inatividade por célula, nível de acesso e setor',
@@ -397,6 +407,7 @@ const PAGE_ACCESS_OVERRIDES = {
   '/operadores': { viewPermission: 'view_operators', editPermission: 'manage_operators' },
   '/celulas-metas': { viewPermission: 'view_cells', editPermission: 'manage_cells' },
   '/configuracoes': { viewPermission: 'manage_system_settings', editPermission: 'manage_system_settings', adminOnly: true },
+  '/setores': { viewPermission: 'manage_system_settings', editPermission: 'manage_system_settings', adminOnly: true },
   '/logs-sistema': { viewPermission: 'view_audit_logs', adminOnly: true },
   '/downloads-backups': { viewPermission: 'view_backups', editPermission: 'manage_backups', adminOnly: true },
   '/logs-integridade': { viewPermission: 'view_integrity_logs' },

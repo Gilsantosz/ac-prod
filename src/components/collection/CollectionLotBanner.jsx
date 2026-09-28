@@ -18,7 +18,8 @@ export default function CollectionLotBanner({
   cellStats,
   focus = false,
 }) {
-  const progress = clientLotProgress ?? generalLot?.progress_percent ?? calculateProgressFallback(cellStats);
+  const scoped = cellStats?.metrics_scope === 'cell_recorded_volume_v1';
+  const progress = scoped ? calculateProgressFallback(cellStats) : clientLotProgress ?? generalLot?.progress_percent ?? calculateProgressFallback(cellStats);
   const progressKnown = progress != null && Number.isFinite(Number(progress));
   return (
     <section

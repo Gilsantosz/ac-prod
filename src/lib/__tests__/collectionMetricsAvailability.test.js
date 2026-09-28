@@ -44,6 +44,17 @@ describe('collection metrics availability under failures', () => {
     expect(from).not.toHaveBeenCalled();
   });
 
+  it('preserves unavailable cell planning separately from measured zero or approved volume', async () => {
+    rpc.mockResolvedValue({ data: {
+      lot_kpis: { expected: null, approved: 12, rejected: 0, pending: null, rework: null, replacement: null },
+      metrics_scope: 'cell_recorded_volume_v1', planning_status: 'no_cell_allocation',
+    } });
+    await expect(service.getCollectionKpis({ cellName: 'Furação' })).resolves.toMatchObject({
+      expected: null, approved: 12, rejected: 0, pending: null, rework: null, replacement: null,
+      metrics_scope: 'cell_recorded_volume_v1', planning_status: 'no_cell_allocation',
+    });
+  });
+
   it('backs off only missing RPC discovery and uses server compatibility aggregate', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-09-06T22:00:00Z'));

@@ -20,8 +20,9 @@ async function stub(name, code) {
   await writeFile(file, code);
   aliases.push({ find: name, replacement: file });
 }
-await stub('@/lib/AuthContext', 'export const useAuth = () => ({ user: { name: "Validação sintética" } });');
-await stub('@/hooks/useCells', 'const activeCells = ["Bordo","Corte","Embalagem"].map(name=>({name,active:true})); export const useCells=()=>({activeCells});');
+await stub('@/lib/AuthContext', 'export const useAuth = () => ({ user: { id: "goal-smoke-admin", name: "Validação sintética", role: "admin", active: true } });');
+await stub('@/hooks/useCells', 'const activeCells = ["Bordo","Corte","Embalagem"].map(name=>({name,active:true,shift_hours:{shift1:8,shift2:7,shift3:6}})); export const useCells=()=>({activeCells});');
+await stub('@/hooks/useSectors', 'const sectors=[{id:"goal-smoke-sector",name:"Produção sintética",active:true,cells:["Bordo","Corte","Embalagem"].map(name=>({name}))}]; export const useSectors=()=>({sectors,isAdmin:true,accessEnforced:true,isLoading:false,error:null,refetch:async()=>{}});');
 await stub('@/lib/KioskContext', 'export const useKiosk=()=>({kiosk:false,toggleKiosk:()=>{}});');
 await stub('@/hooks/useDashboardLayout', 'export const useDashboardLayout=(ids)=>({order:ids.filter(id=>id!=="generalLotProgress"),hidden:[],sizes:{},ready:true,saving:false,reorder:()=>{},toggleHidden:()=>{},toggleSize:()=>{}});');
 await stub('@/hooks/useLowEfficiencyAlert', 'export const useLowEfficiencyAlert=()=>({open:false,alerts:[],dismiss:()=>{}});');
@@ -36,6 +37,7 @@ window.goalFixture = { entries:[{...row,id:'a',produced:875},{...row,id:'b',hour
 export const fetchDashboardProductionEntries=async()=>structuredClone(window.goalFixture.entries);
 export const fetchDashboardYearBounds=async()=>({oldestDate:day,newestDate:day});
 export const fetchDashboardGoalContext=async()=>{ if(window.goalFixture.failGoals) throw new Error('Falha sintética de consulta'); return structuredClone({goals:window.goalFixture.goals,calendar:window.goalFixture.calendar}); };
+export const fetchDashboardQualityContext=async()=>[];
 `);
 aliases.push({ find: '@', replacement: path.join(repo, 'src') });
 const html = await readFile(path.join(repo, 'index.html'), 'utf8');
@@ -120,9 +122,15 @@ try {
     assert.equal(await page.getByRole('button',{name:'Exportar',exact:true}).isDisabled(),true);
     // Restore and test the known volume protocol, without manufacturing meters.
     await page.evaluate(async()=>{window.goalFixture.failGoals=false;window.goalFixture.entries=window.goalFixture.entries.map(e=>({...e,entry_mode:'manual_volume',pieces_quantity:e.produced,edge_meters:0}));await window.refreshGoalFixture();});
-    await page.waitForFunction(()=>document.querySelector('[data-kpi="produced"]')?.textContent.includes('A medir'));
+    // Production-bearing units win the initial selection: pieces must be
+    // visible immediately even when the registry lists physical goals first.
+    await page.waitForFunction(()=>document.querySelector('[data-kpi="produced"]')?.textContent.includes('1.000') && document.querySelector('button[aria-pressed="true"]')?.textContent.trim()==='peças');
+    assert.match(await kpi('target').innerText(),/Sem base/);
     assert.match(await kpi('attainment').innerText(),/Sem base/);
     await page.getByText('Peças não são metros nem chapas',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'metros',exact:true}).click();
+    await page.waitForFunction(()=>document.querySelector('[data-kpi="produced"]')?.textContent.includes('A medir'));
+    assert.match(await kpi('attainment').innerText(),/Sem base/);
     await page.getByRole('button',{name:'peças',exact:true}).click();
     await page.waitForFunction(()=>document.querySelector('[data-kpi="produced"]')?.textContent.includes('1.000'));
     assert.match(await kpi('target').innerText(),/Sem base/);
@@ -136,7 +144,7 @@ try {
     await noOverflow();
     assert.deepEqual(pageErrors,[]);
     results.push({width,kpiTarget:3000,readings:2,targetCountedOnce:true,attainment:33.33333333333333,
-      registryInvalidation:true,queryFailureSafe:true,piecesNotMeters:true,annualRender:true,exportedTarget,noHorizontalOverflow:true});
+      registryInvalidation:true,queryFailureSafe:true,piecesNotMeters:true,productionUnitSelectedByDefault:true,sectorWrapperRendered:true,annualRender:true,exportedTarget,noHorizontalOverflow:true});
     await context.close();
   }
   await writeFile(path.join(artifacts,'results.json'),JSON.stringify(results,null,2));

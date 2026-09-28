@@ -51,6 +51,17 @@ function approvedPayload() {
 }
 
 describe('projeção local de decisão terminal', () => {
+  it('preserva planejamento desconhecido e não projeta progresso global no recorte por célula', () => {
+    const queryClient = createQueryClient([[['collection-kpis', 'Corte', 'machine-corte'], {
+      metrics_scope: 'cell_recorded_volume_v1', expected: null, pending: null,
+      approved: 20, rejected: 0, active_context: { active_pcp_import_batch_id: 'batch-1' },
+    }]]);
+    const payload = approvedPayload();
+    payload.result.general_lot.progress_percent = 88;
+    applyCollectionTerminalResultToCache(queryClient, payload, new Set());
+    expect(queryClient.cache[0].data).toMatchObject({ approved: 21, expected: null, pending: null });
+    expect(queryClient.cache[0].data.active_context.progress_percent).toBeUndefined();
+  });
   it('recusa a projeção anterior mesmo quando a consulta começa depois do ACK', () => {
     const queryClient = createQueryClient([[['collection-kpis', 'Corte', 'machine-corte'], {
       approved: 20, active_context: { active_pcp_import_batch_id: 'batch-1', active_lot_id: 'old-client' },

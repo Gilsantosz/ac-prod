@@ -121,6 +121,14 @@ const meters = (analysis) => analysis.units.find((u) => u.key === 'meters');
     const rows = normalizeDashboardProduction([entry({ source: 'collection_fabric_v3', pieces_quantity: 10, produced: 10, edge_meters: 24.7 })]);
     expect(rows[0]).toMatchObject({ metric_unit: 'meters', produced: 24.7 });
   });
+  it('preserva metros decimais na medição física mesmo fora do protocolo de peças', () => {
+    const rows = normalizeDashboardProduction([entry({ source: 'manual', produced: 24, edge_meters: 24.7 })]);
+    expect(rows[0]).toMatchObject({ metric_unit: 'meters', produced: 24.7, _recordedProduced: 24 });
+  });
+  it('mantém capacidade separada da meta para OEE nominal', () => {
+    const a = analyze([entry()], [goal({ capacity: 5000, target: 3000 })], opts);
+    expect(a.goalBuckets[0]).toMatchObject({ target: 3000, capacity: 5000 });
+  });
   it('não converte um apontamento manual em metros que já é válido', () => {
     expect(normalizeDashboardProduction([entry()])[0]).toMatchObject({ produced: 875, metric_unit: 'meters' });
   });

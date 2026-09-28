@@ -3,6 +3,16 @@ import { describe, expect, it } from 'vitest';
 import CollectionLotBanner from '@/components/collection/CollectionLotBanner';
 
 describe('lotes em ambos os modos da coleta', () => {
+  it('mantém progresso desconhecido no recorte por célula mesmo recebendo totais globais', () => {
+    render(<CollectionLotBanner
+      generalLot={{ general_lot_code: 'GER-001', progress_percent: 95 }}
+      clientLotCode="CLI-001" clientLotProgress={99}
+      cellStats={{ metrics_scope: 'cell_recorded_volume_v1', expected: null, approved: 12 }}
+    />);
+    expect(screen.getByText('—')).toBeInTheDocument();
+    expect(screen.queryByText('95%')).not.toBeInTheDocument();
+    expect(screen.queryByText('99%')).not.toBeInTheDocument();
+  });
   it.each([false, true])('mantém os rótulos visíveis sem dados no modo foco=%s', (focus) => {
     render(<CollectionLotBanner focus={focus} clientLotCode="CLI-001" />);
     expect(screen.getByText('Lote Geral')).toBeInTheDocument();

@@ -42,4 +42,16 @@ describe('organização persistida dos gráficos', () => {
     expect(result.current.ready).toBe(false);
     expect(base44.auth.updateMe).not.toHaveBeenCalled();
   });
+  it('mantém painéis ocultos na organização ao reordenar somente os visíveis', async () => {
+    base44.auth.me.mockResolvedValue({ dashboard_layout: { order: ids, hidden: ['hourly'] } });
+    base44.auth.updateMe.mockResolvedValue({});
+    const {result}=renderHook(()=>useDashboardLayout(ids));
+    await waitFor(()=>expect(result.current.ready).toBe(true));
+    expect(result.current.order).toEqual(['insights','cellChart','shiftChart']);
+    act(()=>result.current.reorder(['shiftChart','insights','cellChart']));
+    await waitFor(()=>expect(result.current.saving).toBe(false));
+    const layout=base44.auth.updateMe.mock.lastCall[0].dashboard_layout;
+    expect(layout.order).toEqual(['shiftChart','hourly','insights','cellChart']);
+    expect(layout.hidden).toEqual(['hourly']);
+  });
 });
