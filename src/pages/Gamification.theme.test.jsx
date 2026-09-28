@@ -1,73 +1,43 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { readFileSync } from 'node:fs';
-import path from 'node:path';
 import postcss from 'postcss';
 import Gamification from './Gamification';
-
-const { list } = vi.hoisted(() => ({ list: vi.fn() }));
-vi.mock('@/lib/localDb', () => ({ base44: { entities: { ProductionEntry: { list } } } }));
-const clients = [];
-const read = file => readFileSync(path.resolve(process.cwd(), file), 'utf8');
-function mount(entries) {
-  list.mockResolvedValue(entries);
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  clients.push(client);
-  return render(<QueryClientProvider client={client}><Gamification /></QueryClientProvider>);
-}
-afterEach(() => {
-  cleanup(); clients.splice(0).forEach(client => client.clear());
-  document.documentElement.classList.remove('dark'); vi.clearAllMocks();
-});
-
-vi.mock('@/components/gamification/ProductionLeaderboard', () => ({ default: () => null }));
-
-describe('Gamificação: tema escuro sem alterar produção nem modo claro', () => {
-  it('limita todas as regras ao modo escuro da página ou ao seu portal', () => {
-    const css = postcss.parse(read('src/styles/gamification-theme.css'));
-    let rules = 0;
-    css.walkRules(rule => {
-      rules++;
-      rule.selectors.forEach(selector => {
-        expect(selector).toMatch(/^:root\.dark \.gamification-(?:page|month-menu)(?:\s|\[|$)/);
-      });
-    });
+const { snapshot } = vi.hoisted(() => ({ snapshot: { target: 100, status: 'ready', entries: true } }));
+vi.mock('@/components/gamification/ProductionLeaderboard', () => ({ default: () => <section data-testid="participant-rankings">Rankings de operadores, duplas e equipes preservados</section> }));
+vi.mock('@/hooks/useGoalProgressData', () => ({ useGoalProgressData: (from, to) => {
+  const day = from.slice(0, 7) + '-28';
+  const calendar = Array.from({ length: Number(to.slice(-2)) }, (_, i) => ({ date: from.slice(0, 7) + '-' + String(i + 1).padStart(2, '0'), is_workday: i === 27 }));
+  return { status: snapshot.status, context: { goals: snapshot.entries ? [{ date: day, cell_name: 'Embalagem teste', shift: '1º Turno', metric_unit: 'pieces', target: snapshot.target }] : [], calendar }, entries: snapshot.entries ? [{ date: day, cell: 'Embalagem teste', shift: '1º Turno', metric_unit: 'pieces', produced: 100, target: 9999 }] : [], refresh: vi.fn(), updatedAt: Date.now(), error: snapshot.status === 'unavailable' ? new Error('denied') : null };
+} }));
+afterEach(() => { cleanup(); document.documentElement.classList.remove('dark'); Object.assign(snapshot, { target: 100, status: 'ready', entries: true }); });
+describe('Gamificação: metas vigentes e temas preservados', () => {
+  it('mantém a camada escura isolada à página e ao seu portal', () => {
+    const css = postcss.parse(readFileSync('src/styles/gamification-theme.css', 'utf8'));
+    let rules = 0; css.walkRules(rule => { rules++; rule.selectors.forEach(selector => expect(selector).toMatch(/^:root\.dark \.gamification-(?:page|month-menu)(?:\s|\[|$)/)); });
     expect(rules).toBeGreaterThan(20);
-    expect(css.toString()).toContain('background-image: var(--card-gradient)');
-    expect(css.toString()).toContain('hsl(var(--muted-foreground))');
   });
-
-  it('marca o menu portado fora da página e associa o rótulo ao seletor', () => {
-    const source = read('src/pages/Gamification.jsx');
-    expect(source).toContain('gamification-page');
-    expect(source).toContain('gamification-month-menu');
-    expect(source).toContain('htmlFor="gamification-month"');
-    expect(source).toContain('SelectTrigger id="gamification-month"');
-  });
-
-  it.each(['light', 'dark'])('mantém ranking e filtro mensal no tema %s', async theme => {
+  it.each(['light', 'dark'])('recalcula atingimento e pontos no tema %s mantendo os rankings de participantes', theme => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
-    const date = new Date();
-    const month = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-    mount([
-      { cell: 'Embalagem teste', shift: '1º Turno', date: `${month}-01`, produced: 100, target: 100, scrap: 0 },
-      { cell: 'Outro mês', shift: '2º Turno', date: '2000-01-01', produced: 9999, target: 1, scrap: 0 },
-    ]);
+    const rendered = render(<Gamification />);
     expect(screen.getByRole('heading', { name: 'Gamificação' })).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Mês' })).toBeInTheDocument();
-    const table = await screen.findByRole('table');
-    expect(within(table).getByText('Embalagem teste')).toBeInTheDocument();
+    expect(screen.getByTestId('participant-rankings')).toBeInTheDocument();
+    const table = screen.getByRole('table', { name: 'Ranking de metas vigentes' });
     expect(within(table).getByText('100%')).toBeInTheDocument();
     expect(within(table).getByText('130')).toBeInTheDocument();
-    expect(screen.queryByText('Outro mês')).not.toBeInTheDocument();
-    expect(list).toHaveBeenCalledWith('-created_date', 2000);
+    snapshot.target = 200; rendered.rerender(<Gamification />);
+    expect(within(table).getByText('50%')).toBeInTheDocument();
+    expect(within(table).getByText('40')).toBeInTheDocument();
     expect(document.documentElement.classList.contains('dark')).toBe(theme === 'dark');
   });
-
-  it('mantém o estado vazio sem inventar equipes', async () => {
-    mount([]);
-    expect(await screen.findByText('Nenhum dado de produção para o mês selecionado.')).toBeInTheDocument();
-    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  it('mostra estado vazio sem inventar equipes ou metas', () => {
+    snapshot.entries = false; render(<Gamification />);
+    expect(screen.getByText('Nenhum apontamento ou meta aplicável aos filtros.')).toBeInTheDocument();
+  });
+  it('suspende os indicadores quando falha a consulta de metas', () => {
+    snapshot.status = 'unavailable'; render(<Gamification />);
+    expect(screen.getByRole('alert')).toHaveTextContent('percentuais estão suspensos');
+    expect(screen.queryByRole('table', { name: 'Ranking de metas vigentes' })).not.toBeInTheDocument();
   });
 });

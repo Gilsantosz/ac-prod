@@ -1,186 +1,155 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
 import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import path from 'node:path';
 import { build } from 'vite';
 import { chromium } from 'playwright';
+import ExcelJS from 'exceljs';
 
-// Render the real page, podium, ranking, month selector and score calculations.
-// Only ProductionEntry.list is synthetic. No authenticated/production writes.
-const repo = process.cwd();
-const root = await mkdtemp(path.join(repo, '.gamification-smoke-'));
-const out = path.join(root, 'dist');
-const artifacts = path.join(repo, 'artifacts/gamification-theme');
-const baselineSha = 'e52c642409c29461d04106b87810df45efc05a76';
-const results = [];
-const lightImages = new Map();
-let server, browser, currentPage;
-const hash = buffer => createHash('sha256').update(buffer).digest('hex');
+// Actual pages, query hooks, registry update service, Realtime invalidation and
+// calculations. Only auth and server transport/data are synthetic. Two browser
+// contexts have independent caches and share this isolated HTTP fixture.
+const repo = process.cwd(), root = await mkdtemp(path.join(repo, '.goal-sync-smoke-'));
+const out = path.join(root, 'dist'), artifacts = path.join(repo, 'artifacts/gamification-theme');
 await mkdir(artifacts, { recursive: true });
-await writeFile(path.join(root, 'Original.jsx'), execFileSync('git', ['show', `${baselineSha}:src/pages/Gamification.jsx`], { encoding: 'utf8' }));
-// Legacy surfaces retain pixel comparisons; collection-teams-smoke covers the full new page.
-const currentSource = await readFile(path.join(repo, 'src/pages/Gamification.jsx'), 'utf8');
-await writeFile(path.join(root, 'LegacyCurrent.jsx'), currentSource.replace(/^import ProductionLeaderboard.*$/m, '').replace(/^      <ProductionLeaderboard.*\n/m, '').replace(/^      <div.*Metas e conquistas por célula.*\n/m, ''));
-await writeFile(path.join(root, 'data.js'), `export const base44={entities:{ProductionEntry:{list:async(...args)=>{window.fixture.calls.push(args);return window.fixture.entries}}}};`);
+let browser, server, page;
+const results = [];
+const now = new Date(), month = now.toISOString().slice(0, 7), today = now.toISOString().slice(0, 10);
+const goal = (id, cell, unit, target) => ({ id, date: today, cell_name: cell, shift: '1º Turno', metric_unit: unit, target, capacity: 300, updated_at: now.toISOString() });
+const entries = [60, 40].map((n, i) => ({ id: `e${i}`, date: today, cell: 'Corte', shift: '1º Turno', produced: n, pieces_quantity: n, sheet_count: 0, metric_unit: 'sheets', source: 'collection_fabric_v3', target: 9999, planned_target: 9999, created_at: now.toISOString(), approval_status: 'valid' }));
+entries.push({ id: 'decimal', date: today, cell: 'Bordo', shift: '1º Turno', produced: 12, edge_meters: 12.75, metric_unit: 'meters', target: 9999, created_at: now.toISOString() });
+const originalEntries = JSON.stringify(entries);
+const monthSize = new Date(now.getUTCFullYear(), now.getUTCMonth() + 1, 0, 12).getDate();
+const tables = { production_entries: entries, production_daily_goals: [], workday_calendar: Array.from({ length: monthSize }, (_, i) => ({ id: `c${i}`, date: `${month}-${String(i + 1).padStart(2, '0')}`, is_workday: i + 1 === Number(today.slice(-2)) })) };
+let goalWrites = 0;
+await writeFile(path.join(root, 'auth.js'), `export const useAuth=()=>({user:{id:'test-account',name:'Gestor teste',role:'admin',permission_version:1}});`);
+await writeFile(path.join(root, 'cells.js'), `export const useCells=()=>({activeCells:[{id:'corte',name:'Corte'},{id:'bordo',name:'Bordo'}]});`);
+await writeFile(path.join(root, 'db.js'), `export const base44={entities:{ProductionEntry:{list:async()=>[]}},functions:{invoke:async()=>{throw new Error('No email writes in fixture')}}};`);
+await writeFile(path.join(root, 'transport.js'), `
+const handlers=[];
+const req=(name,args)=>{const promise=Promise.resolve().then(()=>{
+ if(name!=='get_gamification_production_v1')throw new Error('Unexpected RPC '+name);
+ return {data:{groups:[{cell:'Corte',cell_key:'corte',unit:'pieces',quantity:100,entry_count:2,member_ids:['op-a'],members:[{operator_id:'op-a',name:'Operador teste'}]}],active_teams:[],generated_at:new Date().toISOString()},error:null};
+});promise.abortSignal=()=>promise;return promise;};
+export const supabase={
+ from(table){const plan={table,filters:[],orders:[]};const query={};
+  query.select=()=>query;query.abortSignal=()=>query;
+  for(const op of ['gte','lte','lt','eq','not'])query[op]=(...args)=>{plan.filters.push([op,...args]);return query;};
+  query.order=(field,options={})=>{plan.orders.push([field,options.ascending!==false]);return query;};
+  query.range=(from,to)=>{plan.range=[from,to];return query;};query.limit=n=>{plan.limit=n;return query;};
+  query.update=payload=>{plan.update=payload;return query;};query.single=()=>{plan.single=true;return query;};
+  query.then=(resolve,reject)=>{
+   if(window.fixture.denied&&table==='production_daily_goals')return Promise.resolve({data:null,error:{message:'permission denied for production_daily_goals'}}).then(resolve,reject);
+   return fetch('/fixture/query',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(plan)}).then(r=>r.json()).then(resolve,reject);
+  };return query;
+ },rpc:req,
+ channel(){const channel={on:(_event,filter,handler)=>{handlers.push([filter.table,handler]);return channel;},subscribe:fn=>{fn?.('SUBSCRIBED');return channel;}};return channel;},removeChannel(){},
+};
+window.fixture.emitGoal=()=>handlers.filter(([table])=>table==='production_daily_goals').forEach(([,fn])=>fn({table:'production_daily_goals',eventType:'UPDATE',new:{id:'goal-corte',cell_name:'Corte'},old:{}}));
+`);
 const html = await readFile(path.join(repo, 'index.html'), 'utf8');
 await writeFile(path.join(root, 'index.html'), html.replace('src="/src/main.jsx"', 'src="./main.jsx"'));
 await writeFile(path.join(root, 'main.jsx'), `
 import React,{useEffect} from 'react';import {createRoot} from 'react-dom/client';import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
-import Gamification from './LegacyCurrent';import Original from './Original';import {useTheme} from '@/hooks/useTheme';import '@/index.css';
-const params=new URLSearchParams(location.search);const month=window.fixture.month,previous=window.fixture.previous;
-const entries=[];const add=(cell,day,produced,target,scrap=0)=>entries.push({cell,shift:'1º Turno',date:month+'-'+String(day).padStart(2,'0'),produced,target,scrap});
-if(params.get('data')==='single')add('Corte',1,0,100);
-if(params.get('data')==='teams'){for(let day=1;day<=10;day++)add('Embalagem',day,100,100);add('Borda',1,87,100,2);add('Corte',1,60,100,3);}
-entries.push({cell:'Mês anterior',shift:'2º Turno',date:previous+'-01',produced:50,target:100,scrap:0});window.fixture.entries=entries;
-const client=new QueryClient({defaultOptions:{queries:{retry:false,refetchOnWindowFocus:false}}});
-function Fixture(){const [,setTheme]=useTheme();useEffect(()=>{window.fixture.setTheme=setTheme},[setTheme]);const Page=params.has('baseline')?Original:Gamification;return <QueryClientProvider client={client}><main data-testid="fixture-page"><Page/></main></QueryClientProvider>}
-createRoot(document.getElementById('root')).render(<Fixture/>);
+import DailySummary from '@/pages/DailySummary';import Gamification from '@/pages/Gamification';import {useTheme} from '@/hooks/useTheme';import {useProductionRealtimeSync} from '@/hooks/useProductionRealtimeSync';import {updateProductionGoal} from '@/lib/cellsGoalsService';import '@/index.css';
+const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+function App(){useTheme();useProductionRealtimeSync();useEffect(()=>{window.fixture.invalidate=()=>client.invalidateQueries({queryKey:['productionDailyGoals']});},[]);
+ const save=async()=>{await updateProductionGoal('goal-corte',{date:'${today}',shift:'1º Turno',cell_name:'Corte',metric_unit:'pieces',target:200,capacity:300});await client.invalidateQueries({queryKey:['productionDailyGoals']});window.fixture.saved=true;};
+ return <><button onClick={save}>Salvar meta de teste</button>{new URLSearchParams(location.search).get('view')==='daily'?<DailySummary/>:<Gamification/>}</>;}
+createRoot(document.getElementById('root')).render(<QueryClientProvider client={client}><App/></QueryClientProvider>);
 `);
-async function settled(page) {
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-    await Promise.all(document.getAnimations().filter(a => a.effect?.getComputedTiming().iterations !== Infinity).map(a => a.finished.catch(() => {})));
-  });
+function query(plan) {
+  let rows = [...(tables[plan.table] || [])];
+  for (const [op, field, value, negated] of plan.filters) rows = rows.filter(row => op === 'not' ? row[field] !== negated : op === 'eq' ? row[field] === value : op === 'gte' ? row[field] >= value : op === 'lte' ? row[field] <= value : row[field] < value);
+  if (plan.update) {
+    assert.equal(plan.table, 'production_daily_goals', 'No production writes permitted');
+    rows.forEach(row => Object.assign(row, plan.update, { updated_at: new Date().toISOString() })); goalWrites++;
+  }
+  for (const [field, ascending] of [...plan.orders].reverse()) rows.sort((a, b) => String(a[field] ?? '').localeCompare(String(b[field] ?? '')) * (ascending ? 1 : -1));
+  if (plan.range) rows = rows.slice(plan.range[0], plan.range[1] + 1);
+  if (plan.limit) rows = rows.slice(0, plan.limit);
+  return { data: plan.single ? rows[0] : rows, error: null };
 }
-async function screenshot(page, name) {
-  await settled(page);
-  // A full-page capture can resize the viewport and Radix closes Select on
-  // resize. Capture open portals in the unchanged viewport instead.
-  const fullPage = await page.getByRole('listbox').count() === 0;
-  return page.screenshot({ path: path.join(artifacts, `${name}.png`), fullPage, animations: 'disabled' });
-}
-async function darkMeasurements(page) {
-  return page.evaluate(() => {
-    const rgb = value => value.match(/[\d.]+/g).map(Number);
-    const lum = color => color.slice(0, 3).map(v => { const s = v / 255; return s <= .04045 ? s / 12.92 : ((s + .055) / 1.055) ** 2.4; }).reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i], 0);
-    const ratio = (a, b) => (Math.max(lum(a), lum(b)) + .05) / (Math.min(lum(a), lum(b)) + .05);
-    const composite = (a, b) => a.slice(0, 3).map((v, i) => v * (a[3] ?? 1) + b[i] * (1 - (a[3] ?? 1)));
-    const token = name => { const el = document.createElement('i'); el.style.backgroundColor = `hsl(var(${name}))`; document.body.append(el); const c = rgb(getComputedStyle(el).backgroundColor); el.remove(); return c; };
-    const pageRoot = document.querySelector('[data-testid="fixture-page"]');
-    const endpoints = [token('--card'), token('--app-surface-end')];
-    const secondary = token('--secondary');
-    const surfaces = [...pageRoot.querySelectorAll('[class~="bg-white"]')].map(el => ({ tag: el.tagName, background: getComputedStyle(el).backgroundColor, gradient: getComputedStyle(el).backgroundImage }));
-    const title = pageRoot.querySelector('h1');
-    const titleContrast = ratio(rgb(getComputedStyle(title).color), token('--background'));
-    // Worst endpoint of the actual shared gradient, including translucent badge
-    // fills and the neutral table-header/row hover layer, not white assumptions.
-    const text = [...pageRoot.querySelectorAll('p, span, th, td, h3, div[title]')].filter(el => el.children.length === 0 && el.textContent.trim());
-    const values = text.map(el => {
-      const fg = rgb(getComputedStyle(el).color);
-      const bg = rgb(getComputedStyle(el).backgroundColor);
-      return Math.min(...endpoints.concat([secondary]).map(base => ratio(fg, composite(bg, base))));
-    });
-    return { surfaces, titleContrast, minTextContrast: Math.min(...values) };
-  });
-}
+async function capture(p, name) { await p.evaluate(() => document.fonts.ready); await p.screenshot({ path: path.join(artifacts, name + '.png'), fullPage: true, animations: 'disabled' }); }
 try {
   process.env.VITE_APP_BASE = '/';
   await build({ configFile: path.join(repo, 'vite.config.js'), root, publicDir: path.join(repo, 'public'), resolve: { alias: [
-    { find: '@/lib/localDb', replacement: path.join(root, 'data.js') },
-    { find: '@', replacement: path.join(repo, 'src') },
+    { find: '@/lib/supabaseClient', replacement: path.join(root, 'transport.js') }, { find: '@/lib/AuthContext', replacement: path.join(root, 'auth.js') },
+    { find: '@/hooks/useCells', replacement: path.join(root, 'cells.js') }, { find: '@/lib/localDb', replacement: path.join(root, 'db.js') }, { find: '@', replacement: path.join(repo, 'src') },
   ] }, build: { outDir: out, emptyOutDir: true }, logLevel: 'warn' });
   server = createServer(async (req, res) => {
+    if (req.url === '/fixture/query') {
+      let body = ''; for await (const chunk of req) body += chunk;
+      res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(query(JSON.parse(body)))); return;
+    }
     const file = path.resolve(out, decodeURIComponent(new URL(req.url, 'http://localhost').pathname).slice(1) || 'index.html');
     if (!file.startsWith(out + path.sep)) { res.writeHead(404); res.end(); return; }
-    try {
-      const data = await readFile(file);
-      res.writeHead(200, { 'Content-Type': ({ '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg' })[path.extname(file)] || 'application/octet-stream' });
-      res.end(data);
-    } catch { res.writeHead(404); res.end(); }
+    try { const content = await readFile(file); res.writeHead(200, { 'Content-Type': ({ '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml' })[path.extname(file)] || 'application/octet-stream' }); res.end(content); }
+    catch { res.writeHead(404); res.end(); }
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const origin = `http://127.0.0.1:${server.address().port}`;
-  const today = new Date();
-  const month = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
-  const lastMonth = new Date(today.getFullYear(), today.getMonth() - 1, 1);
-  const previous = `${lastMonth.getFullYear()}-${String(lastMonth.getMonth() + 1).padStart(2, '0')}`;
   browser = await chromium.launch();
-  for (const baseline of [true, false]) for (const width of [390, 1280]) for (const theme of ['light', 'dark']) for (const data of ['single', 'teams', 'empty']) {
-    if (baseline && theme === 'dark' && (width !== 1280 || data !== 'single')) continue;
-    const context = await browser.newContext({ viewport: { width, height: 960 }, reducedMotion: 'reduce', serviceWorkers: 'block' });
-    await context.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
-    await context.addInitScript(({ theme, month, previous }) => { localStorage.setItem('theme', theme); window.fixture = { calls: [], month, previous }; }, { theme, month, previous });
-    const page = await context.newPage(); currentPage = page;
-    const errors = []; page.on('pageerror', error => errors.push(error.message));
-    page.setDefaultTimeout(12000);
-    const key = `${width}-${theme}-${data}`;
-    console.log('GAMIFICATION_SCENARIO', baseline ? 'baseline' : 'fixed', key);
-    await page.goto(`${origin}/?data=${data}${baseline ? '&baseline=1' : ''}`);
-    await page.getByRole('heading', { name: 'Gamificação', exact: true }).waitFor();
-    await page.waitForFunction(() => window.fixture.calls.length > 0);
-    if (data === 'empty') await page.getByText('Nenhum dado de produção para o mês selecionado.').waitFor();
-    else {
-      await page.getByRole('table').waitFor();
-      assert.equal(await page.locator('tbody tr').count(), data === 'teams' ? 3 : 1);
-      if (data === 'teams') {
-        await page.locator('tbody tr').first().getByText('Embalagem', { exact: true }).waitFor();
-        await page.getByText('Ouro', { exact: true }).waitFor();
-      }
+  for (const width of [390, 1280]) for (const theme of ['light', 'dark']) {
+    tables.production_daily_goals = [goal('goal-corte', 'Corte', 'pieces', 100), goal('goal-bordo', 'Bordo', 'meters', 25.5)];
+    const contexts = [];
+    const errors = [];
+    for (let i = 0; i < 2; i++) {
+      const context = await browser.newContext({ viewport: { width, height: 960 }, reducedMotion: 'reduce', serviceWorkers: 'block' }); contexts.push(context);
+      await context.route('**/*', r => new URL(r.request().url()).origin === origin ? r.continue() : r.abort());
+      await context.addInitScript(theme => { localStorage.setItem('theme', theme); window.fixture = {}; }, theme);
+      const p = await context.newPage(); p.setDefaultTimeout(12000); p.on('pageerror', e => errors.push(e.message));
     }
-    assert.deepEqual(await page.evaluate(() => window.fixture.calls[0]), ['-created_date', 2000]);
-    await settled(page);
-    const image = await screenshot(page, `${baseline ? 'baseline' : 'fixed'}-${key}`);
-    let measurement;
-    if (theme === 'light') {
-      if (baseline) lightImages.set(key, hash(image));
-      else assert.equal(hash(image), lightImages.get(key), `Light screenshot changed: ${key}`);
-    } else {
-      measurement = await darkMeasurements(page);
-      if (baseline) {
-        assert.ok(measurement.titleContrast < 3, 'Baseline must reproduce unreadable dark heading');
-        assert.ok(measurement.surfaces.some(s => s.background === 'rgb(255, 255, 255)'), 'Baseline must reproduce white cards');
-      } else {
-        assert.ok(measurement.surfaces.length >= 3);
-        for (const surface of measurement.surfaces) {
-          assert.ok(surface.gradient.includes('linear-gradient'), JSON.stringify(surface));
-          assert.ok(surface.background.match(/\d+/g).map(Number).every(n => n < 100), JSON.stringify(surface));
+    const [daily, game] = contexts.map(c => c.pages()[0]); page = daily;
+    await daily.goto(`${origin}/?view=daily`); await game.goto(`${origin}/?view=game`);
+    const matrix = daily.getByRole('table', { name: 'Produção por célula, turno e unidade' });
+    const score = game.getByRole('table', { name: 'Ranking de metas vigentes' });
+    const dailyRow = matrix.locator('tbody tr').filter({ has: daily.getByRole('cell', { name: 'Corte', exact: true }) });
+    const scoreRow = score.locator('tbody tr').filter({ hasText: 'Corte' });
+    await dailyRow.waitFor(); await scoreRow.waitFor();
+    assert.equal(await dailyRow.locator('td').nth(3).innerText(), '100');
+    assert.equal(await dailyRow.locator('td').nth(4).innerText(), '100');
+    assert.equal(await scoreRow.locator('td').nth(7).innerText(), '130');
+    await daily.getByRole('button', { name: 'Salvar meta de teste' }).click();
+    await daily.waitForFunction(() => window.fixture.saved);
+    await game.evaluate(() => window.fixture.emitGoal());
+    await game.waitForFunction(() => [...document.querySelectorAll('[aria-label="Ranking de metas vigentes"] tbody tr')].some(row => row.textContent.includes('Corte') && row.children[3].textContent === '200'));
+    assert.equal(await dailyRow.locator('td').nth(3).innerText(), '200');
+    assert.equal(await dailyRow.locator('td').nth(4).innerText(), '100');
+    assert.equal(await scoreRow.locator('td').nth(6).innerText(), '50%');
+    assert.equal(await scoreRow.locator('td').nth(7).innerText(), '40');
+    assert.equal(JSON.stringify(entries), originalEntries);
+    await daily.getByLabel('Unidade dos indicadores', { exact: true }).selectOption('meters');
+    assert.equal(await daily.locator('[data-kpi="Atingimento"]').innerText(), '50%');
+    await game.getByLabel('Unidade das metas', { exact: true }).selectOption('meters');
+    await score.getByRole('cell', { name: '12,75', exact: true }).first().waitFor();
+    for (const p of [daily, game]) assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'No page-wide horizontal overflow');
+    await capture(daily, `summary-${width}-${theme}`); await capture(game, `gamification-${width}-${theme}`);
+    await daily.getByRole('button', { name: 'Exportar', exact: true }).click();
+    const downloadPromise = daily.waitForEvent('download');
+    await daily.getByRole('menuitem', { name: /Excel/ }).click();
+    const download = await downloadPromise; const file = path.join(artifacts, `summary-${width}-${theme}.xlsx`); await download.saveAs(file);
+    const workbook = new ExcelJS.Workbook(); await workbook.xlsx.readFile(file);
+    let checked = false;
+    workbook.eachSheet(sheet => {
+      let header;
+      sheet.eachRow(row => {
+        const values = row.values;
+        if (values.includes('Meta vigente') && values.includes('Célula')) header = values;
+        else if (header && values[header.indexOf('Célula')] === 'Corte') {
+          assert.equal(values[header.indexOf('Meta vigente')], 200); assert.equal(values[header.indexOf('Realizado')], 100); checked = true;
         }
-        assert.ok(measurement.titleContrast >= 7, JSON.stringify(measurement));
-        assert.ok(measurement.minTextContrast >= 4.5, JSON.stringify(measurement));
-      }
-    }
-    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `Horizontal page overflow: ${key}`);
-    if (!baseline) {
-      const trigger = page.getByRole('combobox', { name: 'Mês', exact: true });
-      await trigger.click();
-      const menu = page.getByRole('listbox'); await menu.waitFor(); await settled(page);
-      assert.equal(await menu.getByRole('option').count(), 12);
-      if (theme === 'dark') {
-        assert.ok(await menu.evaluate(el => getComputedStyle(el).backgroundColor.match(/\d+/g).map(Number).every(n => n < 100)));
-      }
-      await screenshot(page, `fixed-${key}-month-menu`);
-      assert.equal(await menu.count(), 1, 'Evidence capture must not dismiss the real selector');
-      // Radix defers arrow-key focus. Wait for each destination before issuing
-      // the next key; otherwise Enter can confirm the still-focused old month.
-      await page.keyboard.press('Home');
-      await page.waitForFunction(() => document.activeElement === document.querySelectorAll('[role="listbox"] [role="option"]')[0]);
-      await page.keyboard.press('ArrowDown');
-      await page.waitForFunction(() => document.activeElement === document.querySelectorAll('[role="listbox"] [role="option"]')[1]);
-      await page.keyboard.press('Enter');
-      await menu.waitFor({ state: 'detached' });
-      await page.getByRole('table').getByText('Mês anterior', { exact: true }).waitFor();
-      assert.equal(await page.locator('tbody tr').count(), 1);
-      await page.evaluate(next => window.fixture.setTheme(next), theme === 'dark' ? 'light' : 'dark');
-      assert.equal(await page.evaluate(() => localStorage.getItem('theme')), theme === 'dark' ? 'light' : 'dark');
-      await page.evaluate(next => window.fixture.setTheme(next), theme);
-      assert.equal(await page.evaluate(() => document.documentElement.classList.contains('dark')), theme === 'dark');
-    }
+      });
+    });
+    assert.ok(checked, 'Export contains authoritative target and unchanged output');
+    await game.evaluate(async () => { window.fixture.denied = true; await window.fixture.invalidate(); });
+    await game.getByTestId('goal-ranking').getByRole('alert').waitFor();
+    assert.equal(await game.getByRole('table', { name: 'Ranking de metas vigentes' }).count(), 0);
     assert.deepEqual(errors, []);
-    results.push({ baseline, width, theme, data, lightUnchanged: !baseline && theme === 'light', monthKeyboard: !baseline, measurement });
-    await context.close();
+    results.push({ width, theme, independentCaches: 2, updatedGoal: 200, preservedProduction: 100, attainment: 50, recalculatedPoints: 40, decimal: 12.75, excel: true, permissionFailure: true });
+    await Promise.all(contexts.map(c => c.close()));
   }
-  await writeFile(path.join(artifacts, 'results.json'), JSON.stringify({ passed: true, baselineSha, fixedScenarios: results.filter(r => !r.baseline).length, lightPixelComparisons: lightImages.size, results }, null, 2));
-  console.log('GAMIFICATION_THEME_PASS', results.length, 'scenarios, including', lightImages.size, 'exact light-image comparisons');
-} catch (error) {
-  if (currentPage && !currentPage.isClosed()) {
-    await screenshot(currentPage, 'failure').catch(() => {});
-    await writeFile(path.join(artifacts, 'failure.html'), await currentPage.content()).catch(() => {});
-  }
-  throw error;
-} finally {
-  await browser?.close();
-  if (server) await new Promise(resolve => server.close(resolve));
-  await rm(root, { recursive: true, force: true });
-}
+  await writeFile(path.join(artifacts, 'results.json'), JSON.stringify({ passed: true, results, goalWrites, productionWrites: 0 }, null, 2));
+  console.log('GOAL_SYNC_BROWSER_PASS', results.length, 'two-context light/dark/mobile/desktop scenarios');
+} catch (error) { if (page && !page.isClosed()) await capture(page, 'failure').catch(() => {}); throw error; }
+finally { await browser?.close(); if (server) await new Promise(resolve => server.close(resolve)); await rm(root, { recursive: true, force: true }); }
