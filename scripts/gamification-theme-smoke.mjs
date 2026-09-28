@@ -43,7 +43,10 @@ async function settled(page) {
 }
 async function screenshot(page, name) {
   await settled(page);
-  return page.screenshot({ path: path.join(artifacts, `${name}.png`), fullPage: true, animations: 'disabled' });
+  // A full-page capture can resize the viewport and Radix closes Select on
+  // resize. Capture open portals in the unchanged viewport instead.
+  const fullPage = await page.getByRole('listbox').count() === 0;
+  return page.screenshot({ path: path.join(artifacts, `${name}.png`), fullPage, animations: 'disabled' });
 }
 async function darkMeasurements(page) {
   return page.evaluate(() => {
@@ -145,6 +148,7 @@ try {
         assert.ok(await menu.evaluate(el => getComputedStyle(el).backgroundColor.match(/\d+/g).map(Number).every(n => n < 100)));
       }
       await screenshot(page, `fixed-${key}-month-menu`);
+      assert.equal(await menu.count(), 1, 'Evidence capture must not dismiss the real selector');
       // Radix defers arrow-key focus. Wait for each destination before issuing
       // the next key; otherwise Enter can confirm the still-focused old month.
       await page.keyboard.press('Home');
