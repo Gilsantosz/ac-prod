@@ -15,7 +15,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - name: Apply reviewed integration and fix the legacy fixture matcher
+      - name: Apply reviewed source integration
         run: |
           python3 - <<'PY'
           from pathlib import Path
@@ -28,15 +28,17 @@ jobs:
           assert len(matches)==1
           lines[matches[0]]="await writeFile(path.join(root, 'LegacyCurrent.jsx'), currentSource.replace(/^import ProductionLeaderboard.*$/m, '').replace(/^      <ProductionLeaderboard.*\\n/m, '').replace(/^      <div.*Metas e conquistas por célula.*\\n/m, ''));\n"
           p.write_text(''.join(lines))
-          Path('.github/workflows/resume-team-ui.yml').unlink()
           PY
+          # Actions has contents permission, not workflow-management permission.
+          # Workflow release gates and cleanup are handled by the authorized connector.
+          git restore .github/workflows
       - run: npm ci
       - run: npm run lint && npm run typecheck
-      - name: Commit integration and remove temporary workflows
+      - name: Commit source integration only
         run: |
           git diff --check
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add src scripts/gamification-theme-smoke.mjs tests/collection-teams/acceptance.sql .github/workflows
+          git add src scripts/gamification-theme-smoke.mjs tests/collection-teams/acceptance.sql
           git commit -m 'feat: bind collection team login, history and participant rankings'
           git push origin HEAD:codex/collection-teams-gamification
