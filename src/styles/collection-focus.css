@@ -1,0 +1,13 @@
+/* Focus mode covers the application at z-index 9999. Its sibling portals
+   must remain above it; changing only the dialog content would hide its
+   backdrop. Equal modal levels preserve Radix's nested portal DOM order.
+   The scope is removed on close/unmount, so ordinary screens keep z-50. */
+:root[data-collection-focus="true"] [data-ui-layer="modal"] {
+  z-index: 10000;
+}
+
+/* Selects, popovers and nested menus also portal to body. Radix copies the
+   content's computed z-index onto its positioning wrapper. */
+:root[data-collection-focus="true"] [data-ui-layer="popup"] {
+  z-index: 10020;
+}
