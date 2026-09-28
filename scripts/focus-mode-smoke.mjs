@@ -63,10 +63,16 @@ async function layerOrder(page) {
 async function visibleDialog(page,name) {
   const dialog=page.getByRole('dialog',{name});await dialog.waitFor();
   const z=await layerOrder(page);assert.ok(z.dialog>z.focus,`Dialog hidden by focus surface: ${JSON.stringify(z)}`);
+  // Visibility alone includes the first translucent animation frame. Check the
+  // settled dialog, without extending the timeout or disabling any assertion.
+  await dialog.evaluate(async el=>{await Promise.all(el.getAnimations().map(animation=>animation.finished.catch(()=>{})));});
+  const geometry=await dialog.evaluate(el=>{const rect=el.getBoundingClientRect();const style=getComputedStyle(el);return {x:rect.x,y:rect.y,right:rect.right,bottom:rect.bottom,width:innerWidth,height:innerHeight,opacity:Number(style.opacity)};});
+  assert.ok(geometry.x>=-1&&geometry.y>=-1&&geometry.right<=geometry.width+1&&geometry.bottom<=geometry.height+1,`Dialog outside viewport: ${JSON.stringify(geometry)}`);
+  assert.ok(geometry.opacity>=0.99,'Dialog must be opaque after its opening animation');
   return dialog;
 }
 async function snapshot(page,name) {
-  await page.screenshot({path:path.join(artifacts,`${name}.png`),fullPage:false});
+  await page.screenshot({path:path.join(artifacts,`${name}.png`),fullPage:false,animations:'disabled'});
 }
 try {
   process.env.VITE_APP_BASE='/';
