@@ -1,0 +1,119 @@
+/* The approved dashboard dark palette is the single application-wide theme.
+   Root scope also reaches Radix portals mounted outside the application shell.
+   Light-mode tokens and the saved theme preference are intentionally untouched. */
+:root.dark {
+  color-scheme: dark;
+  --background: 240 10% 3.9%;
+  --foreground: 0 0% 98%;
+  --card: 240 10% 6%;
+  --card-foreground: 0 0% 98%;
+  --popover: 222 25% 9%;
+  --popover-foreground: 0 0% 98%;
+  --primary: 0 0% 100%;
+  --primary-foreground: 240 10% 3.9%;
+  --secondary: 222 25% 14%;
+  --secondary-foreground: 0 0% 98%;
+  --muted: 222 25% 14%;
+  --muted-foreground: 240 5% 65%;
+  --accent: 132 95% 72%;
+  --accent-foreground: 240 10% 3.9%;
+  --destructive: 0 62% 38%;
+  --destructive-foreground: 0 0% 98%;
+  --border: 215 25% 34%;
+  --input: 215 25% 34%;
+  --ring: 192 86% 55%;
+  --chart-1: 0 0% 100%;
+  --chart-2: 132 95% 60%;
+  --chart-3: 30 80% 58%;
+  --chart-4: 0 84% 60%;
+  --chart-5: 200 80% 65%;
+  --sidebar-background: 240 10% 6%;
+  --sidebar-foreground: 0 0% 98%;
+  --sidebar-primary: 0 0% 100%;
+  --sidebar-primary-foreground: 240 10% 3.9%;
+  --sidebar-accent: 222 25% 14%;
+  --sidebar-accent-foreground: 0 0% 98%;
+  --sidebar-border: 215 25% 34%;
+  --sidebar-ring: 192 86% 55%;
+  --app-surface-end: 222 35% 15%;
+  --app-chart-trend: #fbbf24;
+  --app-background-image: radial-gradient(ellipse at 0 0, hsl(192 86% 42% / .07), transparent 46%), radial-gradient(ellipse at 100% 28%, hsl(259 75% 63% / .045), transparent 42%);
+  --card-gradient: linear-gradient(135deg, hsl(var(--card)) 55%, hsl(var(--app-surface-end)));
+  --header-gradient: var(--card-gradient);
+  --app-surface-shadow: inset 0 1px 0 hsl(190 80% 85% / .055), 0 18px 38px -24px #0008;
+  --gradient-border: linear-gradient(135deg, hsl(var(--border) / .8), hsl(var(--border) / .3));
+  --glow-primary: 0 0 20px hsl(192 86% 42% / .15);
+  --glow-accent: 0 0 30px hsl(192 86% 42% / .07);
+}
+
+:root.dark body,
+:root.dark [data-testid="app-content"],
+:root.dark :where(div, main, section)[class~="bg-background"] {
+  background-image: var(--app-background-image);
+}
+
+/* Only neutral surfaces: do not repaint status badges, actions, chart series,
+   document/label paper previews, or the light theme. Opacity classes are listed
+   explicitly, rather than matching arbitrary substrings such as hover:bg-card. */
+:root.dark :where(div, section, article, aside, header, nav, fieldset):is(
+  .card-glass, .kpi-card, .modern-chart-card, .executive-kpi, .login-card,
+  [class~="bg-card"], [class~="bg-card/40"], [class~="bg-card/50"],
+  [class~="bg-card/60"], [class~="bg-card/70"], [class~="bg-card/75"],
+  [class~="bg-card/80"], [class~="bg-card/85"], [class~="bg-card/90"], [class~="bg-card/95"],
+  [class~="dark:bg-card"], [class~="dark:bg-card/75"],
+  [class~="bg-popover"], [class~="bg-sidebar"],
+  [class~="bg-slate-900"], [class~="bg-slate-900/60"],
+  [class~="bg-slate-900/70"], [class~="bg-slate-900/80"], [class~="bg-slate-900/90"]
+) {
+  background-color: hsl(var(--card));
+  background-image: var(--card-gradient);
+  box-shadow: var(--app-surface-shadow);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+:root.dark :is(.card-glass, .kpi-card, .modern-chart-card, .executive-kpi, .login-card, .app-surface) {
+  border-color: hsl(var(--border) / .65);
+}
+
+/* Legacy, neutral-only dark surfaces in operational screens and fixed bars. */
+:root.dark :is([class~="bg-slate-950"], [class~="dark:bg-slate-950"]) {
+  background-color: hsl(var(--background));
+}
+:root.dark :where(div, main, section)[class~="bg-slate-950"] {
+  background-image: var(--app-background-image);
+}
+:root.dark :is([class~="bg-slate-950/90"], [class~="dark:bg-zinc-950/95"]) {
+  background-color: hsl(var(--background) / .95);
+}
+:root.dark :is([class~="dark:bg-slate-800"], [class~="dark:bg-zinc-800"], [class~="dark:bg-slate-900"]) {
+  background-color: hsl(var(--secondary));
+}
+:root.dark :is([class~="dark:bg-slate-900/30"], [class~="dark:bg-slate-900/40"]) {
+  background-color: hsl(var(--secondary) / .5);
+}
+:root.dark :is([class~="border-slate-800"], [class~="border-slate-700"], [class~="border-slate-800/80"], [class~="dark:border-slate-800"]) {
+  border-color: hsl(var(--border) / .65);
+}
+:root.dark [class~="placeholder:text-slate-600"]::placeholder {
+  color: hsl(var(--muted-foreground));
+}
+
+/* Neutral chart chrome follows the same theme everywhere. Data colours stay
+   with their series/status; only the tooltip panel, axes and grids are shared. */
+:root.dark .recharts-cartesian-axis-tick-value { fill: hsl(var(--muted-foreground)); }
+:root.dark .recharts-cartesian-grid line { stroke: hsl(var(--border) / .7); }
+:root.dark .recharts-default-tooltip {
+  background-color: hsl(var(--popover)) !important;
+  border-color: hsl(var(--border) / .8) !important;
+  color: hsl(var(--popover-foreground));
+  box-shadow: var(--app-surface-shadow);
+}
+:root.dark .recharts-tooltip-label { color: hsl(var(--foreground)); }
+
+@media (prefers-reduced-motion: reduce) {
+  :root.dark body,
+  :root.dark :is(.app-surface, .card-glass, .kpi-card, .modern-chart-card, .executive-kpi, .login-card) {
+    transition-duration: .01ms !important;
+  }
+}
