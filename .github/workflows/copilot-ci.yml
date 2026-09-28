@@ -1,0 +1,39 @@
+name: Copilot conversacional
+on:
+  pull_request:
+    paths: ['worker/**', 'tests/ai/**', 'src/components/ai/**', 'src/lib/ai/**', 'src/pages/AiOperations.jsx', 'wrangler.jsonc', '.github/workflows/copilot-ci.yml']
+  push:
+    branches: [main]
+    paths: ['worker/**', 'tests/ai/**', 'src/components/ai/**', 'src/lib/ai/**', 'src/pages/AiOperations.jsx', 'wrangler.jsonc', '.github/workflows/copilot-ci.yml']
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - name: Segurança, escopo e cálculos do Worker
+        run: node --test tests/ai/copilot.node-check.mjs
+      - run: npm ci
+      - name: Interface e regressão dos comandos existentes
+        run: npx vitest run src/components/ai/AiConversationPanel.test.jsx src/lib/ai/aiIntentParser.test.js src/lib/ai/aiActionExecutor.test.js src/lib/ai/aiInsightService.test.js
+      - name: Lint da interface
+        run: npx eslint src/components/ai/AiConversationPanel.jsx src/pages/AiOperations.jsx --quiet
+      - name: Build sem credenciais privadas
+        run: npm run build
+        env:
+          VITE_SUPABASE_URL: https://uozuzdfvnufsjsonswag.supabase.co
+          VITE_SUPABASE_ANON_KEY: sb_publishable_test
+          VITE_APP_BASE: /
+      - name: Validar bundle e bindings Cloudflare sem publicar
+        run: npx --yes wrangler@4 deploy --dry-run --outdir /tmp/copilot-worker
