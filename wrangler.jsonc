@@ -1,9 +1,17 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "ac-prod2",
+  "main": "worker/copilot.mjs",
   "compatibility_date": "2026-08-23",
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "single-page-application"
-  }
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/copilot/*"]
+  },
+  "ai": { "binding": "AI" },
+  "ratelimits": [
+    { "name": "COPILOT_LIMITER", "namespace_id": "9282601", "simple": { "limit": 6, "period": 60 } },
+    { "name": "COPILOT_IP_LIMITER", "namespace_id": "9282602", "simple": { "limit": 120, "period": 60 } }
+  ]
 }
