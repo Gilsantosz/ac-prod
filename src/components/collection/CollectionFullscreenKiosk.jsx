@@ -15,6 +15,7 @@ import TraceabilityScannerPanel from '@/components/traceability/TraceabilityScan
 import CollectionRecentReadsPanel from '@/components/collection/CollectionRecentReadsPanel';
 import ActiveDowntimeBanner from '@/components/collection/ActiveDowntimeBanner';
 import CollectionLotBanner from '@/components/collection/CollectionLotBanner';
+import '@/styles/collection-focus.css';
 
 const METRIC_TONES = {
   slate: {
@@ -123,14 +124,20 @@ export default function CollectionFullscreenKiosk({
   realtimeEnabled = true,
   periodicReconciliationEnabled = true,
   localResultGenerationRef,
+  modalOpen = false,
+  volumeEntry,
 }) {
   useEffect(() => {
     if (!open) return undefined;
+    const previousFocusLayer = document.documentElement.getAttribute('data-collection-focus');
+    document.documentElement.setAttribute('data-collection-focus', 'true');
     const previousBodyOverflow = document.body.style.overflow;
     const previousHtmlOverflow = document.documentElement.style.overflow;
     document.body.style.overflow = 'hidden';
     document.documentElement.style.overflow = 'hidden';
     return () => {
+      if (previousFocusLayer === null) document.documentElement.removeAttribute('data-collection-focus');
+      else document.documentElement.setAttribute('data-collection-focus', previousFocusLayer);
       document.body.style.overflow = previousBodyOverflow;
       document.documentElement.style.overflow = previousHtmlOverflow;
     };
@@ -152,13 +159,18 @@ export default function CollectionFullscreenKiosk({
   // Tecla ESC para sair do modo tela cheia
   useEffect(() => {
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape' && open) {
+      if (e.key !== 'Escape' || !open || e.defaultPrevented || modalOpen) return;
+      // Let the topmost dialog/menu consume Escape without also leaving focus mode.
+      const hasOpenOverlay = document.querySelector(
+        '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"], [role="listbox"][data-state="open"], [role="menu"][data-state="open"]',
+      );
+      if (!hasOpenOverlay) {
         onClose();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [open, onClose]);
+  }, [open, onClose, modalOpen]);
 
   if (!open) return null;
 
@@ -220,6 +232,7 @@ export default function CollectionFullscreenKiosk({
           <Button
             variant="outline"
             size="sm"
+            type="button"
             onClick={onOpenDowntime}
             className="bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border-amber-500/30 text-xs font-bold gap-1.5 h-9 rounded-xl transition-all"
           >
@@ -231,6 +244,7 @@ export default function CollectionFullscreenKiosk({
           <Button
             variant="ghost"
             size="sm"
+            type="button"
             onClick={onClose}
             className="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-bold gap-1.5 h-9 rounded-xl"
             title="Sair do Modo Foco (ESC)"
@@ -317,6 +331,8 @@ export default function CollectionFullscreenKiosk({
               shift={shift}
               operator={operator}
               machine={machine}
+              modalOpen={modalOpen}
+              volumeEntry={React.isValidElement(volumeEntry) ? React.cloneElement(volumeEntry, { idPrefix: 'focus-volume' }) : volumeEntry}
               contextReady={contextReady}
               contextMessage={contextMessage}
               onOpenDowntime={onOpenDowntime}

@@ -43,6 +43,7 @@ export default function CollectionVolumeEntryPanel({
   disabled = false,
   disabledReason = '',
   onSuccess,
+  idPrefix = 'collection-volume',
 }) {
   const queryClient = useQueryClient();
   const quantityInputRef = useRef(null);
@@ -227,7 +228,7 @@ export default function CollectionVolumeEntryPanel({
 
       <div className="grid gap-4 lg:grid-cols-[1.4fr_0.8fr]">
         <div className="space-y-1.5">
-          <Label htmlFor="collection-volume-lot" className="text-xs font-bold">
+          <Label htmlFor={`${idPrefix}-lot`} className="text-xs font-bold">
             Lote Geral ativo <span className="text-rose-600">*</span>
           </Label>
           <Select
@@ -238,7 +239,7 @@ export default function CollectionVolumeEntryPanel({
             }}
             disabled={submitting || disabled}
           >
-            <SelectTrigger id="collection-volume-lot" className="h-11 rounded-xl bg-background">
+            <SelectTrigger id={`${idPrefix}-lot`} className="h-11 rounded-xl bg-background">
               <SelectValue placeholder={loadingLots ? 'Carregando lotes...' : 'Selecione obrigatoriamente o lote'} />
             </SelectTrigger>
             <SelectContent>
@@ -263,7 +264,7 @@ export default function CollectionVolumeEntryPanel({
 
         <div className="space-y-2">
           <div className="flex items-end justify-between gap-2">
-            <Label htmlFor="collection-volume-quantity" className="text-sm font-black text-blue-950 dark:text-blue-100">
+            <Label htmlFor={`${idPrefix}-quantity`} className="text-sm font-black text-blue-950 dark:text-blue-100">
               Digite o volume produzido <span className="text-rose-600">*</span>
             </Label>
             {selectedLot && remaining > 0 && !disabled && (
@@ -283,7 +284,7 @@ export default function CollectionVolumeEntryPanel({
           </div>
           <Input
             ref={quantityInputRef}
-            id="collection-volume-quantity"
+            id={`${idPrefix}-quantity`}
             data-testid="collection-volume-quantity"
             type="number"
             inputMode="numeric"
@@ -294,11 +295,11 @@ export default function CollectionVolumeEntryPanel({
             onChange={(event) => setQuantity(event.target.value)}
             placeholder={selectedLot ? `Digite de 1 a ${remaining}` : 'Selecione o lote'}
             disabled={!selectedLot || submitting || disabled}
-            aria-describedby="collection-volume-quantity-help"
+            aria-describedby={`${idPrefix}-quantity-help`}
             className="h-14 rounded-xl border-2 border-blue-600 bg-white px-4 text-xl font-black text-slate-950 shadow-sm placeholder:text-sm placeholder:font-bold focus-visible:ring-2 focus-visible:ring-blue-500 dark:bg-slate-950 dark:text-white"
           />
           <p
-            id="collection-volume-quantity-help"
+            id={`${idPrefix}-quantity-help`}
             className={`text-[11px] font-bold ${
               quantity !== '' && !canSubmit ? 'text-rose-600' : 'text-blue-700 dark:text-blue-300'
             }`}
@@ -326,11 +327,11 @@ export default function CollectionVolumeEntryPanel({
       )}
 
       <div className="space-y-1.5">
-        <Label htmlFor="collection-volume-notes" className="text-xs font-bold">
+        <Label htmlFor={`${idPrefix}-notes`} className="text-xs font-bold">
           Observação em texto (opcional)
         </Label>
         <Input
-          id="collection-volume-notes"
+          id={`${idPrefix}-notes`}
           value={notes}
           onChange={(event) => setNotes(event.target.value)}
           placeholder="Não digite a quantidade aqui. Ex.: fechamento do turno"

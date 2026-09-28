@@ -1481,6 +1481,8 @@ export default function TraceabilityCollection({ embedded = false }) {
       <CollectionErrorBoundary onReset={() => setKioskOpen(false)}>
         <CollectionFullscreenKiosk
           open={kioskOpen}
+          modalOpen={traceabilityOpen || rejectModalOpen || downtimeDialogOpen || readingOccurrenceOpen}
+          volumeEntry={scanner.props.volumeEntry}
           onClose={() => setKioskOpen(false)}
           cellName={cellName}
           cellId={selectedCellId}
