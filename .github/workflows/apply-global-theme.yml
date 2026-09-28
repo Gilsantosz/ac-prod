@@ -1,4 +1,4 @@
-name: Apply reviewed global theme changes on isolated branch
+name: Apply reviewed global theme source changes on isolated branch
 on:
   push:
     branches: [codex/global-dashboard-dark-theme]
@@ -14,7 +14,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
-      - name: Apply exact reviewed replacements (no database changes)
+      - name: Apply source-only changes; workflows are managed by connector
         shell: bash
         run: |
           set -euo pipefail
@@ -50,16 +50,11 @@ jobs:
           p=Path('scripts/dashboard-sector-smoke.mjs');s=p.read_text();needle="  await page.getByRole('button', { name: 'Pausar alternância', exact: true }).click();";assert needle in s
           addition="  const tvBrand = page.getByTestId('tv-brand-heading');\n  await page.getByRole('heading', { name: 'Leo Madeiras — Preparação' }).waitFor();\n  await tvBrand.waitFor();\n  assert.equal(await tvBrand.getByAltText('Leo Madeiras').count(), 1);\n  await tvBrand.getByAltText('Leo Madeiras').evaluate((img) => {\n    if (!img.complete || img.naturalWidth === 0) return img.decode();\n  });\n  assert.equal(await page.getByText(/AC\\.Prod2/).count(), 0, 'TV must use the LEO logo, not the old system name');\n"
           p.write_text(s.replace(needle,addition+needle))
-          p=Path('.github/workflows/dashboard-goals-ci.yml');s=p.read_text().replace("      - 'src/styles/dashboard-modern.css'", "      - 'src/styles/**'\n      - 'src/main.jsx'\n      - 'src/components/layout/ThemeRoot.jsx'\n      - 'src/components/ui/card.jsx'\n      - 'src/components/oee/**'\n      - 'src/pages/OEE.jsx'\n      - 'scripts/global-theme-smoke.mjs'")
-          s=s.replace('      - uses: actions/upload-artifact@v4\n        if: always()', '      - name: Global dark theme, real pages, portals and persistence\n        run: node scripts/global-theme-smoke.mjs\n      - uses: actions/upload-artifact@v4\n        if: always()',1)
-          s+='      - uses: actions/upload-artifact@v4\n        if: always()\n        with:\n          name: global-theme-validation\n          path: artifacts/global-theme/\n          retention-days: 7\n';p.write_text(s)
-          Path('.github/workflows/theme-preflight.yml').unlink()
-          Path('.github/workflows/apply-global-theme.yml').unlink()
           PY
           git diff --check
           git diff --stat
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add src scripts .github/workflows
+          git add src scripts
           git commit -m 'feat(theme): promote dashboard dark palette globally and show LEO in TV'
           git push origin HEAD:codex/global-dashboard-dark-theme
