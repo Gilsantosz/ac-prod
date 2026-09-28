@@ -138,7 +138,7 @@ export async function answerProductionQuestion(prompt, userContext = {}) {
   const result = await searchProductionContext(filters);
   return {
     content: summarizeSearch(result, filters),
-    actions: [{ label: 'Abrir IA Operacional', path: '/ia-operacional' }, { label: 'Abrir Rastreabilidade', path: '/rastreabilidade' }],
+    actions: [{ label: 'Abrir IA Operacional', path: '/ia-operacional' }, { label: 'Abrir Kanban', path: '/rastreabilidade' }],
     productionFilters: filters,
     reportRequest: intent.type === 'report' ? await generateProductionReportFromPrompt(prompt, userContext) : null,
   };

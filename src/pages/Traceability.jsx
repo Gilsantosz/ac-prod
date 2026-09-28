@@ -43,7 +43,7 @@ export default function Traceability() {
       {/* ── Cabeçalho Principal ───────────────────────────────────────── */}
       <div className="flex items-start justify-between gap-4 flex-wrap bg-card border border-border/60 rounded-3xl p-6 shadow-sm">
         <PageHeader
-          title="Rastreabilidade Geral"
+          title="Kanban"
           subtitle="Acompanhe cada lote e peça em tempo real — do Promob à expedição."
           icon={Layers}
         />
@@ -165,7 +165,7 @@ export default function Traceability() {
 
       {/* ── Indicador do Rodapé e Espaçamento para Barra Horizontal ─── */}
       <div className="flex items-center justify-center gap-2 pt-6 text-xs font-medium text-muted-foreground/60 select-none border-t border-border/30 mt-8">
-        <span>Fim do painel de rastreabilidade</span>
+        <span>Fim do Kanban</span>
         <span>•</span>
         <span>Role a barra horizontal para navegar entre todas as etapas</span>
       </div>

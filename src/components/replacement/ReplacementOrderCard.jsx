@@ -262,7 +262,7 @@ export default function ReplacementOrderCard({
       <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-border/40 pt-3">
         {originalPieceUid && (
           <Button asChild type="button" variant="outline" size="sm" className="h-9 rounded-xl text-xs font-bold">
-            <Link to="/rastreabilidade?tab=kanban"><Layers className="mr-1.5 h-3.5 w-3.5 text-[#2d9c4a]" /> Rastreabilidade</Link>
+            <Link to="/rastreabilidade?tab=kanban"><Layers className="mr-1.5 h-3.5 w-3.5 text-[#2d9c4a]" /> Kanban</Link>
           </Button>
         )}
 

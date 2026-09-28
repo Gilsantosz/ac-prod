@@ -55,7 +55,7 @@ export const appRoutes = [
   },
   {
     path: '/rastreabilidade',
-    label: 'Rastreabilidade Geral',
+    label: 'Kanban',
     description: 'Painel Kanban, timeline de peças e busca detalhada de lotes',
     icon: Layers,
     group: 'operation',
