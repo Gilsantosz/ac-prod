@@ -101,21 +101,24 @@ function notifySessionChange() {
 /**
  * Autentica o operador via RPC seguro `operator_login_v2` e cria sessão no servidor.
  */
-export async function loginOperator(loginName, registration, { purpose = 'production' } = {}) {
+export async function loginOperator(loginName, registration, { purpose = 'production', teammates = [] } = {}) {
   if (!loginName?.trim()) throw new Error('Informe o nome de login do operador.');
   if (!registration?.trim()) throw new Error('Informe a matrícula.');
+  if (!Array.isArray(teammates) || teammates.length > 19 || (purpose !== 'production' && teammates.length)) throw new Error('Equipe inválida para esta sessão.');
+  if (teammates.some(m => !m?.login_name?.trim() || !m?.registration?.trim())) throw new Error('Informe nome/login e matrícula dos colaboradores adicionais.');
 
   const deviceId = getDeviceId();
   const generation = ++_sessionGeneration;
 
   const rpcName = purpose === 'replacement'
     ? 'replacement_operator_login_v2'
-    : 'operator_login_v2';
+    : teammates.length ? 'operator_team_login_v1' : 'operator_login_v2';
 
   const { data, error } = await supabase.rpc(rpcName, {
     p_login_name: loginName.trim(),
     p_registration: registration.trim(),
-    p_device_id: deviceId
+    p_device_id: deviceId,
+    ...(purpose === 'production' && teammates.length ? { p_members: teammates.map(({ login_name, registration }) => ({ login_name: login_name.trim(), registration: registration.trim() })) } : {}),
   });
 
   if (error) {
@@ -151,6 +154,7 @@ export async function loginOperator(loginName, registration, { purpose = 'produc
     logged_at: new Date().toISOString(),
     purpose: data.scope || purpose,
     device_id: deviceId,
+    ...(data.team ? { team: data.team } : {}),
   };
 
   persistOperatorSession(session);
@@ -199,7 +203,7 @@ export async function setOperatorSessionContext(cellId, machineId = null, statio
           controller.abort();
         }, OPERATOR_CONTEXT_TIMEOUT_MS);
       });
-      const request = supabase.rpc('set_operator_session_context', {
+      const request = supabase.rpc(session.team?.id ? 'set_collection_team_context_v1' : 'set_operator_session_context', {
         p_session_token: session.token,
         p_cell_id: cellId,
         p_machine_id: machineId,
@@ -214,6 +218,7 @@ export async function setOperatorSessionContext(cellId, machineId = null, statio
     const { data, error } = response;
     if (error) throw error;
     if (!data?.success) throw new Error(data?.error || 'Falha ao definir posto operacional.');
+    if (session.team?.id && (data.team?.id !== session.team.id || !Array.isArray(data.team?.members))) throw new Error('Não foi possível confirmar os participantes da equipe.');
 
     const current = getOperatorSession();
     const cellObj = (current.cells || []).find(c => c.id === cellId);
@@ -227,6 +232,7 @@ export async function setOperatorSessionContext(cellId, machineId = null, statio
       selected_station_name: stationName,
       context_session_id: current.session_id,
       context_pending: false,
+      ...(data.team ? { team: data.team } : {}),
     };
 
     persistOperatorSession(updatedSession);
@@ -250,7 +256,7 @@ export async function heartbeatOperatorSession() {
   if (!session?.token) return;
   const generation = _sessionGeneration;
 
-  const { data, error } = await supabase.rpc('heartbeat_operator_session', {
+  const { data, error } = await supabase.rpc(session.team?.id ? 'heartbeat_collection_team_v1' : 'heartbeat_operator_session', {
     p_session_token: session.token
   });
 

@@ -16,6 +16,7 @@ import CollectionRecentReadsPanel from '@/components/collection/CollectionRecent
 import ActiveDowntimeBanner from '@/components/collection/ActiveDowntimeBanner';
 import CollectionLotBanner from '@/components/collection/CollectionLotBanner';
 import '@/styles/collection-focus.css';
+import CollectionTeamBanner from '@/components/collection/CollectionTeamBanner';
 
 const METRIC_TONES = {
   slate: {
@@ -100,6 +101,7 @@ export default function CollectionFullscreenKiosk({
   shift,
   operator,
   operatorId,
+  team,
   mode,
   setMode,
   handleRead,
@@ -254,6 +256,7 @@ export default function CollectionFullscreenKiosk({
           </Button>
         </div>
       </header>
+      {team && <div className="px-4 pt-3 sm:px-6"><CollectionTeamBanner team={team} operator={operator} cellName={cellName} machineName={machine?.name} /></div>}
 
       {/* ─── Banner de Parada Ativa se existir ────────────────────────────── */}
       {activeDowntime && (

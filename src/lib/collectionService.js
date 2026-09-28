@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabaseClient';
+import { enrichCollectionTeamHistory } from '@/lib/collectionTeamHistory';
 import { auditLog, AUDIT_ACTIONS } from '@/lib/auditLog';
 
 
@@ -118,7 +119,8 @@ export async function getCollectionHistory({
     console.error('rpc get_collection_history error:', error);
     throw error;
   }
-  return enrichCollectionRowsWithCurrentPieceStatus(data || [], status);
+  const rows = await enrichCollectionRowsWithCurrentPieceStatus(data || [], status);
+  return enrichCollectionTeamHistory(rows);
 }
 
 /**

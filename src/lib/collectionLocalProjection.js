@@ -228,6 +228,7 @@ export function collectionHistoryRowFromTerminalResult({
     id: reading.id || result.reading_id || result.event_id || clientEventId,
     event_id: result.event_id || null,
     client_event_id: clientEventId,
+    ...(event.collection_team ? { collection_team: event.collection_team, team_source: 'local-session' } : {}),
     created_at: createdAt,
     server_created_at: result.received_at_db || createdAt,
     traceability_code: item.traceability_code || item.piece_uid

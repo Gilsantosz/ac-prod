@@ -1,0 +1,61 @@
+{
+  "project_id": "uozuzdfvnufsjsonswag",
+  "release_version": "20260928_collection_teams_v1",
+  "installed_migration_version": "20260928035150",
+  "migration_file": "supabase/migrations/20260928035150_collection_work_teams.sql",
+  "migration_sha256": "18a72efdfe1a37c624b745ed7133e1968baa4f5169fec8f8a5d71ffb34aa0449",
+  "note": "The migration filename was aligned with the actual Supabase ledger timestamp after installation; SQL bytes are identical to the tested 20260928030000 file. Rollback retains its documented original filename.",
+  "isolated_sql": {
+    "passed": true,
+    "assertions": 58,
+    "concurrent_connections": 2,
+    "concurrent_winners_for_shared_member": 1,
+    "image": "postgres:17.6",
+    "network": "none",
+    "artifact_id": 10950513120,
+    "run_id": 36374970662,
+    "artifact_sha256": "9ec0349b633d696c90bcbcecc419d1bd5253987d64d1a8cfd324e98e42e4534b"
+  },
+  "browser": {
+    "passed": true,
+    "viewports": [390, 1280],
+    "themes": ["light", "dark"],
+    "ranking_modes_per_scenario": 4,
+    "transport": "synthetic; external requests blocked",
+    "artifact_id": 10950304060,
+    "run_id": 36374723773,
+    "artifact_sha256": "a141064686c7da82ff30242db6498ae5ddb8feb72edd62ecbb2167b710fb4123",
+    "visually_inspected": ["operator-ranking-1280-dark.png"]
+  },
+  "post_install": {
+    "checked_at": "2026-09-28T03:52:48.295626+00:00",
+    "ready": true,
+    "team_rows": 0,
+    "production_entries": 2223,
+    "production_collection_events": 3331,
+    "manual_production_records": 9,
+    "counts_unchanged_since_preflight": true,
+    "sector_enforced_before": true,
+    "sector_enforced_after": true,
+    "team_rls": true,
+    "anonymous_team_read": false,
+    "anonymous_team_login": false,
+    "authenticated_direct_team_insert": false,
+    "original_function_definitions_unchanged": {
+      "operator_login_v2": "aa33b319a588a0662f752b3bbbefafdb",
+      "logout_operator_session": "54cd8eedc27cf07a296b51674c573ee8",
+      "heartbeat_operator_session": "db95c2677dd447c8142b157ee01561a6",
+      "set_operator_session_context": "579c302655d6247151a2fce44198d212"
+    }
+  },
+  "live_read_only_check": {
+    "execution_role": "authenticated",
+    "groups": 9,
+    "active_teams": 0,
+    "ledger_totals_match": true,
+    "elapsed_ms_for_rpc_and_comparison": 3040,
+    "production_writes": 0,
+    "note": "A single authorized aggregate/comparison, not a sustained capacity or authenticated browser acceptance test."
+  },
+  "publication": "Pending final merge and provider deployment confirmation."
+}

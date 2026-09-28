@@ -98,6 +98,11 @@ export default function CollectionReadItem({
             : 'border-border/50 bg-card hover:border-border/80'
       )}
     >
+      {read.collection_team?.members?.length > 1 && <p className="rounded-lg border border-emerald-500/20 bg-emerald-500/10 p-2 text-[11px] text-foreground" data-testid="reading-team">
+        <strong>{read.collection_team.members.length === 2 ? 'Dupla' : 'Equipe'} ({read.collection_team.members.length}): </strong>{read.collection_team.members.map(m => m.name).join(' + ')}
+        {read.team_source === 'local-session' && <span className="block text-muted-foreground">Participantes da sessão local; aguardando confirmação do histórico.</span>}
+      </p>}
+      {read.team_unavailable && <p className="text-[11px] text-amber-700 dark:text-amber-300">Participantes da equipe indisponíveis nesta consulta.</p>}
       {/* Topo do card: Horário, Código e Status */}
       <div className="flex justify-between items-center gap-2">
         <div className="flex items-center gap-2">

@@ -22,6 +22,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useOperatorSession } from '@/hooks/useOperatorSession';
 import { useAuth } from '@/lib/AuthContext';
+import CollectionTeamFields from '@/components/entry/CollectionTeamFields';
 
 /**
  * OperationalLoginGate
@@ -37,6 +38,7 @@ export default function OperationalLoginGate({
   pageDescription = "Identificação do operador para início do turno de produção.",
   icon: IconComponent = ScanLine,
   sessionPurpose = 'production',
+  allowTeam = false,
   submitLabel = 'Entrar na Produção',
   accessTitle = 'Acesso à Produção',
   accessDescription = 'Informe seus dados de identificação para iniciar o trabalho nesta estação.',
@@ -44,6 +46,7 @@ export default function OperationalLoginGate({
   const { isLoggedIn, loading, error, login } = useOperatorSession({ purpose: sessionPurpose });
   const { user } = useAuth();
   const [name, setName] = useState('');
+  const [teammates, setTeammates] = useState([]);
   const [registration, setRegistration] = useState('');
   const [isFocused, setIsFocused] = useState(null);
 
@@ -71,7 +74,10 @@ export default function OperationalLoginGate({
   const handleSubmit = async (e) => {
     e.preventDefault();
     try {
-      await login(name, registration);
+      if (allowTeam && sessionPurpose === 'production' && teammates.length) await login(name, registration, teammates);
+      else await login(name, registration);
+      setRegistration('');
+      setTeammates([]);
     } catch (_) {
       // Erro tratado no hook
     }
@@ -275,6 +281,8 @@ export default function OperationalLoginGate({
                 />
               </div>
 
+              {allowTeam && sessionPurpose === 'production' && <CollectionTeamFields members={teammates} onChange={setTeammates} disabled={loading} />}
+
               {/* Exibição de erro */}
               {error && (
                 <div className="flex items-start gap-2 rounded-xl bg-destructive/10 border border-destructive/20 p-2.5 text-[11px] font-medium text-destructive animate-headShake">
@@ -288,7 +296,7 @@ export default function OperationalLoginGate({
             <div className="space-y-2.5 pt-2">
               <Button
                 type="submit"
-                disabled={loading || !name.trim() || !registration.trim()}
+                disabled={loading || !name.trim() || !registration.trim() || teammates.some(member => !member.login_name.trim() || !member.registration.trim())}
                 className="w-full h-10 rounded-xl font-bold bg-emerald-700 hover:bg-emerald-800 text-white shadow-md shadow-emerald-700/20 hover:shadow-lg hover:shadow-emerald-700/30 transition-all duration-200 transform active:scale-[0.99] disabled:opacity-50 disabled:pointer-events-none text-xs gap-2"
               >
                 {loading ? (
@@ -299,7 +307,7 @@ export default function OperationalLoginGate({
                 ) : (
                   <>
                     <LogIn className="w-3.5 h-3.5" />
-                    <span>{submitLabel}</span>
+                    <span>{sessionPurpose === 'production' && teammates.length ? `Iniciar com ${teammates.length + 1} colaboradores` : submitLabel}</span>
                   </>
                 )}
               </Button>

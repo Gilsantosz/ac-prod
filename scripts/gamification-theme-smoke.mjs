@@ -20,12 +20,15 @@ let server, browser, currentPage;
 const hash = buffer => createHash('sha256').update(buffer).digest('hex');
 await mkdir(artifacts, { recursive: true });
 await writeFile(path.join(root, 'Original.jsx'), execFileSync('git', ['show', `${baselineSha}:src/pages/Gamification.jsx`], { encoding: 'utf8' }));
+// Legacy surfaces retain pixel comparisons; collection-teams-smoke covers the full new page.
+const currentSource = await readFile(path.join(repo, 'src/pages/Gamification.jsx'), 'utf8');
+await writeFile(path.join(root, 'LegacyCurrent.jsx'), currentSource.replace(/^import ProductionLeaderboard.*$/m, '').replace(/^      <ProductionLeaderboard.*\n/m, '').replace(/^      <div.*Metas e conquistas por célula.*\n/m, ''));
 await writeFile(path.join(root, 'data.js'), `export const base44={entities:{ProductionEntry:{list:async(...args)=>{window.fixture.calls.push(args);return window.fixture.entries}}}};`);
 const html = await readFile(path.join(repo, 'index.html'), 'utf8');
 await writeFile(path.join(root, 'index.html'), html.replace('src="/src/main.jsx"', 'src="./main.jsx"'));
 await writeFile(path.join(root, 'main.jsx'), `
 import React,{useEffect} from 'react';import {createRoot} from 'react-dom/client';import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
-import Gamification from '@/pages/Gamification';import Original from './Original';import {useTheme} from '@/hooks/useTheme';import '@/index.css';
+import Gamification from './LegacyCurrent';import Original from './Original';import {useTheme} from '@/hooks/useTheme';import '@/index.css';
 const params=new URLSearchParams(location.search);const month=window.fixture.month,previous=window.fixture.previous;
 const entries=[];const add=(cell,day,produced,target,scrap=0)=>entries.push({cell,shift:'1º Turno',date:month+'-'+String(day).padStart(2,'0'),produced,target,scrap});
 if(params.get('data')==='single')add('Corte',1,0,100);

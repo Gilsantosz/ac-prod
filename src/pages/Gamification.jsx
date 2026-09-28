@@ -15,6 +15,7 @@ import {
 import { buildLeaderboard } from '@/lib/gamification';
 import Podium from '@/components/gamification/Podium';
 import Leaderboard from '@/components/gamification/Leaderboard';
+import ProductionLeaderboard from '@/components/gamification/ProductionLeaderboard';
 import '@/styles/gamification-theme.css';
 
 export default function Gamification() {
@@ -109,6 +110,8 @@ export default function Gamification() {
         </div>
       </div>
 
+      <ProductionLeaderboard month={month} />
+      <div className="border-t border-border/60 pt-5"><h2 className="text-lg font-bold text-foreground">Metas e conquistas por célula</h2><p className="text-xs text-muted-foreground">Visão anterior por atingimento, baseada nos últimos 2.000 apontamentos carregados. O ranking de produção acima consulta o mês completo.</p></div>
       {monthEntries.length === 0 ? (
         <div className="text-center py-20 text-slate-400 border border-dashed border-slate-200 rounded-3xl bg-white shadow-sm">
           Nenhum dado de produção para o mês selecionado.
