@@ -11,7 +11,7 @@ trap 'docker rm -f "$name" >/dev/null 2>&1 || true' EXIT
 for i in $(seq 1 45); do docker exec "$name" pg_isready -U postgres >/dev/null 2>&1 && break; sleep 1; done
 sql() { docker exec -i "$name" psql -U postgres -X -v ON_ERROR_STOP=1 "$@"; }
 python3 tests/collection-teams/build_dependencies.py > "$out/dependencies.sql"
-for file in tests/collection-teams/schema.sql "$out/dependencies.sql" supabase/migrations/20260928030000_collection_work_teams.sql tests/collection-teams/acceptance.sql; do
+for file in tests/collection-teams/schema.sql "$out/dependencies.sql" supabase/migrations/20260928035150_collection_work_teams.sql tests/collection-teams/acceptance.sql; do
   echo "SQL_PHASE $file"
   sql < "$file" > "$out/$(basename "$file").log" 2>&1 || { tail -60 "$out/$(basename "$file").log"; exit 1; }
 done
@@ -27,6 +27,6 @@ echo "SELECT test.ok((SELECT count(*)=1 FROM public.collection_work_teams WHERE 
 sql < supabase/rollbacks/20260928030000_collection_work_teams.sql > "$out/rollback.log" 2>&1
 sql < tests/collection-teams/rollback-check.sql >> "$out/rollback.log" 2>&1 || { cat "$out/rollback.log"; exit 1; }
 checks=$(sql -Atc 'SELECT count(*) FROM test.checks')
-sha256sum supabase/migrations/20260928030000_collection_work_teams.sql supabase/rollbacks/20260928030000_collection_work_teams.sql tests/collection-teams/*.sql > "$out/hashes.txt"
+sha256sum supabase/migrations/20260928035150_collection_work_teams.sql supabase/rollbacks/20260928030000_collection_work_teams.sql tests/collection-teams/*.sql > "$out/hashes.txt"
 printf '{"passed":true,"assertions":%s,"concurrent_winners":%s,"postgres_image":"%s","network":"none"}\n' "$checks" "$wins" "$image" > "$out/results.json"
 echo "COLLECTION_TEAMS_SQL_PASS $checks assertions"
