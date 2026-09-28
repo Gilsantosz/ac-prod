@@ -32,8 +32,7 @@ SELECT test.ok((SELECT count(*)=0 FROM public.collection_work_teams),'other cell
 RESET ROLE;
 UPDATE public.operator_sessions SET expires_at=clock_timestamp()+interval '1 day' WHERE id=(test.val('duo')->>'session_id')::uuid;
 SELECT test.ok((SELECT s.expires_at=t.session_cap FROM public.operator_sessions s JOIN public.collection_work_teams t ON s.id=t.operator_session_id),'heartbeat cannot extend team beyond shared session cap');
--- Entries mirror real ingress/projection contracts: one quantity with original
--- event session; volume writes link the confirmed session through metadata.
+-- One quantitative entry. Transport rows only supply session identity.
 INSERT INTO public.production_entries(id,client_event_id,date,cell,produced,operator_id) VALUES
 ('50000000-0000-4000-8000-000000000001','fixture-scan',date_trunc('month',current_date)::date,'Corte',100,'40000000-0000-4000-8000-000000000001'),
 ('50000000-0000-4000-8000-000000000002','fixture-volume',date_trunc('month',current_date)::date,'Corte',40,'40000000-0000-4000-8000-000000000001'),
@@ -42,7 +41,6 @@ INSERT INTO public.production_entries(id,client_event_id,date,cell,produced,oper
 INSERT INTO public.production_collection_events(client_event_id,operator_session_id,cell_name,result_status) VALUES('fixture-scan',(test.val('duo')->>'session_id')::uuid,'Corte','approved');
 INSERT INTO public.manual_production_records(production_entry_id,cell_name,metadata) VALUES('50000000-0000-4000-8000-000000000002','Corte',jsonb_build_object('operator_session_id',test.val('duo')->>'session_id'));
 INSERT INTO public.production_entries(date,cell,produced,approval_status) VALUES(date_trunc('month',current_date)::date,'Corte',9000,'cancelled');
--- Second insert of the SAME collection event cannot create a second production.
 INSERT INTO public.production_entries(client_event_id,date,cell,produced) VALUES('fixture-scan',current_date,'Corte',100) ON CONFLICT(client_event_id) DO NOTHING;
 SET ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',false);
@@ -53,9 +51,8 @@ SELECT test.ok((SELECT sum((g->>'quantity')::numeric)=30 FROM jsonb_array_elemen
 SELECT test.ok((SELECT sum((g->>'quantity')::numeric)=20 FROM jsonb_array_elements(test.val('ranking')->'groups') g WHERE jsonb_array_length(g->'member_ids')=0),'unknown identity remains unattributed');
 SELECT test.ok((public.get_collection_event_teams_v1(ARRAY['fixture-scan'])->'fixture-scan'->>'member_count')::int=2,'history batch includes roster');
 SELECT test.ok(public.get_collection_event_teams_v1(array_fill('fixture-scan'::text,ARRAY[101]))='{}'::jsonb,'history batch bounded');
-SELECT test.ok((public.logout_operator_session(test.val('duo')->>'session_token)->>'success')::boolean,'team leader logout works');
+SELECT test.ok((public.logout_operator_session(test.val('duo')->>'session_token')->>'success')::boolean,'team leader logout works');
 SELECT test.ok((SELECT ended_at IS NOT NULL FROM public.collection_work_teams WHERE id=(test.val('duo')->'team'->>'id')::uuid),'logout closes active team');
--- Reversal of leader order must not change the team key.
 INSERT INTO test.state VALUES('reverse',public.operator_team_login_v1('bob','fixture-b','device-main','[{"login_name":"alice","registration":"fixture-a"}]'));
 SELECT test.ok((test.val('reverse')->>'success')::boolean,'same composition can start later with different leader');
 SELECT public.set_collection_team_context_v1(test.val('reverse')->>'session_token','20000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000001','Coletor Chão de Fábrica')->>'success';
@@ -65,7 +62,7 @@ INSERT INTO test.state VALUES('trio',public.operator_team_login_v1('alice','fixt
 SELECT test.ok((test.val('trio')->>'success')::boolean AND jsonb_array_length(test.val('trio')->'team'->'members')=3,'three collaborators supported');
 SELECT public.set_collection_team_context_v1(test.val('trio')->>'session_token','20000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000001','Coletor Chão de Fábrica')->>'success';
 RESET ROLE;
--- A late offline projection explicitly refers to the ENDED duo, not the trio.
+-- A late projection explicitly refers to the ended duo, not the current trio.
 INSERT INTO public.production_entries(client_event_id,date,cell,produced,operator_id) VALUES('fixture-offline',date_trunc('month',current_date)::date,'Corte',10,'40000000-0000-4000-8000-000000000001');
 INSERT INTO public.production_collection_events(client_event_id,operator_session_id,cell_name) VALUES('fixture-offline',(test.val('duo')->>'session_id')::uuid,'Corte');
 INSERT INTO public.production_entries(client_event_id,date,cell,produced,operator_id) VALUES('fixture-trio',date_trunc('month',current_date)::date,'Corte',60,'40000000-0000-4000-8000-000000000001');
@@ -101,7 +98,6 @@ SELECT test.ok(NOT has_table_privilege('anon','public.collection_work_teams','SE
 SELECT test.ok(NOT has_function_privilege('anon','public.get_gamification_production_v1(date,date)','EXECUTE'),'anonymous ranking forbidden');
 SELECT test.ok((SELECT count(*)>0 FROM public.system_audit_logs WHERE action='collection_team_started'),'crew creation audited');
 SELECT test.ok((SELECT bool_and(metadata::text NOT LIKE '%fixture-a%' AND metadata::text NOT LIKE '%fixture-b%') FROM public.system_audit_logs),'audit contains no participant credentials');
--- Ready for a separate, real two-connection concurrency test.
 UPDATE public.operator_sessions SET ended_at=clock_timestamp(),end_reason='fixture_reset' WHERE ended_at IS NULL;
 UPDATE public.operators SET active=true;
 CREATE FUNCTION test.concurrent_login(lead text,credential text,device text) RETURNS boolean LANGUAGE plpgsql AS $$ DECLARE result jsonb; BEGIN result:=public.operator_team_login_v1(lead,credential,device,'[{"login_name":"bob","registration":"fixture-b"}]'); RETURN (result->>'success')::boolean; EXCEPTION WHEN SQLSTATE 'P0001' THEN RETURN false; END $$;
