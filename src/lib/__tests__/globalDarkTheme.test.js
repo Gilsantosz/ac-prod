@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import postcss from 'postcss';
 
-const read = (file) => readFileSync(new URL(`../../../${file}`, import.meta.url), 'utf8');
+const read = (file) => readFileSync(resolve(process.cwd(), file), 'utf8');
 const css = read('src/styles/dark-theme.css');
 
 describe('Tema escuro global, sem mudar o modo claro', () => {
