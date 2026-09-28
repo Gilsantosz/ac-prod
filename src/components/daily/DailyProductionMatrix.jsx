@@ -2,133 +2,23 @@ import { useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
-import { ChevronDown, ChevronUp } from 'lucide-react';
-
-const fmt = (n) => (Number(n) || 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
-const pct = (n) => `${fmt(n)}%`;
-
-function DiffCell({ value }) {
-  const n = Number(value) || 0;
-  const tone = n < 0 ? 'text-red-500 font-bold' : (n > 0 ? 'text-emerald-600 font-bold' : 'text-emerald-600 font-bold');
-  return <TableCell className={`text-right font-medium text-xs ${tone}`}>{fmt(n)}</TableCell>;
+const fmt = n => n == null ? '—' : Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
+function Values({ bucket = {}, total = false }) {
+  const style = total ? 'bg-primary/5' : '';
+  return <>
+    <TableCell className={`border-l border-border/40 text-right ${style}`}>{fmt(bucket.capacity)}</TableCell>
+    <TableCell className={`text-right font-bold text-blue-600 dark:text-blue-400 ${style}`}>{fmt(bucket.target)}</TableCell>
+    <TableCell className={`text-right font-bold ${style}`}>{fmt(bucket.realized)}</TableCell>
+    <TableCell className={`text-right ${style} ${bucket.differenceTarget == null ? 'text-muted-foreground' : bucket.differenceTarget < 0 ? 'text-red-600 dark:text-red-400' : 'text-emerald-600 dark:text-emerald-400'}`}>{fmt(bucket.differenceTarget)}</TableCell>
+    <TableCell className={`text-right ${style}`}>{bucket.efficiencyTarget == null ? '—' : `${fmt(bucket.efficiencyTarget)}%`}</TableCell>
+  </>;
 }
-
 export default function DailyProductionMatrix({ rows = [], shifts = ['1º Turno', '2º Turno', '3º Turno'] }) {
   const [expanded, setExpanded] = useState(true);
-  const shiftList = shifts.filter(Boolean);
-
-  const displayRows = rows;
-  const visibleRows = expanded ? displayRows : displayRows.slice(0, 3);
-  const colSpanCount = shiftList.length * 4 + 7;
-
-  return (
-    <Card className="border-border/60 shadow-sm bg-card rounded-2xl overflow-hidden">
-      <CardHeader className="pb-3 border-b border-border/40">
-        <CardTitle className="text-base font-bold text-foreground">Produção por célula, turno e unidade</CardTitle>
-      </CardHeader>
-      <CardContent className="p-0 overflow-x-auto">
-        <Table className="w-full text-xs">
-          <TableHeader className="bg-secondary/40">
-            <TableRow className="border-b border-border/50">
-              <TableHead rowSpan={2} className="font-bold text-foreground min-w-[150px] pl-5">Área / célula</TableHead>
-              <TableHead rowSpan={2} className="font-bold text-foreground">Unid.</TableHead>
-              {shiftList.map((shift) => (
-                <TableHead key={shift} colSpan={4} className="text-center font-bold text-foreground border-l border-border/40 py-2">
-                  {shift}
-                </TableHead>
-              ))}
-              <TableHead colSpan={5} className="text-center font-bold text-foreground border-l border-border/40 py-2 bg-primary/5">
-                Total
-              </TableHead>
-            </TableRow>
-            <TableRow className="border-b border-border/50 text-[11px]">
-              {shiftList.map((shift) => (
-                <FragmentHeader key={`hdr-${shift}`} />
-              ))}
-              <TableHead className="text-right font-bold border-l border-border/40 bg-primary/5">Capac.</TableHead>
-              <TableHead className="text-right font-bold text-blue-600 dark:text-blue-400 bg-primary/5">Meta</TableHead>
-              <TableHead className="text-right font-bold bg-primary/5">Real.</TableHead>
-              <TableHead className="text-right font-bold bg-primary/5">Dif.</TableHead>
-              <TableHead className="text-right font-bold bg-primary/5 pr-5">Ef.</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody className="divide-y divide-border/40">
-            {visibleRows.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={colSpanCount} className="text-center py-8 text-muted-foreground font-medium text-xs">
-                  Nenhum lançamento ou meta registrado para o período.
-                </TableCell>
-              </TableRow>
-            ) : (
-              visibleRows.map((row) => (
-                <TableRow key={`${row.cell}-${row.metric_unit}`} className="hover:bg-secondary/20 transition-colors">
-                  <TableCell className="pl-5 py-3">
-                    <div className="font-bold text-foreground text-xs">{row.cell}</div>
-                    <div className="text-[10px] text-muted-foreground">{row.metricName}</div>
-                  </TableCell>
-                  <TableCell className="font-medium text-muted-foreground text-xs">{row.unitLabel}</TableCell>
-                  {shiftList.map((shift) => {
-                    const bucket = row.shifts?.[shift] || {};
-                    return <FragmentCells key={shift} bucket={bucket} />;
-                  })}
-                  <TableCell className="text-right border-l border-border/40 font-bold text-xs bg-primary/5">{fmt(row.total?.capacity)}</TableCell>
-                  <TableCell className="text-right text-blue-600 dark:text-blue-400 font-bold text-xs bg-primary/5">{fmt(row.total?.target)}</TableCell>
-                  <TableCell className="text-right font-bold text-xs bg-primary/5">{fmt(row.total?.realized)}</TableCell>
-                  <DiffCell value={row.total?.differenceTarget} />
-                  <TableCell className="text-right font-medium text-xs bg-primary/5 pr-5">{pct(row.total?.efficiencyTarget)}</TableCell>
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-
-        {/* Footer Expand/Collapse */}
-        <div className="p-2.5 text-center border-t border-border/40 bg-secondary/10">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setExpanded(!expanded)}
-            className="text-xs font-bold text-primary hover:text-primary/80 gap-1.5 h-8 rounded-xl"
-          >
-            {expanded ? (
-              <>
-                Ver detalhes por célula <ChevronUp className="w-3.5 h-3.5" />
-              </>
-            ) : (
-              <>
-                Ver detalhes por célula <ChevronDown className="w-3.5 h-3.5" />
-              </>
-            )}
-          </Button>
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
-
-function FragmentHeader() {
-  return (
-    <>
-      <TableHead className="text-right border-l border-border/40 font-medium text-[10px] text-muted-foreground">Cap.</TableHead>
-      <TableHead className="text-right font-medium text-[10px] text-muted-foreground">Real.</TableHead>
-      <TableHead className="text-right font-medium text-[10px] text-muted-foreground">Dif.</TableHead>
-      <TableHead className="text-right font-medium text-[10px] text-muted-foreground">Ef.</TableHead>
-    </>
-  );
-}
-
-function FragmentCells({ bucket }) {
-  const cap = Number(bucket.capacity) || 0;
-  const real = Number(bucket.realized) || 0;
-  const dif = bucket.differenceCapacity != null ? Number(bucket.differenceCapacity) : real - cap;
-  const ef = bucket.efficiencyCapacity != null ? Number(bucket.efficiencyCapacity) : (cap > 0 ? (real / cap) * 100 : 0);
-
-  return (
-    <>
-      <TableCell className="text-right border-l border-border/40 font-semibold text-xs">{fmt(cap)}</TableCell>
-      <TableCell className="text-right font-semibold text-xs">{fmt(real)}</TableCell>
-      <DiffCell value={dif} />
-      <TableCell className="text-right font-medium text-xs">{pct(ef)}</TableCell>
-    </>
-  );
+  const visible = expanded ? rows : rows.slice(0, 3);
+  return <Card className="overflow-hidden rounded-2xl border-border/60 bg-card"><CardHeader className="border-b border-border/40 pb-3"><CardTitle className="text-base font-bold">Produção por célula, turno e unidade</CardTitle></CardHeader><CardContent className="overflow-x-auto p-0"><Table aria-label="Produção por célula, turno e unidade" className="text-xs"><TableHeader className="bg-secondary/40"><TableRow>
+    <TableHead rowSpan={2} className="min-w-[150px]">Área / célula</TableHead><TableHead rowSpan={2}>Unid.</TableHead>{shifts.map(shift => <TableHead key={shift} colSpan={5} className="border-l border-border/40 text-center font-bold">{shift}</TableHead>)}<TableHead colSpan={5} className="border-l border-border/40 bg-primary/5 text-center font-bold">Total</TableHead>
+  </TableRow><TableRow>{[...shifts, 'Total'].flatMap(shift => ['Cap.', 'Meta', 'Real.', 'Dif. meta', 'Ating.'].map((label, i) => <TableHead key={`${shift}-${label}`} className={`text-right ${i === 0 ? 'border-l border-border/40' : ''}`}>{label}</TableHead>))}</TableRow></TableHeader><TableBody>{visible.length ? visible.map(row => <TableRow key={`${row.cell}-${row.metric_unit}`}><TableCell className="font-bold">{row.cell}</TableCell><TableCell className="text-muted-foreground">{row.unitLabel}</TableCell>{shifts.map(shift => <Values key={shift} bucket={row.shifts?.[shift]} />)}<Values bucket={row.total} total /></TableRow>) : <TableRow><TableCell colSpan={shifts.length * 5 + 7} className="py-8 text-center text-muted-foreground">Nenhum lançamento ou meta registrado para o período.</TableCell></TableRow>}</TableBody></Table></CardContent>
+    {rows.length > 3 && <div className="border-t border-border/40 p-2 text-center"><Button size="sm" variant="ghost" onClick={() => setExpanded(!expanded)}>{expanded ? 'Recolher detalhes por célula' : 'Ver detalhes por célula'}</Button></div>}
+  </Card>;
 }

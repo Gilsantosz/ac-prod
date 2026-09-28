@@ -4,11 +4,19 @@ on:
     branches: [main]
     paths:
       - 'src/pages/Gamification*'
+      - 'src/pages/DailySummary*'
+      - 'src/components/daily/**'
       - 'src/components/gamification/**'
       - 'src/components/ui/**'
       - 'src/styles/**'
       - 'src/index.css'
       - 'src/hooks/useTheme*'
+      - 'src/hooks/useGoalProgress*'
+      - 'src/hooks/useProductionRealtimeSync*'
+      - 'src/lib/goal*'
+      - 'src/lib/dailySummary*'
+      - 'src/lib/dashboardGoalAnalysis*'
+      - 'src/lib/cellsGoalsService*'
       - 'src/lib/gamification*'
       - 'scripts/gamification-theme-smoke.mjs'
       - '.github/workflows/gamification-theme-ci.yml'
@@ -16,11 +24,19 @@ on:
     branches: [main]
     paths:
       - 'src/pages/Gamification*'
+      - 'src/pages/DailySummary*'
+      - 'src/components/daily/**'
       - 'src/components/gamification/**'
       - 'src/components/ui/**'
       - 'src/styles/**'
       - 'src/index.css'
       - 'src/hooks/useTheme*'
+      - 'src/hooks/useGoalProgress*'
+      - 'src/hooks/useProductionRealtimeSync*'
+      - 'src/lib/goal*'
+      - 'src/lib/dailySummary*'
+      - 'src/lib/dashboardGoalAnalysis*'
+      - 'src/lib/cellsGoalsService*'
       - 'src/lib/gamification*'
       - 'scripts/gamification-theme-smoke.mjs'
       - '.github/workflows/gamification-theme-ci.yml'
@@ -33,17 +49,17 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v6
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx vitest run src/pages/Gamification.theme.test.jsx
+      - name: Authoritative goal calculations, monthly scores and annual filters
+        run: npx vitest run src/lib/goalProgress.test.js src/pages/DailySummary.test.jsx src/pages/Gamification.theme.test.jsx
       - name: Install isolated browser
         run: npx playwright install --with-deps chromium > /tmp/gamification-browser.log 2>&1 || { tail -60 /tmp/gamification-browser.log; exit 1; }
-      - name: Real page, dark contrast, light pixel baseline and month selector
+      - name: Two independent browsers, goal edit, Realtime invalidation, themes and Excel
         run: node scripts/gamification-theme-smoke.mjs
       - uses: actions/upload-artifact@v4
         if: always()
