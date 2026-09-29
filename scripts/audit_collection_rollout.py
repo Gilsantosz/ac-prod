@@ -695,7 +695,24 @@ def main() -> int:
     audit_collection_queue_lock(queue_hook)
 
     realtime = read(repo / "src" / "hooks" / "useProductionRealtimeSync.js")
-    require_all(realtime, ("production_cell_lot_states", "production_cell_active_contexts"), "mapa Realtime")
+    realtime_policy = read(repo / "src" / "lib" / "productionRealtimePolicy.js")
+    require_all(
+        realtime,
+        ("PRODUCTION_TABLE_QUERY_KEYS as TABLE_TO_QUERY_KEYS",
+         "PRODUCTION_REALTIME_TABLES as REALTIME_TABLES",
+         "from '@/lib/productionRealtimePolicy'", "REALTIME_TABLES.forEach",
+         "TABLE_TO_QUERY_KEYS[payload.table]", "startProductionRealtimeRecovery(recoverAllActive)"),
+        "uso do mapa Realtime importado",
+    )
+    require_all(
+        realtime_policy,
+        ("production_cell_lot_states", "production_cell_active_contexts",
+         "gamification-production-teams", "dashboard-quality",
+         "PRODUCTION_REALTIME_TABLES = Object.keys(roots)",
+         "PRODUCTION_RECOVERY_INTERVAL_MS = 30_000",
+         "PRODUCTION_DISCONNECTED_INTERVAL_MS = 15_000", "'CLOSED'"),
+        "mapa Realtime e recuperação de KPIs",
+    )
 
     app = read(repo / "src" / "App.jsx")
     app_layout = read(repo / "src" / "components" / "layout" / "AppLayout.jsx")
