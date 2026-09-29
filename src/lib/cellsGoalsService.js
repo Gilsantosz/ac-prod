@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabaseClient';
 import { getCanonicalCellKey } from '@/lib/productionStagePolicyService';
+import { fetchProductionGoalHistory, selectEffectiveGoalRows } from '@/lib/productionGoalTimeline';
 
 /**
  * Service de gerenciamento de Células, Máquinas/Postos e Metas.
@@ -278,49 +279,27 @@ function normalizeGoalKeyPart(value) {
     .trim()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
+    .toLowerCase().replace(/\s+/g, ' ');
 }
 
 function productionGoalKey(goal) {
-  return [
-    getCanonicalCellKey(goal.cell_name || goal.area_name),
+  return JSON.stringify([
+    String(goal.sector_id ?? goal.sectorId ?? goal.sector ?? ''),
+    getCanonicalCellKey(goal.cell_name || goal.cell || goal.area_name),
     normalizeGoalKeyPart(goal.shift),
-    normalizeGoalKeyPart(goal.metric_unit),
-  ].join('||');
+  ]);
 }
 
-export function mergeEffectiveProductionGoals({
-  date,
-  exactGoals = [],
-  priorGoals = [],
-} = {}) {
-  const effectiveByKey = new Map();
-
-  priorGoals.forEach((goal) => {
-    const key = productionGoalKey(goal);
-    if (!effectiveByKey.has(key)) {
-      effectiveByKey.set(key, {
-        ...goal,
-        effective_date: date,
-        inherited_from_date: goal.date,
-        is_inherited: true,
-      });
-    }
-  });
-
-  exactGoals.forEach((goal) => {
-    effectiveByKey.set(productionGoalKey(goal), {
-      ...goal,
-      effective_date: date,
-      inherited_from_date: null,
-      is_inherited: false,
-    });
-  });
-
-  return [...effectiveByKey.values()].sort((a, b) => (
-    String(a.shift || '').localeCompare(String(b.shift || ''), 'pt-BR')
-    || String(a.cell_name || '').localeCompare(String(b.cell_name || ''), 'pt-BR')
-  ));
+export function mergeEffectiveProductionGoals({ date, exactGoals = [], priorGoals = [] } = {}) {
+  // Select the revision before its unit. Editing sheets -> pieces must not
+  // revive an older sheets row from the history of the same cell and shift.
+  return selectEffectiveGoalRows([...priorGoals, ...exactGoals], date, productionGoalKey)
+    .map(goal => ({ ...goal, effective_date: date,
+      inherited_from_date: goal.date < date ? goal.date : null,
+      is_inherited: goal.date < date,
+    }))
+    .sort((a, b) => String(a.shift || '').localeCompare(String(b.shift || ''), 'pt-BR')
+      || String(a.cell_name || '').localeCompare(String(b.cell_name || ''), 'pt-BR'));
 }
 
 export async function getProductionGoals(date) {
@@ -335,47 +314,16 @@ export async function getProductionGoals(date) {
   }
 
   const { data, error } = await query;
-  if (error) {
-    if (/schema cache|does not exist/i.test(error.message || '')) return [];
-    throw error;
-  }
+  if (error) throw error;
   return data || [];
 }
 
-/**
- * Retorna as metas efetivas de uma data.
- *
- * Uma meta permanece válida nos dias seguintes até ser substituída por outra
- * meta da mesma célula, turno e unidade. Isso evita que o cadastro aparente
- * "sumir" apenas porque o usuário avançou a data.
- */
-export async function getEffectiveProductionGoals(date) {
+/** A revision remains effective until the next revision of its cell/shift,
+ * including changes of unit. RLS independently limits the authorized history. */
+export async function getEffectiveProductionGoals(date, options = {}) {
   if (!date) return getProductionGoals();
-
-  const [exactResult, priorResult] = await Promise.all([
-    supabase
-      .from('production_daily_goals')
-      .select('*')
-      .eq('date', date)
-      .order('shift')
-      .order('cell_name'),
-    supabase
-      .from('production_daily_goals')
-      .select('*')
-      .lt('date', date)
-      .order('date', { ascending: false })
-      .order('updated_at', { ascending: false })
-      .limit(1000),
-  ]);
-
-  if (exactResult.error) throw exactResult.error;
-  if (priorResult.error) throw priorResult.error;
-
-  return mergeEffectiveProductionGoals({
-    date,
-    exactGoals: exactResult.data || [],
-    priorGoals: priorResult.data || [],
-  });
+  const history = await fetchProductionGoalHistory(supabase, date, options);
+  return mergeEffectiveProductionGoals({ date, priorGoals: history });
 }
 
 export async function createProductionGoal(payload) {
