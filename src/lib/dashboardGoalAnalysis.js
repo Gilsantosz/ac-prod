@@ -1,6 +1,7 @@
 import { buildOperationalAnalysis, formatMetric, ratio } from '@/lib/operationalAnalysis';
 import { getProductionMetricRule, getUnitLabel, normalizeProductionUnit, normalizeRuleText } from '@/lib/productionUnitRules';
 import { isValidProductionEntry } from '@/lib/productionMetrics';
+import { buildGoalTimelines, effectiveGoalAt } from '@/lib/productionGoalTimeline';
 
 const n = (value) => Number.isFinite(Number(value)) ? Number(value) : 0;
 const text = (value) => normalizeRuleText(value).replace(/\s+/g, ' ');
@@ -89,9 +90,9 @@ export function aggregateGoalBuckets(buckets, keyFor) {
   }));
 }
 
-/** Reconcile once per date/sector/cell/shift/unit, not once per reading/machine.
- * History is effective until replaced, exactly as the Cells and Goals registry.
- * Workday overrides and the existing Mon-Fri default govern planned days.
+/** Resolve the latest revision per date/sector/cell/shift FIRST, then match its
+ * unit to measured production. A change of unit retires the previous unit plan
+ * from that effective date; it never converts or rewrites a production entry.
  */
 export function buildDashboardGoalAnalysis(source = [], goals = [], options = {}) {
   const { period, filters = {}, validCells, calendar = [], status = 'ready' } = options;
@@ -107,23 +108,14 @@ export function buildDashboardGoalAnalysis(source = [], goals = [], options = {}
   const base = buildOperationalAnalysis(selected);
   const contextKey = (r) => JSON.stringify([sector(r), text(r.cell), text(r.shift)]);
   const goalKey = (r) => JSON.stringify([contextKey(r), r.metric_unit]);
-  const timelines = new Map();
-  for (const goal of goals) {
-    if (!inScope(goal) || goal.date > period.to) continue;
-    const unit = normalizeProductionUnit(goal.metric_unit, null);
-    if (!unit) continue; // An unknown unit must never silently become pieces.
-    const row = { ...goal, cell: resolveCell(goal.cell_name || goal.cell), metric_unit: unit };
-    const key = goalKey(row);
-    if (!timelines.has(key)) timelines.set(key, []);
-    timelines.get(key).push(row);
-  }
-  timelines.forEach((history) => history.sort((a, b) => a.date.localeCompare(b.date)
-    || String(a.updated_at || '').localeCompare(String(b.updated_at || '')) || String(a.id || '').localeCompare(String(b.id || ''))));
-  const effective = (history, date) => {
-    let lo = 0, hi = history.length;
-    while (lo < hi) { const mid = (lo + hi) >>> 1; if (history[mid].date <= date) lo = mid + 1; else hi = mid; }
-    return lo ? history[lo - 1] : null;
-  };
+  // Do not filter by unit before resolving a revision, even if a chart is
+  // showing sheets: otherwise the chart resurrects an obsolete sheets target.
+  const timelineRows = goals.filter(goal => inScope(goal) && goal.date <= period.to)
+    .map(goal => ({ ...goal, cell: resolveCell(goal.cell_name || goal.cell),
+      metric_unit: normalizeProductionUnit(goal.metric_unit, null) }));
+  const timelines = buildGoalTimelines(timelineRows, contextKey);
+  const effective = effectiveGoalAt;
+  const effectiveFor = (row) => effective(timelines.get(contextKey(row)) || [], row.date);
   const buckets = new Map();
   const make = (row, date, goal = null) => {
     const key = JSON.stringify([date, goalKey(row)]);
@@ -143,12 +135,13 @@ export function buildDashboardGoalAnalysis(source = [], goals = [], options = {}
   for (const date of dates) {
     for (const history of timelines.values()) {
       const goal = effective(history, date);
-      if (goal && (!filters.metric_unit || goal.metric_unit === filters.metric_unit)
+      if (goal?.metric_unit && (!filters.metric_unit || goal.metric_unit === filters.metric_unit)
         && isScheduled(date, goal.cell, goal.shift, calendar, sector(goal))) make(goal, date, goal);
     }
   }
   for (const entry of selected) {
-    const goal = effective(timelines.get(goalKey(entry)) || [], entry.date);
+    const current = effectiveFor(entry);
+    const goal = current?.metric_unit === entry.metric_unit ? current : null;
     const b = make(entry, entry.date, goal);
     for (const field of ['produced', 'scrap', 'downtime']) b[field] += entry[field];
     b.count++;
@@ -157,7 +150,7 @@ export function buildDashboardGoalAnalysis(source = [], goals = [], options = {}
   for (const entry of normalized.filter((e) => e._reportedUnit)) {
     const key = JSON.stringify([entry.date, JSON.stringify([contextKey(entry), entry._reportedUnit])]);
     const b = buckets.get(key);
-    if (b) { b.measurementPending += entry.produced; b.status = 'pending_measurement'; }
+    if (b?.goal_id) { b.measurementPending += entry.produced; b.status = 'pending_measurement'; }
   }
   const rows = [...buckets.values()];
   const units = aggregateGoalBuckets(rows, (b) => b.metric_unit);
@@ -167,7 +160,9 @@ export function buildDashboardGoalAnalysis(source = [], goals = [], options = {}
   if (status !== 'ready') add('goal-source-unavailable', 'attention', status === 'loading' ? 'Carregando produção e metas' : 'Não foi possível confirmar a base',
     'A conexão ainda não confirmou produção, metas e calendário deste recorte. Percentuais estão suspensos para evitar uma conclusão incorreta.',
     'Atualize a consulta. Não recadastre metas nem repita baixas por causa deste aviso.');
-  const mismatches = normalized.filter((e) => e._reportedUnit && (!filters.metric_unit || [e.metric_unit, e._reportedUnit].includes(filters.metric_unit)));
+  const mismatches = normalized.filter((e) => e._reportedUnit
+    && effectiveFor(e)?.metric_unit !== e.metric_unit
+    && (!filters.metric_unit || [e.metric_unit, e._reportedUnit].includes(filters.metric_unit)));
   if (mismatches.length) {
     const parts = [...new Set(mismatches.map((e) => e.cell))].map((cell) => `${cell}: ${formatMetric(mismatches.filter((e) => e.cell === cell).reduce((s, e) => s + e.produced, 0))} peças`).join('; ');
     add('measurement-unit', 'attention', 'Peças não são metros nem chapas', parts + '. As baixas informam peças, sem a medição física necessária para comparar com essas metas.',
@@ -177,7 +172,7 @@ export function buildDashboardGoalAnalysis(source = [], goals = [], options = {}
     const missing = rows.filter((b) => b.count > 0 && ['missing', 'zero', 'invalid', 'non_workday'].includes(b.status));
     if (missing.length) {
       const b = missing[0];
-      const compatible = [...timelines.values()].map((h) => effective(h, b.date)).filter((g) => g && contextKey(g) === contextKey(b));
+      const compatible = [...timelines.values()].map((h) => effective(h, b.date)).filter((g) => g?.metric_unit && contextKey(g) === contextKey(b));
       add('goal-link-gap', 'attention', `${b.cell}: ${goalStatusLabel(b.status).toLowerCase()}`,
         `${b.shift || 'Turno não informado'} · ${b.date.split('-').reverse().join('/')} · ${formatMetric(b.produced)} ${b.unitLabel}. ${compatible.length ? `Cadastro encontrado em: ${[...new Set(compatible.map((g) => getUnitLabel(g.metric_unit)))].join(', ')}.` : 'Nenhuma meta vigente compatível nesta chave.'}`,
         b.status === 'zero' ? 'A meta zero foi respeitada; capacidade não a substitui. Confirme se esse valor é intencional.' : 'Confira célula, turno, unidade, vigência e calendário em Células e Metas. Não use a meta de outra unidade ou de uma data futura.');
@@ -199,7 +194,7 @@ export function buildDashboardGoalAnalysis(source = [], goals = [], options = {}
   insights.push(...base.insights.filter((i) => ['downtime', 'scrap'].includes(i.id)));
   if (!insights.length) add('empty', 'info', 'Nenhum apontamento neste recorte', 'Não há produção nem metas aplicáveis aos filtros selecionados.', 'Confira período, turno, célula e unidade antes de avaliar desempenho.');
   const methodology = [
-    'Metas: production_daily_goals, a mesma fonte de Células e Metas. A última meta até cada data permanece vigente até ser substituída; zero é respeitado e capacidade não substitui meta.',
+    'Metas: production_daily_goals, a mesma fonte de Células e Metas. A última revisão por célula/turno até cada data define valor e unidade; a troca de unidade encerra a herança anterior, sem converter a produção. Zero é respeitado e capacidade não substitui meta.',
     'Cada meta é contada uma vez por dia/célula/turno/unidade. Metas nunca são multiplicadas pela quantidade de leituras ou máquinas. O detalhamento de lançamentos preserva a meta histórica da escrita.',
     'Calendário cadastrado sobrepõe o padrão seg–sex. Metas em dias sem apontamento continuam visíveis. Períodos incompletos mostram avanço sobre a meta integral, não ritmo horário.',
     'Peças, metros, chapas e capas não são somados nem convertidos entre si. Baixas por peças sem medição de metros/chapas são sinalizadas; registros originais não são alterados.',
