@@ -21,6 +21,14 @@ const fractions = (row) => ({ ...row, attainment: row.attainment == null ? null 
 export function createProductionAnalysisReport(snapshot, { generatedBy = '' } = {}) {
   if (!snapshot?.period) throw new Error('Snapshot de produção inválido.');
   const analysis = snapshot.goalContext ? buildDashboardGoalAnalysis(snapshot.entries || [], snapshot.goalContext.goals || [], { ...snapshot.goalContext, period: snapshot.period, filters: snapshot.filters }) : buildOperationalAnalysis(snapshot.entries || [], snapshot.comparisonPeriod ? snapshot.comparisonEntries || [] : []);
+  if (snapshot.goalContext && snapshot.comparisonPeriod) {
+    // Resolve the prior period against the same full history at its own dates,
+    // never apply the current target/unit retroactively to the comparison.
+    const prior = buildDashboardGoalAnalysis(snapshot.comparisonEntries || [], snapshot.goalContext.goals || [], {
+      ...snapshot.goalContext, period: snapshot.comparisonPeriod, filters: snapshot.filters,
+    });
+    analysis.previousUnits = prior.units;
+  }
   const { entries, cells, units, previousUnits } = analysis;
   const comparisons = [];
   const summary = [];
