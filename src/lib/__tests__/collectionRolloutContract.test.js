@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { PRODUCTION_REALTIME_TABLES, PRODUCTION_TABLE_QUERY_KEYS } from '../productionRealtimePolicy.js';
 
 const repoFile = (path) => readFileSync(resolve(process.cwd(), path), 'utf8');
 
@@ -51,8 +52,17 @@ describe('AC.Prod2 collection rollout contract', () => {
   });
   it('subscribes lifecycle and active-context tables to global invalidation', () => {
     const realtime = repoFile('src/hooks/useProductionRealtimeSync.js');
-    expect(realtime).toContain('production_cell_lot_states');
-    expect(realtime).toContain('production_cell_active_contexts');
+    expect(realtime).toContain("from '@/lib/productionRealtimePolicy'");
+    expect(realtime).toContain('PRODUCTION_REALTIME_TABLES as REALTIME_TABLES');
+    expect(realtime).toContain('PRODUCTION_TABLE_QUERY_KEYS as TABLE_TO_QUERY_KEYS');
+    expect(realtime).toContain('REALTIME_TABLES.forEach');
+    expect(realtime).toContain('TABLE_TO_QUERY_KEYS[payload.table]');
+    for (const table of ['production_cell_lot_states', 'production_cell_active_contexts']) {
+      expect(PRODUCTION_REALTIME_TABLES).toContain(table);
+      expect(PRODUCTION_TABLE_QUERY_KEYS[table]).toEqual(expect.arrayContaining([
+        ['collection-kpis'], ['production-lots'], ['cellKpis'],
+      ]));
+    }
   });
   it('mounts one route-aware global synchronizer and isolates the collection station', () => {
     const app = repoFile('src/App.jsx');
