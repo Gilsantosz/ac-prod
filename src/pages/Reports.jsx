@@ -41,8 +41,8 @@ export default function Reports() {
   const validRange = Boolean(range.from && range.to && range.from <= range.to);
 
   const productionQuery = useQuery({
-    queryKey: ['report', 'production-analysis', range.from, range.to, cell, shift],
-    queryFn: () => fetchProductionReportSnapshot({ period: range, filters: { cell, shift } }),
+    queryKey: ['report', 'production-analysis', range.from, range.to, cell, shift, user?.id, user?.permission_version],
+    queryFn: () => fetchProductionReportSnapshot({ period: range, filters: { cell, shift }, includeGoalContext: true }),
     enabled: activeTab === 'production' && validRange,
     staleTime: 5 * 60 * 1000,
     retry: 1,
@@ -67,7 +67,7 @@ export default function Reports() {
     return { from, to: format(endOfMonth(parseISO(from)), 'yyyy-MM-dd') };
   }, [month]);
   const trendQuery = useQuery({
-    queryKey: ['report', 'production-trend', trendPeriod.from, trendPeriod.to, cell, shift],
+    queryKey: ['report', 'production-trend', trendPeriod.from, trendPeriod.to, cell, shift, user?.id, user?.permission_version],
     queryFn: () => fetchProductionReportSnapshot({ period: trendPeriod, filters: { cell, shift }, includeComparison: false }),
     enabled: activeTab === 'trend',
     staleTime: 5 * 60 * 1000,
