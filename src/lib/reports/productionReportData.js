@@ -1,25 +1,20 @@
 import { getProductionMetricRule } from '@/lib/productionUnitRules';
 import { supabase } from '@/lib/supabaseClient';
 import { calculateComparisonPeriod, normalizeReportPeriod } from '@/lib/reports/reportPeriodComparison';
+import { fetchGoalProgressContext } from '@/lib/goalProgress';
+import { normalizeDashboardProduction } from '@/lib/dashboardGoalAnalysis';
 
 export const PRODUCTION_REPORT_PAGE_SIZE = 1_000;
 export const PRODUCTION_REPORT_MAX_ROWS = 100_000;
 
 const PRODUCTION_REPORT_COLUMNS = [
-  'date',
-  'shift',
-  'cell',
-  'hour',
-  'produced',
-  'target',
-  'scrap',
-  'downtime',
-  'operator',
-  'notes',
-  'metric_unit',
-  'metric_unit_label',
-  'approval_status',
-  'created_at',
+  'date', 'shift', 'cell', 'hour', 'produced', 'target', 'scrap', 'downtime',
+  'operator', 'notes', 'metric_unit', 'metric_unit_label', 'approval_status', 'created_at',
+].join(',');
+const GOAL_ANALYSIS_COLUMNS = [
+  PRODUCTION_REPORT_COLUMNS, 'id', 'lot_id', 'client_event_id', 'source', 'entry_mode',
+  'pieces_quantity', 'sheet_count', 'edge_meters', 'covers_quantity',
+  'realized_quantity', 'planned_capacity', 'planned_target', 'operation_name',
 ].join(',');
 
 export function normalizeProductionReportEntry(row = {}) {
@@ -48,26 +43,22 @@ function applyProductionReportFilters(query, filters = {}) {
   return next;
 }
 
-async function fetchProductionEntriesPaged({ from, to, snapshotAt, filters, maxRows }) {
+async function fetchProductionEntriesPaged({ from, to, snapshotAt, filters, maxRows, includeGoalContext }) {
   const rows = [];
-
   for (let offset = 0; ; offset += PRODUCTION_REPORT_PAGE_SIZE) {
-    let query = supabase
-      .from('production_entries')
-      .select(PRODUCTION_REPORT_COLUMNS)
-      .gte('date', from)
-      .lte('date', to)
-      .lte('created_at', snapshotAt)
-      .order('date', { ascending: true })
-      .order('created_at', { ascending: true })
-      .range(offset, offset + PRODUCTION_REPORT_PAGE_SIZE - 1);
+    let query = supabase.from('production_entries')
+      .select(includeGoalContext ? GOAL_ANALYSIS_COLUMNS : PRODUCTION_REPORT_COLUMNS)
+      .gte('date', from).lte('date', to).lte('created_at', snapshotAt)
+      .order('date', { ascending: true }).order('created_at', { ascending: true });
+    if (includeGoalContext) query = query.order('id', { ascending: true });
+    query = query.range(offset, offset + PRODUCTION_REPORT_PAGE_SIZE - 1);
     query = applyProductionReportFilters(query, filters);
-
     const { data, error } = await query;
     if (error) throw error;
     const page = data || [];
-    rows.push(...page.map(normalizeProductionReportEntry));
-
+    // Keep source and physical measurement fields until shared normalization.
+    // Dropping them here labels automatic piece scans as sheets in reports.
+    rows.push(...(includeGoalContext ? page : page.map(normalizeProductionReportEntry)));
     if (rows.length > maxRows) {
       const volumeError = new Error(`O período selecionado ultrapassa o limite seguro de ${maxRows.toLocaleString('pt-BR')} registros. Reduza o período ou aplique filtros.`);
       volumeError.code = 'REPORT_QUERY_ROW_LIMIT_EXCEEDED';
@@ -76,40 +67,34 @@ async function fetchProductionEntriesPaged({ from, to, snapshotAt, filters, maxR
     }
     if (page.length < PRODUCTION_REPORT_PAGE_SIZE) break;
   }
-
   return rows;
 }
 
 export async function fetchProductionReportSnapshot({
-  period,
-  filters = {},
-  includeComparison = true,
-  maxRows = PRODUCTION_REPORT_MAX_ROWS,
+  period, filters = {}, includeComparison = true,
+  maxRows = PRODUCTION_REPORT_MAX_ROWS, includeGoalContext = false,
 } = {}) {
   const normalizedPeriod = normalizeReportPeriod(period);
+  if (includeGoalContext && (new Date(`${normalizedPeriod.to}T12:00:00Z`) - new Date(`${normalizedPeriod.from}T12:00:00Z`)) / 86400000 >= 366) {
+    throw new Error('Selecione um período de até um ano para analisar as metas.');
+  }
   const comparisonPeriod = includeComparison ? calculateComparisonPeriod(normalizedPeriod) : null;
   const snapshotAt = new Date().toISOString();
   const queryFrom = comparisonPeriod?.from || normalizedPeriod.from;
-  const rows = await fetchProductionEntriesPaged({
-    from: queryFrom,
-    to: normalizedPeriod.to,
-    snapshotAt,
-    filters,
-    maxRows,
-  });
-
-  const entries = rows.filter((entry) => entry.date >= normalizedPeriod.from && entry.date <= normalizedPeriod.to);
+  // A planning read failure rejects the entire analysis, never a zero-goal
+  // fallback or a mixture of fresh production and a stale goal snapshot.
+  const [rawRows, goalContext] = await Promise.all([
+    fetchProductionEntriesPaged({ from: queryFrom, to: normalizedPeriod.to,
+      snapshotAt, filters, maxRows, includeGoalContext }),
+    includeGoalContext ? fetchGoalProgressContext(queryFrom, normalizedPeriod.to) : null,
+  ]);
+  const rows = includeGoalContext ? normalizeDashboardProduction(rawRows) : rawRows;
+  const entries = rows.filter(entry => entry.date >= normalizedPeriod.from && entry.date <= normalizedPeriod.to);
   const comparisonEntries = comparisonPeriod
-    ? rows.filter((entry) => entry.date >= comparisonPeriod.from && entry.date <= comparisonPeriod.to)
-    : [];
-
+    ? rows.filter(entry => entry.date >= comparisonPeriod.from && entry.date <= comparisonPeriod.to) : [];
   return {
-    generatedAt: snapshotAt,
-    period: normalizedPeriod,
-    comparisonPeriod,
-    filters: { ...filters },
-    entries,
-    comparisonEntries,
-    fetchedRowCount: rows.length,
+    generatedAt: snapshotAt, period: normalizedPeriod, comparisonPeriod,
+    filters: { ...filters }, entries, comparisonEntries, fetchedRowCount: rawRows.length,
+    ...(includeGoalContext ? { goalContext: { ...goalContext, status: 'ready' } } : {}),
   };
 }
