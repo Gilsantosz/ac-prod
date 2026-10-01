@@ -5,23 +5,18 @@ on:
 permissions:
   contents: read
 jobs:
-  dependencies:
+  database-test-engine:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
       - uses: actions/setup-node@v6
         with:
           node-version: 22
-          cache: npm
-      - run: npm ci
-      - name: Package installed dependencies
-        run: tar -cf /tmp/sector-dependencies.tar node_modules
+      - run: npm install --prefix /tmp/sector-test-engine --ignore-scripts --no-audit --no-fund @electric-sql/pglite@0.3.7
+      - run: tar -cf /tmp/sector-test-engine.tar -C /tmp/sector-test-engine node_modules
       - uses: actions/upload-artifact@v4
         with:
-          name: sector-workspace-dependencies
-          path: /tmp/sector-dependencies.tar
+          name: sector-database-test-engine
+          path: /tmp/sector-test-engine.tar
           retention-days: 1
           if-no-files-found: error
