@@ -1425,9 +1425,9 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
 
                       return (
                         <div key={piece.id} className="bg-card/90 border border-border/60 rounded-xl p-3 space-y-3">
-                          <div className="flex items-start justify-between gap-3">
-                            <div className="min-w-0">
-                              <p className="font-bold text-sm text-foreground truncate">
+                          <div className="flex flex-col items-start gap-2 sm:flex-row sm:justify-between sm:gap-3">
+                            <div className="min-w-0 flex-1">
+                              <p className="font-bold text-sm text-foreground break-words">
                                 {piece.piece_name || piece.description || 'Peça sem descrição'}
                               </p>
                               <p className="text-[10px] text-muted-foreground font-mono mt-0.5">
