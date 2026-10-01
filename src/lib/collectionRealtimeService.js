@@ -1,3 +1,4 @@
+import { getWorkspaceContext, pendingBelongsToSector } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { supabase } from '@/lib/supabaseClient';
 import {
   getCollectionEvent,
@@ -83,6 +84,12 @@ export async function persistCollectionBroadcastMessage(payload = {}) {
     || null;
   if (!clientEventId) {
     return { event: null, state: null, payload };
+  }
+
+  const workspace = getWorkspaceContext();
+  if (workspace) {
+    const stored = await getCollectionEvent(clientEventId);
+    if (stored && !pendingBelongsToSector(stored, workspace)) return { event: null, state: null, payload: {} };
   }
 
   if (eventName === 'collection.projection_delta') {

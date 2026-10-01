@@ -1,0 +1,158 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
+import { Building2, RefreshCw } from 'lucide-react';
+import { useAuth } from '@/lib/AuthContext';
+import { supabase, supabaseProjectRef } from '@/lib/supabaseClient';
+import { getSectors } from '@/lib/sectorService';
+import { sectorRuntime, pendingBelongsToSector } from '@/lib/sectorWorkspaceRuntime.mjs';
+import { getEventsByStatus } from '@/lib/collectionEventQueue';
+import { getQueue } from '@/lib/offlineQueue';
+import { clearOperatorSession } from '@/lib/operatorSessionService';
+import { useProductionRealtimeSync } from '@/hooks/useProductionRealtimeSync';
+import { shouldEnableGlobalProductionRealtime } from '@/lib/realtimeRoutePolicy';
+
+const Context = createContext(null);
+export const useSectorWorkspace = () => useContext(Context);
+const savedKey = (id) => `acprod:active-sector:${supabaseProjectRef}:${id}`;
+export function SectorWorkspaceProvider({ children }) {
+  const { user } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const rootClient = useQueryClient();
+  const [sectors, setSectors] = useState([]);
+  const [context, setContext] = useState(null);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [switching, setSwitching] = useState(false);
+  const busy = useRef(false);
+  const identity = useRef(user?.id);
+  const clientRef = useRef(null);
+  const activeRef = useRef(null);
+  const turnRef = useRef(0);
+  const client = useMemo(() => new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } }), [context?.generation]);
+  clientRef.current = client;
+  const changeSector = useCallback(async (id, { initial = false } = {}) => {
+    if (busy.current || activeRef.current?.id === id) return;
+    busy.current = true; setSwitching(true); setError('');
+    const identityAtStart = identity.current;
+    const turn = ++turnRef.current;
+    try {
+      if (clientRef.current.isMutating()) throw new Error('Conclua o salvamento em andamento antes de trocar de setor.');
+      sectorRuntime.freeze(); // synchronous barrier, before IndexedDB or any network await
+      const { data: release, error: releaseError } = await supabase.rpc('get_workspace_release_v1');
+      if (releaseError || release?.version !== 1) throw new Error('O isolamento global ainda não foi confirmado pelo servidor.');
+      const { data: next, error: verifyError } = await supabase.rpc('get_active_sector_context_v1', { p_sector_id: id });
+      if (verifyError || next?.id !== id || next.active !== true) throw new Error('Não foi possível confirmar sua autorização para esse setor.');
+      const pending = (await Promise.all(['pending','processing','error'].map(getEventsByStatus))).flat().concat(getQueue({ strict: true }));
+      if (pending.length && (!initial || !pending.every(event => pendingBelongsToSector(event, next)))) {
+        throw new Error('Sincronize as coletas pendentes antes de trocar de setor. Nenhum registro foi apagado.');
+      }
+      if (identity.current !== identityAtStart || turn !== turnRef.current) return;
+      // Freeze scanner transport and tear down subscriptions before changing identity.
+      await clientRef.current.cancelQueries();
+      if (!initial) await clearOperatorSession();
+      await supabase.removeAllChannels();
+      if (identity.current !== identityAtStart || turn !== turnRef.current) return;
+      const ready = sectorRuntime.activate({ ...next, accountId: identityAtStart });
+      activeRef.current = ready;
+      clientRef.current.clear();
+      rootClient.removeQueries({ predicate: q => !['me', 'auth'].includes(q.queryKey[0]) });
+      setContext(ready);
+      try { sessionStorage.setItem(savedKey(identityAtStart), ready.id); } catch { /* per-tab memory remains authoritative */ }
+      // Remove all old identifiers, not just the dashboard's cell filter.
+      if (!initial) navigate({ pathname: location.pathname, search: '', hash: '' }, { replace: true });
+      window.dispatchEvent(new CustomEvent('sector-workspace-changed', { detail: { sectorId: ready.id, generation: ready.generation } }));
+    } catch (e) {
+      if (identity.current === identityAtStart && turn === turnRef.current) { sectorRuntime.thaw(); setError(e.message || 'Falha ao trocar de setor.'); }
+    } finally {
+      if (identity.current === identityAtStart && turn === turnRef.current) { busy.current = false; setSwitching(false); }
+    }
+  }, [location.pathname, navigate, rootClient]);
+  const changeRef = useRef(changeSector); changeRef.current = changeSector;
+  useEffect(() => {
+    let alive = true;
+    identity.current = user?.id; ++turnRef.current;
+    busy.current = false; activeRef.current = null;
+    sectorRuntime.reset(); setContext(null); setSectors([]); setLoading(true); setError(''); setSwitching(false);
+    if (!user?.id) { setLoading(false); return () => { alive = false; }; }
+    sectorRuntime.enable();
+    const load = async () => {
+      try {
+        const available = (await getSectors()).filter(s => s.active === true);
+        if (!alive) return;
+        setSectors(available);
+        let saved; try { saved = sessionStorage.getItem(savedKey(user.id)); } catch { /* noop */ }
+        if (available.some(s => s.id === saved)) void changeRef.current(saved, { initial: true });
+        else if (available.length === 1) void changeRef.current(available[0].id, { initial: true });
+      } catch (e) { if (alive) setError(e.message || 'Falha ao validar os setores.'); }
+      finally { if (alive) setLoading(false); }
+    };
+    void load();
+    return () => { alive = false; ++turnRef.current; sectorRuntime.reset(); activeRef.current = null; };
+  }, [user?.id, user?.permission_version]);
+  useEffect(() => {
+    if (!user?.id) return undefined;
+    let disposed = false, validating = false;
+    const revalidate = async () => {
+      if (validating || busy.current) return;
+      validating = true;
+      try {
+        const available = (await getSectors()).filter(s => s.active === true);
+        if (disposed) return;
+        setSectors(available);
+        const active = activeRef.current;
+        const current = available.find(s => s.id === active?.id);
+        if (active && (!current || current.updated_at !== active.updated_at)) {
+          // Revocation/changed cell membership immediately removes every operational view.
+          sectorRuntime.lock(); activeRef.current = null; setContext(null);
+          await clientRef.current.cancelQueries(); clientRef.current.clear();
+          setError('As permissões do setor mudaram. Selecione e valide novamente.');
+        }
+      } catch {
+        if (!disposed && activeRef.current) {
+          sectorRuntime.lock(); activeRef.current = null; setContext(null);
+          await clientRef.current.cancelQueries(); clientRef.current.clear();
+          setError('A conexão não confirmou o acesso ao setor. Os dados foram ocultados até nova validação.');
+        }
+      } finally { validating = false; }
+    };
+    const timer = setInterval(revalidate, 30000);
+    window.addEventListener('focus', revalidate);
+    window.addEventListener('sector-grants-changed', revalidate);
+    return () => { disposed = true; clearInterval(timer); window.removeEventListener('focus', revalidate); window.removeEventListener('sector-grants-changed', revalidate); };
+  }, [user?.id]);
+  const value = { context, sectors, error, loading, switching,
+    changeSector: (id) => changeSector(id, { initial: !activeRef.current }),
+    retry: async () => { try { setSectors((await getSectors()).filter(s => s.active === true)); setError(''); } catch (e) { setError(e.message); } } };
+  return <Context.Provider value={value}><QueryClientProvider client={client}>{children}</QueryClientProvider></Context.Provider>;
+}
+export function SectorSwitcher({ floating = false }) {
+  const state = useSectorWorkspace();
+  if (!state) return null;
+  return <div className={floating ? 'fixed right-3 top-3 z-[10050] max-w-[calc(100vw-24px)] rounded-xl border border-border bg-card p-2 shadow-lg' : 'flex flex-wrap items-center gap-3 border-b border-border bg-card px-4 py-2'} data-testid="sector-switcher">
+    <label className="flex items-center gap-2 text-sm"><Building2 className="h-4 w-4 shrink-0 text-primary" /><span className="whitespace-nowrap">Setor atual</span>
+      <select aria-label="Trocar setor" value={state.context?.id || ''} disabled={state.loading || state.switching} onChange={e => state.changeSector(e.target.value)} className="max-w-44 rounded-lg border border-input bg-background px-3 py-2 font-semibold text-foreground">
+        <option value="" disabled>{state.switching ? 'Validando…' : 'Selecione o setor'}</option>
+        {state.sectors.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+      </select>
+    </label>
+    {state.error && <p role="alert" className="max-w-lg text-xs text-destructive">{state.error}</p>}
+    {!state.sectors.length && !state.loading && <button type="button" aria-label="Atualizar setores" onClick={state.retry} className="p-2"><RefreshCw className="h-4 w-4" /></button>}
+  </div>;
+}
+function ScopedRealtime() {
+  const location = useLocation();
+  useProductionRealtimeSync({ enabled: shouldEnableGlobalProductionRealtime(location.pathname, location.search) });
+  return null;
+}
+export function SectorWorkspaceRoute() {
+  const state = useSectorWorkspace();
+  const location = useLocation();
+  const { user } = useAuth();
+  if (!state) return <Outlet />;
+  // Configuration is not operational data: an admin must be able to repair an empty grant setup.
+  const setupRoute = user?.role === 'admin' && ['/setores', '/usuarios', '/configuracoes'].includes(location.pathname);
+  if (!state.context && !setupRoute) return <main className="min-h-screen bg-background text-foreground"><SectorSwitcher /><div className="p-8"><h1 className="text-xl font-semibold">Escolha o setor de trabalho</h1><p className="mt-2 text-muted-foreground">O sistema só carrega dados depois de confirmar o setor autorizado.</p>{!state.loading && !state.sectors.length && <p className="mt-3">Nenhum setor autorizado. Solicite a liberação ao administrador.</p>}{user?.role === 'admin' && <Link className="mt-4 inline-block underline" to="/setores">Configurar setores e autorizações</Link>}</div></main>;
+  return <div key={`${user?.id}:${state.context?.generation || 'setup'}`} className="h-full min-h-0"><SectorSwitcher floating />{state.context && <ScopedRealtime />}<Outlet /></div>;
+}

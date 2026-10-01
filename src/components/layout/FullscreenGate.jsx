@@ -124,7 +124,7 @@ export default function FullscreenGate() {
         aria-label="Entrar no Modo Operação"
         tabIndex={0}
         onKeyDown={(e) => e.key === 'Enter' && handleGateClick()}
-        className="fixed inset-0 z-[9999] flex flex-col items-center justify-center
+        className="fixed inset-0 z-[9999] pt-16 flex flex-col items-center justify-center
                    bg-[#004a24] cursor-pointer select-none"
         style={{ WebkitTapHighlightColor: 'transparent' }}
       >

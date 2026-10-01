@@ -3,7 +3,7 @@
 // Esta função é usada internamente pelas outras Edge Functions
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createWorkspaceClient } from '../_shared/sectorWorkspace.ts';
 import { XMLParser } from "npm:fast-xml-parser@4.5.0";
 import * as XLSX from "npm:xlsx@0.18.5";
 
@@ -24,7 +24,7 @@ serve(async (req) => {
     if (!token) throw new Error("Autenticação necessária");
 
     if (token !== serviceRoleKey) {
-      const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
+      const admin = createWorkspaceClient(req, supabaseUrl, serviceRoleKey, { auth: { persistSession: false } });
       const { data: authResult, error: authError } = await admin.auth.getUser(token);
       if (authError || !authResult.user) throw new Error("Sessão inválida ou expirada");
       const { data: profile } = await admin

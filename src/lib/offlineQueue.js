@@ -1,3 +1,4 @@
+import { sectorRuntime } from '@/lib/sectorWorkspaceRuntime.mjs';
 /**
  * @deprecated FASE 1 — AC.Prod MES (2025-07)
  *
@@ -18,10 +19,11 @@ import { projectScopedStorageKey } from '@/lib/runtimeEnvironment';
 // A produção conserva a chave histórica; branches usam uma fila exclusiva.
 const KEY = projectScopedStorageKey('prodview_offline_queue');
 
-export function getQueue() {
+export function getQueue({ strict = false } = {}) {
   try {
     return JSON.parse(localStorage.getItem(KEY)) || [];
-  } catch {
+  } catch (error) {
+    if (strict) throw new Error('Não foi possível confirmar a fila local. A troca foi bloqueada.');
     return [];
   }
 }
@@ -32,6 +34,8 @@ function saveQueue(q) {
 }
 
 export function enqueue(entry) {
+  const scope = sectorRuntime.assert();
+  if (scope) entry = { ...entry, sector_id: scope.id };
   const q = getQueue();
   q.push({ ...entry, _tempId: `tmp_${Date.now()}_${Math.random().toString(36).slice(2)}` });
   saveQueue(q);
@@ -47,7 +51,8 @@ export async function flushQueue(createFn) {
   if (!q.length) return { synced: 0, remaining: 0 };
   let synced = 0;
   for (const item of q) {
-    const { _tempId, ...data } = item;
+    const { _tempId, sector_id, ...data } = item;
+    if (sector_id && sector_id !== sectorRuntime.snapshot().context?.id) break;
     try {
       await createFn(data);
       clearItem(_tempId);

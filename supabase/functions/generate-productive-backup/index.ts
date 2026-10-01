@@ -3,7 +3,7 @@
 // SEGURANÇA: Usa service role somente no servidor, nunca exposto ao frontend.
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createWorkspaceClient } from '../_shared/sectorWorkspace.ts';
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -18,7 +18,7 @@ serve(async (req) => {
   let requestedByParam: string | null = null;
 
   try {
-    const supabase = createClient(
+    const supabase = createWorkspaceClient(req,
       Deno.env.get("SUPABASE_URL")!,
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
       { auth: { persistSession: false } }
@@ -60,7 +60,7 @@ serve(async (req) => {
       const year  = now.getFullYear();
       const month = String(now.getMonth() + 1).padStart(2, "0");
       const basePath = `full_snapshots/${year}/${month}`;
-      
+
       const [
         ordersResult,
         lotsResult,
@@ -86,7 +86,7 @@ serve(async (req) => {
         supabase.from("occurrences").select("*"),
         supabase.from("lot_step_events").select("*"),
       ]);
-      
+
       const fullSnapshot = JSON.stringify({
         orders: ordersResult.data || [],
         lots: lotsResult.data || [],
@@ -101,11 +101,11 @@ serve(async (req) => {
         events: eventsResult.data || [],
         snapshotAt: now.toISOString(),
       });
-      
+
       const fileName = `full-snapshot-${now.getTime()}.json`;
       const snapBytes = new TextEncoder().encode(fullSnapshot);
       const snapPath = `${basePath}/${fileName}`;
-      
+
       await supabase.storage
         .from("productive-backups")
         .upload(snapPath, snapBytes, { contentType: "application/json", upsert: true });

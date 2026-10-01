@@ -1,5 +1,5 @@
 import { Buffer } from "node:buffer";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.8";
+import { createWorkspaceClient } from '../_shared/sectorWorkspace.ts';
 import { fetchReportDataForType } from "./reportFetcher.ts";
 import { renderReportFragmentHtml, wrapEmailTemplate } from "./reportRenderer.ts";
 import { generateReportPdf } from "./pdfGenerator.ts";
@@ -31,7 +31,7 @@ Deno.serve(async (req) => {
 
   const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
   const supabaseServiceRole = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
-  const supabase = createClient(supabaseUrl, supabaseServiceRole);
+  const supabase = createWorkspaceClient(req, supabaseUrl, supabaseServiceRole);
 
   try {
     let body: any = {};

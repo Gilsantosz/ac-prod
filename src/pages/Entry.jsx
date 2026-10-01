@@ -1,3 +1,4 @@
+import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { base44 } from '@/lib/localDb';
@@ -105,7 +106,7 @@ export default function Entry() {
   // Fechamento de hora em LocalStorage
   const [closedHours, setClosedHours] = useState(() => {
     try {
-      const stored = localStorage.getItem('closed_hours_ac_prod');
+      const stored = localStorage.getItem(`closed_hours_ac_prod:${getWorkspaceContext()?.id || 'legacy'}`);
       return stored ? JSON.parse(stored) : [];
     } catch {
       return [];
@@ -117,7 +118,7 @@ export default function Entry() {
     if (!closedHours.includes(key)) {
       const updated = [...closedHours, key];
       setClosedHours(updated);
-      localStorage.setItem('closed_hours_ac_prod', JSON.stringify(updated));
+      localStorage.setItem(`closed_hours_ac_prod:${getWorkspaceContext()?.id || 'legacy'}`, JSON.stringify(updated));
       toast.success(`Hora ${activeContext.hour} fechada com sucesso!`);
     }
   };

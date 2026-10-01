@@ -1,4 +1,5 @@
 import { drawBrandedPdfFooter, drawBrandedPdfHeader, downloadBlob, REPORT_BRAND } from '@/lib/reportBranding';
+import { beginWorkspaceExport } from '@/lib/workspaceExportGuard';
 import { validateReportDefinition } from '@/lib/reports/reportDefinition';
 import {
   assertReportRowLimit,
@@ -202,7 +203,9 @@ export async function createReportPdfBuffer(report, options = {}) {
 }
 
 export async function exportReportPdf(report, options = {}) {
+  const assertExportWorkspace = beginWorkspaceExport();
   const doc = await createReportPdf(report, options);
+  assertExportWorkspace();
   const filename = options.filename || buildReportFilename(report, 'pdf');
   if (options.download === false) {
     const buffer = doc.output('arraybuffer');

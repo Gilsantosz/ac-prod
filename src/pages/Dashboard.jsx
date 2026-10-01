@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { useTheme } from '@/hooks/useTheme';
 import { useAuth } from '@/lib/AuthContext';
 import { useSectors } from '@/hooks/useSectors';
+import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
 import { resolveDashboardSectorScope } from '@/lib/dashboardSectorScope';
 import SectorSelector from '@/components/dashboard/SectorSelector';
 import ProductionMixChart from '@/components/dashboard/ProductionMixChart';
@@ -66,14 +67,15 @@ export default function Dashboard({ kioskModeOverride = false }) {
   const { user } = useAuth();
   const { sectors = [], isLoading, error, refetch, accessEnforced, isAdmin: serverAdmin } = useSectors();
   const [searchParams, setSearchParams] = useSearchParams();
-  const selectedSector = searchParams.get('sector');
+  const workspace = useSectorWorkspace();
+  const selectedSector = workspace?.context?.id || searchParams.get('sector');
   const isAdmin = serverAdmin === true && user?.active !== false;
   const scope = useMemo(() => resolveDashboardSectorScope({ sectors, selectedId: selectedSector, isAdmin, enforced: accessEnforced }), [sectors, selectedSector, isAdmin, accessEnforced]);
-  const selectSector = (id) => setSearchParams((previous) => { const next = new URLSearchParams(previous); next.set('sector', id); return next; }, { replace: true });
+  const selectSector = (id) => workspace ? workspace.changeSector(id) : setSearchParams((previous) => { const next = new URLSearchParams(previous); next.set('sector', id); return next; }, { replace: true });
   if (isLoading) return <div className="p-8" role="status">Verificando acesso aos setores…</div>;
   if (error) return <div className="space-y-3 p-8" role="alert"><p>Não foi possível confirmar seu acesso aos setores.</p><Button variant="outline" onClick={() => refetch()}>Tentar novamente</Button></div>;
   if (!user || !scope.allowed) return <div className="space-y-2 p-8" role="status"><h1 className="text-xl font-semibold">Nenhum setor autorizado</h1><p className="text-muted-foreground">Solicite ao administrador a autorização para visualizar os indicadores do seu setor.</p></div>;
-  return <DashboardContent key={user.id} kioskModeOverride={kioskModeOverride} scope={scope} onSectorChange={selectSector} isAdmin={isAdmin} userId={user.id} />;
+  return <DashboardContent key={user.id} kioskModeOverride={kioskModeOverride} scope={scope} onSectorChange={selectSector} isAdmin={!workspace && isAdmin} userId={user.id} />;
 }
 
 function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, userId }) {

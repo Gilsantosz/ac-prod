@@ -3,7 +3,7 @@
 // SEGURANÇA: Toda operação de escrita passa por esta Edge Function (service role no servidor)
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createWorkspaceClient } from '../_shared/sectorWorkspace.ts';
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -149,7 +149,7 @@ serve(async (req) => {
     const authHeader = req.headers.get("Authorization");
     if (!authHeader) throw new Error("Autenticação necessária");
 
-    const supabase = createClient(
+    const supabase = createWorkspaceClient(req,
       Deno.env.get("SUPABASE_URL")!,
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
       { auth: { persistSession: false } }
@@ -176,12 +176,12 @@ serve(async (req) => {
 
     // ─── Recebe payload ───────────────────────────────────────
     const body = await req.json();
-    const { 
-      xmlContent: legacyXmlContent, 
-      fileContent, 
-      fileType = "xml", 
-      fileName, 
-      integrationId, 
+    const {
+      xmlContent: legacyXmlContent,
+      fileContent,
+      fileType = "xml",
+      fileName,
+      integrationId,
       parsedData,
       totalErrors = 0,
       totalWarnings = 0
@@ -214,8 +214,8 @@ serve(async (req) => {
 
     // Calcular tamanho em bytes
     const encoder = new TextEncoder();
-    const fileSize = fileType === "xlsx" 
-      ? base64ToUint8Array(xmlContent).length 
+    const fileSize = fileType === "xlsx"
+      ? base64ToUint8Array(xmlContent).length
       : encoder.encode(xmlContent).length;
 
     // Calcular total de peças
@@ -360,7 +360,7 @@ serve(async (req) => {
         import_file_id: importBatchId,
         user_id: user.id,
         action: totalErrors > 0 ? "validation_failed" : "validation_completed",
-        message: totalErrors > 0 
+        message: totalErrors > 0
           ? `Validação concluída com erros: ${totalErrors} erros e ${totalWarnings} alertas.`
           : `Validação concluída com sucesso: ${totalParts} peças encontradas.`,
         severity: totalErrors > 0 ? "error" : totalWarnings > 0 ? "warning" : "info"
@@ -459,7 +459,7 @@ serve(async (req) => {
     // ─── Atualizar batch como processado ─────────────────────
     await supabase
       .from("promob_import_batches")
-      .update({ 
+      .update({
         status: totalErrors > 0 ? "error" : "processed",
         generated_op_id: productionOrder.id
       })
@@ -522,7 +522,7 @@ serve(async (req) => {
 
   } catch (err) {
     console.error("[promob-import-xml]", err);
-    
+
     // Se falhar e o lote de importação já foi criado, atualizar para 'error'
     if (supabaseClient && importBatchId) {
       await supabaseClient

@@ -1,4 +1,5 @@
 import { downloadBlob, loadLeoLogoDataUrl, REPORT_BRAND } from '@/lib/reportBranding';
+import { beginWorkspaceExport } from '@/lib/workspaceExportGuard';
 import { normalizeReportImage, LEO_LOGO_ASPECT_RATIO } from '@/lib/brandAssets';
 import { validateReportDefinition } from '@/lib/reports/reportDefinition';
 import {
@@ -328,7 +329,9 @@ export async function createReportXlsxBuffer(report, options = {}) {
 }
 
 export async function exportReportExcel(report, options = {}) {
+  const assertExportWorkspace = beginWorkspaceExport();
   const buffer = await createReportXlsxBuffer(report, options);
+  assertExportWorkspace();
   const filename = options.filename || buildReportFilename(report, 'xlsx');
   downloadBlob(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), filename);
   return { filename, byteLength: buffer.byteLength };

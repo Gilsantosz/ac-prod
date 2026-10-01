@@ -1,3 +1,4 @@
+import { beginWorkspaceExport } from '@/lib/workspaceExportGuard';
 // Gera PDF e Excel do Resumo Diário com KPIs, matriz por célula/turno e tabelas por unidade.
 import { jsPDF } from 'jspdf';
 import { drawBrandedPdfFooter, drawBrandedPdfHeader } from '@/lib/reportBranding';
@@ -74,6 +75,7 @@ export function calculateDailyReportMetrics(summary, cells = []) {
 }
 
 export async function exportDailySummaryPdf({ date, period, shift, cell, summary, cells = [] }) {
+  const assertExportWorkspace = beginWorkspaceExport();
   const doc = new jsPDF();
   const pageW = doc.internal.pageSize.getWidth();
 
@@ -340,6 +342,7 @@ export async function exportDailySummaryPdf({ date, period, shift, cell, summary
   drawTable('Produção Consolidada por Turno', summary.byShift || [], 'shift', 'Turno');
 
   drawBrandedPdfFooter(doc);
+  assertExportWorkspace();
   doc.save(`${reportPeriod.filename}.pdf`);
 }
 
@@ -431,6 +434,8 @@ export function createDailySummaryReport({ date, period, shift, cell, summary, c
 }
 
 export async function exportDailySummaryExcel(payload) {
+  const assertExportWorkspace = beginWorkspaceExport();
   const { exportReportExcel } = await import('@/lib/reports/reportExcelRenderer');
+  assertExportWorkspace();
   return exportReportExcel(createDailySummaryReport(payload));
 }

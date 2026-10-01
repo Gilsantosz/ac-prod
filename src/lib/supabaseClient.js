@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { workspaceFetch, getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { runtimeEnvironment } from '@/lib/runtimeEnvironment';
 import { isAuthAccessDeniedError, isInvalidAuthSessionError } from '@/lib/authErrors';
 
@@ -169,6 +170,7 @@ if (typeof window !== 'undefined' && /\/reset-password\/?$/.test(window.location
 }
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
+  global: { fetch: workspaceFetch },
   auth: {
     autoRefreshToken: true,
     persistSession: true,
@@ -177,6 +179,28 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
     storageKey: AUTH_STORAGE_KEY,
   },
 });
+
+const createWorkspaceChannel = supabase.channel.bind(supabase);
+supabase.channel = (...args) => {
+  const captured = getWorkspaceContext();
+  const channel = createWorkspaceChannel(...args);
+  if (!captured) return channel;
+  const on = channel.on.bind(channel);
+  channel.on = (type, filter, callback) => on(type, filter, (...events) => {
+    if (getWorkspaceContext() !== captured) return;
+    const payload = events[0];
+    const row = type === 'postgres_changes'
+      ? payload?.new && Object.keys(payload.new).length ? payload.new : payload?.old
+      : payload?.payload || payload;
+    if (row?.sector_id && row.sector_id !== captured.id) return;
+    const cellId = row?.cell_id || row?.origin_cell_id;
+    const cellName = row?.cell_name || row?.cell || row?.origin_cell_name || row?.current_cell;
+    if (cellId && !captured.cells.some(c => c.id === cellId)) return;
+    if (cellName && !captured.cells.some(c => c.name.trim().toLowerCase() === String(cellName).trim().toLowerCase())) return;
+    callback?.(...events);
+  });
+  return channel;
+};
 
 export const signInWithCredentials = (email, password) => trackAuthOperation(
   supabase.auth.signInWithPassword({ email, password }),
