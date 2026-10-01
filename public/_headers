@@ -1,0 +1,14 @@
+/
+  Cache-Control: no-store
+/index.html
+  Cache-Control: no-store
+/sw.js
+  Cache-Control: no-store
+/registerSW.js
+  Cache-Control: no-store
+/ac-prod/sw.js
+  Cache-Control: no-store
+/ac-prod/registerSW.js
+  Cache-Control: no-store
+/build-info.json
+  Cache-Control: no-store
