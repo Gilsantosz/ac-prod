@@ -1,0 +1,17 @@
+name: Sector Edge deployment preflight
+on:
+  push:
+    branches: [codex/sector-workspace-complete-20261001]
+    paths: [.github/workflows/sector-edge-preflight.yml]
+permissions:
+  contents: read
+jobs:
+  capability:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Report only whether authorized deployment credential exists
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          if [ -n "$SUPABASE_ACCESS_TOKEN" ]; then echo 'SUPABASE_DEPLOYMENT_AVAILABLE=true'; else echo 'SUPABASE_DEPLOYMENT_AVAILABLE=false'; fi
