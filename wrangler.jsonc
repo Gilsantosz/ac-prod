@@ -1,6 +1,7 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "ac-prod2",
+  "workers_dev": true,
   "main": "worker/copilot.mjs",
   "compatibility_date": "2026-08-23",
   "assets": {

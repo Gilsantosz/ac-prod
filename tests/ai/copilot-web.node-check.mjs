@@ -29,6 +29,7 @@ test('CSP allows only the fixed Copilot origin, without connect wildcards', () =
   assert.ok(html.includes("object-src 'none'"));
   const config = JSON.parse(readFileSync('wrangler.jsonc', 'utf8'));
   assert.equal(webSearchCapabilities(config.vars).webSearch, false);
+  assert.equal(config.workers_dev, true, "Preserve the existing Worker address alongside the custom domain");
 });
 test('free provider is explicitly enabled without a secret, not unconditionally advertised', () => {
   assert.equal(webSearchCapabilities({}).webSearch, false);
