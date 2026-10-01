@@ -28,7 +28,8 @@ test('CSP allows only the fixed Copilot origin, without connect wildcards', () =
   assert.ok(!connect.some((value) => value.includes('*') || value === 'https:'));
   assert.ok(html.includes("object-src 'none'"));
   const config = JSON.parse(readFileSync('wrangler.jsonc', 'utf8'));
-  assert.equal(webSearchCapabilities(config.vars).webSearch, true);
+  assert.equal(webSearchCapabilities(config.vars).webSearch, false);
+  assert.equal(config.workers_dev, true, "Preserve the existing Worker address alongside the custom domain");
 });
 test('free provider is explicitly enabled without a secret, not unconditionally advertised', () => {
   assert.equal(webSearchCapabilities({}).webSearch, false);
@@ -102,13 +103,13 @@ test('invented links and out of range citations are removed from synthesis', () 
   const text = sourceBoundContent('Válido [1]. Inválido [99]. [Outra](https://invented.example) https://invented.example', sources);
   assert.match(text, /\[1\]/); assert.doesNotMatch(text, /\[99\]|https:\/\/invented/);
 });
-test('authorized status advertises actual free configuration while retaining auth and CORS', async () => {
+test('authorized status denies external research while retaining auth and CORS', async () => {
   const runtime = env({ COPILOT_LIMITER: { limit: async () => ({ success: true }) }, COPILOT_IP_LIMITER: { limit: async () => ({ success: true }) } });
   let reads = 0;
   const authFetch = async (url) => { reads++; return Response.json(url.includes('/auth/v1/user') ? { id: 'test-user' } : [{ id: 'test-user', role: 'admin', active: true }]); };
   const headers = { authorization: 'Bearer test-session', apikey: 'sb_publishable_test', Origin: 'https://gilsantosz.github.io' };
   const response = await handleRequest(new Request('https://ac-prod2.gilsantos-pereira.workers.dev/api/copilot/status', { headers }), runtime, authFetch);
-  assert.equal(response.status, 200); assert.equal((await response.json()).webSearch, true); assert.equal(reads, 2);
+  assert.equal(response.status, 200); assert.equal((await response.json()).webSearch, false); assert.equal(reads, 2);
   assert.equal(response.headers.get('X-Copilot-Revision'), WEB_REVISION);
   assert.equal(response.headers.get('Access-Control-Allow-Origin'), headers.Origin);
   const unauthorized = await handleRequest(new Request('https://ac-prod2.gilsantos-pereira.workers.dev/api/copilot/status'), runtime, authFetch);

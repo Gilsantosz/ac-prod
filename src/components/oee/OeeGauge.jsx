@@ -86,7 +86,7 @@ export default function OeeGauge({ value = 0, title, subtitle, index = 0 }) {
   const dark = useDark();
   const v = Math.max(0, Math.min(100, value));
   const cfg = CONFIGS[index] ?? CONFIGS[0];
-  const statusLabel = STATUS_LABEL(v);
+  const statusLabel = value == null ? 'SEM BASE' : STATUS_LABEL(v);
   const valueAngle = ARC_START + (v / 100) * ARC_TOTAL;
   const segStep = (v / 100) * ARC_TOTAL / SEGS;
 
@@ -238,7 +238,7 @@ export default function OeeGauge({ value = 0, title, subtitle, index = 0 }) {
             fontFamily="'Outfit', system-ui, sans-serif"
             letterSpacing="-1"
           >
-            {value.toFixed(1)}
+            {value == null ? '—' : value.toFixed(1)}
             <tspan fontSize="16" fontWeight="600">%</tspan>
           </text>
 

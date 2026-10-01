@@ -68,7 +68,7 @@ export default function Reports() {
   }, [month]);
   const trendQuery = useQuery({
     queryKey: ['report', 'production-trend', trendPeriod.from, trendPeriod.to, cell, shift, user?.id, user?.permission_version],
-    queryFn: () => fetchProductionReportSnapshot({ period: trendPeriod, filters: { cell, shift }, includeComparison: false }),
+    queryFn: () => fetchProductionReportSnapshot({ period: trendPeriod, filters: { cell, shift }, includeComparison: false, includeGoalContext: true }),
     enabled: activeTab === 'trend',
     staleTime: 5 * 60 * 1000,
     retry: 1,
@@ -76,7 +76,7 @@ export default function Reports() {
   const trendUnits = useMemo(() => productionUnitOptions(trendQuery.data?.entries || [], selectedUnit), [trendQuery.data, selectedUnit]);
   const trendUnit = selectedUnit || trendUnits[0]?.key;
   const monthEntries = useMemo(() => normalizeAnalysisEntries(filterProductionUnit(trendQuery.data?.entries || [], trendUnit)), [trendQuery.data, trendUnit]);
-  const byCellTrend = useMemo(() => seriesByCell(monthEntries, month, getCell), [monthEntries, month, getCell]);
+  const byCellTrend = useMemo(() => seriesByCell(monthEntries, month, getCell, { ...trendQuery.data?.goalContext, shifts: shift === 'all' ? undefined : [shift] }), [monthEntries, month, getCell, trendQuery.data, shift]);
   const trendCells = useMemo(() => byCellTrend.map((c) => c.cell), [byCellTrend]);
 
   const buildTrendPivot = (key) => {

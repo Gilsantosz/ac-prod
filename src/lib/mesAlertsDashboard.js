@@ -17,26 +17,24 @@ export function retainedPieceCount(alerts) {
     .reduce((total, alert) => total + alertPieceCount(alert), 0);
 }
 
-// Keyset pagination does not lose older alerts to the API row limit. The
-// caller's authenticated Supabase client continues to enforce the existing RLS.
-export async function fetchMesAlerts(client, signal) {
-  const alerts = [];
-  let cursor;
-  while (true) {
-    let query = client.from('alert_logs').select('*').order('id', { ascending: true }).limit(500);
-    if (cursor) query = query.gt('id', cursor);
-    if (signal) query = query.abortSignal(signal);
-    const { data, error } = await query;
-    if (error) throw error;
-    if (!data?.length) break;
-    alerts.push(...data);
-    const nextCursor = data[data.length - 1].id;
-    if (nextCursor === cursor || alerts.length > 20000) {
-      throw new Error('O volume de alertas excedeu o limite de consulta. Nenhum total parcial será exibido.');
-    }
-    cursor = nextCursor;
-  }
-  return alerts.sort((a, b) => String(b.triggered_at || b.created_at || '').localeCompare(String(a.triggered_at || a.created_at || '')));
+export const countAlerts = alerts => alerts.reduce((sum, a) => sum + (a._count ?? 1), 0);
+
+export async function fetchMesAlerts(client, signal, filters = {}) {
+  let query = client.rpc('get_mes_dashboard_summary_v1', { p_filters: filters });
+  if (signal) query = query.abortSignal(signal);
+  const { data, error } = await query;
+  if (error) throw error;
+  if (data?.complete !== true || !Array.isArray(data.groups)) throw new Error('Resumo MES incompleto. Nenhum total parcial será exibido.');
+  return data.groups;
+}
+
+export async function fetchMesAlertPage(client, filters = {}, page = 0, signal) {
+  let query = client.rpc('get_mes_dashboard_alerts_v1', { p_filters: filters }).select('*', { count: 'exact' });
+  query = query.order('triggered_at', { ascending: false }).order('id').range(page * 40, page * 40 + 39);
+  if (signal) query = query.abortSignal(signal);
+  const { data, error, count } = await query;
+  if (error) throw error;
+  return { alerts: data || [], count };
 }
 
 const dateFormatter = new Intl.DateTimeFormat('en-CA', {
@@ -57,9 +55,9 @@ export function buildDailyTrend(alerts, now = new Date()) {
     if (Number.isNaN(date.getTime())) return;
     const bucket = buckets.get(dateFormatter.format(date));
     if (!bucket) return;
-    bucket.count += 1;
+    bucket.count += alert._count ?? 1;
     bucket.alerts.push(alert);
-    if (alert.severity === 'critical') bucket.critical += 1;
+    if (alert.severity === 'critical') bucket.critical += alert._count ?? 1;
   });
   return [...buckets.values()];
 }

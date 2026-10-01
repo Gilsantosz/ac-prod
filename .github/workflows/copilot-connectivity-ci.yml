@@ -25,12 +25,12 @@ jobs:
           cache: npm
       - name: Regressões de autenticação, pesquisa e privacidade
         run: node --test tests/ai/copilot.node-check.mjs tests/ai/copilot-web.node-check.mjs
-      - name: Pesquisa real de assunto público sem chave nem sessão da aplicação
-        run: node tests/ai/copilot-public-search-smoke.mjs
+      - name: Bloqueio de pesquisa externa e sigilo sem rede
+        run: node --test tests/ai/copilot.node-check.mjs
       - run: npm ci
       - name: Conexão, timeouts e checkbox web na interface
         run: npx vitest run src/components/ai/AiConversationPanel.test.jsx src/components/ai/AiConversationPanel.web.test.jsx src/lib/ai/aiConversationService.test.js
-      - name: Build do HTML usado pelo GitHub Pages
+      - name: Build do HTML de produção
         run: npm run build
         env:
           VITE_SUPABASE_URL: https://uozuzdfvnufsjsonswag.supabase.co

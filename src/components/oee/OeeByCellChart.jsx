@@ -140,7 +140,7 @@ function CellTooltip({ row, x, y, dark }) {
               background: meta.colors[1], flexShrink: 0,
             }} />
             <span style={{ fontSize: 12, fontWeight: 700, color: meta.dot }}>
-              {(row[m] ?? 0).toFixed(1)}%
+              {row[m] == null ? '—' : `${row[m].toFixed(1)}%`}
             </span>
           </div>
         );

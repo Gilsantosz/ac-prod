@@ -6,7 +6,7 @@ import { recordAiRequest } from './aiAuditService';
 export const COPILOT_ORIGIN = 'https://ac-prod2.gilsantos-pereira.workers.dev';
 function endpoint(path) {
   // Fixed trusted origin, also explicitly allowed in index.html's CSP.
-  const ownCloud = typeof window !== 'undefined' && window.location.origin === COPILOT_ORIGIN;
+  const ownCloud = typeof window !== 'undefined' && [COPILOT_ORIGIN, 'https://leoflow.net'].includes(window.location.origin);
   return `${ownCloud ? '' : COPILOT_ORIGIN}/api/copilot/${path}`;
 }
 function abortable(promise, signal) {
