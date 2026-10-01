@@ -5,18 +5,23 @@ on:
 permissions:
   contents: read
 jobs:
-  source-snapshot:
+  dependencies:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Archive tracked source only
-        run: git archive --format=tar HEAD -o /tmp/sector-source.tar
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Package installed dependencies
+        run: tar -cf /tmp/sector-dependencies.tar node_modules
       - uses: actions/upload-artifact@v4
         with:
-          name: sector-workspace-source
-          path: /tmp/sector-source.tar
+          name: sector-workspace-dependencies
+          path: /tmp/sector-dependencies.tar
           retention-days: 1
           if-no-files-found: error
