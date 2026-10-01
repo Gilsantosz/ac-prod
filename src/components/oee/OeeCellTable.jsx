@@ -27,13 +27,13 @@ export default function OeeCellTable({ rows }) {
               return (
                 <TableRow key={r.cell}>
                   <TableCell className="font-medium">{r.cell}</TableCell>
-                  <TableCell className={`text-center font-bold ${cellColor(r.oee)}`}>{r.oee}%</TableCell>
-                  <TableCell className={`text-center ${cellColor(r.availability)}`}>{r.availability}%</TableCell>
-                  <TableCell className={`text-center ${cellColor(r.performance)}`}>{r.performance}%</TableCell>
-                  <TableCell className={`text-center ${cellColor(r.quality)}`}>{r.quality}%</TableCell>
+                  <TableCell className={`text-center font-bold ${cellColor(r.oee)}`}>{r.oee == null ? '—' : `${r.oee.toFixed(1)}%`}</TableCell>
+                  <TableCell className={`text-center ${cellColor(r.availability)}`}>{r.availability == null ? '—' : `${r.availability.toFixed(1)}%`}</TableCell>
+                  <TableCell className={`text-center ${cellColor(r.performance)}`}>{r.performance == null ? '—' : `${r.performance.toFixed(1)}%`}</TableCell>
+                  <TableCell className={`text-center ${cellColor(r.quality)}`}>{r.quality == null ? '—' : `${r.quality.toFixed(1)}%`}</TableCell>
                   <TableCell>
                     <Badge variant="outline" className="border-red-200 text-red-700">
-                      {wf.label} · {wf.value}%
+                      {wf.label}{wf.value == null ? '' : ` · ${wf.value.toFixed(1)}%`}
                     </Badge>
                   </TableCell>
                 </TableRow>

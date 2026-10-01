@@ -28,6 +28,7 @@ import {
 } from '@/components/ui/dialog';
 
 // ─── Sub-componentes ──────────────────────────────────────────
+import PcpPlanningTab from '@/components/promob/PcpPlanningTab';
 import PcpImportTab from '@/components/promob/PcpImportTab';
 import ApiConfigTab from '@/components/promob/ApiConfigTab';
 
@@ -38,7 +39,7 @@ export default function PromobIntegration() {
   const isAdmin = user?.role === 'admin';
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get('tab');
-  const activeTab = ['import', 'history', 'orders', 'logs', 'backup', 'settings'].includes(requestedTab) ? requestedTab : 'import';
+  const activeTab = ['import', 'history', 'orders', 'planning', 'logs', 'backup', 'settings'].includes(requestedTab) ? requestedTab : 'import';
   const [importMode, setImportMode] = useState('promob');
   const [preselectedPcpFile, setPreselectedPcpFile] = useState(null);
   
@@ -84,7 +85,7 @@ export default function PromobIntegration() {
 
   const PAGE_SIZE = 10;
   const handleTabChange = (value) => {
-    setSearchParams(value === 'import' ? {} : { tab: value }, { replace: true });
+    setSearchParams(previous => { const next = new URLSearchParams(previous); if (value === 'import') next.delete('tab'); else next.set('tab', value); return next; }, { replace: true });
   };
 
   // ─── Efeitos de carregamento de dados e Realtime ────────────────
@@ -581,6 +582,7 @@ export default function PromobIntegration() {
         icon={Plug}
       />
 
+      <Button variant="outline" onClick={() => handleTabChange('planning')}>Programação PCP</Button>
       {/* Cards de Atalhos Rápidos */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
         <button
@@ -671,6 +673,7 @@ export default function PromobIntegration() {
 
       <Tabs defaultValue="import" value={activeTab} onValueChange={handleTabChange} className="space-y-6">
 
+        <TabsContent value="planning"><PcpPlanningTab /></TabsContent>
         {/* ── 1. Entrada / Importação do PCP ─────────────────────────── */}
         <TabsContent value="import" className="space-y-6 outline-none">
           <PcpImportTab preselectedFile={preselectedPcpFile} clearPreselected={() => setPreselectedPcpFile(null)} />

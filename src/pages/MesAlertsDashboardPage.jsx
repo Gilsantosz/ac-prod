@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useAuth } from '@/lib/AuthContext';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   AlertCircle,
@@ -46,7 +47,7 @@ import OperationalAlertsPanel, {
   getAlertTypeLabel,
   getStageDisplayName,
 } from '@/components/traceability/OperationalAlertsPanel';
-import { alertKind, alertPieceCount, buildDailyTrend, fetchMesAlerts, formatAlertMessage, retainedPieceCount } from '@/lib/mesAlertsDashboard';
+import { alertKind, alertPieceCount, buildDailyTrend, fetchMesAlerts, fetchMesAlertPage, countAlerts, formatAlertMessage, retainedPieceCount } from '@/lib/mesAlertsDashboard';
 
 const STATUS_COLORS = {
   active: '#ef4444',
@@ -89,10 +90,10 @@ function groupAlerts(alerts, getKey, getLabel) {
       });
     }
     const item = grouped.get(key);
-    item.count += 1;
+    item.count += alert._count ?? 1;
     item.alerts.push(alert);
-    if (alert.severity === 'critical') item.critical += 1;
-    else if (alert.severity === 'warning') item.warning += 1;
+    if (alert.severity === 'critical') item.critical += alert._count ?? 1;
+    else if (alert.severity === 'warning') item.warning += alert._count ?? 1;
   });
   return Array.from(grouped.values()).sort((a, b) => b.count - a.count);
 }
@@ -111,11 +112,11 @@ function ChartTooltip({ active, payload, label }) {
   );
 }
 
-function KpiButton({ label, value, helper, icon: Icon, tone, alerts, onOpen, select }) {
+function KpiButton({ label, value, helper, icon: Icon, tone, alerts, onOpen, select, serverFilter }) {
   return (
     <button
       type="button"
-      onClick={() => onOpen(label, helper, alerts, select)}
+      onClick={() => onOpen(label, helper, alerts, select, serverFilter)}
       className="group rounded-2xl border border-border/60 bg-card p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-primary/30"
     >
       <div className="flex items-start justify-between gap-3">
@@ -201,33 +202,38 @@ function AlertCard({ alert, onOpen }) {
 }
 
 export default function MesAlertsDashboardPage() {
+  const { user } = useAuth();
+  const [searchParams] = useSearchParams();
+  const cacheScope = [user?.id, user?.permission_version, searchParams.get('sector')];
   const [scope, setScope] = useState(null);
   const [detailAlert, setDetailAlert] = useState(null);
   const [visibleCount, setVisibleCount] = useState(40);
   const [filters, setFilters] = useState({ cell: '', severity: '', type: '', lot: '', search: '' });
 
   const { data: allAlerts = [], isLoading, isError, error, refetch, isFetching, dataUpdatedAt } = useQuery({
-    queryKey: ['all-alerts-list'],
-    queryFn: ({ signal }) => fetchMesAlerts(supabase, signal),
+    queryKey: ['all-alerts-list', 'summary', ...cacheScope, filters],
+    queryFn: ({ signal }) => fetchMesAlerts(supabase, signal, filters),
     refetchInterval: 15000,
   });
 
-  const alerts = useMemo(() => allAlerts.filter((alert) => {
-    const metadata = alert.metadata || {};
-    const searchText = [alert.message, metadata.order_number, metadata.client_lot_code, metadata.lot_code, metadata.customer_name, metadata.piece_uid, metadata.traceability_code].filter(Boolean).join(' ').toLocaleLowerCase('pt-BR');
-    return (!filters.cell || alert.cell === filters.cell)
-      && (!filters.severity || alert.severity === filters.severity)
-      && (!filters.type || alertKind(alert) === filters.type)
-      && (!filters.lot || String(metadata.general_lot_code || '') === filters.lot)
-      && (!filters.search || searchText.includes(filters.search.trim().toLocaleLowerCase('pt-BR')));
-  }), [allAlerts, filters]);
+  const { data: facetAlerts = [] } = useQuery({
+    queryKey: ['all-alerts-list', 'facets', ...cacheScope],
+    queryFn: ({ signal }) => fetchMesAlerts(supabase, signal, {}),
+    staleTime: 60000,
+  });
+  const alerts = allAlerts;
+  const { data: latestPage, error: listError, isPending: listPending } = useQuery({
+    queryKey: ['all-alerts-list', 'page', ...cacheScope, filters, scope?.serverFilter, visibleCount],
+    queryFn: ({ signal }) => fetchMesAlertPage(supabase, { ...filters, ...(scope?.serverFilter || {}) }, Math.floor(visibleCount / 40) - 1, signal),
+    refetchInterval: 30000,
+  });
   const filterOptions = [
     ['cell', 'Célula', (alert) => alert.cell, getStageDisplayName],
     ['severity', 'Gravidade', (alert) => alert.severity, getSeverityLabel],
     ['type', 'Tipo', alertKind, getAlertTypeLabel],
     ['lot', 'Lote geral', (alert) => alert.metadata?.general_lot_code, (value) => value],
   ];
-  const scopeAlerts = scope ? alerts.filter(scope.select) : [];
+  const scopeAlerts = scope ? latestPage?.alerts || [] : [];
 
   const dashboard = useMemo(() => {
     const activeAlerts = alerts.filter(isActiveAlert);
@@ -245,16 +251,16 @@ export default function MesAlertsDashboardPage() {
       bySeverity: groupAlerts(activeAlerts, (alert) => alert.severity || 'warning', (key) => getSeverityLabel(key)),
       trend: buildDailyTrend(alerts),
       statusData: [
-        { key: 'active', name: 'Ativos', count: activeAlerts.length, alerts: activeAlerts },
-        { key: 'resolved', name: 'Resolvidos', count: resolvedAlerts.length, alerts: resolvedAlerts },
+        { key: 'active', name: 'Ativos', count: countAlerts(activeAlerts), alerts: activeAlerts },
+        { key: 'resolved', name: 'Resolvidos', count: countAlerts(resolvedAlerts), alerts: resolvedAlerts },
       ],
     };
   }, [alerts]);
 
-  const openScope = (title, subtitle, scopedAlerts = [], select) => {
+  const openScope = (title, subtitle, scopedAlerts = [], select, serverFilter = {}) => {
     const ids = new Set(scopedAlerts.map((alert) => alert.id));
     setVisibleCount(40);
-    setScope({ title, subtitle, select: select || ((alert) => ids.has(alert.id)) });
+    setScope({ title, subtitle, serverFilter, select: select || ((alert) => ids.has(alert.id)) });
   };
 
   const openChartScope = (payload, titlePrefix) => {
@@ -265,7 +271,7 @@ export default function MesAlertsDashboardPage() {
       : titlePrefix === 'Situação'
         ? (alert) => row.key === 'active' ? isActiveAlert(alert) : !isActiveAlert(alert)
         : undefined;
-    openScope(`${titlePrefix}: ${row.name}`, 'Alertas correspondentes à seleção e aos filtros atuais.', row.alerts, select);
+    openScope(`${titlePrefix}: ${row.name}`, 'Alertas correspondentes à seleção e aos filtros atuais.', row.alerts, select, titlePrefix === 'Tipo' ? { type: row.key, resolved: false } : titlePrefix === 'Situação' ? { resolved: row.key === 'resolved' } : { day: row.key });
   };
 
   return (
@@ -292,7 +298,7 @@ export default function MesAlertsDashboardPage() {
             {label}
             <select aria-label={label} value={filters[key]} onChange={(event) => { setScope(null); setFilters((old) => ({ ...old, [key]: event.target.value })); }} className="mt-1.5 w-full rounded-xl border border-border bg-background p-2 text-foreground">
               <option value="">Todos</option>
-              {[...new Set(allAlerts.map(getValue).filter(Boolean).map(String))].sort().map((value) => <option key={value} value={value}>{getLabel(value)}</option>)}
+              {[...new Set(facetAlerts.map(getValue).filter(Boolean).map(String))].sort().map((value) => <option key={value} value={value}>{getLabel(value)}</option>)}
             </select>
           </label>
         ))}
@@ -302,7 +308,7 @@ export default function MesAlertsDashboardPage() {
         </label>
       </Card>
       {!isLoading && !isError && <p className="text-xs text-muted-foreground" aria-live="polite">
-        {alerts.length} alerta(s) no recorte · Atualização automática a cada 15 s{dataUpdatedAt ? ` · Atualizado às ${new Date(dataUpdatedAt).toLocaleTimeString('pt-BR')}` : ''}
+        {countAlerts(alerts)} alerta(s) no recorte · Atualização automática a cada 15 s{dataUpdatedAt ? ` · Atualizado às ${new Date(dataUpdatedAt).toLocaleTimeString('pt-BR')}` : ''}
       </p>}
 
       {isLoading ? (
@@ -318,8 +324,8 @@ export default function MesAlertsDashboardPage() {
         <>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <KpiButton
-              label="Alertas ativos"
-              value={dashboard.activeAlerts.length}
+              serverFilter={{ resolved: false }} label="Alertas ativos"
+              value={countAlerts(dashboard.activeAlerts)}
               helper="Ocorrências ainda pendentes de ação."
               icon={BellRing}
               tone="bg-rose-500/10 text-rose-600"
@@ -328,8 +334,8 @@ export default function MesAlertsDashboardPage() {
               onOpen={openScope}
             />
             <KpiButton
-              label="Críticos"
-              value={dashboard.criticalAlerts.length}
+              serverFilter={{ resolved: false, severity: 'critical' }} label="Críticos"
+              value={countAlerts(dashboard.criticalAlerts)}
               helper="Atrasos, bloqueios ou falhas de maior impacto."
               icon={AlertCircle}
               tone="bg-red-500/10 text-red-600"
@@ -338,7 +344,7 @@ export default function MesAlertsDashboardPage() {
               onOpen={openScope}
             />
             <KpiButton
-              label="Peças retidas"
+              serverFilter={{ resolved: false, type: 'stuck_pieces_group' }} label="Peças retidas"
               value={dashboard.retainedPieces.toLocaleString('pt-BR')}
               helper="Soma informada nas retenções ativas; uma peça pode aparecer em mais de uma retenção."
               icon={Layers3}
@@ -348,8 +354,8 @@ export default function MesAlertsDashboardPage() {
               onOpen={openScope}
             />
             <KpiButton
-              label="Resolvidos"
-              value={dashboard.resolvedAlerts.length}
+              serverFilter={{ resolved: true }} label="Resolvidos"
+              value={countAlerts(dashboard.resolvedAlerts)}
               helper="Alertas baixados manual ou automaticamente."
               icon={CheckCircle2}
               tone="bg-emerald-500/10 text-emerald-600"
@@ -419,7 +425,7 @@ export default function MesAlertsDashboardPage() {
                   <button
                     key={item.key}
                     type="button"
-                    onClick={() => openScope(`Situação: ${item.name}`, 'Alertas na situação selecionada.', item.alerts, (alert) => item.key === 'active' ? isActiveAlert(alert) : !isActiveAlert(alert))}
+                    onClick={() => openScope(`Situação: ${item.name}`, 'Alertas na situação selecionada.', item.alerts, (alert) => item.key === 'active' ? isActiveAlert(alert) : !isActiveAlert(alert), { resolved: item.key === 'resolved' })}
                     className="rounded-xl border border-border/60 p-3 text-left transition-colors hover:bg-muted/50"
                   >
                     <span className="flex items-center gap-2 font-bold text-foreground">
@@ -446,7 +452,7 @@ export default function MesAlertsDashboardPage() {
                   <button
                     key={cell.key}
                     type="button"
-                    onClick={() => openScope(`Célula: ${cell.name}`, 'Alertas ativos nesta célula.', cell.alerts, (alert) => isActiveAlert(alert) && (alert.cell || 'Geral') === cell.key)}
+                    onClick={() => openScope(`Célula: ${cell.name}`, 'Alertas ativos nesta célula.', cell.alerts, (alert) => isActiveAlert(alert) && (alert.cell || 'Geral') === cell.key, { cell: cell.key === 'Geral' ? '' : cell.key, resolved: false })}
                     className="flex w-full items-center justify-between gap-3 rounded-xl border border-border/60 p-3 text-left transition-colors hover:bg-muted/50"
                   >
                     <span className="flex min-w-0 items-center gap-3">
@@ -506,7 +512,7 @@ export default function MesAlertsDashboardPage() {
             </div>
             {!alerts.length && <p className="py-8 text-center text-sm text-muted-foreground">Nenhum alerta encontrado para os filtros selecionados.</p>}
             <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
-              {alerts.slice(0, 8).map((alert) => (
+              {(latestPage?.alerts || []).slice(0, 8).map((alert) => (
                 <AlertCard key={alert.id || getAlertSignature(alert)} alert={alert} onOpen={setDetailAlert} />
               ))}
             </div>
@@ -529,7 +535,7 @@ export default function MesAlertsDashboardPage() {
           <div className="grid grid-cols-2 gap-3 py-2 sm:grid-cols-4">
             <div className="rounded-xl border border-border/60 p-3">
               <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">Total</p>
-              <p className="mt-1 font-mono text-2xl font-black">{scopeAlerts.length}</p>
+              <p className="mt-1 font-mono text-2xl font-black">{latestPage?.count ?? "—"}</p>
             </div>
             <div className="rounded-xl border border-border/60 p-3">
               <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">Ativos</p>
@@ -546,7 +552,7 @@ export default function MesAlertsDashboardPage() {
           </div>
 
           <div className="space-y-3">
-            {scopeAlerts.length === 0 ? (
+            {listError ? <p role="alert">Falha ao consultar detalhes. Tente novamente.</p> : listPending ? <p>Carregando detalhes…</p> : scopeAlerts.length === 0 ? (
               <p className="rounded-xl border border-dashed border-border/60 p-8 text-center text-sm text-muted-foreground">
                 Nenhum alerta encontrado neste recorte.
               </p>
@@ -557,7 +563,7 @@ export default function MesAlertsDashboardPage() {
             )}
           </div>
 
-          {scopeAlerts.length > visibleCount && <Button variant="outline" onClick={() => setVisibleCount((count) => count + 40)}>Mostrar mais ({scopeAlerts.length - visibleCount} restantes)</Button>}
+          <div className="flex gap-3"><Button variant="outline" disabled={visibleCount <= 40} onClick={() => setVisibleCount(count => count - 40)}>Anterior</Button><span>Página {visibleCount / 40}</span><Button variant="outline" disabled={visibleCount >= (latestPage?.count || 0)} onClick={() => setVisibleCount(count => count + 40)}>Próxima</Button></div>
           <div className="flex justify-end pt-2">
             <Button asChild className="rounded-xl bg-[#00522d] text-white hover:bg-[#004022]">
               <Link to="/alertas-mes">Abrir página Alerta MES</Link>

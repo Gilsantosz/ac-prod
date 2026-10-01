@@ -1,5 +1,6 @@
 import { useState, useMemo, useRef, useEffect } from 'react';
 import { base44 } from '@/lib/localDb';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { format } from 'date-fns';
 import { Gauge } from 'lucide-react';
@@ -16,6 +17,8 @@ import { useAuth } from '@/lib/AuthContext';
 
 export default function OEE() {
   const { user } = useAuth();
+  const [searchParams] = useSearchParams();
+  const sectorKey = searchParams.get('sector');
   // Dark mode detection
   const [dark, setDark] = useState(() => document.documentElement.classList.contains('dark'));
   useEffect(() => {
@@ -35,19 +38,19 @@ export default function OEE() {
   const { getCell, activeCells } = useCells();
   const chartsRef = useRef(null);
 
-  const { data: productionSnapshot } = useQuery({
-    queryKey: ['report', 'oee-source', filters.date, filters.shift, filters.cell],
+  const { data: productionSnapshot, error: productionError, isPending } = useQuery({
+    queryKey: ['report', 'oee-source', user?.id, user?.permission_version, sectorKey, filters.date, filters.shift, filters.cell],
     queryFn: () => fetchProductionReportSnapshot({
       period: { from: filters.date, to: filters.date },
       filters: { shift: filters.shift, cell: filters.cell },
-      includeComparison: false,
+      includeComparison: false, includeGoalContext: true,
     }),
     refetchInterval: 15000,
   });
   const all = productionSnapshot?.entries || [];
 
   const { data: allOccurrences = [] } = useQuery({
-    queryKey: ['occurrences', 'oee', filters.date, filters.shift, filters.cell],
+    queryKey: ['occurrences', 'oee', user?.id, user?.permission_version, sectorKey, filters.date, filters.shift, filters.cell],
     queryFn: () => base44.entities.Occurrence.filter({
       date: filters.date,
       ...(filters.shift !== 'all' ? { shift: filters.shift } : {}),
@@ -73,8 +76,8 @@ export default function OEE() {
     return true;
   }), [allOccurrences, filters]);
 
-  const overall = useMemo(() => computeOEE(filtered, getCell), [filtered, getCell]);
-  const byCell = useMemo(() => oeeByCell(filtered, getCell), [filtered, getCell]);
+  const overall = useMemo(() => computeOEE(filtered, getCell, { ...productionSnapshot?.goalContext, cellNames: filters.cell === 'all' ? cells : [filters.cell], shifts: filters.shift === 'all' ? undefined : [filters.shift] }), [filtered, getCell, productionSnapshot, filters, cells]);
+  const byCell = useMemo(() => oeeByCell(filtered, getCell, { ...productionSnapshot?.goalContext, cellNames: filters.cell === 'all' ? cells : [filters.cell], shifts: filters.shift === 'all' ? undefined : [filters.shift] }), [filtered, getCell, productionSnapshot, filters, cells]);
 
   const reportMeta = useMemo(() => ({
     title: 'Relatório de OEE — Turno',
@@ -106,16 +109,17 @@ export default function OEE() {
         }
       />
 
-      {filtered.length === 0 ? (
+      {productionError || isPending ? (<div role="status" className="p-8 text-muted-foreground">{productionError ? 'Falha ao consultar a base de OEE. Tente novamente; o erro não representa produção zero.' : 'Consultando base de OEE…'}</div>) : filtered.length === 0 ? (
         <div className="text-center py-20 text-muted-foreground border border-dashed border-border rounded-2xl">
           Nenhum dado para os filtros selecionados.
         </div>
       ) : (
         <>
+          {!overall.available && <p role="status" className="text-muted-foreground">{overall.reasons.join(" ")}</p>}
           <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch">
             <OeeGauge index={0} value={overall.oee} title="OEE Global" subtitle="Eficiência geral" />
             <OeeGauge index={1} value={overall.availability} title="Disponibilidade" subtitle={`${Math.round(overall.downtimeMin)} min parado`} />
-            <OeeGauge index={2} value={overall.performance} title="Performance" subtitle={`${overall.produced.toLocaleString('pt-BR')} / ${overall.target.toLocaleString('pt-BR')}`} />
+            <OeeGauge index={2} value={overall.performance} title="Performance" subtitle={`${overall.produced?.toLocaleString('pt-BR') ?? '—'} / ${overall.target?.toLocaleString('pt-BR') ?? '—'} capacidade nominal`} />
             <OeeGauge index={3} value={overall.quality} title="Qualidade" subtitle={`${overall.scrap} refugos`} />
           </div>
 

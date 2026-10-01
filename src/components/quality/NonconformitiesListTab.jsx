@@ -1,5 +1,6 @@
 import { useDeferredValue, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useAuth } from '@/lib/AuthContext';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Search, Filter, CheckCircle2, Plus, ChevronDown, ChevronUp, FileText,
   AlertTriangle, Loader2, RefreshCw, Layers
@@ -24,6 +25,8 @@ import { toast } from 'sonner';
 
 export default function NonconformitiesListTab({ userPermissions = {} }) {
   const queryClient = useQueryClient();
+  const { user } = useAuth();
+  const [searchParams] = useSearchParams();
   const [statusFilter, setStatusFilter] = useState('all');
   const [dispositionFilter, setDispositionFilter] = useState('all');
   const [search, setSearch] = useState('');
@@ -49,7 +52,7 @@ export default function NonconformitiesListTab({ userPermissions = {} }) {
     isFetching,
     refetch,
   } = useQuery({
-    queryKey: ['quality-nonconformities', statusFilter, dispositionFilter, deferredSearch],
+    queryKey: ['quality-nonconformities', user?.id, user?.permission_version, searchParams.get('sector'), statusFilter, dispositionFilter, deferredSearch],
     queryFn: () => getNonconformities({
         status: statusFilter !== 'all' ? statusFilter : null,
         disposition: dispositionFilter !== 'all' ? dispositionFilter : null,
@@ -58,7 +61,7 @@ export default function NonconformitiesListTab({ userPermissions = {} }) {
     staleTime: 10_000,
     retry: 1,
     refetchInterval: 20_000,
-    placeholderData: (previousData) => previousData,
+
   });
 
   const ncs = ncResult?.nonconformities || [];
@@ -94,15 +97,23 @@ export default function NonconformitiesListTab({ userPermissions = {} }) {
 
     try {
       await saveQualityAction({
+        id: actionForm.id,
         nonconformity_id: actionModal.id,
+        status: actionForm.status || 'pending',
+        result_notes: actionForm.result_notes,
+        evidence_url: actionForm.evidence_url,
+        where_location: actionForm.where_location,
+        how_much: actionForm.how_much,
+        efficacy_verified: actionForm.efficacy_verified === true,
         action_type: actionForm.action_type,
         what: actionForm.what,
         why: actionForm.why,
         who_owner_name: actionForm.who_owner_name,
+        who_owner_id: actionForm.who_owner_id,
         when_deadline: actionForm.when_deadline ? new Date(actionForm.when_deadline).toISOString() : null,
         how: actionForm.how
       });
-      toast.success('Plano de Ação 5W2H adicionado com sucesso!');
+      toast.success('Plano de Ação 5W2H salvo com sucesso!');
       setActionModal(null);
       await refreshQualityData();
     } catch (error) {
@@ -264,6 +275,9 @@ export default function NonconformitiesListTab({ userPermissions = {} }) {
                       {nc.actions.map(act => (
                         <div key={act.id} className="bg-background/80 p-2 rounded-lg border border-border/40 text-[11px] space-y-0.5">
                           <p className="font-bold text-foreground">[{act.action_type.toUpperCase()}] What: {act.what}</p>
+                          <p>Status: {act.status} · {act.efficacy_verified ? 'Eficácia verificada' : 'Eficácia pendente'}</p>
+                          <p>{act.result_notes}</p>
+                          {(userPermissions.manage_quality) && nc.status !== 'closed' && <Button variant="outline" size="sm" onClick={() => { setActionModal(nc); setActionForm({ ...act, when_deadline: act.when_deadline?.slice(0, 10) || '' }); }}>Atualizar ação</Button>}
                         </div>
                       ))}
                     </div>
@@ -332,7 +346,7 @@ export default function NonconformitiesListTab({ userPermissions = {} }) {
             <DialogHeader>
               <DialogTitle className="text-base font-extrabold flex items-center gap-2 text-amber-600">
                 <FileText className="w-5 h-5" />
-                Criar Plano de Ação 5W2H
+                {actionForm.id ? 'Atualizar Plano de Ação 5W2H' : 'Criar Plano de Ação 5W2H'}
               </DialogTitle>
               <DialogDescription className="text-xs text-muted-foreground">
                 Vincule um plano de ação para a Não Conformidade {actionModal.nc_code}.
@@ -380,7 +394,7 @@ export default function NonconformitiesListTab({ userPermissions = {} }) {
                   <Input
                     value={actionForm.who_owner_name}
                     onChange={(e) => setActionForm({ ...actionForm, who_owner_name: e.target.value })}
-                    placeholder="Nome do responsável"
+                    required placeholder="Nome do responsável"
                     className="h-9 text-xs rounded-xl"
                   />
                 </div>
@@ -388,7 +402,7 @@ export default function NonconformitiesListTab({ userPermissions = {} }) {
                 <div className="space-y-1">
                   <Label className="font-bold text-muted-foreground">Prazo (When)</Label>
                   <Input
-                    type="date"
+                    type="date" required
                     value={actionForm.when_deadline}
                     onChange={(e) => setActionForm({ ...actionForm, when_deadline: e.target.value })}
                     className="h-9 text-xs rounded-xl"
@@ -407,6 +421,15 @@ export default function NonconformitiesListTab({ userPermissions = {} }) {
                 />
               </div>
 
+              <div className="space-y-2">
+                <Label>Status da ação</Label>
+                <select aria-label="Status da ação" className="w-full h-9 rounded-xl border bg-background px-3" value={actionForm.status || 'pending'} onChange={e => setActionForm({ ...actionForm, status: e.target.value })}>
+                  <option value="pending">Pendente</option><option value="in_progress">Em execução</option><option value="completed">Concluída</option><option value="verified">Verificada</option><option value="cancelled">Cancelada</option>
+                </select>
+                <Label>Evidência, resultado e avaliação de eficácia</Label>
+                <Textarea aria-label="Evidência e resultado" value={actionForm.result_notes || ''} onChange={e => setActionForm({ ...actionForm, result_notes: e.target.value })} required={['completed', 'verified', 'cancelled'].includes(actionForm.status)} />
+                <label className="flex gap-2 items-center"><input type="checkbox" checked={actionForm.efficacy_verified === true} onChange={e => setActionForm({ ...actionForm, efficacy_verified: e.target.checked })} /> Eficácia verificada após execução</label>
+              </div>
               <DialogFooter className="gap-2 sm:gap-0 pt-2">
                 <Button
                   type="button"

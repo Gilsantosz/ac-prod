@@ -195,11 +195,12 @@ export async function getNonconformities({
     const ncIds = nonconformities.map((nc) => nc.id);
     const { data: actions, error: actionsError } = await supabase
       .from('quality_actions')
-      .select('id, nonconformity_id, action_type, what, status, efficacy_verified, when_deadline, who_owner_name')
+      .select('id, nonconformity_id, action_type, what, status, efficacy_verified, when_deadline, who_owner_name, result_notes, evidence_url, why, how, where_location, how_much, who_owner_id')
       .in('nonconformity_id', ncIds)
       .order('created_at', { ascending: false });
 
-    if (!actionsError) {
+    if (actionsError) throw actionsError;
+    {
       const actionsByNc = (actions || []).reduce((grouped, action) => {
         if (!grouped[action.nonconformity_id]) grouped[action.nonconformity_id] = [];
         grouped[action.nonconformity_id].push(action);
@@ -223,6 +224,10 @@ export async function getNonconformities({
  */
 export async function closeNonconformity(ncId, { notes = '' } = {}) {
   if (!ncId) throw new Error('ID da Não Conformidade é obrigatório.');
+  if (!notes.trim()) throw new Error('Informe a justificativa e o resultado do encerramento.');
+  const { data: actions, error: actionsError } = await supabase.from('quality_actions').select('id,status,efficacy_verified').eq('nonconformity_id', ncId);
+  if (actionsError) throw actionsError;
+  if ((actions || []).some(a => a.status !== 'cancelled' && (a.status !== 'verified' || !a.efficacy_verified))) throw new Error('Conclua e verifique a eficácia das ações antes de encerrar a NC.');
 
   const user = (await supabase.auth.getUser())?.data?.user;
 
@@ -256,6 +261,9 @@ export async function closeNonconformity(ncId, { notes = '' } = {}) {
  */
 export async function saveQualityAction(action) {
   const isEdit = !!action.id;
+  if (!action.what?.trim() || !action.who_owner_name?.trim() || !action.when_deadline) throw new Error('Informe ação, responsável e prazo.');
+  if (['completed', 'verified', 'cancelled'].includes(action.status) && !action.result_notes?.trim()) throw new Error('Registre a evidência e o resultado da execução.');
+  if (action.status === 'verified' && !action.efficacy_verified) throw new Error('Confirme a eficácia da ação para verificar.');
   const user = (await supabase.auth.getUser())?.data?.user;
 
   const payload = {
@@ -271,6 +279,10 @@ export async function saveQualityAction(action) {
     how_much: Number(action.how_much) || 0,
     status: action.status || 'pending',
     result_notes: action.result_notes || '',
+    evidence_url: action.evidence_url || null,
+    efficacy_verified: action.status === 'verified' && action.efficacy_verified === true,
+    efficacy_verified_at: action.status === 'verified' ? new Date().toISOString() : null,
+    efficacy_verified_by: action.status === 'verified' ? user?.id || null : null,
     updated_at: new Date().toISOString()
   };
 

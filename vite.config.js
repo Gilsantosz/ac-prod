@@ -1,6 +1,7 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import path from 'path'
+import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'url'
 import { VitePWA } from 'vite-plugin-pwa'
 
@@ -13,11 +14,16 @@ export default defineConfig(() => {
   const normalizedBase = appBase.endsWith('/') ? appBase : `${appBase}/`;
   const baseWithoutTrailingSlash = normalizedBase === '/' ? '' : normalizedBase.slice(0, -1);
 
+  let commitSha = process.env.CF_BUILD_COMMIT || process.env.VITE_APP_COMMIT_SHA || '';
+  if (!/^[a-f0-9]{40}$/.test(commitSha)) {
+    try { commitSha = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(); } catch { commitSha = 'unavailable'; }
+  }
   return {
     base: normalizedBase,
     logLevel: 'info',
     plugins: [
       react(),
+      { name: 'release-proof', generateBundle() { this.emitFile({ type: 'asset', fileName: 'build-info.json', source: JSON.stringify({ commit_sha: commitSha, built_at: new Date().toISOString(), production_domain: 'https://leoflow.net' }) }); } },
       {
         name: 'spa-fallback',
         configureServer(server) {

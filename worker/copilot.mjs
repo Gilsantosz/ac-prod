@@ -1,8 +1,8 @@
 import { COPILOT_VERSION, MODEL, HttpError, validateBody, dateRange, canUseCopilot, scopeCells, publicApiKey, summarize, systemPrompt } from './copilot-core.mjs';
-import { searchWeb, webSearchCapabilities, WEB_REVISION } from './copilot-web.mjs';
+import { webSearchCapabilities, WEB_REVISION } from './copilot-web.mjs';
 
 const DATABASE = 'https://uozuzdfvnufsjsonswag.supabase.co';
-const TRUSTED_ORIGINS = new Set(['https://ac-prod2.gilsantos-pereira.workers.dev', 'https://gilsantosz.github.io']);
+const TRUSTED_ORIGINS = new Set(['https://leoflow.net', 'https://ac-prod2.gilsantos-pereira.workers.dev', 'https://gilsantosz.github.io']);
 const LIMIT_BYTES = 24000;
 function headersFor(request) {
   const origin = request.headers.get('Origin');
@@ -112,11 +112,11 @@ export async function handleRequest(request, env, fetcher = fetch) {
     if (!ipLimit.success) throw new HttpError(429, 'Muitas consultas. Tente novamente em um minuto.');
     const { profile, headers } = await authenticated(request, fetcher);
     if (path.endsWith('/status')) return json(request, { version: COPILOT_VERSION, conversational: !!env.AI,
-      ...webSearchCapabilities(env), model: env.COPILOT_MODEL || MODEL });
+      ...webSearchCapabilities({ ...env, COPILOT_WEB_PROVIDER: 'off' }), model: env.COPILOT_MODEL || MODEL });
     const userLimit = await env.COPILOT_LIMITER.limit({ key: `user:${profile.id}` });
     if (!userLimit.success) throw new HttpError(429, 'Limite de consultas atingido. Tente novamente em um minuto.');
     const body = validateBody(await bodyJson(request));
-    if (body.webSearch) return json(request, { ...await searchWeb(body, env, fetcher), version: COPILOT_VERSION, generatedAt: new Date().toISOString() });
+    if (body.webSearch) throw new HttpError(403, 'Pesquisa externa desativada para preservar o sigilo dos dados. Use os comandos e relatórios locais.');
     if (!env.AI) throw new HttpError(503, 'Motor conversacional não configurado. Use Comandos e relatórios.');
     const now = new Date(); let snapshot = null;
     if (body.includeData) {
