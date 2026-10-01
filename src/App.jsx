@@ -1,4 +1,6 @@
 import React from 'react'
+import { preflightReady } from '@/preflight'
+import { startPwaUpdates } from '@/lib/pwaUpdates'
 import { Toaster } from "@/components/ui/toaster"
 import { QueryClientProvider } from '@tanstack/react-query'
 import { queryClientInstance } from '@/lib/query-client'
@@ -204,55 +206,11 @@ const AuthenticatedApp = () => {
 
 
 function App() {
-  React.useEffect(() => {
-    if (!('serviceWorker' in navigator)) return undefined;
-
-    if (import.meta.env.DEV) {
-      navigator.serviceWorker.getRegistrations().then((registrations) => {
-        registrations.forEach((reg) => reg.unregister());
-      }).catch(() => {});
-      return undefined;
-    }
-
-    let refreshing = false;
-    let intervalId;
-    let registration;
-
-    const handleControllerChange = () => {
-      if (refreshing) return;
-      refreshing = true;
-      window.location.reload();
-    };
-
-    const checkForUpdate = () => {
-      registration?.update().catch((err) => {
-        console.error('Erro ao verificar atualizações do Service Worker:', err);
-      });
-    };
-
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible') checkForUpdate();
-    };
-
-    navigator.serviceWorker.addEventListener('controllerchange', handleControllerChange);
-    window.addEventListener('focus', checkForUpdate);
-    window.addEventListener('online', checkForUpdate);
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-
-    navigator.serviceWorker.ready.then((readyRegistration) => {
-      registration = readyRegistration;
-      checkForUpdate();
-      intervalId = window.setInterval(checkForUpdate, 1000 * 60 * 5);
-    });
-
-    return () => {
-      navigator.serviceWorker.removeEventListener('controllerchange', handleControllerChange);
-      window.removeEventListener('focus', checkForUpdate);
-      window.removeEventListener('online', checkForUpdate);
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-      if (intervalId) window.clearInterval(intervalId);
-    };
-  }, []);
+  React.useEffect(() => startPwaUpdates({
+    baseUrl: import.meta.env.BASE_URL,
+    afterPreflight: preflightReady,
+    development: import.meta.env.DEV,
+  }), []);
 
   if (!isSupabaseConfigured) {
     return <MissingSupabaseConfiguration />;

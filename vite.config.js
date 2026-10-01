@@ -87,7 +87,9 @@ export default defineConfig(() => {
       VitePWA({
         devOptions: { enabled: false },
         registerType: 'autoUpdate',
-        injectRegister: 'script-defer',
+        // App owns registration after preflight; public/registerSW.js remains
+        // available solely for HTML cached by earlier releases.
+        injectRegister: false,
         includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'icons/*.png'],
         manifest: {
           id: normalizedBase,

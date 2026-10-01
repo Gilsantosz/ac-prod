@@ -7,6 +7,14 @@ on:
       - 'src/lib/mesAlertsDashboard*'
       - 'src/config/appRoutes*'
       - 'scripts/mes-alerts-dashboard-smoke.mjs'
+      - 'scripts/pwa-upgrade-smoke.mjs'
+      - 'src/lib/pwaUpdates.js'
+      - 'src/preflight.js'
+      - 'src/App.jsx'
+      - 'public/ac-prod/**'
+      - 'public/registerSW.js'
+      - 'public/_headers'
+      - 'vite.config.js'
       - '.github/workflows/mes-alerts-dashboard-ci.yml'
   workflow_dispatch:
 permissions:
@@ -27,6 +35,7 @@ jobs:
       - run: npm run test:unit -- src/lib/mesAlertsDashboard.test.js src/components/traceability/OperationalAlertsPanel.test.jsx src/config/appRoutes.test.js
       - run: npx playwright install --with-deps chromium
       - run: node scripts/mes-alerts-dashboard-smoke.mjs
+      - run: node scripts/pwa-upgrade-smoke.mjs
       - uses: actions/upload-artifact@v7
         if: always()
         with:
