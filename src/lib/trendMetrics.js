@@ -1,4 +1,5 @@
 // Evolução diária de OEE e produtividade por célula ao longo de um mês.
+import { analyzeGoalProgress } from '@/lib/goalProgress';
 import { computeOEE } from '@/lib/oeeMetrics';
 
 // Lista de datas (yyyy-MM-dd) de um mês "yyyy-MM".
@@ -8,16 +9,9 @@ export function monthDays(month) {
   return Array.from({ length: days }, (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`);
 }
 
-// Produtividade (%) = produzido / meta.
-function productivity(entries) {
-  const produced = entries.reduce((a, e) => a + (Number(e.produced) || 0), 0);
-  const target = entries.reduce((a, e) => a + (Number(e.target) || 0), 0);
-  return target > 0 ? Math.round((produced / target) * 100 * 10) / 10 : 0;
-}
-
 // Séries diárias para um conjunto de entradas (uma célula ou geral).
 // Retorna [{ date, day, oee, productivity, produced }]
-export function dailySeries(entries, month, getCell) {
+export function dailySeries(entries, month, getCell, context = {}) {
   const byDate = {};
   entries.forEach((e) => {
     if (!e.date) return;
@@ -25,8 +19,9 @@ export function dailySeries(entries, month, getCell) {
   });
   return monthDays(month).map((date) => {
     const list = byDate[date] || [];
-    const oee = list.length ? computeOEE(list, getCell).oee : null;
-    const prod = list.length ? productivity(list) : null;
+    const oee = list.length ? computeOEE(list, getCell, { ...context, period: { from: date, to: date } }).oee : null;
+    const goalAnalysis = context.goals && list.length ? analyzeGoalProgress(list, context, { period: { from: date, to: date }, cellNames: [...new Set(list.map(e => e.cell))], shifts: context.shifts }) : null;
+    const prod = goalAnalysis ? goalAnalysis.units.length === 1 ? goalAnalysis.units[0].attainment : null : null;
     const produced = list.reduce((a, e) => a + (Number(e.produced) || 0), 0);
     return { date, day: Number(date.slice(-2)), oee, productivity: prod, produced };
   });
@@ -45,13 +40,13 @@ export function trendDirection(series, key) {
 }
 
 // Agrupa por célula e gera séries por célula para um mês.
-export function seriesByCell(entries, month, getCell) {
+export function seriesByCell(entries, month, getCell, context = {}) {
   const byCell = {};
   entries.forEach((e) => {
     if (!e.cell) return;
     (byCell[e.cell] = byCell[e.cell] || []).push(e);
   });
   return Object.entries(byCell)
-    .map(([cell, list]) => ({ cell, series: dailySeries(list, month, getCell) }))
+    .map(([cell, list]) => ({ cell, series: dailySeries(list, month, getCell, context) }))
     .sort((a, b) => a.cell.localeCompare(b.cell));
 }

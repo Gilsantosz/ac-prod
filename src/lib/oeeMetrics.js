@@ -1,73 +1,48 @@
-// Cálculo de OEE (Overall Equipment Effectiveness)
-// OEE = Disponibilidade × Performance × Qualidade
+import { analyzeGoalProgress } from '@/lib/goalProgress';
+import { buildDashboardProductivity } from '@/lib/dashboardProductivity';
 
-import { HOURS_KEY } from '@/hooks/useCells';
-
-const pct = (n) => Math.round(n * 100 * 10) / 10; // fração 0-1 → % com 1 casa
-
-// Calcula os 3 componentes do OEE para um conjunto de entradas.
-// `getCell` resolve o cadastro da célula (para tempo planejado por turno).
-export function computeOEE(entries, getCell) {
-  const produced = entries.reduce((a, e) => a + (Number(e.produced ?? e.produced_qty) || 0), 0);
-  const target = entries.reduce((a, e) => a + (Number(e.target ?? e.target_qty) || 0), 0);
-  const scrap = entries.reduce((a, e) => a + (Number(e.scrap ?? e.scrap_qty) || 0), 0);
-  const downtimeMin = entries.reduce((a, e) => a + (Number(e.downtime ?? e.downtime_minutes) || 0), 0);
-
-  // Tempo planejado (min): soma das horas de turno de cada combinação célula+turno+data
-  const seen = new Set();
-  let plannedMin = 0;
-  entries.forEach((e) => {
-    const cellName = e.cell || e.cell_name;
-    const shift = e.shift || '1';
-    const k = `${e.date}|${cellName}|${shift}`;
-    if (seen.has(k)) return;
-    seen.add(k);
-    const cellObj = getCell ? getCell(cellName) : null;
-    const hours = cellObj ? (cellObj[HOURS_KEY[shift]] ?? 8) : 8;
-    plannedMin += hours * 60;
-  });
-
-  const operatingMin = Math.max(plannedMin - downtimeMin, 0);
-  const availability = plannedMin > 0 ? operatingMin / plannedMin : 0;
-  const performance = target > 0 ? Math.min(produced / target, 1.5) : 0;
-  const goodParts = Math.max(produced - scrap, 0);
-  const quality = produced > 0 ? goodParts / produced : 0;
-  const oee = availability * performance * quality;
-
-  return {
-    availability: pct(availability),
-    performance: pct(performance),
-    quality: pct(quality),
-    oee: pct(oee),
-    plannedMin,
-    operatingMin,
-    downtimeMin,
-    produced,
-    target,
-    scrap,
-    goodParts,
-  };
+// Keep the legacy consumer interface while using the Panel's authoritative engine.
+// Missing goal history/calendar never falls back to copied entry targets.
+export function computeOEE(entries = [], getCell, context = {}) {
+  const cells = [...new Set(entries.map(e => e.cell || e.cell_name).filter(Boolean))]
+    .map(name => { const cell = getCell?.(name); return cell ? { ...cell, name } : null; }).filter(Boolean);
+  const dates = entries.map(e => e.date).filter(Boolean).sort();
+  const analysis = context.analysis || (dates.length ? analyzeGoalProgress(entries, context, {
+    period: context.period || { from: dates[0], to: dates.at(-1) },
+    status: context.status || (context.goals ? 'ready' : 'unavailable'),
+    cellNames: context.cellNames || cells.map(c => c.name), shifts: context.shifts,
+  }) : { entries: [], goalBuckets: [] });
+  const result = buildDashboardProductivity(analysis, { cells, status: context.status || (context.analysis || context.goals ? 'ready' : 'unavailable') });
+  const rows = analysis.entries || [];
+  const sum = field => rows.reduce((total, row) => total + (Number(row[field]) || 0), 0);
+  const units = new Set(rows.map(row => row.metric_unit));
+  const produced = units.size <= 1 ? sum('produced') : null;
+  return { ...result.overall, plannedMin: result.overall.plannedMinutes,
+    operatingMin: result.overall.operatingMinutes, downtimeMin: sum('downtime'),
+    produced, target: units.size > 1 ? null : analysis.goalBuckets?.reduce((total, b) => total + (Number(b.capacity) || 0), 0) || null,
+    scrap: sum('scrap'), goodParts: produced, methodology: result.methodology };
 }
 
-// OEE agregado por célula — para comparar onde a eficiência é mais perdida.
-export function oeeByCell(entries, getCell) {
-  const byCell = {};
-  entries.forEach((e) => {
-    const cellName = e.cell || e.cell_name;
-    if (!cellName) return;
-    (byCell[cellName] = byCell[cellName] || []).push(e);
-  });
-  return Object.entries(byCell)
-    .map(([cell, list]) => ({ cell, ...computeOEE(list, getCell) }))
-    .sort((a, b) => a.oee - b.oee); // pior primeiro
+export function oeeByCell(entries = [], getCell, context = {}) {
+  const byCell = new Map();
+  for (const e of entries) {
+    const cell = e.cell || e.cell_name;
+    if (!cell) continue;
+    if (!byCell.has(cell)) byCell.set(cell, []);
+    byCell.get(cell).push(e);
+  }
+  return [...byCell].map(([cell, list]) => ({ cell, ...computeOEE(list, getCell, {
+    ...context, cellNames: [cell], analysis: context.analysis ? { ...context.analysis,
+      entries: context.analysis.entries.filter(e => e.cell === cell),
+      goalBuckets: context.analysis.goalBuckets.filter(b => b.cell === cell) } : undefined,
+  }) })).sort((a, b) => (a.oee ?? Infinity) - (b.oee ?? Infinity));
 }
 
-// Identifica qual fator mais derruba o OEE de cada célula
 export function worstFactor(row) {
   const factors = [
     { key: 'availability', label: 'Disponibilidade', value: row.availability },
     { key: 'performance', label: 'Performance', value: row.performance },
     { key: 'quality', label: 'Qualidade', value: row.quality },
-  ];
-  return factors.sort((a, b) => a.value - b.value)[0];
+  ].filter(f => Number.isFinite(f.value));
+  return factors.sort((a, b) => a.value - b.value)[0] || { key: 'unavailable', label: row.reasons?.[0] || 'Sem base comparável', value: null };
 }

@@ -2,19 +2,15 @@ import { describe, it, expect, vi } from 'vitest';
 import { buildDailyTrend, fetchMesAlerts, formatAlertMessage, retainedPieceCount } from './mesAlertsDashboard';
 
 describe('MES dashboard data', () => {
-  it('paginates past 500 rows, including servers with smaller response limits', async () => {
-    const rows = Array.from({ length: 1101 }, (_, i) => ({ id: String(i).padStart(5, '0'), triggered_at: '2026-09-27T12:00:00Z' }));
-    let cursor;
-    const query = { select: () => query, order: () => query, limit: () => query, gt: (_, value) => { cursor = value; return query; }, then: (resolve) => resolve({ data: rows.filter((row) => !cursor || row.id > cursor).slice(0, 200), error: null }) };
-    const client = { from: vi.fn(() => query) };
-    expect(await fetchMesAlerts(client)).toHaveLength(1101);
-    expect(client.from).toHaveBeenCalledTimes(7);
+  it('recebe agregados completos sem transferir histórico nem impor corte de 20 mil', async () => {
+    const groups = [{ _count: 33000, metadata: { type: 'stuck_pieces_group', piece_count: 66000 } }];
+    const client = { rpc: vi.fn(async () => ({ data: { complete: true, groups }, error: null })) };
+    expect(await fetchMesAlerts(client, undefined, { cell: 'Corte' })).toEqual(groups);
+    expect(client.rpc).toHaveBeenCalledWith('get_mes_dashboard_summary_v1', { p_filters: { cell: 'Corte' } });
   });
-
-  it('fails the complete query when a later page fails', async () => {
-    let calls = 0;
-    const query = { select: () => query, order: () => query, limit: () => query, gt: () => query, then: (resolve) => resolve(++calls === 1 ? { data: [{ id: '1' }] } : { error: new Error('Falha de rede') }) };
-    await expect(fetchMesAlerts({ from: () => query })).rejects.toThrow('Falha de rede');
+  it('não converte erro ou agregação incompleta em zero', async () => {
+    await expect(fetchMesAlerts({ rpc: async () => ({ error: new Error('Falha de rede') }) })).rejects.toThrow('Falha de rede');
+    await expect(fetchMesAlerts({ rpc: async () => ({ data: { groups: [] } }) })).rejects.toThrow('incompleto');
   });
 
   it('counts only retention quantities and ignores invalid values', () => {

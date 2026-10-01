@@ -15,11 +15,22 @@ async function stub(name, source) {
   await writeFile(target, source);
   aliases.push({ find: name, replacement: target });
 }
+await stub('@/lib/AuthContext', `export const useAuth=()=>({user:{id:'synthetic-admin',role:'admin',permission_version:1}});`);
 await stub('@/lib/supabaseClient', `
 const now = new Date().toISOString();
 const piece = { id:'p1', piece_uid:'INTERNO-1', traceability_code:'09907624', piece_name:'Lateral teste', width:450, thickness:15, length:720, production_orders:{ order_number:'PED-123', customer_name:'Cliente teste' } };
 window.mesFixture = { fail:false, queries:[], alerts:Array.from({length:83},(_,i)=>({ id:String(i).padStart(5,'0'), triggered_at:now, cell:i===82?'Corte':'Borda', severity:i===0?'critical':'warning', resolved:i===82, signature:(i===80?'high_duplicates':i===81?'collection_error':'stuck_pieces_group')+':'+i, message:'Lote do Cliente PED-'+(i===82?'999':'123')+' · Alerta '+i, metadata:{ type:i===80?'high_duplicates':i===81?'collection_error':'stuck_pieces_group', piece_count:i<80?1:0, piece_ids:i<80?['p1']:[], general_lot_code:'CARGA-1', client_lot_code:i===82?'PED-999':'PED-123', customer_name:'Cliente teste' } })) };
-export const supabase = { from(table) {
+function filtered(f={}) { return window.mesFixture.alerts.filter(a=> (!f.cell||a.cell===f.cell)&&(!f.severity||a.severity===f.severity)&&(!f.type||a.metadata.type===f.type)&&(!f.lot||a.metadata.general_lot_code===f.lot)&&(f.resolved==null||a.resolved===f.resolved)&&(!f.search||JSON.stringify([a.message,a.metadata]).toLowerCase().includes(f.search.toLowerCase()))); }
+export const supabase = { rpc(name, {p_filters:f={}}={}) {
+ let offset=0,to=39;
+ const q={select(){return q},order(){return q},range(a,b){offset=a;to=b;return q},abortSignal(){return q},then(resolve){
+  if(window.mesFixture.fail){resolve({error:new Error('Falha sintética')});return;}
+  const rows=filtered(f);
+  if(name==='get_mes_dashboard_alerts_v1'){resolve({data:rows.slice(offset,to+1),count:rows.length});return;}
+  const groups=new Map();for(const a of rows){const key=JSON.stringify([a.cell,a.severity,a.resolved,a.metadata.type]); if(!groups.has(key))groups.set(key,{...a,_count:0,metadata:{...a.metadata,piece_count:0}});const g=groups.get(key);g._count++;g.metadata.piece_count+=a.metadata.piece_count||0;}
+  resolve({data:{complete:true,groups:[...groups.values()]}});
+ }};return q;
+}, from(table) {
   let rows=table==='alert_logs' ? window.mesFixture.alerts : table==='production_pieces' ? [piece] : table==='production_stage_readings' ? [{id:'r1',piece_id:'p1',status:'duplicate',tag_value:'09907624',created_at:now,cell_name:'Borda',operator:'Operador teste'}] : table==='production_collection_events' ? [{id:'e1',raw_value:'09908881',result_status:'not_found',created_at:now,cell_name:'Borda',error_message:'Código não cadastrado'}] : [];
   window.mesFixture.queries.push(table);
   let single=false, limit=Infinity;
@@ -76,9 +87,11 @@ try {
     }
     await active.click();
     const scope=page.getByRole('dialog');
-    await scope.getByRole('button',{name:/Mostrar mais/}).click();
-    await scope.getByRole('button',{name:/Mostrar mais/}).click();
-    assert.equal(await scope.getByRole('button',{name:/Mostrar mais/}).count(),0);
+    await scope.getByRole('button',{name:'Próxima',exact:true}).click();
+    await scope.getByRole('button',{name:'Próxima',exact:true}).click();
+    assert.equal(await scope.getByRole('button',{name:'Próxima',exact:true}).isDisabled(),true);
+    await scope.getByRole('button',{name:'Anterior',exact:true}).click();
+    await scope.getByRole('button',{name:'Anterior',exact:true}).click();
     // Open real retention detail and inspect traceability/measure/order/customer.
     await scope.getByRole('button',{name:/Alerta 0\b/}).click();
     const detail=page.getByRole('dialog').last();

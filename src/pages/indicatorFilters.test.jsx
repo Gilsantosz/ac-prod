@@ -67,7 +67,7 @@ beforeEach(() => {
     })),
     calendar: ['2026-08-01', '2026-08-02'].map(date => ({ date, is_workday: true })),
   });
-  mocks.report.mockImplementation(async ({ period, filters = {} }) => ({ period, filters, generatedAt: '2026-09-05T12:00:00Z', comparisonPeriod: null, comparisonEntries: [], entries: entries.filter(e => e.date >= period.from && e.date <= period.to && (!filters.cell || filters.cell === 'all' || e.cell === filters.cell) && (!filters.shift || filters.shift === 'all' || e.shift === filters.shift)) }));
+  mocks.report.mockImplementation(async ({ period, filters = {} }) => ({ period, filters, generatedAt: '2026-09-05T12:00:00Z', comparisonPeriod: null, comparisonEntries: [], goalContext: await mocks.goals(), entries: entries.filter(e => e.date >= period.from && e.date <= period.to && (!filters.cell || filters.cell === 'all' || e.cell === filters.cell) && (!filters.shift || filters.shift === 'all' || e.shift === filters.shift)) }));
 });
 
 describe('filtros conectados aos indicadores e gráficos', () => {
@@ -132,8 +132,8 @@ describe('filtros conectados aos indicadores e gráficos', () => {
     await user.click(screen.getByRole('button', { name: 'metros', exact: true }));
     expect(data('report-export').map(e => e.produced)).toEqual([200]);
     expect(JSON.parse(screen.getAllByTestId('chart-data')[0].textContent)[0].produced).toBe(200);
-    expect(screen.getByRole('table')).toHaveTextContent('Bordo');
-    expect(screen.getByRole('table')).not.toHaveTextContent('Corte');
+    expect(screen.getAllByRole('table')[0]).toHaveTextContent('Bordo');
+    expect(screen.getAllByRole('table')[0]).not.toHaveTextContent('Corte');
     fireEvent.change(screen.getByLabelText('Turno do relatório'), { target: { value: '2º Turno' } });
     await waitFor(() => expect(data('report-export')).toEqual([]));
     expect(screen.getByRole('button', { name: 'metros', exact: true })).toHaveAttribute('aria-pressed', 'true');

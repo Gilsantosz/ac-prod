@@ -307,3 +307,30 @@ export function calculateLotBalance(lot) {
   const minProg = Math.min(...progresses);
   return Math.round(100 - (maxProg - minProg));
 }
+
+/** Paginate the authorized batch catalogue, then load only this page's forecasts.
+ * The exact catalogue count is separate from the explicitly page-scoped volumes. */
+export async function fetchLotTrackingPage({ page = 0, pageSize = 10 } = {}) {
+  const { data, count, error } = await supabase.from('promob_import_batches')
+    .select('id,production_lots!inner(id)', { count: 'exact' })
+    .not('status', 'in', '(cancelled,canceled,error,failed)')
+    .order('created_at', { ascending: false }).order('id')
+    .range(page * pageSize, (page + 1) * pageSize - 1);
+  if (error) throw error;
+  const bundles = [];
+  // Keep requests bounded instead of firing one per historical batch.
+  for (let offset = 0; offset < (data || []).length; offset += 3) {
+    bundles.push(...await Promise.all(data.slice(offset, offset + 3).map(b => fetchGeneralLotTracking({ batchId: b.id, limit: 1 }))));
+  }
+  return { ...(bundles[0] || EMPTY_TRACKING), general_lots: bundles.flatMap(b => b.general_lots),
+    totalBatches: count, page, pageSize, totalsScope: 'page' };
+}
+
+export async function findTrackingBatch(generalLotCode) {
+  const { data, error } = await supabase.from('promob_import_batches')
+    .select('id').eq('general_lot_code', generalLotCode.trim()).limit(2);
+  if (error) throw error;
+  if (!data?.length) return null;
+  if (data.length > 1) throw new Error('Código de lote geral ambíguo. Selecione o lote na lista.');
+  return data[0].id;
+}

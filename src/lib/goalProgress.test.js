@@ -79,3 +79,8 @@ describe('Metas do cadastro sincronizam Painel, Resumo e Gamificação', () => {
     await expect(fetchGoalProgressContext(period.from, period.to)).rejects.toThrow('permission denied');
   });
 });
+
+it('não concede bônus de qualidade usando metros como denominador de refugo em peças', () => {
+  const result = analyze([entry(100, { metric_unit: 'meters', edge_meters: 100, pieces_quantity: 0, scrap: 1 })], [goal(100, { metric_unit: 'meters' })]);
+  expect(goalProgressRanking(result)[0]).toMatchObject({ points: 100, qualityAvailable: false });
+});

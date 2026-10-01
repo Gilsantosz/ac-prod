@@ -5,10 +5,10 @@ export function createOeeReportDefinition({ overall, byCell = [], occurrences = 
   const date = filters.date || new Date().toISOString().slice(0, 10);
   const rows = byCell.map((row) => ({
     ...row,
-    oee: (Number(row.oee) || 0) / 100,
-    availability: (Number(row.availability) || 0) / 100,
-    performance: (Number(row.performance) || 0) / 100,
-    quality: (Number(row.quality) || 0) / 100,
+    oee: row.oee == null ? null : row.oee / 100,
+    availability: row.availability == null ? null : row.availability / 100,
+    performance: row.performance == null ? null : row.performance / 100,
+    quality: row.quality == null ? null : row.quality / 100,
     worstFactor: worstFactor(row).label,
   }));
   const occurrenceRows = occurrences.map((item) => ({
@@ -33,10 +33,10 @@ export function createOeeReportDefinition({ overall, byCell = [], occurrences = 
       Célula: !filters.cell || filters.cell === 'all' ? 'Todas' : filters.cell,
     },
     summary: [
-      { key: 'oee', label: 'OEE global', value: (Number(overall?.oee) || 0) / 100, format: 'percentage' },
-      { key: 'availability', label: 'Disponibilidade', value: (Number(overall?.availability) || 0) / 100, format: 'percentage' },
-      { key: 'performance', label: 'Performance', value: (Number(overall?.performance) || 0) / 100, format: 'percentage' },
-      { key: 'quality', label: 'Qualidade', value: (Number(overall?.quality) || 0) / 100, format: 'percentage' },
+      { key: 'oee', label: 'OEE global', value: overall?.oee == null ? null : overall.oee / 100, format: 'percentage' },
+      { key: 'availability', label: 'Disponibilidade', value: overall?.availability == null ? null : overall.availability / 100, format: 'percentage' },
+      { key: 'performance', label: 'Performance', value: overall?.performance == null ? null : overall.performance / 100, format: 'percentage' },
+      { key: 'quality', label: 'Qualidade', value: overall?.quality == null ? null : overall.quality / 100, format: 'percentage' },
       { key: 'downtime', label: 'Downtime', value: Number(overall?.downtimeMin) || 0, format: 'duration' },
     ],
     tables: [
@@ -70,7 +70,7 @@ export function createOeeReportDefinition({ overall, byCell = [], occurrences = 
     charts: [{
       id: 'oee-by-cell-chart', title: 'OEE por célula', type: 'line', unit: '%',
       categories: byCell.map((row) => row.cell),
-      series: [{ name: 'OEE', color: '#00522d', values: byCell.map((row) => Number(row.oee) || 0) }],
+      series: [{ name: 'OEE', color: '#00522d', values: byCell.map((row) => row.oee ?? null) }],
     }],
     metadata: { currentMetrics: overall, source: 'oee-metrics' },
   });

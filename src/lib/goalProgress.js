@@ -120,12 +120,16 @@ export function goalProgressRanking(analysis) {
       const hit = comparable && b.count > 0 && b.produced >= b.target;
       streak = hit ? streak + 1 : 0; best = Math.max(best, streak);
       if (!comparable || !b.count) continue;
-      const scrap = b.produced > 0 ? b.scrap / b.produced * 100 : 0;
-      points += hit ? 100 + (scrap <= 1 ? 30 : scrap <= 2 ? 15 : 0) : Math.round(b.produced / b.target * 80);
+      // Scrap is recorded in pieces; physical volume cannot be its denominator.
+      const comparableQuality = b.metric_unit === 'pieces' && b.produced + b.scrap > 0;
+      const scrap = comparableQuality ? b.scrap / (b.produced + b.scrap) * 100 : null;
+      points += hit ? 100 + (scrap === null ? 0 : scrap <= 1 ? 30 : scrap <= 2 ? 15 : 0) : Math.round(b.produced / b.target * 80);
     }
     return { ...aggregate, key: id, cell: buckets[0].cell, shift: buckets[0].shift,
       metric_unit: buckets[0].metric_unit, unitLabel: buckets[0].unitLabel,
       attainment: aggregate.efficiencyTarget, points, streak: best,
+      qualityAvailable: buckets.every(b => b.metric_unit === 'pieces' && b.produced + b.scrap > 0),
+      qualityNotice: buckets.some(b => b.metric_unit !== 'pieces') ? 'Bônus de qualidade indisponível: refugo em peças e produção em outra unidade.' : null,
       badges: [best >= 3 && 'Bronze', best >= 5 && 'Prata', best >= 10 && 'Ouro'].filter(Boolean),
     };
   }).sort((a, b) => (b.attainment ?? -1) - (a.attainment ?? -1) || b.points - a.points || a.cell.localeCompare(b.cell, 'pt-BR'));

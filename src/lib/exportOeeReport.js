@@ -1,3 +1,5 @@
+const pct = value => Number.isFinite(value) ? `${value}%` : 'Sem base';
+const qty = value => value == null ? '—' : Number(value).toLocaleString('pt-BR');
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
 import { worstFactor } from '@/lib/oeeMetrics';
@@ -13,10 +15,10 @@ export async function exportOeeReport({ overall, byCell, occurrences = [], meta 
     title: meta.title || 'Relatorio de OEE',
     subtitle: meta.subtitle || '',
     summary: [
-      { label: 'OEE global', value: `${overall.oee}%` },
-      { label: 'Disponibilidade', value: `${overall.availability}%` },
-      { label: 'Performance', value: `${overall.performance}%` },
-      { label: 'Qualidade', value: `${overall.quality}%` },
+      { label: 'OEE global', value: pct(overall.oee) },
+      { label: 'Disponibilidade', value: pct(overall.availability) },
+      { label: 'Performance', value: pct(overall.performance) },
+      { label: 'Qualidade', value: pct(overall.quality) },
     ],
   });
 
@@ -31,10 +33,10 @@ export async function exportOeeReport({ overall, byCell, occurrences = [], meta 
   doc.setTextColor(20);
   doc.setFontSize(11);
   const cards = [
-    ['OEE Global', `${overall.oee}%`],
-    ['Disponibilidade', `${overall.availability}%`],
-    ['Performance', `${overall.performance}%`],
-    ['Qualidade', `${overall.quality}%`],
+    ['OEE Global', pct(overall.oee)],
+    ['Disponibilidade', pct(overall.availability)],
+    ['Performance', pct(overall.performance)],
+    ['Qualidade', pct(overall.quality)],
   ];
   cards.forEach(([label, value], i) => {
     const x = M + i * 46;
@@ -50,7 +52,7 @@ export async function exportOeeReport({ overall, byCell, occurrences = [], meta 
   doc.setFontSize(10);
   doc.setTextColor(60);
   doc.text(
-    `Produzido: ${overall.produced.toLocaleString('pt-BR')}   Meta: ${overall.target.toLocaleString('pt-BR')}   Refugos: ${overall.scrap}   Parada: ${Math.round(overall.downtimeMin)} min`,
+    `Produzido: ${qty(overall.produced)}   Meta: ${qty(overall.target)}   Refugos: ${overall.scrap}   Parada: ${Math.round(overall.downtimeMin)} min`,
     M, y
   );
   y += 12;
@@ -83,10 +85,10 @@ export async function exportOeeReport({ overall, byCell, occurrences = [], meta 
     if (y > 280) { doc.addPage(); y = 20; }
     const wf = worstFactor(r);
     doc.text(String(r.cell), cols[0].x, y);
-    doc.text(`${r.oee}%`, cols[1].x, y);
-    doc.text(`${r.availability}%`, cols[2].x, y);
-    doc.text(`${r.performance}%`, cols[3].x, y);
-    doc.text(`${r.quality}%`, cols[4].x, y);
+    doc.text(pct(r.oee), cols[1].x, y);
+    doc.text(pct(r.availability), cols[2].x, y);
+    doc.text(pct(r.performance), cols[3].x, y);
+    doc.text(pct(r.quality), cols[4].x, y);
     doc.text(`${wf.label}`, cols[5].x, y);
     y += 6;
   });

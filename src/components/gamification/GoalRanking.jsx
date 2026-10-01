@@ -44,12 +44,12 @@ export default function GoalRanking({ month }) {
         <TableCell>{i + 1}</TableCell><TableCell className="min-w-[160px]"><p className="font-semibold">{row.cell}</p><p className="text-xs text-muted-foreground">{row.shift}</p></TableCell><TableCell>{row.unitLabel}</TableCell>
         <TableCell>{fmt(row.target)}</TableCell><TableCell>{fmt(row.realized)}</TableCell><TableCell>{row.comparable ? fmt(Math.max(0, row.target - row.realized)) : '—'}</TableCell>
         <TableCell>{row.attainment == null ? <span className="text-muted-foreground">{row.measurementPending ? 'Medição pendente' : row.target === 0 ? 'Meta zerada' : 'Sem base comparável'}</span> : `${fmt(row.attainment)}%`}</TableCell>
-        <TableCell>{fmt(row.points)}</TableCell><TableCell>{row.badges.join(' · ') || '—'}</TableCell>
+        <TableCell>{fmt(row.points)}{!row.qualityAvailable && <p className="text-xs text-muted-foreground">Bônus de qualidade indisponível: falta base em peças.</p>}</TableCell><TableCell>{row.badges.join(' · ') || '—'}</TableCell>
       </TableRow>) : <TableRow><TableCell colSpan={9} className="py-8 text-center text-muted-foreground">Nenhum apontamento ou meta aplicável aos filtros.</TableCell></TableRow>}</TableBody></Table></Card>
       <div className="rounded-xl border border-border bg-card p-3 text-xs leading-relaxed text-muted-foreground">
         Uma meta conta uma vez por dia/célula/turno/unidade, e permanece vigente até a próxima data cadastrada. Alterá-la recalcula atingimento, saldo, pontos e conquistas — não regrava produção.
         O calendário cadastrado prevalece sobre o padrão de segunda a sexta. Metas zeradas, ausentes ou unidades sem medição não geram um percentual fictício.
-        Pontos: 100 por dia na meta, bônus de 30/15 por refugo de até 1%/2%; abaixo da meta, 80 pontos proporcionais. Dias planejados sem produção interrompem a sequência.
+        Pontos: 100 por dia na meta, bônus de 30/15 por refugo de até 1%/2% somente com produção e refugo em peças; abaixo da meta, 80 pontos proporcionais. Dias planejados sem produção interrompem a sequência.
         As metas são da célula, não de cada pessoa: os rankings de operador, dupla e equipe acima continuam medindo volume, sem multiplicar a meta pelo número de integrantes.
       </div>
       <p className="text-[11px] text-muted-foreground">Metas e produção confirmadas às {data.updatedAt ? new Date(data.updatedAt).toLocaleTimeString('pt-BR') : '—'}{data.isFetching ? ' · atualizando...' : ''}. Mês completo, sem limite de 2.000 apontamentos.</p>
