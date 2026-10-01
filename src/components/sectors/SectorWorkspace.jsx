@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/reac
 import { Building2, RefreshCw } from 'lucide-react';
 import { useAuth } from '@/lib/AuthContext';
 import { supabase, supabaseProjectRef } from '@/lib/supabaseClient';
+import { refreshSystemSettingsCatalog } from '@/lib/systemSettingsService';
 import { getSectors } from '@/lib/sectorService';
 import { sectorRuntime, pendingBelongsToSector } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { getEventsByStatus } from '@/lib/collectionEventQueue';
@@ -55,6 +56,7 @@ export function SectorWorkspaceProvider({ children }) {
       await supabase.removeAllChannels();
       if (identity.current !== identityAtStart || turn !== turnRef.current) return;
       const ready = sectorRuntime.activate({ ...next, accountId: identityAtStart });
+      refreshSystemSettingsCatalog();
       activeRef.current = ready;
       clientRef.current.clear();
       rootClient.removeQueries({ predicate: q => !['me', 'auth'].includes(q.queryKey[0]) });
@@ -74,7 +76,7 @@ export function SectorWorkspaceProvider({ children }) {
     let alive = true;
     identity.current = user?.id; ++turnRef.current;
     busy.current = false; activeRef.current = null;
-    sectorRuntime.reset(); setContext(null); setSectors([]); setLoading(true); setError(''); setSwitching(false);
+    sectorRuntime.reset(); refreshSystemSettingsCatalog(); setContext(null); setSectors([]); setLoading(true); setError(''); setSwitching(false);
     if (!user?.id) { setLoading(false); return () => { alive = false; }; }
     sectorRuntime.enable();
     const load = async () => {
@@ -89,7 +91,7 @@ export function SectorWorkspaceProvider({ children }) {
       finally { if (alive) setLoading(false); }
     };
     void load();
-    return () => { alive = false; ++turnRef.current; sectorRuntime.reset(); activeRef.current = null; };
+    return () => { alive = false; ++turnRef.current; sectorRuntime.reset(); refreshSystemSettingsCatalog(); activeRef.current = null; };
   }, [user?.id, user?.permission_version]);
   useEffect(() => {
     if (!user?.id) return undefined;
@@ -105,13 +107,13 @@ export function SectorWorkspaceProvider({ children }) {
         const current = available.find(s => s.id === active?.id);
         if (active && (!current || current.updated_at !== active.updated_at)) {
           // Revocation/changed cell membership immediately removes every operational view.
-          sectorRuntime.lock(); activeRef.current = null; setContext(null);
+          sectorRuntime.lock(); refreshSystemSettingsCatalog(); activeRef.current = null; setContext(null);
           await clientRef.current.cancelQueries(); clientRef.current.clear();
           setError('As permissões do setor mudaram. Selecione e valide novamente.');
         }
       } catch {
         if (!disposed && activeRef.current) {
-          sectorRuntime.lock(); activeRef.current = null; setContext(null);
+          sectorRuntime.lock(); refreshSystemSettingsCatalog(); activeRef.current = null; setContext(null);
           await clientRef.current.cancelQueries(); clientRef.current.clear();
           setError('A conexão não confirmou o acesso ao setor. Os dados foram ocultados até nova validação.');
         }

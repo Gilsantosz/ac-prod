@@ -126,5 +126,6 @@ test('seletor permanece disponível na navegação, no quiosque e no celular', a
   const bounds = await page.getByTestId('sector-switcher').boundingBox();
   expect(bounds.x).toBeGreaterThanOrEqual(0);
   expect(bounds.x + bounds.width).toBeLessThanOrEqual(390);
-  expect(state.requests.filter((r) => r.path.endsWith('/cells')).every((r) => r.sector === LSM || r.sector === CS)).toBe(true);
+  const cellRequests = state.requests.filter((r) => r.path.endsWith('/cells'));
+  expect(cellRequests.every((r) => r.sector === LSM || r.sector === CS), JSON.stringify(cellRequests)).toBe(true);
 });
