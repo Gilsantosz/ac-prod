@@ -20,12 +20,16 @@ await writeFile(path.join(root, 'index.html'), `<!doctype html><html><head><meta
 await writeFile(path.join(root, 'main.jsx'), `
 import React from 'react';
 import { createRoot } from 'react-dom/client';
+import { preflightReady } from '@/preflight';
+import { startPwaUpdates } from '@/lib/pwaUpdates';
 import LeoLogo from '@/components/ui/LeoLogo';
 import ExportReportMenu from '@/components/reports/ExportReportMenu';
 import { loadLeoLogoDataUrl } from '@/lib/reportBranding';
 import { createProductionAnalysisReport } from '@/lib/reports/productionAnalysisReport';
 import { createReportXlsxBuffer } from '@/lib/reports/reportExcelRenderer';
 import { createReportPdf } from '@/lib/reports/reportPdfRenderer';
+// This isolated entry point must start the same PWA lifecycle as App.jsx.
+startPwaUpdates({ baseUrl: import.meta.env.BASE_URL, afterPreflight: preflightReady });
 const report = createProductionAnalysisReport({
  generatedAt: '2026-09-22T01:00:00.000Z', period: { from: '2026-09-21', to: '2026-09-21' }, comparisonPeriod: null,
  entries: [
