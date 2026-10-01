@@ -110,7 +110,9 @@ try {
     for (const name of [/^Críticos/,/^Peças retidas/,/^Resolvidos.*Alertas baixados/]) {
       await page.getByRole('button',{name}).click();
       await page.getByRole('dialog').waitFor();
+      await page.getByRole('dialog').evaluate(node=>Promise.allSettled(node.getAnimations().map(animation=>animation.finished)));
       await page.keyboard.press('Escape');
+      await page.getByRole('dialog').waitFor({state:'hidden'});
     }
     await active.click();
     const scope=page.getByRole('dialog');
