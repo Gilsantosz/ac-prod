@@ -76,6 +76,7 @@ try {
     await centralDetail.getByText('PED-123',{exact:true}).first().waitFor();
     await centralDetail.getByText('Cliente teste',{exact:true}).first().waitFor();
     await centralDetail.getByRole('button',{name:'Enviar para reposição',exact:true}).waitFor();
+    await centralDetail.evaluate(node=>Promise.allSettled(node.getAnimations().map(animation=>animation.finished)));
     assert.ok(await centralDetail.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'retention detail horizontal overflow');
     assert.ok(await centralDetail.evaluate(node=>{const r=node.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1}),'retention detail outside viewport');
     await page.screenshot({path:path.join(artifacts,`central-detail-${width}.png`)});
@@ -126,6 +127,7 @@ try {
     await detail.getByText('PED-123',{exact:true}).first().waitFor();
     await detail.getByText('Cliente teste',{exact:true}).first().waitFor();
     assert.ok((await detail.getByRole('button',{name:/Enviar.*reposi/i}).count())>0);
+    await detail.evaluate(node=>Promise.allSettled(node.getAnimations().map(animation=>animation.finished)));
     assert.ok(await detail.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'dashboard detail horizontal overflow');
     await page.screenshot({path:path.join(artifacts,`detail-${width}.png`)});
     await detail.getByRole('button',{name:'Fechar',exact:true}).click();
