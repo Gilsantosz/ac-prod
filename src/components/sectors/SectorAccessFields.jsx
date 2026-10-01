@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getSectorAccessStatus, getSectors } from '@/lib/sectorService';
 
-export default function SectorAccessFields({ value = [], onChange, disabled = false, onReady }) {
+export default function SectorAccessFields({ value = [], onChange, disabled = false, onReady, onOptions }) {
   const [state, setState] = useState({ loading: true, error: '', options: [] });
   useEffect(() => {
     let alive = true;
@@ -10,12 +10,12 @@ export default function SectorAccessFields({ value = [], onChange, disabled = fa
     getSectorAccessStatus().then(async (access) => {
       if (access.can_manage !== true) throw new Error('SECTOR_ADMIN_REQUIRED');
       const sectors = await getSectors();
-      if (alive) { setState({ loading: false, error: '', options: sectors }); onReady?.(true); }
+      if (alive) { setState({ loading: false, error: '', options: sectors }); onReady?.(true); onOptions?.(sectors); }
     }).catch(() => {
       if (alive) { setState({ loading: false, error: 'Não foi possível validar as autorizações.', options: [] }); onReady?.(false); }
     });
     return () => { alive = false; };
-  }, [onReady]);
+  }, [onReady, onOptions]);
   return <fieldset disabled={disabled || state.loading || Boolean(state.error)} className="space-y-3 rounded-xl border border-border p-4">
     <legend className="px-1 text-sm font-semibold">Setores autorizados</legend>
     <p className="text-xs text-muted-foreground">Estas permissões são as mesmas de Setores → Pessoas autorizadas. Vínculo de equipe não concede acesso.</p>

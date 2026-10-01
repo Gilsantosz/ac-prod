@@ -445,7 +445,7 @@ test('exibe lote geral antes dos lotes de clientes e abre o dashboard preditivo'
   await expect(page.getByText('15587', { exact: true })).toBeVisible();
   await expect(page.getByText('143332', { exact: true })).toBeVisible();
   await expect(page.getByText('143403', { exact: true })).toBeVisible();
-  await expect(page.getByText('2 lotes na mesma capa')).toBeVisible();
+  await expect(page.getByText('2 pedidos na mesma capa')).toBeVisible();
 
   await page.goto('acompanhamento-lotes');
   await expect(page.getByRole('heading', { name: 'Acompanhamento e Previsão de Lotes' })).toBeVisible();

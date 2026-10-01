@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+const scope = vi.hoisted(() => ({ context: null }));
+vi.mock('@/lib/sectorWorkspaceRuntime.mjs', () => ({ getWorkspaceContext: () => scope.context }));
 const db = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn() }));
 vi.mock('@/lib/supabaseClient', () => ({ supabase: db }));
 
@@ -16,6 +18,7 @@ describe('systemSettingsService', () => {
   beforeEach(async () => {
     vi.resetModules();
     localStorage.clear();
+    scope.context = { cells: [{ id: 'cell-1', name: 'Corte', active: true }] };
     readSettings = vi.fn().mockResolvedValue({ data: settings(), error: null });
     readCells = vi.fn().mockResolvedValue({ data: [{ id: 'cell-1', name: 'Corte', active: true }], error: null });
     db.from.mockImplementation((table) => table === 'system_settings'
@@ -33,7 +36,27 @@ describe('systemSettingsService', () => {
     expect(first.cell_catalog[0].name).toBe('Corte');
     await service.loadSystemSettings();
     expect(readSettings).toHaveBeenCalledTimes(1);
-    expect(readCells).toHaveBeenCalledTimes(1);
+    expect(readCells).not.toHaveBeenCalled();
+  });
+
+  it('does not fetch or expose a cell catalog before selecting a sector', async () => {
+    scope.context = null;
+    const loaded = await service.loadSystemSettings();
+    expect(loaded.cell_catalog).toEqual([]);
+    expect(readCells).not.toHaveBeenCalled();
+    expect(db.from.mock.calls.every(([table]) => table !== 'cells')).toBe(true);
+  });
+
+  it('replaces the session catalog on sector switch without leaking a cached sector', async () => {
+    await service.loadSystemSettings();
+    const listener = vi.fn();
+    const unsubscribe = service.subscribeSystemSettings(listener);
+    scope.context = { cells: [{ id: 'cs-cell', name: 'Corte CS' }] };
+    window.dispatchEvent(new Event('sector-workspace-changed'));
+    expect(service.getCachedSystemSettings().cell_catalog).toEqual(scope.context.cells);
+    expect(listener).toHaveBeenLastCalledWith(expect.objectContaining({cell_catalog: scope.context.cells}));
+    expect(JSON.parse(localStorage.getItem('acprod_system_settings_v1')).cell_catalog).toEqual([]);
+    unsubscribe();
   });
 
   it('does not invent a successful configuration when the migration is unavailable', async () => {

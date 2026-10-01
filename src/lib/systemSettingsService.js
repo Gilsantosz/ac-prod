@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabaseClient';
+import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 
 const CACHE_KEY = 'acprod_system_settings_v1';
 const CACHE_TTL_MS = 60_000;
@@ -32,19 +33,19 @@ function validSnapshot(value) {
 // Cache contains configuration only. It allows the same screen policy after a
 // reload without blocking login on a slow network; the database stays authoritative.
 export function getCachedSystemSettings() {
-  if (cached) return cached;
+  if (cached) return { ...cached, cell_catalog: getWorkspaceContext()?.cells || [] };
   try {
     const stored = JSON.parse(window.localStorage.getItem(CACHE_KEY) || 'null');
     if (validSnapshot(stored)) cached = stored;
   } catch { /* Browsers with blocked storage use the in-memory snapshot. */ }
-  return cached;
+  return cached ? { ...cached, cell_catalog: getWorkspaceContext()?.cells || [] } : null;
 }
 
 function publishSettings(settings) {
   // A read begun before an admin save must not replace the new version.
   if (cached && cached.version > settings.version) return cached;
   cached = settings;
-  try { window.localStorage.setItem(CACHE_KEY, JSON.stringify(settings)); } catch { /* optional cache */ }
+  try { window.localStorage.setItem(CACHE_KEY, JSON.stringify({ ...settings, cell_catalog: [] })); } catch { /* optional cache */ }
   listeners.forEach((listener) => listener(settings));
   return settings;
 }
@@ -61,24 +62,30 @@ function handleStorage(event) {
 }
 
 export function subscribeSystemSettings(listener) {
-  if (!listeners.size) window.addEventListener('storage', handleStorage);
+  if (!listeners.size) {
+    window.addEventListener('storage', handleStorage);
+    window.addEventListener('sector-workspace-changed', updateWorkspaceCatalog);
+  }
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
-    if (!listeners.size) window.removeEventListener('storage', handleStorage);
+    if (!listeners.size) {
+      window.removeEventListener('storage', handleStorage);
+      window.removeEventListener('sector-workspace-changed', updateWorkspaceCatalog);
+    }
   };
 }
 
-async function loadCells(signal) {
-  const cells = [];
-  const pageSize = 500;
-  for (let from = 0; ; from += pageSize) {
-    const { data, error } = await supabase.from('cells')
-      .select('id,name,active').order('id').range(from, from + pageSize - 1).abortSignal(signal);
-    if (error) throw error;
-    cells.push(...(data || []));
-    if (!data || data.length < pageSize) return cells;
-  }
+async function loadCells() {
+  // The server-validated workspace already contains its full cell catalog.
+  // Authentication must never fetch a global catalog before sector selection.
+  return getWorkspaceContext()?.cells || [];
+}
+
+function updateWorkspaceCatalog() {
+  if (!cached) return;
+  cached = { ...cached, cell_catalog: getWorkspaceContext()?.cells || [] };
+  listeners.forEach((listener) => listener(cached));
 }
 
 export async function loadSystemSettings({ force = false } = {}) {
