@@ -4,6 +4,7 @@ import { chromium } from 'playwright';
 import { WEB_REVISION } from '../../worker/copilot-web.mjs';
 const CLOUD = 'https://ac-prod2.gilsantos-pereira.workers.dev';
 const PAGES = 'https://gilsantosz.github.io';
+const PRODUCTION = 'https://leoflow.net';
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const published = process.argv.includes('--published');
 
@@ -13,9 +14,9 @@ if (published) {
   for (let attempt = 0; attempt < 30; attempt++) {
     try {
       const [htmlResponse, apiResponse, infoResponse] = await Promise.all([
-        fetch(`${PAGES}/ac-prod/?check=${process.env.GITHUB_SHA}`, { signal: AbortSignal.timeout(10000), cache: 'no-store' }),
+        fetch(`${PRODUCTION}/?check=${process.env.GITHUB_SHA}`, { signal: AbortSignal.timeout(10000), cache: 'no-store' }),
         fetch(`${CLOUD}/api/copilot/status`, { signal: AbortSignal.timeout(10000), cache: 'no-store' }),
-        fetch(`${PAGES}/ac-prod/build-info.json?check=${process.env.GITHUB_SHA}`, { signal: AbortSignal.timeout(10000), cache: 'no-store' }),
+        fetch(`${PRODUCTION}/build-info.json?check=${process.env.GITHUB_SHA}`, { signal: AbortSignal.timeout(10000), cache: 'no-store' }),
       ]);
       const html = await htmlResponse.text();
       const info = await infoResponse.json();
@@ -31,7 +32,7 @@ if (published) {
 
 const browser = await chromium.launch();
 try {
-  for (const origin of [PAGES, CLOUD]) {
+  for (const origin of (published ? [PRODUCTION, CLOUD] : [PAGES, CLOUD, PRODUCTION])) {
     const context = await browser.newContext({ serviceWorkers: 'block' });
     const page = await context.newPage();
     const pageUrl = origin === PAGES ? `${origin}/ac-prod/ia-operacional` : `${origin}/ia-operacional`;
