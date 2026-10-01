@@ -3,7 +3,7 @@
 // SEGURANÇA: Comunicação segura com banco de dados usando SERVICE_ROLE_KEY.
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createWorkspaceClient } from '../_shared/sectorWorkspace.ts';
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -21,7 +21,7 @@ serve(async (req) => {
     const authHeader = req.headers.get("Authorization");
     if (!authHeader) throw new Error("Autenticação necessária");
 
-    const supabase = createClient(
+    const supabase = createWorkspaceClient(req, 
       Deno.env.get("SUPABASE_URL")!,
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
       { auth: { persistSession: false } }
@@ -172,7 +172,7 @@ serve(async (req) => {
     // Se falhou no sync, grava o erro na integração
     if (body?.integrationId && body?.action === "sync") {
       try {
-        const supabase = createClient(
+        const supabase = createWorkspaceClient(req, 
           Deno.env.get("SUPABASE_URL")!,
           Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
           { auth: { persistSession: false } }

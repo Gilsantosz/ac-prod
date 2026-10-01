@@ -1,3 +1,4 @@
+import { sectorFixture } from './sector-fixture';
 import { expect, test } from 'playwright/test';
 
 test.setTimeout(60_000);
@@ -277,6 +278,9 @@ async function installSupabaseMock(context, backend, persona, browserProfile) {
       headers,
       body: body == null ? '' : JSON.stringify(body),
     });
+
+    const workspace = sectorFixture(requestPath, {id:persona.cellId,name:persona.cellName});
+    if (workspace !== undefined) return fulfill(workspace);
 
     if (requestPath.endsWith('/auth/v1/token')) {
       return fulfill({

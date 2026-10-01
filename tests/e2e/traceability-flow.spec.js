@@ -1,3 +1,4 @@
+import { sectorFixture } from './sector-fixture';
 import { expect, test } from 'playwright/test';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -183,6 +184,9 @@ async function mockSupabase(page) {
     const method = request.method();
     const headers = { 'content-type': 'application/json', 'content-range': '0-0/1' };
     const fulfill = (body, status = 200) => route.fulfill({ status, headers, body: body == null ? '' : JSON.stringify(body) });
+
+    const workspace = sectorFixture(path, {id:'cell-cut',name:'Corte'});
+    if (workspace !== undefined) return fulfill(workspace);
 
     if (path.endsWith('/auth/v1/token')) {
       return fulfill({

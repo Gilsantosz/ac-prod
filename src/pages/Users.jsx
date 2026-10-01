@@ -9,6 +9,9 @@ import {
   Activity, CheckCircle2, RefreshCw, Send, UserCheck, Plus, Check, X, Loader2
 } from 'lucide-react';
 import CreateUserModal from '@/components/users/CreateUserModal';
+import AccountSectorAccessPanel from '@/components/sectors/AccountSectorAccessPanel';
+import { grantNewProfileSectors } from '@/lib/sectorAccessEditorService';
+import { getSectorAccessStatus } from '@/lib/sectorService';
 import UserList from '@/components/users/UserList';
 import ReportSchedulesManager from '@/components/users/ReportSchedulesManager';
 import PageHeader from '@/components/ui/PageHeader';
@@ -25,6 +28,7 @@ export default function Users() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [saving, setSaving] = useState(false);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [sectorProfileToReview, setSectorProfileToReview] = useState('');
 
   // States para a aba Escopos
   const [selectedUserForScope, setSelectedUserForScope] = useState(null);
@@ -112,7 +116,7 @@ export default function Users() {
       base44.users.inviteUser(email, role, name, password, permissions, cell, managedCells),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['users'] });
-      toast.success('Colaborador cadastrado com sucesso!');
+      // A confirmação final ocorre após configurar ou sinalizar os setores pendentes.
     },
     onError: (e) => toast.error(e?.message || 'Falha ao cadastrar usuário'),
   });
@@ -139,14 +143,43 @@ export default function Users() {
   const handleInvite = async (email, role, name, password, permissions, cell, managedCells = [], reportSettings = {}) => {
     setSaving(true);
     try {
-      const created = await invite.mutateAsync({ email, role, name, password, permissions, cell, managedCells });
-      if (created?.id && reportSettings.report_delivery_enabled) {
-        await base44.users.updateUser(created.id, {
-          report_delivery_enabled: true,
-          receives_daily_report: Boolean(reportSettings.receives_daily_report),
-        });
-        queryClient.invalidateQueries({ queryKey: ['users'] });
+      const explicitSectors = Object.prototype.hasOwnProperty.call(reportSettings, 'sector_ids');
+      if (explicitSectors) {
+        const authority = await getSectorAccessStatus();
+        if (!authority.can_manage) throw new Error('Somente administradores autorizam setores.');
+        if (!Array.isArray(reportSettings.sector_ids) || (role !== 'admin' && !reportSettings.sector_ids.length)) {
+          throw new Error('Selecione pelo menos um setor para esta conta.');
+        }
       }
+      const created = await invite.mutateAsync({ email, role, name, password, permissions, cell, managedCells });
+      if (!created?.id) throw new Error('O servidor não confirmou a identificação da conta criada.');
+      let sectorPending = role !== 'admin';
+      if (explicitSectors) {
+        try {
+          await grantNewProfileSectors(created.id, reportSettings.sector_ids);
+          sectorPending = false;
+        } catch (error) {
+          sectorPending = true;
+          setSectorProfileToReview(created.id);
+          toast.warning('A conta foi criada, mas os setores não foram confirmados. Não cadastre novamente; revise Autorizações por setor. ' + error.message);
+        }
+      }
+      if (reportSettings.report_delivery_enabled) {
+        try {
+          await base44.users.updateUser(created.id, {
+            report_delivery_enabled: true,
+            receives_daily_report: Boolean(reportSettings.receives_daily_report),
+          });
+        } catch {
+          toast.warning('A conta já existe. As preferências de relatórios precisam ser revisadas; não repita o cadastro.');
+        }
+      }
+      await Promise.all(['users', 'sectors', 'sector-options'].map((key) =>
+        queryClient.invalidateQueries({ queryKey: [key] })));
+      if (sectorPending && !explicitSectors) toast.warning('Conta criada. A autorização de setores está pendente de um administrador.');
+      if (!sectorPending) toast.success('Conta e autorizações configuradas com sucesso.');
+      // Auth creation and grant assignment are two separate operations. On a grant failure,
+      // return the existing account to close the create form instead of creating duplicates.
       return created;
     } finally {
       setSaving(false);
@@ -397,6 +430,8 @@ export default function Users() {
         subtitle="Gerenciamento de contas, vinculação de escopos industriais, configuração de automação de relatórios, grupos de e-mail e diagnósticos de infraestrutura."
         icon={UsersIcon}
       />
+
+      {me?.role === 'admin' && <AccountSectorAccessPanel users={users} focusProfileId={sectorProfileToReview} />}
 
       <Tabs value={activeTab} onValueChange={handleTabChange} className="space-y-6">
         <TabsList className="flex flex-wrap gap-1 bg-muted/60 p-1 rounded-xl w-fit">

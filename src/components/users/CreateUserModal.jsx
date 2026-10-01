@@ -31,6 +31,7 @@ import {
   normalizeSystemRole,
 } from '@/lib/roleProfiles';
 import PageAccessMatrix, { normalizePagePermissions } from '@/components/users/PageAccessMatrix';
+import SectorAccessFields from '@/components/sectors/SectorAccessFields';
 
 export default function CreateUserModal({ open, onOpenChange, onInvite, saving, creator }) {
   const { activeCells } = useCells();
@@ -40,6 +41,9 @@ export default function CreateUserModal({ open, onOpenChange, onInvite, saving, 
   const [showPassword, setShowPassword] = useState(false);
   const [role, setRole] = useState('operator');
   const [managedCells, setManagedCells] = useState([]);
+  const [sectorIds, setSectorIds] = useState([]);
+  const [sectorOptionsReady, setSectorOptionsReady] = useState(false);
+  const canAssignSectors = normalizeSystemRole(creator?.role) === 'admin';
   const [permissions, setPermissions] = useState(() => getRoleDefaultPermissions('operator'));
   const [reportDeliveryEnabled, setReportDeliveryEnabled] = useState(false);
   const [receivesDailyReport, setReceivesDailyReport] = useState(false);
@@ -82,6 +86,7 @@ export default function CreateUserModal({ open, onOpenChange, onInvite, saving, 
     setShowPassword(false);
     setRole('operator');
     setManagedCells([]);
+    setSectorIds([]);
     setPermissions(getRoleDefaultPermissions('operator'));
     setReportDeliveryEnabled(false);
     setReceivesDailyReport(false);
@@ -99,6 +104,10 @@ export default function CreateUserModal({ open, onOpenChange, onInvite, saving, 
       return;
     }
 
+    if (canAssignSectors && role !== 'admin' && (!sectorOptionsReady || !sectorIds.length)) {
+      alert('Valide e selecione pelo menos um setor autorizado antes de cadastrar a conta.');
+      return;
+    }
     const created = await onInvite(
       email.trim().toLowerCase(),
       role,
@@ -110,6 +119,7 @@ export default function CreateUserModal({ open, onOpenChange, onInvite, saving, 
       {
         report_delivery_enabled: reportDeliveryEnabled,
         receives_daily_report: receivesDailyReport,
+        ...(canAssignSectors ? { sector_ids: sectorIds } : {}),
       },
     );
 
@@ -138,6 +148,12 @@ export default function CreateUserModal({ open, onOpenChange, onInvite, saving, 
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-6 pt-2">
+          {canAssignSectors ? <SectorAccessFields value={sectorIds} onChange={setSectorIds}
+            onReady={setSectorOptionsReady} disabled={saving} />
+            : <p className="rounded-xl border border-border p-3 text-sm text-muted-foreground">
+                O administrador precisa autorizar os setores desta conta. Vincular células não concede essa autorização.
+              </p>}
+          {role === 'admin' && <p className="text-xs text-muted-foreground">Administradores têm autoridade geral; a seleção do setor de navegação não altera esse papel.</p>}
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="create-name" className="flex items-center gap-1.5 text-xs font-semibold">

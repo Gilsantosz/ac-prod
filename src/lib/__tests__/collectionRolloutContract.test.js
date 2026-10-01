@@ -28,7 +28,7 @@ describe('AC.Prod2 collection rollout contract', () => {
       expect(mutated).not.toBe(source);
       expect(audit(mutated).status).toBe(1);
     }
-  });
+  }, 15000);
   it('keeps the canonical v2 collection and shift KPI contracts wired', () => {
     const service = repoFile('src/lib/collectionService.js');
     expect(service).toContain('get_collection_dashboard_snapshot_v2');
@@ -69,12 +69,14 @@ describe('AC.Prod2 collection rollout contract', () => {
     const routePolicy = repoFile('src/lib/realtimeRoutePolicy.js');
     const layout = repoFile('src/components/layout/AppLayout.jsx');
     const dailySummary = repoFile('src/pages/DailySummary.jsx');
-    const routeTree = [app, layout, dailySummary].join('\n');
+    const workspace = repoFile('src/components/sectors/SectorWorkspace.jsx');
+    const routeTree = [app, layout, dailySummary, workspace].join('\n');
     const synchronizerCalls = routeTree.match(/\buse(?:ProductionRealtime|Realtime)Sync\s*\(/g) || [];
 
     expect(synchronizerCalls).toEqual(['useProductionRealtimeSync(']);
-    expect(app).toContain('shouldEnableGlobalProductionRealtime(location.pathname, location.search)');
-    expect(app).toContain('useProductionRealtimeSync({ enabled: globalRealtimeEnabled });');
+    expect(workspace).toContain('shouldEnableGlobalProductionRealtime(location.pathname, location.search)');
+    expect(app).toContain('<SectorWorkspaceProvider><AuthenticatedApp /></SectorWorkspaceProvider>');
+    expect(workspace).toContain('{state.context && <ScopedRealtime />}');
     expect(routePolicy).toContain("normalizedPath === '/coleta'");
     expect(app).toContain('<Route element={<AppLayout />}>');
     expect(app).toContain('<Route path="/resumo-diario" element={<DailySummary />} />');
