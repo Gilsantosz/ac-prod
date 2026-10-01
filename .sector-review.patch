@@ -1,0 +1,137 @@
+diff --git a/supabase/changes/sector_workspace_isolation.sql b/supabase/changes/sector_workspace_isolation.sql
+index 80c98ef..f84d725 100644
+--- a/supabase/changes/sector_workspace_isolation.sql
++++ b/supabase/changes/sector_workspace_isolation.sql
+@@ -4,6 +4,11 @@
+ BEGIN;
+ SET LOCAL lock_timeout='3s';
+ SET LOCAL statement_timeout='120s';
++CREATE TEMP TABLE ws_original_counts ON COMMIT DROP AS
++ SELECT (SELECT count(*) FROM public.production_orders) AS orders,
++ (SELECT count(*) FROM public.production_lots) AS lots,
++ (SELECT count(*) FROM public.production_pieces) AS pieces,
++ (SELECT count(*) FROM public.production_stage_readings) AS readings;
+ CREATE SCHEMA IF NOT EXISTS sector_workspace;
+ REVOKE ALL ON SCHEMA sector_workspace FROM PUBLIC,anon;
+ GRANT USAGE ON SCHEMA sector_workspace TO authenticated,service_role;
+@@ -203,7 +208,9 @@ BEGIN
+    END LOOP;
+    FOR parent IN SELECT * FROM (VALUES ('production_lots','production_stage_readings','lot_id'),
+       ('production_lots','production_routes','lot_id'),('production_orders','production_lots','production_order_id'),
+-      ('production_orders','production_lots','order_id'),('promob_import_batches','production_lots','pcp_import_batch_id')) a(parent_relation,child_relation,child_column) LOOP
++      ('production_orders','production_lots','order_id'),('promob_import_batches','production_lots','pcp_import_batch_id'),
++      ('customer_covers','production_lots','customer_cover_id'),('customer_covers','packing_volumes','customer_cover_id'),
++      ('packing_volumes','packing_volume_items','volume_id'),('shipments','shipment_items','shipment_id')) a(parent_relation,child_relation,child_column) LOOP
+      IF NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name=parent.child_relation AND column_name=parent.child_column) THEN CONTINUE; END IF;
+      EXECUTE format($q$INSERT INTO pg_temp.ws_lineage
+        SELECT %L,child.%I::text,own.sector_id FROM public.%I child
+@@ -307,6 +314,12 @@ BEGIN
+  FOR f IN SELECT c.oid,c.relname,c.reloptions FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+    WHERE n.nspname='public' AND c.relkind='v' LOOP
+    original:=pg_get_viewdef(f.oid,true); revised:=original;
++-- PostgreSQL only infers functional dependencies for base-table primary keys,
++-- not for the equivalent security-invoker view used below.
++IF f.relname='v_customer_cover_summary' THEN
++ revised:=replace(revised,'GROUP BY cc.id;',
++ 'GROUP BY cc.id, cc.cover_code, cc.customer_name_exact, cc.general_lot_code, cc.pcp_import_batch_id, cc.status, cc.created_at, cc.closed_at, cc.shipped_at;');
++END IF;
+    FOR r IN SELECT * FROM private.ws_relations WHERE kind IN('r','p','m') LOOP
+      pattern:=format('(\m(?:FROM|JOIN)\s+)(?:public\.)?%s\M',r.relation_name);
+      revised:=regexp_replace(revised,pattern,format('\1sector_workspace.%I',r.relation_name),'gi');
+@@ -428,5 +441,15 @@ REVOKE ALL ON FUNCTION private.ws_requested_sector(),private.ws_candidate_sector
+  private.ws_matches_in_sector(uuid,text,jsonb),private.ws_guard_write(),private.ws_link_new_station() FROM PUBLIC,anon,authenticated;
+ GRANT EXECUTE ON FUNCTION private.ws_requested_sector(),private.ws_candidate_sectors(text,jsonb),private.ws_infer_sector(text,jsonb),private.ws_matches(text,jsonb),private.ws_matches_in_sector(uuid,text,jsonb)
+  TO authenticated,service_role;
++DO $preservation$
++BEGIN
++ IF EXISTS(SELECT 1 FROM pg_temp.ws_original_counts b WHERE
++   b.orders<>(SELECT count(*) FROM public.production_orders) OR
++   b.lots<>(SELECT count(*) FROM public.production_lots) OR
++   b.pieces<>(SELECT count(*) FROM public.production_pieces) OR
++   b.readings<>(SELECT count(*) FROM public.production_stage_readings)) THEN
++   RAISE EXCEPTION 'WORKSPACE_PRODUCTION_PRESERVATION_FAILED';
++ END IF;
++END; $preservation$;
+ NOTIFY pgrst,'reload schema';
+ COMMIT;
+diff --git a/tests/e2e/traceability-flow.spec.js b/tests/e2e/traceability-flow.spec.js
+index 87ff5b2..71b2fa9 100644
+--- a/tests/e2e/traceability-flow.spec.js
++++ b/tests/e2e/traceability-flow.spec.js
+@@ -242,6 +242,11 @@ async function mockSupabase(page) {
+     }
+     if (path.endsWith('/rest/v1/production_stage_readings')) return fulfill(state.readings);
+ 
++    if (path.endsWith('/rest/v1/rpc/get_general_lot_tracking_bundle_v1')) {
++      // The current page requests one atomic bundle for the selected batch.
++      return fulfill({ tracking: trackingPayload(true), route_progress: null, completion_metrics: null });
++    }
++
+     if (path.endsWith('/rest/v1/rpc/get_general_lot_tracking')) {
+       return fulfill(trackingPayload(Boolean(request.postDataJSON()?.p_batch_id)));
+     }
+diff --git a/tests/sectors/workspace-database.test.mjs b/tests/sectors/workspace-database.test.mjs
+index 4b02f79..382796b 100644
+--- a/tests/sectors/workspace-database.test.mjs
++++ b/tests/sectors/workspace-database.test.mjs
+@@ -6,7 +6,7 @@ const {PGlite}=await import(engine);
+ const db=new PGlite();
+ await db.exec(await readFile(new URL('./workspace-fixture.sql',import.meta.url),'utf8'));
+ try { await db.exec(await readFile(new URL('../../supabase/changes/sector_workspace_isolation.sql',import.meta.url),'utf8')); }
+-catch(e) { console.error('MIGRATION FAILED',e.message,e.where,e.detail,e.position); throw e; }
++catch(e) { console.error('MIGRATION FAILED',e.message,e.where,e.detail,e.position); await db.close(); process.exit(1); }
+ let checks=0;
+ const read=async(q)=> (await db.query(q)).rows;
+ const eq=async(q,expected)=>{assert.deepEqual(await read(q),expected);checks++;};
+@@ -19,12 +19,20 @@ try {
+  await scope('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
+  await eq('SELECT order_number FROM public.production_orders ORDER BY order_number',[{order_number:'LSM-1'}]);
+  await eq('SELECT piece_code FROM public.production_pieces',[{piece_code:'00000001'}]);
++ await eq('SELECT count(*)::int AS n FROM public.v_customer_cover_summary',[{n:0}]);
++ await eq("SELECT private.sector_can_read_cell('Corte CS') AS allowed",[{allowed:false}]);
++ await denied(()=>db.exec("INSERT INTO production_lots(order_id,lot_code,current_cell) VALUES('20000000-0000-0000-0000-000000000003','UNASSIGNED','Corte LSM')"));
++ await denied(()=>db.exec("UPDATE production_stage_readings SET cell_name='Corte CS' WHERE cell_name='Corte LSM'"));
++ await eq("SELECT count(*)::int AS n FROM information_schema.role_routine_grants WHERE grantee='anon' AND routine_name LIKE 'ws_%'",[{n:0}]);
+  await eq('SELECT fixture_aggregate()::int AS n',[{n:11}]);
+  await eq('SELECT fixture_view_total()::int AS n',[{n:11}]);
+  await eq('SELECT lot_code FROM fixture_lots()',[{lot_code:'LSM-LOT'}]);
+  await eq('SELECT file_name FROM backup_files',[{file_name:'LSM.json'}]);
+  await denied(()=>db.exec("INSERT INTO production_stage_readings(lot_id,cell_name,quantity) VALUES('30000000-0000-0000-0000-000000000002','Corte LSM',999)"));
+  await db.exec("SELECT fixture_new_order('NEW-LSM')");
++ await eq("SELECT count(*)::int AS n FROM production_orders WHERE order_number='NEW-LSM'",[{n:1}]);
++ await db.exec("SELECT fixture_new_hierarchy('NEW-LSM-HIERARCHY')");
++ await eq("SELECT count(*)::int AS n FROM production_lots WHERE lot_code='NEW-LSM-HIERARCHY'",[{n:1}]);
+  await scope('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb');
+  await eq('SELECT order_number FROM public.production_orders',[{order_number:'CS-1'}]);
+  await eq('SELECT fixture_aggregate()::int AS n',[{n:37}]);
+@@ -32,6 +40,9 @@ try {
+  await scope('cccccccc-cccc-cccc-cccc-cccccccccccc');
+  await eq('SELECT count(*)::int AS n FROM public.production_orders',[{n:0}]);
+  await eq('SELECT fixture_aggregate()::int AS n',[{n:0}]);
++ await eq('SELECT count(*)::int AS n FROM public.v_customer_cover_summary',[{n:0}]);
++ await db.exec("RESET ROLE; SELECT set_config('request.headers','{\"x-client-info\":\"acprod-workspace/1/not-a-uuid\"}',false); SET ROLE authenticated;");
++ await denied(()=>db.query('SELECT fixture_aggregate()'));
+  await scope('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb','00000000-0000-0000-0000-000000000002');
+  await denied(()=>db.query('SELECT * FROM public.production_orders'));
+  await denied(()=>db.query('SELECT fixture_aggregate()'));
+diff --git a/tests/sectors/workspace-fixture.sql b/tests/sectors/workspace-fixture.sql
+index d77268b..269986c 100644
+--- a/tests/sectors/workspace-fixture.sql
++++ b/tests/sectors/workspace-fixture.sql
+@@ -24,6 +24,8 @@ CREATE TABLE public.report_jobs(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),ti
+ CREATE TABLE public.backup_files(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),lot_id uuid REFERENCES production_lots(id),file_name text);
+ CREATE TABLE public.operator_sessions(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),operator_id uuid REFERENCES operators(id),cell_name_snapshot text);
+ CREATE VIEW public.collection_stage_facts AS SELECT id AS reading_id,lot_id,cell_name,quantity FROM public.production_stage_readings;
++CREATE TABLE public.customer_covers(id uuid PRIMARY KEY,cover_code text,customer_name_exact text,general_lot_code text,pcp_import_batch_id uuid,status text,created_at timestamptz,closed_at timestamptz,shipped_at timestamptz);
++CREATE VIEW public.v_customer_cover_summary AS SELECT cc.id,cc.cover_code,cc.customer_name_exact,cc.general_lot_code,cc.pcp_import_batch_id,cc.status,cc.created_at,cc.closed_at,cc.shipped_at,count(pl.id) AS total_lots FROM public.customer_covers cc LEFT JOIN public.production_lots pl ON false GROUP BY cc.id;
+ CREATE FUNCTION private.sector_is_admin() RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog AS $$SELECT EXISTS(SELECT 1 FROM public.profiles WHERE id=auth.uid() AND active AND role='admin')$$;
+ CREATE FUNCTION private.sector_can_read(p_sector_id uuid) RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog AS $$SELECT private.sector_is_admin() OR EXISTS(SELECT 1 FROM public.sector_profiles sp JOIN public.profiles p ON p.id=sp.profile_id WHERE sp.sector_id=p_sector_id AND sp.profile_id=auth.uid() AND p.active)$$;
+ CREATE FUNCTION private.sector_access_is_enforced() RETURNS boolean LANGUAGE sql AS $$SELECT true$$;
+@@ -36,6 +38,7 @@ CREATE FUNCTION public.fixture_aggregate() RETURNS bigint LANGUAGE sql SECURITY
+ CREATE FUNCTION public.fixture_lots() RETURNS SETOF public.production_lots LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$BEGIN RETURN QUERY SELECT l.* FROM public.production_lots l ORDER BY l.lot_code; END;$$;
+ CREATE FUNCTION public.fixture_view_total() RETURNS bigint LANGUAGE sql SECURITY DEFINER SET search_path=public AS $$SELECT coalesce(sum(quantity),0) FROM collection_stage_facts$$;
+ CREATE FUNCTION public.fixture_new_order(v text) RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$DECLARE n uuid; BEGIN INSERT INTO public.production_orders(order_number) VALUES(v) RETURNING id INTO n; RETURN n; END;$$;
++CREATE FUNCTION public.fixture_new_hierarchy(v text) RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$DECLARE o uuid; n uuid; BEGIN INSERT INTO public.production_orders(order_number) VALUES(v) RETURNING id INTO o; INSERT INTO public.production_lots(order_id,lot_code) VALUES(o,v) RETURNING id INTO n; RETURN n; END;$$;
+ INSERT INTO public.profiles VALUES('00000000-0000-0000-0000-000000000001','Synthetic Admin','admin',true),('00000000-0000-0000-0000-000000000002','Synthetic LSM','operator',true),('00000000-0000-0000-0000-000000000003','Synthetic CS','operator',true);
+ INSERT INTO public.sectors(id,name) VALUES('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','LSM'),('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb','CS'),('cccccccc-cccc-cccc-cccc-cccccccccccc','Empty');
+ INSERT INTO public.cells(id,name) VALUES('10000000-0000-0000-0000-000000000001','Corte LSM'),('10000000-0000-0000-0000-000000000002','Corte CS');
