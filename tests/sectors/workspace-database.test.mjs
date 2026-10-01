@@ -60,7 +60,7 @@ try {
  // Removing or forging selection cannot expand the user's real grants.
  for(const marker of ['{}','{"x-client-info":"unrelated-client"}']) {
    await db.exec(`SELECT set_config('request.headers','${marker}',false)`);
-   await eq('SELECT order_number FROM production_orders',[{order_number:'LSM-1'},{order_number:'NEW-LSM'}]);
+   await eq('SELECT order_number FROM production_orders',[{order_number:'LSM-1'},{order_number:'NEW-LSM'},{order_number:'NEW-LSM-HIERARCHY'}]);
    await eq('SELECT fixture_aggregate()::int AS n',[{n:11}]);
    await eq('SELECT scan_code FROM shipment_scans',[{scan_code:'LSM-SCAN'}]);
    await db.exec("UPDATE operators SET name=name WHERE id='60000000-0000-0000-0000-000000000001'");checks++;
