@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { buildDailyTrend, fetchMesAlerts, formatAlertMessage, retainedPieceCount } from './mesAlertsDashboard';
+import { buildDailyTrend, fetchMesAlerts, fetchMesAlertPage, formatAlertMessage, retainedPieceCount } from './mesAlertsDashboard';
 
 describe('MES dashboard data', () => {
   it('recebe agregados completos sem transferir histórico nem impor corte de 20 mil', async () => {
@@ -11,6 +11,22 @@ describe('MES dashboard data', () => {
   it('não converte erro ou agregação incompleta em zero', async () => {
     await expect(fetchMesAlerts({ rpc: async () => ({ error: new Error('Falha de rede') }) })).rejects.toThrow('Falha de rede');
     await expect(fetchMesAlerts({ rpc: async () => ({ data: { groups: [] } }) })).rejects.toThrow('incompleto');
+  });
+
+  it('pagina ocorrências completas preservando a identidade, mensagem e peças da retenção', async () => {
+    const alert = { id: 'alert-1', signature: 'stuck_pieces_group:batch:lot:cut', message: 'Peças retidas', metadata: { piece_ids: ['piece-1'], order_number: '143547', customer_name: 'Cliente teste' } };
+    const query = { select: vi.fn(() => query), order: vi.fn(() => query), range: vi.fn(() => query), abortSignal: vi.fn(() => query), then: resolve => resolve({ data: [alert], count: 81 }) };
+    const client = { rpc: vi.fn(() => query) };
+    const signal = new AbortController().signal;
+    expect(await fetchMesAlertPage(client, { resolved: false, cell: 'Corte' }, 1, signal)).toEqual({ alerts: [alert], count: 81 });
+    expect(client.rpc).toHaveBeenCalledWith('get_mes_dashboard_alerts_v1', { p_filters: { resolved: false, cell: 'Corte' } });
+    expect(query.range).toHaveBeenCalledWith(40, 79);
+    expect(query.abortSignal).toHaveBeenCalledWith(signal);
+  });
+
+  it('rejeita grupos sem identidade em vez de abrir detalhes N/A ou ações sem ID', async () => {
+    const query = { select: () => query, order: () => query, range: () => query, then: resolve => resolve({ data: [{ _count: 80, metadata: { type: 'stuck_pieces_group' } }], count: 1 }) };
+    await expect(fetchMesAlertPage({ rpc: () => query })).rejects.toThrow('ocorrências completas');
   });
 
   it('counts only retention quantities and ignores invalid values', () => {

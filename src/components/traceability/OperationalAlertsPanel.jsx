@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -12,7 +12,8 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { supabase } from '@/lib/supabaseClient';
-import { fetchMesAlerts, formatAlertMessage } from '@/lib/mesAlertsDashboard';
+import { fetchMesAlerts, fetchMesAlertPage, countAlerts, formatAlertMessage } from '@/lib/mesAlertsDashboard';
+import { useAuth } from '@/lib/AuthContext';
 import { formatPieceOrientingHeader } from '@/lib/pieceFormat';
 import { requestPieceReplacement } from '@/lib/collectionService';
 import {
@@ -239,6 +240,10 @@ function getIssueMessage(source) {
 
 export default function OperationalAlertsPanel({ detailAlert = null, onDetailClose, detailsOnly = false }) {
   const qc = useQueryClient();
+  const { user } = useAuth();
+  const [searchParams] = useSearchParams();
+  const sectorKey = searchParams.get('sector');
+  const cacheScope = [user?.id, user?.permission_version, sectorKey];
   const detailRequest = useRef(0);
   const closeDetails = () => {
     detailRequest.current += 1;
@@ -249,6 +254,8 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
   const [selectedAlert, setSelectedAlert] = useState(null);
   const [alertDetails, setAlertDetails] = useState(null);
   const [loadingDetails, setLoadingDetails] = useState(false);
+  const [detailsError, setDetailsError] = useState('');
+  const [page, setPage] = useState(0);
   const [replacementSubmitting, setReplacementSubmitting] = useState({});
   
   // Estado para os filtros
@@ -287,17 +294,49 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
     return () => { isMounted = false; };
   }, []);
 
-  // Buscar todos os alertas (para permitir filtragem dinâmica por situação)
-  const { data: alerts = [], isLoading, isError, error, refetch } = useQuery({
-    queryKey: ['all-alerts-list'],
+  const filters = {
+    ...(filterSeverity !== 'all' && { severity: filterSeverity }),
+    ...(filterCell !== 'all' && { cell: filterCell }),
+    ...(filterType !== 'all' && { type: filterType }),
+    ...(filterGeneralLot !== 'all' && { lot: filterGeneralLot }),
+    ...(filterStatus !== 'all' && { resolved: filterStatus === 'resolved' }),
+  };
+  // Counts use server aggregates; cards and actions use complete alert rows.
+  const { data: alertPage, isLoading, isError, error, refetch, isFetching } = useQuery({
+    queryKey: ['all-alerts-list', 'operational-page', ...cacheScope, filters, page],
     enabled: !detailsOnly,
-    queryFn: ({ signal }) => fetchMesAlerts(supabase, signal),
+    queryFn: ({ signal }) => fetchMesAlertPage(supabase, filters, page, signal),
     refetchInterval: 15000,
   });
+  const { data: summary = [], isError: summaryError, isPending: summaryPending } = useQuery({
+    queryKey: ['all-alerts-list', 'operational-summary', ...cacheScope, filters],
+    enabled: !detailsOnly,
+    queryFn: ({ signal }) => fetchMesAlerts(supabase, signal, filters),
+    refetchInterval: 15000,
+  });
+  const { data: facets = [] } = useQuery({
+    queryKey: ['all-alerts-list', 'facets', ...cacheScope],
+    enabled: !detailsOnly,
+    queryFn: ({ signal }) => fetchMesAlerts(supabase, signal),
+    staleTime: 60000,
+  });
+  const filteredAlerts = alertPage?.alerts || [];
+  const totalAlerts = alertPage?.count ?? 0;
+  useEffect(() => {
+    if (alertPage && page > 0 && page * 40 >= totalAlerts) {
+      setPage(Math.max(0, Math.ceil(totalAlerts / 40) - 1));
+    }
+  }, [alertPage, page, totalAlerts]);
+  useEffect(() => {
+    detailRequest.current += 1;
+    setSelectedAlert(null);
+    setAlertDetails(null);
+    setPage(0);
+  }, [user?.id, user?.permission_version, sectorKey]);
 
   // Buscar histórico de ações
   const { data: actionHistory = [], refetch: refetchHistory } = useQuery({
-    queryKey: ['alert-action-history'],
+    queryKey: ['alert-action-history', ...cacheScope],
     enabled: !detailsOnly,
     queryFn: async () => {
       try {
@@ -325,45 +364,30 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
 
   // Filtros dinâmicos calculados a partir dos dados retornados
   const cells = useMemo(() => {
-    const set = new Set(alerts.map(a => a.cell).filter(Boolean));
+    const set = new Set(facets.map(a => a.cell).filter(Boolean));
     return ['all', ...Array.from(set)];
-  }, [alerts]);
+  }, [facets]);
 
   const alertTypes = useMemo(() => {
-    const set = new Set(alerts.map(a => getAlertType(a)).filter(Boolean));
+    const set = new Set(facets.map(a => getAlertKind(a)).filter(Boolean));
     return ['all', ...Array.from(set)];
-  }, [alerts]);
+  }, [facets]);
 
   const generalLots = useMemo(() => {
-    const set = new Set(alerts.map(a => a.metadata?.general_lot_code).filter(Boolean));
+    const set = new Set(facets.map(a => a.metadata?.general_lot_code).filter(Boolean));
     return ['all', ...Array.from(set)];
-  }, [alerts]);
-
-  // Aplicar os filtros aos alertas em memória
-  const filteredAlerts = useMemo(() => {
-    return alerts.filter(a => {
-      const matchesSeverity = filterSeverity === 'all' || a.severity === filterSeverity;
-      const matchesCell = filterCell === 'all' || a.cell === filterCell;
-      const matchesType = filterType === 'all' || getAlertType(a) === filterType;
-      const matchesGeneralLot = filterGeneralLot === 'all' || String(a.metadata?.general_lot_code || '') === String(filterGeneralLot);
-      
-      let matchesStatus = true;
-      if (filterStatus === 'unresolved') {
-        matchesStatus = a.resolved === false || a.resolved === null;
-      } else if (filterStatus === 'resolved') {
-        matchesStatus = a.resolved === true;
-      }
-
-      return matchesSeverity && matchesCell && matchesType && matchesGeneralLot && matchesStatus;
-    });
-  }, [alerts, filterSeverity, filterCell, filterType, filterGeneralLot, filterStatus]);
+  }, [facets]);
 
   const handleOpenAlertDetails = async (alert) => {
     const request = ++detailRequest.current;
     setSelectedAlert(alert);
     setLoadingDetails(true);
+    setDetailsError('');
     setAlertDetails(null);
     try {
+      if (!alert?.id || '_count' in alert) {
+        throw new Error('Selecione uma ocorrência completa na lista de alertas.');
+      }
       const metadata = alert.metadata || {};
       const alertType = getAlertKind(alert);
       const canSendReplacement = alertType === 'stuck_pieces_group';
@@ -629,7 +653,10 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
         lot: lotData
       });
     } catch (e) {
-      if (request === detailRequest.current) toast.error(`Erro ao carregar detalhes: ${e.message}`);
+      if (request === detailRequest.current) {
+        setDetailsError(e.message || 'Não foi possível carregar os detalhes.');
+        toast.error(`Erro ao carregar detalhes: ${e.message}`);
+      }
     } finally {
       if (request === detailRequest.current) setLoadingDetails(false);
     }
@@ -649,6 +676,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
         toast.success(`Diagnóstico concluído! Banco reconciliado.`);
         await refetch();
         await refetchHistory();
+        qc.invalidateQueries({ queryKey: ['all-alerts-list'] });
         qc.invalidateQueries({ queryKey: ['unresolvedAlerts'] });
         qc.invalidateQueries({ queryKey: ['mes-hub-kpis'] });
       } else {
@@ -671,12 +699,6 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
   const handleResolveAlert = async (alertId, note) => {
     setResolvingIds(prev => ({ ...prev, [alertId]: true }));
     
-    // Atualização otimista local
-    qc.setQueryData(['all-alerts-list'], (oldAlerts) => {
-      if (!oldAlerts) return oldAlerts;
-      return oldAlerts.map(a => a.id === alertId ? { ...a, resolved: true, resolved_at: new Date().toISOString() } : a);
-    });
-
     try {
       const result = await resolveAlertManually(alertId, note);
       if (!result) {
@@ -685,6 +707,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
       toast.success('Alerta marcado como resolvido!');
       await refetch();
       await refetchHistory();
+      qc.invalidateQueries({ queryKey: ['all-alerts-list'] });
       qc.invalidateQueries({ queryKey: ['unresolvedAlerts'] });
       qc.invalidateQueries({ queryKey: ['mes-hub-kpis'] });
     } catch (e) {
@@ -815,7 +838,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
           <select
             id="filter-status"
             value={filterStatus}
-            onChange={(e) => setFilterStatus(e.target.value)}
+            onChange={(e) => { setPage(0); setFilterStatus(e.target.value); }}
             className="w-full bg-background border border-border/80 rounded-xl px-2.5 py-1.5 text-xs focus:ring-1 focus:ring-rose-500 focus:outline-none"
           >
             <option value="unresolved">Ativos (Pendentes)</option>
@@ -831,7 +854,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
           <select
             id="filter-general-lot"
             value={filterGeneralLot}
-            onChange={(e) => setFilterGeneralLot(e.target.value)}
+            onChange={(e) => { setPage(0); setFilterGeneralLot(e.target.value); }}
             className="w-full bg-background border border-border/80 rounded-xl px-2.5 py-1.5 text-xs focus:ring-1 focus:ring-rose-500 focus:outline-none font-mono"
           >
             <option value="all">Todos Os Lotes Gerais</option>
@@ -848,7 +871,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
           <select
             id="filter-severity"
             value={filterSeverity}
-            onChange={(e) => setFilterSeverity(e.target.value)}
+            onChange={(e) => { setPage(0); setFilterSeverity(e.target.value); }}
             className="w-full bg-background border border-border/80 rounded-xl px-2.5 py-1.5 text-xs focus:ring-1 focus:ring-rose-500 focus:outline-none"
           >
             <option value="all">Todas as Gravidades</option>
@@ -864,7 +887,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
           <select
             id="filter-cell"
             value={filterCell}
-            onChange={(e) => setFilterCell(e.target.value)}
+            onChange={(e) => { setPage(0); setFilterCell(e.target.value); }}
             className="w-full bg-background border border-border/80 rounded-xl px-2.5 py-1.5 text-xs focus:ring-1 focus:ring-rose-500 focus:outline-none capitalize"
           >
             <option value="all">Todos os Postos</option>
@@ -881,7 +904,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
           <select
             id="filter-type"
             value={filterType}
-            onChange={(e) => setFilterType(e.target.value)}
+            onChange={(e) => { setPage(0); setFilterType(e.target.value); }}
             className="w-full bg-background border border-border/80 rounded-xl px-2.5 py-1.5 text-xs focus:ring-1 focus:ring-rose-500 focus:outline-none"
           >
             <option value="all">Todos os Tipos</option>
@@ -926,7 +949,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
                     <AlertCircle className="w-4 h-4 text-red-500" /> Críticos (Atraso/Bloqueio)
                   </span>
                   <Badge variant="destructive" className="font-mono">
-                    {filteredAlerts.filter(a => a.severity === 'critical').length}
+                    {summaryError || summaryPending ? '—' : countAlerts(summary.filter(a => a.severity === 'critical'))}
                   </Badge>
                 </div>
                 <div className="flex justify-between items-center py-2 border-b">
@@ -934,7 +957,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
                     <AlertTriangle className="w-4 h-4 text-amber-500" /> Advertências (Retenção/Pendências)
                   </span>
                   <Badge variant="warning" className="font-mono bg-amber-500 text-white">
-                    {filteredAlerts.filter(a => a.severity === 'warning').length}
+                    {summaryError || summaryPending ? '—' : countAlerts(summary.filter(a => a.severity === 'warning'))}
                   </Badge>
                 </div>
                 <div className="flex justify-between items-center py-2">
@@ -942,7 +965,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
                     <CheckCircle className="w-4 h-4 text-emerald-500" /> Resolvidos
                   </span>
                   <Badge variant="outline" className="font-mono border-emerald-500 text-emerald-500 bg-emerald-50/10">
-                    {filteredAlerts.filter(a => a.resolved === true).length}
+                    {summaryError || summaryPending ? '—' : countAlerts(summary.filter(a => a.resolved === true))}
                   </Badge>
                 </div>
                 <div className="pt-2 text-[10px] text-muted-foreground leading-relaxed">
@@ -1012,7 +1035,14 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
           </div>
 
           {/* Lista de Alertas */}
-          <div className="lg:col-span-2 space-y-4">
+          <div className="min-w-0 lg:col-span-2 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs" aria-label="Paginação dos alertas">
+              <span>{totalAlerts} alerta(s) · Página {page + 1} de {Math.max(1, Math.ceil(totalAlerts / 40))}</span>
+              <div className="flex gap-2">
+                <Button variant="outline" size="sm" disabled={page === 0 || isFetching} onClick={() => setPage(value => value - 1)}>Anterior</Button>
+                <Button variant="outline" size="sm" disabled={(page + 1) * 40 >= totalAlerts || isFetching} onClick={() => setPage(value => value + 1)}>Próxima</Button>
+              </div>
+            </div>
             {filteredAlerts.map(alert => {
               const signature = getAlertSignature(alert);
               const isCritical = alert.severity === 'critical';
@@ -1134,7 +1164,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
                       </div>
                     )}
 
-                    <div className="flex items-center justify-between gap-3 pt-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-2.5">
                       <span className="text-[10px] text-muted-foreground font-mono truncate max-w-[200px]">
                         Assinatura: {signature}
                       </span>
@@ -1222,8 +1252,8 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
       </>}
       {/* Modal de Detalhes da Peça / Retenção MES */}
       <Dialog open={!!selectedAlert} onOpenChange={(open) => { if (!open) closeDetails(); }}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto bg-card border border-border/70 rounded-2xl shadow-2xl p-6">
-          <DialogHeader className="space-y-1">
+        <DialogContent className="mes-alert-detail w-[calc(100vw-2rem)] max-w-2xl min-w-0 grid-cols-[minmax(0,1fr)] max-h-[90dvh] overflow-y-auto bg-card border border-border/70 rounded-2xl shadow-2xl p-4 sm:p-6 [overflow-wrap:anywhere] [&_*]:min-w-0">
+          <DialogHeader className="space-y-1 pr-6 text-left">
             <DialogTitle className="flex items-center gap-2 text-foreground font-bold text-base">
               <AlertTriangle className="w-5 h-5 text-amber-500 shrink-0" />
               {selectedAlert ? getAlertDetailsTitle(selectedAlert) : 'Detalhes do Alerta MES'}
@@ -1279,9 +1309,9 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
 
                       return (
                         <div key={issue.id || index} className="bg-card/90 border border-border/60 rounded-xl p-3 space-y-3">
-                          <div className="flex items-start justify-between gap-3">
+                          <div className="flex flex-wrap items-start justify-between gap-3">
                             <div className="min-w-0">
-                              <p className="font-bold text-sm text-foreground truncate">
+                              <p className="font-bold text-sm text-foreground break-words">
                                 {piece?.piece_name || (issue.kind === 'duplicate' ? 'Leitura duplicada' : 'Peça não registrada')}
                               </p>
                               <p className="text-[10px] text-muted-foreground font-mono mt-0.5">
@@ -1395,9 +1425,9 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
 
                       return (
                         <div key={piece.id} className="bg-card/90 border border-border/60 rounded-xl p-3 space-y-3">
-                          <div className="flex items-start justify-between gap-3">
-                            <div className="min-w-0">
-                              <p className="font-bold text-sm text-foreground truncate">
+                          <div className="flex flex-col items-start gap-2 sm:flex-row sm:justify-between sm:gap-3">
+                            <div className="min-w-0 flex-1">
+                              <p className="font-bold text-sm text-foreground break-words">
                                 {piece.piece_name || piece.description || 'Peça sem descrição'}
                               </p>
                               <p className="text-[10px] text-muted-foreground font-mono mt-0.5">
@@ -1485,7 +1515,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
               {alertDetails.piece && (
                 <div className="bg-slate-50 dark:bg-slate-900/40 border border-border/40 rounded-xl p-3.5 space-y-2">
                   <h4 className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Peça / Kit</h4>
-                  <div className="flex items-start justify-between gap-2">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
                       <p className="font-bold text-sm text-foreground">{alertDetails.piece.piece_name}</p>
                       <p className="text-xs text-muted-foreground font-mono mt-0.5">{alertDetails.piece.piece_uid}</p>
@@ -1577,8 +1607,9 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
               </div>
             </div>
           ) : (
-            <div className="text-center py-6 text-muted-foreground text-xs">
-              Não foi possível carregar os detalhes do alerta.
+            <div role="alert" className="space-y-3 text-center py-6 text-muted-foreground text-xs">
+              <p>{detailsError || 'Não foi possível carregar os detalhes do alerta.'}</p>
+              <Button variant="outline" onClick={() => handleOpenAlertDetails(selectedAlert)}>Tentar novamente</Button>
             </div>
           )}
 

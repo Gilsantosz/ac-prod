@@ -18,7 +18,7 @@ async function stub(name, source) {
 await stub('@/lib/AuthContext', `export const useAuth=()=>({user:{id:'synthetic-admin',role:'admin',permission_version:1}});`);
 await stub('@/lib/supabaseClient', `
 const now = new Date().toISOString();
-const piece = { id:'p1', piece_uid:'INTERNO-1', traceability_code:'09907624', piece_name:'Lateral teste', width:450, thickness:15, length:720, production_orders:{ order_number:'PED-123', customer_name:'Cliente teste' } };
+const piece = { id:'p1', piece_uid:'INTERNO-1', traceability_code:'09907624', piece_name:'TAMPONAMENTO INFERIOR 2575X250X15X250 MDF VERDE FLORESTA DESCRIÇÃO COMPLETA', width:450, thickness:15, length:720, production_orders:{ order_number:'PED-123', customer_name:'Cliente teste' } };
 window.mesFixture = { fail:false, queries:[], alerts:Array.from({length:83},(_,i)=>({ id:String(i).padStart(5,'0'), triggered_at:now, cell:i===82?'Corte':'Borda', severity:i===0?'critical':'warning', resolved:i===82, signature:(i===80?'high_duplicates':i===81?'collection_error':'stuck_pieces_group')+':'+i, message:'Lote do Cliente PED-'+(i===82?'999':'123')+' · Alerta '+i, metadata:{ type:i===80?'high_duplicates':i===81?'collection_error':'stuck_pieces_group', piece_count:i<80?1:0, piece_ids:i<80?['p1']:[], general_lot_code:'CARGA-1', client_lot_code:i===82?'PED-999':'PED-123', customer_name:'Cliente teste' } })) };
 function filtered(f={}) { return window.mesFixture.alerts.filter(a=> (!f.cell||a.cell===f.cell)&&(!f.severity||a.severity===f.severity)&&(!f.type||a.metadata.type===f.type)&&(!f.lot||a.metadata.general_lot_code===f.lot)&&(f.resolved==null||a.resolved===f.resolved)&&(!f.search||JSON.stringify([a.message,a.metadata]).toLowerCase().includes(f.search.toLowerCase()))); }
 export const supabase = { rpc(name, {p_filters:f={}}={}) {
@@ -27,7 +27,8 @@ export const supabase = { rpc(name, {p_filters:f={}}={}) {
   if(window.mesFixture.fail){resolve({error:new Error('Falha sintética')});return;}
   const rows=filtered(f);
   if(name==='get_mes_dashboard_alerts_v1'){resolve({data:rows.slice(offset,to+1),count:rows.length});return;}
-  const groups=new Map();for(const a of rows){const key=JSON.stringify([a.cell,a.severity,a.resolved,a.metadata.type]); if(!groups.has(key))groups.set(key,{...a,_count:0,metadata:{...a.metadata,piece_count:0}});const g=groups.get(key);g._count++;g.metadata.piece_count+=a.metadata.piece_count||0;}
+  // Match the production summary contract: groups have no alert id, message or piece_ids.
+  const groups=new Map();for(const a of rows){const key=JSON.stringify([a.cell,a.severity,a.resolved,a.metadata.type]); if(!groups.has(key))groups.set(key,{cell:a.cell,severity:a.severity,resolved:a.resolved,triggered_at:now,_count:0,metadata:{type:a.metadata.type,general_lot_code:a.metadata.general_lot_code,piece_count:0}});const g=groups.get(key);g._count++;g.metadata.piece_count+=a.metadata.piece_count||0;}
   resolve({data:{complete:true,groups:[...groups.values()]}});
  }};return q;
 }, from(table) {
@@ -66,6 +67,32 @@ try {
     const page = await context.newPage();
     const errors=[]; page.on('pageerror',e=>errors.push(e.message));
     await page.goto(`http://127.0.0.1:${server.httpServer.address().port}`);
+    // The operational central must list real rows, not summary groups.
+    await page.getByText('Pedido PED-123 · Alerta 0',{exact:true}).waitFor({timeout:15000});
+    await page.getByRole('button',{name:'Abrir Detalhes',exact:true}).first().click();
+    const centralDetail=page.getByRole('dialog');
+    await centralDetail.getByText('09907624',{exact:true}).first().waitFor();
+    await centralDetail.getByText('450 x 15 x 720 mm',{exact:true}).first().waitFor();
+    await centralDetail.getByText('PED-123',{exact:true}).first().waitFor();
+    await centralDetail.getByText('Cliente teste',{exact:true}).first().waitFor();
+    await centralDetail.getByRole('button',{name:'Enviar para reposição',exact:true}).waitFor();
+    await centralDetail.evaluate(node=>Promise.allSettled(node.getAnimations().map(animation=>animation.finished)));
+    assert.ok(await centralDetail.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'retention detail horizontal overflow');
+    assert.ok(await centralDetail.evaluate(node=>{const r=node.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1}),'retention detail outside viewport');
+    await page.screenshot({path:path.join(artifacts,`central-detail-${width}.png`)});
+    await centralDetail.getByRole('button',{name:'Fechar',exact:true}).click();
+    const pager=page.getByLabel('Paginação dos alertas',{exact:true});
+    await pager.getByRole('button',{name:'Próxima',exact:true}).click();
+    await page.getByText('Pedido PED-123 · Alerta 40',{exact:true}).waitFor();
+    await pager.getByRole('button',{name:'Próxima',exact:true}).click();
+    await page.getByText('Pedido PED-123 · Alerta 80',{exact:true}).waitFor();
+    assert.equal(await pager.getByRole('button',{name:'Próxima',exact:true}).isDisabled(),true);
+    await page.getByLabel('Tipo de Alerta',{exact:true}).selectOption('high_duplicates');
+    await page.getByText('1 alerta(s) · Página 1 de 1',{exact:true}).waitFor();
+    await page.getByLabel('Tipo de Alerta',{exact:true}).selectOption('all');
+    await page.getByLabel('Situação',{exact:true}).selectOption('resolved');
+    await page.getByText('Pedido PED-999 · Alerta 82',{exact:true}).waitFor();
+    await page.getByLabel('Situação',{exact:true}).selectOption('unresolved');
     await page.getByRole('link',{name:'Dashboard de Alertas',exact:true}).click();
     await page.getByRole('heading',{name:'Dashboard de Alertas MES',exact:true}).waitFor();
     const active = page.getByRole('button',{name:/^Alertas ativos/});
@@ -83,7 +110,9 @@ try {
     for (const name of [/^Críticos/,/^Peças retidas/,/^Resolvidos.*Alertas baixados/]) {
       await page.getByRole('button',{name}).click();
       await page.getByRole('dialog').waitFor();
+      await page.getByRole('dialog').evaluate(node=>Promise.allSettled(node.getAnimations().map(animation=>animation.finished)));
       await page.keyboard.press('Escape');
+      await page.getByRole('dialog').waitFor({state:'hidden'});
     }
     await active.click();
     const scope=page.getByRole('dialog');
@@ -100,6 +129,8 @@ try {
     await detail.getByText('PED-123',{exact:true}).first().waitFor();
     await detail.getByText('Cliente teste',{exact:true}).first().waitFor();
     assert.ok((await detail.getByRole('button',{name:/Enviar.*reposi/i}).count())>0);
+    await detail.evaluate(node=>Promise.allSettled(node.getAnimations().map(animation=>animation.finished)));
+    assert.ok(await detail.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'dashboard detail horizontal overflow');
     await page.screenshot({path:path.join(artifacts,`detail-${width}.png`)});
     await detail.getByRole('button',{name:'Fechar',exact:true}).click();
     await page.keyboard.press('Escape');

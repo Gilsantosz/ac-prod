@@ -34,6 +34,11 @@ export async function fetchMesAlertPage(client, filters = {}, page = 0, signal) 
   if (signal) query = query.abortSignal(signal);
   const { data, error, count } = await query;
   if (error) throw error;
+  // Summary groups deliberately lack identity and traceability. Never expose
+  // them as actionable alerts or silently render their missing fields as N/A.
+  if (!Array.isArray(data) || data.some(alert => !alert?.id || '_count' in alert)) {
+    throw new Error('A lista MES não retornou ocorrências completas. Atualize e tente novamente.');
+  }
   return { alerts: data || [], count };
 }
 
