@@ -4,6 +4,11 @@
 BEGIN;
 SET LOCAL lock_timeout='3s';
 SET LOCAL statement_timeout='120s';
+CREATE TEMP TABLE ws_original_counts ON COMMIT DROP AS
+ SELECT (SELECT count(*) FROM public.production_orders) AS orders,
+ (SELECT count(*) FROM public.production_lots) AS lots,
+ (SELECT count(*) FROM public.production_pieces) AS pieces,
+ (SELECT count(*) FROM public.production_stage_readings) AS readings;
 CREATE SCHEMA IF NOT EXISTS sector_workspace;
 REVOKE ALL ON SCHEMA sector_workspace FROM PUBLIC,anon;
 GRANT USAGE ON SCHEMA sector_workspace TO authenticated,service_role;
@@ -203,7 +208,9 @@ BEGIN
    END LOOP;
    FOR parent IN SELECT * FROM (VALUES ('production_lots','production_stage_readings','lot_id'),
       ('production_lots','production_routes','lot_id'),('production_orders','production_lots','production_order_id'),
-      ('production_orders','production_lots','order_id'),('promob_import_batches','production_lots','pcp_import_batch_id')) a(parent_relation,child_relation,child_column) LOOP
+      ('production_orders','production_lots','order_id'),('promob_import_batches','production_lots','pcp_import_batch_id'),
+      ('customer_covers','production_lots','customer_cover_id'),('customer_covers','packing_volumes','customer_cover_id'),
+      ('packing_volumes','packing_volume_items','volume_id'),('shipments','shipment_items','shipment_id')) a(parent_relation,child_relation,child_column) LOOP
      IF NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name=parent.child_relation AND column_name=parent.child_column) THEN CONTINUE; END IF;
      EXECUTE format($q$INSERT INTO pg_temp.ws_lineage
        SELECT %L,child.%I::text,own.sector_id FROM public.%I child
@@ -307,6 +314,12 @@ BEGIN
  FOR f IN SELECT c.oid,c.relname,c.reloptions FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
    WHERE n.nspname='public' AND c.relkind='v' LOOP
    original:=pg_get_viewdef(f.oid,true); revised:=original;
+-- PostgreSQL only infers functional dependencies for base-table primary keys,
+-- not for the equivalent security-invoker view used below.
+IF f.relname='v_customer_cover_summary' THEN
+ revised:=replace(revised,'GROUP BY cc.id;',
+ 'GROUP BY cc.id, cc.cover_code, cc.customer_name_exact, cc.general_lot_code, cc.pcp_import_batch_id, cc.status, cc.created_at, cc.closed_at, cc.shipped_at;');
+END IF;
    FOR r IN SELECT * FROM private.ws_relations WHERE kind IN('r','p','m') LOOP
      pattern:=format('(\m(?:FROM|JOIN)\s+)(?:public\.)?%s\M',r.relation_name);
      revised:=regexp_replace(revised,pattern,format('\1sector_workspace.%I',r.relation_name),'gi');
@@ -428,5 +441,15 @@ REVOKE ALL ON FUNCTION private.ws_requested_sector(),private.ws_candidate_sector
  private.ws_matches_in_sector(uuid,text,jsonb),private.ws_guard_write(),private.ws_link_new_station() FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION private.ws_requested_sector(),private.ws_candidate_sectors(text,jsonb),private.ws_infer_sector(text,jsonb),private.ws_matches(text,jsonb),private.ws_matches_in_sector(uuid,text,jsonb)
  TO authenticated,service_role;
+DO $preservation$
+BEGIN
+ IF EXISTS(SELECT 1 FROM pg_temp.ws_original_counts b WHERE
+   b.orders<>(SELECT count(*) FROM public.production_orders) OR
+   b.lots<>(SELECT count(*) FROM public.production_lots) OR
+   b.pieces<>(SELECT count(*) FROM public.production_pieces) OR
+   b.readings<>(SELECT count(*) FROM public.production_stage_readings)) THEN
+   RAISE EXCEPTION 'WORKSPACE_PRODUCTION_PRESERVATION_FAILED';
+ END IF;
+END; $preservation$;
 NOTIFY pgrst,'reload schema';
 COMMIT;
