@@ -1,4 +1,4 @@
-name: Sector source review snapshot
+name: Sector completion regression
 on:
   push:
     branches: [codex/sector-workspace-complete-20261001]
@@ -6,17 +6,67 @@ on:
 permissions:
   contents: read
 jobs:
-  snapshot:
+  reviewed-fixes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      revision: ${{ steps.revision.outputs.sha }}
     steps:
       - uses: actions/checkout@v6
         with:
-          persist-credentials: false
-      - run: git archive --format=tar HEAD -o /tmp/sector-source-current.tar
-      - uses: actions/upload-artifact@v4
+          ref: codex/sector-workspace-complete-20261001
+      - name: Apply reviewed diff only if exact checksum and original contexts match
+        run: |
+          echo '83d0456e4457fa18ee3d2155d997fd3db52bb9c5b3f22c89ed0327d29015d286  .sector-review.patch' | sha256sum --check
+          git apply --check .sector-review.patch
+          git apply .sector-review.patch
+          git diff --check
+          rm .sector-review.patch
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add supabase/changes/sector_workspace_isolation.sql tests/e2e/traceability-flow.spec.js tests/sectors/workspace-database.test.mjs tests/sectors/workspace-fixture.sql .sector-review.patch
+          git commit -m 'fix(sectors): preserve grouped views, root ownership and atomic production counts'
+          git push origin HEAD:codex/sector-workspace-complete-20261001
+      - id: revision
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+  regression:
+    needs: reviewed-fixes
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
         with:
-          name: sector-source-current
-          path: /tmp/sector-source-current.tar
-          retention-days: 1
-          if-no-files-found: error
+          ref: ${{ needs.reviewed-fixes.outputs.revision }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint && npm run typecheck
+      - run: npm run test:unit
+      - run: node --test tests/sectors/workspace-runtime.test.mjs tests/sectors/workspace-edge.test.mjs
+      - run: npm install --prefix /tmp/sector-test-engine --ignore-scripts --no-audit --no-fund @electric-sql/pglite@0.3.7
+      - run: node tests/sectors/workspace-database.test.mjs
+        env:
+          PGLITE_MODULE: /tmp/sector-test-engine/node_modules/@electric-sql/pglite/dist/index.js
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+        env:
+          VITE_APP_BASE: /ac-prod/
+          VITE_SUPABASE_URL: https://uozuzdfvnufsjsonswag.supabase.co
+          VITE_SUPABASE_ANON_KEY: public-e2e-test-only
+      - run: npx playwright test --workers=1 --timeout=90000
+        env:
+          VITE_SUPABASE_URL: https://uozuzdfvnufsjsonswag.supabase.co
+          VITE_SUPABASE_ANON_KEY: public-e2e-test-only
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sector-completion-evidence
+          path: |
+            test-results
+            playwright-report
+          retention-days: 3
