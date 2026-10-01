@@ -1,0 +1,23 @@
+name: Replacement and quality closure regression
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  synthetic-transaction:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: npm install --prefix /tmp/quality-test-engine --ignore-scripts --no-audit --no-fund @electric-sql/pglite@0.3.7
+      - run: node tests/quality/replacement-closure.test.mjs
+        env:
+          PGLITE_MODULE: /tmp/quality-test-engine/node_modules/@electric-sql/pglite/dist/index.js

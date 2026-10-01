@@ -133,7 +133,8 @@
     "typescript": "^5.8.2",
     "vite": "^6.1.0",
     "vitest": "^3.2.4",
-    "wait-on": "^9.1.0"
+    "wait-on": "^9.1.0",
+    "wrangler": "4.145.0"
   },
   "overrides": {
     "exceljs": {
