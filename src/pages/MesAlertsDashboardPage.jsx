@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '@/lib/AuthContext';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -209,6 +209,8 @@ export default function MesAlertsDashboardPage() {
   const [detailAlert, setDetailAlert] = useState(null);
   const [visibleCount, setVisibleCount] = useState(40);
   const [filters, setFilters] = useState({ cell: '', severity: '', type: '', lot: '', search: '' });
+  const sectorKey = searchParams.get('sector');
+  useEffect(() => { setScope(null); setDetailAlert(null); setVisibleCount(40); }, [user?.id, user?.permission_version, sectorKey]);
 
   const { data: allAlerts = [], isLoading, isError, error, refetch, isFetching, dataUpdatedAt } = useQuery({
     queryKey: ['all-alerts-list', 'summary', ...cacheScope, filters],
@@ -296,7 +298,7 @@ export default function MesAlertsDashboardPage() {
         {filterOptions.map(([key, label, getValue, getLabel]) => (
           <label key={key} className="min-w-0 text-xs font-semibold text-muted-foreground">
             {label}
-            <select aria-label={label} value={filters[key]} onChange={(event) => { setScope(null); setFilters((old) => ({ ...old, [key]: event.target.value })); }} className="mt-1.5 w-full rounded-xl border border-border bg-background p-2 text-foreground">
+            <select aria-label={label} value={filters[key]} onChange={(event) => { setScope(null); setVisibleCount(40); setFilters((old) => ({ ...old, [key]: event.target.value })); }} className="mt-1.5 w-full rounded-xl border border-border bg-background p-2 text-foreground">
               <option value="">Todos</option>
               {[...new Set(facetAlerts.map(getValue).filter(Boolean).map(String))].sort().map((value) => <option key={value} value={value}>{getLabel(value)}</option>)}
             </select>
@@ -304,7 +306,7 @@ export default function MesAlertsDashboardPage() {
         ))}
         <label className="min-w-0 text-xs font-semibold text-muted-foreground">
           Pedido ou cliente
-          <input aria-label="Pedido ou cliente" placeholder="Pesquisar…" value={filters.search} onChange={(event) => { setScope(null); setFilters((old) => ({ ...old, search: event.target.value })); }} className="mt-1.5 w-full rounded-xl border border-border bg-background p-2 text-foreground" />
+          <input aria-label="Pedido ou cliente" placeholder="Pesquisar…" value={filters.search} onChange={(event) => { setScope(null); setVisibleCount(40); setFilters((old) => ({ ...old, search: event.target.value })); }} className="mt-1.5 w-full rounded-xl border border-border bg-background p-2 text-foreground" />
         </label>
       </Card>
       {!isLoading && !isError && <p className="text-xs text-muted-foreground" aria-live="polite">

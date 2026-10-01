@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 
-// Read-only verification of the public Pages deployment; no auth or MES data.
-const site = 'https://gilsantosz.github.io/ac-prod/';
+// Read-only verification of the Cloudflare production deployment; no auth or MES data.
+const site = 'https://leoflow.net/';
 const expected = process.env.EXPECTED_COMMIT_SHA;
 if (!/^[a-f0-9]{40}$/.test(expected || '')) throw new Error('EXPECTED_COMMIT_SHA is required');
 let lastError;
