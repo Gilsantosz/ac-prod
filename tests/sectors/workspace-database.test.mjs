@@ -4,11 +4,33 @@ import assert from 'node:assert/strict';
 const engine = process.env.PGLITE_MODULE || '/tmp/sector-test-engine/node_modules/@electric-sql/pglite/dist/index.js';
 const {PGlite}=await import(engine);
 const db=new PGlite();
+let checks=0;
 await db.exec(await readFile(new URL('./workspace-fixture.sql',import.meta.url),'utf8'));
 await db.exec(await readFile(new URL('../../supabase/migrations/20261001135844_sector_profile_grants_editor_v1.sql',import.meta.url),'utf8'));
-try { await db.exec(await readFile(new URL('../../supabase/changes/sector_workspace_isolation.sql',import.meta.url),'utf8')); }
+try {
+ await db.exec(await readFile(new URL('../../supabase/migrations/20261001171651_sector_workspace_isolation_v1.sql',import.meta.url),'utf8'));
+ await db.exec(await readFile(new URL('../../supabase/migrations/20261001173446_sector_legacy_import_assignment_v1.sql',import.meta.url),'utf8'));
+ // Reproduce the installed headerless boundary before upgrading, then restore identity.
+ await db.exec("SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-000000000002',false),set_config('request.jwt.claim.role','authenticated',false),set_config('request.headers','{}',false); SET ROLE authenticated");
+ assert.equal((await db.query('SELECT fixture_aggregate()::int AS n')).rows[0].n,48); checks++;
+ assert.equal((await db.query('SELECT fixture_scan_total()::int AS n')).rows[0].n,4); checks++;
+ await db.exec("RESET ROLE; SELECT set_config('request.jwt.claim.sub','',false),set_config('request.jwt.claim.role','',false),set_config('request.headers','{}',false)");
+ // Existing explicit classifications and timestamps must remain byte-for-byte intact.
+ await db.exec("UPDATE private.ws_ownership SET source='request' WHERE relation_name='production_lots'");
+ const ownership = (await db.query('SELECT * FROM private.ws_ownership ORDER BY relation_name,resource_id')).rows;
+ const snapshots = (await db.query('SELECT * FROM private.ws_rollback_functions ORDER BY signature')).rows;
+ const scans = (await db.query('SELECT * FROM public.shipment_scans ORDER BY id')).rows;
+ const metadata = (await db.query("SELECT proname,proowner,proacl,proconfig,prosecdef FROM pg_proc WHERE proname IN('ws_matches_in_sector','ws_guard_write') ORDER BY proname")).rows;
+ const recalculation = (await db.query("SELECT md5(pg_get_functiondef('public.recalculate_replacement_lot_v2(uuid)'::regprocedure)) AS hash")).rows;
+ await db.exec(await readFile(new URL('../../supabase/migrations/20261002130410_sector_workspace_review_guards.sql',import.meta.url),'utf8'));
+ assert.deepEqual((await db.query("SELECT * FROM private.ws_ownership WHERE relation_name<>'shipment_scans' ORDER BY relation_name,resource_id")).rows,ownership); checks++;
+ for (const row of snapshots) assert.deepEqual((await db.query('SELECT * FROM private.ws_rollback_functions WHERE signature=$1',[row.signature])).rows,[row]); checks++;
+ assert.deepEqual((await db.query('SELECT * FROM public.shipment_scans ORDER BY id')).rows,scans); checks++;
+ assert.deepEqual((await db.query("SELECT proname,proowner,proacl,proconfig,prosecdef FROM pg_proc WHERE proname IN('ws_matches_in_sector','ws_guard_write') ORDER BY proname")).rows,metadata); checks++;
+ assert.deepEqual((await db.query("SELECT md5(pg_get_functiondef('public.recalculate_replacement_lot_v2(uuid)'::regprocedure)) AS hash")).rows,recalculation); checks++;
+
+}
 catch(e) { console.error('MIGRATION FAILED',e.message,e.where,e.detail,e.position); await db.close(); process.exit(1); }
-let checks=0;
 const read=async(q)=> (await db.query(q)).rows;
 const eq=async(q,expected)=>{assert.deepEqual(await read(q),expected);checks++;};
 const scope=async(id,uid='00000000-0000-0000-0000-000000000001')=>{
@@ -17,7 +39,6 @@ const scope=async(id,uid='00000000-0000-0000-0000-000000000001')=>{
 const denied=async(fn)=>{let ok=false;try{await fn();}catch(e){ok=e.code==='42501';}assert.ok(ok,'expected scoped denial');checks++;};
 try {
  await db.exec(await readFile(new URL('../../supabase/changes/replacement_recalculation_acl.sql',import.meta.url),'utf8'));
- await db.exec("INSERT INTO shipments(id) VALUES('50000000-0000-0000-0000-000000000003')");
  await eq('SELECT count(*)::int AS n FROM public.production_stage_readings',[{n:2}]);
  await scope('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
  await eq('SELECT order_number FROM public.production_orders ORDER BY order_number',[{order_number:'LSM-1'}]);
@@ -52,6 +73,7 @@ try {
  await scope('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','00000000-0000-0000-0000-000000000002');
  await eq('SELECT fixture_aggregate()::int AS n',[{n:11}]);
  await eq('SELECT scan_code FROM shipment_scans',[{scan_code:'LSM-SCAN'}]);
+ await eq('SELECT fixture_scan_total()::int AS n',[{n:1}]);
  await denied(()=>db.query("SELECT set_profile_sector_access_v1('00000000-0000-0000-0000-000000000004',ARRAY['aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa']::uuid[],'revision')"));
  await eq('SELECT reason FROM workday_calendar ORDER BY reason',[{reason:'Feriado compartilhado'},{reason:'Parada LSM'}]);
  await db.exec("UPDATE workday_calendar SET reason=reason WHERE cell IS NULL");checks++;
@@ -63,6 +85,7 @@ try {
    await eq('SELECT order_number FROM production_orders',[{order_number:'LSM-1'},{order_number:'NEW-LSM'},{order_number:'NEW-LSM-HIERARCHY'}]);
    await eq('SELECT fixture_aggregate()::int AS n',[{n:11}]);
    await eq('SELECT scan_code FROM shipment_scans',[{scan_code:'LSM-SCAN'}]);
+ await eq('SELECT fixture_scan_total()::int AS n',[{n:1}]);
    await db.exec("UPDATE operators SET name=name WHERE id='60000000-0000-0000-0000-000000000001'");checks++;
    await denied(()=>db.exec("SELECT fixture_mutate_lot('30000000-0000-0000-0000-000000000002')"));
    await denied(()=>db.exec("INSERT INTO shipment_scans(shipment_id,scan_code) VALUES('50000000-0000-0000-0000-000000000002','FORBIDDEN')"));
@@ -103,5 +126,5 @@ try {
  }
  await eq('SELECT count(*)::int AS n,sum(quantity)::int AS total FROM public.production_stage_readings',[{n:2,total:48}]);
  await eq("SELECT has_function_privilege('authenticated','public.recalculate_replacement_lot_v2(uuid)','EXECUTE') AS allowed",[{allowed:false}]);
- console.log(JSON.stringify({status:'passed',checks,production_fixture_preserved:true}));
+ console.log(JSON.stringify({status:'passed',checks,production_fixture_preserved:true,installed_upgrade_path:true,original_headerless_bypass_reproduced:true,ownership_and_rollback_snapshots_preserved:true}));
 } finally { await db.close(); }

@@ -313,6 +313,19 @@ describe('AuthProvider inactivity', () => {
     expect(context.isAuthenticated).toBe(true);
   });
 
+  it('revalida permissões do mesmo perfil sem contador administrativo e sem renovar atividade', async () => {
+    await start();
+    const revision = context.user.permission_version;
+    const activity = getLastSessionActivity();
+    mocks.profile.mockResolvedValueOnce({ data: { ...profile, permissions: { view_dashboards: false } } });
+    act(() => window.dispatchEvent(new Event('profile-permissions-changed')));
+    await advance(1);
+    expect(context.user.id).toBe(profile.id);
+    expect(context.user.permission_version).not.toBe(revision);
+    expect(context.user.permissions.view_dashboards).toBe(false);
+    expect(getLastSessionActivity()).toBe(activity);
+  });
+
   it('retry agendado não restaura acesso após logout explícito', async () => {
     await start();
     mocks.profile.mockResolvedValueOnce({ data: null, error: { status: 503 } });

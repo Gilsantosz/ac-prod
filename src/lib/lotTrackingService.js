@@ -1,3 +1,4 @@
+import { literalLotCodePattern } from './literalLotCodePattern.mjs';
 import { supabase } from '@/lib/supabaseClient';
 
 const EMPTY_TRACKING = Object.freeze({
@@ -328,7 +329,8 @@ export async function fetchLotTrackingPage({ page = 0, pageSize = 10 } = {}) {
 
 export async function findTrackingBatch(generalLotCode) {
   const { data, error } = await supabase.from('promob_import_batches')
-    .select('id').ilike('general_lot_code', generalLotCode.trim().replace(/[\\%_]/g, '\\$&')).limit(2);
+    .select('id').filter('general_lot_code', 'imatch',
+      literalLotCodePattern(generalLotCode)).limit(2);
   if (error) throw error;
   if (!data?.length) return null;
   if (data.length > 1) throw new Error('Código de lote geral ambíguo. Selecione o lote na lista.');

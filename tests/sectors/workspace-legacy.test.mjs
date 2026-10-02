@@ -4,9 +4,9 @@ const { PGlite } = await import(process.env.PGLITE_MODULE || '@electric-sql/pgli
 const db = new PGlite();
 try {
  await db.exec(await readFile(new URL('./workspace-fixture.sql',import.meta.url),'utf8'));
- await db.exec(`CREATE TABLE public.system_audit_logs(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),user_id uuid,action text,entity text,entity_id text,metadata jsonb,success boolean);`);
- await db.exec(await readFile(new URL('../../supabase/changes/sector_workspace_isolation.sql',import.meta.url),'utf8'));
+ await db.exec(await readFile(new URL('../../supabase/migrations/20261001171651_sector_workspace_isolation_v1.sql',import.meta.url),'utf8'));
  await db.exec(await readFile(new URL('../../supabase/changes/sector_legacy_import_assignment.sql',import.meta.url),'utf8'));
+ await db.exec(await readFile(new URL('../../supabase/migrations/20261002130410_sector_workspace_review_guards.sql',import.meta.url),'utf8'));
  const batch='80000000-0000-4000-8000-000000000001';const lsm='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
  await db.exec(`INSERT INTO promob_import_batches(id,file_name) VALUES('${batch}','Unassigned.csv'); INSERT INTO production_lots(pcp_import_batch_id,lot_code) VALUES('${batch}','Unassigned-lot');`);
  await db.exec(`SELECT set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false),set_config('request.jwt.claim.role','authenticated',false),set_config('request.headers','{"x-client-info":"acprod-workspace/1/${lsm}"}',false); SET ROLE authenticated;`);

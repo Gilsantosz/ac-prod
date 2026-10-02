@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -13,6 +13,7 @@ import {
 import { cn } from '@/lib/utils';
 import { supabase } from '@/lib/supabaseClient';
 import { fetchMesAlerts, fetchMesAlertPage, countAlerts, formatAlertMessage } from '@/lib/mesAlertsDashboard';
+import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
 import { useAuth } from '@/lib/AuthContext';
 import { formatPieceOrientingHeader } from '@/lib/pieceFormat';
 import { requestPieceReplacement } from '@/lib/collectionService';
@@ -241,9 +242,14 @@ function getIssueMessage(source) {
 export default function OperationalAlertsPanel({ detailAlert = null, onDetailClose, detailsOnly = false }) {
   const qc = useQueryClient();
   const { user } = useAuth();
-  const [searchParams] = useSearchParams();
-  const sectorKey = searchParams.get('sector');
-  const cacheScope = [user?.id, user?.permission_version, sectorKey];
+  const workspace = useSectorWorkspace();
+  const context = workspace?.context;
+  const cacheScope = [user?.id, user?.permission_version, context?.id, context?.generation];
+  const scopeKey = JSON.stringify(cacheScope);
+  const scopeRef = useRef(scopeKey);
+  scopeRef.current = scopeKey;
+  const previousScope = useRef(scopeKey);
+  const [selectedScope, setSelectedScope] = useState(null);
   const detailRequest = useRef(0);
   const closeDetails = () => {
     detailRequest.current += 1;
@@ -332,7 +338,15 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
     setSelectedAlert(null);
     setAlertDetails(null);
     setPage(0);
-  }, [user?.id, user?.permission_version, sectorKey]);
+    setLoadingDetails(false);
+    setDetailsError('');
+    setResolvingAlert(null);
+    setResolutionNote('');
+    setFilterSeverity('all'); setFilterCell('all'); setFilterType('all');
+    setFilterGeneralLot('all'); setFilterStatus('unresolved');
+    if (previousScope.current !== scopeKey) onDetailClose?.();
+    previousScope.current = scopeKey;
+  }, [scopeKey]);
 
   // Buscar histórico de ações
   const { data: actionHistory = [], refetch: refetchHistory } = useQuery({
@@ -380,6 +394,8 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
 
   const handleOpenAlertDetails = async (alert) => {
     const request = ++detailRequest.current;
+    const capturedScope = scopeKey;
+    setSelectedScope(capturedScope);
     setSelectedAlert(alert);
     setLoadingDetails(true);
     setDetailsError('');
@@ -638,7 +654,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
         lotData = lot;
       }
 
-      if (request !== detailRequest.current) return;
+      if (request !== detailRequest.current || capturedScope !== scopeRef.current) return;
       setAlertDetails({
         piece: pieceData,
         pieces: piecesData,
@@ -653,12 +669,12 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
         lot: lotData
       });
     } catch (e) {
-      if (request === detailRequest.current) {
+      if (request === detailRequest.current && capturedScope === scopeRef.current) {
         setDetailsError(e.message || 'Não foi possível carregar os detalhes.');
         toast.error(`Erro ao carregar detalhes: ${e.message}`);
       }
     } finally {
-      if (request === detailRequest.current) setLoadingDetails(false);
+      if (request === detailRequest.current && capturedScope === scopeRef.current) setLoadingDetails(false);
     }
   };
 
@@ -1251,7 +1267,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
 
       </>}
       {/* Modal de Detalhes da Peça / Retenção MES */}
-      <Dialog open={!!selectedAlert} onOpenChange={(open) => { if (!open) closeDetails(); }}>
+      <Dialog open={!!selectedAlert && selectedScope === scopeKey} onOpenChange={(open) => { if (!open) closeDetails(); }}>
         <DialogContent className="mes-alert-detail w-[calc(100vw-2rem)] max-w-2xl min-w-0 grid-cols-[minmax(0,1fr)] max-h-[90dvh] overflow-y-auto bg-card border border-border/70 rounded-2xl shadow-2xl p-4 sm:p-6 [overflow-wrap:anywhere] [&_*]:min-w-0">
           <DialogHeader className="space-y-1 pr-6 text-left">
             <DialogTitle className="flex items-center gap-2 text-foreground font-bold text-base">

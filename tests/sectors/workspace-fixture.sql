@@ -38,6 +38,7 @@ CREATE FUNCTION private.sector_can_read_operator(p_operator_id uuid) RETURNS boo
 CREATE FUNCTION private.current_profile_authorized_cells() RETURNS SETOF text LANGUAGE sql AS $$SELECT name FROM public.cells$$;
 CREATE FUNCTION private.assert_sector_global_read() RETURNS void LANGUAGE plpgsql AS $$BEGIN RETURN; END;$$;
 -- Representative existing SQL and PL/pgSQL SECURITY DEFINER readers (before migration).
+CREATE FUNCTION public.fixture_scan_total() RETURNS bigint LANGUAGE sql SECURITY DEFINER SET search_path=public AS $$SELECT count(*) FROM public.shipment_scans$$;
 CREATE FUNCTION public.fixture_aggregate() RETURNS bigint LANGUAGE sql SECURITY DEFINER SET search_path=public AS $$SELECT coalesce(sum(quantity),0) FROM public.production_stage_readings$$;
 CREATE FUNCTION public.fixture_lots() RETURNS SETOF public.production_lots LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$BEGIN RETURN QUERY SELECT l.* FROM public.production_lots l ORDER BY l.lot_code; END;$$;
 CREATE FUNCTION public.fixture_view_total() RETURNS bigint LANGUAGE sql SECURITY DEFINER SET search_path=public AS $$SELECT coalesce(sum(quantity),0) FROM collection_stage_facts$$;
@@ -57,7 +58,9 @@ INSERT INTO public.production_pieces(id,lot_id,piece_code) VALUES('40000000-0000
 INSERT INTO public.production_stage_readings(lot_id,piece_id,cell_name,quantity) VALUES('30000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000001','Corte LSM',11),('30000000-0000-0000-0000-000000000002','40000000-0000-0000-0000-000000000002','Corte CS',37);
 INSERT INTO public.backup_files(lot_id,file_name) VALUES('30000000-0000-0000-0000-000000000001','LSM.json'),('30000000-0000-0000-0000-000000000002','CS.json');
 INSERT INTO public.shipments(id,lot_id) VALUES('50000000-0000-0000-0000-000000000001','30000000-0000-0000-0000-000000000001'),('50000000-0000-0000-0000-000000000002','30000000-0000-0000-0000-000000000002');
+INSERT INTO public.shipments(id,lot_id) VALUES('50000000-0000-0000-0000-000000000003',NULL);
 INSERT INTO public.shipment_scans(shipment_id,piece_id,scan_code) VALUES('50000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000001','LSM-SCAN'),('50000000-0000-0000-0000-000000000002','40000000-0000-0000-0000-000000000002','CS-SCAN');
+INSERT INTO public.shipment_scans(shipment_id,piece_id,scan_code) VALUES('50000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000002','CONFLICT-SCAN'),('50000000-0000-0000-0000-000000000003','40000000-0000-0000-0000-000000000001','UNASSIGNED-SCAN');
 INSERT INTO public.workday_calendar(cell,reason) VALUES(NULL,'Feriado compartilhado'),('Corte LSM','Parada LSM'),('Corte CS','Parada CS');
 INSERT INTO public.operators(id,name) VALUES('60000000-0000-0000-0000-000000000001','Operador compartilhado');
 INSERT INTO public.sector_operators VALUES('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','60000000-0000-0000-0000-000000000001'),('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb','60000000-0000-0000-0000-000000000001');

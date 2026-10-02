@@ -182,6 +182,9 @@ BEGIN
      AND (selected IS NULL OR sector_id=selected) AND (auth.role()='service_role' OR private.sector_can_read(sector_id)));
  END IF;
  SELECT sector_id INTO assigned FROM private.ws_ownership WHERE relation_name=p_relation AND resource_id=p_row->>'id';
+ -- Scan enrollment assigns only complete, nonconflicting parent lineage.
+ -- Never infer a partially assigned scan into an authorized sector.
+ IF p_relation='shipment_scans' AND assigned IS NULL THEN RETURN false; END IF;
  -- Company-wide holidays have an explicit shared-calendar contract in the
  -- existing RLS boundary; they must remain available to OEE in each sector.
  IF p_relation='workday_calendar' AND assigned IS NULL AND nullif(btrim(p_row->>'cell'),'') IS NULL

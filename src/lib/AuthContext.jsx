@@ -14,6 +14,7 @@ import {
   requestSessionActivity, SESSION_ACTIVITY_EVENT, SESSION_ACTIVITY_STORAGE_KEY,
 } from '@/lib/sessionActivity';
 import { getCachedSystemSettings, loadSystemSettings, subscribeSystemSettings } from '@/lib/systemSettingsService';
+import { profileAuthorizationRevision } from '@/lib/profileAuthorizationRevision';
 import { resolveSessionPolicy } from '@/lib/sessionPolicy';
 import SessionTimeoutWarning from '@/components/auth/SessionTimeoutWarning';
 import { isAuthAccessDeniedError, isInvalidAuthSessionError } from '@/lib/authErrors';
@@ -43,10 +44,12 @@ const readProfile = async (supabaseUser) => {
   if (error) throw error;
   if (!profile) throw profileAccessError('USER_NOT_REGISTERED', 'Este e-mail ainda não foi cadastrado pelo administrador.');
   if (profile.active === false) throw profileAccessError('USER_INACTIVE', 'Esta conta está desativada. Procure o administrador.');
+  const permissions = profile.permissions || getDefaultPermissions(profile.role);
   return {
+    permission_version: profileAuthorizationRevision(profile, permissions),
     id: supabaseUser.id, email: profile.email || supabaseUser.email, name: profile.name,
     role: profile.role, cell: profile.cell || '',
-    permissions: profile.permissions || getDefaultPermissions(profile.role),
+    permissions,
     dashboard_layout: profile.dashboard_layout || null, managed_cells: profile.managed_cells || [],
     report_delivery_enabled: profile.report_delivery_enabled === true,
     receives_daily_report: profile.receives_daily_report === true, active: true,
@@ -421,6 +424,29 @@ export const AuthProvider = ({ children }) => {
       if (mountedRef.current) { setIsLoadingAuth(false); setAuthChecked(true); }
     }
   }, [alignSessionIdentity, commitSession, endSession, rejectUnauthorizedSession]);
+
+  useEffect(() => {
+    if (!isAuthenticated) return undefined;
+    let lastCheck = 0;
+    const revalidate = () => {
+      if (navigator.onLine === false || document.visibilityState !== 'visible'
+        || Date.now() - lastCheck < 5000) return;
+      lastCheck = Date.now();
+      void checkUserAuth();
+    };
+    const timer = setInterval(revalidate, 30_000);
+    window.addEventListener('focus', revalidate);
+    window.addEventListener('online', revalidate);
+    window.addEventListener('profile-permissions-changed', revalidate);
+    document.addEventListener('visibilitychange', revalidate);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', revalidate);
+      window.removeEventListener('online', revalidate);
+      window.removeEventListener('profile-permissions-changed', revalidate);
+      document.removeEventListener('visibilitychange', revalidate);
+    };
+  }, [isAuthenticated, checkUserAuth]);
 
   useEffect(() => {
     if (authConnectionError?.type !== 'auth_unavailable') return undefined;
