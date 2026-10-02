@@ -114,6 +114,10 @@ test('seletor permanece disponível na navegação, no quiosque e no celular', a
   test.setTimeout(90_000); // Eight independent reloads validate persisted scope, not a single interaction.
   const state = await fixture(page);
   await choose(page, CS);
+  await page.goto('operadores');
+  expect((await page.getByTestId('desktop-sidebar-slot').boundingBox()).y).toBe(0);
+  expect((await page.getByTestId('app-content').boundingBox()).y).toBe(0);
+  await page.screenshot({ path: 'tmp/sector-layout-desktop.png' });
   for (const route of ['resumo-diario', 'celulas-metas', 'gamificacao', 'relatorios', 'rastreabilidade', 'alertas-mes', 'reposicao/posto', 'quiosque']) {
     await page.goto(route);
     await expect(page.getByLabel('Trocar setor')).toBeVisible();
@@ -127,6 +131,9 @@ test('seletor permanece disponível na navegação, no quiosque e no celular', a
   const bounds = await page.getByTestId('sector-switcher').boundingBox();
   expect(bounds.x).toBeGreaterThanOrEqual(0);
   expect(bounds.x + bounds.width).toBeLessThanOrEqual(390);
+  expect((await page.getByRole('banner').boundingBox()).y).toBe(0);
+  expect((await page.getByTestId('app-content').boundingBox()).y).toBe(64);
+  await page.screenshot({ path: 'tmp/sector-layout-mobile.png' });
   const cellRequests = state.requests.filter((r) => r.path.endsWith('/cells'));
   expect(cellRequests.every((r) => r.sector === LSM || r.sector === CS), JSON.stringify(cellRequests)).toBe(true);
 });
