@@ -10,6 +10,8 @@ import { useAuth } from '@/lib/AuthContext';
 import { useSectors } from '@/hooks/useSectors';
 import { getSectorOptions, saveSector, activateSectorAccess } from '@/lib/sectorService';
 
+import UnassignedSectorImports from '@/components/sectors/UnassignedSectorImports';
+
 const emptyForm = () => ({ name: '', description: '', active: true, cellIds: [], operatorIds: [], profileIds: [] });
 
 function AssignmentList({ title, hint, items, selected, onChange, icon: Icon }) {
@@ -79,6 +81,7 @@ export default function Sectors() {
         <div className="flex flex-wrap gap-4 border-t border-border pt-3 text-xs text-muted-foreground"><span>{sector.operators?.length || 0} operadores</span><span>{sector.profile_ids?.length || 0} acessos autorizados</span></div>
       </article>)}
     </div>}
+    <UnassignedSectorImports />
     <Dialog open={Boolean(form)} onOpenChange={(isOpen) => { if (!isOpen && !mutation.isPending) setForm(null); }}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-5xl">
         <DialogHeader><DialogTitle>{form?.id ? 'Editar setor' : 'Novo setor'}</DialogTitle><DialogDescription>O vínculo de operadores organiza a equipe. Autorize a visualização separadamente em Pessoas autorizadas.</DialogDescription></DialogHeader>

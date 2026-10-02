@@ -4,7 +4,7 @@ export const WORKSPACE_HEADER_PREFIX = 'acprod-workspace/1/';
 export const CONTROL_RPCS = new Set(['list_sectors_v1', 'get_sector_access_status_v1',
   'get_active_sector_context_v1', 'get_profile_sector_access_v1', 'set_profile_sector_access_v1',
   'get_sector_options_v1', 'save_sector_v1', 'activate_sector_access_v1', 'logout_operator_session',
-  'get_workspace_release_v1']);
+  'get_workspace_release_v1', 'list_unassigned_sector_imports_v1']);
 export function workspaceError(message = 'O setor mudou. A operação anterior foi descartada.') {
   return Object.assign(new Error(message), { code: 'SECTOR_CONTEXT_CHANGED' });
 }

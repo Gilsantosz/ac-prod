@@ -111,6 +111,7 @@ test('resposta atrasada e revogação não reapresentam dados do setor anterior'
 });
 
 test('seletor permanece disponível na navegação, no quiosque e no celular', async ({ page }) => {
+  test.setTimeout(90_000); // Eight independent reloads validate persisted scope, not a single interaction.
   const state = await fixture(page);
   await choose(page, CS);
   for (const route of ['resumo-diario', 'celulas-metas', 'gamificacao', 'relatorios', 'rastreabilidade', 'alertas-mes', 'reposicao/posto', 'quiosque']) {

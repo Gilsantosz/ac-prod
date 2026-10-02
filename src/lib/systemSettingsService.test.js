@@ -44,7 +44,7 @@ describe('systemSettingsService', () => {
     const listener = vi.fn();
     const unsubscribe = service.subscribeSystemSettings(listener);
     workspace.context = { cells: [{ id: 'cs', name: 'Corte CS' }] };
-    service.refreshSystemSettingsCatalog();
+    window.dispatchEvent(new Event('sector-workspace-changed'));
     expect(listener.mock.calls.at(-1)[0].cell_catalog).toEqual(workspace.context.cells);
     unsubscribe();
     expect(service.getCachedSystemSettings().cell_catalog).toEqual(workspace.context.cells);

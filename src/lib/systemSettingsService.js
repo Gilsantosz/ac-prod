@@ -70,11 +70,17 @@ function handleStorage(event) {
 }
 
 export function subscribeSystemSettings(listener) {
-  if (!listeners.size) window.addEventListener('storage', handleStorage);
+  if (!listeners.size) {
+    window.addEventListener('storage', handleStorage);
+    window.addEventListener('sector-workspace-changed', refreshSystemSettingsCatalog);
+  }
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
-    if (!listeners.size) window.removeEventListener('storage', handleStorage);
+    if (!listeners.size) {
+      window.removeEventListener('storage', handleStorage);
+      window.removeEventListener('sector-workspace-changed', refreshSystemSettingsCatalog);
+    }
   };
 }
 
