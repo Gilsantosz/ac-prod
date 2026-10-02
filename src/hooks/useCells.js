@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import { getCells } from '@/lib/cellsGoalsService';
 import { useAuth } from '@/lib/AuthContext';
 import { getOperatorAllowedCells } from '@/lib/operatorCellRules';
+import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 
 const HOURS_KEY = { '1º Turno': 'hoursShift1', '2º Turno': 'hoursShift2', '3º Turno': 'hoursShift3' };
 
@@ -10,6 +11,7 @@ const HOURS_KEY = { '1º Turno': 'hoursShift1', '2º Turno': 'hoursShift2', '3º
 // para que todo o sistema reflita o cadastro de células e horas por turno.
 export function useCells() {
   const { user } = useAuth();
+  const context = getWorkspaceContext();
   const { data: cells = [], isLoading, refetch } = useQuery({
     queryKey: ['cells', user?.id, user?.permission_version],
     queryFn: getCells,
@@ -21,8 +23,12 @@ export function useCells() {
   });
 
   const scopedCells = useMemo(() => {
-    return getOperatorAllowedCells({ user, allCells: cells });
-  }, [cells, user]);
+    const allowed = getOperatorAllowedCells({ user, allCells: cells });
+    if (!context) return allowed;
+    const names = new Set(context.cells.map(c => String(c.name).trim().toLowerCase()));
+    const ids = new Set(context.cells.map(c => c.id));
+    return allowed.filter(c => ids.has(c.id) || names.has(String(c.name).trim().toLowerCase()));
+  }, [cells, user, context]);
 
   const activeCells = useMemo(
     () => scopedCells.filter((c) => c.active !== false),
