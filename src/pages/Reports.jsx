@@ -11,7 +11,7 @@ import { createProductionAnalysisReport } from '@/lib/reports/productionAnalysis
 import { formatDatePtBr, getDefaultReportPeriod } from '@/lib/reports/reportDataUtils';
 import ExecutiveDashboard from '@/components/reports/ExecutiveDashboard';
 import DateRangeFilter from '@/components/reports/DateRangeFilter';
-import OperationalInsights from '@/components/reports/OperationalInsights';
+import PageInsightsButton from '@/components/reports/PageInsightsButton';
 import ProductionUnitFilter from '@/components/reports/ProductionUnitFilter';
 import { filterProductionUnit, productionUnitOptions } from '@/lib/productionSelection';
 import ProductionAnalysisCharts from '@/components/reports/ProductionAnalysisCharts';
@@ -57,7 +57,7 @@ export default function Reports() {
       entries: filterProductionUnit(snapshot.entries, productionUnit),
       comparisonEntries: filterProductionUnit(snapshot.comparisonEntries, productionUnit),
       filters: { ...snapshot.filters, metric_unit: productionUnit },
-    }, { generatedBy: user?.name || user?.email || '' });
+    }, { generatedBy: user?.name || user?.email || '', includeInsights: false });
   }, [productionQuery.data, productionUnit, user?.email, user?.name]);
   const filtered = productionReport?.metadata?.analysis?.entries || [];
   const analysis = productionReport?.metadata?.analysis || {};
@@ -116,6 +116,13 @@ export default function Reports() {
               <label className="text-xs font-medium text-muted-foreground space-y-1 min-w-0 flex-1 sm:flex-none">Célula<select aria-label="Célula do relatório" value={cell} onChange={(e) => { setCell(e.target.value); setSelectedUnit(''); }} className="block w-full sm:w-52 h-10 rounded-lg border border-border bg-background px-3 text-sm text-foreground"><option value="all">Todas as células</option>{activeCells.map((c) => <option key={c.id || c.name} value={c.name}>{c.name}</option>)}</select></label>
               <label className="text-xs font-medium text-muted-foreground space-y-1">Turno<select aria-label="Turno do relatório" value={shift} onChange={(e) => setShift(e.target.value)} className="block h-10 rounded-lg border border-border bg-background px-3 text-sm text-foreground"><option value="all">Todos os turnos</option>{['1º Turno', '2º Turno', '3º Turno'].map((t) => <option key={t}>{t}</option>)}</select></label>
               <Button variant="outline" disabled={(activeTab === 'production' && !validRange) || productionQuery.isFetching || trendQuery.isFetching} onClick={() => activeTab === 'production' ? productionQuery.refetch() : trendQuery.refetch()} className="gap-2"><RefreshCw className={`h-4 w-4 ${productionQuery.isFetching || trendQuery.isFetching ? 'animate-spin' : ''}`} />Atualizar análise</Button>
+              <PageInsightsButton title="Insights dos Relatórios" contextLabel={`${activeTab === 'production' ? `${formatDatePtBr(range.from)} a ${formatDatePtBr(range.to)}` : month} · ${cell === 'all' ? 'Todas as células' : cell} · ${shift === 'all' ? 'Todos os turnos' : shift}`} revision={JSON.stringify([activeTab, range, month, cell, shift, selectedUnit])} disabled={activeTab === 'production' ? !validRange || !productionQuery.data || productionQuery.isFetching || productionQuery.isError : !trendQuery.data || trendQuery.isFetching || trendQuery.isError} generate={() => {
+                const snapshot = activeTab === 'production' ? productionQuery.data : trendQuery.data;
+                const unit = activeTab === 'production' ? productionUnit : trendUnit;
+                const report = createProductionAnalysisReport({ ...snapshot, entries: filterProductionUnit(snapshot.entries, unit), comparisonEntries: filterProductionUnit(snapshot.comparisonEntries || [], unit), filters: { ...snapshot.filters, metric_unit: unit } });
+                const items = report.metadata.analysis.insights;
+                return items.length ? items : [{ id: 'empty', title: 'Sem dados neste recorte', evidence: 'Não há registros válidos para os filtros do relatório.', action: 'Confira período, célula, turno e unidade antes de comparar resultados.' }];
+              }} />
             </div>
         </div>
         <TabsContent value="production" className="space-y-5">
@@ -139,7 +146,6 @@ export default function Reports() {
           ) : (
             <>
               <ExecutiveDashboard analysis={analysis} />
-              <OperationalInsights analysis={analysis} />
               <ProductionAnalysisCharts report={productionReport} />
             </>
           )}

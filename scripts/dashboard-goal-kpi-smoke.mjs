@@ -6,7 +6,7 @@ import { build } from 'vite';
 import { chromium } from 'playwright';
 import ExcelJS from 'exceljs';
 
-// Real Dashboard, queries, KPI/insight components, charts and export engine.
+// Real Dashboard, queries, KPI components, charts and export engine.
 // Only remote data/auth/layout persistence and unrelated lot polling are stubbed.
 // No account, credential, network data or writes to the production database.
 const repo = process.cwd();
@@ -86,14 +86,13 @@ try {
     assert.equal(await page.getByRole('button',{name:'Exportar',exact:true}).count(),1);
     const noOverflow=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Horizontal page overflow');
     await noOverflow();
-    await page.locator('summary').filter({hasText:'Conferir produção × meta'}).click();
-    await page.getByText('29/07/2026',{exact:true}).waitFor();
+    assert.equal(await page.getByRole('region',{name:'Insights de produção e metas'}).count(),0);
+    assert.equal(await page.getByRole('button',{name:'Gerar insights'}).count(),0);
     await noOverflow();
     for(const dark of [false,true]){
       await page.evaluate(d=>document.documentElement.classList.toggle('dark',d),dark);
       await page.waitForTimeout(400);
       await page.locator('[data-testid="executive-kpis"]').screenshot({path:path.join(artifacts,`kpis-${width}-${dark?'dark':'light'}.png`)});
-      await page.getByRole('region',{name:'Insights de produção e metas'}).screenshot({path:path.join(artifacts,`insights-${width}-${dark?'dark':'light'}.png`)});
     }
     await page.evaluate(()=>document.documentElement.classList.remove('dark'));
     // Click the real export menu and reopen the file. Two reads, one daily target.
@@ -111,6 +110,13 @@ try {
     summary.eachRow(row=>{if(row.getCell(1).value==='Meta · metros')exportedTarget=row.getCell(2).value;});
     assert.equal(exportedTarget,3000);
     assert.ok(workbook.getWorksheet('ANÁLISE').rowCount>5);
+    // The removed suggestion panel must not remove the goal-origin audit in exports.
+    let historicalOrigin = false;
+    workbook.getWorksheet('ANÁLISE').eachRow(row => row.eachCell(cell => {
+      const value = cell.value;
+      if ((value instanceof Date ? value.toISOString().slice(0,10) : String(value)) === '2026-07-29') historicalOrigin = true;
+    }));
+    assert.equal(historicalOrigin,true);
     // Simulate a registry mutation using the existing invalidation namespace.
     await page.evaluate(async()=>{window.goalFixture.goals[0].target=2000;await window.goalQueryClient.invalidateQueries({queryKey:['dailyGoals']});});
     await page.waitForFunction(()=>document.querySelector('[data-kpi="attainment"]')?.textContent.includes('50%'));
@@ -127,7 +133,7 @@ try {
     await page.waitForFunction(()=>document.querySelector('[data-kpi="produced"]')?.textContent.includes('1.000') && document.querySelector('button[aria-pressed="true"]')?.textContent.trim()==='peças');
     assert.match(await kpi('target').innerText(),/Sem base/);
     assert.match(await kpi('attainment').innerText(),/Sem base/);
-    await page.getByText('Peças não são metros nem chapas',{exact:true}).waitFor();
+    assert.equal(await page.getByText('Peças não são metros nem chapas',{exact:true}).count(),0);
     await page.getByRole('button',{name:'metros',exact:true}).click();
     await page.waitForFunction(()=>document.querySelector('[data-kpi="produced"]')?.textContent.includes('A medir'));
     assert.match(await kpi('attainment').innerText(),/Sem base/);

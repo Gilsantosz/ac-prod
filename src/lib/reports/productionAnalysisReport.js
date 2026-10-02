@@ -18,14 +18,14 @@ const METRIC_COLUMNS = [
 const fractions = (row) => ({ ...row, attainment: row.attainment == null ? null : row.attainment / 100,
   scrapRate: row.scrapRate == null ? null : row.scrapRate / 100 });
 
-export function createProductionAnalysisReport(snapshot, { generatedBy = '' } = {}) {
+export function createProductionAnalysisReport(snapshot, { generatedBy = '', includeInsights = true } = {}) {
   if (!snapshot?.period) throw new Error('Snapshot de produção inválido.');
-  const analysis = snapshot.goalContext ? buildDashboardGoalAnalysis(snapshot.entries || [], snapshot.goalContext.goals || [], { ...snapshot.goalContext, period: snapshot.period, filters: snapshot.filters }) : buildOperationalAnalysis(snapshot.entries || [], snapshot.comparisonPeriod ? snapshot.comparisonEntries || [] : []);
+  const analysis = snapshot.goalContext ? buildDashboardGoalAnalysis(snapshot.entries || [], snapshot.goalContext.goals || [], { ...snapshot.goalContext, period: snapshot.period, filters: snapshot.filters, includeInsights }) : buildOperationalAnalysis(snapshot.entries || [], snapshot.comparisonPeriod ? snapshot.comparisonEntries || [] : [], { includeInsights });
   if (snapshot.goalContext && snapshot.comparisonPeriod) {
     // Resolve the prior period against the same full history at its own dates,
     // never apply the current target/unit retroactively to the comparison.
     const prior = buildDashboardGoalAnalysis(snapshot.comparisonEntries || [], snapshot.goalContext.goals || [], {
-      ...snapshot.goalContext, period: snapshot.comparisonPeriod, filters: snapshot.filters,
+      ...snapshot.goalContext, period: snapshot.comparisonPeriod, filters: snapshot.filters, includeInsights,
     });
     analysis.previousUnits = prior.units;
   }

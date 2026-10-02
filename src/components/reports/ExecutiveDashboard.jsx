@@ -55,7 +55,7 @@ export default function ExecutiveDashboard({ analysis }) {
       {unavailable || analysis.goalCoverage.linked < analysis.goalCoverage.groups ? <Info className="h-4 w-4 text-amber-600" aria-hidden="true" /> : <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden="true" />}
       <span><strong className="text-foreground">{unavailable ? 'Base aguardando confirmação' : `${analysis.goalCoverage.linked}/${analysis.goalCoverage.groups} grupos com meta compatível`}</strong></span>
       <span>{analysis.goalCoverage.inherited} meta(s) herdadas do cadastro vigente</span>
-      <span>Conferência detalhada em “Leitura do período”</span>
+      <span>Confira os vínculos no cadastro de metas.</span>
     </div>}
   </section>;
 }

@@ -33,7 +33,7 @@ export function aggregateAnalysis(entries, keyFor) {
 }
 
 // Pure, bounded analysis over the already loaded snapshot. No polling or network calls.
-export function buildOperationalAnalysis(source = [], previousSource = []) {
+export function buildOperationalAnalysis(source = [], previousSource = [], { includeInsights = true } = {}) {
   const entries = normalizeAnalysisEntries(source);
   const previous = normalizeAnalysisEntries(previousSource);
   const cells = aggregateAnalysis(entries, (e) => JSON.stringify([e.cell, e.metric_unit]));
@@ -41,7 +41,7 @@ export function buildOperationalAnalysis(source = [], previousSource = []) {
   const previousUnits = aggregateAnalysis(previous, (e) => e.metric_unit);
   const downtime = cells.reduce((total, row) => total + row.downtime, 0);
   const insights = [];
-  const add = (id, level, title, evidence, action) => insights.push({ id, level, title, evidence, action });
+  const add = (id, level, title, evidence, action) => { if (includeInsights) insights.push({ id, level, title, evidence, action }); };
   const missingTargets = entries.filter((e) => e.target <= 0).length;
   if (missingTargets) add('missing-target', 'attention', 'Metas incompletas',
     `${missingTargets} de ${entries.length} registros não possuem meta positiva. O atingimento desses grupos fica sem base.`,
