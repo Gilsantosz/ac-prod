@@ -25,6 +25,14 @@ describe('selected-sector presentation', () => {
     expect(groups['Corte CS']).toEqual([local]);
     expect(groups.Outros).toEqual([foreign]);
   });
+  it('preserves unambiguous local aliases without creating foreign or ambiguous groups', () => {
+    const edge = { cells: ['Borda'] }, drill = { cells: ['Furacao'] }, foreign = { cells: ['Corte LSM'] };
+    const groups = groupOperatorsByCells([edge, drill, foreign], [{ name: 'Bordo' }, { name: 'Furação' }]);
+    expect(groups.Bordo).toEqual([edge]); expect(groups['Furação']).toEqual([drill]);
+    expect(groups.Outros).toEqual([foreign]);
+    const ambiguous = groupOperatorsByCells([{ cells: ['edge'] }, edge], [{ name: 'Bordo' }, { name: 'Borda' }]);
+    expect(ambiguous.Outros).toEqual([{ cells: ['edge'] }]); expect(ambiguous.Borda).toEqual([edge]);
+  });
   it('removes foreign primary labels and counts from display without truncating edit data', () => {
     const operator = { cells: ['Corte LSM', 'Corte CS'], primary_cell_id: 'lsm', primary_cell: { id: 'lsm', name: 'Corte LSM' }, primary_machine_id: 'm-lsm', primary_machine: { id: 'm-lsm', name: 'Máquina LSM' }, cell_assignments: [{ cell_id: 'lsm' }, { cell_id: 'cs' }], machine_assignments: [{ machine_id: 'm-lsm' }, { machine_id: 'm-cs' }] };
     const original = structuredClone(operator);
