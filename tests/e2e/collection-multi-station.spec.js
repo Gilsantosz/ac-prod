@@ -1,3 +1,4 @@
+import { sectorFixture } from './sector-fixture';
 import { expect, test } from 'playwright/test';
 
 test.setTimeout(60_000);
@@ -78,6 +79,7 @@ function createSharedBackend() {
     inFlightByProfile: new Map(),
     maxInFlightByProfile: new Map(),
     queryCounts: { snapshot: 0, history: 0, historyCount: 0, shiftKpis: 0 },
+    queryCountsByPage: new Map(),
     realtimeWebSockets: [],
   };
 
@@ -271,12 +273,23 @@ async function installSupabaseMock(context, backend, persona, browserProfile) {
     const url = new URL(request.url());
     const requestPath = url.pathname;
     const method = request.method();
+    const countQuery = (key) => {
+      backend.state.queryCounts[key] += 1;
+      const page = request.frame().page();
+      const counts = backend.state.queryCountsByPage.get(page)
+        || { snapshot: 0, history: 0, historyCount: 0, shiftKpis: 0 };
+      counts[key] += 1;
+      backend.state.queryCountsByPage.set(page, counts);
+    };
     const headers = { 'content-type': 'application/json', 'content-range': '0-0/1' };
     const fulfill = (body, status = 200) => route.fulfill({
       status,
       headers,
       body: body == null ? '' : JSON.stringify(body),
     });
+
+    const workspace = sectorFixture(requestPath, {id:persona.cellId,name:persona.cellName});
+    if (workspace !== undefined) return fulfill(workspace);
 
     if (requestPath.endsWith('/auth/v1/token')) {
       return fulfill({
@@ -376,19 +389,19 @@ async function installSupabaseMock(context, backend, persona, browserProfile) {
       });
     }
     if (requestPath.endsWith('/rest/v1/rpc/get_collection_dashboard_snapshot_v2')) {
-      backend.state.queryCounts.snapshot += 1;
+      countQuery('snapshot');
       return fulfill(snapshotFor(backend, persona));
     }
     if (requestPath.endsWith('/rest/v1/rpc/get_collection_history')) {
-      backend.state.queryCounts.history += 1;
+      countQuery('history');
       return fulfill([]);
     }
     if (requestPath.endsWith('/rest/v1/rpc/get_collection_history_count')) {
-      backend.state.queryCounts.historyCount += 1;
+      countQuery('historyCount');
       return fulfill(0);
     }
     if (requestPath.endsWith('/rest/v1/rpc/get_operator_shift_kpis_v2')) {
-      backend.state.queryCounts.shiftKpis += 1;
+      countQuery('shiftKpis');
       return fulfill({ approved: 20, rejected: 1, blocked: 1 });
     }
     if (requestPath.endsWith('/rest/v1/rpc/ingest_collection_batch_immediate_v3')) {
@@ -665,7 +678,9 @@ test('múltiplas estações isolam contexto, sincronizam lotes e não duplicam f
       .toBeGreaterThan(snapshotsBeforeContextSwitch);
     await expectLot(corteA, nextContext);
     await corteA.waitForTimeout(1_000);
-    const queriesBeforeKiosk = { ...backend.state.queryCounts };
+    // Fullscreen can notify sibling tabs of visibility/focus changes. Those
+    // tabs must reconcile independently; the focused station must not reload.
+    const queriesBeforeKiosk = { ...backend.state.queryCountsByPage.get(corteA) };
 
     await corteA.getByRole('button', { name: /Modo Foco/i }).click();
     const kiosk = corteA.getByTestId('collection-fullscreen-kiosk');
@@ -675,7 +690,7 @@ test('múltiplas estações isolam contexto, sincronizam lotes e não duplicam f
     await expect(kioskBanner).toContainText(nextContext.active_lot_code);
     await expect(kioskBanner).toContainText(nextContext.customer_name);
     await corteA.waitForTimeout(1_000);
-    expect(backend.state.queryCounts).toEqual(queriesBeforeKiosk);
+    expect(backend.state.queryCountsByPage.get(corteA)).toEqual(queriesBeforeKiosk);
 
     // Uma reconciliação compacta do mesmo lote pode omitir seus nomes; ela
     // continua atualizando as métricas sem apagar a identidade já confirmada.
@@ -683,7 +698,7 @@ test('múltiplas estações isolam contexto, sincronizam lotes e não duplicam f
       ...nextContext, active_general_lot_code: null, customer_name: null,
     });
     await kiosk.getByRole('button', { name: 'Atualizar', exact: true }).click();
-    await expect.poll(() => backend.state.queryCounts.snapshot).toBeGreaterThan(queriesBeforeKiosk.snapshot);
+    await expect.poll(() => backend.state.queryCountsByPage.get(corteA).snapshot).toBeGreaterThan(queriesBeforeKiosk.snapshot);
     await expect(kioskBanner).toContainText(nextContext.active_general_lot_code);
     await expect(kioskBanner).toContainText(nextContext.customer_name);
 

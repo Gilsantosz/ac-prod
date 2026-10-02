@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+const workspace = vi.hoisted(() => ({ context: null }));
+vi.mock('@/lib/sectorWorkspaceRuntime.mjs', () => ({ getWorkspaceContext: () => workspace.context }));
 const db = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn() }));
 vi.mock('@/lib/supabaseClient', () => ({ supabase: db }));
 
@@ -15,6 +17,7 @@ describe('systemSettingsService', () => {
 
   beforeEach(async () => {
     vi.resetModules();
+    workspace.context = { cells: [{ id: 'cell-1', name: 'Corte', active: true }] };
     localStorage.clear();
     readSettings = vi.fn().mockResolvedValue({ data: settings(), error: null });
     readCells = vi.fn().mockResolvedValue({ data: [{ id: 'cell-1', name: 'Corte', active: true }], error: null });
@@ -33,7 +36,23 @@ describe('systemSettingsService', () => {
     expect(first.cell_catalog[0].name).toBe('Corte');
     await service.loadSystemSettings();
     expect(readSettings).toHaveBeenCalledTimes(1);
-    expect(readCells).toHaveBeenCalledTimes(1);
+    expect(readCells).not.toHaveBeenCalled();
+  });
+
+  it('uses only the current workspace catalog across switches and removes it before login', async () => {
+    await service.loadSystemSettings();
+    const listener = vi.fn();
+    const unsubscribe = service.subscribeSystemSettings(listener);
+    workspace.context = { cells: [{ id: 'cs', name: 'Corte CS' }] };
+    window.dispatchEvent(new Event('sector-workspace-changed'));
+    expect(listener.mock.calls.at(-1)[0].cell_catalog).toEqual(workspace.context.cells);
+    unsubscribe();
+    expect(service.getCachedSystemSettings().cell_catalog).toEqual(workspace.context.cells);
+    expect((await service.loadSystemSettings()).cell_catalog).toEqual(workspace.context.cells);
+    workspace.context = null;
+    expect(service.getCachedSystemSettings().cell_catalog).toEqual([]);
+    expect(JSON.parse(localStorage.getItem('acprod_system_settings_v1')).cell_catalog).toEqual([]);
+    expect(readCells).not.toHaveBeenCalled();
   });
 
   it('does not invent a successful configuration when the migration is unavailable', async () => {

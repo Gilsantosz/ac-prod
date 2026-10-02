@@ -1,3 +1,4 @@
+import { beginWorkspaceExport } from '@/lib/workspaceExportGuard';
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
 import { drawBrandedPdfFooter, drawBrandedPdfHeader } from '@/lib/reportBranding';
@@ -13,6 +14,7 @@ const COLS = [
 ];
 
 export async function exportOccurrencesPdf(occurrences, dateStr, filterCell, filterShift, chartEl, filename = 'gargalos.pdf') {
+  const assertExportWorkspace = beginWorkspaceExport();
   // Filtra as ocorrências conforme os filtros ativos
   const filtered = occurrences.filter((o) => {
     if (o.date !== dateStr) return false;
@@ -118,5 +120,6 @@ export async function exportOccurrencesPdf(occurrences, dateStr, filterCell, fil
   }
 
   drawBrandedPdfFooter(doc);
+  assertExportWorkspace();
   doc.save(filename);
 }

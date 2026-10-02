@@ -79,5 +79,6 @@ export async function saveSector({ id, name, description = '', active = true,
   } });
   if (error) throw sectorError(error);
   if (!data?.id) throw new Error('O servidor não confirmou o cadastro do setor.');
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('sector-grants-changed'));
   return normalizeSector(data);
 }

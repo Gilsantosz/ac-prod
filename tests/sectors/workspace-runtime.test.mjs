@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createSectorRuntime, pendingBelongsToSector} from '../../src/lib/sectorWorkspaceRuntime.mjs';
+const a={id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',active:true,cells:[{name:'Corte LSM'}]};
+const b={id:'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',active:true,cells:[]};
+test('missing and frozen scopes cannot enqueue writes',()=>{const r=createSectorRuntime(); r.enable();assert.throws(()=>r.assert());r.activate(a);r.freeze();assert.throws(()=>r.beginLocalWrite());r.thaw();const h=r.beginLocalWrite();assert.throws(()=>r.freeze());h.finish();r.freeze();});
+test('switch discards late read body even if fetch ignores abort',async()=>{const r=createSectorRuntime();r.enable();r.activate(a);let finish;const pending=r.fetch('https://example.test/rest/v1/production_orders',{},()=>new Promise(resolve=>{finish=resolve;}));r.activate(b);finish(new Response('[]'));await assert.rejects(pending,{code:'SECTOR_CONTEXT_CHANGED'});});
+test('every request captures sector, including the response body',async()=>{const r=createSectorRuntime();r.enable();r.activate(a);let h;const response=await r.fetch('https://example.test/rest/v1/production_orders',{},async(_,init)=>{h=init.headers.get('x-client-info');return new Response('[1]');});assert.equal(h,'acprod-workspace/1/'+a.id);assert.deepEqual(await response.json(),[1]);});
+test('missing scope never means global and auth remains independent',async()=>{const r=createSectorRuntime();r.enable();await assert.rejects(r.fetch('https://e.test/rest/v1/production_orders',{},()=>assert.fail('no request')));const response=await r.fetch('https://e.test/auth/v1/token',{},async()=>new Response('{}'));assert.equal(response.status,200);});
+test('write semaphore holds until response data completes',async()=>{const r=createSectorRuntime();r.enable();r.activate(a);let finish;const pending=r.fetch('https://e.test/rest/v1/production_orders',{method:'POST'},()=>new Promise(resolve=>{finish=resolve;}));assert.throws(()=>r.freeze());finish(new Response('{}'));await pending; r.freeze();});
+test('queue recovery uses original sector or matching legacy cell',()=>{assert.equal(pendingBelongsToSector({sector_id:a.id},b),false);assert.equal(pendingBelongsToSector({cellName:'Corte LSM'},a),true);assert.equal(pendingBelongsToSector({},a),false);});

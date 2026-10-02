@@ -1,9 +1,11 @@
+import { beginWorkspaceExport } from '@/lib/workspaceExportGuard';
 // Gera PDF da Análise de Tendência capturando os gráficos da tela via html2canvas.
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
 import { drawBrandedPdfFooter, drawBrandedPdfHeader } from '@/lib/reportBranding';
 
 export async function exportTrendPdf({ month, containerEl }) {
+  const assertExportWorkspace = beginWorkspaceExport();
   const doc = new jsPDF('p', 'mm', 'a4');
   const pageW = doc.internal.pageSize.getWidth();
   const pageH = doc.internal.pageSize.getHeight();
@@ -44,5 +46,6 @@ export async function exportTrendPdf({ month, containerEl }) {
   }
 
   drawBrandedPdfFooter(doc);
+  assertExportWorkspace();
   doc.save(`analise-tendencia-${month}.pdf`);
 }

@@ -1,3 +1,4 @@
+import { getWorkspaceContext, workspaceError } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { supabase } from '@/lib/supabaseClient';
 import { runtimeEnvironment } from '@/lib/runtimeEnvironment';
 import { recordAiRequest } from './aiAuditService';
@@ -59,10 +60,13 @@ async function request(path, { payload, signal } = {}) {
 }
 export const getConversationStatus = (signal) => request('status', { signal });
 export async function askConversation(question, { user, history = [], includeData = false, sectorId = '', cell = '', days = 7, webSearch = false, signal } = {}) {
+  const workspace = getWorkspaceContext();
+  if (workspace) sectorId = workspace.id;
   const started = performance.now();
   const answer = await request('chat', { payload: { question,
     history: webSearch ? [] : history.slice(-10).map(({ role, content }) => ({ role, content: content.slice(0, 1200) })),
     includeData, sectorId: webSearch ? '' : sectorId, cell: webSearch ? '' : cell, days, webSearch }, signal });
+  if (workspace && getWorkspaceContext() !== workspace) throw workspaceError();
   if (signal?.aborted) throw new DOMException('Consulta cancelada.', 'AbortError');
   const auditController = new AbortController();
   const stopAudit = () => auditController.abort();

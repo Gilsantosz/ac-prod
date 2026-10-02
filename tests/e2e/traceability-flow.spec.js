@@ -1,3 +1,4 @@
+import { sectorFixture } from './sector-fixture';
 import { expect, test } from 'playwright/test';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -184,6 +185,9 @@ async function mockSupabase(page) {
     const headers = { 'content-type': 'application/json', 'content-range': '0-0/1' };
     const fulfill = (body, status = 200) => route.fulfill({ status, headers, body: body == null ? '' : JSON.stringify(body) });
 
+    const workspace = sectorFixture(path, {id:'cell-cut',name:'Corte'});
+    if (workspace !== undefined) return fulfill(workspace);
+
     if (path.endsWith('/auth/v1/token')) {
       return fulfill({
         access_token: jwt(),
@@ -238,8 +242,19 @@ async function mockSupabase(page) {
     }
     if (path.endsWith('/rest/v1/production_stage_readings')) return fulfill(state.readings);
 
+    if (path.endsWith('/rest/v1/rpc/get_general_lot_tracking_bundle_v1')) {
+      // The current page requests one atomic bundle for the selected batch.
+      return fulfill({ tracking: trackingPayload(true), route_progress: null, completion_metrics: null });
+    }
+
     if (path.endsWith('/rest/v1/rpc/get_general_lot_tracking')) {
       return fulfill(trackingPayload(Boolean(request.postDataJSON()?.p_batch_id)));
+    }
+    if (path.endsWith('/rest/v1/rpc/get_general_lot_tracking_bundle_v1')) {
+      return fulfill({tracking:trackingPayload(true),route_progress:null,completion_metrics:null});
+    }
+    if (path.endsWith('/rest/v1/promob_import_batches')) {
+      return fulfill([{id:'batch-15587',general_lot_code:'15587',production_lots:[{id:'client-lot-1'}]}]);
     }
 
     if (path.endsWith('/rest/v1/rpc/operator_login_v2')) {
@@ -436,7 +451,7 @@ test('exibe lote geral antes dos lotes de clientes e abre o dashboard preditivo'
   await expect(page.getByText('15587', { exact: true })).toBeVisible();
   await expect(page.getByText('143332', { exact: true })).toBeVisible();
   await expect(page.getByText('143403', { exact: true })).toBeVisible();
-  await expect(page.getByText('2 lotes na mesma capa')).toBeVisible();
+  await expect(page.getByText('2 pedidos na mesma capa')).toBeVisible();
 
   await page.goto('acompanhamento-lotes');
   await expect(page.getByRole('heading', { name: 'Acompanhamento e Previsão de Lotes' })).toBeVisible();

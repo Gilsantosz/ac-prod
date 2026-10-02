@@ -52,9 +52,9 @@ import ReplacementPage from '@/pages/ReplacementPage';
 import ReplacementStationPage from '@/pages/ReplacementStationPage';
 import QualityPage from '@/pages/QualityPage';
 import Traceability from '@/pages/Traceability';
-import { useProductionRealtimeSync } from '@/hooks/useProductionRealtimeSync';
+import { SectorWorkspaceProvider, SectorWorkspaceRoute } from '@/components/sectors/SectorWorkspace';
 import { isSupabaseConfigured } from '@/lib/supabaseClient';
-import { shouldEnableGlobalProductionRealtime } from '@/lib/realtimeRoutePolicy';
+
 
 const AcProdRedirect = () => {
   const location = useLocation();
@@ -90,13 +90,6 @@ const MissingSupabaseConfiguration = () => (
 
 const AuthenticatedApp = () => {
   const { user, isLoadingAuth, authError, navigateToLogin } = useAuth();
-  const location = useLocation();
-  const globalRealtimeEnabled = !!user
-    && !isLoadingAuth
-    && !authError
-    && shouldEnableGlobalProductionRealtime(location.pathname, location.search);
-  useProductionRealtimeSync({ enabled: globalRealtimeEnabled });
-
   // Show loading spinner while checking auth
   if (isLoadingAuth) {
     return (
@@ -126,6 +119,7 @@ const AuthenticatedApp = () => {
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/reset-password" element={<ResetPassword />} />
       <Route element={<ProtectedRoute unauthenticatedElement={<Navigate to="/login" replace />} />}>
+        <Route element={<SectorWorkspaceRoute />}>
         <Route path="/quiosque" element={
           <KioskLayout>
             <KioskDashboard />
@@ -197,6 +191,7 @@ const AuthenticatedApp = () => {
           <Route path="/lancamento-manual" element={<Navigate to="/baixa-manual" replace />} />
           <Route path="/pcp/manual" element={<Navigate to="/baixa-manual" replace />} />
         </Route>
+        </Route>
       </Route>
 
       <Route path="*" element={<PageNotFound />} />
@@ -231,7 +226,7 @@ function App() {
           <AppRouter {...(!isElectron ? { basename: routerBase } : {})}>
             <CustomTitleBar />
             <ScrollToTop />
-            <AuthenticatedApp />
+            <SectorWorkspaceProvider><AuthenticatedApp /></SectorWorkspaceProvider>
           </AppRouter>
 
           <Toaster />

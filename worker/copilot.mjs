@@ -91,7 +91,8 @@ export async function loadSnapshot(body, profile, headers, fetcher, now = new Da
       and: `(created_at.gte.${range.startDate}T00:00:00-03:00,created_at.lt.${nextDate(range.endDate)}T00:00:00-03:00)`,
       cell_name: inFilter(names), order: 'created_at.desc,id.asc' },
   };
-  const rows = Object.fromEntries(await Promise.all(Object.entries(specs).map(async ([table, params]) => [table, await readRows(table, params, headers, fetcher)])));
+  const scopedHeaders = { ...headers, 'x-client-info': `acprod-workspace/1/${body.sectorId}` };
+  const rows = Object.fromEntries(await Promise.all(Object.entries(specs).map(async ([table, params]) => [table, await readRows(table, params, scopedHeaders, fetcher)])));
   return { generatedAt: now.toISOString(), sector: sectors.data[0].name, cells: names,
     ...summarize(rows, range), scopeBasis: 'Supabase JWT/RLS + sector_profiles + sector_cells + células do perfil; vínculos atuais',
     scopeNotice: 'Registros legados vinculados pela célula; transferências históricas de células entre setores precisam ser verificadas antes de comparar períodos.' };

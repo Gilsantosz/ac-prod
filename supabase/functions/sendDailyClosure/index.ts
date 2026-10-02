@@ -1,4 +1,4 @@
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
+import { createWorkspaceClient } from '../_shared/sectorWorkspace.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -29,7 +29,7 @@ Deno.serve(async (request) => {
   const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
   if (!supabaseUrl || !serviceRoleKey) return json({ success: false, error: 'Serviço de fechamento indisponível.' }, 503);
 
-  const admin = createClient(supabaseUrl, serviceRoleKey, {
+  const admin = createWorkspaceClient(request, supabaseUrl, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
   let temporaryScheduleId: string | null = null;

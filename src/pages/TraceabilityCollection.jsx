@@ -1,3 +1,4 @@
+import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -178,7 +179,7 @@ export default function TraceabilityCollection({ embedded = false }) {
   }, [feedbackSessionId]);
   const [feedbackState, setFeedback] = useState(() => {
     try {
-      return restoreCollectionFeedback(localStorage.getItem('traceability-last-feedback'), feedbackSessionId);
+      return restoreCollectionFeedback(localStorage.getItem(`traceability-last-feedback:${getWorkspaceContext()?.id || 'legacy'}`), feedbackSessionId);
     } catch {}
     return null;
   });
@@ -197,7 +198,7 @@ export default function TraceabilityCollection({ embedded = false }) {
   useEffect(() => {
     let restored = null;
     try {
-      restored = restoreCollectionFeedback(localStorage.getItem('traceability-last-feedback'), feedbackSessionId);
+      restored = restoreCollectionFeedback(localStorage.getItem(`traceability-last-feedback:${getWorkspaceContext()?.id || 'legacy'}`), feedbackSessionId);
     } catch {}
     feedbackRef.current = restored;
     // Um feedback restaurado pertence à sessão, mas pode ter sido produzido
@@ -279,10 +280,10 @@ export default function TraceabilityCollection({ embedded = false }) {
           } : null,
           lot_progress_percent: newFeedback.lot_progress_percent,
         };
-        localStorage.setItem('traceability-last-feedback', JSON.stringify(toSave));
+        localStorage.setItem(`traceability-last-feedback:${getWorkspaceContext()?.id || 'legacy'}`, JSON.stringify(toSave));
       } catch {}
     } else {
-      try { localStorage.removeItem('traceability-last-feedback'); } catch {}
+      try { localStorage.removeItem(`traceability-last-feedback:${getWorkspaceContext()?.id || 'legacy'}`); } catch {}
     }
     return newFeedback;
   }, [feedbackSessionId]);
@@ -310,7 +311,7 @@ export default function TraceabilityCollection({ embedded = false }) {
       const pCell = opSession.cells?.find(c => c.id === opSession.primary_cell);
       if (pCell) return pCell.name;
     }
-    try { return user?.cell || localStorage.getItem('traceability-cell') || ''; }
+    try { return user?.cell || localStorage.getItem(`traceability-cell:${getWorkspaceContext()?.id || 'legacy'}`) || ''; }
     catch { return user?.cell || ''; }
   });
   const selectedCellId = useMemo(() => (
@@ -355,7 +356,7 @@ export default function TraceabilityCollection({ embedded = false }) {
 
   useEffect(() => {
     if (!cellName) return;
-    try { localStorage.setItem('traceability-cell', cellName); }
+    try { localStorage.setItem(`traceability-cell:${getWorkspaceContext()?.id || 'legacy'}`, cellName); }
     catch { /* armazenamento indisponível */ }
   }, [cellName]);
 
@@ -406,7 +407,7 @@ export default function TraceabilityCollection({ embedded = false }) {
     if (displayMachines.length === 1) {
       setMachine(displayMachines[0]);
     } else if (displayMachines.length > 1) {
-      const savedId = sessionStorage.getItem(`selected-machine-id-${cellName}`);
+      const savedId = sessionStorage.getItem(`selected-machine-id-${getWorkspaceContext()?.id || 'legacy'}-${cellName}`);
       const savedMachine = displayMachines.find(m => m.id === savedId);
       if (savedMachine) {
         setMachine(savedMachine);
@@ -434,9 +435,9 @@ export default function TraceabilityCollection({ embedded = false }) {
     if (confirmedContext) return;
     setMachine(selected);
     if (selected) {
-      sessionStorage.setItem(`selected-machine-id-${cellName}`, selected.id);
+      sessionStorage.setItem(`selected-machine-id-${getWorkspaceContext()?.id || 'legacy'}-${cellName}`, selected.id);
     } else {
-      sessionStorage.removeItem(`selected-machine-id-${cellName}`);
+      sessionStorage.removeItem(`selected-machine-id-${getWorkspaceContext()?.id || 'legacy'}-${cellName}`);
     }
   };
 

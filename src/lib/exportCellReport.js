@@ -1,3 +1,4 @@
+import { beginWorkspaceExport } from '@/lib/workspaceExportGuard';
 import { jsPDF } from 'jspdf';
 import { efficiency, scrapRate, sumBy } from '@/lib/productionMetrics';
 import { drawBrandedPdfFooter, drawBrandedPdfHeader } from '@/lib/reportBranding';
@@ -7,6 +8,7 @@ const SHIFTS = ['1º Turno', '2º Turno', '3º Turno'];
 // Gera um PDF formatado com o resumo diário de uma célula:
 // eficiência, metas alcançadas e observações por turno.
 export async function exportCellReport(cell, date, entries, filename, periodLabel) {
+  const assertExportWorkspace = beginWorkspaceExport();
   const doc = new jsPDF();
   const cellEntries = entries.filter((e) => e.cell === cell && (!date || e.date === date));
   const periodSlug = String(date || periodLabel || 'geral')
@@ -99,5 +101,6 @@ export async function exportCellReport(cell, date, entries, filename, periodLabe
   });
 
   drawBrandedPdfFooter(doc);
+  assertExportWorkspace();
   doc.save(filename || `relatorio-${cell}-${periodSlug || 'geral'}.pdf`);
 }

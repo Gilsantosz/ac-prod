@@ -95,7 +95,7 @@ function AppShell() {
   const mobileOnlyClass = desktopPointer ? 'md:hidden' : '';
 
   return (
-    <div className="relative flex h-[100dvh] w-full overflow-hidden bg-background">
+    <div className="relative flex h-[100dvh] w-full overflow-hidden bg-background pt-16">
       {!kiosk && desktopPointer && (
         <div
           className={cn(

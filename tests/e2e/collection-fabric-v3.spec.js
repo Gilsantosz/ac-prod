@@ -1,3 +1,4 @@
+import { sectorFixture } from './sector-fixture';
 import { expect, test } from 'playwright/test';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -161,6 +162,9 @@ async function mockCollectionV3(page) {
       headers,
       body: body == null ? '' : JSON.stringify(body),
     });
+
+    const workspace = sectorFixture(requestPath, {id:cellId,name:'Corte'});
+    if (workspace !== undefined) return fulfill(workspace);
 
     if (requestPath.endsWith('/auth/v1/token')) {
       return fulfill({

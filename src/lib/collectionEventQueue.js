@@ -1,3 +1,4 @@
+import { sectorRuntime } from '@/lib/sectorWorkspaceRuntime.mjs';
 /**
  * AC.Prod — Fila de eventos de coleta durável (IndexedDB)
  *
@@ -463,6 +464,12 @@ export function notifyCollectionQueueChange() {
  * @returns {string} client_event_id gerado
  */
 export async function enqueueCollectionEvent(payload) {
+  const hold = sectorRuntime.beginLocalWrite();
+  try { return await enqueueScopedCollectionEvent({ ...payload, ...(hold.context ? { sector_id: hold.context.id } : {}) }); }
+  finally { hold.finish(); }
+}
+
+async function enqueueScopedCollectionEvent(payload) {
   const safePayload = sanitizeCollectionEventPayload(payload || {});
   const now = new Date().toISOString();
   const capturedAtClient = safePayload.captured_at_client

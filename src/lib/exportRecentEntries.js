@@ -1,3 +1,4 @@
+import { beginWorkspaceExport } from '@/lib/workspaceExportGuard';
 import { jsPDF } from 'jspdf';
 import { efficiency, sumBy } from '@/lib/productionMetrics';
 import {
@@ -58,6 +59,7 @@ export function exportRecentEntriesCSV(entries, filterLabel = 'Todos') {
 }
 
 export async function exportRecentEntriesPDF(entries, filterLabel = 'Todos') {
+  const assertExportWorkspace = beginWorkspaceExport();
   // Configura paisagem (landscape)
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
   const totalProduced = sumBy(entries, 'produced');
@@ -163,5 +165,6 @@ export async function exportRecentEntriesPDF(entries, filterLabel = 'Todos') {
 
   drawBrandedPdfFooter(doc);
   const timestamp = new Date().toISOString().split('T')[0];
+  assertExportWorkspace();
   doc.save(`historico-apontamentos-${timestamp}.pdf`);
 }

@@ -1,3 +1,4 @@
+import { beginWorkspaceExport } from '@/lib/workspaceExportGuard';
 const pct = value => Number.isFinite(value) ? `${value}%` : 'Sem base';
 const qty = value => value == null ? '—' : Number(value).toLocaleString('pt-BR');
 import { jsPDF } from 'jspdf';
@@ -9,6 +10,7 @@ import { drawBrandedPdfFooter, drawBrandedPdfHeader } from '@/lib/reportBranding
 // Pronto para impressão ou envio por e-mail. Se `chartsEl` for informado,
 // os gráficos do dashboard são incluídos como imagem.
 export async function exportOeeReport({ overall, byCell, occurrences = [], meta = {}, chartsEl }, filename = 'relatorio-oee.pdf') {
+  const assertExportWorkspace = beginWorkspaceExport();
   const doc = new jsPDF();
   const M = 14;
   let y = await drawBrandedPdfHeader(doc, {
@@ -153,5 +155,6 @@ export async function exportOeeReport({ overall, byCell, occurrences = [], meta 
   }
 
   drawBrandedPdfFooter(doc);
+  assertExportWorkspace();
   doc.save(filename);
 }

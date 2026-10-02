@@ -16,6 +16,9 @@ async function stub(name, source) {
   aliases.push({ find: name, replacement: target });
 }
 await stub('@/lib/AuthContext', `export const useAuth=()=>({user:{id:'synthetic-admin',role:'admin',permission_version:1}});`);
+// This harness mounts isolated pages, without the authenticated application shell.
+// Workspace switching/revocation has its own full-shell Playwright scenarios.
+await stub('@/components/sectors/SectorWorkspace', `export const useSectorWorkspace=()=>null;`);
 await stub('@/lib/supabaseClient', `
 const now = new Date().toISOString();
 const piece = { id:'p1', piece_uid:'INTERNO-1', traceability_code:'09907624', piece_name:'TAMPONAMENTO INFERIOR 2575X250X15X250 MDF VERDE FLORESTA DESCRIÇÃO COMPLETA', width:450, thickness:15, length:720, production_orders:{ order_number:'PED-123', customer_name:'Cliente teste' } };

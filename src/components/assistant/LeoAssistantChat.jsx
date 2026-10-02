@@ -5,6 +5,7 @@ import LeoLogo from '@/components/ui/LeoLogo';
 import { askLeoAssistant } from '@/lib/assistant/leoAssistant';
 import { executeAiAction } from '@/lib/ai/aiActionExecutor';
 import { cn } from '@/lib/utils';
+import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 
 const WELCOME = {
   id: 'welcome',
@@ -17,7 +18,7 @@ const QUICK_PROMPTS = ['Localizar um lote', 'Insights produtivos', 'Ajuda para n
 const CHAT_STORAGE_VERSION = 'v2';
 
 function storageKey(user) {
-  return `leo-assistant-chat:${CHAT_STORAGE_VERSION}:${user?.id || user?.email || 'session'}`;
+  return `leo-assistant-chat:${CHAT_STORAGE_VERSION}:${user?.id || user?.email || 'session'}:${getWorkspaceContext()?.id || 'no-sector'}`;
 }
 
 function loadMessages(user) {

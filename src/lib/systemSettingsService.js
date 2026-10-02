@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabaseClient';
+import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 
 const CACHE_KEY = 'acprod_system_settings_v1';
 const CACHE_TTL_MS = 60_000;
@@ -32,21 +33,29 @@ function validSnapshot(value) {
 // Cache contains configuration only. It allows the same screen policy after a
 // reload without blocking login on a slow network; the database stays authoritative.
 export function getCachedSystemSettings() {
-  if (cached) return cached;
+  if (cached) return scopedSettings(cached);
   try {
     const stored = JSON.parse(window.localStorage.getItem(CACHE_KEY) || 'null');
     if (validSnapshot(stored)) cached = stored;
   } catch { /* Browsers with blocked storage use the in-memory snapshot. */ }
-  return cached;
+  return cached ? scopedSettings(cached) : null;
+}
+
+function scopedSettings(settings) {
+  return { ...settings, cell_catalog: getWorkspaceContext()?.cells || [] };
+}
+
+export function refreshSystemSettingsCatalog() {
+  if (cached) listeners.forEach((listener) => listener(scopedSettings(cached)));
 }
 
 function publishSettings(settings) {
   // A read begun before an admin save must not replace the new version.
-  if (cached && cached.version > settings.version) return cached;
+  if (cached && cached.version > settings.version) return scopedSettings(cached);
   cached = settings;
-  try { window.localStorage.setItem(CACHE_KEY, JSON.stringify(settings)); } catch { /* optional cache */ }
-  listeners.forEach((listener) => listener(settings));
-  return settings;
+  try { window.localStorage.setItem(CACHE_KEY, JSON.stringify({ ...settings, cell_catalog: [] })); } catch { /* optional cache */ }
+  listeners.forEach((listener) => listener(scopedSettings(settings)));
+  return scopedSettings(settings);
 }
 
 function handleStorage(event) {
@@ -55,44 +64,35 @@ function handleStorage(event) {
     const settings = JSON.parse(event.newValue);
     if (validSnapshot(settings) && (!cached || settings.version >= cached.version)) {
       cached = settings;
-      listeners.forEach((listener) => listener(settings));
+      listeners.forEach((listener) => listener(scopedSettings(settings)));
     }
   } catch { /* Ignore malformed cross-tab cache updates. */ }
 }
 
 export function subscribeSystemSettings(listener) {
-  if (!listeners.size) window.addEventListener('storage', handleStorage);
+  if (!listeners.size) {
+    window.addEventListener('storage', handleStorage);
+    window.addEventListener('sector-workspace-changed', refreshSystemSettingsCatalog);
+  }
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
-    if (!listeners.size) window.removeEventListener('storage', handleStorage);
+    if (!listeners.size) {
+      window.removeEventListener('storage', handleStorage);
+      window.removeEventListener('sector-workspace-changed', refreshSystemSettingsCatalog);
+    }
   };
-}
-
-async function loadCells(signal) {
-  const cells = [];
-  const pageSize = 500;
-  for (let from = 0; ; from += pageSize) {
-    const { data, error } = await supabase.from('cells')
-      .select('id,name,active').order('id').range(from, from + pageSize - 1).abortSignal(signal);
-    if (error) throw error;
-    cells.push(...(data || []));
-    if (!data || data.length < pageSize) return cells;
-  }
 }
 
 export async function loadSystemSettings({ force = false } = {}) {
   if (pendingLoad) return pendingLoad;
-  if (!force && cached && Date.now() - fetchedAt < CACHE_TTL_MS) return cached;
+  if (!force && cached && Date.now() - fetchedAt < CACHE_TTL_MS) return scopedSettings(cached);
   pendingLoad = (async () => {
     const controller = new AbortController();
     let timeout;
     try {
-      const [settingsResult, cellCatalog] = await Promise.race([
-        Promise.all([
-          supabase.from('system_settings').select(SETTINGS_FIELDS).eq('id', 'session').maybeSingle().abortSignal(controller.signal),
-          loadCells(controller.signal),
-        ]),
+      const settingsResult = await Promise.race([
+        supabase.from('system_settings').select(SETTINGS_FIELDS).eq('id', 'session').maybeSingle().abortSignal(controller.signal),
         new Promise((_, reject) => {
           timeout = setTimeout(() => {
             controller.abort();
@@ -105,7 +105,7 @@ export async function loadSystemSettings({ force = false } = {}) {
         throw new Error('As configurações do sistema ainda não estão disponíveis. Recarregue e tente novamente.');
       }
       fetchedAt = Date.now();
-      return publishSettings({ ...settingsResult.data, cell_catalog: cellCatalog });
+      return publishSettings({ ...settingsResult.data, cell_catalog: [] });
     } finally {
       clearTimeout(timeout);
     }

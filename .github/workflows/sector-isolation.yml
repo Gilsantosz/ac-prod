@@ -1,0 +1,49 @@
+name: Selected sector isolation
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, codex/integrate-sector-workspace]
+permissions:
+  contents: read
+jobs:
+  sector-boundaries:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node --test tests/sectors/workspace-runtime.test.mjs tests/sectors/workspace-edge.test.mjs
+      - run: npm install --prefix /tmp/sector-test-engine --ignore-scripts --no-audit --no-fund @electric-sql/pglite@0.3.7
+      - run: node tests/sectors/workspace-database.test.mjs
+        env:
+          PGLITE_MODULE: /tmp/sector-test-engine/node_modules/@electric-sql/pglite/dist/index.js
+      - run: node tests/sectors/workspace-legacy.test.mjs
+        env:
+          PGLITE_MODULE: /tmp/sector-test-engine/node_modules/@electric-sql/pglite/dist/index.js
+      - run: npx vitest run src/components/sectors/SectorWorkspace.test.jsx src/lib/workspaceExportGuard.test.js src/lib/sectorWorkspaceRealtime.test.js --testTimeout=15000
+      - run: npm run lint && npm run typecheck
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+        env:
+          VITE_APP_BASE: /ac-prod/
+          VITE_SUPABASE_URL: https://uozuzdfvnufsjsonswag.supabase.co
+          VITE_SUPABASE_ANON_KEY: public-e2e-test-only
+      - run: npx playwright test --workers=1
+        env:
+          VITE_SUPABASE_URL: https://uozuzdfvnufsjsonswag.supabase.co
+          VITE_SUPABASE_ANON_KEY: public-e2e-test-only
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sector-browser-evidence
+          path: |
+            test-results
+            playwright-report
+          retention-days: 3

@@ -1,3 +1,4 @@
+import { beginWorkspaceExport } from '@/lib/workspaceExportGuard';
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
 import { efficiency, scrapRate, sumBy } from '@/lib/productionMetrics';
@@ -64,6 +65,7 @@ function writeTable(doc, entries, startY) {
 
 // Gera PDF incluindo a imagem dos gráficos do dashboard (elemento DOM)
 export async function exportPDFWithCharts(entries, meta = {}, chartsEl, filename = 'relatorio-producao.pdf') {
+  const assertExportWorkspace = beginWorkspaceExport();
   const doc = new jsPDF();
   const totalProduced = sumBy(entries, 'produced');
   const totalTarget = sumBy(entries, 'target');
@@ -95,10 +97,12 @@ export async function exportPDFWithCharts(entries, meta = {}, chartsEl, filename
 
   writeTable(doc, entries, y);
   drawBrandedPdfFooter(doc);
+  assertExportWorkspace();
   doc.save(filename);
 }
 
 export async function exportPDF(entries, meta = {}, filename = 'relatorio-producao.pdf') {
+  const assertExportWorkspace = beginWorkspaceExport();
   const doc = new jsPDF();
   const totalProduced = sumBy(entries, 'produced');
   const totalTarget = sumBy(entries, 'target');
@@ -117,5 +121,6 @@ export async function exportPDF(entries, meta = {}, filename = 'relatorio-produc
 
   writeTable(doc, entries, y);
   drawBrandedPdfFooter(doc);
+  assertExportWorkspace();
   doc.save(filename);
 }

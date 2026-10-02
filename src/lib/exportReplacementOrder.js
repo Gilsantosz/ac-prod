@@ -1,3 +1,4 @@
+import { beginWorkspaceExport } from '@/lib/workspaceExportGuard';
 import { jsPDF } from 'jspdf';
 import {
   drawBrandedPdfFooter,
@@ -472,12 +473,15 @@ export function createPromobReplacementLabelPdf(order) {
 }
 
 export async function downloadReplacementTechnicalPdf(order) {
+  const assertExportWorkspace = beginWorkspaceExport();
   const doc = await createReplacementTechnicalPdf(order);
   const data = buildReplacementDocumentData(order);
+  assertExportWorkspace();
   doc.save(`reposicao-${data.replacementCode}.pdf`);
 }
 
 export function printPromobReplacementLabel(order) {
+  const assertExportWorkspace = beginWorkspaceExport();
   const doc = createPromobReplacementLabelPdf(order);
   const data = buildReplacementDocumentData(order);
 
@@ -487,5 +491,6 @@ export function printPromobReplacementLabel(order) {
     if (printWindow) return;
   }
 
+  assertExportWorkspace();
   doc.save(`etiqueta-promob-${data.replacementCode}.pdf`);
 }
