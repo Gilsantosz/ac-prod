@@ -717,20 +717,23 @@ def main() -> int:
     app = read(repo / "src" / "App.jsx")
     app_layout = read(repo / "src" / "components" / "layout" / "AppLayout.jsx")
     daily_summary = read(repo / "src" / "pages" / "DailySummary.jsx")
+    workspace = read(repo / "src" / "components" / "sectors" / "SectorWorkspace.jsx")
     realtime_mounts = sum(
         content.count("useProductionRealtimeSync(") + content.count("useRealtimeSync(")
-        for content in (app, app_layout, daily_summary)
+        for content in (app, app_layout, daily_summary, workspace)
     )
-    if realtime_mounts != 1 or "useProductionRealtimeSync(" not in app:
-        fail(f"Realtime global deve ter exatamente um proprietário; encontrado={realtime_mounts}")
+    if realtime_mounts != 1 or "useProductionRealtimeSync(" not in workspace:
+        fail(f"Realtime setorial deve ter exatamente um proprietário; encontrado={realtime_mounts}")
     require_all(
-        app,
+        workspace,
         (
-            "const { user, isLoadingAuth, authError, navigateToLogin } = useAuth();",
+            "const { user } = useAuth();",
             "shouldEnableGlobalProductionRealtime(location.pathname, location.search)",
-            "useProductionRealtimeSync({ enabled: globalRealtimeEnabled });",
+            "useProductionRealtimeSync({ enabled: shouldEnableGlobalProductionRealtime(location.pathname, location.search) });",
+            "state.context && <ScopedRealtime />",
+            "user?.id}:${state.context?.generation || 'setup'}",
         ),
-        "Realtime condicionado à sessão autenticada e à rota",
+        "Realtime condicionado à sessão, ao setor validado e à rota",
     )
     realtime_route_policy = read(repo / "src" / "lib" / "realtimeRoutePolicy.js")
     require_all(
