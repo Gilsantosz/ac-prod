@@ -1,4 +1,5 @@
 import { expect, test } from 'playwright/test';
+import { CONTROL_RPCS } from '../../src/lib/sectorWorkspaceRuntime.mjs';
 
 // Synthetic identities only; every Supabase HTTP request is intercepted.
 const ADMIN = '00000000-0000-4000-8000-000000000001';
@@ -17,7 +18,7 @@ async function fixture(page) {
   const profile = { id: ADMIN, email: user.email, name: 'Administrador de teste', role: 'admin', active: true, permissions: {} };
   const encode = (v) => Buffer.from(JSON.stringify(v)).toString('base64url');
   const token = `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({ sub: ADMIN, role: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600 })}.fixture-not-a-real-signature`;
-  const state = { allowed: sectors, requests: [], delayLSM: null };
+  const state = { allowed: sectors, requests: [], delayLSM: null, legacyCells: false };
   await page.route('**://*.supabase.co/**', async (route) => {
     const req = route.request();
     const url = new URL(req.url());
@@ -39,7 +40,10 @@ async function fixture(page) {
       const next = state.allowed.find((s) => s.id === req.postDataJSON()?.p_sector_id);
       return next ? respond(next) : respond({ message: 'SECTOR_ACCESS_DENIED', code: '42501' }, 403);
     }
-    if (name === 'profiles') return respond(req.headers().accept?.includes('object+json') ? profile : [profile]);
+    if (name === 'profiles') {
+      if (req.headers().accept?.includes('object+json') || url.searchParams.has('id') || !state.legacyCells) return respond(req.headers().accept?.includes('object+json') ? profile : [profile]);
+      return respond([profile, { id: '00000000-0000-4000-8000-000000000002', name: 'Conta sintética compartilhada', email: 'shared@example.invalid', role: 'operator', active: true, managed_cells: ['Corte LSM'], access_scope: { cells: ['Corte LSM'] }, permissions: {} }]);
+    }
     if (name === 'logout_operator_session') return respond({ success: true });
     if (url.pathname.includes('/functions/v1/')) return respond({ success: true });
     if (name === 'cells') return respond(sectors.find((s) => s.id === id)?.cells || []);
@@ -49,6 +53,7 @@ async function fixture(page) {
       const rows = !sector?.cells.length ? [] : [{ id: `operator-${id}`, name: `Operador exclusivo ${sector.name}`,
         login_name: `operador.${sector.name.toLowerCase()}`, active: true, primary_cell: sector.cells[0],
         primary_cell_id: sector.cells[0].id, cell_assignments: [], machine_assignments: [] }];
+      if (state.legacyCells && rows[0]) Object.assign(rows[0], { cells: ['Corte LSM', 'Corte CS'], primary_cell_id: sectors[0].cells[0].id, primary_cell: sectors[0].cells[0], cell_assignments: sectors.slice(0, 2).map(s => ({ cell_id: s.cells[0].id, active: true, cells: { name: s.cells[0].name } })) });
       return respond(rows).catch(() => {}); // An aborted old request must not reappear after a switch.
     }
     if (name === 'get_general_lot_tracking') return respond({ general_lots: [], stage_models: [] });
@@ -136,4 +141,35 @@ test('seletor permanece disponível na navegação, no quiosque e no celular', a
   await page.screenshot({ path: 'tmp/sector-layout-mobile.png' });
   const cellRequests = state.requests.filter((r) => r.path.endsWith('/cells'));
   expect(cellRequests.every((r) => r.sector === LSM || r.sector === CS), JSON.stringify(cellRequests)).toBe(true);
+});
+
+test('campos legados de contas e operadores não exibem células de outro setor', async ({ page }) => {
+  test.setTimeout(120_000);
+  const state = await fixture(page); state.legacyCells = true;
+  await choose(page, CS);
+  await page.goto('usuarios');
+  await expect(page.getByText('shared@example.invalid', { exact: true })).toBeVisible();
+  await expect(page.getByText('Sem células vinculadas neste setor')).toBeVisible();
+  await expect(page.getByText('Corte LSM', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Administrador global', { exact: true })).toBeVisible();
+  await page.goto('operadores');
+  await expect(page.getByText('Operador exclusivo CS', { exact: true })).toBeVisible();
+  await expect(page.getByText('Corte LSM', { exact: true })).toHaveCount(0);
+  await page.goto('celulas-metas');
+  await page.getByRole('button', { name: 'Vínculos', exact: true }).click();
+  await expect(page.getByText('Corte CS', { exact: true })).toBeVisible();
+  await expect(page.getByText('Corte LSM', { exact: true })).toHaveCount(0);
+  await choose(page, LSM);
+  await page.goto('usuarios');
+  await expect(page.getByText('Corte LSM', { exact: true })).toBeVisible();
+  await expect(page.getByText('Corte CS', { exact: true })).toHaveCount(0);
+  // Other operational pages keep the same selected-sector transport boundary.
+  for (const route of ['oee', 'qualidade', 'pcp', 'logs-sistema', 'logs-integridade']) {
+    await page.goto(route);
+    await expect(page.getByLabel('Trocar setor')).toHaveValue(LSM);
+    await expect(page.getByTestId('app-content')).toBeVisible();
+  }
+  const ownProfile = r => r.path.endsWith('/profiles');
+  const unscoped = state.requests.filter(r => r.path.includes('/rest/v1/') && !ownProfile(r) && !r.path.endsWith('/system_settings') && !CONTROL_RPCS.has(r.path.split('/').pop()) && r.sector !== CS && r.sector !== LSM);
+  expect(unscoped).toEqual([]);
 });

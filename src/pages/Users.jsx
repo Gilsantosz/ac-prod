@@ -12,6 +12,8 @@ import CreateUserModal from '@/components/users/CreateUserModal';
 import AccountSectorAccessPanel from '@/components/sectors/AccountSectorAccessPanel';
 import { grantNewProfileSectors } from '@/lib/sectorAccessEditorService';
 import { getSectorAccessStatus } from '@/lib/sectorService';
+import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
+import { profileCellNames, visibleProfileCells } from '@/lib/selectedSectorPresentation';
 import UserList from '@/components/users/UserList';
 import ReportSchedulesManager from '@/components/users/ReportSchedulesManager';
 import PageHeader from '@/components/ui/PageHeader';
@@ -24,6 +26,7 @@ import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 export default function Users() {
+  const context = getWorkspaceContext();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const [saving, setSaving] = useState(false);
@@ -272,7 +275,8 @@ export default function Users() {
   useEffect(() => {
     if (selectedUserForScope) {
       const scope = selectedUserForScope.access_scope || {};
-      setSelectedCells(selectedUserForScope.managed_cells || scope.cells || []);
+      // Keep hidden assignments when saving; only current-sector options are rendered.
+      setSelectedCells(profileCellNames(selectedUserForScope));
       setSelectedMachines(scope.machines || []);
     } else {
       setSelectedCells([]);
@@ -515,9 +519,9 @@ export default function Users() {
                         <p className="font-medium text-foreground">{u.name || u.email.split('@')[0]}</p>
                         <p className="text-[10px] text-muted-foreground capitalize">{u.role}</p>
                       </div>
-                      {(u.managed_cells?.length > 0 || u.access_scope?.cells?.length > 0) && (
+                      {visibleProfileCells(u, context).length > 0 && (
                         <Badge variant="secondary" className="text-[10px]">
-                          {(u.managed_cells || u.access_scope.cells).length} cél.
+                          {visibleProfileCells(u, context).length} cél.
                         </Badge>
                       )}
                     </button>

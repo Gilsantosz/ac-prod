@@ -31,6 +31,8 @@ import {
 } from '@/lib/roleProfiles';
 import PageAccessMatrix, { normalizePagePermissions } from '@/components/users/PageAccessMatrix';
 import ResetPasswordDialog from '@/components/users/ResetPasswordDialog';
+import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
+import { visibleProfileCells } from '@/lib/selectedSectorPresentation';
 
 const PERMISSION_LABELS = {
   view_dashboards: 'Painéis',
@@ -79,6 +81,7 @@ export default function UserList({
 }) {
   const [resetUser, setResetUser] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const context = getWorkspaceContext();
 
   const filteredUsers = users.filter((user) => {
     if (!searchQuery.trim()) return true;
@@ -98,7 +101,7 @@ export default function UserList({
           <h3 className="flex items-center gap-2 text-lg font-semibold text-foreground">
             <Users className="h-5 w-5 text-primary" /> Colaboradores cadastrados ({users.length})
           </h3>
-          <p className="text-xs text-muted-foreground">Contas, papéis, células autorizadas e permissões do sistema.</p>
+          <p className="text-xs text-muted-foreground">{context ? `Contas autorizadas em ${context.name}. As células exibidas pertencem a este setor; administradores têm acesso global.` : 'Contas, papéis, células autorizadas e permissões do sistema.'}</p>
         </div>
 
         <div className="flex w-full items-center gap-3 sm:w-auto">
@@ -160,6 +163,8 @@ function UserCard({
   readOnly,
 }) {
   const { activeCells } = useCells();
+  const context = getWorkspaceContext();
+  const displayCells = visibleProfileCells(user, context);
   const [isEditing, setIsEditing] = useState(false);
   const [showPermissionsDetails, setShowPermissionsDetails] = useState(false);
   const [editName, setEditName] = useState(user.name || '');
@@ -298,15 +303,16 @@ function UserCard({
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="font-mono text-sm font-bold tracking-tight text-foreground">{user.email}</p>
-                  <Badge variant={role === 'admin' ? 'default' : 'outline'} className={`text-[10px] font-semibold ${roleClass}`}>{getSystemRoleLabel(role, { short: true })}</Badge>
+                  <Badge variant={role === 'admin' ? 'default' : 'outline'} className={`text-[10px] font-semibold ${roleClass}`}>{role === 'admin' && context ? 'Administrador global' : getSystemRoleLabel(role, { short: true })}</Badge>
                   {isSelf && <Badge variant="outline" className="border-primary/20 bg-secondary/40 text-[10px] text-primary">Você</Badge>}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                   <span className="font-medium text-foreground">{user.name || user.email.split('@')[0]}</span>
-                  {role !== 'admin' && (user.managed_cells?.length ? user.managed_cells : user.cell ? [user.cell] : []).map((cell) => (
+                  {role !== 'admin' && displayCells.map((cell) => (
                     <Badge key={cell} variant="outline" className="border-emerald-500/20 bg-emerald-500/5 text-[10px] text-emerald-600 dark:text-emerald-400">{cell}</Badge>
                   ))}
+                  {role !== 'admin' && context && !displayCells.length && <span className="text-[11px]">Sem células vinculadas neste setor</span>}
                   <button type="button" onClick={() => setShowPermissionsDetails((current) => !current)} className="ml-1 inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline">
                     {activePermissionsCount} permissões {showPermissionsDetails ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
                   </button>

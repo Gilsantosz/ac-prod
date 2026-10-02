@@ -23,6 +23,7 @@ import { ptBR } from 'date-fns/locale';
 import { toast } from 'sonner';
 import { supabase } from '@/lib/supabaseClient';
 import { Link } from 'react-router-dom';
+import { groupOperatorsByCells } from '@/lib/selectedSectorPresentation';
 
 import {
   getCells,
@@ -459,33 +460,7 @@ export default function CellsAndGoals() {
 
   // Vínculos de operários por célula
   const operatorsByCell = useMemo(() => {
-    const map = {};
-    activeCells.forEach(c => {
-      map[c.name] = [];
-    });
-    map['Outros'] = [];
-
-    operators.forEach(op => {
-      const assignedCells = Array.isArray(op.cells) ? op.cells : [];
-      if (assignedCells.length > 0) {
-        assignedCells.forEach(cellName => {
-          const canonicalName = getCanonicalCellKey(cellName);
-          const matchedCell = activeCells.find(c => getCanonicalCellKey(c.name) === canonicalName);
-          const targetKey = matchedCell ? matchedCell.name : cellName;
-          if (!map[targetKey]) map[targetKey] = [];
-          map[targetKey].push(op);
-        });
-      } else if (op.primary_cell) {
-        const canonicalName = getCanonicalCellKey(op.primary_cell);
-        const matchedCell = activeCells.find(c => getCanonicalCellKey(c.name) === canonicalName);
-        const targetKey = matchedCell ? matchedCell.name : op.primary_cell;
-        if (!map[targetKey]) map[targetKey] = [];
-        map[targetKey].push(op);
-      } else {
-        map['Outros'].push(op);
-      }
-    });
-    return map;
+    return groupOperatorsByCells(operators, activeCells);
   }, [activeCells, operators]);
 
   return (

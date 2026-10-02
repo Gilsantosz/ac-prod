@@ -14,6 +14,8 @@ import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { useCells } from '@/hooks/useCells';
 import { useAuth } from '@/lib/AuthContext';
+import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
+import { visibleOperator } from '@/lib/selectedSectorPresentation';
 import { fetchProductionMachines } from '@/lib/traceabilityService';
 import {
   fetchOperators,
@@ -25,6 +27,7 @@ import {
 } from '@/lib/operatorAdminService';
 
 export default function Operators() {
+  const context = getWorkspaceContext();
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const [searchTerm, setSearchTerm] = useState('');
@@ -196,9 +199,11 @@ export default function Operators() {
       ) : (
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {filteredOperators.map(op => {
+            // Render a projection; editing still receives the original assignments.
+            const display = visibleOperator(op, context, allMachines);
             const isLocked = op.locked_until && new Date(op.locked_until) > new Date();
-            const activeCellsCount = op.cell_assignments?.filter(ca => ca.active).length || 0;
-            const activeMachinesCount = op.machine_assignments?.filter(ma => ma.active).length || 0;
+            const activeCellsCount = display.cell_assignments?.filter(ca => ca.active).length || 0;
+            const activeMachinesCount = display.machine_assignments?.filter(ma => ma.active).length || 0;
 
             return (
               <Card 
@@ -260,11 +265,11 @@ export default function Operators() {
                     </div>
                     <div className="flex items-center gap-1.5 col-span-2">
                       <MapPin className="w-3.5 h-3.5 text-emerald-500" />
-                      <span className="truncate">Célula Principal: <strong>{op.primary_cell?.name || 'Nenhuma'}</strong></span>
+                      <span className="truncate">Célula Principal: <strong>{display.primary_cell?.name || 'Nenhuma neste setor'}</strong></span>
                     </div>
                     <div className="flex items-center gap-1.5 col-span-2">
                       <Cpu className="w-3.5 h-3.5 text-blue-500" />
-                      <span className="truncate">Máquina Principal: <strong>{op.primary_machine?.name || 'Nenhuma'}</strong></span>
+                      <span className="truncate">Máquina Principal: <strong>{display.primary_machine?.name || 'Nenhuma neste setor'}</strong></span>
                     </div>
                   </div>
 
