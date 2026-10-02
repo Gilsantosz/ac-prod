@@ -15,6 +15,8 @@ import {
 } from 'recharts';
 import { useAuth } from '@/lib/AuthContext';
 import { getQualityDashboardMetrics } from '@/lib/qualityService';
+import PageInsightsButton from '@/components/reports/PageInsightsButton';
+import { qualityPageInsights } from '@/lib/pageInsights';
 import ExportReportMenu from '@/components/reports/ExportReportMenu';
 import { createQualityReportDefinition } from '@/lib/reports/qualityReportDefinition';
 import QualityDefectCatalogTab from '@/components/quality/QualityDefectCatalogTab';
@@ -111,7 +113,8 @@ export default function QualityPage() {
           </h1>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <PageInsightsButton title="Insights da Qualidade" contextLabel={`${QUALITY_PERIOD_LABELS[timeRange]} · ${selectedCell === 'all' ? 'Todas as células' : selectedCell}`} revision={`${timeRange}/${selectedCell}`} disabled={isLoading || metricsIsError} generate={() => qualityPageInsights(metrics)} />
           {/* Seletor de Período */}
           <div className="relative">
             <select

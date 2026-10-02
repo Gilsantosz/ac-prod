@@ -173,3 +173,29 @@ test('campos legados de contas e operadores não exibem células de outro setor'
   const unscoped = state.requests.filter(r => r.path.includes('/rest/v1/') && !ownProfile(r) && !r.path.endsWith('/system_settings') && !CONTROL_RPCS.has(r.path.split('/').pop()) && r.sector !== CS && r.sector !== LSM);
   expect(unscoped).toEqual([]);
 });
+
+test('insights aparecem somente por botão nas três páginas e são limpos ao trocar o recorte', async ({ page }) => {
+  test.setTimeout(90_000);
+  await fixture(page); await choose(page, CS);
+  await page.goto('./');
+  await expect(page.getByTestId('app-content')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Gerar insights' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Insights de produção e metas' })).toHaveCount(0);
+  for (const [route, title] of [['qualidade', 'Insights da Qualidade'], ['relatorios', 'Insights dos Relatórios'], ['ocorrencias', 'Insights das Ocorrências']]) {
+    await page.goto(route);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    const button = page.getByRole('button', { name: 'Gerar insights' });
+    await expect(button).toBeEnabled(); await button.click();
+    await expect(page.getByRole('dialog', { name: title })).toBeVisible();
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  }
+  await page.goto('relatorios');
+  await page.getByRole('button', { name: 'Gerar insights' }).click();
+  await page.keyboard.press('Escape');
+  await page.getByLabel('Célula do relatório').selectOption('Corte CS');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Gerar insights' })).toBeEnabled();
+  await page.getByRole('button', { name: 'Gerar insights' }).click();
+  await expect(page.getByRole('dialog')).toContainText('Corte CS');
+});

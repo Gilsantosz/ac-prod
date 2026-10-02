@@ -105,7 +105,8 @@ export function buildDashboardGoalAnalysis(source = [], goals = [], options = {}
   const normalized = normalizeDashboardProduction(source).filter((e) => e.date >= period.from && e.date <= period.to && inScope(e))
     .map((e) => ({ ...e, cell: resolveCell(e.cell) }));
   const selected = normalized.filter((e) => !filters.metric_unit || e.metric_unit === filters.metric_unit);
-  const base = buildOperationalAnalysis(selected);
+  const includeInsights = options.includeInsights !== false;
+  const base = buildOperationalAnalysis(selected, [], { includeInsights });
   const contextKey = (r) => JSON.stringify([sector(r), text(r.cell), text(r.shift)]);
   const goalKey = (r) => JSON.stringify([contextKey(r), r.metric_unit]);
   // Do not filter by unit before resolving a revision, even if a chart is
@@ -156,7 +157,7 @@ export function buildDashboardGoalAnalysis(source = [], goals = [], options = {}
   const units = aggregateGoalBuckets(rows, (b) => b.metric_unit);
   const cells = aggregateGoalBuckets(rows, (b) => JSON.stringify([sector(b), b.cell, b.metric_unit]));
   const insights = [];
-  const add = (id, level, title, evidence, action) => insights.push({ id, level, title, evidence, action });
+  const add = (id, level, title, evidence, action) => { if (includeInsights) insights.push({ id, level, title, evidence, action }); };
   if (status !== 'ready') add('goal-source-unavailable', 'attention', status === 'loading' ? 'Carregando produção e metas' : 'Não foi possível confirmar a base',
     'A conexão ainda não confirmou produção, metas e calendário deste recorte. Percentuais estão suspensos para evitar uma conclusão incorreta.',
     'Atualize a consulta. Não recadastre metas nem repita baixas por causa deste aviso.');

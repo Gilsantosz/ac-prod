@@ -12,6 +12,8 @@ import RecentOccurrences from '@/components/occurrences/RecentOccurrences';
 import ExportOccurrencesButton from '@/components/occurrences/ExportOccurrencesButton';
 import PageHeader from '@/components/ui/PageHeader';
 import { useAuth } from '@/lib/AuthContext';
+import PageInsightsButton from '@/components/reports/PageInsightsButton';
+import { occurrencePageInsights } from '@/lib/pageInsights';
 
 export default function Occurrences() {
   const { user } = useAuth();
@@ -27,7 +29,7 @@ export default function Occurrences() {
   const { activeCells } = useCells();
   const cellsList = useMemo(() => activeCells.map((c) => c.name), [activeCells]);
 
-  const { data: occurrences = [] } = useQuery({
+  const { data: occurrences = [], isFetching, isError } = useQuery({
     queryKey: ['occurrences', date, cell, shift],
     queryFn: () => base44.entities.Occurrence.filter({
       date,
@@ -80,6 +82,7 @@ export default function Occurrences() {
         title="Ocorrências e Paradas"
         subtitle="Registre paradas não planejadas e priorize melhorias com o gráfico de Pareto."
         icon={AlertOctagon}
+        actions={<PageInsightsButton title="Insights das Ocorrências" contextLabel={`${date.split('-').reverse().join('/')} · ${cell === 'all' ? 'Todas as células' : cell} · ${shift === 'all' ? 'Todos os turnos' : shift}`} revision={`${date}/${cell}/${shift}`} disabled={isFetching || isError} generate={() => occurrencePageInsights(filteredOccurrences)} />}
       />
 
       {/* Painel Coesivo de Filtros Industriais */}

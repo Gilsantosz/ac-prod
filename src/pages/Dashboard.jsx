@@ -15,7 +15,6 @@ import DashboardProductivityPanel from '@/components/dashboard/DashboardProducti
 import '@/styles/dashboard-modern.css';
 
 import ExecutiveDashboard from '@/components/reports/ExecutiveDashboard';
-import OperationalInsights from '@/components/reports/OperationalInsights';
 import { aggregateAnalysis } from '@/lib/operationalAnalysis';
 import { buildDashboardGoalAnalysis, aggregateGoalBuckets } from '@/lib/dashboardGoalAnalysis';
 import PageHeader from '@/components/ui/PageHeader';
@@ -61,7 +60,7 @@ import {
   fetchDashboardQualityContext,
 } from '@/lib/dashboardData';
 
-const PANEL_IDS = ['productivity', 'generalLotProgress', 'hourly', 'cellChart', 'productionMix', 'shiftChart', 'weeklyTrend', 'insights', 'realtimeProgress', 'monthlyTracker', 'goalProgress'];
+const PANEL_IDS = ['productivity', 'generalLotProgress', 'hourly', 'cellChart', 'productionMix', 'shiftChart', 'weeklyTrend', 'realtimeProgress', 'monthlyTracker', 'goalProgress'];
 
 export default function Dashboard({ kioskModeOverride = false }) {
   const { user } = useAuth();
@@ -206,14 +205,14 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
   }), [annualMode, filters.year, filters.date]);
   const scopeFilters = useMemo(() => ({ ...filters, cell: activeCell }), [filters, activeCell]);
   const allUnitAnalysis = useMemo(() => buildDashboardGoalAnalysis(all, goals, {
-    period, filters: scopeFilters, validCells: validCellNames, calendar, status: analysisStatus,
+    period, filters: scopeFilters, validCells: validCellNames, calendar, status: analysisStatus, includeInsights: false,
   }), [all, goals, calendar, period, scopeFilters, validCellNames, analysisStatus]);
   const chartUnits = useMemo(() => {
     const result = [...allUnitAnalysis.units].sort((a, b) => Number(b.count > 0) - Number(a.count > 0)).map((u) => ({ key: u.key, unitLabel: u.unitLabel }));
     return result;
   }, [allUnitAnalysis, selectedUnit]);
   const chartUnit = chartUnits.find((u) => u.key === selectedUnit) || chartUnits[0];
-  const goalContext = useMemo(() => ({ goals, calendar, validCells: validCellNames, status: analysisStatus }), [goals, calendar, validCellNames, analysisStatus]);
+  const goalContext = useMemo(() => ({ goals, calendar, validCells: validCellNames, status: analysisStatus, includeInsights: false }), [goals, calendar, validCellNames, analysisStatus]);
   const analysis = useMemo(() => buildDashboardGoalAnalysis(all, goals, {
     ...goalContext, period, filters: { ...scopeFilters, metric_unit: chartUnit?.key },
   }), [all, goals, goalContext, period, scopeFilters, chartUnit?.key]);
@@ -290,7 +289,6 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
       );
     }
 
-    result.push({ id: 'insights', title: 'Leitura do período', node: <OperationalInsights analysis={analysis} compact /> });
 
     if (!annualMode) {
       result.push({
