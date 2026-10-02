@@ -8,8 +8,11 @@ mkdir -p "$out"
 docker pull "$image" >/dev/null
 docker run --name "$name" --network none -e POSTGRES_HOST_AUTH_METHOD=trust -d "$image" >/dev/null
 trap 'docker rm -f "$name" >/dev/null 2>&1 || true' EXIT
-for i in $(seq 1 45); do docker exec "$name" pg_isready -U postgres >/dev/null 2>&1 && break; sleep 1; done
-sql() { docker exec -i "$name" psql -U postgres -X -v ON_ERROR_STOP=1 "$@"; }
+# The image first starts a temporary socket-only server for initialization.
+# Wait for TCP so its shutdown cannot race the first test query.
+for i in $(seq 1 45); do docker exec "$name" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1 && break; sleep 1; done
+docker exec "$name" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1 || { docker logs "$name"; exit 1; }
+sql() { docker exec -i "$name" psql -h 127.0.0.1 -U postgres -X -v ON_ERROR_STOP=1 "$@"; }
 python3 tests/collection-teams/build_dependencies.py > "$out/dependencies.sql"
 for file in tests/collection-teams/schema.sql "$out/dependencies.sql" supabase/migrations/20260928035150_collection_work_teams.sql tests/collection-teams/acceptance.sql; do
   echo "SQL_PHASE $file"

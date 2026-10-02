@@ -1,12 +1,13 @@
 // Rotinas que precisam acontecer antes da montagem do React.
 const MANIFEST_VERSION = '1.4.3-security-hardening';
 const storedVersion = localStorage.getItem('lf_manifest_version');
+let preflightReady = Promise.resolve();
 
 if (storedVersion !== MANIFEST_VERSION) {
   localStorage.setItem('lf_manifest_version', MANIFEST_VERSION);
 
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.getRegistrations()
+    preflightReady = navigator.serviceWorker.getRegistrations()
       .then((registrations) => Promise.all(registrations.map((registration) => registration.unregister())))
       .then(() => {
         if ('caches' in window) {
@@ -20,6 +21,8 @@ if (storedVersion !== MANIFEST_VERSION) {
       .catch((error) => console.warn('[Leo Flow] Não foi possível limpar o cache antigo.', error));
   }
 }
+
+export { preflightReady };
 
 // SPA Routing: decodifica o redirecionamento produzido pelo 404.html do GitHub Pages.
 const locationRef = window.location;
