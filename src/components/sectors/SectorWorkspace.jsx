@@ -129,17 +129,19 @@ export function SectorWorkspaceProvider({ children }) {
     retry: async () => { try { setSectors((await getSectors()).filter(s => s.active === true)); setError(''); } catch (e) { setError(e.message); } } };
   return <Context.Provider value={value}><QueryClientProvider client={client}>{children}</QueryClientProvider></Context.Provider>;
 }
-export function SectorSwitcher({ floating = false }) {
+export function SectorSwitcher({ floating = false, compact = false, iconOnly = false }) {
   const state = useSectorWorkspace();
   if (!state) return null;
-  return <div className={floating ? 'fixed right-3 top-3 z-[10050] max-w-[calc(100vw-24px)] rounded-xl border border-border bg-card p-2 shadow-lg' : 'flex flex-wrap items-center gap-3 border-b border-border bg-card px-4 py-2'} data-testid="sector-switcher">
-    <label className="flex items-center gap-2 text-sm"><Building2 className="h-4 w-4 shrink-0 text-primary" /><span className="whitespace-nowrap">Setor atual</span>
-      <select aria-label="Trocar setor" value={state.context?.id || ''} disabled={state.loading || state.switching} onChange={e => state.changeSector(e.target.value)} className="max-w-44 rounded-lg border border-input bg-background px-3 py-2 font-semibold text-foreground">
+  const currentName = state.context?.name || 'Setor';
+  return <div className={floating ? 'fixed bottom-3 left-3 z-30 max-w-[calc(100vw-24px)] rounded-xl border border-border bg-card p-2 shadow-sm' : compact ? 'min-w-0 text-foreground' : 'flex flex-wrap items-center gap-3 border-b border-border bg-card px-4 py-2'} data-testid="sector-switcher">
+    <label title={`Setor atual: ${currentName}. Trocar setor`} className={iconOnly ? 'relative flex h-12 w-12 flex-col items-center justify-center gap-1 rounded-xl text-muted-foreground hover:bg-secondary focus-within:ring-2 focus-within:ring-ring' : 'flex min-w-0 items-center gap-2 text-sm'}><Building2 className="h-4 w-4 shrink-0 text-primary" /><span className={compact || iconOnly ? 'sr-only' : 'whitespace-nowrap'}>Setor atual</span>
+      {iconOnly && <span aria-hidden="true" className="max-w-11 truncate text-[10px] font-semibold">{currentName}</span>}
+      <select aria-label="Trocar setor" value={state.context?.id || ''} disabled={state.loading || state.switching} onChange={e => state.changeSector(e.target.value)} className={iconOnly ? 'absolute inset-0 h-full w-full cursor-pointer opacity-0' : compact ? 'h-9 min-w-0 max-w-32 flex-1 rounded-lg border border-input bg-secondary/50 px-2 text-xs font-semibold text-foreground focus:outline-none focus:ring-2 focus:ring-ring' : 'max-w-44 rounded-lg border border-input bg-background px-3 py-2 font-semibold text-foreground'}>
         <option value="" disabled>{state.switching ? 'Validando…' : 'Selecione o setor'}</option>
         {state.sectors.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
       </select>
     </label>
-    {state.error && <p role="alert" className="max-w-lg text-xs text-destructive">{state.error}</p>}
+    {state.error && <p role="alert" className={iconOnly ? 'sr-only' : 'max-w-44 text-xs text-destructive'}>{state.error}</p>}
     {!state.sectors.length && !state.loading && <button type="button" aria-label="Atualizar setores" onClick={state.retry} className="p-2"><RefreshCw className="h-4 w-4" /></button>}
   </div>;
 }
@@ -156,5 +158,5 @@ export function SectorWorkspaceRoute() {
   // Configuration is not operational data: an admin must be able to repair an empty grant setup.
   const setupRoute = user?.role === 'admin' && ['/setores', '/usuarios', '/configuracoes'].includes(location.pathname);
   if (!state.context && !setupRoute) return <main className="min-h-screen bg-background text-foreground"><SectorSwitcher /><div className="p-8"><h1 className="text-xl font-semibold">Escolha o setor de trabalho</h1><p className="mt-2 text-muted-foreground">O sistema só carrega dados depois de confirmar o setor autorizado.</p>{!state.loading && !state.sectors.length && <p className="mt-3">Nenhum setor autorizado. Solicite a liberação ao administrador.</p>}{user?.role === 'admin' && <Link className="mt-4 inline-block underline" to="/setores">Configurar setores e autorizações</Link>}</div></main>;
-  return <div key={`${user?.id}:${state.context?.generation || 'setup'}`} className="h-full min-h-0"><SectorSwitcher floating />{state.context && <ScopedRealtime />}<Outlet /></div>;
+  return <div key={`${user?.id}:${state.context?.generation || 'setup'}`} className="h-full min-h-0">{location.pathname === '/quiosque' && <SectorSwitcher floating compact />}{state.context && <ScopedRealtime />}<Outlet /></div>;
 }

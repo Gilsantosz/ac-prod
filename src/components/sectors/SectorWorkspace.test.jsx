@@ -11,11 +11,11 @@ vi.mock('@/lib/collectionEventQueue',()=>({getEventsByStatus:mock.events}));
 vi.mock('@/lib/offlineQueue',()=>({getQueue:mock.queue}));
 vi.mock('@/lib/operatorSessionService',()=>({clearOperatorSession:mock.logout}));
 vi.mock('@/hooks/useProductionRealtimeSync',()=>({useProductionRealtimeSync:vi.fn()}));
-import { SectorWorkspaceProvider, SectorWorkspaceRoute, useSectorWorkspace } from './SectorWorkspace';
+import { SectorWorkspaceProvider, SectorWorkspaceRoute, SectorSwitcher, useSectorWorkspace } from './SectorWorkspace';
 import { sectorRuntime } from '@/lib/sectorWorkspaceRuntime.mjs';
 const lsm={id:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',name:'LSM',active:true,updated_at:'1',cells:[{id:'cell-lsm',name:'Corte LSM'}],operator_ids:[]};
 const cs={id:'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',name:'CS',active:true,updated_at:'1',cells:[],operator_ids:[]};
-function Page(){const scope=useSectorWorkspace();const location=useLocation();const data=useQuery({queryKey:['test-production'],queryFn:()=>scope.context.name==='LSM'?['Pedido LSM']:[]});return <><span data-testid="page-sector">{scope.context.name}</span><span data-testid="filters">{location.search}</span><input aria-label="Filtro local" defaultValue=""/>{data.data?.map(x=><p key={x}>{x}</p>)}{data.data?.length===0&&<p>Sem dados</p>}</>;}
+function Page(){const scope=useSectorWorkspace();const location=useLocation();const data=useQuery({queryKey:['test-production'],queryFn:()=>scope.context.name==='LSM'?['Pedido LSM']:[]});return <><SectorSwitcher compact /><span data-testid="page-sector">{scope.context.name}</span><span data-testid="filters">{location.search}</span><input aria-label="Filtro local" defaultValue=""/>{data.data?.map(x=><p key={x}>{x}</p>)}{data.data?.length===0&&<p>Sem dados</p>}</>;}
 function tree(path='/teste?pedido=antigo'){return <QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={[path]}><SectorWorkspaceProvider><Routes><Route element={<SectorWorkspaceRoute/>}><Route path="/teste" element={<Page/>}/></Route></Routes></SectorWorkspaceProvider></MemoryRouter></QueryClientProvider>;}
 function start(path){return render(tree(path));}
 const select=async(id)=>{await waitFor(()=>expect(screen.getByRole('combobox',{name:'Trocar setor'})).not.toBeDisabled());fireEvent.change(screen.getByRole('combobox',{name:'Trocar setor'}),{target:{value:id}});};

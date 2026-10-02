@@ -9,6 +9,7 @@ import { useTheme } from '@/hooks/useTheme';
 import LeoLogo from '@/components/ui/LeoLogo';
 import NotificationCenter from '@/components/layout/NotificationCenter';
 import LeoAssistantChat from '@/components/assistant/LeoAssistantChat';
+import { SectorSwitcher } from '@/components/sectors/SectorWorkspace';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -37,6 +38,9 @@ function AppShell() {
   const [desktopPointer, setDesktopPointer] = useState(() => (
     typeof window !== 'undefined' && window.matchMedia(DESKTOP_POINTER_QUERY).matches
   ));
+  const [desktopWidth, setDesktopWidth] = useState(() => (
+    typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches
+  ));
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -47,10 +51,12 @@ function AppShell() {
 
   useEffect(() => {
     const media = window.matchMedia(DESKTOP_POINTER_QUERY);
-    const update = () => setDesktopPointer(media.matches);
+    const width = window.matchMedia('(min-width: 768px)');
+    const update = () => { setDesktopPointer(media.matches); setDesktopWidth(width.matches); };
     update();
     media.addEventListener?.('change', update);
-    return () => media.removeEventListener?.('change', update);
+    width.addEventListener?.('change', update);
+    return () => { media.removeEventListener?.('change', update); width.removeEventListener?.('change', update); };
   }, []);
 
   useEffect(() => {
@@ -93,10 +99,11 @@ function AppShell() {
     ? (user.name || user.email || '??').substring(0, 2).toUpperCase()
     : '??';
   const mobileOnlyClass = desktopPointer ? 'md:hidden' : '';
+  const desktopNavigation = desktopPointer && desktopWidth;
 
   return (
-    <div className="relative flex h-[100dvh] w-full overflow-hidden bg-background pt-16">
-      {!kiosk && desktopPointer && (
+    <div className="relative flex h-[100dvh] w-full overflow-hidden bg-background">
+      {!kiosk && desktopNavigation && (
         <div
           className={cn(
             'relative z-30 hidden h-full shrink-0 md:block',
@@ -144,6 +151,7 @@ function AppShell() {
               {expanded && <motion.span initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="whitespace-nowrap font-display text-lg font-extrabold tracking-tight">Leo Flow</motion.span>}
             </Link>
 
+            <div className={cn('shrink-0 border-b border-border/60', expanded ? 'px-4 py-2' : 'flex justify-center py-1')}><SectorSwitcher compact iconOnly={!expanded} /></div>
             <nav className="flex-1 select-none space-y-4 overflow-y-auto overflow-x-hidden px-2 py-3">
               <NavigationGroups items={visibleNav} pathname={location.pathname} expanded={expanded} />
             </nav>
@@ -195,13 +203,14 @@ function AppShell() {
       )}
 
       <div className={cn('flex min-w-0 flex-1 flex-col overflow-hidden', kiosk && 'w-full')}>
-        {!kiosk && (
+        {!kiosk && !desktopNavigation && (
           <header className={cn('relative z-20 flex h-16 shrink-0 items-center justify-between border-b border-border/60 bg-card px-4 transition-colors', mobileOnlyClass)}>
             <div className="flex items-center gap-3">
               <button onClick={() => setMobileOpen(true)} className="flex h-10 w-10 items-center justify-center rounded-xl border border-border/80 bg-card transition-all hover:bg-secondary active:scale-95" aria-label="Abrir menu"><Menu className="h-5 w-5" /></button>
-              <Link to="/" className="flex items-center gap-2"><LeoLogo size="sm" className="shrink-0" /><span className="font-display text-base font-bold">Leo Flow</span></Link>
+              <Link to="/" className="flex items-center gap-2"><LeoLogo size="sm" className="shrink-0" /><span className="hidden font-display text-base font-bold sm:inline">Leo Flow</span></Link>
             </div>
             <div className="flex items-center gap-2">
+              <SectorSwitcher compact />
               <NotificationCenter />
               <button className="flex h-10 w-10 items-center justify-center rounded-xl border border-border/80 bg-card text-muted-foreground transition-all hover:text-foreground active:scale-95" onClick={() => setTheme((value) => (value === 'dark' ? 'light' : 'dark'))} aria-label="Alternar tema">
                 {theme === 'dark' ? <Sun className="h-4.5 w-4.5 text-amber-400" /> : <Moon className="h-4.5 w-4.5 text-indigo-400" />}
@@ -209,6 +218,7 @@ function AppShell() {
             </div>
           </header>
         )}
+        {kiosk && <SectorSwitcher floating compact />}
 
         <AnimatePresence>
           {!kiosk && mobileOpen && (
