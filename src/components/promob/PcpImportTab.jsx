@@ -620,14 +620,14 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
   const activePreview = currentPreviewItem?.preview;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 rounded-3xl border border-border bg-card p-4 sm:p-6">
       <div className="flex items-center justify-between gap-4 flex-wrap">
         <div className="space-y-1">
           <h3 className="font-semibold text-foreground flex items-center gap-2">
             <Upload className="w-5 h-5 text-[#2d9c4a]" /> Importador PCP Padrão V2
           </h3>
           <p className="text-xs text-muted-foreground">
-            Selecione ou arraste **um ou múltiplos arquivos do PCP** (XLSX, XLS, CSV, TSV, TXT, HTML ou XML) para produção.
+            Selecione ou arraste um ou múltiplos arquivos do PCP (XLSX, XLS, CSV, TSV, TXT, HTML ou XML) para produção.
           </p>
         </div>
         {files.length > 0 && (
@@ -667,14 +667,17 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
         <div
           onDragOver={handleDragOver}
           onDrop={handleDrop}
+          role="button" tabIndex={0} aria-label="Carregar arquivo do plano de corte"
+          onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileRef.current?.click(); } }}
           onClick={() => fileRef.current?.click()}
-          className="border-2 border-dashed border-border/60 hover:border-[#2d9c4a]/50 rounded-2xl p-10 text-center cursor-pointer transition-colors bg-card hover:bg-[#2d9c4a]/5"
+          className="border-2 border-dashed border-emerald-600/40 hover:border-emerald-500 rounded-2xl px-4 py-8 sm:py-10 text-center cursor-pointer transition-colors bg-card hover:bg-[#2d9c4a]/5"
         >
-          <Upload className="w-10 h-10 mx-auto text-muted-foreground mb-4" />
-          <p className="font-medium text-foreground text-sm">Arraste e solte seus arquivos aqui</p>
+          <Upload className="w-9 h-9 mx-auto text-emerald-600 dark:text-emerald-400 mb-4" />
+          <p className="font-medium text-foreground text-sm">Carregar arquivo do plano de corte</p>
           <p className="text-xs text-muted-foreground mt-1">ou clique para selecionar em seu computador (suporta múltiplos arquivos)</p>
-          <p className="text-[10px] text-muted-foreground mt-3">
-            Formatos suportados: XLSX, XLS, CSV, TSV, TXT, HTML e XML · sem limite de arquivos ou peças
+          <Button className="mt-5" onClick={e => { e.stopPropagation(); fileRef.current?.click(); }}><Upload className="mr-2 h-4 w-4" />Selecionar arquivos</Button>
+          <p className="text-[10px] text-muted-foreground mt-4">
+            Formatos suportados: XLSX, XLS, CSV, TSV, TXT, HTML e XML
           </p>
         </div>
       ) : (
@@ -690,12 +693,12 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
               </Badge>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {fileItems.map((item, idx) => (
                 <div
                   key={item.id}
                   onClick={() => setActiveFileIndex(idx)}
-                  className={`p-3 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-3 ${
+                  className={`p-3 rounded-xl border transition-all cursor-pointer flex flex-wrap items-center justify-between gap-3 ${
                     activeFileIndex === idx
                       ? 'border-[#2d9c4a] bg-card shadow-sm'
                       : 'border-border/60 bg-card/60 hover:bg-card'
@@ -802,7 +805,7 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
                 <Card className="p-4 border border-border/60 shadow-sm text-center bg-[#2d9c4a]/10 border-[#2d9c4a]/30">
                   <p className="text-xs text-[#2d9c4a] font-medium">Lotes Gerais</p>
                   <p className="text-lg font-bold text-[#2d9c4a] mt-1 truncate" title={combinedMetrics.generalLots.join(', ')}>
-                    {combinedMetrics.generalLots.length ? combinedMetrics.generalLots.join(', ') : '—'}
+                    {combinedMetrics.generalLots.length}
                   </p>
                 </Card>
               </div>
@@ -818,7 +821,7 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
                 <Button
                   onClick={handleImportCommitAll}
                   disabled={importing || loading || combinedMetrics.validPieces === 0}
-                  className="bg-[#2d9c4a] hover:bg-[#25823e] text-white font-bold text-sm px-6 h-11 rounded-xl shadow-lg shadow-[#2d9c4a]/20"
+                  className="bg-[#2d9c4a] hover:bg-[#25823e] text-white font-bold text-sm px-6 h-auto min-h-11 py-3 whitespace-normal w-full sm:w-auto rounded-xl shadow-lg shadow-[#2d9c4a]/20"
                 >
                   {importing ? (
                     <>
@@ -837,10 +840,10 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
               {/* Visualização Detalhada do Arquivo Selecionado na Lista */}
               {activePreview && (
                 <Card className="p-5 border border-border/60 space-y-4">
-                  <div className="flex items-center justify-between border-b border-border/40 pb-3">
-                    <h4 className="font-bold text-sm text-foreground flex items-center gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/40 pb-3">
+                    <h4 className="font-bold text-sm text-foreground flex flex-wrap items-center gap-2 min-w-0">
                       <FileText className="w-4 h-4 text-blue-500" />
-                      Detalhamento do Arquivo: <span className="text-[#2d9c4a]">{currentPreviewItem.file.name}</span>
+                      Detalhamento do Arquivo: <span className="text-[#2d9c4a] break-all">{currentPreviewItem.file.name}</span>
                     </h4>
                     <Badge variant="outline" className="text-xs font-semibold">
                       {activePreview.valid_pieces} peças aptas neste arquivo
@@ -876,6 +879,10 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
                       </div>
                     ))}
                   </div>
+                  {activePreview.committed && activePreview.import_batch_id && onPlanImport && <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-4">
+                    <div><p className="text-sm font-semibold">Importação processada. Próximo passo: programar.</p><p className="mt-1 text-xs text-muted-foreground">O plano usa esta origem, sem repetir a importação.</p></div>
+                    <Button onClick={()=>onPlanImport(activePreview.import_batch_id)}>Planejar esta importação</Button>
+                  </div>}
                 </Card>
               )}
             </div>
