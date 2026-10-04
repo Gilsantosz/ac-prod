@@ -3,8 +3,15 @@ const m=vi.hoisted(()=>({from:vi.fn(),rpc:vi.fn()}));
 vi.mock('@/lib/supabaseClient',()=>({supabase:m}));
 import {fetchLotTrackingPage,findTrackingBatch} from './lotTrackingService';
 let q;
-beforeEach(()=>{vi.clearAllMocks();q={select:vi.fn(()=>q),not:vi.fn(()=>q),order:vi.fn(()=>q),range:vi.fn(),filter:vi.fn(()=>q),limit:vi.fn()};m.from.mockReturnValue(q);});
+beforeEach(()=>{vi.clearAllMocks();q={select:vi.fn(()=>q),eq:vi.fn(()=>q),maybeSingle:vi.fn(),not:vi.fn(()=>q),order:vi.fn(()=>q),range:vi.fn(),filter:vi.fn(()=>q),limit:vi.fn()};m.from.mockReturnValue(q);});
 describe('catálogo de lotes autorizado',()=>{
+ it('usa identidade canônica e rejeita origem inexistente ou incompatível',async()=>{
+  q.maybeSingle.mockResolvedValue({data:{id:'batch-id',general_lot_code:'ABC'}});
+  expect(await findTrackingBatch('ABC','batch-id')).toBe('batch-id');expect(q.eq).toHaveBeenCalledWith('id','batch-id');
+  await expect(findTrackingBatch('OUTRO','batch-id')).rejects.toThrow('não corresponde');
+  q.maybeSingle.mockResolvedValue({data:null});await expect(findTrackingBatch('ABC','absent')).rejects.toThrow('inexistente');
+  q.maybeSingle.mockResolvedValue({error:new Error('sem acesso')});await expect(findTrackingBatch('ABC','denied')).rejects.toThrow('sem acesso');
+ });
  it('página vazia mantém total exato sem fabricar volumes globais',async()=>{q.range.mockResolvedValue({data:[],count:127});const r=await fetchLotTrackingPage({page:6});expect(q.range).toHaveBeenCalledWith(60,69);expect(q.select).toHaveBeenCalledWith('id,production_lots!inner(id)',{count:'exact'});expect(r).toMatchObject({totalBatches:127,totalsScope:'page',general_lots:[]});});
  it('consulta deeplink diretamente, preserva ausência e propaga acesso negado',async()=>{q.limit.mockResolvedValueOnce({data:[]});expect(await findTrackingBatch(' AUSENTE ')).toBeNull();expect(q.filter).toHaveBeenCalledWith('general_lot_code','imatch','^AUSENTE$');q.limit.mockResolvedValueOnce({error:new Error('negado')});await expect(findTrackingBatch('X')).rejects.toThrow('negado');});
  it('resolve mixed-case sem transformar curingas em busca ampla',async()=>{q.limit.mockResolvedValue({data:[{id:'mixed-case'}]});expect(await findTrackingBatch(' Lot_AbC% ')).toBe('mixed-case');expect(q.filter).toHaveBeenCalledWith('general_lot_code','imatch','^Lot_AbC%$');});

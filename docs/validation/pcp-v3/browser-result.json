@@ -1,0 +1,36 @@
+{
+  "status": "passed",
+  "data": "synthetic service fixture; actual React component",
+  "results": [
+    {
+      "width": 390,
+      "status": "passed",
+      "checks": [
+        "paginated order selection retained",
+        "draft recovered after reload",
+        "second browser tab rereads fixture",
+        "validation before publication",
+        "original action",
+        "canonical tracking context and return",
+        "light/dark screenshots",
+        "keyboard focus",
+        "bounded mobile overflow"
+      ]
+    },
+    {
+      "width": 1440,
+      "status": "passed",
+      "checks": [
+        "paginated order selection retained",
+        "draft recovered after reload",
+        "second browser tab rereads fixture",
+        "validation before publication",
+        "original action",
+        "canonical tracking context and return",
+        "light/dark screenshots",
+        "keyboard focus",
+        "bounded mobile overflow"
+      ]
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { invalidateAllMesQueries } from '@/config/queryKeys';
 import { useAuth } from '@/lib/AuthContext';
 import { Tabs, TabsContent } from '@/components/ui/tabs';
@@ -31,13 +31,22 @@ import {
 import PcpPlanningTab from '@/components/promob/PcpPlanningTab';
 import PcpImportTab from '@/components/promob/PcpImportTab';
 import ApiConfigTab from '@/components/promob/ApiConfigTab';
+import { getPcpV3Context } from '@/lib/pcpV3Service';
+import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
 
 
 export default function PromobIntegration() {
   const { user } = useAuth();
+  const workspace = useSectorWorkspace();
   const queryClient = useQueryClient();
   const isAdmin = user?.role === 'admin';
   const [searchParams, setSearchParams] = useSearchParams();
+  const pcpRelease = useQuery({ queryKey:['pcp-v3','release',workspace?.context?.id,user?.id,user?.permission_version],
+    queryFn:({signal})=>getPcpV3Context(signal), enabled:Boolean(user?.id) });
+  const planImport = (batchId) => setSearchParams(previous => {
+    const next = new URLSearchParams(previous); next.set('tab','planning'); next.set('importId',batchId);
+    next.delete('planId'); next.delete('revisionId'); next.delete('orderPage'); return next;
+  });
   const requestedTab = searchParams.get('tab');
   const activeTab = ['import', 'history', 'orders', 'planning', 'logs', 'backup', 'settings'].includes(requestedTab) ? requestedTab : 'import';
   const [importMode, setImportMode] = useState('promob');
@@ -673,10 +682,12 @@ export default function PromobIntegration() {
 
       <Tabs defaultValue="import" value={activeTab} onValueChange={handleTabChange} className="space-y-6">
 
-        <TabsContent value="planning"><PcpPlanningTab /></TabsContent>
+        <TabsContent value="planning">{pcpRelease.isPending ? <p>Confirmando versão do planejamento…</p>
+          : pcpRelease.error ? <p role="alert">Não foi possível confirmar a autorização e a versão do PCP. <Button variant="outline" onClick={()=>pcpRelease.refetch()}>Tentar novamente</Button></p>
+          : <PcpPlanningTab release={pcpRelease.data} onDownloadOriginal={downloadOriginalFile} />}</TabsContent>
         {/* ── 1. Entrada / Importação do PCP ─────────────────────────── */}
         <TabsContent value="import" className="space-y-6 outline-none">
-          <PcpImportTab preselectedFile={preselectedPcpFile} clearPreselected={() => setPreselectedPcpFile(null)} />
+          <PcpImportTab preselectedFile={preselectedPcpFile} clearPreselected={() => setPreselectedPcpFile(null)} onPlanImport={pcpRelease.data?.enabled ? planImport : undefined} />
         </TabsContent>
 
         {/* ── 2. Histórico de Importações ────────────────────────── */}
@@ -764,6 +775,9 @@ export default function PromobIntegration() {
                           {batch.retention_until ? new Date(batch.retention_until).toLocaleDateString('pt-BR') : '—'}
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap text-right space-x-1">
+                          {pcpRelease.data?.enabled && ['imported','completed','processed'].includes(batch.status) && (
+                            <Button variant="outline" size="sm" onClick={()=>planImport(batch.id)}>Planejar esta importação</Button>
+                          )}
                           <Button
                             variant="ghost"
                             size="sm"
