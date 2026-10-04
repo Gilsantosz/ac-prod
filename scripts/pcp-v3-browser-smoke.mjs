@@ -45,20 +45,21 @@ try{
    if(name==='table'){
     if(args.table==='promob_import_batches')data=args.single?source:[source];
     else if(args.table==='pcp_plans')data=[...plans.values()].map(x=>x.plan);
+    else if(args.table==='pcp_plan_revisions')data=Object.values(plans.get(args.filters.plan_id)?.history||{}).map(r=>({id:r.id,number:r.number,status:r.status,published_at:r.published_at}));
     else data=[];
    }else if(name==='get_pcp_v3_source')data=source;
    else if(name==='get_pcp_v3_orders'){
     const matching=rows.filter(r=>!args.p_search||r.order_code.toLowerCase().includes(args.p_search.toLowerCase()));
     data={rows:matching.slice(args.p_page*25,args.p_page*25+25),count:matching.length,page:args.p_page};
-   }else if(name==='get_pcp_v3_plan')data=plans.get(args.p_plan_id);
+   }else if(name==='get_pcp_v3_plan'){const value=plans.get(args.p_plan_id);data={...value,revision:value.history?.[args.p_revision_id]||value.revision};}
    else if(name==='get_pcp_v3_validation')data={conflicts:[]};
    else if(name==='mutate_pcp_v3_plan'){
     const id=args.p_plan_id||`plan-${++index}`;let value=plans.get(id);
-    if(!value){const rid=`revision-${index}`;value={plan:{id,version:1,current_revision_id:null,source_batch_id:batch},revision:{id:rid,number:1,status:'draft',tasks:[]},source,revisions:[]};plans.set(id,value);}
+    if(!value){const rid=`revision-${index}`;value={plan:{id,version:1,current_revision_id:null,source_batch_id:batch},revision:{id:rid,number:1,status:'draft',tasks:[]},source,revisions:[],history:{}};plans.set(id,value);}
     if(args.p_action==='save')value.revision.tasks=args.p_tasks;
-    if(args.p_action==='publish'){value.revision.status='published';value.plan.current_revision_id=value.revision.id;}
+    if(args.p_action==='publish'){value.revision.status='published';value.revision.published_at=new Date().toISOString();value.plan.current_revision_id=value.revision.id;}
     if(args.p_action==='fork'){value.revision={...value.revision,id:`revision-${++index}`,number:value.revision.number+1,status:'draft'};}
-    value.plan.version++;value.revisions=[{id:value.revision.id,number:value.revision.number,status:value.revision.status}];
+    value.plan.version++;value.history[value.revision.id]=JSON.parse(JSON.stringify(value.revision));value.revisions=Object.values(value.history).map(r=>({id:r.id,number:r.number,status:r.status}));
     data={plan_id:id,revision_id:value.revision.id,version:value.plan.version,number:value.revision.number,status:value.revision.status};
    }else throw Error(`Unexpected fixture call ${name}`);
    res.setHeader('Content-Type','application/json');res.end(JSON.stringify({data,count:Array.isArray(data)?data.length:undefined,error:null}));
@@ -74,16 +75,21 @@ try{
   const page=await context.newPage();const errors=[];page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
   page.on('console',message=>{if(message.type()==='error')console.error(message.text());});
   await page.goto(`${base}/pcp?tab=planning&importId=${batch}`);
-  await page.getByRole('button',{name:'Selecionar',exact:true}).first().waitFor().catch(async error=>{console.error(await page.locator('body').innerText());throw error;});
-  await page.getByRole('button',{name:'Selecionar',exact:true}).first().click();
+  await page.getByLabel('Máquina / posto',{exact:true}).selectOption(machine);
+  await page.getByLabel('Quantidade para Pedido 001',{exact:true}).fill('2');
   await page.getByRole('button',{name:'Próxima',exact:true}).last().click();
   await page.getByText('Pedido 026',{exact:true}).waitFor();
-  assert.equal(await page.locator('input[readonly]').inputValue(),'Pedido 001');
-  await page.getByLabel('Máquina / posto',{exact:true}).selectOption(machine);
-  await page.getByLabel('Quantidade planejada',{exact:true}).fill('2');
-  await page.getByRole('button',{name:'Adicionar alocação',exact:true}).click();
+  await page.getByRole('button',{name:'Anterior',exact:true}).last().click();
+  assert.equal(await page.getByLabel('Quantidade para Pedido 001',{exact:true}).inputValue(),'2');
+  await page.getByLabel('Quantidade para Pedido 001',{exact:true}).fill('4');
+  await page.getByRole('button',{name:'Programar Pedido 001',exact:true}).click();
+  await page.getByText('A quantidade excede o saldo livre deste pedido.',{exact:true}).waitFor();
+  await page.getByLabel('Quantidade para Pedido 001',{exact:true}).fill('2');
+  await page.getByRole('button',{name:'Programar Pedido 001',exact:true}).click();
+  await page.getByLabel('Prioridade de Pedido 001',{exact:true}).fill('2');
+  await page.getByRole('button',{name:'Próxima',exact:true}).last().click();
   await page.getByRole('button',{name:'Salvar rascunho',exact:true}).click();
-  await page.getByRole('heading',{name:'Alocações · R1 · Rascunho',exact:true}).waitFor();
+  await page.getByRole('heading',{name:'Programação PCP — R1',exact:true}).waitFor();
   assert.equal(await page.getByRole('button',{name:'Publicar R1',exact:true}).isDisabled(),true);
   const savedUrl=page.url();
   await page.reload();await page.getByRole('button',{name:'Validar revisão',exact:true}).waitFor();
@@ -92,6 +98,18 @@ try{
   assert.equal(await second.getByText('Pedido 001',{exact:true}).count(),1);
   await page.getByRole('button',{name:'Validar revisão',exact:true}).click();await page.getByRole('button',{name:'Publicar R1',exact:true}).waitFor({state:'visible'});
   await page.getByRole('button',{name:'Publicar R1',exact:true}).click();await page.getByRole('button',{name:'Criar nova revisão',exact:true}).waitFor();
+  await page.getByRole('button',{name:'Ver revisões',exact:true}).click();
+  await page.getByText('Vigente',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Voltar à fila',exact:true}).click();
+  await page.getByRole('button',{name:'Criar nova revisão',exact:true}).click();
+  await page.getByRole('heading',{name:'Programação PCP — R2',exact:true}).waitFor();
+  await page.getByText(/Revisão vigente: R1/).waitFor();
+  await page.getByLabel('Carga de Pedido 001',{exact:true}).fill('1');
+  await page.getByRole('button',{name:'Salvar rascunho',exact:true}).click();
+  await page.getByRole('button',{name:'Ver revisões',exact:true}).click();
+  await page.getByText('Vigente',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Abrir R1',exact:true}).click();
+  await page.getByRole('button',{name:'Criar nova revisão',exact:true}).waitFor();
   await page.getByRole('button',{name:'Baixar arquivo original',exact:true}).click();assert.equal(await page.evaluate(()=>window.originalDownloads),1);
   await page.waitForFunction(()=>!document.querySelector('[data-sonner-toast]'));
   for(const theme of ['light','dark']){
@@ -104,7 +122,7 @@ try{
   await page.getByRole('link',{name:'Abrir acompanhamento do lote',exact:true}).click();await page.getByRole('heading',{name:'Acompanhamento existente'}).waitFor();
   await page.getByRole('link',{name:'Voltar ao planejamento',exact:true}).click();await page.getByRole('button',{name:'Criar nova revisão',exact:true}).waitFor();
   await page.keyboard.press('Tab');assert.notEqual(await page.evaluate(()=>document.activeElement.tagName),'BODY');
-  assert.deepEqual(errors,[]);results.push({width,status:'passed',checks:['paginated order selection retained','draft recovered after reload','second browser tab rereads fixture','validation before publication','original action','canonical tracking context and return','light/dark screenshots','keyboard focus','bounded mobile overflow']});
+  assert.deepEqual(errors,[]);results.push({width,status:'passed',checks:['inline quantities retained across pagination','draft recovered after reload; editable priority and quantity','second browser tab rereads fixture','validation before publication; published R1 stays active while drafting R2','original action','canonical tracking context and return','light/dark screenshots','keyboard focus','bounded mobile overflow']});
   await context.close();
  }
  await writeFile(path.join(artifacts,'browser-result.json'),JSON.stringify({status:'passed',data:'synthetic service fixture; actual React component',results},null,2)+'\n');console.log(JSON.stringify(results));

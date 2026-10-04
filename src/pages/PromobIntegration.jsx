@@ -15,7 +15,7 @@ import { supabase } from '@/lib/supabaseClient';
 import { downloadBlob } from '@/lib/reportBranding';
 import {
   Upload, Plug, History, FileText, Database, Shield, Settings, Download, Search,
-  RefreshCw, Trash2, Check, Lock, Cloud
+  RefreshCw, Trash2, Check, Lock, Cloud, CalendarDays
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
@@ -30,6 +30,7 @@ import {
 // ─── Sub-componentes ──────────────────────────────────────────
 import PcpPlanningTab from '@/components/promob/PcpPlanningTab';
 import PcpImportTab from '@/components/promob/PcpImportTab';
+import PcpRevisionLog from '@/components/promob/PcpRevisionLog';
 import ApiConfigTab from '@/components/promob/ApiConfigTab';
 import { getPcpV3Context } from '@/lib/pcpV3Service';
 import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
@@ -551,6 +552,8 @@ export default function PromobIntegration() {
       pending: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-950/30 dark:text-yellow-400',
       parsed: 'bg-blue-100 text-blue-800 dark:bg-blue-950/30 dark:text-blue-400',
       processed: 'bg-green-100 text-green-800 dark:bg-green-950/30 dark:text-green-400',
+      completed: 'bg-green-100 text-green-800 dark:bg-green-950/30 dark:text-green-400',
+      imported: 'bg-green-100 text-green-800 dark:bg-green-950/30 dark:text-green-400',
       error: 'bg-red-100 text-red-800 dark:bg-red-950/30 dark:text-red-400',
       duplicated: 'bg-amber-100 text-amber-800 dark:bg-amber-950/30 dark:text-amber-400',
       validated_success: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-400',
@@ -584,101 +587,33 @@ export default function PromobIntegration() {
   };
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto space-y-5 sm:space-y-6">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-[1500px] min-w-0 mx-auto space-y-5 sm:space-y-6">
       <PageHeader
-        title="PCP / Retaguarda — Portal de Planejamento"
-        subtitle="Gerencie importações de planos de corte XML/CSV, ordens de produção, logs, backups de conformidade de 4 anos e configurações."
+        title="PCP / Retaguarda"
+        subtitle="Central de importações e programação"
         icon={Plug}
       />
 
-      <Button variant="outline" onClick={() => handleTabChange('planning')}>Programação PCP</Button>
-      {/* Cards de Atalhos Rápidos */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-        <button
-          onClick={() => handleTabChange('import')}
-          className={cn(
-            "p-3 border rounded-2xl text-left bg-card hover:bg-secondary/15 transition-all text-xs flex flex-col justify-between min-h-[85px] border-border/60",
-            activeTab === 'import' && "border-[#2d9c4a]/50 bg-[#2d9c4a]/5"
-          )}
-        >
-          <Upload className="w-4.5 h-4.5 text-[#2d9c4a]" />
-          <div>
-            <p className="font-bold text-foreground">Importar Arquivo</p>
-            <p className="text-[10px] text-muted-foreground">Upload XML/CSV</p>
-          </div>
-        </button>
-
-        <button
-          onClick={() => handleTabChange('orders')}
-          className={cn(
-            "p-3 border rounded-2xl text-left bg-card hover:bg-secondary/15 transition-all text-xs flex flex-col justify-between min-h-[85px] border-border/60",
-            activeTab === 'orders' && "border-[#2d9c4a]/50 bg-[#2d9c4a]/5"
-          )}
-        >
-          <FileText className="w-4.5 h-4.5 text-blue-500" />
-          <div>
-            <p className="font-bold text-foreground">Ordens de Prod.</p>
-            <p className="text-[10px] text-muted-foreground">{ordersCount} ativas</p>
-          </div>
-        </button>
-
-        <button
-          onClick={() => handleTabChange('history')}
-          className={cn(
-            "p-3 border rounded-2xl text-left bg-card hover:bg-secondary/15 transition-all text-xs flex flex-col justify-between min-h-[85px] border-border/60",
-            activeTab === 'history' && "border-[#2d9c4a]/50 bg-[#2d9c4a]/5"
-          )}
-        >
-          <History className="w-4.5 h-4.5 text-indigo-500" />
-          <div>
-            <p className="font-bold text-foreground">Histórico</p>
-            <p className="text-[10px] text-muted-foreground">{batchesCount} importações</p>
-          </div>
-        </button>
-
-        <button
-          onClick={() => handleTabChange('logs')}
-          className={cn(
-            "p-3 border rounded-2xl text-left bg-card hover:bg-secondary/15 transition-all text-xs flex flex-col justify-between min-h-[85px] border-border/60",
-            activeTab === 'logs' && "border-[#2d9c4a]/50 bg-[#2d9c4a]/5"
-          )}
-        >
-          <Database className="w-4.5 h-4.5 text-amber-500" />
-          <div>
-            <p className="font-bold text-foreground">Logs do PCP</p>
-            <p className="text-[10px] text-muted-foreground">{logsCount} entradas</p>
-          </div>
-        </button>
-
-        <button
-          onClick={() => handleTabChange('backup')}
-          className={cn(
-            "p-3 border rounded-2xl text-left bg-card hover:bg-secondary/15 transition-all text-xs flex flex-col justify-between min-h-[85px] border-border/60",
-            activeTab === 'backup' && "border-[#2d9c4a]/50 bg-[#2d9c4a]/5"
-          )}
-        >
-          <Shield className="w-4.5 h-4.5 text-emerald-500" />
-          <div>
-            <p className="font-bold text-foreground">Backups</p>
-            <p className="text-[10px] text-muted-foreground">{backupsCount} salvos</p>
-          </div>
-        </button>
-
-        <button
-          onClick={() => handleTabChange('settings')}
-          className={cn(
-            "p-3 border rounded-2xl text-left bg-card hover:bg-secondary/15 transition-all text-xs flex flex-col justify-between min-h-[85px] border-border/60",
-            activeTab === 'settings' && "border-[#2d9c4a]/50 bg-[#2d9c4a]/5"
-          )}
-        >
-          <Settings className="w-4.5 h-4.5 text-zinc-500" />
-          <div>
-            <p className="font-bold text-foreground">Configurações</p>
-            <p className="text-[10px] text-muted-foreground">Integração</p>
-          </div>
-        </button>
-      </div>
-
+      <nav aria-label="Seções do PCP" className="flex gap-3 overflow-x-auto pb-1 lg:grid lg:grid-cols-7">
+        {[
+          ['import', Upload, 'Importar arquivos', 'Planos de corte'],
+          ['planning', CalendarDays, 'Planejamento', 'Sequência e revisões'],
+          ['orders', FileText, 'Ordens de Prod.', 'Base importada'],
+          ['history', History, 'Histórico', 'Originais e origem'],
+          ['logs', Database, 'Logs do PCP', 'Eventos do PCP'],
+          ['backup', Shield, 'Backups', 'Arquivos originais'],
+          ['settings', Settings, 'Configurações', 'Perfis existentes'],
+        ].map(([tab, Icon, label, description]) => (
+          <button key={tab} type="button" aria-current={activeTab === tab ? 'page' : undefined}
+            onClick={() => handleTabChange(tab)}
+            className={cn('min-w-[140px] shrink-0 rounded-2xl border border-border bg-card p-4 text-left transition-colors hover:bg-secondary/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:min-w-0',
+              activeTab === tab && 'border-emerald-500/50 bg-emerald-500/10')}>
+            <Icon className={cn('mb-3 h-5 w-5', activeTab === tab ? 'text-emerald-600 dark:text-emerald-400' : 'text-foreground')} />
+            <p className="text-xs font-bold">{label}</p>
+            <p className="mt-1 text-[10px] text-muted-foreground">{description}</p>
+          </button>
+        ))}
+      </nav>
 
       <Tabs defaultValue="import" value={activeTab} onValueChange={handleTabChange} className="space-y-6">
 
@@ -688,10 +623,15 @@ export default function PromobIntegration() {
         {/* ── 1. Entrada / Importação do PCP ─────────────────────────── */}
         <TabsContent value="import" className="space-y-6 outline-none">
           <PcpImportTab preselectedFile={preselectedPcpFile} clearPreselected={() => setPreselectedPcpFile(null)} onPlanImport={pcpRelease.data?.enabled ? planImport : undefined} />
+          <Card className="flex flex-wrap items-center justify-between gap-4 p-5">
+            <div><h3 className="text-sm font-semibold">Já importou o arquivo?</h3><p className="mt-1 text-xs text-muted-foreground">Abra o Histórico para planejar a origem existente.</p></div>
+            <Button variant="outline" onClick={() => handleTabChange('history')}><History className="mr-2 h-4 w-4" />Abrir Histórico</Button>
+          </Card>
         </TabsContent>
 
         {/* ── 2. Histórico de Importações ────────────────────────── */}
-        <TabsContent value="history" className="space-y-6 outline-none">
+        <TabsContent value="history" className="space-y-5 outline-none rounded-3xl border border-border bg-card p-4 sm:p-6">
+          <div><h2 className="text-lg font-bold">Histórico de importações</h2><p className="mt-1 text-xs text-muted-foreground">Consulte o original ou planeje uma importação já processada.</p></div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="relative col-span-2">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
@@ -776,12 +716,13 @@ export default function PromobIntegration() {
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap text-right space-x-1">
                           {pcpRelease.data?.enabled && ['imported','completed','processed'].includes(batch.status) && (
-                            <Button variant="outline" size="sm" onClick={()=>planImport(batch.id)}>Planejar esta importação</Button>
+                            <Button size="sm" onClick={()=>planImport(batch.id)}><CalendarDays className="mr-1.5 h-4 w-4" />Planejar</Button>
                           )}
                           <Button
                             variant="ghost"
                             size="sm"
                             id={`btn-download-${batch.id}`}
+                            aria-label={`Baixar original ${batch.file_name || 'da importação'}`}
                             className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground inline-flex items-center justify-center"
                             onClick={() => downloadOriginalFile({
                               storagePath: batch.raw_xml_storage_path,
@@ -967,6 +908,8 @@ export default function PromobIntegration() {
 
         {/* ── 4. Logs do PCP ─────────────────────────────────────── */}
         <TabsContent value="logs" className="space-y-6 outline-none">
+          {pcpRelease.data?.enabled && <PcpRevisionLog key={workspace?.context?.id} sectorId={workspace?.context?.id} />}
+          <h2 className="text-lg font-bold">Eventos de importação</h2>
           <div className="flex justify-between items-center flex-wrap gap-3">
             <div className="flex items-center gap-2">
               <Label htmlFor="logSeverity" className="text-xs text-muted-foreground shrink-0">Filtrar por Gravidade:</Label>

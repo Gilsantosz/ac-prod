@@ -46,6 +46,22 @@ export async function getPcpV3Plans(sectorId, batchId, page = 0, signal) {
   if (error) throw error;
   return { rows: data || [], count };
 }
+export async function getPcpV3Revisions(planId, page = 0, signal) {
+  const { data, error, count } = await supabase.from('pcp_plan_revisions')
+    .select('id,number,status,published_at,created_at', { count: 'exact' })
+    .eq('plan_id', planId).order('number', { ascending: false })
+    .range(page * 10, page * 10 + 9).abortSignal(signal);
+  if (error) throw error;
+  return { rows: data || [], count };
+}
+export async function getPcpV3Audit(sectorId, page = 0, signal) {
+  const { data, error, count } = await supabase.from('pcp_plan_audit')
+    .select('id,plan_id,revision_id,action,result,reason,created_at', { count: 'exact' })
+    .eq('sector_id', sectorId).order('created_at', { ascending: false }).order('id')
+    .range(page * 10, page * 10 + 9).abortSignal(signal);
+  if (error) throw error;
+  return { rows: data || [], count };
+}
 export function pcpTrackingHref({ batchId, generalLotCode, planId, revisionId, sectorId, returnSearch }) {
   const params = new URLSearchParams({ batchId, generalLot: generalLotCode || '', sector: sectorId });
   if (planId) params.set('pcpPlan', planId);
