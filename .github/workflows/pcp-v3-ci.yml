@@ -1,0 +1,41 @@
+name: PCP V3 regression
+on:
+  pull_request:
+    branches: [main]
+    paths: ['src/components/promob/**', 'src/lib/pcp*', 'src/lib/lotTracking*', 'src/pages/PromobIntegration.jsx', 'src/pages/LotTrackingDashboard.jsx', 'tests/pcp-v3/**', 'supabase/migrations/*pcp_v3*', 'scripts/pcp-v3-browser-smoke.mjs', '.github/workflows/pcp-v3-ci.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  pcp-v3:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: pcp_v3_isolated
+          POSTGRES_PASSWORD: pcp-test
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v6
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: node tests/pcp-v3/database.mjs
+      - run: python -m pip install 'psycopg[binary]==3.2.10'
+      - run: python tests/pcp-v3/concurrency.py
+        env:
+          PCP_DISPOSABLE_POSTGRES: '1'
+          PCP_TEST_POSTGRES_PASSWORD: pcp-test
+      - run: npm run test:unit -- src/lib/pcpV3Service.test.js src/lib/pcpPlanning.test.js src/lib/lotTrackingPagination.test.js
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/pcp-v3-browser-smoke.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pcp-v3-validation
+          path: docs/validation/pcp-v3/
+          retention-days: 14

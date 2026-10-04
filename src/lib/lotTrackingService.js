@@ -327,7 +327,17 @@ export async function fetchLotTrackingPage({ page = 0, pageSize = 10 } = {}) {
     totalBatches: count, page, pageSize, totalsScope: 'page' };
 }
 
-export async function findTrackingBatch(generalLotCode) {
+export async function findTrackingBatch(generalLotCode, batchId = null) {
+  if (batchId) {
+    const { data, error } = await supabase.from('promob_import_batches')
+      .select('id,general_lot_code').eq('id',batchId).maybeSingle();
+    if (error) throw error;
+    if (!data) throw new Error('Importação inexistente ou sem acesso ao lote.');
+    if (generalLotCode && String(data.general_lot_code).trim().toLowerCase() !== String(generalLotCode).trim().toLowerCase()) {
+      throw new Error('O identificador da importação não corresponde ao código do lote geral.');
+    }
+    return data.id;
+  }
   const { data, error } = await supabase.from('promob_import_batches')
     .select('id').filter('general_lot_code', 'imatch',
       literalLotCodePattern(generalLotCode)).limit(2);

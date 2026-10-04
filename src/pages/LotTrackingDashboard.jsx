@@ -66,7 +66,9 @@ export default function LotTrackingDashboard() {
   const [selectedBatchId, setSelectedBatchId] = useState('');
   const [page, setPage] = useState(0);
   const requestedCode = searchParams.get('generalLot') || '';
-  const { data: linkedBatch, error: linkedError, isPending: linking } = useQuery({ queryKey: ['lot-tracking-dashboard', 'link', ...cacheScope, requestedCode], queryFn: () => findTrackingBatch(requestedCode), enabled: Boolean(requestedCode) });
+  const requestedBatchId = searchParams.get('batchId') || '';
+  const pcpReturn = searchParams.get('pcpReturn');
+  const { data: linkedBatch, error: linkedError, isPending: linking } = useQuery({ queryKey: ['lot-tracking-dashboard', 'link', ...cacheScope, requestedCode, requestedBatchId], queryFn: () => findTrackingBatch(requestedCode,requestedBatchId), enabled: Boolean(requestedCode||requestedBatchId) });
 
   const { data: tracking, isLoading, refetch, isFetching, error: trackingError } = useQuery({
     queryKey: ['lot-tracking-dashboard', 'overview', ...cacheScope, page],
@@ -77,9 +79,9 @@ export default function LotTrackingDashboard() {
   const generalLots = tracking?.general_lots || [];
 
   useEffect(() => {
-    if (requestedCode) { setSelectedBatchId(linkedBatch || ''); return; }
+    if (requestedCode||requestedBatchId) { setSelectedBatchId(linkedBatch || ''); return; }
     if (!selectedBatchId && generalLots.length) setSelectedBatchId(generalLots[0].batch_id);
-  }, [requestedCode, linkedBatch, selectedBatchId, generalLots]);
+  }, [requestedCode, requestedBatchId, linkedBatch, selectedBatchId, generalLots]);
 
   const { data: selectedTracking, isLoading: loadingDetails, error: detailError } = useQuery({
     queryKey: ['lot-tracking-dashboard', 'batch', ...cacheScope, selectedBatchId],
@@ -171,6 +173,7 @@ export default function LotTrackingDashboard() {
           icon={ChartNoAxesCombined}
         />
         <div className="flex flex-wrap gap-2">
+          {pcpReturn && <Button asChild variant="outline"><Link to={`/pcp?${new URLSearchParams(pcpReturn)}`}>Voltar ao planejamento</Link></Button>}
           <Button asChild variant="outline" className="rounded-xl gap-2 border-border/60">
             <Link to={`/integridade-lote${selectedLot?.general_lot_code ? `?generalLot=${encodeURIComponent(selectedLot.general_lot_code)}${searchParams.get('clientLot') ? `&clientLot=${encodeURIComponent(searchParams.get('clientLot'))}` : ''}` : ''}`}><ShieldCheck className="w-4 h-4" /> Abrir integridade</Link>
           </Button>

@@ -10,7 +10,7 @@ import {
 import * as XLSX from 'xlsx';
 import { assertSafeImportFile, assertWorksheetBounds } from '@/lib/spreadsheetSecurity';
 
-export default function PcpImportTab({ preselectedFile, clearPreselected }) {
+export default function PcpImportTab({ preselectedFile, clearPreselected, onPlanImport }) {
   const [files, setFiles] = useState([]);
   const [fileItems, setFileItems] = useState([]);
   const [activeFileIndex, setActiveFileIndex] = useState(0);
@@ -720,6 +720,9 @@ export default function PcpImportTab({ preselectedFile, clearPreselected }) {
                       </div>
                     </div>
                   </div>
+                  {item.preview?.committed && item.preview.import_batch_id && onPlanImport && (
+                    <Button variant="outline" size="sm" onClick={e=>{e.stopPropagation();onPlanImport(item.preview.import_batch_id);}}>Planejar esta importação</Button>
+                  )}
                   <Button
                     variant="ghost"
                     size="icon"

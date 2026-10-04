@@ -8,8 +8,13 @@ import { assessPlanningLoad } from '@/lib/pcpPlanning';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import PcpV3PlanningTab from './PcpV3PlanningTab';
 
-export default function PcpPlanningTab() {
+export default function PcpPlanningTab({ release, onDownloadOriginal }) {
+  if (release?.enabled) return <PcpV3PlanningTab release={release} onDownloadOriginal={onDownloadOriginal} />;
+  return <SessionPlanningTab />;
+}
+function SessionPlanningTab() {
   const { user } = useAuth();
   const [searchParams] = useSearchParams();
   const sector = searchParams.get('sector');
