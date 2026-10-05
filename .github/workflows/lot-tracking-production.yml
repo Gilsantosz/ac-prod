@@ -37,7 +37,7 @@ jobs:
           }
           JS
       - name: Validar navegação, catálogo, detalhes e recuperação no bundle publicado
-        run: npm run test:e2e -- tests/e2e/lot-tracking-load.spec.js tests/e2e/sidebar-navigation.spec.js tests/e2e/lot-integrity-load.spec.js
+        run: npm run test:e2e -- tests/e2e/lot-tracking-load.spec.js tests/e2e/sidebar-navigation.spec.js tests/e2e/lot-integrity-load.spec.js tests/e2e/alerts-visibility.spec.js
         env:
           PLAYWRIGHT_BASE_URL: https://leoflow.net/
           PLAYWRIGHT_SKIP_WEBSERVER: '1'

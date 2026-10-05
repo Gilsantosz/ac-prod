@@ -282,12 +282,13 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
     let isMounted = true;
     setRunningDiag(true);
     runOperationalAlertDiagnostics()
-      .then(() => {
+      .then((result) => {
         if (!isMounted) return;
+        if (!result.success) toast.error(`Falha no diagnóstico: ${result.error}`);
         refetch();
         refetchHistory();
         qc.invalidateQueries({ queryKey: ['all-alerts-list'] });
-        qc.invalidateQueries({ queryKey: ['unresolvedAlerts'] });
+        qc.invalidateQueries({ queryKey: ['unresolved-alerts-list'] });
         qc.invalidateQueries({ queryKey: ['mes-hub-kpis'] });
       })
       .catch((err) => {
@@ -298,7 +299,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
       });
 
     return () => { isMounted = false; };
-  }, []);
+  }, [scopeKey, detailsOnly]);
 
   const filters = {
     ...(filterSeverity !== 'all' && { severity: filterSeverity }),
@@ -320,7 +321,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
     queryFn: ({ signal }) => fetchMesAlerts(supabase, signal, filters),
     refetchInterval: 15000,
   });
-  const { data: facets = [] } = useQuery({
+  const { data: facets = [], isError: facetsError } = useQuery({
     queryKey: ['all-alerts-list', 'facets', ...cacheScope],
     enabled: !detailsOnly,
     queryFn: ({ signal }) => fetchMesAlerts(supabase, signal),
@@ -349,7 +350,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
   }, [scopeKey]);
 
   // Buscar histórico de ações
-  const { data: actionHistory = [], refetch: refetchHistory } = useQuery({
+  const { data: actionHistory = [], refetch: refetchHistory, isError: historyError } = useQuery({
     queryKey: ['alert-action-history', ...cacheScope],
     enabled: !detailsOnly,
     queryFn: async () => {
@@ -367,10 +368,10 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
           `)
           .order('created_at', { ascending: false })
           .limit(10);
-        if (error) return [];
+        if (error) throw error;
         return data || [];
-      } catch {
-        return [];
+      } catch (error) {
+        throw error;
       }
     },
     refetchInterval: 15000,
@@ -693,7 +694,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
         await refetch();
         await refetchHistory();
         qc.invalidateQueries({ queryKey: ['all-alerts-list'] });
-        qc.invalidateQueries({ queryKey: ['unresolvedAlerts'] });
+        qc.invalidateQueries({ queryKey: ['unresolved-alerts-list'] });
         qc.invalidateQueries({ queryKey: ['mes-hub-kpis'] });
       } else {
         toast.error(`Falha no diagnóstico: ${res.error}`);
@@ -724,7 +725,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
       await refetch();
       await refetchHistory();
       qc.invalidateQueries({ queryKey: ['all-alerts-list'] });
-      qc.invalidateQueries({ queryKey: ['unresolvedAlerts'] });
+      qc.invalidateQueries({ queryKey: ['unresolved-alerts-list'] });
       qc.invalidateQueries({ queryKey: ['mes-hub-kpis'] });
     } catch (e) {
       toast.error(`Erro ao resolver alerta: ${e.message}`);
@@ -845,6 +846,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
         </div>
       </div>
 
+      {facetsError && <p role="alert" className="text-sm text-destructive">Não foi possível atualizar os filtros. Tente atualizar novamente.</p>}
       {/* Painel de Filtros */}
       <div className="bg-slate-50 dark:bg-slate-900/30 p-4 border border-border/50 rounded-2xl grid grid-cols-2 md:grid-cols-5 gap-3">
         <div>
@@ -999,7 +1001,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
                 <CardDescription className="text-[11px]">Últimas reaberturas e resoluções no banco</CardDescription>
               </CardHeader>
               <CardContent className="p-0">
-                {actionHistory.length === 0 ? (
+                {historyError ? <p role="alert" className="p-4 text-xs text-destructive">Não foi possível consultar o histórico.</p> : actionHistory.length === 0 ? (
                   <div className="p-4 text-center text-xs text-muted-foreground">
                     Sem histórico de ações registrado.
                   </div>

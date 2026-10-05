@@ -29,13 +29,14 @@ export async function fetchMesAlerts(client, signal, filters = {}) {
 }
 
 export async function fetchMesAlertPage(client, filters = {}, page = 0, signal) {
-  let query = client.rpc('get_mes_dashboard_alerts_v1', { p_filters: filters }).select('*', { count: 'exact' });
+  let query = client.rpc('get_mes_dashboard_alerts_v1', { p_filters: filters }, { count: 'exact' }).select('*');
   query = query.order('triggered_at', { ascending: false }).order('id').range(page * 40, page * 40 + 39);
   if (signal) query = query.abortSignal(signal);
   const { data, error, count } = await query;
   if (error) throw error;
   // Summary groups deliberately lack identity and traceability. Never expose
   // them as actionable alerts or silently render their missing fields as N/A.
+  if (!Number.isSafeInteger(count) || count < 0) throw new Error('A lista MES não confirmou o total. Atualize e tente novamente.');
   if (!Array.isArray(data) || data.some(alert => !alert?.id || '_count' in alert)) {
     throw new Error('A lista MES não retornou ocorrências completas. Atualize e tente novamente.');
   }
@@ -65,4 +66,15 @@ export function buildDailyTrend(alerts, now = new Date()) {
     if (alert.severity === 'critical') bucket.critical += alert._count ?? 1;
   });
   return [...buckets.values()];
+}
+
+// A serialized JSON argument lets the SDK issue HEAD instead of POST with a
+// JSON object, while PostgREST still parses the declared jsonb parameter.
+export async function fetchActiveAlertCount(client, signal) {
+  let query = client.rpc('get_mes_dashboard_alerts_v1', { p_filters: JSON.stringify({ resolved: false }) }, { count: 'exact', head: true }).select('id');
+  if (signal) query = query.abortSignal(signal);
+  const { error, count } = await query;
+  if (error) throw error;
+  if (!Number.isSafeInteger(count) || count < 0) throw new Error('Não foi possível confirmar os alertas pendentes.');
+  return count;
 }
