@@ -2,7 +2,9 @@ import { Component, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '@/lib/supabaseClient';
-import { fetchGeneralLotTracking, calculateLotBalance } from '@/lib/lotTrackingService';
+import { useAuth } from '@/lib/AuthContext';
+import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
+import { fetchGeneralLotTracking, fetchLotTrackingPage, findTrackingBatch, calculateLotBalance } from '@/lib/lotTrackingService';
 import {
   ClientLotHierarchy,
   GeneralLotSummaryCard,
@@ -46,19 +48,33 @@ const FALLBACK_STAGE_CATALOG = [
 ];
 
 const LOT_DETAIL_QUERY_TIMEOUT_MS = 15_000;
+const LOT_QUERY_OPTIONS = {
+  staleTime: 60_000,
+  retry: false,
+  retryOnMount: false,
+  refetchOnWindowFocus: false,
+  refetchOnReconnect: false,
+  meta: { manualRecoveryOnError: true, minRefreshIntervalMs: 60_000 },
+};
 
-async function runLotDetailQuery(request, label) {
+async function runLotDetailQuery(request, label, signal) {
   let timeoutId;
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (signal?.aborted) abort();
+  signal?.addEventListener('abort', abort, { once: true });
   const timeout = new Promise((_, reject) => {
     timeoutId = window.setTimeout(() => {
+      abort();
       reject(new Error(`Tempo limite excedido ao carregar ${label}.`));
     }, LOT_DETAIL_QUERY_TIMEOUT_MS);
   });
 
   try {
-    return await Promise.race([request, timeout]);
+    return await Promise.race([request.abortSignal(controller.signal), timeout]);
   } finally {
     window.clearTimeout(timeoutId);
+    signal?.removeEventListener('abort', abort);
   }
 }
 
@@ -220,24 +236,20 @@ export function toggleExpandedLotIds(currentIds = [], lotId) {
     : [...currentIds, lotId];
 }
 
-function LotIntegrityPanelData({ lot, children }) {
+function LotIntegrityPanelData({ lot, cacheScope, children }) {
   const lotId = lot.lot_id;
   const [activeTab, setActiveTab] = useState('integrity');
   const sharedQueryOptions = {
     enabled: Boolean(lotId),
-    staleTime: 15_000,
-    retry: 1,
-    retryDelay: 750,
-    refetchOnWindowFocus: false,
-    placeholderData: (previousData) => previousData,
+    ...LOT_QUERY_OPTIONS,
   };
 
   const integrityQuery = useQuery({
-    queryKey: ['lotIntegrityData', lotId],
-    queryFn: async () => {
+    queryKey: ['lotIntegrityData', lotId, ...cacheScope],
+    queryFn: async ({ signal }) => {
       const { data, error } = await runLotDetailQuery(
         supabase.rpc('calcular_integridade_do_lote', { p_lot_id: lotId }),
-        'a integridade'
+        'a integridade', signal
       );
       if (error) throw error;
       return data;
@@ -246,15 +258,15 @@ function LotIntegrityPanelData({ lot, children }) {
   });
 
   const piecesQuery = useQuery({
-    queryKey: ['lotPiecesFull', lotId],
-    queryFn: async () => {
+    queryKey: ['lotPiecesFull', lotId, ...cacheScope],
+    queryFn: async ({ signal }) => {
       const { data, error } = await runLotDetailQuery(
         supabase
           .from('production_pieces')
           .select('id, piece_uid, status, current_stage, is_blocked, rework_status, replacement_status, is_replacement, original_piece_id')
           .eq('lot_id', lotId)
           .neq('status', 'cancelled'),
-        'as peças'
+        'as peças', signal
       );
       if (error) throw error;
       return data || [];
@@ -263,8 +275,8 @@ function LotIntegrityPanelData({ lot, children }) {
   });
 
   const problematicQuery = useQuery({
-    queryKey: ['problematicPieces', lotId],
-    queryFn: async () => {
+    queryKey: ['problematicPieces', lotId, ...cacheScope],
+    queryFn: async ({ signal }) => {
       const { data, error } = await runLotDetailQuery(
         supabase
           .from('production_pieces')
@@ -273,7 +285,7 @@ function LotIntegrityPanelData({ lot, children }) {
           .or('is_blocked.eq.true,status.eq.rejected,status.eq.rework_pending,status.eq.rework_in_progress,status.eq.replacement_in_production')
           .neq('status', 'cancelled')
           .neq('status', 'replaced'),
-        'as peças com anomalias'
+        'as peças com anomalias', signal
       );
       if (error) throw error;
       return data || [];
@@ -283,8 +295,8 @@ function LotIntegrityPanelData({ lot, children }) {
   });
 
   const outOfFlowQuery = useQuery({
-    queryKey: ['outOfFlowReadings', lotId],
-    queryFn: async () => {
+    queryKey: ['outOfFlowReadings', lotId, ...cacheScope],
+    queryFn: async ({ signal }) => {
       const { data, error } = await runLotDetailQuery(
         supabase
           .from('production_events')
@@ -305,7 +317,7 @@ function LotIntegrityPanelData({ lot, children }) {
           .eq('lot_id', lotId)
           .order('created_at', { ascending: false })
           .limit(50),
-        'as peças fora de fluxo'
+        'as peças fora de fluxo', signal
       );
       if (error) throw error;
       return data || [];
@@ -315,8 +327,8 @@ function LotIntegrityPanelData({ lot, children }) {
   });
 
   const logsQuery = useQuery({
-    queryKey: ['integrityAuditLogs', lotId],
-    queryFn: async () => {
+    queryKey: ['integrityAuditLogs', lotId, ...cacheScope],
+    queryFn: async ({ signal }) => {
       const { data, error } = await runLotDetailQuery(
         supabase
           .from('production_collection_events')
@@ -324,7 +336,7 @@ function LotIntegrityPanelData({ lot, children }) {
           .eq('lot_id', lotId)
           .order('processed_at', { ascending: false })
           .limit(100),
-        'os logs de auditoria'
+        'os logs de auditoria', signal
       );
       if (error) throw error;
       return data || [];
@@ -362,6 +374,8 @@ function LotIntegrityPanelData({ lot, children }) {
 }
 
 export default function LotIntegrity() {
+  const { user } = useAuth();
+  const workspace = useSectorWorkspace();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const qc = useQueryClient();
@@ -370,6 +384,16 @@ export default function LotIntegrity() {
   const [focusedLotId, setFocusedLotId] = useState('');
   const appliedClientLotParamRef = useRef('');
   const [generalLotSearch, setGeneralLotSearch] = useState('');
+  const [catalogSearch, setCatalogSearch] = useState('');
+  const [page, setPage] = useState(0);
+  const cacheScope = [user?.id, user?.permission_version, workspace?.context?.id];
+  const requestedCode = searchParams.get('generalLot') || '';
+  const requestedBatchId = searchParams.get('batchId') || '';
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => { setCatalogSearch(generalLotSearch); setPage(0); }, 300);
+    return () => window.clearTimeout(timer);
+  }, [generalLotSearch]);
 
   // Filtros dos pedidos
   const [clientLotSearch, setClientLotSearch] = useState('');
@@ -398,40 +422,44 @@ export default function LotIntegrity() {
   });
 
   // O primeiro nível é sempre o lote geral importado pelo PCP.
-  const { data: generalTracking, isLoading: loadingGeneralLots } = useQuery({
-    queryKey: ['general-lot-tracking', 'overview'],
-    queryFn: () => fetchGeneralLotTracking({ limit: 50 }),
-    refetchInterval: 60_000,
+  const { data: generalTracking, isLoading: loadingGeneralLots, isFetching: fetchingGeneralLots,
+    error: catalogError, refetch: refetchCatalog } = useQuery({
+    queryKey: ['general-lot-tracking', 'overview', ...cacheScope, page, catalogSearch],
+    queryFn: ({ signal }) => fetchLotTrackingPage({ page, search: catalogSearch, signal }),
+    ...LOT_QUERY_OPTIONS,
+    refetchInterval: query => query.state.error ? false : 60_000,
   });
 
   const generalLots = generalTracking?.general_lots || [];
+  const { data: linkedBatch, error: linkError, isPending: linking, refetch: refetchLink } = useQuery({
+    queryKey: ['general-lot-tracking', 'link', ...cacheScope, requestedCode, requestedBatchId],
+    queryFn: ({ signal }) => findTrackingBatch(requestedCode, requestedBatchId, signal),
+    enabled: Boolean(requestedCode || requestedBatchId),
+    ...LOT_QUERY_OPTIONS,
+  });
 
   useEffect(() => {
-    const requestedGeneralLot = String(searchParams.get('generalLot') || '').trim().toUpperCase();
-    if (!selectedBatchId && requestedGeneralLot) {
-      const requested = generalLots.find((lot) =>
-        String(lot.general_lot_code || '').trim().toUpperCase() === requestedGeneralLot
-      );
-      if (requested) {
-        setSelectedBatchId(requested.batch_id);
-        return;
-      }
+    if (requestedCode || requestedBatchId) {
+      if (linking && !linkError && requestedBatchId === selectedBatchId) return;
+      setSelectedBatchId(linkedBatch || '');
+      return;
     }
     if (!selectedBatchId && generalLots.length === 1) {
       setSelectedBatchId(generalLots[0].batch_id);
     }
-  }, [generalLots, searchParams, selectedBatchId]);
+  }, [generalLots, requestedCode, requestedBatchId, selectedBatchId, linkedBatch, linking, linkError]);
 
-  const { data: selectedTracking, isLoading: loadingSelectedBatch } = useQuery({
-    queryKey: ['general-lot-tracking', 'batch', selectedBatchId],
-    queryFn: () => fetchGeneralLotTracking({ batchId: selectedBatchId, limit: 1 }),
+  const { data: selectedTracking, isLoading: loadingSelectedBatch, isFetching: fetchingSelectedBatch,
+    error: selectedError, refetch: refetchSelected } = useQuery({
+    queryKey: ['general-lot-tracking', 'batch', selectedBatchId, ...cacheScope],
+    queryFn: ({ signal }) => fetchGeneralLotTracking({ batchId: selectedBatchId, limit: 1, signal }),
     enabled: Boolean(selectedBatchId),
-    refetchInterval: 30_000,
+    ...LOT_QUERY_OPTIONS,
+    refetchInterval: query => query.state.error ? false : 60_000,
   });
 
-  const selectedGeneralLot = selectedTracking?.general_lots?.[0]
-    || generalLots.find((lot) => lot.batch_id === selectedBatchId)
-    || null;
+  const selectedGeneralLot = selectedError ? null
+    : selectedTracking?.general_lots?.find(lot => lot.batch_id === selectedBatchId) || null;
 
   const originalClientLots = useMemo(() => {
     return selectedGeneralLot?.client_lots || [];
@@ -505,12 +533,9 @@ export default function LotIntegrity() {
     return lots;
   }, [originalClientLots, clientLotSearch, filterStatus, filterCell, filterBalance]);
 
-  const filteredGeneralLots = useMemo(() => {
-    const term = generalLotSearch.trim().toLocaleLowerCase('pt-BR');
-    if (!term) return generalLots;
-    return generalLots.filter((lot) => [lot.general_lot_code, lot.file_name]
-      .some((value) => String(value || '').toLocaleLowerCase('pt-BR').includes(term)));
-  }, [generalLots, generalLotSearch]);
+  const filteredGeneralLots = generalLots.map(lot => (
+    selectedGeneralLot?.batch_id === lot.batch_id ? selectedGeneralLot : lot
+  ));
 
   // Rolagem suave até o pedido clicado
   useEffect(() => {
@@ -650,17 +675,19 @@ export default function LotIntegrity() {
     });
   };
 
-  const handleRefreshAll = () => {
-    qc.invalidateQueries({ queryKey: ['general-lot-tracking'] });
-    qc.invalidateQueries({ queryKey: ['lot-tracking-dashboard'] });
-    expandedLotIds.forEach((lotId) => {
-      qc.invalidateQueries({ queryKey: ['lotIntegrityData', lotId] });
-      qc.invalidateQueries({ queryKey: ['lotPiecesFull', lotId] });
-      qc.invalidateQueries({ queryKey: ['problematicPieces', lotId] });
-      qc.invalidateQueries({ queryKey: ['outOfFlowReadings', lotId] });
-      qc.invalidateQueries({ queryKey: ['integrityAuditLogs', lotId] });
-    });
-    toast.success('Dados atualizados!');
+  const handleRefreshAll = async () => {
+    try {
+      await Promise.all([
+        refetchCatalog({ throwOnError: true }),
+        ...(requestedCode || requestedBatchId ? [refetchLink({ throwOnError: true })] : []),
+        ...(selectedBatchId ? [refetchSelected({ throwOnError: true })] : []),
+        ...expandedLotIds.flatMap(lotId => ['lotIntegrityData', 'lotPiecesFull', 'problematicPieces', 'outOfFlowReadings', 'integrityAuditLogs']
+          .map(key => qc.refetchQueries({ queryKey: [key, lotId], type: 'active' }, { throwOnError: true }))),
+      ]);
+      toast.success('Dados atualizados!');
+    } catch {
+      toast.error('Não foi possível atualizar todos os dados. Tente novamente.');
+    }
   };
 
   return (
@@ -676,7 +703,14 @@ export default function LotIntegrity() {
             <ChartNoAxesCombined className="w-4 h-4" /> Abrir dashboard de acompanhamento
           </Link>
         </Button>
+        <Button variant="outline" onClick={handleRefreshAll} disabled={fetchingGeneralLots || fetchingSelectedBatch} className="rounded-xl gap-2 shrink-0">
+          <RefreshCw className="h-4 w-4" /> Atualizar
+        </Button>
       </div>
+
+      {(requestedCode || requestedBatchId) && !linking && (linkError || !linkedBatch) && (
+        <LotDetailLoadError title="Lote geral indisponível neste setor" error={linkError} onRetry={handleRefreshAll} />
+      )}
 
       <Card className="p-5 border-border/60 shadow-sm space-y-4 bg-card">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -700,6 +734,8 @@ export default function LotIntegrity() {
 
         {loadingGeneralLots ? (
           <div className="flex justify-center py-8"><Loader2 className="w-7 h-7 animate-spin text-primary" /></div>
+        ) : catalogError ? (
+          <LotDetailLoadError title="Falha ao carregar os lotes gerais" error={catalogError} onRetry={handleRefreshAll} />
         ) : filteredGeneralLots.length === 0 ? (
           <div className="rounded-xl border border-dashed border-border/80 p-8 text-center text-sm text-muted-foreground">
             Nenhum lote geral ativo foi encontrado.
@@ -718,6 +754,7 @@ export default function LotIntegrity() {
                   setFocusedLotId('');
                   const next = new URLSearchParams(searchParams);
                   next.set('generalLot', nextLot.general_lot_code);
+                  next.set('batchId', nextLot.batch_id);
                   next.delete('clientLot');
                   setSearchParams(next, { replace: true });
                 }}
@@ -725,9 +762,24 @@ export default function LotIntegrity() {
             ))}
           </div>
         )}
+        {!catalogError && generalTracking?.totalBatches > 10 && (
+          <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
+            <span>Página {page + 1} de {Math.ceil(generalTracking.totalBatches / 10)} · {generalTracking.totalBatches} lotes</span>
+            <div className="flex gap-2">
+              <Button variant="outline" size="sm" disabled={page === 0 || fetchingGeneralLots} onClick={() => setPage(value => value - 1)}>Anterior</Button>
+              <Button variant="outline" size="sm" disabled={(page + 1) * 10 >= generalTracking.totalBatches || fetchingGeneralLots} onClick={() => setPage(value => value + 1)}>Próxima</Button>
+            </div>
+          </div>
+        )}
       </Card>
 
-      {selectedBatchId && (
+      {selectedGeneralLot && !generalLots.some(lot => lot.batch_id === selectedBatchId) && (
+        <GeneralLotSummaryCard lot={selectedGeneralLot} selected />
+      )}
+
+      {selectedError && <LotDetailLoadError title="Falha ao carregar os detalhes do lote geral" error={selectedError} onRetry={handleRefreshAll} />}
+
+      {selectedBatchId && !selectedError && (
         <section className="space-y-4">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
             <div>
@@ -737,7 +789,7 @@ export default function LotIntegrity() {
               </div>
               <p className="mt-1 ml-9 text-xs text-muted-foreground">Pedidos do mesmo cliente permanecem juntos e continuam rastreados separadamente por célula produtiva.</p>
             </div>
-            <Button onClick={handleRefreshAll} variant="outline" size="sm" className="h-9 rounded-xl gap-2 font-medium shrink-0 border-border/60">
+            <Button onClick={handleRefreshAll} disabled={fetchingGeneralLots || fetchingSelectedBatch} variant="outline" size="sm" className="h-9 rounded-xl gap-2 font-medium shrink-0 border-border/60">
               <RefreshCw className="w-4 h-4" /> Atualizar em tempo real
             </Button>
           </div>
@@ -824,7 +876,7 @@ export default function LotIntegrity() {
               }}
               renderDetailPanel={(lot) => (
                 <LotDetailErrorBoundary lotId={lot.lot_id}>
-                  <LotIntegrityPanelData lot={lot}>
+                  <LotIntegrityPanelData lot={lot} cacheScope={cacheScope}>
                   {({
                     activeTab,
                     setActiveTab,
