@@ -30,10 +30,14 @@ jobs:
             if (!response.ok || (await response.json()).commit_sha !== process.env.EXPECTED_SHA) throw new Error('Published SHA mismatch');
             const page = await fetch(`${host}/acompanhamento-lotes`);
             if (!page.ok || !(await page.text()).includes('<html')) throw new Error('Published deep link unavailable');
+            const integrity = await fetch(`${host}/integridade-lote?generalLot=SYNTH-OUTSIDE`);
+            const html = await integrity.text();
+            if (!integrity.ok || !html.includes('<html')) throw new Error('Published integrity deep link unavailable');
+            if (html.includes('static.cloudflareinsights.com/beacon')) throw new Error('Unexpected analytics injection');
           }
           JS
       - name: Validar navegação, catálogo, detalhes e recuperação no bundle publicado
-        run: npm run test:e2e -- tests/e2e/lot-tracking-load.spec.js tests/e2e/sidebar-navigation.spec.js
+        run: npm run test:e2e -- tests/e2e/lot-tracking-load.spec.js tests/e2e/sidebar-navigation.spec.js tests/e2e/lot-integrity-load.spec.js
         env:
           PLAYWRIGHT_BASE_URL: https://leoflow.net/
           PLAYWRIGHT_SKIP_WEBSERVER: '1'

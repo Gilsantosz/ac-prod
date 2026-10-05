@@ -334,13 +334,16 @@ export function calculateLotBalance(lot) {
 
 /** Load only the authorized catalogue. Forecasts belong to the opened batch;
  * loading every batch here repeated the 90-day model scan and route accounting. */
-export async function fetchLotTrackingPage({ page = 0, pageSize = 10, signal } = {}) {
+export async function fetchLotTrackingPage({ page = 0, pageSize = 10, search = '', signal } = {}) {
   const request = supabase.from('promob_import_batches')
     .select('id,general_lot_code,production_lots!inner(id)', { count: 'exact' })
     .not('status', 'in', '(cancelled,canceled,error,failed)')
-    .order('created_at', { ascending: false }).order('id')
-    .range(page * pageSize, (page + 1) * pageSize - 1);
-  const { data, count, error } = await withSignal(request, signal);
+    .order('created_at', { ascending: false }).order('id');
+  if (String(search).trim()) {
+    const literal = String(search).trim().replace(/[\\%_]/g, '\\$&');
+    request.ilike('general_lot_code', `%${literal}%`);
+  }
+  const { data, count, error } = await withSignal(request.range(page * pageSize, (page + 1) * pageSize - 1), signal);
   if (error) throw error;
   return { ...EMPTY_TRACKING, general_lots: (data || []).map(batch => ({
     batch_id: batch.id, general_lot_code: batch.general_lot_code, catalogOnly: true,

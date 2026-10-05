@@ -3,7 +3,7 @@ const m=vi.hoisted(()=>({from:vi.fn(),rpc:vi.fn()}));
 vi.mock('@/lib/supabaseClient',()=>({supabase:m}));
 import {fetchLotTrackingPage,findTrackingBatch} from './lotTrackingService';
 let q;
-beforeEach(()=>{vi.clearAllMocks();q={select:vi.fn(()=>q),eq:vi.fn(()=>q),maybeSingle:vi.fn(),not:vi.fn(()=>q),order:vi.fn(()=>q),range:vi.fn(),filter:vi.fn(()=>q),limit:vi.fn()};m.from.mockReturnValue(q);});
+beforeEach(()=>{vi.clearAllMocks();q={select:vi.fn(()=>q),eq:vi.fn(()=>q),maybeSingle:vi.fn(),not:vi.fn(()=>q),order:vi.fn(()=>q),range:vi.fn(),filter:vi.fn(()=>q),ilike:vi.fn(()=>q),limit:vi.fn()};m.from.mockReturnValue(q);});
 describe('catálogo de lotes autorizado',()=>{
  it('usa identidade canônica e rejeita origem inexistente ou incompatível',async()=>{
   q.maybeSingle.mockResolvedValue({data:{id:'batch-id',general_lot_code:'ABC'}});
@@ -19,6 +19,14 @@ describe('catálogo de lotes autorizado',()=>{
   expect(m.rpc).not.toHaveBeenCalled();
   expect(r.general_lots).toEqual([{batch_id:'a',general_lot_code:'A',catalogOnly:true},{batch_id:'b',general_lot_code:'B',catalogOnly:true}]);
   expect(r.general_lots[0]).not.toHaveProperty('total_pieces');
+ });
+ it('busca no servidor sem ampliar curingas literais e mantém paginação exata',async()=>{
+  q.range.mockResolvedValue({data:[],count:27});
+  const result=await fetchLotTrackingPage({search:' A_%\\ ',page:1});
+  expect(q.ilike).toHaveBeenCalledWith('general_lot_code',String.raw`%A\_\%\\%`);
+  expect(q.range).toHaveBeenCalledWith(10,19);
+  expect(result.totalBatches).toBe(27);
+  expect(m.rpc).not.toHaveBeenCalled();
  });
  it('consulta deeplink diretamente, preserva ausência e propaga acesso negado',async()=>{q.limit.mockResolvedValueOnce({data:[]});expect(await findTrackingBatch(' AUSENTE ')).toBeNull();expect(q.filter).toHaveBeenCalledWith('general_lot_code','imatch','^AUSENTE$');q.limit.mockResolvedValueOnce({error:new Error('negado')});await expect(findTrackingBatch('X')).rejects.toThrow('negado');});
  it('resolve mixed-case sem transformar curingas em busca ampla',async()=>{q.limit.mockResolvedValue({data:[{id:'mixed-case'}]});expect(await findTrackingBatch(' Lot_AbC% ')).toBe('mixed-case');expect(q.filter).toHaveBeenCalledWith('general_lot_code','imatch','^Lot_AbC%$');});
