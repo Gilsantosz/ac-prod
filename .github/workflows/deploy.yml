@@ -73,6 +73,8 @@ jobs:
           node --check edge-worker/src/index.mjs
       - name: Testes unitários
         run: npm run test:unit
+      - name: Verificar equivalência dos SQLs de lotes em Postgres isolado
+        run: node tests/lot-tracking/database.mjs
       - name: Auditoria de dependências e segredos
         run: npm run security:check
       - name: Build de validação
