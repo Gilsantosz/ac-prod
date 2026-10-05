@@ -130,6 +130,14 @@ try {
  await db.exec(await read('supabase/migrations/20261005043447_alerts_special_joinery_labels.sql'));checks++;
  check(await value("SELECT cell FROM public.alert_logs WHERE signature='stuck_pieces_group:maranello'"),'Marcenaria');
  check(await value("SELECT resolved FROM public.alert_logs WHERE signature='stuck_pieces_group:maranello'"),false);
+ await db.exec(await read('supabase/migrations/20261005044110_alerts_reconcile_cell_compatibility.sql'));checks++;
+ await scope(a);
+ for(const [stage,cell,expected] of [['edge','Borda','Bordo'],['cnc','Usinagem','Usinagem CNC'],['maranello','maranello','Marcenaria'],['sorrento','sorrento','Marcenaria'],['puxadores cava gallardos','Gallardos','Marcenaria']]){
+  await reconcile([{signature:`stuck_pieces_group:compat-${stage}`,cell,message:'Synthetic old client',metadata:{stage}}]);
+  await db.exec('RESET ROLE');
+  check(await value('SELECT cell FROM public.alert_logs WHERE signature=$1',[`stuck_pieces_group:compat-${stage}`]),expected);
+  await scope(a);
+ }
  console.log(JSON.stringify({passed:true,checks,sector_and_cell_scope:true,manual_lifecycle:true,ownership_only_repair:true}));
 } catch(error){console.error(JSON.stringify({passed:false,message:error.message,code:error.code}));process.exitCode=1;}
 finally{await db.close();}
