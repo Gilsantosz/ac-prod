@@ -72,9 +72,12 @@ function AppShell() {
   const scheduleClose = useCallback(() => {
     cancelClose();
     closeTimerRef.current = window.setTimeout(() => {
-      if (!pointerInsideRef.current && !sidebarRef.current?.contains(document.activeElement)) {
+      if (!pointerInsideRef.current) {
+        const activeElement = document.activeElement;
         setHovered(false);
-        setFocused(false);
+        setFocused(Boolean(
+          sidebarRef.current?.contains(activeElement) && activeElement?.matches(':focus-visible')
+        ));
       }
     }, SIDEBAR_CLOSE_DELAY_MS);
   }, [cancelClose]);
@@ -122,9 +125,10 @@ function AppShell() {
               pointerInsideRef.current = false;
               if (!profileOpen && !notificationsOpen) scheduleClose();
             }}
-            onFocusCapture={() => {
+            onPointerDownCapture={() => setFocused(false)}
+            onFocusCapture={(event) => {
               cancelClose();
-              setFocused(true);
+              setFocused(event.target.matches(':focus-visible'));
             }}
             onBlurCapture={() => {
               window.setTimeout(() => {
@@ -147,7 +151,7 @@ function AppShell() {
               )}
               title={!expanded ? 'Leo Flow' : undefined}
             >
-              <LeoLogo size="sm" className="shrink-0" />
+              <NavigationLogo />
               {expanded && <motion.span initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="whitespace-nowrap font-display text-lg font-extrabold tracking-tight">Leo Flow</motion.span>}
             </Link>
 
@@ -207,7 +211,7 @@ function AppShell() {
           <header className={cn('relative z-20 flex h-16 shrink-0 items-center justify-between border-b border-border/60 bg-card px-4 transition-colors', mobileOnlyClass)}>
             <div className="flex items-center gap-3">
               <button onClick={() => setMobileOpen(true)} className="flex h-10 w-10 items-center justify-center rounded-xl border border-border/80 bg-card transition-all hover:bg-secondary active:scale-95" aria-label="Abrir menu"><Menu className="h-5 w-5" /></button>
-              <Link to="/" className="flex items-center gap-2"><LeoLogo size="sm" className="shrink-0" /><span className="hidden font-display text-base font-bold sm:inline">Leo Flow</span></Link>
+              <Link to="/" className="flex items-center gap-2"><NavigationLogo /><span className="hidden font-display text-base font-bold sm:inline">Leo Flow</span></Link>
             </div>
             <div className="flex items-center gap-2">
               <SectorSwitcher compact />
@@ -225,7 +229,7 @@ function AppShell() {
             <>
               <motion.div initial={{ opacity: 0 }} animate={{ opacity: 0.5 }} exit={{ opacity: 0 }} onClick={() => setMobileOpen(false)} className={cn('fixed inset-0 z-40 bg-black', mobileOnlyClass)} />
               <motion.aside initial={{ x: '-100%' }} animate={{ x: 0 }} exit={{ x: '-100%' }} transition={{ type: 'spring', damping: 25, stiffness: 200 }} className={cn('fixed inset-y-0 left-0 z-50 flex w-[280px] flex-col border-r border-border/60 bg-card p-5', mobileOnlyClass)} aria-label="Menu móvel">
-                <div className="mb-4 flex shrink-0 items-center justify-between border-b border-border/60 pb-4"><Link to="/" className="flex items-center gap-2"><LeoLogo size="sm" /><span className="font-display text-base font-bold">Leo Flow</span></Link><button onClick={() => setMobileOpen(false)} className="flex h-8 w-8 items-center justify-center rounded-lg transition-colors hover:bg-secondary" aria-label="Fechar menu"><X className="h-5 w-5 text-muted-foreground" /></button></div>
+                <div className="mb-4 flex shrink-0 items-center justify-between border-b border-border/60 pb-4"><Link to="/" className="flex items-center gap-2"><NavigationLogo /><span className="font-display text-base font-bold">Leo Flow</span></Link><button onClick={() => setMobileOpen(false)} className="flex h-8 w-8 items-center justify-center rounded-lg transition-colors hover:bg-secondary" aria-label="Fechar menu"><X className="h-5 w-5 text-muted-foreground" /></button></div>
                 <nav className="flex-1 space-y-4 overflow-y-auto pr-1"><NavigationGroups items={visibleNav} pathname={location.pathname} expanded mobile onNavigate={() => setMobileOpen(false)} /></nav>
                 <div className="mt-auto shrink-0 border-t border-border/60 pt-4">
                   {user && <div className="mb-3 flex items-center gap-3 rounded-xl bg-secondary/50 p-2.5"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#76FB91] text-sm font-extrabold text-black">{userInitials}</span><span className="min-w-0 flex-1"><span className="block truncate text-xs font-bold">{user.name || user.email}</span><span className="mt-0.5 block truncate text-[10px] capitalize leading-none text-muted-foreground">{user.role || 'Operador'}</span></span></div>}
@@ -240,6 +244,18 @@ function AppShell() {
       </div>
       {user && <LeoAssistantChat user={user} />}
     </div>
+  );
+}
+
+function NavigationLogo() {
+  return (
+    <span className="relative isolate inline-flex shrink-0">
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute -bottom-2 left-1/2 -z-10 h-5 w-14 -translate-x-1/2 bg-[radial-gradient(ellipse_at_center,rgba(45,156,74,0.26)_0%,rgba(45,156,74,0.08)_45%,transparent_75%)] blur-[3px]"
+      />
+      <LeoLogo size="sm" className="shrink-0" />
+    </span>
   );
 }
 

@@ -32,8 +32,8 @@ jobs:
             if (!page.ok || !(await page.text()).includes('<html')) throw new Error('Published deep link unavailable');
           }
           JS
-      - name: Validar catálogo, detalhes e recuperação no bundle publicado
-        run: npm run test:e2e -- tests/e2e/lot-tracking-load.spec.js
+      - name: Validar navegação, catálogo, detalhes e recuperação no bundle publicado
+        run: npm run test:e2e -- tests/e2e/lot-tracking-load.spec.js tests/e2e/sidebar-navigation.spec.js
         env:
           PLAYWRIGHT_BASE_URL: https://leoflow.net/
           PLAYWRIGHT_SKIP_WEBSERVER: '1'
