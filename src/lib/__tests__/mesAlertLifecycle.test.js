@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { runOperationalAlertDiagnostics, resolveAlertManually } from '../operationalAlertService';
+import { runOperationalAlertDiagnostics, resolveAlertManually, resolveAlertCell } from '../operationalAlertService';
 import { supabase } from '@/lib/supabaseClient';
 
 vi.mock('@/lib/supabaseClient', () => {
@@ -13,23 +13,24 @@ vi.mock('@/lib/supabaseClient', () => {
   };
 });
 
-const createMockQueryBuilder = (data) => {
-  const builder = Promise.resolve({ data, error: null });
-  builder.not = vi.fn().mockImplementation(() => createMockQueryBuilder(data));
-  builder.gte = vi.fn().mockImplementation(() => createMockQueryBuilder(data));
-  builder.lte = vi.fn().mockImplementation(() => createMockQueryBuilder(data));
-  builder.or = vi.fn().mockImplementation(() => createMockQueryBuilder(data));
-  builder.in = vi.fn().mockImplementation(() => createMockQueryBuilder(data));
-  builder.eq = vi.fn().mockImplementation(() => createMockQueryBuilder(data));
-  builder.order = vi.fn().mockImplementation(() => createMockQueryBuilder(data));
+const createMockQueryBuilder = (data, total = data.length, error = null) => {
+  const builder = Promise.resolve({ data, error, count: total });
+  builder.not = vi.fn().mockImplementation(() => createMockQueryBuilder(data, total, error));
+  builder.gte = vi.fn().mockImplementation(() => createMockQueryBuilder(data, total, error));
+  builder.lte = vi.fn().mockImplementation(() => createMockQueryBuilder(data, total, error));
+  builder.or = vi.fn().mockImplementation(() => createMockQueryBuilder(data, total, error));
+  builder.in = vi.fn().mockImplementation(() => createMockQueryBuilder(data, total, error));
+  builder.eq = vi.fn().mockImplementation(() => createMockQueryBuilder(data, total, error));
+  builder.order = vi.fn().mockImplementation(() => createMockQueryBuilder(data, total, error));
   // PostgREST range bounds are inclusive; exhausted pages must return no rows.
-  builder.range = vi.fn().mockImplementation((from, to) => createMockQueryBuilder(data.slice(from, to + 1)));
+  builder.range = vi.fn().mockImplementation((from, to) => createMockQueryBuilder(data.slice(from, to + 1), total, error));
   return builder;
 };
 
 describe('MES Alert Lifecycle & Diagnostics Unit Tests', () => {
   beforeEach(() => {
     vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-10-05T12:00:00Z'));
     vi.clearAllMocks();
   });
 
@@ -148,6 +149,43 @@ describe('MES Alert Lifecycle & Diagnostics Unit Tests', () => {
     expect(rpcArgs.p_alerts).toHaveLength(1);
     expect(rpcArgs.p_alerts[0].signature).toBe('pending_special_piece:p3');
     expect(rpcArgs.p_alerts[0].cell).toBe('Marcenaria');
+  });
+
+  it('não reconcilia nem baixa alertas se uma origem falhar', async () => {
+    vi.mocked(supabase.from).mockImplementation(table => ({ select: () => createMockQueryBuilder([], 0,
+      table === 'replacement_orders' ? new Error('Falha de rede na reposição') : null) }));
+    const result = await runOperationalAlertDiagnostics();
+    expect(result.success).toBe(false);
+    expect(supabase.rpc).not.toHaveBeenCalled();
+  });
+
+  it('inclui rejeições não cadastradas e coletas pendentes antigas sem vencê-las por idade', async () => {
+    const events = [
+      { id: 'event-not-found', status: 'processed', result_status: 'not_found', created_at: '2026-10-01T12:00:00Z', cell_name: 'Corte' },
+      { id: 'event-stuck', status: 'pending', created_at: '2026-10-01T12:00:00Z', cell_name: 'Corte' },
+    ];
+    vi.mocked(supabase.from).mockImplementation(table => ({ select: () => createMockQueryBuilder(table === 'production_collection_events' ? events : []) }));
+    vi.mocked(supabase.rpc).mockResolvedValue({ data: { success: true }, error: null });
+    expect((await runOperationalAlertDiagnostics()).success).toBe(true);
+    const args = vi.mocked(supabase.rpc).mock.calls[0][1];
+    expect(args.p_active_signatures).toEqual(['collection_error:event-not-found', 'stuck_collection:event-stuck']);
+  });
+
+  it('compartilha apenas o diagnóstico em andamento e permite tentar novamente após falha', async () => {
+    vi.mocked(supabase.from).mockImplementation(() => ({ select: () => createMockQueryBuilder([], 0, new Error('Offline')) }));
+    const first = runOperationalAlertDiagnostics();
+    expect(runOperationalAlertDiagnostics()).toBe(first);
+    expect((await first).success).toBe(false);
+    expect(runOperationalAlertDiagnostics()).not.toBe(first);
+    await runOperationalAlertDiagnostics();
+  });
+
+  it('uses exact sector cell names for edge, CNC and drilling alerts', () => {
+    const cells = [{name:'Bordo'},{name:'Usinagem CNC'},{name:'Furação'}];
+    expect(resolveAlertCell('edge',cells)).toBe('Bordo');
+    expect(resolveAlertCell('Usinagem',cells)).toBe('Usinagem CNC');
+    expect(resolveAlertCell('drill',cells)).toBe('Furação');
+    expect(() => resolveAlertCell('edge',[{name:'Bordo'},{name:'Borda'}])).toThrow('mais de uma célula');
   });
 
   it('chama RPC resolve_mes_alert para resolucao manual', async () => {

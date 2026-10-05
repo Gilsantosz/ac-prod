@@ -1,5 +1,6 @@
+import { createClient } from '@supabase/supabase-js';
 import { describe, it, expect, vi } from 'vitest';
-import { buildDailyTrend, fetchMesAlerts, fetchMesAlertPage, formatAlertMessage, retainedPieceCount } from './mesAlertsDashboard';
+import { buildDailyTrend, fetchMesAlerts, fetchMesAlertPage, fetchActiveAlertCount, formatAlertMessage, retainedPieceCount } from './mesAlertsDashboard';
 
 describe('MES dashboard data', () => {
   it('recebe agregados completos sem transferir histórico nem impor corte de 20 mil', async () => {
@@ -19,7 +20,7 @@ describe('MES dashboard data', () => {
     const client = { rpc: vi.fn(() => query) };
     const signal = new AbortController().signal;
     expect(await fetchMesAlertPage(client, { resolved: false, cell: 'Corte' }, 1, signal)).toEqual({ alerts: [alert], count: 81 });
-    expect(client.rpc).toHaveBeenCalledWith('get_mes_dashboard_alerts_v1', { p_filters: { resolved: false, cell: 'Corte' } });
+    expect(client.rpc).toHaveBeenCalledWith('get_mes_dashboard_alerts_v1', { p_filters: { resolved: false, cell: 'Corte' } }, { count: 'exact' });
     expect(query.range).toHaveBeenCalledWith(40, 79);
     expect(query.abortSignal).toHaveBeenCalledWith(signal);
   });
@@ -27,6 +28,35 @@ describe('MES dashboard data', () => {
   it('rejeita grupos sem identidade em vez de abrir detalhes N/A ou ações sem ID', async () => {
     const query = { select: () => query, order: () => query, range: () => query, then: resolve => resolve({ data: [{ _count: 80, metadata: { type: 'stuck_pieces_group' } }], count: 1 }) };
     await expect(fetchMesAlertPage({ rpc: () => query })).rejects.toThrow('ocorrências completas');
+  });
+
+  it('counts every authorized active alert without downloading or filtering a capped list', async () => {
+    const q = { select: vi.fn(() => q), then: done => done({ count: 1205 }) };
+    const client = { rpc: vi.fn(() => q) };
+    expect(await fetchActiveAlertCount(client)).toBe(1205);
+    expect(q.select).toHaveBeenCalledWith('id');
+    expect(client.rpc).toHaveBeenCalledWith('get_mes_dashboard_alerts_v1', { p_filters: JSON.stringify({ resolved: false }) }, { count: 'exact', head: true });
+    q.then = done => done({ count: null });
+    await expect(fetchActiveAlertCount(client)).rejects.toThrow('confirmar');
+  });
+
+  it('requests exact counts with the real Supabase SDK for RPC pagination and HEAD', async () => {
+    const requests = [];
+    const client = createClient('https://synthetic.example.test', 'synthetic-public-key', {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { fetch: async (url, options) => {
+        requests.push({url:String(url), method:options.method, prefer:new Headers(options.headers).get('prefer')});
+        return new Response(options.method === 'HEAD' ? null : JSON.stringify([{id:'synthetic-alert'}]), {
+          status:200,headers:{'content-type':'application/json','content-range':'40-40/1205'},
+        });
+      } },
+    });
+    expect((await fetchMesAlertPage(client, {resolved:false}, 1)).count).toBe(1205);
+    expect(await fetchActiveAlertCount(client)).toBe(1205);
+    expect(requests[0].prefer).toContain('count=exact');
+    expect(requests[0].url).toContain('offset=40');
+    expect(requests[1].method).toBe('HEAD');
+    expect(requests[1].prefer).toContain('count=exact');
   });
 
   it('counts only retention quantities and ignores invalid values', () => {

@@ -7,6 +7,9 @@
 
 import { supabase } from '@/lib/supabaseClient';
 import { fetchLatestMesReadings } from '@/lib/mesLatestReadings';
+import { getWorkspaceContext, workspaceError } from '@/lib/sectorWorkspaceRuntime.mjs';
+import { canonicalProductionStage } from '@/lib/productionStagePolicyService';
+import { fetchCompleteAlertInput } from '@/lib/alertDiagnosticInput';
 
 export const ACTIVE_ALERTS_QUERY_KEY = ['unresolved-alerts-list'];
 
@@ -60,28 +63,28 @@ function getStageCode(stage) {
   return clean;
 }
 
-// Controle de concorrência local
-let lastDiagnosticRunTime = 0;
+// Display names must come from the selected sector's actual cell catalog.
+export function resolveAlertCell(stage, cells = []) {
+  const exact = cells.find(cell => cell.name.trim().toLowerCase() === String(stage || '').trim().toLowerCase());
+  if (exact) return exact.name;
+  const canonical = canonicalProductionStage(stage);
+  const matches = cells.filter(cell => canonicalProductionStage(cell.name) === canonical);
+  if (matches.length > 1) throw new Error('Há mais de uma célula para a etapa do alerta. Confira o cadastro antes de diagnosticar.');
+  return matches[0]?.name || getStageDisplayName(stage);
+}
 
-/**
- * Executa a verificação completa e gera os alertas operacionais.
- * Centraliza o diagnóstico no banco de dados e evita storms.
- */
-export async function runOperationalAlertDiagnostics() {
-  const now = Date.now();
-  // Evitar múltiplos diagnósticos em menos de 10 segundos
-  if (now - lastDiagnosticRunTime < 10000) {
-    console.log('[Operational Alert Service] Diagnóstico ignorado para evitar concorrência (limite de 10s).');
-    const activeAlerts = await getActiveAlerts();
-    return {
-      success: true,
-      skipped: true,
-      activeAlertsCount: activeAlerts.length,
-      activeAlerts
-    };
-  }
-  lastDiagnosticRunTime = now;
+// Concurrent mounts share a diagnostic only within the same validated workspace.
+const diagnostics = new Map();
+export function runOperationalAlertDiagnostics() {
+  const captured = getWorkspaceContext();
+  const key = JSON.stringify([captured?.accountId, captured?.id, captured?.generation]);
+  if (diagnostics.has(key)) return diagnostics.get(key);
+  const pending = diagnose(captured).finally(() => diagnostics.delete(key));
+  diagnostics.set(key, pending);
+  return pending;
+}
 
+async function diagnose(captured) {
   const alertsTriggered = [];
   const activeSignatures = new Set();
   const nowDate = new Date();
@@ -91,27 +94,23 @@ export async function runOperationalAlertDiagnostics() {
     // 1. CARREGAR DADOS DE AUXÍLIO (LOTES E BATCHES)
     // ─────────────────────────────────────────────────────────────
     const [lotsResult, batchesResult] = await Promise.all([
-      supabase
-        .from('production_lots')
-        .select('id, lot_code, status, customer_name, progress_percent, pcp_import_batch_id, production_orders:production_orders!production_order_id ( delivery_date, customer_name )'),
-      supabase
-        .from('promob_import_batches')
-        .select('id, general_lot_code, progress_percent')
+      fetchCompleteAlertInput(() => supabase.from('production_lots')
+        .select('id, lot_code, status, customer_name, progress_percent, pcp_import_batch_id, production_orders:production_orders!production_order_id ( delivery_date, customer_name )', { count: 'exact' })),
+      fetchCompleteAlertInput(() => supabase.from('promob_import_batches')
+        .select('id, general_lot_code, progress_percent', { count: 'exact' }))
     ]);
 
-    if (lotsResult.error) throw lotsResult.error;
-    if (batchesResult.error) throw batchesResult.error;
 
     const lotMap = {};
-    if (lotsResult.data) {
-      lotsResult.data.forEach(l => {
+    if (lotsResult) {
+      lotsResult.forEach(l => {
         lotMap[l.id] = l;
       });
     }
 
     const batchMap = {};
-    if (batchesResult.data) {
-      batchesResult.data.forEach(b => {
+    if (batchesResult) {
+      batchesResult.forEach(b => {
         batchMap[b.id] = b;
       });
     }
@@ -119,12 +118,9 @@ export async function runOperationalAlertDiagnostics() {
     // ─────────────────────────────────────────────────────────────
     // 2. DIAGNÓSTICO: Peças Retidas / Paradas & Peças Especiais
     // ─────────────────────────────────────────────────────────────
-    const { data: pieces, error: piecesError } = await supabase
-      .from('production_pieces')
-      .select('id, piece_uid, piece_name, current_stage, status, updated_at, lot_id, production_order_id, pcp_import_batch_id, manual_joinery, manual_joinery_reason')
-      .not('status', 'in', '(completed,cancelled,shipped)');
-
-    if (piecesError && !isOptionalSchemaError(piecesError)) throw piecesError;
+    const pieces = await fetchCompleteAlertInput(() => supabase.from('production_pieces')
+      .select('id, piece_uid, piece_name, current_stage, status, updated_at, lot_id, production_order_id, pcp_import_batch_id, manual_joinery, manual_joinery_reason', { count: 'exact' })
+      .not('status', 'in', '(completed,cancelled,shipped)'));
 
     const groupedStuckPieces = {};
     const stuckPieceIds = [];
@@ -141,7 +137,7 @@ export async function runOperationalAlertDiagnostics() {
           activeSignatures.add(signature);
           alertsTriggered.push({
             signature,
-            cell: 'Marcenaria',
+            cell: resolveAlertCell('joinery', captured?.cells),
             message: `Peça especial "${p.piece_name}" (${p.piece_uid}) do cliente ${customerName} aguardando baixa manual na Marcenaria.`,
             severity: 'warning',
             metadata: {
@@ -162,8 +158,8 @@ export async function runOperationalAlertDiagnostics() {
 
         // 2b. Peças retidas na etapa (atrasadas)
         const stage = p.current_stage;
-        if (stage && stage !== 'created' && stage !== 'completed' && stage !== 'shipped' && stage !== 'cancelled') {
-          const limitHours = STAGE_LIMITS_HOURS[stage] || 12;
+        if (stage && !['packaging', 'shipping', 'embalagem', 'expedição'].includes(stage.toLowerCase()) && stage !== 'created' && stage !== 'completed' && stage !== 'shipped' && stage !== 'cancelled') {
+          const limitHours = STAGE_LIMITS_HOURS[canonicalProductionStage(stage)] || 12;
           const timeSpentMs = nowDate - new Date(p.updated_at);
           const timeSpentHours = timeSpentMs / (1000 * 60 * 60);
 
@@ -210,7 +206,7 @@ export async function runOperationalAlertDiagnostics() {
       const lotCode = lot.lot_code || 'Avulso';
       const batchCode = batch.general_lot_code || 'Avulso';
       const customerName = lot.customer_name || 'Desconhecido';
-      const stageName = getStageDisplayName(group.stage);
+      const stageName = resolveAlertCell(group.stage, captured?.cells);
       const count = group.pieces.length;
       const oldestDate = new Date(group.minUpdatedAt).toLocaleString('pt-BR');
 
@@ -271,8 +267,8 @@ export async function runOperationalAlertDiagnostics() {
     // ─────────────────────────────────────────────────────────────
     // 3. DIAGNÓSTICO: Lotes Bloqueados ou Atrasados
     // ─────────────────────────────────────────────────────────────
-    if (lotsResult.data) {
-      lotsResult.data.forEach(l => {
+    if (lotsResult) {
+      lotsResult.forEach(l => {
         const batch = batchMap[l.pcp_import_batch_id] || {};
         const customerName = l.customer_name || l.production_orders?.customer_name || 'Desconhecido';
         const deliveryDateStr = l.delivery_date || l.production_orders?.delivery_date;
@@ -328,12 +324,9 @@ export async function runOperationalAlertDiagnostics() {
     // ─────────────────────────────────────────────────────────────
     // 4. DIAGNÓSTICO: Retrabalho Pendente
     // ─────────────────────────────────────────────────────────────
-    const { data: reworkOrders, error: reworkError } = await supabase
-      .from('rework_orders')
-      .select('id, original_piece_id, replacement_piece_id, stage_at_damage, rework_reasons ( description )')
-      .eq('status', 'pending');
-
-    if (reworkError && !isOptionalSchemaError(reworkError)) throw reworkError;
+    const reworkOrders = await fetchCompleteAlertInput(() => supabase.from('rework_orders')
+      .select('id, original_piece_id, replacement_piece_id, stage_at_damage, rework_reasons ( description )', { count: 'exact' })
+      .eq('status', 'pending'));
 
     if (reworkOrders) {
       reworkOrders.forEach(rw => {
@@ -341,7 +334,7 @@ export async function runOperationalAlertDiagnostics() {
         activeSignatures.add(signature);
         alertsTriggered.push({
           signature,
-          cell: rw.stage_at_damage || 'Qualidade',
+          cell: resolveAlertCell(rw.stage_at_damage || 'Qualidade', captured?.cells),
           message: `Ordem de retrabalho #${rw.id.substring(0, 8)} pendente. Motivo: ${rw.rework_reasons?.description || 'não informado'}.`,
           severity: 'warning',
           metadata: {
@@ -354,59 +347,20 @@ export async function runOperationalAlertDiagnostics() {
     }
 
     // ─────────────────────────────────────────────────────────────
-    // 5. DIAGNÓSTICO: Embalagem Incompleta (>12h)
-    // ─────────────────────────────────────────────────────────────
-    const { data: packagingLots, error: packagingError } = await supabase
-      .from('production_lots')
-      .select('id, lot_code, status, updated_at, customer_name, progress_percent, pcp_import_batch_id')
-      .eq('status', 'waiting_packaging');
-
-    if (packagingError && !isOptionalSchemaError(packagingError)) throw packagingError;
-
-    if (packagingLots) {
-      packagingLots.forEach(l => {
-        const batch = batchMap[l.pcp_import_batch_id] || {};
-        const timeSinceProductionMs = nowDate - new Date(l.updated_at);
-        const timeSinceProductionHours = timeSinceProductionMs / (1000 * 60 * 60);
-
-        if (timeSinceProductionHours > 12) {
-          const signature = `incomplete_package:${l.id}`;
-          activeSignatures.add(signature);
-          alertsTriggered.push({
-            signature,
-            cell: 'Embalagem',
-            message: `Lote ${l.lot_code} aguarda embalagem há mais de ${Math.round(timeSinceProductionHours)}h após fim da usinagem/marcenaria.`,
-            severity: 'warning',
-            metadata: {
-              type: 'incomplete_package',
-              lot_id: l.id,
-              lot_code: l.lot_code,
-              customer_name: l.customer_name || 'Desconhecido',
-              hours: timeSinceProductionHours,
-              general_lot_code: batch.general_lot_code || 'N/A',
-              general_lot_progress: batch.progress_percent ? Number(batch.progress_percent) : 0,
-              client_lot_progress: l.progress_percent ? Number(l.progress_percent) : 0
-            }
-          });
-        }
-      });
-    }
-
+    // Embalagem e expedição são acompanhadas no Promob. Seu histórico não
+    // é reconciliado por este diagnóstico do chão de fábrica.
     // ─────────────────────────────────────────────────────────────
     // 6. DIAGNÓSTICO: Coletas com status error & pending/processing travadas (>15 min)
     // ─────────────────────────────────────────────────────────────
-    const oneDayAgo = new Date(nowDate - 24 * 60 * 60 * 1000).toISOString();
-    const { data: collectionEvents, error: colError } = await supabase
-      .from('production_collection_events')
-      .select('id, cell_name, operator_name, status, result_status, error_message, created_at, lot_code, customer_name')
-      .gte('created_at', oneDayAgo);
-
-    if (colError && !isOptionalSchemaError(colError)) throw colError;
+    const collectionFailures = ['error', 'not_found', 'invalid', 'rejected', 'blocked', 'out_of_sequence', 'invalid_context'];
+    const collectionEvents = await fetchCompleteAlertInput(() => supabase.from('production_collection_events')
+      .select('id, cell_name, operator_name, status, result_status, error_message, created_at, lot_code, customer_name', { count: 'exact' })
+      .or(`status.in.(error,pending,processing,rejected),result_status.in.(${collectionFailures.join(',')})`));
 
     if (collectionEvents) {
       collectionEvents.forEach(evt => {
         // 6a. Erro de Coleta
-        if (evt.status === 'error' || evt.result_status === 'error') {
+        if (collectionFailures.includes(evt.status) || collectionFailures.includes(evt.result_status)) {
           const signature = `collection_error:${evt.id}`;
           activeSignatures.add(signature);
           alertsTriggered.push({
@@ -456,12 +410,9 @@ export async function runOperationalAlertDiagnostics() {
     // 7. DIAGNÓSTICO: Aumento anormal de rejeições ou leituras duplicadas
     // ─────────────────────────────────────────────────────────────
     const oneHourAgo = new Date(nowDate - 60 * 60 * 1000).toISOString();
-    const { data: recentReadings, error: readError } = await supabase
-      .from('production_stage_readings')
-      .select('cell_name, status, created_at')
-      .gte('created_at', oneHourAgo);
-
-    if (readError && !isOptionalSchemaError(readError)) throw readError;
+    const recentReadings = await fetchCompleteAlertInput(() => supabase.from('production_stage_readings')
+      .select('id, cell_name, status, created_at', { count: 'exact' })
+      .gte('created_at', oneHourAgo).in('status', ['rejected', 'error', 'duplicate', 'duplicated']));
 
     if (recentReadings) {
       const rejectionsByCell = {};
@@ -512,7 +463,7 @@ export async function runOperationalAlertDiagnostics() {
     // ─────────────────────────────────────────────────────────────
     // 8. DIAGNÓSTICO: Ordens de Reposição Pendentes
     // ─────────────────────────────────────────────────────────────
-    const { data: replacementOrders, error: replacementError } = await supabase
+    const replacementOrders = await fetchCompleteAlertInput(() => supabase
       .from('replacement_orders')
       .select(`
         id,
@@ -528,13 +479,8 @@ export async function runOperationalAlertDiagnostics() {
           lot_id,
           production_lots ( lot_code, customer_name )
         )
-      `)
-      .eq('status', 'requested')
-      .order('created_at', { ascending: true });
-
-    if (replacementError && !isOptionalSchemaError(replacementError)) {
-      console.warn('[AlertService] Erro ao buscar replacement_orders:', replacementError.message);
-    }
+      `, { count: 'exact' })
+      .eq('status', 'requested'));
 
     if (replacementOrders && replacementOrders.length > 0) {
       replacementOrders.forEach(ro => {
@@ -552,7 +498,7 @@ export async function runOperationalAlertDiagnostics() {
 
         alertsTriggered.push({
           signature,
-          cell: 'Reposição',
+          cell: resolveAlertCell(piece?.current_stage || 'Reposição', captured?.cells),
           message: `🔴 Reposição Pendente [${ro.replacement_code}]: Peça "${pieceName}" (${pieceUid}) do lote ${lotCode} (${customerName}) aguarda reposição. Motivo: ${ro.reason || 'não informado'}. Criado em: ${createdAt}.`,
           severity: priority === 'critical' ? 'critical' : 'high',
           metadata: {
@@ -576,6 +522,7 @@ export async function runOperationalAlertDiagnostics() {
     // ─────────────────────────────────────────────────────────────
     // 9. SALVAR E RECONCILIAR NO BANCO DE DADOS VIA RPC
     // ─────────────────────────────────────────────────────────────
+    if (getWorkspaceContext() !== captured) throw workspaceError();
     const { data: reconcileResult, error: reconcileError } = await supabase
       .rpc('reconcile_mes_alerts', {
         p_alerts: alertsTriggered.map((alert) => ({
@@ -590,13 +537,11 @@ export async function runOperationalAlertDiagnostics() {
 
     if (reconcileError) throw reconcileError;
 
-    const activeAlerts = await getActiveAlerts();
+    if (reconcileResult?.success !== true) throw new Error('O servidor não confirmou a reconciliação dos alertas.');
 
     return {
       success: true,
       alertsTriggeredCount: alertsTriggered.length,
-      activeAlertsCount: activeAlerts.length,
-      activeAlerts,
       reconcileResult
     };
 
@@ -610,18 +555,8 @@ export async function runOperationalAlertDiagnostics() {
  * Retorna todos os alertas operacionais não resolvidos ativos.
  */
 export async function getActiveAlerts() {
-  const { data, error } = await supabase
-    .from('alert_logs')
-    .select('*')
-    .or('resolved.eq.false,resolved.is.null')
-    .order('triggered_at', { ascending: false });
-
-  if (error) throw error;
-  return data || [];
-}
-
-function isOptionalSchemaError(error) {
-  return /schema cache|does not exist|relation .* does not exist|column .* does not exist/i.test(error?.message || '');
+  return fetchCompleteAlertInput(() => supabase.from('alert_logs').select('*', { count: 'exact' })
+    .or('resolved.eq.false,resolved.is.null'));
 }
 
 /**

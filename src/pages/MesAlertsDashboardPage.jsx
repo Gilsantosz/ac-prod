@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
 import { useAuth } from '@/lib/AuthContext';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   AlertCircle,
@@ -203,14 +204,14 @@ function AlertCard({ alert, onOpen }) {
 
 export default function MesAlertsDashboardPage() {
   const { user } = useAuth();
-  const [searchParams] = useSearchParams();
-  const cacheScope = [user?.id, user?.permission_version, searchParams.get('sector')];
+  const { context } = useSectorWorkspace() || {};
+  const cacheScope = [user?.id, user?.permission_version, context?.id, context?.generation];
   const [scope, setScope] = useState(null);
   const [detailAlert, setDetailAlert] = useState(null);
   const [visibleCount, setVisibleCount] = useState(40);
   const [filters, setFilters] = useState({ cell: '', severity: '', type: '', lot: '', search: '' });
-  const sectorKey = searchParams.get('sector');
-  useEffect(() => { setScope(null); setDetailAlert(null); setVisibleCount(40); }, [user?.id, user?.permission_version, sectorKey]);
+  const sectorKey = `${context?.id}:${context?.generation}`;
+  useEffect(() => { setScope(null); setDetailAlert(null); setVisibleCount(40); setFilters({ cell: '', severity: '', type: '', lot: '', search: '' }); }, [user?.id, user?.permission_version, sectorKey]);
 
   const { data: allAlerts = [], isLoading, isError, error, refetch, isFetching, dataUpdatedAt } = useQuery({
     queryKey: ['all-alerts-list', 'summary', ...cacheScope, filters],
@@ -218,24 +219,41 @@ export default function MesAlertsDashboardPage() {
     refetchInterval: 15000,
   });
 
-  const { data: facetAlerts = [] } = useQuery({
+  const { data: facetAlerts = [], refetch: refreshFacets, isError: facetsError } = useQuery({
     queryKey: ['all-alerts-list', 'facets', ...cacheScope],
     queryFn: ({ signal }) => fetchMesAlerts(supabase, signal, {}),
     staleTime: 60000,
   });
   const alerts = allAlerts;
-  const { data: latestPage, error: listError, isPending: listPending } = useQuery({
+  const { data: latestPage, error: latestError, isPending: latestPending, refetch: refreshLatest } = useQuery({
+    queryKey: ['all-alerts-list', 'latest', ...cacheScope, filters],
+    queryFn: ({ signal }) => fetchMesAlertPage(supabase, filters, 0, signal),
+    refetchInterval: 30000,
+  });
+  const { data: scopePage, error: listError, isPending: listPending, refetch: refreshScope } = useQuery({
+    enabled: !!scope,
     queryKey: ['all-alerts-list', 'page', ...cacheScope, filters, scope?.serverFilter, visibleCount],
     queryFn: ({ signal }) => fetchMesAlertPage(supabase, { ...filters, ...(scope?.serverFilter || {}) }, Math.floor(visibleCount / 40) - 1, signal),
     refetchInterval: 30000,
   });
+  const { data: scopeSummary = [], isPending: scopeSummaryPending, isError: scopeSummaryError } = useQuery({
+    queryKey: ['all-alerts-list', 'scope-summary', ...cacheScope, filters, scope?.serverFilter],
+    enabled: !!scope,
+    queryFn: ({ signal }) => fetchMesAlerts(supabase, signal, { ...filters, ...(scope?.serverFilter || {}) }),
+    refetchInterval: 15000,
+  });
+  const scopeTotalsReady = !scopeSummaryPending && !scopeSummaryError && !listError;
   const filterOptions = [
     ['cell', 'Célula', (alert) => alert.cell, getStageDisplayName],
     ['severity', 'Gravidade', (alert) => alert.severity, getSeverityLabel],
     ['type', 'Tipo', alertKind, getAlertTypeLabel],
     ['lot', 'Lote geral', (alert) => alert.metadata?.general_lot_code, (value) => value],
   ];
-  const scopeAlerts = scope ? latestPage?.alerts || [] : [];
+  const scopeAlerts = scope && !listError ? scopePage?.alerts || [] : [];
+  useEffect(() => { setVisibleCount(40); }, [filters]);
+  useEffect(() => {
+    if (scopePage && visibleCount > 40 && visibleCount - 40 >= scopePage.count) setVisibleCount(Math.max(40, Math.ceil(scopePage.count / 40) * 40));
+  }, [scopePage, visibleCount]);
 
   const dashboard = useMemo(() => {
     const activeAlerts = alerts.filter(isActiveAlert);
@@ -288,7 +306,7 @@ export default function MesAlertsDashboardPage() {
           <Button asChild variant="outline" className="gap-2 rounded-xl border-border/60">
             <Link to="/alertas-mes"><BellRing className="h-4 w-4" /> Voltar aos alertas</Link>
           </Button>
-          <Button onClick={() => refetch()} variant="outline" className="gap-2 rounded-xl border-border/60">
+          <Button onClick={() => { refetch(); refreshLatest(); refreshScope(); refreshFacets(); }} variant="outline" className="gap-2 rounded-xl border-border/60">
             <RefreshCw className={cn('h-4 w-4', isFetching && 'animate-spin')} /> Atualizar
           </Button>
         </div>
@@ -512,9 +530,10 @@ export default function MesAlertsDashboardPage() {
                 <Link to="/alertas-mes"><Factory className="h-4 w-4" /> Abrir central operacional</Link>
               </Button>
             </div>
-            {!alerts.length && <p className="py-8 text-center text-sm text-muted-foreground">Nenhum alerta encontrado para os filtros selecionados.</p>}
+            {facetsError && <p role="alert">Os filtros disponíveis não puderam ser atualizados.</p>}
+            {latestError ? <p role="alert">Falha ao consultar os últimos alertas. Clique em Atualizar.</p> : latestPending ? <p>Carregando últimos alertas…</p> : !latestPage?.alerts.length && <p className="py-8 text-center text-sm text-muted-foreground">Nenhum alerta encontrado para os filtros selecionados.</p>}
             <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
-              {(latestPage?.alerts || []).slice(0, 8).map((alert) => (
+              {(latestError ? [] : latestPage?.alerts || []).slice(0, 8).map((alert) => (
                 <AlertCard key={alert.id || getAlertSignature(alert)} alert={alert} onOpen={setDetailAlert} />
               ))}
             </div>
@@ -537,19 +556,19 @@ export default function MesAlertsDashboardPage() {
           <div className="grid grid-cols-2 gap-3 py-2 sm:grid-cols-4">
             <div className="rounded-xl border border-border/60 p-3">
               <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">Total</p>
-              <p className="mt-1 font-mono text-2xl font-black">{latestPage?.count ?? "—"}</p>
+              <p className="mt-1 font-mono text-2xl font-black">{listError || listPending ? '—' : scopePage?.count ?? '—'}</p>
             </div>
             <div className="rounded-xl border border-border/60 p-3">
               <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">Ativos</p>
-              <p className="mt-1 font-mono text-2xl font-black text-rose-600">{scopeAlerts.filter(isActiveAlert).length}</p>
+              <p className="mt-1 font-mono text-2xl font-black text-rose-600">{scopeTotalsReady ? countAlerts(scopeSummary.filter(isActiveAlert)) : '—'}</p>
             </div>
             <div className="rounded-xl border border-border/60 p-3">
               <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">Críticos</p>
-              <p className="mt-1 font-mono text-2xl font-black text-red-600">{scopeAlerts.filter((alert) => alert.severity === 'critical').length}</p>
+              <p className="mt-1 font-mono text-2xl font-black text-red-600">{scopeTotalsReady ? countAlerts(scopeSummary.filter(alert => alert.severity === 'critical')) : '—'}</p>
             </div>
             <div className="rounded-xl border border-border/60 p-3">
               <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">Peças</p>
-              <p className="mt-1 font-mono text-2xl font-black text-amber-600">{scopeAlerts.reduce((sum, alert) => sum + alertPieceCount(alert), 0)}</p>
+              <p className="mt-1 font-mono text-2xl font-black text-amber-600">{scopeTotalsReady ? scopeSummary.reduce((sum, alert) => sum + alertPieceCount(alert), 0) : '—'}</p>
             </div>
           </div>
 
@@ -565,7 +584,7 @@ export default function MesAlertsDashboardPage() {
             )}
           </div>
 
-          <div className="flex gap-3"><Button variant="outline" disabled={visibleCount <= 40} onClick={() => setVisibleCount(count => count - 40)}>Anterior</Button><span>Página {visibleCount / 40}</span><Button variant="outline" disabled={visibleCount >= (latestPage?.count || 0)} onClick={() => setVisibleCount(count => count + 40)}>Próxima</Button></div>
+          <div className="flex gap-3"><Button variant="outline" disabled={listPending || !!listError || visibleCount <= 40} onClick={() => setVisibleCount(count => count - 40)}>Anterior</Button><span>Página {visibleCount / 40}</span><Button variant="outline" disabled={listPending || !!listError || visibleCount >= (scopePage?.count || 0)} onClick={() => setVisibleCount(count => count + 40)}>Próxima</Button></div>
           <div className="flex justify-end pt-2">
             <Button asChild className="rounded-xl bg-[#00522d] text-white hover:bg-[#004022]">
               <Link to="/alertas-mes">Abrir página Alerta MES</Link>
