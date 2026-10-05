@@ -36,6 +36,11 @@ export function createCollectionQueryInvalidator(queryClient, intervalMs = COLLE
       if (queries) {
         const ready = new Set();
         for (const query of queries.filter(predicate)) {
+          // Expensive tracking reads explicitly opt in. Realtime recovery must
+          // not override their manual error recovery or freshness budget.
+          if (query.meta?.manualRecoveryOnError && query.state?.error) continue;
+          if (query.meta?.minRefreshIntervalMs > 0 && query.state?.dataUpdatedAt > 0
+            && Date.now() - query.state.dataUpdatedAt < query.meta.minRefreshIntervalMs) continue;
           if (query.state?.fetchStatus === 'fetching') {
             // Um GET iniciado antes do evento pode devolver fotografia antiga.
             // Mantemos um trailing refresh só desta query, sem bloquear KPIs

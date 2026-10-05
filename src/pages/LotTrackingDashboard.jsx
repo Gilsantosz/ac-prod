@@ -1,4 +1,5 @@
 import { useAuth } from '@/lib/AuthContext';
+import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
 import GradientBarShape from '@/components/ui/GradientBarShape';
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -61,19 +62,24 @@ function ForecastTooltip({ active, payload, label }) {
 
 export default function LotTrackingDashboard() {
   const { user } = useAuth();
+  const workspace = useSectorWorkspace();
   const [searchParams, setSearchParams] = useSearchParams();
-  const cacheScope = [user?.id, user?.permission_version, searchParams.get('sector')];
+  const cacheScope = [user?.id, user?.permission_version, workspace?.context?.id || searchParams.get('sector')];
+  const refreshMeta = { manualRecoveryOnError: true, minRefreshIntervalMs: 60_000 };
   const [selectedBatchId, setSelectedBatchId] = useState('');
   const [page, setPage] = useState(0);
   const requestedCode = searchParams.get('generalLot') || '';
   const requestedBatchId = searchParams.get('batchId') || '';
   const pcpReturn = searchParams.get('pcpReturn');
-  const { data: linkedBatch, error: linkedError, isPending: linking, refetch: refetchLink } = useQuery({ queryKey: ['lot-tracking-dashboard', 'link', ...cacheScope, requestedCode, requestedBatchId], queryFn: () => findTrackingBatch(requestedCode,requestedBatchId), enabled: Boolean(requestedCode||requestedBatchId), retry: false, staleTime: 60_000 });
+  const { data: linkedBatch, error: linkedError, isPending: linking, refetch: refetchLink } = useQuery({ queryKey: ['lot-tracking-dashboard', 'link', ...cacheScope, requestedCode, requestedBatchId], queryFn: ({ signal }) => findTrackingBatch(requestedCode,requestedBatchId,signal), enabled: Boolean(requestedCode||requestedBatchId), retry: false, retryOnMount: false, refetchOnReconnect: false, refetchOnWindowFocus: false, staleTime: 60_000, meta: refreshMeta });
 
   const { data: tracking, isLoading, refetch, isFetching, error: trackingError } = useQuery({
     queryKey: ['lot-tracking-dashboard', 'overview', ...cacheScope, page],
     queryFn: ({ signal }) => fetchLotTrackingPage({ page, signal }),
     retry: false,
+    retryOnMount: false,
+    refetchOnReconnect: false,
+    meta: refreshMeta,
     staleTime: 60_000,
     refetchOnWindowFocus: false,
     refetchInterval: query => query.state.error ? false : 60_000,
@@ -96,6 +102,9 @@ export default function LotTrackingDashboard() {
     queryFn: ({ signal }) => fetchGeneralLotTracking({ batchId: selectedBatchId, limit: 1, signal }),
     enabled: Boolean(selectedBatchId),
     retry: false,
+    retryOnMount: false,
+    refetchOnReconnect: false,
+    meta: refreshMeta,
     staleTime: 60_000,
     refetchOnWindowFocus: false,
     refetchInterval: query => query.state.error ? false : 60_000,

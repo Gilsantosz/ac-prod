@@ -347,10 +347,10 @@ export async function fetchLotTrackingPage({ page = 0, pageSize = 10, signal } =
   })), totalBatches: count, page, pageSize, totalsScope: 'selected-batch' };
 }
 
-export async function findTrackingBatch(generalLotCode, batchId = null) {
+export async function findTrackingBatch(generalLotCode, batchId = null, signal) {
   if (batchId) {
-    const { data, error } = await supabase.from('promob_import_batches')
-      .select('id,general_lot_code').eq('id',batchId).maybeSingle();
+    const { data, error } = await withSignal(supabase.from('promob_import_batches')
+      .select('id,general_lot_code').eq('id',batchId).maybeSingle(), signal);
     if (error) throw error;
     if (!data) throw new Error('Importação inexistente ou sem acesso ao lote.');
     if (generalLotCode && String(data.general_lot_code).trim().toLowerCase() !== String(generalLotCode).trim().toLowerCase()) {
@@ -358,9 +358,9 @@ export async function findTrackingBatch(generalLotCode, batchId = null) {
     }
     return data.id;
   }
-  const { data, error } = await supabase.from('promob_import_batches')
+  const { data, error } = await withSignal(supabase.from('promob_import_batches')
     .select('id').filter('general_lot_code', 'imatch',
-      literalLotCodePattern(generalLotCode)).limit(2);
+      literalLotCodePattern(generalLotCode)).limit(2), signal);
   if (error) throw error;
   if (!data?.length) return null;
   if (data.length > 1) throw new Error('Código de lote geral ambíguo. Selecione o lote na lista.');
