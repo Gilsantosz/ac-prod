@@ -122,6 +122,14 @@ try {
  check(await value("SELECT cell FROM public.alert_logs WHERE signature='pending_replacement:alias-cnc'"),'Usinagem CNC');
  check(await value("SELECT cell FROM public.alert_logs WHERE signature='stuck_pieces_group:ambiguous'"),'edge');
  check(await value("SELECT resolved FROM public.alert_logs WHERE signature='stuck_pieces_group:alias-a'"),false);
+ await db.query("INSERT INTO public.cells VALUES($1,'Marcenaria',true)",[uid(54)]);
+ await db.query('INSERT INTO public.sector_cells VALUES($1,$2)',[a,uid(54)]);
+ await seed('stuck_pieces_group:maranello',{stage:'maranello'},'maranello');
+ const specialId=await value("SELECT id::text FROM public.alert_logs WHERE signature='stuck_pieces_group:maranello'");
+ await db.query("INSERT INTO private.ws_ownership(relation_name,resource_id,sector_id) VALUES('alert_logs',$1,$2)",[specialId,a]);
+ await db.exec(await read('supabase/migrations/20261005043447_alerts_special_joinery_labels.sql'));checks++;
+ check(await value("SELECT cell FROM public.alert_logs WHERE signature='stuck_pieces_group:maranello'"),'Marcenaria');
+ check(await value("SELECT resolved FROM public.alert_logs WHERE signature='stuck_pieces_group:maranello'"),false);
  console.log(JSON.stringify({passed:true,checks,sector_and_cell_scope:true,manual_lifecycle:true,ownership_only_repair:true}));
 } catch(error){console.error(JSON.stringify({passed:false,message:error.message,code:error.code}));process.exitCode=1;}
 finally{await db.close();}

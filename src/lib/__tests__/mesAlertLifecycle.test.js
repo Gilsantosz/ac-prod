@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { runOperationalAlertDiagnostics, resolveAlertManually, resolveAlertCell } from '../operationalAlertService';
+import { runOperationalAlertDiagnostics, resolveAlertManually, resolveAlertCell, canonicalAlertStage } from '../operationalAlertService';
 import { supabase } from '@/lib/supabaseClient';
 
 vi.mock('@/lib/supabaseClient', () => {
@@ -186,6 +186,11 @@ describe('MES Alert Lifecycle & Diagnostics Unit Tests', () => {
     expect(resolveAlertCell('Usinagem',cells)).toBe('Usinagem CNC');
     expect(resolveAlertCell('drill',cells)).toBe('Furação');
     expect(() => resolveAlertCell('edge',[{name:'Bordo'},{name:'Borda'}])).toThrow('mais de uma célula');
+  });
+
+  it.each(['maranello','sorrento','puxadores cava gallardos','Gallardos'])('maps the confirmed special-door stage %s to joinery',stage=>{
+    expect(canonicalAlertStage(stage)).toBe('joinery');
+    expect(resolveAlertCell(stage,[{name:'Marcenaria'}])).toBe('Marcenaria');
   });
 
   it('chama RPC resolve_mes_alert para resolucao manual', async () => {

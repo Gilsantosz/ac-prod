@@ -8,7 +8,7 @@
 import { supabase } from '@/lib/supabaseClient';
 import { fetchLatestMesReadings } from '@/lib/mesLatestReadings';
 import { getWorkspaceContext, workspaceError } from '@/lib/sectorWorkspaceRuntime.mjs';
-import { canonicalProductionStage } from '@/lib/productionStagePolicyService';
+import { canonicalProductionStage, normalizeProductionName } from '@/lib/productionStagePolicyService';
 import { fetchCompleteAlertInput } from '@/lib/alertDiagnosticInput';
 
 export const ACTIVE_ALERTS_QUERY_KEY = ['unresolved-alerts-list'];
@@ -63,11 +63,16 @@ function getStageCode(stage) {
   return clean;
 }
 
+export function canonicalAlertStage(stage) {
+  return ['maranello', 'sorrento', 'gallardos', 'puxadorescavagallardos', 'puxadorcavagallardos'].includes(normalizeProductionName(stage))
+    ? 'joinery' : canonicalProductionStage(stage);
+}
+
 // Display names must come from the selected sector's actual cell catalog.
 export function resolveAlertCell(stage, cells = []) {
   const exact = cells.find(cell => cell.name.trim().toLowerCase() === String(stage || '').trim().toLowerCase());
   if (exact) return exact.name;
-  const canonical = canonicalProductionStage(stage);
+  const canonical = canonicalAlertStage(stage);
   const matches = cells.filter(cell => canonicalProductionStage(cell.name) === canonical);
   if (matches.length > 1) throw new Error('Há mais de uma célula para a etapa do alerta. Confira o cadastro antes de diagnosticar.');
   return matches[0]?.name || getStageDisplayName(stage);
@@ -159,7 +164,7 @@ async function diagnose(captured) {
         // 2b. Peças retidas na etapa (atrasadas)
         const stage = p.current_stage;
         if (stage && !['packaging', 'shipping', 'embalagem', 'expedição'].includes(stage.toLowerCase()) && stage !== 'created' && stage !== 'completed' && stage !== 'shipped' && stage !== 'cancelled') {
-          const limitHours = STAGE_LIMITS_HOURS[canonicalProductionStage(stage)] || 12;
+          const limitHours = STAGE_LIMITS_HOURS[canonicalAlertStage(stage)] || 12;
           const timeSpentMs = nowDate - new Date(p.updated_at);
           const timeSpentHours = timeSpentMs / (1000 * 60 * 60);
 
