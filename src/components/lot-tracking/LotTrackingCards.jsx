@@ -131,6 +131,17 @@ export function GeneralLotSummaryCard({ lot, selected = false, onSelect }) {
   const confidence = getConfidenceMeta(lot.forecast_confidence);
   const status = getForecastStatusMeta(lot.forecast_status);
 
+  if (lot.catalogOnly) return (
+    <button type="button" onClick={() => onSelect?.(lot)} className="w-full text-left">
+      <Card className={`p-5 flex items-center justify-between gap-4 hover:border-primary/50 ${selected ? 'border-primary ring-2 ring-primary/10' : 'border-border/60'}`}>
+        <div><p className="text-[11px] font-bold uppercase text-muted-foreground">Lote geral</p>
+          <p className="mt-1 text-2xl font-black">{lot.general_lot_code || 'Sem código'}</p></div>
+        <span className="text-xs text-muted-foreground">Consultar andamento e previsão</span>
+        <ChevronRight className="w-5 h-5 shrink-0 text-primary" />
+      </Card>
+    </button>
+  );
+
   return (
     <button type="button" onClick={() => onSelect?.(lot)} className="w-full text-left">
       <Card className={`p-5 border transition-all hover:border-primary/50 hover:shadow-md ${selected ? 'border-primary ring-2 ring-primary/10 bg-primary/[0.025]' : 'border-border/60'}`}>
