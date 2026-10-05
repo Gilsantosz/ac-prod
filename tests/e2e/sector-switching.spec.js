@@ -58,6 +58,8 @@ async function fixture(page) {
     }
     if (name === 'get_general_lot_tracking') return respond({ general_lots: [], stage_models: [] });
     if (name === 'get_general_lot_tracking_bundle_v1') return respond({ tracking: { general_lots: [], stage_models: [] }, route_progress: null, completion_metrics: null });
+    if (name === 'get_general_lot_tracking_base') return respond({ general_lots: [], stage_models: [] });
+    if (name === 'get_lot_route_metrics_bundle_v1') return respond({ route_progress: null, completion_metrics: null });
     if (name.startsWith('get_public_')) return respond({ ready: true });
     if (url.pathname.includes('/rest/v1/')) return respond(req.headers().accept?.includes('object+json') ? {} : []);
     return respond({});
