@@ -2,7 +2,7 @@ name: PCP V3 regression
 on:
   pull_request:
     branches: [main]
-    paths: ['src/components/promob/**', 'src/lib/pcp*', 'src/lib/lotTracking*', 'src/pages/PromobIntegration.jsx', 'src/pages/LotTrackingDashboard.jsx', 'tests/pcp-v3/**', 'tests/e2e/pcp-gallery.spec.js', 'tests/e2e/pcp-fixture.js', 'supabase/migrations/*pcp_v3*', 'scripts/pcp-v3-browser-smoke.mjs', '.github/workflows/pcp-v3-ci.yml']
+    paths: ['src/components/promob/**', 'src/components/lot-tracking/**', 'src/lib/pcp*', 'src/lib/lotTracking*', 'src/pages/PromobIntegration.jsx', 'src/pages/LotTrackingDashboard.jsx', 'src/hooks/collectionQueryInvalidation.js', 'src/hooks/__tests__/collectionQueryInvalidation.test.js', 'tests/pcp-v3/**', 'tests/e2e/pcp-gallery.spec.js', 'tests/e2e/lot-tracking-load.spec.js', 'tests/e2e/pcp-fixture.js', 'supabase/migrations/*pcp_v3*', 'scripts/pcp-v3-browser-smoke.mjs', '.github/workflows/pcp-v3-ci.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -33,11 +33,17 @@ jobs:
       - run: npm run test:unit -- src/lib/pcpV3Service.test.js src/lib/pcpPlanning.test.js src/lib/lotTrackingPagination.test.js
       - run: npx playwright install --with-deps chromium
       - run: node scripts/pcp-v3-browser-smoke.mjs
-      - name: Validar fluxo completo do PCP com APIs sintéticas
-        run: npm run test:e2e -- tests/e2e/pcp-gallery.spec.js
+      - name: Validar PCP e carregamento de acompanhamento com APIs sintéticas
+        run: npm run test:e2e -- tests/e2e/pcp-gallery.spec.js tests/e2e/lot-tracking-load.spec.js
         env:
           VITE_SUPABASE_URL: https://uozuzdfvnufsjsonswag.supabase.co
           VITE_SUPABASE_ANON_KEY: synthetic-anon-key
+      - name: Verificar acompanhamento no domínio publicado
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        run: npm run test:e2e -- tests/e2e/lot-tracking-load.spec.js
+        env:
+          PLAYWRIGHT_BASE_URL: https://leoflow.net/
+          PLAYWRIGHT_SKIP_WEBSERVER: '1'
       - uses: actions/upload-artifact@v4
         if: always()
         with:

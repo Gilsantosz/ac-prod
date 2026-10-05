@@ -242,10 +242,8 @@ async function mockSupabase(page) {
     }
     if (path.endsWith('/rest/v1/production_stage_readings')) return fulfill(state.readings);
 
-    if (path.endsWith('/rest/v1/rpc/get_general_lot_tracking_bundle_v1')) {
-      // The current page requests one atomic bundle for the selected batch.
-      return fulfill({ tracking: trackingPayload(true), route_progress: null, completion_metrics: null });
-    }
+    if (path.endsWith('/rest/v1/rpc/get_general_lot_tracking_base')) return fulfill(trackingPayload(true));
+    if (path.endsWith('/rest/v1/rpc/get_lot_route_metrics_bundle_v1')) return fulfill({ route_progress: null, completion_metrics: null });
 
     if (path.endsWith('/rest/v1/rpc/get_general_lot_tracking')) {
       return fulfill(trackingPayload(Boolean(request.postDataJSON()?.p_batch_id)));

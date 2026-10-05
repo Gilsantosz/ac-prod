@@ -12,7 +12,14 @@ describe('catálogo de lotes autorizado',()=>{
   q.maybeSingle.mockResolvedValue({data:null});await expect(findTrackingBatch('ABC','absent')).rejects.toThrow('inexistente');
   q.maybeSingle.mockResolvedValue({error:new Error('sem acesso')});await expect(findTrackingBatch('ABC','denied')).rejects.toThrow('sem acesso');
  });
- it('página vazia mantém total exato sem fabricar volumes globais',async()=>{q.range.mockResolvedValue({data:[],count:127});const r=await fetchLotTrackingPage({page:6});expect(q.range).toHaveBeenCalledWith(60,69);expect(q.select).toHaveBeenCalledWith('id,production_lots!inner(id)',{count:'exact'});expect(r).toMatchObject({totalBatches:127,totalsScope:'page',general_lots:[]});});
+ it('página vazia mantém total exato sem fabricar volumes globais',async()=>{q.range.mockResolvedValue({data:[],count:127});const r=await fetchLotTrackingPage({page:6});expect(q.range).toHaveBeenCalledWith(60,69);expect(q.select).toHaveBeenCalledWith('id,general_lot_code,production_lots!inner(id)',{count:'exact'});expect(r).toMatchObject({totalBatches:127,totalsScope:'selected-batch',general_lots:[]});});
+ it('mostra o catálogo sem bloquear na previsão de todos os lotes',async()=>{
+  q.range.mockResolvedValue({data:[{id:'a',general_lot_code:'A'},{id:'b',general_lot_code:'B'}],count:127});
+  const r=await fetchLotTrackingPage();
+  expect(m.rpc).not.toHaveBeenCalled();
+  expect(r.general_lots).toEqual([{batch_id:'a',general_lot_code:'A',catalogOnly:true},{batch_id:'b',general_lot_code:'B',catalogOnly:true}]);
+  expect(r.general_lots[0]).not.toHaveProperty('total_pieces');
+ });
  it('consulta deeplink diretamente, preserva ausência e propaga acesso negado',async()=>{q.limit.mockResolvedValueOnce({data:[]});expect(await findTrackingBatch(' AUSENTE ')).toBeNull();expect(q.filter).toHaveBeenCalledWith('general_lot_code','imatch','^AUSENTE$');q.limit.mockResolvedValueOnce({error:new Error('negado')});await expect(findTrackingBatch('X')).rejects.toThrow('negado');});
  it('resolve mixed-case sem transformar curingas em busca ampla',async()=>{q.limit.mockResolvedValue({data:[{id:'mixed-case'}]});expect(await findTrackingBatch(' Lot_AbC% ')).toBe('mixed-case');expect(q.filter).toHaveBeenCalledWith('general_lot_code','imatch','^Lot_AbC%$');});
  it.each(['*','%','_','\\','/','.', '[a]','(a)','a+b','a?b','a|b','^a$'])('mantém o código literal %s',async(code)=>{q.limit.mockResolvedValue({data:[]});await findTrackingBatch(code);const pattern=q.filter.mock.calls[0][2];expect(new RegExp(pattern,'i').test(code)).toBe(true);expect(new RegExp(pattern,'i').test(`prefix${code}`)).toBe(false);expect(new RegExp(pattern,'i').test(`${code}suffix`)).toBe(false);});

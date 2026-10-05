@@ -1,4 +1,5 @@
 import { useAuth } from '@/lib/AuthContext';
+import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
 import GradientBarShape from '@/components/ui/GradientBarShape';
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -61,53 +62,76 @@ function ForecastTooltip({ active, payload, label }) {
 
 export default function LotTrackingDashboard() {
   const { user } = useAuth();
+  const workspace = useSectorWorkspace();
   const [searchParams, setSearchParams] = useSearchParams();
-  const cacheScope = [user?.id, user?.permission_version, searchParams.get('sector')];
+  const cacheScope = [user?.id, user?.permission_version, workspace?.context?.id || searchParams.get('sector')];
+  const refreshMeta = { manualRecoveryOnError: true, minRefreshIntervalMs: 60_000 };
   const [selectedBatchId, setSelectedBatchId] = useState('');
   const [page, setPage] = useState(0);
   const requestedCode = searchParams.get('generalLot') || '';
   const requestedBatchId = searchParams.get('batchId') || '';
   const pcpReturn = searchParams.get('pcpReturn');
-  const { data: linkedBatch, error: linkedError, isPending: linking } = useQuery({ queryKey: ['lot-tracking-dashboard', 'link', ...cacheScope, requestedCode, requestedBatchId], queryFn: () => findTrackingBatch(requestedCode,requestedBatchId), enabled: Boolean(requestedCode||requestedBatchId) });
+  const { data: linkedBatch, error: linkedError, isPending: linking, refetch: refetchLink } = useQuery({ queryKey: ['lot-tracking-dashboard', 'link', ...cacheScope, requestedCode, requestedBatchId], queryFn: ({ signal }) => findTrackingBatch(requestedCode,requestedBatchId,signal), enabled: Boolean(requestedCode||requestedBatchId), retry: false, retryOnMount: false, refetchOnReconnect: false, refetchOnWindowFocus: false, staleTime: 60_000, meta: refreshMeta });
 
   const { data: tracking, isLoading, refetch, isFetching, error: trackingError } = useQuery({
     queryKey: ['lot-tracking-dashboard', 'overview', ...cacheScope, page],
-    queryFn: () => fetchLotTrackingPage({ page }),
-    refetchInterval: 30_000,
+    queryFn: ({ signal }) => fetchLotTrackingPage({ page, signal }),
+    retry: false,
+    retryOnMount: false,
+    refetchOnReconnect: false,
+    meta: refreshMeta,
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
+    refetchInterval: query => query.state.error ? false : 60_000,
   });
 
   const generalLots = tracking?.general_lots || [];
 
   useEffect(() => {
-    if (requestedCode||requestedBatchId) { setSelectedBatchId(linkedBatch || ''); return; }
+    if (requestedCode||requestedBatchId) {
+      // Selecting a catalogue row already supplies the canonical batch ID.
+      // Do not cancel/restart its detail requests while the URL is validated.
+      if (linking && !linkedError && requestedBatchId === selectedBatchId) return;
+      setSelectedBatchId(linkedBatch || ''); return;
+    }
     if (!selectedBatchId && generalLots.length) setSelectedBatchId(generalLots[0].batch_id);
-  }, [requestedCode, requestedBatchId, linkedBatch, selectedBatchId, generalLots]);
+  }, [requestedCode, requestedBatchId, linkedBatch, linking, linkedError, selectedBatchId, generalLots]);
 
-  const { data: selectedTracking, isLoading: loadingDetails, error: detailError } = useQuery({
+  const { data: selectedTracking, isLoading: loadingDetails, isFetching: fetchingDetails, error: detailError, refetch: refetchDetails } = useQuery({
     queryKey: ['lot-tracking-dashboard', 'batch', ...cacheScope, selectedBatchId],
-    queryFn: () => fetchGeneralLotTracking({ batchId: selectedBatchId, limit: 1 }),
+    queryFn: ({ signal }) => fetchGeneralLotTracking({ batchId: selectedBatchId, limit: 1, signal }),
     enabled: Boolean(selectedBatchId),
-    refetchInterval: 30_000,
+    retry: false,
+    retryOnMount: false,
+    refetchOnReconnect: false,
+    meta: refreshMeta,
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
+    refetchInterval: query => query.state.error ? false : 60_000,
   });
 
-  const selectedLot = detailError ? null : selectedTracking?.general_lots?.[0]
-    || generalLots.find((lot) => lot.batch_id === selectedBatchId)
-    || null;
+  const selectedLot = detailError ? null : selectedTracking?.general_lots?.find(lot => lot.batch_id === selectedBatchId) || null;
+  const refresh = () => Promise.allSettled([
+    refetch(),
+    ...(requestedCode || requestedBatchId ? [refetchLink()] : []),
+    ...(selectedBatchId ? [refetchDetails()] : []),
+  ]);
 
   useEffect(() => {
     if (!selectedLot) return;
     const next = new URLSearchParams(searchParams);
     next.set('generalLot', selectedLot.general_lot_code);
+    next.set('batchId', selectedLot.batch_id);
     if (next.toString() !== searchParams.toString()) {
       setSearchParams(next, { replace: true });
     }
   }, [searchParams, selectedLot, setSearchParams]);
 
-  const totals = useMemo(() => generalLots.reduce((result, lot) => ({
-    pieces: result.pieces + Number(lot.total_pieces || 0),
-    ready: result.ready + Number(lot.ready_for_separation_pieces || 0),
-    attention: result.attention + (['attention', 'delayed'].includes(lot.forecast_status) ? 1 : 0),
-  }), { pieces: 0, ready: 0, attention: 0 }), [generalLots]);
+  const totals = useMemo(() => selectedLot ? ({
+    pieces: Number(selectedLot.total_pieces || 0),
+    ready: Number(selectedLot.ready_for_separation_pieces || 0),
+    attention: ['attention', 'delayed'].includes(selectedLot.forecast_status) ? 1 : 0,
+  }) : null, [selectedLot]);
 
   const allClientLots = useMemo(() => {
     const clientLotsById = new Map();
@@ -157,7 +181,7 @@ export default function LotTrackingDashboard() {
       });
   }, [allClientLots]);
 
-  const modelData = (tracking?.stage_models || []).map((model) => ({
+  const modelData = (selectedTracking?.stage_models || []).map((model) => ({
     name: model.stage_label,
     media: Number(model.minutes_per_piece || 0),
     segura: Number(model.p80_minutes_per_piece || 0),
@@ -177,8 +201,8 @@ export default function LotTrackingDashboard() {
           <Button asChild variant="outline" className="rounded-xl gap-2 border-border/60">
             <Link to={`/integridade-lote${selectedLot?.general_lot_code ? `?generalLot=${encodeURIComponent(selectedLot.general_lot_code)}${searchParams.get('clientLot') ? `&clientLot=${encodeURIComponent(searchParams.get('clientLot'))}` : ''}` : ''}`}><ShieldCheck className="w-4 h-4" /> Abrir integridade</Link>
           </Button>
-          <Button onClick={() => refetch()} variant="outline" className="rounded-xl gap-2 border-border/60">
-            <RefreshCw className={`w-4 h-4 ${isFetching ? 'animate-spin' : ''}`} /> Atualizar
+          <Button onClick={refresh} disabled={isFetching || fetchingDetails} variant="outline" className="rounded-xl gap-2 border-border/60">
+            <RefreshCw className={`w-4 h-4 ${isFetching || fetchingDetails ? 'animate-spin' : ''}`} /> Atualizar
           </Button>
         </div>
       </div>
@@ -200,17 +224,17 @@ export default function LotTrackingDashboard() {
       ) : (
         <>
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-            <KpiCard label="Lotes gerais no catálogo" value={tracking.totalBatches ?? "—"} helper="Total autorizado no catálogo; volumes abaixo são desta página" icon={Layers3} />
-            <KpiCard label="Peças em acompanhamento" value={totals.pieces.toLocaleString('pt-BR')} helper="Somadas apenas entre os lotes desta página" icon={ChartNoAxesCombined} tone="text-sky-600 bg-sky-500/10" />
-            <KpiCard label="Prontas para separação" value={totals.ready.toLocaleString('pt-BR')} helper="Nesta página; embalagem e expedição no Promob" icon={PackageCheck} tone="text-emerald-600 bg-emerald-500/10" />
-            <KpiCard label="Lotes que exigem atenção" value={totals.attention} helper="Lotes desta página com desvio" icon={AlertTriangle} tone="text-rose-600 bg-rose-500/10" />
+            <KpiCard label="Lotes gerais no catálogo" value={tracking.totalBatches ?? "—"} helper="Total autorizado no catálogo; volumes do lote selecionado" icon={Layers3} />
+            <KpiCard label="Peças em acompanhamento" value={totals?.pieces.toLocaleString('pt-BR') ?? '—'} helper="Lote selecionado" icon={ChartNoAxesCombined} tone="text-sky-600 bg-sky-500/10" />
+            <KpiCard label="Prontas para separação" value={totals?.ready.toLocaleString('pt-BR') ?? '—'} helper="Lote selecionado; embalagem e expedição no Promob" icon={PackageCheck} tone="text-emerald-600 bg-emerald-500/10" />
+            <KpiCard label="Lotes que exigem atenção" value={totals?.attention ?? '—'} helper="Desvio no lote selecionado" icon={AlertTriangle} tone="text-rose-600 bg-rose-500/10" />
           </div>
 
-          <div className="grid grid-cols-1 xl:grid-cols-5 gap-6">
+          {selectedLot && <div className="grid grid-cols-1 xl:grid-cols-5 gap-6">
             <Card className="xl:col-span-3 p-5 border-border/60 space-y-4">
               <div>
                 <h2 className="text-sm font-extrabold text-foreground">Tempo aprendido por etapa</h2>
-                <p className="text-xs text-muted-foreground mt-1">Mediana por peça e faixa conservadora dos últimos {tracking?.model_window_days || 90} dias.</p>
+                <p className="text-xs text-muted-foreground mt-1">Mediana por peça e faixa conservadora dos últimos {selectedTracking?.model_window_days || 90} dias.</p>
               </div>
               <div className="h-72">
                 <ResponsiveContainer width="100%" height="100%">
@@ -232,7 +256,7 @@ export default function LotTrackingDashboard() {
                 <p className="text-xs text-muted-foreground mt-1">A confiança aumenta automaticamente com novas coletas aprovadas.</p>
               </div>
               <div className="space-y-3">
-                {(tracking?.stage_models || []).map((model) => {
+                {(selectedTracking?.stage_models || []).map((model) => {
                   const confidence = getConfidenceMeta(model.confidence);
                   return (
                     <div key={model.stage_code} className="rounded-xl border border-border/60 p-3 flex items-center justify-between gap-3">
@@ -248,14 +272,14 @@ export default function LotTrackingDashboard() {
                 })}
               </div>
             </Card>
-          </div>
+          </div>}
 
           {advancedLots.length > 0 && (
             <Card className="p-5 border-amber-300/40 bg-amber-500/[0.02] dark:border-amber-800/20 space-y-4">
               <div>
                 <h2 className="text-base font-extrabold text-foreground flex items-center gap-2">
                   <span className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse" />
-                  Lotes na Fase Final (Apenas Marcenaria Pendente)
+                  Pedidos do lote selecionado na fase final (apenas Marcenaria pendente)
                 </h2>
                 <p className="text-xs text-muted-foreground mt-1">
                   Lotes com Corte, Borda, Furação e Usinagem CNC concluídos, aguardando finalização das peças de Marcenaria.
@@ -324,9 +348,9 @@ export default function LotTrackingDashboard() {
             ) : generalLots.map((lot) => (
               <GeneralLotSummaryCard
                 key={lot.batch_id}
-                lot={lot}
+                lot={selectedLot?.batch_id === lot.batch_id ? selectedLot : lot}
                 selected={selectedBatchId === lot.batch_id}
-                onSelect={(nextLot) => { setSelectedBatchId(nextLot.batch_id); setSearchParams(previous => { const next = new URLSearchParams(previous); next.set('generalLot', nextLot.general_lot_code); return next; }); }}
+                onSelect={(nextLot) => { setSelectedBatchId(nextLot.batch_id); setSearchParams(previous => { const next = new URLSearchParams(previous); next.set('generalLot', nextLot.general_lot_code); next.set('batchId', nextLot.batch_id); next.delete('clientLot'); return next; }); }}
               />
             ))}
           </section>

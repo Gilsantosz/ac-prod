@@ -1,0 +1,39 @@
+name: Lot tracking published browser regression
+on:
+  workflow_run:
+    workflows: ['Deploy AC.Prod2 — contrato banco/front no mesmo release']
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  published:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Conferir SHA servido e HTTPS
+        env:
+          EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          node --input-type=module <<'JS'
+          for (const host of ['https://leoflow.net','https://ac-prod2.gilsantos-pereira.workers.dev']) {
+            const response = await fetch(`${host}/build-info.json`, {cache:'no-store'});
+            if (!response.ok || (await response.json()).commit_sha !== process.env.EXPECTED_SHA) throw new Error('Published SHA mismatch');
+            const page = await fetch(`${host}/acompanhamento-lotes`);
+            if (!page.ok || !(await page.text()).includes('<html')) throw new Error('Published deep link unavailable');
+          }
+          JS
+      - name: Validar catálogo, detalhes e recuperação no bundle publicado
+        run: npm run test:e2e -- tests/e2e/lot-tracking-load.spec.js
+        env:
+          PLAYWRIGHT_BASE_URL: https://leoflow.net/
+          PLAYWRIGHT_SKIP_WEBSERVER: '1'

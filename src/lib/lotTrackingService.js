@@ -47,36 +47,59 @@ export function ensureTraceableForecastModels(stageModels = []) {
   });
 }
 
-export async function fetchGeneralLotTracking({ batchId = null, limit = 25 } = {}) {
+async function withSignal(request, signal) {
+  if (!signal) return request;
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (signal.aborted) abort();
+  signal.addEventListener('abort', abort, { once: true });
+  let expired = false;
+  const timer = setTimeout(() => { expired = true; abort(); }, 15_000);
+  try {
+    const result = await request.abortSignal(controller.signal);
+    if (expired) throw Object.assign(new Error('A consulta demorou demais. Atualize para tentar novamente.'), { code: 'TRACKING_TIMEOUT' });
+    return result;
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener('abort', abort);
+  }
+}
+
+export async function fetchGeneralLotTracking({ batchId = null, limit = 25, signal } = {}) {
   if (batchId) {
-    const { data: bundle, error: bundleError } = await supabase.rpc('get_general_lot_tracking_bundle_v1', {
-      p_batch_id: batchId,
-      p_limit: limit,
-    });
-    if (!bundleError) {
-      if (!bundle || !Object.hasOwn(bundle, 'tracking')
-        || !Object.hasOwn(bundle, 'route_progress') || !Object.hasOwn(bundle, 'completion_metrics')) {
+    // These existing invoker endpoints enforce the same sector/RLS rules as the
+    // combined endpoint. Separate requests avoid adding both query durations
+    // against the database's 8-second statement budget.
+    const [base, metrics] = await Promise.all([
+      withSignal(supabase.rpc('get_general_lot_tracking_base', { p_batch_id: batchId, p_limit: limit }), signal),
+      withSignal(supabase.rpc('get_lot_route_metrics_bundle_v1', { p_batch_id: batchId }), signal),
+    ]);
+    const missingEndpoint = error => ['PGRST202', '42883'].includes(error?.code);
+    const endpointError = [base.error, metrics.error].find(error => error && !missingEndpoint(error)) || base.error || metrics.error;
+    if (!endpointError) {
+      if (!Array.isArray(base.data?.general_lots) || !metrics.data || !Object.hasOwn(metrics.data, 'route_progress')
+        || !Object.hasOwn(metrics.data, 'completion_metrics')) {
         throw new Error('Resposta incompleta do acompanhamento de lotes. Atualize novamente.');
       }
       return mergeRouteStageProgress(
-        normalizeTrackingPayload(bundle.tracking),
-        bundle.route_progress,
-        bundle.completion_metrics,
+        normalizeTrackingPayload(base.data),
+        metrics.data.route_progress,
+        metrics.data.completion_metrics,
       );
     }
     // Allow a staged database/frontend rollout. Permission and runtime failures
     // remain failures; only a missing versioned endpoint uses the old contract.
-    if (!['PGRST202', '42883'].includes(bundleError.code)) throw bundleError;
+    if (!missingEndpoint(endpointError)) throw endpointError;
   }
-  const trackingPromise = supabase.rpc('get_general_lot_tracking', {
+  const trackingPromise = withSignal(supabase.rpc('get_general_lot_tracking', {
     p_batch_id: batchId || null,
     p_limit: limit,
-  });
+  }), signal);
   const routePromise = batchId
-    ? supabase.rpc('get_lot_route_stage_progress', { p_batch_id: batchId })
+    ? withSignal(supabase.rpc('get_lot_route_stage_progress', { p_batch_id: batchId }), signal)
     : Promise.resolve({ data: null, error: null });
   const completionPromise = batchId
-    ? supabase.rpc('get_lot_route_completion_metrics', { p_batch_id: batchId })
+    ? withSignal(supabase.rpc('get_lot_route_completion_metrics', { p_batch_id: batchId }), signal)
     : Promise.resolve({ data: null, error: null });
 
   const [
@@ -309,28 +332,25 @@ export function calculateLotBalance(lot) {
   return Math.round(100 - (maxProg - minProg));
 }
 
-/** Paginate the authorized batch catalogue, then load only this page's forecasts.
- * The exact catalogue count is separate from the explicitly page-scoped volumes. */
-export async function fetchLotTrackingPage({ page = 0, pageSize = 10 } = {}) {
-  const { data, count, error } = await supabase.from('promob_import_batches')
-    .select('id,production_lots!inner(id)', { count: 'exact' })
+/** Load only the authorized catalogue. Forecasts belong to the opened batch;
+ * loading every batch here repeated the 90-day model scan and route accounting. */
+export async function fetchLotTrackingPage({ page = 0, pageSize = 10, signal } = {}) {
+  const request = supabase.from('promob_import_batches')
+    .select('id,general_lot_code,production_lots!inner(id)', { count: 'exact' })
     .not('status', 'in', '(cancelled,canceled,error,failed)')
     .order('created_at', { ascending: false }).order('id')
     .range(page * pageSize, (page + 1) * pageSize - 1);
+  const { data, count, error } = await withSignal(request, signal);
   if (error) throw error;
-  const bundles = [];
-  // Keep requests bounded instead of firing one per historical batch.
-  for (let offset = 0; offset < (data || []).length; offset += 3) {
-    bundles.push(...await Promise.all(data.slice(offset, offset + 3).map(b => fetchGeneralLotTracking({ batchId: b.id, limit: 1 }))));
-  }
-  return { ...(bundles[0] || EMPTY_TRACKING), general_lots: bundles.flatMap(b => b.general_lots),
-    totalBatches: count, page, pageSize, totalsScope: 'page' };
+  return { ...EMPTY_TRACKING, general_lots: (data || []).map(batch => ({
+    batch_id: batch.id, general_lot_code: batch.general_lot_code, catalogOnly: true,
+  })), totalBatches: count, page, pageSize, totalsScope: 'selected-batch' };
 }
 
-export async function findTrackingBatch(generalLotCode, batchId = null) {
+export async function findTrackingBatch(generalLotCode, batchId = null, signal) {
   if (batchId) {
-    const { data, error } = await supabase.from('promob_import_batches')
-      .select('id,general_lot_code').eq('id',batchId).maybeSingle();
+    const { data, error } = await withSignal(supabase.from('promob_import_batches')
+      .select('id,general_lot_code').eq('id',batchId).maybeSingle(), signal);
     if (error) throw error;
     if (!data) throw new Error('Importação inexistente ou sem acesso ao lote.');
     if (generalLotCode && String(data.general_lot_code).trim().toLowerCase() !== String(generalLotCode).trim().toLowerCase()) {
@@ -338,9 +358,9 @@ export async function findTrackingBatch(generalLotCode, batchId = null) {
     }
     return data.id;
   }
-  const { data, error } = await supabase.from('promob_import_batches')
+  const { data, error } = await withSignal(supabase.from('promob_import_batches')
     .select('id').filter('general_lot_code', 'imatch',
-      literalLotCodePattern(generalLotCode)).limit(2);
+      literalLotCodePattern(generalLotCode)).limit(2), signal);
   if (error) throw error;
   if (!data?.length) return null;
   if (data.length > 1) throw new Error('Código de lote geral ambíguo. Selecione o lote na lista.');

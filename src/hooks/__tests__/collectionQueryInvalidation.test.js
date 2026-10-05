@@ -80,4 +80,38 @@ describe('collection invalidation backpressure', () => {
     invalidator.stop();
     queryClient.clear();
   });
+
+  it('respeita recuperação manual e intervalo do acompanhamento sem alterar queries da Coleta', async () => {
+    const trackedError = { queryKey:['lot-tracking-dashboard','error'], queryHash:'error', meta:{manualRecoveryOnError:true}, state:{error:new Error('timeout'),fetchStatus:'idle'} };
+    const trackedFresh = { queryKey:['lot-tracking-dashboard','fresh'], queryHash:'fresh', meta:{minRefreshIntervalMs:60_000}, state:{dataUpdatedAt:Date.now(),fetchStatus:'idle'} };
+    const collection = { queryKey:['collection-kpis'], queryHash:'collection', state:{error:new Error('temporary'),fetchStatus:'idle'} };
+    const queries = [trackedError,trackedFresh,collection];
+    const client = { getQueryCache:()=>({getAll:()=>queries}),invalidateQueries:vi.fn().mockResolvedValue() };
+    const invalidator = createCollectionQueryInvalidator(client);
+    invalidator.enqueue({queryKey:[]});
+    await vi.advanceTimersByTimeAsync(750);
+    const first = client.invalidateQueries.mock.calls[0][0].predicate;
+    expect(first(collection)).toBe(true);
+    expect(first(trackedError)).toBe(false);
+    expect(first(trackedFresh)).toBe(false);
+    await vi.advanceTimersByTimeAsync(60_000);
+    invalidator.enqueue({queryKey:[]});
+    await vi.advanceTimersByTimeAsync(750);
+    const next = client.invalidateQueries.mock.calls[1][0].predicate;
+    expect(next(trackedFresh)).toBe(true);
+    expect(next(trackedError)).toBe(false);
+    invalidator.stop();
+  });
+
+  it('descarta o refresh pendente quando o acompanhamento falha durante uma leitura', async () => {
+    const query = { queryKey:['lot-tracking-dashboard'],queryHash:'tracking',meta:{manualRecoveryOnError:true},state:{fetchStatus:'fetching'} };
+    const client = { getQueryCache:()=>({getAll:()=>[query]}),invalidateQueries:vi.fn().mockResolvedValue() };
+    const invalidator = createCollectionQueryInvalidator(client);
+    invalidator.enqueue({queryKey:query.queryKey});
+    await vi.advanceTimersByTimeAsync(750);
+    query.state = {fetchStatus:'idle',error:new Error('timeout')};
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(client.invalidateQueries).not.toHaveBeenCalled();
+    invalidator.stop();
+  });
 });
