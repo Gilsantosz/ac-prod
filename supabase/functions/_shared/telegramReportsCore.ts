@@ -85,6 +85,7 @@ export async function deliverTelegramRun(client: any, runId: string, { actor = n
     const existing = await checked(client.from('report_schedule_runs').select('id,status,last_error').eq('id', runId).single());
     return { runId, status: existing.status, success: existing.status === 'sent', error: existing.last_error, alreadyProcessed: true };
   }
+  try {
   if (!run.report_snapshot?.coverage?.complete) throw new Error('REPORT_SNAPSHOT_REQUIRED');
   if (run.report_snapshot.skipReason) {
     await checked(client.from('report_schedule_runs').update({ status: 'skipped', last_error: run.report_snapshot.skipReason, finished_at: new Date().toISOString(), locked_at: null, lock_token: null }).eq('id', runId).eq('lock_token', lock));
@@ -119,6 +120,9 @@ export async function deliverTelegramRun(client: any, runId: string, { actor = n
   }
   if (status === 'sent' && run.report_snapshot.test) await checked(client.from('telegram_destinations').update({ tested_at: new Date().toISOString() }).eq('id', destination.id));
   return { runId, status, success: status === 'sent' };
+  } catch (error) {
+    return blockTelegramRun(client, runId, error, { lock });
+  }
 }
 export async function finishTelegramSchedule(client: any, schedule: any, result: any) {
   const now = new Date().toISOString();
@@ -126,12 +130,18 @@ export async function finishTelegramSchedule(client: any, schedule: any, result:
     ...(result.status === 'sent' ? { last_sent_at: now, last_success_at: now, last_error: null, consecutive_failures: 0 } : { last_error: result.error || null, ...(result.status === 'failed' || result.status === 'uncertain' ? { last_failure_at: now, consecutive_failures: (schedule.consecutive_failures || 0) + 1 } : {}) }) }).eq('id', schedule.id));
 }
 
-export async function blockTelegramRun(client: any, runId: string, error: any) {
+export async function blockTelegramRun(client: any, runId: string, error: any, { lock = null }: any = {}) {
+  const run = await checked(client.from('report_schedule_runs').select('id,status,last_error,lock_token,locked_at').eq('id', runId).single());
+  if (run.status === 'sent' || run.status === 'processing' && run.lock_token !== lock && Date.parse(run.locked_at) > Date.now() - 600000) {
+    return { runId, status: run.status, success: run.status === 'sent', error: run.last_error, alreadyProcessed: true };
+  }
   const deliveries = await checked(client.from('report_deliveries').select('telegram_parts').eq('run_id', runId).eq('channel', 'telegram'));
   const ambiguous = deliveries.some((d: any) => d.telegram_parts?.some((p: any) => ['inflight','uncertain'].includes(p.state)));
   const status = ambiguous ? 'uncertain' : 'blocked';
   const code = ambiguous ? 'TELEGRAM_RESPONSE_UNKNOWN' : safeReportError(error);
-  await checked(client.from('report_schedule_runs').update({ status, last_error: code, finished_at: new Date().toISOString(), locked_at: null, lock_token: null }).eq('id', runId).neq('status', 'sent'));
+  const mutation = client.from('report_schedule_runs').update({ status, last_error: code, finished_at: new Date().toISOString(), locked_at: null, lock_token: null }).eq('id', runId).eq('status', run.status);
+  const updated = await checked((run.lock_token ? mutation.eq('lock_token', run.lock_token) : mutation.is('lock_token', null)).select('id'));
+  if (!updated.length) return { runId, status: run.status, success: false, alreadyProcessed: true };
   await checked(client.from('report_deliveries').update({ status, delivery_state: status, error_message: code }).eq('run_id', runId).neq('status', 'sent'));
   return { runId, status, success: false, error: code };
 }

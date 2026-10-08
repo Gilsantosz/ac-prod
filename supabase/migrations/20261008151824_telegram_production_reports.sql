@@ -218,9 +218,11 @@ DECLARE run public.report_schedule_runs; delivery public.report_deliveries; part
   IF NOT private.telegram_cells_allowed(actor,ARRAY(SELECT jsonb_array_elements_text(run.report_snapshot->'filters'->'cells'))) THEN RAISE EXCEPTION 'REPORT_CELL_DENIED' USING ERRCODE='42501'; END IF;
   IF (part->>'attempts')::int>=3 THEN RAISE EXCEPTION 'TELEGRAM_RETRY_LIMIT'; END IF;
   IF NOT EXISTS(SELECT 1 FROM public.telegram_destinations d JOIN private.telegram_report_config c ON d.token_version=c.token_version
-   WHERE d.id=(delivery.destination_snapshot->>'id')::uuid AND d.active AND d.verified_at IS NOT NULL AND d.tested_at IS NOT NULL
+   WHERE d.id=(delivery.destination_snapshot->>'id')::uuid AND d.verified_at IS NOT NULL
+   AND d.token_version=(delivery.destination_snapshot->>'token_version')::int
+   AND (run.trigger_source='test' OR d.active AND d.tested_at IS NOT NULL AND c.capacity_confirmed_at IS NOT NULL)
    AND d.chat_id=delivery.destination_snapshot->>'chat_id' AND coalesce(d.thread_id,0)=coalesce((delivery.destination_snapshot->>'thread_id')::bigint,0))
-   AND run.trigger_source<>'test' THEN RAISE EXCEPTION 'TELEGRAM_DESTINATION_NOT_READY'; END IF;
+   THEN RAISE EXCEPTION 'TELEGRAM_DESTINATION_NOT_READY'; END IF;
   IF run.trigger_source='scheduled' AND NOT EXISTS(SELECT 1 FROM public.report_schedules WHERE id=run.schedule_id AND enabled) THEN RAISE EXCEPTION 'REPORT_SCHEDULE_PAUSED'; END IF;
  END IF;
  part:=part||jsonb_build_object('state',p_state,'attempts',coalesce((part->>'attempts')::int,0)+CASE WHEN p_state='inflight' THEN 1 ELSE 0 END,'messageId',p_message_id,'error',p_error,'updatedAt',now());

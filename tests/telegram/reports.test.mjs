@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { addDays, localDate, localInstant, nextReportRun, resolveReportPeriod, REPORT_SHIFTS } from '../../supabase/functions/_shared/reportTime.mjs';
-import { fetchReportPages, buildReportSnapshot } from '../../supabase/functions/_shared/productionReports/reportData.mjs';
+import { fetchReportPages, fetchCanonicalReportData, buildReportSnapshot } from '../../supabase/functions/_shared/productionReports/reportData.mjs';
 import { analyzeGoalProgress, summaryFromGoalProgress } from '../../supabase/functions/_shared/productionReports/goalProgress.js';
 import { TelegramError, sendTelegramPart, verifyTelegramDestination, renderTelegramReport } from '../../supabase/functions/_shared/telegramTransport.mjs';
 
@@ -44,11 +44,46 @@ function fixture() {
     { id: 'revision', date, cell_name: 'Corte', shift: '1º Turno', metric_unit: 'pieces', target: 80, updated_at: '2026-10-08T11:00:00Z' },
   ] };
 }
+test('complete report includes production and effective goal revisions after the first thousand rows', async () => {
+  const entries = Array.from({ length: 2500 }, (_, i) => ({ id: String(i).padStart(5, '0'), created_at: '2026-10-08T10:00:00Z', date: '2026-10-08', cell: 'Corte', shift: '1º Turno', metric_unit: 'pieces', produced: 1, approval_status: 'valid' }));
+  entries.push({ id: '99999', created_at: '2026-10-08T11:00:00Z', date: '2026-10-08', cell: 'Borda', shift: '1º Turno', metric_unit: 'meters', produced: 17, edge_meters: 17.375, approval_status: 'valid' });
+  const goals = Array.from({ length: 1501 }, (_, i) => ({ id: String(i).padStart(5, '0'), date: '2026-10-01', updated_at: new Date(Date.UTC(2026, 9, 1, 10, 0, i)).toISOString(), cell_name: 'Corte', shift: '1º Turno', metric_unit: 'pieces', target: 500 + i }));
+  goals.push({ id: '99999', date: '2026-10-08', updated_at: '2026-10-08T11:00:00Z', cell_name: 'Borda', shift: '1º Turno', metric_unit: 'meters', target: 34.75 });
+  const tables = { production_entries: entries, production_daily_goals: goals, workday_calendar: [], cells: [{ id: 'a', name: 'Corte', active: true }, { id: 'b', name: 'Borda', active: true }] };
+  let queries = 0;
+  const client = { from(table) {
+    let rows = [...tables[table]], columns;
+    const query = {
+      select(value) { columns = value.split(','); return query; },
+      gte(field, value) { rows = rows.filter(row => row[field] >= value); return query; },
+      lte(field, value) { rows = rows.filter(row => row[field] <= value); return query; },
+      order() { return query; },
+      range(start, end) { queries++; return Promise.resolve({ data: rows.slice(start, end + 1).map(row => Object.fromEntries(columns.map(name => [name, row[name]]))), error: null }); },
+    };
+    return query;
+  } };
+  const period = resolveReportPeriod({ shift_filter: ['1º Turno'] }, '2026-10-08T15:00:00Z');
+  const started = performance.now();
+  const data = await fetchCanonicalReportData(client, period.from, period.to);
+  const snapshot = buildReportSnapshot(data, period, { id: 'sector-a', name: 'LSM', active: true });
+  assert.equal(snapshot.coverage.productionRows, 2501);
+  assert.equal(snapshot.coverage.goalRevisions, 1502);
+  assert.equal(snapshot.summary.totalsByUnit.find(row => row.metric_unit === 'pieces').target, 2000);
+  assert.equal(snapshot.summary.totalsByUnit.find(row => row.metric_unit === 'pieces').realized, 2500);
+  assert.equal(snapshot.summary.totalsByUnit.find(row => row.metric_unit === 'meters').realized, 17.375);
+  assert.equal(snapshot.summary.totalsByUnit.find(row => row.metric_unit === 'meters').efficiencyTarget, 50);
+  const bytes = new TextEncoder().encode(JSON.stringify(snapshot)).byteLength;
+  assert.ok(bytes < 25000, 'Snapshot retains aggregates instead of all source rows');
+  console.log(JSON.stringify({ isolatedFixture: true, productionRows: 2501, goalRevisions: 1502, queries, snapshotBytes: bytes, calculationMs: Math.round(performance.now() - started) }));
+});
 test('Telegram and DailySummary use identical calculations, filters and goal revisions', () => {
   const data = fixture(), period = resolveReportPeriod({ shift_filter: ['1º Turno'] }, '2026-10-08T15:00:00Z');
   const snap = buildReportSnapshot(data, period, { id: 'sector-a', name: 'LSM', active: true });
   const page = summaryFromGoalProgress(analyzeGoalProgress(data.entries, data, { period: { from: period.from, to: period.to }, status: 'ready', shifts: period.shifts, includeInsights: false }), { activeCells: data.cells.map(c => c.name), shifts: period.shifts });
-  assert.deepEqual(snap.summary, page);
+  const { analysis: sourceRows, ...pageSummary } = page;
+  assert.deepEqual(snap.summary, pageSummary);
+  assert.equal(sourceRows.entries.length, snap.coverage.eligibleRows);
+  assert.equal('analysis' in snap.summary, false, 'Frozen summary does not retain raw production rows');
   assert.equal(snap.coverage.eligibleRows, 2);
   assert.equal(snap.summary.totalsByUnit.length, 2);
   const text = renderTelegramReport(snap).map(p => p.text).join('\n');

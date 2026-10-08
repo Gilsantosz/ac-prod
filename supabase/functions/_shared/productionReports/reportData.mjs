@@ -29,7 +29,7 @@ export function buildReportSnapshot(data, period, sector, { generatedAt = new Da
   if (period.cells.some(name => !permitted.includes(name))) throw new Error('REPORT_CELL_DENIED');
   const cellNames = period.cells.length ? period.cells : data.cells.filter(c => c.active !== false).map(c => c.name);
   const analysis = analyzeGoalProgress(data.entries, data, { period: { from: period.from, to: period.to }, status: 'ready', shifts: period.shifts, ...(period.cells.length ? { cellNames } : {}), includeInsights: false });
-  const summary = summaryFromGoalProgress(analysis, { activeCells: cellNames, shifts: period.shifts });
+  const { analysis: _sourceRows, ...summary } = summaryFromGoalProgress(analysis, { activeCells: cellNames, shifts: period.shifts });
   return { calculationVersion: CALCULATION_VERSION, reportId, revision, sector: { id: sector.id, name: sector.name }, productiveDate: period.date, timezone: period.timezone, period,
     filters: { cells: period.cells, shifts: period.shifts }, generatedAt, summary,
     coverage: { complete: true, productionRows: data.entries.length, eligibleRows: analysis.entries.length, excludedRows: analysis.excludedCount, goalRevisions: data.goals.length, ...analysis.goalCoverage },

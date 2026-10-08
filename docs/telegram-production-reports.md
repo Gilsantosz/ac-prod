@@ -32,9 +32,13 @@ Edge functions: `telegram-reports` (JWT), `send-scheduled-reports` (autenticaç�
 
 CI verifica lint, TypeScript, regressões do Resumo Diário, paginação, limites e erros do Telegram, migração/RLS num PostgreSQL isolado, idempotência, leases, partes e preservação do histórico. Os testes de interface interceptam todas as chamadas Supabase e usam identidades sintéticas: nenhum teste chama Telegram real nem altera produção. `build-info.json` identifica o commit servido.
 
+O snapshot guarda os totais e a cobertura, sem copiar os apontamentos brutos para o histórico. O teste representativo usa 2.501 apontamentos e 1.502 revisões de metas, com valores relevantes depois da primeira página. Testes do executor usam o PostgreSQL isolado e simulam apenas a resposta externa, incluindo cliques concorrentes, pausa entre partes, 429 e perda da confirmação no banco.
+
+Snapshots e metadados ficam preservados, sem exclusão automática nesta versão. Uma política de retenção deve considerar auditoria e uso de disco antes de qualquer limpeza. Não há consulta automática à margem restante do ciclo de cobrança; a ativação depende da conferência do administrador.
+
 ## Pausar ou reverter
 
-Primeiro pause os agendamentos Telegram e os destinos na própria tela; isso impede novas partes no banco e no executor. Preserve runs/deliveries/snapshots para auditoria e confira qualquer envio a confirmar no grupo. Remova a confirmação de capacidade se o consumo exigir pausa. A integração reutiliza o cron de e-mail; não o exclua.
+Primeiro pause os agendamentos Telegram e os destinos na própria tela; isso impede novas partes no banco e no executor. Preserve runs/deliveries/snapshots para auditoria e confira qualquer envio a confirmar no grupo. Mantenha os destinos pausados se o consumo exigir suspensão. A integração reutiliza o cron de e-mail; não o exclua.
 
 Para reversão de aplicação, publique o frontend do commit anterior e as Edge functions correspondentes no mesmo projeto. Os campos adicionados mantêm `email` como padrão, portanto a migração pode permanecer e preservar histórico. Não remova tabelas nem restaure o banco inteiro. Se reverter também o claim, restaure sua definição anterior versionada no commit base; o limite de lote não afeta fórmulas nem e-mails.
 
