@@ -1,0 +1,126 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { addDays, localDate, localInstant, nextReportRun, resolveReportPeriod, REPORT_SHIFTS } from '../../supabase/functions/_shared/reportTime.mjs';
+import { fetchReportPages, fetchCanonicalReportData, buildReportSnapshot } from '../../supabase/functions/_shared/productionReports/reportData.mjs';
+import { analyzeGoalProgress, summaryFromGoalProgress } from '../../supabase/functions/_shared/productionReports/goalProgress.js';
+import { TelegramError, sendTelegramPart, verifyTelegramDestination, renderTelegramReport } from '../../supabase/functions/_shared/telegramTransport.mjs';
+
+test('Brasília midnight, calendar boundaries and completed overnight shifts', () => {
+  assert.equal(localInstant('2026-12-31', '00:00').toISOString(), '2026-12-31T03:00:00.000Z');
+  assert.equal(localDate('2027-01-01T02:59:59Z'), '2026-12-31');
+  assert.equal(addDays('2026-12-31', 1), '2027-01-01');
+  assert.equal(addDays('2028-03-01', -1), '2028-02-29');
+  assert.throws(() => addDays('2026-02-30', 0), /REPORT_DATE_INVALID/);
+  assert.equal(nextReportRun('daily', '00:00', { after: '2026-12-31T03:00:00Z' }).toISOString(), '2027-01-01T03:00:00.000Z');
+  assert.equal(nextReportRun('workdays', '07:00', { after: '2026-10-09T12:00:00Z' }).toISOString(), '2026-10-12T10:00:00.000Z');
+  const schedule = { period_mode: 'closed_shift', shift_filter: ['3º Turno'], filter_snapshot: { shift_window: { start: '22:00', end: '06:00' } } };
+  const closed = resolveReportPeriod(schedule, '2027-01-01T10:00:00Z');
+  assert.equal(closed.date, '2026-12-31');
+  assert.equal(closed.start, '2027-01-01T01:00:00.000Z');
+  assert.equal(closed.end, '2027-01-01T09:00:00.000Z');
+  assert.equal(resolveReportPeriod(schedule, '2027-01-01T08:00:00Z').date, '2026-12-30');
+  assert.throws(() => resolveReportPeriod(schedule, '2027-01-01T08:00:00Z', { date: '2026-12-31' }), /REPORT_PERIOD_NOT_CLOSED/);
+});
+
+test('complete pagination and any failed page prevents a partial report', async () => {
+  const rows = Array.from({ length: 2501 }, (_, id) => ({ id }));
+  const pages = [];
+  assert.deepEqual(await fetchReportPages(() => ({ range: async (a, b) => { pages.push(a); return { data: rows.slice(a, b + 1) }; } })), rows);
+  assert.deepEqual(pages, [0, 1000, 2000]);
+  await assert.rejects(fetchReportPages(() => ({ range: async (a) => a ? { error: { code: 'TIMEOUT' } } : { data: rows.slice(0, 1000) } })), /REPORT_QUERY_INCOMPLETE/);
+  await assert.rejects(fetchReportPages(() => ({ range: async () => ({ data: null }) })), /REPORT_QUERY_INCOMPLETE/);
+});
+
+function fixture() {
+  const date = '2026-10-08';
+  const entries = [
+    { id: 'a', date, cell: 'Corte', shift: '1º Turno', produced: 70, scrap: 3, metric_unit: 'pieces', approval_status: 'valid' },
+    { id: 'b', date, cell: 'Borda', shift: '1º Turno', produced: 12.5, metric_unit: 'meters', approval_status: 'valid' },
+    { id: 'c', date, cell: 'Corte', shift: '1º Turno', produced: 999, metric_unit: 'pieces', approval_status: 'pending' },
+    { id: 'd', date, cell: 'Corte', shift: '2º Turno', produced: 999, metric_unit: 'pieces', approval_status: 'valid' },
+  ];
+  return { entries, cells: [{ name: 'Corte', active: true }, { name: 'Borda', active: true }], calendar: [], goals: [
+    { id: 'old', date: '2026-10-01', cell_name: 'Corte', shift: '1º Turno', metric_unit: 'pieces', target: 100, updated_at: '2026-10-01T10:00:00Z' },
+    { id: 'revision', date, cell_name: 'Corte', shift: '1º Turno', metric_unit: 'pieces', target: 80, updated_at: '2026-10-08T11:00:00Z' },
+  ] };
+}
+test('complete report includes production and effective goal revisions after the first thousand rows', async () => {
+  const entries = Array.from({ length: 2500 }, (_, i) => ({ id: String(i).padStart(5, '0'), created_at: '2026-10-08T10:00:00Z', date: '2026-10-08', cell: 'Corte', shift: '1º Turno', metric_unit: 'pieces', produced: 1, approval_status: 'valid' }));
+  entries.push({ id: '99999', created_at: '2026-10-08T11:00:00Z', date: '2026-10-08', cell: 'Borda', shift: '1º Turno', metric_unit: 'meters', produced: 17, edge_meters: 17.375, approval_status: 'valid' });
+  const goals = Array.from({ length: 1501 }, (_, i) => ({ id: String(i).padStart(5, '0'), date: '2026-10-01', updated_at: new Date(Date.UTC(2026, 9, 1, 10, 0, i)).toISOString(), cell_name: 'Corte', shift: '1º Turno', metric_unit: 'pieces', target: 500 + i }));
+  goals.push({ id: '99999', date: '2026-10-08', updated_at: '2026-10-08T11:00:00Z', cell_name: 'Borda', shift: '1º Turno', metric_unit: 'meters', target: 34.75 });
+  const tables = { production_entries: entries, production_daily_goals: goals, workday_calendar: [], cells: [{ id: 'a', name: 'Corte', active: true }, { id: 'b', name: 'Borda', active: true }] };
+  let queries = 0;
+  const client = { from(table) {
+    let rows = [...tables[table]], columns;
+    const query = {
+      select(value) { columns = value.split(','); return query; },
+      gte(field, value) { rows = rows.filter(row => row[field] >= value); return query; },
+      lte(field, value) { rows = rows.filter(row => row[field] <= value); return query; },
+      order() { return query; },
+      range(start, end) { queries++; return Promise.resolve({ data: rows.slice(start, end + 1).map(row => Object.fromEntries(columns.map(name => [name, row[name]]))), error: null }); },
+    };
+    return query;
+  } };
+  const period = resolveReportPeriod({ shift_filter: ['1º Turno'] }, '2026-10-08T15:00:00Z');
+  const started = performance.now();
+  const data = await fetchCanonicalReportData(client, period.from, period.to);
+  const snapshot = buildReportSnapshot(data, period, { id: 'sector-a', name: 'LSM', active: true });
+  assert.equal(snapshot.coverage.productionRows, 2501);
+  assert.equal(snapshot.coverage.goalRevisions, 1502);
+  assert.equal(snapshot.summary.totalsByUnit.find(row => row.metric_unit === 'pieces').target, 2000);
+  assert.equal(snapshot.summary.totalsByUnit.find(row => row.metric_unit === 'pieces').realized, 2500);
+  assert.equal(snapshot.summary.totalsByUnit.find(row => row.metric_unit === 'meters').realized, 17.375);
+  assert.equal(snapshot.summary.totalsByUnit.find(row => row.metric_unit === 'meters').efficiencyTarget, 50);
+  const bytes = new TextEncoder().encode(JSON.stringify(snapshot)).byteLength;
+  assert.ok(bytes < 25000, 'Snapshot retains aggregates instead of all source rows');
+  console.log(JSON.stringify({ isolatedFixture: true, productionRows: 2501, goalRevisions: 1502, queries, snapshotBytes: bytes, calculationMs: Math.round(performance.now() - started) }));
+});
+test('Telegram and DailySummary use identical calculations, filters and goal revisions', () => {
+  const data = fixture(), period = resolveReportPeriod({ shift_filter: ['1º Turno'] }, '2026-10-08T15:00:00Z');
+  const snap = buildReportSnapshot(data, period, { id: 'sector-a', name: 'LSM', active: true });
+  const page = summaryFromGoalProgress(analyzeGoalProgress(data.entries, data, { period: { from: period.from, to: period.to }, status: 'ready', shifts: period.shifts, includeInsights: false }), { activeCells: data.cells.map(c => c.name), shifts: period.shifts });
+  const { analysis: sourceRows, ...pageSummary } = page;
+  assert.deepEqual(snap.summary, pageSummary);
+  assert.equal(sourceRows.entries.length, snap.coverage.eligibleRows);
+  assert.equal('analysis' in snap.summary, false, 'Frozen summary does not retain raw production rows');
+  assert.equal(snap.coverage.eligibleRows, 2);
+  assert.equal(snap.summary.totalsByUnit.length, 2);
+  const text = renderTelegramReport(snap).map(p => p.text).join('\n');
+  assert.match(text, /70/); assert.match(text, /12,5/); assert.doesNotMatch(text, /999/);
+  assert.match(text, /sem base/); assert.match(text, /login necessário/);
+  assert.throws(() => buildReportSnapshot(data, { ...period, cells: ['Outro setor'] }, { id: 'sector-a', active: true }), /REPORT_CELL_DENIED/);
+  assert.throws(() => buildReportSnapshot(data, period, { id: 'sector-a', active: false }), /WORKSPACE_ACCESS_DENIED/);
+});
+
+const response = (status, data) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
+test('verified selected destination uses only read calls and records actual identity', async () => {
+  const methods = [];
+  const values = [{ id: 10, username: 'test_bot' }, { id: -100123, title: 'Grupo escolhido', type: 'supergroup' }, { status: 'administrator', can_send_messages: true }];
+  const found = await verifyTelegramDestination('123:TEST_ONLY', { chat_id: '@escolhido', name: 'Teste' }, { transport: async (url) => { methods.push(url.split('/').at(-1)); return response(200, { ok: true, result: values.shift() }); } });
+  assert.deepEqual(methods, ['getMe', 'getChat', 'getChatMember']);
+  assert.equal(found.chatId, '-100123');
+});
+test('acceptance requires message id, correct chat and paid broadcasts remain off', async () => {
+  let payload;
+  const sent = await sendTelegramPart('123:TEST_ONLY', { chat_id: '-100123', thread_id: 4 }, 'Relatório', { transport: async (_url, opts) => { payload = JSON.parse(opts.body); return response(200, { ok: true, result: { message_id: 55, chat: { id: -100123 } } }); } });
+  assert.equal(sent.messageId, '55'); assert.equal(payload.allow_paid_broadcast, false); assert.equal(payload.message_thread_id, 4); assert.equal(payload.parse_mode, undefined);
+  await assert.rejects(sendTelegramPart('123:TEST_ONLY', { chat_id: '-100123' }, 'x', { transport: async () => response(200, { ok: true, result: { message_id: 1, chat: { id: -100999 } } }) }), e => e.uncertain);
+});
+test('429 permits bounded retry; rejection and unknown response remain distinct without leaking token', async () => {
+  for (const [status, code, uncertain] of [[401, 'TELEGRAM_TOKEN_INVALID', false], [403, 'TELEGRAM_PERMISSION_DENIED', false], [500, 'TELEGRAM_RESPONSE_UNKNOWN', true]]) {
+    await assert.rejects(sendTelegramPart('123:TEST_ONLY', { chat_id: '-1' }, 'x', { transport: async () => response(status, { ok: false, error_code: status, description: 'secret provider data' }) }), e => e instanceof TelegramError && e.code === code && e.uncertain === uncertain && !e.message.includes('secret'));
+  }
+  await assert.rejects(sendTelegramPart('123:TEST_ONLY', { chat_id: '-1' }, 'x', { transport: async () => response(429, { ok: false, error_code: 429, parameters: { retry_after: 20 } }) }), e => e.retryAfter === 20 && !e.uncertain);
+  await assert.rejects(sendTelegramPart('123:TEST_ONLY', { chat_id: '-1' }, 'x', { transport: async () => { throw Error('https://api.telegram.org/bot123:TEST_ONLY'); } }), e => e.uncertain && !e.message.includes('TEST_ONLY'));
+  await assert.rejects(sendTelegramPart('123:TEST_ONLY', { chat_id: '-1' }, 'x', { transport: async () => new Response('invalid') }), e => e.uncertain);
+});
+test('long reports preserve every cell and deterministic parts under Telegram limits', () => {
+  const period = resolveReportPeriod({ shift_filter: REPORT_SHIFTS }, '2026-10-08T15:00:00Z');
+  const snap = buildReportSnapshot(fixture(), period, { id: 'sector-a', name: 'LSM', active: true });
+  snap.summary.byCell = Array.from({ length: 180 }, (_, i) => ({ cell: `Célula ${i}`, entries: 1, realized: i, target: 100, unitLabel: 'peças' }));
+  const parts = renderTelegramReport(snap);
+  assert.ok(parts.length > 1); assert.ok(parts.every(p => p.text.length <= 4096 && p.state === 'pending'));
+  for (let i = 0; i < 180; i++) assert.match(parts.map(p => p.text).join('\n'), new RegExp(`Célula ${i}:`));
+  assert.deepEqual(parts, renderTelegramReport(snap));
+});

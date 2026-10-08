@@ -1,3 +1,4 @@
+import TelegramReportControls from '@/components/users/TelegramReportControls';
 import { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { base44 } from '@/lib/localDb';
@@ -80,7 +81,7 @@ export default function Users() {
 
   // Queries
   const { data: users = [], isLoading: isLoadingUsers } = useQuery({
-    queryKey: ['users'],
+    queryKey: ['users', context?.id],
     queryFn: () => base44.entities.User.list('-created_date', 500),
     initialData: [],
     enabled: canViewUsers || canManageOperators,
@@ -93,21 +94,21 @@ export default function Users() {
   });
 
   const { data: groups = [], refetch: refetchGroups } = useQuery({
-    queryKey: ['emailRecipientGroups'],
+    queryKey: ['emailRecipientGroups', context?.id],
     queryFn: () => base44.entities.EmailRecipientGroup.list('-created_at'),
     initialData: [],
     enabled: canManageUsers,
   });
 
   const { data: deliveryHistory = [], isLoading: isLoadingHistory, refetch: refetchHistory } = useQuery({
-    queryKey: ['reportDeliveryHistory'],
+    queryKey: ['reportDeliveryHistory', context?.id],
     queryFn: () => base44.entities.ReportDeliveryHistory.list('-created_at', 50),
     initialData: [],
     enabled: canManageUsers,
   });
 
   const { data: reportSchedules = [] } = useQuery({
-    queryKey: ['reportSchedules'],
+    queryKey: ['reportSchedules', context?.id],
     queryFn: () => base44.entities.ReportSchedule.list('-created_at'),
     initialData: [],
     enabled: canManageUsers,
@@ -118,7 +119,7 @@ export default function Users() {
     mutationFn: ({ email, role, name, password, permissions, cell, managedCells }) =>
       base44.users.inviteUser(email, role, name, password, permissions, cell, managedCells),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['users'] });
+      queryClient.invalidateQueries({ queryKey: ['users', context?.id] });
       // A confirmação final ocorre após configurar ou sinalizar os setores pendentes.
     },
     onError: (e) => toast.error(e?.message || 'Falha ao cadastrar usuário'),
@@ -127,7 +128,7 @@ export default function Users() {
   const updateUser = useMutation({
     mutationFn: ({ id, payload }) => base44.users.updateUser(id, payload),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['users'] });
+      queryClient.invalidateQueries({ queryKey: ['users', context?.id] });
       queryClient.invalidateQueries({ queryKey: ['me'] });
       toast.success('Colaborador atualizado com sucesso!');
     },
@@ -137,7 +138,7 @@ export default function Users() {
   const deleteUser = useMutation({
     mutationFn: async (id) => base44.users.deleteUser(id),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['users'] });
+      queryClient.invalidateQueries({ queryKey: ['users', context?.id] });
       toast.success('Colaborador excluído.');
     },
     onError: (error) => toast.error(error?.message || 'Falha ao excluir colaborador'),
@@ -253,7 +254,7 @@ export default function Users() {
       return group;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['emailRecipientGroups'] });
+      queryClient.invalidateQueries({ queryKey: ['emailRecipientGroups', context?.id] });
       toast.success(editingGroup ? 'Grupo atualizado!' : 'Grupo de e-mail criado!');
       setEditingGroup(null);
       setGroupForm({ name: '', description: '' });
@@ -265,7 +266,7 @@ export default function Users() {
   const deleteGroupMutation = useMutation({
     mutationFn: (id) => base44.entities.EmailRecipientGroup.delete(id),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['emailRecipientGroups'] });
+      queryClient.invalidateQueries({ queryKey: ['emailRecipientGroups', context?.id] });
       toast.success('Grupo excluído.');
     },
     onError: () => toast.error('Erro ao excluir grupo')
@@ -768,11 +769,12 @@ export default function Users() {
         {/* ─── 5. ABA HISTÓRICO ───────────────────────────────────── */}
         {canManageUsers && (
           <TabsContent value="history" className="space-y-6">
+            <TelegramReportControls historyOnly />
             <Card className="p-5 border-border/60 shadow-sm space-y-4">
               <div className="flex justify-between items-center border-b border-border/40 pb-3">
                 <div>
                   <h3 className="font-semibold text-lg text-foreground">Histórico de Entregas</h3>
-                  <p className="text-xs text-muted-foreground">Acompanhe o status e logs de todos os relatórios enviados via e-mail e integrados com a IA.</p>
+                  <p className="text-xs text-muted-foreground">Acompanhe as entregas por Telegram acima e o histórico de e-mails abaixo.</p>
                 </div>
                 <Button size="sm" variant="outline" onClick={() => refetchHistory()} className="gap-1.5 h-8">
                   <RefreshCw className="w-3.5 h-3.5" /> Atualizar

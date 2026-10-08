@@ -92,7 +92,7 @@ Deno.serve(async (request) => {
         cell_filter: cellFilter,
         recipient_profile_ids: validRecipients.map((profile) => profile.id),
         extra_emails: [],
-        created_by: caller.id,
+        created_by: caller!.id,
       })
       .select('id')
       .single();
@@ -101,7 +101,7 @@ Deno.serve(async (request) => {
 
     const response = await fetch(`${supabaseUrl}/functions/v1/send-scheduled-reports`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: authorization },
+      headers: { 'Content-Type': 'application/json', Authorization: authorization, 'x-client-info': request.headers.get('x-client-info') || '' },
       body: JSON.stringify({ scheduleId: schedule.id, test: true }),
     });
     const result = await response.json().catch(() => ({}));

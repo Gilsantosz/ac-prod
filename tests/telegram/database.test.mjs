@@ -1,0 +1,200 @@
+import { readFile } from 'node:fs/promises';
+import assert from 'node:assert/strict';
+import { PGlite } from '@electric-sql/pglite';
+import { deliverTelegramRun, blockTelegramRun } from '../../supabase/functions/_shared/telegramReportsCore.ts';
+const db = new PGlite();
+let checks = 0;
+const file = async p => readFile(new URL(p, import.meta.url), 'utf8');
+const one = async (sql, params = []) => (await db.query(sql, params)).rows[0];
+const eq = (a, b) => { assert.deepEqual(a, b); checks++; };
+const denied = async (sql, params = [], code) => { await assert.rejects(db.query(sql, params), e => !code || e.message.includes(code)); checks++; };
+const A = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', B = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+const admin = '00000000-0000-0000-0000-000000000001', viewer = '00000000-0000-0000-0000-000000000002';
+const scope = async (sector, role = 'service_role', user = '') => {
+  await db.exec('RESET ROLE');
+  await db.query("SELECT set_config('request.jwt.claim.sub',$1,false),set_config('request.jwt.claim.role',$2,false),set_config('request.headers',$3,false)", [user, role, JSON.stringify(sector ? { 'x-client-info': `acprod-workspace/1/${sector}` } : {})]);
+  await db.exec(`SET ROLE ${role}`);
+};
+// Execute the real delivery core against the real migration. Only the HTTP
+// transport is mocked; claims, leases and per-part persistence use PostgreSQL.
+const client = {
+  async rpc(name, args = {}) {
+    try {
+      const keys = Object.keys(args);
+      const { rows } = await db.query(`SELECT public.${name}(${keys.map((key, i) => `${key}=>$${i + 1}`).join(',')}) AS result`, Object.values(args));
+      return { data: rows[0].result, error: null };
+    } catch (error) { return { data: null, error }; }
+  },
+  from(table) {
+    const plan = { filters: [], values: [], columns: '*', update: null, single: false };
+    const query = {
+      select(columns = '*') { plan.columns = columns; return query; },
+      update(payload) { plan.update = payload; return query; },
+      single() { plan.single = true; return query; },
+      eq(field, value) { plan.values.push(value); plan.filters.push(`${field}=$${plan.values.length}`); return query; },
+      neq(field, value) { plan.values.push(value); plan.filters.push(`${field}<>$${plan.values.length}`); return query; },
+      is(field, value) { assert.equal(value, null); plan.filters.push(`${field} IS NULL`); return query; },
+      async then(resolve, reject) {
+        try {
+          const where = plan.filters.length ? ` WHERE ${plan.filters.join(' AND ')}` : '';
+          let sql = `SELECT ${plan.columns} FROM sector_workspace.${table}${where}`;
+          if (plan.update) {
+            const assignments = Object.entries(plan.update).map(([field, value]) => { plan.values.push(value); return `${field}=$${plan.values.length}`; });
+            sql = `UPDATE public.${table} SET ${assignments.join(',')}${where} RETURNING ${plan.columns}`;
+          }
+          const { rows } = await db.query(sql, plan.values);
+          return resolve({ data: plan.single ? rows[0] : rows, error: null });
+        } catch (error) { return resolve({ data: null, error }); }
+      },
+    };
+    return query;
+  },
+};
+try {
+  await db.exec(await file('../sectors/workspace-fixture.sql'));
+  await db.exec("ALTER TABLE public.profiles ADD COLUMN permissions jsonb NOT NULL DEFAULT '{}', ADD COLUMN managed_cells text[]");
+  const initial = await file('../../supabase/migrations/003_audit_and_reports.sql');
+  const schedules = initial.slice(initial.indexOf('CREATE TABLE IF NOT EXISTS report_schedules ('), initial.indexOf('CREATE TRIGGER trg_report_schedules_updated_at')).replace('REFERENCES auth.users(id)', 'REFERENCES public.profiles(id)');
+  await db.exec(schedules);
+  const reporting = await file('../../supabase/migrations/039_users_reports_email_rbac.sql');
+  await db.exec(reporting.slice(reporting.indexOf('CREATE TABLE IF NOT EXISTS public.report_schedule_runs ('), reporting.indexOf('-- ─── 6. Backfill')));
+  await db.exec("ALTER TABLE report_schedules ADD COLUMN filter_snapshot jsonb, ADD COLUMN report_types text[]; ALTER TABLE report_deliveries ADD COLUMN delivery_state text DEFAULT 'queued'; CREATE FUNCTION public.compute_report_next_run(text,time,text,timestamptz) RETURNS timestamptz LANGUAGE sql AS $$ SELECT $4+interval '1 day' $$;");
+  await db.exec(`CREATE SCHEMA vault; CREATE TABLE vault.secrets(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),name text UNIQUE,secret text); CREATE VIEW vault.decrypted_secrets AS SELECT id,name,secret AS decrypted_secret FROM vault.secrets; CREATE FUNCTION vault.create_secret(s text,n text,d text) RETURNS uuid LANGUAGE sql AS $$ INSERT INTO vault.secrets(name,secret) VALUES(n,s) RETURNING id $$; CREATE FUNCTION vault.update_secret(i uuid,s text) RETURNS void LANGUAGE sql AS $$ UPDATE vault.secrets SET secret=s WHERE id=i $$; GRANT ALL ON report_schedules,report_schedule_runs,report_deliveries TO authenticated,service_role; ALTER TABLE report_schedules ENABLE ROW LEVEL SECURITY; ALTER TABLE report_schedule_runs ENABLE ROW LEVEL SECURITY; ALTER TABLE report_deliveries ENABLE ROW LEVEL SECURITY; CREATE POLICY fixture_original_policy ON report_schedules FOR ALL TO authenticated USING(true) WITH CHECK(true); CREATE POLICY fixture_original_policy ON report_schedule_runs FOR ALL TO authenticated USING(true) WITH CHECK(true); CREATE POLICY fixture_original_policy ON report_deliveries FOR ALL TO authenticated USING(true) WITH CHECK(true);`);
+  for (const name of ['20261001135844_sector_profile_grants_editor_v1', '20261001171651_sector_workspace_isolation_v1', '20261001173446_sector_legacy_import_assignment_v1', '20261002130410_sector_workspace_review_guards', '20261008161823_telegram_production_reports']) await db.exec(await file(`../../supabase/migrations/${name}.sql`));
+  await scope(A);
+  const destA = (await one("INSERT INTO telegram_destinations(name,chat_id,created_by) VALUES('LSM','-1001',$1) RETURNING id", [admin])).id;
+  const schedA = (await one("INSERT INTO report_schedules(name,channel,telegram_destination_id,format,report_type,frequency,enabled,created_by) VALUES('LSM','telegram',$1,'text','daily_production','daily',false,$2) RETURNING id", [destA, admin])).id;
+  await denied('UPDATE report_schedules SET enabled=true WHERE id=$1', [schedA], 'TELEGRAM_DESTINATION_NOT_READY');
+  await scope(B);
+  const destB = (await one("INSERT INTO telegram_destinations(name,chat_id) VALUES('CS','-1002') RETURNING id")).id;
+  await denied("INSERT INTO report_schedules(name,channel,telegram_destination_id,format,report_type,frequency,enabled,created_by) VALUES('Wrong','telegram',$1,'text','daily_production','daily',false,$2)", [destA, admin], 'SECTOR');
+  await scope(A, 'authenticated', admin);
+  eq((await one('SELECT count(*)::int AS n FROM telegram_destinations')).n, 1);
+  await denied('SELECT telegram_transport_secret_v1()', [], 'permission denied');
+  await denied('SELECT prepare_telegram_report_run_v1($1,$2,$3)', [schedA, 'key-a', admin], 'permission denied');
+  await scope(null, 'authenticated', admin);
+  eq((await one('SELECT count(*)::int AS n FROM telegram_destinations')).n, 0);
+  await scope(A, 'authenticated', viewer);
+  eq((await one('SELECT count(*)::int AS n FROM telegram_destinations')).n, 0);
+  await scope(A);
+  await db.query('SELECT telegram_transport_secret_v1($1,$2,$3)', ['123:' + 'x'.repeat(30), admin, A]);
+  await db.query('UPDATE telegram_destinations SET verified_at=now(),tested_at=now(),active=true,token_version=2 WHERE id=$1', [destA]);
+  await denied('UPDATE report_schedules SET enabled=true WHERE id=$1', [schedA], 'TELEGRAM_CAPACITY_NOT_CONFIRMED');
+  await db.query('SELECT telegram_transport_secret_v1(NULL,$1,$2,true)', [admin, A]);
+  await db.query('UPDATE report_schedules SET enabled=true WHERE id=$1', [schedA]); checks++;
+  const prepare = async key => (await one('SELECT prepare_telegram_report_run_v1($1,$2,$3) AS run', [schedA, key, admin])).run;
+  const run = await prepare('same-business-key');
+  eq((await prepare('same-business-key')).id, run.id);
+  const snapshot = { coverage: { complete: true }, destination: { id: destA, chat_id: '-1001', token_version: 2 } };
+  await db.query('UPDATE report_schedule_runs SET report_snapshot=$1 WHERE id=$2', [snapshot, run.id]);
+  await denied('UPDATE report_schedule_runs SET report_snapshot=$1 WHERE id=$2', [{ changed: true }, run.id], 'REPORT_SNAPSHOT_IMMUTABLE');
+  const parts = [{ index: 0, text: 'A', state: 'pending', attempts: 0 }, { index: 1, text: 'B', state: 'pending', attempts: 0 }];
+  await db.query("INSERT INTO report_deliveries(run_id,schedule_id,channel,destination_snapshot,telegram_parts) VALUES($1,$2,'telegram',$3,$4)", [run.id, schedA, snapshot.destination, JSON.stringify(parts)]);
+  const claim = async (id, lock) => (await one('SELECT claim_telegram_report_run_v1($1,$2,$3,true) AS run', [id, lock, admin])).run;
+  eq((await claim(run.id, 'lease-a')).status, 'processing');
+  eq(await claim(run.id, 'lease-b'), null);
+  const part = async (id, lock, index, state, message = null) => (await one('SELECT update_telegram_report_part_v1($1,$2,$3,$4,$5) AS result', [id, lock, index, state, message])).result;
+  await part(run.id, 'lease-a', 0, 'inflight');
+  eq((await part(run.id, 'lease-a', 0, 'sent', '501')).status, 'processing');
+  await denied('SELECT update_telegram_report_part_v1($1,$2,0,$3)', [run.id, 'lease-a', 'inflight'], 'REPORT_PART_CONFLICT');
+  await part(run.id, 'lease-a', 1, 'inflight');
+  eq((await part(run.id, 'lease-a', 1, 'sent', '502')).status, 'sent');
+  eq(await claim(run.id, 'lease-c'), null);
+  await scope(B, 'authenticated', admin);
+  eq((await one("SELECT count(*)::int AS n FROM report_schedule_runs WHERE channel='telegram'")).n, 0);
+  await scope(A, 'authenticated', viewer);
+  eq((await one("SELECT count(*)::int AS n FROM report_schedule_runs WHERE channel='telegram'")).n, 0);
+  await scope(A);
+  const unknown = await prepare('unknown-business-key');
+  await db.query('UPDATE report_schedule_runs SET report_snapshot=$1 WHERE id=$2', [snapshot, unknown.id]);
+  await db.query("INSERT INTO report_deliveries(run_id,schedule_id,channel,destination_snapshot,telegram_parts) VALUES($1,$2,'telegram',$3,$4)", [unknown.id, schedA, snapshot.destination, JSON.stringify(parts.slice(0, 1))]);
+  await claim(unknown.id, 'old-lease'); await part(unknown.id, 'old-lease', 0, 'inflight');
+  await db.query("UPDATE report_schedule_runs SET locked_at=now()-interval '11 minutes' WHERE id=$1", [unknown.id]);
+  eq(await claim(unknown.id, 'recovery'), null);
+  eq((await one('SELECT status FROM report_schedule_runs WHERE id=$1', [unknown.id])).status, 'uncertain');
+  eq(await claim(unknown.id, 'no-resend'), null);
+  const retry = await prepare('rate-limited-business-key');
+  await db.query('UPDATE report_schedule_runs SET report_snapshot=$1 WHERE id=$2', [snapshot, retry.id]);
+  await db.query("INSERT INTO report_deliveries(run_id,schedule_id,channel,destination_snapshot,telegram_parts) VALUES($1,$2,'telegram',$3,$4)", [retry.id, schedA, snapshot.destination, JSON.stringify(parts)]);
+  await claim(retry.id, 'retry-1'); await part(retry.id, 'retry-1', 0, 'inflight'); await part(retry.id, 'retry-1', 0, 'sent', '601'); await part(retry.id, 'retry-1', 1, 'inflight');
+  eq((await part(retry.id, 'retry-1', 1, 'retry_wait')).status, 'retry_wait');
+  eq(await claim(retry.id, 'too-soon'), null);
+  await db.query("UPDATE report_schedule_runs SET next_retry_at=now()-interval '1 second' WHERE id=$1", [retry.id]);
+  await claim(retry.id, 'retry-2'); await part(retry.id, 'retry-2', 1, 'inflight'); await part(retry.id, 'retry-2', 1, 'sent', '602');
+  eq((await one('SELECT telegram_parts FROM report_deliveries WHERE run_id=$1',[retry.id])).telegram_parts.map(p=>({state:p.state,attempts:p.attempts,messageId:p.messageId})), [{state:'sent',attempts:1,messageId:'601'},{state:'sent',attempts:2,messageId:'602'}]);
+  const makeDelivery = async key => {
+    const run = await prepare(key);
+    await db.query('UPDATE report_schedule_runs SET report_snapshot=$1 WHERE id=$2', [snapshot, run.id]);
+    await db.query("INSERT INTO report_deliveries(run_id,schedule_id,channel,destination_snapshot,telegram_parts) VALUES($1,$2,'telegram',$3,$4)", [run.id, schedA, snapshot.destination, JSON.stringify(parts)]);
+    return run;
+  };
+  const accepted = id => new Response(JSON.stringify({ ok: true, result: { message_id: id, chat: { id: -1001 } } }), { status: 200 });
+  const concurrent = await makeDelivery('core-concurrent');
+  let releaseFirst, startedFirst;
+  const firstStarted = new Promise(resolve => { startedFirst = resolve; });
+  const firstMayFinish = new Promise(resolve => { releaseFirst = resolve; });
+  let calls = 0;
+  const first = deliverTelegramRun(client, concurrent.id, { actor: admin, manual: true, transport: async () => {
+    calls++;
+    if (calls === 1) { startedFirst(); await firstMayFinish; }
+    return accepted(700 + calls);
+  } });
+  await firstStarted;
+  eq((await deliverTelegramRun(client, concurrent.id, { actor: admin, manual: true, transport: async () => { throw new Error('Duplicate external call'); } })).status, 'processing');
+  eq((await blockTelegramRun(client, concurrent.id, new Error('REPORT_OPERATION_FAILED'))).status, 'processing');
+  releaseFirst(); eq((await first).status, 'sent'); eq(calls, 2);
+  const limited = await makeDelivery('core-rate-limited');
+  let rateCalls = 0;
+  const rateResult = await deliverTelegramRun(client, limited.id, { actor: admin, manual: true, transport: async () => {
+    rateCalls++;
+    return rateCalls === 1 ? accepted(801) : new Response(JSON.stringify({ ok: false, error_code: 429, parameters: { retry_after: 15 } }), { status: 429 });
+  } });
+  eq(rateResult.status, 'retry_wait');
+  await db.query("UPDATE report_schedule_runs SET next_retry_at=now()-interval '1 second' WHERE id=$1", [limited.id]);
+  eq((await deliverTelegramRun(client, limited.id, { actor: admin, manual: true, transport: async () => { rateCalls++; return accepted(802); } })).status, 'sent');
+  eq(rateCalls, 3); // Part one is never sent again.
+  const paused = await makeDelivery('core-paused-between-parts');
+  let pausedCalls = 0;
+  const pausedResult = await deliverTelegramRun(client, paused.id, { actor: admin, manual: true, transport: async () => {
+    pausedCalls++;
+    await db.query('UPDATE telegram_destinations SET active=false WHERE id=$1', [destA]);
+    return accepted(901);
+  } });
+  eq(pausedResult.status, 'blocked'); eq(pausedCalls, 1);
+  eq((await one('SELECT telegram_parts FROM report_deliveries WHERE run_id=$1', [paused.id])).telegram_parts.map(p => p.state), ['sent', 'pending']);
+  await db.query('UPDATE telegram_destinations SET active=true WHERE id=$1', [destA]);
+  const lost = await makeDelivery('core-acceptance-persistence-lost');
+  const originalRpc = client.rpc;
+  client.rpc = async (name, args) => name === 'update_telegram_report_part_v1' && args.p_state === 'sent' ? { data: null, error: new Error('SIMULATED_DATABASE_LOSS') } : originalRpc(name, args);
+  eq((await deliverTelegramRun(client, lost.id, { actor: admin, manual: true, transport: async () => accepted(1001) })).status, 'uncertain');
+  client.rpc = originalRpc;
+  await db.query("UPDATE report_schedule_runs SET locked_at=now()-interval '11 minutes' WHERE id=$1", [lost.id]);
+  let lostRetryCalls = 0;
+  eq((await deliverTelegramRun(client, lost.id, { actor: admin, manual: true, transport: async () => { lostRetryCalls++; return accepted(1002); } })).status, 'uncertain');
+  eq(lostRetryCalls, 0);
+  await db.query('UPDATE profiles SET active=false WHERE id=$1',[admin]);
+  await denied('SELECT prepare_telegram_report_run_v1($1,$2,$3)',[schedA,'revoked',admin],'REPORT_ACCESS_DENIED');
+  await db.query('UPDATE profiles SET active=true WHERE id=$1',[admin]);
+  await scope(A, 'authenticated', admin);
+  await denied('UPDATE report_schedule_runs SET status=$1 WHERE id=$2', ['preview', unknown.id], 'SERVICE_ROLE_REQUIRED');
+  await scope(A);
+  await db.query('DELETE FROM report_schedules WHERE id=$1', [schedA]);
+  eq((await one('SELECT schedule_id,status,report_snapshot FROM report_schedule_runs WHERE id=$1', [run.id])), { schedule_id: null, status: 'sent', report_snapshot: snapshot });
+  eq((await one('SELECT count(*)::int AS n FROM report_deliveries WHERE run_id=$1', [run.id])).n, 1);
+  // Rotation pauses all sectors even when initiated from one workspace.
+  await scope(B);
+  await db.query('UPDATE telegram_destinations SET verified_at=now(),tested_at=now(),active=true,token_version=2 WHERE id=$1', [destB]);
+  await db.query("INSERT INTO report_schedules(name,channel,telegram_destination_id,format,report_type,frequency,enabled,created_by) VALUES('CS','telegram',$1,'text','daily_production','daily',true,$2)", [destB, admin]);
+  await scope(A); await db.query('SELECT telegram_transport_secret_v1($1,$2,$3)', ['123:' + 'y'.repeat(30), admin, A]);
+  await scope(B); eq((await one("SELECT enabled FROM report_schedules WHERE name='CS'")).enabled, false);
+  await db.query('UPDATE telegram_destinations SET token_version=3,active=true WHERE id=$1', [destB]);
+  await db.query("UPDATE report_schedules SET enabled=true WHERE name='CS'");
+  const historyBeforeRollback = await one('SELECT count(*)::int AS n FROM report_schedule_runs');
+  await db.exec(await file('../../supabase/rollbacks/20261008161823_telegram_production_reports.sql'));
+  eq((await one("SELECT count(*)::int AS n FROM report_schedules WHERE channel='telegram' AND enabled")).n, 0);
+  eq((await one('SELECT count(*)::int AS n FROM telegram_destinations WHERE active')).n, 0);
+  eq(await one('SELECT count(*)::int AS n FROM report_schedule_runs'), historyBeforeRollback);
+  eq((await one('SELECT status,report_snapshot FROM report_schedule_runs WHERE id=$1', [run.id])), { status: 'sent', report_snapshot: snapshot });
+  console.log(JSON.stringify({ status: 'passed', checks, sector_isolation: true, immutable_snapshot: true, duplicate_send_blocked: true, multipart_persisted: true, unknown_not_retried: true, history_survives_schedule_deletion: true }));
+} catch (e) { console.error('Telegram database test failed:', e.message, e.where, e.detail); process.exitCode = 1; }
+finally { await db.close(); }

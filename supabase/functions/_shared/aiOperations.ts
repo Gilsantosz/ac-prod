@@ -39,7 +39,8 @@ export async function requireAiUser(req: Request, manage = false) {
   const { data: { user }, error } = await userClient.auth.getUser();
   if (error || !user) throw new Error('AUTH_REQUIRED');
   const admin = createWorkspaceClient(req, url, serviceRole);
-  const { data: profile } = await admin.from('profiles').select('id,name,email,role,cell,permissions,managed_cells,active').eq('id', user.id).single();
+  const { data } = await admin.from('profiles').select('id,name,email,role,cell,permissions,managed_cells,active').eq('id', user.id).single();
+  const profile: any = data;
   if (!profile?.active) throw new Error('ACCESS_DENIED');
   const allowed = profile.role === 'admin'
     || profile.role === 'manager'

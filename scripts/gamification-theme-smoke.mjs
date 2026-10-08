@@ -50,13 +50,13 @@ window.fixture.emitGoal=()=>handlers.filter(([table])=>table==='production_daily
 const html = await readFile(path.join(repo, 'index.html'), 'utf8');
 await writeFile(path.join(root, 'index.html'), html.replace('src="/src/main.jsx"', 'src="./main.jsx"'));
 await writeFile(path.join(root, 'main.jsx'), `
-import React,{useEffect} from 'react';import {createRoot} from 'react-dom/client';import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
+import React,{useEffect} from 'react';import {createRoot} from 'react-dom/client';import {QueryClient,QueryClientProvider} from '@tanstack/react-query';import {BrowserRouter} from 'react-router-dom';
 import DailySummary from '@/pages/DailySummary';import Gamification from '@/pages/Gamification';import {useTheme} from '@/hooks/useTheme';import {useProductionRealtimeSync} from '@/hooks/useProductionRealtimeSync';import {updateProductionGoal} from '@/lib/cellsGoalsService';import '@/index.css';
 const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
 function App(){useTheme();useProductionRealtimeSync();useEffect(()=>{window.fixture.invalidate=()=>client.invalidateQueries({queryKey:['productionDailyGoals']});},[]);
  const save=async()=>{await updateProductionGoal('goal-corte',{date:'${today}',shift:'1º Turno',cell_name:'Corte',metric_unit:'pieces',target:200,capacity:300});await client.invalidateQueries({queryKey:['productionDailyGoals']});window.fixture.saved=true;};
  return <><button onClick={save}>Salvar meta de teste</button>{new URLSearchParams(location.search).get('view')==='daily'?<DailySummary/>:<Gamification/>}</>;}
-createRoot(document.getElementById('root')).render(<QueryClientProvider client={client}><App/></QueryClientProvider>);
+createRoot(document.getElementById('root')).render(<BrowserRouter><QueryClientProvider client={client}><App/></QueryClientProvider></BrowserRouter>);
 `);
 function query(plan) {
   let rows = [...(tables[plan.table] || [])];

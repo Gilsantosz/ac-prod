@@ -1,3 +1,4 @@
+import { nextReportRun } from '../_shared/reportTime.mjs';
 import { corsHeaders, json, requireAiUser } from '../_shared/aiOperations.ts';
 
 function asArray(value: any): string[] {
@@ -40,16 +41,7 @@ function normalizeTime(value: string) {
   return '07:00:00';
 }
 
-function nextRunAt(timeLocal: string, frequency: string) {
-  const next = new Date();
-  const [hour, minute] = timeLocal.split(':').map(Number);
-  next.setHours(hour || 7, minute || 0, 0, 0);
-  if (next <= new Date()) next.setDate(next.getDate() + 1);
-  if (frequency === 'workdays') {
-    while ([0, 6].includes(next.getDay())) next.setDate(next.getDate() + 1);
-  }
-  return next.toISOString();
-}
+const nextRunAt = (timeLocal: string, frequency: string) => nextReportRun(frequency, timeLocal).toISOString();
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
