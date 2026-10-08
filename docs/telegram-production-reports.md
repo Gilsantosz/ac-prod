@@ -27,7 +27,7 @@ O Resumo Diário oferece **Enviar pelo Telegram**, com os filtros atuais e confi
 
 ## Validação e publicação
 
-Migração: `20261008151824_telegram_production_reports.sql`.
+Migração: `20261008161823_telegram_production_reports.sql`, com versão alinhada ao registro efetivo do Supabase após aplicação pelo conector.
 Edge functions: `telegram-reports` (JWT), `send-scheduled-reports` (autenticação cron/manual existente), `schedule-report-job` (JWT), `sendDailyClosure` (JWT). Os módulos `_shared` são enviados junto de cada entrypoint. Nenhuma chave de serviço vai ao frontend.
 
 CI verifica lint, TypeScript, regressões do Resumo Diário, paginação, limites e erros do Telegram, migração/RLS num PostgreSQL isolado, idempotência, leases, partes e preservação do histórico. Os testes de interface interceptam todas as chamadas Supabase e usam identidades sintéticas: nenhum teste chama Telegram real nem altera produção. `build-info.json` identifica o commit servido.
@@ -41,5 +41,7 @@ Snapshots e metadados ficam preservados, sem exclusão automática nesta versão
 Primeiro pause os agendamentos Telegram e os destinos na própria tela; isso impede novas partes no banco e no executor. Preserve runs/deliveries/snapshots para auditoria e confira qualquer envio a confirmar no grupo. Mantenha os destinos pausados se o consumo exigir suspensão. A integração reutiliza o cron de e-mail; não o exclua.
 
 Para reversão de aplicação, publique o frontend do commit anterior e as Edge functions correspondentes no mesmo projeto. Os campos adicionados mantêm `email` como padrão, portanto a migração pode permanecer e preservar histórico. Não remova tabelas nem restaure o banco inteiro. Se reverter também o claim, restaure sua definição anterior versionada no commit base; o limite de lote não afeta fórmulas nem e-mails.
+
+O arquivo `supabase/rollbacks/20261008161823_telegram_production_reports.sql` pausa todos os destinos/agendamentos Telegram antes da reversão de código, sem excluir dados nem alterar o cron compartilhado. A aplicação desse arquivo é uma ação administrativa separada; ele não é executado automaticamente.
 
 Depois de qualquer publicação, confira o `build-info.json` de `https://leoflow.net`, o estado das funções e o Histórico. A migração sozinha não configura bot, não escolhe grupo e não ativa envios.

@@ -60,7 +60,7 @@ try {
   await db.exec(reporting.slice(reporting.indexOf('CREATE TABLE IF NOT EXISTS public.report_schedule_runs ('), reporting.indexOf('-- ─── 6. Backfill')));
   await db.exec("ALTER TABLE report_schedules ADD COLUMN filter_snapshot jsonb, ADD COLUMN report_types text[]; ALTER TABLE report_deliveries ADD COLUMN delivery_state text DEFAULT 'queued'; CREATE FUNCTION public.compute_report_next_run(text,time,text,timestamptz) RETURNS timestamptz LANGUAGE sql AS $$ SELECT $4+interval '1 day' $$;");
   await db.exec(`CREATE SCHEMA vault; CREATE TABLE vault.secrets(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),name text UNIQUE,secret text); CREATE VIEW vault.decrypted_secrets AS SELECT id,name,secret AS decrypted_secret FROM vault.secrets; CREATE FUNCTION vault.create_secret(s text,n text,d text) RETURNS uuid LANGUAGE sql AS $$ INSERT INTO vault.secrets(name,secret) VALUES(n,s) RETURNING id $$; CREATE FUNCTION vault.update_secret(i uuid,s text) RETURNS void LANGUAGE sql AS $$ UPDATE vault.secrets SET secret=s WHERE id=i $$; GRANT ALL ON report_schedules,report_schedule_runs,report_deliveries TO authenticated,service_role; ALTER TABLE report_schedules ENABLE ROW LEVEL SECURITY; ALTER TABLE report_schedule_runs ENABLE ROW LEVEL SECURITY; ALTER TABLE report_deliveries ENABLE ROW LEVEL SECURITY; CREATE POLICY fixture_original_policy ON report_schedules FOR ALL TO authenticated USING(true) WITH CHECK(true); CREATE POLICY fixture_original_policy ON report_schedule_runs FOR ALL TO authenticated USING(true) WITH CHECK(true); CREATE POLICY fixture_original_policy ON report_deliveries FOR ALL TO authenticated USING(true) WITH CHECK(true);`);
-  for (const name of ['20261001135844_sector_profile_grants_editor_v1', '20261001171651_sector_workspace_isolation_v1', '20261001173446_sector_legacy_import_assignment_v1', '20261002130410_sector_workspace_review_guards', '20261008151824_telegram_production_reports']) await db.exec(await file(`../../supabase/migrations/${name}.sql`));
+  for (const name of ['20261001135844_sector_profile_grants_editor_v1', '20261001171651_sector_workspace_isolation_v1', '20261001173446_sector_legacy_import_assignment_v1', '20261002130410_sector_workspace_review_guards', '20261008161823_telegram_production_reports']) await db.exec(await file(`../../supabase/migrations/${name}.sql`));
   await scope(A);
   const destA = (await one("INSERT INTO telegram_destinations(name,chat_id,created_by) VALUES('LSM','-1001',$1) RETURNING id", [admin])).id;
   const schedA = (await one("INSERT INTO report_schedules(name,channel,telegram_destination_id,format,report_type,frequency,enabled,created_by) VALUES('LSM','telegram',$1,'text','daily_production','daily',false,$2) RETURNING id", [destA, admin])).id;
@@ -187,6 +187,14 @@ try {
   await db.query("INSERT INTO report_schedules(name,channel,telegram_destination_id,format,report_type,frequency,enabled,created_by) VALUES('CS','telegram',$1,'text','daily_production','daily',true,$2)", [destB, admin]);
   await scope(A); await db.query('SELECT telegram_transport_secret_v1($1,$2,$3)', ['123:' + 'y'.repeat(30), admin, A]);
   await scope(B); eq((await one("SELECT enabled FROM report_schedules WHERE name='CS'")).enabled, false);
+  await db.query('UPDATE telegram_destinations SET token_version=3,active=true WHERE id=$1', [destB]);
+  await db.query("UPDATE report_schedules SET enabled=true WHERE name='CS'");
+  const historyBeforeRollback = await one('SELECT count(*)::int AS n FROM report_schedule_runs');
+  await db.exec(await file('../../supabase/rollbacks/20261008161823_telegram_production_reports.sql'));
+  eq((await one("SELECT count(*)::int AS n FROM report_schedules WHERE channel='telegram' AND enabled")).n, 0);
+  eq((await one('SELECT count(*)::int AS n FROM telegram_destinations WHERE active')).n, 0);
+  eq(await one('SELECT count(*)::int AS n FROM report_schedule_runs'), historyBeforeRollback);
+  eq((await one('SELECT status,report_snapshot FROM report_schedule_runs WHERE id=$1', [run.id])), { status: 'sent', report_snapshot: snapshot });
   console.log(JSON.stringify({ status: 'passed', checks, sector_isolation: true, immutable_snapshot: true, duplicate_send_blocked: true, multipart_persisted: true, unknown_not_retried: true, history_survives_schedule_deletion: true }));
 } catch (e) { console.error('Telegram database test failed:', e.message, e.where, e.detail); process.exitCode = 1; }
 finally { await db.close(); }
