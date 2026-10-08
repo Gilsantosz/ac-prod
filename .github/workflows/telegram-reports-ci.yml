@@ -1,0 +1,29 @@
+name: Telegram reports CI
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/telegram-reports-ci.yml'
+      - 'src/**'
+      - 'supabase/functions/**'
+      - 'supabase/migrations/**'
+      - 'tests/telegram/**'
+  push:
+    branches: [main, feat/telegram-production-reports]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Export source for connected workspace
+        run: git bundle create /tmp/leoflow-source.bundle HEAD
+      - uses: actions/upload-artifact@v4
+        with:
+          name: leoflow-source
+          path: /tmp/leoflow-source.bundle
+          retention-days: 1
