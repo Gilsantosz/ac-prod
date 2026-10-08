@@ -56,9 +56,13 @@ test('light and dark mobile views retain readable controls without horizontal ov
   await setup(page); await telegramTab(page);
   await page.setViewportSize({width:390,height:844});
   for(const dark of [false,true]) {
-    await page.evaluate(dark=>document.documentElement.classList.toggle('dark',dark),dark);
+    if (await page.evaluate(() => document.documentElement.classList.contains('dark')) !== dark) {
+      await page.getByRole('button', { name: 'Alternar tema', exact: true }).click();
+    }
+    await expect.poll(() => page.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(dark);
     await expect(page.getByRole('button',{name:'Novo agendamento Telegram'})).toBeVisible();
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2)).toBe(true);
+    await page.getByRole('heading',{name:/Telegram · LSM/}).scrollIntoViewIfNeeded();
     await page.screenshot({path:`tmp/telegram-mobile-${dark?'dark':'light'}.png`,fullPage:true});
   }
 });
