@@ -1,0 +1,63 @@
+export class TelegramError extends Error {
+  constructor(code, { uncertain = false, retryAfter = null } = {}) {
+    super(code); this.code = code; this.uncertain = uncertain; this.retryAfter = retryAfter;
+  }
+}
+export async function telegramCall(token, method, payload, { transport = globalThis.fetch, timeoutMs = 12000, sending = false } = {}) {
+  if (!token) throw new TelegramError('TELEGRAM_TOKEN_NOT_CONFIGURED');
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    let response;
+    try {
+      response = await transport(`https://api.telegram.org/bot${token}/${method}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal: controller.signal });
+    } catch { throw new TelegramError('TELEGRAM_RESPONSE_UNKNOWN', { uncertain: sending }); }
+    let data;
+    try { data = await response.json(); }
+    catch { throw new TelegramError('TELEGRAM_INVALID_RESPONSE', { uncertain: sending }); }
+    if (!response.ok || data.ok !== true) {
+      const status = data.error_code || response.status;
+      if (status === 429) throw new TelegramError('TELEGRAM_RATE_LIMIT', { retryAfter: Math.max(1, Math.min(86400, Number(data.parameters?.retry_after) || 60)) });
+      if (status >= 500) throw new TelegramError('TELEGRAM_RESPONSE_UNKNOWN', { uncertain: sending });
+      throw new TelegramError(({ 401: 'TELEGRAM_TOKEN_INVALID', 403: 'TELEGRAM_PERMISSION_DENIED', 400: 'TELEGRAM_DESTINATION_INVALID' })[status] || 'TELEGRAM_REJECTED');
+    }
+    if (!data.result) throw new TelegramError('TELEGRAM_INVALID_RESPONSE', { uncertain: sending });
+    return data.result;
+  } finally { clearTimeout(timer); }
+}
+export async function sendTelegramPart(token, destination, text, options = {}) {
+  if (!text || text.length > 4096) throw new TelegramError('TELEGRAM_MESSAGE_TOO_LONG');
+  const result = await telegramCall(token, 'sendMessage', { chat_id: destination.chat_id, ...(destination.thread_id ? { message_thread_id: destination.thread_id } : {}), text, link_preview_options: { is_disabled: true }, allow_paid_broadcast: false }, { ...options, sending: true });
+  if (!Number.isInteger(result.message_id) || String(result.chat?.id) !== String(destination.chat_id)) throw new TelegramError('TELEGRAM_INVALID_RESPONSE', { uncertain: true });
+  return { messageId: String(result.message_id), chatId: String(result.chat.id), acceptedAt: new Date().toISOString() };
+}
+export async function verifyTelegramDestination(token, destination, options = {}) {
+  const bot = await telegramCall(token, 'getMe', {}, options);
+  const chat = await telegramCall(token, 'getChat', { chat_id: destination.chat_id }, options);
+  if (!['group', 'supergroup', 'channel'].includes(chat.type)) throw new TelegramError('TELEGRAM_GROUP_REQUIRED');
+  const member = await telegramCall(token, 'getChatMember', { chat_id: chat.id, user_id: bot.id }, options);
+  if (['left', 'kicked'].includes(member.status) || member.status === 'restricted' && !member.can_send_messages || chat.type === 'channel' && !member.can_post_messages && member.status !== 'creator') throw new TelegramError('TELEGRAM_PERMISSION_DENIED');
+  return { botId: String(bot.id), botUsername: String(bot.username || ''), chatId: String(chat.id), title: String(chat.title || destination.name), chatType: chat.type };
+}
+const number = value => value == null ? 'sem base' : Number(value).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
+const label = value => String(value ?? '').replace(/[\r\n\t]/g, ' ').replace(/https?:\/\/\S+/gi, '').slice(0, 120);
+export function renderTelegramReport(snapshot) {
+  if (snapshot.coverage?.complete !== true) throw new TelegramError('REPORT_QUERY_INCOMPLETE');
+  const params = new URLSearchParams({ date: snapshot.productiveDate, sector: snapshot.sector.id, report: snapshot.reportId || '' });
+  for (const shift of snapshot.filters.shifts) params.append('shift', shift);
+  for (const cell of snapshot.filters.cells) params.append('cell', cell);
+  const lines = ['LeoFlow — relatório de produção', `Setor: ${label(snapshot.sector.name)}`, `Data produtiva: ${snapshot.productiveDate.split('-').reverse().join('/')}`, `Turnos: ${snapshot.filters.shifts.join(', ')}`, ''];
+  for (const row of snapshot.summary.byCell) lines.push(`${label(row.cell)}: ${row.entries ? number(row.realized) : 'sem apontamento'} ${row.unitLabel} | Meta: ${number(row.target)}${row.efficiencyTarget == null ? '' : ` | ${number(row.efficiencyTarget)}%`}${row.measurementPending ? ' | medição pendente' : ''}`);
+  lines.push('', 'Totais por unidade:');
+  for (const row of snapshot.summary.totalsByUnit) lines.push(`${row.unitLabel}: ${row.entries ? number(row.realized) : 'sem apontamento'} | Meta: ${number(row.target)}${row.efficiencyTarget == null ? '' : ` | ${number(row.efficiencyTarget)}%`}`);
+  if (!snapshot.coverage.eligibleRows) lines.push('Nenhum apontamento válido neste período.');
+  lines.push(...snapshot.observations, '', `Gerado: ${new Date(snapshot.generatedAt).toLocaleString('pt-BR', { timeZone: snapshot.timezone })} | Revisão ${snapshot.revision}`, `Abrir no LeoFlow (login necessário): https://leoflow.net/resumo-diario?${params}`);
+  const parts = []; let current = '';
+  for (const line of lines) {
+    // Cell labels are bounded. The authenticated link may grow with many filters.
+    const chunks = line.length > 3700 ? [line.startsWith('Abrir no') ? `Abrir no LeoFlow (login necessário): https://leoflow.net/resumo-diario?date=${snapshot.productiveDate}&sector=${snapshot.sector.id}&report=${snapshot.reportId || ''}` : line.slice(0, 3700)] : [line];
+    for (const chunk of chunks) { if ((current + '\n' + chunk).length > 3900) { parts.push(current); current = ''; } current += (current ? '\n' : '') + chunk; }
+  }
+  if (current) parts.push(current);
+  return parts.map((text, i) => ({ index: i, text: parts.length > 1 ? `Parte ${i + 1}/${parts.length}\n${text}` : text, state: 'pending', attempts: 0 }));
+}

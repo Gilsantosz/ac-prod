@@ -25,7 +25,7 @@ export function fetchProductionEntriesRange(fromDate, toDate = fromDate) {
       .select('*')
       .gte('date', fromDate)
       .lte('date', toDate)
-      .order('created_at', { ascending: false });
+      .order('created_at', { ascending: false }).order('id', { ascending: false });
 
     return query;
   });

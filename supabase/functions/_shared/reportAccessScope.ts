@@ -1,6 +1,6 @@
 export type ReportCellScope = { unrestricted: boolean; cells: string[] };
 const canonicalKey = (value: unknown) => String(value || '').trim().toLocaleLowerCase('pt-BR');
-const uniqueText = (values: unknown[]) => [...new Map(values.map(value=>[canonicalKey(value),String(value || '').trim()]).filter(([key])=>key)).values()];
+const uniqueText = (values: unknown[]): string[] => [...new Map<string,string>(values.map((value): [string,string]=>[canonicalKey(value),String(value || '').trim()]).filter(([key])=>key)).values()];
 export function resolveReportCellScope(profile: any, requested: unknown[] = []): ReportCellScope {
   const requestedCells = uniqueText(Array.isArray(requested) ? requested : []);
   const inWorkspace = Array.isArray(profile?.workspace_cells);

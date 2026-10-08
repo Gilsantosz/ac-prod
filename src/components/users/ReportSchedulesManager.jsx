@@ -10,6 +10,8 @@ import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
 import { toast } from 'sonner';
 import { Loader2, Plus, Calendar, Clock, FileText, Users, Send, Settings, Trash2, Edit3, X } from 'lucide-react';
+import TelegramReportControls from './TelegramReportControls';
+import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { useCells } from '@/hooks/useCells';
 
 const REPORT_TYPES = [
@@ -50,7 +52,7 @@ const emptySchedule = {
   enabled: true,
 };
 
-export default function ReportSchedulesManager() {
+function EmailReportSchedulesManager() {
   const qc = useQueryClient();
   const { activeCells } = useCells();
   const [editing, setEditing] = useState(null);
@@ -60,19 +62,19 @@ export default function ReportSchedulesManager() {
 
   // Queries
   const { data: schedules = [], isLoading } = useQuery({
-    queryKey: ['reportSchedules'],
+    queryKey: ['reportSchedules', getWorkspaceContext()?.id],
     queryFn: () => base44.entities.ReportSchedule.list('-created_at'),
     initialData: [],
   });
 
   const { data: users = [] } = useQuery({
-    queryKey: ['users'],
+    queryKey: ['users', getWorkspaceContext()?.id],
     queryFn: () => base44.entities.User.list('-created_date', 500),
     initialData: [],
   });
 
   const { data: groups = [] } = useQuery({
-    queryKey: ['emailRecipientGroups'],
+    queryKey: ['emailRecipientGroups', getWorkspaceContext()?.id],
     queryFn: () => base44.entities.EmailRecipientGroup.list('-created_at'),
     initialData: [],
   });
@@ -95,7 +97,7 @@ export default function ReportSchedulesManager() {
         : base44.entities.ReportSchedule.create(formatted);
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['reportSchedules'] });
+      qc.invalidateQueries({ queryKey: ['reportSchedules', getWorkspaceContext()?.id] });
       toast.success(editing ? 'Agendamento atualizado!' : 'Agendamento criado com sucesso!');
       setEditing(null);
       setForm(emptySchedule);
@@ -107,7 +109,7 @@ export default function ReportSchedulesManager() {
   const deleteSchedule = useMutation({
     mutationFn: (id) => base44.entities.ReportSchedule.delete(id),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['reportSchedules'] });
+      qc.invalidateQueries({ queryKey: ['reportSchedules', getWorkspaceContext()?.id] });
       toast.success('Agendamento excluído.');
     },
     onError: () => toast.error('Falha ao excluir agendamento'),
@@ -116,7 +118,7 @@ export default function ReportSchedulesManager() {
   const toggleScheduleStatus = useMutation({
     mutationFn: ({ id, enabled }) => base44.entities.ReportSchedule.update(id, { enabled }),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['reportSchedules'] });
+      qc.invalidateQueries({ queryKey: ['reportSchedules', getWorkspaceContext()?.id] });
     },
   });
 
@@ -195,11 +197,12 @@ export default function ReportSchedulesManager() {
     setTestingId(id);
     try {
       // Invoca a edge function de envio de relatórios em modo de teste
-      const { error } = await base44.functions.invoke('send-scheduled-reports', {
+      const { data, error } = await base44.functions.invoke('send-scheduled-reports', {
         body: { scheduleId: id, test: true }
       });
       if (error) throw error;
-      toast.success('Relatório de teste enviado para a fila de entrega!');
+      if (data?.success !== true || data?.processed?.some(item => item.success !== true)) throw new Error(data?.processed?.find(item => !item.success)?.error || 'Uma entrega falhou. Confira o histórico.');
+      toast.success('Relatório aceito pelo provedor. Confira o histórico.');
     } catch (err) {
       toast.error('Erro ao enviar relatório de teste: ' + (err.message || err));
     } finally {
@@ -420,7 +423,7 @@ export default function ReportSchedulesManager() {
         </Card>
       ) : (
         <div className="grid grid-cols-1 gap-4">
-          {schedules.map((s) => {
+          {schedules.filter(s => s.channel !== 'telegram').map((s) => {
             const scheduleReportTypes = s.report_types && s.report_types.length > 0
               ? s.report_types
               : (s.report_type ? [s.report_type] : []);
@@ -537,4 +540,9 @@ export default function ReportSchedulesManager() {
       )}
     </div>
   );
+}
+
+export default function ReportSchedulesManager() {
+  const [channel,setChannel]=useState('email');
+  return <div className="space-y-4"><div className="max-w-xs space-y-2"><Label>Canal de entrega</Label><Select value={channel} onValueChange={setChannel}><SelectTrigger aria-label="Canal de entrega"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="email">E-mail</SelectItem><SelectItem value="telegram">Telegram</SelectItem></SelectContent></Select></div>{channel==='telegram'?<TelegramReportControls/>:<EmailReportSchedulesManager/>}</div>;
 }

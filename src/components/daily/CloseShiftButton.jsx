@@ -1,11 +1,14 @@
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import TelegramReportControls from '@/components/users/TelegramReportControls';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Mail, Loader2 } from 'lucide-react';
+import { Mail, Loader2, Send } from 'lucide-react';
 import { toast } from 'sonner';
 import { base44 } from '@/lib/localDb';
 
 export default function CloseShiftButton({ date, shift = [], cell = [], disabled = false }) {
   const [loading, setLoading] = useState(false);
+  const [telegramOpen,setTelegramOpen]=useState(false);
 
   const handleSend = async () => {
     setLoading(true);
@@ -44,6 +47,7 @@ export default function CloseShiftButton({ date, shift = [], cell = [], disabled
   };
 
   return (
+    <>
     <Button
       variant="outline"
       onClick={handleSend}
@@ -53,5 +57,8 @@ export default function CloseShiftButton({ date, shift = [], cell = [], disabled
       {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Mail className="w-4 h-4" />}
       Enviar Fechamento
     </Button>
+    <Button variant="outline" className="gap-2 rounded-xl" disabled={disabled} onClick={()=>setTelegramOpen(true)}><Send className="h-4 w-4"/>Enviar pelo Telegram</Button>
+    <Dialog open={telegramOpen} onOpenChange={setTelegramOpen}><DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto"><DialogHeader><DialogTitle>Enviar este Resumo Diário</DialogTitle></DialogHeader>{telegramOpen && <TelegramReportControls manualFilters={{date,shift,cell}}/>}</DialogContent></Dialog>
+    </>
   );
 }

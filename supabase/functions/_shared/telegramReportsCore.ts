@@ -1,0 +1,137 @@
+import { resolveReportPeriod, nextReportRun } from './reportTime.mjs';
+import { fetchCanonicalReportData, buildReportSnapshot } from './productionReports/reportData.mjs';
+import { isScheduled } from './productionReports/dashboardGoalAnalysis.js';
+import { renderTelegramReport, sendTelegramPart, TelegramError } from './telegramTransport.mjs';
+
+export const safeReportError = (error: any) => [error?.message, error?.code].find(value => typeof value === 'string' && /^[A-Z][A-Z0-9_]{2,80}$/.test(value) && value.includes('_')) || 'REPORT_OPERATION_FAILED';
+export async function checked(query: any) { const { data, error } = await query; if (error) throw error; return data; }
+export async function telegramConfiguration(client: any) {
+  const stored = await checked(client.rpc('telegram_transport_secret_v1'));
+  return { ...stored, token: stored?.token || Deno.env.get('TELEGRAM_BOT_TOKEN') || null };
+}
+export async function authorizedDestination(client: any, schedule: any, { test = false, delivery = false } = {}) {
+  const destination = await checked(client.from('telegram_destinations').select('id,name,chat_id,thread_id,active,verified_at,tested_at,token_version,bot_id,chat_title').eq('id', schedule.telegram_destination_id).single());
+  const config = await telegramConfiguration(client);
+  if (!delivery) return { destination, config };
+  if (!config.token) throw new Error('TELEGRAM_TOKEN_NOT_CONFIGURED');
+  if (!destination?.verified_at || destination.token_version !== config.tokenVersion) throw new Error('TELEGRAM_DESTINATION_NOT_VERIFIED');
+  if (!test && (!destination.active || !destination.tested_at)) throw new Error('TELEGRAM_DESTINATION_NOT_READY');
+  if (!test && !config.capacityConfirmed) throw new Error('TELEGRAM_CAPACITY_NOT_CONFIRMED');
+  return { destination, config };
+}
+async function digest(value: any) {
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(value)));
+  return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+const targetSnapshot = (destination: any) => ({ id: destination.id, name: destination.name, chat_id: destination.chat_id, thread_id: destination.thread_id, token_version: destination.token_version });
+export async function prepareTelegramReport(client: any, schedule: any, context: any, { actor = null, runId = null, test = false, override = {}, revision = 1, reason = null, priorRun = null }: any = {}) {
+  if (schedule.channel !== 'telegram') throw new Error('REPORT_CHANNEL_INVALID');
+  const { destination } = await authorizedDestination(client, schedule, { test });
+  const reference = actor ? new Date() : schedule.scheduled_for || schedule.next_run_at || new Date();
+  const period = resolveReportPeriod(schedule, reference, override);
+  const normalized = { sector: context.id, type: schedule.report_type, period: { date: period.date, start: period.start, end: period.end, shifts: period.shifts, cells: period.cells }, channel: 'telegram', destination: { id: destination.id, chat: destination.chat_id, topic: destination.thread_id, botVersion: destination.token_version }, revision, test };
+  const businessKey = await digest(normalized);
+  const run = await checked(client.rpc('prepare_telegram_report_run_v1', { p_schedule: schedule.id, p_key: businessKey, p_actor: actor, p_run: runId, p_test: test }));
+  if (runId && run.id !== runId) await checked(client.from('report_schedule_runs').update({ status: 'skipped', last_error: 'REPORT_DUPLICATE_OCCURRENCE', finished_at: new Date().toISOString() }).eq('id', runId));
+  if (run.report_snapshot) {
+    // Repair a crash between freezing the snapshot and inserting its delivery.
+    const existingParts = run.report_snapshot.test ? [{ index: 0, text: run.report_snapshot.testText, state: 'pending', attempts: 0 }] : renderTelegramReport(run.report_snapshot);
+    const pending = await client.from('report_deliveries').insert({ channel: 'telegram', run_id: run.id, schedule_id: schedule.id, recipient_name_snapshot: destination.name, destination_snapshot: run.report_snapshot.destination, telegram_parts: existingParts, status: 'queued', provider: 'telegram' });
+    if (pending.error && pending.error.code !== '23505') throw pending.error;
+    return { run, destination };
+  }
+  try {
+  // The row and unique business key exist before calculation or any external write.
+  const started = performance.now();
+  let snapshot: any;
+  let parts: any;
+  if (test) {
+    snapshot = { reportId: run.id, revision, sector: { id: context.id, name: context.name }, period, productiveDate: period.date, timezone: period.timezone, filters: { cells: period.cells, shifts: period.shifts }, test: true, generatedAt: new Date().toISOString(), coverage: { complete: true }, reason, priorRun };
+    parts = [{ index: 0, text: `TESTE LeoFlow — integração Telegram\nSetor: ${context.name}\nDestino escolhido: ${destination.name}\nEsta mensagem confirma a publicação do bot. Nenhum dado de produção foi enviado.\nhttps://leoflow.net`, state: 'pending', attempts: 0 }];
+  } else {
+    const data = await fetchCanonicalReportData(client, period.from, period.to);
+    snapshot = { ...buildReportSnapshot(data, period, context, { revision, reportId: run.id }), reason, priorRun };
+    if (schedule.frequency === 'workdays' && !data.entries.some((entry: any) => isScheduled(period.date, entry.cell, entry.shift, data.calendar, '')) &&
+        !data.cells.some((cell: any) => period.shifts.some((shift: string) => (!period.cells.length || period.cells.includes(cell.name)) && isScheduled(period.date, cell.name, shift, data.calendar, '')))) {
+      snapshot.skipReason = 'REPORT_NON_WORKDAY';
+    } else if (!snapshot.coverage.eligibleRows && schedule.send_when_empty !== true) snapshot.skipReason = 'REPORT_EMPTY';
+    parts = renderTelegramReport(snapshot);
+  }
+  snapshot.destination = targetSnapshot(destination);
+  if (test) snapshot.testText = parts[0].text;
+  snapshot.telemetry = { calculationMs: Math.round(performance.now() - started), textBytes: new TextEncoder().encode(parts.map((p: any) => p.text).join('\n')).byteLength, parts: parts.length };
+  // A concurrent preview may have already frozen this occurrence. Reload its canonical snapshot.
+  const saved = await client.from('report_schedule_runs').update({ report_snapshot: snapshot, period_start: period.start, period_end: period.end }).eq('id', run.id).is('report_snapshot', null).select('id');
+  if (saved.error) throw saved.error;
+  const canonical = await checked(client.from('report_schedule_runs').select('*').eq('id', run.id).single());
+  if (canonical.report_snapshot.test) parts = [{ index: 0, text: canonical.report_snapshot.testText, state: 'pending', attempts: 0 }];
+  else parts = renderTelegramReport(canonical.report_snapshot);
+  const pending = await client.from('report_deliveries').insert({ channel: 'telegram', run_id: run.id, schedule_id: schedule.id, recipient_name_snapshot: destination.name, destination_snapshot: canonical.report_snapshot.destination, telegram_parts: parts, status: 'queued', provider: 'telegram' });
+  if (pending.error && pending.error.code !== '23505') throw pending.error;
+  if (canonical.status === 'blocked') {
+    await checked(client.from('report_schedule_runs').update({ status: 'preview', last_error: null }).eq('id', run.id).eq('status', 'blocked'));
+    canonical.status = 'preview';
+  }
+  return { run: canonical, destination };
+  } catch (error) {
+    await client.from('report_schedule_runs').update({ status: 'blocked', last_error: safeReportError(error), locked_at: null, lock_token: null }).eq('id', run.id).is('report_snapshot', null);
+    throw error;
+  }
+}
+export async function deliverTelegramRun(client: any, runId: string, { actor = null, manual = false, transport = globalThis.fetch }: any = {}) {
+  const lock = crypto.randomUUID();
+  const run = await checked(client.rpc('claim_telegram_report_run_v1', { p_run: runId, p_lock: lock, p_actor: actor, p_manual: manual }));
+  if (!run) {
+    const existing = await checked(client.from('report_schedule_runs').select('id,status,last_error').eq('id', runId).single());
+    return { runId, status: existing.status, success: existing.status === 'sent', error: existing.last_error, alreadyProcessed: true };
+  }
+  if (!run.report_snapshot?.coverage?.complete) throw new Error('REPORT_SNAPSHOT_REQUIRED');
+  if (run.report_snapshot.skipReason) {
+    await checked(client.from('report_schedule_runs').update({ status: 'skipped', last_error: run.report_snapshot.skipReason, finished_at: new Date().toISOString(), locked_at: null, lock_token: null }).eq('id', runId).eq('lock_token', lock));
+    await checked(client.from('report_deliveries').update({ status: 'skipped', delivery_state: 'skipped', error_message: run.report_snapshot.skipReason }).eq('run_id', runId));
+    return { runId, status: 'skipped', success: false, error: run.report_snapshot.skipReason };
+  }
+  const schedule = await checked(client.from('report_schedules').select('*').eq('id', run.schedule_id).single());
+  const { destination, config } = await authorizedDestination(client, schedule, { test: run.report_snapshot.test === true, delivery: true });
+  const delivery = await checked(client.from('report_deliveries').select('*').eq('run_id', runId).eq('channel', 'telegram').single());
+  if (JSON.stringify(targetSnapshot(destination)) !== JSON.stringify(delivery.destination_snapshot)) {
+    // JSONB key order is not preserved; compare the actual fields instead below.
+    for (const key of ['id','chat_id','thread_id','token_version']) if (String(destination[key] ?? '') !== String(delivery.destination_snapshot?.[key] ?? '')) throw new Error('TELEGRAM_DESTINATION_CHANGED');
+  }
+  let status = 'processing';
+  for (const part of delivery.telegram_parts) {
+    if (part.state === 'sent') continue;
+    if (['inflight','uncertain'].includes(part.state)) throw new Error('TELEGRAM_RESPONSE_UNKNOWN');
+    await checked(client.rpc('update_telegram_report_part_v1', { p_run: runId, p_lock: lock, p_index: part.index, p_state: 'inflight' }));
+    let accepted;
+    try { accepted = await sendTelegramPart(config.token, delivery.destination_snapshot, part.text, { transport }); }
+    catch (error) {
+      const err = error as TelegramError;
+      status = err.uncertain ? 'uncertain' : err.retryAfter && part.attempts < 2 ? 'retry_wait' : 'failed';
+      await checked(client.rpc('update_telegram_report_part_v1', { p_run: runId, p_lock: lock, p_index: part.index, p_state: status, p_error: safeReportError(err), p_retry_after: err.retryAfter }));
+      return { runId, status, success: false, error: safeReportError(err), retryAfter: err.retryAfter };
+    }
+    // Persistence failure after provider acceptance is deliberately ambiguous; no blind retry.
+    try {
+      const result = await checked(client.rpc('update_telegram_report_part_v1', { p_run: runId, p_lock: lock, p_index: part.index, p_state: 'sent', p_message_id: accepted.messageId }));
+      status = result.status;
+    } catch { return { runId, status: 'uncertain', success: false, error: 'TELEGRAM_ACCEPTED_PERSISTENCE_UNKNOWN' }; }
+  }
+  if (status === 'sent' && run.report_snapshot.test) await checked(client.from('telegram_destinations').update({ tested_at: new Date().toISOString() }).eq('id', destination.id));
+  return { runId, status, success: status === 'sent' };
+}
+export async function finishTelegramSchedule(client: any, schedule: any, result: any) {
+  const now = new Date().toISOString();
+  await checked(client.from('report_schedules').update({ next_run_at: nextReportRun(schedule.frequency, schedule.time_local, { timezone: schedule.timezone, calendarAware: true }).toISOString(), last_attempt_at: now,
+    ...(result.status === 'sent' ? { last_sent_at: now, last_success_at: now, last_error: null, consecutive_failures: 0 } : { last_error: result.error || null, ...(result.status === 'failed' || result.status === 'uncertain' ? { last_failure_at: now, consecutive_failures: (schedule.consecutive_failures || 0) + 1 } : {}) }) }).eq('id', schedule.id));
+}
+
+export async function blockTelegramRun(client: any, runId: string, error: any) {
+  const deliveries = await checked(client.from('report_deliveries').select('telegram_parts').eq('run_id', runId).eq('channel', 'telegram'));
+  const ambiguous = deliveries.some((d: any) => d.telegram_parts?.some((p: any) => ['inflight','uncertain'].includes(p.state)));
+  const status = ambiguous ? 'uncertain' : 'blocked';
+  const code = ambiguous ? 'TELEGRAM_RESPONSE_UNKNOWN' : safeReportError(error);
+  await checked(client.from('report_schedule_runs').update({ status, last_error: code, finished_at: new Date().toISOString(), locked_at: null, lock_token: null }).eq('id', runId).neq('status', 'sent'));
+  await checked(client.from('report_deliveries').update({ status, delivery_state: status, error_message: code }).eq('run_id', runId).neq('status', 'sent'));
+  return { runId, status, success: false, error: code };
+}

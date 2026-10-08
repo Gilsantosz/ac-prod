@@ -1,5 +1,6 @@
+import { prepareTelegramReport, deliverTelegramRun, finishTelegramSchedule, blockTelegramRun } from '../_shared/telegramReportsCore.ts';
 import { Buffer } from "node:buffer";
-import { createWorkspaceClient } from '../_shared/sectorWorkspace.ts';
+import { createWorkspaceClient, createScheduleWorkspaceClient } from '../_shared/sectorWorkspace.ts';
 import { fetchReportDataForType } from "./reportFetcher.ts";
 import { renderReportFragmentHtml, wrapEmailTemplate } from "./reportRenderer.ts";
 import { generateReportPdf } from "./pdfGenerator.ts";
@@ -86,6 +87,8 @@ Deno.serve(async (req) => {
         throw new Error(fetchError?.message || 'Agendamento não encontrado.');
       }
 
+      if (schedule.channel === 'telegram') throw new Error('REPORT_PREVIEW_REQUIRED');
+
       // Criar a run no banco
       const runKey = `manual:${schedule.id}:${new Date().getTime()}`;
       const { data: run, error: runError } = await supabase
@@ -137,14 +140,45 @@ Deno.serve(async (req) => {
       }
     }
 
+    const service = supabase;
+    // Recover only durable retries or abandoned leases; previews never send automatically.
+    if (!scheduleId) {
+      const now = new Date().toISOString();
+      const stale = new Date(Date.now() - 600000).toISOString();
+      const pending = await service.from('report_schedule_runs').select('id,schedule_id,status').eq('channel','telegram')
+        .or(`and(status.eq.retry_wait,next_retry_at.lte.${now}),and(status.eq.processing,locked_at.lt.${stale})`).limit(3);
+      if (pending.error) throw pending.error;
+      for (const run of pending.data || []) {
+        let scoped: any;
+        try {
+          scoped = await createScheduleWorkspaceClient(service, run.schedule_id, supabaseUrl, supabaseServiceRole);
+          results.push(await deliverTelegramRun(scoped.client, run.id));
+        } catch (error) {
+          if (scoped) results.push(await blockTelegramRun(scoped.client, run.id, error));
+          else results.push({runId:run.id,status:'blocked',success:false,error:'REPORT_WORKSPACE_UNASSIGNED'});
+        }
+      }
+    }
     // Processar os agendamentos selecionados
     for (const schedule of schedulesToProcess) {
       const runId = schedule.run_id;
+      let supabase = service;
       let totalSuccess = 0;
       let totalFailed = 0;
 
       try {
-        console.log(`[MES Scheduler] Iniciando processamento: ${schedule.name} (Run ID: ${runId})`);
+        const scoped = await createScheduleWorkspaceClient(service, schedule.id, supabaseUrl, supabaseServiceRole);
+        supabase = scoped.client;
+        if (schedule.channel === 'telegram') {
+          let result;
+          try {
+            const prepared = await prepareTelegramReport(supabase, schedule, scoped.context, {runId});
+            result = await deliverTelegramRun(supabase, prepared.run.id);
+          } catch (error) { result = await blockTelegramRun(supabase, runId, error); }
+          await finishTelegramSchedule(supabase, schedule, result);
+          results.push({scheduleId:schedule.id,...result});
+          continue;
+        }
         await supabase
           .from('report_schedules')
           .update({
@@ -336,7 +370,7 @@ Deno.serve(async (req) => {
             .single();
 
           if (delError) {
-            console.error(`Erro ao criar registro de delivery para ${rec.email}:`, delError);
+            console.error('REPORT_DELIVERY_CREATE_FAILED');
             totalFailed++;
             continue;
           }
@@ -451,7 +485,7 @@ Deno.serve(async (req) => {
       }
     }
 
-    return new Response(JSON.stringify({ success: true, processed: results }), {
+    return new Response(JSON.stringify({ success: results.every((result: any) => result.success === true || result.status === 'skipped'), processed: results }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' }
     });
 

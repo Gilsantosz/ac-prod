@@ -1,0 +1,172 @@
+import { createWorkspaceClient } from '../_shared/sectorWorkspace.ts';
+import { requestSectorId } from '../_shared/sectorWorkspaceTransport.mjs';
+import { nextReportRun, resolveReportPeriod } from '../_shared/reportTime.mjs';
+import { telegramCall, verifyTelegramDestination } from '../_shared/telegramTransport.mjs';
+import { checked, telegramConfiguration, prepareTelegramReport, deliverTelegramRun, safeReportError, blockTelegramRun } from '../_shared/telegramReportsCore.ts';
+
+const headers = { 'Access-Control-Allow-Origin': 'https://leoflow.net', 'Access-Control-Allow-Headers': 'authorization,x-client-info,apikey,content-type', 'Access-Control-Allow-Methods': 'POST,OPTIONS', 'Cache-Control': 'no-store' };
+const response = (body: any, status = 200, cors = headers) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
+const arrays = (value: any) => [...new Set(Array.isArray(value) ? value.map((item: any) => String(item).trim()).filter(Boolean) : [])].sort();
+const origins = new Set(['https://leoflow.net','https://www.leoflow.net','https://gilsantosz.github.io','https://ac-prod2.gilsantos-pereira.workers.dev','http://localhost:5173','http://127.0.0.1:5173']);
+
+Deno.serve(async request => {
+  const origin = request.headers.get('Origin');
+  const cors = { ...headers, 'Access-Control-Allow-Origin': origin && origins.has(origin) ? origin : 'https://leoflow.net', Vary: 'Origin' };
+  if (origin && !origins.has(origin)) return response({ success: false, error: 'REPORT_ORIGIN_DENIED' }, 403, cors);
+  if (request.method === 'OPTIONS') return new Response('ok', { headers: cors });
+  if (request.method !== 'POST') return response({ success: false, error: 'REPORT_METHOD_INVALID' }, 405, cors);
+  let client: any; let affectedRun: string | null = null; let action = '';
+  try {
+    const url = Deno.env.get('SUPABASE_URL') || '';
+    const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
+    const sector = requestSectorId(request);
+    if (!sector) throw new Error('WORKSPACE_CONTEXT_REQUIRED');
+    client = createWorkspaceClient(request, url, key);
+    const token = (request.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+    const { data: auth, error: authError } = await client.auth.getUser(token);
+    if (authError || !auth.user) return response({ success: false, error: 'AUTH_REQUIRED' }, 401, cors);
+    const profile = await checked(client.from('profiles').select('id,role,active,permissions,managed_cells').eq('id', auth.user.id).single());
+    if (!profile.active || !(['admin','manager'].includes(profile.role) || profile.permissions?.send_reports || profile.permissions?.schedule_reports || profile.permissions?.manage_automations)) throw new Error('REPORT_ACCESS_DENIED');
+    const context = await checked(client.from('sectors').select('id,name,active').eq('id', sector).single());
+    if (!context.active) throw new Error('WORKSPACE_ACCESS_DENIED');
+    const body = await request.json();
+    action = body.action;
+    const actor = auth.user.id;
+    const audit = async (action: string, entity: string, id: string | null = null, metadata: any = {}) => checked(client.from('system_audit_logs').insert({ user_id: actor, action, entity, entity_id: id, metadata: { sector_id: sector, ...metadata }, success: true }));
+    const cellsAllowed = (cells: string[] | null) => ['admin','manager'].includes(profile.role) || !profile.managed_cells?.length || Boolean(cells?.length && cells.every(c => profile.managed_cells.includes(c)));
+    const scheduleById = async (id: string) => {
+      const schedule = await checked(client.from('report_schedules').select('*').eq('id', id).eq('channel','telegram').single());
+      if (!cellsAllowed(schedule.cell_filter)) throw new Error('REPORT_CELL_DENIED');
+      return schedule;
+    };
+
+    if (body.action === 'state') {
+      const [config, destinations, schedules, runs] = await Promise.all([
+        telegramConfiguration(client),
+        checked(client.from('telegram_destinations').select('id,name,chat_id,thread_id,active,verified_at,tested_at,chat_title,bot_username,token_version').order('created_at')),
+        checked(client.from('report_schedules').select('*').eq('channel','telegram').order('created_at')),
+        checked(client.from('report_schedule_runs').select('id,schedule_id,status,last_error,period_start,period_end,created_at,attempt_count,revision:report_snapshot->revision,productiveDate:report_snapshot->productiveDate,filters:report_snapshot->filters').eq('channel','telegram').order('created_at',{ascending:false}).limit(50)),
+      ]);
+      return response({ success: true, sector: context, configured: Boolean(config.token), tokenVersion: config.tokenVersion, capacityConfirmed: config.capacityConfirmed, canConfigureBot: profile.role === 'admin', destinations, schedules: schedules.filter((s: any) => cellsAllowed(s.cell_filter)), runs: runs.filter((r: any) => cellsAllowed(r.filters?.cells)) }, 200, cors);
+    }
+    if (body.action === 'configure_bot' || body.action === 'confirm_capacity') {
+      if (profile.role !== 'admin') throw new Error('REPORT_ACCESS_DENIED');
+      if (body.action === 'configure_bot') {
+        const bot = await telegramCall(String(body.token || ''), 'getMe', {});
+        if (!bot.is_bot) throw new Error('TELEGRAM_TOKEN_INVALID');
+        await checked(client.rpc('telegram_transport_secret_v1', { p_token: String(body.token), p_actor: actor, p_sector: sector }));
+        return response({ success: true, botUsername: bot.username }, 200, cors);
+      }
+      if (body.confirmed !== true) throw new Error('TELEGRAM_CAPACITY_NOT_CONFIRMED');
+      await checked(client.rpc('telegram_transport_secret_v1', { p_actor: actor, p_sector: sector, p_confirm_capacity: true }));
+      return response({ success: true }, 200, cors);
+    }
+    if (body.action === 'save_destination') {
+      const payload = { name: String(body.name || '').trim().slice(0,120), chat_id: String(body.chatId || '').trim(), thread_id: body.threadId ? Number(body.threadId) : null, active: false, verified_at: null, tested_at: null, token_version: null, updated_at: new Date().toISOString() };
+      if (!payload.name || !/^(-?\d+|@[A-Za-z0-9_]+)$/.test(payload.chat_id) || payload.thread_id != null && (!Number.isSafeInteger(payload.thread_id) || payload.thread_id <= 0)) throw new Error('TELEGRAM_DESTINATION_INVALID');
+      if (body.id) {
+        await checked(client.from('telegram_destinations').select('id').eq('id',body.id).single());
+        await checked(client.from('report_schedules').update({enabled:false,paused_reason:'TELEGRAM_DESTINATION_CHANGED'}).eq('telegram_destination_id',body.id));
+      }
+      const dest = await checked((body.id ? client.from('telegram_destinations').update(payload).eq('id', body.id) : client.from('telegram_destinations').insert({ ...payload, created_by: actor })).select('id').single());
+      await audit('telegram.destination_saved','telegram_destinations',dest.id);
+      return response({ success: true, id: dest.id },200,cors);
+    }
+    if (body.action === 'verify_destination') {
+      const dest = await checked(client.from('telegram_destinations').select('*').eq('id',body.id).single());
+      const config = await telegramConfiguration(client);
+      const verified = await verifyTelegramDestination(config.token, dest);
+      await checked(client.from('telegram_destinations').update({ chat_id: verified.chatId, chat_title: verified.title, bot_id: verified.botId, bot_username: verified.botUsername, token_version: config.tokenVersion, verified_at: new Date().toISOString(), tested_at: null, active: false }).eq('id', dest.id));
+      await audit('telegram.destination_verified','telegram_destinations',dest.id);
+      return response({success:true, title: verified.title, botUsername:verified.botUsername},200,cors);
+    }
+    if (body.action === 'activate_destination') {
+      const dest = await checked(client.from('telegram_destinations').select('*').eq('id',body.id).single());
+      const config = await telegramConfiguration(client);
+      if (body.active === true && (!dest.tested_at || !dest.verified_at || dest.token_version !== config.tokenVersion)) throw new Error('TELEGRAM_DESTINATION_NOT_READY');
+      if (body.active !== true) await checked(client.from('report_schedules').update({enabled:false,paused_reason:'TELEGRAM_DESTINATION_PAUSED'}).eq('telegram_destination_id',dest.id));
+      await checked(client.from('telegram_destinations').update({active:body.active === true}).eq('id',dest.id));
+      await audit('telegram.destination_activation','telegram_destinations',dest.id,{active:body.active === true});
+      return response({success:true},200,cors);
+    }
+    if (body.action === 'save_schedule') {
+      const form = body.schedule || {};
+      const cells = arrays(form.cell_filter); const shifts = arrays(form.shift_filter);
+      const permitted = await checked(client.from('cells').select('name'));
+      if (cells.some(c => !permitted.some((p: any) => p.name === c))) throw new Error('REPORT_CELL_DENIED');
+      if (!cellsAllowed(cells)) throw new Error('REPORT_CELL_DENIED');
+      const payload: any = { name: String(form.name || '').trim().slice(0,120), channel:'telegram', format:'text', report_type: shifts.length === 1 ? 'shift_closure' : 'daily_production', report_types:[shifts.length === 1 ? 'shift_closure' : 'daily_production'],
+        telegram_destination_id:form.telegram_destination_id, time_local:form.time_local, timezone:'America/Sao_Paulo', frequency:form.frequency, period_mode:form.period_mode,
+        shift_filter:shifts.length ? shifts : ['1º Turno','2º Turno','3º Turno'], cell_filter:cells, send_when_empty:form.send_when_empty === true, recipient_profile_ids:[], recipient_group_ids:[], extra_emails:[],
+        filter_snapshot:{shift_window:form.filter_snapshot?.shift_window || null}, enabled:false, updated_by:actor };
+      if (!payload.name || !['daily','workdays'].includes(payload.frequency) || !['current_day','previous_day','closed_shift'].includes(payload.period_mode)) throw new Error('REPORT_CONFIGURATION_INVALID');
+      resolveReportPeriod(payload);
+      payload.next_run_at = nextReportRun(payload.frequency,payload.time_local,{calendarAware:true}).toISOString();
+      await checked(client.from('telegram_destinations').select('id').eq('id',payload.telegram_destination_id).single());
+      if (body.id) await scheduleById(body.id);
+      const saved = await checked((body.id ? client.from('report_schedules').update(payload).eq('id',body.id) : client.from('report_schedules').insert({...payload,created_by:actor})).select('id').single());
+      await audit('telegram.schedule_saved','report_schedules',saved.id);
+      return response({success:true,id:saved.id},200,cors);
+    }
+    if (body.action === 'toggle_schedule') {
+      const schedule = await scheduleById(body.scheduleId);
+      await checked(client.from('report_schedules').update({enabled:body.enabled === true,paused_reason:null,next_run_at:nextReportRun(schedule.frequency,schedule.time_local,{calendarAware:true}).toISOString(),updated_by:actor}).eq('id',schedule.id));
+      await audit(body.enabled ? 'telegram.schedule_activated' : 'telegram.schedule_paused','report_schedules',schedule.id);
+      return response({success:true},200,cors);
+    }
+    if (body.action === 'delete_schedule') {
+      const schedule = await scheduleById(body.scheduleId);
+      await checked(client.from('report_schedules').delete().eq('id',schedule.id));
+      await audit('telegram.schedule_deleted','report_schedules',schedule.id);
+      return response({success:true},200,cors);
+    }
+    if (body.action === 'preview' || body.action === 'preview_test' || body.action === 'revise') {
+      let schedule; let revision = 1; let reason = null; let priorRun = null;
+      let override: any = { ...(body.date ? {date:String(body.date)} : {}), ...(body.shifts ? {shifts:arrays(body.shifts)} : {}), ...(body.cells ? {cells:arrays(body.cells)} : {}) };
+      if (body.action === 'revise') {
+        const original = await checked(client.from('report_schedule_runs').select('*').eq('id',body.runId).eq('channel','telegram').single());
+        if (!cellsAllowed(original.report_snapshot?.filters?.cells)) throw new Error('REPORT_CELL_DENIED');
+        if (!original.report_snapshot || original.report_snapshot.test || !['sent','uncertain','failed','blocked','skipped'].includes(original.status)) throw new Error('REPORT_REVISION_INVALID');
+        reason=String(body.reason || '').trim().slice(0,300);
+        if (reason.length<5) throw new Error('REPORT_REVISION_REASON_REQUIRED');
+        priorRun=original.id; revision=original.report_snapshot.revision+1;
+        if (revision>32) throw new Error('REPORT_REVISION_LIMIT');
+        schedule=await scheduleById(original.schedule_id);
+        override={date:original.report_snapshot.productiveDate,shifts:original.report_snapshot.filters.shifts,cells:original.report_snapshot.filters.cells};
+      } else schedule=await scheduleById(body.scheduleId);
+      if (profile.role !== 'admin' && profile.role !== 'manager' && profile.managed_cells?.length) {
+        const chosen = override.cells ?? schedule.cell_filter;
+        if (!chosen?.length || chosen.some((c: string) => !profile.managed_cells.includes(c))) throw new Error('REPORT_CELL_DENIED');
+      }
+      const result = await prepareTelegramReport(client,schedule,context,{actor,test:body.action==='preview_test',override,revision,reason,priorRun});
+      affectedRun=result.run.id;
+      const deliveries=await checked(client.from('report_deliveries').select('id,destination_snapshot,telegram_parts,status').eq('run_id',affectedRun));
+      await audit('telegram.preview','report_schedule_runs',affectedRun,{revision});
+      return response({success:true,run:result.run,deliveries},200,cors);
+    }
+    if (body.action === 'send') {
+      const candidateRun=String(body.runId);
+      const run=await checked(client.from('report_schedule_runs').select('id,channel,report_snapshot').eq('id',candidateRun).eq('channel','telegram').single());
+      if (!run.report_snapshot) throw new Error('REPORT_SNAPSHOT_REQUIRED');
+      if (!cellsAllowed(run.report_snapshot.filters?.cells)) throw new Error('REPORT_CELL_DENIED');
+      if (body.confirmed !== true) throw new Error('REPORT_PREVIEW_CONFIRMATION_REQUIRED');
+      affectedRun=candidateRun;
+      const result=await deliverTelegramRun(client,affectedRun,{actor,manual:true});
+      await audit('telegram.delivery_attempt','report_schedule_runs',affectedRun,{status:result.status});
+      return response(result,200,cors);
+    }
+    if (body.action === 'history') {
+      const run=await checked(client.from('report_schedule_runs').select('*').eq('id',body.runId).eq('channel','telegram').single());
+      if (!cellsAllowed(run.report_snapshot?.filters?.cells)) throw new Error('REPORT_CELL_DENIED');
+      const deliveries=await checked(client.from('report_deliveries').select('id,destination_snapshot,telegram_parts,status,error_message,attempt_count,sent_at').eq('run_id',run.id));
+      return response({success:true,run,deliveries},200,cors);
+    }
+    throw new Error('REPORT_ACTION_INVALID');
+  } catch (error) {
+    const code=safeReportError(error);
+    if (affectedRun && client && action === 'send') {
+      try { await blockTelegramRun(client,affectedRun,error); } catch { /* A lost database response remains protected by the durable lease. */ }
+    }
+    return response({success:false,error:code},code.includes('DENIED') || code.includes('CONTEXT') ? 403 : 422,cors);
+  }
+});

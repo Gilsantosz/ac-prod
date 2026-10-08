@@ -7,6 +7,7 @@ on:
       - 'supabase/functions/**'
       - 'supabase/migrations/**'
       - 'tests/telegram/**'
+      - 'tests/e2e/telegram-reports.spec.js'
   push:
     branches: [main, feat/telegram-production-reports]
 permissions:
@@ -20,10 +21,44 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Export source for connected workspace
-        run: git bundle create /tmp/leoflow-source.bundle HEAD
-      - uses: actions/upload-artifact@v4
+      - uses: actions/setup-node@v6
         with:
-          name: leoflow-source
-          path: /tmp/leoflow-source.bundle
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Static checks and canonical calculation regression tests
+        run: |
+          npm run lint
+          npm run typecheck
+          npm run test:unit -- src/lib/goalProgress.test.js src/lib/dashboardGoalAnalysis.test.js src/lib/__tests__/shiftWindow.test.js
+          node --test tests/telegram/reports.test.mjs
+          node tests/telegram/database.test.mjs
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Check Edge functions
+        run: deno check supabase/functions/telegram-reports/index.ts supabase/functions/send-scheduled-reports/index.ts supabase/functions/schedule-report-job/index.ts supabase/functions/sendDailyClosure/index.ts
+      - name: Install browser for isolated UI checks
+        run: npx playwright install --with-deps chromium
+      - name: Telegram screens, mobile themes and saved report isolation
+        env:
+          VITE_SUPABASE_URL: https://uozuzdfvnufsjsonswag.supabase.co
+          VITE_SUPABASE_ANON_KEY: synthetic-ui-test-key
+        run: npx playwright test tests/e2e/telegram-reports.spec.js --reporter=line
+      - name: Build
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          VITE_APP_BASE: /
+          VITE_APP_COMMIT_SHA: ${{ github.sha }}
+        run: npm run build
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: telegram-validation
+          path: |
+            dist
+            test-results
+            tmp/telegram-mobile-*.png
           retention-days: 1

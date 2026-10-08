@@ -1,0 +1,74 @@
+import { expect, test } from 'playwright/test';
+import { pcpFixture, choosePcpSector, LSM, CS } from './pcp-fixture.js';
+
+async function setup(page) {
+  const state = await pcpFixture(page);
+  state.telegramActions = [];
+  state.telegramSchedules = [{ id:'schedule-fixture',name:'Resumo LSM',enabled:false,channel:'telegram',telegram_destination_id:'dest-fixture',time_local:'07:00:00',frequency:'daily',period_mode:'previous_day',shift_filter:['1º Turno'],cell_filter:[],next_run_at:'2026-10-09T10:00:00Z' }];
+  await page.route('**/functions/v1/telegram-reports', async route => {
+    const request = route.request(), body = request.postDataJSON();
+    const sector = request.headers()['x-client-info']?.slice(19);
+    state.telegramActions.push({ ...body, sector });
+    let result = { success:true };
+    if(body.action==='state') result={ success:true,sector:{id:sector,name:sector===LSM?'LSM':'CS'},configured:false,tokenVersion:1,capacityConfirmed:false,canConfigureBot:true,destinations:sector===LSM?[{id:'dest-fixture',name:'Grupo LSM',chat_id:'-100123',active:false}]:[],schedules:sector===LSM?state.telegramSchedules:[],runs:[] };
+    if(body.action==='save_schedule') state.telegramSchedules.push({ ...body.schedule,id:'new-fixture',enabled:false });
+    if(body.action==='preview' || body.action==='history') result={success:true,run:{id:'run-fixture',status:'preview',report_snapshot:{revision:1,productiveDate:'2026-10-08',sector:{id:sector,name:'LSM'},filters:{cells:[],shifts:['1º Turno']},period:{from:'2026-10-08',to:'2026-10-08'},generatedAt:'2026-10-08T14:00:00Z',timezone:'America/Sao_Paulo',coverage:{complete:true}}},deliveries:[{destination_snapshot:{id:'dest-fixture',name:'Grupo LSM',chat_id:'-100123'},telegram_parts:[{index:0,text:'Relatório congelado de teste · 70 peças',state:'pending'}]}]};
+    await route.fulfill({ contentType:'application/json',body:JSON.stringify(result) });
+  });
+  await choosePcpSector(page,LSM);
+  return state;
+}
+async function telegramTab(page) {
+  await page.goto('usuarios');
+  await page.getByRole('tab',{name:'Agendamentos',exact:true}).click();
+  await page.getByRole('combobox',{name:'Canal de entrega'}).click();
+  await page.getByRole('option',{name:'Telegram',exact:true}).click();
+  await expect(page.getByRole('heading',{name:/Telegram · LSM/})).toBeVisible();
+}
+test('configured screens keep schedules paused and show the chosen group before sending', async({page})=>{
+  const state=await setup(page); await telegramTab(page);
+  await expect(page.getByText('Bot não configurado',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Prévia',exact:true}).click();
+  await expect(page.getByText('Destino: Grupo LSM · -100123',{exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Enviar para Grupo LSM'})).toBeDisabled();
+  expect(state.telegramActions.some(a=>a.action==='send')).toBe(false);
+  await page.getByRole('dialog').getByRole('button',{name:'Close',exact:true}).click();
+  await page.getByRole('button',{name:'Novo agendamento Telegram'}).click();
+  await page.getByLabel('Nome do agendamento Telegram').fill('Resumo sintético novo');
+  await page.getByRole('button',{name:'Salvar pausado'}).click();
+  await expect(page.getByRole('heading',{name:'Resumo sintético novo'})).toBeVisible();
+  expect(state.telegramActions.find(a=>a.action==='save_schedule').schedule.time_local).toBe('07:00');
+  expect(state.telegramActions.filter(a=>a.action==='send')).toHaveLength(0);
+});
+test('sector change removes the draft and data from the previous workspace', async({page})=>{
+  await setup(page); await telegramTab(page);
+  await page.getByRole('button',{name:'Novo agendamento Telegram'}).click();
+  await page.getByLabel('Nome do agendamento Telegram').fill('Rascunho do LSM');
+  await choosePcpSector(page,CS);
+  await page.getByRole('tab',{name:'Agendamentos',exact:true}).click();
+  const selector=page.getByRole('combobox',{name:'Canal de entrega'});
+  if(await selector.textContent()!=='Telegram') { await selector.click(); await page.getByRole('option',{name:'Telegram',exact:true}).click(); }
+  await expect(page.getByRole('heading',{name:/Telegram · CS/})).toBeVisible();
+  await expect(page.getByText('Grupo LSM',{exact:true})).toHaveCount(0);
+  await expect(page.getByLabel('Nome do agendamento Telegram')).toHaveCount(0);
+});
+test('light and dark mobile views retain readable controls without horizontal overflow', async({page})=>{
+  await setup(page); await telegramTab(page);
+  await page.setViewportSize({width:390,height:844});
+  for(const dark of [false,true]) {
+    await page.evaluate(dark=>document.documentElement.classList.toggle('dark',dark),dark);
+    await expect(page.getByRole('button',{name:'Novo agendamento Telegram'})).toBeVisible();
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2)).toBe(true);
+    await page.screenshot({path:`tmp/telegram-mobile-${dark?'dark':'light'}.png`,fullPage:true});
+  }
+});
+test('saved report links use the frozen content and require the matching sector', async({page})=>{
+  const state=await setup(page);
+  await page.goto(`resumo-diario?sector=${LSM}&report=run-fixture&date=2026-10-08`);
+  await expect(page.getByRole('heading',{name:'Resumo Diário · relatório salvo'})).toBeVisible();
+  await expect(page.getByText('Relatório congelado de teste · 70 peças',{exact:true})).toBeVisible();
+  const historyCount=state.telegramActions.filter(a=>a.action==='history').length;
+  await page.goto(`resumo-diario?sector=${CS}&report=run-fixture`);
+  await expect(page.getByText(/Este relatório pertence a outro setor/)).toBeVisible();
+  expect(state.telegramActions.filter(a=>a.action==='history')).toHaveLength(historyCount);
+});

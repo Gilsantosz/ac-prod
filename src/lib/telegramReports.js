@@ -1,0 +1,23 @@
+import { supabase } from '@/lib/supabaseClient';
+import { getWorkspaceContext, workspaceError } from '@/lib/sectorWorkspaceRuntime.mjs';
+export const telegramStatusLabels = { preview: 'Prévia preparada', queued: 'Pendente', processing: 'Em processamento', sent: 'Aceito pelo Telegram', failed: 'Falha', blocked: 'Bloqueado', uncertain: 'Envio a confirmar', retry_wait: 'Aguardando nova tentativa', skipped: 'Ignorado' };
+export const telegramErrorLabels = {
+ TELEGRAM_TOKEN_NOT_CONFIGURED: 'Configure o bot para continuar.', TELEGRAM_TOKEN_INVALID: 'O Telegram não reconheceu o token do bot.', TELEGRAM_DESTINATION_NOT_VERIFIED: 'Verifique o grupo com a credencial atual.',
+ TELEGRAM_DESTINATION_NOT_READY: 'Verifique o destino, envie o teste e ative o grupo.', TELEGRAM_CAPACITY_NOT_CONFIRMED: 'Um administrador precisa conferir as cotas da organização antes dos envios produtivos.',
+ TELEGRAM_PERMISSION_DENIED: 'O bot não tem permissão para publicar neste grupo ou canal.', TELEGRAM_DESTINATION_INVALID: 'Confira o ID do grupo, tópico e a participação do bot.',
+ TELEGRAM_RESPONSE_UNKNOWN: 'O resultado externo não foi confirmado. Confira o grupo antes de gerar uma nova revisão.', TELEGRAM_ACCEPTED_PERSISTENCE_UNKNOWN: 'O Telegram aceitou a mensagem, mas o registro não foi confirmado. Confira o grupo.',
+ TELEGRAM_RATE_LIMIT: 'O Telegram pediu uma pausa. A próxima tentativa respeitará esse prazo.', REPORT_QUERY_INCOMPLETE: 'Não foi possível confirmar toda a base. A prévia e o envio estão bloqueados.',
+ REPORT_EMPTY: 'Nenhum apontamento válido no período. O envio vazio está desativado.', REPORT_NON_WORKDAY: 'O calendário indica dia sem produção.', REPORT_CELL_DENIED: 'Selecione somente as células autorizadas.',
+ REPORT_ACCESS_DENIED: 'Sua conta não tem permissão para esta ação.', REPORT_WORKSPACE_UNASSIGNED: 'O agendamento precisa ser associado ao setor.', REPORT_SHIFT_REQUIRED: 'Selecione um único turno.', REPORT_SHIFT_WINDOW_REQUIRED: 'Informe início e fim do turno.',
+ REPORT_PERIOD_NOT_CLOSED: 'O turno selecionado ainda não terminou.', REPORT_CONFIGURATION_INVALID: 'Confira nome, frequência e período.', REPORT_SCHEDULE_PAUSED: 'O agendamento foi pausado.', REPORT_PREVIEW_CONFIRMATION_REQUIRED: 'Confira a prévia antes do envio.',
+};
+export async function telegramReportAction(body) {
+ const captured = getWorkspaceContext();
+ if (!captured) throw workspaceError();
+ const { data, error } = await supabase.functions.invoke('telegram-reports', { body });
+ if (captured.generation !== getWorkspaceContext()?.generation) throw workspaceError();
+ let code = data?.error;
+ if (error) { try { code = (await error.context?.json())?.error || code; } catch { /* Safe fallback. */ } }
+ if (error || data?.success === false) throw Object.assign(new Error(telegramErrorLabels[code] || code || 'Não foi possível concluir a operação.'), { code, result: data });
+ return data;
+}

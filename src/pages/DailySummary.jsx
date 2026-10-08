@@ -1,3 +1,6 @@
+import { useSearchParams } from 'react-router-dom';
+import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
+import { telegramReportAction } from '@/lib/telegramReports';
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Calendar, ClipboardList, ChevronDown, RefreshCw } from 'lucide-react';
@@ -28,18 +31,23 @@ function daysBefore(date, days) { const day = new Date(`${date}T12:00:00Z`); day
 export default function DailySummary() {
   const { user } = useAuth();
   const { activeCells = [] } = useCells();
-  const [date, setDate] = useState(localDate);
+  const [linkParams] = useSearchParams();
+  const context = getWorkspaceContext();
+  const savedReportId = linkParams.get('report');
+  const sectorMatches = !linkParams.get('sector') || linkParams.get('sector') === context?.id;
+  const savedReport = useQuery({ queryKey: ['telegram-saved-report', context?.id, user?.id, user?.permission_version, savedReportId], queryFn: () => telegramReportAction({ action: 'history', runId: savedReportId }), enabled: Boolean(savedReportId && user?.id && sectorMatches && context?.id), retry: false, staleTime: Infinity });
+  const [date, setDate] = useState(() => /^\d{4}-\d{2}-\d{2}$/.test(linkParams.get('date') || '') ? linkParams.get('date') : localDate());
   const [year, setYear] = useState(ANNUAL_FILTER_DISABLED);
-  const [selectedShifts, setShifts] = useState(SHIFTS);
-  const [selectedCells, setCells] = useState([]);
+  const [selectedShifts, setShifts] = useState(() => linkParams.getAll('shift').filter(s => SHIFTS.includes(s)).length ? linkParams.getAll('shift').filter(s => SHIFTS.includes(s)) : SHIFTS);
+  const [selectedCells, setCells] = useState(() => linkParams.getAll('cell'));
   const [selectedUnit, setUnit] = useState('');
   const period = useMemo(() => getDailySummaryPeriod(date, year), [date, year]);
   const { fromDate, toDate, annual } = period;
   const historyFrom = annual ? fromDate : daysBefore(date, 6);
   // History and the selected day share one snapshot and one goal history.
-  const data = useGoalProgressData(historyFrom, toDate, { annual });
-  const bounds = useQuery({ queryKey: ['daily-summary-year-bounds', user?.id, user?.permission_version],
-    queryFn: fetchDailySummaryYearBounds, staleTime: 300_000, enabled: Boolean(user?.id) });
+  const data = useGoalProgressData(historyFrom, toDate, { annual, enabled: !savedReportId && sectorMatches });
+  const bounds = useQuery({ queryKey: ['daily-summary-year-bounds', context?.id, user?.id, user?.permission_version],
+    queryFn: fetchDailySummaryYearBounds, staleTime: 300_000, enabled: Boolean(user?.id && !savedReportId && sectorMatches) });
   const availableYears = buildDashboardYearOptions(bounds.data?.oldestDate, bounds.data?.newestDate);
   const summaryCells = selectedCells.length ? selectedCells : activeCells.map(c => c.name);
   const full = useMemo(() => analyzeGoalProgress(data.entries, data.context, {
@@ -68,6 +76,18 @@ export default function DailySummary() {
   const reportPeriod = { from: fromDate, to: toDate, title: annual ? `Resumo Anual — ${year}` : 'Resumo Diário de Produção',
     label: annual ? `Ano completo · ${year}` : `Data: ${date.split('-').reverse().join('/')}`,
     filename: annual ? `resumo-anual-${year}` : `resumo-diario-${date}` };
+
+  if (linkParams.get('sector') && linkParams.get('sector') !== context?.id) return <div className="p-6 text-sm">Este relatório pertence a outro setor. Use a troca de setor e selecione o setor autorizado para abrir os dados.</div>;
+  if (savedReportId) {
+    const snapshot = savedReport.data?.run?.report_snapshot;
+    if (savedReport.isPending) return <div className="p-6 text-sm" role="status">Carregando o relatório salvo…</div>;
+    if (savedReport.error || !snapshot?.coverage?.complete) return <div className="p-6 text-sm" role="alert">{savedReport.error?.message || 'Não foi possível abrir o relatório salvo.'}</div>;
+    const savedSummary = snapshot.summary;
+    return <div className="mx-auto max-w-7xl space-y-6 bg-background p-4 text-foreground sm:p-6 lg:p-8"><h1 className="text-2xl font-extrabold">Resumo Diário · relatório salvo</h1><p className="text-sm">{snapshot.sector.name} · {snapshot.productiveDate} · Revisão {snapshot.revision} · {snapshot.filters.shifts.join(', ')}</p><p className="text-xs text-muted-foreground">Conteúdo confirmado em {new Date(snapshot.generatedAt).toLocaleString('pt-BR', { timeZone: snapshot.timezone })}. Este relatório preserva os dados usados no envio.</p>
+      {savedSummary && <><SummaryKpis summary={savedSummary} total={savedSummary.total} selectedUnit={savedSummary.totalsByUnit[0]?.metric_unit || 'pieces'} /><DailyProductionMatrix rows={savedSummary.matrixByCell} shifts={savedSummary.shifts} /><div className="grid gap-5 lg:grid-cols-2"><SummaryTable title="Resumo por célula" rows={savedSummary.byCell} keyField="cell" keyLabel="Célula" /><SummaryTable title="Resumo por turno" rows={savedSummary.byShift} keyField="shift" keyLabel="Turno" /></div><ExportDailyButton date={snapshot.productiveDate} period={{from:snapshot.period.from,to:snapshot.period.to,title:'Resumo Diário salvo',label:`Revisão ${snapshot.revision}`,filename:`resumo-salvo-${snapshot.reportId}`}} shift={snapshot.filters.shifts} cell={snapshot.filters.cells} summary={savedSummary} generatedBy={user?.name || ''}/></>}
+      {savedReport.data.deliveries.flatMap(d=>d.telegram_parts || []).map(part=><pre key={part.index} className="whitespace-pre-wrap break-words rounded-xl border border-border bg-card p-4 text-xs">{part.text}</pre>)}
+    </div>;
+  }
 
   return <div className="mx-auto min-h-screen max-w-7xl space-y-6 bg-background p-4 text-foreground sm:p-6 lg:p-8">
     <div className="space-y-4">
