@@ -28,4 +28,4 @@ Não existe um horário global imposto: cada setor e grupo escolhe seu horário 
 
 O banco cria a lista congelada e todas as execuções dos membros numa transação antes de qualquer envio externo. Cada mensagem usa uma chave da ocorrência e uma trava durável. Uma confirmação ausente após tentativa de publicação fica **Envio a confirmar**; o executor não repete cegamente essa mensagem. Uma limitação HTTP 429 gera uma nova tentativa com prazo registrado. Remover um membro ou revogar células impede partes ainda não enviadas.
 
-**Histórico** mostra e-mail e Telegram. Uma nova revisão do Telegram exige motivo, gera nova prévia e preserva a anterior. A reversão operacional pausa Telegram, conservando contatos, vínculos, histórico e e-mail: `supabase/rollbacks/20261010153626_report_delivery_contacts.sql`.
+**Histórico** mostra e-mail e Telegram. Uma nova revisão do Telegram exige motivo, gera nova prévia e preserva a anterior. A reversão operacional pausa Telegram, conservando contatos, vínculos, histórico e e-mail: `supabase/rollbacks/20261010155743_report_delivery_contacts.sql`.
