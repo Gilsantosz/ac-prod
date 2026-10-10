@@ -30,3 +30,13 @@ Reproduzir com os comandos de `.github/workflows/mes-alerts-dashboard-ci.yml`, `
 Migração aplicada: `20261010195811_mes_alert_diagnostic_readings.sql`; arquivo alinhado ao registro remoto. A função de reconciliação existente conservou o hash `62d137c53ac8fb5152356e52ab1bf0dc`. A verificação de segurança manteve os mesmos cinco apontamentos anteriores, sem apontamento novo para a RPC.
 
 Para reverter, publicar primeiro o frontend anterior e depois executar o rollback correspondente em `supabase/rollbacks`. O rollback remove somente a função de leitura; não remove histórico, alertas ou dados produtivos. A detecção automática descrita depende de uma sessão ativa da gestão autorizada. Esta alteração não implanta um monitor independente de navegador nem novos envios externos.
+
+## Ajuste após validação em produção
+
+O teste real da primeira publicação identificou timeout na consulta de peças: cada página repetia a contagem completa e a política de setor por registro, até exceder o limite de oito segundos do papel autenticado. O log PostgreSQL de 10/10/2026, 20:05:31 UTC, identificou a consulta e `private.ws_matches_in_sector`. A tela exibiu a falha e conservou os 568 alertas; não reconciliou com dados parciais.
+
+A segunda função aditiva, `get_mes_diagnostic_pieces_v1`, retorna a fotografia completa de peças elegíveis em uma única instrução e um único resultado JSON, sem contagens/offsets repetidos. Usa SECURITY INVOKER sobre a tabela com RLS, exige o mesmo acesso MES e global ao setor, limita a 20.000 peças e sinaliza resposta incompleta acima disso. A exceção de timeout é restrita a essa função (25 segundos); o limite geral dos papéis não foi alterado. A consulta cliente termina em até 30 segundos. Peças concluídas, canceladas, expedidas, substituídas e inativas ficam excluídas na origem.
+
+Além das validações anteriores, oito testes do contrato cliente e 12 verificações de banco isolado comprovam fotografia completa, limite, setor/RLS, ausência de execução anônima e exclusão de peças substituídas/inativas. O rollback adicional remove somente essa função após reverter o frontend.
+
+Migração complementar aplicada e alinhada ao ledger remoto: `20261010200948_mes_alert_diagnostic_complete_pieces.sql`. A leitura em transação somente leitura, sob papel autenticado e contexto LSM, retornou `complete=true`, 4.815 peças em aproximadamente 5,6 segundos incluindo a chamada da ferramenta. Isso verifica o caso real; não representa homologação de capacidade ou SLO.

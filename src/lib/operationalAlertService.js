@@ -10,6 +10,7 @@ import { fetchLatestMesReadings } from '@/lib/mesLatestReadings';
 import { getWorkspaceContext, workspaceError } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { canonicalProductionStage, normalizeProductionName } from '@/lib/productionStagePolicyService';
 import { fetchCompleteAlertInput } from '@/lib/alertDiagnosticInput';
+import { fetchMesDiagnosticPieces } from '@/lib/mesDiagnosticPieces';
 
 export const ACTIVE_ALERTS_QUERY_KEY = ['unresolved-alerts-list'];
 
@@ -123,9 +124,7 @@ async function diagnose(captured) {
     // ─────────────────────────────────────────────────────────────
     // 2. DIAGNÓSTICO: Peças Retidas / Paradas & Peças Especiais
     // ─────────────────────────────────────────────────────────────
-    const pieces = await fetchCompleteAlertInput(() => supabase.from('production_pieces')
-      .select('id, piece_uid, piece_name, current_stage, status, is_active, updated_at, lot_id, production_order_id, pcp_import_batch_id, manual_joinery, manual_joinery_reason', { count: 'exact' })
-      .not('status', 'in', '(completed,cancelled,shipped)'));
+    const pieces = await fetchMesDiagnosticPieces(supabase);
 
     const groupedStuckPieces = {};
     const stuckPieceIds = [];
