@@ -1,3 +1,4 @@
+import { canReadRecipientReport } from '../_shared/recipientReportScope.mjs';
 import { prepareTelegramBatch, deliverTelegramBatch } from '../_shared/reportDistribution.ts';
 import { createWorkspaceClient } from '../_shared/sectorWorkspace.ts';
 import { requestSectorId } from '../_shared/sectorWorkspaceTransport.mjs';
@@ -27,11 +28,12 @@ Deno.serve(async request => {
     const token = (request.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
     const { data: auth, error: authError } = await client.auth.getUser(token);
     if (authError || !auth.user) return response({ success: false, error: 'AUTH_REQUIRED' }, 401, cors);
-    const profile = await checked(client.from('profiles').select('id,role,active,permissions,managed_cells').eq('id', auth.user.id).single());
-    if (!profile.active || !(['admin','manager'].includes(profile.role) || profile.permissions?.send_reports || profile.permissions?.schedule_reports || profile.permissions?.manage_automations)) throw new Error('REPORT_ACCESS_DENIED');
+    const body = await request.json();
+    const profile = await checked(client.from('profiles').select('id,role,active,permissions,managed_cells,cell,report_delivery_enabled').eq('id', auth.user.id).single());
+    const canManageReports=['admin','manager'].includes(profile.role) || profile.permissions?.send_reports || profile.permissions?.schedule_reports || profile.permissions?.manage_automations;
+    if (!profile.active || !canManageReports && body.action!=='history') throw new Error('REPORT_ACCESS_DENIED');
     const context = await checked(client.from('sectors').select('id,name,active').eq('id', sector).single());
     if (!context.active) throw new Error('WORKSPACE_ACCESS_DENIED');
-    const body = await request.json();
     action = body.action;
     const actor = auth.user.id;
     const audit = async (action: string, entity: string, id: string | null = null, metadata: any = {}) => checked(client.from('system_audit_logs').insert({ user_id: actor, action, entity, entity_id: id, metadata: { sector_id: sector, ...metadata }, success: true }));
@@ -210,7 +212,11 @@ Deno.serve(async request => {
     if (body.action === 'history') {
       const run=await checked(client.from('report_schedule_runs').select('*').eq('id',body.runId).eq('channel','telegram').single());
       if (!cellsAllowed(run.report_snapshot?.filters?.cells)) throw new Error('REPORT_CELL_DENIED');
-      const deliveries=await checked(client.from('report_deliveries').select('id,destination_snapshot,telegram_parts,status,error_message,attempt_count,sent_at').eq('run_id',run.id));
+      const deliveries=await checked(client.from('report_deliveries').select('id,profile_id,destination_snapshot,telegram_parts,status,error_message,attempt_count,sent_at').eq('run_id',run.id));
+      if (!canManageReports) {
+        const cells=await checked(client.from('cells').select('name'));
+        if (!canReadRecipientReport(profile,run,deliveries,cells.map((c:any)=>c.name))) throw new Error('REPORT_ACCESS_DENIED');
+      }
       return response({success:true,run,deliveries},200,cors);
     }
     throw new Error('REPORT_ACTION_INVALID');

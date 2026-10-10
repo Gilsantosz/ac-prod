@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { personalReportSchedule } from '../../supabase/functions/_shared/recipientReportScope.mjs';
+import { personalReportSchedule, canReadRecipientReport } from '../../supabase/functions/_shared/recipientReportScope.mjs';
 import { fetchReportDataForType } from '../../supabase/functions/send-scheduled-reports/reportFetcher.ts';
 test('personal scope intersects every saved cell filter and never expands an empty intersection',()=>{
  const original={cell_filter:['Corte','Montagem'],filter_snapshot:{cells:['Montagem','Expedição'],shifts:['1º Turno']}};
@@ -27,4 +27,14 @@ test('email lot and shipping reports paginate all rows and apply recipient cells
 test('an incomplete later email page blocks report generation',async()=>{
  const {client}=database({failure:true});
  await assert.rejects(fetchReportDataForType(client,'traceability_pending',{cell_filter:['Corte LSM']}),/REPORT_QUERY_INCOMPLETE/);
+});
+
+test('a member can open only their own frozen report while current cell and sector access still allows it',()=>{
+ const profile={id:'member',role:'operator',active:true,report_delivery_enabled:true,managed_cells:['Corte']};
+ const run={report_snapshot:{filters:{cells:['Corte']}}};const deliveries=[{profile_id:'member'}];
+ assert.equal(canReadRecipientReport(profile,run,deliveries,['Corte']),true);
+ assert.equal(canReadRecipientReport(profile,run,[{profile_id:'other'}],['Corte']),false);
+ assert.equal(canReadRecipientReport({...profile,managed_cells:['Outra']},run,deliveries,['Corte']),false);
+ assert.equal(canReadRecipientReport(profile,run,deliveries,['Outra']),false);
+ assert.equal(canReadRecipientReport({...profile,active:false},run,deliveries,['Corte']),false);
 });
