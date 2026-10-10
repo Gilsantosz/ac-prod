@@ -31,7 +31,7 @@ jobs:
         run: |
           npm run lint
           npm run typecheck
-          npm run test:unit -- src/lib/goalProgress.test.js src/lib/dashboardGoalAnalysis.test.js src/lib/__tests__/shiftWindow.test.js
+          npm run test:unit -- src/lib/goalProgress.test.js src/lib/dashboardGoalAnalysis.test.js src/lib/__tests__/shiftWindow.test.js src/components/daily/ReportProductionDashboard.test.jsx src/pages/DailySummary.test.jsx
           node --test tests/telegram/scheduler-timeout.test.mjs tests/telegram/charts.test.mjs tests/telegram/reports.test.mjs tests/telegram/distribution.test.mjs
           node tests/telegram/database.test.mjs
       - uses: denoland/setup-deno@v2

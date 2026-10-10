@@ -1,5 +1,5 @@
 import TelegramReportPart from '@/components/users/TelegramReportPart';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { telegramReportAction } from '@/lib/telegramReports';
 import { useMemo, useState } from 'react';
@@ -21,6 +21,7 @@ import SummaryKpis from '@/components/daily/SummaryKpis';
 import SummaryTable from '@/components/daily/SummaryTable';
 import DailyProductionMatrix from '@/components/daily/DailyProductionMatrix';
 import DailySummaryCharts from '@/components/daily/DailySummaryCharts';
+import ReportProductionDashboard from '@/components/daily/ReportProductionDashboard';
 import ExportDailyButton from '@/components/daily/ExportDailyButton';
 import CloseShiftButton from '@/components/daily/CloseShiftButton';
 
@@ -84,8 +85,11 @@ export default function DailySummary() {
     if (savedReport.isPending) return <div className="p-6 text-sm" role="status">Carregando o relatório salvo…</div>;
     if (savedReport.error || !snapshot?.coverage?.complete) return <div className="p-6 text-sm" role="alert">{savedReport.error?.message || 'Não foi possível abrir o relatório salvo.'}</div>;
     const savedSummary = snapshot.summary;
+    const liveParams = new URLSearchParams({date:snapshot.productiveDate,sector:snapshot.sector.id});
+    snapshot.filters.shifts.forEach(value=>liveParams.append('shift',value));
+    snapshot.filters.cells.forEach(value=>liveParams.append('cell',value));
     return <div className="mx-auto max-w-7xl space-y-6 bg-background p-4 text-foreground sm:p-6 lg:p-8"><h1 className="text-2xl font-extrabold">Resumo Diário · relatório salvo</h1><p className="text-sm">{snapshot.sector.name} · {snapshot.productiveDate} · Revisão {snapshot.revision} · {snapshot.filters.shifts.join(', ')}</p><p className="text-xs text-muted-foreground">Conteúdo confirmado em {new Date(snapshot.generatedAt).toLocaleString('pt-BR', { timeZone: snapshot.timezone })}. Este relatório preserva os dados usados no envio.</p>
-      {savedSummary && <><SummaryKpis summary={savedSummary} total={savedSummary.total} selectedUnit={savedSummary.totalsByUnit[0]?.metric_unit || 'pieces'} /><DailyProductionMatrix rows={savedSummary.matrixByCell} shifts={savedSummary.shifts} /><div className="grid gap-5 lg:grid-cols-2"><SummaryTable title="Resumo por célula" rows={savedSummary.byCell} keyField="cell" keyLabel="Célula" /><SummaryTable title="Resumo por turno" rows={savedSummary.byShift} keyField="shift" keyLabel="Turno" /></div><ExportDailyButton date={snapshot.productiveDate} period={{from:snapshot.period.from,to:snapshot.period.to,title:'Resumo Diário salvo',label:`Revisão ${snapshot.revision}`,filename:`resumo-salvo-${snapshot.reportId}`}} shift={snapshot.filters.shifts} cell={snapshot.filters.cells} summary={savedSummary} generatedBy={user?.name || ''}/></>}
+      {savedSummary && <><ReportProductionDashboard key={savedReportId} summary={savedSummary} sectorName={snapshot.sector.name} periodLabel={`${snapshot.productiveDate.split('-').reverse().join('/')} · Revisão ${snapshot.revision}`} saved/><Link to={`/resumo-diario?${liveParams}`} className="inline-flex rounded-xl border border-border bg-card px-4 py-2 text-sm font-semibold text-primary">Ver dados atualizados deste período</Link><SummaryKpis summary={savedSummary} total={savedSummary.total} selectedUnit={savedSummary.totalsByUnit[0]?.metric_unit || 'pieces'} /><DailyProductionMatrix rows={savedSummary.matrixByCell} shifts={savedSummary.shifts} /><div className="grid gap-5 lg:grid-cols-2"><SummaryTable title="Resumo por célula" rows={savedSummary.byCell} keyField="cell" keyLabel="Célula" /><SummaryTable title="Resumo por turno" rows={savedSummary.byShift} keyField="shift" keyLabel="Turno" /></div><ExportDailyButton date={snapshot.productiveDate} period={{from:snapshot.period.from,to:snapshot.period.to,title:'Resumo Diário salvo',label:`Revisão ${snapshot.revision}`,filename:`resumo-salvo-${snapshot.reportId}`}} shift={snapshot.filters.shifts} cell={snapshot.filters.cells} summary={savedSummary} generatedBy={user?.name || ''}/></>}
       {savedReport.data.deliveries.flatMap(d=>d.telegram_parts || []).map(part=><TelegramReportPart key={part.index} part={part} snapshot={snapshot}/>)}
     </div>;
   }
@@ -109,6 +113,7 @@ export default function DailySummary() {
       </div>
     </div>
     {data.status !== 'ready' ? <div role={data.error ? 'alert' : 'status'} className="rounded-xl border border-border bg-card p-4 text-sm">{data.error ? 'Não foi possível confirmar produção, metas e calendário. Os indicadores estão indisponíveis; tente atualizar novamente.' : 'Carregando produção e metas vigentes...'}</div> : <>
+      <ReportProductionDashboard key={context?.id} summary={summary} sectorName={context?.name || 'Setor selecionado'} periodLabel={reportPeriod.label} selectedUnit={indicatorUnit} onUnitChange={setUnit} updatedAt={data.updatedAt} isFetching={data.isFetching}/>
       <SummaryKpis summary={summary} total={summary.total} selectedUnit={indicatorUnit} />
       <div className="rounded-xl border border-border bg-card p-3 text-xs leading-relaxed text-muted-foreground">A meta é contada uma vez por data/célula/turno/unidade e respeita sua vigência e o calendário de trabalho. Atualizar a meta recalcula a produção já registrada, sem alterá-la. Peças sem medição física não são convertidas em metros ou chapas. “—” indica ausência de base comparável.</div>
       <DailySummaryCharts summary={summary} selectedUnit={indicatorUnit} entries={entries} evolutionData={evolution} attainmentLabel={annual ? `Ano ${year}` : 'Dia selecionado'} />
