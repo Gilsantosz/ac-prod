@@ -7,7 +7,7 @@ async function setup(page){
  await page.route('**/*',route=>['127.0.0.1','localhost','leoflow.net','uozuzdfvnufsjsonswag.supabase.co'].includes(new URL(route.request().url()).hostname)?route.continue():route.abort());
  await page.routeWebSocket('**supabase.co**',socket=>socket.close());
  await pcpFixture(page);
- const state={fail:false,requests:[],diagnostics:0};
+ const state={fail:false,failDiag:false,requests:[],diagnostics:0};
  await page.route('**/rest/v1/**',async route=>{
   const req=route.request(),url=new URL(req.url()),name=url.pathname.split('/').pop();
   const sector=req.headers()['x-client-info']?.slice(19);
@@ -24,7 +24,8 @@ async function setup(page){
    const start=Number(url.searchParams.get('offset')||0),limit=Number(url.searchParams.get('limit')||40);
    return response(rows.slice(start,start+limit),rows.length);
   }
-  if(name==='reconcile_mes_alerts'){state.diagnostics++;return response({success:true});}
+  if(name==='current_profile_has_global_cell_access')return response(true);
+  if(name==='reconcile_mes_alerts'){state.diagnostics++;return state.failDiag?response({code:'57014',message:'Falha sintética no diagnóstico'},0,500):response({success:true});}
   const table=name.replace(/^ws_data_/, '');
   if(['production_pieces','production_lots','promob_import_batches','rework_orders','replacement_orders','production_collection_events','production_stage_readings','alert_action_history'].includes(table))return response([],0);
   return route.fallback();
@@ -38,6 +39,18 @@ test('o sino conta além de 100 e troca apenas para as pendências do setor esco
  await page.getByLabel('Trocar setor').selectOption(CS);
  await expect(page.getByRole('button',{name:'Abrir Alertas MES: 7 pendentes'})).toBeVisible();
  expect(state.requests.filter(r=>r.name==='get_mes_dashboard_alerts_v1').every(r=>r.prefer.includes('count=exact'))).toBe(true);
+});
+test('descobre novas ocorrências fora da central e expõe diagnóstico incompleto sem zerar pendências',async({page})=>{
+ const state=await setup(page);
+ await expect.poll(()=>state.diagnostics).toBe(1);
+ await page.getByRole('button',{name:'Abrir Alertas MES: 1205 pendentes'}).click();
+ await expect(page.getByText('1205 alerta(s) · Página 1 de 31')).toBeVisible();
+ expect(state.diagnostics).toBe(1);
+ await expect(page.getByText(/Detecção automática a cada 5 min/)).toBeVisible();
+ state.failDiag=true;await page.getByRole('button',{name:'Rodar Diagnóstico e Atualizar',exact:true}).click();
+ await expect(page.getByText(/Os alertas registrados continuam visíveis; o diagnóstico está desatualizado/)).toBeVisible();
+ await expect(page.getByRole('button',{name:'Abrir Alertas MES: 1205 pendentes · diagnóstico desatualizado'})).toBeVisible();
+ await expect(page.getByText('1205 alerta(s) · Página 1 de 31')).toBeVisible();
 });
 test('a central alcança páginas seguintes e encontra um tipo além do limite antigo',async({page})=>{
  const state=await setup(page);await page.goto('alertas-mes');

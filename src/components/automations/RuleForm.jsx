@@ -44,13 +44,15 @@ export default function RuleForm({ onSubmit, saving, cells = [] }) {
 
         <div className="space-y-1.5">
           <Label>Métrica</Label>
-          <Select value={form.metric} onValueChange={(v) => set('metric', v)}>
+          <Select value={form.metric} onValueChange={(v) => setForm(f => ({ ...f, metric: v, operator: v === 'efficiency_drop' ? 'gte' : f.operator }))}>
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>
               {Object.entries(METRIC_LABELS).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}
             </SelectContent>
           </Select>
         </div>
+
+        {form.metric === 'efficiency_drop' && <p className="text-xs text-muted-foreground lg:col-span-3">Compara com o apontamento manual anterior da mesma célula, dia, turno e unidade. É necessário haver meta explícita nos dois apontamentos.</p>}
 
         <div className="space-y-1.5">
           <Label>Condição</Label>

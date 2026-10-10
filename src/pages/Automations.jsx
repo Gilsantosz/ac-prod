@@ -7,15 +7,18 @@ import PageHeader from '@/components/ui/PageHeader';
 import RuleForm from '@/components/automations/RuleForm';
 import RuleList from '@/components/automations/RuleList';
 import NotificationSettings from '@/components/automations/NotificationSettings';
+import { supabase } from '@/lib/supabaseClient';
+import { fetchCompleteAlertInput } from '@/lib/alertDiagnosticInput';
+import { normalizeAutomationRule } from '@/lib/automationRules';
+import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 
 export default function Automations() {
   const queryClient = useQueryClient();
   const [saving, setSaving] = useState(false);
 
-  const { data: rules = [] } = useQuery({
-    queryKey: ['automationRules'],
-    queryFn: () => base44.entities.AutomationRule.list('-created_date', 200),
-    initialData: [],
+  const { data: rules = [], isError: rulesError } = useQuery({
+    queryKey: ['automationRules', 'all', getWorkspaceContext()?.accountId, getWorkspaceContext()?.id, getWorkspaceContext()?.generation],
+    queryFn: async () => (await fetchCompleteAlertInput(() => supabase.from('automation_rules').select('*', { count: 'exact' }))).map(normalizeAutomationRule),
   });
 
   const { data: production = [] } = useQuery({
@@ -62,6 +65,7 @@ export default function Automations() {
         icon={Zap}
       />
 
+      {rulesError && <p role="alert" className="text-sm text-destructive">Não foi possível carregar as regras. Atualize antes de alterar a configuração.</p>}
       <RuleForm onSubmit={handleSubmit} saving={saving} cells={cells} />
       <RuleList rules={rules} onToggle={(r) => toggle.mutate(r)} onDelete={(id) => remove.mutate(id)} />
 

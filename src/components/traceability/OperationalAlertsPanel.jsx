@@ -26,9 +26,10 @@ import {
   DialogFooter
 } from '@/components/ui/dialog';
 import {
-  runOperationalAlertDiagnostics,
   resolveAlertManually
 } from '@/lib/operationalAlertService';
+import { useOperationalAlertDiagnostics } from '@/hooks/useOperationalAlertDiagnostics';
+import AlertDiagnosticStatus from './AlertDiagnosticStatus';
 
 const STAGE_CODE_TO_NAME = {
   cut: 'Corte',
@@ -73,6 +74,7 @@ export function getAlertTypeLabel(type) {
     case 'high_duplicates': return 'Leitura Duplicada';
     case 'special_piece': return 'Peça Especial';
     case 'pending_special_piece': return 'Peça Especial';
+    case 'automation_rule': return 'Regra de Automação';
     default: return type;
   }
 }
@@ -256,7 +258,8 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
     setSelectedAlert(null);
     onDetailClose?.();
   };
-  const [runningDiag, setRunningDiag] = useState(false);
+  const diagnostic = useOperationalAlertDiagnostics({ enabled: !detailsOnly });
+  const runningDiag = diagnostic.isFetching;
   const [selectedAlert, setSelectedAlert] = useState(null);
   const [alertDetails, setAlertDetails] = useState(null);
   const [loadingDetails, setLoadingDetails] = useState(false);
@@ -275,31 +278,6 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
   const [resolvingAlert, setResolvingAlert] = useState(null);
   const [resolutionNote, setResolutionNote] = useState('');
   const [resolvingIds, setResolvingIds] = useState({});
-
-  // Executa o diagnóstico automático ao abrir a página para garantir que os alertas sejam calculados
-  useEffect(() => {
-    if (detailsOnly) return;
-    let isMounted = true;
-    setRunningDiag(true);
-    runOperationalAlertDiagnostics()
-      .then((result) => {
-        if (!isMounted) return;
-        if (!result.success) toast.error(`Falha no diagnóstico: ${result.error}`);
-        refetch();
-        refetchHistory();
-        qc.invalidateQueries({ queryKey: ['all-alerts-list'] });
-        qc.invalidateQueries({ queryKey: ['unresolved-alerts-list'] });
-        qc.invalidateQueries({ queryKey: ['mes-hub-kpis'] });
-      })
-      .catch((err) => {
-        console.error('[OperationalAlertsPanel] Erro no diagnóstico automático:', err);
-      })
-      .finally(() => {
-        if (isMounted) setRunningDiag(false);
-      });
-
-    return () => { isMounted = false; };
-  }, [scopeKey, detailsOnly]);
 
   const filters = {
     ...(filterSeverity !== 'all' && { severity: filterSeverity }),
@@ -686,23 +664,12 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
 
   // Rodar diagnóstico
   const handleRunDiagnostics = async () => {
-    setRunningDiag(true);
     try {
-      const res = await runOperationalAlertDiagnostics();
-      if (res.success) {
-        toast.success(`Diagnóstico concluído! Banco reconciliado.`);
-        await refetch();
-        await refetchHistory();
-        qc.invalidateQueries({ queryKey: ['all-alerts-list'] });
-        qc.invalidateQueries({ queryKey: ['unresolved-alerts-list'] });
-        qc.invalidateQueries({ queryKey: ['mes-hub-kpis'] });
-      } else {
-        toast.error(`Falha no diagnóstico: ${res.error}`);
-      }
+      await diagnostic.refetch({ cancelRefetch: false, throwOnError: true });
+      toast.success('Diagnóstico concluído! Banco reconciliado.');
+      await Promise.all([refetch(), refetchHistory()]);
     } catch (e) {
       toast.error(`Erro ao rodar diagnóstico: ${e.message}`);
-    } finally {
-      setRunningDiag(false);
     }
   };
 
@@ -834,7 +801,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
           <Button
             className="gap-2 bg-rose-600 hover:bg-rose-700 text-white text-xs h-9 shadow-sm"
             onClick={handleRunDiagnostics}
-            disabled={runningDiag}
+            disabled={runningDiag || !diagnostic.canDiagnose}
           >
             {runningDiag ? (
               <RefreshCw className="w-4 h-4 animate-spin" />
@@ -846,6 +813,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
         </div>
       </div>
 
+      <AlertDiagnosticStatus diagnostic={diagnostic} />
       {facetsError && <p role="alert" className="text-sm text-destructive">Não foi possível atualizar os filtros. Tente atualizar novamente.</p>}
       {/* Painel de Filtros */}
       <div className="bg-slate-50 dark:bg-slate-900/30 p-4 border border-border/50 rounded-2xl grid grid-cols-2 md:grid-cols-5 gap-3">
@@ -894,7 +862,9 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
           >
             <option value="all">Todas as Gravidades</option>
             <option value="critical">Crítico (Vermelho)</option>
+            <option value="high">Alto</option>
             <option value="warning">Advertência (Laranja)</option>
+            <option value="info">Informativo</option>
           </select>
         </div>
 
@@ -971,6 +941,10 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
                   </Badge>
                 </div>
                 <div className="flex justify-between items-center py-2 border-b">
+                  <span className="text-muted-foreground">Gravidade alta</span>
+                  <Badge variant="outline" className="font-mono text-rose-600">{summaryError || summaryPending ? '—' : countAlerts(summary.filter(a => a.severity === 'high'))}</Badge>
+                </div>
+                <div className="flex justify-between items-center py-2 border-b">
                   <span className="text-muted-foreground flex items-center gap-1.5">
                     <AlertTriangle className="w-4 h-4 text-amber-500" /> Advertências (Retenção/Pendências)
                   </span>
@@ -987,7 +961,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
                   </Badge>
                 </div>
                 <div className="pt-2 text-[10px] text-muted-foreground leading-relaxed">
-                  Alertas operacionais recalculados dinamicamente via backend integrado. A resolução manual de um alerta é preservada mesmo em novas execuções de diagnóstico.
+                  O diagnóstico completo confirma as condições antes de normalizar alertas. A resolução manual é preservada enquanto a mesma condição continua ativa.
                 </div>
               </CardContent>
             </Card>
