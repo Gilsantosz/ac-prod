@@ -1,7 +1,7 @@
 import { expect, test } from 'playwright/test';
 import { pcpFixture, choosePcpSector, LSM, CS } from './pcp-fixture.js';
 
-async function setup(page, {ready=false,longReport=false,chart=false}={}) {
+async function setup(page, {ready=false,longReport=false,chart=false,interactive=false}={}) {
   const state = await pcpFixture(page);
   state.telegramActions = [];
   state.telegramSchedules = [{ id:'schedule-fixture',name:'Resumo LSM',enabled:false,channel:'telegram',telegram_destination_id:'dest-fixture',time_local:'07:00:00',frequency:'daily',period_mode:'previous_day',shift_filter:['1º Turno'],cell_filter:[],next_run_at:'2026-10-09T10:00:00Z' }];
@@ -14,6 +14,11 @@ async function setup(page, {ready=false,longReport=false,chart=false}={}) {
     if(body.action==='create_link') result={success:true,url:'https://t.me/synthetic_bot?start=synthetic',expiresAt:'2026-10-11T00:00:00Z'};
     if(body.action==='save_schedule') state.telegramSchedules.push({ ...body.schedule,id:'new-fixture',enabled:false });
     if(body.action==='preview' || body.action==='history') result={success:true,run:{id:'run-fixture',status:'preview',report_snapshot:{revision:1,productiveDate:'2026-10-08',sector:{id:sector,name:'LSM'},filters:{cells:[],shifts:['1º Turno']},period:{from:'2026-10-08',to:'2026-10-08'},generatedAt:'2026-10-08T14:00:00Z',timezone:'America/Sao_Paulo',coverage:{complete:true},charts:chart?[{pngBase64:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9FkAAAAASUVORK5CYII=',width:1,height:1,alt:'Produção e meta por célula, LSM, 2026-10-08',caption:'Produção × meta · LSM'}]:[]}},deliveries:[{destination_snapshot:{id:'dest-fixture',name:'Grupo LSM',chat_id:'-100123'},telegram_parts:[{index:0,text:longReport?'Relatório congelado de teste · 70 peças\nhttps://leoflow.net/resumo-diario?cell='+('Celula%20autorizada%20').repeat(65):'Relatório congelado de teste · 70 peças',state:'pending'},...(chart?[{index:1,kind:'photo',chartIndex:0,caption:'Produção × meta · LSM',state:'pending'}]:[])]}]};
+    if(interactive && result.run) {
+      const corte={id:'corte-fixture',cell:'Corte LSM',metric_unit:'pieces',unitLabel:'peças',target:150,realized:136,entries:1,efficiencyTarget:136/150*100,differenceTarget:-14};
+      const bordo={id:'bordo-fixture',cell:'Bordo LSM',metric_unit:'meters',unitLabel:'metros',target:10,realized:12,entries:1,efficiencyTarget:120,differenceTarget:2};
+      result.run.report_snapshot.summary={byCell:[corte,bordo],totalsByUnit:[corte,bordo],total:{},matrixByCell:[],byShift:[],shifts:['1º Turno']};
+    }
     await route.fulfill({ contentType:'application/json',body:JSON.stringify(result) });
   });
   await choosePcpSector(page,LSM);
@@ -41,6 +46,30 @@ test('configured screens keep schedules paused and show the chosen group before 
   await expect(page.getByRole('heading',{name:'Resumo sintético novo'})).toBeVisible();
   expect(state.telegramActions.find(a=>a.action==='save_schedule').schedule.time_local).toBe('07:00');
   expect(state.telegramActions.filter(a=>a.action==='send')).toHaveLength(0);
+});
+
+for(const width of [390,1280]) test(`branded saved dashboard responds to filters at ${width}px`,async({page})=>{
+ await setup(page,{interactive:true});await page.setViewportSize({width,height:844});
+ await page.goto(`resumo-diario?sector=${LSM}&report=run-fixture&date=2026-10-08`);
+ const dashboard=page.getByRole('region',{name:'Painel interativo de produção e metas'});
+ await expect(dashboard.getByRole('img',{name:'Leo Madeiras',exact:true})).toBeVisible();
+ await expect(dashboard.locator('[data-dashboard-metric="Produzido no painel"]')).toHaveText('136');
+ await dashboard.getByLabel('Unidade do painel').selectOption('meters');
+ await expect(dashboard.locator('[data-dashboard-metric="Produzido no painel"]')).toHaveText('12');
+ await expect(dashboard.locator('[data-dashboard-metric="Atingimento no painel"]')).toHaveText('120%');
+ await dashboard.getByRole('button',{name:'Detalhes de Bordo LSM em metros'}).click();
+ await expect(dashboard.getByRole('region',{name:'Detalhamento de Bordo LSM'})).toBeVisible();
+ await dashboard.getByLabel('Exibir comparativos').selectOption('below');
+ await expect(dashboard.getByText('Nenhuma célula corresponde a este filtro.')).toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2)).toBe(true);
+ const href=await page.getByRole('link',{name:'Ver dados atualizados deste período'}).getAttribute('href');
+ expect(href).toContain('date=2026-10-08');expect(href).toContain(`sector=${LSM}`);expect(href).not.toContain('report=');
+ await dashboard.getByLabel('Exibir comparativos').selectOption('all');
+ await dashboard.scrollIntoViewIfNeeded();await page.screenshot({path:`tmp/branded-report-dashboard-${width}.png`,fullPage:true});
+ await page.getByRole('link',{name:'Ver dados atualizados deste período'}).click();
+ await expect(page.getByLabel('Data do resumo')).toHaveValue('2026-10-08');
+ await expect(page.getByLabel('Ano do resumo')).toHaveText('Visualização diária');
+ expect(new URL(page.url()).searchParams.has('report')).toBe(false);
 });
 test('sector change removes the draft and data from the previous workspace', async({page})=>{
   await setup(page); await telegramTab(page);

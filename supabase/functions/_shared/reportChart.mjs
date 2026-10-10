@@ -1,17 +1,23 @@
 import * as PImage from 'pureimage';
 import { Buffer } from 'node:buffer';
-import { Writable } from 'node:stream';
+import { Writable, Readable } from 'node:stream';
 import { writeFile } from 'node:fs/promises';
 import { REPORT_FONT_REGULAR_BASE64, REPORT_FONT_SEMIBOLD_BASE64 } from './reportChartFont.mjs';
+import { REPORT_LOGO_PNG_BASE64, REPORT_LOGO_SHA256 } from './reportChartBrand.mjs';
 
 // Keep the delivery identity stable for cosmetic changes: a new design must not
 // automatically resend a closing that was already accepted by Telegram.
 export const REPORT_CHART_VERSION = 'production-goals-chart-v1';
-export const REPORT_CHART_DESIGN = 'production-dashboard-v2';
+export const REPORT_CHART_DESIGN = 'production-dashboard-v3';
 const ROWS_PER_PAGE = 8, MAX_PAGES = 4, WIDTH = 1000;
 const number = value => value == null ? 'sem base' : Number(value).toLocaleString('pt-BR', {maximumFractionDigits:3});
 const label = value => String(value ?? '').replace(/[\r\n\t]/g, ' ').slice(0, 120);
 let fontReady;
+let logoReady;
+async function loadLogo() {
+  if(!logoReady)logoReady=PImage.decodePNGFromStream(Readable.from(Buffer.from(REPORT_LOGO_PNG_BASE64,'base64'))).catch(error=>{logoReady=null;throw error;});
+  return logoReady;
+}
 async function loadFont() {
   if (!fontReady) fontReady = (async () => {
     for (const [name, data] of [['LeoReport', REPORT_FONT_REGULAR_BASE64], ['LeoReportStrong', REPORT_FONT_SEMIBOLD_BASE64]]) {
@@ -47,6 +53,7 @@ export async function renderReportCharts(snapshot) {
   if (rows.length > ROWS_PER_PAGE * MAX_PAGES) throw new Error('REPORT_CHART_TOO_LARGE');
   if (!rows.length) return [];
   await loadFont();
+  const logo=await loadLogo();
   const charts = [];
   const metrics = dashboardMetrics(rows), date = snapshot.productiveDate.split('-').reverse().join('/');
   const colors = {ink:'#17243b',muted:'#61738d',blue:'#367bf5',green:'#129c73',amber:'#e9a326',border:'#e2e8f2',paper:'#f1f5fa'};
@@ -82,13 +89,12 @@ export async function renderReportCharts(snapshot) {
       text(value==null?'—':percent(value),x,y+10,39,value==null?colors.muted:colors.ink,134,true,'center');
       text('DA META',x,y+39,18,colors.muted,130,false,'center');
     };
-    rect(0,0,WIDTH,height,colors.paper);rect(0,0,WIDTH,152,'#142540');rect(0,149,WIDTH,3,colors.blue);
-    rounded(32,26,44,44,'#367bf5',12);
-    rect(43,49,5,10,'#ffffff');rect(52,42,5,17,'#ffffff');rect(61,34,5,25,'#ffffff');
-    text('LeoFlow',88,59,33,'#ffffff',400,true);
+    rect(0,0,WIDTH,height,colors.paper);rect(0,0,WIDTH,152,'#00522d');rect(0,149,WIDTH,3,'#ffed00');
+    rounded(32,20,64,64,'#ffffff',12);ctx.drawImage(logo,36,24,56,56);
+    text('Leo Flow',112,53,33,'#ffed00',400,true);text('Leo Madeiras',112,77,20,'#d5e8df',400);
     text('PAINEL DE PRODUÇÃO',32,108,32,'#ffffff',630,true);
     text(`${label(snapshot.sector.name)}  •  ${snapshot.filters.shifts.join(' + ')}`,32,138,22,'#b9cbe5',920);
-    rounded(759,28,209,45,'#213c5e',12);text(date,864,59,25,'#ffffff',185,true,'center');
+    rounded(759,28,209,45,'#156446',12);text(date,864,59,25,'#ffffff',185,true,'center');
     text(`Data produtiva · Rev. ${snapshot.revision}`,968,104,20,'#b9cbe5',300,false,'right');
     const stats = [
       {x:32,title:'CÉLULAS NO PAINEL',value:String(metrics.cells),note:`${rows.length} comparativos por unidade`,color:colors.blue},
@@ -138,8 +144,9 @@ export async function renderReportCharts(snapshot) {
     const png=Buffer.concat(chunks);
     if (png.byteLength>500000) throw new Error('REPORT_CHART_TOO_LARGE');
     const hash=await crypto.subtle.digest('SHA-256',png);
-    charts.push({version:REPORT_CHART_VERSION,design:REPORT_CHART_DESIGN,width:WIDTH,height,pngBase64:png.toString('base64'),sha256:Buffer.from(hash).toString('hex'),
-      caption:`📊 Painel de produção · ${label(snapshot.sector.name)} · ${date} · ${charts.length+1}/${Math.ceil(rows.length/ROWS_PER_PAGE)}\nProduzido × meta por célula. Traço azul: 100%. Sem apontamentos = sem medição de atingimento.${page.some(row=>row.attainment>200)?' ↑ Barra limitada a 200%; percentual real exibido.':''}`,
+    const panelUrl=`https://leoflow.net/resumo-diario?date=${encodeURIComponent(snapshot.productiveDate)}&sector=${encodeURIComponent(snapshot.sector.id)}&report=${encodeURIComponent(snapshot.reportId)}`;
+    charts.push({version:REPORT_CHART_VERSION,design:REPORT_CHART_DESIGN,logoSha256:REPORT_LOGO_SHA256,width:WIDTH,height,pngBase64:png.toString('base64'),sha256:Buffer.from(hash).toString('hex'),
+      caption:`📊 Painel de produção · ${label(snapshot.sector.name)} · ${date} · ${charts.length+1}/${Math.ceil(rows.length/ROWS_PER_PAGE)}\nProduzido × meta por célula. Traço azul: 100%. Sem apontamentos = sem medição de atingimento.${page.some(row=>row.attainment>200)?' ↑ Barra limitada a 200%; percentual real exibido.':''}\n🔎 Abrir painel interativo (login): ${panelUrl}`,
       alt:`Produção e meta por célula, ${label(snapshot.sector.name)}, ${snapshot.productiveDate}, página ${charts.length+1}`});
   }
   return charts;

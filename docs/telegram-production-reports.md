@@ -22,6 +22,10 @@ Verde indica meta atingida e laranja indica atingimento abaixo de 100%. O traço
 
 Cada imagem contém até oito comparativos, com limite de quatro imagens e 500 KB por PNG. A mesma imagem congelada aparece na prévia, no Histórico e no relatório salvo. O design fica registrado em `charts[].design`; mudanças cosméticas preservam a chave da entrega e não repetem automaticamente um fechamento já aceito. Para reenviar um relatório anterior com o novo visual, prepare uma **Nova revisão** com motivo, confira a prévia e envie ao destinatário selecionado.
 
+A imagem incorpora a logomarca original usada pelo sistema, com verde e amarelo da marca. Seu hash é registrado em `charts[].logoSha256`. A legenda da imagem oferece **Abrir painel interativo**, com login e o mesmo setor/relatório autorizado. O painel permite selecionar unidade, célula e situação da meta, além de expandir os detalhes de cada célula. Os valores e as barras respondem à seleção sem misturar unidades nem modificar o relatório enviado.
+
+Em **Ver dados atualizados deste período**, o usuário abre o Resumo Diário com a mesma data, setor e filtros de origem. Essa visualização responde às metas/apontamentos atualizados pelo transporte já existente, com atualização automática de 30 segundos na visão diária enquanto a página está ativa e invalidação pelos eventos do sistema. A imagem na conversa Telegram é estática; cada novo envio gera uma imagem com o conteúdo daquele relatório. A interação ocorre no painel protegido do LeoFlow.
+
 ## Comportamento e segurança
 
 - A tela e o servidor usam o mesmo motor canônico de metas, vigências, aprovação e unidades. Peças, metros, chapas e capas permanecem separados. Falha em qualquer página de dados bloqueia o relatório inteiro.

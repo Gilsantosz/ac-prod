@@ -35,7 +35,7 @@ describe('Resumo Diário com meta autoritativa', () => {
     expect(fetchProductionEntriesRange).toHaveBeenCalledWith('2025-01-01', '2025-12-31');
     expect(fetchGoalProgressContext).toHaveBeenCalledWith('2025-01-01', '2025-12-31', expect.anything());
     expect(screen.getByLabelText('Data do resumo')).toBeDisabled();
-    await user.click(screen.getByRole('button', { name: 'Filtrar por célula' })); await user.click(await screen.findByText('Célula A'));
+    await user.click(screen.getByRole('button', { name: 'Filtrar por célula' })); await user.click(await screen.findByRole('menuitemcheckbox', {name:'Célula A'}));
     expect(screen.getByTestId('summary-target')).toHaveTextContent('250');
     const calls = fetchProductionEntriesRange.mock.calls.length;
     fetchGoalProgressContext.mockResolvedValue({ goals: [{ ...goals[0], target: 200 }], calendar });
