@@ -1,5 +1,5 @@
 import { ReportRecipientsPanel } from '@/components/users/ReportRecipients';
-import { telegramReportAction } from '@/lib/telegramReports';
+import { telegramReportAction, telegramStatusLabels } from '@/lib/telegramReports';
 import TelegramReportControls from '@/components/users/TelegramReportControls';
 import { useState, useEffect } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
@@ -796,7 +796,7 @@ export default function Users({ reportsOnly = false }) {
                                     : 'bg-yellow-500/5 text-yellow-600 border-yellow-500/20'
                                 }
                               >
-                                {log.status === 'sent' ? 'Enviado' : log.status === 'failed' ? 'Falhou' : 'Fila / Processando'}
+                                {log.status === 'sent' ? 'Enviado' : log.status === 'failed' ? 'Falhou' : telegramStatusLabels[log.status] || 'Fila / Processando'}
                               </Badge>
                             </td>
                             <td className="p-3 capitalize text-muted-foreground">{log.provider || 'Resend'}</td>
