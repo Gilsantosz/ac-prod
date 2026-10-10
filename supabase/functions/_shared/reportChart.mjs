@@ -8,7 +8,7 @@ import { REPORT_LOGO_PNG_BASE64, REPORT_LOGO_SHA256 } from './reportChartBrand.m
 // Keep the delivery identity stable for cosmetic changes: a new design must not
 // automatically resend a closing that was already accepted by Telegram.
 export const REPORT_CHART_VERSION = 'production-goals-chart-v1';
-export const REPORT_CHART_DESIGN = 'production-dashboard-v3';
+export const REPORT_CHART_DESIGN = 'daily-summary-dashboard-v4';
 const ROWS_PER_PAGE = 8, MAX_PAGES = 4, WIDTH = 1000;
 const number = value => value == null ? 'sem base' : Number(value).toLocaleString('pt-BR', {maximumFractionDigits:3});
 const label = value => String(value ?? '').replace(/[\r\n\t]/g, ' ').slice(0, 120);
@@ -34,7 +34,7 @@ export function chartRows(snapshot) {
   return snapshot.summary.byCell.map(row => ({
     cell:label(row.cell), unit:label(row.unitLabel), target:row.target,
     realized:row.entries && !row.measurementPending ? row.realized : null,
-    attainment:row.entries && row.efficiencyTarget != null ? row.efficiencyTarget : null,
+    attainment:row.entries && !row.measurementPending && row.efficiencyTarget != null ? row.efficiencyTarget : null,
     note:!row.entries ? 'Sem apontamentos' : row.measurementPending ? 'Medição física pendente' : row.efficiencyTarget == null ? 'Sem meta comparável completa' : null,
   }));
 }
@@ -48,17 +48,35 @@ export function dashboardMetrics(rows) {
     highlight: measured.reduce((best, row) => !best || row.attainment > best.attainment ? row : best, null),
   };
 }
+const shiftColors = {
+  '1º Turno': { background:'#fffbeb', ink:'#78350f' },
+  '2º Turno': { background:'#e0f2fe', ink:'#0c4a6e' },
+  '3º Turno': { background:'#ede9fe', ink:'#4c1d95' },
+};
+function cellVisual(cell) {
+  const name=String(cell).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  if(name.includes('bordo') || name.includes('borda'))return {icon:'ruler',background:'#fef3c7',ink:'#b45309'};
+  if(name.includes('capas'))return {icon:'layers',background:'#ffedd5',ink:'#c2410c'};
+  if(name.includes('corte') || name.includes('serra'))return {icon:'scissors',background:'#ffe4e6',ink:'#be123c'};
+  if(name.includes('embal'))return {icon:'package',background:'#fef3c7',ink:'#b45309'};
+  if(name.includes('exped'))return {icon:'truck',background:'#dbeafe',ink:'#1d4ed8'};
+  if(name.includes('furac'))return {icon:'drill',background:'#cffafe',ink:'#0e7490'};
+  if(name.includes('marcen'))return {icon:'tree',background:'#d1fae5',ink:'#047857'};
+  if(name.includes('separ'))return {icon:'shuffle',background:'#ffedd5',ink:'#c2410c'};
+  if(name.includes('usin') || name.includes('cnc'))return {icon:'gear',background:'#e2e8f0',ink:'#475569'};
+  return {icon:'factory',background:'#dbeafe',ink:'#1d4ed8'};
+}
 export async function renderReportCharts(snapshot) {
   const rows = chartRows(snapshot);
   if (rows.length > ROWS_PER_PAGE * MAX_PAGES) throw new Error('REPORT_CHART_TOO_LARGE');
   if (!rows.length) return [];
   await loadFont();
   const logo=await loadLogo();
-  const charts = [];
-  const metrics = dashboardMetrics(rows), date = snapshot.productiveDate.split('-').reverse().join('/');
-  const colors = {ink:'#17243b',muted:'#61738d',blue:'#367bf5',green:'#129c73',amber:'#e9a326',border:'#e2e8f2',paper:'#f1f5fa'};
+  const charts = [], date = snapshot.productiveDate.split('-').reverse().join('/');
+  const colors = {ink:'#0f172a',muted:'#475569',blue:'#2563eb',green:'#047857',amber:'#b45309',border:'#e2e8f0',paper:'#f1f5f9'};
+  const tableY=280, bodyY=460, rowHeight=90;
   for (let offset = 0; offset < rows.length; offset += ROWS_PER_PAGE) {
-    const page = rows.slice(offset, offset + ROWS_PER_PAGE), height = 594 + page.length * 126;
+    const page = rows.slice(offset, offset + ROWS_PER_PAGE), height = bodyY + page.length * rowHeight + 88;
     const image = PImage.make(WIDTH, height), ctx = image.getContext('2d');
     const rect = (x,y,w,h,color) => {ctx.fillStyle=color;ctx.fillRect(x,y,w,h);};
     const text = (value,x,y,size=24,color=colors.ink,maxWidth=920,strong=false,align='left') => {
@@ -74,70 +92,87 @@ export async function renderReportCharts(snapshot) {
       ctx.quadraticCurveTo(x,y+h,x,y+h-r);ctx.lineTo(x,y+r);ctx.quadraticCurveTo(x,y,x+r,y);ctx.closePath();
       ctx.fillStyle=color;ctx.fill();
     };
-    const card = (x,y,w,h,color='#ffffff') => {rounded(x,y+3,w,h,'#e3eaf4');rounded(x,y,w,h,color,18);};
-    const percent = value => `${Number(value).toLocaleString('pt-BR',{maximumFractionDigits:1})}%`;
-    const signed = value => `${value>0?'+':''}${number(value)}`;
-    const arc = (x,y,angle,color) => {
-      ctx.lineWidth=15;ctx.strokeStyle=color;ctx.beginPath();
-      const steps=Math.max(1,Math.ceil(angle*30));
-      for(let i=0;i<=steps;i++){const a=-Math.PI/2+angle*i/steps,px=x+70*Math.cos(a),py=y+70*Math.sin(a);if(i===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);}
-      ctx.stroke();
+    const line=(points,color=colors.border,width=1)=>{ctx.strokeStyle=color;ctx.lineWidth=width;ctx.beginPath();points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.stroke();};
+    const circle=(x,y,r,color)=>{ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();};
+    // Vector icons use the same industrial symbols as the DailySummary cards.
+    const icon=(name,x,y,size,color)=>{
+      const stroke=points=>line(points.map(([a,b])=>[x+a*size/24,y+b*size/24]),color,Math.max(1.5,size/12));
+      const round=(a,b,r)=>stroke(Array.from({length:33},(_,i)=>[a+r*Math.cos(i*Math.PI/16),b+r*Math.sin(i*Math.PI/16)]));
+      if(name==='clock'){round(12,12,9);stroke([[12,5],[12,12],[17,12]]);}
+      else if(name==='calendar'){stroke([[3,5],[21,5],[21,21],[3,21],[3,5]]);stroke([[3,10],[21,10]]);stroke([[8,2],[8,7]]);stroke([[16,2],[16,7]]);stroke([[8,16],[12,16],[12,13]]);}
+      else if(name==='target'){round(12,12,9);round(12,12,6);round(12,12,3);}
+      else if(name==='trend'){stroke([[3,18],[9,12],[13,16],[21,5]]);stroke([[15,5],[21,5],[21,11]]);}
+      else if(name==='bars'){stroke([[3,3],[3,21],[22,21]]);stroke([[8,18],[8,13]]);stroke([[13,18],[13,7]]);stroke([[18,18],[18,11]]);}
+      else if(name==='scissors'){round(5,5,3);round(5,19,3);stroke([[7,7],[21,21]]);stroke([[7,17],[21,3]]);}
+      else if(name==='tree'){stroke([[12,2],[5,11],[9,11],[3,18],[10,18],[10,22],[14,22],[14,18],[21,18],[15,11],[19,11],[12,2]]);}
+      else if(name==='package'){stroke([[3,7],[12,2],[21,7],[21,17],[12,22],[3,17],[3,7],[12,12],[21,7]]);stroke([[12,12],[12,22]]);stroke([[7,4],[16,9]]);}
+      else if(name==='ruler'){stroke([[3,7],[7,3],[21,17],[17,21],[3,7]]);for(let i=0;i<4;i++)stroke([[8+i*3,6+i*3],[6+i*3,8+i*3]]);}
+      else if(name==='gear'){stroke(Array.from({length:33},(_,i)=>{const a=i*Math.PI/16,r=i%4===0?11:8;return [12+r*Math.cos(a),12+r*Math.sin(a)];}));round(12,12,3);}
+      else if(name==='layers'){for(let i=0;i<3;i++)stroke([[3,6+i*5],[12,2+i*5],[21,6+i*5],[12,10+i*5],[3,6+i*5]]);}
+      else if(name==='truck'){stroke([[2,5],[14,5],[14,18],[2,18],[2,5]]);stroke([[14,10],[19,10],[22,14],[22,18],[14,18]]);round(6,19,2);round(18,19,2);}
+      else if(name==='drill'){stroke([[3,4],[18,4],[18,10],[3,10],[3,4]]);stroke([[8,10],[8,21],[13,21],[13,10]]);stroke([[18,7],[23,7]]);}
+      else if(name==='shuffle'){stroke([[3,5],[7,5],[17,19],[21,19]]);stroke([[3,19],[7,19],[17,5],[21,5]]);stroke([[18,2],[21,5],[18,8]]);stroke([[18,16],[21,19],[18,22]]);}
+      else {stroke([[3,21],[3,10],[8,14],[8,10],[14,14],[14,3],[20,3],[20,21],[3,21]]);stroke([[7,17],[7,19]]);stroke([[11,17],[11,19]]);stroke([[16,17],[16,19]]);}
     };
-    const ring = (x,y,value,color) => {
-      arc(x,y,Math.PI*2,'#e8eef6');
-      if (Number.isFinite(value) && value>0) arc(x,y,Math.PI*2*Math.min(value,100)/100,color);
-      text(value==null?'—':percent(value),x,y+10,39,value==null?colors.muted:colors.ink,134,true,'center');
-      text('DA META',x,y+39,18,colors.muted,130,false,'center');
-    };
-    rect(0,0,WIDTH,height,colors.paper);rect(0,0,WIDTH,152,'#00522d');rect(0,149,WIDTH,3,'#ffed00');
-    rounded(32,20,64,64,'#ffffff',12);ctx.drawImage(logo,36,24,56,56);
-    text('Leo Flow',112,53,33,'#ffed00',400,true);text('Leo Madeiras',112,77,20,'#d5e8df',400);
-    text('PAINEL DE PRODUÇÃO',32,108,32,'#ffffff',630,true);
-    text(`${label(snapshot.sector.name)}  •  ${snapshot.filters.shifts.join(' + ')}`,32,138,22,'#b9cbe5',920);
-    rounded(759,28,209,45,'#156446',12);text(date,864,59,25,'#ffffff',185,true,'center');
-    text(`Data produtiva · Rev. ${snapshot.revision}`,968,104,20,'#b9cbe5',300,false,'right');
-    const stats = [
-      {x:32,title:'CÉLULAS NO PAINEL',value:String(metrics.cells),note:`${rows.length} comparativos por unidade`,color:colors.blue},
-      {x:348,title:'COM MEDIÇÃO',value:String(metrics.measuredCells),note:'células com produção registrada',color:colors.green},
-      {x:664,title:'METAS ATINGIDAS',value:`${metrics.metGoals} / ${metrics.comparableGoals}`,note:'comparativos com atingimento',color:colors.amber},
-    ];
-    for(const stat of stats){card(stat.x,176,304,111);text(stat.title,stat.x+20,207,20,colors.muted,266,true);text(stat.value,stat.x+20,251,43,stat.color,266,true);text(stat.note,stat.x+20,276,18,colors.muted,266);}
-    card(32,309,936,183);
-    const hero = metrics.highlight, heroColor=hero?.attainment>=100?colors.green:colors.amber;
-    ring(137,400,hero?.attainment ?? null,heroColor);
-    text(hero?'MELHOR ATINGIMENTO MEDIDO':'AGUARDANDO MEDIÇÕES',245,345,18,colors.muted,670,true);
-    text(hero?`${hero.cell} · ${hero.unit}`:'Sem produção registrada',245,382,30,colors.ink,670,true);
-    const values = [
-      {x:245,title:'PRODUZIDO',value:hero?number(hero.realized):'—',color:colors.ink},
-      {x:485,title:'META',value:hero?number(hero.target):'—',color:colors.ink},
-      {x:725,title:'SALDO DA META',value:hero&&hero.target!=null?signed(hero.realized-hero.target):'—',color:heroColor},
-    ];
-    for(const v of values){text(v.title,v.x,416,18,colors.muted,208,true);text(v.value,v.x,451,34,v.color,208,true);text(hero?.unit || 'sem base comparável',v.x,475,18,colors.muted,208);}
-    text('Produção × meta por célula',32,535,29,colors.ink,500,true);
-    rect(630,521,12,12,colors.green);text('Meta atingida',650,534,19,colors.muted,135);
-    rect(800,521,12,12,colors.amber);text('Abaixo da meta',820,534,19,colors.muted,148);
-    const maxAttainment=Math.max(125,...page.map(row=>Number.isFinite(row.attainment)?row.attainment:0));
-    // Values above 200% retain their label; the scale is capped and marked.
-    const scale=Math.min(200,maxAttainment), barX=52, barW=896;
+    rect(0,0,WIDTH,height,colors.paper);
+    rounded(16,12,968,height-24,'#e2e8f0',22);rounded(16,8,968,height-24,'#ffffff',22);
+    rounded(32,24,64,64,'#ffffff',12);ctx.drawImage(logo,36,28,56,56);
+    text('Resumo Diário',112,53,34,colors.ink,575,true);
+    text('Leo Flow · Leo Madeiras',112,83,22,colors.muted,575);
+    rounded(762,35,206,35,'#eff6ff',10);text(`RELATÓRIO · ${charts.length+1}/${Math.ceil(rows.length/ROWS_PER_PAGE)}`,865,59,18,colors.blue,190,true,'center');
+    line([[32,110],[968,110]]);
+    rounded(32,130,42,42,'#f1f5f9',10);icon('factory',41,139,24,colors.muted);
+    text('Setor:',92,159,25,colors.ink,90,true);text(label(snapshot.sector.name),172,159,25,colors.ink,264);
+    line([[448,130],[448,174]]);
+    rounded(476,130,42,42,'#f1f5f9',10);icon('calendar',485,139,24,colors.muted);
+    const dateLabel=snapshot.period?.mode==='last_productive_day'?'Último dia produtivo:':'Data produtiva:';
+    text(dateLabel,536,159,24,colors.ink,263,true);text(date,968,159,24,colors.ink,157,false,'right');
+    const selectedShifts=snapshot.filters.shifts, chipWidth=(936-Math.max(0,selectedShifts.length-1)*10)/Math.max(1,selectedShifts.length);
+    selectedShifts.forEach((shift,i)=>{
+      const tone=shiftColors[shift] || {background:'#f1f5f9',ink:colors.ink}, x=32+i*(chipWidth+10);
+      rounded(x,198,chipWidth,54,tone.background,10);icon('clock',x+chipWidth/2-79,212,26,tone.ink);
+      text(label(shift),x+chipWidth/2+15,233,25,tone.ink,Math.max(60,chipWidth-54),true,'center');
+    });
+    rounded(32,tableY,936,bodyY-tableY+page.length*rowHeight,'#f8fafc',16);
+    rect(33,tableY+17,934,bodyY-tableY-17+page.length*rowHeight,'#ffffff');
+    rounded(50,tableY+17,48,48,'#dbeafe',12);icon('factory',60,tableY+27,28,colors.blue);
+    text('Resumo por célula',118,tableY+52,32,colors.ink,700,true);
+    rect(33,350,356,110,'#f8fafc');
+    rounded(390,350,578,44,'#1e3a8a',10);rect(390,371,578,23,'#1e3a8a');
+    icon('bars',578,360,25,'#ffffff');text('Total por célula',616,381,24,'#ffffff',315,true);
+    text('Célula / unidade',52,428,22,colors.muted,310,true);
+    rect(390,394,578,66,'#eff6ff');
+    const headings=[{x:480,icon:'target',label:'Meta vigente',color:'#ef4444',width:164},{x:680,icon:'factory',label:'Produzido',color:colors.muted,width:202},{x:879,icon:'trend',label:'Atingimento',color:'#ef4444',width:164}];
+    for(const h of headings){icon(h.icon,h.x-12,402,24,h.color);text(h.label,h.x,451,22,colors.muted,h.width,true,'center');}
     for (let i=0;i<page.length;i++) {
-      const row=page[i], y=554+i*126, color=row.attainment>=100?colors.green:colors.amber;
-      card(32,y,936,114);text(`${row.cell} · ${row.unit}`,52,y+34,26,colors.ink,570,true);
-      const detail = row.realized==null?`Meta ${number(row.target)} ${row.unit}  ·  ${row.note}`:`Produzido ${number(row.realized)}  /  Meta ${number(row.target)} ${row.unit}`;
-      text(detail,52,y+64,23,colors.muted,896);
-      if (row.attainment != null && Number.isFinite(row.attainment)) {
-        text(`${percent(row.attainment)}${row.attainment>scale?' ↑':''}`,948,y+35,32,color,290,true,'right');
-        rounded(barX,y+83,barW,12,'#e8eef6',6);
-        if(row.attainment>0)rounded(barX,y+83,Math.max(12,barW*Math.max(0,Math.min(scale,row.attainment))/scale),12,color,6);
-        rect(barX+barW*100/scale,y+78,3,22,colors.blue);
-      } else {
-        rounded(721,y+12,227,34,'#f0f4f9',9);text('SEM ATINGIMENTO',834,y+36,18,colors.muted,207,true,'center');
-        // No percentage or production bar for an absent physical measurement.
-        rect(52,y+86,896,2,'#edf1f7');
+      const row=page[i], y=bodyY+i*rowHeight, visual=cellVisual(row.cell);
+      rect(33,y,934,rowHeight,i%2?'#f8fafc':'#ffffff');
+      circle(74,y+45,26,visual.background);icon(visual.icon,59,y+30,30,visual.ink);
+      text(row.cell,112,y+36,27,colors.ink,258,true);
+      ctx.font='20px LeoReport';const unitWidth=Math.min(254,ctx.measureText(row.unit).width+24);
+      rounded(112,y+48,unitWidth,28,'#e2e8f0',12);text(row.unit,124,y+69,20,colors.muted,230);
+      text(row.target==null?'—':number(row.target),480,y+53,30,colors.blue,158,true,'center');
+      if(row.realized!=null)text(number(row.realized),680,y+53,30,colors.ink,190,true,'center');
+      else {
+        const pending=row.note==='Medição física pendente', tone=pending?colors.amber:colors.muted;
+        text(pending?'medição física':'sem',680,y+38,22,tone,202,true,'center');
+        text(pending?'pendente':'apontamentos',680,y+64,22,tone,202,false,'center');
       }
+      if(row.attainment!=null && Number.isFinite(row.attainment)) {
+        const color=row.attainment>=100?colors.green:colors.amber;
+        text(`${Number(row.attainment).toLocaleString('pt-BR',{maximumFractionDigits:3})}%`,879,y+37,28,color,158,true,'center');
+        const barX=817,barWidth=124,scale=125;
+        rounded(barX,y+55,barWidth,8,'#e2e8f0',4);
+        if(row.attainment>0)rounded(barX,y+55,Math.max(8,barWidth*Math.min(scale,row.attainment)/scale),8,color,4);
+        rect(barX+barWidth*100/scale,y+52,2,14,colors.blue);
+      } else text('—',879,y+53,28,colors.muted,158,false,'center');
+      line([[33,y],[967,y]],'#e2e8f0');
     }
-    text('Traço azul: meta de 100%  •  Ausência de apontamento não representa produção zero.',32,height-34,19,colors.muted,936);
-    text(`Fonte: Resumo Diário  •  ${label(snapshot.sector.name)}  •  ${date}`,32,height-10,18,colors.muted,750);
-    text(`${charts.length+1} / ${Math.ceil(rows.length/ROWS_PER_PAGE)}`,968,height-10,18,colors.muted,150,true,'right');
+    const bottom=bodyY+page.length*rowHeight;
+    for(const x of [390,570,790])line([[x,394],[x,bottom]],x===390?'#bfdbfe':'#edf2f7');
+    text('Fonte: Resumo Diário · Metas vigentes e unidades preservadas.',32,height-55,19,colors.muted,936);
+    text('Traço azul: meta de 100% · Sem apontamentos: atingimento indisponível.',32,height-31,18,colors.muted,936);
+    text(`Revisão ${snapshot.revision}`,968,height-55,18,colors.muted,140,false,'right');
     const chunks=[];
     const output=new Writable({write(chunk,_encoding,done){chunks.push(Buffer.from(chunk));done();}});
     await PImage.encodePNGToStream(image,output);
@@ -146,8 +181,8 @@ export async function renderReportCharts(snapshot) {
     const hash=await crypto.subtle.digest('SHA-256',png);
     const panelUrl=`https://leoflow.net/resumo-diario?date=${encodeURIComponent(snapshot.productiveDate)}&sector=${encodeURIComponent(snapshot.sector.id)}&report=${encodeURIComponent(snapshot.reportId)}`;
     charts.push({version:REPORT_CHART_VERSION,design:REPORT_CHART_DESIGN,logoSha256:REPORT_LOGO_SHA256,width:WIDTH,height,pngBase64:png.toString('base64'),sha256:Buffer.from(hash).toString('hex'),
-      caption:`📊 Painel de produção · ${label(snapshot.sector.name)} · ${date} · ${charts.length+1}/${Math.ceil(rows.length/ROWS_PER_PAGE)}\nProduzido × meta por célula. Traço azul: 100%. Sem apontamentos = sem medição de atingimento.${page.some(row=>row.attainment>200)?' ↑ Barra limitada a 200%; percentual real exibido.':''}\n🔎 Abrir painel interativo (login): ${panelUrl}`,
-      alt:`Produção e meta por célula, ${label(snapshot.sector.name)}, ${snapshot.productiveDate}, página ${charts.length+1}`});
+      caption:`📊 Resumo Diário · ${label(snapshot.sector.name)} · ${date} · ${charts.length+1}/${Math.ceil(rows.length/ROWS_PER_PAGE)}\n🎯 Meta vigente · 🏭 Produzido · 📈 Atingimento\nSem apontamentos: atingimento indisponível. Traço azul: meta de 100%. Percentuais preservados, inclusive acima de 100%.${page.some(row=>row.attainment>125)?' ↑ Barra limitada a 125%; percentual real exibido.':''}\n🔎 Abrir painel interativo (login): ${panelUrl}`,
+      alt:`Resumo por célula e unidade, ${label(snapshot.sector.name)}, ${snapshot.productiveDate}, página ${charts.length+1}`});
   }
   return charts;
 }

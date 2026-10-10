@@ -16,14 +16,16 @@ test('chart preserves canonical goals, attainment and units without plotting abs
  assert.deepEqual(rows[0],{cell:'Corte',unit:'peças',target:150,realized:136,attainment:136/150*100,note:null});
  assert.equal(rows[1].unit,'metros');assert.equal(rows[1].attainment,120);
  assert.equal(rows[2].realized,null);assert.equal(rows[2].attainment,null);assert.equal(rows[2].note,'Sem apontamentos');
- assert.equal(rows[3].realized,null);assert.equal(rows[3].note,'Medição física pendente');
+ assert.equal(rows[3].realized,null);assert.equal(rows[3].attainment,null);assert.equal(rows[3].note,'Medição física pendente');
+ const pending=snapshot();pending.summary.byCell[3].efficiencyTarget=100;
+ assert.equal(chartRows(pending)[3].attainment,null,'pending physical measurement must not produce a goal bar');
  assert.throws(()=>chartRows({...snapshot(),coverage:{complete:false}}),/REPORT_QUERY_INCOMPLETE/);
 });
 test('frozen PNG has bounded dimensions and detects altered bytes; photo parts retain stable indexes',async()=>{
  const started=performance.now(),snap=snapshot();snap.charts=await renderReportCharts(snap);
  const chart=snap.charts[0],bytes=await frozenChartBytes(chart);
  assert.equal(bytes.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
- assert.equal(bytes.readUInt32BE(16),1000);assert.equal(bytes.readUInt32BE(20),1098);
+ assert.equal(bytes.readUInt32BE(16),1000);assert.equal(bytes.readUInt32BE(20),908);
  assert.equal(chart.design,REPORT_CHART_DESIGN);assert.equal(chart.version,REPORT_CHART_VERSION);
  assert.equal(chart.logoSha256,REPORT_LOGO_SHA256);assert.match(chart.caption,/Abrir painel interativo/);
  assert.match(chart.caption,/sector=synthetic-sector&report=synthetic/);assert.ok(Array.from(chart.caption).length<=1024);
@@ -49,7 +51,7 @@ test('dashboard distinguishes cells from unit comparisons and never averages mix
 });
 test('dashboard paginates, preserves percentages above the visible scale and bounds the all-missing panel',async()=>{
  const snap=snapshot();snap.summary.byCell=Array.from({length:9},(_,i)=>({...snap.summary.byCell[0],cell:'Célula com um nome longo '+i,realized:450,efficiencyTarget:300}));
- const charts=await renderReportCharts(snap);assert.equal(charts.length,2);assert.equal(charts[0].height,1602);assert.equal(charts[1].height,720);
+ const charts=await renderReportCharts(snap);assert.equal(charts.length,2);assert.equal(charts[0].height,1268);assert.equal(charts[1].height,638);
  assert.match(charts[0].caption,/percentual real exibido/);assert.equal(chartRows(snap)[0].attainment,300);
  for(const chart of charts)assert.ok((await frozenChartBytes(chart)).length<500000);
  snap.summary.byCell=snapshot().summary.byCell.map(r=>({...r,entries:0,efficiencyTarget:null}));

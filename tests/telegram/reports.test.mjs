@@ -121,7 +121,7 @@ test('long reports preserve every cell and deterministic parts under Telegram li
   snap.summary.byCell = Array.from({ length: 180 }, (_, i) => ({ cell: `Célula ${i}`, entries: 1, realized: i, target: 100, unitLabel: 'peças' }));
   const parts = renderTelegramReport(snap);
   assert.ok(parts.length > 1); assert.ok(parts.every(p => p.text.length <= 4096 && p.state === 'pending'));
-  for (let i = 0; i < 180; i++) assert.match(parts.map(p => p.text).join('\n'), new RegExp(`Célula ${i}:`));
+  for (let i = 0; i < 180; i++) assert.match(parts.map(p => p.text).join('\n'), new RegExp(`Célula ${i} · peças`));
   assert.deepEqual(parts, renderTelegramReport(snap));
 });
 
@@ -171,8 +171,17 @@ test('comparative message preserves exact target, attainment and gap without mix
   const snapshot=buildReportSnapshot(data,period,{id:'sector-a',name:'LSM',active:true});
   const message=renderTelegramReport(snapshot).map(p=>p.text).join('\n');
   assert.match(message,/📅 Último dia produtivo: 08\/10\/2026/);
-  assert.match(message,/🎯 Meta: 80 peças/);assert.match(message,/🏭 Produzido: 70 peças/);
+  assert.match(message,/🎯 Meta vigente: 80 peças/);assert.match(message,/🏭 Produzido: 70 peças/);
   assert.match(message,/🟡 Atingimento: 87,5%/);assert.match(message,/📉 Diferença da meta: -10 peças/);
-  const meters=message.split('🔹 Borda:')[1].split('\n\n')[0];
+  const meters=message.split('📏 Borda · metros')[1].split('\n\n')[0];
   assert.match(meters,/12,5 metros/);assert.match(meters,/Sem meta comparável/);assert.doesNotMatch(meters,/Atingimento:.*%/);
+});
+
+test('daily-summary message uses the selected shift colours and does not claim measured production without physical data',()=>{
+  const snap={productiveDate:'2026-09-29',period:{mode:'last_productive_day'},sector:{id:'a',name:'LSM'},reportId:'r',revision:1,generatedAt:'2026-10-10T12:00:00Z',timezone:'America/Sao_Paulo',filters:{cells:[],shifts:['2º Turno']},coverage:{complete:true,eligibleRows:1},observations:[],summary:{byCell:[{cell:'Corte',unitLabel:'chapas',entries:1,measurementPending:true,realized:0,target:200,efficiencyTarget:0,differenceTarget:-200,downtime:3}],totalsByUnit:[]}};
+  const before=JSON.stringify(snap),message=renderTelegramReport(snap).map(p=>p.text).join('\n');
+  assert.match(message,/🟦 2º Turno/);assert.doesNotMatch(message,/🟨|🟪/);
+  assert.match(message,/✂️ Corte · chapas/);assert.match(message,/🏭 Produzido: medição física pendente/);
+  assert.match(message,/📈 Atingimento: —/);assert.doesNotMatch(message,/Produzido: 0 chapas|Atingimento: 0%/);
+  assert.match(message,/⏸️ Paradas: 3 min/);assert.equal(JSON.stringify(snap),before);
 });
