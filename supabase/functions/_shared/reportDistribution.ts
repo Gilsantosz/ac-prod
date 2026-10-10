@@ -19,7 +19,8 @@ export async function prepareTelegramBatch(client: any, schedule: any, context: 
    canonicalData=await fetchCanonicalReportData(client,period.from,period.to);
   }
   const prepared=await prepareTelegramReport(client,personal,context,{...options,runId:existing.id,test:parent.distribution_snapshot.test,override,canonicalData});
-  // The frozen list points at the child placeholder; a duplicate occurrence can point at its already frozen run.
+  // Retain a durable reference to the canonical occurrence; its actual outcome governs the alias.
+  if (prepared.run.id!==existing.id && !existing.report_snapshot) await checked(client.from('report_schedule_runs').update({report_snapshot:{duplicateRunId:prepared.run.id}}).eq('id',existing.id).is('report_snapshot',null));
   runs.push(prepared.run);
  }
  return {parent,runs};
@@ -28,12 +29,14 @@ export async function deliverTelegramBatch(client: any, parent: any, options: an
  const children=await checked(client.from('report_schedule_runs').select('*').eq('parent_run_id',parent.id));
  const results=[];
  for (const child of children) {
-  if (!child.report_snapshot && child.last_error==='REPORT_DUPLICATE_OCCURRENCE') { results.push({status:'skipped',success:true,runId:child.id}); continue; }
-  if (!child.report_snapshot) throw new Error('REPORT_SNAPSHOT_REQUIRED');
-  results.push(await deliverTelegramRun(client,child.id,options));
+  const canonicalId=child.report_snapshot?.duplicateRunId || child.id;
+  const canonical=canonicalId===child.id?child:await checked(client.from('report_schedule_runs').select('*').eq('id',canonicalId).eq('channel','telegram').single());
+  if (!canonical.report_snapshot?.coverage?.complete) throw new Error('REPORT_SNAPSHOT_REQUIRED');
+  results.push(await deliverTelegramRun(client,canonical.id,options));
  }
- const success=results.length>0 && results.every((r:any)=>r.success || r.status==='skipped');
- const status=success?'sent':results.some((r:any)=>r.status==='retry_wait')?'retry_wait':results.some((r:any)=>r.success)?'partial':'failed';
+ const allSkipped=results.length>0 && results.every((r:any)=>r.status==='skipped');
+ const success=!allSkipped && results.length>0 && results.every((r:any)=>r.success || r.status==='skipped');
+ const status=allSkipped?'skipped':success?'sent':results.some((r:any)=>r.status==='retry_wait')?'retry_wait':results.some((r:any)=>r.success)?'partial':'failed';
  await checked(client.from('report_schedule_runs').update({status,last_error:success?null:'REPORT_DISTRIBUTION_INCOMPLETE',next_retry_at:status==='retry_wait'?new Date(Date.now()+600000).toISOString():null,finished_at:success?new Date().toISOString():null}).eq('id',parent.id));
  return {runId:parent.id,status,success,results,error:success?null:'REPORT_DISTRIBUTION_INCOMPLETE'};
 }

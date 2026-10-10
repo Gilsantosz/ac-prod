@@ -49,12 +49,12 @@ Deno.serve(async request => {
         telegramConfiguration(client),
         checked(client.from('telegram_destinations').select('id,name,chat_id,thread_id,active,verified_at,tested_at,chat_title,bot_username,token_version,profile_id,link_verified_at').order('created_at')),
         checked(client.from('report_schedules').select('*').eq('channel','telegram').order('created_at')),
-        checked(client.from('report_schedule_runs').select('id,schedule_id,status,last_error,period_start,period_end,created_at,attempt_count,distribution_snapshot,revision:report_snapshot->revision,productiveDate:report_snapshot->productiveDate,filters:report_snapshot->filters').eq('channel','telegram').order('created_at',{ascending:false}).limit(50)),
+        checked(client.from('report_schedule_runs').select('id,schedule_id,status,last_error,period_start,period_end,created_at,attempt_count,distribution_snapshot,duplicateRunId:report_snapshot->duplicateRunId,revision:report_snapshot->revision,productiveDate:report_snapshot->productiveDate,filters:report_snapshot->filters').eq('channel','telegram').order('created_at',{ascending:false}).limit(50)),
         checked(client.from('profiles').select('id,name,email,report_email,report_phone,report_delivery_enabled,role,managed_cells,cell').eq('active',true)),
         checked(client.from('email_recipient_groups').select('id,name,active').eq('active',true)),
         checked(client.rpc('telegram_webhook_config_v1')),
       ]);
-      return response({ success: true, sector: context, configured: Boolean(config.token), tokenVersion: config.tokenVersion, capacityConfirmed: config.capacityConfirmed, canConfigureBot: profile.role === 'admin', botUsername: webhook.botUsername, webhookReady:webhook.webhookReady, recipients, groups, destinations, schedules: schedules.filter((s: any) => !s.filter_snapshot?.contact_test && cellsAllowed(s.cell_filter)), runs: runs.filter((r: any) => !r.distribution_snapshot && cellsAllowed(r.filters?.cells)) }, 200, cors);
+      return response({ success: true, sector: context, configured: Boolean(config.token), tokenVersion: config.tokenVersion, capacityConfirmed: config.capacityConfirmed, canConfigureBot: profile.role === 'admin', botUsername: webhook.botUsername, webhookReady:webhook.webhookReady, recipients, groups, destinations, schedules: schedules.filter((s: any) => !s.filter_snapshot?.contact_test && cellsAllowed(s.cell_filter)), runs: runs.filter((r: any) => !r.distribution_snapshot && !r.duplicateRunId && cellsAllowed(r.filters?.cells)) }, 200, cors);
     }
     if (body.action === 'configure_bot' || body.action === 'confirm_capacity') {
       if (profile.role !== 'admin') throw new Error('REPORT_ACCESS_DENIED');
@@ -91,7 +91,7 @@ Deno.serve(async request => {
       if (!dest.profile_id || !dest.link_verified_at) throw new Error('TELEGRAM_RECIPIENT_NOT_READY');
       const saved=await checked(client.from('report_schedules').insert({name:`Teste Telegram: ${dest.name}`,channel:'telegram',format:'text',report_type:'daily_production',report_types:['daily_production'],recipient_profile_ids:[dest.profile_id],recipient_group_ids:[],frequency:'daily',time_local:'07:00',timezone:'America/Sao_Paulo',period_mode:'previous_day',enabled:false,created_by:actor,filter_snapshot:{contact_test:true}}).select('id').single());
       const testSchedule=await scheduleById(saved.id);
-      const batch=await prepareTelegramBatch(client,testSchedule,context,{actor,test:true});
+      const batch=await prepareTelegramBatch(client,testSchedule,context,{actor,test:true,attemptKey:saved.id});
       const delivered=await deliverTelegramBatch(client,batch.parent,{actor,manual:true});
       if (!delivered.success) return response(delivered,200,cors);
       await checked(client.from('telegram_destinations').update({active:true}).eq('id',dest.id));

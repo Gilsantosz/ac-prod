@@ -244,6 +244,13 @@ try {
   const deliveredBatch=await deliverTelegramBatch(client,batch.parent,{actor:admin,manual:true,transport:privateTransport});
   eq(deliveredBatch.status,'sent');eq(privateCalls,2);
   eq((await deliverTelegramBatch(client,batch.parent,{actor:admin,manual:true,transport:privateTransport})).status,'sent');eq(privateCalls,2);
+  const repeated=await prepareTelegramBatch(client,await one('SELECT * FROM report_schedules WHERE id=$1',[personalSchedule]),{id:A,name:'LSM'},{actor:admin,test:true});
+  eq((await deliverTelegramBatch(client,repeated.parent,{actor:admin,manual:true,transport:privateTransport})).status,'sent');eq(privateCalls,2);
+  await db.query("UPDATE report_schedule_runs SET status='failed',last_error='TELEGRAM_REJECTED' WHERE id=$1",[batch.runs[0].id]);
+  const failedDuplicate=await prepareTelegramBatch(client,await one('SELECT * FROM report_schedules WHERE id=$1',[personalSchedule]),{id:A,name:'LSM'},{actor:admin,test:true});
+  eq((await deliverTelegramBatch(client,failedDuplicate.parent,{actor:admin,manual:true,transport:privateTransport})).success,false);eq(privateCalls,2);
+  const newTest=await prepareTelegramBatch(client,await one('SELECT * FROM report_schedules WHERE id=$1',[personalSchedule]),{id:A,name:'LSM'},{actor:admin,test:true,attemptKey:'explicit-new-test'});
+  eq((await deliverTelegramBatch(client,newTest.parent,{actor:admin,manual:true,transport:privateTransport})).status,'sent');eq(privateCalls,4);
   await db.query('SELECT report_contact_v1($1,$2,$3,$4,NULL,true)',[admin,viewer,A,'+5511777777777']);
   eq((await one('SELECT link_verified_at,active FROM telegram_destinations WHERE id=$1',[privateDest])),{link_verified_at:null,active:false});
   await scope(A,'authenticated',admin);
