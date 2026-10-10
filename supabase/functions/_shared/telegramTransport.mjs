@@ -54,14 +54,24 @@ export async function verifyTelegramDestination(token, destination, options = {}
 }
 const number = value => value == null ? 'sem base' : Number(value).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
 const label = value => String(value ?? '').replace(/[\r\n\t]/g, ' ').replace(/https?:\/\/\S+/gi, '').slice(0, 120);
+function cellIcon(cell) {
+  const name=String(cell || '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  return name.includes('corte') || name.includes('serra') ? '✂️' : name.includes('marcen') ? '🌲' : name.includes('embal') ? '📦'
+    : name.includes('bordo') || name.includes('borda') ? '📏' : name.includes('capas') ? '🪵' : name.includes('exped') ? '🚚'
+    : name.includes('furac') ? '🛠️' : name.includes('separ') ? '🔀' : name.includes('usin') || name.includes('cnc') ? '⚙️' : '🏭';
+}
 function comparisonLines(row) {
-  const unit = label(row.unitLabel);
-  const lines = [`🎯 Meta: ${number(row.target)} ${unit}`, `🏭 Produzido: ${row.entries ? number(row.realized) : 'sem apontamento'} ${unit}`];
-  if (row.efficiencyTarget != null) {
+  const unit = label(row.unitLabel), measured=Boolean(row.entries) && !row.measurementPending;
+  const produced=measured ? `${number(row.realized)} ${unit}` : row.measurementPending ? 'medição física pendente' : 'sem apontamentos';
+  const lines = [`🎯 Meta vigente: ${row.target==null?'— (sem base)':`${number(row.target)} ${unit}`}`, `🏭 Produzido: ${produced}`];
+  if (measured && row.efficiencyTarget != null) {
     lines.push(`${row.efficiencyTarget >= 100 ? '✅' : '🟡'} Atingimento: ${number(row.efficiencyTarget)}%`);
     if (row.differenceTarget != null) lines.push(`${row.differenceTarget >= 0 ? '📈' : '📉'} Diferença da meta: ${row.differenceTarget > 0 ? '+' : ''}${number(row.differenceTarget)} ${unit}`);
-  } else lines.push(`⚠️ ${row.entries ? 'Sem meta comparável completa; atingimento indisponível.' : 'Sem apontamentos; atingimento indisponível.'}`);
-  if (row.measurementPending) lines.push('⚠️ Medição física pendente; peças não substituem metros ou chapas.');
+  } else {
+    lines.push('📈 Atingimento: —');
+    lines.push(`⚠️ ${!row.entries ? 'Sem apontamentos; atingimento indisponível.' : row.measurementPending ? 'Medição física pendente; peças não substituem metros ou chapas.' : 'Sem meta comparável completa; atingimento indisponível.'}`);
+  }
+  if (row.downtime != null) lines.push(`⏸️ Paradas: ${number(row.downtime)} min`);
   return lines;
 }
 export function renderTelegramReport(snapshot) {
@@ -69,9 +79,9 @@ export function renderTelegramReport(snapshot) {
   const params = new URLSearchParams({ date: snapshot.productiveDate, sector: snapshot.sector.id, report: snapshot.reportId || '' });
   for (const shift of snapshot.filters.shifts) params.append('shift', shift);
   for (const cell of snapshot.filters.cells) params.append('cell', cell);
-  const lines = ['📊 LeoFlow — relatório de produção', `🏢 Setor: ${label(snapshot.sector.name)}`, `📅 ${snapshot.period.mode === 'last_productive_day' ? 'Último dia produtivo' : 'Data produtiva'}: ${snapshot.productiveDate.split('-').reverse().join('/')}`, `🕒 Turnos: ${snapshot.filters.shifts.join(', ')}`, ''];
-  for (const row of snapshot.summary.byCell) lines.push(`🔹 ${label(row.cell)}:`, ...comparisonLines(row), '');
-  lines.push('🧮 TOTAIS POR UNIDADE');
+  const lines = ['📊 Leo Flow · Leo Madeiras', '📋 RESUMO DIÁRIO', `🏢 Setor: ${label(snapshot.sector.name)}`, `📅 ${snapshot.period.mode === 'last_productive_day' ? 'Último dia produtivo' : 'Data produtiva'}: ${snapshot.productiveDate.split('-').reverse().join('/')}`, `🕒 Turnos: ${snapshot.filters.shifts.map(shift=>`${({'1º Turno':'🟨','2º Turno':'🟦','3º Turno':'🟪'})[shift] || '🕒'} ${label(shift)}`).join(' · ')}`, '', '🏭 RESUMO POR CÉLULA', ''];
+  for (const row of snapshot.summary.byCell) lines.push(`${cellIcon(row.cell)} ${label(row.cell)} · ${label(row.unitLabel)}`, ...comparisonLines(row), '');
+  lines.push('🧮 TOTAIS POR UNIDADE', '');
   for (const row of snapshot.summary.totalsByUnit) lines.push(`📦 ${label(row.unitLabel)}`, ...comparisonLines(row), '');
   if (!snapshot.coverage.eligibleRows) lines.push('⚠️ Nenhum apontamento válido neste período.');
   lines.push(...snapshot.observations.map(value => `⚠️ ${value}`), '', `🗓️ Gerado: ${new Date(snapshot.generatedAt).toLocaleString('pt-BR', { timeZone: snapshot.timezone })} | Revisão ${snapshot.revision}`, `Abrir no LeoFlow (login necessário): https://leoflow.net/resumo-diario?${params}`);
