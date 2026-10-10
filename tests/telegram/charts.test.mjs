@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {renderReportCharts,chartRows,frozenChartBytes} from '../../supabase/functions/_shared/reportChart.mjs';
+import {renderReportCharts,chartRows,frozenChartBytes,dashboardMetrics,REPORT_CHART_DESIGN,REPORT_CHART_VERSION} from '../../supabase/functions/_shared/reportChart.mjs';
 import {sendTelegramPhoto,reportDeliveryParts} from '../../supabase/functions/_shared/telegramTransport.mjs';
 const snapshot=()=>({reportId:'synthetic',revision:1,sector:{id:'synthetic-sector',name:'LSM'},productiveDate:'2026-10-08',generatedAt:'2026-10-09T15:00:00Z',timezone:'America/Sao_Paulo',period:{mode:'last_productive_day'},filters:{cells:['Corte','Bordo','Embalagem'],shifts:['1º Turno']},coverage:{complete:true,eligibleRows:3},observations:[],summary:{byCell:[
  {cell:'Corte',unitLabel:'peças',target:150,realized:136,efficiencyTarget:136/150*100,entries:1},
@@ -20,12 +20,30 @@ test('frozen PNG has bounded dimensions and detects altered bytes; photo parts r
  const started=performance.now(),snap=snapshot();snap.charts=await renderReportCharts(snap);
  const chart=snap.charts[0],bytes=await frozenChartBytes(chart);
  assert.equal(bytes.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
- assert.equal(bytes.readUInt32BE(16),1000);assert.equal(bytes.readUInt32BE(20),708);
+ assert.equal(bytes.readUInt32BE(16),1000);assert.equal(bytes.readUInt32BE(20),1098);
+ assert.equal(chart.design,REPORT_CHART_DESIGN);assert.equal(chart.version,REPORT_CHART_VERSION);
+ assert.equal(REPORT_CHART_VERSION,'production-goals-chart-v1','cosmetic redesign must not resend accepted automatic closings');
  assert.ok(bytes.length<500000);assert.match(chart.caption,/08\/10\/2026/);
  await assert.rejects(frozenChartBytes({...chart,sha256:'0'.repeat(64)}),/REPORT_CHART_INVALID/);
  const parts=reportDeliveryParts(snap);assert.equal(parts.at(-1).kind,'photo');assert.equal(parts.at(-1).index,parts.length-1);assert.equal(parts.at(-1).chartIndex,0);
  assert.deepEqual(parts,reportDeliveryParts(snap));assert.equal('pngBase64' in parts.at(-1),false);
  console.log(JSON.stringify({chartPngBytes:bytes.length,renderMs:Math.round(performance.now()-started)}));
+});
+test('dashboard distinguishes cells from unit comparisons and never averages mixed physical units',()=>{
+ const rows=chartRows(snapshot());rows.push({...rows[0],unit:'chapas',attainment:null,realized:null,note:'Sem apontamentos'});
+ const metrics=dashboardMetrics(rows);
+ assert.equal(metrics.cells,4);assert.equal(metrics.measuredCells,2);assert.equal(metrics.comparableGoals,2);assert.equal(metrics.metGoals,1);
+ assert.equal(metrics.highlight.cell,'Bordo');assert.equal(metrics.highlight.attainment,120);assert.equal(metrics.highlight.unit,'metros');
+ const missing=dashboardMetrics(rows.map(r=>({...r,realized:null,attainment:null})));
+ assert.equal(missing.highlight,null);assert.equal(missing.measuredCells,0);assert.equal(missing.metGoals,0);assert.equal(missing.comparableGoals,0);
+});
+test('dashboard paginates, preserves percentages above the visible scale and bounds the all-missing panel',async()=>{
+ const snap=snapshot();snap.summary.byCell=Array.from({length:9},(_,i)=>({...snap.summary.byCell[0],cell:'Célula com um nome longo '+i,realized:450,efficiencyTarget:300}));
+ const charts=await renderReportCharts(snap);assert.equal(charts.length,2);assert.equal(charts[0].height,1602);assert.equal(charts[1].height,720);
+ assert.match(charts[0].caption,/percentual real exibido/);assert.equal(chartRows(snap)[0].attainment,300);
+ for(const chart of charts)assert.ok((await frozenChartBytes(chart)).length<500000);
+ snap.summary.byCell=snapshot().summary.byCell.map(r=>({...r,entries:0,efficiencyTarget:null}));
+ assert.ok((await frozenChartBytes((await renderReportCharts(snap))[0])).length<500000);
 });
 test('oversize chart fails before allocation and normal reports without the option retain text delivery',async()=>{
  const snap=snapshot();snap.summary.byCell=Array.from({length:33},()=>snap.summary.byCell[0]);
