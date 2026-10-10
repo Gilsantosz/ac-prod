@@ -15,6 +15,7 @@ on:
       - 'tests/e2e/alerts-visibility.spec.js'
       - 'supabase/migrations/*mes_alert_diagnostic_readings*'
       - 'supabase/migrations/*mes_alert_diagnostic_complete_pieces*'
+      - 'supabase/migrations/*legacy_productivity_alert_rule_scope*'
       - 'src/lib/mesAlertsDashboard*'
       - 'src/config/appRoutes*'
       - 'scripts/mes-alerts-dashboard-smoke.mjs'
@@ -45,7 +46,7 @@ jobs:
       - run: npm ci
       - run: npm run test:unit -- src/lib/mesAlertsDashboard.test.js src/lib/mesLatestReadings.test.js src/lib/automationRules.test.js src/lib/__tests__/mesAlertLifecycle.test.js src/lib/alertDiagnosticInput.test.js src/hooks/useOperationalAlertDiagnostics.test.jsx src/hooks/useAutomationRunner.test.jsx src/components/traceability/OperationalAlertsPanel.test.jsx src/components/traceability/OperationalAlertsPanel.scope.test.jsx src/config/appRoutes.test.js
       - run: npm run test:unit -- src/lib/mesDiagnosticPieces.test.js
-      - run: node tests/alerts/readings-database.mjs && node tests/alerts/pieces-database.mjs && node tests/alerts/database.mjs
+      - run: node tests/alerts/readings-database.mjs && node tests/alerts/pieces-database.mjs && node tests/alerts/rule-scope-database.mjs && node tests/alerts/database.mjs
       - run: npx playwright install --with-deps chromium
       - run: npx playwright test tests/e2e/alerts-visibility.spec.js --project=chromium
         env:
