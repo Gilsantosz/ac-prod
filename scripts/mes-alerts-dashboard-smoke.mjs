@@ -180,6 +180,14 @@ try {
   }
   await writeFile(path.join(artifacts,'results.json'),JSON.stringify(results,null,2));
   console.log(JSON.stringify(results));
+} catch (error) {
+  for (const context of browser?.contexts() || []) {
+    for (const page of context.pages()) {
+      await page.screenshot({ path: path.join(artifacts, 'failure.png') }).catch(() => {});
+      await writeFile(path.join(artifacts, 'failure.txt'), await page.locator('body').innerText()).catch(() => {});
+    }
+  }
+  throw error;
 } finally {
   await browser?.close(); await server?.close(); await rm(root,{recursive:true,force:true});
 }

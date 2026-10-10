@@ -41,6 +41,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { supabase } from '@/lib/supabaseClient';
+import { useOperationalAlertDiagnostics } from '@/hooks/useOperationalAlertDiagnostics';
+import AlertDiagnosticStatus from '@/components/traceability/AlertDiagnosticStatus';
 import { cn } from '@/lib/utils';
 import OperationalAlertsPanel, {
   getAlertDate,
@@ -203,6 +205,7 @@ function AlertCard({ alert, onOpen }) {
 }
 
 export default function MesAlertsDashboardPage() {
+  const diagnostic = useOperationalAlertDiagnostics();
   const { user } = useAuth();
   const { context } = useSectorWorkspace() || {};
   const cacheScope = [user?.id, user?.permission_version, context?.id, context?.generation];
@@ -327,6 +330,7 @@ export default function MesAlertsDashboardPage() {
           <input aria-label="Pedido ou cliente" placeholder="Pesquisar…" value={filters.search} onChange={(event) => { setScope(null); setVisibleCount(40); setFilters((old) => ({ ...old, search: event.target.value })); }} className="mt-1.5 w-full rounded-xl border border-border bg-background p-2 text-foreground" />
         </label>
       </Card>
+      <AlertDiagnosticStatus diagnostic={diagnostic} />
       {!isLoading && !isError && <p className="text-xs text-muted-foreground" aria-live="polite">
         {countAlerts(alerts)} alerta(s) no recorte · Atualização automática a cada 15 s{dataUpdatedAt ? ` · Atualizado às ${new Date(dataUpdatedAt).toLocaleTimeString('pt-BR')}` : ''}
       </p>}

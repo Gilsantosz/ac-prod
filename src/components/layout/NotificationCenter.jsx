@@ -6,11 +6,13 @@ import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
 import { fetchActiveAlertCount } from '@/lib/mesAlertsDashboard';
 import { ACTIVE_ALERTS_QUERY_KEY } from '@/lib/operationalAlertService';
 import { supabase } from '@/lib/supabaseClient';
+import { useOperationalAlertDiagnostics } from '@/hooks/useOperationalAlertDiagnostics';
 
 export default function NotificationCenter() {
   const { user } = useAuth();
   const { context } = useSectorWorkspace() || {};
   const navigate = useNavigate();
+  const diagnostic = useOperationalAlertDiagnostics();
   const { data, isError, isPending } = useQuery({
     queryKey: [...ACTIVE_ALERTS_QUERY_KEY, user?.id, user?.permission_version, context?.id, context?.generation],
     queryFn: ({ signal }) => fetchActiveAlertCount(supabase, signal),
@@ -20,7 +22,8 @@ export default function NotificationCenter() {
     refetchIntervalInBackground: false,
   });
   const count = isError ? undefined : data;
-  const label = isError ? 'Abrir Alertas MES: falha ao consultar pendências' : isPending ? 'Abrir Alertas MES: consultando pendências' : count > 0 ? `Abrir Alertas MES: ${count} pendente${count !== 1 ? 's' : ''}` : 'Abrir Alertas MES';
+  const countLabel = count > 0 ? `Abrir Alertas MES: ${count} pendente${count !== 1 ? 's' : ''}` : 'Abrir Alertas MES';
+  const label = isError ? 'Abrir Alertas MES: falha ao consultar pendências' : isPending ? 'Abrir Alertas MES: consultando pendências' : diagnostic.error ? `${countLabel} · diagnóstico desatualizado` : countLabel;
 
   return (
     <button
@@ -30,7 +33,7 @@ export default function NotificationCenter() {
       aria-label={label}
       onClick={() => navigate('/alertas-mes')}
     >
-      {isError && <span className="absolute -right-1 -top-1 rounded-full bg-amber-500 px-1 text-xs text-white" aria-hidden="true">!</span>}
+      {(isError || diagnostic.error) && <span className="absolute -left-1 -top-1 rounded-full bg-amber-500 px-1 text-xs text-white" aria-hidden="true">!</span>}
       {count > 0 ? (
         <>
           <BellRing className="h-4.5 w-4.5 animate-pulse text-rose-500" />

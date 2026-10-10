@@ -124,7 +124,7 @@ async function diagnose(captured) {
     // 2. DIAGNÓSTICO: Peças Retidas / Paradas & Peças Especiais
     // ─────────────────────────────────────────────────────────────
     const pieces = await fetchCompleteAlertInput(() => supabase.from('production_pieces')
-      .select('id, piece_uid, piece_name, current_stage, status, updated_at, lot_id, production_order_id, pcp_import_batch_id, manual_joinery, manual_joinery_reason', { count: 'exact' })
+      .select('id, piece_uid, piece_name, current_stage, status, is_active, updated_at, lot_id, production_order_id, pcp_import_batch_id, manual_joinery, manual_joinery_reason', { count: 'exact' })
       .not('status', 'in', '(completed,cancelled,shipped)'));
 
     const groupedStuckPieces = {};
@@ -132,6 +132,7 @@ async function diagnose(captured) {
 
     if (pieces) {
       pieces.forEach(p => {
+        if (p.is_active === false || p.status === 'replaced') return;
         const lot = lotMap[p.lot_id] || {};
         const batch = batchMap[p.pcp_import_batch_id || lot.pcp_import_batch_id] || {};
         const customerName = lot.customer_name || lot.production_orders?.customer_name || 'Desconhecido';
@@ -201,7 +202,7 @@ async function diagnose(captured) {
       });
     }
 
-    // Consultas curtas, paginadas e com concorrência limitada evitam HTTP 400.
+    // POSTs limitados consultam apenas a última leitura, sem URLs extensas ou o histórico completo.
     const readingsMap = await fetchLatestMesReadings(supabase, stuckPieceIds);
 
     // Criar alertas agrupados de peças paradas por lote geral + pedido + etapa
@@ -281,7 +282,8 @@ async function diagnose(captured) {
         // 3a. Lote atrasado
         if (deliveryDateStr) {
           const delivery = new Date(deliveryDateStr);
-          if (delivery < nowDate && l.status !== 'shipped' && l.status !== 'cancelled') {
+          const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(nowDate);
+          if (deliveryDateStr.slice(0, 10) < today && !['completed', 'shipped', 'cancelled'].includes(l.status)) {
             const signature = `late_lot:${l.id}:${deliveryDateStr}`;
             activeSignatures.add(signature);
             alertsTriggered.push({
@@ -357,10 +359,10 @@ async function diagnose(captured) {
     // ─────────────────────────────────────────────────────────────
     // 6. DIAGNÓSTICO: Coletas com status error & pending/processing travadas (>15 min)
     // ─────────────────────────────────────────────────────────────
-    const collectionFailures = ['error', 'not_found', 'invalid', 'rejected', 'blocked', 'out_of_sequence', 'invalid_context'];
+    const collectionFailures = ['error', 'not_found', 'invalid', 'rejected', 'blocked', 'out_of_sequence', 'invalid_context', 'wrong_step', 'wrong_cell'];
     const collectionEvents = await fetchCompleteAlertInput(() => supabase.from('production_collection_events')
       .select('id, cell_name, operator_name, status, result_status, error_message, created_at, lot_code, customer_name', { count: 'exact' })
-      .or(`status.in.(error,pending,processing,rejected),result_status.in.(${collectionFailures.join(',')})`));
+      .or(`status.in.(${[...collectionFailures, 'pending', 'processing'].join(',')}),result_status.in.(${collectionFailures.join(',')})`));
 
     if (collectionEvents) {
       collectionEvents.forEach(evt => {

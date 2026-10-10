@@ -32,6 +32,9 @@ describe('MES Alert Lifecycle & Diagnostics Unit Tests', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-10-05T12:00:00Z'));
     vi.clearAllMocks();
+    vi.mocked(supabase.rpc).mockImplementation(async (name, args) => name === 'get_mes_diagnostic_readings_v1'
+      ? { data: { complete: true, requestedCount: args.p_piece_ids.length, readings: [] } }
+      : { data: { success: true }, error: null });
   });
 
   afterEach(() => {
@@ -97,14 +100,12 @@ describe('MES Alert Lifecycle & Diagnostics Unit Tests', () => {
       };
     });
 
-    vi.mocked(supabase.rpc).mockResolvedValue({ data: { success: true }, error: null });
-
     const result = await runOperationalAlertDiagnostics();
 
     expect(result.success).toBe(true);
     expect(supabase.rpc).toHaveBeenCalledWith('reconcile_mes_alerts', expect.any(Object));
     
-    const rpcArgs = vi.mocked(supabase.rpc).mock.calls[0][1];
+    const rpcArgs = vi.mocked(supabase.rpc).mock.calls.find(([name]) => name === 'reconcile_mes_alerts')[1];
     expect(rpcArgs.p_alerts).toHaveLength(1);
     expect(rpcArgs.p_alerts[0].signature).toBe('stuck_pieces_group:lot-general-x:lot-client-a:cut');
     expect(rpcArgs.p_alerts[0].cell).toBe('Corte');
@@ -186,6 +187,32 @@ describe('MES Alert Lifecycle & Diagnostics Unit Tests', () => {
     expect(resolveAlertCell('Usinagem',cells)).toBe('Usinagem CNC');
     expect(resolveAlertCell('drill',cells)).toBe('Furação');
     expect(() => resolveAlertCell('edge',[{name:'Bordo'},{name:'Borda'}])).toThrow('mais de uma célula');
+  });
+
+  it('não transforma peças inativas ou substituídas em novas retenções', async () => {
+    const pieces = [{ id: 'inactive', is_active: false, status: 'planned', current_stage: 'cut', updated_at: '2026-09-01T12:00:00Z' },
+      { id: 'replaced', status: 'replaced', current_stage: 'joinery', manual_joinery: true, updated_at: '2026-09-01T12:00:00Z' }];
+    vi.mocked(supabase.from).mockImplementation(table => ({select:()=>createMockQueryBuilder(table==='production_pieces'?pieces:[])}));
+    expect((await runOperationalAlertDiagnostics()).success).toBe(true);
+    expect(vi.mocked(supabase.rpc).mock.calls.find(([name])=>name==='reconcile_mes_alerts')[1].p_alerts).toEqual([]);
+  });
+
+  it('o prazo de hoje em Brasília ainda não é um atraso e lote concluído não fica atrasado', async () => {
+    const lots = [{id:'due-today',lot_code:'Today',status:'planned',production_orders:{delivery_date:'2026-10-05'}},
+      {id:'completed',lot_code:'Completed',status:'completed',production_orders:{delivery_date:'2026-10-01'}},
+      {id:'late',lot_code:'Late',status:'planned',production_orders:{delivery_date:'2026-10-04'}}];
+    vi.mocked(supabase.from).mockImplementation(table => ({select:()=>createMockQueryBuilder(table==='production_lots'?lots:[])}));
+    expect((await runOperationalAlertDiagnostics()).success).toBe(true);
+    expect(vi.mocked(supabase.rpc).mock.calls.find(([name])=>name==='reconcile_mes_alerts')[1].p_alerts.map(a=>a.signature)).toEqual(['late_lot:late:2026-10-04']);
+  });
+
+  it('inclui falhas por célula/etapa errada e falha no próprio status da coleta', async () => {
+    const events=[{id:'wrong-cell',status:'ignored',result_status:'wrong_cell',cell_name:'Corte'},
+      {id:'wrong-step',status:'ignored',result_status:'wrong_step',cell_name:'Corte'},
+      {id:'invalid',status:'invalid',cell_name:'Corte'}];
+    vi.mocked(supabase.from).mockImplementation(table=>({select:()=>createMockQueryBuilder(table==='production_collection_events'?events:[])}));
+    expect((await runOperationalAlertDiagnostics()).success).toBe(true);
+    expect(vi.mocked(supabase.rpc).mock.calls.find(([name])=>name==='reconcile_mes_alerts')[1].p_active_signatures).toEqual(events.map(e=>`collection_error:${e.id}`));
   });
 
   it.each(['maranello','sorrento','puxadores cava gallardos','Gallardos'])('maps the confirmed special-door stage %s to joinery',stage=>{

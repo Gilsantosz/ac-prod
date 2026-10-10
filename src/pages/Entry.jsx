@@ -134,17 +134,19 @@ export default function Entry() {
     initialData: [],
   });
 
+  const { run: runAutomations } = useAutomationRunner();
   const createEntry = (data) =>
-    base44.entities.ProductionEntry.create(data).then(() => {
+    base44.entities.ProductionEntry.create(data).then(async (saved) => {
       queryClient.invalidateQueries({ queryKey: ['production'] });
+      // The same callback handles immediate saves and the offline queue replay.
+      // An alert failure must never make the queue create the production twice.
+      try { await runAutomations(saved); } catch { toast.error('Produção salva; não foi possível registrar seus alertas.'); }
     });
 
   const { online, pending, syncing, save } = useOfflineSync(
     createEntry,
     (n) => toast.success(`${n} registro(s) sincronizado(s)`)
   );
-
-  const { run: runAutomations } = useAutomationRunner();
 
   // Processa e salva lançamentos normais
   const handleSubmit = async (data) => {
@@ -176,7 +178,6 @@ export default function Entry() {
       await save(normalizedPayload);
       if (online) {
         toast.success('Produção registrada');
-        await runAutomations(normalizedPayload);
         if (isCritical(normalizedPayload)) {
           setCriticalEntry(normalizedPayload);
           setDialogOpen(true);

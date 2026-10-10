@@ -12,6 +12,7 @@
 
 import { clearPersistedAuthSession, persistAuthSession, supabase } from './supabaseClient';
 import { getDefaultPermissions } from '@/config/appRoutes';
+import { normalizeAutomationRule, automationRuleToDb } from '@/lib/automationRules';
 import {
   getProductionMetricRule,
   getUnitLabel,
@@ -80,6 +81,8 @@ const normalizeFromDb = (entity, row) => {
     id: row.id,
     created_date: row.created_at, // compatibilidade com código legado
   };
+
+  if (entity === 'AutomationRule') return normalizeAutomationRule(base);
 
   if (entity === 'ProductionEntry') {
     const cell = row.cell ?? row.cell_name ?? '';
@@ -264,7 +267,7 @@ const createEntityClient = (entityName) => {
 
     create: async (payload) => {
       // Adiciona created_by automaticamente para entidades de produção
-      const enriched = { ...payload };
+      const enriched = entityName === 'AutomationRule' ? automationRuleToDb(payload) : { ...payload };
       delete enriched.id;          // deixar o DB gerar
       delete enriched.created_date; // campo legado
 
@@ -388,7 +391,7 @@ const createEntityClient = (entityName) => {
     },
 
     update: async (id, payload) => {
-      const clean = { ...payload };
+      const clean = entityName === 'AutomationRule' ? automationRuleToDb(payload) : { ...payload };
       delete clean.id;
       delete clean.created_date;
       delete clean.created_at;
