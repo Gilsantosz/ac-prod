@@ -1,6 +1,25 @@
 import { analyzeGoalProgress, summaryFromGoalProgress } from './goalProgress.js';
+import { isValidProductionEntry } from './productionMetrics.js';
+import { localDate, resolveReportPeriod } from '../reportTime.mjs';
 export const CALCULATION_VERSION = 'goal-summary-v1';
 const PAGE_SIZE = 1000;
+// The workspace client enforces the sector. Use the same approval rule as
+// DailySummary, and search before the local day so an unfinished day is excluded.
+export async function resolveProductionReportPeriod(client, schedule, reference = new Date(), override = {}, signal) {
+  if (schedule.period_mode !== 'last_productive_day' || override.date || schedule.report_date) return resolveReportPeriod(schedule, reference, override);
+  const before = localDate(reference, schedule.timezone);
+  for (let offset = 0; offset < 500000; offset += PAGE_SIZE) {
+    let query = client.from('production_entries').select('id,date,approval_status').lt('date', before)
+      .order('date', { ascending: false }).order('id', { ascending: false }).range(offset, offset + PAGE_SIZE - 1);
+    if (signal) query = query.abortSignal(signal);
+    const { data, error } = await query;
+    if (error || !Array.isArray(data)) throw new Error('REPORT_QUERY_INCOMPLETE');
+    const entry = data.find(isValidProductionEntry);
+    if (entry) return resolveReportPeriod(schedule, reference, { ...override, date: entry.date });
+    if (data.length < PAGE_SIZE) throw new Error('REPORT_PRODUCTIVE_DAY_UNAVAILABLE');
+  }
+  throw new Error('REPORT_QUERY_TOO_LARGE');
+}
 export async function fetchReportPages(build, signal) {
   const rows = [];
   for (let offset = 0; offset < 500000; offset += PAGE_SIZE) {

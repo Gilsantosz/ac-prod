@@ -136,8 +136,9 @@ Deno.serve(async request => {
         telegram_destination_id:form.telegram_destination_id || null, time_local:form.time_local, timezone:'America/Sao_Paulo', frequency:form.frequency, period_mode:form.period_mode,
         shift_filter:shifts.length ? shifts : ['1º Turno','2º Turno','3º Turno'], cell_filter:cells, send_when_empty:form.send_when_empty === true, recipient_profile_ids:arrays(form.recipient_profile_ids), recipient_group_ids:arrays(form.recipient_group_ids), extra_emails:[],
         filter_snapshot:{shift_window:form.filter_snapshot?.shift_window || null}, enabled:false, updated_by:actor };
-      if (!payload.name || !['daily','workdays'].includes(payload.frequency) || !['current_day','previous_day','closed_shift'].includes(payload.period_mode)) throw new Error('REPORT_CONFIGURATION_INVALID');
-      resolveReportPeriod(payload);
+      if (!payload.name || !['daily','workdays'].includes(payload.frequency) || !['current_day','previous_day','last_productive_day','closed_shift'].includes(payload.period_mode)) throw new Error('REPORT_CONFIGURATION_INVALID');
+      // Validate filters without querying production while saving a paused draft.
+      resolveReportPeriod(payload.period_mode === 'last_productive_day' ? {...payload,period_mode:'previous_day'} : payload);
       payload.next_run_at = nextReportRun(payload.frequency,payload.time_local,{calendarAware:true}).toISOString();
       if (payload.telegram_destination_id) await checked(client.from('telegram_destinations').select('id').eq('id',payload.telegram_destination_id).single());
       if (body.id) await scheduleById(body.id);

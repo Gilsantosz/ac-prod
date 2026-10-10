@@ -1,5 +1,5 @@
 import { resolveReportPeriod, nextReportRun } from './reportTime.mjs';
-import { fetchCanonicalReportData, buildReportSnapshot } from './productionReports/reportData.mjs';
+import { fetchCanonicalReportData, buildReportSnapshot, resolveProductionReportPeriod } from './productionReports/reportData.mjs';
 import { isScheduled } from './productionReports/dashboardGoalAnalysis.js';
 import { renderTelegramReport, sendTelegramPart, TelegramError } from './telegramTransport.mjs';
 
@@ -28,7 +28,8 @@ export async function prepareTelegramReport(client: any, schedule: any, context:
   if (schedule.channel !== 'telegram') throw new Error('REPORT_CHANNEL_INVALID');
   const { destination } = await authorizedDestination(client, schedule, { test });
   const reference = actor ? new Date() : schedule.scheduled_for || schedule.next_run_at || new Date();
-  const period = resolveReportPeriod(schedule, reference, override);
+  const period = test ? resolveReportPeriod({ ...schedule, period_mode: 'previous_day' }, reference, override)
+    : await resolveProductionReportPeriod(client, schedule, reference, override);
   const normalized = { ...(test && attemptKey ? {testAttempt:attemptKey} : {}), sector: context.id, type: schedule.report_type, period: { date: period.date, start: period.start, end: period.end, shifts: period.shifts, cells: period.cells }, channel: 'telegram', destination: { id: destination.id, chat: destination.chat_id, topic: destination.thread_id, botVersion: destination.token_version }, revision, test };
   const businessKey = await digest(normalized);
   const run = await checked(client.rpc('prepare_telegram_report_run_v1', { p_schedule: schedule.id, p_key: businessKey, p_actor: actor, p_run: runId, p_test: test }));
