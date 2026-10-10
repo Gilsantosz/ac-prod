@@ -2,6 +2,13 @@ import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { runOperationalAlertDiagnostics, resolveAlertManually, resolveAlertCell, canonicalAlertStage } from '../operationalAlertService';
 import { supabase } from '@/lib/supabaseClient';
 
+// Business-rule fixtures retain their complete-query contract. The production
+// RPC and its snapshot validation have separate client/database contract tests.
+vi.mock('@/lib/mesDiagnosticPieces', async () => {
+  const { fetchCompleteAlertInput } = await import('@/lib/alertDiagnosticInput');
+  return { fetchMesDiagnosticPieces: client => fetchCompleteAlertInput(() => client.from('production_pieces').select('*', { count: 'exact' })) };
+});
+
 vi.mock('@/lib/supabaseClient', () => {
   const fromMock = vi.fn();
   const rpcMock = vi.fn();

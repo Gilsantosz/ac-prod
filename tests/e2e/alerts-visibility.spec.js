@@ -7,7 +7,7 @@ async function setup(page){
  await page.route('**/*',route=>['127.0.0.1','localhost','leoflow.net','uozuzdfvnufsjsonswag.supabase.co'].includes(new URL(route.request().url()).hostname)?route.continue():route.abort());
  await page.routeWebSocket('**supabase.co**',socket=>socket.close());
  await pcpFixture(page);
- const state={fail:false,failDiag:false,requests:[],diagnostics:0};
+ const state={fail:false,failDiag:false,requests:[],diagnostics:0,pieceSnapshots:0};
  await page.route('**/rest/v1/**',async route=>{
   const req=route.request(),url=new URL(req.url()),name=url.pathname.split('/').pop();
   const sector=req.headers()['x-client-info']?.slice(19);
@@ -25,6 +25,7 @@ async function setup(page){
    return response(rows.slice(start,start+limit),rows.length);
   }
   if(name==='current_profile_has_global_cell_access')return response(true);
+  if(name==='get_mes_diagnostic_pieces_v1'){state.pieceSnapshots++;return response({complete:true,count:0,pieces:[]});}
   if(name==='reconcile_mes_alerts'){state.diagnostics++;return state.failDiag?response({code:'57014',message:'Falha sintética no diagnóstico'},0,500):response({success:true});}
   const table=name.replace(/^ws_data_/, '');
   if(['production_pieces','production_lots','promob_import_batches','rework_orders','replacement_orders','production_collection_events','production_stage_readings','alert_action_history'].includes(table))return response([],0);
@@ -46,6 +47,7 @@ test('descobre novas ocorrências fora da central e expõe diagnóstico incomple
  await page.getByRole('button',{name:'Abrir Alertas MES: 1205 pendentes'}).click();
  await expect(page.getByText('1205 alerta(s) · Página 1 de 31')).toBeVisible();
  expect(state.diagnostics).toBe(1);
+ expect(state.pieceSnapshots).toBe(1);
  await expect(page.getByText(/Detecção automática a cada 5 min/)).toBeVisible();
  state.failDiag=true;await page.getByRole('button',{name:'Rodar Diagnóstico e Atualizar',exact:true}).click();
  await expect(page.getByText(/Os alertas registrados continuam visíveis; o diagnóstico está desatualizado/)).toBeVisible();
