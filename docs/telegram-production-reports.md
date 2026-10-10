@@ -14,6 +14,14 @@ Integração de texto do AC.Prod2 / LeoFlow. Usa o cron existente do Supabase (`
 
 O Resumo Diário oferece **Enviar pelo Telegram**, com os filtros atuais e confirmação da prévia. O Histórico mostra conteúdo congelado, partes, identificadores aceitos e falhas. Os links enviados exigem login e seleção do setor autorizado e abrem o relatório salvo, preservando o cálculo utilizado no envio.
 
+## Painel visual enviado junto da mensagem
+
+Em **Administração → Envio de relatórios**, a opção **Incluir gráfico de produção e metas** envia um PNG com cartões de resumo, indicador circular do melhor atingimento medido e comparativos de produzido × meta por célula. O destaque identifica a célula e sua unidade; não representa a eficiência global do setor. O painel conta células distintas e informa separadamente os comparativos por unidade, sem somar peças, metros e chapas.
+
+Verde indica meta atingida e laranja indica atingimento abaixo de 100%. O traço azul da barra marca 100%; valores acima de 200% mantêm o percentual real e uma indicação de barra limitada. Sem apontamentos e medições físicas pendentes ficam sem barra ou percentual de produção. O círculo tem limite visual de 100%, mantendo o percentual real no centro.
+
+Cada imagem contém até oito comparativos, com limite de quatro imagens e 500 KB por PNG. A mesma imagem congelada aparece na prévia, no Histórico e no relatório salvo. O design fica registrado em `charts[].design`; mudanças cosméticas preservam a chave da entrega e não repetem automaticamente um fechamento já aceito. Para reenviar um relatório anterior com o novo visual, prepare uma **Nova revisão** com motivo, confira a prévia e envie ao destinatário selecionado.
+
 ## Comportamento e segurança
 
 - A tela e o servidor usam o mesmo motor canônico de metas, vigências, aprovação e unidades. Peças, metros, chapas e capas permanecem separados. Falha em qualquer página de dados bloqueia o relatório inteiro.
