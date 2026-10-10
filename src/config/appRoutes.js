@@ -307,6 +307,16 @@ export const appRoutes = [
     showInDashboardHub: true
   },
   {
+    path: '/envio-relatorios',
+    label: 'Envio de relatórios',
+    description: 'Configure e-mail, Telegram, destinatários e grupos de distribuição por setor.',
+    icon: BellRing,
+    group: 'admin',
+    permission: 'schedule_reports',
+    showInSidebar: true,
+    showInDashboardHub: true
+  },
+  {
     path: '/usuarios',
     label: 'Usuários',
     description: 'Gestão de usuários administrativos, e-mails e permissões de acesso',
@@ -403,6 +413,7 @@ const PAGE_ACCESS_OVERRIDES = {
   '/ia-operacional': { viewPermission: 'view_ai', editPermission: 'ai_operations' },
   '/automacoes': { viewPermission: 'view_automations', editPermission: 'manage_automations' },
   '/gamificacao': { viewPermission: 'view_gamification', legacyViewPermission: 'view_dashboards' },
+  '/envio-relatorios': { viewPermission: 'schedule_reports', editPermission: 'schedule_reports' },
   '/usuarios': { viewPermission: 'view_users', editPermission: 'manage_users' },
   '/operadores': { viewPermission: 'view_operators', editPermission: 'manage_operators' },
   '/celulas-metas': { viewPermission: 'view_cells', editPermission: 'manage_cells' },
@@ -462,6 +473,7 @@ const getPermissionValue = (user, permission, legacyPermission) => {
 };
 
 export const canUserViewRoute = (user, path) => {
+  if (path === '/envio-relatorios') return ['admin','manager'].includes(user?.role) || Boolean(user?.permissions?.schedule_reports || user?.permissions?.send_reports || user?.permissions?.manage_automations);
   if (isRouteOnStandby(path)) return false;
   const access = getRouteAccess(path);
   if (access.adminOnly && user?.role !== 'admin') return false;

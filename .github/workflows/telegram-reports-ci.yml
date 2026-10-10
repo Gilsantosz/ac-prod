@@ -32,13 +32,13 @@ jobs:
           npm run lint
           npm run typecheck
           npm run test:unit -- src/lib/goalProgress.test.js src/lib/dashboardGoalAnalysis.test.js src/lib/__tests__/shiftWindow.test.js
-          node --test tests/telegram/reports.test.mjs
+          node --test tests/telegram/reports.test.mjs tests/telegram/distribution.test.mjs
           node tests/telegram/database.test.mjs
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
       - name: Check Edge functions
-        run: deno check --no-lock --node-modules-dir=none supabase/functions/telegram-reports/index.ts supabase/functions/send-scheduled-reports/index.ts supabase/functions/schedule-report-job/index.ts supabase/functions/sendDailyClosure/index.ts
+        run: deno check --no-lock --node-modules-dir=none supabase/functions/telegram-report-webhook/index.ts supabase/functions/telegram-reports/index.ts supabase/functions/send-scheduled-reports/index.ts supabase/functions/schedule-report-job/index.ts supabase/functions/sendDailyClosure/index.ts
       - name: Install browser for isolated UI checks
         run: npx playwright install --with-deps chromium
       - name: Telegram screens, mobile themes and saved report isolation

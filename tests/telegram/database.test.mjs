@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
+import { prepareTelegramBatch, deliverTelegramBatch } from '../../supabase/functions/_shared/reportDistribution.ts';
 import { deliverTelegramRun, blockTelegramRun } from '../../supabase/functions/_shared/telegramReportsCore.ts';
 const db = new PGlite();
 let checks = 0;
@@ -26,12 +27,14 @@ const client = {
     } catch (error) { return { data: null, error }; }
   },
   from(table) {
-    const plan = { filters: [], values: [], columns: '*', update: null, single: false };
+    const plan = { filters: [], values: [], columns: '*', update: null, insert: null, single: false };
     const query = {
       select(columns = '*') { plan.columns = columns; return query; },
+      insert(payload) { plan.insert=payload; return query; },
       update(payload) { plan.update = payload; return query; },
       single() { plan.single = true; return query; },
       eq(field, value) { plan.values.push(value); plan.filters.push(`${field}=$${plan.values.length}`); return query; },
+      in(field, value) { plan.values.push(value); plan.filters.push(`${field}=ANY($${plan.values.length})`); return query; },
       neq(field, value) { plan.values.push(value); plan.filters.push(`${field}<>$${plan.values.length}`); return query; },
       is(field, value) { assert.equal(value, null); plan.filters.push(`${field} IS NULL`); return query; },
       async then(resolve, reject) {
@@ -41,6 +44,11 @@ const client = {
           if (plan.update) {
             const assignments = Object.entries(plan.update).map(([field, value]) => { plan.values.push(value); return `${field}=$${plan.values.length}`; });
             sql = `UPDATE public.${table} SET ${assignments.join(',')}${where} RETURNING ${plan.columns}`;
+          }
+          if (plan.insert) {
+            const entries=Object.entries(plan.insert);
+            plan.values=entries.map(([field,value])=>field==='telegram_parts'?JSON.stringify(value):value);
+            sql=`INSERT INTO public.${table}(${entries.map(([field])=>field).join(',')}) VALUES(${entries.map((_,i)=>`$${i+1}`).join(',')}) RETURNING ${plan.columns}`;
           }
           const { rows } = await db.query(sql, plan.values);
           return resolve({ data: plan.single ? rows[0] : rows, error: null });
@@ -52,15 +60,17 @@ const client = {
 };
 try {
   await db.exec(await file('../sectors/workspace-fixture.sql'));
-  await db.exec("ALTER TABLE public.profiles ADD COLUMN permissions jsonb NOT NULL DEFAULT '{}', ADD COLUMN managed_cells text[]");
+  await db.exec("ALTER TABLE public.profiles ADD COLUMN permissions jsonb NOT NULL DEFAULT '{}', ADD COLUMN managed_cells text[], ADD COLUMN cell text, ADD COLUMN email text, ADD COLUMN report_email text, ADD COLUMN report_delivery_enabled boolean DEFAULT false");
   const initial = await file('../../supabase/migrations/003_audit_and_reports.sql');
   const schedules = initial.slice(initial.indexOf('CREATE TABLE IF NOT EXISTS report_schedules ('), initial.indexOf('CREATE TRIGGER trg_report_schedules_updated_at')).replace('REFERENCES auth.users(id)', 'REFERENCES public.profiles(id)');
   await db.exec(schedules);
   const reporting = await file('../../supabase/migrations/039_users_reports_email_rbac.sql');
+  await db.exec(reporting.slice(reporting.indexOf('CREATE TABLE IF NOT EXISTS public.email_recipient_groups ('), reporting.indexOf('-- ─── 4. Execuções')));
+  await db.exec('GRANT ALL ON email_recipient_groups,email_recipient_group_members TO service_role');
   await db.exec(reporting.slice(reporting.indexOf('CREATE TABLE IF NOT EXISTS public.report_schedule_runs ('), reporting.indexOf('-- ─── 6. Backfill')));
-  await db.exec("ALTER TABLE report_schedules ADD COLUMN filter_snapshot jsonb, ADD COLUMN report_types text[]; ALTER TABLE report_deliveries ADD COLUMN delivery_state text DEFAULT 'queued'; CREATE FUNCTION public.compute_report_next_run(text,time,text,timestamptz) RETURNS timestamptz LANGUAGE sql AS $$ SELECT $4+interval '1 day' $$;");
+  await db.exec("ALTER TABLE report_schedules ADD COLUMN filter_snapshot jsonb, ADD COLUMN report_types text[], ADD COLUMN recipient_group_ids uuid[] DEFAULT '{}'; ALTER TABLE report_deliveries ADD COLUMN delivery_state text DEFAULT 'queued'; CREATE FUNCTION public.compute_report_next_run(text,time,text,timestamptz) RETURNS timestamptz LANGUAGE sql AS $$ SELECT $4+interval '1 day' $$;");
   await db.exec(`CREATE SCHEMA vault; CREATE TABLE vault.secrets(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),name text UNIQUE,secret text); CREATE VIEW vault.decrypted_secrets AS SELECT id,name,secret AS decrypted_secret FROM vault.secrets; CREATE FUNCTION vault.create_secret(s text,n text,d text) RETURNS uuid LANGUAGE sql AS $$ INSERT INTO vault.secrets(name,secret) VALUES(n,s) RETURNING id $$; CREATE FUNCTION vault.update_secret(i uuid,s text) RETURNS void LANGUAGE sql AS $$ UPDATE vault.secrets SET secret=s WHERE id=i $$; GRANT ALL ON report_schedules,report_schedule_runs,report_deliveries TO authenticated,service_role; ALTER TABLE report_schedules ENABLE ROW LEVEL SECURITY; ALTER TABLE report_schedule_runs ENABLE ROW LEVEL SECURITY; ALTER TABLE report_deliveries ENABLE ROW LEVEL SECURITY; CREATE POLICY fixture_original_policy ON report_schedules FOR ALL TO authenticated USING(true) WITH CHECK(true); CREATE POLICY fixture_original_policy ON report_schedule_runs FOR ALL TO authenticated USING(true) WITH CHECK(true); CREATE POLICY fixture_original_policy ON report_deliveries FOR ALL TO authenticated USING(true) WITH CHECK(true);`);
-  for (const name of ['20261001135844_sector_profile_grants_editor_v1', '20261001171651_sector_workspace_isolation_v1', '20261001173446_sector_legacy_import_assignment_v1', '20261002130410_sector_workspace_review_guards', '20261008161823_telegram_production_reports']) await db.exec(await file(`../../supabase/migrations/${name}.sql`));
+  for (const name of ['20261001135844_sector_profile_grants_editor_v1', '20261001171651_sector_workspace_isolation_v1', '20261001173446_sector_legacy_import_assignment_v1', '20261002130410_sector_workspace_review_guards', '20261008161823_telegram_production_reports','20261010155743_report_delivery_contacts']) await db.exec(await file(`../../supabase/migrations/${name}.sql`));
   await scope(A);
   const destA = (await one("INSERT INTO telegram_destinations(name,chat_id,created_by) VALUES('LSM','-1001',$1) RETURNING id", [admin])).id;
   const schedA = (await one("INSERT INTO report_schedules(name,channel,telegram_destination_id,format,report_type,frequency,enabled,created_by) VALUES('LSM','telegram',$1,'text','daily_production','daily',false,$2) RETURNING id", [destA, admin])).id;
@@ -181,6 +191,72 @@ try {
   await db.query('DELETE FROM report_schedules WHERE id=$1', [schedA]);
   eq((await one('SELECT schedule_id,status,report_snapshot FROM report_schedule_runs WHERE id=$1', [run.id])), { schedule_id: null, status: 'sent', report_snapshot: snapshot });
   eq((await one('SELECT count(*)::int AS n FROM report_deliveries WHERE run_id=$1', [run.id])).n, 1);
+  // Contact ownership, cross-sector recipients, atomic groups and per-member delivery gates.
+  await scope(A);
+  await db.query("UPDATE profiles SET managed_cells=ARRAY['Corte LSM'],report_delivery_enabled=true,email='synthetic@example.invalid' WHERE id=$1",[viewer]);
+  await denied('SELECT report_contact_v1($1,$2,$3,$4,NULL,true)',[admin,'00000000-0000-0000-0000-000000000003',A,'+5511999999999'],'REPORT_RECIPIENT_DENIED');
+  await denied('SELECT report_contact_v1($1,$2,$3,$4,NULL,true)',[admin,viewer,A,'11999999999'],'REPORT_PHONE_INVALID');
+  await db.query('SELECT report_contact_v1($1,$2,$3,$4,NULL,true)',[admin,viewer,A,'+5511999999999']);
+  await db.query('SELECT telegram_webhook_config_v1($1,$2,$3,$4)',['a'.repeat(64),'synthetic_leoflow_bot',admin,A]);
+  await db.query('SELECT confirm_telegram_webhook_v1($1,$2)',[admin,A]);
+  await denied('SELECT telegram_link_create_v1($1,$2,$3,$4)',[admin,'00000000-0000-0000-0000-000000000003',A,'b'.repeat(64)],'REPORT_PHONE_REQUIRED');
+  await db.query('SELECT telegram_link_create_v1($1,$2,$3,$4)',[admin,viewer,A,'b'.repeat(64)]);
+  await scope(null);
+  eq((await one('SELECT telegram_link_receive_v1($1,$2,$3) AS result',['b'.repeat(64),'12345','12345'])).result.contactRequired,true);
+  await denied('SELECT telegram_link_receive_v1(NULL,$1,$2,$3)',['12345','12345','+5511888888888'],'REPORT_PHONE_MISMATCH');
+  eq((await one('SELECT telegram_link_receive_v1(NULL,$1,$2,$3) AS result',['12345','12345','+5511999999999'])).result.linked,true);
+  await denied('SELECT telegram_link_receive_v1($1,$2,$3)',['b'.repeat(64),'12345','12345'],'TELEGRAM_LINK_EXPIRED');
+  await scope(A);
+  const privateDest=(await one('SELECT id FROM sector_workspace.telegram_destinations WHERE profile_id=$1',[viewer])).id;
+  const group=(await one('SELECT save_report_distribution_group_v1($1,$2,$3,$4,$5) AS result',[admin,A,'Synthetic distribution','',JSON.stringify([{profile_id:viewer},{profile_id:admin}])])).result;
+  await denied('SELECT save_report_distribution_group_v1($1,$2,$3,$4,$5,$6)',[admin,A,'Should roll back','',JSON.stringify([{profile_id:'00000000-0000-0000-0000-000000000003'}]),group.id],'REPORT_RECIPIENT_DENIED');
+  eq((await one('SELECT count(*)::int AS n FROM email_recipient_group_members WHERE group_id=$1',[group.id])).n,2);
+  const privateAdmin=(await one("INSERT INTO telegram_destinations(name,chat_id,profile_id,link_verified_at,verified_at,tested_at,active,token_version) VALUES('Admin private','67890',$1,now(),now(),now(),true,2) RETURNING id",[admin])).id;
+  const personalSchedule=(await one("INSERT INTO report_schedules(name,channel,format,report_type,frequency,recipient_group_ids,created_by,enabled) VALUES('Personal','telegram','text','daily_production','daily',ARRAY[$1::uuid],$2,false) RETURNING id",[group.id,admin])).id;
+  await denied('UPDATE report_schedules SET enabled=true WHERE id=$1',[personalSchedule],'TELEGRAM_RECIPIENT_NOT_READY');
+  await db.query('UPDATE telegram_destinations SET tested_at=now(),active=true WHERE id=$1',[privateDest]);
+  await db.query('UPDATE report_schedules SET enabled=true WHERE id=$1',[personalSchedule]);
+  const targets=(await one('SELECT report_distribution_targets_v1($1) AS result',[personalSchedule])).result;
+  eq(targets.find(t=>t.profile_id===viewer).cells,['Corte LSM']);
+  eq(targets.some(t=>t.cells.includes('Corte CS')),false);
+  const parent=(await one('SELECT prepare_telegram_distribution_v1($1,$2) AS result',[personalSchedule,admin])).result;
+  eq(parent.distribution_snapshot.targets.length,2);
+  eq((await one('SELECT count(*)::int AS n FROM report_schedule_runs WHERE parent_run_id=$1',[parent.id])).n,2);
+  eq((await one('SELECT prepare_telegram_distribution_v1($1,$2,$3) AS result',[personalSchedule,admin,parent.id])).result.id,parent.id);
+  const target=parent.distribution_snapshot.targets.find(t=>t.profile_id===viewer);
+  const personalRun=(await one('SELECT prepare_telegram_report_run_v1($1,$2,$3,$4) AS result',[personalSchedule,'personal-synthetic-key',admin,target.run_id])).result;
+  const personalSnapshot={coverage:{complete:true},filters:{cells:['Corte LSM']},destination:{id:privateDest,chat_id:'12345',token_version:2}};
+  await db.query('UPDATE report_schedule_runs SET report_snapshot=$1 WHERE id=$2',[personalSnapshot,personalRun.id]);
+  await db.query("INSERT INTO report_deliveries(run_id,schedule_id,channel,profile_id,destination_snapshot,telegram_parts) VALUES($1,$2,'telegram',$3,$4,$5)",[personalRun.id,personalSchedule,viewer,personalSnapshot.destination,JSON.stringify(parts)]);
+  await claim(personalRun.id,'personal-lease');
+  await part(personalRun.id,'personal-lease',0,'inflight'); await part(personalRun.id,'personal-lease',0,'sent','2001');
+  await db.query('DELETE FROM email_recipient_group_members WHERE group_id=$1 AND profile_id=$2',[group.id,viewer]);
+  await denied('SELECT update_telegram_report_part_v1($1,$2,1,$3)',[personalRun.id,'personal-lease','inflight'],'REPORT_RECIPIENT_DENIED');
+  await db.query("INSERT INTO email_recipient_group_members(group_id,profile_id) VALUES($1,$2)",[group.id,viewer]);
+  await db.query("UPDATE profiles SET managed_cells=ARRAY['Corte CS'] WHERE id=$1",[viewer]);
+  await denied('SELECT update_telegram_report_part_v1($1,$2,1,$3)',[personalRun.id,'personal-lease','inflight'],'REPORT_RECIPIENT_CELL_DENIED');
+  await db.query("UPDATE profiles SET managed_cells=ARRAY['Corte LSM'] WHERE id=$1",[viewer]);
+  const batch=await prepareTelegramBatch(client,{...(await one('SELECT * FROM report_schedules WHERE id=$1',[personalSchedule])),cell_filter:[]},{id:A,name:'LSM'},{actor:admin,test:true});
+  eq(batch.runs.length,2);
+  eq(batch.runs.find(r=>r.report_snapshot.destination.id===privateDest).report_snapshot.filters.cells,['Corte LSM']);
+  let privateCalls=0;
+  const privateTransport=async (_url,init)=>{privateCalls++;const payload=JSON.parse(init.body);return new Response(JSON.stringify({ok:true,result:{message_id:3000+privateCalls,chat:{id:Number(payload.chat_id)}}}),{status:200});};
+  const deliveredBatch=await deliverTelegramBatch(client,batch.parent,{actor:admin,manual:true,transport:privateTransport});
+  eq(deliveredBatch.status,'sent');eq(privateCalls,2);
+  eq((await deliverTelegramBatch(client,batch.parent,{actor:admin,manual:true,transport:privateTransport})).status,'sent');eq(privateCalls,2);
+  const repeated=await prepareTelegramBatch(client,await one('SELECT * FROM report_schedules WHERE id=$1',[personalSchedule]),{id:A,name:'LSM'},{actor:admin,test:true});
+  eq((await deliverTelegramBatch(client,repeated.parent,{actor:admin,manual:true,transport:privateTransport})).status,'sent');eq(privateCalls,2);
+  await db.query("UPDATE report_schedule_runs SET status='failed',last_error='TELEGRAM_REJECTED' WHERE id=$1",[batch.runs[0].id]);
+  const failedDuplicate=await prepareTelegramBatch(client,await one('SELECT * FROM report_schedules WHERE id=$1',[personalSchedule]),{id:A,name:'LSM'},{actor:admin,test:true});
+  eq((await deliverTelegramBatch(client,failedDuplicate.parent,{actor:admin,manual:true,transport:privateTransport})).success,false);eq(privateCalls,2);
+  const newTest=await prepareTelegramBatch(client,await one('SELECT * FROM report_schedules WHERE id=$1',[personalSchedule]),{id:A,name:'LSM'},{actor:admin,test:true,attemptKey:'explicit-new-test'});
+  eq((await deliverTelegramBatch(client,newTest.parent,{actor:admin,manual:true,transport:privateTransport})).status,'sent');eq(privateCalls,4);
+  await db.query('SELECT report_contact_v1($1,$2,$3,$4,NULL,true)',[admin,viewer,A,'+5511777777777']);
+  eq((await one('SELECT link_verified_at,active FROM telegram_destinations WHERE id=$1',[privateDest])),{link_verified_at:null,active:false});
+  await scope(A,'authenticated',admin);
+  await denied('SELECT telegram_webhook_config_v1()',[],'permission denied');
+  await denied('SELECT prepare_telegram_distribution_v1($1,$2)',[personalSchedule,admin],'permission denied');
+  await scope(A);
   // Rotation pauses all sectors even when initiated from one workspace.
   await scope(B);
   await db.query('UPDATE telegram_destinations SET verified_at=now(),tested_at=now(),active=true,token_version=2 WHERE id=$1', [destB]);

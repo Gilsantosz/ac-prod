@@ -92,6 +92,7 @@ function AppShell() {
     if (user?.role === 'operator' && ['/pcp', '/celulas-metas', '/usuarios', '/rotas-produtivas'].includes(item.path)) return false;
     if (user?.role === 'admin') return true;
     if (!user?.permissions) return false;
+    if (item.path === '/envio-relatorios') return user?.role === 'manager' || Boolean(user.permissions.schedule_reports || user.permissions.send_reports || user.permissions.manage_automations);
     if (item.permission === 'ai_operations') {
       return !!(user.permissions.ai_operations || user.permissions.view_reports || user.permissions.manage_automations);
     }

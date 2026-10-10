@@ -1,3 +1,5 @@
+import { personalReportSchedule } from '../_shared/recipientReportScope.mjs';
+import { prepareTelegramBatch, deliverTelegramBatch } from '../_shared/reportDistribution.ts';
 import { prepareTelegramReport, deliverTelegramRun, finishTelegramSchedule, blockTelegramRun } from '../_shared/telegramReportsCore.ts';
 import { Buffer } from "node:buffer";
 import { createWorkspaceClient, createScheduleWorkspaceClient } from '../_shared/sectorWorkspace.ts';
@@ -145,14 +147,19 @@ Deno.serve(async (req) => {
     if (!scheduleId) {
       const now = new Date().toISOString();
       const stale = new Date(Date.now() - 600000).toISOString();
-      const pending = await service.from('report_schedule_runs').select('id,schedule_id,status').eq('channel','telegram')
-        .or(`and(status.eq.retry_wait,next_retry_at.lte.${now}),and(status.eq.processing,locked_at.lt.${stale})`).limit(3);
+      const pending = await service.from('report_schedule_runs').select('id,schedule_id,status,distribution_snapshot').eq('channel','telegram')
+        .or(`and(status.eq.retry_wait,next_retry_at.lte.${now}),and(status.eq.processing,locked_at.lt.${stale}),and(status.eq.queued,distribution_snapshot.not.is.null)`).limit(3);
       if (pending.error) throw pending.error;
       for (const run of pending.data || []) {
         let scoped: any;
         try {
           scoped = await createScheduleWorkspaceClient(service, run.schedule_id, supabaseUrl, supabaseServiceRole);
-          results.push(await deliverTelegramRun(scoped.client, run.id));
+          if (run.distribution_snapshot) {
+            const parentSchedule=await scoped.client.from('report_schedules').select('*').eq('id',run.schedule_id).single();
+            if (parentSchedule.error || !parentSchedule.data?.enabled) continue;
+            const batch=await prepareTelegramBatch(scoped.client,parentSchedule.data,scoped.context,{runId:run.id});
+            results.push(await deliverTelegramBatch(scoped.client,batch.parent));
+          } else results.push(await deliverTelegramRun(scoped.client, run.id));
         } catch (error) {
           if (scoped) results.push(await blockTelegramRun(scoped.client, run.id, error));
           else results.push({runId:run.id,status:'blocked',success:false,error:'REPORT_WORKSPACE_UNASSIGNED'});
@@ -172,8 +179,13 @@ Deno.serve(async (req) => {
         if (schedule.channel === 'telegram') {
           let result;
           try {
-            const prepared = await prepareTelegramReport(supabase, schedule, scoped.context, {runId});
-            result = await deliverTelegramRun(supabase, prepared.run.id);
+            if (!schedule.telegram_destination_id) {
+              const batch=await prepareTelegramBatch(supabase,schedule,scoped.context,{runId});
+              result=await deliverTelegramBatch(supabase,batch.parent);
+            } else {
+              const prepared = await prepareTelegramReport(supabase, schedule, scoped.context, {runId});
+              result = await deliverTelegramRun(supabase, prepared.run.id);
+            }
           } catch (error) { result = await blockTelegramRun(supabase, runId, error); }
           await finishTelegramSchedule(supabase, schedule, result);
           results.push({scheduleId:schedule.id,...result});
@@ -188,52 +200,11 @@ Deno.serve(async (req) => {
           .eq('id', schedule.id);
 
         // 1. Resolver todos os e-mails e contatos destinatários
-        const recipientsList: Array<{ email: string; name: string; profile_id?: string }> = [];
-
-        // A. Carregar perfis individuais (recipient_profile_ids)
-        if (schedule.recipient_profile_ids && schedule.recipient_profile_ids.length > 0) {
-          const { data: profiles } = await supabase
-            .from('profiles')
-            .select('id, name, email, report_email, role, report_delivery_enabled')
-            .in('id', schedule.recipient_profile_ids)
-            .eq('active', true);
-
-          if (profiles) {
-            profiles
-              .filter(p => ['admin', 'manager', 'supervisor'].includes(p.role) || p.report_delivery_enabled === true)
-              .forEach(p => {
-              const deliveryEmail = p.report_email || p.email;
-              if (deliveryEmail) {
-                recipientsList.push({ email: deliveryEmail.trim().toLowerCase(), name: p.name || deliveryEmail, profile_id: p.id });
-              }
-              });
-          }
-        }
-
-        // B. Carregar perfis e contatos dos grupos (recipient_group_ids)
-        if (schedule.recipient_group_ids && schedule.recipient_group_ids.length > 0) {
-          const { data: groupMembers } = await supabase
-            .from('email_recipient_group_members')
-            .select('profile_id')
-            .in('group_id', schedule.recipient_group_ids);
-
-          if (groupMembers) {
-            for (const m of groupMembers) {
-              if (m.profile_id) {
-                const { data: p } = await supabase
-                  .from('profiles')
-                  .select('id, name, email, report_email, role, report_delivery_enabled')
-                  .eq('id', m.profile_id)
-                  .eq('active', true)
-                  .single();
-                const deliveryEmail = p?.report_email || p?.email;
-                if (p && deliveryEmail && (['admin', 'manager', 'supervisor'].includes(p.role) || p.report_delivery_enabled === true)) {
-                  recipientsList.push({ email: deliveryEmail.trim().toLowerCase(), name: p.name || deliveryEmail, profile_id: p.id });
-                }
-              }
-            }
-          }
-        }
+        const resolved=await supabase.rpc('report_distribution_targets_v1',{p_schedule:schedule.id});
+        if (resolved.error) throw resolved.error;
+        const recipientsList: Array<{email:string;name:string;profile_id?:string;cells?:string[]}> = (resolved.data || [])
+          .filter((p:any)=>p.email)
+          .map((p:any)=>({email:p.email.trim().toLowerCase(),name:p.name || p.email,profile_id:p.profile_id,cells:p.cells}));
 
         // C. Endereços extras configurados explicitamente no agendamento
         if (Array.isArray(schedule.extra_emails)) {
@@ -247,7 +218,12 @@ Deno.serve(async (req) => {
 
         // Remover duplicados por e-mail
         const uniqueRecipientsMap = new Map<string, typeof recipientsList[0]>();
-        recipientsList.forEach(r => uniqueRecipientsMap.set(r.email, r));
+        recipientsList.forEach(r => {
+          const previous=uniqueRecipientsMap.get(r.email);
+          if (!previous) uniqueRecipientsMap.set(r.email,r);
+          else if (previous.profile_id && r.profile_id) previous.cells=(previous.cells || []).filter(c=>r.cells?.includes(c));
+          else if (!previous.profile_id && r.profile_id) uniqueRecipientsMap.set(r.email,r);
+        });
         const finalRecipients = [...uniqueRecipientsMap.values()];
 
         if (finalRecipients.length === 0) {
@@ -280,8 +256,11 @@ Deno.serve(async (req) => {
           continue;
         }
 
-        // 2. Buscar dados dos relatórios configurados
-        const reportTypes = schedule.report_types || [schedule.report_type || 'daily_production'];
+        const allAttachmentWarnings:string[]=[];
+        const contentCache=new Map<string,any>();
+        const renderPersonalEmail=async (personalSchedule:any)=> {
+
+        const reportTypes = personalSchedule.report_types || [personalSchedule.report_type || 'daily_production'];
         let combinedHtmlBody = '';
         const attachments: any[] = [];
         const attachmentWarnings: string[] = [];
@@ -294,7 +273,7 @@ Deno.serve(async (req) => {
         }
 
         for (const type of reportTypes) {
-          const reportData = await fetchReportDataForType(supabase, type, schedule);
+          const reportData = await fetchReportDataForType(supabase, type, personalSchedule);
           const fragmentHtml = renderReportFragmentHtml(type, reportData, cellsData);
           
           combinedHtmlBody += `
@@ -307,25 +286,25 @@ Deno.serve(async (req) => {
           `;
 
           // Gerar anexos
-          if (['pdf', 'xlsx', 'csv'].includes(schedule.format)) {
-            const filenameBase = `${safeFilename(schedule.name)}_${type}`;
+          if (['pdf', 'xlsx', 'csv'].includes(personalSchedule.format)) {
+            const filenameBase = `${safeFilename(personalSchedule.name)}_${type}`;
             try {
-              if (schedule.format === 'pdf') {
-                const pdfBytes = await generateReportPdf(type, reportData, schedule);
+              if (personalSchedule.format === 'pdf') {
+                const pdfBytes = await generateReportPdf(type, reportData, personalSchedule);
                 attachments.push({
                   filename: `${filenameBase}.pdf`,
                   content: Buffer.from(pdfBytes).toString('base64'),
                   contentType: 'application/pdf'
                 });
-              } else if (schedule.format === 'xlsx') {
-                const excelContent = generateReportExcelHtml(type, reportData, schedule);
+              } else if (personalSchedule.format === 'xlsx') {
+                const excelContent = generateReportExcelHtml(type, reportData, personalSchedule);
                 attachments.push({
                   filename: `${filenameBase}.xls`,
                   content: Buffer.from(excelContent, 'utf8').toString('base64'),
                   contentType: 'application/vnd.ms-excel'
                 });
-              } else if (schedule.format === 'csv') {
-                const csvContent = generateReportCsv(type, reportData, schedule);
+              } else if (personalSchedule.format === 'csv') {
+                const csvContent = generateReportCsv(type, reportData, personalSchedule);
                 attachments.push({
                   filename: `${filenameBase}.csv`,
                   content: Buffer.from(csvContent, 'utf8').toString('base64'),
@@ -333,7 +312,7 @@ Deno.serve(async (req) => {
                 });
               }
             } catch (attachmentError: any) {
-              const warning = `${REPORT_TYPE_LABELS[type] || type}: anexo ${schedule.format} indisponível (${attachmentError?.message || 'erro de geração'})`;
+              const warning = `${REPORT_TYPE_LABELS[type] || type}: anexo ${personalSchedule.format} indisponível (${attachmentError?.message || 'erro de geração'})`;
               attachmentWarnings.push(warning);
               console.error(`[MES Scheduler] ${warning}`);
             }
@@ -350,7 +329,11 @@ Deno.serve(async (req) => {
         }
 
         // Template de e-mail completo
-        const htmlContent = wrapEmailTemplate(schedule, combinedHtmlBody);
+        allAttachmentWarnings.push(...attachmentWarnings);
+        return {htmlContent:wrapEmailTemplate(personalSchedule, combinedHtmlBody),attachments};
+
+
+        };
 
         // 3. Enviar e-mails individualmente e registrar na tabela report_deliveries
         for (const rec of finalRecipients) {
@@ -375,6 +358,25 @@ Deno.serve(async (req) => {
             continue;
           }
 
+          let htmlContent; let attachments;
+          try {
+            if (rec.profile_id && !rec.cells?.length) throw new Error('REPORT_RECIPIENT_CELL_DENIED');
+            const personalSchedule=personalReportSchedule(schedule,rec);
+            const key=JSON.stringify(personalSchedule.cell_filter || []);
+            if (!contentCache.has(key)) contentCache.set(key,await renderPersonalEmail(personalSchedule));
+            ({htmlContent,attachments}=contentCache.get(key));
+          } catch {
+            await supabase.from('report_deliveries').update({status:'blocked',error_message:'REPORT_RECIPIENT_CELL_DENIED'}).eq('id',delivery.id);
+            totalFailed++; continue;
+          }
+          if (rec.profile_id) {
+            const fresh=await supabase.rpc('report_distribution_targets_v1',{p_schedule:schedule.id});
+            const current=fresh.data?.find((p:any)=>p.profile_id===rec.profile_id);
+            if (fresh.error || !current || rec.cells?.some(c=>!current.cells.includes(c))) {
+              await supabase.from('report_deliveries').update({status:'blocked',error_message:'REPORT_RECIPIENT_CELL_DENIED'}).eq('id',delivery.id);
+              totalFailed++; continue;
+            }
+          }
           // Enviar e-mail individual
           const sent = await sendEmail({
             recipients: [rec.email],
@@ -409,10 +411,10 @@ Deno.serve(async (req) => {
         // 4. Atualizar o status da Run
         const runStatus = totalSuccess === 0
           ? 'failed'
-          : (totalFailed > 0 || attachmentWarnings.length > 0 ? 'partial' : 'sent');
+          : (totalFailed > 0 || allAttachmentWarnings.length > 0 ? 'partial' : 'sent');
         const runError = [
           totalFailed > 0 ? `${totalFailed} envios falharam.` : '',
-          ...attachmentWarnings,
+          ...allAttachmentWarnings,
         ].filter(Boolean).join(' ');
         await supabase
           .from('report_schedule_runs')

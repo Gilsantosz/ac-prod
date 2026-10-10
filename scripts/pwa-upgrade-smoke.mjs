@@ -14,6 +14,7 @@ await mkdir(artifacts, { recursive: true });
 let phase = 'old';
 let version = 1;
 const oldHtml = `<!doctype html><html><head><meta charset="utf-8"></head><body><h1 id="mode">Modal antigo</h1><p>Furação · 21/09/2026, 09:00:00</p><p>Pedido: N/A</p><script>
+window.startedWithController=Boolean(navigator.serviceWorker.controller);
 localStorage.setItem('ac-prod-auth-fixture','sessao-preservada');
 localStorage.setItem('lf_manifest_version','1.4.2');
 window.seedReady=new Promise((resolve,reject)=>{const request=indexedDB.open('ac-prod-pending-fixture',1);request.onupgradeneeded=()=>request.result.createObjectStore('queue',{keyPath:'client_event_id'});request.onerror=()=>reject(request.error);request.onsuccess=()=>{const db=request.result;const tx=db.transaction('queue','readwrite');tx.objectStore('queue').put({client_event_id:'pendente-1',code:'09907624'});tx.oncomplete=()=>{db.close();resolve()}}});
@@ -59,7 +60,7 @@ try {
   const page = await context.newPage();
   const base = `http://127.0.0.1:${server.address().port}`;
   await page.goto(base + '/ac-prod/alertas-mes?sector=LSM');
-  await page.waitForFunction(() => navigator.serviceWorker.controller?.scriptURL.endsWith('/ac-prod/sw.js'));
+  await page.waitForFunction(() => window.startedWithController && navigator.serviceWorker.controller?.scriptURL.endsWith('/ac-prod/sw.js'));
   await page.evaluate(() => window.seedReady);
   phase = 'broken';
   const failure = await page.evaluate(async () => {
