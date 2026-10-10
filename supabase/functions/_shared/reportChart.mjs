@@ -144,7 +144,7 @@ export async function renderReportCharts(snapshot) {
     const png=Buffer.concat(chunks);
     if (png.byteLength>500000) throw new Error('REPORT_CHART_TOO_LARGE');
     const hash=await crypto.subtle.digest('SHA-256',png);
-    const panelUrl=`https://leoflow.net/resumo-diario?sector=${encodeURIComponent(snapshot.sector.id)}&report=${encodeURIComponent(snapshot.reportId)}`;
+    const panelUrl=`https://leoflow.net/resumo-diario?date=${encodeURIComponent(snapshot.productiveDate)}&sector=${encodeURIComponent(snapshot.sector.id)}&report=${encodeURIComponent(snapshot.reportId)}`;
     charts.push({version:REPORT_CHART_VERSION,design:REPORT_CHART_DESIGN,logoSha256:REPORT_LOGO_SHA256,width:WIDTH,height,pngBase64:png.toString('base64'),sha256:Buffer.from(hash).toString('hex'),
       caption:`📊 Painel de produção · ${label(snapshot.sector.name)} · ${date} · ${charts.length+1}/${Math.ceil(rows.length/ROWS_PER_PAGE)}\nProduzido × meta por célula. Traço azul: 100%. Sem apontamentos = sem medição de atingimento.${page.some(row=>row.attainment>200)?' ↑ Barra limitada a 200%; percentual real exibido.':''}\n🔎 Abrir painel interativo (login): ${panelUrl}`,
       alt:`Produção e meta por célula, ${label(snapshot.sector.name)}, ${snapshot.productiveDate}, página ${charts.length+1}`});

@@ -66,6 +66,10 @@ for(const width of [390,1280]) test(`branded saved dashboard responds to filters
  expect(href).toContain('date=2026-10-08');expect(href).toContain(`sector=${LSM}`);expect(href).not.toContain('report=');
  await dashboard.getByLabel('Exibir comparativos').selectOption('all');
  await dashboard.scrollIntoViewIfNeeded();await page.screenshot({path:`tmp/branded-report-dashboard-${width}.png`,fullPage:true});
+ await page.getByRole('link',{name:'Ver dados atualizados deste período'}).click();
+ await expect(page.getByLabel('Data do resumo')).toHaveValue('2026-10-08');
+ await expect(page.getByLabel('Ano do resumo')).toHaveText('Visualização diária');
+ expect(new URL(page.url()).searchParams.has('report')).toBe(false);
 });
 test('sector change removes the draft and data from the previous workspace', async({page})=>{
   await setup(page); await telegramTab(page);
