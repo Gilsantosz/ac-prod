@@ -1,6 +1,8 @@
+import { ReportRecipientsPanel } from '@/components/users/ReportRecipients';
+import { telegramReportAction } from '@/lib/telegramReports';
 import TelegramReportControls from '@/components/users/TelegramReportControls';
 import { useState, useEffect } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Navigate, useSearchParams } from 'react-router-dom';
 import { base44 } from '@/lib/localDb';
 import { supabase } from '@/lib/supabaseClient';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -26,7 +28,7 @@ import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
-export default function Users() {
+export default function Users({ reportsOnly = false }) {
   const context = getWorkspaceContext();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -55,7 +57,8 @@ export default function Users() {
     queryFn: () => base44.auth.me(),
   });
 
-  const canManageUsers =
+  const canManageReports = ['admin','manager'].includes(me?.role) || me?.permissions?.schedule_reports || me?.permissions?.send_reports || me?.permissions?.manage_automations;
+  const canManageUsers = reportsOnly ? Boolean(canManageReports) :
     me?.role === 'admin' ||
     me?.role === 'manager' ||
     me?.role === 'supervisor' ||
@@ -64,14 +67,14 @@ export default function Users() {
   const canManageOperators = canManageUsers || Boolean(me?.permissions?.manage_operators);
 
   const allowedTabs = canManageUsers
-    ? ['accounts', 'scopes', 'schedules', 'groups', 'history', 'diagnostics']
+    ? (reportsOnly ? ['schedules','recipients','groups','history','diagnostics'] : ['accounts','scopes'])
     : canManageOperators
       ? ['accounts', 'scopes']
       : canViewUsers
         ? ['accounts']
         : [];
 
-  const defaultTab = 'accounts';
+  const defaultTab = reportsOnly ? 'schedules' : 'accounts';
   const requestedTab = searchParams.get('tab');
   const activeTab = allowedTabs.includes(requestedTab) ? requestedTab : defaultTab;
 
@@ -215,42 +218,7 @@ export default function Users() {
   // Salvar grupo
   const saveGroupMutation = useMutation({
     mutationFn: async ({ id, name, description, members }) => {
-      // 1. Salvar ou atualizar grupo
-      let group;
-      if (id) {
-        group = await base44.entities.EmailRecipientGroup.update(id, { name, description });
-      } else {
-        group = await base44.entities.EmailRecipientGroup.create({ name, description });
-      }
-
-      const groupId = id || group.id;
-
-      // 2. Resolver membros novos e excluir antigos
-      // Nota: Para simplificar, apagamos membros atuais do grupo no banco e inserimos novamente
-      const { data: existingMembers } = await supabase
-        .from('email_recipient_group_members')
-        .select('id')
-        .eq('group_id', groupId);
-
-      if (existingMembers && existingMembers.length > 0) {
-        await supabase
-          .from('email_recipient_group_members')
-          .delete()
-          .in('id', existingMembers.map(m => m.id));
-      }
-
-      for (const m of members) {
-        await supabase
-          .from('email_recipient_group_members')
-          .insert({
-            group_id: groupId,
-            profile_id: m.profile_id || null,
-            external_email: m.external_email || null,
-            recipient_name_snapshot: m.recipient_name_snapshot || m.name,
-            recipient_email_snapshot: m.recipient_email_snapshot || m.email
-          });
-      }
-
+      const {group}=await telegramReportAction({action:'save_group',id,name,description,members});
       return group;
     },
     onSuccess: () => {
@@ -423,6 +391,7 @@ export default function Users() {
     );
   }
 
+  if (!reportsOnly && ['schedules','recipients','groups','history','diagnostics'].includes(requestedTab)) return <Navigate to={`/envio-relatorios?tab=${requestedTab}`} replace/>;
   const latestDelivery = deliveryHistory[0] || null;
   const latestDeliverySent = latestDelivery?.status === 'sent';
   const enabledSchedules = reportSchedules.filter((schedule) => schedule.enabled);
@@ -431,28 +400,29 @@ export default function Users() {
   return (
     <div className="p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto space-y-6">
       <PageHeader
-        title="Controle Operacional & Acessos"
-        subtitle="Gerenciamento de contas, vinculação de escopos industriais, configuração de automação de relatórios, grupos de e-mail e diagnósticos de infraestrutura."
+        title={reportsOnly ? "Envio de relatórios" : "Controle Operacional & Acessos"}
+        subtitle={reportsOnly ? "Configure e-mail e Telegram, destinatários, grupos de distribuição e horários do setor selecionado." : "Gerenciamento de contas e permissões de acesso por célula e setor."}
         icon={UsersIcon}
       />
 
-      {me?.role === 'admin' && <AccountSectorAccessPanel users={users} focusProfileId={sectorProfileToReview} />}
+      {!reportsOnly && me?.role === 'admin' && <AccountSectorAccessPanel users={users} focusProfileId={sectorProfileToReview} />}
 
       <Tabs value={activeTab} onValueChange={handleTabChange} className="space-y-6">
         <TabsList className="flex flex-wrap gap-1 bg-muted/60 p-1 rounded-xl w-fit">
-          <TabsTrigger value="accounts" className="gap-2 rounded-lg">
+          {!reportsOnly && <TabsTrigger value="accounts" className="gap-2 rounded-lg">
             <UsersIcon className="w-4 h-4" /> Contas
-          </TabsTrigger>
-          {canManageOperators && (
+          </TabsTrigger>}
+          {!reportsOnly && canManageOperators && (
             <TabsTrigger value="scopes" className="gap-2 rounded-lg">
               <UserCheck className="w-4 h-4" /> Escopos Células
             </TabsTrigger>
           )}
-          {canManageUsers && (
+          {reportsOnly && canManageReports && (
             <>
               <TabsTrigger value="schedules" className="gap-2 rounded-lg">
                 <Clock className="w-4 h-4" /> Agendamentos
               </TabsTrigger>
+              <TabsTrigger value="recipients" className="gap-2 rounded-lg"><UserCheck className="w-4 h-4"/>Destinatários</TabsTrigger>
               <TabsTrigger value="groups" className="gap-2 rounded-lg">
                 <Mail className="w-4 h-4" /> Grupos
               </TabsTrigger>
@@ -590,14 +560,15 @@ export default function Users() {
           </div>
         </TabsContent>
 
+        {reportsOnly && canManageReports && <TabsContent value="recipients"><ReportRecipientsPanel/></TabsContent>}
         {/* ─── 3. ABA AGENDAMENTOS ────────────────────────────────── */}
         {canManageUsers && (
           <TabsContent value="schedules" className="space-y-6">
             <Card className="border-blue-500/20 bg-blue-500/5 p-4 text-sm text-muted-foreground">
-              <p className="font-semibold text-foreground">Cadastro do e-mail de fechamento produtivo</p>
+              <p className="font-semibold text-foreground">Cadastro do envio de fechamento produtivo</p>
               <p className="mt-1">
-                Primeiro habilite o colaborador em <strong>Contas → Disponível para relatórios e IA</strong>.
-                Depois, nesta aba, crie o agendamento, selecione o gestor, o horário, a frequência e os relatórios que ele receberá.
+                Cadastre os contatos na aba Destinatários e habilite os destinatários para relatórios.
+                Escolha e-mail ou Telegram, crie o agendamento e selecione os membros ou grupos, o horário e o período. Cada membro recebe os dados das células autorizadas.
               </p>
             </Card>
             <ReportSchedulesManager />
@@ -611,7 +582,7 @@ export default function Users() {
               <Card className="p-5 md:col-span-1 border-border/60 shadow-sm space-y-4">
                 <div>
                   <h3 className="font-semibold text-lg text-foreground">
-                    {editingGroup ? 'Editar Grupo' : 'Novo Grupo de E-mail'}
+                    {editingGroup ? 'Editar Grupo' : 'Novo grupo de distribuição'}
                   </h3>
                   <p className="text-xs text-muted-foreground">Agrupe destinatários para simplificar o disparo automatizado.</p>
                 </div>

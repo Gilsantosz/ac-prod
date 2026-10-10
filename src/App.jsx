@@ -143,6 +143,7 @@ const AuthenticatedApp = () => {
           <Route path="/metas" element={<Navigate to="/celulas-metas" replace />} />
           <Route path="/celulas" element={<Navigate to="/celulas-metas" replace />} />
           <Route path="/usuarios" element={<Users />} />
+          <Route path="/envio-relatorios" element={<Users reportsOnly />} />
           <Route path="/relatorios" element={<Reports />} />
           <Route path="/ia-operacional" element={<AiOperations />} />
           {/* ── Rotas Rastreabilidade Geral ── */}

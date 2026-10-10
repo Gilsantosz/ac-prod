@@ -34,6 +34,7 @@ export async function sendTelegramPart(token, destination, text, options = {}) {
 export async function verifyTelegramDestination(token, destination, options = {}) {
   const bot = await telegramCall(token, 'getMe', {}, options);
   const chat = await telegramCall(token, 'getChat', { chat_id: destination.chat_id }, options);
+  if (chat.type === 'private' && destination.profile_id && destination.link_verified_at) return { botId: String(bot.id), botUsername: String(bot.username || ''), chatId: String(chat.id), title: destination.name, chatType: chat.type };
   if (!['group', 'supergroup', 'channel'].includes(chat.type)) throw new TelegramError('TELEGRAM_GROUP_REQUIRED');
   const member = await telegramCall(token, 'getChatMember', { chat_id: chat.id, user_id: bot.id }, options);
   if (['left', 'kicked'].includes(member.status) || member.status === 'restricted' && !member.can_send_messages || chat.type === 'channel' && !member.can_post_messages && member.status !== 'creator') throw new TelegramError('TELEGRAM_PERMISSION_DENIED');

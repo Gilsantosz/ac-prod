@@ -1,4 +1,3 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.8";
 
 function getSaoPauloDateString(offsetDays = 0) {
   const d = new Date();
@@ -240,59 +239,30 @@ export async function fetchReportDataForType(supabase: any, type: string, schedu
   }
 
 
-  if (type === 'traceability_pending') {
-    const { data } = await supabase
-      .from('production_lots')
-      .select('*, production_orders(*)')
-      .neq('status', 'finished')
-      .order('created_at', { ascending: false });
-    return data || [];
+  const complete=async(factory:()=>any)=>{
+    const rows:any[]=[];
+    for(let offset=0;offset<100000;offset+=1000){const {data,error}=await factory().range(offset,offset+999);if(error || !Array.isArray(data))throw new Error('REPORT_QUERY_INCOMPLETE');rows.push(...data);if(data.length<1000)return rows;}
+    throw new Error('REPORT_QUERY_INCOMPLETE');
+  };
+  const lotQuery=(columns='*, production_orders(*)')=>{
+    let query=supabase.from('production_lots').select(columns);
+    if(normalizedCells.length)query=query.in('current_cell',normalizedCells);
+    return query;
+  };
+  if(type==='traceability_pending')return complete(()=>lotQuery().neq('status','finished').order('id'));
+  if(type==='lots_delayed')return complete(()=>lotQuery().neq('status','finished').lt('delivery_date',new Date().toISOString()).order('id'));
+  if(type==='packaging_pending')return complete(()=>lotQuery().eq('status','packaging').order('id'));
+  if(type==='shipping_pending')return complete(()=>{
+    let query=supabase.from('packages').select('*, shipments(*), production_lots!inner(current_cell)').neq('status','shipped').order('id');
+    if(normalizedCells.length)query=query.in('production_lots.current_cell',normalizedCells);
+    return query;
+  });
+  if(type==='executive_summary'){
+    const [delayedLots,activeOccurrences]=await Promise.all([
+      complete(()=>lotQuery('id').neq('status','finished').lt('delivery_date',new Date().toISOString()).order('id')),
+      complete(()=>{let q=supabase.from('occurrences').select('*').eq('status','open').order('id');if(normalizedCells.length)q=q.in('cell',normalizedCells);return q;})
+    ]);
+    return {delayedCount:delayedLots.length,activeOccurrences};
   }
-
-  if (type === 'lots_delayed') {
-    const { data } = await supabase
-      .from('production_lots')
-      .select('*, production_orders(*)')
-      .neq('status', 'finished')
-      .lt('delivery_date', new Date().toISOString());
-    return data || [];
-  }
-
-  if (type === 'packaging_pending') {
-    const { data } = await supabase
-      .from('production_lots')
-      .select('*, production_orders(*)')
-      .eq('status', 'packaging')
-      .order('created_at', { ascending: false });
-    return data || [];
-  }
-
-  if (type === 'shipping_pending') {
-    const { data } = await supabase
-      .from('packages')
-      .select('*, shipments(*)')
-      .neq('status', 'shipped')
-      .order('created_at', { ascending: false });
-    return data || [];
-  }
-
-  if (type === 'executive_summary') {
-    const { data: delayedLots } = await supabase
-      .from('production_lots')
-      .select('id')
-      .neq('status', 'finished')
-      .lt('delivery_date', new Date().toISOString());
-
-    const { data: activeOccurrences } = await supabase
-      .from('occurrences')
-      .select('*')
-      .eq('status', 'open');
-
-    return {
-      delayedCount: delayedLots?.length || 0,
-      activeOccurrences: activeOccurrences || []
-    };
-  }
-
   return [];
 }
