@@ -10,7 +10,7 @@ export async function telegramCall(token, method, payload, { transport = globalT
   try {
     let response;
     try {
-      response = await transport(`https://api.telegram.org/bot${token}/${method}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal: controller.signal });
+      response = await transport(`https://api.telegram.org/bot${token}/${method}`, { method: 'POST', ...(payload instanceof FormData ? {body:payload} : {headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}), signal: controller.signal });
     } catch { throw new TelegramError('TELEGRAM_RESPONSE_UNKNOWN', { uncertain: sending }); }
     let data;
     try { data = await response.json(); }
@@ -30,6 +30,18 @@ export async function sendTelegramPart(token, destination, text, options = {}) {
   const result = await telegramCall(token, 'sendMessage', { chat_id: destination.chat_id, ...(destination.thread_id ? { message_thread_id: destination.thread_id } : {}), text, link_preview_options: { is_disabled: true }, allow_paid_broadcast: false }, { ...options, sending: true });
   if (!Number.isInteger(result.message_id) || String(result.chat?.id) !== String(destination.chat_id)) throw new TelegramError('TELEGRAM_INVALID_RESPONSE', { uncertain: true });
   return { messageId: String(result.message_id), chatId: String(result.chat.id), acceptedAt: new Date().toISOString() };
+}
+export async function sendTelegramPhoto(token, destination, bytes, caption, options = {}) {
+  if (!bytes?.byteLength || bytes.byteLength>500000 || !caption || caption.length>1024) throw new TelegramError('REPORT_CHART_INVALID');
+  const payload=new FormData();
+  payload.set('chat_id',String(destination.chat_id));
+  if (destination.thread_id) payload.set('message_thread_id',String(destination.thread_id));
+  payload.set('caption',caption);
+  payload.set('allow_paid_broadcast','false');
+  payload.set('photo',new Blob([new Uint8Array(bytes)],{type:'image/png'}),'leoflow-producao-metas.png');
+  const result=await telegramCall(token,'sendPhoto',payload,{...options,sending:true});
+  if (!Number.isInteger(result.message_id) || String(result.chat?.id)!==String(destination.chat_id)) throw new TelegramError('TELEGRAM_INVALID_RESPONSE',{uncertain:true});
+  return {messageId:String(result.message_id),chatId:String(result.chat.id),acceptedAt:new Date().toISOString()};
 }
 export async function verifyTelegramDestination(token, destination, options = {}) {
   const bot = await telegramCall(token, 'getMe', {}, options);
@@ -71,4 +83,11 @@ export function renderTelegramReport(snapshot) {
   }
   if (current) parts.push(current);
   return parts.map((text, i) => ({ index: i, text: parts.length > 1 ? `Parte ${i + 1}/${parts.length}\n${text}` : text, state: 'pending', attempts: 0 }));
+}
+export function reportDeliveryParts(snapshot) {
+  const parts=snapshot.test ? [{index:0,text:snapshot.testText,state:'pending',attempts:0}] : renderTelegramReport(snapshot);
+  for (const [chartIndex,chart] of (snapshot.charts || []).entries()) {
+    parts.push({index:parts.length,kind:'photo',chartIndex,caption:chart.caption,state:'pending',attempts:0});
+  }
+  return parts;
 }

@@ -70,7 +70,7 @@ try {
   await db.exec(reporting.slice(reporting.indexOf('CREATE TABLE IF NOT EXISTS public.report_schedule_runs ('), reporting.indexOf('-- ─── 6. Backfill')));
   await db.exec("ALTER TABLE report_schedules ADD COLUMN filter_snapshot jsonb, ADD COLUMN report_types text[], ADD COLUMN recipient_group_ids uuid[] DEFAULT '{}'; ALTER TABLE report_deliveries ADD COLUMN delivery_state text DEFAULT 'queued'; CREATE FUNCTION public.compute_report_next_run(text,time,text,timestamptz) RETURNS timestamptz LANGUAGE sql AS $$ SELECT $4+interval '1 day' $$;");
   await db.exec(`CREATE SCHEMA vault; CREATE TABLE vault.secrets(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),name text UNIQUE,secret text); CREATE VIEW vault.decrypted_secrets AS SELECT id,name,secret AS decrypted_secret FROM vault.secrets; CREATE FUNCTION vault.create_secret(s text,n text,d text) RETURNS uuid LANGUAGE sql AS $$ INSERT INTO vault.secrets(name,secret) VALUES(n,s) RETURNING id $$; CREATE FUNCTION vault.update_secret(i uuid,s text) RETURNS void LANGUAGE sql AS $$ UPDATE vault.secrets SET secret=s WHERE id=i $$; GRANT ALL ON report_schedules,report_schedule_runs,report_deliveries TO authenticated,service_role; ALTER TABLE report_schedules ENABLE ROW LEVEL SECURITY; ALTER TABLE report_schedule_runs ENABLE ROW LEVEL SECURITY; ALTER TABLE report_deliveries ENABLE ROW LEVEL SECURITY; CREATE POLICY fixture_original_policy ON report_schedules FOR ALL TO authenticated USING(true) WITH CHECK(true); CREATE POLICY fixture_original_policy ON report_schedule_runs FOR ALL TO authenticated USING(true) WITH CHECK(true); CREATE POLICY fixture_original_policy ON report_deliveries FOR ALL TO authenticated USING(true) WITH CHECK(true);`);
-  for (const name of ['20261001135844_sector_profile_grants_editor_v1', '20261001171651_sector_workspace_isolation_v1', '20261001173446_sector_legacy_import_assignment_v1', '20261002130410_sector_workspace_review_guards', '20261008161823_telegram_production_reports','20261010155743_report_delivery_contacts','20261010164423_telegram_bot_safeupdate','20261010165909_telegram_last_productive_day']) await db.exec(await file(`../../supabase/migrations/${name}.sql`));
+  for (const name of ['20261001135844_sector_profile_grants_editor_v1', '20261001171651_sector_workspace_isolation_v1', '20261001173446_sector_legacy_import_assignment_v1', '20261002130410_sector_workspace_review_guards', '20261008161823_telegram_production_reports','20261010155743_report_delivery_contacts','20261010164423_telegram_bot_safeupdate','20261010165909_telegram_last_productive_day','20261010174304_telegram_scheduled_productive_date']) await db.exec(await file(`../../supabase/migrations/${name}.sql`));
   await scope(A);
   const destA = (await one("INSERT INTO telegram_destinations(name,chat_id,created_by) VALUES('LSM','-1001',$1) RETURNING id", [admin])).id;
   const schedA = (await one("INSERT INTO report_schedules(name,channel,telegram_destination_id,format,report_type,frequency,enabled,created_by) VALUES('LSM','telegram',$1,'text','daily_production','daily',false,$2) RETURNING id", [destA, admin])).id;
@@ -139,6 +139,21 @@ try {
     return run;
   };
   const accepted = id => new Response(JSON.stringify({ ok: true, result: { message_id: id, chat: { id: -1001 } } }), { status: 200 });
+  // The durable state machine applies identically to text and PNG attachments.
+  const imageBytes=Buffer.from('89504e470d0a1a0a','hex');
+  const imageHash=Buffer.from(await crypto.subtle.digest('SHA-256',imageBytes)).toString('hex');
+  const chartSnapshot={...snapshot,charts:[{pngBase64:imageBytes.toString('base64'),sha256:imageHash,caption:'Produção × meta'}]};
+  const chartParts=[parts[0],{index:1,kind:'photo',chartIndex:0,caption:'Produção × meta',state:'pending',attempts:0}];
+  const photoRetry=await prepare('core-photo-retry');
+  await db.query('UPDATE report_schedule_runs SET report_snapshot=$1 WHERE id=$2',[chartSnapshot,photoRetry.id]);
+  await db.query("INSERT INTO report_deliveries(run_id,schedule_id,channel,destination_snapshot,telegram_parts) VALUES($1,$2,'telegram',$3,$4)",[photoRetry.id,schedA,snapshot.destination,JSON.stringify(chartParts)]);
+  const photoMethods=[];let rejectPhoto=true;
+  const photoTransport=async(url)=>{photoMethods.push(url.split('/').at(-1));if(url.endsWith('/sendPhoto')&&rejectPhoto){rejectPhoto=false;return new Response(JSON.stringify({ok:false,error_code:429,parameters:{retry_after:1}}),{status:429});}return accepted(700+photoMethods.length);};
+  eq((await deliverTelegramRun(client,photoRetry.id,{manual:true,actor:admin,transport:photoTransport})).status,'retry_wait');
+  await db.query("UPDATE report_schedule_runs SET next_retry_at=now()-interval '1 second' WHERE id=$1",[photoRetry.id]);
+  eq((await deliverTelegramRun(client,photoRetry.id,{manual:true,actor:admin,transport:photoTransport})).status,'sent');
+  eq(photoMethods,['sendMessage','sendPhoto','sendPhoto']);
+  eq((await one('SELECT telegram_parts FROM report_deliveries WHERE run_id=$1',[photoRetry.id])).telegram_parts.map(p=>({state:p.state,attempts:p.attempts,kind:p.kind||'text'})),[{state:'sent',attempts:1,kind:'text'},{state:'sent',attempts:2,kind:'photo'}]);
   const concurrent = await makeDelivery('core-concurrent');
   let releaseFirst, startedFirst;
   const firstStarted = new Promise(resolve => { startedFirst = resolve; });
@@ -252,9 +267,16 @@ try {
   const newTest=await prepareTelegramBatch(client,await one('SELECT * FROM report_schedules WHERE id=$1',[personalSchedule]),{id:A,name:'LSM'},{actor:admin,test:true,attemptKey:'explicit-new-test'});
   eq((await deliverTelegramBatch(client,newTest.parent,{actor:admin,manual:true,transport:privateTransport})).status,'sent');eq(privateCalls,4);
   await db.query("UPDATE report_schedules SET period_mode='last_productive_day' WHERE id=$1",[personalSchedule]);
+  await db.query("UPDATE report_schedules SET next_run_at=now()-interval '1 minute' WHERE id=$1",[personalSchedule]);
+  const cronClaims=(await db.query("SELECT * FROM claim_due_report_schedules('productive-cron-fixture')")).rows;
+  const cronClaim=cronClaims.find(c=>c.schedule_id===personalSchedule);
+  eq(Boolean(cronClaim),true);
+  eq((await one('SELECT period_start,period_end FROM report_schedule_runs WHERE id=$1',[cronClaim.run_id])),{period_start:null,period_end:null});
   const lastSchedule=await one('SELECT * FROM report_schedules WHERE id=$1',[personalSchedule]);
   const canonicalData={entries:[{id:'fixture-valid',date:'2026-01-02',cell:'Corte LSM',shift:'1º Turno',metric_unit:'pieces',produced:70,approval_status:'valid'}],
    goals:[{id:'fixture-goal',date:'2026-01-02',cell_name:'Corte LSM',shift:'1º Turno',metric_unit:'pieces',target:100}],calendar:[],cells:[{name:'Corte LSM',active:true}]};
+  const cronBatch=await prepareTelegramBatch(client,lastSchedule,{id:A,name:'LSM',active:true},{runId:cronClaim.run_id,override:{date:'2026-01-02'},canonicalData});
+  eq(cronBatch.runs.every(r=>r.report_snapshot.productiveDate==='2026-01-02'),true);
   const lastBatch=await prepareTelegramBatch(client,lastSchedule,{id:A,name:'LSM',active:true},{actor:admin,override:{date:'2026-01-02'},canonicalData});
   eq(lastBatch.runs.length,2);eq(lastBatch.runs.every(r=>r.report_snapshot.productiveDate==='2026-01-02'),true);
   const resumedBatch=await prepareTelegramBatch(client,lastSchedule,{id:A,name:'LSM',active:true},{actor:admin,runId:lastBatch.parent.id,override:{date:'2026-01-05'},canonicalData});
