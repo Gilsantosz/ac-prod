@@ -49,6 +49,7 @@ export function resolveReportPeriod(schedule, reference = new Date(), override =
   const timezone = schedule.timezone || REPORT_TIMEZONE;
   if (timezone !== REPORT_TIMEZONE) throw new Error('REPORT_TIMEZONE_INVALID');
   const mode = schedule.period_mode || 'current_day';
+  if (mode === 'last_productive_day' && !override.date && !schedule.report_date) throw new Error('REPORT_PRODUCTIVE_DATE_REQUIRED');
   let date = override.date || schedule.report_date || addDays(localDate(reference, timezone), mode === 'previous_day' ? -1 : 0);
   addDays(date, 0);
   const shifts = [...new Set(override.shifts ?? schedule.shift_filter ?? REPORT_SHIFTS)].sort();

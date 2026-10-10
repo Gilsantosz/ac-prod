@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { addDays, localDate, localInstant, nextReportRun, resolveReportPeriod, REPORT_SHIFTS } from '../../supabase/functions/_shared/reportTime.mjs';
-import { fetchReportPages, fetchCanonicalReportData, buildReportSnapshot } from '../../supabase/functions/_shared/productionReports/reportData.mjs';
+import { fetchReportPages, fetchCanonicalReportData, buildReportSnapshot, resolveProductionReportPeriod } from '../../supabase/functions/_shared/productionReports/reportData.mjs';
 import { analyzeGoalProgress, summaryFromGoalProgress } from '../../supabase/functions/_shared/productionReports/goalProgress.js';
 import { TelegramError, sendTelegramPart, verifyTelegramDestination, renderTelegramReport } from '../../supabase/functions/_shared/telegramTransport.mjs';
 
@@ -123,4 +123,56 @@ test('long reports preserve every cell and deterministic parts under Telegram li
   assert.ok(parts.length > 1); assert.ok(parts.every(p => p.text.length <= 4096 && p.state === 'pending'));
   for (let i = 0; i < 180; i++) assert.match(parts.map(p => p.text).join('\n'), new RegExp(`Célula ${i}:`));
   assert.deepEqual(parts, renderTelegramReport(snap));
+});
+
+function productiveClient(rows, {failPage = null} = {}) {
+  const calls = [];
+  return {calls, from(table) {
+    assert.equal(table, 'production_entries');
+    let before, ordered = [];
+    const q = {select(){return q;}, lt(field,value){assert.equal(field,'date');before=value;return q;},
+      order(field,options){ordered.push([field,options]);return q;},
+      async range(start,end) {calls.push({before,start,ordered});
+        if(start===failPage)return {error: new Error('offline')};
+        return {data:rows.filter(r=>r.date<before).sort((a,b)=>b.date.localeCompare(a.date)||b.id.localeCompare(a.id)).slice(start,end+1)};
+      }};
+    return q;
+  }};
+}
+test('last productive day crosses weekends and invalid newer entries using DailySummary eligibility', async()=>{
+  const rows=[{id:'today',date:'2026-10-12',approval_status:'valid'},
+    {id:'pending',date:'2026-10-11',approval_status:'pending'},
+    {id:'rejected',date:'2026-10-10',approval_status:'rejected'},
+    {id:'friday',date:'2026-10-09',approval_status:'valid'},
+    {id:'legacy',date:'2026-10-08',approval_status:null}];
+  const client=productiveClient(rows);
+  const schedule={period_mode:'last_productive_day',shift_filter:['1º Turno']};
+  const period=await resolveProductionReportPeriod(client,schedule,'2026-10-12T03:00:00Z');
+  assert.equal(period.date,'2026-10-09');assert.equal(period.mode,'last_productive_day');
+  assert.equal(client.calls[0].before,'2026-10-12');
+  assert.throws(()=>resolveReportPeriod(schedule),/REPORT_PRODUCTIVE_DATE_REQUIRED/);
+  const explicit=productiveClient([]);
+  assert.equal((await resolveProductionReportPeriod(explicit,schedule,'2026-10-12T12:00:00Z',{date:'2026-10-08'})).date,'2026-10-08');
+  assert.equal(explicit.calls.length,0);
+});
+test('last productive day paginates invalid readings, blocks failed queries and reports absent history',async()=>{
+  const rows=Array.from({length:1000},(_,i)=>({id:String(i),date:'2026-10-11',approval_status:'pending'}));
+  rows.push({id:'valid',date:'2026-10-09',approval_status:'valid'});
+  const schedule={period_mode:'last_productive_day'};
+  const client=productiveClient(rows);
+  assert.equal((await resolveProductionReportPeriod(client,schedule,'2026-10-12T12:00:00Z')).date,'2026-10-09');
+  assert.deepEqual(client.calls.map(c=>c.start),[0,1000]);
+  await assert.rejects(resolveProductionReportPeriod(productiveClient(rows,{failPage:1000}),schedule,'2026-10-12T12:00:00Z'),/REPORT_QUERY_INCOMPLETE/);
+  await assert.rejects(resolveProductionReportPeriod(productiveClient([]),schedule,'2026-10-12T12:00:00Z'),/REPORT_PRODUCTIVE_DAY_UNAVAILABLE/);
+});
+test('comparative message preserves exact target, attainment and gap without mixing units or inventing missing goals',()=>{
+  const data=fixture();
+  const period=resolveReportPeriod({period_mode:'last_productive_day',shift_filter:['1º Turno']},'2026-10-09T12:00:00Z',{date:'2026-10-08'});
+  const snapshot=buildReportSnapshot(data,period,{id:'sector-a',name:'LSM',active:true});
+  const message=renderTelegramReport(snapshot).map(p=>p.text).join('\n');
+  assert.match(message,/📅 Último dia produtivo: 08\/10\/2026/);
+  assert.match(message,/🎯 Meta: 80 peças/);assert.match(message,/🏭 Produzido: 70 peças/);
+  assert.match(message,/🟡 Atingimento: 87,5%/);assert.match(message,/📉 Diferença da meta: -10 peças/);
+  const meters=message.split('🔹 Borda:')[1].split('\n\n')[0];
+  assert.match(meters,/12,5 metros/);assert.match(meters,/Sem meta comparável/);assert.doesNotMatch(meters,/Atingimento:.*%/);
 });
