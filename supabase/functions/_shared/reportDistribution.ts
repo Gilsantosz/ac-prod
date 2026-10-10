@@ -5,6 +5,7 @@ import { fetchCanonicalReportData, resolveProductionReportPeriod } from './produ
 export async function prepareTelegramBatch(client: any, schedule: any, context: any, options: any = {}) {
  const parent = await checked(client.rpc('prepare_telegram_distribution_v1', { p_schedule:schedule.id,p_actor:options.actor || null,p_run:options.runId || null,p_test:options.test===true }));
  const runs=[];
+ const chartCache=new Map();
  let canonicalData: any=options.canonicalData || null;
  let productiveDate = options.override?.date;
  if (!options.test && schedule.period_mode === 'last_productive_day') {
@@ -27,7 +28,7 @@ export async function prepareTelegramBatch(client: any, schedule: any, context: 
    const period=resolveReportPeriod(personal,parent.scheduled_for,override);
    canonicalData=await fetchCanonicalReportData(client,period.from,period.to);
   }
-  const prepared=await prepareTelegramReport(client,personal,context,{...options,runId:existing.id,test:parent.distribution_snapshot.test,override,canonicalData});
+  const prepared=await prepareTelegramReport(client,personal,context,{...options,runId:existing.id,test:parent.distribution_snapshot.test,override,canonicalData,chartCache});
   // Retain a durable reference to the canonical occurrence; its actual outcome governs the alias.
   if (prepared.run.id!==existing.id && !existing.report_snapshot) await checked(client.from('report_schedule_runs').update({report_snapshot:{duplicateRunId:prepared.run.id}}).eq('id',existing.id).is('report_snapshot',null));
   runs.push(prepared.run);

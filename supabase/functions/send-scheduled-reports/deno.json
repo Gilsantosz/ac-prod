@@ -1,0 +1,5 @@
+{
+  "imports": {
+    "pureimage": "npm:pureimage@0.4.20"
+  }
+}

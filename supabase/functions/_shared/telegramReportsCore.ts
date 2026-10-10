@@ -1,7 +1,8 @@
 import { resolveReportPeriod, nextReportRun } from './reportTime.mjs';
 import { fetchCanonicalReportData, buildReportSnapshot, resolveProductionReportPeriod } from './productionReports/reportData.mjs';
 import { isScheduled } from './productionReports/dashboardGoalAnalysis.js';
-import { renderTelegramReport, sendTelegramPart, TelegramError } from './telegramTransport.mjs';
+import { reportDeliveryParts, sendTelegramPart, sendTelegramPhoto, TelegramError } from './telegramTransport.mjs';
+import { renderReportCharts, frozenChartBytes, REPORT_CHART_VERSION } from './reportChart.mjs';
 
 export const safeReportError = (error: any) => [error?.message, error?.code].find(value => typeof value === 'string' && /^[A-Z][A-Z0-9_]{2,80}$/.test(value) && value.includes('_')) || 'REPORT_OPERATION_FAILED';
 export async function checked(query: any) { const { data, error } = await query; if (error) throw error; return data; }
@@ -24,19 +25,19 @@ async function digest(value: any) {
   return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 const targetSnapshot = (destination: any) => ({ id: destination.id, name: destination.name, chat_id: destination.chat_id, thread_id: destination.thread_id, token_version: destination.token_version });
-export async function prepareTelegramReport(client: any, schedule: any, context: any, { actor = null, runId = null, test = false, override = {}, revision = 1, reason = null, priorRun = null, canonicalData = null, attemptKey = null }: any = {}) {
+export async function prepareTelegramReport(client: any, schedule: any, context: any, { actor = null, runId = null, test = false, override = {}, revision = 1, reason = null, priorRun = null, canonicalData = null, attemptKey = null, chartCache = null }: any = {}) {
   if (schedule.channel !== 'telegram') throw new Error('REPORT_CHANNEL_INVALID');
   const { destination } = await authorizedDestination(client, schedule, { test });
   const reference = actor ? new Date() : schedule.scheduled_for || schedule.next_run_at || new Date();
   const period = test ? resolveReportPeriod({ ...schedule, period_mode: 'previous_day' }, reference, override)
     : await resolveProductionReportPeriod(client, schedule, reference, override);
   const normalized = { ...(test && attemptKey ? {testAttempt:attemptKey} : {}), sector: context.id, type: schedule.report_type, period: { date: period.date, start: period.start, end: period.end, shifts: period.shifts, cells: period.cells }, channel: 'telegram', destination: { id: destination.id, chat: destination.chat_id, topic: destination.thread_id, botVersion: destination.token_version }, revision, test };
-  const businessKey = await digest(normalized);
+  const businessKey = await digest({...normalized,...(!test && schedule.filter_snapshot?.include_chart === true ? {chartVersion:REPORT_CHART_VERSION} : {})});
   const run = await checked(client.rpc('prepare_telegram_report_run_v1', { p_schedule: schedule.id, p_key: businessKey, p_actor: actor, p_run: runId, p_test: test }));
   if (runId && run.id !== runId) await checked(client.from('report_schedule_runs').update({ status: 'skipped', last_error: 'REPORT_DUPLICATE_OCCURRENCE', finished_at: new Date().toISOString() }).eq('id', runId));
   if (run.report_snapshot) {
     // Repair a crash between freezing the snapshot and inserting its delivery.
-    const existingParts = run.report_snapshot.test ? [{ index: 0, text: run.report_snapshot.testText, state: 'pending', attempts: 0 }] : renderTelegramReport(run.report_snapshot);
+    const existingParts = reportDeliveryParts(run.report_snapshot);
     const pending = await client.from('report_deliveries').insert({ channel: 'telegram', run_id: run.id, schedule_id: schedule.id, profile_id: destination.profile_id || null, recipient_name_snapshot: destination.name, destination_snapshot: run.report_snapshot.destination, telegram_parts: existingParts, status: 'queued', provider: 'telegram' });
     if (pending.error && pending.error.code !== '23505') throw pending.error;
     return { run, destination };
@@ -56,17 +57,25 @@ export async function prepareTelegramReport(client: any, schedule: any, context:
         !data.cells.some((cell: any) => period.shifts.some((shift: string) => (!period.cells.length || period.cells.includes(cell.name)) && isScheduled(period.date, cell.name, shift, data.calendar, '')))) {
       snapshot.skipReason = 'REPORT_NON_WORKDAY';
     } else if (!snapshot.coverage.eligibleRows && schedule.send_when_empty !== true) snapshot.skipReason = 'REPORT_EMPTY';
-    parts = renderTelegramReport(snapshot);
+    if (!snapshot.skipReason && schedule.filter_snapshot?.include_chart === true) {
+      // Reuse the PNG only for identical canonical data and authorized scope.
+      const chartKey=JSON.stringify([snapshot.sector,snapshot.productiveDate,snapshot.filters,snapshot.summary,snapshot.revision]);
+      if (!chartCache?.has(chartKey)) {
+        const rendered=await renderReportCharts(snapshot);
+        if (chartCache) chartCache.set(chartKey,rendered);
+        snapshot.charts=rendered;
+      } else snapshot.charts=chartCache.get(chartKey);
+    }
+    parts = reportDeliveryParts(snapshot);
   }
   snapshot.destination = targetSnapshot(destination);
   if (test) snapshot.testText = parts[0].text;
-  snapshot.telemetry = { calculationMs: Math.round(performance.now() - started), textBytes: new TextEncoder().encode(parts.map((p: any) => p.text).join('\n')).byteLength, parts: parts.length };
+  snapshot.telemetry = { calculationMs: Math.round(performance.now() - started), textBytes: new TextEncoder().encode(parts.map((p: any) => p.text || '').join('\n')).byteLength, parts: parts.length, chartBytes:(snapshot.charts || []).reduce((sum:number,c:any)=>sum+Math.round(c.pngBase64.length*3/4),0) };
   // A concurrent preview may have already frozen this occurrence. Reload its canonical snapshot.
   const saved = await client.from('report_schedule_runs').update({ report_snapshot: snapshot, period_start: period.start, period_end: period.end }).eq('id', run.id).is('report_snapshot', null).select('id');
   if (saved.error) throw saved.error;
   const canonical = await checked(client.from('report_schedule_runs').select('*').eq('id', run.id).single());
-  if (canonical.report_snapshot.test) parts = [{ index: 0, text: canonical.report_snapshot.testText, state: 'pending', attempts: 0 }];
-  else parts = renderTelegramReport(canonical.report_snapshot);
+  parts = reportDeliveryParts(canonical.report_snapshot);
   const pending = await client.from('report_deliveries').insert({ channel: 'telegram', run_id: run.id, schedule_id: schedule.id, profile_id: destination.profile_id || null, recipient_name_snapshot: destination.name, destination_snapshot: canonical.report_snapshot.destination, telegram_parts: parts, status: 'queued', provider: 'telegram' });
   if (pending.error && pending.error.code !== '23505') throw pending.error;
   if (canonical.status === 'blocked') {
@@ -104,9 +113,12 @@ export async function deliverTelegramRun(client: any, runId: string, { actor = n
   for (const part of delivery.telegram_parts) {
     if (part.state === 'sent') continue;
     if (['inflight','uncertain'].includes(part.state)) throw new Error('TELEGRAM_RESPONSE_UNKNOWN');
+    // Validate the immutable image before claiming an external attempt.
+    const chart = part.kind === 'photo' ? run.report_snapshot.charts?.[part.chartIndex] : null;
+    const image = part.kind === 'photo' ? await frozenChartBytes(chart) : null;
     await checked(client.rpc('update_telegram_report_part_v1', { p_run: runId, p_lock: lock, p_index: part.index, p_state: 'inflight' }));
     let accepted;
-    try { accepted = await sendTelegramPart(config.token, delivery.destination_snapshot, part.text, { transport }); }
+    try { accepted = image ? await sendTelegramPhoto(config.token, delivery.destination_snapshot, image, chart.caption, {transport}) : await sendTelegramPart(config.token, delivery.destination_snapshot, part.text, { transport }); }
     catch (error) {
       const err = error as TelegramError;
       status = err.uncertain ? 'uncertain' : err.retryAfter && part.attempts < 2 ? 'retry_wait' : 'failed';

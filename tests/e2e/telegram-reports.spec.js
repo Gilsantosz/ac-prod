@@ -1,7 +1,7 @@
 import { expect, test } from 'playwright/test';
 import { pcpFixture, choosePcpSector, LSM, CS } from './pcp-fixture.js';
 
-async function setup(page) {
+async function setup(page, {ready=false,longReport=false,chart=false}={}) {
   const state = await pcpFixture(page);
   state.telegramActions = [];
   state.telegramSchedules = [{ id:'schedule-fixture',name:'Resumo LSM',enabled:false,channel:'telegram',telegram_destination_id:'dest-fixture',time_local:'07:00:00',frequency:'daily',period_mode:'previous_day',shift_filter:['1º Turno'],cell_filter:[],next_run_at:'2026-10-09T10:00:00Z' }];
@@ -10,10 +10,10 @@ async function setup(page) {
     const sector = request.headers()['x-client-info']?.slice(19);
     state.telegramActions.push({ ...body, sector });
     let result = { success:true };
-    if(body.action==='state') result={ success:true,sector:{id:sector,name:sector===LSM?'LSM':'CS'},configured:false,tokenVersion:1,capacityConfirmed:false,canConfigureBot:true,recipients:[{id:'member-fixture',name:'Gestor de teste',email:'synthetic@example.invalid',report_delivery_enabled:true,managed_cells:['Corte LSM']}],groups:[{id:'group-fixture',name:'Distribuição LeoFlow',active:true}],destinations:sector===LSM?[{id:'dest-fixture',name:'Grupo LSM',chat_id:'-100123',active:false}]:[],schedules:sector===LSM?state.telegramSchedules:[],runs:[] };
+    if(body.action==='state') result={ success:true,sector:{id:sector,name:sector===LSM?'LSM':'CS'},configured:ready,tokenVersion:1,capacityConfirmed:ready,canConfigureBot:true,recipients:[{id:'member-fixture',name:'Gestor de teste',email:'synthetic@example.invalid',report_delivery_enabled:true,managed_cells:['Corte LSM']}],groups:[{id:'group-fixture',name:'Distribuição LeoFlow',active:true}],destinations:sector===LSM?[{id:'dest-fixture',name:'Grupo LSM',chat_id:'-100123',active:ready,verified_at:ready?'2026-10-08T00:00:00Z':null,tested_at:ready?'2026-10-08T00:00:00Z':null,token_version:1}]:[],schedules:sector===LSM?state.telegramSchedules:[],runs:[] };
     if(body.action==='create_link') result={success:true,url:'https://t.me/synthetic_bot?start=synthetic',expiresAt:'2026-10-11T00:00:00Z'};
     if(body.action==='save_schedule') state.telegramSchedules.push({ ...body.schedule,id:'new-fixture',enabled:false });
-    if(body.action==='preview' || body.action==='history') result={success:true,run:{id:'run-fixture',status:'preview',report_snapshot:{revision:1,productiveDate:'2026-10-08',sector:{id:sector,name:'LSM'},filters:{cells:[],shifts:['1º Turno']},period:{from:'2026-10-08',to:'2026-10-08'},generatedAt:'2026-10-08T14:00:00Z',timezone:'America/Sao_Paulo',coverage:{complete:true}}},deliveries:[{destination_snapshot:{id:'dest-fixture',name:'Grupo LSM',chat_id:'-100123'},telegram_parts:[{index:0,text:'Relatório congelado de teste · 70 peças',state:'pending'}]}]};
+    if(body.action==='preview' || body.action==='history') result={success:true,run:{id:'run-fixture',status:'preview',report_snapshot:{revision:1,productiveDate:'2026-10-08',sector:{id:sector,name:'LSM'},filters:{cells:[],shifts:['1º Turno']},period:{from:'2026-10-08',to:'2026-10-08'},generatedAt:'2026-10-08T14:00:00Z',timezone:'America/Sao_Paulo',coverage:{complete:true},charts:chart?[{pngBase64:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9FkAAAAASUVORK5CYII=',width:1,height:1,alt:'Produção e meta por célula, LSM, 2026-10-08',caption:'Produção × meta · LSM'}]:[]}},deliveries:[{destination_snapshot:{id:'dest-fixture',name:'Grupo LSM',chat_id:'-100123'},telegram_parts:[{index:0,text:longReport?'Relatório congelado de teste · 70 peças\nhttps://leoflow.net/resumo-diario?cell='+('Celula%20autorizada%20').repeat(65):'Relatório congelado de teste · 70 peças',state:'pending'},...(chart?[{index:1,kind:'photo',chartIndex:0,caption:'Produção × meta · LSM',state:'pending'}]:[])]}]};
     await route.fulfill({ contentType:'application/json',body:JSON.stringify(result) });
   });
   await choosePcpSector(page,LSM);
@@ -96,4 +96,18 @@ test('administrative center saves contact and internal distribution instead of a
  await page.goto('usuarios');
  await expect(page.getByRole('tab',{name:'Contas',exact:true})).toBeVisible();
  await expect(page.getByRole('tab',{name:'Agendamentos',exact:true})).toHaveCount(0);
+});
+
+for(const width of [390,1280]) test(`long report and chart preview remains inside ${width}px viewport and sends once`,async({page})=>{
+ const state=await setup(page,{ready:true,longReport:true,chart:true});await telegramTab(page);
+ await page.setViewportSize({width,height:844});
+ await page.getByRole('button',{name:'Prévia',exact:true}).click();
+ const dialog=page.getByRole('dialog'),send=dialog.getByRole('button',{name:'Enviar para Grupo LSM'});
+ await expect(dialog.getByRole('img',{name:'Produção e meta por célula, LSM, 2026-10-08'})).toBeVisible();
+ expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+2)).toBe(true);
+ await send.scrollIntoViewIfNeeded();const box=await send.boundingBox();
+ expect(box.x).toBeGreaterThanOrEqual(0);expect(box.x+box.width).toBeLessThanOrEqual(width);
+ await expect(send).toBeEnabled();await send.click();
+ await expect.poll(()=>state.telegramActions.filter(a=>a.action==='send').length).toBe(1);
+ expect(state.telegramActions.find(a=>a.action==='send').confirmed).toBe(true);
 });

@@ -1,3 +1,4 @@
+import TelegramReportPart from '@/components/users/TelegramReportPart';
 import { useSearchParams } from 'react-router-dom';
 import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { telegramReportAction } from '@/lib/telegramReports';
@@ -85,7 +86,7 @@ export default function DailySummary() {
     const savedSummary = snapshot.summary;
     return <div className="mx-auto max-w-7xl space-y-6 bg-background p-4 text-foreground sm:p-6 lg:p-8"><h1 className="text-2xl font-extrabold">Resumo Diário · relatório salvo</h1><p className="text-sm">{snapshot.sector.name} · {snapshot.productiveDate} · Revisão {snapshot.revision} · {snapshot.filters.shifts.join(', ')}</p><p className="text-xs text-muted-foreground">Conteúdo confirmado em {new Date(snapshot.generatedAt).toLocaleString('pt-BR', { timeZone: snapshot.timezone })}. Este relatório preserva os dados usados no envio.</p>
       {savedSummary && <><SummaryKpis summary={savedSummary} total={savedSummary.total} selectedUnit={savedSummary.totalsByUnit[0]?.metric_unit || 'pieces'} /><DailyProductionMatrix rows={savedSummary.matrixByCell} shifts={savedSummary.shifts} /><div className="grid gap-5 lg:grid-cols-2"><SummaryTable title="Resumo por célula" rows={savedSummary.byCell} keyField="cell" keyLabel="Célula" /><SummaryTable title="Resumo por turno" rows={savedSummary.byShift} keyField="shift" keyLabel="Turno" /></div><ExportDailyButton date={snapshot.productiveDate} period={{from:snapshot.period.from,to:snapshot.period.to,title:'Resumo Diário salvo',label:`Revisão ${snapshot.revision}`,filename:`resumo-salvo-${snapshot.reportId}`}} shift={snapshot.filters.shifts} cell={snapshot.filters.cells} summary={savedSummary} generatedBy={user?.name || ''}/></>}
-      {savedReport.data.deliveries.flatMap(d=>d.telegram_parts || []).map(part=><pre key={part.index} className="whitespace-pre-wrap break-words rounded-xl border border-border bg-card p-4 text-xs">{part.text}</pre>)}
+      {savedReport.data.deliveries.flatMap(d=>d.telegram_parts || []).map(part=><TelegramReportPart key={part.index} part={part} snapshot={snapshot}/>)}
     </div>;
   }
 
