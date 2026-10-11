@@ -39,6 +39,7 @@ async function setup(page, {ready=false,longReport=false,chart=false,interactive
       }
     }
     if(body.action==='save_schedule') {state.telegramSchedules.push({ ...body.schedule,id:'new-fixture',enabled:false });result={success:true,id:'new-fixture'};}
+    if(body.action==='toggle_schedule') state.telegramSchedules.find(s=>s.id===body.scheduleId).enabled=body.enabled;
     if(body.action==='preview' || body.action==='history') result={success:true,run:{id:'run-fixture',status:'preview',report_snapshot:{revision:1,productiveDate:'2026-10-08',sector:{id:sector,name:'LSM'},filters:{cells:[],shifts:['1º Turno']},period:{from:'2026-10-08',to:'2026-10-08'},generatedAt:'2026-10-08T14:00:00Z',timezone:'America/Sao_Paulo',coverage:{complete:true},charts:chart?[{pngBase64:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9FkAAAAASUVORK5CYII=',width:1,height:1,alt:'Produção e meta por célula, LSM, 2026-10-08',caption:'Produção × meta · LSM'}]:[]}},deliveries:[{destination_snapshot:{id:'dest-fixture',name:'Grupo LSM',chat_id:'-100123'},telegram_parts:[{index:0,text:longReport?'Relatório congelado de teste · 70 peças\nhttps://leoflow.net/resumo-diario?cell='+('Celula%20autorizada%20').repeat(65):'Relatório congelado de teste · 70 peças',state:'pending'},...(chart?[{index:1,kind:'photo',chartIndex:0,caption:'Produção × meta · LSM',state:'pending'}]:[])]}]};
     if(interactive && result.run) {
       const corte={id:'corte-fixture',cell:'Corte LSM',metric_unit:'pieces',unitLabel:'peças',target:150,realized:136,entries:1,efficiencyTarget:136/150*100,differenceTarget:-14};
@@ -56,6 +57,38 @@ async function telegramTab(page) {
   await page.getByRole('tab',{name:'Telegram',exact:true}).click();
   await expect(page.getByRole('heading',{name:/Telegram · LSM/})).toBeVisible();
 }
+test('ativação e pausa ficam em destaque, persistem e não disparam mensagem manual nem cruzam setores',async({page})=>{
+  const state=await setup(page,{ready:true});await telegramTab(page);
+  const control=page.getByRole('region',{name:'Envio automático de Resumo LSM',exact:true});
+  await expect(control.getByText('Pausado — envio automático desligado',{exact:true})).toBeVisible();
+  await control.getByRole('button',{name:'Ativar envio automático',exact:true}).click();
+  await expect(control.getByText('Ativo — envio no horário programado',{exact:true})).toBeVisible();
+  await page.reload();
+  await control.getByRole('button',{name:'Pausar envio automático',exact:true}).click();
+  await expect(control.getByRole('button',{name:'Ativar envio automático',exact:true})).toBeVisible();
+  expect(state.telegramActions.filter(a=>a.action==='toggle_schedule').map(a=>({id:a.scheduleId,sector:a.sector,enabled:a.enabled}))).toEqual([{id:'schedule-fixture',sector:LSM,enabled:true},{id:'schedule-fixture',sector:LSM,enabled:false}]);
+  expect(state.telegramActions.some(a=>a.action==='send')).toBe(false);
+  await choosePcpSector(page,CS);
+  await expect(page.getByRole('region',{name:'Envio automático de Resumo LSM',exact:true})).toHaveCount(0);
+});
+test('e-mail usa os mesmos controles explícitos de ativação e pausa e salva no setor selecionado',async({page})=>{
+  const state=await setup(page,{ready:true});
+  const schedule={id:'email-fixture',name:'E-mail LSM',enabled:false,channel:'email',report_type:'daily_production',report_types:['daily_production'],format:'email_html',frequency:'daily',time_local:'19:27:00',recipient_profile_ids:[],recipient_contact_ids:[],recipient_group_ids:[],cell_filter:[]};
+  const updates=[];
+  await page.route('**/rest/v1/report_schedules?*',async route=>{
+    const request=route.request();
+    if(request.method()==='PATCH') {const body=request.postDataJSON();Object.assign(schedule,body);updates.push({enabled:body.enabled,sector:request.headers()['x-client-info']?.slice(19)});}
+    await route.fulfill({contentType:'application/json',body:JSON.stringify(request.headers().accept?.includes('object+json')?schedule:[schedule])});
+  });
+  await telegramTab(page);await page.getByRole('tab',{name:'E-mail',exact:true}).click();
+  const control=page.getByRole('region',{name:'Envio automático de E-mail LSM',exact:true});
+  await control.getByRole('button',{name:'Ativar envio automático',exact:true}).click();
+  await expect(control.getByText('Ativo — envio no horário programado',{exact:true})).toBeVisible();
+  await control.getByRole('button',{name:'Pausar envio automático',exact:true}).click();
+  await expect(control.getByText('Pausado — envio automático desligado',{exact:true})).toBeVisible();
+  expect(updates).toEqual([{enabled:true,sector:LSM},{enabled:false,sector:LSM}]);
+  expect(state.telegramActions.some(a=>a.action==='send')).toBe(false);
+});
 test('configured screens keep schedules paused and show the chosen group before sending', async({page})=>{
   const state=await setup(page); await telegramTab(page);
   await expect(page.getByText('Bot não configurado',{exact:true})).toBeVisible();

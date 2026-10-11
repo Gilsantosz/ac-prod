@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { Building2, RefreshCw } from 'lucide-react';
 import { useAuth } from '@/lib/AuthContext';
@@ -12,6 +12,7 @@ import { getQueue } from '@/lib/offlineQueue';
 import { clearOperatorSession } from '@/lib/operatorSessionService';
 import { useProductionRealtimeSync } from '@/hooks/useProductionRealtimeSync';
 import { shouldEnableGlobalProductionRealtime } from '@/lib/realtimeRoutePolicy';
+import SectorSelectionScreen from './SectorSelectionScreen';
 
 const Context = createContext(null);
 export const useSectorWorkspace = () => useContext(Context);
@@ -157,6 +158,6 @@ export function SectorWorkspaceRoute() {
   if (!state) return <Outlet />;
   // Configuration is not operational data: an admin must be able to repair an empty grant setup.
   const setupRoute = user?.role === 'admin' && ['/setores', '/usuarios', '/configuracoes'].includes(location.pathname);
-  if (!state.context && !setupRoute) return <main className="min-h-screen bg-background text-foreground"><SectorSwitcher /><div className="p-8"><h1 className="text-xl font-semibold">Escolha o setor de trabalho</h1><p className="mt-2 text-muted-foreground">O sistema só carrega dados depois de confirmar o setor autorizado.</p>{!state.loading && !state.sectors.length && <p className="mt-3">Nenhum setor autorizado. Solicite a liberação ao administrador.</p>}{user?.role === 'admin' && <Link className="mt-4 inline-block underline" to="/setores">Configurar setores e autorizações</Link>}</div></main>;
+  if (!state.context && !setupRoute) return <SectorSelectionScreen state={state} canConfigure={user?.role === 'admin'} />;
   return <div key={`${user?.id}:${state.context?.generation || 'setup'}`} className="h-full min-h-0">{location.pathname === '/quiosque' && <SectorSwitcher floating compact />}{state.context && <ScopedRealtime />}<Outlet /></div>;
 }
