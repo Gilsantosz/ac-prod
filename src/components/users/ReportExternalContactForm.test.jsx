@@ -3,14 +3,15 @@ import {render,screen,waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ReportExternalContactForm from './ReportExternalContactForm';
 const request=vi.hoisted(()=>vi.fn());
+const actor=vi.hoisted(()=>({current:{role:'admin'}}));
 vi.mock('@/hooks/useCells',()=>({useCells:()=>({activeCells:[{id:'cell-a',name:'Corte LSM'},{id:'cell-b',name:'Bordo LSM'}]})}));
-vi.mock('@/lib/AuthContext',()=>({useAuth:()=>({user:{role:'admin'}})}));
+vi.mock('@/lib/AuthContext',()=>({useAuth:()=>({user:actor.current})}));
 vi.mock('@/lib/telegramReports',()=>({telegramReportAction:request}));
 vi.mock('sonner',()=>({toast:{success:vi.fn(),error:vi.fn()}}));
 const contact={id:'external',kind:'contact',name:'Pessoa externa',report_phone:'+5511666666666',report_email:null,managed_cells:['Corte LSM'],report_delivery_enabled:true};
 const base={configured:true,webhookReady:true,tokenVersion:1,contacts:[],destinations:[]};
 describe('external contact registration',()=>{
- beforeEach(()=>{request.mockReset();request.mockResolvedValue({success:true,url:'https://t.me/existing_bot?start=fixture'});});
+ beforeEach(()=>{actor.current={role:'admin'};request.mockReset();request.mockResolvedValue({success:true,url:'https://t.me/existing_bot?start=fixture'});});
  it('requires explicit cells and saves a phone without a system account, then links its own contact ID',async()=>{
   const user=userEvent.setup(), action=vi.fn(async(_body,after)=>{if(after)await after({success:true,contact});});
   const view=render(<ReportExternalContactForm data={base} action={action} onCancel={vi.fn()} busy={false}/>);
@@ -27,6 +28,12 @@ describe('external contact registration',()=>{
   await user.type(screen.getByLabelText('Celular com DDD'),'0');
   expect(screen.queryByLabelText('Link de vínculo Telegram')).toBeNull();
   expect(screen.getByRole('button',{name:'Enviar teste e ativar'})).toBeDisabled();
+ });
+ it('shows only the creator cell when the legacy managed list is empty',()=>{
+  actor.current={role:'operator',cell:'Corte LSM'};
+  render(<ReportExternalContactForm data={base} action={vi.fn()} onCancel={vi.fn()} busy={false}/>);
+  expect(screen.getByRole('checkbox',{name:'Permitir Corte LSM para o contato'})).toBeInTheDocument();
+  expect(screen.queryByRole('checkbox',{name:'Permitir Bordo LSM para o contato'})).toBeNull();
  });
  it('selects the saved external contact inline and never creates a bot or sends a report',async()=>{
   const user=userEvent.setup(), saved=vi.fn(),action=vi.fn(async(_body,after)=>after({success:true,contact}));
