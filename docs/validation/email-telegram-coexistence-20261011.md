@@ -9,6 +9,7 @@ O diagnóstico de e-mail falhava antes de chamar o provedor: `executive_summary`
 - Falha de consulta/geração fica `failed`; falta de células permitidas continua `blocked`. A entrega deixa a fila e o erro seguro aparece na execução/resposta.
 - Histórico e diagnóstico de e-mail filtram destinatário de e-mail antes do limite, impedindo que entregas do Telegram sejam apresentadas como validação de SMTP.
 - Agendamentos são consultados no primeiro carregamento e a tela mostra a quantidade ativa por canal. As abas não mudam o estado de ativação.
+- A política restritiva `telegram_schedule_server_write` também oculta as linhas Telegram na leitura direta autenticada. O diagnóstico obtém sua quantidade pelo mesmo estado autorizado do setor usado pelos controles Telegram, sem ampliar RLS. O teste de navegador replica a lista direta contendo somente e-mail.
 - Editar um envio de e-mail preserva contatos externos, período e filtros já salvos.
 
 ## Validação

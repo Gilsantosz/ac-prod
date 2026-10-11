@@ -120,7 +120,8 @@ test('diagnóstico consulta somente entregas de e-mail e mostra os agendamentos 
     historyQueries.push(new URL(route.request().url()).searchParams.get('recipient_email'));
     await route.fulfill({contentType:'application/json',body:JSON.stringify([{id:'email-history',recipient_name:'Gestor de teste',recipient_email:'synthetic@example.invalid',created_at:'2026-10-11T21:51:00Z',status:'sent',provider:'smtp'}])});
   });
-  await page.route('**/rest/v1/report_schedules?*',route=>route.fulfill({contentType:'application/json',body:JSON.stringify([...state.telegramSchedules.map(s=>({...s,next_run_at:'2026-10-12T10:00:00Z'})),{id:'email-active',channel:'email',enabled:true,next_run_at:'2026-10-12T10:00:00Z'}])}));
+  // The real restrictive policy keeps Telegram table rows server-only.
+  await page.route('**/rest/v1/report_schedules?*',route=>route.fulfill({contentType:'application/json',body:JSON.stringify([{id:'email-active',channel:'email',enabled:true,next_run_at:'2026-10-12T10:00:00Z'}])}));
   await page.goto('envio-relatorios?tab=diagnostics');
   await expect(page.getByText('Último teste ou envio por e-mail',{exact:true})).toBeVisible();
   await expect(page.getByText('E-mail: 1 ativo(s). Telegram: 1 ativo(s). Os dois canais podem enviar no mesmo horário.',{exact:true})).toBeVisible();

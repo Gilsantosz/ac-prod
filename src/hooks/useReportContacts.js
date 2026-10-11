@@ -4,10 +4,10 @@ import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { telegramReportAction } from '@/lib/telegramReports';
 import { fetchReportGroupMembers } from '@/lib/reportAudience';
 
-export function useReportContacts() {
+export function useReportContacts({enabled=true}={}) {
   const {user}=useAuth(), context=getWorkspaceContext();
   return useQuery({queryKey:['telegramReports',context?.id,user?.id,user?.permission_version],
-    queryFn:()=>telegramReportAction({action:'state'}),enabled:Boolean(context?.id && user?.id),staleTime:10000,retry:false});
+    queryFn:()=>telegramReportAction({action:'state'}),enabled:Boolean(enabled && context?.id && user?.id),staleTime:10000,retry:false});
 }
 export function useReportGroupMembers(groups=[]) {
   const {user}=useAuth(), context=getWorkspaceContext();
