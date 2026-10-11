@@ -9,8 +9,7 @@ import { useReportContacts, useReportGroupMembers } from '@/hooks/useReportConta
 import EmailScheduleForm from './EmailScheduleForm';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from '@/components/ui/alert-dialog';
-import { Badge } from '@/components/ui/badge';
-import { Switch } from '@/components/ui/switch';
+import ReportAutomationControl from './ReportAutomationControl';
 import { toast } from 'sonner';
 import { Loader2, Plus, Calendar, Clock, FileText, Users, Send, Mail, Trash2, Edit3 } from 'lucide-react';
 import TelegramReportControls from './TelegramReportControls';
@@ -123,9 +122,11 @@ function EmailReportSchedulesManager({initialGroup,onManageContacts,onManageGrou
 
   const toggleScheduleStatus = useMutation({
     mutationFn: ({ id, enabled }) => base44.entities.ReportSchedule.update(id, { enabled }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['reportSchedules', getWorkspaceContext()?.id] });
+    onSuccess: async (_, { enabled }) => {
+      await qc.invalidateQueries({ queryKey: ['reportSchedules', getWorkspaceContext()?.id] });
+      toast.success(enabled ? 'Envio automático ativado para o horário programado.' : 'Envio automático pausado.');
     },
+    onError: () => toast.error('Não foi possível alterar o envio automático. Tente novamente.'),
   });
 
   const handleEdit = (s) => {
@@ -196,13 +197,10 @@ function EmailReportSchedulesManager({initialGroup,onManageContacts,onManageGrou
               .filter(Boolean).concat((s.recipient_contact_ids || []).map(id=>contacts.data?.contacts?.find(c=>c.id===id)?.name || 'Contato por celular'));
 
             return (
-              <Card key={s.id} className="p-4 sm:p-5 border-border/60 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-sm hover:border-border transition-colors">
+              <Card key={s.id} className="p-4 sm:p-5 border-border/60 flex flex-col justify-between gap-4 shadow-sm hover:border-border transition-colors">
                 <div className="min-w-0 flex-1 space-y-2.5">
                   <div className="flex items-center gap-2 flex-wrap">
                     <h4 className="font-semibold text-foreground text-base leading-none">{s.name}</h4>
-                    <Badge variant={s.enabled ? 'default' : 'secondary'} className="text-[10px] px-1.5 py-0">
-                      {s.enabled ? 'Ativo' : 'Pausado'}
-                    </Badge>
                   </div>
 
                   <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
@@ -244,15 +242,8 @@ function EmailReportSchedulesManager({initialGroup,onManageContacts,onManageGrou
                   </div>
                 </div>
 
-                <div className="flex items-center justify-end gap-3 shrink-0 self-end md:self-center">
-                  <div className="flex items-center gap-2 border-r border-border/40 pr-3">
-                    <span className="text-xs text-muted-foreground">Status:</span>
-                    <Switch
-                      aria-label={`Envio automático de ${s.name}`}
-                      checked={s.enabled ?? true}
-                      onCheckedChange={(val) => toggleScheduleStatus.mutate({ id: s.id, enabled: val })}
-                    />
-                  </div>
+                <ReportAutomationControl id={s.id} name={s.name} enabled={s.enabled ?? true} disabled={toggleScheduleStatus.isPending} onToggle={() => toggleScheduleStatus.mutate({ id: s.id, enabled: !(s.enabled ?? true) })} />
+                <div className="flex items-center justify-end gap-3 shrink-0">
 
                   <div className="flex gap-1.5">
                     <Button

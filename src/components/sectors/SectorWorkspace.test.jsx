@@ -18,7 +18,14 @@ const cs={id:'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',name:'CS',active:true,update
 function Page(){const scope=useSectorWorkspace();const location=useLocation();const data=useQuery({queryKey:['test-production'],queryFn:()=>scope.context.name==='LSM'?['Pedido LSM']:[]});return <><SectorSwitcher compact /><span data-testid="page-sector">{scope.context.name}</span><span data-testid="filters">{location.search}</span><input aria-label="Filtro local" defaultValue=""/>{data.data?.map(x=><p key={x}>{x}</p>)}{data.data?.length===0&&<p>Sem dados</p>}</>;}
 function tree(path='/teste?pedido=antigo'){return <QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={[path]}><SectorWorkspaceProvider><Routes><Route element={<SectorWorkspaceRoute/>}><Route path="/teste" element={<Page/>}/></Route></Routes></SectorWorkspaceProvider></MemoryRouter></QueryClientProvider>;}
 function start(path){return render(tree(path));}
-const select=async(id)=>{await waitFor(()=>expect(screen.getByRole('combobox',{name:'Trocar setor'})).not.toBeDisabled());fireEvent.change(screen.getByRole('combobox',{name:'Trocar setor'}),{target:{value:id}});};
+const select=async(id)=>{
+ const name=`Entrar no setor ${id===lsm.id?'LSM':'CS'}`;
+ await waitFor(()=>expect(screen.queryByRole('button',{name}) || screen.queryByRole('combobox',{name:'Trocar setor'})).not.toBeNull());
+ const card=screen.queryByRole('button',{name});
+ if(card){await waitFor(()=>expect(card).not.toBeDisabled());fireEvent.click(card);return;}
+ await waitFor(()=>expect(screen.getByRole('combobox',{name:'Trocar setor'})).not.toBeDisabled());
+ fireEvent.change(screen.getByRole('combobox',{name:'Trocar setor'}),{target:{value:id}});
+};
 beforeEach(()=>{vi.clearAllMocks();mock.user={id:'user-a',role:'admin',active:true};sessionStorage.clear();sectorRuntime.reset();mock.list.mockResolvedValue([lsm,cs]);mock.events.mockResolvedValue([]);mock.queue.mockReturnValue([]);mock.channels.mockResolvedValue([]);mock.logout.mockResolvedValue();mock.rpc.mockImplementation(async(name,args)=>({data:name==='get_workspace_release_v1'?{version:1}:args.p_sector_id===lsm.id?lsm:cs,error:null}));});
 afterEach(()=>{cleanup();sectorRuntime.reset();});
 describe('workspace integration',()=>{

@@ -106,7 +106,11 @@ export async function pcpFixture(page) {
 }
 
 export async function choosePcpSector(page, id) {
-  await page.getByLabel('Trocar setor').selectOption(id);
+  if (await page.getByRole('heading', { name: 'Escolha o setor de trabalho' }).isVisible()) {
+    await page.getByRole('button', { name: `Entrar no setor ${sectors.find(s => s.id === id).name}`, exact: true }).click();
+  } else {
+    await page.getByLabel('Trocar setor').selectOption(id);
+  }
   await expect(page.getByLabel('Trocar setor')).toHaveValue(id);
   await expect(page.getByLabel('Trocar setor')).toBeEnabled();
 }
