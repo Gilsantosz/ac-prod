@@ -16,10 +16,10 @@ function setup(extra={}) {
 describe('recipient setup within a send or group',()=>{
  it('copies one contact invitation, reuses it and requires owner confirmation before a test',async()=>{
   const {user,action,rerender}=setup();
-  await user.click(screen.getByRole('button',{name:'Copiar convite',exact:true}));
+  await user.click(screen.getByRole('button',{name:'Copiar link de ativação',exact:true}));
   expect(action).toHaveBeenCalledExactlyOnceWith({action:'create_link',contactId:'external'},expect.any(Function));
   expect(await navigator.clipboard.readText()).toBe('https://t.me/existing_bot?start=synthetic');
-  await user.click(screen.getByRole('button',{name:'Copiar convite novamente'}));
+  await user.click(screen.getByRole('button',{name:'Copiar link de ativação novamente'}));
   expect(action).toHaveBeenCalledTimes(1);
   expect(screen.queryByRole('button',{name:'Enviar teste e liberar'})).toBeNull();
   rerender({data:{...data,destinations:[{id:'confirmed-destination',contact_id:'external',link_verified_at:'confirmed',token_version:1}]}});
@@ -29,16 +29,16 @@ describe('recipient setup within a send or group',()=>{
  });
  it('does not reuse an invitation after the phone or bot version changes',async()=>{
   const {user,action,rerender}=setup();
-  await user.click(screen.getByRole('button',{name:'Copiar convite',exact:true}));
+  await user.click(screen.getByRole('button',{name:'Copiar link de ativação',exact:true}));
   rerender({recipient:{...recipient,report_phone:'+5511777777777'},data:{...data,tokenVersion:2}});
-  expect(screen.queryByText(/Convite pronto para/)).toBeNull();
-  await user.click(screen.getByRole('button',{name:'Copiar convite',exact:true}));
+  expect(screen.queryByText(/Link de ativação pronto para/)).toBeNull();
+  await user.click(screen.getByRole('button',{name:'Copiar link de ativação',exact:true}));
   await waitFor(()=>expect(action).toHaveBeenCalledTimes(2));
  });
  it('reuses a ready profile destination without asking for an invitation or a new bot',()=>{
   const {action}=setup({recipient:{...recipient,kind:undefined},data:{...data,destinations:[{id:'ready',profile_id:'external',link_verified_at:'date',verified_at:'date',tested_at:'date',active:true,token_version:1}]}});
   expect(screen.getByText('Telegram pronto')).toBeInTheDocument();
-  expect(screen.queryByRole('button',{name:/Copiar convite/})).toBeNull();
+  expect(screen.queryByRole('button',{name:/Copiar link de ativação/})).toBeNull();
   expect(action).not.toHaveBeenCalled();
  });
 });

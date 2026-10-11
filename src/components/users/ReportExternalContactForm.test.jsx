@@ -2,6 +2,8 @@ import {describe,it,expect,vi,beforeEach} from 'vitest';
 import {render,screen,waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ReportExternalContactForm from './ReportExternalContactForm';
+import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
+function wrapped(props){return <QueryClientProvider client={new QueryClient()}><ReportExternalContactForm {...props}/></QueryClientProvider>;}
 const request=vi.hoisted(()=>vi.fn());
 const actor=vi.hoisted(()=>({current:{role:'admin'}}));
 vi.mock('@/hooks/useCells',()=>({useCells:()=>({activeCells:[{id:'cell-a',name:'Corte LSM'},{id:'cell-b',name:'Bordo LSM'}]})}));
@@ -13,21 +15,23 @@ const base={configured:true,webhookReady:true,tokenVersion:1,contacts:[],destina
 describe('external contact registration',()=>{
  beforeEach(()=>{actor.current={role:'admin'};request.mockReset();request.mockResolvedValue({success:true,url:'https://t.me/existing_bot?start=fixture'});});
  it('requires explicit cells and saves a phone without a system account, then links its own contact ID',async()=>{
-  const user=userEvent.setup(), action=vi.fn(async(_body,after)=>{if(after)await after({success:true,contact});});
-  const view=render(<ReportExternalContactForm data={base} action={action} onCancel={vi.fn()} busy={false}/>);
+  const user=userEvent.setup(), action=vi.fn(async(_body,after)=>{if(after)await after({success:true,contact,url:'https://t.me/existing_bot?start=fixture'});});
+  const view=render(wrapped({data:base,action,onCancel:vi.fn(),busy:false}));
   await user.type(screen.getByLabelText('Nome do contato'),'Pessoa externa');
   await user.type(screen.getByLabelText('Celular com DDD'),'11666666666');
   expect(screen.getByRole('button',{name:'Salvar contato por celular'})).toBeDisabled();
   await user.click(screen.getByRole('checkbox',{name:'Permitir Corte LSM para o contato'}));
-  await user.click(screen.getByRole('button',{name:'Salvar e vincular Telegram'}));
-  await waitFor(()=>expect(screen.getByLabelText('Link de vínculo Telegram')).toHaveValue('https://t.me/existing_bot?start=fixture'));
+  await user.click(screen.getByRole('button',{name:'Salvar contato por celular'}));
+  view.rerender(wrapped({data:{...base,contacts:[contact]},contact,action,onCancel:vi.fn(),busy:false}));
+  await user.click(screen.getByRole('button',{name:'Copiar link de ativação',exact:true}));
+  await waitFor(()=>expect(screen.getByLabelText('Convite Telegram de Pessoa externa')).toHaveValue('https://t.me/existing_bot?start=fixture'));
   expect(action).toHaveBeenCalledWith({action:'save_external_contact',contactId:undefined,name:'Pessoa externa',phone:'+5511666666666',email:'',cells:['Corte LSM'],enabled:true},expect.any(Function));
-  expect(request).toHaveBeenCalledExactlyOnceWith({action:'create_link',contactId:'external'});
-  view.rerender(<ReportExternalContactForm data={{...base,contacts:[contact]}} action={action} onCancel={vi.fn()} busy={false}/>);
-  expect(screen.getByLabelText('Link de vínculo Telegram')).toHaveValue('https://t.me/existing_bot?start=fixture');
+  expect(action).toHaveBeenLastCalledWith({action:'create_link',contactId:'external'},expect.any(Function));
+  view.rerender(wrapped({data:{...base,contacts:[contact]},contact,action,onCancel:vi.fn(),busy:false}));
+  expect(screen.getByLabelText('Convite Telegram de Pessoa externa')).toHaveValue('https://t.me/existing_bot?start=fixture');
   await user.type(screen.getByLabelText('Celular com DDD'),'0');
-  expect(screen.queryByLabelText('Link de vínculo Telegram')).toBeNull();
-  expect(screen.getByRole('button',{name:'Enviar teste e ativar'})).toBeDisabled();
+  expect(screen.getByRole('button',{name:'Copiar link de ativação novamente'})).toBeDisabled();
+  expect(screen.queryByRole('button',{name:'Enviar teste e liberar'})).toBeNull();
  });
  it('shows only the creator cell when the legacy managed list is empty',()=>{
   actor.current={role:'operator',cell:'Corte LSM'};
