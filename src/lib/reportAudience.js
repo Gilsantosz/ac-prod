@@ -27,7 +27,7 @@ export function recipientTelegramStatus(profile,data) {
   const destination=(data.destinations || []).find(d=>profile.kind==='contact'?d.contact_id===profile.id:d.profile_id===profile.id);
   if (!profile.report_phone) return {ready:false,label:'Sem telefone'};
   if (!profile.report_delivery_enabled) return {ready:false,label:'Recebimento pausado'};
-  if (!destination?.link_verified_at || destination.token_version!==data.tokenVersion) return {ready:false,label:'Vincular Telegram'};
+  if (!destination?.link_verified_at || destination.token_version!==data.tokenVersion) return {ready:false,label:'Aguardando confirmação'};
   if (!destination.active || !destination.tested_at || !destination.verified_at) return {ready:false,label:'Teste pendente'};
   return {ready:true,label:'Telegram pronto'};
 }
@@ -42,6 +42,13 @@ export function matchReportContact(profile,query) {
 export const reportRecipients=data=>[...(data?.recipients || []),...(data?.contacts || []).map(c=>({...c,kind:'contact'}))];
 export function selectedReportProfiles(profileIds,groupIds,members,contactIds=[]) {
   return [...new Set([...profileIds,...contactIds,...members.filter(m=>groupIds.includes(m.group_id) && (m.profile_id || m.contact_id)).map(m=>m.profile_id || m.contact_id)])];
+}
+export function reportAudienceReadiness(schedule,data,members,membersKnown) {
+  const ids=selectedReportProfiles(schedule.recipient_profile_ids || [],schedule.recipient_group_ids || [],members,schedule.recipient_contact_ids || []);
+  const recipients=reportRecipients(data);
+  const pending=ids.map(id=>recipients.find(p=>p.id===id) || {id,name:'Contato indisponível'}).filter(p=>!recipientTelegramStatus(p,data).ready);
+  const known=!(schedule.recipient_group_ids?.length) || membersKnown;
+  return {known,pending,ready:known && ids.length>0 && pending.length===0};
 }
 export async function fetchReportGroupMembers(groupIds) {
   if (!groupIds.length) return [];

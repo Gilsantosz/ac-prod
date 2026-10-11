@@ -1,5 +1,5 @@
 import { describe,it,expect,vi,beforeEach } from 'vitest';
-import { normalizeReportPhone,matchReportPhoneList,matchReportContact,recipientTelegramStatus,selectedReportProfiles,fetchReportGroupMembers } from './reportAudience';
+import { normalizeReportPhone,matchReportPhoneList,matchReportContact,recipientTelegramStatus,selectedReportProfiles,fetchReportGroupMembers,reportAudienceReadiness } from './reportAudience';
 const mock=vi.hoisted(()=>({from:vi.fn(),context:{generation:1,id:'LSM'}}));
 vi.mock('@/lib/supabaseClient',()=>({supabase:{from:mock.from}}));
 vi.mock('@/lib/sectorWorkspaceRuntime.mjs',()=>({getWorkspaceContext:()=>mock.context,workspaceError:()=>new Error('WORKSPACE_CHANGED')}));
@@ -28,6 +28,14 @@ describe('report contacts and distribution',()=>{
   });
   it('counts an overlapping direct recipient and group member once',()=>{
     expect(selectedReportProfiles(['a'],['chosen'],[{group_id:'chosen',profile_id:'a'},{group_id:'chosen',profile_id:'b'},{group_id:'other-sector',profile_id:'c'},{group_id:'chosen',profile_id:null}])).toEqual(['a','b']);
+  });
+  it('blocks a partial group read and names an unconfirmed external contact before preparing a send',()=>{
+    const schedule={recipient_profile_ids:['a'],recipient_group_ids:['group']};
+    const members=[{group_id:'group',profile_id:'a'},{group_id:'group',contact_id:'external'}];
+    const data={tokenVersion:1,recipients:[{id:'a',name:'Pronto',report_phone:'+5511999999999',report_delivery_enabled:true}],contacts:[{id:'external',name:'A confirmar',report_phone:'+5511888888888',report_delivery_enabled:true}],destinations:[{profile_id:'a',token_version:1,link_verified_at:'date',verified_at:'date',tested_at:'date',active:true}]};
+    expect(reportAudienceReadiness(schedule,data,members,false)).toMatchObject({known:false,ready:false});
+    expect(reportAudienceReadiness(schedule,data,members,true)).toMatchObject({known:true,ready:false,pending:[{id:'external',name:'A confirmar'}]});
+    expect(reportAudienceReadiness({...schedule,recipient_group_ids:[]},data,[],true)).toMatchObject({ready:true,pending:[]});
   });
   it('requires current proof, a successful test and enabled receiving for Telegram readiness',()=>{
     const profile={id:'a',report_phone:'+5511999999999',report_delivery_enabled:true};
