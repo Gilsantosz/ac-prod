@@ -11,7 +11,7 @@ export async function telegramConfiguration(client: any) {
   return { ...stored, token: stored?.token || Deno.env.get('TELEGRAM_BOT_TOKEN') || null };
 }
 export async function authorizedDestination(client: any, schedule: any, { test = false, delivery = false } = {}) {
-  const destination = await checked(client.from('telegram_destinations').select('id,name,chat_id,thread_id,active,verified_at,tested_at,token_version,bot_id,chat_title,profile_id,link_verified_at').eq('id', schedule.telegram_destination_id).single());
+  const destination = await checked(client.from('telegram_destinations').select('id,name,chat_id,thread_id,active,verified_at,tested_at,token_version,bot_id,chat_title,profile_id,contact_id,link_verified_at').eq('id', schedule.telegram_destination_id).single());
   const config = await telegramConfiguration(client);
   if (!delivery) return { destination, config };
   if (!config.token) throw new Error('TELEGRAM_TOKEN_NOT_CONFIGURED');
@@ -38,7 +38,7 @@ export async function prepareTelegramReport(client: any, schedule: any, context:
   if (run.report_snapshot) {
     // Repair a crash between freezing the snapshot and inserting its delivery.
     const existingParts = reportDeliveryParts(run.report_snapshot);
-    const pending = await client.from('report_deliveries').insert({ channel: 'telegram', run_id: run.id, schedule_id: schedule.id, profile_id: destination.profile_id || null, recipient_name_snapshot: destination.name, destination_snapshot: run.report_snapshot.destination, telegram_parts: existingParts, status: 'queued', provider: 'telegram' });
+    const pending = await client.from('report_deliveries').insert({ channel: 'telegram', run_id: run.id, schedule_id: schedule.id, profile_id: destination.profile_id || null, contact_id: destination.contact_id || null, recipient_name_snapshot: destination.name, destination_snapshot: run.report_snapshot.destination, telegram_parts: existingParts, status: 'queued', provider: 'telegram' });
     if (pending.error && pending.error.code !== '23505') throw pending.error;
     return { run, destination };
   }
@@ -76,7 +76,7 @@ export async function prepareTelegramReport(client: any, schedule: any, context:
   if (saved.error) throw saved.error;
   const canonical = await checked(client.from('report_schedule_runs').select('*').eq('id', run.id).single());
   parts = reportDeliveryParts(canonical.report_snapshot);
-  const pending = await client.from('report_deliveries').insert({ channel: 'telegram', run_id: run.id, schedule_id: schedule.id, profile_id: destination.profile_id || null, recipient_name_snapshot: destination.name, destination_snapshot: canonical.report_snapshot.destination, telegram_parts: parts, status: 'queued', provider: 'telegram' });
+  const pending = await client.from('report_deliveries').insert({ channel: 'telegram', run_id: run.id, schedule_id: schedule.id, profile_id: destination.profile_id || null, contact_id: destination.contact_id || null, recipient_name_snapshot: destination.name, destination_snapshot: canonical.report_snapshot.destination, telegram_parts: parts, status: 'queued', provider: 'telegram' });
   if (pending.error && pending.error.code !== '23505') throw pending.error;
   if (canonical.status === 'blocked') {
     await checked(client.from('report_schedule_runs').update({ status: 'preview', last_error: null }).eq('id', run.id).eq('status', 'blocked'));

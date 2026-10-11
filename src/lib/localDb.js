@@ -270,6 +270,11 @@ const createEntityClient = (entityName) => {
       const enriched = entityName === 'AutomationRule' ? automationRuleToDb(payload) : { ...payload };
       delete enriched.id;          // deixar o DB gerar
       delete enriched.created_date; // campo legado
+      if (entityName === 'ReportSchedule') {
+        const { data, error } = await supabase.rpc('create_email_report_schedule_v1', { p_schedule: enriched });
+        if (error) throw error;
+        return normalizeFromDb(entityName, data);
+      }
 
       // Limpar campos auxiliares do frontend que começam com "_" (evita PGRST204)
       Object.keys(enriched).forEach((key) => {
@@ -741,12 +746,13 @@ const auth = {
 
 // ─── Users management (admin only — operações seguras via RLS) ───────────────
 const users = {
-  inviteUser: async (email, role, name = '', password = '', permissions = null, cell = '', managedCells = []) => {
+  inviteUser: async (email, role, name = '', password = '', permissions = null, cell = '', managedCells = [], reportSettings = {}) => {
     const defaultPermissions = getDefaultPermissions(role);
     const finalPermissions = permissions || defaultPermissions;
     const { data, error } = await supabase.functions.invoke('admin-users', {
       body: {
         action: 'create',
+        report_settings: reportSettings,
         email,
         password,
         name: name || email.split('@')[0],

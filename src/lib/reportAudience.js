@@ -24,7 +24,7 @@ export function matchReportPhoneList(recipients,value) {
 }
 export function recipientTelegramStatus(profile,data) {
   if (!profile) return {ready:false,label:'Contato indisponível'};
-  const destination=(data.destinations || []).find(d=>d.profile_id===profile.id);
+  const destination=(data.destinations || []).find(d=>profile.kind==='contact'?d.contact_id===profile.id:d.profile_id===profile.id);
   if (!profile.report_phone) return {ready:false,label:'Sem telefone'};
   if (!profile.report_delivery_enabled) return {ready:false,label:'Recebimento pausado'};
   if (!destination?.link_verified_at || destination.token_version!==data.tokenVersion) return {ready:false,label:'Vincular Telegram'};
@@ -39,8 +39,9 @@ export function matchReportContact(profile,query) {
   const digits=term.replace(/\D/g,'');
   return text(`${profile.name} ${profile.report_email || profile.email || ''}`).includes(term) || Boolean(digits && !/[a-z]/i.test(term) && phone.includes(digits));
 }
-export function selectedReportProfiles(profileIds,groupIds,members) {
-  return [...new Set([...profileIds,...members.filter(m=>groupIds.includes(m.group_id) && m.profile_id).map(m=>m.profile_id)])];
+export const reportRecipients=data=>[...(data?.recipients || []),...(data?.contacts || []).map(c=>({...c,kind:'contact'}))];
+export function selectedReportProfiles(profileIds,groupIds,members,contactIds=[]) {
+  return [...new Set([...profileIds,...contactIds,...members.filter(m=>groupIds.includes(m.group_id) && (m.profile_id || m.contact_id)).map(m=>m.profile_id || m.contact_id)])];
 }
 export async function fetchReportGroupMembers(groupIds) {
   if (!groupIds.length) return [];
@@ -52,7 +53,7 @@ export async function fetchReportGroupMembers(groupIds) {
   for (let batch=0;batch<groupIds.length;batch+=25) {
     for (let offset=0;;offset+=1000) {
       const {data,error}=await supabase.from('email_recipient_group_members')
-        .select('id,group_id,profile_id,external_email,recipient_name_snapshot')
+        .select('id,group_id,profile_id,contact_id,external_email,recipient_name_snapshot')
         .in('group_id',groupIds.slice(batch,batch+25)).order('id').range(offset,offset+999);
       if (captured.generation!==getWorkspaceContext()?.generation) throw workspaceError();
       if (error) throw error;

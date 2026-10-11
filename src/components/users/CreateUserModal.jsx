@@ -32,11 +32,14 @@ import {
 } from '@/lib/roleProfiles';
 import PageAccessMatrix, { normalizePagePermissions } from '@/components/users/PageAccessMatrix';
 import SectorAccessFields from '@/components/sectors/SectorAccessFields';
+import { normalizeReportPhone } from '../../../supabase/functions/_shared/reportPhone.mjs';
 
 export default function CreateUserModal({ open, onOpenChange, onInvite, saving, creator }) {
   const { activeCells } = useCells();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [phoneError, setPhoneError] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [role, setRole] = useState('operator');
@@ -89,6 +92,8 @@ export default function CreateUserModal({ open, onOpenChange, onInvite, saving, 
   const resetForm = () => {
     setName('');
     setEmail('');
+    setPhone('');
+    setPhoneError('');
     setPassword('');
     setShowPassword(false);
     setRole('operator');
@@ -102,6 +107,9 @@ export default function CreateUserModal({ open, onOpenChange, onInvite, saving, 
   const handleSubmit = async (event) => {
     event.preventDefault();
     if (!name.trim() || !email.trim() || !password.trim()) return;
+    let reportPhone;
+    try { reportPhone=normalizeReportPhone(phone) || null; setPhoneError(''); }
+    catch { setPhoneError('Informe um celular válido com DDD. Para outro país, use + e o código do país.'); return; }
     if (password.trim().length < 8) {
       alert('A senha de acesso deve ter pelo menos 8 caracteres.');
       return;
@@ -125,6 +133,7 @@ export default function CreateUserModal({ open, onOpenChange, onInvite, saving, 
       managedCells,
       {
         report_delivery_enabled: reportDeliveryEnabled,
+        report_phone: reportPhone,
         receives_daily_report: receivesDailyReport,
         ...(canAssignSectors ? { sector_ids: sectorIds } : {}),
       },
@@ -162,6 +171,12 @@ export default function CreateUserModal({ open, onOpenChange, onInvite, saving, 
               </p>}
           {role === 'admin' && <p className="text-xs text-muted-foreground">Administradores têm autoridade geral; a seleção do setor de navegação não altera esse papel.</p>}
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="space-y-2 md:col-span-2">
+              <Label htmlFor="create-phone">Celular de contato / Telegram (opcional)</Label>
+              <Input id="create-phone" type="tel" autoComplete="tel" value={phone} onChange={event=>{setPhone(event.target.value);setPhoneError('');}} placeholder="(11) 99999-9999" aria-invalid={Boolean(phoneError)} aria-describedby="create-phone-help" />
+              <p id="create-phone-help" className="text-xs text-muted-foreground">Fica disponível em Envio de relatórios. A confirmação no Telegram é feita uma única vez com o bot do sistema.</p>
+              {phoneError && <p role="alert" className="text-sm text-destructive">{phoneError}</p>}
+            </div>
             <div className="space-y-2">
               <Label htmlFor="create-name" className="flex items-center gap-1.5 text-xs font-semibold">
                 <User className="h-3.5 w-3.5 text-muted-foreground" /> Nome completo

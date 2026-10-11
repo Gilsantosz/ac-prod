@@ -7,7 +7,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useSearchParams } from 'react-router-dom';
 import { useReportContacts, useReportGroupMembers } from '@/hooks/useReportContacts';
 import EmailScheduleForm from './EmailScheduleForm';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
@@ -51,6 +51,7 @@ const emptySchedule = {
   format: 'email_html',
   cell_filter: [],
   recipient_profile_ids: [],
+  recipient_contact_ids: [],
   recipient_group_ids: [],
   enabled: true,
 };
@@ -167,7 +168,7 @@ function EmailReportSchedulesManager({initialGroup,onManageContacts,onManageGrou
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3"><h3 className="flex items-center gap-2 text-balance font-semibold"><Mail className="size-4 text-primary"/>E-mail · {getWorkspaceContext()?.name}</h3><div className="flex flex-wrap gap-2"><Button onClick={()=>{setForm(emptySchedule);setEditing(null);setShowForm(true);}}><Plus className="mr-2 size-4"/>Novo envio por e-mail</Button>{onManageContacts && <Button variant="outline" onClick={onManageContacts}>Destinatários</Button>}{onManageGroups && <Button variant="outline" onClick={onManageGroups}>Grupos de contatos</Button>}</div></div>
-      <Dialog open={showForm} onOpenChange={open=>!saveSchedule.isPending && setShowForm(open)}><DialogContent className="max-h-[90vh] w-[calc(100vw-2rem)] min-w-0 max-w-3xl overflow-y-auto"><DialogHeader><DialogTitle>{editing?'Editar envio por e-mail':'Novo envio por e-mail'}</DialogTitle></DialogHeader>{contacts.isPending?<p>Carregando contatos…</p>:contacts.error?<div className="space-y-3"><p role="alert">{contacts.error.message}</p><Button onClick={()=>contacts.refetch()}>Tentar novamente</Button></div>:<EmailScheduleForm form={form} setForm={setForm} data={contacts.data} members={memberQuery.data || []} membersKnown={!contacts.data.groups?.length || memberQuery.isSuccess} activeCells={activeCells} types={REPORT_TYPES} frequencies={FREQUENCIES} formats={FORMATS} busy={saveSchedule.isPending} error={saveSchedule.error?.message} onCancel={()=>{setShowForm(false);setEditing(null);}} onSave={()=>saveSchedule.mutate(form)}/>}</DialogContent></Dialog>
+      <Dialog open={showForm} onOpenChange={open=>!saveSchedule.isPending && setShowForm(open)}><DialogContent className="max-h-[90vh] w-[calc(100vw-2rem)] min-w-0 max-w-3xl overflow-y-auto"><DialogHeader><DialogTitle>{editing?'Editar envio por e-mail':'Novo envio por e-mail'}</DialogTitle><DialogDescription>Escolha os contatos e as opções deste setor. Cada destinatário recebe somente as células permitidas.</DialogDescription></DialogHeader>{contacts.isPending?<p>Carregando contatos…</p>:contacts.error?<div className="space-y-3"><p role="alert">{contacts.error.message}</p><Button onClick={()=>contacts.refetch()}>Tentar novamente</Button></div>:<EmailScheduleForm form={form} setForm={setForm} data={contacts.data} members={memberQuery.data || []} membersKnown={!contacts.data.groups?.length || memberQuery.isSuccess} activeCells={activeCells} types={REPORT_TYPES} frequencies={FREQUENCIES} formats={FORMATS} busy={saveSchedule.isPending} error={saveSchedule.error?.message} onCancel={()=>{setShowForm(false);setEditing(null);}} onSave={()=>saveSchedule.mutate(form)}/>}</DialogContent></Dialog>
 
       {isLoading ? (
         <div className="flex justify-center items-center py-12">
@@ -192,7 +193,7 @@ function EmailReportSchedulesManager({initialGroup,onManageContacts,onManageGrou
             // Encontrar nomes dos destinatários
             const recipientNames = (s.recipient_profile_ids || [])
               .map((id) => users.find((u) => u.id === id)?.name || 'Usuário')
-              .filter(Boolean);
+              .filter(Boolean).concat((s.recipient_contact_ids || []).map(id=>contacts.data?.contacts?.find(c=>c.id===id)?.name || 'Contato por celular'));
 
             return (
               <Card key={s.id} className="p-4 sm:p-5 border-border/60 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-sm hover:border-border transition-colors">

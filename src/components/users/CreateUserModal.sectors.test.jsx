@@ -21,11 +21,13 @@ describe('account sector creation',()=>{
   fireEvent.change(screen.getByLabelText('Nome completo'),{target:{value:'Operador teste'}});
   fireEvent.change(screen.getByLabelText('E-mail de acesso'),{target:{value:'fixture@example.test'}});
   fireEvent.change(screen.getByLabelText('Senha de acesso'),{target:{value:'SyntheticTest123!'}});
+  fireEvent.change(screen.getByLabelText('Celular de contato / Telegram (opcional)'),{target:{value:'(11) 96666-6666'}});
   fireEvent.click(screen.getByRole('button',{name:'Cadastrar usuário'}));
   await waitFor(()=>expect(invite).toHaveBeenCalledTimes(1));
   expect(invite.mock.calls[0][5]).toBe('Corte CS');
   expect(invite.mock.calls[0][6]).toEqual(['Corte CS']);
   expect(invite.mock.calls[0][7].sector_ids).toEqual(['cs']);
+  expect(invite.mock.calls[0][7].report_phone).toBe('+5511966666666');
  });
  it('removes a selected cell when its sector is removed',async()=>{
   const alert=vi.spyOn(window,'alert').mockImplementation(()=>{});

@@ -1,3 +1,4 @@
+import { reconcileAlertBatches } from '@/lib/reconcileAlertBatches';
 /**
  * AC.Prod MES — Service de Alertas Operacionais Industriais
  * 
@@ -529,21 +530,9 @@ async function diagnose(captured) {
     // 9. SALVAR E RECONCILIAR NO BANCO DE DADOS VIA RPC
     // ─────────────────────────────────────────────────────────────
     if (getWorkspaceContext() !== captured) throw workspaceError();
-    const { data: reconcileResult, error: reconcileError } = await supabase
-      .rpc('reconcile_mes_alerts', {
-        p_alerts: alertsTriggered.map((alert) => ({
-          signature: alert.signature,
-          cell: alert.cell,
-          message: alert.message,
-          severity: alert.severity,
-          metadata: alert.metadata
-        })),
-        p_active_signatures: Array.from(activeSignatures)
-      });
-
-    if (reconcileError) throw reconcileError;
-
-    if (reconcileResult?.success !== true) throw new Error('O servidor não confirmou a reconciliação dos alertas.');
+    const reconcileResult=await reconcileAlertBatches(supabase,alertsTriggered.map(alert=>({
+      signature:alert.signature,cell:alert.cell,message:alert.message,severity:alert.severity,metadata:alert.metadata,
+    })),Array.from(activeSignatures),()=>{if(getWorkspaceContext()!==captured)throw workspaceError();});
 
     return {
       success: true,

@@ -138,6 +138,16 @@ try {
   check(await value('SELECT cell FROM public.alert_logs WHERE signature=$1',[`stuck_pieces_group:compat-${stage}`]),expected);
   await scope(a);
  }
+ await db.exec('RESET ROLE');
+ await db.exec(await read('supabase/migrations/20261011185107_mes_alert_reconcile_batches.sql'));checks++;
+ await scope(a);
+ const beforeBatch={signature:'late_lot:batch-preserve',cell:'Corte',message:'Synthetic existing',metadata:{}};
+ await reconcile([beforeBatch]);
+ await value('SELECT reconcile_mes_alert_batch_v1($1,$2,false)',[JSON.stringify([{signature:'late_lot:batch-new',cell:'Corte',message:'Synthetic new',metadata:{}}]),['late_lot:batch-new']]);
+ await db.exec('RESET ROLE');check(await value("SELECT resolved FROM alert_logs WHERE signature='late_lot:batch-preserve'"),false);
+ await scope(a);await value('SELECT reconcile_mes_alert_batch_v1($1,$2,true)',[JSON.stringify([]),['late_lot:batch-new']]);
+ await db.exec('RESET ROLE');check(await value("SELECT resolved FROM alert_logs WHERE signature='late_lot:batch-preserve'"),true);
+ await scope(a);await assert.rejects(()=>value('SELECT reconcile_mes_alert_batch_v1($1,$2,false)',[JSON.stringify(Array(51).fill(beforeBatch)),[]]),/ALERT_BATCH_INVALID/);checks++;
  console.log(JSON.stringify({passed:true,checks,sector_and_cell_scope:true,manual_lifecycle:true,ownership_only_repair:true}));
 } catch(error){console.error(JSON.stringify({passed:false,message:error.message,code:error.code}));process.exitCode=1;}
 finally{await db.close();}

@@ -111,8 +111,8 @@ export default function Users({ reportsOnly = false }) {
 
   // Mutations
   const invite = useMutation({
-    mutationFn: ({ email, role, name, password, permissions, cell, managedCells }) =>
-      base44.users.inviteUser(email, role, name, password, permissions, cell, managedCells),
+    mutationFn: ({ email, role, name, password, permissions, cell, managedCells, reportSettings }) =>
+      base44.users.inviteUser(email, role, name, password, permissions, cell, managedCells, reportSettings),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['users', context?.id] });
       // A confirmação final ocorre após configurar ou sinalizar os setores pendentes.
@@ -150,7 +150,7 @@ export default function Users({ reportsOnly = false }) {
           throw new Error('Selecione pelo menos um setor para esta conta.');
         }
       }
-      const created = await invite.mutateAsync({ email, role, name, password, permissions, cell, managedCells });
+      const created = await invite.mutateAsync({ email, role, name, password, permissions, cell, managedCells, reportSettings });
       if (!created?.id) throw new Error('O servidor não confirmou a identificação da conta criada.');
       let sectorPending = role !== 'admin';
       if (explicitSectors) {

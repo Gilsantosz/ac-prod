@@ -202,9 +202,9 @@ Deno.serve(async (req) => {
         // 1. Resolver todos os e-mails e contatos destinatários
         const resolved=await supabase.rpc('report_distribution_targets_v1',{p_schedule:schedule.id});
         if (resolved.error) throw resolved.error;
-        const recipientsList: Array<{email:string;name:string;profile_id?:string;cells?:string[]}> = (resolved.data || [])
+        const recipientsList: Array<{email:string;name:string;profile_id?:string;contact_id?:string;cells?:string[]}> = (resolved.data || [])
           .filter((p:any)=>p.email)
-          .map((p:any)=>({email:p.email.trim().toLowerCase(),name:p.name || p.email,profile_id:p.profile_id,cells:p.cells}));
+          .map((p:any)=>({email:p.email.trim().toLowerCase(),name:p.name || p.email,profile_id:p.profile_id,contact_id:p.contact_id,cells:p.cells}));
 
         // C. Endereços extras configurados explicitamente no agendamento
         if (Array.isArray(schedule.extra_emails)) {
@@ -221,8 +221,8 @@ Deno.serve(async (req) => {
         recipientsList.forEach(r => {
           const previous=uniqueRecipientsMap.get(r.email);
           if (!previous) uniqueRecipientsMap.set(r.email,r);
-          else if (previous.profile_id && r.profile_id) previous.cells=(previous.cells || []).filter(c=>r.cells?.includes(c));
-          else if (!previous.profile_id && r.profile_id) uniqueRecipientsMap.set(r.email,r);
+          else if ((previous.profile_id || previous.contact_id) && (r.profile_id || r.contact_id)) previous.cells=(previous.cells || []).filter(c=>r.cells?.includes(c));
+          else if (!(previous.profile_id || previous.contact_id) && (r.profile_id || r.contact_id)) uniqueRecipientsMap.set(r.email,r);
         });
         const finalRecipients = [...uniqueRecipientsMap.values()];
 
@@ -344,6 +344,7 @@ Deno.serve(async (req) => {
               run_id: runId,
               schedule_id: schedule.id,
               profile_id: rec.profile_id || null,
+              contact_id: rec.contact_id || null,
               recipient_name_snapshot: rec.name,
               recipient_email_snapshot: rec.email,
               recipient_email_normalized: rec.email,
@@ -360,7 +361,7 @@ Deno.serve(async (req) => {
 
           let htmlContent; let attachments;
           try {
-            if (rec.profile_id && !rec.cells?.length) throw new Error('REPORT_RECIPIENT_CELL_DENIED');
+            if ((rec.profile_id || rec.contact_id) && !rec.cells?.length) throw new Error('REPORT_RECIPIENT_CELL_DENIED');
             const personalSchedule=personalReportSchedule(schedule,rec);
             const key=JSON.stringify(personalSchedule.cell_filter || []);
             if (!contentCache.has(key)) contentCache.set(key,await renderPersonalEmail(personalSchedule));
@@ -369,9 +370,9 @@ Deno.serve(async (req) => {
             await supabase.from('report_deliveries').update({status:'blocked',error_message:'REPORT_RECIPIENT_CELL_DENIED'}).eq('id',delivery.id);
             totalFailed++; continue;
           }
-          if (rec.profile_id) {
+          if (rec.profile_id || rec.contact_id) {
             const fresh=await supabase.rpc('report_distribution_targets_v1',{p_schedule:schedule.id});
-            const current=fresh.data?.find((p:any)=>p.profile_id===rec.profile_id);
+            const current=fresh.data?.find((p:any)=>rec.contact_id?p.contact_id===rec.contact_id:p.profile_id===rec.profile_id);
             if (fresh.error || !current || rec.cells?.some(c=>!current.cells.includes(c))) {
               await supabase.from('report_deliveries').update({status:'blocked',error_message:'REPORT_RECIPIENT_CELL_DENIED'}).eq('id',delivery.id);
               totalFailed++; continue;
