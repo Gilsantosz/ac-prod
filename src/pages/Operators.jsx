@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
@@ -57,6 +57,8 @@ export default function Operators() {
   const [cellFilter, setCellFilter] = useState('all');
   const [shiftFilter, setShiftFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(12);
 
   // Modais
   const [formModalOpen, setFormModalOpen] = useState(false);
@@ -73,23 +75,40 @@ export default function Operators() {
     error: operatorsError,
     refetch: refetchOperators,
   } = useQuery({
-    queryKey: ['operators-admin-list'],
+    // The cells page caches raw rows; this editor requires the joined assignments.
+    queryKey: ['operators-admin-detail-list'],
     queryFn: fetchOperators,
   });
 
-  const { activeCells = [] } = useCells();
+  const {
+    activeCells = [],
+    isFetched: cellsFetched,
+    error: cellsError,
+  } = useCells();
 
   // Buscar todas as máquinas de todas as células para poder associar
-  const { data: allMachines = [], error: machinesError } = useQuery({
+  const {
+    data: allMachines = [],
+    isLoading: loadingMachines,
+    error: machinesError,
+  } = useQuery({
     queryKey: ['all-machines-admin'],
     queryFn: () => fetchProductionMachines(null),
   });
+  const loadingData = loadingOperators || loadingMachines || !cellsFetched;
+  const dataError = operatorsError || machinesError || cellsError;
+  const invalidateOperators = () => {
+    queryClient.invalidateQueries({
+      queryKey: ['operators-admin-detail-list'],
+    });
+    queryClient.invalidateQueries({ queryKey: ['operators-admin-list'] });
+  };
 
   // Mutações
   const createMut = useMutation({
     mutationFn: createOperator,
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['operators-admin-list'] });
+      invalidateOperators();
       toast.success('Operador cadastrado com sucesso!');
       setFormModalOpen(false);
     },
@@ -99,7 +118,7 @@ export default function Operators() {
   const updateMut = useMutation({
     mutationFn: ({ id, data }) => updateOperator(id, data),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['operators-admin-list'] });
+      invalidateOperators();
       toast.success('Operador atualizado com sucesso!');
       setFormModalOpen(false);
     },
@@ -109,7 +128,7 @@ export default function Operators() {
   const toggleStatusMut = useMutation({
     mutationFn: ({ id, data }) => updateOperator(id, data),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['operators-admin-list'] });
+      invalidateOperators();
       toast.success('Status do operador atualizado!');
     },
     onError: (err) => toast.error(err.message || 'Erro ao alterar status'),
@@ -118,7 +137,7 @@ export default function Operators() {
   const unlockMut = useMutation({
     mutationFn: unlockOperator,
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['operators-admin-list'] });
+      invalidateOperators();
       toast.success('Operador desbloqueado com sucesso!');
     },
     onError: (err) =>
@@ -128,7 +147,7 @@ export default function Operators() {
   const deleteMut = useMutation({
     mutationFn: ({ id, confirmation }) => deleteOperator(id, confirmation),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['operators-admin-list'] });
+      invalidateOperators();
       queryClient.invalidateQueries({ queryKey: ['operators'] });
       toast.success(
         'Operador excluído. O nome foi preservado nos históricos produtivos.',
@@ -137,7 +156,6 @@ export default function Operators() {
     },
     onError: (err) => toast.error(err.message || 'Erro ao excluir operador'),
   });
-
   // Filtragem de operadores local
   const filteredOperators = operators.filter((op) => {
     const display = visibleOperator(op, context, allMachines);
@@ -167,6 +185,20 @@ export default function Operators() {
       (statusFilter === 'locked' && isLocked);
     return matchesSearch && matchesCell && matchesShift && matchesStatus;
   });
+  useEffect(() => {
+    setPage(1);
+  }, [searchTerm, cellFilter, shiftFilter, statusFilter, pageSize]);
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredOperators.length / pageSize),
+  );
+  const currentPage = Math.min(page, totalPages);
+  const firstIndex = (currentPage - 1) * pageSize;
+  const displayedOperators = filteredOperators.slice(
+    firstIndex,
+    firstIndex + pageSize,
+  );
+
   const clearFilters = () => {
     setSearchTerm('');
     setCellFilter('all');
@@ -242,7 +274,11 @@ export default function Operators() {
             />{' '}
             Atualizar
           </Button>
-          <Button onClick={handleCreateClick} className="cells-primary-button">
+          <Button
+            onClick={handleCreateClick}
+            disabled={loadingData || Boolean(dataError)}
+            className="cells-primary-button"
+          >
             <Plus className="size-5" /> Novo Operador
           </Button>
         </div>
@@ -291,13 +327,12 @@ export default function Operators() {
           <option value="locked">Bloqueados</option>
         </select>
       </div>
-      {(operatorsError || machinesError) && (
+      {dataError && (
         <div
           role="alert"
           className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive"
         >
-          Não foi possível carregar os cadastros:{' '}
-          {(operatorsError || machinesError).message}
+          Não foi possível carregar os cadastros: {dataError.message}
           <Button
             variant="outline"
             className="ml-3"
@@ -307,10 +342,10 @@ export default function Operators() {
           </Button>
         </div>
       )}
-      {loadingOperators ? (
+      {dataError ? null : loadingData ? (
         <div role="status" className="cells-empty">
           <RefreshCw className="size-7 animate-spin text-blue-600" />
-          <p>Carregando operadores...</p>
+          <p>Carregando operadores e vínculos...</p>
         </div>
       ) : !filteredOperators.length ? (
         <div className="cells-empty">
@@ -331,8 +366,8 @@ export default function Operators() {
           )}
         </div>
       ) : (
-        <div className="cells-card-grid">
-          {filteredOperators.map((op) => {
+        <div className="operators-grid">
+          {displayedOperators.map((op) => {
             // Only the projection is displayed. Edits retain the authorized server flow and original assignments.
             const display = visibleOperator(op, context, allMachines);
             const isLocked =
@@ -393,23 +428,23 @@ export default function Operators() {
                   <div>
                     <CellIcon
                       cell={display.primary_cell?.name}
-                      className="size-11 rounded-full"
-                      iconClassName="size-6"
+                      className="size-7 rounded-full"
+                      iconClassName="size-4"
                     />
-                    <div>
+                    <div className="min-w-0">
                       <p>Célula principal</p>
-                      <strong>
+                      <strong title={display.primary_cell?.name}>
                         {display.primary_cell?.name || 'Nenhuma neste setor'}
                       </strong>
                     </div>
                   </div>
                   <div>
                     <span className="operators-machine-icon">
-                      <Settings className="size-6" />
+                      <Settings className="size-4" />
                     </span>
-                    <div>
+                    <div className="min-w-0">
                       <p>Máquina principal</p>
-                      <strong>
+                      <strong title={display.primary_machine?.name}>
                         {display.primary_machine?.name || 'Nenhuma neste setor'}
                       </strong>
                     </div>
@@ -512,6 +547,56 @@ export default function Operators() {
             );
           })}
         </div>
+      )}
+
+      {!loadingData && !dataError && filteredOperators.length > 0 && (
+        <nav
+          aria-label="Paginação de operadores"
+          className="operators-pagination"
+        >
+          <p role="status">
+            {firstIndex + 1}–
+            {Math.min(firstIndex + pageSize, filteredOperators.length)} de{' '}
+            {filteredOperators.length} operadores
+          </p>
+          <div>
+            <label htmlFor="operators-page-size">Por página</label>
+            <select
+              id="operators-page-size"
+              value={pageSize}
+              onChange={(e) => setPageSize(Number(e.target.value))}
+            >
+              {[12, 24, 48].map((size) => (
+                <option key={size} value={size}>
+                  {size}
+                </option>
+              ))}
+            </select>
+            {totalPages > 1 && (
+              <>
+                <Button
+                  variant="outline"
+                  aria-label="Página anterior de operadores"
+                  disabled={currentPage === 1}
+                  onClick={() => setPage(currentPage - 1)}
+                >
+                  Anterior
+                </Button>
+                <span>
+                  {currentPage} / {totalPages}
+                </span>
+                <Button
+                  variant="outline"
+                  aria-label="Próxima página de operadores"
+                  disabled={currentPage === totalPages}
+                  onClick={() => setPage(currentPage + 1)}
+                >
+                  Próxima
+                </Button>
+              </>
+            )}
+          </div>
+        </nav>
       )}
 
       {/* Modal de Formulário (Add/Edit) */}
@@ -757,8 +842,11 @@ function OperatorFormModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto">
-      <Card className="w-full max-w-2xl bg-card border-border/80 rounded-2xl shadow-xl max-h-[90vh] flex flex-col">
-        <div className="p-6 border-b border-border/40 flex justify-between items-center shrink-0">
+      <Card
+        data-testid="operator-form"
+        className="operators-form w-full max-w-[580px] bg-card border-border/80 rounded-2xl shadow-xl max-h-[88dvh] flex flex-col"
+      >
+        <div className="p-4 border-b border-border/40 flex justify-between items-center shrink-0">
           <h3 className="font-bold text-lg flex items-center gap-2">
             <HardHat className="w-5 h-5 text-blue-600" />
             {operator ? 'Editar Operador' : 'Novo Operador'}
@@ -773,10 +861,10 @@ function OperatorFormModal({
 
         <form
           onSubmit={handleSubmit}
-          className="flex-1 overflow-y-auto p-6 space-y-6"
+          className="flex-1 overflow-y-auto p-4 space-y-4"
         >
           {/* Dados Pessoais */}
-          <div className="grid sm:grid-cols-2 gap-4">
+          <div className="grid sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label
                 htmlFor="form-op-name"
@@ -790,7 +878,7 @@ function OperatorFormModal({
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Ex: João Silva"
                 required
-                className="rounded-xl h-10 bg-background/50 focus:bg-background"
+                className="rounded-lg h-9 bg-background/50 focus:bg-background"
               />
             </div>
 
@@ -807,7 +895,7 @@ function OperatorFormModal({
                 onChange={(e) => setLoginName(e.target.value)}
                 placeholder="Ex: joao.silva"
                 required
-                className="rounded-xl h-10 bg-background/50 focus:bg-background"
+                className="rounded-lg h-9 bg-background/50 focus:bg-background"
               />
             </div>
 
@@ -830,7 +918,7 @@ function OperatorFormModal({
                 onChange={(e) => setRegistration(e.target.value)}
                 placeholder={operator ? 'Mantendo a senha atual' : 'Ex: 00123'}
                 required={!operator}
-                className="rounded-xl h-10 bg-background/50 focus:bg-background"
+                className="rounded-lg h-9 bg-background/50 focus:bg-background"
               />
             </div>
 
@@ -858,7 +946,7 @@ function OperatorFormModal({
                     setShiftEndTime('06:00');
                   }
                 }}
-                className="w-full h-10 rounded-xl border border-input bg-background/50 focus:bg-background px-3 text-sm font-medium"
+                className="w-full h-9 rounded-lg border border-input bg-background/50 focus:bg-background px-3 text-sm font-medium"
               >
                 {['1º Turno', '2º Turno', '3º Turno'].map((s) => (
                   <option key={s} value={s}>
@@ -880,7 +968,7 @@ function OperatorFormModal({
                 type="time"
                 value={shiftStartTime}
                 onChange={(e) => setShiftStartTime(e.target.value)}
-                className="rounded-xl h-10 bg-background/50 focus:bg-background"
+                className="rounded-lg h-9 bg-background/50 focus:bg-background"
               />
             </div>
 
@@ -896,7 +984,7 @@ function OperatorFormModal({
                 type="time"
                 value={shiftEndTime}
                 onChange={(e) => setShiftEndTime(e.target.value)}
-                className="rounded-xl h-10 bg-background/50 focus:bg-background"
+                className="rounded-lg h-9 bg-background/50 focus:bg-background"
               />
             </div>
           </div>
@@ -905,7 +993,7 @@ function OperatorFormModal({
 
           <label
             htmlFor="form-replacement-enabled"
-            className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-4 ${
+            className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-3 ${
               replacementEnabled
                 ? 'border-amber-500/30 bg-amber-500/10'
                 : 'border-border/60 bg-secondary/10'
@@ -934,7 +1022,7 @@ function OperatorFormModal({
           <hr className="border-border/40" />
 
           {/* Células e Máquinas Principais */}
-          <div className="grid sm:grid-cols-2 gap-4">
+          <div className="grid sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label
                 htmlFor="form-primary-cell"
@@ -946,7 +1034,7 @@ function OperatorFormModal({
                 id="form-primary-cell"
                 value={primaryCellId}
                 onChange={(e) => handlePrimaryCellChange(e.target.value)}
-                className="w-full h-10 rounded-xl border border-input bg-background/50 focus:bg-background px-3 text-sm font-medium"
+                className="w-full h-9 rounded-lg border border-input bg-background/50 focus:bg-background px-3 text-sm font-medium"
               >
                 <option value="">Selecione a célula</option>
                 {activeCells.map((c) => (
@@ -975,7 +1063,7 @@ function OperatorFormModal({
                   }
                 }}
                 disabled={!primaryCellId}
-                className="w-full h-10 rounded-xl border border-input bg-background/50 focus:bg-background px-3 text-sm font-medium disabled:opacity-50"
+                className="w-full h-9 rounded-lg border border-input bg-background/50 focus:bg-background px-3 text-sm font-medium disabled:opacity-50"
               >
                 <option value="">Nenhuma</option>
                 {primaryMachines.map((m) => (
@@ -1002,13 +1090,13 @@ function OperatorFormModal({
               </p>
             </div>
 
-            <div className="grid sm:grid-cols-2 gap-6">
+            <div className="grid sm:grid-cols-2 gap-3">
               {/* Células */}
               <div className="space-y-2">
                 <Label className="text-xs font-bold text-foreground">
                   Células de Trabalho
                 </Label>
-                <div className="border border-border/60 rounded-xl p-3 bg-secondary/10 space-y-2 max-h-48 overflow-y-auto">
+                <div className="border border-border/60 rounded-xl p-3 bg-secondary/10 space-y-2 max-h-36 overflow-y-auto">
                   {activeCells.map((cell) => (
                     <label
                       key={cell.id}
@@ -1039,7 +1127,7 @@ function OperatorFormModal({
                 <Label className="text-xs font-bold text-foreground">
                   Máquinas / Postos de Trabalho
                 </Label>
-                <div className="border border-border/60 rounded-xl p-3 bg-secondary/10 space-y-2 max-h-48 overflow-y-auto">
+                <div className="border border-border/60 rounded-xl p-3 bg-secondary/10 space-y-2 max-h-36 overflow-y-auto">
                   {availableMachines.length === 0 ? (
                     <p className="text-[11px] text-muted-foreground py-2 text-center">
                       Selecione uma célula para ver as máquinas.
@@ -1076,19 +1164,19 @@ function OperatorFormModal({
           </div>
         </form>
 
-        <div className="p-6 border-t border-border/40 flex justify-end gap-2 shrink-0 bg-secondary/10">
+        <div className="p-4 border-t border-border/40 flex justify-end gap-2 shrink-0 bg-secondary/10">
           <Button
             variant="ghost"
             onClick={onClose}
             disabled={loading}
-            className="rounded-xl h-10 font-semibold text-xs"
+            className="rounded-lg h-9 font-semibold text-xs"
           >
             Cancelar
           </Button>
           <Button
             onClick={handleSubmit}
             disabled={loading}
-            className="rounded-xl h-10 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs"
+            className="rounded-lg h-9 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs"
           >
             {loading ? 'Salvando...' : 'Salvar Alterações'}
           </Button>
@@ -1111,8 +1199,8 @@ function AccessAttemptsModal({ loginName, onClose }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto">
-      <Card className="w-full max-w-3xl bg-card border-border/80 rounded-2xl shadow-xl max-h-[80vh] flex flex-col">
-        <div className="p-6 border-b border-border/40 flex justify-between items-center shrink-0">
+      <Card className="w-full max-w-2xl bg-card border-border/80 rounded-2xl shadow-xl max-h-[80vh] flex flex-col">
+        <div className="p-4 border-b border-border/40 flex justify-between items-center shrink-0">
           <div>
             <h3 className="font-bold text-lg flex items-center gap-2">
               <History className="w-5 h-5 text-blue-600" />
@@ -1143,13 +1231,13 @@ function AccessAttemptsModal({ loginName, onClose }) {
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-6">
+        <div className="flex-1 overflow-auto p-4">
           {isLoading ? (
-            <div className="text-center py-20 text-muted-foreground">
+            <div className="text-center py-10 text-muted-foreground">
               Buscando auditoria de acessos...
             </div>
           ) : attempts.length === 0 ? (
-            <div className="text-center py-20 text-muted-foreground">
+            <div className="text-center py-10 text-muted-foreground">
               Nenhuma tentativa de acesso registrada para este operador.
             </div>
           ) : (
