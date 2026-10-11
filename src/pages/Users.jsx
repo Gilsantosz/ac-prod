@@ -1,15 +1,15 @@
 import { ReportRecipientsPanel } from '@/components/users/ReportRecipients';
-import { telegramReportAction, telegramStatusLabels } from '@/lib/telegramReports';
+import { telegramStatusLabels } from '@/lib/telegramReports';
 import TelegramReportControls from '@/components/users/TelegramReportControls';
 import { useState, useEffect } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import { base44 } from '@/lib/localDb';
-import { supabase } from '@/lib/supabaseClient';
+import ReportGroupsPanel from '@/components/users/ReportGroupsPanel';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
-  ShieldAlert, Users as UsersIcon, Shield, Clock, Mail, Trash2, Edit3, ShieldCheck,
-  Activity, CheckCircle2, RefreshCw, Send, UserCheck, Plus, Check, X, Loader2
+  ShieldAlert, Users as UsersIcon, Shield, Clock, ShieldCheck,
+  Activity, CheckCircle2, RefreshCw, Send, UserCheck, Check, Loader2
 } from 'lucide-react';
 import CreateUserModal from '@/components/users/CreateUserModal';
 import AccountSectorAccessPanel from '@/components/sectors/AccountSectorAccessPanel';
@@ -23,7 +23,6 @@ import PageHeader from '@/components/ui/PageHeader';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -40,12 +39,6 @@ export default function Users({ reportsOnly = false }) {
   const [selectedUserForScope, setSelectedUserForScope] = useState(null);
   const [selectedCells, setSelectedCells] = useState([]);
   const [selectedMachines, setSelectedMachines] = useState([]);
-
-  // States para a aba Grupos
-  const [editingGroup, setEditingGroup] = useState(null);
-  const [groupForm, setGroupForm] = useState({ name: '', description: '' });
-  const [groupMembers, setGroupMembers] = useState([]); // Array de { id, profile_id, external_email, name, email }
-  const [newMemberProfileId, setNewMemberProfileId] = useState('none');
 
   // States para Diagnósticos
   const [diagnosticProfileId, setDiagnosticProfileId] = useState('none');
@@ -79,7 +72,7 @@ export default function Users({ reportsOnly = false }) {
   const activeTab = allowedTabs.includes(requestedTab) ? requestedTab : defaultTab;
 
   const handleTabChange = (value) => {
-    setSearchParams(value === 'accounts' ? {} : { tab: value }, { replace: true });
+    setSearchParams(value === 'accounts' ? {} : { tab: value, ...(searchParams.get('channel') ? {channel:searchParams.get('channel')}: {}) }, { replace: true });
   };
 
   // Queries
@@ -96,10 +89,9 @@ export default function Users({ reportsOnly = false }) {
     initialData: [],
   });
 
-  const { data: groups = [], refetch: refetchGroups } = useQuery({
+  const { data: groups = [], isLoading: groupsLoading, error: groupsError, refetch: refetchGroups } = useQuery({
     queryKey: ['emailRecipientGroups', context?.id],
     queryFn: () => base44.entities.EmailRecipientGroup.list('-created_at'),
-    initialData: [],
     enabled: canManageUsers,
   });
 
@@ -215,31 +207,6 @@ export default function Users({ reportsOnly = false }) {
     }
   };
 
-  // Salvar grupo
-  const saveGroupMutation = useMutation({
-    mutationFn: async ({ id, name, description, members }) => {
-      const {group}=await telegramReportAction({action:'save_group',id,name,description,members});
-      return group;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['emailRecipientGroups', context?.id] });
-      toast.success(editingGroup ? 'Grupo atualizado!' : 'Grupo de e-mail criado!');
-      setEditingGroup(null);
-      setGroupForm({ name: '', description: '' });
-      setGroupMembers([]);
-    },
-    onError: (e) => toast.error('Erro ao salvar grupo: ' + e.message)
-  });
-
-  const deleteGroupMutation = useMutation({
-    mutationFn: (id) => base44.entities.EmailRecipientGroup.delete(id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['emailRecipientGroups', context?.id] });
-      toast.success('Grupo excluído.');
-    },
-    onError: () => toast.error('Erro ao excluir grupo')
-  });
-
   // Operações de Escopo
   useEffect(() => {
     if (selectedUserForScope) {
@@ -278,52 +245,6 @@ export default function Users({ reportsOnly = false }) {
     setSelectedCells(prev =>
       prev.includes(cellName) ? prev.filter(c => c !== cellName) : [...prev, cellName]
     );
-  };
-
-  // Operações de Grupo
-  const handleAddMemberToForm = () => {
-    if (newMemberProfileId !== 'none') {
-      const u = users.find(usr => usr.id === newMemberProfileId);
-      if (u) {
-        if (groupMembers.some(m => m.profile_id === u.id)) {
-          toast.error('Este colaborador já está no grupo.');
-          return;
-        }
-        setGroupMembers(prev => [...prev, {
-          profile_id: u.id,
-          name: u.name,
-          email: u.email
-        }]);
-      }
-      setNewMemberProfileId('none');
-    } else {
-      toast.error('Selecione um colaborador previamente cadastrado.');
-    }
-  };
-
-  const handleRemoveMemberFromForm = (index) => {
-    setGroupMembers(prev => prev.filter((_, i) => i !== index));
-  };
-
-  const handleEditGroupClick = async (group) => {
-    setEditingGroup(group);
-    setGroupForm({ name: group.name, description: group.description || '' });
-
-    // Buscar membros do banco
-    const { data: members, error } = await supabase
-      .from('email_recipient_group_members')
-      .select('*')
-      .eq('group_id', group.id);
-
-    if (!error && members) {
-      setGroupMembers(members.filter(m => m.profile_id).map(m => ({
-        id: m.id,
-        profile_id: m.profile_id,
-        external_email: m.external_email,
-        name: m.recipient_name_snapshot || (m.profile_id ? 'Carregando...' : m.external_email),
-        email: m.recipient_email_snapshot || m.external_email
-      })));
-    }
   };
 
   // Disparar envio de diagnóstico
@@ -401,14 +322,14 @@ export default function Users({ reportsOnly = false }) {
     <div className="p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto space-y-6">
       <PageHeader
         title={reportsOnly ? "Envio de relatórios" : "Controle Operacional & Acessos"}
-        subtitle={reportsOnly ? "Configure e-mail e Telegram, destinatários, grupos de distribuição e horários do setor selecionado." : "Gerenciamento de contas e permissões de acesso por célula e setor."}
+        subtitle={reportsOnly ? "Escolha os contatos ou um grupo, defina o horário e confira o relatório antes de enviar." : "Gerenciamento de contas e permissões de acesso por célula e setor."}
         icon={UsersIcon}
       />
 
       {!reportsOnly && me?.role === 'admin' && <AccountSectorAccessPanel users={users} focusProfileId={sectorProfileToReview} />}
 
       <Tabs value={activeTab} onValueChange={handleTabChange} className="space-y-6">
-        <TabsList className="flex flex-wrap gap-1 bg-muted/60 p-1 rounded-xl w-fit">
+        <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1 bg-muted/60 p-1 rounded-xl">
           {!reportsOnly && <TabsTrigger value="accounts" className="gap-2 rounded-lg">
             <UsersIcon className="w-4 h-4" /> Contas
           </TabsTrigger>}
@@ -420,11 +341,11 @@ export default function Users({ reportsOnly = false }) {
           {reportsOnly && canManageReports && (
             <>
               <TabsTrigger value="schedules" className="gap-2 rounded-lg">
-                <Clock className="w-4 h-4" /> Agendamentos
+                <Send className="w-4 h-4" /> Envios
               </TabsTrigger>
               <TabsTrigger value="recipients" className="gap-2 rounded-lg"><UserCheck className="w-4 h-4"/>Destinatários</TabsTrigger>
               <TabsTrigger value="groups" className="gap-2 rounded-lg">
-                <Mail className="w-4 h-4" /> Grupos
+                <UsersIcon className="w-4 h-4" /> Grupos de contatos
               </TabsTrigger>
               <TabsTrigger value="history" className="gap-2 rounded-lg">
                 <Clock className="w-4 h-4" /> Histórico
@@ -564,178 +485,12 @@ export default function Users({ reportsOnly = false }) {
         {/* ─── 3. ABA AGENDAMENTOS ────────────────────────────────── */}
         {canManageUsers && (
           <TabsContent value="schedules" className="space-y-6">
-            <Card className="border-blue-500/20 bg-blue-500/5 p-4 text-sm text-muted-foreground">
-              <p className="font-semibold text-foreground">Cadastro do envio de fechamento produtivo</p>
-              <p className="mt-1">
-                Cadastre os contatos na aba Destinatários e habilite os destinatários para relatórios.
-                Escolha e-mail ou Telegram, crie o agendamento e selecione os membros ou grupos, o horário e o período. Cada membro recebe os dados das células autorizadas.
-              </p>
-            </Card>
-            <ReportSchedulesManager />
+            <ReportSchedulesManager initialGroup={groups.find(g=>g.id===searchParams.get('group')) || null} onManageContacts={()=>handleTabChange('recipients')} onManageGroups={()=>handleTabChange('groups')}/>
+
           </TabsContent>
         )}
 
-        {/* ─── 4. ABA GRUPOS ──────────────────────────────────────── */}
-        {canManageUsers && (
-          <TabsContent value="groups" className="space-y-6">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <Card className="p-5 md:col-span-1 border-border/60 shadow-sm space-y-4">
-                <div>
-                  <h3 className="font-semibold text-lg text-foreground">
-                    {editingGroup ? 'Editar Grupo' : 'Novo grupo de distribuição'}
-                  </h3>
-                  <p className="text-xs text-muted-foreground">Agrupe destinatários para simplificar o disparo automatizado.</p>
-                </div>
-
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    if (!groupForm.name.trim()) return;
-                    saveGroupMutation.mutate({
-                      id: editingGroup?.id,
-                      name: groupForm.name.trim(),
-                      description: groupForm.description.trim(),
-                      members: groupMembers
-                    });
-                  }}
-                  className="space-y-4"
-                >
-                  <div className="space-y-1">
-                    <Label htmlFor="groupName">Nome do Grupo</Label>
-                    <Input
-                      id="groupName"
-                      value={groupForm.name}
-                      onChange={(e) => setGroupForm(prev => ({ ...prev, name: e.target.value }))}
-                      placeholder="Ex: Diretoria Industrial"
-                      required
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <Label htmlFor="groupDesc">Descrição</Label>
-                    <Input
-                      id="groupDesc"
-                      value={groupForm.description}
-                      onChange={(e) => setGroupForm(prev => ({ ...prev, description: e.target.value }))}
-                      placeholder="Ex: Recebe fechamento do 1º turno"
-                    />
-                  </div>
-
-                  <div className="border-t border-border/40 pt-4 space-y-3">
-                    <Label className="text-sm font-semibold">Integrantes do Grupo</Label>
-
-                    {/* Adicionar Colaborador Existente */}
-                    <div className="space-y-1">
-                      <Label className="text-xs text-muted-foreground">Adicionar Colaborador</Label>
-                      <div className="flex gap-2">
-                        <Select value={newMemberProfileId} onValueChange={setNewMemberProfileId}>
-                          <SelectTrigger className="flex-1"><SelectValue /></SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="none">Selecione colaborador...</SelectItem>
-                            {users
-                              .filter(u => ['admin', 'manager', 'supervisor'].includes(u.role) || u.report_delivery_enabled)
-                              .map(u => (
-                              <SelectItem key={u.id} value={u.id}>{u.name || u.email}</SelectItem>
-                              ))}
-                          </SelectContent>
-                        </Select>
-                        <Button type="button" size="icon" onClick={handleAddMemberToForm} variant="outline" className="shrink-0 h-9 w-9">
-                          <Plus className="w-4 h-4" />
-                        </Button>
-                      </div>
-                    </div>
-
-                    {/* Listagem temporária de integrantes */}
-                    <div className="space-y-1.5 max-h-[160px] overflow-y-auto pr-1">
-                      {groupMembers.map((m, idx) => (
-                        <div key={idx} className="flex justify-between items-center bg-muted/40 p-2 rounded-lg border border-border/40 text-xs">
-                          <div className="truncate min-w-0 mr-2">
-                            <p className="font-semibold truncate text-foreground">{m.name}</p>
-                            <p className="text-[10px] text-muted-foreground truncate">{m.email}</p>
-                          </div>
-                          <Button
-                            type="button"
-                            size="icon"
-                            variant="ghost"
-                            onClick={() => handleRemoveMemberFromForm(idx)}
-                            className="h-6 w-6 text-destructive hover:bg-destructive/10 shrink-0"
-                          >
-                            <X className="w-3.5 h-3.5" />
-                          </Button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="flex gap-2 pt-2">
-                    {editingGroup && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        onClick={() => {
-                          setEditingGroup(null);
-                          setGroupForm({ name: '', description: '' });
-                          setGroupMembers([]);
-                        }}
-                        className="flex-1"
-                      >
-                        Cancelar
-                      </Button>
-                    )}
-                    <Button type="submit" disabled={saveGroupMutation.isPending} className="flex-1">
-                      {saveGroupMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : editingGroup ? 'Salvar' : 'Criar Grupo'}
-                    </Button>
-                  </div>
-                </form>
-              </Card>
-
-              <Card className="p-5 md:col-span-2 border-border/60 shadow-sm space-y-4">
-                <h3 className="font-semibold text-lg text-foreground">Grupos Ativos</h3>
-                {groups.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center py-20 text-muted-foreground border border-dashed border-border rounded-xl">
-                    <Mail className="w-10 h-10 text-muted-foreground/30 mb-2" />
-                    <p className="font-medium text-foreground">Nenhum grupo de e-mail cadastrado</p>
-                    <p className="text-xs">Crie um grupo na lateral para organizar o recebimento de fechamentos.</p>
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    {groups.map(g => (
-                      <Card key={g.id} className="p-4 border border-border/60 hover:border-border transition-colors flex flex-col justify-between gap-3 shadow-sm bg-card">
-                        <div>
-                          <div className="flex justify-between items-start gap-2">
-                            <h4 className="font-semibold text-foreground text-base truncate">{g.name}</h4>
-                            <Badge variant="outline" className="bg-indigo-500/5 text-indigo-600 border-indigo-500/20 text-[10px] py-0 px-2 font-medium">
-                              Grupo
-                            </Badge>
-                          </div>
-                          {g.description && <p className="text-xs text-muted-foreground mt-0.5">{g.description}</p>}
-                        </div>
-
-                        <div className="flex justify-end gap-2 border-t border-border/40 pt-3">
-                          <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => handleEditGroupClick(g)}>
-                            <Edit3 className="w-4 h-4 text-muted-foreground hover:text-foreground" />
-                          </Button>
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="h-8 w-8 text-destructive hover:bg-destructive/10"
-                            onClick={() => {
-                              if (confirm('Tem certeza que deseja remover este grupo?')) {
-                                deleteGroupMutation.mutate(g.id);
-                              }
-                            }}
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </Button>
-                        </div>
-                      </Card>
-                    ))}
-                  </div>
-                )}
-              </Card>
-            </div>
-          </TabsContent>
-        )}
+        {canManageUsers && <TabsContent value="groups"><ReportGroupsPanel groups={groups} groupsLoading={groupsLoading} groupsError={groupsError} onRetryGroups={refetchGroups} onManageContacts={()=>handleTabChange('recipients')} onCreateSend={group=>setSearchParams({tab:'schedules',channel:searchParams.get('channel')==='email'?'email':'telegram',group:group.id},{replace:true})}/></TabsContent>}
 
         {/* ─── 5. ABA HISTÓRICO ───────────────────────────────────── */}
         {canManageUsers && (
