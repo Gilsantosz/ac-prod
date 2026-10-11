@@ -8,6 +8,20 @@ export function normalizeReportPhone(value) {
   if (digits.length===10 || digits.length===11) return `+55${digits}`;
   return `+${digits}`;
 }
+export function matchReportPhoneList(recipients,value) {
+  const ids=new Set(), seen=new Set(), missing=[], invalid=[], ambiguous=[];
+  for (const raw of String(value || '').split(/[\n;,]+/).map(v=>v.trim()).filter(Boolean)) {
+    const phone=normalizeReportPhone(raw);
+    if (!/^[+\d\s().-]+$/.test(raw) || !/^\+[1-9]\d{7,14}$/.test(phone)) {invalid.push(raw);continue;}
+    if (seen.has(phone)) continue;
+    seen.add(phone);
+    const matches=recipients.filter(p=>p.report_phone && normalizeReportPhone(p.report_phone)===phone);
+    if (!matches.length) missing.push(phone);
+    else if (matches.length>1) ambiguous.push(phone);
+    else ids.add(matches[0].id);
+  }
+  return {ids:[...ids],missing,invalid,ambiguous};
+}
 export function recipientTelegramStatus(profile,data) {
   if (!profile) return {ready:false,label:'Contato indisponível'};
   const destination=(data.destinations || []).find(d=>d.profile_id===profile.id);
