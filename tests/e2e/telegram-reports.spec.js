@@ -4,15 +4,30 @@ import { pcpFixture, choosePcpSector, LSM, CS } from './pcp-fixture.js';
 async function setup(page, {ready=false,longReport=false,chart=false,interactive=false}={}) {
   const state = await pcpFixture(page);
   state.telegramActions = [];
+  state.reportContacts=[{id:'member-fixture',name:'Gestor de teste',email:'synthetic@example.invalid',report_phone:'+5511999999999',report_delivery_enabled:true,managed_cells:['Corte LSM']},{id:'member-two',name:'Supervisora de teste',email:'synthetic-two@example.invalid',report_phone:'+5511888888888',report_delivery_enabled:true,managed_cells:['Corte LSM']}];
+  state.reportGroups=[{id:'group-fixture',name:'Distribuição LeoFlow',active:true}];
+  state.reportMembers=[{id:'membership-fixture',group_id:'group-fixture',profile_id:'member-fixture'}];
+  await page.route('**/rest/v1/email_recipient_groups?*',route=>route.fulfill({contentType:'application/json',body:JSON.stringify(route.request().headers()['x-client-info']?.slice(19)===LSM?state.reportGroups:[])}));
+  await page.route('**/rest/v1/email_recipient_group_members?*',route=>route.fulfill({status:state.failMembers?503:200,contentType:'application/json',body:JSON.stringify(state.failMembers?{message:'Falha sintética de leitura'}:state.reportMembers.filter(m=>new URL(route.request().url()).searchParams.get('group_id')?.includes(m.group_id)))}));
   state.telegramSchedules = [{ id:'schedule-fixture',name:'Resumo LSM',enabled:false,channel:'telegram',telegram_destination_id:'dest-fixture',time_local:'07:00:00',frequency:'daily',period_mode:'previous_day',shift_filter:['1º Turno'],cell_filter:[],next_run_at:'2026-10-09T10:00:00Z' }];
   await page.route('**/functions/v1/telegram-reports', async route => {
     const request = route.request(), body = request.postDataJSON();
     const sector = request.headers()['x-client-info']?.slice(19);
     state.telegramActions.push({ ...body, sector });
     let result = { success:true };
-    if(body.action==='state') result={ success:true,sector:{id:sector,name:sector===LSM?'LSM':'CS'},configured:ready,tokenVersion:1,capacityConfirmed:ready,canConfigureBot:true,recipients:[{id:'member-fixture',name:'Gestor de teste',email:'synthetic@example.invalid',report_delivery_enabled:true,managed_cells:['Corte LSM']}],groups:[{id:'group-fixture',name:'Distribuição LeoFlow',active:true}],destinations:sector===LSM?[{id:'dest-fixture',name:'Grupo LSM',chat_id:'-100123',active:ready,verified_at:ready?'2026-10-08T00:00:00Z':null,tested_at:ready?'2026-10-08T00:00:00Z':null,token_version:1}]:[],schedules:sector===LSM?state.telegramSchedules:[],runs:[] };
+    if(body.action==='state') result={ success:true,sector:{id:sector,name:sector===LSM?'LSM':'CS'},configured:ready,tokenVersion:1,capacityConfirmed:ready,canConfigureBot:true,recipients:sector===LSM?state.reportContacts:[],groups:sector===LSM?state.reportGroups:[],destinations:sector===LSM?[{id:'dest-fixture',name:'Grupo LSM',chat_id:'-100123',active:ready,verified_at:ready?'2026-10-08T00:00:00Z':null,tested_at:ready?'2026-10-08T00:00:00Z':null,token_version:1}]:[],schedules:sector===LSM?state.telegramSchedules:[],runs:[] };
     if(body.action==='create_link') result={success:true,url:'https://t.me/synthetic_bot?start=synthetic',expiresAt:'2026-10-11T00:00:00Z'};
-    if(body.action==='save_schedule') state.telegramSchedules.push({ ...body.schedule,id:'new-fixture',enabled:false });
+    if(body.action==='save_contact') Object.assign(state.reportContacts.find(p=>p.id===body.profileId),{report_phone:body.phone,report_email:body.email,report_delivery_enabled:body.enabled});
+    if(body.action==='save_group') {
+      if(state.failGroupSave) result={success:false,error:'REPORT_CONFIGURATION_INVALID'};
+      else {
+        const group={id:body.id || 'created-group-fixture',name:body.name,description:body.description,active:true};
+        state.reportGroups=state.reportGroups.filter(g=>g.id!==group.id).concat(group);
+        state.reportMembers=state.reportMembers.filter(m=>m.group_id!==group.id).concat(body.members.map((m,i)=>({...m,id:`created-member-${i}`,group_id:group.id})));
+        result={success:true,group};
+      }
+    }
+    if(body.action==='save_schedule') {state.telegramSchedules.push({ ...body.schedule,id:'new-fixture',enabled:false });result={success:true,id:'new-fixture'};}
     if(body.action==='preview' || body.action==='history') result={success:true,run:{id:'run-fixture',status:'preview',report_snapshot:{revision:1,productiveDate:'2026-10-08',sector:{id:sector,name:'LSM'},filters:{cells:[],shifts:['1º Turno']},period:{from:'2026-10-08',to:'2026-10-08'},generatedAt:'2026-10-08T14:00:00Z',timezone:'America/Sao_Paulo',coverage:{complete:true},charts:chart?[{pngBase64:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9FkAAAAASUVORK5CYII=',width:1,height:1,alt:'Produção e meta por célula, LSM, 2026-10-08',caption:'Produção × meta · LSM'}]:[]}},deliveries:[{destination_snapshot:{id:'dest-fixture',name:'Grupo LSM',chat_id:'-100123'},telegram_parts:[{index:0,text:longReport?'Relatório congelado de teste · 70 peças\nhttps://leoflow.net/resumo-diario?cell='+('Celula%20autorizada%20').repeat(65):'Relatório congelado de teste · 70 peças',state:'pending'},...(chart?[{index:1,kind:'photo',chartIndex:0,caption:'Produção × meta · LSM',state:'pending'}]:[])]}]};
     if(interactive && result.run) {
       const corte={id:'corte-fixture',cell:'Corte LSM',metric_unit:'pieces',unitLabel:'peças',target:150,realized:136,entries:1,efficiencyTarget:136/150*100,differenceTarget:-14};
@@ -26,23 +41,23 @@ async function setup(page, {ready=false,longReport=false,chart=false,interactive
 }
 async function telegramTab(page) {
   await page.goto('envio-relatorios');
-  await page.getByRole('tab',{name:'Agendamentos',exact:true}).click();
-  await page.getByRole('combobox',{name:'Canal de entrega'}).click();
-  await page.getByRole('option',{name:'Telegram',exact:true}).click();
+  await page.getByRole('tab',{name:'Envios',exact:true}).click();
+  await page.getByRole('tab',{name:'Telegram',exact:true}).click();
   await expect(page.getByRole('heading',{name:/Telegram · LSM/})).toBeVisible();
 }
 test('configured screens keep schedules paused and show the chosen group before sending', async({page})=>{
   const state=await setup(page); await telegramTab(page);
   await expect(page.getByText('Bot não configurado',{exact:true})).toBeVisible();
-  await page.getByRole('button',{name:'Prévia',exact:true}).click();
+  await page.getByRole('button',{name:'Ver relatório e enviar',exact:true}).click();
   await expect(page.getByText('Destinatários: Grupo LSM · Primeiro destino: Grupo LSM · -100123',{exact:true})).toBeVisible();
   await expect(page.getByRole('button',{name:'Enviar para Grupo LSM'})).toBeDisabled();
   expect(state.telegramActions.some(a=>a.action==='send')).toBe(false);
   await page.getByRole('dialog').getByRole('button',{name:'Close',exact:true}).click();
-  await page.getByRole('button',{name:'Novo agendamento Telegram'}).click();
+  await page.getByRole('button',{name:'Novo envio Telegram',exact:true}).click();
   await page.getByLabel('Nome do agendamento Telegram').fill('Resumo sintético novo');
+  await page.getByText('Personalizar relatório',{exact:true}).click();
   await page.getByLabel('Destino do relatório Telegram').selectOption('dest-fixture');
-  await page.getByRole('button',{name:'Salvar pausado'}).click();
+  await page.getByRole('button',{name:'Salvar envio',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Resumo sintético novo'})).toBeVisible();
   expect(state.telegramActions.find(a=>a.action==='save_schedule').schedule.time_local).toBe('07:00');
   expect(state.telegramActions.filter(a=>a.action==='send')).toHaveLength(0);
@@ -73,12 +88,11 @@ for(const width of [390,1280]) test(`branded saved dashboard responds to filters
 });
 test('sector change removes the draft and data from the previous workspace', async({page})=>{
   await setup(page); await telegramTab(page);
-  await page.getByRole('button',{name:'Novo agendamento Telegram'}).click();
+  await page.getByRole('button',{name:'Novo envio Telegram',exact:true}).click();
   await page.getByLabel('Nome do agendamento Telegram').fill('Rascunho do LSM');
   await choosePcpSector(page,CS);
-  await page.getByRole('tab',{name:'Agendamentos',exact:true}).click();
-  const selector=page.getByRole('combobox',{name:'Canal de entrega'});
-  if(await selector.textContent()!=='Telegram') { await selector.click(); await page.getByRole('option',{name:'Telegram',exact:true}).click(); }
+  await page.getByRole('tab',{name:'Envios',exact:true}).click();
+  await page.getByRole('tab',{name:'Telegram',exact:true}).click();
   await expect(page.getByRole('heading',{name:/Telegram · CS/})).toBeVisible();
   await expect(page.getByText('Grupo LSM',{exact:true})).toHaveCount(0);
   await expect(page.getByLabel('Nome do agendamento Telegram')).toHaveCount(0);
@@ -91,7 +105,7 @@ test('light and dark mobile views retain readable controls without horizontal ov
       await page.getByRole('button', { name: 'Alternar tema', exact: true }).click();
     }
     await expect.poll(() => page.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(dark);
-    await expect(page.getByRole('button',{name:'Novo agendamento Telegram'})).toBeVisible();
+    await expect(page.getByRole('button',{name:'Novo envio Telegram',exact:true})).toBeVisible();
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2)).toBe(true);
     await page.getByRole('heading',{name:/Telegram · LSM/}).scrollIntoViewIfNeeded();
     await page.screenshot({path:`tmp/telegram-mobile-${dark?'dark':'light'}.png`,fullPage:true});
@@ -110,27 +124,31 @@ test('saved report links use the frozen content and require the matching sector'
 
 test('administrative center saves contact and internal distribution instead of a shared Telegram group',async({page})=>{
  const state=await setup(page);await telegramTab(page);
+ await page.getByRole('tab',{name:'Destinatários',exact:true}).click();
  await page.getByLabel('Destinatário para contato').selectOption('member-fixture');
- await page.getByLabel('Telefone internacional').fill('+5511999999999');
+ await page.getByLabel('Telefone internacional').fill('(11) 99999-9999');
  await page.getByRole('button',{name:'Salvar contato',exact:true}).click();
  await expect.poll(()=>state.telegramActions.filter(a=>a.action==='save_contact').length).toBe(1);
  expect(state.telegramActions.find(a=>a.action==='save_contact')).toMatchObject({profileId:'member-fixture',phone:'+5511999999999',enabled:true});
- await page.getByRole('button',{name:'Novo agendamento Telegram'}).click();
+ await page.getByRole('tab',{name:'Envios',exact:true}).click();
+ await page.getByRole('button',{name:'Novo envio Telegram',exact:true}).click();
  await page.getByLabel('Nome do agendamento Telegram').fill('Distribuição individual');
- await page.getByLabel('Gestor de teste · Vínculo ou teste pendente').check();
+ await page.getByRole('dialog').getByRole('tab',{name:'Contatos',exact:true}).click();
+ await page.getByLabel('Gestor de teste · Vincular Telegram').check();
+ await page.getByRole('dialog').getByRole('tab',{name:/^Grupos/}).click();
  await page.getByLabel('Distribuição LeoFlow',{exact:true}).check();
- await page.getByRole('button',{name:'Salvar pausado'}).click();
+ await page.getByRole('button',{name:'Salvar envio',exact:true}).click();
  await expect.poll(()=>state.telegramActions.filter(a=>a.action==='save_schedule').length).toBe(1);
  expect(state.telegramActions.find(a=>a.action==='save_schedule').schedule).toMatchObject({telegram_destination_id:'',recipient_profile_ids:['member-fixture'],recipient_group_ids:['group-fixture']});
  await page.goto('usuarios');
  await expect(page.getByRole('tab',{name:'Contas',exact:true})).toBeVisible();
- await expect(page.getByRole('tab',{name:'Agendamentos',exact:true})).toHaveCount(0);
+ await expect(page.getByRole('tab',{name:'Envios',exact:true})).toHaveCount(0);
 });
 
 for(const width of [390,1280]) test(`long report and chart preview remains inside ${width}px viewport and sends once`,async({page})=>{
  const state=await setup(page,{ready:true,longReport:true,chart:true});await telegramTab(page);
  await page.setViewportSize({width,height:844});
- await page.getByRole('button',{name:'Prévia',exact:true}).click();
+ await page.getByRole('button',{name:'Ver relatório e enviar',exact:true}).click();
  const dialog=page.getByRole('dialog'),send=dialog.getByRole('button',{name:'Enviar para Grupo LSM'});
  await expect(dialog.getByRole('img',{name:'Produção e meta por célula, LSM, 2026-10-08'})).toBeVisible();
  expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+2)).toBe(true);
@@ -139,4 +157,92 @@ for(const width of [390,1280]) test(`long report and chart preview remains insid
  await expect(send).toBeEnabled();await send.click();
  await expect.poll(()=>state.telegramActions.filter(a=>a.action==='send').length).toBe(1);
  expect(state.telegramActions.find(a=>a.action==='send').confirmed).toBe(true);
+});
+
+for(const width of [390,1280]) test(`creates a group of registered numbers inside a Telegram send at ${width}px`,async({page})=>{
+ const state=await setup(page,{ready:true});await telegramTab(page);await page.setViewportSize({width,height:844});
+ await page.getByRole('button',{name:'Novo envio Telegram',exact:true}).click();
+ const form=page.getByRole('dialog',{name:'Novo envio Telegram',exact:true});
+ await form.getByLabel('Nome do agendamento Telegram').fill('Equipe produtiva');
+ await form.getByLabel('Horário de Brasília',{exact:true}).fill('08:15');
+ await form.getByRole('button',{name:'Criar grupo de contatos',exact:true}).click();
+ const editor=page.getByRole('dialog',{name:'Criar grupo de contatos',exact:true});
+ await editor.getByLabel('Nome do grupo',{exact:true}).fill('Números da produção');
+ await editor.getByLabel('Buscar contatos do grupo').fill('(11) 99999');
+ await editor.getByRole('button',{name:'Selecionar resultados'}).click();
+ await editor.getByLabel('Buscar contatos do grupo').fill('');
+ await editor.getByRole('button',{name:'Selecionar resultados'}).click();
+ await expect(editor.getByText('2 contato(s) selecionado(s)',{exact:true})).toBeVisible();
+ await editor.getByRole('button',{name:'Criar grupo',exact:true}).click();
+ await expect(form.getByLabel('Números da produção',{exact:true})).toBeChecked();
+ await expect(form.getByLabel('Nome do agendamento Telegram')).toHaveValue('Equipe produtiva');
+ await expect(form.getByLabel('Horário de Brasília',{exact:true})).toHaveValue('08:15');
+ await expect(form.getByText(/2 contato\(s\) selecionado\(s\)/)).toBeVisible();
+ expect(await form.evaluate(el=>el.scrollWidth<=el.clientWidth+2)).toBe(true);
+ await page.screenshot({path:`tmp/report-flow-group-send-${width}.png`,fullPage:true});
+ await form.getByRole('button',{name:'Salvar envio',exact:true}).click();
+ await expect.poll(()=>state.telegramActions.filter(a=>a.action==='save_schedule').length).toBe(1);
+ await expect(page.getByRole('heading',{name:'Equipe produtiva',exact:true})).toBeVisible();
+ const group=state.telegramActions.find(a=>a.action==='save_group');
+ expect(group.members).toEqual([{profile_id:'member-fixture'},{profile_id:'member-two'}]);
+ const saved=state.telegramActions.find(a=>a.action==='save_schedule').schedule;
+ expect(saved).toMatchObject({name:'Equipe produtiva',time_local:'08:15',recipient_group_ids:['created-group-fixture'],recipient_profile_ids:[],period_mode:'last_productive_day',filter_snapshot:{include_chart:true}});
+ expect(state.telegramSchedules.at(-1).enabled).toBe(false);
+ expect(state.telegramActions.filter(a=>a.action==='send')).toHaveLength(0);
+});
+
+test('group editing preserves members and starts a send with the group already selected',async({page})=>{
+ const state=await setup(page);await page.goto('envio-relatorios?tab=groups');
+ await expect(page.getByText('1 contato(s) · 0 prontos para Telegram')).toBeVisible();
+ await page.getByRole('button',{name:'Editar',exact:true}).click();
+ const editor=page.getByRole('dialog',{name:'Editar grupo de contatos',exact:true});
+ await expect(editor.getByLabel('Incluir Gestor de teste no grupo')).toBeChecked();
+ await editor.getByLabel('Incluir Supervisora de teste no grupo').check();
+ await editor.getByRole('button',{name:'Salvar grupo',exact:true}).click();
+ await expect(page.getByText('2 contato(s) · 0 prontos para Telegram')).toBeVisible();
+ expect(state.telegramActions.find(a=>a.action==='save_group').members).toEqual([{profile_id:'member-fixture'},{profile_id:'member-two'}]);
+ await page.getByRole('button',{name:'Criar envio para este grupo'}).click();
+ const send=page.getByRole('dialog',{name:'Novo envio Telegram',exact:true});
+ await expect(send.getByLabel('Distribuição LeoFlow',{exact:true})).toBeChecked();
+ await expect(send.getByLabel('Nome do agendamento Telegram')).toHaveValue('Resumo diário · Distribuição LeoFlow');
+ expect(state.telegramActions.filter(a=>a.action==='save_schedule' || a.action==='send')).toHaveLength(0);
+});
+
+test('failed group save keeps entered data and selected registered numbers',async({page})=>{
+ const state=await setup(page);state.failGroupSave=true;await page.goto('envio-relatorios?tab=groups');
+ await page.getByRole('button',{name:'Criar grupo',exact:true}).click();
+ const editor=page.getByRole('dialog',{name:'Criar grupo de contatos',exact:true});
+ await editor.getByLabel('Nome do grupo',{exact:true}).fill('Meu grupo');
+ await editor.getByLabel('Incluir Gestor de teste no grupo').check();
+ await editor.getByRole('button',{name:'Criar grupo',exact:true}).click();
+ await expect(editor.getByRole('alert')).toHaveText('Confira o nome do grupo e os contatos selecionados.');
+ await expect(editor.getByLabel('Nome do grupo',{exact:true})).toHaveValue('Meu grupo');
+ await expect(editor.getByLabel('Incluir Gestor de teste no grupo')).toBeChecked();
+ expect(state.reportGroups).toHaveLength(1);
+});
+
+test('an incomplete member read blocks editing an existing group',async({page})=>{
+ const state=await setup(page);state.failMembers=true;await page.goto('envio-relatorios?tab=groups');
+ await expect(page.getByRole('alert')).toContainText('Não foi possível carregar todos os integrantes',{timeout:20000});
+ await expect(page.getByRole('button',{name:'Editar',exact:true})).toBeDisabled();
+ expect(state.telegramActions.filter(a=>a.action==='save_group')).toHaveLength(0);
+});
+
+test('the same registered group can be selected for an email send',async({page})=>{
+ const state=await setup(page);state.emailSchedules=[];
+ await page.route('**/rest/v1/report_schedules?*',async route=>{
+  const request=route.request();let result=state.emailSchedules;
+  if(request.method()==='POST'){const item={...request.postDataJSON(),id:'email-created',channel:'email',next_run_at:'2026-10-11T11:15:00Z'};state.emailSchedules.push(item);result=request.headers().accept?.includes('object+json')?item:[item];}
+  await route.fulfill({contentType:'application/json',body:JSON.stringify(result)});
+ });
+ await page.goto('envio-relatorios?tab=schedules&channel=email');
+ await page.getByRole('button',{name:'Novo envio por e-mail',exact:true}).click();
+ const form=page.getByRole('dialog',{name:'Novo envio por e-mail',exact:true});
+ await form.getByLabel('Nome do envio',{exact:true}).fill('Produção por e-mail');
+ await form.getByLabel('Horário de Brasília',{exact:true}).fill('08:15');
+ await form.getByLabel('Distribuição LeoFlow',{exact:true}).check();
+ await form.getByRole('button',{name:'Salvar envio',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Produção por e-mail',exact:true})).toBeVisible();
+ expect(state.emailSchedules[0]).toMatchObject({time_local:'08:15:00',recipient_profile_ids:[],recipient_group_ids:['group-fixture'],report_types:['daily_production'],format:'email_html'});
+ expect(state.telegramActions.filter(a=>a.action==='send')).toHaveLength(0);
 });

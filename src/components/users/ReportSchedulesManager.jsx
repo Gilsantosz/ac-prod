@@ -2,14 +2,17 @@ import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { base44 } from '@/lib/localDb';
 import { Card } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useSearchParams } from 'react-router-dom';
+import { useReportContacts, useReportGroupMembers } from '@/hooks/useReportContacts';
+import EmailScheduleForm from './EmailScheduleForm';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
 import { toast } from 'sonner';
-import { Loader2, Plus, Calendar, Clock, FileText, Users, Send, Settings, Trash2, Edit3, X } from 'lucide-react';
+import { Loader2, Plus, Calendar, Clock, FileText, Users, Send, Mail, Trash2, Edit3 } from 'lucide-react';
 import TelegramReportControls from './TelegramReportControls';
 import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { useCells } from '@/hooks/useCells';
@@ -52,12 +55,15 @@ const emptySchedule = {
   enabled: true,
 };
 
-function EmailReportSchedulesManager() {
+function EmailReportSchedulesManager({initialGroup,onManageContacts,onManageGroups}) {
   const qc = useQueryClient();
   const { activeCells } = useCells();
   const [editing, setEditing] = useState(null);
-  const [form, setForm] = useState(emptySchedule);
-  const [showForm, setShowForm] = useState(false);
+  const [form, setForm] = useState(initialGroup ? {...emptySchedule,name:`Resumo diário · ${initialGroup.name}`,recipient_group_ids:[initialGroup.id]} : emptySchedule);
+  const [showForm, setShowForm] = useState(Boolean(initialGroup));
+  const contacts=useReportContacts();
+  const memberQuery=useReportGroupMembers(contacts.data?.groups || []);
+  const [deleting,setDeleting]=useState(null);
   const [testingId, setTestingId] = useState(null);
 
   // Queries
@@ -79,7 +85,6 @@ function EmailReportSchedulesManager() {
     initialData: [],
   });
 
-  const managersAndAdmins = users.filter((u) => u.role === 'manager' || u.role === 'admin' || u.role === 'supervisor' || u.report_delivery_enabled);
 
   // Mutations
   const saveSchedule = useMutation({
@@ -142,57 +147,6 @@ function EmailReportSchedulesManager() {
     setShowForm(true);
   };
 
-  const handleToggleReportType = (typeValue) => {
-    setForm((f) => {
-      const current = f.report_types || [];
-      const updated = current.includes(typeValue)
-        ? current.filter((t) => t !== typeValue)
-        : [...current, typeValue];
-      return {
-        ...f,
-        report_types: updated,
-        report_type: updated[0] || 'daily_production',
-      };
-    });
-  };
-
-  const handleToggleCell = (cellName) => {
-    setForm((f) => ({
-      ...f,
-      cell_filter: f.cell_filter.includes(cellName)
-        ? f.cell_filter.filter((c) => c !== cellName)
-        : [...f.cell_filter, cellName],
-    }));
-  };
-
-  const handleToggleRecipient = (userId) => {
-    setForm((f) => ({
-      ...f,
-      recipient_profile_ids: f.recipient_profile_ids.includes(userId)
-        ? f.recipient_profile_ids.filter((id) => id !== userId)
-        : [...f.recipient_profile_ids, userId],
-    }));
-  };
-
-  const handleToggleGroup = (groupId) => {
-    setForm((f) => ({
-      ...f,
-      recipient_group_ids: (f.recipient_group_ids || []).includes(groupId)
-        ? f.recipient_group_ids.filter((id) => id !== groupId)
-        : [...(f.recipient_group_ids || []), groupId],
-    }));
-  };
-
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    if (!form.name.trim()) return;
-    if (!form.report_types || form.report_types.length === 0) {
-      toast.error('Selecione pelo menos um tipo de relatório.');
-      return;
-    }
-    saveSchedule.mutate(form);
-  };
-
   const handleSendTest = async (id) => {
     setTestingId(id);
     try {
@@ -212,214 +166,16 @@ function EmailReportSchedulesManager() {
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
-        <div>
-          <h3 className="font-semibold text-lg text-foreground">Relatórios Automáticos</h3>
-          <p className="text-sm text-muted-foreground">Configure relatórios industriais periódicos com entrega automática por e-mail.</p>
-        </div>
-        {!showForm && (
-          <Button onClick={() => { setForm(emptySchedule); setEditing(null); setShowForm(true); }} className="gap-1.5">
-            <Plus className="w-4 h-4" /> Novo Agendamento
-          </Button>
-        )}
-      </div>
-
-      {showForm && (
-        <Card className="p-6 border-border/60 shadow-sm space-y-4">
-          <div className="flex justify-between items-center border-b border-border/40 pb-2">
-            <h4 className="font-semibold text-foreground flex items-center gap-1.5">
-              <Settings className="w-4 h-4 text-primary" />
-              {editing ? 'Editar Agendamento' : 'Novo Agendamento de Relatório'}
-            </h4>
-            <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => { setShowForm(false); setEditing(null); }}>
-              <X className="w-4 h-4" />
-            </Button>
-          </div>
-
-          <form onSubmit={handleSubmit} className="space-y-5">
-            <div className="grid grid-cols-1 gap-4">
-              <div className="space-y-2">
-                <Label>Nome do Agendamento</Label>
-                <Input
-                  value={form.name}
-                  onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-                  placeholder="Ex: Resumo Diário OEE e Produção - Diretoria"
-                  required
-                />
-              </div>
-            </div>
-
-            {/* Tipos de Relatório (Multi-select Badges) */}
-            <div className="space-y-2">
-              <Label>Tipos de Relatório</Label>
-              <p className="text-xs text-muted-foreground">Selecione um ou mais relatórios para serem enviados juntos no mesmo e-mail.</p>
-              <div className="flex flex-wrap gap-2 pt-1">
-                {REPORT_TYPES.map((t) => {
-                  const selected = (form.report_types || []).includes(t.value);
-                  return (
-                    <button
-                      key={t.value}
-                      type="button"
-                      onClick={() => handleToggleReportType(t.value)}
-                      className={`px-3 py-1.5 rounded-lg text-xs border transition-colors ${
-                        selected
-                          ? 'bg-primary text-primary-foreground border-primary font-medium'
-                          : 'bg-transparent text-muted-foreground border-border hover:bg-secondary'
-                      }`}
-                    >
-                      {t.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div className="space-y-2">
-                <Label>Frequência</Label>
-                <Select
-                  value={form.frequency}
-                  onValueChange={(val) => setForm((f) => ({ ...f, frequency: val }))}
-                >
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {FREQUENCIES.map((freq) => (
-                      <SelectItem key={freq.value} value={freq.value}>{freq.label}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-2">
-                <Label>Horário Local (Brasília)</Label>
-                <div className="relative">
-                  <Clock className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                  <Input
-                    type="time"
-                    value={form.time_local}
-                    onChange={(e) => setForm((f) => ({ ...f, time_local: e.target.value }))}
-                    className="pl-9"
-                    required
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <Label>Formato</Label>
-                <Select
-                  value={form.format}
-                  onValueChange={(val) => setForm((f) => ({ ...f, format: val }))}
-                >
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {FORMATS.map((formOption) => (
-                      <SelectItem key={formOption.value} value={formOption.value}>{formOption.label}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-
-            {/* Filtro por Célula */}
-            <div className="space-y-2">
-              <Label>Filtrar Células</Label>
-              <p className="text-xs text-muted-foreground">Selecione quais células incluir no relatório. Deixe vazio para incluir todas.</p>
-              <div className="flex flex-wrap gap-2 pt-1">
-                {activeCells.map((c) => {
-                  const selected = form.cell_filter.includes(c.name);
-                  return (
-                    <button
-                      key={c.id}
-                      type="button"
-                      onClick={() => handleToggleCell(c.name)}
-                      className={`px-3 py-1.5 rounded-full text-xs border transition-colors ${
-                        selected
-                          ? 'bg-primary text-primary-foreground border-primary'
-                          : 'bg-transparent text-muted-foreground border-border hover:bg-secondary'
-                      }`}
-                    >
-                      {c.name}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Destinatários Gestores / Admins */}
-            <div className="space-y-2">
-              <Label>Destinatários Internos (Gestores / Admins)</Label>
-              <p className="text-xs text-muted-foreground">Estes colaboradores cadastrados receberão o e-mail automaticamente.</p>
-              <div className="flex flex-wrap gap-2 pt-1">
-                {managersAndAdmins.map((u) => {
-                  const selected = form.recipient_profile_ids.includes(u.id);
-                  return (
-                    <button
-                      key={u.id}
-                      type="button"
-                      onClick={() => handleToggleRecipient(u.id)}
-                      className={`px-3 py-1.5 rounded-lg text-xs border transition-colors flex items-center gap-1.5 ${
-                        selected
-                          ? 'bg-primary/10 text-primary border-primary/40 font-medium'
-                          : 'bg-transparent text-muted-foreground border-border/60 hover:bg-secondary'
-                      }`}
-                    >
-                      <Users className="w-3.5 h-3.5" />
-                      {u.name || u.email.split('@')[0]}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Grupos de Destinatários */}
-            {groups.length > 0 && (
-              <div className="space-y-2">
-                <Label>Grupos de Destinatários</Label>
-                <p className="text-xs text-muted-foreground">Todos os membros dos grupos selecionados receberão o e-mail.</p>
-                <div className="flex flex-wrap gap-2 pt-1">
-                  {groups.map((g) => {
-                    const selected = (form.recipient_group_ids || []).includes(g.id);
-                    return (
-                      <button
-                        key={g.id}
-                        type="button"
-                        onClick={() => handleToggleGroup(g.id)}
-                        className={`px-3 py-1.5 rounded-lg text-xs border transition-colors flex items-center gap-1.5 ${
-                          selected
-                            ? 'bg-indigo-600/10 text-indigo-600 border-indigo-600/40 font-medium dark:text-indigo-400'
-                            : 'bg-transparent text-muted-foreground border-border/60 hover:bg-secondary'
-                        }`}
-                      >
-                        <Users className="w-3.5 h-3.5 text-indigo-500" />
-                        {g.name}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* Ações */}
-            <div className="flex justify-end gap-2 pt-3 border-t border-border/40">
-              <Button type="button" variant="outline" onClick={() => { setShowForm(false); setEditing(null); }} className="gap-2">
-                <X className="w-4 h-4" /> Cancelar
-              </Button>
-              <Button type="submit" disabled={saveSchedule.isPending} className="gap-2 px-5">
-                {saveSchedule.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Settings className="w-4 h-4" />}
-                {editing ? 'Salvar Alterações' : 'Criar Agendamento'}
-              </Button>
-            </div>
-          </form>
-        </Card>
-      )}
+      <div className="flex flex-wrap items-center justify-between gap-3"><h3 className="flex items-center gap-2 text-balance font-semibold"><Mail className="size-4 text-primary"/>E-mail · {getWorkspaceContext()?.name}</h3><div className="flex flex-wrap gap-2"><Button onClick={()=>{setForm(emptySchedule);setEditing(null);setShowForm(true);}}><Plus className="mr-2 size-4"/>Novo envio por e-mail</Button>{onManageContacts && <Button variant="outline" onClick={onManageContacts}>Destinatários</Button>}{onManageGroups && <Button variant="outline" onClick={onManageGroups}>Grupos de contatos</Button>}</div></div>
+      <Dialog open={showForm} onOpenChange={open=>!saveSchedule.isPending && setShowForm(open)}><DialogContent className="max-h-[90vh] w-[calc(100vw-2rem)] min-w-0 max-w-3xl overflow-y-auto"><DialogHeader><DialogTitle>{editing?'Editar envio por e-mail':'Novo envio por e-mail'}</DialogTitle></DialogHeader>{contacts.isPending?<p>Carregando contatos…</p>:contacts.error?<div className="space-y-3"><p role="alert">{contacts.error.message}</p><Button onClick={()=>contacts.refetch()}>Tentar novamente</Button></div>:<EmailScheduleForm form={form} setForm={setForm} data={contacts.data} members={memberQuery.data || []} membersKnown={!contacts.data.groups?.length || memberQuery.isSuccess} activeCells={activeCells} types={REPORT_TYPES} frequencies={FREQUENCIES} formats={FORMATS} busy={saveSchedule.isPending} error={saveSchedule.error?.message} onCancel={()=>{setShowForm(false);setEditing(null);}} onSave={()=>saveSchedule.mutate(form)}/>}</DialogContent></Dialog>
 
       {isLoading ? (
         <div className="flex justify-center items-center py-12">
           <Loader2 className="w-8 h-8 animate-spin text-primary" />
         </div>
-      ) : schedules.length === 0 ? (
+      ) : schedules.filter(s=>s.channel!=='telegram').length === 0 ? (
         <Card className="p-8 text-center text-muted-foreground border-dashed border-border/80">
-          Nenhum relatório agendado. Clique em "Novo Agendamento" para começar.
+          Nenhum envio por e-mail. Clique em "Novo envio por e-mail" para começar.
         </Card>
       ) : (
         <div className="grid grid-cols-1 gap-4">
@@ -491,6 +247,7 @@ function EmailReportSchedulesManager() {
                   <div className="flex items-center gap-2 border-r border-border/40 pr-3">
                     <span className="text-xs text-muted-foreground">Status:</span>
                     <Switch
+                      aria-label={`Envio automático de ${s.name}`}
                       checked={s.enabled ?? true}
                       onCheckedChange={(val) => toggleScheduleStatus.mutate({ id: s.id, enabled: val })}
                     />
@@ -509,12 +266,13 @@ function EmailReportSchedulesManager() {
                       ) : (
                         <Send className="w-3.5 h-3.5" />
                       )}
-                      Testar Agora
+                      Enviar agora
                     </Button>
                     <Button
                       variant="outline"
                       size="icon"
                       className="w-8 h-8 rounded-lg"
+                      aria-label={`Editar envio ${s.name}`}
                       onClick={() => handleEdit(s)}
                     >
                       <Edit3 className="w-4 h-4 text-muted-foreground hover:text-foreground" />
@@ -523,11 +281,8 @@ function EmailReportSchedulesManager() {
                       variant="outline"
                       size="icon"
                       className="w-8 h-8 rounded-lg hover:bg-destructive/10 hover:border-destructive/30"
-                      onClick={() => {
-                        if (confirm('Deseja excluir este agendamento permanentemente?')) {
-                          deleteSchedule.mutate(s.id);
-                        }
-                      }}
+                      aria-label={`Excluir envio ${s.name}`}
+                      onClick={()=>setDeleting(s)}
                     >
                       <Trash2 className="w-4 h-4 text-muted-foreground hover:text-destructive transition-colors" />
                     </Button>
@@ -538,11 +293,14 @@ function EmailReportSchedulesManager() {
           })}
         </div>
       )}
+      <AlertDialog open={Boolean(deleting)} onOpenChange={open=>!deleteSchedule.isPending && !open && setDeleting(null)}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Excluir envio {deleting?.name}?</AlertDialogTitle><AlertDialogDescription>O agendamento será removido. O histórico de entregas será preservado.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel disabled={deleteSchedule.isPending}>Cancelar</AlertDialogCancel><AlertDialogAction disabled={deleteSchedule.isPending} onClick={e=>{e.preventDefault();deleteSchedule.mutate(deleting.id,{onSuccess:()=>setDeleting(null)});}}>Excluir envio</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
     </div>
   );
 }
 
-export default function ReportSchedulesManager() {
-  const [channel,setChannel]=useState('email');
-  return <div className="space-y-4"><div className="max-w-xs space-y-2"><Label>Canal de entrega</Label><Select value={channel} onValueChange={setChannel}><SelectTrigger aria-label="Canal de entrega"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="email">E-mail</SelectItem><SelectItem value="telegram">Telegram</SelectItem></SelectContent></Select></div>{channel==='telegram'?<TelegramReportControls/>:<EmailReportSchedulesManager/>}</div>;
+export default function ReportSchedulesManager({initialGroup=null,onManageContacts,onManageGroups}) {
+  const [params,setParams]=useSearchParams();
+  const channel=params.get('channel')==='email'?'email':'telegram';
+  const context=getWorkspaceContext();
+  return <div className="space-y-5"><div className="space-y-2"><p className="text-sm font-medium">Canal de entrega</p><Tabs value={channel} onValueChange={value=>{const next=new URLSearchParams(params);next.set('channel',value);next.delete('group');setParams(next,{replace:true});}}><TabsList className="grid w-full max-w-md grid-cols-2"><TabsTrigger value="telegram" className="gap-2"><Send className="size-4"/>Telegram</TabsTrigger><TabsTrigger value="email" className="gap-2"><Mail className="size-4"/>E-mail</TabsTrigger></TabsList></Tabs></div>{channel==='telegram'?<TelegramReportControls key={`${context?.id}:${initialGroup?.id || ''}`} initialGroup={initialGroup} onManageContacts={onManageContacts} onManageGroups={onManageGroups}/>:<EmailReportSchedulesManager key={`${context?.id}:${initialGroup?.id || ''}`} initialGroup={initialGroup} onManageContacts={onManageContacts} onManageGroups={onManageGroups}/>}</div>;
 }

@@ -1,0 +1,46 @@
+import { describe,it,expect,vi,beforeEach } from 'vitest';
+import { normalizeReportPhone,matchReportContact,recipientTelegramStatus,selectedReportProfiles,fetchReportGroupMembers } from './reportAudience';
+const mock=vi.hoisted(()=>({from:vi.fn(),context:{generation:1,id:'LSM'}}));
+vi.mock('@/lib/supabaseClient',()=>({supabase:{from:mock.from}}));
+vi.mock('@/lib/sectorWorkspaceRuntime.mjs',()=>({getWorkspaceContext:()=>mock.context,workspaceError:()=>new Error('WORKSPACE_CHANGED')}));
+describe('report contacts and distribution',()=>{
+  beforeEach(()=>{mock.from.mockReset();mock.context={generation:1,id:'LSM'};});
+  it('accepts Brazilian DDD input while preserving explicitly international numbers',()=>{
+    expect(normalizeReportPhone('(11) 99999-9999')).toBe('+5511999999999');
+    expect(normalizeReportPhone('+1 (415) 555-0123')).toBe('+14155550123');
+    expect(normalizeReportPhone('5511999999999')).toBe('+5511999999999');
+    expect(normalizeReportPhone('')).toBe('');
+  });
+  it('finds contacts by accented names, formatted phone and email',()=>{
+    const contact={name:'Márcia Santos',report_phone:'+5511999999999',email:'marcia@example.invalid'};
+    expect(matchReportContact(contact,'marcia')).toBe(true);
+    expect(matchReportContact(contact,'(11) 99999')).toBe(true);
+    expect(matchReportContact(contact,'example.invalid')).toBe(true);
+    expect(matchReportContact(contact,'999abc')).toBe(false);
+  });
+  it('counts an overlapping direct recipient and group member once',()=>{
+    expect(selectedReportProfiles(['a'],['chosen'],[{group_id:'chosen',profile_id:'a'},{group_id:'chosen',profile_id:'b'},{group_id:'other-sector',profile_id:'c'},{group_id:'chosen',profile_id:null}])).toEqual(['a','b']);
+  });
+  it('requires current proof, a successful test and enabled receiving for Telegram readiness',()=>{
+    const profile={id:'a',report_phone:'+5511999999999',report_delivery_enabled:true};
+    const destination={profile_id:'a',token_version:2,link_verified_at:'date',verified_at:'date',tested_at:'date',active:true};
+    const data={tokenVersion:2,destinations:[destination]};
+    expect(recipientTelegramStatus(profile,data).ready).toBe(true);
+    expect(recipientTelegramStatus(profile,{...data,tokenVersion:3}).ready).toBe(false);
+    expect(recipientTelegramStatus({...profile,report_delivery_enabled:false},data).ready).toBe(false);
+    expect(recipientTelegramStatus(profile,{...data,destinations:[{...destination,tested_at:null}]}).ready).toBe(false);
+    expect(recipientTelegramStatus(undefined,data).ready).toBe(false);
+  });
+  it('rejects an incomplete membership read instead of returning a smaller group',async()=>{
+    const q={select(){return q;},in:vi.fn(()=>q),order(){return q;},range:vi.fn().mockResolvedValueOnce({data:Array.from({length:1000},(_,id)=>({id})),error:null}).mockResolvedValueOnce({data:null,error:new Error('page failed')})};
+    mock.from.mockReturnValue(q);
+    await expect(fetchReportGroupMembers(['allowed-group'])).rejects.toThrow('page failed');
+    expect(q.in).toHaveBeenCalledWith('group_id',['allowed-group']);
+    expect(q.range).toHaveBeenLastCalledWith(1000,1999);
+  });
+  it('ignores a membership response after the sector changes',async()=>{
+    const q={select(){return q;},in(){return q;},order(){return q;},async range(){mock.context={generation:2,id:'CS'};return {data:[{profile_id:'LSM-user'}],error:null};}};
+    mock.from.mockReturnValue(q);
+    await expect(fetchReportGroupMembers(['LSM-group'])).rejects.toThrow('WORKSPACE_CHANGED');
+  });
+});
