@@ -60,7 +60,7 @@ const client = {
 };
 try {
   await db.exec(await file('../sectors/workspace-fixture.sql'));
-  await db.exec("ALTER TABLE public.profiles ADD COLUMN permissions jsonb NOT NULL DEFAULT '{}', ADD COLUMN managed_cells text[], ADD COLUMN cell text, ADD COLUMN email text, ADD COLUMN report_email text, ADD COLUMN report_delivery_enabled boolean DEFAULT false");
+  await db.exec("ALTER TABLE public.profiles ADD COLUMN permissions jsonb NOT NULL DEFAULT '{}', ADD COLUMN managed_cells text[], ADD COLUMN cell text, ADD COLUMN email text, ADD COLUMN report_email text, ADD COLUMN report_delivery_enabled boolean DEFAULT false, ADD COLUMN receives_daily_report boolean DEFAULT false, ADD COLUMN access_scope jsonb DEFAULT '{}'");
   const initial = await file('../../supabase/migrations/003_audit_and_reports.sql');
   const schedules = initial.slice(initial.indexOf('CREATE TABLE IF NOT EXISTS report_schedules ('), initial.indexOf('CREATE TRIGGER trg_report_schedules_updated_at')).replace('REFERENCES auth.users(id)', 'REFERENCES public.profiles(id)');
   await db.exec(schedules);
@@ -75,6 +75,7 @@ try {
   for (const name of ['20261001135844_sector_profile_grants_editor_v1', '20261001171651_sector_workspace_isolation_v1', '20261001173446_sector_legacy_import_assignment_v1', '20261002130410_sector_workspace_review_guards', '20261008161823_telegram_production_reports','20261010155743_report_delivery_contacts','20261010164423_telegram_bot_safeupdate','20261010165909_telegram_last_productive_day','20261010174304_telegram_scheduled_productive_date','20261011185102_report_external_contacts','20261011185625_report_external_group_guard','20261011191316_report_contact_workspace_api_views']) await db.exec(await file(`../../supabase/migrations/${name}.sql`));
   await db.exec(`ALTER TABLE report_schedules ADD COLUMN IF NOT EXISTS report_date date,ADD COLUMN IF NOT EXISTS report_start_date date,ADD COLUMN IF NOT EXISTS report_end_date date;DROP POLICY fixture_original_policy ON report_schedules;CREATE POLICY report_schedules_write_admin ON report_schedules FOR ALL TO authenticated USING(public.get_my_role() IN('admin','manager')) WITH CHECK(public.get_my_role() IN('admin','manager'));`);
   await db.exec(await file('../../supabase/migrations/20261011185105_report_email_scoped_create.sql'));
+  await db.exec(await file('../../supabase/migrations/20261011194205_profile_edit_contact_phone.sql'));
   await scope(A,'authenticated',admin);
   await denied("INSERT INTO report_schedules(name,report_type,enabled) VALUES('Snapshot fails','daily_production',false) RETURNING id",[],'workspace_selected_read');
   const emailDraft=(await one('SELECT create_email_report_schedule_v1($1) AS result',[{name:'Scoped email draft',enabled:false,recipient_profile_ids:[admin]}])).result;
@@ -351,6 +352,30 @@ try {
   await scope(A);await db.query("UPDATE profiles SET role='manager',managed_cells='{}',cell='Corte CS' WHERE id=$1",[viewer]);
   await denied('SELECT report_external_contact_v1($1,$2,$3,$4,NULL,$5,true)',[viewer,A,'Outside creator cell','+5511222222222',['Corte LSM']],'REPORT_RECIPIENT_CELL_DENIED');
   await db.query("UPDATE profiles SET role='operator',managed_cells=ARRAY['Corte LSM'],cell=NULL WHERE id=$1",[viewer]);
+  await scope(A,'authenticated',admin);
+  await denied('SELECT admin_edit_profile_contact_v1($1,$2,$3,$4)',[admin,A,viewer,{report_phone:null}],'permission denied');
+  await denied('UPDATE profiles SET report_phone=$1 WHERE id=$2',['+5511222222222',viewer],'SERVICE_ROLE_REQUIRED');
+  await scope(A);
+  await denied('SELECT admin_edit_profile_contact_v1($1,$2,$3,$4)',[viewer,A,viewer,{report_phone:null}],'REPORT_ACCESS_DENIED');
+  await scope(B);
+  await denied('SELECT admin_edit_profile_contact_v1($1,$2,$3,$4)',[admin,B,viewer,{report_phone:null}],'PROFILE_NOT_IN_SELECTED_SECTOR');
+  await scope(null);
+  await denied('SELECT admin_edit_profile_contact_v1($1,$2,$3,$4)',[admin,A,viewer,{report_phone:null}],'WORKSPACE_ACCESS_DENIED');
+  await scope(A);
+  await denied('SELECT admin_edit_profile_contact_v1($1,$2,$3,$4)',[admin,A,viewer,{report_phone:'11999999999'}],'REPORT_PHONE_INVALID');
+  await denied('SELECT admin_edit_profile_contact_v1($1,$2,$3,$4)',[admin,A,viewer,{report_phone:null,id:admin}],'PROFILE_FIELDS_INVALID');
+  await denied('SELECT admin_edit_profile_contact_v1($1,$2,$3,$4)',[admin,A,admin,{report_phone:null,role:'viewer'}],'SELF_ROLE_CHANGE_DENIED');
+  const editedProfile=(await one('SELECT admin_edit_profile_contact_v1($1,$2,$3,$4) result',[admin,A,viewer,{name:'Edited phone fixture',report_phone:'+5511222222222'}])).result;
+  eq(editedProfile.report_phone,'+5511222222222');
+  eq((await one('SELECT active,link_verified_at FROM telegram_destinations WHERE id=$1',[privateDest])),{active:false,link_verified_at:null});
+  await denied('SELECT admin_edit_profile_contact_v1($1,$2,$3,$4)',[admin,A,viewer,{name:'Must roll back',report_phone:'+5511333333333'}],'REPORT_PHONE_ALREADY_REGISTERED');
+  eq((await one('SELECT name,report_phone FROM profiles WHERE id=$1',[viewer])),{name:'Edited phone fixture',report_phone:'+5511222222222'});
+  await denied('SELECT admin_edit_profile_contact_v1($1,$2,$3,$4)',[admin,A,viewer,{report_phone:'+5511222222222',managed_cells:['Corte CS']}],'REPORT_RECIPIENT_CELL_DENIED');
+  await db.query('UPDATE telegram_destinations SET active=true,link_verified_at=now(),tested_at=now(),verified_at=now() WHERE id=$1',[privateDest]);
+  await db.query('SELECT admin_edit_profile_contact_v1($1,$2,$3,$4)',[admin,A,viewer,{report_phone:'+5511222222222'}]);
+  eq((await one('SELECT active FROM telegram_destinations WHERE id=$1',[privateDest])).active,true);
+  eq((await one('SELECT admin_edit_profile_contact_v1($1,$2,$3,$4) result',[admin,A,viewer,{report_phone:null}])).result.report_phone,null);
+  eq((await one('SELECT admin_edit_profile_contact_v1($1,$2,$3,$4) result',[admin,A,viewer,{report_phone:'+5511222222222',report_delivery_enabled:false}])).result.report_delivery_enabled,false);
   // Rotation pauses all sectors even when initiated from one workspace.
   await scope(B);
   await db.query('UPDATE telegram_destinations SET verified_at=now(),tested_at=now(),active=true,token_version=2 WHERE id=$1', [destB]);

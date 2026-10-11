@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
 import { normalizeReportPhone } from '../_shared/reportPhone.mjs';
+import { requestSectorId } from '../_shared/sectorWorkspaceTransport.mjs';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -120,6 +121,25 @@ Deno.serve(async (request) => {
     }
 
     const body = await request.json();
+
+    if (body?.action === 'update_profile') {
+      if (callerRole !== 'admin') return json({ success: false, error: 'Somente administradores podem editar o cadastro do colaborador.' }, 403);
+      const sector = requestSectorId(request);
+      if (!sector) return json({ success: false, error: 'Selecione o setor para editar o colaborador.' }, 422);
+      const userId = String(body.userId || '').trim();
+      if (!/^[0-9a-f-]{36}$/i.test(userId) || !body.payload || Array.isArray(body.payload) || typeof body.payload !== 'object') return json({ success: false, error: 'Cadastro inválido.' }, 422);
+      const payload = { ...body.payload };
+      if (!Object.prototype.hasOwnProperty.call(payload, 'report_phone')) return json({ success: false, error: 'Informe o celular ou deixe o campo vazio para removê-lo.' }, 422);
+      try { payload.report_phone = normalizeReportPhone(payload.report_phone) || null; }
+      catch { return json({ success: false, error: 'Informe um celular válido com DDD.' }, 422); }
+      const scopedAdmin = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false }, global: { headers: { 'x-client-info': `acprod-workspace/1/${sector}` } } });
+      const { data: profile, error: editError } = await scopedAdmin.rpc('admin_edit_profile_contact_v1', { p_actor: caller.id, p_sector: sector, p_target: userId, p_payload: payload });
+      if (editError) {
+        const duplicate = editError.code === '23505' || editError.message?.includes('REPORT_PHONE_ALREADY_REGISTERED');
+        return json({ success: false, error: duplicate ? 'Este celular já está cadastrado. Selecione o contato existente ou informe outro número.' : 'Não foi possível salvar o cadastro. Confira o setor e os dados informados.' }, duplicate ? 409 : 422);
+      }
+      return json({ success: true, user: profile });
+    }
 
     if (body?.action === 'reset_password' || body?.action === 'update_password') {
       const userId = String(body.userId || body.id || '').trim();

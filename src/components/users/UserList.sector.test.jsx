@@ -31,3 +31,40 @@ it('identifies administrators as global instead of claiming sector membership', 
   show({ ...profile, role: 'admin' });
   expect(screen.getByText('Administrador global')).toBeVisible();
 });
+it('loads the saved phone and normalizes an edited Brazilian number', async () => {
+  const save = vi.fn().mockResolvedValue(); show({...profile, report_phone:'+5511999999999'},save);
+  fireEvent.click(screen.getByTitle('Editar colaborador'));
+  const phone=screen.getByLabelText('Celular de contato / Telegram (opcional)');
+  expect(phone).toHaveValue('+5511999999999');
+  fireEvent.change(phone,{target:{value:'(11) 96666-6666'}});
+  fireEvent.click(screen.getByRole('button',{name:'Salvar alterações'}));
+  await waitFor(()=>expect(save).toHaveBeenCalled());
+  expect(save.mock.calls[0][1].report_phone).toBe('+5511966666666');
+});
+it('allows adding or removing a phone without enabling report delivery', async () => {
+  const save=vi.fn().mockResolvedValue(); show({...profile,report_phone:'+5511999999999',report_delivery_enabled:false},save);
+  fireEvent.click(screen.getByTitle('Editar colaborador'));
+  fireEvent.change(screen.getByLabelText('Celular de contato / Telegram (opcional)'),{target:{value:''}});
+  fireEvent.click(screen.getByRole('button',{name:'Salvar alterações'}));
+  await waitFor(()=>expect(save).toHaveBeenCalled());
+  expect(save.mock.calls[0][1]).toMatchObject({report_phone:null,report_delivery_enabled:false});
+});
+it('rejects an invalid phone before submitting profile changes', () => {
+  const save=vi.fn();show(profile,save);
+  fireEvent.click(screen.getByTitle('Editar colaborador'));
+  fireEvent.change(screen.getByLabelText('Celular de contato / Telegram (opcional)'),{target:{value:'123abc'}});
+  fireEvent.click(screen.getByRole('button',{name:'Salvar alterações'}));
+  expect(save).not.toHaveBeenCalled();
+  expect(screen.getByRole('alert')).toHaveTextContent('celular válido');
+});
+it('waits for the server and keeps the edited phone when saving fails', async () => {
+  let reject; const save=vi.fn(()=>new Promise((_resolve,r)=>{reject=r;})); show(profile,save);
+  fireEvent.click(screen.getByTitle('Editar colaborador'));
+  fireEvent.change(screen.getByLabelText('Celular de contato / Telegram (opcional)'),{target:{value:'11966666666'}});
+  fireEvent.click(screen.getByRole('button',{name:'Salvar alterações'}));
+  expect(screen.getByRole('button',{name:'Salvando…'})).toBeDisabled();
+  reject(new Error('Este celular já está cadastrado.'));
+  await waitFor(()=>expect(screen.getByRole('alert')).toHaveTextContent('já está cadastrado'));
+  expect(screen.getByLabelText('Celular de contato / Telegram (opcional)')).toHaveValue('11966666666');
+  expect(screen.getByRole('button',{name:'Salvar alterações'})).toBeEnabled();
+});

@@ -11,6 +11,7 @@
  */
 
 import { clearPersistedAuthSession, persistAuthSession, supabase } from './supabaseClient';
+import { getWorkspaceContext, sectorRuntime, workspaceError, WORKSPACE_HEADER_PREFIX } from './sectorWorkspaceRuntime.mjs';
 import { getDefaultPermissions } from '@/config/appRoutes';
 import { normalizeAutomationRule, automationRuleToDb } from '@/lib/automationRules';
 import {
@@ -783,6 +784,22 @@ const users = {
   },
 
   updateUser: async (id, payload) => {
+    if (Object.prototype.hasOwnProperty.call(payload, 'report_phone')) {
+      const captured = getWorkspaceContext();
+      if (!captured) throw workspaceError('Selecione o setor para editar o colaborador.');
+      const write = sectorRuntime.beginLocalWrite();
+      try {
+        const { data, error } = await supabase.functions.invoke('admin-users', { body: { action: 'update_profile', userId: id, payload }, headers: { 'x-client-info': `${WORKSPACE_HEADER_PREFIX}${captured.id}` } });
+        if (captured.generation !== getWorkspaceContext()?.generation) throw workspaceError();
+        if (error) {
+          let message = error.message;
+          try { message = (await error.context?.json())?.error || message; } catch { /* resposta sem JSON */ }
+          throw new Error(message || 'Não foi possível atualizar o colaborador.');
+        }
+        if (!data?.success || !data.user?.id) throw new Error(data?.error || 'O servidor não confirmou a atualização.');
+        return data.user;
+      } finally { write.finish(); }
+    }
     const { data, error } = await supabase
       .from('profiles')
       .update(payload)
