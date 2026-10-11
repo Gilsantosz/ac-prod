@@ -1,4 +1,5 @@
 import { personalReportSchedule } from '../_shared/recipientReportScope.mjs';
+import { emailReportGenerationFailure } from '../_shared/emailReportErrors.mjs';
 import { prepareTelegramBatch, deliverTelegramBatch } from '../_shared/reportDistribution.ts';
 import { prepareTelegramReport, deliverTelegramRun, finishTelegramSchedule, blockTelegramRun } from '../_shared/telegramReportsCore.ts';
 import { Buffer } from "node:buffer";
@@ -257,6 +258,7 @@ Deno.serve(async (req) => {
         }
 
         const allAttachmentWarnings:string[]=[];
+        const deliveryErrors:string[]=[];
         const contentCache=new Map<string,any>();
         const renderPersonalEmail=async (personalSchedule:any)=> {
 
@@ -366,15 +368,20 @@ Deno.serve(async (req) => {
             const key=JSON.stringify(personalSchedule.cell_filter || []);
             if (!contentCache.has(key)) contentCache.set(key,await renderPersonalEmail(personalSchedule));
             ({htmlContent,attachments}=contentCache.get(key));
-          } catch {
-            await supabase.from('report_deliveries').update({status:'blocked',error_message:'REPORT_RECIPIENT_CELL_DENIED'}).eq('id',delivery.id);
+          } catch (error) {
+            const failure=emailReportGenerationFailure(error);
+            deliveryErrors.push(failure.error_message);
+            console.error(failure.error_message);
+            await supabase.from('report_deliveries').update(failure).eq('id',delivery.id);
             totalFailed++; continue;
           }
           if (rec.profile_id || rec.contact_id) {
             const fresh=await supabase.rpc('report_distribution_targets_v1',{p_schedule:schedule.id});
             const current=fresh.data?.find((p:any)=>rec.contact_id?p.contact_id===rec.contact_id:p.profile_id===rec.profile_id);
             if (fresh.error || !current || rec.cells?.some(c=>!current.cells.includes(c))) {
-              await supabase.from('report_deliveries').update({status:'blocked',error_message:'REPORT_RECIPIENT_CELL_DENIED'}).eq('id',delivery.id);
+              const failure=emailReportGenerationFailure(new Error('REPORT_RECIPIENT_CELL_DENIED'));
+              deliveryErrors.push(failure.error_message);
+              await supabase.from('report_deliveries').update(failure).eq('id',delivery.id);
               totalFailed++; continue;
             }
           }
@@ -406,6 +413,7 @@ Deno.serve(async (req) => {
             totalSuccess++;
           } else {
             totalFailed++;
+            deliveryErrors.push(sent.error || 'O provedor de e-mail recusou a entrega.');
           }
         }
 
@@ -415,6 +423,7 @@ Deno.serve(async (req) => {
           : (totalFailed > 0 || allAttachmentWarnings.length > 0 ? 'partial' : 'sent');
         const runError = [
           totalFailed > 0 ? `${totalFailed} envios falharam.` : '',
+          ...new Set(deliveryErrors),
           ...allAttachmentWarnings,
         ].filter(Boolean).join(' ');
         await supabase
@@ -455,6 +464,7 @@ Deno.serve(async (req) => {
           success: totalSuccess > 0,
           accepted: totalSuccess,
           failed: totalFailed,
+          error: runError || null,
           deliveries: runDeliveries || [],
           providerMessageId: runDeliveries?.[0]?.provider_message_id || null,
         });

@@ -73,6 +73,7 @@ test('ativação e pausa ficam em destaque, persistem e não disparam mensagem m
 });
 test('e-mail usa os mesmos controles explícitos de ativação e pausa e salva no setor selecionado',async({page})=>{
   const state=await setup(page,{ready:true});
+  state.telegramSchedules[0].enabled=true;
   const schedule={id:'email-fixture',name:'E-mail LSM',enabled:false,channel:'email',report_type:'daily_production',report_types:['daily_production'],format:'email_html',frequency:'daily',time_local:'19:27:00',recipient_profile_ids:[],recipient_contact_ids:[],recipient_group_ids:[],cell_filter:[]};
   const updates=[];
   await page.route('**/rest/v1/report_schedules?*',async route=>{
@@ -81,13 +82,50 @@ test('e-mail usa os mesmos controles explícitos de ativação e pausa e salva n
     await route.fulfill({contentType:'application/json',body:JSON.stringify(request.headers().accept?.includes('object+json')?schedule:[schedule])});
   });
   await telegramTab(page);await page.getByRole('tab',{name:'E-mail',exact:true}).click();
+  await expect(page.getByText('E-mail e Telegram podem funcionar juntos.',{exact:true})).toBeVisible();
   const control=page.getByRole('region',{name:'Envio automático de E-mail LSM',exact:true});
   await control.getByRole('button',{name:'Ativar envio automático',exact:true}).click();
   await expect(control.getByText('Ativo — envio no horário programado',{exact:true})).toBeVisible();
   await control.getByRole('button',{name:'Pausar envio automático',exact:true}).click();
   await expect(control.getByText('Pausado — envio automático desligado',{exact:true})).toBeVisible();
   expect(updates).toEqual([{enabled:true,sector:LSM},{enabled:false,sector:LSM}]);
+  expect(state.telegramSchedules[0].enabled).toBe(true);
+  await page.getByRole('tab',{name:'Telegram',exact:true}).click();
+  await expect(page.getByRole('region',{name:'Envio automático de Resumo LSM',exact:true}).getByText('Ativo — envio no horário programado',{exact:true})).toBeVisible();
   expect(state.telegramActions.some(a=>a.action==='send')).toBe(false);
+});
+test('editar e-mail preserva os contatos externos e os filtros de um envio já configurado',async({page})=>{
+  const state=await setup(page,{ready:true});
+  state.reportExternalContacts=[{id:'external-email',name:'Contato por e-mail',report_email:'external@example.invalid',report_phone:'+5511666666666',report_delivery_enabled:true,managed_cells:['Corte LSM']}];
+  const schedule={id:'email-edit-fixture',name:'E-mail com contato externo',enabled:true,channel:'email',report_type:'executive_summary',report_types:['executive_summary'],format:'email_html',frequency:'daily',time_local:'19:27:00',recipient_profile_ids:[],recipient_contact_ids:['external-email'],recipient_group_ids:[],cell_filter:['Corte LSM'],period_mode:'previous_day',filter_snapshot:{cells:['Corte LSM'],shifts:['1º Turno']},shift_filter:['1º Turno']};
+  const updates=[];
+  await page.route('**/rest/v1/report_schedules?*',async route=>{
+    const request=route.request();
+    if(request.method()==='PATCH'){updates.push(request.postDataJSON());Object.assign(schedule,request.postDataJSON());}
+    await route.fulfill({contentType:'application/json',body:JSON.stringify(request.headers().accept?.includes('object+json')?schedule:[schedule])});
+  });
+  await telegramTab(page);await page.getByRole('tab',{name:'E-mail',exact:true}).click();
+  await page.getByRole('button',{name:'Editar envio E-mail com contato externo',exact:true}).click();
+  const editor=page.getByRole('dialog',{name:'Editar envio por e-mail',exact:true});
+  await editor.getByRole('tab',{name:/Contatos/}).click();
+  await expect(editor.getByRole('checkbox',{name:'Contato por e-mail · E-mail cadastrado',exact:true})).toBeChecked();
+  await editor.getByRole('button',{name:'Salvar envio',exact:true}).click();
+  await expect(editor).toHaveCount(0);
+  expect(updates[0]).toMatchObject({recipient_contact_ids:['external-email'],period_mode:'previous_day',filter_snapshot:{cells:['Corte LSM'],shifts:['1º Turno']},shift_filter:['1º Turno'],enabled:true});
+});
+test('diagnóstico consulta somente entregas de e-mail e mostra os agendamentos dos dois canais',async({page})=>{
+  const state=await setup(page,{ready:true});state.telegramSchedules[0].enabled=true;
+  const historyQueries=[];
+  await page.route('**/rest/v1/report_delivery_history?*',async route=>{
+    historyQueries.push(new URL(route.request().url()).searchParams.get('recipient_email'));
+    await route.fulfill({contentType:'application/json',body:JSON.stringify([{id:'email-history',recipient_name:'Gestor de teste',recipient_email:'synthetic@example.invalid',created_at:'2026-10-11T21:51:00Z',status:'sent',provider:'smtp'}])});
+  });
+  await page.route('**/rest/v1/report_schedules?*',route=>route.fulfill({contentType:'application/json',body:JSON.stringify([...state.telegramSchedules.map(s=>({...s,next_run_at:'2026-10-12T10:00:00Z'})),{id:'email-active',channel:'email',enabled:true,next_run_at:'2026-10-12T10:00:00Z'}])}));
+  await page.goto('envio-relatorios?tab=diagnostics');
+  await expect(page.getByText('Último teste ou envio por e-mail',{exact:true})).toBeVisible();
+  await expect(page.getByText('E-mail: 1 ativo(s). Telegram: 1 ativo(s). Os dois canais podem enviar no mesmo horário.',{exact:true})).toBeVisible();
+  await expect(page.getByText('Saudável',{exact:true})).toBeVisible();
+  expect(historyQueries.length).toBeGreaterThan(0);expect(historyQueries.every(q=>q==='not.is.null')).toBe(true);
 });
 test('configured screens keep schedules paused and show the chosen group before sending', async({page})=>{
   const state=await setup(page); await telegramTab(page);

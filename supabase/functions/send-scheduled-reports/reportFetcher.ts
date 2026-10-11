@@ -244,14 +244,38 @@ export async function fetchReportDataForType(supabase: any, type: string, schedu
     for(let offset=0;offset<100000;offset+=1000){const {data,error}=await factory().range(offset,offset+999);if(error || !Array.isArray(data))throw new Error('REPORT_QUERY_INCOMPLETE');rows.push(...data);if(data.length<1000)return rows;}
     throw new Error('REPORT_QUERY_INCOMPLETE');
   };
-  const lotQuery=(columns='*, production_orders(*)')=>{
-    let query=supabase.from('production_lots').select(columns);
+  const lotQuery=()=>{
+    let query=supabase.from('production_lots').select('*');
     if(normalizedCells.length)query=query.in('current_cell',normalizedCells);
     return query;
   };
-  if(type==='traceability_pending')return complete(()=>lotQuery().neq('status','finished').order('id'));
-  if(type==='lots_delayed')return complete(()=>lotQuery().neq('status','finished').lt('delivery_date',new Date().toISOString()).order('id'));
-  if(type==='packaging_pending')return complete(()=>lotQuery().eq('status','packaging').order('id'));
+  // The delivery deadline belongs to the order. Read both relations through
+  // the sector transport, avoiding ambiguous lot->order foreign keys and
+  // preserving the legacy order_id fallback used by traceability.
+  const fetchLots=async(packaging=false)=>{
+    const lots=await complete(()=>{
+      const q=lotQuery().order('id');
+      return packaging?q.eq('status','packaging'):q;
+    });
+    const ids=[...new Set(lots.map(l=>l.production_order_id || l.order_id).filter(Boolean))];
+    const orders=new Map<string,any>();
+    for(let i=0;i<ids.length;i+=200){
+      const batch=ids.slice(i,i+200);
+      const rows=await complete(()=>supabase.from('production_orders')
+        .select('id,order_code,delivery_date,finalization_date').in('id',batch).order('id'));
+      rows.forEach(o=>orders.set(o.id,o));
+    }
+    return lots.map(l=>{
+      const order=orders.get(l.production_order_id || l.order_id) || null;
+      return {...l,production_orders:order,delivery_date:order?.delivery_date || order?.finalization_date || null};
+    });
+  };
+  const unfinished=(lot:any)=>!['finished','completed','shipped','cancelled'].includes(lot.status)
+    && lot.current_stage!=='completed';
+  const delayed=(lot:any)=>unfinished(lot) && lot.delivery_date && lot.delivery_date.slice(0,10)<today;
+  if(type==='traceability_pending')return (await fetchLots()).filter(unfinished);
+  if(type==='lots_delayed')return (await fetchLots()).filter(delayed);
+  if(type==='packaging_pending')return fetchLots(true);
   if(type==='shipping_pending')return complete(()=>{
     let query=supabase.from('packages').select('*, shipments(*), production_lots!inner(current_cell)').neq('status','shipped').order('id');
     if(normalizedCells.length)query=query.in('production_lots.current_cell',normalizedCells);
@@ -259,7 +283,7 @@ export async function fetchReportDataForType(supabase: any, type: string, schedu
   });
   if(type==='executive_summary'){
     const [delayedLots,activeOccurrences]=await Promise.all([
-      complete(()=>lotQuery('id').neq('status','finished').lt('delivery_date',new Date().toISOString()).order('id')),
+      fetchLots().then(lots=>lots.filter(delayed)),
       complete(()=>{let q=supabase.from('occurrences').select('*').eq('status','open').order('id');if(normalizedCells.length)q=q.in('cell',normalizedCells);return q;})
     ]);
     return {delayedCount:delayedLots.length,activeOccurrences};

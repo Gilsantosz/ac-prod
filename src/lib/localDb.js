@@ -246,6 +246,9 @@ const createEntityClient = (entityName) => {
   return {
     list: async (orderBy = null, limit = null) => {
       let q = supabase.from(table).select('*');
+      // Telegram history is shown separately. Filter before LIMIT so its
+      // recent messages cannot hide or misclassify the latest email delivery.
+      if (entityName === 'ReportDeliveryHistory') q = q.not('recipient_email', 'is', null);
 
       // Aplica ORDER BY no banco ANTES do LIMIT para garantir que o
       // LIMIT retorne as linhas corretas (ex: as mais recentes por data).
