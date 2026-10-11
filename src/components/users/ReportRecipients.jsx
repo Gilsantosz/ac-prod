@@ -6,24 +6,26 @@ import { useEffect, useState } from 'react';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { matchReportContact, normalizeReportPhone, recipientTelegramStatus } from '@/lib/reportAudience';
+import { matchReportContact, normalizeReportPhone, recipientTelegramStatus, reportRecipients } from '@/lib/reportAudience';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Search } from 'lucide-react';
 import { toast } from 'sonner';
 import ReportTelegramConnection from './ReportTelegramConnection';
+import ReportExternalContactForm from './ReportExternalContactForm';
 
 export default function ReportRecipients({data,action,busy}) {
   const qc=useQueryClient();
   const [query,setQuery]=useState(''), [selected,setSelected]=useState('');
+  const [newContact,setNewContact]=useState(false);
   const [phone,setPhone]=useState(''), [email,setEmail]=useState(''), [enabled,setEnabled]=useState(false), [link,setLink]=useState(null);
-  const profile=(data.recipients || []).find(p=>p.id===selected);
+  const profile=reportRecipients(data).find(p=>p.id===selected);
   const destination=(data.destinations || []).find(d=>d.profile_id===selected);
   useEffect(()=>{
     setPhone(profile?.report_phone || '');setEmail(profile?.report_email || profile?.email || '');setEnabled(profile?.report_delivery_enabled || false);
     setLink(current=>current?.profileId===profile?.id && current?.phone===profile?.report_phone && current?.tokenVersion===data.tokenVersion?current:null);
   },[profile?.id,profile?.report_phone,profile?.report_email,profile?.report_delivery_enabled,data.tokenVersion]);
-  const visible=(data.recipients || []).filter(p=>matchReportContact(p,query));
+  const visible=reportRecipients(data).filter(p=>matchReportContact(p,query));
   const status=profile?recipientTelegramStatus(profile,data):null;
   const normalized=normalizeReportPhone(phone);
   const validPhone=/^\+[1-9]\d{7,14}$/.test(normalized) && /^[+\d\s().-]+$/.test(phone);
@@ -42,9 +44,11 @@ export default function ReportRecipients({data,action,busy}) {
   return <Card className="min-w-0 space-y-4 p-4 sm:p-5">
     <div className="space-y-1"><h4 className="text-balance text-lg font-semibold">Destinatários · e-mail e telefone</h4><p className="text-pretty text-sm text-muted-foreground">Escolha a pessoa, informe o celular e gere o link. Cada pessoa confirma seu telefone no Telegram uma única vez.</p></div>
     <ReportTelegramConnection data={data}/>
+    <Button type="button" variant="outline" disabled={busy} onClick={()=>{setSelected('');setNewContact(true);}}>Cadastrar número sem usuário</Button>
     <div className="relative"><Search className="absolute left-3 top-3 size-4 text-muted-foreground" aria-hidden="true"/><Input aria-label="Buscar contato cadastrado" placeholder="Buscar nome, telefone ou e-mail" value={query} onChange={e=>setQuery(e.target.value)} className="pl-9" disabled={busy}/></div>
-    <select aria-label="Destinatário para contato" className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={selected} disabled={busy} onChange={e=>setSelected(e.target.value)}><option value="">Selecione a pessoa que receberá os relatórios</option>{(profile && !visible.some(p=>p.id===profile.id)?[profile,...visible]:visible).map(p=><option key={p.id} value={p.id}>{p.name} · {p.report_phone || p.email}</option>)}</select>
-    {profile && <>
+    <select aria-label="Destinatário para contato" className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={selected} disabled={busy} onChange={e=>{setSelected(e.target.value);setNewContact(false);}}><option value="">Selecione a pessoa que receberá os relatórios</option>{(profile && !visible.some(p=>p.id===profile.id)?[profile,...visible]:visible).map(p=><option key={p.id} value={p.id}>{p.name} · {p.report_phone || p.email}</option>)}</select>
+    {(newContact || profile?.kind==='contact') && <ReportExternalContactForm key={newContact?'new-contact':profile.id} data={data} action={action} busy={busy} contact={newContact?null:profile} onCancel={()=>{setNewContact(false);setSelected('');}}/>}
+    {!newContact && profile && profile.kind!=='contact' && <>
       <div className="flex flex-wrap items-center justify-between gap-2"><h5 className="text-sm font-semibold">1. Cadastrar o celular</h5><Badge variant={status.ready?'secondary':'outline'}>{status.label}</Badge></div>
       <label className="block space-y-2 text-sm">Telefone do Telegram<Input aria-label="Telefone internacional" type="tel" autoComplete="tel" placeholder="(11) 99999-9999" value={phone} disabled={busy} onChange={e=>setPhone(e.target.value)}/><span className="block text-xs text-muted-foreground">Brasil: DDD e número. Para outro país, comece com + e o código do país.</span></label>
       <label className="flex cursor-pointer items-center gap-3 text-sm"><Checkbox checked={enabled} disabled={busy} onCheckedChange={checked=>setEnabled(checked===true)}/>Receber relatórios</label>

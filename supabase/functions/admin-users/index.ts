@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
+import { normalizeReportPhone } from '../_shared/reportPhone.mjs';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -231,7 +232,7 @@ Deno.serve(async (request) => {
         if (activeCellLookup.has(normalizedKey)) {
           resolvedCells.push(activeCellLookup.get(normalizedKey)!);
         } else {
-          invalidCells.push(rawCell);
+          invalidCells.push(String(rawCell));
         }
       }
 
@@ -271,6 +272,14 @@ Deno.serve(async (request) => {
       return json({ success: false, error: 'Este e-mail já está cadastrado no sistema.' }, 409);
     }
 
+    let reportPhone: string | null;
+    try { reportPhone=normalizeReportPhone(body.report_phone ?? body.report_settings?.report_phone) || null; }
+    catch { return json({success:false,error:'Informe um celular válido com DDD.'},422); }
+    if (reportPhone) {
+      const {data:existingPhone,error:phoneLookupError}=await admin.from('profiles').select('id').eq('report_phone',reportPhone).maybeSingle();
+      if (phoneLookupError) throw phoneLookupError;
+      if (existingPhone) return json({success:false,error:'Este celular já pertence a outro usuário. Confira o cadastro existente.'},409);
+    }
     const { data: created, error: createError } = await admin.auth.admin.createUser({
       email,
       password,
@@ -332,9 +341,10 @@ Deno.serve(async (request) => {
         permissions,
         active: true,
         report_delivery_enabled: reportDeliveryEnabled,
+        report_phone: reportPhone,
         receives_daily_report: receivesDailyReport,
       }, { onConflict: 'id' })
-      .select('id, email, name, role, cell, managed_cells, access_scope, permissions, active, report_delivery_enabled, receives_daily_report')
+      .select('id, email, name, role, cell, managed_cells, access_scope, permissions, active, report_phone, report_delivery_enabled, receives_daily_report')
       .single();
     if (profileError) throw profileError;
 

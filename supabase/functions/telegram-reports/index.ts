@@ -1,5 +1,6 @@
 import { canReadRecipientReport } from '../_shared/recipientReportScope.mjs';
 import { prepareTelegramBatch, deliverTelegramBatch } from '../_shared/reportDistribution.ts';
+import { normalizeReportPhone } from '../_shared/reportPhone.mjs';
 import { createWorkspaceClient } from '../_shared/sectorWorkspace.ts';
 import { requestSectorId } from '../_shared/sectorWorkspaceTransport.mjs';
 import { nextReportRun, resolveReportPeriod } from '../_shared/reportTime.mjs';
@@ -45,16 +46,18 @@ Deno.serve(async request => {
     };
 
     if (body.action === 'state') {
-      const [config, destinations, schedules, runs, recipients, groups, webhook] = await Promise.all([
+      const [config, destinations, schedules, runs, recipients, groups, webhook, contacts] = await Promise.all([
         telegramConfiguration(client),
-        checked(client.from('telegram_destinations').select('id,name,chat_id,thread_id,active,verified_at,tested_at,chat_title,bot_username,token_version,profile_id,link_verified_at').order('created_at')),
+        checked(client.from('telegram_destinations').select('id,name,chat_id,thread_id,active,verified_at,tested_at,chat_title,bot_username,token_version,profile_id,contact_id,link_verified_at').order('created_at')),
         checked(client.from('report_schedules').select('*').eq('channel','telegram').order('created_at')),
         checked(client.from('report_schedule_runs').select('id,schedule_id,status,last_error,period_start,period_end,created_at,attempt_count,distribution_snapshot,duplicateRunId:report_snapshot->duplicateRunId,revision:report_snapshot->revision,productiveDate:report_snapshot->productiveDate,filters:report_snapshot->filters').eq('channel','telegram').order('created_at',{ascending:false}).limit(50)),
         checked(client.from('profiles').select('id,name,email,report_email,report_phone,report_delivery_enabled,role,managed_cells,cell').eq('active',true)),
         checked(client.from('email_recipient_groups').select('id,name,active').eq('active',true)),
         checked(client.rpc('telegram_webhook_config_v1')),
+        checked(client.from('report_contacts').select('id,name,report_phone,report_email,report_delivery_enabled,managed_cells').eq('active',true)),
       ]);
-      return response({ success: true, sector: context, configured: Boolean(config.token), tokenVersion: config.tokenVersion, capacityConfirmed: config.capacityConfirmed, canConfigureBot: profile.role === 'admin', botUsername: webhook.botUsername, webhookReady:webhook.webhookReady, recipients, groups, destinations, schedules: schedules.filter((s: any) => !s.filter_snapshot?.contact_test && cellsAllowed(s.cell_filter)), runs: runs.filter((r: any) => !r.distribution_snapshot && !r.duplicateRunId && cellsAllowed(r.filters?.cells)) }, 200, cors);
+      const authorizedContacts=contacts.filter((c:any)=>cellsAllowed(c.managed_cells)).map((c:any)=>({...c,kind:'contact'}));
+      return response({ success: true, sector: context, configured: Boolean(config.token), tokenVersion: config.tokenVersion, capacityConfirmed: config.capacityConfirmed, canConfigureBot: profile.role === 'admin', botUsername: webhook.botUsername, webhookReady:webhook.webhookReady, recipients, contacts:authorizedContacts, groups, destinations, schedules: schedules.filter((s: any) => !s.filter_snapshot?.contact_test && cellsAllowed(s.cell_filter)), runs: runs.filter((r: any) => !r.distribution_snapshot && !r.duplicateRunId && cellsAllowed(r.filters?.cells)) }, 200, cors);
     }
     if (body.action === 'configure_bot' || body.action === 'confirm_capacity') {
       if (profile.role !== 'admin') throw new Error('REPORT_ACCESS_DENIED');
@@ -77,19 +80,26 @@ Deno.serve(async request => {
       return response({success:true,group},200,cors);
     }
     if (body.action === 'save_contact') {
-      const phone=String(body.phone || '').replace(/[\s().-]/g,'');
+      const phone=normalizeReportPhone(body.phone);
       await checked(client.rpc('report_contact_v1',{p_actor:actor,p_profile:body.profileId,p_sector:sector,p_phone:phone || null,p_email:String(body.email || '').trim() || null,p_enabled:body.enabled===true}));
       return response({success:true},200,cors);
     }
+    if (body.action === 'save_external_contact') {
+      const cells=arrays(body.cells);
+      if (!cellsAllowed(cells)) throw new Error('REPORT_CELL_DENIED');
+      const contact=await checked(client.rpc('report_external_contact_v1',{p_actor:actor,p_sector:sector,p_name:String(body.name || '').trim(),p_phone:normalizeReportPhone(body.phone),p_email:String(body.email || '').trim() || null,p_cells:cells,p_enabled:body.enabled===true,p_id:body.contactId || null}));
+      return response({success:true,contact:{...contact,kind:'contact'}},200,cors);
+    }
     if (body.action === 'create_link') {
       const code=crypto.randomUUID().replaceAll('-','')+crypto.randomUUID().replaceAll('-','');
-      const link=await checked(client.rpc('telegram_link_create_v1',{p_actor:actor,p_profile:body.profileId,p_sector:sector,p_hash:await hash(code)}));
+      if (Boolean(body.contactId)===Boolean(body.profileId)) throw new Error('REPORT_RECIPIENT_DENIED');
+      const link=await checked(client.rpc(body.contactId?'telegram_contact_link_create_v1':'telegram_link_create_v1',{p_actor:actor,...(body.contactId?{p_contact:body.contactId}:{p_profile:body.profileId}),p_sector:sector,p_hash:await hash(code)}));
       return response({success:true,url:`https://t.me/${link.botUsername}?start=${code}`,expiresAt:link.expiresAt},200,cors);
     }
     if (body.action === 'test_recipient') {
       const dest=await checked(client.from('telegram_destinations').select('*').eq('id',body.id).single());
-      if (!dest.profile_id || !dest.link_verified_at) throw new Error('TELEGRAM_RECIPIENT_NOT_READY');
-      const saved=await checked(client.from('report_schedules').insert({name:`Teste Telegram: ${dest.name}`,channel:'telegram',format:'text',report_type:'daily_production',report_types:['daily_production'],recipient_profile_ids:[dest.profile_id],recipient_group_ids:[],frequency:'daily',time_local:'07:00',timezone:'America/Sao_Paulo',period_mode:'previous_day',enabled:false,created_by:actor,filter_snapshot:{contact_test:true}}).select('id').single());
+      if (!(dest.profile_id || dest.contact_id) || !dest.link_verified_at) throw new Error('TELEGRAM_RECIPIENT_NOT_READY');
+      const saved=await checked(client.from('report_schedules').insert({name:`Teste Telegram: ${dest.name}`,channel:'telegram',format:'text',report_type:'daily_production',report_types:['daily_production'],recipient_profile_ids:dest.profile_id?[dest.profile_id]:[],recipient_contact_ids:dest.contact_id?[dest.contact_id]:[],recipient_group_ids:[],frequency:'daily',time_local:'07:00',timezone:'America/Sao_Paulo',period_mode:'previous_day',enabled:false,created_by:actor,filter_snapshot:{contact_test:true}}).select('id').single());
       const testSchedule=await scheduleById(saved.id);
       const batch=await prepareTelegramBatch(client,testSchedule,context,{actor,test:true,attemptKey:saved.id});
       const delivered=await deliverTelegramBatch(client,batch.parent,{actor,manual:true});
@@ -135,7 +145,7 @@ Deno.serve(async request => {
       const payload: any = { name: String(form.name || '').trim().slice(0,120), channel:'telegram', format:'text', report_type: shifts.length === 1 ? 'shift_closure' : 'daily_production', report_types:[shifts.length === 1 ? 'shift_closure' : 'daily_production'],
         telegram_destination_id:form.telegram_destination_id || null, time_local:form.time_local, timezone:'America/Sao_Paulo', frequency:form.frequency, period_mode:form.period_mode,
         shift_filter:shifts.length ? shifts : ['1º Turno','2º Turno','3º Turno'], cell_filter:cells, send_when_empty:form.send_when_empty === true, recipient_profile_ids:arrays(form.recipient_profile_ids), recipient_group_ids:arrays(form.recipient_group_ids), extra_emails:[],
-        filter_snapshot:{shift_window:form.filter_snapshot?.shift_window || null,include_chart:form.filter_snapshot?.include_chart === true}, enabled:false, updated_by:actor };
+        recipient_contact_ids:arrays(form.recipient_contact_ids),filter_snapshot:{shift_window:form.filter_snapshot?.shift_window || null,include_chart:form.filter_snapshot?.include_chart === true}, enabled:false, updated_by:actor };
       if (!payload.name || !['daily','workdays'].includes(payload.frequency) || !['current_day','previous_day','last_productive_day','closed_shift'].includes(payload.period_mode)) throw new Error('REPORT_CONFIGURATION_INVALID');
       // Validate filters without querying production while saving a paused draft.
       resolveReportPeriod(payload.period_mode === 'last_productive_day' ? {...payload,period_mode:'previous_day'} : payload);
