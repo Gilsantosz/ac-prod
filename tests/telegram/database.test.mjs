@@ -40,7 +40,7 @@ const client = {
       async then(resolve, reject) {
         try {
           const where = plan.filters.length ? ` WHERE ${plan.filters.join(' AND ')}` : '';
-          let sql = `SELECT ${plan.columns} FROM sector_workspace.${table}${where}`;
+          let sql = `SELECT ${plan.columns} FROM public.ws_data_${table}${where}`;
           if (plan.update) {
             const assignments = Object.entries(plan.update).map(([field, value]) => { plan.values.push(value); return `${field}=$${plan.values.length}`; });
             sql = `UPDATE public.${table} SET ${assignments.join(',')}${where} RETURNING ${plan.columns}`;
@@ -72,7 +72,7 @@ try {
   await db.exec(`CREATE SCHEMA vault; CREATE TABLE vault.secrets(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),name text UNIQUE,secret text); CREATE VIEW vault.decrypted_secrets AS SELECT id,name,secret AS decrypted_secret FROM vault.secrets; CREATE FUNCTION vault.create_secret(s text,n text,d text) RETURNS uuid LANGUAGE sql AS $$ INSERT INTO vault.secrets(name,secret) VALUES(n,s) RETURNING id $$; CREATE FUNCTION vault.update_secret(i uuid,s text) RETURNS void LANGUAGE sql AS $$ UPDATE vault.secrets SET secret=s WHERE id=i $$; GRANT ALL ON report_schedules,report_schedule_runs,report_deliveries TO authenticated,service_role; ALTER TABLE report_schedules ENABLE ROW LEVEL SECURITY; ALTER TABLE report_schedule_runs ENABLE ROW LEVEL SECURITY; ALTER TABLE report_deliveries ENABLE ROW LEVEL SECURITY; CREATE POLICY fixture_original_policy ON report_schedules FOR ALL TO authenticated USING(true) WITH CHECK(true); CREATE POLICY fixture_original_policy ON report_schedule_runs FOR ALL TO authenticated USING(true) WITH CHECK(true); CREATE POLICY fixture_original_policy ON report_deliveries FOR ALL TO authenticated USING(true) WITH CHECK(true);`);
   await db.exec(`CREATE FUNCTION public.get_my_role() RETURNS text LANGUAGE sql STABLE SECURITY DEFINER AS $$SELECT role FROM public.profiles WHERE id=auth.uid()$$;CREATE FUNCTION public.has_permission(text) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER AS $$SELECT coalesce((permissions->>$1)::boolean,false) OR role='admin' FROM public.profiles WHERE id=auth.uid()$$;`);
   await db.exec(`CREATE FUNCTION public.block_external_email_group_member() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$BEGIN IF NEW.profile_id IS NULL OR NEW.external_email IS NOT NULL THEN RAISE EXCEPTION 'Legacy profile required';END IF;RETURN NEW;END$$;CREATE TRIGGER trg_block_external_email_group_member BEFORE INSERT OR UPDATE ON public.email_recipient_group_members FOR EACH ROW EXECUTE FUNCTION public.block_external_email_group_member();`);
-  for (const name of ['20261001135844_sector_profile_grants_editor_v1', '20261001171651_sector_workspace_isolation_v1', '20261001173446_sector_legacy_import_assignment_v1', '20261002130410_sector_workspace_review_guards', '20261008161823_telegram_production_reports','20261010155743_report_delivery_contacts','20261010164423_telegram_bot_safeupdate','20261010165909_telegram_last_productive_day','20261010174304_telegram_scheduled_productive_date','20261011185102_report_external_contacts','20261011185625_report_external_group_guard']) await db.exec(await file(`../../supabase/migrations/${name}.sql`));
+  for (const name of ['20261001135844_sector_profile_grants_editor_v1', '20261001171651_sector_workspace_isolation_v1', '20261001173446_sector_legacy_import_assignment_v1', '20261002130410_sector_workspace_review_guards', '20261008161823_telegram_production_reports','20261010155743_report_delivery_contacts','20261010164423_telegram_bot_safeupdate','20261010165909_telegram_last_productive_day','20261010174304_telegram_scheduled_productive_date','20261011185102_report_external_contacts','20261011185625_report_external_group_guard','20261011191316_report_contact_workspace_api_views']) await db.exec(await file(`../../supabase/migrations/${name}.sql`));
   await db.exec(`ALTER TABLE report_schedules ADD COLUMN IF NOT EXISTS report_date date,ADD COLUMN IF NOT EXISTS report_start_date date,ADD COLUMN IF NOT EXISTS report_end_date date;DROP POLICY fixture_original_policy ON report_schedules;CREATE POLICY report_schedules_write_admin ON report_schedules FOR ALL TO authenticated USING(public.get_my_role() IN('admin','manager')) WITH CHECK(public.get_my_role() IN('admin','manager'));`);
   await db.exec(await file('../../supabase/migrations/20261011185105_report_email_scoped_create.sql'));
   await scope(A,'authenticated',admin);
@@ -344,6 +344,13 @@ try {
   await scope(B);
   await denied("INSERT INTO report_schedules(name,report_type,recipient_contact_ids,enabled) VALUES('Cross-sector email','daily_production',ARRAY[$1::uuid],false)",[external.id],'REPORT_RECIPIENT_DENIED');
   await scope(A);
+  await scope(A,'service_role');
+  eq((await one('SELECT count(*)::int AS n FROM public.ws_data_report_contacts')).n,1);
+  await scope(B,'service_role');eq((await one('SELECT count(*)::int AS n FROM public.ws_data_report_contacts')).n,0);
+  await scope(A,'authenticated',admin);await denied('SELECT * FROM public.ws_data_report_contacts',[],'permission denied');
+  await scope(A);await db.query("UPDATE profiles SET role='manager',managed_cells='{}',cell='Corte CS' WHERE id=$1",[viewer]);
+  await denied('SELECT report_external_contact_v1($1,$2,$3,$4,NULL,$5,true)',[viewer,A,'Outside creator cell','+5511222222222',['Corte LSM']],'REPORT_RECIPIENT_CELL_DENIED');
+  await db.query("UPDATE profiles SET role='operator',managed_cells=ARRAY['Corte LSM'],cell=NULL WHERE id=$1",[viewer]);
   // Rotation pauses all sectors even when initiated from one workspace.
   await scope(B);
   await db.query('UPDATE telegram_destinations SET verified_at=now(),tested_at=now(),active=true,token_version=2 WHERE id=$1', [destB]);

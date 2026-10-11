@@ -19,7 +19,7 @@ export default function ReportExternalContactForm({data,action,busy,contact=null
  const current=(data.contacts || []).find(c=>c.id===saved?.id) || saved;
  const status=recipientTelegramStatus(current?{...current,kind:'contact'}:null,data);
  const destination=(data.destinations || []).find(d=>d.contact_id===saved?.id);
- const scope=user?.role!=='admin' && user?.managed_cells?.length?user.managed_cells:null;
+ const scope=user?.role!=='admin'?(user?.managed_cells?.length?user.managed_cells:user?.cell?[user.cell]:user?.role==='operator'?[]:null):null;
  const allowedCells=activeCells.filter(c=>!scope || scope.includes(c.name));
  const changed=Boolean(current && (name.trim()!==current.name || phone!==current.report_phone || email!==(current.report_email || '') || enabled!==current.report_delivery_enabled || [...cells].sort().join('|')!==[...current.managed_cells].sort().join('|')));
  async function save(withLink=false) {
