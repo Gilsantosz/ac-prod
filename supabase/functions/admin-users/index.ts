@@ -1,6 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
 import { normalizeReportPhone } from '../_shared/reportPhone.mjs';
 import { requestSectorId } from '../_shared/sectorWorkspaceTransport.mjs';
+import { createWorkspaceClient } from '../_shared/sectorWorkspace.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -132,7 +133,9 @@ Deno.serve(async (request) => {
       if (!Object.prototype.hasOwnProperty.call(payload, 'report_phone')) return json({ success: false, error: 'Informe o celular ou deixe o campo vazio para removê-lo.' }, 422);
       try { payload.report_phone = normalizeReportPhone(payload.report_phone) || null; }
       catch { return json({ success: false, error: 'Informe um celular válido com DDD.' }, 422); }
-      const scopedAdmin = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false }, global: { headers: { 'x-client-info': `acprod-workspace/1/${sector}` } } });
+      // postgrest-js prefixes global x-client-info. The shared transport writes
+      // the canonical marker after SDK processing and validates the caller's sector.
+      const scopedAdmin = createWorkspaceClient(request, supabaseUrl, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } });
       const { data: profile, error: editError } = await scopedAdmin.rpc('admin_edit_profile_contact_v1', { p_actor: caller.id, p_sector: sector, p_target: userId, p_payload: payload });
       if (editError) {
         const duplicate = editError.code === '23505' || editError.message?.includes('REPORT_PHONE_ALREADY_REGISTERED');
