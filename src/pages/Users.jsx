@@ -98,14 +98,12 @@ export default function Users({ reportsOnly = false }) {
   const { data: deliveryHistory = [], isLoading: isLoadingHistory, refetch: refetchHistory } = useQuery({
     queryKey: ['reportDeliveryHistory', context?.id],
     queryFn: () => base44.entities.ReportDeliveryHistory.list('-created_at', 50),
-    initialData: [],
     enabled: canManageUsers,
   });
 
   const { data: reportSchedules = [] } = useQuery({
     queryKey: ['reportSchedules', context?.id],
     queryFn: () => base44.entities.ReportSchedule.list('-created_at'),
-    initialData: [],
     enabled: canManageUsers,
   });
 
@@ -317,6 +315,8 @@ export default function Users({ reportsOnly = false }) {
   const latestDelivery = deliveryHistory[0] || null;
   const latestDeliverySent = latestDelivery?.status === 'sent';
   const enabledSchedules = reportSchedules.filter((schedule) => schedule.enabled);
+  const enabledEmailSchedules = enabledSchedules.filter((schedule) => schedule.channel !== 'telegram');
+  const enabledTelegramSchedules = enabledSchedules.filter((schedule) => schedule.channel === 'telegram' && schedule.filter_snapshot?.internal_contact_test !== true);
   const schedulesReady = enabledSchedules.length > 0 && enabledSchedules.every((schedule) => schedule.next_run_at);
 
   return (
@@ -555,7 +555,7 @@ export default function Users({ reportsOnly = false }) {
                                 {log.status === 'sent' ? 'Enviado' : log.status === 'failed' ? 'Falhou' : telegramStatusLabels[log.status] || 'Fila / Processando'}
                               </Badge>
                             </td>
-                            <td className="p-3 capitalize text-muted-foreground">{log.provider || 'Resend'}</td>
+                            <td className="p-3 capitalize text-muted-foreground">{log.provider || 'Não acionado'}</td>
                             <td className="p-3 max-w-[200px] truncate text-muted-foreground font-mono text-[10px]" title={log.error_message}>
                               {log.error_message || '-'}
                             </td>
@@ -585,10 +585,10 @@ export default function Users({ reportsOnly = false }) {
                     <div className="flex items-center gap-2">
                       <CheckCircle2 className={`w-5 h-5 ${latestDeliverySent ? 'text-emerald-500' : latestDelivery ? 'text-rose-500' : 'text-amber-500'}`} />
                       <div>
-                        <p className="text-sm font-semibold text-foreground">Conexão do Provedor de E-mail</p>
+                        <p className="text-sm font-semibold text-foreground">Último teste ou envio por e-mail</p>
                         <p className="text-[10px] text-muted-foreground">
                           {latestDeliverySent
-                            ? `Último envio confirmado em ${new Date(latestDelivery.created_at).toLocaleString('pt-BR')}`
+                            ? `Aceito pelo provedor em ${new Date(latestDelivery.created_at).toLocaleString('pt-BR')}`
                             : latestDelivery
                               ? latestDelivery.error_message || 'O último envio não foi concluído.'
                               : 'Sem entrega recente para validar. Use o teste ao lado.'}
@@ -604,11 +604,9 @@ export default function Users({ reportsOnly = false }) {
                     <div className="flex items-center gap-2">
                       <CheckCircle2 className={`w-5 h-5 ${schedulesReady ? 'text-emerald-500' : 'text-amber-500'}`} />
                       <div>
-                        <p className="text-sm font-semibold text-foreground">Serviço de Agendamento</p>
+                        <p className="text-sm font-semibold text-foreground">Agendamentos independentes</p>
                         <p className="text-[10px] text-muted-foreground">
-                          {schedulesReady
-                            ? `${enabledSchedules.length} agendamento(s) ativo(s) com próxima execução calculada.`
-                            : 'Nenhum agendamento ativo e pronto. Configure-o na aba Agendamentos.'}
+                          E-mail: {enabledEmailSchedules.length} ativo(s). Telegram: {enabledTelegramSchedules.length} ativo(s). Os dois canais podem enviar no mesmo horário.
                         </p>
                       </div>
                     </div>

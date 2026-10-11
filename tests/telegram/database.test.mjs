@@ -280,15 +280,28 @@ try {
   const newTest=await prepareTelegramBatch(client,await one('SELECT * FROM report_schedules WHERE id=$1',[personalSchedule]),{id:A,name:'LSM'},{actor:admin,test:true,attemptKey:'explicit-new-test'});
   eq((await deliverTelegramBatch(client,newTest.parent,{actor:admin,manual:true,transport:privateTransport})).status,'sent');eq(privateCalls,4);
   await db.query("UPDATE report_schedules SET period_mode='last_productive_day' WHERE id=$1",[personalSchedule]);
+  // Both channels may be due for the same person and instant. Pausing one
+  // and rotating the Telegram bot must never disable the e-mail schedule.
+  await db.query('UPDATE report_schedules SET enabled=true,next_run_at=now()-interval \'1 minute\' WHERE id=$1',[emailDraft.id]);
   await db.query("UPDATE report_schedules SET next_run_at=now()-interval '1 minute' WHERE id=$1",[personalSchedule]);
   const cronClaims=(await db.query("SELECT * FROM claim_due_report_schedules('productive-cron-fixture')")).rows;
   const cronClaim=cronClaims.find(c=>c.schedule_id===personalSchedule);
   eq(Boolean(cronClaim),true);
+  const emailClaim=cronClaims.find(c=>c.schedule_id===emailDraft.id);
+  eq(Boolean(emailClaim),true);
+  eq((await one('SELECT channel FROM report_schedule_runs WHERE id=$1',[emailClaim.run_id])).channel,'email');
+  await db.query('UPDATE report_schedules SET enabled=false WHERE id=$1',[emailDraft.id]);
+  eq((await one('SELECT enabled FROM report_schedules WHERE id=$1',[personalSchedule])).enabled,true);
+  await db.query('UPDATE report_schedules SET enabled=true WHERE id=$1',[emailDraft.id]);
+  await db.query('UPDATE report_schedules SET enabled=false WHERE id=$1',[personalSchedule]);
+  eq((await one('SELECT enabled FROM report_schedules WHERE id=$1',[emailDraft.id])).enabled,true);
+  await db.query('UPDATE report_schedules SET enabled=true WHERE id=$1',[personalSchedule]);
   eq((await one('SELECT period_start,period_end FROM report_schedule_runs WHERE id=$1',[cronClaim.run_id])),{period_start:null,period_end:null});
   const lastSchedule=await one('SELECT * FROM report_schedules WHERE id=$1',[personalSchedule]);
   const canonicalData={entries:[{id:'fixture-valid',date:'2026-01-02',cell:'Corte LSM',shift:'1º Turno',metric_unit:'pieces',produced:70,approval_status:'valid'}],
    goals:[{id:'fixture-goal',date:'2026-01-02',cell_name:'Corte LSM',shift:'1º Turno',metric_unit:'pieces',target:100}],calendar:[],cells:[{name:'Corte LSM',active:true}]};
   const cronBatch=await prepareTelegramBatch(client,lastSchedule,{id:A,name:'LSM',active:true},{runId:cronClaim.run_id,override:{date:'2026-01-02'},canonicalData});
+  eq((await one('SELECT channel FROM report_schedule_runs WHERE id=$1',[cronClaim.run_id])).channel,'telegram');
   eq(cronBatch.runs.every(r=>r.report_snapshot.productiveDate==='2026-01-02'),true);
   const lastBatch=await prepareTelegramBatch(client,lastSchedule,{id:A,name:'LSM',active:true},{actor:admin,override:{date:'2026-01-02'},canonicalData});
   eq(lastBatch.runs.length,2);eq(lastBatch.runs.every(r=>r.report_snapshot.productiveDate==='2026-01-02'),true);
@@ -382,6 +395,7 @@ try {
   await db.query("INSERT INTO report_schedules(name,channel,telegram_destination_id,format,report_type,frequency,enabled,created_by) VALUES('CS','telegram',$1,'text','daily_production','daily',true,$2)", [destB, admin]);
   await scope(A); await db.query('SELECT telegram_transport_secret_v1($1,$2,$3)', ['123:' + 'y'.repeat(30), admin, A]);
   await scope(B); eq((await one("SELECT enabled FROM report_schedules WHERE name='CS'")).enabled, false);
+  await scope(A);eq((await one('SELECT enabled FROM report_schedules WHERE id=$1',[emailDraft.id])).enabled,true);await scope(B);
   await db.query('UPDATE telegram_destinations SET token_version=3,active=true WHERE id=$1', [destB]);
   await db.query("UPDATE report_schedules SET enabled=true WHERE name='CS'");
   const historyBeforeRollback = await one('SELECT count(*)::int AS n FROM report_schedule_runs');

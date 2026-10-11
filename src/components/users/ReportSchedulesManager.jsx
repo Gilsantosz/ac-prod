@@ -70,7 +70,6 @@ function EmailReportSchedulesManager({initialGroup,onManageContacts,onManageGrou
   const { data: schedules = [], isLoading } = useQuery({
     queryKey: ['reportSchedules', getWorkspaceContext()?.id],
     queryFn: () => base44.entities.ReportSchedule.list('-created_at'),
-    initialData: [],
   });
 
   const { data: users = [] } = useQuery({
@@ -143,7 +142,11 @@ function EmailReportSchedulesManager({initialGroup,onManageContacts,onManageGrou
       format: s.format,
       cell_filter: s.cell_filter || [],
       recipient_profile_ids: s.recipient_profile_ids || [],
+      recipient_contact_ids: s.recipient_contact_ids || [],
       recipient_group_ids: s.recipient_group_ids || [],
+      period_mode: s.period_mode || 'current_day',
+      filter_snapshot: s.filter_snapshot || {},
+      shift_filter: s.shift_filter || [],
       enabled: s.enabled ?? true,
     });
     setShowForm(true);
@@ -294,5 +297,5 @@ export default function ReportSchedulesManager({initialGroup=null,onManageContac
   const [params,setParams]=useSearchParams();
   const channel=params.get('channel')==='email'?'email':'telegram';
   const context=getWorkspaceContext();
-  return <div className="space-y-5"><div className="space-y-2"><p className="text-sm font-medium">Canal de entrega</p><Tabs value={channel} onValueChange={value=>{const next=new URLSearchParams(params);next.set('channel',value);next.delete('group');setParams(next,{replace:true});}}><TabsList className="grid w-full max-w-md grid-cols-2"><TabsTrigger value="telegram" className="gap-2"><Send className="size-4"/>Telegram</TabsTrigger><TabsTrigger value="email" className="gap-2"><Mail className="size-4"/>E-mail</TabsTrigger></TabsList></Tabs></div>{channel==='telegram'?<TelegramReportControls key={`${context?.id}:${initialGroup?.id || ''}`} initialGroup={initialGroup} onManageContacts={onManageContacts} onManageGroups={onManageGroups}/>:<EmailReportSchedulesManager key={`${context?.id}:${initialGroup?.id || ''}`} initialGroup={initialGroup} onManageContacts={onManageContacts} onManageGroups={onManageGroups}/>}</div>;
+  return <div className="space-y-5"><div className="space-y-2"><p className="text-sm font-medium">Canal de entrega</p><Tabs value={channel} onValueChange={value=>{const next=new URLSearchParams(params);next.set('channel',value);next.delete('group');setParams(next,{replace:true});}}><TabsList className="grid w-full max-w-md grid-cols-2"><TabsTrigger value="telegram" className="gap-2"><Send className="size-4"/>Telegram</TabsTrigger><TabsTrigger value="email" className="gap-2"><Mail className="size-4"/>E-mail</TabsTrigger></TabsList></Tabs><p className="max-w-2xl text-sm text-muted-foreground"><strong className="text-foreground">E-mail e Telegram podem funcionar juntos.</strong> Cadastre e ative um envio em cada canal, com os destinatários e horários desejados. Trocar de aba ou pausar um envio mantém os demais como estão.</p></div>{channel==='telegram'?<TelegramReportControls key={`${context?.id}:${initialGroup?.id || ''}`} initialGroup={initialGroup} onManageContacts={onManageContacts} onManageGroups={onManageGroups}/>:<EmailReportSchedulesManager key={`${context?.id}:${initialGroup?.id || ''}`} initialGroup={initialGroup} onManageContacts={onManageContacts} onManageGroups={onManageGroups}/>}</div>;
 }
