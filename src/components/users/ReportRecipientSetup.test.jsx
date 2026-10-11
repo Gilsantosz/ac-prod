@@ -14,6 +14,11 @@ function setup(extra={}) {
  const view=render(wrapper());return {user,action,rerender:values=>view.rerender(wrapper(values))};
 }
 describe('recipient setup within a send or group',()=>{
+ it('renders an unconfigured contact without a phone or token version instead of a blank page',()=>{
+  setup({recipient:{id:'new',name:'Nova pessoa',report_delivery_enabled:true},data:{configured:false,destinations:[]}});
+  expect(screen.getByText('Sem telefone')).toBeInTheDocument();
+  expect(screen.getByRole('button',{name:'Copiar link de ativação',exact:true})).toBeDisabled();
+ });
  it('copies one contact invitation, reuses it and requires owner confirmation before a test',async()=>{
   const {user,action,rerender}=setup();
   await user.click(screen.getByRole('button',{name:'Copiar link de ativação',exact:true}));

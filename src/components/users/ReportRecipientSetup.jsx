@@ -14,7 +14,7 @@ export default function ReportRecipientSetup({recipient,data,action,busy=false,p
  const status=recipientTelegramStatus(recipient,data);
  const destination=(data.destinations || []).find(d=>recipient.kind==='contact'?d.contact_id===recipient.id:d.profile_id===recipient.id);
  const linked=Boolean(destination?.link_verified_at && destination.token_version===data.tokenVersion);
- const linkValid=link?.phone===recipient.report_phone && link?.tokenVersion===data.tokenVersion && (!link.expiresAt || new Date(link.expiresAt).getTime()>Date.now());
+ const linkValid=Boolean(link && link.phone===recipient.report_phone && link.tokenVersion===data.tokenVersion && (!link.expiresAt || new Date(link.expiresAt).getTime()>Date.now()));
  const canInvite=data.configured && data.webhookReady!==false && recipient.report_phone && recipient.report_delivery_enabled;
  useEffect(()=>{
   if(!poll || !linkValid || linked) return;
