@@ -125,6 +125,7 @@ export default function Users({ reportsOnly = false }) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['users', context?.id] });
       queryClient.invalidateQueries({ queryKey: ['me'] });
+      queryClient.invalidateQueries({ queryKey: ['telegramReports'] });
       toast.success('Colaborador atualizado com sucesso!');
     },
     onError: (e) => toast.error(e?.message || 'Falha ao atualizar colaborador'),
@@ -374,7 +375,7 @@ export default function Users({ reportsOnly = false }) {
             currentUser={me}
             readOnly={!canManageUsers}
             onOpenCreateModal={() => setIsCreateModalOpen(true)}
-            onUpdate={(id, payload) => updateUser.mutate({ id, payload })}
+            onUpdate={(id, payload) => updateUser.mutateAsync({ id, payload })}
             onDelete={(id) => {
               if (confirm('Tem certeza que deseja remover este colaborador?')) {
                 deleteUser.mutate(id);

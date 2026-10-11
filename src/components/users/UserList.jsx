@@ -33,6 +33,7 @@ import PageAccessMatrix, { normalizePagePermissions } from '@/components/users/P
 import ResetPasswordDialog from '@/components/users/ResetPasswordDialog';
 import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { visibleProfileCells } from '@/lib/selectedSectorPresentation';
+import { normalizeReportPhone } from '../../../supabase/functions/_shared/reportPhone.mjs';
 
 const PERMISSION_LABELS = {
   view_dashboards: 'Painéis',
@@ -180,6 +181,9 @@ function UserCard({
   const [editReportDelivery, setEditReportDelivery] = useState(Boolean(user.report_delivery_enabled));
   const [editDailyReport, setEditDailyReport] = useState(Boolean(user.receives_daily_report));
   const [editReportEmail, setEditReportEmail] = useState(user.report_email || user.email || '');
+  const [editPhone, setEditPhone] = useState(user.report_phone || '');
+  const [editError, setEditError] = useState('');
+  const [saving, setSaving] = useState(false);
 
   const isSelf = user.id === currentUserId;
   const canResetTarget = !readOnly && canManageTarget(currentUser, user);
@@ -200,16 +204,23 @@ function UserCard({
     setEditReportDelivery(Boolean(user.report_delivery_enabled));
     setEditDailyReport(Boolean(user.receives_daily_report));
     setEditReportEmail(user.report_email || user.email || '');
+    setEditPhone(user.report_phone || '');
+    setEditError('');
   };
 
   const handleSave = async () => {
-    if (!editName.trim()) return;
+    if (saving) return;
+    setEditError('');
+    if (!editName.trim()) { setEditError('Informe o nome do colaborador.'); return; }
+    let phone;
+    try { phone = normalizeReportPhone(editPhone) || null; }
+    catch { setEditError('Informe um celular válido com DDD, por exemplo (11) 99999-9999.'); return; }
     if (editRole === 'operator' && editManagedCells.length === 0) {
-      alert('Selecione pelo menos uma célula autorizada para o operador.');
+      setEditError('Selecione pelo menos uma célula autorizada para o operador.');
       return;
     }
-
-    await onUpdate(user.id, {
+    setSaving(true);
+    try { await onUpdate(user.id, {
       name: editName.trim(),
       role: editRole,
       cell: editManagedCells[0] || '',
@@ -222,8 +233,11 @@ function UserCard({
       report_delivery_enabled: editReportDelivery,
       receives_daily_report: editReportDelivery && editDailyReport,
       report_email: editReportDelivery ? editReportEmail.trim().toLowerCase() : null,
+      report_phone: phone,
     });
     setIsEditing(false);
+    } catch (error) { setEditError(error?.message || 'Não foi possível salvar. Confira os dados e tente novamente.'); }
+    finally { setSaving(false); }
   };
 
   const handleCancel = () => {
@@ -247,9 +261,16 @@ function UserCard({
           <div className="flex items-center justify-between border-b border-border/40 pb-3">
             <h4 className="flex items-center gap-2 font-semibold text-foreground"><Edit3 className="h-4 w-4 text-primary" /> Editar colaborador</h4>
             <div className="flex gap-2">
-              <Button size="sm" variant="outline" onClick={handleCancel} className="gap-1.5 text-xs"><X className="h-3.5 w-3.5" /> Cancelar</Button>
-              <Button size="sm" onClick={handleSave} className="gap-1.5 px-4 text-xs font-bold"><Save className="h-3.5 w-3.5" /> Salvar alterações</Button>
+              <Button size="sm" variant="outline" onClick={handleCancel} disabled={saving} className="gap-1.5 text-xs"><X className="h-3.5 w-3.5" /> Cancelar</Button>
+              <Button size="sm" onClick={handleSave} disabled={saving} className="gap-1.5 px-4 text-xs font-bold"><Save className="h-3.5 w-3.5" /> {saving ? 'Salvando…' : 'Salvar alterações'}</Button>
             </div>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor={`edit-phone-${user.id}`} className="text-xs font-semibold">Celular de contato / Telegram (opcional)</Label>
+            <Input id={`edit-phone-${user.id}`} type="tel" autoComplete="tel" value={editPhone} onChange={event => { setEditPhone(event.target.value); setEditError(''); }} disabled={saving} placeholder="(11) 99999-9999" aria-describedby={`edit-phone-help-${user.id}`} />
+            <p id={`edit-phone-help-${user.id}`} className="text-xs text-muted-foreground">Disponível em Envio de relatórios. Ao mudar o número, confirme novamente o Telegram em Destinatários. Deixe vazio para remover o celular.</p>
+            {editError && <p role="alert" className="text-sm text-destructive">{editError}</p>}
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -330,7 +351,7 @@ function UserCard({
                 )}
                 {canEditProfiles && (
                   <div className="flex gap-1 border-l border-border/40 pl-2">
-                    <Button variant="outline" size="icon" className="h-8 w-8 rounded-lg" onClick={() => setIsEditing(true)} title="Editar colaborador"><Edit3 className="h-4 w-4 text-muted-foreground" /></Button>
+                    <Button variant="outline" size="icon" className="h-8 w-8 rounded-lg" onClick={() => { resetEditingState(); setIsEditing(true); }} title="Editar colaborador"><Edit3 className="h-4 w-4 text-muted-foreground" /></Button>
                     <Button variant="outline" size="icon" className="h-8 w-8 rounded-lg hover:border-destructive/30 hover:bg-destructive/10" onClick={() => onDelete(user.id)} disabled={isSelf} title={isSelf ? 'Você não pode excluir a si mesmo' : 'Excluir colaborador'}><Trash2 className="h-4 w-4 text-muted-foreground transition-colors hover:text-destructive" /></Button>
                   </div>
                 )}
