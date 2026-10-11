@@ -16,8 +16,11 @@ async function setup(page, {ready=false,longReport=false,chart=false,interactive
     state.telegramActions.push({ ...body, sector });
     let result = { success:true };
     if(body.action==='state') result={ success:true,sector:{id:sector,name:sector===LSM?'LSM':'CS'},configured:ready,tokenVersion:1,capacityConfirmed:ready,canConfigureBot:true,recipients:sector===LSM?state.reportContacts:[],groups:sector===LSM?state.reportGroups:[],destinations:sector===LSM?[{id:'dest-fixture',name:'Grupo LSM',chat_id:'-100123',active:ready,verified_at:ready?'2026-10-08T00:00:00Z':null,tested_at:ready?'2026-10-08T00:00:00Z':null,token_version:1}]:[],schedules:sector===LSM?state.telegramSchedules:[],runs:[] };
-    if(body.action==='create_link') result={success:true,url:'https://t.me/synthetic_bot?start=synthetic',expiresAt:'2026-10-11T00:00:00Z'};
-    if(body.action==='save_contact') Object.assign(state.reportContacts.find(p=>p.id===body.profileId),{report_phone:body.phone,report_email:body.email,report_delivery_enabled:body.enabled});
+    if(body.action==='create_link') result=state.failLink?{success:false,error:'TELEGRAM_TOKEN_NOT_CONFIGURED'}:{success:true,url:'https://t.me/synthetic_bot?start=synthetic',expiresAt:'2026-10-12T00:00:00Z'};
+    if(body.action==='save_contact') {
+      if(state.failContactSave) result={success:false,error:'REPORT_PHONE_INVALID'};
+      else Object.assign(state.reportContacts.find(p=>p.id===body.profileId),{report_phone:body.phone,report_email:body.email,report_delivery_enabled:body.enabled});
+    }
     if(body.action==='save_group') {
       if(state.failGroupSave) result={success:false,error:'REPORT_CONFIGURATION_INVALID'};
       else {
@@ -245,4 +248,63 @@ test('the same registered group can be selected for an email send',async({page})
  await expect(page.getByRole('heading',{name:'Produção por e-mail',exact:true})).toBeVisible();
  expect(state.emailSchedules[0]).toMatchObject({time_local:'08:15:00',recipient_profile_ids:[],recipient_group_ids:['group-fixture'],report_types:['daily_production'],format:'email_html'});
  expect(state.telegramActions.filter(a=>a.action==='send')).toHaveLength(0);
+});
+
+test('one phone registration prepares its link with the existing bot and keeps it after refreshing',async({page})=>{
+ const state=await setup(page,{ready:true});state.reportContacts[0].report_phone='';state.reportContacts[0].report_delivery_enabled=false;
+ await telegramTab(page);
+ await expect(page.getByText(/Não é preciso informar uma nova chave API/)).toBeVisible();
+ await page.getByText('Configuração do Telegram',{exact:true}).click();
+ await expect(page.getByLabel('Token do bot dedicado')).not.toBeVisible();
+ await page.getByRole('button',{name:'Cadastrar celulares',exact:true}).click();
+ await page.getByLabel('Destinatário para contato').selectOption('member-fixture');
+ await page.getByLabel('Telefone internacional').fill('(11) 99999-9999');
+ await page.getByRole('checkbox',{name:'Receber relatórios',exact:true}).check();
+ await page.getByRole('button',{name:'Salvar e vincular Telegram',exact:true}).click();
+ await expect(page.getByLabel('Link de vínculo Telegram')).toHaveValue('https://t.me/synthetic_bot?start=synthetic');
+ await expect(page.getByLabel('Telefone internacional')).toHaveValue('+5511999999999');
+ const writes=state.telegramActions.filter(a=>['save_contact','create_link','configure_bot','test_recipient','send'].includes(a.action));
+ expect(writes.map(a=>a.action)).toEqual(['save_contact','create_link']);
+ expect(writes[0]).toMatchObject({profileId:'member-fixture',phone:'+5511999999999',enabled:true});
+ await page.getByRole('button',{name:'Verificar confirmação'}).click();
+ await expect(page.getByLabel('Link de vínculo Telegram')).toHaveValue('https://t.me/synthetic_bot?start=synthetic');
+});
+
+test('a failed phone save does not generate a link or change the existing bot',async({page})=>{
+ const state=await setup(page,{ready:true});state.failContactSave=true;
+ await page.goto('envio-relatorios?tab=recipients');
+ await page.getByLabel('Destinatário para contato').selectOption('member-fixture');
+ await page.getByLabel('Telefone internacional').fill('11777777777');
+ await page.getByRole('button',{name:'Salvar e vincular Telegram'}).click();
+ await expect(page.getByRole('alert')).toContainText('Informe o telefone');
+ expect(state.telegramActions.filter(a=>['create_link','configure_bot','send'].includes(a.action))).toHaveLength(0);
+ expect(state.reportContacts[0].report_phone).toBe('+5511999999999');
+});
+
+test('a failed link refreshes the saved phone and leaves a retry available',async({page})=>{
+ const state=await setup(page,{ready:true});state.failLink=true;
+ await page.goto('envio-relatorios?tab=recipients');
+ await page.getByLabel('Destinatário para contato').selectOption('member-fixture');
+ await page.getByLabel('Telefone internacional').fill('11777777777');
+ await page.getByRole('button',{name:'Salvar e vincular Telegram'}).click();
+ await expect(page.getByRole('alert')).toHaveText('Configure o bot para continuar.');
+ await expect(page.getByLabel('Telefone internacional')).toHaveValue('+5511777777777');
+ await expect(page.getByRole('button',{name:'Vincular Telegram',exact:true})).toBeEnabled();
+ expect(state.reportContacts[0].report_phone).toBe('+5511777777777');
+ expect(state.telegramActions.filter(a=>a.action==='configure_bot' || a.action==='send')).toHaveLength(0);
+});
+
+test('pasted phone lists select only registered contacts and save duplicate numbers once',async({page})=>{
+ const state=await setup(page);await page.goto('envio-relatorios?tab=groups');
+ await page.getByRole('button',{name:'Criar grupo',exact:true}).click();
+ const editor=page.getByRole('dialog',{name:'Criar grupo de contatos',exact:true});
+ await editor.getByLabel('Nome do grupo',{exact:true}).fill('Lista de números');
+ await editor.getByText('Adicionar lista de celulares',{exact:true}).click();
+ await editor.getByLabel('Lista de celulares do grupo').fill('11999999999\n(11) 99999-9999;11888888888;11777777777');
+ await expect(editor.getByText(/Não cadastrados neste setor/)).toBeVisible();
+ await editor.getByRole('button',{name:'Adicionar contatos encontrados'}).click();
+ await expect(editor.getByText('2 contato(s) selecionado(s)',{exact:true})).toBeVisible();
+ await editor.getByRole('button',{name:'Criar grupo',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Lista de números',exact:true})).toBeVisible();
+ expect(state.telegramActions.find(a=>a.action==='save_group').members).toEqual([{profile_id:'member-fixture'},{profile_id:'member-two'}]);
 });

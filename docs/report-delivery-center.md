@@ -4,21 +4,27 @@ Acesse **Administração → Envio de relatórios** (`/envio-relatorios`) e sele
 
 ## Destinatários e grupos
 
-Na aba **Destinatários**, busque pelo nome, telefone ou e-mail e selecione uma conta ativa do setor. Configure o contato e marque **Receber relatórios**. Para números brasileiros, informe DDD e número; o sistema acrescenta `+55` ao salvar. Para outro país, informe `+` e o código internacional. Alterar o telefone invalida o vínculo anterior do Telegram.
+Na aba **Destinatários**, busque pelo nome, telefone ou e-mail e selecione uma conta ativa do setor. Informe o celular, marque **Receber relatórios** e clique **Salvar e vincular Telegram**. O sistema grava o telefone e já prepara o link individual. O bot existente é reutilizado: não há uma chave API por número ou grupo. Para números brasileiros, informe DDD e número; o sistema acrescenta `+55` ao salvar. Para outro país, informe `+` e o código internacional. Alterar o telefone invalida o vínculo anterior do Telegram.
 
 Na aba **Grupos de contatos**, clique **Criar grupo**, dê um nome e marque os contatos da lista. A busca aceita nome, telefone ou e-mail. A opção **Somente contatos com telefone cadastrado** facilita a seleção dos números já registrados e pode ser desmarcada para incluir contatos de e-mail. **Selecionar resultados** adiciona todos os contatos encontrados sem apagar as escolhas anteriores; **Limpar seleção** remove a seleção. O grupo mostra quantos contatos estão prontos para Telegram. **Criar envio para este grupo** abre o formulário com o grupo selecionado. O grupo é uma lista de distribuição: cada membro recebe sua própria mensagem. Quem aparece diretamente e também em um grupo recebe uma única entrega por ocorrência.
+
+Para selecionar uma lista de números, abra **Adicionar lista de celulares**, cole os celulares com DDD (um por linha, ou separados por vírgula/ponto e vírgula) e clique **Adicionar contatos encontrados**. A lista usa somente contas já cadastradas neste setor. Números repetidos entram uma vez; números não cadastrados, inválidos ou compartilhados por várias contas são indicados para conferência. Não são criadas contas ou permissões automaticamente.
 
 Também é possível criar um grupo dentro do formulário de envio: clique **Criar grupo de contatos** em **Quem recebe**. Ao salvar, o grupo fica selecionado e o nome e o horário do envio são preservados. Uma falha na leitura dos integrantes bloqueia a edição do grupo; uma falha na gravação mantém o rascunho. Integrantes indisponíveis exigem uma remoção explícita antes de substituir a lista.
 
 O relatório de cada membro usa a interseção entre as células do setor, as células autorizadas ao membro e os filtros do agendamento. Membros inativos, sem acesso ao setor ou sem células no recorte não recebem conteúdo. O executor confere o acesso novamente antes da entrega. O histórico guarda o texto e o resultado de cada destinatário.
 
-## Criar e cadastrar o bot
+## Conexão do bot e confirmação do celular
+
+Quando a tela informa **Bot do setor já configurado**, use a conexão existente. O cadastro dos celulares não pede token. O campo de credencial fica em **Configuração do Telegram → Trocar bot (opcional)** e só é necessário se o administrador decidir substituir o bot.
+
+Se o setor ainda não tem um bot configurado, faça a configuração inicial uma única vez:
 
 1. No Telegram, abra o **@BotFather**, envie `/newbot`, escolha um nome e um usuário terminado em `bot`.
 2. No LeoFlow, em **Envios**, selecione **Telegram** e abra **Configuração do Telegram**. Cole o token somente no campo protegido **Token do bot dedicado** e clique **Validar e guardar**.
 3. O servidor valida o bot, guarda o token no Vault e instala um webhook autenticado. Nenhum token é devolvido ao navegador. Registre a conferência das cotas de uso antes de ativar envios produtivos.
-4. Na aba **Destinatários**, clique **Vincular Telegram** para a pessoa. O link vale por 24 horas. Entregue o link somente a essa pessoa; ela abre o bot e toca em **Confirmar meu telefone**, compartilhando o próprio contato. O telefone precisa corresponder ao cadastro.
-5. Clique **Enviar teste e ativar**. O teste não contém dados de produção e utiliza o mesmo registro durável de entregas dos relatórios.
+4. Na aba **Destinatários**, use **Salvar e vincular Telegram** ao cadastrar o celular, ou **Vincular Telegram** para gerar outro link de um contato já salvo. O link vale por 24 horas. Entregue o link somente a essa pessoa; ela abre o bot e toca em **Confirmar meu telefone**, compartilhando o próprio contato. O telefone precisa corresponder ao cadastro.
+5. Após a pessoa confirmar o número, clique **Verificar confirmação** e depois **Enviar teste e ativar**. O teste não contém dados de produção e utiliza o mesmo registro durável de entregas dos relatórios.
 
 A API de bots usa o identificador da conversa. O telefone serve para cadastrar e comprovar o vínculo; a pessoa precisa iniciar o bot uma vez. Um grupo no Telegram continua disponível como destino opcional compartilhado e exige verificação e teste próprios.
 

@@ -15,6 +15,7 @@ import TelegramScheduleForm from './TelegramScheduleForm';
 import { useReportGroupMembers } from '@/hooks/useReportContacts';
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from '@/components/ui/alert-dialog';
 import TelegramReportPart from './TelegramReportPart';
+import ReportTelegramConnection from './ReportTelegramConnection';
 import { Send, Plus, RefreshCw, Loader2 } from 'lucide-react';
 
 const SHIFTS = ['1º Turno','2º Turno','3º Turno'];
@@ -35,9 +36,9 @@ export default function TelegramReportControls({ historyOnly = false, manualFilt
  useEffect(()=>{if(previousScope.current===scopeKey)return;previousScope.current=scopeKey;setDraft(null);setError('');setDeleting(null);setPreview(null);setBotToken('');setDestination({name:'',chatId:'',threadId:''});setCapacityAck(false);setCorrection(null);},[scopeKey]);
  const action=async(body,after)=>{
   setBusy(true);setError('');
-  try { const result=await telegramReportAction(body); if(after)await after(result); await qc.invalidateQueries({queryKey:['telegramReports']}); await qc.invalidateQueries({queryKey:['reportSchedules']}); await qc.invalidateQueries({queryKey:['users']}); }
+  try { const result=await telegramReportAction(body); if(after)await after(result); }
   catch(error){setError(error.message);toast.error(error.message);}
-  finally {setBusy(false);}
+  finally {await qc.invalidateQueries({queryKey:['telegramReports']});await qc.invalidateQueries({queryKey:['reportSchedules']});await qc.invalidateQueries({queryKey:['users']});setBusy(false);}
  };
  const showPreview=(schedule,test=false)=>action({action:test?'preview_test':'preview',scheduleId:schedule.id,...(!test && manualFilters ? {date:manualFilters.date,shifts:manualFilters.shift,cells:manualFilters.cell}:{} )},result=>setPreview({...result,readonly:false}));
  if(state.isPending)return <p className="flex gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin"/>Carregando Telegram…</p>;
@@ -51,10 +52,11 @@ export default function TelegramReportControls({ historyOnly = false, manualFilt
  return <div className="space-y-4">
   <div className="flex flex-wrap items-center justify-between gap-3"><h3 className="flex items-center gap-2 font-semibold"><Send className="h-4 w-4 text-primary"/>Telegram · {data.sector?.name}</h3><Button variant="outline" size="sm" onClick={()=>state.refetch()} disabled={busy}><RefreshCw className="mr-2 h-4 w-4"/>Atualizar</Button></div>
   {!historyOnly && !manualFilters && <>
-   <div className="flex flex-wrap gap-2"><Button disabled={busy} onClick={()=>{setError('');setDraft({...blank});}}><Plus className="mr-2 size-4"/>Novo envio Telegram</Button>{onManageContacts && <Button variant="outline" onClick={onManageContacts}>Destinatários</Button>}{onManageGroups && <Button variant="outline" onClick={onManageGroups}>Grupos de contatos</Button>}</div>
+   <div className="flex flex-wrap gap-2"><Button disabled={busy} onClick={()=>{setError('');setDraft({...blank});}}><Plus className="mr-2 size-4"/>Novo envio Telegram</Button>{onManageContacts && <Button variant="outline" onClick={onManageContacts}>Cadastrar celulares</Button>}{onManageGroups && <Button variant="outline" onClick={onManageGroups}>Grupos de contatos</Button>}</div>
+   <ReportTelegramConnection data={data}/>
    <details className="rounded-xl border p-4" open={!data.configured}><summary className="cursor-pointer text-sm font-medium"><span>Configuração do Telegram</span><span className="ml-3 inline-flex flex-wrap gap-2"><Badge variant="outline">Bot {data.configured?'configurado':'não configurado'}</Badge><Badge variant="outline">Cotas {data.capacityConfirmed?'conferidas pelo administrador':'aguardando conferência'}</Badge></span></summary><div className="mt-4 space-y-3">
     <p className="text-xs text-muted-foreground">Envio normal gratuito, usando o Supabase atual. Confira o consumo agregado da organização antes de ativar. Os novos agendamentos começam pausados.</p>
-    {data.canConfigureBot && <div className="space-y-3"><Label htmlFor="telegram-token">Token do bot dedicado</Label><div className="flex flex-col gap-2 sm:flex-row"><Input id="telegram-token" type="password" autoComplete="off" value={botToken} onChange={e=>setBotToken(e.target.value)} placeholder="Cole o token recebido do BotFather"/><Button disabled={busy || !botToken} onClick={()=>{const token=botToken;setBotToken('');action({action:'configure_bot',token},r=>toast.success(`Bot @${r.botUsername} configurado.`));}}>Validar e guardar</Button></div><p className="text-xs text-muted-foreground">O token é guardado com criptografia no servidor e nunca é mostrado novamente. <a className="text-primary underline" href="https://t.me/BotFather" target="_blank" rel="noreferrer">Abrir BotFather</a></p>
+    {data.canConfigureBot && <div className="space-y-3"><details open={!data.configured}><summary className="cursor-pointer text-sm font-medium">{data.configured?'Trocar bot (opcional)':'Configurar bot do setor'}</summary><div className="mt-3 space-y-3"><Label htmlFor="telegram-token">Token do bot dedicado</Label><div className="flex flex-col gap-2 sm:flex-row"><Input id="telegram-token" type="password" autoComplete="off" value={botToken} onChange={e=>setBotToken(e.target.value)} placeholder="Cole o token recebido do BotFather"/><Button disabled={busy || !botToken} onClick={()=>{const token=botToken;setBotToken('');action({action:'configure_bot',token},r=>toast.success(`Bot @${r.botUsername} configurado.`));}}>Validar e guardar</Button></div><p className="text-xs text-muted-foreground">O token é guardado com criptografia no servidor e nunca é mostrado novamente. <a className="text-primary underline" href="https://t.me/BotFather" target="_blank" rel="noreferrer">Abrir BotFather</a></p></div></details>
      {!data.capacityConfirmed && <div className="flex flex-wrap items-center gap-3"><label className="flex gap-2 text-xs"><input type="checkbox" checked={capacityAck} onChange={e=>setCapacityAck(e.target.checked)}/>Conferi as cotas de uso da organização no Supabase.</label><Button variant="outline" size="sm" disabled={busy || !capacityAck} onClick={()=>action({action:'confirm_capacity',confirmed:true})}>Registrar conferência</Button></div>}
     </div>}
    </div></details>

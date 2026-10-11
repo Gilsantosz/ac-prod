@@ -1,5 +1,5 @@
 import { describe,it,expect,vi,beforeEach } from 'vitest';
-import { normalizeReportPhone,matchReportContact,recipientTelegramStatus,selectedReportProfiles,fetchReportGroupMembers } from './reportAudience';
+import { normalizeReportPhone,matchReportPhoneList,matchReportContact,recipientTelegramStatus,selectedReportProfiles,fetchReportGroupMembers } from './reportAudience';
 const mock=vi.hoisted(()=>({from:vi.fn(),context:{generation:1,id:'LSM'}}));
 vi.mock('@/lib/supabaseClient',()=>({supabase:{from:mock.from}}));
 vi.mock('@/lib/sectorWorkspaceRuntime.mjs',()=>({getWorkspaceContext:()=>mock.context,workspaceError:()=>new Error('WORKSPACE_CHANGED')}));
@@ -17,6 +17,14 @@ describe('report contacts and distribution',()=>{
     expect(matchReportContact(contact,'(11) 99999')).toBe(true);
     expect(matchReportContact(contact,'example.invalid')).toBe(true);
     expect(matchReportContact(contact,'999abc')).toBe(false);
+  });
+  it('matches pasted phone lists once and reports missing and invalid numbers',()=>{
+    const list=[{id:'a',report_phone:'+5511999999999'},{id:'b',report_phone:'+5511888888888'}];
+    expect(matchReportPhoneList(list,'(11) 99999-9999\n+55 11 99999-9999; 11888888888, 11777777777; inválido')).toEqual({ids:['a','b'],missing:['+5511777777777'],invalid:['inválido'],ambiguous:[]});
+  });
+  it('requires explicit person selection when a phone is shared by more than one account',()=>{
+    const list=[{id:'a',report_phone:'+5511999999999'},{id:'b',report_phone:'+5511999999999'}];
+    expect(matchReportPhoneList(list,'11999999999')).toEqual({ids:[],missing:[],invalid:[],ambiguous:['+5511999999999']});
   });
   it('counts an overlapping direct recipient and group member once',()=>{
     expect(selectedReportProfiles(['a'],['chosen'],[{group_id:'chosen',profile_id:'a'},{group_id:'chosen',profile_id:'b'},{group_id:'other-sector',profile_id:'c'},{group_id:'chosen',profile_id:null}])).toEqual(['a','b']);

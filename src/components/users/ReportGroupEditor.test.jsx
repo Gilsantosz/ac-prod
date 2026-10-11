@@ -34,6 +34,18 @@ describe('bulk group creation',()=>{
     expect(screen.getByRole('checkbox',{name:'Incluir Márcia no grupo'})).toBeChecked();
     expect(saved).not.toHaveBeenCalled();
   });
+  it('adds a pasted list without inventing contacts or duplicating selected members',async()=>{
+    action.mockResolvedValue({success:true,group:{id:'new-group'}});
+    const {user}=setup();
+    await user.type(screen.getByLabelText('Nome do grupo'),'Equipe');
+    await user.click(screen.getByText('Adicionar lista de celulares',{exact:true}));
+    await user.type(screen.getByLabelText('Lista de celulares do grupo'),'11999999999;11999999999;11888888888;11777777777');
+    expect(screen.getByText(/Não cadastrados neste setor/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button',{name:'Adicionar contatos encontrados'}));
+    expect(screen.getByText('2 contato(s) selecionado(s)')).toBeInTheDocument();
+    await user.click(screen.getByRole('button',{name:'Criar grupo',exact:true}));
+    await waitFor(()=>expect(action).toHaveBeenCalledWith(expect.objectContaining({members:[{profile_id:'a'},{profile_id:'b'}]})));
+  });
   it('requires an explicit removal before replacing an unavailable member',async()=>{
     const {user}=setup({group:{id:'existing',name:'Equipe',description:'Descrição preservada'},members:[{id:'ma',profile_id:'a'},{id:'old',profile_id:'revoked',recipient_name_snapshot:'Conta revogada'}]});
     expect(screen.getByRole('button',{name:'Salvar grupo'})).toBeDisabled();

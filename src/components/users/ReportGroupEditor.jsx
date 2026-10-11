@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { telegramReportAction } from '@/lib/telegramReports';
-import { matchReportContact, recipientTelegramStatus } from '@/lib/reportAudience';
+import { matchReportContact, matchReportPhoneList, recipientTelegramStatus } from '@/lib/reportAudience';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Badge } from '@/components/ui/badge';
+import { Textarea } from '@/components/ui/textarea';
 import { Search, Users, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -14,11 +15,14 @@ export default function ReportGroupEditor({data,group=null,members=[],onSaved,on
   const qc=useQueryClient(), recipients=data.recipients || [];
   const [name,setName]=useState(group?.name || ''), [query,setQuery]=useState('');
   const [phoneOnly,setPhoneOnly]=useState(channel==='telegram' && !group);
+  const [phoneList,setPhoneList]=useState('');
   const [selected,setSelected]=useState([...new Set(members.filter(m=>recipients.some(p=>p.id===m.profile_id)).map(m=>m.profile_id))]);
   const [unavailable,setUnavailable]=useState(members.filter(m=>!recipients.some(p=>p.id===m.profile_id)));
   const [busy,setBusy]=useState(false), [error,setError]=useState('');
   const visible=recipients.filter(p=>(!phoneOnly || p.report_phone) && matchReportContact(p,query));
   const ready=selected.filter(id=>recipientTelegramStatus(recipients.find(p=>p.id===id),data).ready).length;
+  const phones=matchReportPhoneList(recipients,phoneList);
+  const phoneSelectionSize=new Set([...selected,...phones.ids]).size;
   const toggle=id=>setSelected(current=>current.includes(id)?current.filter(v=>v!==id):[...current,id]);
   async function save(event) {
     event.preventDefault();setError('');
@@ -38,6 +42,10 @@ export default function ReportGroupEditor({data,group=null,members=[],onSaved,on
     <div className="space-y-2"><Label htmlFor="report-group-name">Nome do grupo</Label><Input id="report-group-name" value={name} onChange={e=>setName(e.target.value)} placeholder="Ex.: Equipe de produção LSM" maxLength={120} required disabled={busy}/></div>
     <div className="relative"><Search className="absolute left-3 top-3 size-4 text-muted-foreground" aria-hidden="true"/><Input aria-label="Buscar contatos do grupo" placeholder="Buscar por nome, telefone ou e-mail" value={query} onChange={e=>setQuery(e.target.value)} className="pl-9"/></div>
     <label className="flex cursor-pointer items-center gap-2 text-sm"><Checkbox checked={phoneOnly} onCheckedChange={checked=>setPhoneOnly(checked===true)}/>Somente contatos com telefone cadastrado</label>
+    <details className="space-y-3 rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">Adicionar lista de celulares</summary><p className="text-pretty text-xs text-muted-foreground">Cole os números com DDD, um por linha ou separados por vírgula. O sistema encontra os contatos já cadastrados neste setor.</p><Textarea aria-label="Lista de celulares do grupo" value={phoneList} disabled={busy} onChange={e=>setPhoneList(e.target.value)} placeholder="(11) 99999-9999" rows={3}/>
+      {phoneList.trim() && <div aria-live="polite" className="space-y-2 text-xs"><p>{phones.ids.length} contato(s) encontrado(s).</p>{phones.missing.length>0 && <p className="break-words">Não cadastrados neste setor: {phones.missing.join(', ')}. Cadastre-os em Destinatários antes de incluir.</p>}{phones.invalid.length>0 && <p>Confira {phones.invalid.length} número(s) com formato inválido.</p>}{phones.ambiguous.length>0 && <p>Há {phones.ambiguous.length} número(s) em mais de uma conta. Escolha a pessoa pela lista.</p>}{phoneSelectionSize>50 && <p role="alert" className="text-destructive">A seleção excede 50 contatos. Divida a lista em grupos menores.</p>}</div>}
+      <Button type="button" variant="outline" size="sm" disabled={busy || !phones.ids.length || phoneSelectionSize>50} onClick={()=>setSelected(current=>[...new Set([...current,...phones.ids])])}>Adicionar contatos encontrados</Button>
+    </details>
     <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-medium tabular-nums">{selected.length} contato(s) selecionado(s)</p><div className="flex gap-2"><Button type="button" variant="outline" size="sm" disabled={busy || !visible.length || new Set([...selected,...visible.map(p=>p.id)]).size>50} onClick={()=>setSelected(current=>[...new Set([...current,...visible.map(p=>p.id)])])}>Selecionar resultados</Button><Button type="button" variant="ghost" size="sm" disabled={busy || !selected.length} onClick={()=>setSelected([])}>Limpar seleção</Button></div></div>
     <div className="max-h-64 space-y-2 overflow-y-auto rounded-xl border p-2">
       {visible.map(p=>{const status=recipientTelegramStatus(p,data);return <label key={p.id} className="flex min-w-0 cursor-pointer items-center gap-3 rounded-lg p-3 hover:bg-muted/50"><Checkbox aria-label={`Incluir ${p.name || p.email} no grupo`} checked={selected.includes(p.id)} onCheckedChange={()=>toggle(p.id)} disabled={busy || !selected.includes(p.id) && selected.length>=50}/><div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{p.name || p.email}</p><p className="truncate text-xs text-muted-foreground tabular-nums">{p.report_phone || 'Telefone não cadastrado'} · {p.report_email || p.email}</p></div><Badge variant={status.ready?'secondary':'outline'} className="shrink-0 text-xs">{status.label}</Badge></label>;})}
