@@ -4,6 +4,7 @@ import TelegramReportControls from '@/components/users/TelegramReportControls';
 import { useState, useEffect } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import { base44 } from '@/lib/localDb';
+import { useReportContacts } from '@/hooks/useReportContacts';
 import ReportGroupsPanel from '@/components/users/ReportGroupsPanel';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -58,6 +59,7 @@ export default function Users({ reportsOnly = false }) {
     Boolean(me?.permissions?.manage_users);
   const canViewUsers = canManageUsers || Boolean(me?.permissions?.view_users);
   const canManageOperators = canManageUsers || Boolean(me?.permissions?.manage_operators);
+  const telegramState = useReportContacts({enabled: reportsOnly && Boolean(canManageReports)});
 
   const allowedTabs = canManageUsers
     ? (reportsOnly ? ['schedules','recipients','groups','history','diagnostics'] : ['accounts','scopes'])
@@ -101,7 +103,7 @@ export default function Users({ reportsOnly = false }) {
     enabled: canManageUsers,
   });
 
-  const { data: reportSchedules = [] } = useQuery({
+  const { data: reportSchedules = [], isPending: loadingSchedules, isError: schedulesFailed } = useQuery({
     queryKey: ['reportSchedules', context?.id],
     queryFn: () => base44.entities.ReportSchedule.list('-created_at'),
     enabled: canManageUsers,
@@ -314,9 +316,13 @@ export default function Users({ reportsOnly = false }) {
   if (!reportsOnly && ['schedules','recipients','groups','history','diagnostics'].includes(requestedTab)) return <Navigate to={`/envio-relatorios?tab=${requestedTab}`} replace/>;
   const latestDelivery = deliveryHistory[0] || null;
   const latestDeliverySent = latestDelivery?.status === 'sent';
-  const enabledSchedules = reportSchedules.filter((schedule) => schedule.enabled);
-  const enabledEmailSchedules = enabledSchedules.filter((schedule) => schedule.channel !== 'telegram');
-  const enabledTelegramSchedules = enabledSchedules.filter((schedule) => schedule.channel === 'telegram' && schedule.filter_snapshot?.internal_contact_test !== true);
+  const enabledEmailSchedules = reportSchedules.filter((schedule) => schedule.enabled && schedule.channel !== 'telegram');
+  // Authenticated table reads deliberately exclude Telegram schedules. Use
+  // the same authorized sector state as the Telegram schedule controls.
+  const enabledTelegramSchedules = (telegramState.data?.schedules || []).filter((schedule) => schedule.enabled && schedule.filter_snapshot?.internal_contact_test !== true);
+  const enabledSchedules = [...enabledEmailSchedules,...enabledTelegramSchedules];
+  const countsReady = !loadingSchedules && !schedulesFailed && telegramState.isSuccess;
+  const countsFailed = schedulesFailed || telegramState.isError;
   const schedulesReady = enabledSchedules.length > 0 && enabledSchedules.every((schedule) => schedule.next_run_at);
 
   return (
@@ -606,12 +612,12 @@ export default function Users({ reportsOnly = false }) {
                       <div>
                         <p className="text-sm font-semibold text-foreground">Agendamentos independentes</p>
                         <p className="text-[10px] text-muted-foreground">
-                          E-mail: {enabledEmailSchedules.length} ativo(s). Telegram: {enabledTelegramSchedules.length} ativo(s). Os dois canais podem enviar no mesmo horário.
+                          {countsReady ? `E-mail: ${enabledEmailSchedules.length} ativo(s). Telegram: ${enabledTelegramSchedules.length} ativo(s). Os dois canais podem enviar no mesmo horário.` : countsFailed ? 'Não foi possível consultar os agendamentos. Atualize a página para tentar novamente.' : 'Consultando os agendamentos de cada canal…'}
                         </p>
                       </div>
                     </div>
                     <Badge variant="outline" className={schedulesReady ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20' : 'bg-amber-500/10 text-amber-700 border-amber-500/20'}>
-                      {schedulesReady ? 'Ativo' : 'Configurar'}
+                      {countsReady ? schedulesReady ? 'Ativo' : 'Configurar' : countsFailed ? 'Atenção' : 'Consultando'}
                     </Badge>
                   </div>
                 </div>
