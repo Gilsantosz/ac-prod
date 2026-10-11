@@ -18,7 +18,7 @@
   @apply flex flex-wrap gap-3;
 }
 .cells-goals-page .cells-primary-button,
-.cells-admin-dialog[role="dialog"] button[type="submit"] {
+.cells-admin-dialog[role='dialog'] button[type='submit'] {
   @apply h-11 gap-2 rounded-xl bg-blue-600 px-5 font-semibold text-white shadow-sm hover:bg-blue-700 focus-visible:ring-blue-500;
 }
 .cells-goals-page .cells-outline-button {
@@ -286,13 +286,13 @@
 .cells-goals-page .cells-operator-row > span:last-child {
   @apply shrink-0;
 }
-.cells-admin-dialog[role="dialog"] {
+.cells-admin-dialog[role='dialog'] {
   @apply max-h-[90dvh] overflow-y-auto rounded-2xl border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900;
 }
-.cells-admin-dialog[role="dialog"] button.bg-primary {
+.cells-admin-dialog[role='dialog'] button.bg-primary {
   @apply bg-blue-600 text-white hover:bg-blue-700;
 }
-.cells-admin-dialog[role="dialog"] .cells-primary-button {
+.cells-admin-dialog[role='dialog'] .cells-primary-button {
   @apply text-white;
 }
 @media (max-width: 479px) {
@@ -346,7 +346,7 @@
 .cells-goals-page
   .daily-goal-management
   .daily-goal-fields
-  button[role="combobox"] {
+  button[role='combobox'] {
   @apply h-11 min-w-0 rounded-xl border-slate-200 bg-white text-sm font-semibold shadow-sm dark:border-slate-700 dark:bg-slate-900;
 }
 .cells-goals-page .daily-goal-management input[data-goal-target] {
@@ -380,30 +380,63 @@
 .cells-goals-page .operators-filters input {
   @apply pl-11;
 }
+.cells-goals-page.operators-design {
+  @apply space-y-4 lg:p-6;
+}
+.cells-goals-page.operators-design .cells-page-header h1 {
+  @apply text-2xl;
+}
+.cells-goals-page.operators-design .cells-page-header p {
+  @apply text-sm;
+}
+.cells-goals-page.operators-design .cells-header-icon {
+  @apply size-12;
+}
+.cells-goals-page.operators-design .cells-header-actions button,
+.cells-goals-page .operators-filters input,
+.cells-goals-page .operators-filters select {
+  @apply h-9 rounded-lg text-xs;
+}
+.cells-goals-page.operators-design .cells-search-icon {
+  @apply top-2 size-5;
+}
+.cells-goals-page .operators-grid {
+  @apply grid auto-rows-fr grid-cols-1 gap-3 md:grid-cols-2;
+}
+@media (min-width: 1180px) {
+  .cells-goals-page .operators-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1480px) {
+  .cells-goals-page .operators-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
 .cells-goals-page .operators-card {
-  @apply flex min-w-0 flex-col gap-4 rounded-2xl border-slate-200/80 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-5;
+  @apply flex min-w-0 flex-col gap-2 rounded-xl border-slate-200/80 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-900;
 }
 .cells-goals-page .operators-card-header {
-  @apply flex flex-wrap items-center gap-3 border-b border-slate-100 pb-4 dark:border-slate-800;
+  @apply grid grid-cols-[36px_minmax(0,1fr)] items-start gap-x-2.5 gap-y-2 border-b border-slate-100 pb-2.5 dark:border-slate-800;
 }
 .cells-goals-page .operators-avatar {
-  @apply flex size-14 shrink-0 items-center justify-center rounded-full bg-violet-50 text-xl font-semibold text-violet-600 dark:bg-violet-950 dark:text-violet-300;
+  @apply flex size-9 shrink-0 items-center justify-center rounded-full bg-violet-50 text-sm font-semibold text-violet-600 dark:bg-violet-950 dark:text-violet-300;
 }
 .cells-goals-page .operators-card-header h2 {
-  @apply text-lg font-extrabold tracking-tight;
-  overflow-wrap: anywhere;
+  @apply line-clamp-2 min-h-5 text-sm font-extrabold leading-5 tracking-tight;
+  overflow-wrap: break-word;
 }
 .cells-goals-page .operators-card-header p {
-  @apply mt-1 truncate text-sm text-slate-500 dark:text-slate-400;
+  @apply truncate text-xs text-slate-500 dark:text-slate-400;
 }
 .cells-goals-page .operators-badges {
-  @apply flex max-w-full flex-col items-end gap-1.5;
+  @apply col-span-2 flex flex-wrap items-center gap-1.5;
 }
 .cells-goals-page .operators-badges .cells-status {
-  @apply py-1 text-[11px];
+  @apply gap-1.5 px-2 py-0.5 text-[10px];
 }
 .cells-goals-page .operators-badges > span:last-child {
-  @apply flex gap-1 whitespace-nowrap px-2 py-1 text-[10px] font-medium;
+  @apply flex gap-1 whitespace-nowrap px-2 py-0.5 text-[10px] font-medium;
 }
 .cells-goals-page .operators-replacement {
   @apply border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-300;
@@ -415,64 +448,72 @@
   @apply bg-rose-50 text-rose-600 dark:bg-rose-950 dark:text-rose-300;
 }
 .cells-goals-page .operators-primary-links {
-  @apply grid grid-cols-2 gap-3;
+  @apply grid grid-cols-2 gap-2;
 }
 .cells-goals-page .operators-primary-links > div {
   @apply flex min-w-0 items-center gap-2;
 }
 .cells-goals-page .operators-primary-links > div + div {
-  @apply border-l border-slate-200 pl-3 dark:border-slate-700;
+  @apply border-l border-slate-200 pl-2 dark:border-slate-700;
 }
 .cells-goals-page .operators-primary-links p {
-  @apply mb-1 text-xs text-slate-500 dark:text-slate-400;
+  @apply mb-0.5 text-[10px] text-slate-500 dark:text-slate-400;
 }
 .cells-goals-page .operators-primary-links strong {
-  @apply block break-words text-xs font-bold;
-  overflow-wrap: anywhere;
+  @apply line-clamp-2 min-h-4 break-words text-xs font-bold leading-4;
 }
 .cells-goals-page .operators-machine-icon {
-  @apply flex size-11 shrink-0 items-center justify-center rounded-full bg-slate-50 text-slate-500 dark:bg-slate-800 dark:text-slate-400;
+  @apply flex size-7 shrink-0 items-center justify-center rounded-full bg-slate-50 text-slate-500 dark:bg-slate-800 dark:text-slate-400;
 }
 .cells-goals-page .operators-shift {
-  @apply flex flex-wrap items-center gap-3 text-sm text-slate-500 dark:text-slate-400;
+  @apply flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400;
 }
 .cells-goals-page .operators-shift > span:first-child {
-  @apply gap-1 rounded-full px-3 py-2;
+  @apply gap-1 rounded-full px-2 py-1 text-[11px];
 }
 .cells-goals-page .operators-summary {
-  @apply grid grid-cols-3 gap-2;
+  @apply grid grid-cols-3 gap-1;
 }
 .cells-goals-page .operators-summary > span {
-  @apply flex min-w-0 items-center justify-center gap-1.5 rounded-xl bg-slate-50 px-1 py-2 text-xs font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400;
+  @apply flex min-w-0 items-center justify-center gap-1 rounded-lg bg-slate-50 px-1 py-1.5 text-[10px] font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400;
 }
 .cells-goals-page .operators-summary svg {
-  @apply shrink-0;
+  @apply size-3.5 shrink-0;
 }
 .cells-goals-page .operators-missing-cell {
   @apply rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-700 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-300;
 }
 .cells-goals-page .operators-card-footer {
-  @apply mt-auto flex items-center justify-between gap-1 border-t border-slate-100 pt-3 dark:border-slate-800;
+  @apply mt-auto flex items-center justify-between gap-1 border-t border-slate-100 pt-2 dark:border-slate-800;
 }
 .cells-goals-page .operators-card-footer > button {
-  @apply gap-2 px-2 text-sm font-semibold text-blue-600 hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-950;
+  @apply h-8 gap-1.5 px-2 text-xs font-semibold text-blue-600 hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-950;
 }
 .cells-goals-page .operators-card-footer .operators-more {
   @apply rounded-full bg-slate-50 text-slate-500 dark:bg-slate-800 dark:text-slate-300;
 }
-.operators-actions-menu[role="menu"] {
+.operators-actions-menu[role='menu'] {
   @apply rounded-xl;
 }
-@media (min-width: 1180px) and (max-width: 1439px) {
-  .cells-goals-page .operators-avatar {
-    @apply size-11 text-base;
-  }
-  .cells-goals-page .operators-badges {
-    @apply flex-row flex-wrap items-center;
-  }
-  .cells-goals-page .operators-primary-links > div {
-    @apply flex-col items-start;
-  }
+.cells-goals-page .operators-card-footer svg {
+  @apply size-4;
+}
+.cells-goals-page .operators-card-footer .operators-more {
+  @apply size-8;
+}
+.cells-goals-page .operators-pagination {
+  @apply flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400;
+}
+.cells-goals-page .operators-pagination > div {
+  /* Keep navigation clear of the fixed Copilot button, including short lists. */
+  @apply flex flex-wrap items-center gap-2 pr-16;
+}
+.cells-goals-page .operators-pagination button,
+.cells-goals-page .operators-pagination select {
+  @apply h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs dark:border-slate-700 dark:bg-slate-900;
+}
+.cells-goals-page .operators-form form {
+  scrollbar-gutter: stable;
 }
 .cells-goals-page.operators-design .fixed > .bg-card {
   @apply border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900;

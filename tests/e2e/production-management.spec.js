@@ -242,6 +242,24 @@ async function fixture(page) {
           500,
         );
       let rows = sector === CS ? [] : state[key];
+      if (key === 'operators') {
+        const detailed = url.searchParams
+          .get('select')
+          ?.includes('cell_assignments:');
+        if (detailed && state.detailGate) await state.detailGate;
+        // The links page reads raw rows. It must not seed the assignment editor's cache.
+        if (!detailed)
+          rows = rows.map(
+            ({
+              primary_cell,
+              primary_machine,
+              cell_assignments,
+              machine_assignments,
+              ...raw
+            }) => raw,
+          );
+      }
+      if (key === 'machines' && state.machineGate) await state.machineGate;
       if (id) rows = rows.filter((row) => row.id === id);
       if (url.searchParams.get('active') === 'eq.true')
         rows = rows.filter((row) => row.active !== false);
@@ -348,11 +366,9 @@ test('metas herdadas, revisão de unidade e navegação de data não recuperam u
   const state = await fixture(page);
   await goals(page);
   await expect(page.getByText(/Meta herdada de 28\/09\/2026/)).toBeVisible();
-  const row = page
-    .getByRole('row')
-    .filter({
-      has: page.getByRole('rowheader', { name: 'Bordo', exact: true }),
-    });
+  const row = page.getByRole('row').filter({
+    has: page.getByRole('rowheader', { name: 'Bordo', exact: true }),
+  });
   await expect(row).toContainText('75% da cap.');
   await expect(row).toContainText('28/09/2026');
   await select(page, 'Unidade da meta', 'peças');
@@ -387,15 +403,13 @@ test('duplicação e importação continuam conectadas ao formulário e à tabel
   await expect(
     page.getByRole('button', { name: 'Importar planilha', exact: true }),
   ).toBeEnabled();
-  await page
-    .locator('input[type="file"]')
-    .setInputFiles({
-      name: 'metas.csv',
-      mimeType: 'text/csv',
-      buffer: Buffer.from(
-        'celula,turno,unidade,capacidade,meta,data\nCorte,1º Turno,peças,400,300,2026-10-11\n',
-      ),
-    });
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'metas.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(
+      'celula,turno,unidade,capacidade,meta,data\nCorte,1º Turno,peças,400,300,2026-10-11\n',
+    ),
+  });
   await expect(
     page.getByRole('heading', { name: 'Metas vigentes na data (3)' }),
   ).toBeVisible();
@@ -436,6 +450,13 @@ test('vínculos, filtros de operadores, edição e ações continuam no setor es
   await expect(page.getByTestId('operator-card')).toContainText(
     '06:00 – 15:00',
   );
+  expect(
+    state.writes.find((w) => w.name === 'admin_upsert_operator_v2')?.body
+      .p_data,
+  ).toMatchObject({
+    cell_ids: ['cell-bordo'],
+    machine_ids: ['machine-bordo'],
+  });
   await page
     .getByRole('button', { name: 'Mais ações para Operadora sintética' })
     .click();
@@ -511,4 +532,146 @@ for (const width of [390, 1586])
       .click();
     await expect(page.getByLabel('Nome Completo')).toBeVisible();
     await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
+  });
+
+test('atalho de vínculos aguarda cadastros completos antes de permitir edição', async ({
+  page,
+}) => {
+  const state = await fixture(page);
+  await page.getByRole('tab', { name: 'Vínculos', exact: true }).click();
+  await expect(
+    page.getByText('Operadora sintética', { exact: true }),
+  ).toBeVisible();
+  let releaseDetails, releaseMachines;
+  state.detailGate = new Promise((resolve) => {
+    releaseDetails = resolve;
+  });
+  state.machineGate = new Promise((resolve) => {
+    releaseMachines = resolve;
+  });
+  await page
+    .getByRole('link', { name: 'Acessar Operadores', exact: true })
+    .click();
+  await expect(
+    page.getByText('Carregando operadores e vínculos...', { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByTestId('operator-card')).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: 'Novo Operador', exact: true }),
+  ).toBeDisabled();
+  releaseDetails();
+  await expect(page.getByTestId('operator-card')).toHaveCount(0);
+  releaseMachines();
+  await expect(page.getByTestId('operator-card')).toHaveCount(2);
+  await expect(page.getByText(/Sem célula vinculada/)).toHaveCount(0);
+  const card = page
+    .getByTestId('operator-card')
+    .filter({ hasText: 'Operadora sintética' });
+  await expect(card).toContainText('Homag');
+  await card.getByRole('button', { name: 'Editar', exact: true }).click();
+  await expect(page.getByLabel('Célula Principal')).toHaveValue('cell-bordo');
+  await expect(page.getByLabel('Máquina Principal')).toHaveValue(
+    'machine-bordo',
+  );
+  await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
+  expect(state.writes).toHaveLength(0);
+});
+
+for (const width of [390, 1280, 1586])
+  test(`operadores compactos: nomes longos, paginação e formulário em ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 1050 });
+    const state = await fixture(page);
+    state.operators = Array.from({ length: 27 }, (_, i) => ({
+      ...structuredClone(seedOperators[0]),
+      id: `op-list-${i}`,
+      name:
+        i === 26
+          ? 'Pessoa exclusiva da última página'
+          : `Adriana/usinagem de produção ${i + 1}`,
+      login_name: `teste.operador.${i + 1}`,
+    }));
+    await page.getByRole('tab', { name: 'Vínculos', exact: true }).click();
+    await page
+      .getByRole('link', { name: 'Acessar Operadores', exact: true })
+      .click();
+    await expect(page.getByTestId('operator-card')).toHaveCount(12);
+    await expect(
+      page.getByRole('navigation', { name: 'Paginação de operadores' }),
+    ).toContainText('1–12 de 27 operadores');
+    const sizes = await page.getByTestId('operator-card').evaluateAll((cards) =>
+      cards.map((card) => {
+        const box = card.getBoundingClientRect(),
+          name = card.querySelector('h2').getBoundingClientRect();
+        return {
+          height: box.height,
+          width: box.width,
+          x: box.x,
+          nameWidth: name.width,
+        };
+      }),
+    );
+    expect(new Set(sizes.map((s) => Math.round(s.x))).size).toBe(
+      width === 390 ? 1 : width === 1280 ? 3 : 4,
+    );
+    expect(Math.max(...sizes.map((s) => s.height))).toBeLessThan(300);
+    expect(
+      Math.max(...sizes.map((s) => s.height)) -
+        Math.min(...sizes.map((s) => s.height)),
+    ).toBeLessThan(2);
+    expect(sizes.every((s) => s.nameWidth > s.width - 90)).toBe(true);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    await page.screenshot({
+      path: `tmp/operators-compact-${width}.png`,
+      fullPage: true,
+    });
+    await page
+      .getByRole('button', { name: 'Próxima página de operadores' })
+      .click();
+    await expect(
+      page.getByRole('navigation', { name: 'Paginação de operadores' }),
+    ).toContainText('13–24 de 27 operadores');
+    await page
+      .getByRole('button', { name: 'Próxima página de operadores' })
+      .click();
+    await expect(page.getByTestId('operator-card')).toHaveCount(3);
+    await page.getByLabel('Buscar operadores').fill('exclusiva');
+    await expect(page.getByTestId('operator-card')).toHaveCount(1);
+    await expect(
+      page.getByRole('navigation', { name: 'Paginação de operadores' }),
+    ).toContainText('1–1 de 1 operadores');
+    await page.getByLabel('Buscar operadores').fill('');
+    await page.getByLabel('Por página', { exact: true }).selectOption('24');
+    await expect(page.getByTestId('operator-card')).toHaveCount(24);
+    await page
+      .getByRole('button', { name: 'Novo Operador', exact: true })
+      .click();
+    await expect(page.getByLabel('Nome Completo')).toBeVisible();
+    const form = await page.getByTestId('operator-form').boundingBox();
+    expect(form.width).toBeLessThanOrEqual(580);
+    expect(form.height).toBeLessThanOrEqual(
+      (width === 390 ? 844 : 1050) * 0.88 + 1,
+    );
+    await page.getByLabel('Célula Principal').selectOption('cell-bordo');
+    await page.getByLabel('Máquina Principal').selectOption('machine-bordo');
+    await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    expect(state.writes).toHaveLength(0);
+    if (width === 1586) {
+      await page.getByRole('button', { name: 'Ativar Modo Escuro' }).click();
+      await expect(page.locator('html')).toHaveClass(/dark/);
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      ).toBe(true);
+      await page.screenshot({
+        path: 'tmp/operators-compact-dark.png',
+        fullPage: true,
+      });
+    }
   });

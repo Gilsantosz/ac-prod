@@ -5,14 +5,24 @@ import { useAuth } from '@/lib/AuthContext';
 import { getOperatorAllowedCells } from '@/lib/operatorCellRules';
 import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 
-const HOURS_KEY = { '1º Turno': 'hoursShift1', '2º Turno': 'hoursShift2', '3º Turno': 'hoursShift3' };
+const HOURS_KEY = {
+  '1º Turno': 'hoursShift1',
+  '2º Turno': 'hoursShift2',
+  '3º Turno': 'hoursShift3',
+};
 
 // Hook central de células cadastradas. Usado por formulários e painéis
 // para que todo o sistema reflita o cadastro de células e horas por turno.
 export function useCells() {
   const { user } = useAuth();
   const context = getWorkspaceContext();
-  const { data: cells = [], isLoading, refetch } = useQuery({
+  const {
+    data: cells = [],
+    isLoading,
+    isFetched,
+    error,
+    refetch,
+  } = useQuery({
     queryKey: ['cells', user?.id, user?.permission_version],
     queryFn: getCells,
     initialData: [],
@@ -25,14 +35,18 @@ export function useCells() {
   const scopedCells = useMemo(() => {
     const allowed = getOperatorAllowedCells({ user, allCells: cells });
     if (!context) return allowed;
-    const names = new Set(context.cells.map(c => String(c.name).trim().toLowerCase()));
-    const ids = new Set(context.cells.map(c => c.id));
-    return allowed.filter(c => ids.has(c.id) || names.has(String(c.name).trim().toLowerCase()));
+    const names = new Set(
+      context.cells.map((c) => String(c.name).trim().toLowerCase()),
+    );
+    const ids = new Set(context.cells.map((c) => c.id));
+    return allowed.filter(
+      (c) => ids.has(c.id) || names.has(String(c.name).trim().toLowerCase()),
+    );
   }, [cells, user, context]);
 
   const activeCells = useMemo(
     () => scopedCells.filter((c) => c.active !== false),
-    [scopedCells]
+    [scopedCells],
   );
 
   // Retorna as horas trabalhadas de uma célula em um turno
@@ -43,9 +57,18 @@ export function useCells() {
   };
 
   // Retorna o cadastro completo de uma célula pelo nome
-  const getCell = (cellName) => scopedCells.find((c) => c.name === cellName) || null;
+  const getCell = (cellName) =>
+    scopedCells.find((c) => c.name === cellName) || null;
 
-  return { cells: scopedCells, activeCells, getShiftHours, getCell, isLoading };
+  return {
+    cells: scopedCells,
+    activeCells,
+    getShiftHours,
+    getCell,
+    isLoading,
+    isFetched,
+    error,
+  };
 }
 
 export { HOURS_KEY };
