@@ -1,13 +1,30 @@
 import { useMemo, useRef, useState, useEffect, useCallback } from 'react';
 import { toast } from 'sonner';
-import { Copy, Save, Upload, CheckCircle2, Loader2, Lock } from 'lucide-react';
-import * as XLSX from 'xlsx';
-import { assertSafeImportFile, assertWorksheetBounds } from '@/lib/spreadsheetSecurity';
+import {
+  Copy,
+  Save,
+  Upload,
+  CheckCircle2,
+  Loader2,
+  Lock,
+  Target,
+  Info,
+} from 'lucide-react';
+import {
+  readGoalSpreadsheet,
+  importedGoalDate,
+} from '@/lib/goalSpreadsheetImport';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { supabase } from '@/lib/supabaseClient';
 import { useAuth } from '@/lib/AuthContext';
 import { useOperatorSession } from '@/hooks/useOperatorSession';
@@ -18,28 +35,49 @@ import {
   getUnitLabel,
   normalizeProductionUnit,
 } from '@/lib/productionUnitRules';
+import { CellIcon, ShiftLabel } from '@/components/daily/DailyTableElements';
 import { getCanonicalCellKey } from '@/lib/productionStagePolicyService';
 
 const SHIFTS = ['1º Turno', '2º Turno', '3º Turno'];
-const UNITS = [PRODUCTION_UNITS.SHEETS, PRODUCTION_UNITS.METERS, PRODUCTION_UNITS.PIECES, PRODUCTION_UNITS.COVERS];
+const UNITS = [
+  PRODUCTION_UNITS.SHEETS,
+  PRODUCTION_UNITS.METERS,
+  PRODUCTION_UNITS.PIECES,
+  PRODUCTION_UNITS.COVERS,
+];
 const clean = (value) => String(value ?? '').trim();
-const number = (value) => Math.max(0, Number(String(value ?? '').replace(',', '.')) || 0);
+const number = (value) =>
+  Math.max(0, Number(String(value ?? '').replace(',', '.')) || 0);
 function normalizeColumn(value) {
-  return clean(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  return clean(value)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
 }
 function pick(row, aliases) {
-  const entry = Object.entries(row).find(([key]) => aliases.includes(normalizeColumn(key)));
+  const entry = Object.entries(row).find(([key]) =>
+    aliases.includes(normalizeColumn(key)),
+  );
   return entry ? entry[1] : '';
 }
 
-export default function DailyGoalEditor({ date, activeCells = [], onSaved }) {
+export default function DailyGoalEditor({
+  date,
+  activeCells = [],
+  onSaved,
+  headerActions,
+  appearance = 'default',
+}) {
   const { user } = useAuth();
   const { isLoggedIn: isOperatorLoggedIn } = useOperatorSession();
   const fileRef = useRef(null);
   const loadSequence = useRef(0);
   const [shift, setShift] = useState(SHIFTS[0]);
   const [cellName, setCellName] = useState(activeCells[0]?.name || '');
-  const inferred = useMemo(() => getProductionMetricRule({ cell: cellName }), [cellName]);
+  const inferred = useMemo(
+    () => getProductionMetricRule({ cell: cellName }),
+    [cellName],
+  );
   const [unit, setUnit] = useState(inferred.unit);
   const [capacity, setCapacity] = useState('');
   const [target, setTarget] = useState('');
@@ -49,10 +87,11 @@ export default function DailyGoalEditor({ date, activeCells = [], onSaved }) {
   const [existingGoalId, setExistingGoalId] = useState(null);
   const [inheritedGoalDate, setInheritedGoalDate] = useState(null);
   const userRole = String(user?.role || '').toLowerCase();
-  const canEditGoals = !isOperatorLoggedIn && (
-    ['admin', 'manager', 'gestor', 'supervisor'].includes(userRole)
-    || Boolean(user?.permissions?.manage_cells) || Boolean(user?.permissions?.manage_goals)
-  );
+  const canEditGoals =
+    !isOperatorLoggedIn &&
+    (['admin', 'manager', 'gestor', 'supervisor'].includes(userRole) ||
+      Boolean(user?.permissions?.manage_cells) ||
+      Boolean(user?.permissions?.manage_goals));
   const selectedUnit = unit || inferred.unit;
 
   useEffect(() => {
@@ -70,14 +109,20 @@ export default function DailyGoalEditor({ date, activeCells = [], onSaved }) {
     setTarget('');
     setUnit(inferred.unit);
     setLoadError(null);
-    if (!finalCell || !date || !shift) { setLoadingGoal(false); return; }
+    if (!finalCell || !date || !shift) {
+      setLoadingGoal(false);
+      return;
+    }
     setLoadingGoal(true);
     try {
       const rows = await getEffectiveProductionGoals(date);
       if (sequence !== loadSequence.current) return;
       const canonicalTarget = getCanonicalCellKey(finalCell);
-      const data = rows.find(r => getCanonicalCellKey(r.cell_name || r.area_name) === canonicalTarget
-        && normalizeColumn(r.shift) === normalizeColumn(shift));
+      const data = rows.find(
+        (r) =>
+          getCanonicalCellKey(r.cell_name || r.area_name) === canonicalTarget &&
+          normalizeColumn(r.shift) === normalizeColumn(shift),
+      );
       if (data) {
         const isExactDate = data.date === date;
         setExistingGoalId(isExactDate ? data.id : null);
@@ -94,41 +139,76 @@ export default function DailyGoalEditor({ date, activeCells = [], onSaved }) {
   }, [date, shift, cellName, inferred.unit]);
   useEffect(() => {
     void loadExistingGoal();
-    return () => { loadSequence.current += 1; };
+    return () => {
+      loadSequence.current += 1;
+    };
   }, [loadExistingGoal]);
 
   const saveGoal = async () => {
     if (!canEditGoals) {
-      toast.warning('Acesso Restrito: Apenas perfis de Gestor e Supervisor têm permissão para cadastrar ou alterar metas de produção.');
+      toast.warning(
+        'Acesso Restrito: Apenas perfis de Gestor e Supervisor têm permissão para cadastrar ou alterar metas de produção.',
+      );
       return;
     }
     if (loadingGoal || loadError) return;
     const finalCell = clean(cellName);
-    if (!finalCell) { toast.error('Selecione uma célula para salvar a meta.'); return; }
+    if (!finalCell) {
+      toast.error('Selecione uma célula para salvar a meta.');
+      return;
+    }
     setSaving(true);
     try {
       const metricUnit = normalizeProductionUnit(selectedUnit);
-      const metricRule = getProductionMetricRule({ cell: finalCell, metric_unit: metricUnit });
+      const metricRule = getProductionMetricRule({
+        cell: finalCell,
+        metric_unit: metricUnit,
+      });
       // Dates/units remain explicit revisions. The server owns update timestamps.
-      const { data: savedGoal, error } = await supabase.from('production_daily_goals')
-        .upsert({ date, shift, cell_name: finalCell, area_name: finalCell,
-          metric_unit: metricUnit, metric_unit_label: getUnitLabel(metricUnit),
-          metric_name: metricRule.metricName, capacity: number(capacity), target: number(target),
-        }, { onConflict: 'date,shift,cell_name,metric_unit' }).select('*').single();
+      const { data: savedGoal, error } = await supabase
+        .from('production_daily_goals')
+        .upsert(
+          {
+            date,
+            shift,
+            cell_name: finalCell,
+            area_name: finalCell,
+            metric_unit: metricUnit,
+            metric_unit_label: getUnitLabel(metricUnit),
+            metric_name: metricRule.metricName,
+            capacity: number(capacity),
+            target: number(target),
+          },
+          { onConflict: 'date,shift,cell_name,metric_unit' },
+        )
+        .select('*')
+        .single();
       if (error) throw error;
-      if (!savedGoal?.id || savedGoal.date !== date) throw new Error('O banco não confirmou a persistência da meta na data selecionada.');
+      if (!savedGoal?.id || savedGoal.date !== date)
+        throw new Error(
+          'O banco não confirmou a persistência da meta na data selecionada.',
+        );
       setExistingGoalId(savedGoal.id);
       setInheritedGoalDate(null);
-      toast.success(existingGoalId ? 'Meta atualizada com sucesso.' : 'Meta diária salva com sucesso.', {
-        description: `Valor e unidade vigentes a partir de ${date.split('-').reverse().join('/')}, até a próxima revisão desta célula e turno.`,
-      });
+      toast.success(
+        existingGoalId
+          ? 'Meta atualizada com sucesso.'
+          : 'Meta diária salva com sucesso.',
+        {
+          description: `Valor e unidade vigentes a partir de ${date.split('-').reverse().join('/')}, até a próxima revisão desta célula e turno.`,
+        },
+      );
       await onSaved?.();
       await loadExistingGoal();
     } catch (error) {
-      toast.error(/row-level security policy|permission denied/i.test(error.message || '')
-        ? 'Acesso Restrito: Seu perfil de usuário não possui permissão no banco de dados para alterar metas.'
-        : `Não foi possível salvar a meta: ${error.message}`);
-    } finally { setSaving(false); }
+      toast.error(
+        /row-level security policy|permission denied/i.test(error.message || '')
+          ? 'Acesso Restrito: Seu perfil de usuário não possui permissão no banco de dados para alterar metas.'
+          : `Não foi possível salvar a meta: ${error.message}`,
+      );
+    } finally {
+      setSaving(false);
+    }
   };
 
   const duplicatePreviousDay = async () => {
@@ -141,20 +221,33 @@ export default function DailyGoalEditor({ date, activeCells = [], onSaved }) {
       // Copy what was effective yesterday, including inherited goals, not
       // obsolete unit rows or only records physically inserted yesterday.
       const effective = await getEffectiveProductionGoals(previousDate);
-      const rows = effective.map(row => ({ date, shift: row.shift, cell_name: row.cell_name,
-        area_name: row.area_name, metric_unit: row.metric_unit,
-        metric_unit_label: row.metric_unit_label, metric_name: row.metric_name,
-        capacity: row.capacity, target: row.target,
+      const rows = effective.map((row) => ({
+        date,
+        shift: row.shift,
+        cell_name: row.cell_name,
+        area_name: row.area_name,
+        metric_unit: row.metric_unit,
+        metric_unit_label: row.metric_unit_label,
+        metric_name: row.metric_name,
+        capacity: row.capacity,
+        target: row.target,
       }));
-      if (!rows.length) { toast.info('O dia anterior não tem metas para duplicar.'); return; }
-      const { error } = await supabase.from('production_daily_goals')
+      if (!rows.length) {
+        toast.info('O dia anterior não tem metas para duplicar.');
+        return;
+      }
+      const { error } = await supabase
+        .from('production_daily_goals')
         .upsert(rows, { onConflict: 'date,shift,cell_name,metric_unit' });
       if (error) throw error;
       toast.success('Metas vigentes do dia anterior duplicadas.');
       await onSaved?.();
       await loadExistingGoal();
-    } catch (error) { toast.error(`Falha ao duplicar metas: ${error.message}`); }
-    finally { setSaving(false); }
+    } catch (error) {
+      toast.error(`Falha ao duplicar metas: ${error.message}`);
+    } finally {
+      setSaving(false);
+    }
   };
 
   const importGoals = async (event) => {
@@ -164,81 +257,279 @@ export default function DailyGoalEditor({ date, activeCells = [], onSaved }) {
     if (!file) return;
     setSaving(true);
     try {
-      assertSafeImportFile(file, ['xlsx', 'xls', 'csv']);
-      const workbook = XLSX.read(await file.arrayBuffer(), { type: 'array' });
-      const sheet = workbook.Sheets[workbook.SheetNames[0]];
-      assertWorksheetBounds(sheet, XLSX.utils);
-      const rows = XLSX.utils.sheet_to_json(sheet, { defval: '' });
-      const payload = rows.map(row => {
-        const cell = clean(pick(row, ['celula', 'célula', 'area', 'área', 'cell']));
-        const metricUnit = normalizeProductionUnit(pick(row, ['unidade', 'unit', 'metric_unit']) || getProductionMetricRule({ cell }).unit);
-        const metricRule = getProductionMetricRule({ cell, metric_unit: metricUnit });
-        return { date: clean(pick(row, ['data', 'date'])) || date,
-          shift: clean(pick(row, ['turno', 'shift'])) || shift, cell_name: cell,
-          area_name: clean(pick(row, ['area', 'área'])) || cell,
-          metric_unit: metricUnit, metric_unit_label: getUnitLabel(metricUnit), metric_name: metricRule.metricName,
-          capacity: number(pick(row, ['capacidade', 'capac', 'capacity'])), target: number(pick(row, ['meta', 'target'])),
-        };
-      }).filter(row => row.cell_name);
-      if (!payload.length) { toast.error('Não encontrei linhas de metas na planilha.'); return; }
-      const { error } = await supabase.from('production_daily_goals')
+      const { rows, date1904 } = await readGoalSpreadsheet(file);
+      const payload = rows
+        .map((row) => {
+          const cell = clean(
+            pick(row, ['celula', 'célula', 'area', 'área', 'cell']),
+          );
+          const metricUnit = normalizeProductionUnit(
+            pick(row, ['unidade', 'unit', 'metric_unit']) ||
+              getProductionMetricRule({ cell }).unit,
+          );
+          const metricRule = getProductionMetricRule({
+            cell,
+            metric_unit: metricUnit,
+          });
+          return {
+            date: importedGoalDate(pick(row, ['data', 'date']), date, {
+              date1904,
+            }),
+            shift: clean(pick(row, ['turno', 'shift'])) || shift,
+            cell_name: cell,
+            area_name: clean(pick(row, ['area', 'área'])) || cell,
+            metric_unit: metricUnit,
+            metric_unit_label: getUnitLabel(metricUnit),
+            metric_name: metricRule.metricName,
+            capacity: number(pick(row, ['capacidade', 'capac', 'capacity'])),
+            target: number(pick(row, ['meta', 'target'])),
+          };
+        })
+        .filter((row) => row.cell_name);
+      if (!payload.length) {
+        toast.error('Não encontrei linhas de metas na planilha.');
+        return;
+      }
+      const { error } = await supabase
+        .from('production_daily_goals')
         .upsert(payload, { onConflict: 'date,shift,cell_name,metric_unit' });
       if (error) throw error;
       toast.success(`${payload.length} meta(s) importada(s).`);
       await onSaved?.();
       await loadExistingGoal();
-    } catch (error) { toast.error(`Falha ao importar metas: ${error.message}`); }
-    finally { setSaving(false); }
+    } catch (error) {
+      toast.error(`Falha ao importar metas: ${error.message}`);
+    } finally {
+      setSaving(false);
+    }
   };
   const isEditing = !!existingGoalId;
-  const fieldsDisabled = !canEditGoals || loadingGoal || saving || Boolean(loadError);
+  const fieldsDisabled =
+    !canEditGoals || loadingGoal || saving || Boolean(loadError);
 
   return (
-    <Card className="border-border/60 shadow-sm bg-card rounded-2xl overflow-hidden">
+    <Card
+      className={`border-border/60 shadow-sm bg-card rounded-2xl overflow-hidden ${appearance === 'management' ? 'daily-goal-management' : ''}`}
+    >
       <CardHeader className="pb-3 border-b border-border/40">
         <div className="flex items-center justify-between gap-2 flex-wrap">
-          <CardTitle className="text-base font-bold text-foreground">Metas por célula e unidade</CardTitle>
-          {loadingGoal && <span className="flex items-center gap-1.5 text-xs text-muted-foreground"><Loader2 className="w-3.5 h-3.5 animate-spin text-primary" /> Carregando meta…</span>}
-          {!loadingGoal && !canEditGoals && <span className="flex items-center gap-1.5 text-xs text-amber-600 dark:text-amber-400 font-semibold bg-amber-50 dark:bg-amber-950/40 px-2.5 py-1 rounded-full border border-amber-200 dark:border-amber-800/60"><Lock className="w-3.5 h-3.5" /> Somente Leitura — Alteração restrita a Supervisores e Gestores</span>}
-          {!loadingGoal && canEditGoals && isEditing && <span className="flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400 font-semibold bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-1 rounded-full border border-emerald-200 dark:border-emerald-800/60"><CheckCircle2 className="w-3.5 h-3.5" /> Meta cadastrada — editando</span>}
-          {!loadingGoal && canEditGoals && !isEditing && inheritedGoalDate && <span className="flex items-center gap-1.5 text-xs text-blue-600 dark:text-blue-400 font-semibold bg-blue-50 dark:bg-blue-950/40 px-2.5 py-1 rounded-full border border-blue-200 dark:border-blue-800/60">Meta herdada de {inheritedGoalDate.split('-').reverse().join('/')} — salve para personalizar o dia</span>}
+          <CardTitle className="daily-goal-heading text-base font-bold text-foreground">
+            {appearance === 'management' && (
+              <span>
+                <Target className="size-6" aria-hidden="true" />
+              </span>
+            )}
+            Metas por célula e unidade
+          </CardTitle>
+          {headerActions}
         </div>
-        {loadError && <div role="alert" className="mt-3 text-sm text-destructive">Não foi possível confirmar a meta vigente. Nenhum valor foi substituído.<Button type="button" variant="outline" size="sm" onClick={loadExistingGoal} className="ml-2">Tentar novamente</Button></div>}
+        <div className="daily-goal-state flex flex-wrap items-center gap-2">
+          {loadingGoal && (
+            <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-primary" />{' '}
+              Carregando meta…
+            </span>
+          )}
+          {!loadingGoal && !canEditGoals && (
+            <span className="flex items-center gap-1.5 text-xs text-amber-600 dark:text-amber-400 font-semibold bg-amber-50 dark:bg-amber-950/40 px-2.5 py-1 rounded-full border border-amber-200 dark:border-amber-800/60">
+              <Lock className="w-3.5 h-3.5" /> Somente Leitura — Alteração
+              restrita a Supervisores e Gestores
+            </span>
+          )}
+          {!loadingGoal && canEditGoals && isEditing && (
+            <span className="flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400 font-semibold bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-1 rounded-full border border-emerald-200 dark:border-emerald-800/60">
+              <CheckCircle2 className="w-3.5 h-3.5" /> Meta cadastrada —
+              editando
+            </span>
+          )}
+          {!loadingGoal && canEditGoals && !isEditing && inheritedGoalDate && (
+            <span className="flex items-center gap-1.5 text-xs text-blue-600 dark:text-blue-400 font-semibold bg-blue-50 dark:bg-blue-950/40 px-2.5 py-1 rounded-full border border-blue-200 dark:border-blue-800/60">
+              <Info className="size-4 shrink-0" aria-hidden="true" />
+              Meta herdada de {inheritedGoalDate
+                .split('-')
+                .reverse()
+                .join('/')}{' '}
+              — salve para personalizar o dia
+            </span>
+          )}
+        </div>
+        {loadError && (
+          <div role="alert" className="mt-3 text-sm text-destructive">
+            Não foi possível confirmar a meta vigente. Nenhum valor foi
+            substituído.
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={loadExistingGoal}
+              className="ml-2"
+            >
+              Tentar novamente
+            </Button>
+          </div>
+        )}
       </CardHeader>
-      <CardContent className="pt-4 grid grid-cols-1 md:grid-cols-6 gap-3 items-end">
+      <CardContent
+        className={`daily-goal-fields pt-4 grid grid-cols-1 gap-3 items-end ${appearance === 'management' ? 'sm:grid-cols-2 xl:grid-cols-5' : 'md:grid-cols-6'}`}
+      >
         <div className="space-y-1.5">
           <Label className="text-xs font-bold text-foreground">Turno</Label>
-          <Select value={shift} onValueChange={setShift} disabled={!canEditGoals || saving}>
-            <SelectTrigger aria-label="Turno da meta" className="rounded-xl h-10 border-border/70 text-xs font-semibold bg-background/60"><SelectValue /></SelectTrigger>
-            <SelectContent className="rounded-xl">{SHIFTS.map(item => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent>
+          <Select
+            value={shift}
+            onValueChange={setShift}
+            disabled={!canEditGoals || saving}
+          >
+            <SelectTrigger
+              aria-label="Turno da meta"
+              className="rounded-xl h-10 border-border/70 text-xs font-semibold bg-background/60"
+            >
+              <SelectValue>
+                {appearance === 'management' ? (
+                  <ShiftLabel shift={shift} />
+                ) : undefined}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent className="rounded-xl">
+              {SHIFTS.map((item) => (
+                <SelectItem key={item} value={item}>
+                  {item}
+                </SelectItem>
+              ))}
+            </SelectContent>
           </Select>
         </div>
-        <div className="space-y-1.5 md:col-span-2">
+        <div
+          className={`space-y-1.5 ${appearance === 'management' ? '' : 'md:col-span-2'}`}
+        >
           <Label className="text-xs font-bold text-foreground">Célula</Label>
-          <Select value={cellName} onValueChange={setCellName} disabled={!canEditGoals || saving}>
-            <SelectTrigger aria-label="Célula da meta" className="rounded-xl h-10 border-border/70 text-xs font-semibold bg-background/60"><SelectValue placeholder="Selecione" /></SelectTrigger>
-            <SelectContent className="rounded-xl">{activeCells.map(cell => <SelectItem key={cell.id || cell.name} value={cell.name}>{cell.name}</SelectItem>)}</SelectContent>
+          <Select
+            value={cellName}
+            onValueChange={setCellName}
+            disabled={!canEditGoals || saving}
+          >
+            <SelectTrigger
+              aria-label="Célula da meta"
+              className="rounded-xl h-10 border-border/70 text-xs font-semibold bg-background/60"
+            >
+              <SelectValue placeholder="Selecione">
+                {appearance === 'management' && cellName ? (
+                  <span className="flex items-center gap-2">
+                    <CellIcon cell={cellName} />
+                    <span className="truncate">{cellName}</span>
+                  </span>
+                ) : undefined}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent className="rounded-xl">
+              {activeCells.map((cell) => (
+                <SelectItem key={cell.id || cell.name} value={cell.name}>
+                  {cell.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
           </Select>
         </div>
         <div className="space-y-1.5">
           <Label className="text-xs font-bold text-foreground">Unidade</Label>
-          <Select value={selectedUnit} onValueChange={setUnit} disabled={fieldsDisabled}>
-            <SelectTrigger aria-label="Unidade da meta" className="rounded-xl h-10 border-border/70 text-xs font-semibold bg-background/60"><SelectValue /></SelectTrigger>
-            <SelectContent className="rounded-xl">{UNITS.map(item => <SelectItem key={item} value={item}>{getUnitLabel(item)}</SelectItem>)}</SelectContent>
+          <Select
+            value={selectedUnit}
+            onValueChange={setUnit}
+            disabled={fieldsDisabled}
+          >
+            <SelectTrigger
+              aria-label="Unidade da meta"
+              className="rounded-xl h-10 border-border/70 text-xs font-semibold bg-background/60"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent className="rounded-xl">
+              {UNITS.map((item) => (
+                <SelectItem key={item} value={item}>
+                  {getUnitLabel(item)}
+                </SelectItem>
+              ))}
+            </SelectContent>
           </Select>
         </div>
-        <div className="space-y-1.5"><Label className="text-xs font-bold text-foreground">Capacidade</Label>
-          <Input type="number" min="0" aria-label="Capacidade da meta" disabled={fieldsDisabled} value={capacity} onChange={event => setCapacity(event.target.value)} placeholder="0" className={`rounded-xl h-10 text-xs font-semibold ${isEditing ? 'border-emerald-500/50 bg-emerald-500/5' : ''}`} />
+        <div className="space-y-1.5">
+          <Label className="text-xs font-bold text-foreground">
+            Capacidade
+          </Label>
+          <Input
+            type="number"
+            min="0"
+            aria-label="Capacidade da meta"
+            disabled={fieldsDisabled}
+            value={capacity}
+            onChange={(event) => setCapacity(event.target.value)}
+            placeholder="0"
+            className={`rounded-xl h-10 text-xs font-semibold ${isEditing ? 'border-emerald-500/50 bg-emerald-500/5' : ''}`}
+          />
         </div>
-        <div className="space-y-1.5"><Label className="text-xs font-bold text-foreground">Meta</Label>
-          <Input type="number" min="0" aria-label="Valor da meta" disabled={fieldsDisabled} value={target} onChange={event => setTarget(event.target.value)} placeholder="0" className={`rounded-xl h-10 text-xs font-semibold ${isEditing ? 'border-emerald-500/50 bg-emerald-500/5' : ''}`} />
+        <div className="space-y-1.5">
+          <Label className="text-xs font-bold text-foreground">Meta</Label>
+          <Input
+            type="number"
+            min="0"
+            aria-label="Valor da meta"
+            data-goal-target="true"
+            disabled={fieldsDisabled}
+            value={target}
+            onChange={(event) => setTarget(event.target.value)}
+            placeholder="0"
+            className={`rounded-xl h-10 text-xs font-semibold ${isEditing ? 'border-emerald-500/50 bg-emerald-500/5' : ''}`}
+          />
         </div>
-        <div className="md:col-span-6 text-xs text-muted-foreground">A revisão define valor e unidade somente para a célula, turno e vigência selecionados. Trocar a unidade não converte apontamentos antigos nem altera outros turnos.</div>
-        <div className="md:col-span-6 flex flex-wrap gap-2 pt-2">
-          <Button type="button" onClick={saveGoal} disabled={fieldsDisabled} title={!canEditGoals ? 'Apenas perfis de Gestor e Supervisor podem alterar metas' : ''} className="gap-2 bg-[#1A2238] hover:bg-[#111728] text-white font-bold rounded-xl h-10 px-5 shadow-sm text-xs"><Save className="w-4 h-4" /> {isEditing ? 'Atualizar meta' : 'Salvar meta'}</Button>
-          <Button type="button" variant="outline" onClick={duplicatePreviousDay} disabled={fieldsDisabled} className="gap-2 rounded-xl h-10 text-xs font-semibold border-border/80 bg-card hover:bg-secondary/50"><Copy className="w-4 h-4" /> Duplicar dia anterior</Button>
-          <Button type="button" variant="outline" onClick={() => fileRef.current?.click()} disabled={fieldsDisabled} className="gap-2 rounded-xl h-10 text-xs font-semibold border-border/80 bg-card hover:bg-secondary/50"><Upload className="w-4 h-4" /> Importar planilha</Button>
-          <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={importGoals} disabled={fieldsDisabled} />
+        <div
+          className={`daily-goal-help text-xs text-muted-foreground ${appearance === 'management' ? 'sm:col-span-2 xl:col-span-5' : 'md:col-span-6'}`}
+        >
+          A revisão define valor e unidade somente para a célula, turno e
+          vigência selecionados. Trocar a unidade não converte apontamentos
+          antigos nem altera outros turnos.
+        </div>
+        <div
+          className={`daily-goal-actions flex flex-wrap gap-2 pt-2 ${appearance === 'management' ? 'sm:col-span-2 xl:col-span-5' : 'md:col-span-6'}`}
+        >
+          <Button
+            type="button"
+            onClick={saveGoal}
+            disabled={fieldsDisabled}
+            title={
+              !canEditGoals
+                ? 'Apenas perfis de Gestor e Supervisor podem alterar metas'
+                : ''
+            }
+            className="gap-2 bg-[#1A2238] hover:bg-[#111728] text-white font-bold rounded-xl h-10 px-5 shadow-sm text-xs"
+          >
+            <Save className="w-4 h-4" />{' '}
+            {isEditing ? 'Atualizar meta' : 'Salvar meta'}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={duplicatePreviousDay}
+            disabled={fieldsDisabled}
+            className="gap-2 rounded-xl h-10 text-xs font-semibold border-border/80 bg-card hover:bg-secondary/50"
+          >
+            <Copy className="w-4 h-4" /> Duplicar dia anterior
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => fileRef.current?.click()}
+            disabled={fieldsDisabled}
+            className="gap-2 rounded-xl h-10 text-xs font-semibold border-border/80 bg-card hover:bg-secondary/50"
+          >
+            <Upload className="w-4 h-4" /> Importar planilha
+          </Button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".xlsx,.xls,.csv"
+            className="hidden"
+            onChange={importGoals}
+            disabled={fieldsDisabled}
+          />
         </div>
       </CardContent>
     </Card>

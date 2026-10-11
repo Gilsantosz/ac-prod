@@ -1,0 +1,485 @@
+/* Management surface follows the Daily Summary palette without changing other pages. */
+.cells-goals-page {
+  @apply mx-auto min-h-full w-full max-w-[1680px] space-y-6 bg-gradient-to-br from-slate-50 via-blue-50/50 to-slate-50 p-4 text-slate-950 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 dark:text-slate-100 sm:p-6 lg:p-8;
+}
+.cells-goals-page .cells-page-header {
+  @apply flex flex-col justify-between gap-5 xl:flex-row xl:items-center;
+}
+.cells-goals-page .cells-page-header h1 {
+  @apply text-2xl font-extrabold tracking-tight sm:text-3xl;
+}
+.cells-goals-page .cells-page-header p {
+  @apply mt-1 text-sm text-slate-500 dark:text-slate-400 sm:text-base;
+}
+.cells-goals-page .cells-header-icon {
+  @apply flex size-14 shrink-0 items-center justify-center rounded-2xl bg-blue-100 text-blue-600 dark:bg-blue-950 dark:text-blue-300;
+}
+.cells-goals-page .cells-header-actions {
+  @apply flex flex-wrap gap-3;
+}
+.cells-goals-page .cells-primary-button,
+.cells-admin-dialog[role="dialog"] button[type="submit"] {
+  @apply h-11 gap-2 rounded-xl bg-blue-600 px-5 font-semibold text-white shadow-sm hover:bg-blue-700 focus-visible:ring-blue-500;
+}
+.cells-goals-page .cells-outline-button {
+  @apply h-11 gap-2 rounded-xl border-blue-200 bg-white px-5 font-semibold text-blue-600 hover:bg-blue-50 dark:border-blue-800 dark:bg-slate-900 dark:text-blue-300 dark:hover:bg-blue-950;
+}
+.cells-goals-page .cells-kpi-grid {
+  @apply grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5;
+}
+.cells-goals-page .cells-kpi-card {
+  @apply flex min-w-0 items-center gap-3 rounded-2xl border-slate-200/80 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-5;
+}
+.cells-goals-page .cells-kpi-card:last-child {
+  @apply col-span-2 sm:col-span-1;
+}
+.cells-goals-page .cells-kpi-card p {
+  @apply text-xs font-semibold text-slate-500 dark:text-slate-400 sm:text-sm;
+}
+.cells-goals-page .cells-kpi-card strong {
+  @apply mt-1 block text-3xl font-extrabold tabular-nums;
+}
+.cells-goals-page .cells-kpi-icon {
+  @apply flex size-12 shrink-0 items-center justify-center rounded-full;
+}
+.cells-goals-page .cells-tone-blue {
+  @apply bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-300;
+}
+.cells-goals-page .cells-tone-green {
+  @apply bg-emerald-50 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-300;
+}
+.cells-goals-page .cells-tone-slate {
+  @apply bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-300;
+}
+.cells-goals-page .cells-tone-amber {
+  @apply bg-amber-50 text-amber-600 dark:bg-amber-950 dark:text-amber-300;
+}
+.cells-goals-page .cells-tabs {
+  @apply flex h-auto w-full justify-start gap-0 rounded-xl border border-slate-200/70 bg-white p-0 dark:border-slate-800 dark:bg-slate-900;
+}
+.cells-goals-page .cells-tab {
+  @apply min-h-14 min-w-0 flex-1 gap-2 whitespace-normal rounded-none border-b-[3px] border-transparent px-2 py-3 text-xs font-semibold text-slate-500 shadow-none transition-colors first:rounded-tl-xl last:rounded-tr-xl data-[state=active]:border-blue-600 data-[state=active]:bg-blue-50 data-[state=active]:text-blue-600 data-[state=active]:shadow-none dark:text-slate-400 dark:data-[state=active]:bg-blue-950 dark:data-[state=active]:text-blue-300 sm:flex-none sm:gap-3 sm:px-6 sm:text-base;
+}
+.cells-goals-page .cells-filters {
+  @apply grid gap-3 lg:grid-cols-[1fr_1fr_190px];
+}
+.cells-goals-page .cells-filters input,
+.cells-goals-page .cells-filters button {
+  @apply h-11 rounded-xl border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900;
+}
+.cells-goals-page .cells-filters input {
+  @apply pl-11;
+}
+.cells-goals-page .cells-search-icon {
+  @apply pointer-events-none absolute left-4 top-3 size-5 text-slate-500;
+}
+.cells-goals-page .cells-card-grid {
+  @apply grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3;
+}
+@media (min-width: 1180px) {
+  .cells-goals-page .cells-card-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.cells-goals-page .cells-catalog-card {
+  @apply flex min-w-0 flex-col gap-4 rounded-2xl border-slate-200/80 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-5;
+}
+.cells-goals-page .cells-card-heading {
+  @apply flex items-center justify-between gap-2;
+}
+.cells-goals-page .cells-card-heading h2,
+.cells-goals-page .cells-links-card h2 {
+  @apply break-words text-lg font-extrabold tracking-tight;
+}
+.cells-goals-page .cells-status {
+  @apply inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold;
+}
+.cells-goals-page .cells-status-active {
+  @apply bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300;
+}
+.cells-goals-page .cells-status-inactive {
+  @apply bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400;
+}
+.cells-goals-page .cells-card-stats {
+  @apply grid grid-cols-[0.6fr_0.8fr_1.8fr] items-center rounded-xl bg-slate-50 py-3 dark:bg-slate-800/50;
+}
+.cells-goals-page .cells-card-stats > div {
+  @apply min-w-0 px-2 text-center;
+}
+.cells-goals-page .cells-card-stats > div + div {
+  @apply border-l border-slate-200 dark:border-slate-700;
+}
+.cells-goals-page .cells-card-stats > div:last-child {
+  @apply text-left;
+}
+.cells-goals-page .cells-card-stats > div > span {
+  @apply block text-xs font-medium text-slate-500 dark:text-slate-400;
+}
+.cells-goals-page .cells-card-stats strong {
+  @apply mt-2 block text-base font-extrabold tabular-nums;
+}
+.cells-goals-page .cells-shift-hours {
+  @apply mt-2 flex flex-wrap gap-1;
+}
+.cells-goals-page .cells-shift-hours > span {
+  @apply inline-flex items-center rounded-lg bg-amber-50 px-1.5 py-1 text-[11px] font-bold text-amber-950 dark:bg-amber-950 dark:text-amber-100;
+}
+.cells-goals-page .cells-shift-hours > span:nth-child(2) {
+  @apply bg-sky-100 text-sky-950 dark:bg-sky-950 dark:text-sky-100;
+}
+.cells-goals-page .cells-shift-hours > span:nth-child(3) {
+  @apply bg-violet-100 text-violet-950 dark:bg-violet-950 dark:text-violet-100;
+}
+.cells-goals-page .cells-machine-list {
+  @apply flex-1 overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800;
+}
+.cells-goals-page .cells-machine-heading {
+  @apply flex items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-1 dark:border-slate-800 dark:bg-slate-800/50;
+}
+.cells-goals-page .cells-machine-heading > span {
+  @apply flex items-center gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400;
+}
+.cells-goals-page .cells-machine-heading button {
+  @apply h-9 gap-1 px-1 text-blue-600 hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-950;
+}
+.cells-goals-page .cells-machine-rows {
+  @apply max-h-64 overflow-y-auto;
+}
+.cells-goals-page .cells-machine-row {
+  @apply flex items-center gap-1 border-b border-slate-100 px-3 py-3 last:border-b-0 dark:border-slate-800;
+}
+.cells-goals-page .cells-machine-row h3 {
+  @apply truncate text-sm font-bold;
+}
+.cells-goals-page .cells-machine-row p {
+  @apply mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400;
+}
+.cells-goals-page .cells-machine-row .cells-status {
+  @apply mr-1 px-2 py-1 text-[11px];
+}
+.cells-goals-page .cells-icon-action {
+  @apply size-9 shrink-0 rounded-lg text-slate-500 hover:bg-blue-50 hover:text-blue-600 dark:text-slate-400 dark:hover:bg-blue-950 dark:hover:text-blue-300;
+}
+.cells-goals-page .cells-switch {
+  @apply data-[state=checked]:bg-blue-600 data-[state=unchecked]:bg-slate-300 dark:data-[state=unchecked]:bg-slate-600;
+}
+.cells-goals-page .cells-switch > span {
+  @apply bg-white;
+}
+.cells-goals-page .cells-card-footer {
+  @apply flex flex-wrap items-center justify-between gap-1 border-t border-slate-100 pt-3 dark:border-slate-800;
+}
+.cells-goals-page .cells-details-button {
+  @apply gap-1 px-2 text-blue-600 hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-950;
+}
+.cells-goals-page .cells-empty,
+.cells-goals-page .cells-empty-machine,
+.cells-goals-page .cells-empty-operators {
+  @apply flex flex-col items-center justify-center gap-3 text-center text-sm text-slate-500 dark:text-slate-400;
+}
+.cells-goals-page .cells-empty {
+  @apply rounded-2xl border border-dashed border-slate-200 bg-white p-8 dark:border-slate-700 dark:bg-slate-900;
+}
+.cells-goals-page .cells-empty h2 {
+  @apply font-semibold text-slate-950 dark:text-slate-100;
+}
+.cells-goals-page .cells-empty-machine {
+  @apply min-h-28 p-5;
+}
+.cells-goals-page .cells-empty-machine > svg {
+  @apply rounded-full bg-slate-100 p-3 box-content dark:bg-slate-800;
+}
+.cells-goals-page .cells-date-controls {
+  @apply flex flex-wrap items-center gap-2;
+}
+.cells-goals-page .cells-date-controls button {
+  @apply h-10 rounded-xl border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900;
+}
+.cells-goals-page .cells-date-controls input {
+  @apply h-10 w-[158px] rounded-xl border-slate-200 bg-white font-semibold dark:border-slate-700 dark:bg-slate-900;
+}
+.cells-goals-page .cells-goals-table-card {
+  @apply overflow-hidden rounded-2xl border-slate-200/80 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900;
+}
+.cells-goals-page .cells-section-heading {
+  @apply border-b border-slate-100 p-5 dark:border-slate-800;
+}
+.cells-goals-page .cells-section-heading > p {
+  @apply mt-1 pl-12 text-sm text-slate-500 dark:text-slate-400;
+}
+.cells-goals-page .cells-table-scroll {
+  @apply max-h-[560px] overflow-auto;
+}
+.cells-goals-page .cells-goals-table {
+  @apply w-full min-w-[940px] text-left text-sm;
+}
+.cells-goals-page .cells-goals-table thead {
+  @apply sticky top-0 z-10 bg-slate-50 text-slate-500 dark:bg-slate-800 dark:text-slate-300;
+}
+.cells-goals-page .cells-goals-table th,
+.cells-goals-page .cells-goals-table td {
+  @apply border-b border-slate-100 px-5 py-3 dark:border-slate-800;
+}
+.cells-goals-page .cells-goals-table th {
+  @apply font-semibold;
+}
+.cells-goals-page .cells-goals-table tbody tr:nth-child(even) {
+  @apply bg-slate-50/70 dark:bg-slate-800/30;
+}
+.cells-goals-page .cells-goals-table tbody tr:hover {
+  @apply bg-blue-50 dark:bg-blue-950/40;
+}
+.cells-goals-page .cells-target-number {
+  @apply text-base font-extrabold tabular-nums text-blue-600 dark:text-blue-300;
+}
+.cells-goals-page .cells-capacity-pill {
+  @apply inline-block whitespace-nowrap rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-600 dark:bg-blue-950 dark:text-blue-300;
+}
+.cells-goals-page .cells-monthly-goals {
+  @apply overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900;
+}
+.cells-goals-page .cells-monthly-goals summary {
+  @apply flex min-h-14 cursor-pointer items-center gap-3 p-5 font-semibold;
+}
+.cells-goals-page .cells-monthly-goals[open] summary {
+  @apply border-b border-slate-200 dark:border-slate-800;
+}
+.cells-goals-page .cells-links-banner {
+  @apply flex flex-col justify-between gap-4 rounded-2xl border border-blue-200 bg-blue-50 p-4 dark:border-blue-800 dark:bg-blue-950/40 sm:flex-row sm:items-center;
+}
+.cells-goals-page .cells-links-banner h2 {
+  @apply text-base font-extrabold;
+}
+.cells-goals-page .cells-links-banner p {
+  @apply mt-1 text-sm text-slate-500 dark:text-slate-400;
+}
+.cells-goals-page .cells-links-banner > a {
+  @apply self-start sm:self-auto;
+}
+.cells-goals-page .cells-links-card {
+  @apply overflow-hidden rounded-2xl border-slate-200/80 bg-slate-50 shadow-sm dark:border-slate-800 dark:bg-slate-900;
+}
+.cells-goals-page .cells-links-card header {
+  @apply flex items-center justify-between gap-2 border-b border-slate-100 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900;
+}
+.cells-goals-page .cells-links-card header > span {
+  @apply whitespace-nowrap border-slate-200 bg-slate-50 text-xs dark:border-slate-700 dark:bg-slate-800;
+}
+.cells-goals-page .cells-operator-list {
+  @apply min-h-40 space-y-2 p-3;
+}
+.cells-goals-page .cells-empty-operators {
+  @apply min-h-36;
+}
+.cells-goals-page .cells-operator-row {
+  @apply flex min-w-0 items-center gap-3 rounded-xl border border-slate-100 bg-white p-3 dark:border-slate-800 dark:bg-slate-950/40;
+}
+.cells-goals-page .cells-operator-avatar {
+  @apply flex size-10 shrink-0 items-center justify-center rounded-full bg-slate-100 text-sm font-bold text-slate-500 dark:bg-slate-800 dark:text-slate-300;
+}
+.cells-goals-page .cells-operator-row h3 {
+  @apply truncate text-sm font-bold;
+}
+.cells-goals-page .cells-operator-row p {
+  @apply mt-0.5 text-xs text-slate-500 dark:text-slate-400;
+}
+.cells-goals-page .cells-operator-row > span:last-child {
+  @apply shrink-0;
+}
+.cells-admin-dialog[role="dialog"] {
+  @apply max-h-[90dvh] overflow-y-auto rounded-2xl border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900;
+}
+.cells-admin-dialog[role="dialog"] button.bg-primary {
+  @apply bg-blue-600 text-white hover:bg-blue-700;
+}
+.cells-admin-dialog[role="dialog"] .cells-primary-button {
+  @apply text-white;
+}
+@media (max-width: 479px) {
+  .cells-goals-page .cells-kpi-card {
+    @apply gap-2 p-3;
+  }
+  .cells-goals-page .cells-kpi-icon {
+    @apply size-9;
+  }
+  .cells-goals-page .cells-kpi-icon svg {
+    @apply size-5;
+  }
+  .cells-goals-page .cells-card-heading h2 {
+    @apply text-base;
+  }
+  .cells-goals-page .cells-machine-row .cells-status {
+    @apply hidden;
+  }
+  .cells-goals-page .cells-card-stats {
+    @apply grid-cols-[0.55fr_0.7fr_1.6fr];
+  }
+  .cells-goals-page .cells-operator-row {
+    @apply gap-2 p-2.5;
+  }
+}
+.cells-goals-page .daily-goal-management {
+  @apply border-slate-200/80 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900;
+}
+.cells-goals-page .daily-goal-management > div:first-child {
+  @apply p-5;
+}
+.cells-goals-page .daily-goal-management .daily-goal-heading {
+  @apply flex items-center gap-3 text-lg font-extrabold text-slate-950 dark:text-slate-100;
+}
+.cells-goals-page .daily-goal-management .daily-goal-heading > span {
+  @apply flex size-10 items-center justify-center rounded-xl bg-blue-100 text-blue-600 dark:bg-blue-950 dark:text-blue-300;
+}
+.cells-goals-page .daily-goal-management .daily-goal-state:not(:empty) {
+  @apply mt-4;
+}
+.cells-goals-page .daily-goal-management .daily-goal-state > span {
+  @apply w-full rounded-xl p-3 text-sm;
+}
+.cells-goals-page .daily-goal-management .daily-goal-fields {
+  @apply gap-4 p-5;
+}
+.cells-goals-page .daily-goal-management .daily-goal-fields label {
+  @apply text-sm font-semibold text-slate-600 dark:text-slate-300;
+}
+.cells-goals-page .daily-goal-management .daily-goal-fields input,
+.cells-goals-page
+  .daily-goal-management
+  .daily-goal-fields
+  button[role="combobox"] {
+  @apply h-11 min-w-0 rounded-xl border-slate-200 bg-white text-sm font-semibold shadow-sm dark:border-slate-700 dark:bg-slate-900;
+}
+.cells-goals-page .daily-goal-management input[data-goal-target] {
+  @apply border-blue-500 text-base font-extrabold text-blue-600 dark:text-blue-300;
+}
+.cells-goals-page .daily-goal-management .daily-goal-help {
+  @apply text-sm;
+}
+.cells-goals-page .daily-goal-management .daily-goal-actions {
+  @apply gap-3;
+}
+.cells-goals-page .daily-goal-management .daily-goal-actions button {
+  @apply h-11 rounded-xl border-blue-200 bg-white px-5 text-sm font-semibold text-blue-600 hover:bg-blue-50 dark:border-blue-800 dark:bg-slate-900 dark:text-blue-300 dark:hover:bg-blue-950;
+}
+.cells-goals-page
+  .daily-goal-management
+  .daily-goal-actions
+  button:first-child {
+  @apply border-blue-600 bg-blue-600 text-white hover:bg-blue-700 dark:bg-blue-600 dark:text-white;
+}
+.cells-goals-page .operators-filters {
+  @apply grid gap-3 sm:grid-cols-3 xl:grid-cols-[minmax(0,2.7fr)_1fr_1fr_1fr];
+}
+.cells-goals-page .operators-filters > div:first-child {
+  @apply sm:col-span-3 xl:col-span-1;
+}
+.cells-goals-page .operators-filters input,
+.cells-goals-page .operators-filters select {
+  @apply h-11 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-4 text-sm text-slate-950 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100;
+}
+.cells-goals-page .operators-filters input {
+  @apply pl-11;
+}
+.cells-goals-page .operators-card {
+  @apply flex min-w-0 flex-col gap-4 rounded-2xl border-slate-200/80 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-5;
+}
+.cells-goals-page .operators-card-header {
+  @apply flex flex-wrap items-center gap-3 border-b border-slate-100 pb-4 dark:border-slate-800;
+}
+.cells-goals-page .operators-avatar {
+  @apply flex size-14 shrink-0 items-center justify-center rounded-full bg-violet-50 text-xl font-semibold text-violet-600 dark:bg-violet-950 dark:text-violet-300;
+}
+.cells-goals-page .operators-card-header h2 {
+  @apply text-lg font-extrabold tracking-tight;
+  overflow-wrap: anywhere;
+}
+.cells-goals-page .operators-card-header p {
+  @apply mt-1 truncate text-sm text-slate-500 dark:text-slate-400;
+}
+.cells-goals-page .operators-badges {
+  @apply flex max-w-full flex-col items-end gap-1.5;
+}
+.cells-goals-page .operators-badges .cells-status {
+  @apply py-1 text-[11px];
+}
+.cells-goals-page .operators-badges > span:last-child {
+  @apply flex gap-1 whitespace-nowrap px-2 py-1 text-[10px] font-medium;
+}
+.cells-goals-page .operators-replacement {
+  @apply border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-300;
+}
+.cells-goals-page .operators-no-replacement {
+  @apply border-slate-200 bg-slate-50 text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400;
+}
+.cells-goals-page .operators-locked {
+  @apply bg-rose-50 text-rose-600 dark:bg-rose-950 dark:text-rose-300;
+}
+.cells-goals-page .operators-primary-links {
+  @apply grid grid-cols-2 gap-3;
+}
+.cells-goals-page .operators-primary-links > div {
+  @apply flex min-w-0 items-center gap-2;
+}
+.cells-goals-page .operators-primary-links > div + div {
+  @apply border-l border-slate-200 pl-3 dark:border-slate-700;
+}
+.cells-goals-page .operators-primary-links p {
+  @apply mb-1 text-xs text-slate-500 dark:text-slate-400;
+}
+.cells-goals-page .operators-primary-links strong {
+  @apply block break-words text-xs font-bold;
+  overflow-wrap: anywhere;
+}
+.cells-goals-page .operators-machine-icon {
+  @apply flex size-11 shrink-0 items-center justify-center rounded-full bg-slate-50 text-slate-500 dark:bg-slate-800 dark:text-slate-400;
+}
+.cells-goals-page .operators-shift {
+  @apply flex flex-wrap items-center gap-3 text-sm text-slate-500 dark:text-slate-400;
+}
+.cells-goals-page .operators-shift > span:first-child {
+  @apply gap-1 rounded-full px-3 py-2;
+}
+.cells-goals-page .operators-summary {
+  @apply grid grid-cols-3 gap-2;
+}
+.cells-goals-page .operators-summary > span {
+  @apply flex min-w-0 items-center justify-center gap-1.5 rounded-xl bg-slate-50 px-1 py-2 text-xs font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400;
+}
+.cells-goals-page .operators-summary svg {
+  @apply shrink-0;
+}
+.cells-goals-page .operators-missing-cell {
+  @apply rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-700 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-300;
+}
+.cells-goals-page .operators-card-footer {
+  @apply mt-auto flex items-center justify-between gap-1 border-t border-slate-100 pt-3 dark:border-slate-800;
+}
+.cells-goals-page .operators-card-footer > button {
+  @apply gap-2 px-2 text-sm font-semibold text-blue-600 hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-950;
+}
+.cells-goals-page .operators-card-footer .operators-more {
+  @apply rounded-full bg-slate-50 text-slate-500 dark:bg-slate-800 dark:text-slate-300;
+}
+.operators-actions-menu[role="menu"] {
+  @apply rounded-xl;
+}
+@media (min-width: 1180px) and (max-width: 1439px) {
+  .cells-goals-page .operators-avatar {
+    @apply size-11 text-base;
+  }
+  .cells-goals-page .operators-badges {
+    @apply flex-row flex-wrap items-center;
+  }
+  .cells-goals-page .operators-primary-links > div {
+    @apply flex-col items-start;
+  }
+}
+.cells-goals-page.operators-design .fixed > .bg-card {
+  @apply border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900;
+}
+
+.cells-goals-page,
+.cells-admin-dialog {
+  --primary: 221 83% 53%;
+  --primary-foreground: 0 0% 100%;
+}
