@@ -167,7 +167,7 @@ test('campos legados de contas e operadores não exibem células de outro setor'
   await expect(page.getByText('Operador exclusivo CS', { exact: true })).toBeVisible();
   await expect(page.getByText('Corte LSM', { exact: true })).toHaveCount(0);
   await page.goto('celulas-metas');
-  await page.getByRole('button', { name: 'Vínculos', exact: true }).click();
+  await page.getByRole('tab', { name: 'Vínculos', exact: true }).click();
   await expect(page.getByText('Corte CS', { exact: true })).toBeVisible();
   await expect(page.getByText('Corte LSM', { exact: true })).toHaveCount(0);
   await choose(page, LSM);
