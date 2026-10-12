@@ -1,7 +1,9 @@
 import { expect, test } from 'playwright/test';
 import { CONTROL_RPCS } from '../../src/lib/sectorWorkspaceRuntime.mjs';
 
-// Synthetic identities only; every Supabase HTTP request is intercepted.
+test.use({ serviceWorkers: 'block', bypassCSP: true });
+
+// Synthetic identities only; Supabase HTTP and Realtime stay inside the fixture.
 const ADMIN = '00000000-0000-4000-8000-000000000001';
 const LSM = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
 const CS = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
@@ -19,6 +21,15 @@ async function fixture(page) {
   const encode = (v) => Buffer.from(JSON.stringify(v)).toString('base64url');
   const token = `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({ sub: ADMIN, role: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600 })}.fixture-not-a-real-signature`;
   const state = { allowed: sectors, requests: [], delayLSM: null, legacyCells: false };
+  await page.routeWebSocket('**://*.supabase.co/**', (socket) => {
+    socket.onMessage((message) => {
+      const frame = JSON.parse(String(message));
+      const reply = { status: 'ok', response: {} };
+      socket.send(JSON.stringify(Array.isArray(frame)
+        ? [frame[0], frame[1], frame[2], 'phx_reply', reply]
+        : { ...frame, event: 'phx_reply', payload: reply }));
+    });
+  });
   await page.route('**://*.supabase.co/**', async (route) => {
     const req = route.request();
     const url = new URL(req.url());
@@ -134,11 +145,34 @@ test('seletor permanece disponível na navegação, no quiosque e no celular', a
   expect((await page.getByTestId('desktop-sidebar-slot').boundingBox()).y).toBe(0);
   expect((await page.getByTestId('app-content').boundingBox()).y).toBe(0);
   await page.screenshot({ path: 'tmp/sector-layout-desktop.png' });
-  for (const route of ['resumo-diario', 'celulas-metas', 'gamificacao', 'relatorios', 'rastreabilidade', 'alertas-mes', 'reposicao/posto', 'quiosque']) {
+  for (const route of ['resumo-diario', 'celulas-metas', 'gamificacao', 'relatorios', 'rastreabilidade', 'alertas-mes', 'reposicao/posto']) {
     await page.goto(route);
     await expect(page.getByLabel('Trocar setor')).toBeVisible();
     await expect(page.getByLabel('Trocar setor')).toHaveValue(CS);
   }
+  await page.goto('quiosque');
+  const tvSector = page.getByLabel('Setor do painel', { exact: true });
+  await expect(tvSector).toHaveCount(1);
+  await expect(tvSector).toBeVisible();
+  await expect(tvSector).toHaveValue(CS);
+  await expect(page.getByLabel('Trocar setor')).toHaveCount(0);
+  await expect(page.getByTestId('tv-brand-heading')).toHaveText('CS');
+  await tvSector.selectOption(LSM);
+  await expect(tvSector).toHaveValue(LSM);
+  await expect(page.getByTestId('tv-brand-heading')).toHaveText('LSM');
+  await page.getByLabel('Célula do quiosque').click();
+  await expect(page.getByRole('option', { name: 'Corte CS', exact: true })).toHaveCount(0);
+  await page.getByRole('option', { name: 'Corte LSM', exact: true }).click();
+  await expect(page.getByTestId('tv-brand-heading')).toHaveText('LSM · Corte LSM');
+  await tvSector.selectOption(CS);
+  await expect(tvSector).toHaveValue(CS);
+  await expect(page.getByTestId('tv-brand-heading')).toHaveText('CS');
+  await expect(page.getByLabel('Célula do quiosque')).toHaveText('Todas as células');
+  await page.getByLabel('Célula do quiosque').click();
+  await expect(page.getByRole('option', { name: 'Corte LSM', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('option', { name: 'Corte CS', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByLabel('Trocar setor')).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('operadores');
   await expect(page.getByText('Operador exclusivo CS', { exact: true })).toBeVisible();

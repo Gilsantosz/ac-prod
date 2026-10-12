@@ -223,8 +223,6 @@ function AppShell() {
             </div>
           </header>
         )}
-        {kiosk && <SectorSwitcher floating compact />}
-
         <AnimatePresence>
           {!kiosk && mobileOpen && (
             <>

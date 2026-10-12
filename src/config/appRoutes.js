@@ -8,7 +8,7 @@
 import {
   LayoutDashboard, PlusCircle, ClipboardList, Gauge, Boxes,
   Layers, Plug, AlertOctagon, Trophy, LineChart, BrainCircuit,
-  Zap, Users, Shield, HardDrive, Truck, Box, BellRing, FolderKanban, GitFork, ShieldCheck, Wrench, HardHat, Edit3,
+  Zap, Users, Shield, HardDrive, Truck, Box, BellRing, FolderKanban, GitFork, ShieldCheck, Hammer, HardHat, Edit3,
   ChartNoAxesCombined, RotateCcw, ShieldAlert, Settings, CalendarDays, CalendarRange, UserRoundCheck
 } from 'lucide-react';
 
@@ -88,7 +88,7 @@ export const appRoutes = [
     path: '/marcenaria',
     label: 'Marcenaria',
     description: 'Bancada operacional de Marcenaria — gestão de peças e fluxo manual',
-    icon: Wrench,
+    icon: Hammer,
     group: 'operation',
     permission: 'view_traceability',
     showInSidebar: true,

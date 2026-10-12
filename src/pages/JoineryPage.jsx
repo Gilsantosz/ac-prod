@@ -1,6 +1,6 @@
 import PageHeader from '@/components/ui/PageHeader';
 import JoineryWorkbench from '@/components/traceability/JoineryWorkbench';
-import { Wrench } from 'lucide-react';
+import { Hammer } from 'lucide-react';
 
 export default function JoineryPage() {
   return (
@@ -8,7 +8,7 @@ export default function JoineryPage() {
       <PageHeader
         title="Marcenaria"
         subtitle="Consulta de peças, status e andamento produtivo."
-        icon={Wrench}
+        icon={Hammer}
       />
       <JoineryWorkbench />
     </div>
