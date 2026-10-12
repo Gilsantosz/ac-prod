@@ -21,7 +21,7 @@ export default function PeopleIndustrialPlanningPanel({ workspace, filters, prod
   if(!enabled || !result) return null;
   const distributionRow=result.rows.find(row=>row.id===distributionId && !row.distribution_suspended && row.goal_distribution==='equal');
   return <PeoplePanel title="Planejamento industrial vinculado às metas" visualKind="capacity" description="Estimativa mensal por célula, turno e unidade, com metas do cadastro produtivo do LeoFlow."
-    actions={<label className="text-xs font-medium">Hipótese industrial<select aria-label="Hipótese industrial" className="people-field" value={scenarioName} onChange={e=>setScenarioName(e.target.value)}><option value="">Base industrial</option>{result.scenarioNames.map(name=><option key={name} value={name}>{name}</option>)}</select></label>}>
+    actions={<label className="text-xs font-medium">Hipótese industrial<select aria-label="Hipótese industrial" className="people-field" value={scenarioName} onChange={e=>setScenarioName(e.target.value)}><option value="">Base industrial</option>{scenarioName&&!result.scenarioNames.includes(scenarioName)&&<option value={scenarioName} disabled>Hipótese selecionada indisponível</option>}{result.scenarioNames.map(name=><option key={name} value={name}>{name}</option>)}</select></label>}>
     <div className="p-4"><Notice warning={!result.active} title={result.active?'Estimativa de referência mensal':'Base LSM pausada no planejamento'} text="Equipe, horas mensais, produtividade e eficiência são premissas editáveis. A estimativa não substitui a escala diária ou a validação de competências. Meses parciais mostram a meta do recorte; a comparação exige o mês completo." /></div>
     <PeopleTable rows={result.rows} columns={[
       {key:'month',label:'Mês'},
