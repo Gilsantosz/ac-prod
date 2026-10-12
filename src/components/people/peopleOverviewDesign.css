@@ -1,0 +1,75 @@
+.people-overview-design { @apply space-y-4 p-4 sm:p-5 xl:p-6; container-type: inline-size; container-name: people-overview; }
+.people-overview-design .people-header { @apply gap-3; }
+.people-overview-design .people-header h1 { @apply text-[26px] leading-tight sm:text-[32px]; }
+.people-overview-design .people-header-icon { @apply size-14 rounded-2xl; }
+.people-overview-design .people-header-icon svg { @apply size-7; }
+.people-overview-design .people-header-actions button { @apply h-10 rounded-[8px] px-3 text-xs; }
+.people-overview-design .people-header-actions button.people-button { @apply px-4 text-sm; }
+.people-overview-design .people-page-meta { @apply !mt-2; }
+.people-overview-design .people-page-meta [data-testid="sector-switcher"] svg { @apply hidden; }
+.people-overview-design .people-page-meta select { @apply h-8 w-40 max-w-none border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200; }
+.people-overview-design .people-filters { @apply items-end gap-3 rounded-xl p-3; }
+.people-overview-design .people-field { @apply h-9 rounded-[8px] px-2.5 text-xs shadow-none; }
+.people-overview-design .people-filter-horizon { @apply col-span-full; }
+.people-overview-design .people-dashboard-horizon { @apply gap-1; }
+.people-overview-design .people-dashboard-horizon button { @apply flex-1 whitespace-nowrap rounded-[8px] px-2.5 py-2 text-[11px]; }
+.people-overview-design .people-decision-section-title { @apply mb-2 gap-2 px-1; }
+.people-overview-design .people-decision-section-title h2 { @apply text-lg tracking-tight; }
+.people-overview-design .people-decision-source-caption { @apply text-[10px]; }
+.people-overview-design .people-decision-registry { @apply gap-2.5; }
+.people-overview-design .people-decision-registry-card { @apply grid grid-cols-[auto_minmax(0,1fr)] items-start gap-2.5 rounded-xl border-slate-200/80 p-3 shadow-[0_2px_12px_0_rgba(30,64,175,0.03)]; }
+.people-overview-design .people-registry-icon { @apply size-10 rounded-xl; }
+.people-overview-design .people-registry-content { @apply flex min-w-0 flex-col items-start; }
+.people-overview-design .people-decision-registry-card h3 { @apply min-h-8 text-xs leading-4; }
+.people-overview-design .people-decision-registry-card strong { @apply my-0.5 text-[32px] leading-tight; }
+.people-overview-design .people-decision-registry-card .people-decision-badge { @apply rounded-[6px] px-1.5 text-[10px] leading-3; }
+.people-overview-design .people-decision-registry-card[data-pending="true"] { @apply border-amber-200/80 bg-amber-50/50 dark:border-amber-800 dark:bg-amber-950/20; }
+.people-overview-design .people-registry-review { @apply mt-1 flex items-center gap-1 text-[10px] font-semibold text-blue-600 dark:text-blue-300; }
+.people-overview-design .people-references-link { @apply h-auto gap-1 p-0 text-xs text-blue-600 dark:text-blue-300; }
+.people-overview-design .people-decision-grid { @apply auto-rows-fr gap-2.5; }
+.people-overview-design .people-decision-card { @apply relative min-h-[132px] gap-0 rounded-xl border-slate-200/80 p-3 shadow-[0_2px_12px_0_rgba(30,64,175,0.03)]; }
+.people-overview-design .people-decision-card h3 { @apply min-h-0 pr-0 text-xs leading-4; }
+.people-overview-design .people-decision-card > div:first-child { @apply flex-wrap gap-2; }
+.people-overview-design .people-decision-card > div:first-child > div { @apply flex-1 items-center gap-2; }
+.people-overview-design .people-decision-visual { @apply size-9 rounded-xl; }
+.people-overview-design .people-decision-card .people-decision-badge { @apply ml-auto whitespace-nowrap rounded-[8px] text-[10px]; }
+.people-overview-design .people-decision-card .people-decision-badge[data-state="unavailable"] { @apply bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300; }
+.people-overview-design .people-decision-value { @apply ml-11 mt-1 text-2xl leading-7; }
+.people-overview-design .people-decision-hint { @apply ml-11 mt-1 line-clamp-2 text-[11px] leading-4; }
+.people-overview-design .people-decision-footer { @apply ml-11 justify-start gap-1 pt-2 text-[10px]; }
+.people-overview-design .people-decision-footer svg { @apply size-3; }
+.people-overview-design .people-decision-card[data-kind="outside"][data-state="estimate"], .people-overview-design .people-decision-card[data-kind="outside"][data-state="measurement"] { @apply border-blue-300 bg-blue-50/20 dark:border-blue-700 dark:bg-blue-950/20; }
+.people-overview-design .people-charts-grid { @apply items-stretch gap-2.5; }
+.people-overview-design .people-charts-grid .people-panel { @apply rounded-xl shadow-[0_2px_12px_0_rgba(30,64,175,0.03)]; }
+.people-overview-design .people-charts-grid .people-panel-heading { @apply gap-2 px-3 py-3; }
+.people-overview-design .people-charts-grid .people-panel-heading h2 { @apply gap-2 text-sm leading-5; }
+.people-overview-design .people-charts-grid .people-panel-heading p { @apply mt-0.5 text-[10px]; }
+.people-overview-design .people-chart-title-icon { @apply size-7 rounded-lg; }
+.people-overview-design .people-chart { @apply px-1 pt-1; }
+.people-overview-design .people-chart-links { @apply gap-x-2 gap-y-1 px-3 py-2 text-[10px]; }
+.people-chart-modes { @apply inline-flex rounded-md border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-700 dark:bg-slate-950; }
+.people-chart-modes button { @apply rounded px-2 py-1 text-[10px] font-semibold text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-slate-400; }
+.people-chart-modes button[aria-pressed="true"] { @apply bg-white text-blue-600 shadow-sm dark:bg-slate-800 dark:text-blue-300; }
+.people-horizontal-bars { @apply grid max-h-64 gap-2 overflow-y-auto p-3; }
+.people-bar-row { @apply grid min-w-0 grid-cols-[minmax(90px,0.6fr)_minmax(0,1fr)_auto] items-center gap-2 rounded-lg py-1 text-[11px] text-slate-600 dark:text-slate-300; }
+a.people-bar-row { @apply hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:hover:bg-blue-950; }
+.people-bar-label { @apply flex min-w-0 items-center gap-1.5; }
+.people-bar-label > span:last-child { @apply truncate; }
+.people-bar-track { @apply h-4 overflow-hidden rounded bg-slate-100 dark:bg-slate-800; }
+.people-bar-track > span { @apply block h-full rounded; }
+.people-bar-row strong { @apply min-w-5 text-right font-bold tabular-nums text-slate-950 dark:text-white; }
+@container people-overview (min-width: 1100px) {
+  .people-overview-design .people-filters-with-horizon { grid-template-columns: minmax(290px, 1.6fr) minmax(118px, .7fr) minmax(118px, .7fr) minmax(130px, 1fr) minmax(130px, 1fr) minmax(190px, 1.3fr); }
+  .people-overview-design .people-filter-horizon { @apply col-span-1 flex min-h-9 items-center border-r border-slate-100 pr-3 dark:border-slate-800; }
+}
+@media (max-width: 639px) {
+  .people-overview-design .people-header-actions { @apply grid grid-cols-2; }
+  .people-overview-design .people-page-meta select { @apply w-28; }
+  .people-overview-design .people-filters { @apply grid-cols-2; }
+  .people-overview-design .people-filters > div:last-of-type { @apply col-span-2; }
+  .people-overview-design .people-decision-registry-card { @apply gap-2 p-2.5; }
+  .people-overview-design .people-registry-icon { @apply size-8; }
+  .people-overview-design .people-registry-icon svg { @apply size-4; }
+  .people-overview-design .people-decision-registry-card strong { @apply text-[28px]; }
+  .people-overview-design .people-decision-source-caption { @apply w-full; }
+}
