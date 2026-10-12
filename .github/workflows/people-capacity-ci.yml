@@ -11,6 +11,7 @@ on:
       - 'src/components/promob/PcpV3PlanningTab.jsx'
       - 'src/pages/SystemSettings*'
       - 'supabase/migrations/*people_capacity*'
+      - 'supabase/migrations/*people_industrial_planning*'
       - 'tests/hr/**'
       - 'tests/e2e/people-capacity.spec.js'
       - 'scripts/assertPeopleRelease.mjs'
@@ -25,6 +26,7 @@ on:
       - 'src/hooks/usePeopleWorkspace.js'
       - 'src/hooks/usePeopleDashboardSources*'
       - 'supabase/migrations/*people_capacity*'
+      - 'supabase/migrations/*people_industrial_planning*'
       - 'tests/hr/**'
       - '.github/workflows/people-capacity-ci.yml'
 permissions:
@@ -58,6 +60,7 @@ jobs:
       - run: node tests/hr/postgres.mjs
         env:
           HR_TEST_EXTRA_SOURCE: 'true'
+          HR_TEST_EXTRA_PLANNING: 'true'
           HR_TEST_PGHOST: 127.0.0.1
           HR_TEST_PGPORT: 5432
           HR_TEST_PGUSER: hr_test_owner
@@ -82,6 +85,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run test:unit -- src/lib/peopleOperatorLink.test.js src/lib/peopleLsmWorkbook.test.js src/lib/peopleVisualizations.test.js src/pages/Operators.employee.test.jsx
       - run: npm run test:unit -- src/lib/peopleCapacityDomain.test.js src/lib/peopleCapacitySnapshot.test.js src/lib/peopleWorkspaceService.test.js src/lib/peopleCapacityReport.test.js src/lib/peopleImportPreview.test.js src/lib/peopleScenarios.test.js src/lib/peoplePcpCapacity.test.js src/lib/peopleDashboard*.test.js src/lib/dailySummaryData.dashboard.test.js src/hooks/usePeopleDashboardSources.test.jsx src/components/people src/config/appRoutes.test.js src/pages/SystemSettings.test.jsx
+      - run: npm run test:unit -- src/hooks/usePeopleWorkspace.test.jsx src/hooks/usePeopleLsmSource.test.jsx src/lib/peopleGoalContextQuery.test.js src/lib/peopleIndustrialPlanning.test.js src/lib/peopleWorkspaceLoading.performance.test.js
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e -- tests/e2e/people-capacity.spec.js --workers=1
       - run: npm run build

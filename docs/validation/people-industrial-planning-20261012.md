@@ -46,3 +46,7 @@ Aplicada em `ac-prod/uozuzdfvnufsjsonswag`, registro remoto `20261012173615/peop
 ## Validação da aplicação
 
 305 verificações unitárias/de integração em 24 arquivos passaram, incluindo 32 casos dos controles industriais. Os 17 fluxos de navegador passaram com RPCs sintéticos na versão compilada: 16 na rodada completa e o caso da coluna de cobertura corrigido e repetido com os dois fluxos novos (3/3). ESLint, TypeScript e build público passaram. O banco PostgreSQL 17 foi validado separadamente com testes de autenticação, escopo, revisão, idempotência e concorrência; o navegador sintético não comprova sozinho a persistência em produção.
+
+A rodada completa exigida pelo workflow passou em 1.824 testes de 253 arquivos. Também passaram 18 verificações do banco de rastreabilidade de lotes, 66 do ciclo de alertas, o contrato estático de rollout, sintaxe dos quatro módulos do Worker, audit de dependências de produção (zero vulnerabilidades) e scanner de segredos. A distinção visual de taxa por hora da equipe/pessoa-hora foi validada novamente nos 39 testes dos dois componentes afetados. O CI de Pessoas foi atualizado para executar os novos testes funcionais e de concorrência nas próximas execuções.
+
+Na PR 176, os jobs do GitHub Actions não iniciaram por cobrança/limite de gastos da conta, conforme anotação dos runs 38285631600 e 38285631713. As validações acima foram locais; o build do Cloudflare é independente e sua entrega deve ser comprovada pelo SHA servido e pela igualdade dos assets.
