@@ -75,7 +75,7 @@ export function useTraceability({ stageFilter = null, searchQuery = '', dateRang
   // ─── Lotes (com filtros) ─────────────────────────────────────
   const lots = useQuery({
     queryKey: ['production-lots', stageFilter, searchQuery],
-    queryFn: () => fetchTraceabilityBoardLots({ stageFilter, searchQuery }),
+    queryFn: ({ signal }) => fetchTraceabilityBoardLots({ stageFilter, searchQuery, signal }),
     initialData: [],
     initialDataUpdatedAt: 0,
     refetchInterval: 30000,  // atualiza a cada 30s (produção em tempo real)

@@ -172,9 +172,16 @@ export default function LotKanban({ trace }) {
     return result;
   };
 
-  if (trace.lots.isLoading) {
+  if (
+    trace.lots.isLoading ||
+    (!trace.lots.dataUpdatedAt && trace.lots.isFetching && !trace.lots.isError)
+  ) {
     return (
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+      <div
+        role="status"
+        aria-label="Carregando lotes e etapas"
+        className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4"
+      >
         {[1, 2, 3, 4].map((i) => (
           <div
             key={i}

@@ -6,6 +6,7 @@
  */
 
 import { supabase } from '@/lib/supabaseClient';
+import { getWorkspaceContext, workspaceError } from '@/lib/sectorWorkspaceRuntime.mjs';
 
 const SCHEMA_ERROR_RE = /PGRST202|PGRST204|schema cache|does not exist|could not find/i;
 const COMPLETED_STATUSES = new Set(['completed', 'shipped']);
@@ -510,21 +511,54 @@ async function fetchRowsForLots(tableName, lotIds, warnings) {
   return uniqueById(rows);
 }
 
-async function fetchBoardPieceGroups(lotIds) {
+async function fetchBoardPieceGroups(lotIds, { signal, assertScope = () => {} } = {}) {
   if (!lotIds.length) return { groups: [], rejected: [], latest_approved: [] };
-  const { data, error } = await supabase.rpc('get_traceability_piece_groups_v1', { p_lot_ids: lotIds });
-  if (error) {
-    // Versioned rollout only. Other failures must not display incomplete totals.
-    if (['PGRST202', '42883'].includes(error.code)) return null;
-    throw error;
-  }
-  if (data?.version !== 1 || !Array.isArray(data.groups) || !Array.isArray(data.rejected)
-    || !Array.isArray(data.latest_approved)
-    || data.groups.some(group => !Number.isSafeInteger(Number(group.piece_count)) || Number(group.piece_count) < 1)
-    || data.groups.reduce((sum, group) => sum + Number(group.piece_count), 0) !== Number(data.piece_count)) {
-    throw new Error('Resumo incompleto da rastreabilidade. Atualize novamente.');
-  }
-  return data;
+  const ids = [...new Set(lotIds)];
+  const batches = Array.from({ length: Math.ceil(ids.length / 4) }, (_, i) => ids.slice(i * 4, i * 4 + 4));
+  const results = new Array(batches.length);
+  let next = 0, stopped = false, fallback = false;
+  const readBatch = async batch => {
+    assertScope();
+    let request = supabase.rpc('get_traceability_piece_groups_v1', { p_lot_ids: batch });
+    if (signal && request.abortSignal) request = request.abortSignal(signal);
+    const { data, error } = await request;
+    assertScope();
+    if (error) {
+      if (['PGRST202', '42883'].includes(error.code)) { fallback = true; return null; }
+      // A busy database may need smaller reads; never retry authorization errors.
+      if (error.code === '57014' && batch.length > 1) {
+        const half = Math.ceil(batch.length / 2);
+        const left = await readBatch(batch.slice(0, half));
+        const right = fallback ? null : await readBatch(batch.slice(half));
+        return left && right ? { groups: [...left.groups, ...right.groups], rejected: [...left.rejected, ...right.rejected], latest_approved: [...left.latest_approved, ...right.latest_approved] } : null;
+      }
+      throw error;
+    }
+    const allowed = new Set(batch);
+    if (data?.version !== 1 || !Array.isArray(data.groups) || !Array.isArray(data.rejected)
+      || !Array.isArray(data.latest_approved)
+      || data.groups.some(group => !allowed.has(group.lot_id) || !Number.isSafeInteger(Number(group.piece_count)) || Number(group.piece_count) < 1)
+      || [...data.rejected, ...data.latest_approved].some(row => !allowed.has(row.lot_id))
+      || data.groups.reduce((sum, group) => sum + Number(group.piece_count), 0) !== Number(data.piece_count)) {
+      throw new Error('Resumo incompleto da rastreabilidade. Atualize novamente.');
+    }
+    return data;
+  };
+  const worker = async () => {
+    while (!stopped && !fallback && next < batches.length) {
+      const index = next++;
+      try { results[index] = await readBatch(batches[index]); }
+      catch (error) { stopped = true; throw error; }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(2, batches.length) }, worker));
+  assertScope();
+  if (fallback) return null;
+  return {
+    groups: results.flatMap(result => result.groups),
+    rejected: results.flatMap(result => result.rejected),
+    latest_approved: results.flatMap(result => result.latest_approved),
+  };
 }
 
 function normalizeRpcSummary(data = null) {
@@ -690,7 +724,13 @@ function lotMatchesSearch(lot, order, items = [], tags = [], pieces = [], query 
  * Carrega o Kanban real de rastreabilidade sem joins ambiguos do Supabase.
  * Combina lotes importados, itens modernos, rotas e leituras de coleta.
  */
-export async function fetchTraceabilityBoardLots({ stageFilter = null, searchQuery = '', limit = 500 } = {}) {
+export async function fetchTraceabilityBoardLots({ stageFilter = null, searchQuery = '', limit = 500, signal } = {}) {
+  const scope = getWorkspaceContext();
+  const assertScope = () => {
+    if (signal?.aborted) throw new DOMException('Consulta cancelada.', 'AbortError');
+    if (getWorkspaceContext() !== scope) throw workspaceError();
+  };
+  assertScope();
   const warnings = [];
   let matchedLotIds = new Set();
   let matchedOrphanPieces = [];
@@ -791,7 +831,9 @@ export async function fetchTraceabilityBoardLots({ stageFilter = null, searchQue
     dbQuery = dbQuery.order('created_at', { ascending: false }).range(0, Math.max(0, limit - 1));
   }
 
+  if (signal && dbQuery.abortSignal) dbQuery = dbQuery.abortSignal(signal);
   const { data: lotsRaw, error } = await dbQuery;
+  assertScope();
   if (error) throw error;
 
   const lots = (lotsRaw || []).map(normalizeLot);
@@ -799,7 +841,7 @@ export async function fetchTraceabilityBoardLots({ stageFilter = null, searchQue
   const orderIds = lots.map(getLotOrderId).filter(Boolean);
   const batchIds = lots.map((lot) => lot.pcp_import_batch_id).filter(Boolean);
 
-  const grouped = await fetchBoardPieceGroups(lotIds);
+  const grouped = await fetchBoardPieceGroups(lotIds, { signal, assertScope });
   const groupedLotIds = new Set(grouped?.groups.map(group => group.lot_id) || []);
   const detailLotIds = grouped ? lotIds.filter(id => !groupedLotIds.has(id)) : lotIds;
   const [ordersRaw, batchesRaw, items, detailReadings, tags, routes, detailPieces] = await Promise.all([
@@ -811,6 +853,7 @@ export async function fetchTraceabilityBoardLots({ stageFilter = null, searchQue
     fetchRowsForLots('production_routes', detailLotIds, warnings),
     grouped ? Promise.resolve([]) : fetchRowsForLots('production_pieces', lotIds, warnings),
   ]);
+  assertScope();
   const pieces = grouped ? grouped.groups : detailPieces;
   const readings = grouped ? [...detailReadings,
     ...grouped.rejected.filter(row => groupedLotIds.has(row.lot_id)),
@@ -818,6 +861,7 @@ export async function fetchTraceabilityBoardLots({ stageFilter = null, searchQue
 
   const pieceOrderIds = pieces.map(piece => piece.production_order_id).filter(Boolean);
   const extraOrders = await fetchOrdersByIds(pieceOrderIds.filter(id => !orderIds.includes(id)), warnings);
+  assertScope();
   const allOrders = [...ordersRaw, ...extraOrders];
 
   const ordersById = new Map(allOrders.map((order) => [order.id, normalizeOrder(order)]));
