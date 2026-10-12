@@ -2,6 +2,8 @@ import {
   BadgeCheck, BarChart3, CalendarClock, CalendarDays, CheckCircle2, ClipboardList,
   Factory, FileText, Flag, Layers, LineChart, Package, Ruler, Scissors, Settings,
   Shuffle, TreePine, Truck, Drill, UsersRound, Target, Warehouse, Building2,
+  Clock3, CalendarRange, CalendarX2, FileBadge, FileSpreadsheet, GitBranch,
+  CircleDollarSign, Scale, Pencil, Trash2, Umbrella,
 } from 'lucide-react';
 
 const tones = {
@@ -29,6 +31,34 @@ const cellRules = [
   [/qualidade|quality/, visual('quality', BadgeCheck, 'green')],
 ];
 const peopleKinds = {
+  employee: visual('people', UsersRound),
+  employment: visual('employment', FileBadge),
+  allocation: visual('allocation', Factory),
+  schedule: visual('schedule', Clock3),
+  vacation_period: visual('vacation_period', CalendarRange, 'amber'),
+  vacation: visual('vacation_plan', CalendarDays, 'amber'),
+  absence: visual('absence', CalendarX2, 'rose'),
+  capacity_model: visual('capacity_model', Settings, 'slate'),
+  scenario: visual('scenario', GitBranch),
+  employer: visual('employer', Building2, 'slate'),
+  skill: visual('skill', BadgeCheck),
+  employee_skill: visual('skill', BadgeCheck),
+  working_hours: visual('schedule', Clock3),
+  available_hours: visual('availability', CheckCircle2, 'green'),
+  vacation_hours: visual('vacation_hours', Umbrella, 'amber'),
+  calendar: visual('calendar', CalendarDays),
+  source: visual('source', FileSpreadsheet, 'green'),
+  capacity: visual('coverage', BarChart3),
+  demand: visual('goal', Target),
+  motor: visual('forecast', LineChart),
+  qualifications: visual('skill', BadgeCheck),
+  scenarios: visual('scenario', GitBranch),
+  routes: visual('routes', Shuffle, 'orange'),
+  costs: visual('costs', CircleDollarSign, 'slate'),
+  parameters: visual('parameters', Settings, 'slate'),
+  balances: visual('balances', Scale, 'amber'),
+  edit: visual('edit', Pencil),
+  delete: visual('delete', Trash2, 'rose'),
   registered_people: visual('people', UsersRound),
   outside: visual('people', UsersRound),
   planned_vacations: visual('vacation_plan', CalendarDays, 'amber'),
@@ -54,6 +84,11 @@ export function getVisualIdentity({ name, kind, category = 'people' } = {}) {
   const text = normalize(name);
   if (category === 'cell') return cellRules.find(([rule]) => rule.test(text))?.[1] || visual('cell', Factory);
   if (/competenc|habilit|substitu/.test(text)) return peopleKinds.indispensable_skill;
+  if (/jornada|horas escalad/.test(text)) return peopleKinds.schedule;
+  if (/vinculo|contrato/.test(text)) return peopleKinds.employment;
+  if (/alocac|lotac/.test(text)) return peopleKinds.allocation;
+  if (/ausencia|afastamento/.test(text)) return peopleKinds.absence;
+  if (/base.*completa|planilha|importad/.test(text)) return peopleKinds.source;
   if (/prazo|limite|concessiv/.test(text)) return peopleKinds.concession_limit;
   if (/meta|tarefa|pcp/.test(text)) return peopleKinds.exposed_plan;
   if (/previs|realiz/.test(text)) return peopleKinds.forecast_actual;

@@ -44,6 +44,8 @@
 .people-overview-design .people-charts-grid .people-panel-heading { @apply gap-2 px-3 py-3; }
 .people-overview-design .people-charts-grid .people-panel-heading h2 { @apply gap-2 text-sm leading-5; }
 .people-overview-design .people-charts-grid .people-panel-heading p { @apply mt-0.5 text-[10px]; }
+.people-overview-design .people-tabs button { @apply inline-flex items-center justify-center gap-2 rounded-[8px]; }
+.people-overview-design .people-row-actions button { @apply gap-1.5 rounded-[8px]; }
 .people-overview-design .people-chart-title-icon { @apply size-7 rounded-lg; }
 .people-overview-design .people-chart { @apply px-1 pt-1; }
 .people-overview-design .people-chart-links { @apply gap-x-2 gap-y-1 px-3 py-2 text-[10px]; }
