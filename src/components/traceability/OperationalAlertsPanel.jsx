@@ -30,6 +30,8 @@ import {
 } from '@/lib/operationalAlertService';
 import { useOperationalAlertDiagnostics } from '@/hooks/useOperationalAlertDiagnostics';
 import AlertDiagnosticStatus from './AlertDiagnosticStatus';
+import MesAlertOverview from './MesAlertOverview';
+import MesAlertRules from './MesAlertRules';
 
 const STAGE_CODE_TO_NAME = {
   cut: 'Corte',
@@ -794,7 +796,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
         <div>
           <h3 className="text-lg font-bold text-foreground">Alertas de Rastreabilidade MES</h3>
           <p className="text-xs text-muted-foreground">
-            Acompanhe peças paradas, sumidas, lotes atrasados e retrabalhos pendentes no chão de fábrica.
+            Acompanhe peças paradas, falhas de coleta, lotes atrasados e retrabalhos pendentes no chão de fábrica.
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
@@ -902,6 +904,13 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
           </select>
         </div>
       </div>
+
+      {(filterSeverity !== 'all' || filterCell !== 'all' || filterType !== 'all' || filterGeneralLot !== 'all' || filterStatus !== 'unresolved') &&
+        <Button variant="outline" size="sm" onClick={() => { setPage(0); setFilterSeverity('all'); setFilterCell('all'); setFilterType('all'); setFilterGeneralLot('all'); setFilterStatus('unresolved'); }}>Limpar filtros e ver todos os ativos</Button>}
+      <MesAlertOverview summary={summary} ready={!summaryError && !summaryPending && !isError}
+        onRetentions={() => { setPage(0); setFilterStatus('unresolved'); setFilterSeverity('all'); setFilterType('stuck_pieces_group'); }}
+        onLot={lot => { setPage(0); setFilterStatus('unresolved'); setFilterSeverity('all'); setFilterType('stuck_pieces_group'); setFilterGeneralLot(lot || 'all'); }} />
+      <MesAlertRules />
 
       {isLoading ? (
         <div className="flex items-center gap-3 p-8 justify-center text-sm text-muted-foreground">
@@ -1149,7 +1158,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
                         )}
                         {alert.metadata.last_movement_at && (
                           <div className="space-y-0.5 col-span-2 sm:col-span-3 border-t border-border/30 pt-2 flex items-center justify-between text-[10px] text-muted-foreground">
-                            <span>Último Bipagem física detectada:</span>
+                            <span>Atualização mais recente das peças retidas:</span>
                             <span className="font-semibold text-foreground">{new Date(alert.metadata.last_movement_at).toLocaleString('pt-BR')}</span>
                           </div>
                         )}

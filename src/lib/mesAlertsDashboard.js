@@ -19,6 +19,20 @@ export function retainedPieceCount(alerts) {
 
 export const countAlerts = alerts => alerts.reduce((sum, a) => sum + (a._count ?? 1), 0);
 
+// Derive quantities from the complete server summary, never the 40-row page.
+export function retentionLotSummary(alerts) {
+  const lots = new Map();
+  for (const alert of alerts) {
+    if (alert.resolved === true || alertKind(alert) !== 'stuck_pieces_group') continue;
+    const code = alert.metadata?.general_lot_code || '';
+    const lot = lots.get(code) || { code, groups: 0, pieces: 0 };
+    lot.groups += alert._count ?? 1;
+    lot.pieces += alertPieceCount(alert);
+    lots.set(code, lot);
+  }
+  return [...lots.values()].sort((a, b) => b.pieces - a.pieces || a.code.localeCompare(b.code));
+}
+
 export async function fetchMesAlerts(client, signal, filters = {}) {
   let query = client.rpc('get_mes_dashboard_summary_v1', { p_filters: filters });
   if (signal) query = query.abortSignal(signal);

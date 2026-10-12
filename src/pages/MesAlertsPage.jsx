@@ -9,7 +9,7 @@ export default function MesAlertsPage() {
     <div className="p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto space-y-6">
       <PageHeader
         title="Alertas MES Chão de Fábrica"
-        subtitle="Monitore atrasos, paradas de postos e anomalias físicas na produção de móveis em tempo real."
+        subtitle="Monitore peças retidas, falhas de coleta, lotes atrasados e pendências do chão de fábrica."
         icon={BellRing}
         actions={
           <Button asChild className="gap-2 rounded-xl bg-[#00522d] text-white hover:bg-[#004022]">

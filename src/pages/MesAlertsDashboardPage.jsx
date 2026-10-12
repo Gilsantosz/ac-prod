@@ -51,6 +51,7 @@ import OperationalAlertsPanel, {
   getStageDisplayName,
 } from '@/components/traceability/OperationalAlertsPanel';
 import { alertKind, alertPieceCount, buildDailyTrend, fetchMesAlerts, fetchMesAlertPage, countAlerts, formatAlertMessage, retainedPieceCount } from '@/lib/mesAlertsDashboard';
+import MesAlertRules from '@/components/traceability/MesAlertRules';
 
 const STATUS_COLORS = {
   active: '#ef4444',
@@ -331,6 +332,7 @@ export default function MesAlertsDashboardPage() {
         </label>
       </Card>
       <AlertDiagnosticStatus diagnostic={diagnostic} />
+      <MesAlertRules />
       {!isLoading && !isError && <p className="text-xs text-muted-foreground" aria-live="polite">
         {countAlerts(alerts)} alerta(s) no recorte · Atualização automática a cada 15 s{dataUpdatedAt ? ` · Atualizado às ${new Date(dataUpdatedAt).toLocaleTimeString('pt-BR')}` : ''}
       </p>}

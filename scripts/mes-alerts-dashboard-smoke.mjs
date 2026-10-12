@@ -72,6 +72,16 @@ try {
     await page.goto(`http://127.0.0.1:${server.httpServer.address().port}`);
     // The operational central must list real rows, not summary groups.
     await page.getByText('Pedido PED-123 · Alerta 0',{exact:true}).waitFor({timeout:15000});
+    const overview=page.getByRole('region',{name:'Resumo das peças e alertas'});
+    assert.match(await overview.innerText(),/80/);
+    await page.getByText('Como interpretar os alertas e quais regras estão em uso',{exact:true}).click();
+    await page.getByText(/São horas corridas desde a última atualização da peça/).waitFor();
+    await page.getByText('Como interpretar os alertas e quais regras estão em uso',{exact:true}).click();
+    await overview.getByRole('button',{name:/Lote CARGA-1/}).click();
+    await page.getByLabel('Tipo de Alerta',{exact:true}).selectOption('stuck_pieces_group');
+    await page.getByText('80 alerta(s) · Página 1 de 2',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'Limpar filtros e ver todos os ativos',exact:true}).click();
+    await page.getByText('82 alerta(s) · Página 1 de 3',{exact:true}).waitFor();
     await page.getByRole('button',{name:'Abrir Detalhes',exact:true}).first().click();
     const centralDetail=page.getByRole('dialog');
     await centralDetail.getByText('09907624',{exact:true}).first().waitFor();
