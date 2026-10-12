@@ -6,6 +6,7 @@ import { getUnitLabel } from '@/lib/productionUnitRules';
 import { getWorkspaceContext } from "@/lib/sectorWorkspaceRuntime.mjs";
 import PeopleRecordEditor from "@/components/people/PeopleRecordEditor";
 import PeopleCapacityExport from "@/components/people/PeopleCapacityExport";
+import PeopleLsmSourcePanel from "@/components/people/PeopleLsmSourcePanel";
 import { scenarioInputsCurrent } from "@/lib/peopleScenarios";
 import {
   PeopleScope,
@@ -83,6 +84,7 @@ function CapacityPage() {
         cells={getWorkspaceContext()?.cells || []}
       />
       <CompletenessNotice capacity={data.capacity} />
+      <PeopleLsmSourcePanel enabled={data.permissions?.manage_hr_records && !filters.invalid && !filters.sectorMismatch && !workspace.error} filters={filters} />
       <div className="people-kpis">
         <PeopleStatCard
           label="Horas da equipe base"

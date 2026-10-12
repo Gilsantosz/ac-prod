@@ -118,6 +118,7 @@ const createDefaults = {
     consent_split: false,
     abono_days: 0,
     abono_request_date: "",
+    source: "manual",
   },
   absence: {
     employment_id: "",
