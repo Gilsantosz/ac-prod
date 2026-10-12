@@ -1,0 +1,297 @@
+.kanban-page {
+  --board-ink: #0b1534;
+  --board-muted: #536583;
+  --board-line: #e3eaf2;
+  --board-paper: #fff;
+  --board-soft: #f3f7fb;
+  color: var(--board-ink);
+  min-width: 0;
+}
+:root.dark .kanban-page {
+  --board-ink: #e8efff;
+  --board-muted: #a8b8cf;
+  --board-line: #2c3b51;
+  --board-paper: #142034;
+  --board-soft: #101b2e;
+}
+.kanban-page .kanban-page-heading {
+  background: var(--board-paper);
+  border: 1px solid var(--board-line);
+  border-radius: 15px;
+  padding: 14px 18px;
+}
+.kanban-page .kanban-title {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+.kanban-page .kanban-title-icon {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border: 1px solid var(--board-line);
+  border-radius: 13px;
+  flex-shrink: 0;
+}
+.kanban-page .kanban-title h1 {
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.8px;
+  line-height: 1.2;
+}
+.kanban-page .kanban-title p {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--board-muted);
+}
+.kanban-page .kanban-stats > div {
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--board-paper);
+  border-color: var(--board-line);
+}
+.kanban-page .kanban-stats > div > div {
+  gap: 12px;
+}
+.kanban-page .kanban-tabs [role="tablist"] {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  gap: 3px;
+}
+.kanban-page .kanban-tabs [role="tab"] {
+  border: 1px solid transparent;
+  border-bottom: 3px solid transparent;
+  border-radius: 10px 10px 0 0;
+  padding: 10px 20px;
+  color: var(--board-muted);
+  background: var(--board-soft);
+}
+.kanban-page .kanban-tabs [role="tab"][data-state="active"] {
+  background: var(--board-paper);
+  color: var(--board-ink);
+  border-color: var(--board-line);
+  border-bottom-color: #00a15d;
+  box-shadow: none;
+}
+.kanban-page .kanban-grouping {
+  background: var(--board-paper);
+  border-color: var(--board-line);
+}
+.kanban-page .kanban-grouping button[aria-pressed="true"] {
+  background: #e8fcf3;
+  color: #006843;
+  border-color: #63d7ac;
+}
+.kanban-page .kanban-navigation {
+  position: sticky;
+  top: 8px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 76px 12px 14px;
+  background: var(--board-paper);
+  border: 1px solid var(--board-line);
+  border-radius: 12px;
+  box-shadow: 0 3px 12px #12274008;
+}
+.kanban-page .kanban-navigation-copy {
+  display: grid;
+  gap: 1px;
+  margin-right: auto;
+}
+.kanban-page .kanban-navigation-copy strong {
+  font-size: 13px;
+}
+.kanban-page .kanban-navigation-copy span {
+  font-size: 11px;
+  color: var(--board-muted);
+}
+.kanban-page .kanban-stage-picker {
+  font-size: 11px;
+  color: var(--board-muted);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.kanban-page .kanban-stage-picker select {
+  height: 36px;
+  max-width: 230px;
+  border: 1px solid var(--board-line);
+  border-radius: 8px;
+  padding: 0 10px;
+  font-size: 12px;
+  background: var(--board-soft);
+  color: var(--board-ink);
+}
+.kanban-page .kanban-direction-buttons {
+  display: flex;
+  gap: 6px;
+}
+.kanban-page .kanban-direction-buttons button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 6px 11px;
+  border: 1px solid #99dec5;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #006843;
+  background: #edfcf6;
+}
+.kanban-page .kanban-direction-buttons button:hover:not(:disabled) {
+  background: #d3f8e8;
+}
+.kanban-page .kanban-direction-buttons button:disabled {
+  color: var(--board-muted);
+  background: var(--board-soft);
+  border-color: var(--board-line);
+  opacity: 0.5;
+  cursor: default;
+}
+.kanban-page .kanban-columns {
+  border-radius: 12px;
+}
+.kanban-page .kanban-column {
+  --stage: #697b94;
+  width: 300px;
+  border: 1px solid var(--board-line);
+  border-top: 4px solid var(--stage);
+  border-radius: 11px;
+  overflow: hidden;
+  background: var(--board-soft);
+  min-height: 470px;
+}
+.kanban-page .kanban-column[data-stage="released"] {
+  --stage: #31b4f4;
+}
+.kanban-page .kanban-column[data-stage="cut"] {
+  --stage: #fb8908;
+}
+.kanban-page .kanban-column[data-stage="edge"] {
+  --stage: #0876ff;
+}
+.kanban-page .kanban-column[data-stage="cnc"] {
+  --stage: #a567e8;
+}
+.kanban-page .kanban-column[data-stage="joinery"] {
+  --stage: #dcad31;
+}
+.kanban-page .kanban-column[data-stage="separation"] {
+  --stage: #09bcad;
+}
+.kanban-page .kanban-column[data-stage="packaging"] {
+  --stage: #37ac68;
+}
+.kanban-page .kanban-column[data-stage="waiting_shipping"] {
+  --stage: #687cf0;
+}
+.kanban-page .kanban-column[data-stage="shipping"] {
+  --stage: #8965e6;
+}
+.kanban-page .kanban-column[data-stage="completed"] {
+  --stage: #00a36d;
+}
+.kanban-page .kanban-column-header {
+  border-bottom: 1px solid var(--board-line);
+  min-height: 52px;
+  background: color-mix(in srgb, var(--stage) 7%, var(--board-paper));
+}
+.kanban-page .kanban-column-body {
+  padding: 8px;
+}
+.kanban-page .kanban-empty-column {
+  min-height: 350px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 28px;
+  color: var(--board-muted);
+}
+.kanban-page .kanban-empty-column strong {
+  font-size: 14px;
+  color: var(--board-ink);
+}
+.kanban-page .kanban-empty-column span {
+  max-width: 190px;
+  line-height: 1.7;
+}
+.kanban-page .kanban-scroll-rail {
+  border: 1px solid var(--board-line);
+  border-radius: 8px;
+  background: var(--board-paper);
+}
+.kanban-page :is(button, select, .kanban-columns):focus-visible {
+  outline: 2px solid #0ba675;
+  outline-offset: 3px;
+}
+:root.dark .kanban-page .kanban-direction-buttons button:not(:disabled),
+:root.dark .kanban-page .kanban-grouping button[aria-pressed="true"] {
+  background: #123b31;
+  color: #79e1ba;
+  border-color: #376c5a;
+}
+@media (max-width: 640px) {
+  .kanban-page .kanban-title h1 {
+    font-size: 24px;
+  }
+  .kanban-page .kanban-stats > div {
+    padding: 12px 9px;
+  }
+  .kanban-page .kanban-stats > div > div {
+    gap: 8px;
+  }
+  .kanban-page .kanban-stats > div > div > div:first-child {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+  }
+  .kanban-page .kanban-stats p {
+    font-size: 10px;
+  }
+  .kanban-page .kanban-stats p.text-2xl {
+    font-size: 22px;
+  }
+  .kanban-page .kanban-navigation {
+    padding: 10px;
+    gap: 8px;
+  }
+  .kanban-page .kanban-navigation-copy {
+    width: 100%;
+  }
+  .kanban-page .kanban-stage-picker {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .kanban-page .kanban-stage-picker select {
+    flex: 1;
+    max-width: none;
+    min-width: 0;
+  }
+  .kanban-page .kanban-direction-buttons {
+    width: 100%;
+  }
+  .kanban-page .kanban-direction-buttons button {
+    flex: 1;
+    justify-content: center;
+  }
+  .kanban-page .kanban-column {
+    width: 275px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kanban-page * {
+    scroll-behavior: auto !important;
+    animation: none !important;
+    transition: none !important;
+  }
+}

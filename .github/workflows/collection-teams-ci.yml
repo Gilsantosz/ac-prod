@@ -9,6 +9,11 @@ on:
       - 'supabase/migrations/*collection_work_teams*'
       - 'supabase/rollbacks/*collection_work_teams*'
       - 'tests/collection-teams/**'
+      - 'tests/gamification/**'
+      - 'supabase/migrations/*gamification_workspace_row_compatibility*'
+      - 'supabase/rollbacks/*gamification_workspace_row_compatibility*'
+      - 'supabase/migrations/*gamification_indexed_event_attribution*'
+      - 'supabase/rollbacks/*gamification_indexed_event_attribution*'
       - 'scripts/test-collection-work-teams-db.sh'
       - 'scripts/collection-teams-smoke.mjs'
       - '.github/workflows/collection-teams-ci.yml'
@@ -42,6 +47,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Ranking from sector views, authorization, monthly totals and rollback
+        run: node tests/gamification/workspace-database.mjs
       - name: Login, history, attribution and focus regressions
         run: npx vitest run src/lib/gamificationProduction.test.js src/lib/collectionTeamHistory.test.js src/lib/operatorSessionService.test.js src/lib/operatorTeamSession.test.js src/components/collection/__tests__/CollectionFullscreenKiosk.test.jsx
       - name: Install isolated browser

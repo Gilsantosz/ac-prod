@@ -1,0 +1,270 @@
+.gamification-page {
+  --game-ink: #0b1434;
+  --game-muted: #596b8c;
+  --game-line: #e1e8f2;
+  --game-paper: #fff;
+  --game-soft: #f5f8fc;
+  --game-blue: #1260ff;
+  color: var(--game-ink);
+  min-width: 0;
+}
+:root.dark .gamification-page {
+  --game-ink: #e7efff;
+  --game-muted: #a8b9d2;
+  --game-line: #2e3f57;
+  --game-paper: #152236;
+  --game-soft: #101d31;
+  --game-blue: #80b5ff;
+}
+.gamification-page .gamification-heading {
+  padding: 0 10px 2px;
+}
+.gamification-page .gamification-title-icon {
+  color: #ed8a00;
+  background: #fff9ee;
+  border: 1px solid #ffebce;
+}
+.gamification-page .gamification-heading h1 {
+  color: var(--game-ink);
+  font-size: 30px;
+}
+.gamification-page .gamification-panel {
+  padding: 20px;
+  border: 1px solid var(--game-line);
+  border-radius: 16px;
+  background: var(--game-paper);
+  box-shadow: 0 3px 10px #17294404;
+  min-width: 0;
+}
+.gamification-page .gamification-section-heading {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  flex: 1;
+}
+.gamification-page .gamification-section-icon {
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  border-radius: 50%;
+  color: var(--game-blue);
+  background: #eaf3ff;
+}
+.gamification-page .gamification-section-icon.trophy {
+  background: #fff7e4;
+  color: #df8600;
+}
+.gamification-page .gamification-section-heading p {
+  margin-top: 4px;
+  color: var(--game-muted);
+  line-height: 1.5;
+}
+.gamification-page .gamification-current-badge {
+  background: #eaf3ff;
+  color: #164cbd;
+  border-radius: 20px;
+  padding: 5px 12px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.gamification-page .gamification-panel button {
+  border-radius: 9px;
+  min-height: 36px;
+  box-shadow: 0 1px 3px #142d5005;
+}
+.gamification-page .gamification-panel button[data-slot="button"],
+.gamification-page .gamification-panel button {
+  background: var(--game-paper);
+  color: var(--game-ink);
+  border: 1px solid var(--game-line);
+}
+.gamification-page .gamification-mode-buttons button {
+  background: var(--game-soft);
+  padding: 9px 20px;
+  font-size: 12px;
+  color: var(--game-muted);
+}
+.gamification-page .gamification-mode-buttons button[aria-pressed="true"] {
+  color: #fff;
+  background: #1260ff;
+  border-color: #1260ff;
+  box-shadow: 0 3px 7px #1260ff22;
+}
+.gamification-page .gamification-panel select {
+  border-radius: 9px;
+  background: var(--game-paper);
+  border-color: var(--game-line);
+  color: var(--game-ink);
+  font-size: 13px;
+}
+.gamification-page .gamification-metric {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  border-radius: 13px;
+  background: var(--game-paper);
+  border-color: var(--game-line);
+  padding: 17px;
+}
+.gamification-page .gamification-metric-icon {
+  width: 46px;
+  height: 46px;
+  padding: 11px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: #eaf3ff;
+  color: #1260ff;
+}
+.gamification-page .gamification-metric div {
+  min-width: 0;
+}
+.gamification-page .gamification-metric .text-2xl {
+  font-size: 28px;
+  color: var(--game-ink);
+}
+.gamification-page .gamification-table {
+  border: 1px solid var(--game-line);
+  border-radius: 12px;
+  background: var(--game-paper);
+}
+.gamification-page .gamification-table table {
+  font-size: 12px;
+}
+.gamification-page .gamification-table th {
+  background: linear-gradient(
+    110deg,
+    var(--game-soft),
+    color-mix(in srgb, #1260ff 6%, var(--game-paper))
+  );
+  color: var(--game-muted);
+  font-size: 12px;
+  font-weight: 700;
+  height: 43px;
+  white-space: nowrap;
+}
+.gamification-page .gamification-table td {
+  padding: 9px 14px;
+  border-color: var(--game-line);
+}
+.gamification-page .gamification-table tr {
+  border-color: var(--game-line);
+}
+.gamification-page .gamification-table tbody tr:nth-child(even) {
+  background: color-mix(in srgb, var(--game-soft) 55%, var(--game-paper));
+}
+.gamification-page .gamification-table .gamification-target {
+  color: var(--game-blue);
+  font-weight: 800;
+  font-size: 14px;
+}
+.gamification-page .gamification-info {
+  color: var(--game-muted);
+  border: 1px solid #c8dfff;
+  background: #eff6ff;
+}
+.gamification-page .gamification-info > svg {
+  color: #1260ff;
+}
+.gamification-page .gamification-rules {
+  border-color: var(--game-line);
+  color: var(--game-muted);
+}
+.gamification-page .gamification-rules summary {
+  list-style: none;
+}
+.gamification-page .gamification-rules summary::after {
+  content: "›";
+  margin-left: auto;
+  font-size: 20px;
+}
+.gamification-page .gamification-rules[open] summary::after {
+  transform: rotate(90deg);
+}
+.gamification-page .gamification-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  border: 1px solid #ffb9c6;
+  border-radius: 11px;
+  padding: 17px;
+  background: #fff2f4;
+  font-size: 13px;
+}
+.gamification-page .gamification-error > svg {
+  color: #ec3458;
+}
+.gamification-page .gamification-error strong {
+  color: var(--game-ink);
+}
+.gamification-page .gamification-error p {
+  margin-top: 4px;
+  color: var(--game-muted);
+}
+.gamification-page .gamification-error summary {
+  margin-top: 10px;
+  cursor: pointer;
+  color: var(--game-blue);
+  font-size: 12px;
+}
+.gamification-page :is(button, select, summary):focus-visible {
+  outline: 2px solid #1260ff;
+  outline-offset: 3px;
+}
+:root.dark
+  .gamification-page
+  :is(
+    .gamification-metric-icon,
+    .gamification-section-icon:not(.trophy),
+    .gamification-current-badge,
+    .gamification-info
+  ) {
+  color: #9dc3ff;
+  background: #1a3656;
+  border-color: #365271;
+}
+:root.dark
+  .gamification-page
+  :is(.gamification-section-icon.trophy, .gamification-title-icon) {
+  color: #ffc66f;
+  background: #372d23;
+  border-color: #55412a;
+}
+:root.dark .gamification-page .gamification-error {
+  background: #3b2231;
+  border-color: #7c3f55;
+}
+@media (max-width: 640px) {
+  .gamification-page .gamification-panel {
+    padding: 14px;
+  }
+  .gamification-page .gamification-heading {
+    padding: 0;
+  }
+  .gamification-page .gamification-section-heading {
+    gap: 9px;
+  }
+  .gamification-page .gamification-section-icon {
+    width: 37px;
+    height: 37px;
+  }
+  .gamification-page .gamification-section-heading h2 {
+    font-size: 16px;
+  }
+  .gamification-page .gamification-mode-buttons button {
+    padding: 8px 12px;
+  }
+  .gamification-page .gamification-metric {
+    padding: 13px;
+  }
+  .gamification-page .gamification-error {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .gamification-page .gamification-error button {
+    margin-left: 34px;
+  }
+}
