@@ -16,6 +16,7 @@ const state = vi.hoisted(() => ({
   scope: {},
   queries: [],
 }));
+vi.mock("@/lib/supabaseClient", () => ({ supabase: {} }));
 vi.mock("@/lib/sectorWorkspaceRuntime.mjs", () => ({
   getWorkspaceContext: () => state.scope,
 }));
@@ -30,6 +31,9 @@ vi.mock("@/hooks/usePeopleWorkspace", () => ({
       isSaving: false,
     };
   },
+}));
+vi.mock("@/hooks/usePeopleDashboardSources", () => ({
+  usePeopleDashboardSources: () => ({ sources: { production: { state: "unavailable" }, pcp: { state: "unavailable" } }, refetch: vi.fn() }),
 }));
 vi.mock("@/components/people/PeopleCapacityExport", () => ({
   default: () => null,
@@ -85,6 +89,13 @@ beforeEach(() => {
   state.queries = [];
 });
 describe("native people screens", () => {
+  it.each([PeopleOverview, VacationPlanning, Absences, PeopleCalendar])("hides cached current-sector data and disables reads for a foreign-sector origin", (Component) => {
+    render(tree(<Component />, "/pessoas-capacidade?from=2026-10-05&to=2026-10-21&sector=cs&tab=references"));
+    expect(screen.getByText("O link pertence a outro setor")).toBeInTheDocument();
+    expect(screen.queryByText("Ana Silva")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Novo colaborador" })).not.toBeInTheDocument();
+    expect(state.queries.at(-1).enabled).toBe(false);
+  });
   it("opens references within the people flow and preserves the date and cell filters", async () => {
     const user = userEvent.setup();
     render(

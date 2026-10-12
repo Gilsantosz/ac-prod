@@ -3,11 +3,15 @@ import { getCanonicalCellKey } from '@/lib/productionStagePolicyService';
 
 const PAGE_SIZE = 1000;
 
-async function fetchPaged(buildQuery) {
+async function fetchPaged(buildQuery, signal) {
   const rows = [];
 
   for (let from = 0; ; from += PAGE_SIZE) {
-    const { data, error } = await buildQuery().range(from, from + PAGE_SIZE - 1);
+    signal?.throwIfAborted();
+    let query = buildQuery().range(from, from + PAGE_SIZE - 1);
+    if (signal) query = query.abortSignal(signal);
+    const { data, error } = await query;
+    signal?.throwIfAborted();
     if (error) throw error;
 
     const page = data || [];
@@ -18,17 +22,17 @@ async function fetchPaged(buildQuery) {
   return rows;
 }
 
-export function fetchProductionEntriesRange(fromDate, toDate = fromDate) {
+export function fetchProductionEntriesRange(fromDate, toDate = fromDate, { signal, columns = '*' } = {}) {
   return fetchPaged(() => {
     let query = supabase
       .from('production_entries')
-      .select('*')
+      .select(columns)
       .gte('date', fromDate)
       .lte('date', toDate)
       .order('created_at', { ascending: false }).order('id', { ascending: false });
 
     return query;
-  });
+  }, signal);
 }
 
 export async function fetchProductionGoalsRange(fromDate, toDate = fromDate) {

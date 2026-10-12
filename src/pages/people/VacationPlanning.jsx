@@ -32,12 +32,15 @@ function Planning() {
   const workspace = usePeopleWorkspace({
     from: filters.from,
     to: filters.to,
-    cell: filters.cell,
-    shift: filters.shift,
+    cell: filters.cells,
+    shift: filters.shifts,
+    enabled: !filters.invalid && !filters.sectorMismatch,
   });
   const data = workspace.data || {};
   const [search, setSearch] = useState("");
-  const [tab, setTab] = useState("planning");
+  const requestedTab = new URLSearchParams(filters.query).get("tab");
+  const tab = ["planning", "requests", "approved", "history", "periods"].includes(requestedTab) ? requestedTab : "planning";
+  const setTab = (value) => filters.setFilter("tab", value);
   const [editor, setEditor] = useState(null);
   const [transition, setTransition] = useState(null);
   const manage = data.permissions?.manage_hr_records === true;
@@ -48,7 +51,7 @@ function Planning() {
     personForEmployment(data, row.employment_id, row.employee_id)
       .name.toLowerCase()
       .includes(search.toLowerCase()) &&
-    employmentMatches(data, row.employment_id, filters);
+    employmentMatches(data, row.employment_id, filters, { employee_id: row.employee_id });
   const statusForTab = {
     planning: ["draft"],
     requests: ["requested", "in_review", "under_review"],

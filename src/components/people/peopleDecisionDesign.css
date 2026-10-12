@@ -1,0 +1,83 @@
+.people-decision-registry {
+  @apply grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6;
+}
+.people-decision-registry-card {
+  @apply flex min-w-0 flex-col gap-2 rounded-xl border border-slate-200 bg-white p-3 shadow-sm transition-colors hover:border-blue-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-slate-800 dark:bg-slate-900;
+}
+.people-decision-registry-card h3 {
+  @apply min-h-8 text-xs font-semibold leading-4 text-slate-600 dark:text-slate-300;
+}
+.people-decision-registry-card strong {
+  @apply text-2xl font-extrabold tabular-nums text-slate-950 dark:text-white;
+}
+.people-decision-grid {
+  @apply grid gap-3 sm:grid-cols-2 xl:grid-cols-3;
+}
+.people-decision-card {
+  @apply flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition-colors hover:border-blue-400 hover:bg-blue-50/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-slate-800 dark:bg-slate-900 dark:hover:bg-blue-950/20;
+}
+.people-decision-card h3 {
+  @apply min-h-10 text-sm font-bold leading-5 text-slate-950 dark:text-white;
+}
+.people-decision-icon {
+  @apply flex size-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-300;
+}
+.people-decision-value {
+  @apply mt-3 text-3xl font-extrabold tabular-nums text-blue-600 dark:text-blue-300;
+}
+.people-decision-value[data-state="unavailable"] {
+  @apply text-lg text-slate-500 dark:text-slate-400;
+}
+.people-decision-badge {
+  @apply inline-flex w-fit items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold;
+}
+.people-decision-badge[data-state="measurement"] {
+  @apply bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300;
+}
+.people-decision-badge[data-state="estimate"] {
+  @apply bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300;
+}
+.people-decision-badge[data-state="unavailable"] {
+  @apply bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300;
+}
+.people-decision-hint {
+  @apply mt-2 text-xs leading-5 text-slate-500 dark:text-slate-400;
+}
+.people-decision-footer {
+  @apply mt-auto flex items-center justify-between gap-2 pt-3 text-xs font-semibold text-blue-600 dark:text-blue-300;
+}
+.people-decision-section-title {
+  @apply mb-3 flex flex-wrap items-center justify-between gap-2;
+}
+.people-decision-section-title h2 {
+  @apply text-base font-bold text-slate-950 dark:text-white;
+}
+.people-decision-detail-summary {
+  @apply grid gap-3 p-4 sm:grid-cols-[1fr_auto] sm:items-center sm:p-5;
+}
+.people-decision-detail-metrics {
+  @apply grid grid-cols-2 gap-3 border-t border-slate-100 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-950/40 sm:grid-cols-4;
+}
+.people-decision-detail-metrics div {
+  @apply min-w-0;
+}
+.people-decision-detail-metrics span {
+  @apply block text-xs text-slate-500 dark:text-slate-400;
+}
+.people-decision-detail-metrics strong {
+  @apply mt-1 block text-lg font-bold tabular-nums;
+}
+.people-decision-origin {
+  @apply inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:underline dark:text-blue-300;
+}
+.people-decision-source-caption {
+  @apply flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400;
+}
+.people-decision-skeleton {
+  @apply animate-pulse rounded-lg bg-slate-100 dark:bg-slate-800;
+}
+@media (prefers-reduced-motion: reduce) {
+  .people-decision-skeleton {
+    animation: none;
+  }
+}

@@ -31,8 +31,9 @@ function AbsencePage() {
   const workspace = usePeopleWorkspace({
     from: filters.from,
     to: filters.to,
-    cell: filters.cell,
-    shift: filters.shift,
+    cell: filters.cells,
+    shift: filters.shifts,
+    enabled: !filters.invalid && !filters.sectorMismatch,
   });
   const data = workspace.data || {};
   const [search, setSearch] = useState("");
@@ -44,7 +45,7 @@ function AbsencePage() {
       personForEmployment(data, row.employment_id, row.employee_id)
         .name.toLowerCase()
         .includes(search.toLowerCase()) &&
-      employmentMatches(data, row.employment_id, filters) &&
+      employmentMatches(data, row.employment_id, filters, { employee_id: row.employee_id }) &&
       localInstantInput(row.starts_at).slice(0, 10) <= filters.to &&
       (!row.ends_at ||
         localInstantInput(row.ends_at).slice(0, 10) >= filters.from) &&

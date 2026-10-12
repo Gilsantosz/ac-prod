@@ -10,6 +10,16 @@ import {
   personForEmployment,
 } from "./peoplePresentation";
 describe("people presentation boundaries", () => {
+  it("keeps employee UUID filtering without exposing private employment records", () => {
+    const operational = { employments: [] };
+    const filters = { employee: "person-a", cells: [], shifts: [] };
+    expect(employmentMatches(operational, "private-contract", filters, { employee_id: "person-a" })).toBe(true);
+    expect(employmentMatches(operational, "private-contract", filters, { employee_id: "person-b" })).toBe(false);
+    expect(employmentMatches(operational, "private-contract", filters)).toBe(false);
+    const linked = { ...operational, employees: [{ id: "person-a", operator_id: "operator-a" }] };
+    expect(employmentMatches(linked, "private-contract", { operator: "operator-a" }, { employee_id: "person-a" })).toBe(true);
+    expect(employmentMatches(linked, "private-contract", { operator: "operator-b" }, { employee_id: "person-a" })).toBe(false);
+  });
   it("preserves unknown and zero without inventing entitlements or capacity", () => {
     expect(fmtNumber(null)).toBe("—");
     expect(fmtNumber(undefined)).toBe("—");

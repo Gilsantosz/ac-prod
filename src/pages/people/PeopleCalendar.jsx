@@ -71,18 +71,20 @@ function CalendarPage() {
   const workspace = usePeopleWorkspace({
     from: `${months[0]}-01`,
     to: lastDay,
-    cell: filters.cell,
-    shift: filters.shift,
+    cell: filters.cells,
+    shift: filters.shifts,
+    enabled: !filters.invalid && !filters.sectorMismatch,
   });
   const data = workspace.data || {};
   const events = useMemo(() => {
     return calendarEvents(data).filter((item) =>
       employmentMatches(data, item.employment_id, filters, {
+        employee_id: item.employee_id,
         from: item.starts,
         to: item.ends || lastDay,
       }),
     );
-  }, [data, filters.cell, filters.shift, filters.from, filters.to, lastDay]);
+  }, [data, filters.query, lastDay]);
   const selectedEvents = selectedDay ? eventsForDay(events, selectedDay) : [];
   const selectedCapacity = (data.capacity?.rows || []).filter(
     (item) => item.date === selectedDay && rowMatches(item, filters),
