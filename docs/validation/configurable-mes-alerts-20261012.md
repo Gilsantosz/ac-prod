@@ -10,6 +10,8 @@ A migration 20261012025941_configurable_mes_alert_rules cria uma configuração 
 
 É possível editar nome, tempo, tolerância de entrega, quantidade e janela das frequências, célula e gravidade, conforme o tipo. Regras nativas preservam a identidade da condição e da etapa. Regras personalizadas usam as condições implementadas no MES, com assinatura própria, e podem ser criadas ou duplicadas. Pausar interrompe novas detecções e mantém os registros existentes; não equivale a dar baixa. A verificação completa pode normalizar condições de regras ativas que deixaram de existir.
 
+O editor oferece apenas células compatíveis com a etapa de retenção ou a condição de peça especial. Regras de entrega e bloqueio acompanham o setor inteiro. Trocar a etapa ou a condição limpa a seleção anterior, impedindo um cadastro que não corresponda aos dados monitorados.
+
 As automações de apontamentos existentes permanecem no mesmo banco e passam a permitir edição e pausa/ativação explícitas. Editar uma automação não muda seu estado de ativação. A regra histórica de queda de produtividade foi preservada.
 
 ## Contrato de diagnóstico
@@ -18,7 +20,7 @@ O cliente exige um cadastro completo e captura sua versão antes de ler as orige
 
 O reconciliador original foi preservado em função privada: hash MD5 da definição, restaurando o nome original para comparação, 62d137c53ac8fb5152356e52ab1bf0dc. O novo invoker valida a versão e a regra ativa de cada payload, mantém assinaturas de regras pausadas e só normaliza no último lote de uma consulta completa. A versão anterior do cliente é recusada depois de uma alteração de configuração. Uma configuração alterada durante a leitura não autoriza normalização com limites antigos. O controle de baixas manuais e de acesso às células foi preservado.
 
-A detecção automática continua a cada cinco minutos com sessão ativa de gestão e autorização global de células. A configuração oferece “Verificar alertas agora”. Esta entrega não adiciona um monitor de servidor independente do navegador nem envia notificações externas.
+A detecção automática continua a cada cinco minutos com sessão ativa de gestão e autorização global de células. A configuração oferece “Verificar alertas agora”. A verificação manual atualiza o horário do diagnóstico e as listas sem repetir a leitura produtiva completa. Esta entrega não adiciona um monitor de servidor independente do navegador nem envia notificações externas.
 
 ## Evidência e validação
 

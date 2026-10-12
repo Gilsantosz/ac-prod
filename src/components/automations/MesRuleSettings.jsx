@@ -16,6 +16,7 @@ import {
   describeMesRule,
   MES_RULE_SEVERITIES,
   MES_RULE_KINDS,
+  MES_RULE_STAGES,
 } from '@/lib/mesAlertConfiguration';
 import { runOperationalAlertDiagnostics } from '@/lib/operationalAlertService';
 import MesRuleEditor from './MesRuleEditor';
@@ -29,7 +30,15 @@ export default function MesRuleSettings() {
   const [editor, setEditor] = useState(null);
   const [busy, setBusy] = useState(false);
   const [checking, setChecking] = useState(false);
-  const rules = config.data?.rules || [];
+  const kinds = Object.keys(MES_RULE_KINDS),
+    stages = Object.keys(MES_RULE_STAGES);
+  const rules = [...(config.data?.rules || [])].sort(
+    (a, b) =>
+      Number(!!b.native_key) - Number(!!a.native_key) ||
+      kinds.indexOf(a.kind) - kinds.indexOf(b.kind) ||
+      stages.indexOf(a.stage) - stages.indexOf(b.stage) ||
+      a.name.localeCompare(b.name, 'pt-BR')
+  );
   const refresh = async () => {
     await queryClient.invalidateQueries({
       queryKey: ['mes-alert-configuration'],
@@ -89,9 +98,27 @@ export default function MesRuleSettings() {
     try {
       const result = await runOperationalAlertDiagnostics();
       if (!result.success) throw new Error(result.error);
+      if (getWorkspaceContext() !== scope) throw workspaceError();
+      // Update the diagnostic timestamp without starting another full diagnosis.
+      queryClient.setQueriesData(
+        {
+          predicate: (q) =>
+            q.queryKey[0] === 'mes-alert-diagnostic' &&
+            q.queryKey[1] === scope.accountId &&
+            q.queryKey[3] === scope.id &&
+            q.queryKey[4] === scope.generation,
+        },
+        result
+      );
       await queryClient.invalidateQueries({
         predicate: (q) =>
-          q.queryKey.some((k) => typeof k === 'string' && k.includes('alert')),
+          typeof q.queryKey[0] === 'string' &&
+          q.queryKey[0].includes('alert') &&
+          ![
+            'mes-alert-diagnostic',
+            'mes-alert-diagnostic-access',
+            'mes-alert-configuration',
+          ].includes(q.queryKey[0]),
       });
       toast.success(
         `Verificação concluída: ${result.alertsTriggeredCount} condições encontradas.`
