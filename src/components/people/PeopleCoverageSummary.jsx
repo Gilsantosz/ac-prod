@@ -30,8 +30,9 @@ export default function PeopleCoverageSummary({
   if (!workspace.scope?.id || data?.config?.pilot_enabled === false)
     return null;
   const params = new URLSearchParams({ from, to });
-  if (cells.length === 1) params.set("cell", cells[0]);
-  if (shifts.length === 1) params.set("shift", shifts[0]);
+  for (const cell of cells) params.append('cell', cell);
+  for (const shift of shifts) params.append('shift', shift);
+  params.set('sector', workspace.scope.id);
   if (operatorId) params.set("operator", operatorId);
   const rows = (data?.capacity?.rows || []).filter(
     (row) =>
@@ -74,6 +75,9 @@ export default function PeopleCoverageSummary({
           registrada e OEE preservam sua metodologia.
         </p>
       )}
+      {!operatorId && <Link className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 dark:text-blue-400" to={`/pessoas-capacidade?${params}`}>
+        Abrir painel de pessoas e riscos <ArrowUpRight className="h-3.5 w-3.5" />
+      </Link>}
     </aside>
   );
 }

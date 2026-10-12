@@ -34,8 +34,9 @@ function CapacityPage() {
   const workspace = usePeopleWorkspace({
     from: filters.from,
     to: filters.to,
-    cell: filters.cell,
-    shift: filters.shift,
+    cell: filters.cells,
+    shift: filters.shifts,
+    enabled: !filters.invalid && !filters.sectorMismatch,
   });
   const data = workspace.data || {};
   const [tab, setTab] = useState("coverage");

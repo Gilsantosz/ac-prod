@@ -99,10 +99,13 @@ export const personForEmployment = (data, employmentId, employeeId) => {
 };
 export const periodForVacation = (data, vacation) =>
   data?.vacation_periods?.find((item) => item.id === vacation.period_id);
-export const rowMatches = (row, filters) =>
-  (!filters.cell ||
-    [row.cell, row.cell_name, row.cell_id].includes(filters.cell)) &&
-  (!filters.shift || row.shift === filters.shift);
+export const rowMatches = (row, filters) => {
+  const cells = filters.cells?.length ? filters.cells : filters.cell ? [filters.cell] : [];
+  const shifts = filters.shifts?.length ? filters.shifts : filters.shift ? [filters.shift] : [];
+  return (!cells.length || cells.some(cell => [row.cell, row.cell_name, row.cell_id].includes(cell))) &&
+    (!shifts.length || shifts.includes(row.shift)) &&
+    (!filters.employee || !row.employee_id || filters.employee === row.employee_id);
+};
 export const canEditPeopleEntity = (permissions, entity) =>
   [
     "allocation",
@@ -121,7 +124,10 @@ export const employmentMatches = (
   filters,
   interval = {},
 ) => {
-  if (!filters.cell && !filters.shift) return true;
+  const employeeId = interval.employee_id || data?.employments?.find(item => item.id === employmentId)?.employee_id;
+  if (filters.employee && employeeId !== filters.employee) return false;
+  if (filters.operator && data?.employees?.find(item => item.id === employeeId)?.operator_id !== filters.operator) return false;
+  if (!filters.cell && !filters.shift && !filters.cells?.length && !filters.shifts?.length) return true;
   const from = interval.from || filters.from;
   const to = interval.to || filters.to;
   return (

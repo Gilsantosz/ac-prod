@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   AlertTriangle,
@@ -20,6 +20,7 @@ import {
   monthLast,
   STATUS_LABELS,
 } from "./peoplePresentation";
+import { peopleDashboardWindow, validPeopleDateRange } from '@/lib/peopleDashboardNavigation';
 import "./peopleDesign.css";
 
 export function PeopleScope({ component: Component }) {
@@ -29,32 +30,52 @@ export function PeopleScope({ component: Component }) {
   );
 }
 
-export function usePeopleFilters({ annual = false } = {}) {
+export function usePeopleFilters({ annual = false, dashboard = false } = {}) {
   const [params, setParams] = useSearchParams();
+  const query = params.toString();
   const today = civilToday();
+  const defaultRange = dashboard ? peopleDashboardWindow(today, 'months') : null;
   const year = Number(params.get("year")) || Number(today.slice(0, 4));
   const from = annual
     ? `${year}-01-01`
-    : params.get("from") || `${today.slice(0, 7)}-01`;
-  const to = annual ? `${year}-12-31` : params.get("to") || monthLast(today);
-  const cell = params.get("cell") || "";
-  const shift = params.get("shift") || "";
-  function setFilter(key, value) {
+    : params.get("from") || defaultRange?.from || `${today.slice(0, 7)}-01`;
+  const to = annual ? `${year}-12-31` : params.get("to") || defaultRange?.to || monthLast(today);
+  const cells = useMemo(() => [...new Set(new URLSearchParams(query).getAll("cell").filter(Boolean))], [query]);
+  const shifts = useMemo(() => [...new Set(new URLSearchParams(query).getAll("shift").filter(Boolean))], [query]);
+  const cell = cells.length === 1 ? cells[0] : "";
+  const shift = shifts.length === 1 ? shifts[0] : "";
+  const employee = params.get('employee') || '';
+  const operator = params.get('operator') || '';
+  const originSector = params.get('sector');
+  const sectorMismatch = !!originSector && originSector !== getWorkspaceContext()?.id;
+  function setFilters(values) {
     setParams((current) => {
       const next = new URLSearchParams(current);
-      value ? next.set(key, value) : next.delete(key);
+      for (const [key, value] of Object.entries(values)) {
+        next.delete(key);
+        for (const item of Array.isArray(value) ? value : [value]) if (item !== null && item !== undefined && item !== '') next.append(key, String(item));
+      }
       return next;
     });
+  }
+  function setFilter(key, value) {
+    setFilters({ [key]: value, ...(key === 'detail' || key === 'source_revision' ? {} : { source_revision: '' }) });
   }
   return {
     from,
     to,
     cell,
     shift,
+    cells,
+    shifts,
+    employee,
+    operator,
+    sectorMismatch,
     year,
     setFilter,
-    query: params.toString(),
-    invalid: from > to,
+    setFilters,
+    query,
+    invalid: !validPeopleDateRange(from, to),
   };
 }
 
@@ -67,6 +88,20 @@ export function PeoplePageShell({
   children,
 }) {
   const scope = getWorkspaceContext();
+  const [params, setParams] = useSearchParams();
+  const originSector = params.get("sector");
+  if (originSector && originSector !== scope?.id) return (
+    <main className="people-page">
+      <header className="people-header"><h1>{title}</h1></header>
+      <Notice warning title="O link pertence a outro setor" text="Selecione o setor de origem antes de abrir estes registros. Os cadastros do setor atual permanecem ocultos neste link.">
+        <Button variant="outline" className="mt-2" onClick={() => setParams(current => {
+          const next = new URLSearchParams(current);
+          for (const key of ["sector", "detail", "source_revision", "employee", "operator", "row", "task", "tab"]) next.delete(key);
+          return next;
+        })}>Abrir o setor atual</Button>
+      </Notice>
+    </main>
+  );
   return (
     <main className="people-page">
       <header className="people-header">
@@ -228,10 +263,11 @@ export function PeopleFilters({
         <select
           id="people-filter-cell"
           className="people-field"
-          value={filters.cell}
+          value={filters.cells?.length > 1 ? '__selection' : filters.cell}
           onChange={(e) => filters.setFilter("cell", e.target.value)}
         >
           <option value="">Todas as células autorizadas</option>
+          {filters.cells?.length > 1 && <option value="__selection" disabled>{filters.cells.length} células selecionadas</option>}
           {cells.map((item) => (
             <option key={item.id || item.name} value={item.name}>
               {item.name}
@@ -245,10 +281,11 @@ export function PeopleFilters({
         <select
           id="people-filter-shift"
           className="people-field"
-          value={filters.shift}
+          value={filters.shifts?.length > 1 ? '__selection' : filters.shift}
           onChange={(e) => filters.setFilter("shift", e.target.value)}
         >
           <option value="">Todos os turnos</option>
+          {filters.shifts?.length > 1 && <option value="__selection" disabled>{filters.shifts.length} turnos selecionados</option>}
           {["1º Turno", "2º Turno", "3º Turno"].map((item) => (
             <option key={item}>{item}</option>
           ))}
@@ -268,7 +305,7 @@ export function PeopleFilters({
         )}
       {filters.invalid && (
         <p role="alert" className="text-sm text-red-600">
-          A data final precisa ser igual ou posterior à data inicial.
+          Escolha datas válidas, com início anterior ou igual ao fim e um intervalo de até 366 dias.
         </p>
       )}
     </div>

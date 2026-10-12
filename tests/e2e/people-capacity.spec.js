@@ -382,6 +382,78 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
   // This allowance covers five sequential routes; assertions still wait on UI.
   test.setTimeout(90_000);
 
+  test("dashboard abre evidências de cobertura com filtros, pessoas e restrições do mesmo recorte", async ({ page }) => {
+    const state = await fixture(page);
+    state.sectors[LSM].capacity_models[0].min_staff = 9;
+    await openPage(page, "pessoas-capacidade", `${params}&cell=Corte&shift=1%C2%BA+Turno`);
+    const card = page.getByRole("link", { name: "Como está a cobertura?: ver detalhes e origem" });
+    await expect(card).toContainText("Estimativa");
+    await expect(card).toHaveAttribute("href", new RegExp(`detail=coverage`));
+    await card.click();
+    await expect(page.getByRole("heading", { name: "Como está a cobertura?", exact: true })).toBeVisible();
+    const url = new URL(page.url());
+    expect(url.searchParams.get("from")).toBe(DAY);
+    expect(url.searchParams.get("to")).toBe(DAY);
+    expect(url.searchParams.get("sector")).toBe(LSM);
+    expect(url.searchParams.get("cell")).toBe("Corte");
+    await page.getByRole("tab", { name: "Pessoas escaladas", exact: true }).click();
+    await expect(page.locator("main.people-page")).toContainText("Pessoa sintética LSM 01");
+    await expect(page.locator("main.people-page")).toContainText("Pessoa sintética LSM 10");
+    await expect(page.locator("main.people-page")).toContainText("Sem horas disponíveis");
+    await page.getByRole("tab", { name: "Restrições", exact: true }).click();
+    await expect(page.locator("main.people-page")).toContainText("Pessoas disponíveis");
+    await captureDesign(page, "dashboard-coverage");
+    expect(state.writes).toHaveLength(0);
+  });
+
+  test("situações de férias abrem a aba correta e os atalhos de horizonte refazem a consulta", async ({ page }) => {
+    const state = await fixture(page);
+    await openPage(page, "pessoas-capacidade");
+    const approved = page.getByRole("link", { name: /Férias aprovadas.*ver registros/ });
+    await expect(approved).toContainText("2");
+    await approved.click();
+    await page.getByRole("tab", { name: "Fontes e origem", exact: true }).click();
+    const origin = page.getByRole("link", { name: /^Férias aprovadas: abrir origem/ });
+    await expect(origin).toHaveAttribute("href", /tab=approved/);
+    await origin.click();
+    await expect(page.getByRole("tab", { name: "Aprovadas", exact: true })).toHaveAttribute("aria-selected", "true");
+    await expect(panel(page, "Férias aprovadas e em gozo").locator("tbody tr")).toHaveCount(2);
+    await openPage(page, "pessoas-capacidade");
+    await page.getByRole("button", { name: "Hoje", exact: true }).click();
+    const from = new URL(page.url()).searchParams.get("from");
+    expect(new URL(page.url()).searchParams.get("to")).toBe(from);
+    await expect.poll(() => hrReads(state).some(row => row.body.p_from === from && row.body.p_to === from)).toBe(true);
+    expect(state.writes).toHaveLength(0);
+  });
+
+  test("fontes sem escala e modelo ficam indisponíveis sem ocultar os cadastros conhecidos", async ({ page }) => {
+    const state = await fixture(page);
+    state.sectors[LSM].schedules = [];
+    state.sectors[LSM].capacity_models = [];
+    await openPage(page, "pessoas-capacidade");
+    await expect(page.getByRole("link", { name: "Pessoas cadastradas: ver registros" })).toContainText("10");
+    await expect(page.getByRole("link", { name: "Como está a cobertura?: ver detalhes e origem" })).toContainText("Indisponível");
+    await expect(page.getByRole("link", { name: "A previsão acompanha a realização?: ver detalhes e origem" })).toContainText("Indisponível");
+    await page.getByRole("link", { name: "Quem está fora?: ver detalhes e origem" }).click();
+    await expect(page.locator("main.people-page")).toContainText("Pessoa sintética LSM 01");
+    expect(state.writes).toHaveLength(0);
+  });
+
+  test("link de outro setor não consulta sua base e cartões se adaptam ao celular", async ({ page }) => {
+    const state = await fixture(page);
+    await openPage(page, "pessoas-capacidade", `${params}&sector=${CS}`);
+    await expect(page.getByText("O link pertence a outro setor", { exact: true })).toBeVisible();
+    expect(hrReads(state)).toHaveLength(0);
+    await page.getByRole("button", { name: "Abrir o setor atual", exact: true }).click();
+    await expect(page.getByRole("link", { name: "Pessoas cadastradas: ver registros" })).toContainText("10");
+    await captureDesign(page, "dashboard");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.locator(".people-decision-registry-card")).toHaveCount(6);
+    await expect(page.locator(".people-decision-card")).toHaveCount(6);
+    expect(await page.locator("main.people-page").evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    expect(state.writes).toHaveLength(0);
+  });
+
   test("as cinco rotas carregam os dados autorizados e a navegação preserva o período", async ({
     page,
   }) => {
@@ -561,6 +633,9 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     const before = state.requests.length;
     await page.getByLabel("Trocar setor").selectOption(CS);
     await expect(page.getByLabel("Trocar setor")).toHaveValue(CS);
+    // Sector changes clear record filters; reopen the explicit historical window
+    // before asserting a forecast for this synthetic day.
+    await openPage(page, "pessoas-capacidade");
     await expect(
       panel(page, "Colaboradores").getByRole("cell", {
         name: "Pessoa sintética CS 01",

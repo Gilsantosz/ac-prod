@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   Users,
@@ -11,6 +11,13 @@ import {
   Upload,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { usePeopleDashboardSources } from "@/hooks/usePeopleDashboardSources";
+import { buildPeopleCapacitySnapshot } from "@/lib/peopleCapacitySnapshot";
+import { buildPeopleDashboardInsights } from "@/lib/peopleDashboardInsights";
+import { peopleOriginUrl } from "@/lib/peopleDashboardNavigation";
+import PeopleDashboardHorizon from "@/components/people/PeopleDashboardHorizon";
+import PeopleDecisionDashboard from "@/components/people/PeopleDecisionDashboard";
+import PeopleDecisionDetail from "@/components/people/PeopleDecisionDetail";
 import { usePeopleWorkspace } from "@/hooks/usePeopleWorkspace";
 import { getUnitLabel } from "@/lib/productionUnitRules";
 import { getWorkspaceContext } from "@/lib/sectorWorkspaceRuntime.mjs";
@@ -31,6 +38,7 @@ import {
   usePeopleFilters,
 } from "@/components/people/PeopleShared";
 import {
+  civilToday,
   civilDate,
   fmtNumber,
   personForEmployment,
@@ -43,14 +51,57 @@ export default function PeopleOverview() {
   return <PeopleScope component={Overview} />;
 }
 function Overview() {
-  const filters = usePeopleFilters();
+  const filters = usePeopleFilters({ dashboard: true });
+  const scope = getWorkspaceContext();
+  const params = new URLSearchParams(filters.query);
+  const requestedSector = params.get("sector");
+  const sectorMismatch = !!requestedSector && requestedSector !== scope?.id;
+  const references = params.get("tab") === "references";
   const workspace = usePeopleWorkspace({
     from: filters.from,
     to: filters.to,
-    cell: filters.cell,
-    shift: filters.shift,
+    cell: filters.cells.length > 1 ? filters.cells : filters.cell,
+    shift: filters.shifts.length > 1 ? filters.shifts : filters.shift,
+    enabled: !filters.invalid && !sectorMismatch,
   });
-  const data = workspace.data || {};
+  const extra = usePeopleDashboardSources({
+    from: filters.from,
+    to: filters.to,
+    enabled: !references && !filters.invalid && !sectorMismatch &&
+      workspace.data?.permissions?.view_capacity === true &&
+      workspace.data?.config?.pilot_enabled === true,
+  });
+  const sources = extra.sources;
+  const data = useMemo(() => {
+    const base = workspace.data;
+    if (!base || filters.invalid || sectorMismatch) return {};
+    if (sources.production?.state !== "ready") return base;
+    return {
+      ...base,
+      capacity: buildPeopleCapacitySnapshot({ ...base, cells: scope?.cells || [] }, {
+        from: filters.from, to: filters.to,
+        cells: filters.cells, shifts: filters.shifts,
+        goalContext: sources.production.context,
+      }),
+    };
+  }, [workspace.data, sources.production, filters.from, filters.to, filters.cells, filters.shifts, filters.invalid, sectorMismatch, scope?.cells]);
+  const insights = useMemo(() => buildPeopleDashboardInsights({
+    data, filters: { ...filters, operator: params.get("operator") || "", deadlineDays: params.get("deadlineDays") || 90 },
+    today: civilToday(), sources,
+  }), [data, filters.query, filters.from, filters.to, sources]);
+  const effectiveQuery = new URLSearchParams(filters.query);
+  effectiveQuery.set("from", filters.from);
+  effectiveQuery.set("to", filters.to);
+  const link = (path, overrides = {}) => peopleOriginUrl(path, {
+    query: effectiveQuery.toString(), sectorId: scope?.id,
+    revision: data.revision, overrides,
+  });
+  const pageWorkspace = { ...workspace, data,
+    refetch: () => Promise.all([workspace.refetch(), extra.refetch()]),
+  };
+  const detailId = params.get("detail") || "";
+  const originRevision = params.get("source_revision");
+  const revisionChanged = originRevision && data.revision != null && String(data.revision) !== originRevision;
   const [search, setSearch] = useState("");
   const [editor, setEditor] = useState(null);
   const [importOpen, setImportOpen] = useState(false);
@@ -60,10 +111,11 @@ function Overview() {
   const employees = (data.employees || []).filter(
     (item) =>
       (!operatorId || item.operator_id === operatorId) &&
+      (!filters.employee || item.id === filters.employee) &&
       `${item.name} ${item.corporate_id || ""}`
         .toLowerCase()
         .includes(search.toLowerCase()) &&
-      ((!filters.cell && !filters.shift) ||
+      ((!filters.cells.length && !filters.shifts.length) ||
         (data.employments || []).some(
           (employment) =>
             employment.employee_id === item.id &&
@@ -74,11 +126,10 @@ function Overview() {
     rowMatches(item, filters),
   );
   const totals = data.capacity?.totals || {};
-  const link = (path) => `${path}?${filters.query}`;
   const employmentRows = (data.employments || []).filter((item) =>
     employees.some((person) => person.id === item.employee_id),
   );
-  if (new URLSearchParams(filters.query).get("tab") === "references")
+  if (references && !sectorMismatch && !filters.invalid)
     return (
       <PeoplePageShell
         title="Referências de pessoas"
@@ -101,12 +152,12 @@ function Overview() {
   return (
     <PeoplePageShell
       title="Pessoas e capacidade"
-      description="Planeje férias e disponibilidade com a mesma base de colaboradores, setores e metas do LeoFlow."
+      description="Acompanhe cadastros, aprovações, ausências e riscos de cobertura com as fontes do LeoFlow."
       icon={Users}
-      workspace={workspace}
+      workspace={pageWorkspace}
       actions={
         <>
-          <PeopleCapacityExport workspace={workspace} filters={filters} />
+          <PeopleCapacityExport workspace={pageWorkspace} filters={filters} />
           {(manage || scheduling) && (
             <Button
               variant="outline"
@@ -147,14 +198,29 @@ function Overview() {
         </>
       }
     >
+      <PeopleDashboardHorizon filters={filters} />
       <PeopleFilters
         filters={filters}
         cells={getWorkspaceContext()?.cells || []}
         search={search}
         onSearch={setSearch}
       />
+      {sectorMismatch ? (
+        <Notice warning title="O link pertence a outro setor" text="Selecione o setor de origem antes de abrir este indicador. O painel não mistura bases de setores diferentes.">
+          <Button variant="outline" className="mt-2" onClick={() => filters.setFilters({ sector: "", detail: "", source_revision: "" })}>Abrir o setor atual</Button>
+        </Notice>
+      ) : filters.invalid ? (
+        <Notice warning title="Período inválido" text="Escolha datas válidas em um intervalo de até 366 dias para consultar o painel." />
+      ) : (
+        <>
+          {revisionChanged && <Notice title="A base foi atualizada após abrir o indicador" text="As evidências foram recalculadas no mesmo recorte. A revisão atual aparece nos dados da fonte." />}
+          {detailId ? <PeopleDecisionDetail insights={insights} data={data} sources={sources} filters={filters} buildOriginUrl={link} detailId={detailId} onBack={() => filters.setFilter("detail", "")} loading={workspace.isLoading} error={workspace.error} />
+            : <PeopleDecisionDashboard insights={insights} data={data} sources={sources} filters={filters} buildOriginUrl={link} loading={workspace.isLoading} error={workspace.error} />}
+        </>
+      )}
+      {!detailId && !sectorMismatch && !filters.invalid && <>
       <CompletenessNotice capacity={data.capacity} />
-      {operatorId && (
+      {(operatorId || filters.employee) && (
         <Notice
           title="Colaborador vinculado ao operador"
           text="O filtro utiliza o vínculo explícito por UUID. Nome e matrícula de acesso não são usados para associar identidades."
@@ -163,19 +229,13 @@ function Overview() {
             variant="outline"
             size="sm"
             className="mt-2"
-            onClick={() => filters.setFilter("operator", "")}
+            onClick={() => filters.setFilters({ operator: "", employee: "", source_revision: "" })}
           >
             Mostrar todos os colaboradores
           </Button>
         </Notice>
       )}
       <div className="people-kpis">
-        <PeopleStatCard
-          label="Colaboradores cadastrados"
-          value={data.employees?.length}
-          icon={Users}
-          hint="Identidades de RH do setor"
-        />
         <PeopleStatCard
           label="Horas escaladas"
           value={totals.scheduled_hours}
@@ -232,10 +292,10 @@ function Overview() {
       </div>
       <PeoplePanel
         title="Capacidade prevista e meta"
-        description="A comparação preserva dia, turno, recurso e unidade; valores desconhecidos permanecem sem cálculo."
+        description="Prévia dos primeiros 12 recortes. Abra os indicadores ou Capacidade e cobertura para conferir o período completo por dia, turno, recurso e unidade."
       >
         <PeopleTable
-          rows={capacityRows}
+          rows={capacityRows.slice(0, 12)}
           columns={[
             { key: "date", label: "Dia", render: (row) => civilDate(row.date) },
             {
@@ -481,17 +541,18 @@ function Overview() {
         title="Integração com a produção"
         text="Férias e ausências contextualizam a cobertura. Elas não alteram automaticamente a meta, a revisão publicada do PCP, a produção atribuída ou o cálculo oficial do OEE."
       />
+      </>}
       {editor && canEditPeopleEntity(data.permissions, editor.entity) && (
         <PeopleRecordEditor
           key={`${editor.entity}:${editor.record?.id || "new"}`}
           {...editor}
-          workspace={workspace}
+          workspace={pageWorkspace}
           onClose={() => setEditor(null)}
         />
       )}
       {importOpen && manage && (
         <PeopleImportDialog
-          workspace={workspace}
+          workspace={pageWorkspace}
           onClose={() => setImportOpen(false)}
         />
       )}
