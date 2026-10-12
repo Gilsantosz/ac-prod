@@ -1,18 +1,6 @@
-import {
-  BarChart3,
-  Clock3,
-  Drill,
-  Factory,
-  Layers,
-  Package,
-  Ruler,
-  Scissors,
-  Settings,
-  Shuffle,
-  TreePine,
-  Truck,
-} from 'lucide-react';
+import { BarChart3, Clock3, Factory } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import VisualIcon from '@/components/ui/VisualIcon';
 
 const shiftTones = {
   '1º Turno':
@@ -56,70 +44,7 @@ export function ShiftHeading({ shift, children, className, ...props }) {
 }
 
 export function CellIcon({ cell, className, iconClassName }) {
-  const name = String(cell || '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
-  const [Icon, tone] = name.includes('bordo')
-    ? [
-        Ruler,
-        'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300',
-      ]
-    : name.includes('capas')
-      ? [
-          Layers,
-          'bg-orange-100 text-orange-700 dark:bg-orange-950 dark:text-orange-300',
-        ]
-      : name.includes('corte')
-        ? [
-            Scissors,
-            'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300',
-          ]
-        : name.includes('embal')
-          ? [
-              Package,
-              'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300',
-            ]
-          : name.includes('exped')
-            ? [
-                Truck,
-                'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300',
-              ]
-            : name.includes('furac')
-              ? [
-                  Drill,
-                  'bg-cyan-100 text-cyan-700 dark:bg-cyan-950 dark:text-cyan-300',
-                ]
-              : name.includes('marcen')
-                ? [
-                    TreePine,
-                    'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300',
-                  ]
-                : name.includes('separ')
-                  ? [
-                      Shuffle,
-                      'bg-orange-100 text-orange-700 dark:bg-orange-950 dark:text-orange-300',
-                    ]
-                  : name.includes('usin') || name.includes('cnc')
-                    ? [
-                        Settings,
-                        'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
-                      ]
-                    : [
-                        Factory,
-                        'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300',
-                      ];
-  return (
-    <span
-      className={cn(
-        'flex size-7 shrink-0 items-center justify-center rounded-lg',
-        tone,
-        className,
-      )}
-    >
-      <Icon aria-hidden="true" className={cn('size-4', iconClassName)} />
-    </span>
-  );
+  return <VisualIcon name={cell} category="cell" className={cn('size-7 rounded-lg', className)} iconClassName={cn('size-4', iconClassName)} />;
 }
 
 export function CellLabel({ cell }) {

@@ -387,8 +387,12 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     state.source={sector_id:LSM,available:true,id:uuid(9901),revision:1,metadata:{sheet_count:1,workbook_revision:6},confirmed_at:'2026-10-05T12:00:00Z',
       data:{capacity:[{celula:'Corte',turno:'Turno 1',equipeminima:3,equipeideal:5,horasliquidasmes:176,oee:0.85}],plans:[]},archive:[{name:'Cadastro',matrix:[['Somente dados sintéticos'],['Matrícula fictícia']]}]};
     await openPage(page,'pessoas-capacidade');
-    await expect(page.getByRole('img',{name:'Gráfico de barras das situações de férias'})).toBeVisible();
+    await expect(page.getByRole('group',{name:'Gráfico de barras das situações de férias'})).toBeVisible();
+    await expect(page.getByRole('group',{name:'Gráfico de barras da equipe por célula'})).toBeVisible();
+    await expect(page.getByRole('img',{name:'Gráfico de colunas de férias por mês'})).toBeVisible();
+    await page.getByRole('button',{name:'Pizza',exact:true}).click();
     await expect(page.getByRole('img',{name:'Gráfico de pizza da equipe por célula'})).toBeVisible();
+    await page.getByRole('button',{name:'Linha',exact:true}).click();
     await expect(page.getByRole('img',{name:'Gráfico de linha de férias por mês'})).toBeVisible();
     await page.getByRole('button',{name:'Consultar 1 abas'}).click();
     await expect(page.getByLabel('Aba original')).toHaveValue('Cadastro');
@@ -474,8 +478,8 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     state.sectors[LSM].capacity_models = [];
     await openPage(page, "pessoas-capacidade");
     await expect(page.getByRole("link", { name: "Pessoas cadastradas: ver registros" })).toContainText("10");
-    await expect(page.getByRole("link", { name: "Como está a cobertura?: ver detalhes e origem" })).toContainText("Indisponível");
-    await expect(page.getByRole("link", { name: "A previsão acompanha a realização?: ver detalhes e origem" })).toContainText("Indisponível");
+    await expect(page.getByRole("link", { name: "Como está a cobertura?: ver detalhes e origem" })).toContainText("Aguardando dados");
+    await expect(page.getByRole("link", { name: "A previsão acompanha a realização?: ver detalhes e origem" })).toContainText("Aguardando dados");
     await page.getByRole("link", { name: "Quem está fora?: ver detalhes e origem" }).click();
     await expect(page.locator("main.people-page")).toContainText("Pessoa sintética LSM 01");
     expect(state.writes).toHaveLength(0);
@@ -493,6 +497,22 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     await expect(page.locator(".people-decision-registry-card")).toHaveCount(6);
     await expect(page.locator(".people-decision-card")).toHaveCount(6);
     expect(await page.locator("main.people-page").evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    expect(state.writes).toHaveLength(0);
+  });
+
+  test('o cabeçalho abre as ações e troca o setor sem misturar registros; filtro por UUID permanece legível', async ({ page }) => {
+    const state = await fixture(page);
+    await openPage(page, 'pessoas-capacidade', `${params}&cell=${state.sectors[LSM].cells[0].id}`);
+    await expect(page.getByLabel('Célula', { exact: true })).toHaveValue('Corte');
+    await page.getByRole('button', { name: 'Mais ações', exact: true }).click();
+    await expect(page.getByRole('menuitem', { name: 'Migrar base' })).toBeVisible();
+    await page.getByRole('menuitem', { name: 'Referências e configurações' }).click();
+    await expect(page.getByRole('heading', { name: 'Referências de pessoas', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Voltar à visão geral' }).click();
+    await page.getByLabel('Selecionar setor do painel').selectOption(CS);
+    await expect(page.getByLabel('Selecionar setor do painel')).toHaveValue(CS);
+    await expect(panel(page, 'Colaboradores')).toContainText('Pessoa sintética CS 01');
+    await expect(panel(page, 'Colaboradores')).not.toContainText('Pessoa sintética LSM 01');
     expect(state.writes).toHaveLength(0);
   });
 

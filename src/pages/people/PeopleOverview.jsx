@@ -10,8 +10,13 @@ import {
   ArrowUpRight,
   Upload,
   Trash2,
+  MoreHorizontal,
+  ChevronDown,
+  Settings2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { SectorSwitcher } from "@/components/sectors/SectorWorkspace";
 import { usePeopleDashboardSources } from "@/hooks/usePeopleDashboardSources";
 import { buildPeopleCapacitySnapshot } from "@/lib/peopleCapacitySnapshot";
 import { buildPeopleDashboardInsights } from "@/lib/peopleDashboardInsights";
@@ -50,6 +55,7 @@ import {
   employmentMatches,
   canEditPeopleEntity,
 } from "@/components/people/peoplePresentation";
+import "@/components/people/peopleOverviewDesign.css";
 
 export default function PeopleOverview() {
   return <PeopleScope component={Overview} />;
@@ -159,30 +165,22 @@ function Overview() {
   return (
     <PeoplePageShell
       title="Pessoas e capacidade"
-      description="Acompanhe cadastros, aprovações, ausências e riscos de cobertura com as fontes do LeoFlow."
+      description="Equipe, férias e cobertura da produção"
       icon={Users}
       workspace={pageWorkspace}
+      className="people-overview-design"
+      sectorControl={<SectorSwitcher compact ariaLabel="Selecionar setor do painel" />}
       actions={
         <>
-          <PeopleCapacityExport workspace={pageWorkspace} filters={filters} />
+          <PeopleCapacityExport workspace={pageWorkspace} filters={filters} className="people-button-outline" />
           {(manage || scheduling) && (
-            <Button
-              variant="outline"
-              className="people-button-outline"
-              onClick={() => filters.setFilter("tab", "references")}
-            >
-              Referências e configurações
-            </Button>
-          )}
-          {manage && (
-            <Button
-              variant="outline"
-              className="people-button-outline"
-              onClick={() => setImportOpen(true)}
-            >
-              <Upload className="size-4" />
-              Migrar base
-            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild><Button variant="outline" className="people-button-outline"><MoreHorizontal className="size-4" />Mais ações<ChevronDown className="size-3.5" /></Button></DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onSelect={() => filters.setFilter("tab", "references")}><Settings2 className="mr-2 size-4" />Referências e configurações</DropdownMenuItem>
+                {manage && <DropdownMenuItem onSelect={() => setImportOpen(true)}><Upload className="mr-2 size-4" />Migrar base</DropdownMenuItem>}
+              </DropdownMenuContent>
+            </DropdownMenu>
           )}
           {manage && (
             <Button
@@ -205,9 +203,9 @@ function Overview() {
         </>
       }
     >
-      <PeopleDashboardHorizon filters={filters} />
       <PeopleFilters
         filters={filters}
+        leading={<PeopleDashboardHorizon filters={filters} compact />}
         cells={getWorkspaceContext()?.cells || []}
         search={search}
         onSearch={setSearch}
@@ -222,8 +220,8 @@ function Overview() {
         <>
           {revisionChanged && <Notice title="A base foi atualizada após abrir o indicador" text="As evidências foram recalculadas no mesmo recorte. A revisão atual aparece nos dados da fonte." />}
           {detailId ? <PeopleDecisionDetail insights={insights} data={data} sources={sources} filters={filters} buildOriginUrl={link} detailId={detailId} onBack={() => filters.setFilter("detail", "")} loading={workspace.isLoading} error={workspace.error} />
-            : <PeopleDecisionDashboard insights={insights} data={data} sources={sources} filters={filters} buildOriginUrl={link} loading={workspace.isLoading} error={workspace.error} />}
-          {!detailId && !workspace.error && <PeopleCharts data={data} filters={filters} buildOriginUrl={link} />}
+            : <PeopleDecisionDashboard insights={insights} data={data} sources={sources} filters={filters} buildOriginUrl={link} loading={workspace.isLoading} error={workspace.error} compact referencesAction={(manage || scheduling) ? <Button variant="link" className="people-references-link" onClick={() => filters.setFilter("tab", "references")}>Referências e configurações <ArrowUpRight className="size-3.5" /></Button> : null} />}
+          {!detailId && !workspace.error && <PeopleCharts data={data} filters={filters} buildOriginUrl={link} dashboard />}
           {!detailId && <PeopleLsmSourcePanel enabled={manage && !workspace.error} filters={filters} buildOriginUrl={link} />}
         </>
       )}

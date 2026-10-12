@@ -131,14 +131,14 @@ export function SectorWorkspaceProvider({ children }) {
     retry: async () => { try { setSectors((await getSectors()).filter(s => s.active === true)); setError(''); } catch (e) { setError(e.message); } } };
   return <Context.Provider value={value}><QueryClientProvider client={client}>{children}</QueryClientProvider></Context.Provider>;
 }
-export function SectorSwitcher({ floating = false, compact = false, iconOnly = false }) {
+export function SectorSwitcher({ floating = false, compact = false, iconOnly = false, ariaLabel = 'Trocar setor' }) {
   const state = useSectorWorkspace();
   if (!state) return null;
   const currentName = state.context?.name || 'Setor';
   return <div className={floating ? 'fixed bottom-3 left-3 z-30 max-w-[calc(100vw-24px)] rounded-xl border border-border bg-card p-2 shadow-sm' : compact ? 'min-w-0 text-foreground' : 'flex flex-wrap items-center gap-3 border-b border-border bg-card px-4 py-2'} data-testid="sector-switcher">
     <label title={`Setor atual: ${currentName}. Trocar setor`} className={iconOnly ? 'relative flex h-12 w-12 flex-col items-center justify-center gap-1 rounded-xl text-muted-foreground hover:bg-secondary focus-within:ring-2 focus-within:ring-ring' : 'flex min-w-0 items-center gap-2 text-sm'}><Building2 className="h-4 w-4 shrink-0 text-primary" /><span className={compact || iconOnly ? 'sr-only' : 'whitespace-nowrap'}>Setor atual</span>
       {iconOnly && <span aria-hidden="true" className="max-w-11 truncate text-[10px] font-semibold">{currentName}</span>}
-      <select aria-label="Trocar setor" value={state.context?.id || ''} disabled={state.loading || state.switching} onChange={e => state.changeSector(e.target.value)} className={iconOnly ? 'absolute inset-0 h-full w-full cursor-pointer opacity-0' : compact ? 'h-9 min-w-0 max-w-32 flex-1 rounded-lg border border-input bg-secondary/50 px-2 text-xs font-semibold text-foreground focus:outline-none focus:ring-2 focus:ring-ring' : 'max-w-44 rounded-lg border border-input bg-background px-3 py-2 font-semibold text-foreground'}>
+      <select aria-label={ariaLabel} value={state.context?.id || ''} disabled={state.loading || state.switching} onChange={e => state.changeSector(e.target.value)} className={iconOnly ? 'absolute inset-0 h-full w-full cursor-pointer opacity-0' : compact ? 'h-9 min-w-0 max-w-32 flex-1 rounded-lg border border-input bg-secondary/50 px-2 text-xs font-semibold text-foreground focus:outline-none focus:ring-2 focus:ring-ring' : 'max-w-44 rounded-lg border border-input bg-background px-3 py-2 font-semibold text-foreground'}>
         <option value="" disabled>{state.switching ? 'Validando…' : 'Selecione o setor'}</option>
         {state.sectors.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
       </select>

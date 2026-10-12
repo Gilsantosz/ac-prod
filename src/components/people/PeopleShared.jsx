@@ -85,13 +85,15 @@ export function PeoplePageShell({
   icon: Icon = Users,
   workspace,
   actions,
+  className = "",
+  sectorControl,
   children,
 }) {
   const scope = getWorkspaceContext();
   const [params, setParams] = useSearchParams();
   const originSector = params.get("sector");
   if (originSector && originSector !== scope?.id) return (
-    <main className="people-page">
+    <main className={`people-page ${className}`}>
       <header className="people-header"><h1>{title}</h1></header>
       <Notice warning title="O link pertence a outro setor" text="Selecione o setor de origem antes de abrir estes registros. Os cadastros do setor atual permanecem ocultos neste link.">
         <Button variant="outline" className="mt-2" onClick={() => setParams(current => {
@@ -103,7 +105,7 @@ export function PeoplePageShell({
     </main>
   );
   return (
-    <main className="people-page">
+    <main className={`people-page ${className}`}>
       <header className="people-header">
         <div className="flex min-w-0 items-center gap-3">
           <span className="people-header-icon">
@@ -114,29 +116,29 @@ export function PeoplePageShell({
             <p>{description}</p>
           </div>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="people-header-actions flex flex-wrap gap-2">
           <Button
             variant="outline"
             className="people-button-outline"
-            disabled={workspace.isLoading || workspace.isSaving}
+            disabled={workspace.isLoading || workspace.isSaving || workspace.isFetching}
             onClick={() => workspace.refetch()}
           >
             <RefreshCw
-              className={`size-4 ${workspace.isLoading ? "animate-spin" : ""}`}
+              className={`size-4 ${workspace.isLoading || workspace.isFetching ? "animate-spin motion-reduce:animate-none" : ""}`}
             />
             Atualizar
           </Button>
           {actions}
         </div>
       </header>
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-        <span className="inline-flex items-center gap-2">
+      <div className="people-page-meta flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+        <div className="inline-flex items-center gap-2">
           <ShieldCheck className="size-4" />
           Setor:{" "}
-          <strong className="text-slate-700 dark:text-slate-200">
+          {sectorControl || <strong className="text-slate-700 dark:text-slate-200">
             {scope?.name || "Selecione um setor"}
-          </strong>
-        </span>
+          </strong>}
+        </div>
         <span>
           {workspace.data?.updated_at
             ? `Atualizado em ${instantLabel(workspace.data.updated_at)}`
@@ -207,6 +209,7 @@ export function PeopleFilters({
   annual = false,
   search,
   onSearch,
+  leading,
 }) {
   const field = (name, label, children) => (
     <div>
@@ -215,7 +218,8 @@ export function PeopleFilters({
     </div>
   );
   return (
-    <div className="people-filters">
+    <div className={`people-filters ${leading ? "people-filters-with-horizon" : ""}`}>
+      {leading && <div className="people-filter-horizon">{leading}</div>}
       {annual ? (
         field(
           "year",
@@ -263,7 +267,7 @@ export function PeopleFilters({
         <select
           id="people-filter-cell"
           className="people-field"
-          value={filters.cells?.length > 1 ? '__selection' : filters.cell}
+          value={filters.cells?.length > 1 ? '__selection' : cells.find(item => item.id === filters.cell)?.name || filters.cell}
           onChange={(e) => filters.setFilter("cell", e.target.value)}
         >
           <option value="">Todas as células autorizadas</option>
@@ -294,7 +298,7 @@ export function PeopleFilters({
       {onSearch &&
         field(
           "search",
-          "Pesquisar",
+          "Pesquisar cadastros",
           <Input
             id="people-filter-search"
             className="people-field"
