@@ -271,8 +271,8 @@ export const appRoutes = [
     icon: Zap,
     group: 'management',
     permission: 'manage_automations',
-    showInSidebar: true,
-    showInDashboardHub: true
+    showInSidebar: false,
+    showInDashboardHub: false
   },
   {
     path: '/gamificacao',
@@ -299,7 +299,7 @@ export const appRoutes = [
   {
     path: '/configuracoes',
     label: 'Configurações',
-    description: 'Configurações básicas e tempo de inatividade por célula, nível de acesso e setor',
+    description: 'Acessos, sessões, setores e regras de alertas e automações',
     icon: Settings,
     group: 'admin',
     permission: 'adminOnly',
@@ -411,7 +411,7 @@ const PAGE_ACCESS_OVERRIDES = {
   '/relatorios': { viewPermission: 'view_reports', editPermission: 'send_reports' },
   '/ocorrencias': { viewPermission: 'view_occurrences', editPermission: 'manage_occurrences' },
   '/ia-operacional': { viewPermission: 'view_ai', editPermission: 'ai_operations' },
-  '/automacoes': { viewPermission: 'view_automations', editPermission: 'manage_automations' },
+  '/automacoes': { viewPermission: 'manage_system_settings', editPermission: 'manage_system_settings', adminOnly: true },
   '/gamificacao': { viewPermission: 'view_gamification', legacyViewPermission: 'view_dashboards' },
   '/envio-relatorios': { viewPermission: 'schedule_reports', editPermission: 'schedule_reports' },
   '/usuarios': { viewPermission: 'view_users', editPermission: 'manage_users' },

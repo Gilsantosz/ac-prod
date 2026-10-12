@@ -24,9 +24,10 @@ async function setup(page){
    const start=Number(url.searchParams.get('offset')||0),limit=Number(url.searchParams.get('limit')||40);
    return response(rows.slice(start,start+limit),rows.length);
   }
+  if(name==='get_mes_alert_configuration_v1')return response({complete:true,count:0,rules:[],rules_version:'synthetic-native'});
   if(name==='current_profile_has_global_cell_access')return response(true);
   if(name==='get_mes_diagnostic_pieces_v1'){state.pieceSnapshots++;return response({complete:true,count:0,pieces:[]});}
-  if(name==='reconcile_mes_alerts'){state.diagnostics++;return state.failDiag?response({code:'57014',message:'Falha sintética no diagnóstico'},0,500):response({success:true});}
+  if(name==='reconcile_mes_alert_config_batch_v1'){state.diagnostics++;return state.failDiag?response({code:'57014',message:'Falha sintética no diagnóstico'},0,500):response({success:true});}
   const table=name.replace(/^ws_data_/, '');
   if(['production_pieces','production_lots','promob_import_batches','rework_orders','replacement_orders','production_collection_events','production_stage_readings','alert_action_history'].includes(table))return response([],0);
   return route.fallback();

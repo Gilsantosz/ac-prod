@@ -34,6 +34,13 @@ const createMockQueryBuilder = (data, total = data.length, error = null) => {
   return builder;
 };
 
+vi.mock('@/lib/mesAlertConfiguration', async importOriginal=>{
+  const actual=await importOriginal();
+  const stages={cut:240,edge:480,drill:480,cnc:480,joinery:720,separation:720,other:720};
+  const rules=[...Object.entries(stages).map(([stage,threshold_minutes])=>({id:`retention_${stage}`,native_key:`retention_${stage}`,kind:'retention',stage,threshold_minutes,severity:'warning',active:true,cell:''})),...Object.keys(actual.MES_RULE_KINDS).filter(kind=>kind!=='retention').map(kind=>({id:kind,native_key:kind,kind,threshold_minutes:kind==='stuck_collection'?15:0,threshold_count:kind==='high_rejections'?5:10,window_minutes:60,grace_days:0,active:true,cell:'',severity:['late_lot','blocked_lot'].includes(kind)?'critical':kind==='pending_replacement'?'high':'warning',use_priority:kind==='pending_replacement'}))];
+  return {...actual,fetchMesAlertConfiguration:vi.fn(async()=>({rules,rules_version:'native-baseline'}))};
+});
+
 describe('MES Alert Lifecycle & Diagnostics Unit Tests', () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -110,9 +117,9 @@ describe('MES Alert Lifecycle & Diagnostics Unit Tests', () => {
     const result = await runOperationalAlertDiagnostics();
 
     expect(result.success).toBe(true);
-    expect(supabase.rpc).toHaveBeenCalledWith('reconcile_mes_alerts', expect.any(Object));
+    expect(supabase.rpc).toHaveBeenCalledWith('reconcile_mes_alert_config_batch_v1', expect.any(Object));
     
-    const rpcArgs = vi.mocked(supabase.rpc).mock.calls.find(([name]) => name === 'reconcile_mes_alerts')[1];
+    const rpcArgs = vi.mocked(supabase.rpc).mock.calls.find(([name]) => name === 'reconcile_mes_alert_config_batch_v1')[1];
     expect(rpcArgs.p_alerts).toHaveLength(1);
     expect(rpcArgs.p_alerts[0].signature).toBe('stuck_pieces_group:lot-general-x:lot-client-a:cut');
     expect(rpcArgs.p_alerts[0].cell).toBe('Corte');
@@ -129,7 +136,7 @@ describe('MES Alert Lifecycle & Diagnostics Unit Tests', () => {
     ]);
     vi.mocked(supabase.from).mockImplementation(table => ({ select: () => createMockQueryBuilder(table === 'production_pieces' ? pieces : []) }));
     expect((await runOperationalAlertDiagnostics()).success).toBe(true);
-    const alerts = vi.mocked(supabase.rpc).mock.calls.find(([name]) => name === 'reconcile_mes_alerts')[1].p_alerts;
+    const alerts = vi.mocked(supabase.rpc).mock.calls.find(([name]) => name === 'reconcile_mes_alert_config_batch_v1')[1].p_alerts;
     expect(alerts).toHaveLength(6);
     expect(alerts.flatMap(alert => alert.metadata.piece_ids).sort()).toEqual(rules.map(([stage]) => `${stage}-over-limit`).sort());
   });
@@ -214,7 +221,7 @@ describe('MES Alert Lifecycle & Diagnostics Unit Tests', () => {
       { id: 'replaced', status: 'replaced', current_stage: 'joinery', manual_joinery: true, updated_at: '2026-09-01T12:00:00Z' }];
     vi.mocked(supabase.from).mockImplementation(table => ({select:()=>createMockQueryBuilder(table==='production_pieces'?pieces:[])}));
     expect((await runOperationalAlertDiagnostics()).success).toBe(true);
-    expect(vi.mocked(supabase.rpc).mock.calls.find(([name])=>name==='reconcile_mes_alerts')[1].p_alerts).toEqual([]);
+    expect(vi.mocked(supabase.rpc).mock.calls.find(([name])=>name==='reconcile_mes_alert_config_batch_v1')[1].p_alerts).toEqual([]);
   });
 
   it('o prazo de hoje em Brasília ainda não é um atraso e lote concluído não fica atrasado', async () => {
@@ -223,7 +230,7 @@ describe('MES Alert Lifecycle & Diagnostics Unit Tests', () => {
       {id:'late',lot_code:'Late',status:'planned',production_orders:{delivery_date:'2026-10-04'}}];
     vi.mocked(supabase.from).mockImplementation(table => ({select:()=>createMockQueryBuilder(table==='production_lots'?lots:[])}));
     expect((await runOperationalAlertDiagnostics()).success).toBe(true);
-    expect(vi.mocked(supabase.rpc).mock.calls.find(([name])=>name==='reconcile_mes_alerts')[1].p_alerts.map(a=>a.signature)).toEqual(['late_lot:late:2026-10-04']);
+    expect(vi.mocked(supabase.rpc).mock.calls.find(([name])=>name==='reconcile_mes_alert_config_batch_v1')[1].p_alerts.map(a=>a.signature)).toEqual(['late_lot:late:2026-10-04']);
   });
 
   it('inclui falhas por célula/etapa errada e falha no próprio status da coleta', async () => {
@@ -232,7 +239,7 @@ describe('MES Alert Lifecycle & Diagnostics Unit Tests', () => {
       {id:'invalid',status:'invalid',cell_name:'Corte'}];
     vi.mocked(supabase.from).mockImplementation(table=>({select:()=>createMockQueryBuilder(table==='production_collection_events'?events:[])}));
     expect((await runOperationalAlertDiagnostics()).success).toBe(true);
-    expect(vi.mocked(supabase.rpc).mock.calls.find(([name])=>name==='reconcile_mes_alerts')[1].p_active_signatures).toEqual(events.map(e=>`collection_error:${e.id}`));
+    expect(vi.mocked(supabase.rpc).mock.calls.find(([name])=>name==='reconcile_mes_alert_config_batch_v1')[1].p_active_signatures).toEqual(events.map(e=>`collection_error:${e.id}`));
   });
 
   it.each(['maranello','sorrento','puxadores cava gallardos','Gallardos'])('maps the confirmed special-door stage %s to joinery',stage=>{

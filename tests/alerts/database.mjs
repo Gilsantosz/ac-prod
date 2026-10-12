@@ -148,6 +148,50 @@ try {
  await scope(a);await value('SELECT reconcile_mes_alert_batch_v1($1,$2,true)',[JSON.stringify([]),['late_lot:batch-new']]);
  await db.exec('RESET ROLE');check(await value("SELECT resolved FROM alert_logs WHERE signature='late_lot:batch-preserve'"),true);
  await scope(a);await assert.rejects(()=>value('SELECT reconcile_mes_alert_batch_v1($1,$2,false)',[JSON.stringify(Array(51).fill(beforeBatch)),[]]),/ALERT_BATCH_INVALID/);checks++;
+
+ await db.exec('RESET ROLE');
+ await db.exec(`CREATE FUNCTION public.get_my_role() RETURNS text LANGUAGE sql STABLE AS $$SELECT role FROM public.profiles WHERE id=auth.uid()$$;
+ CREATE TABLE public.test_rule_audit(operation text,rule_id uuid);
+ CREATE FUNCTION public.audit_table_changes() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$BEGIN INSERT INTO public.test_rule_audit VALUES(TG_OP,NEW.id);RETURN NEW;END;$$;`);
+ await db.exec(await read('supabase/migrations/20261012025941_configurable_mes_alert_rules.sql'));checks++;
+ const configuration=()=>value('SELECT public.get_mes_alert_configuration_v1()');
+ await scope(a);const cfg=await configuration();check(cfg.complete,true);check(cfg.count,16);check(cfg.rules.every(r=>r.sector_id===a&&r.active),true);
+ const cutRule=cfg.rules.find(r=>r.native_key==='retention_cut');check(cutRule.threshold_minutes,240);
+ const configured={signature:'stuck_pieces_group:configured',cell:'Corte',message:'Synthetic configuration test',severity:'warning',metadata:{type:'stuck_pieces_group',stage:'cut',piece_ids:[uid(10)],rule_id:cutRule.id}};
+ const configuredReconcile=(alerts,version,complete=true)=>value('SELECT public.reconcile_mes_alert_config_batch_v1($1,$2,$3,$4)',[JSON.stringify(alerts),alerts.map(a=>a.signature),complete,version]);
+ check((await configuredReconcile([configured],cfg.rules_version)).detected_count,1);
+ await db.query('UPDATE public.mes_alert_rules SET active=false WHERE id=$1 AND revision=1',[cutRule.id]);
+ let changed=await configuration();check(changed.rules_version===cfg.rules_version,false);check(changed.rules.find(r=>r.id===cutRule.id).revision,2);
+ check((await db.query('UPDATE public.mes_alert_rules SET active=true WHERE id=$1 AND revision=1 RETURNING id',[cutRule.id])).rows.length,0);
+ await assert.rejects(()=>configuredReconcile([],cfg.rules_version),/MES_RULE_CONFIGURATION_CHANGED/);checks++;
+ await assert.rejects(()=>reconcile([]),/MES_RULE_CONFIGURATION_CHANGED_RELOAD/);checks++;
+ await assert.rejects(()=>configuredReconcile([configured],changed.rules_version),/MES_ALERT_RULE_MISMATCH/);checks++;
+ check((await configuredReconcile([],changed.rules_version)).success,true);
+ check(await value("SELECT resolved FROM public.alert_logs WHERE signature='stuck_pieces_group:configured'"),false);
+ await assert.rejects(()=>db.query('UPDATE public.mes_alert_rules SET stage=$1 WHERE id=$2',['edge',cutRule.id]),/MES_NATIVE_RULE_IDENTITY_LOCKED/);checks++;
+ await assert.rejects(()=>db.query('INSERT INTO public.mes_alert_rules(sector_id,native_key,name,kind) VALUES($1,$2,$3,$4)',[a,'forged','Forged','blocked_lot']),/MES_NATIVE_RULE_IDENTITY_LOCKED/);checks++;
+ await assert.rejects(()=>db.query('INSERT INTO public.mes_alert_rules(sector_id,name,kind) VALUES($1,$2,$3)',[b,'Cross sector','blocked_lot']),/row-level security/);checks++;
+ const custom=await value("INSERT INTO public.mes_alert_rules(sector_id,name,kind,threshold_minutes,severity) VALUES($1,'Custom blocked','blocked_lot',30,'high') RETURNING id",[a]);
+ changed=await configuration();
+ const customAlert={signature:`blocked_lot:custom:rule:${custom}`,cell:'Corte',message:'Synthetic custom',severity:'high',metadata:{type:'blocked_lot',rule_id:custom}};
+ check((await configuredReconcile([customAlert],changed.rules_version)).detected_count,1);
+ await assert.rejects(()=>configuredReconcile([{...customAlert,signature:'blocked_lot:wrong'}],changed.rules_version),/MES_ALERT_RULE_MISMATCH/);checks++;
+ // Partial diagnoses never normalize conditions missing from an unfinished batch.
+ await configuredReconcile([],changed.rules_version,false);check(await value("SELECT resolved FROM public.alert_logs WHERE signature=$1",[customAlert.signature]),false);
+ await scope(b);const cfgB=await configuration();check(cfgB.count,16);check(cfgB.rules.every(r=>r.sector_id===b&&r.active),true);
+ check((await configuredReconcile([],cfgB.rules_version)).success,true);
+ await db.exec('RESET ROLE');check(await value("SELECT resolved FROM public.alert_logs WHERE signature=$1",[customAlert.signature]),false);
+ await scope(a,operator);check((await configuration()).count,17);
+ await assert.rejects(()=>db.query('INSERT INTO public.mes_alert_rules(sector_id,name,kind) VALUES($1,$2,$3)',[a,'Operator denied','blocked_lot']),/row-level security/);checks++;
+ check((await db.query('UPDATE public.mes_alert_rules SET active=true WHERE id=$1 RETURNING id',[cutRule.id])).rows.length,0);
+ await db.exec('RESET ROLE;SET ROLE anon');await assert.rejects(configuration,/permission denied/);checks++;
+ await db.exec('RESET ROLE');
+ check(await value("SELECT count(*)::int FROM public.test_rule_audit WHERE operation='UPDATE'"),1);
+ await db.query('INSERT INTO public.sectors VALUES($1,true)',[uid(800)]);
+ check(await value('SELECT count(*)::int FROM public.mes_alert_rules WHERE sector_id=$1',[uid(800)]),16);
+ await db.exec(await read('supabase/rollbacks/20261012025941_configurable_mes_alert_rules.sql'));checks++;
+ check(await value('SELECT count(*)::int FROM public.mes_alert_rules'),49);
+ check(await value("SELECT prosecdef FROM pg_proc WHERE oid='public.reconcile_mes_alerts(jsonb,text[])'::regprocedure"),true);
  console.log(JSON.stringify({passed:true,checks,sector_and_cell_scope:true,manual_lifecycle:true,ownership_only_repair:true}));
 } catch(error){console.error(JSON.stringify({passed:false,message:error.message,code:error.code}));process.exitCode=1;}
 finally{await db.close();}
