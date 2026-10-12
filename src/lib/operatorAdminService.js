@@ -1,4 +1,17 @@
 import { supabase } from '@/lib/supabaseClient';
+import { getWorkspaceContext, workspaceError } from '@/lib/sectorWorkspaceRuntime.mjs';
+
+export async function fetchOperatorEmployeeRecords({ signal } = {}) {
+  const captured = getWorkspaceContext();
+  if (!captured?.id) throw workspaceError();
+  const query = supabase.rpc('get_operator_employee_candidates_v1');
+  const { data, error } = await (signal ? query.abortSignal(signal) : query);
+  const current = getWorkspaceContext();
+  if (current?.id !== captured.id || current?.generation !== captured.generation || current?.accountId !== captured.accountId) throw workspaceError();
+  if (error) throw error;
+  if (!data || data.sector_id !== captured.id || !Array.isArray(data.candidates)) throw new Error('Não foi possível confirmar os colaboradores deste setor.');
+  return data;
+}
 
 /**
  * Serviço de administração de operadores (Cadastro, Vincular Célula/Máquina, Ledger de Acessos).
@@ -70,10 +83,13 @@ export async function fetchAccessAttempts(loginName = null) {
 }
 
 async function saveOperator(operatorId, operatorData) {
-  const { data, error } = await supabase.rpc('admin_upsert_operator_v2', {
+  const linked = !!operatorData.employee_id;
+  const { employee_id, employee_revision, employee_request_id, ...fields } = operatorData;
+  const { data, error } = await supabase.rpc(linked ? 'admin_upsert_operator_employee_v1' : 'admin_upsert_operator_v2', {
     p_operator_id: operatorId,
+    ...(linked ? { p_employee_id: employee_id, p_employee_revision: employee_revision, p_request_id: employee_request_id } : {}),
     p_data: {
-      ...operatorData,
+      ...fields,
       name: operatorData.name?.trim(),
       login_name: operatorData.login_name?.trim().toLowerCase().replace(/\s+/g, '.'),
       registration: operatorData.registration?.trim() || null,

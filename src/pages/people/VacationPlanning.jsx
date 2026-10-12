@@ -1,8 +1,10 @@
 import { useState } from "react";
-import { Umbrella, Plus, Pencil } from "lucide-react";
+import { Umbrella, Plus, Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { usePeopleWorkspace } from "@/hooks/usePeopleWorkspace";
 import { getWorkspaceContext } from "@/lib/sectorWorkspaceRuntime.mjs";
+import { usePeopleLsmSource, excludeLsmIntention } from "@/hooks/usePeopleLsmSource";
+import PeopleDeleteDialog from "@/components/people/PeopleDeleteDialog";
 import PeopleRecordEditor, {
   PeopleTransitionDialog,
 } from "@/components/people/PeopleRecordEditor";
@@ -43,7 +45,10 @@ function Planning() {
   const setTab = (value) => filters.setFilter("tab", value);
   const [editor, setEditor] = useState(null);
   const [transition, setTransition] = useState(null);
+  const [deleting, setDeleting] = useState(null);
   const manage = data.permissions?.manage_hr_records === true;
+  const lsm = usePeopleLsmSource(manage && !filters.invalid && !filters.sectorMismatch);
+  const undated = (lsm.data?.data?.plans || []).filter(p => !p.start_date && !lsm.data?.excluded_intentions?.includes(p.key) && !data.vacations?.some(v => v.source === `LSM intention/${p.key}`));
   const official =
     data.permissions?.approve_vacations &&
     data.config?.official_approvals_enabled === true;
@@ -135,6 +140,16 @@ function Planning() {
           text="Planejamento e análise não substituem concessão. A aprovação será liberada somente após homologar regras, calendário e saldos e conceder a permissão de RH."
         />
       )}
+      {tab === 'planning' && manage && undated.map(plan => {
+        const person = data.employees?.find(e => e.corporate_id === plan.corporate_id);
+        const employment = data.employments?.find(e => e.employee_id === person?.id);
+        const period = data.vacation_periods?.find(p => p.employment_id === employment?.id && p.acquisition_start === plan.acquisition_start);
+        if (!person || !employment) return null;
+        return <Notice key={plan.key} warning title={`Planejamento sem data · ${person.name}`} text={`${plan.days ?? 'Não informado'} dias na origem. Informe a data para incluir este planejamento no calendário e nos gráficos.`}>
+          <Button className="mt-2" onClick={() => setEditor({entity:'vacation',preset:{employment_id:employment.id,period_id:period?.id || '',source:`LSM intention/${plan.key}`}})}>Definir datas de férias</Button>
+          <Button className="mt-2 ml-2" variant="outline" onClick={() => setDeleting({...plan,source_intention:true})}>Excluir planejamento sem data</Button>
+        </Notice>;
+      })}
       {tab === "periods" ? (
         <PeoplePanel
           title="Períodos aquisitivos"
@@ -281,6 +296,7 @@ function Planning() {
                       label: "Ações",
                       render: (row) => (
                         <div className="people-row-actions">
+                          {row.status === 'draft' && <Button variant="ghost" className="text-destructive" onClick={() => setDeleting(row)}><Trash2 className="mr-1 size-3.5" />Excluir planejamento</Button>}
                           {[
                             "draft",
                             "requested",
@@ -333,6 +349,7 @@ function Planning() {
           onClose={() => setTransition(null)}
         />
       )}
+      {deleting && manage && <PeopleDeleteDialog entity="vacation" record={deleting} workspace={workspace} onClose={() => setDeleting(null)} onDelete={deleting.source_intention ? async(requestId) => { await excludeLsmIntention({source:lsm.data,key:deleting.key,requestId}); await lsm.refetch(); } : undefined} />}
     </PeoplePageShell>
   );
 }

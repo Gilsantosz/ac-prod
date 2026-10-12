@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
@@ -23,6 +23,7 @@ import {
 
 import { CellIcon, ShiftLabel } from '@/components/daily/DailyTableElements';
 import PeopleCoverageSummary from '@/components/people/PeopleCoverageSummary';
+import { availableEmployeeCandidates, employeeOperatorPrefill } from '@/lib/peopleOperatorLink';
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -43,6 +44,7 @@ import { visibleOperator } from '@/lib/selectedSectorPresentation';
 import { fetchProductionMachines } from '@/lib/traceabilityService';
 import {
   fetchOperators,
+  fetchOperatorEmployeeRecords,
   createOperator,
   updateOperator,
   deleteOperator,
@@ -99,6 +101,8 @@ export default function Operators() {
   const loadingData = loadingOperators || loadingMachines || !cellsFetched;
   const dataError = operatorsError || machinesError || cellsError;
   const invalidateOperators = () => {
+    queryClient.invalidateQueries({ queryKey: ['people-workspace'] });
+    queryClient.invalidateQueries({ queryKey: ['operator-employee-candidates'] });
     queryClient.invalidateQueries({
       queryKey: ['operators-admin-detail-list'],
     });
@@ -699,7 +703,7 @@ function DeleteOperatorModal({ operator, loading, onClose, onConfirm }) {
 }
 
 // ─── Componente: Form Modal de Operador ────────────────────────
-function OperatorFormModal({
+export function OperatorFormModal({
   operator,
   activeCells,
   allMachines,
@@ -707,6 +711,23 @@ function OperatorFormModal({
   onSubmit,
   loading,
 }) {
+  const context = getWorkspaceContext();
+  const { user } = useAuth();
+  const employeeQuery = useQuery({
+    queryKey: ['operator-employee-candidates', context?.accountId, context?.id, context?.generation, user?.id, user?.permission_version],
+    queryFn: ({ signal }) => fetchOperatorEmployeeRecords({ signal }),
+    enabled: !!context?.id,
+    staleTime: 0,
+    gcTime: 0,
+    retry: 1,
+  });
+  const [employeeId, setEmployeeId] = useState(operator?.employee_id || '');
+  const [employeeSearch, setEmployeeSearch] = useState('');
+  const initializedEmployee = useRef(false);
+  const employeeRequest = useRef({ fingerprint: null, id: null });
+  const candidates = employeeQuery.data?.candidates || [];
+  const employee = candidates.find((row) => row.id === employeeId);
+  const matchingEmployees = availableEmployeeCandidates(candidates, operator?.id, employeeSearch);
   const [name, setName] = useState(operator?.name || '');
   const [loginName, setLoginName] = useState(operator?.login_name || '');
   const [registration, setRegistration] = useState('');
@@ -746,6 +767,31 @@ function OperatorFormModal({
         ?.filter((ma) => ma.active)
         .map((ma) => ma.machine_id) || [],
   );
+
+  useEffect(() => {
+    if (initializedEmployee.current || !employeeQuery.data) return;
+    initializedEmployee.current = true;
+    const linked = candidates.find((row) => row.operator_id === operator?.id && operator?.id);
+    if (linked) setEmployeeId(linked.id);
+  }, [employeeQuery.data, candidates, operator?.id]);
+
+  const selectEmployee = (id) => {
+    setEmployeeId(id);
+    const selected = candidates.find((row) => row.id === id);
+    if (!selected) return;
+    const fields = employeeOperatorPrefill(selected, activeCells);
+    setName(fields.name);
+    if (!operator) setLoginName(fields.login_name);
+    if (fields.shift) {
+      setShift(fields.shift);
+      const hours = { '1º Turno': ['06:00','14:00'], '2º Turno': ['14:00','22:00'], '3º Turno': ['22:00','06:00'] }[fields.shift];
+      setShiftStartTime(hours[0]); setShiftEndTime(hours[1]);
+    }
+    setPrimaryCellId(fields.primary_cell_id);
+    setCellIds(fields.cell_ids);
+    setPrimaryMachineId('');
+    setMachineIds([]);
+  };
 
   // Filtrar máquinas para a célula principal
   const primaryMachines = allMachines.filter(
@@ -810,7 +856,7 @@ function OperatorFormModal({
     if (!name.trim()) return toast.warning('Informe o nome.');
     if (!loginName.trim()) return toast.warning('Informe o login.');
     if (!operator && !registration.trim())
-      return toast.warning('Informe a matrícula.');
+      return toast.warning('Informe o PIN de acesso.');
     if (!primaryCellId)
       return toast.warning('Selecione a célula principal do operador.');
     if (!cellIds.includes(primaryCellId))
@@ -826,7 +872,13 @@ function OperatorFormModal({
       );
     }
 
+    if (employeeId && !employee) return toast.warning('Atualize o vínculo do colaborador antes de salvar.');
+    const employeePayload = employee ? { employee_id: employee.id, employee_revision: employee.revision } : {};
+    const fingerprint = JSON.stringify([employeePayload, name, loginNormalized, registration, shift, shiftStartTime, shiftEndTime, primaryCellId, primaryMachineId, cellIds, machineIds, replacementEnabled]);
+    if (employeeRequest.current.fingerprint !== fingerprint) employeeRequest.current = { fingerprint, id: crypto.randomUUID() };
     onSubmit({
+      ...employeePayload,
+      ...(employee ? { employee_request_id: employeeRequest.current.id } : {}),
       name: name.trim(),
       login_name: loginNormalized,
       registration: registration.trim(),
@@ -865,6 +917,23 @@ function OperatorFormModal({
           onSubmit={handleSubmit}
           className="flex-1 overflow-y-auto p-4 space-y-4"
         >
+          <div className="rounded-xl border border-blue-200 bg-blue-50/60 p-3 dark:border-blue-900 dark:bg-blue-950/20">
+            <Label htmlFor="form-op-employee-search" className="text-sm font-bold">Usar colaborador já cadastrado</Label>
+            {employeeQuery.isLoading ? <p className="mt-2 text-xs" role="status">Carregando colaboradores do setor…</p> : employeeQuery.error ? <div className="mt-2 text-xs" role="alert">Não foi possível consultar o cadastro. <Button type="button" size="sm" variant="ghost" onClick={() => employeeQuery.refetch()}>Tentar novamente</Button></div> : employeeQuery.data?.available ? <>
+              <Input id="form-op-employee-search" className="mt-2 h-9" value={employeeSearch} onChange={(event) => setEmployeeSearch(event.target.value)} placeholder="Buscar por nome ou matrícula corporativa" />
+              <select aria-label="Colaborador cadastrado" className="mt-2 h-9 w-full rounded-lg border border-input bg-background px-2 text-sm" value={employeeId} onChange={(event) => selectEmployee(event.target.value)} disabled={!!employee?.operator_id && !!operator}>
+                <option value="">Preencher manualmente</option>
+                {matchingEmployees.map((row) => <option key={row.id} value={row.id}>{row.name} · Matrícula {row.corporate_id || 'não informada'}</option>)}
+                {employee && !matchingEmployees.some((row) => row.id === employeeId) && <option value={employee.id}>{employee.name} · Matrícula {employee.corporate_id || 'não informada'}</option>}
+              </select>
+              <p className="mt-2 text-xs text-muted-foreground">Preenche os dados disponíveis do cadastro de RH. Confira célula, turno, horários sugeridos e acesso antes de salvar.</p>
+            </> : <p className="mt-2 text-xs text-muted-foreground">A seleção do cadastro de RH exige autorização de RH e de gestão de operadores.</p>}
+          </div>
+          {employee && <div className="grid grid-cols-2 gap-3 rounded-xl border p-3 text-sm">
+            <div><span className="block text-xs text-muted-foreground">Matrícula corporativa</span><strong data-testid="operator-corporate-id">{employee.corporate_id || 'Não informada'}</strong></div>
+            <div><span className="block text-xs text-muted-foreground">Função</span><span>{employee.job_title || 'Não informada'}</span></div>
+            {(employee.contact_phone || employee.contact_email) && <p className="col-span-2 text-xs">{[employee.contact_phone, employee.contact_email].filter(Boolean).join(' · ')}</p>}
+          </div>}
           {/* Dados Pessoais */}
           <div className="grid sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
@@ -906,7 +975,7 @@ function OperatorFormModal({
                 htmlFor="form-op-reg"
                 className="text-xs font-bold text-muted-foreground"
               >
-                Matrícula (Senha){' '}
+                PIN de acesso{' '}
                 {operator && (
                   <span className="text-[10px] text-muted-foreground font-normal">
                     (deixe em branco para manter a atual)
@@ -918,7 +987,7 @@ function OperatorFormModal({
                 type="password"
                 value={registration}
                 onChange={(e) => setRegistration(e.target.value)}
-                placeholder={operator ? 'Mantendo a senha atual' : 'Ex: 00123'}
+                placeholder={operator ? 'Mantendo o PIN atual' : 'Defina o PIN de acesso'}
                 required={!operator}
                 className="rounded-lg h-9 bg-background/50 focus:bg-background"
               />

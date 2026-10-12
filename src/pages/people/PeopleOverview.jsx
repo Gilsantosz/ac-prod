@@ -9,6 +9,7 @@ import {
   Umbrella,
   ArrowUpRight,
   Upload,
+  Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { usePeopleDashboardSources } from "@/hooks/usePeopleDashboardSources";
@@ -18,6 +19,9 @@ import { peopleOriginUrl } from "@/lib/peopleDashboardNavigation";
 import PeopleDashboardHorizon from "@/components/people/PeopleDashboardHorizon";
 import PeopleDecisionDashboard from "@/components/people/PeopleDecisionDashboard";
 import PeopleDecisionDetail from "@/components/people/PeopleDecisionDetail";
+import PeopleCharts from "@/components/people/PeopleCharts";
+import PeopleLsmSourcePanel from "@/components/people/PeopleLsmSourcePanel";
+import PeopleDeleteDialog from "@/components/people/PeopleDeleteDialog";
 import { usePeopleWorkspace } from "@/hooks/usePeopleWorkspace";
 import { getUnitLabel } from "@/lib/productionUnitRules";
 import { getWorkspaceContext } from "@/lib/sectorWorkspaceRuntime.mjs";
@@ -105,11 +109,14 @@ function Overview() {
   const [search, setSearch] = useState("");
   const [editor, setEditor] = useState(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [deleting, setDeleting] = useState(null);
+  const [showInactive, setShowInactive] = useState(false);
   const operatorId = new URLSearchParams(filters.query).get("operator") || "";
   const manage = data.permissions?.manage_hr_records === true;
   const scheduling = data.permissions?.manage_schedules === true;
   const employees = (data.employees || []).filter(
     (item) =>
+      (showInactive || item.active !== false) &&
       (!operatorId || item.operator_id === operatorId) &&
       (!filters.employee || item.id === filters.employee) &&
       `${item.name} ${item.corporate_id || ""}`
@@ -216,6 +223,8 @@ function Overview() {
           {revisionChanged && <Notice title="A base foi atualizada após abrir o indicador" text="As evidências foram recalculadas no mesmo recorte. A revisão atual aparece nos dados da fonte." />}
           {detailId ? <PeopleDecisionDetail insights={insights} data={data} sources={sources} filters={filters} buildOriginUrl={link} detailId={detailId} onBack={() => filters.setFilter("detail", "")} loading={workspace.isLoading} error={workspace.error} />
             : <PeopleDecisionDashboard insights={insights} data={data} sources={sources} filters={filters} buildOriginUrl={link} loading={workspace.isLoading} error={workspace.error} />}
+          {!detailId && !workspace.error && <PeopleCharts data={data} filters={filters} buildOriginUrl={link} />}
+          {!detailId && <PeopleLsmSourcePanel enabled={manage && !workspace.error} filters={filters} buildOriginUrl={link} />}
         </>
       )}
       {!detailId && !sectorMismatch && !filters.invalid && <>
@@ -333,6 +342,7 @@ function Overview() {
       <PeoplePanel
         title="Colaboradores"
         description="Uma identidade de RH pode existir sem login. Credenciais operacionais não aparecem nesta base."
+        actions={manage && <label className="text-xs flex items-center gap-2"><input type="checkbox" checked={showInactive} onChange={e => setShowInactive(e.target.checked)} />Mostrar excluídos / inativos</label>}
       >
         <PeopleTable
           rows={employees}
@@ -340,7 +350,7 @@ function Overview() {
             { key: "name", label: "Colaborador" },
             {
               key: "corporate_id",
-              label: "Identificador de RH",
+              label: "Matrícula corporativa",
               render: (row) => row.corporate_id || "Pendente",
             },
             {
@@ -367,6 +377,7 @@ function Overview() {
                     label: "Ações",
                     render: (row) => (
                       <div className="people-row-actions">
+                        {row.active !== false && <Button variant="ghost" className="text-destructive" onClick={() => setDeleting(row)}><Trash2 className="mr-1 size-3.5" />Excluir colaborador</Button>}
                         <Button
                           variant="ghost"
                           onClick={() =>
@@ -556,6 +567,7 @@ function Overview() {
           onClose={() => setImportOpen(false)}
         />
       )}
+      {deleting && manage && <PeopleDeleteDialog entity="employee" record={deleting} workspace={pageWorkspace} onClose={() => setDeleting(null)} />}
     </PeoplePageShell>
   );
 }

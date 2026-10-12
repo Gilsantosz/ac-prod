@@ -270,6 +270,7 @@ async function fixture(page, { manageHr = true, failGoals = false } = {}) {
     if (url.pathname.includes("/functions/v1/"))
       return respond({ success: true });
     const data = state.sectors[sector];
+    if (name === 'get_hr_lsm_source_v1') return respond(state.source && sector===LSM ? {...state.source,archive:body.p_archive ? state.source.archive : null} : { sector_id: sector, available: false });
     if (name === "get_hr_workspace_v1") {
       if (!data) return respond({ message: "synthetic sector required" }, 403);
       const result = structuredClone(data);
@@ -293,8 +294,15 @@ async function fixture(page, { manageHr = true, failGoals = false } = {}) {
         return respond({ message: "HR_STALE_REVISION", code: "40001" }, 409);
       if (!data || !data.permissions.manage_hr_records)
         return respond({ message: "HR_COMMAND_DENIED", code: "42501" }, 403);
-      if (body.p_entity === "employee")
-        data.employees.push({ id: uuid(9900), revision: 1, ...body.p_payload });
+      if (body.p_entity === "employee") {
+        const old=data.employees.find(e=>e.id===body.p_payload.id);
+        if(old) Object.assign(old,body.p_payload,{revision:old.revision+1});
+        else data.employees.push({ id: uuid(9900), revision: 1, ...body.p_payload });
+      }
+      if (body.p_entity==='vacation' && body.p_operation==='cancel') {
+        const old=data.vacations.find(v=>v.id===body.p_payload.id);
+        if(old) Object.assign(old,{status:'cancelled',revision:old.revision+1});
+      }
       return respond({ success: true, revision: 1 });
     }
     if (name === "production_daily_goals") {
@@ -374,6 +382,40 @@ async function captureDesign(page, name) {
 }
 
 test.describe("Pessoas e capacidade — integração nativa sintética", () => {
+  test('gráficos de barras, pizza e linha abrem o mesmo recorte e a base original é consultável', async ({page}) => {
+    const state=await fixture(page);
+    state.source={sector_id:LSM,available:true,id:uuid(9901),revision:1,metadata:{sheet_count:1,workbook_revision:6},confirmed_at:'2026-10-05T12:00:00Z',
+      data:{capacity:[{celula:'Corte',turno:'Turno 1',equipeminima:3,equipeideal:5,horasliquidasmes:176,oee:0.85}],plans:[]},archive:[{name:'Cadastro',matrix:[['Somente dados sintéticos'],['Matrícula fictícia']]}]};
+    await openPage(page,'pessoas-capacidade');
+    await expect(page.getByRole('img',{name:'Gráfico de barras das situações de férias'})).toBeVisible();
+    await expect(page.getByRole('img',{name:'Gráfico de pizza da equipe por célula'})).toBeVisible();
+    await expect(page.getByRole('img',{name:'Gráfico de linha de férias por mês'})).toBeVisible();
+    await page.getByRole('button',{name:'Consultar 1 abas'}).click();
+    await expect(page.getByLabel('Aba original')).toHaveValue('Cadastro');
+    await expect(page.getByRole('cell',{name:'Matrícula fictícia',exact:true})).toBeVisible();
+    await page.getByRole('link',{name:/10\/2026:/}).click();
+    await expect(page).toHaveURL(/detail=outside/);
+    await expect(page).toHaveURL(new RegExp(`sector=${LSM}`));
+    await expect(page).toHaveURL(new RegExp(`from=${DAY}`));
+  });
+  test('exclusão confirma o cancelamento do plano e retira o colaborador do cadastro ativo', async ({page}) => {
+    const state=await fixture(page),data=state.sectors[LSM];
+    data.vacations.push({id:uuid(9902),employee_id:data.employees[0].id,employment_id:data.employments[0].id,start_date:DAY,end_date:DAY,status:'draft',revision:1});
+    await openPage(page,'ferias',`${params}&tab=planning`);
+    await page.getByRole('button',{name:'Excluir planejamento',exact:true}).click();
+    expect(state.writes).toHaveLength(0);
+    await page.getByRole('button',{name:'Confirmar exclusão'}).click();
+    await expect(page.getByText('Nenhum lançamento nesta situação.',{exact:false})).toBeVisible();
+    expect(data.vacations.find(v=>v.id===uuid(9902)).status).toBe('cancelled');
+    await openPage(page,'pessoas-capacidade');
+    const people=panel(page,'Colaboradores');
+    await people.getByRole('button',{name:'Excluir colaborador'}).first().click();
+    await page.getByRole('button',{name:'Confirmar exclusão'}).click();
+    await expect(people.locator('tbody tr')).toHaveCount(9);
+    await people.getByLabel('Mostrar excluídos / inativos').check();
+    await expect(people.locator('tbody tr')).toHaveCount(10);
+    expect(data.employees.filter(p=>p.active===false)).toHaveLength(1);
+  });
   // The production CSP deliberately allows only known deployment projects.
   // This fully intercepted suite uses a fictitious project in CI; bypassing
   // that policy here lets the mock receive requests without relaxing the app.

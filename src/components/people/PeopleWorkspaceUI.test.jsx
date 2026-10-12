@@ -447,3 +447,4 @@ describe("native people screens", () => {
     expect(state.command.mock.calls[0][0].payload.registration).toBeUndefined();
   });
 });
+vi.mock('@/hooks/usePeopleLsmSource', () => ({ usePeopleLsmSource: () => ({ data: { available: false } }), fetchPeopleLsmSource: vi.fn() }));
