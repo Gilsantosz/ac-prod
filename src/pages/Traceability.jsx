@@ -39,6 +39,7 @@ export default function Traceability() {
     });
   };
 
+  const boardConfirmed = Boolean(trace.lots.dataUpdatedAt);
   const totalLots = trace.stats.total || 0;
   const blockedLots = trace.stats.blocked || 0;
   const lateLots = trace.stats.late || 0;
@@ -131,12 +132,16 @@ export default function Traceability() {
                 Lotes no painel
               </p>
               <p className="text-2xl font-extrabold text-foreground mt-0.5">
-                {totalLots}
+                {!boardConfirmed ? '—' : totalLots}
               </p>
               <p className="text-[11px] font-semibold text-muted-foreground mt-1">
-                {totalLots
-                  ? '100% dos lotes carregados'
-                  : 'Sem lotes carregados'}
+                {!boardConfirmed
+                  ? trace.lots.isError
+                    ? 'Consulta indisponível'
+                    : 'Consultando lotes'
+                  : totalLots
+                    ? '100% dos lotes carregados'
+                    : 'Sem lotes carregados'}
               </p>
             </div>
           </div>
@@ -153,10 +158,12 @@ export default function Traceability() {
                 Bloqueados
               </p>
               <p className="text-2xl font-extrabold text-foreground mt-0.5">
-                {blockedLots}
+                {!boardConfirmed ? '—' : blockedLots}
               </p>
               <p className="text-[11px] font-semibold text-muted-foreground mt-1">
-                {blockedPercent}% do total
+                {boardConfirmed
+                  ? `${blockedPercent}% do total`
+                  : 'Aguardando consulta'}
               </p>
             </div>
           </div>
@@ -173,10 +180,12 @@ export default function Traceability() {
                 Em Atraso
               </p>
               <p className="text-2xl font-extrabold text-foreground mt-0.5">
-                {lateLots}
+                {!boardConfirmed ? '—' : lateLots}
               </p>
               <p className="text-[11px] font-semibold text-muted-foreground mt-1">
-                {latePercent}% do total
+                {boardConfirmed
+                  ? `${latePercent}% do total`
+                  : 'Aguardando consulta'}
               </p>
             </div>
           </div>
@@ -193,10 +202,12 @@ export default function Traceability() {
                 Finalizados
               </p>
               <p className="text-2xl font-extrabold text-foreground mt-0.5">
-                {completedLots}
+                {!boardConfirmed ? '—' : completedLots}
               </p>
               <p className="text-[11px] font-semibold text-muted-foreground mt-1">
-                {completedPercent}% do total
+                {boardConfirmed
+                  ? `${completedPercent}% do total`
+                  : 'Aguardando consulta'}
               </p>
             </div>
           </div>

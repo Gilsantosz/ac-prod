@@ -39,3 +39,13 @@ Ambas as migrações preservam `SECURITY INVOKER`, caminho de busca, timeout, vi
 - Lint, tipos, auditoria de rollout, verificação de segredos e build concluídos. O novo teste do banco está incluído no workflow de equipes e ranking.
 
 A evidência de publicação e a conferência autenticada do bundle servido são registradas separadamente após a implantação.
+
+## Correção complementar confirmada na conferência publicada
+
+A leitura real do Kanban também excedeu o timeout no RPC `get_traceability_piece_groups_v1(uuid[])` ao agregar todos os lotes. Os logs identificaram SQLSTATE 57014 dentro das visões de setor. O RPC, suas permissões e a política de acesso permanecem os mesmos.
+
+O cliente passa a ler quatro lotes por chamada, com no máximo duas chamadas simultâneas. Um timeout divide o bloco em dois; erro de autorização, resposta incompleta ou falha em um único lote interrompe a operação. Cada resposta é conferida por quantidade e identificadores de lotes, e os blocos completos são reunidos antes de exibir o quadro. A leitura usa o sinal de cancelamento da query e verifica a identidade do contexto do setor em cada etapa, impedindo mistura de setores durante a navegação.
+
+Na base real, o RPC autenticado concluiu a leitura dos quatro lotes mais pesados do LSM (1.495 peças, 46 grupos) com statement_timeout de oito segundos. Também concluiu oito lotes recentes (182 peças, 20 grupos). Os testes exercitam mais de 2.000 peças, limites de concorrência, divisão após timeout, erro de autorização, lote único indisponível, lotes inesperados, mudança de setor e cancelamento.
+
+O primeiro carregamento apresenta estado de consulta e indicadores sem confirmação, evitando mostrar zero como resultado de uma consulta ainda em andamento ou indisponível. O conjunto direcionado, agora com 48 testes, passou.
