@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils';
 import { useCells } from '@/hooks/useCells';
 import { SYSTEM_ROLE_OPTIONS, getRoleDefaultPermissions } from '@/lib/roleProfiles';
 import PageAccessMatrix, { normalizePagePermissions } from '@/components/users/PageAccessMatrix';
+import PeoplePermissionPanel from '@/components/users/PeoplePermissionPanel';
 
 export default function InviteUserForm({ onInvite, saving }) {
   const { activeCells } = useCells();
@@ -144,6 +145,7 @@ export default function InviteUserForm({ onInvite, saving }) {
         </div>
 
         <PageAccessMatrix role={role} permissions={permissions} onChange={setPermissions} disabled={role === 'admin'} />
+        <PeoplePermissionPanel permissions={permissions} onChange={setPermissions} />
 
         <div className="flex justify-end border-t border-border/40 pt-2">
           <Button type="submit" disabled={saving} className="gap-2 px-6">

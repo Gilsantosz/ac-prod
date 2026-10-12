@@ -1,4 +1,5 @@
 import TelegramReportPart from '@/components/users/TelegramReportPart';
+import PeopleCoverageSummary from '@/components/people/PeopleCoverageSummary';
 import { Link, useSearchParams } from 'react-router-dom';
 import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { telegramReportAction } from '@/lib/telegramReports';
@@ -95,6 +96,7 @@ export default function DailySummary() {
   }
 
   return <div className="mx-auto min-h-screen max-w-screen-2xl space-y-6 bg-background p-4 text-foreground sm:p-6 lg:p-8">
+    <PeopleCoverageSummary from={fromDate} to={toDate} cells={selectedCells} shifts={selectedShifts} />
     <div className="space-y-4">
       <span className="block text-[11px] font-extrabold uppercase tracking-wider">{annual ? `METAS E PRODUÇÃO CONSOLIDADAS DE ${year}` : 'ACUMULADO POR TURNO, CÉLULA E UNIDADE OPERACIONAL'}</span>
       <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">

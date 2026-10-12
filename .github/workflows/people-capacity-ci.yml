@@ -1,0 +1,82 @@
+name: People and capacity
+on:
+  pull_request:
+    paths:
+      - 'src/**/people/**'
+      - 'src/lib/people*.js'
+      - 'src/hooks/usePeopleWorkspace.js'
+      - 'src/config/appRoutes*'
+      - 'src/components/users/**'
+      - 'src/components/promob/PcpV3PlanningTab.jsx'
+      - 'src/pages/SystemSettings*'
+      - 'supabase/migrations/*people_capacity*'
+      - 'tests/hr/**'
+      - 'tests/e2e/people-capacity.spec.js'
+      - 'scripts/assertPeopleRelease.mjs'
+      - 'scripts/test-people-postgres-db.sh'
+      - '.github/workflows/deploy.yml'
+      - '.github/workflows/people-capacity-ci.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'src/**/people/**'
+      - 'src/lib/people*.js'
+      - 'src/hooks/usePeopleWorkspace.js'
+      - 'supabase/migrations/*people_capacity*'
+      - 'tests/hr/**'
+      - '.github/workflows/people-capacity-ci.yml'
+permissions:
+  contents: read
+jobs:
+  database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: hr_test_owner
+          POSTGRES_PASSWORD: synthetic_hr_fixture_only
+          POSTGRES_DB: hr_fixture
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd 'pg_isready -U hr_test_owner -d hr_fixture'
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node tests/hr/database.mjs
+      - run: node tests/hr/postgres.mjs
+        env:
+          HR_TEST_PGHOST: 127.0.0.1
+          HR_TEST_PGPORT: 5432
+          HR_TEST_PGUSER: hr_test_owner
+          HR_TEST_PGPASSWORD: synthetic_hr_fixture_only
+          HR_TEST_PGDATABASE: hr_fixture
+  browser-and-domain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      VITE_SUPABASE_URL: https://people-fixture.supabase.co
+      VITE_SUPABASE_ANON_KEY: sb_publishable_fixture
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run test:unit -- src/lib/peopleCapacityDomain.test.js src/lib/peopleCapacitySnapshot.test.js src/lib/peopleWorkspaceService.test.js src/lib/peopleCapacityReport.test.js src/lib/peopleImportPreview.test.js src/lib/peopleScenarios.test.js src/lib/peoplePcpCapacity.test.js src/components/people src/config/appRoutes.test.js src/pages/SystemSettings.test.jsx
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e -- tests/e2e/people-capacity.spec.js --workers=1
+      - run: npm run build

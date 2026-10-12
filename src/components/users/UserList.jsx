@@ -30,6 +30,7 @@ import {
   normalizeSystemRole,
 } from '@/lib/roleProfiles';
 import PageAccessMatrix, { normalizePagePermissions } from '@/components/users/PageAccessMatrix';
+import PeoplePermissionPanel from '@/components/users/PeoplePermissionPanel';
 import ResetPasswordDialog from '@/components/users/ResetPasswordDialog';
 import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { visibleProfileCells } from '@/lib/selectedSectorPresentation';
@@ -315,6 +316,7 @@ function UserCard({
           </div>
 
           <PageAccessMatrix role={editRole} permissions={editPermissions} onChange={setEditPermissions} disabled={editRole === 'admin'} />
+          <PeoplePermissionPanel permissions={editPermissions} onChange={setEditPermissions} />
         </div>
       ) : (
         <div className="space-y-3">

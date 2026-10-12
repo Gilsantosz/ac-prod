@@ -1,5 +1,5 @@
 import { Eye, Pencil, ShieldCheck } from 'lucide-react';
-import { pageAccessCatalog, routeGroups } from '@/config/appRoutes';
+import { pageAccessCatalog, routeGroups, isExplicitPeoplePermission } from '@/config/appRoutes';
 import { getRoleDefaultPermissions, normalizeSystemRole } from '@/lib/roleProfiles';
 import { cn } from '@/lib/utils';
 
@@ -7,6 +7,7 @@ const checked = (permissions, role, page, mode) => {
   const normalizedRole = normalizeSystemRole(role);
   const permission = mode === 'view' ? page.viewPermission : page.editPermission;
   if (!permission) return false;
+  if (isExplicitPeoplePermission(permission)) return permissions?.[permission] === true;
   if (normalizedRole === 'admin') return true;
   if (permissions?.[permission] !== undefined) return permissions[permission] === true;
 

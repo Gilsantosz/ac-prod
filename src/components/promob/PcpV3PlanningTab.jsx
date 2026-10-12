@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { useAuth } from '@/lib/AuthContext';
 import { supabase } from '@/lib/supabaseClient';
 import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
+import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { getWorkstations, getEffectiveProductionGoals } from '@/lib/cellsGoalsService';
 import { canonicalProductionStage } from '@/lib/productionStagePolicyService';
 import { getUnitLabel } from '@/lib/productionUnitRules';
@@ -16,6 +17,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import PeopleCoverageSummary from '@/components/people/PeopleCoverageSummary';
+import PeoplePcpPlanningPanel from '@/components/people/PeoplePcpPlanningPanel';
 
 const STAGES = { cut:'Corte', edge:'Borda', drill:'Furação', cnc:'Usinagem', joinery:'Marcenaria', separation:'Separação', packaging:'Embalagem', shipping:'Expedição' };
 const STATUS = { draft:'Rascunho', published:'Publicada', superseded:'Substituída', cancelled:'Cancelada' };
@@ -52,6 +55,7 @@ export default function PcpV3PlanningTab({ release, onDownloadOriginal }) {
   const dirtyRef = useRef(false);
   const loaded = useRef('');
   const requestRef = useRef(null);
+  const peopleRevisionRef = useRef(null);
   const [remoteChanged,setRemoteChanged] = useState(false);
   const [conflicts,setConflicts] = useState(null);
   const [reason,setReason] = useState('');
@@ -119,6 +123,21 @@ export default function PcpV3PlanningTab({ release, onDownloadOriginal }) {
     mutation.mutate({...request,p_request_id:requestRef.current.id});
   };
   const validate=async()=>{try{const result=await validatePcpV3Plan(sectorId,plan);setConflicts(result.conflicts);if(!result.conflicts.length)toast.success('Saldo e origem conferidos. O servidor verificará novamente ao publicar.');}catch(error){toast.error(pcpErrorMessage(error));}};
+  const applyPeopleProposal=async proposal=>{
+    if(!plan || !release.can_edit || dirty || mutation.isPending)throw new Error('Salve ou descarte a edição atual antes de propor outra revisão.');
+    const justification=`Redistribuição por cobertura de pessoas (${proposal.methodology}); sem alteração de origem ou volume.`;
+    const captured=getWorkspaceContext();
+    const assertScope=()=>{const current=getWorkspaceContext();if(current?.id!==sectorId || current?.id!==captured?.id || current?.generation!==captured?.generation || current?.accountId!==captured?.accountId)throw new Error('O setor mudou durante a operação. Confira a revisão de rascunho no setor de origem antes de continuar.');};
+    assertScope();
+    if(plan.revision.status==='draft'){editTasks(proposal.tasks);setReason(justification);return;}
+    const identity=JSON.stringify([sectorId,plan.plan.id,plan.revision.id,plan.plan.version,proposal.tasks]);
+    if(peopleRevisionRef.current?.identity!==identity)peopleRevisionRef.current={identity,forkId:crypto.randomUUID(),saveId:crypto.randomUUID(),fork:null};
+    const receipt=peopleRevisionRef.current;
+    if(!receipt.fork)receipt.fork=await mutation.mutateAsync({p_sector_id:sectorId,p_action:'fork',p_plan_id:plan.plan.id,p_batch_id:batchId,p_revision_id:plan.revision.id,p_expected_version:plan.plan.version,p_request_id:receipt.forkId,p_tasks:[],p_reason:justification});
+    assertScope();
+    try{await mutation.mutateAsync({p_sector_id:sectorId,p_action:'save',p_plan_id:receipt.fork.plan_id,p_batch_id:batchId,p_revision_id:receipt.fork.revision_id,p_expected_version:receipt.fork.version,p_request_id:receipt.saveId,p_tasks:proposal.tasks,p_reason:justification});peopleRevisionRef.current=null;}
+    catch(error){throw new Error(`A revisão de rascunho foi criada, mas a proposta não foi salva: ${pcpErrorMessage(error)}. A revisão publicada continua vigente.`);}
+  };
   const refreshTokens=()=>{
     const tokens=new Map(conflicts.filter(c=>c.snapshot_token).map(c=>[`${c.order_id}:${c.stage}:${c.unit}`,c.snapshot_token]));
     editTasks(tasks.map(t=>tokens.has(scopeKey(t))?{...t,snapshot_token:tokens.get(scopeKey(t))}:t));
@@ -147,6 +166,7 @@ export default function PcpV3PlanningTab({ release, onDownloadOriginal }) {
   const setUnit = nextUnit => {setQuantities({});setForm(f=>({...f,machineId:''}));changeParams({unit:nextUnit,orderPage:''});};
   const trackingHref = source && pcpTrackingHref({batchId:source.id,generalLotCode:source.general_lot_code,planId,revisionId:plan?.revision.id,sectorId,returnSearch:params.toString()});
   return <div className="min-w-0 space-y-5" data-testid="pcp-v3-planning">
+    <PeopleCoverageSummary from={capacityDates[0] || today()} to={capacityDates.at(-1) || today()} compact />
     {error&&<p role="alert" className="rounded-xl border border-destructive p-4 text-sm">{pcpErrorMessage(error)} <Button size="sm" variant="outline" onClick={()=>queryClient.invalidateQueries({queryKey:['pcp-v3']})}>Tentar novamente</Button></p>}
     {!batchId ? <Card className={panelStyle}>
       <div><h2 className="text-lg font-bold">Escolha uma importação existente</h2><p className="mt-1 text-xs text-muted-foreground">Use a mesma origem para consultar saldos e preparar a programação.</p></div>
@@ -206,6 +226,7 @@ export default function PcpV3PlanningTab({ release, onDownloadOriginal }) {
         </Card>
         <Card className={panelStyle}>
           <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="text-lg font-bold">Sequência por máquina e turno</h3><p className="mt-1 text-xs text-muted-foreground">Data, pedido, posto, turno, prioridade, sequência e quantidade desta revisão.</p></div>{plan&&<Button variant="outline" disabled={dirty} onClick={()=>setView('revisions')}><History className="mr-2 h-4 w-4"/>Ver revisões</Button>}</div>
+          <PeoplePcpPlanningPanel tasks={tasks} stations={resources.data?.stations || []} canEdit={!!plan && release.can_edit && !dirty} busy={mutation.isPending} revisionStatus={plan?.revision.status} onApply={applyPeopleProposal} />
           <div className="max-w-full overflow-x-auto rounded-2xl border"><table className={`${tableStyle} min-w-[1100px]`}><thead><tr>{['Data','Máquina / turno','Pedido','Prioridade','Sequência','Carga','Ação'].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{orderedTasks.map(t=>{
             const machine=resources.data?.stations.find(s=>s.id===t.machineId);
             const candidates=(resources.data?.stations||[]).filter(s=>canonicalProductionStage(s.cell_name)===t.stage&&s.metric_unit===t.unit);

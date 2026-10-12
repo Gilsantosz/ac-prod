@@ -6,6 +6,7 @@ import { format } from 'date-fns';
 import { Gauge } from 'lucide-react';
 import { useCells } from '@/hooks/useCells';
 import PageHeader from '@/components/ui/PageHeader';
+import PeopleCoverageSummary from '@/components/people/PeopleCoverageSummary';
 import DashboardFilters from '@/components/dashboard/DashboardFilters';
 import OeeGauge from '@/components/oee/OeeGauge';
 import OeeByCellChart from '@/components/oee/OeeByCellChart';
@@ -109,6 +110,7 @@ export default function OEE() {
         }
       />
 
+      <PeopleCoverageSummary from={filters.date} cells={filters.cell && filters.cell !== 'all' ? [filters.cell] : []} shifts={filters.shift && filters.shift !== 'all' ? [filters.shift] : []} compact />
       {productionError || isPending ? (<div role="status" className="p-8 text-muted-foreground">{productionError ? 'Falha ao consultar a base de OEE. Tente novamente; o erro não representa produção zero.' : 'Consultando base de OEE…'}</div>) : filtered.length === 0 ? (
         <div className="text-center py-20 text-muted-foreground border border-dashed border-border rounded-2xl">
           Nenhum dado para os filtros selecionados.

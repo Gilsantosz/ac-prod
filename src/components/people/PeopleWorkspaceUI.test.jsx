@@ -1,0 +1,438 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { render, screen, within, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
+import PeopleOverview from "@/pages/people/PeopleOverview";
+import VacationPlanning from "@/pages/people/VacationPlanning";
+import PeopleCalendar from "@/pages/people/PeopleCalendar";
+import Absences from "@/pages/people/Absences";
+import PeopleRecordEditor from "./PeopleRecordEditor";
+import { addCivilDays } from "@/lib/peopleCapacityDomain";
+
+const state = vi.hoisted(() => ({
+  data: {},
+  command: vi.fn(),
+  refetch: vi.fn(),
+  scope: {},
+  queries: [],
+}));
+vi.mock("@/lib/sectorWorkspaceRuntime.mjs", () => ({
+  getWorkspaceContext: () => state.scope,
+}));
+vi.mock("@/hooks/usePeopleWorkspace", () => ({
+  usePeopleWorkspace: (query) => {
+    state.queries.push(query);
+    return {
+      data: state.data,
+      command: state.command,
+      refetch: state.refetch,
+      isLoading: false,
+      isSaving: false,
+    };
+  },
+}));
+vi.mock("@/components/people/PeopleCapacityExport", () => ({
+  default: () => null,
+}));
+vi.mock("@/lib/peopleScenarios", () => ({ simulatePeopleScenario: vi.fn() }));
+const permissions = {
+  view_capacity: true,
+  manage_schedules: true,
+  manage_hr_records: true,
+  approve_vacations: true,
+};
+const tree = (
+  component,
+  path = "/pessoas-capacidade?from=2026-10-01&to=2026-10-31",
+) => <MemoryRouter initialEntries={[path]}>{component}</MemoryRouter>;
+beforeEach(() => {
+  state.scope = {
+    id: "lsm",
+    name: "LSM",
+    generation: 1,
+    cells: [{ id: "cut", name: "Corte" }],
+  };
+  state.data = {
+    sector_id: "lsm",
+    permissions,
+    config: { pilot_enabled: false, official_approvals_enabled: false },
+    employees: [
+      { id: "person", name: "Ana Silva", corporate_id: "RH-1", active: true },
+    ],
+    employments: [
+      {
+        id: "employment",
+        employee_id: "person",
+        admission_date: null,
+        regime: null,
+        validation_status: "pending",
+      },
+    ],
+    allocations: [],
+    schedules: [],
+    vacation_periods: [],
+    vacations: [],
+    absences: [],
+    capacity: {
+      rows: [],
+      totals: {},
+      incomplete: true,
+      issues: ["Escala pendente"],
+    },
+  };
+  state.command.mockReset();
+  state.refetch.mockReset();
+  state.queries = [];
+});
+describe("native people screens", () => {
+  it("opens references within the people flow and preserves the date and cell filters", async () => {
+    const user = userEvent.setup();
+    render(
+      tree(
+        <PeopleOverview />,
+        "/pessoas-capacidade?from=2026-10-05&to=2026-10-21&cell=cut",
+      ),
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Referências e configurações" }),
+    );
+    expect(
+      screen.getByRole("heading", { name: "Referências de pessoas" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Empregadores e estabelecimentos"),
+    ).toBeInTheDocument();
+    await user.click(
+      screen.getByRole("button", { name: "Voltar à visão geral" }),
+    );
+    expect(
+      screen.getByRole("heading", { name: "Pessoas e capacidade" }),
+    ).toBeInTheDocument();
+    expect(state.queries.at(-1)).toMatchObject({
+      from: "2026-10-05",
+      to: "2026-10-21",
+      cell: "cut",
+    });
+  });
+  it("applies suggested vacation dates to the real form and persists only after an explicit draft save", async () => {
+    const user = userEvent.setup();
+    state.data.employments[0] = {
+      ...state.data.employments[0],
+      regime: "CLT",
+      validation_status: "validated",
+      calendar_id: "calendar",
+    };
+    state.data.vacation_periods = [
+      {
+        id: "period",
+        employment_id: "employment",
+        acquisition_start: "2025-01-01",
+        acquisition_end: "2025-12-31",
+        concession_end: "2026-12-31",
+        entitlement_days: 30,
+        available_days: 30,
+        reserved_days: 0,
+        validation_status: "validated",
+      },
+    ];
+    state.data.calendars = [
+      {
+        id: "calendar",
+        revision: 1,
+        validation_status: "validated",
+        days: Array.from({ length: 31 }, (_, offset) => ({
+          date: addCivilDays("2026-10-01", offset),
+          is_workday: true,
+          holiday: false,
+          weekly_rest: false,
+          compensatory_rest: false,
+        })),
+      },
+    ];
+    state.command.mockResolvedValue({ record: { revision: 1 } });
+    render(
+      <PeopleRecordEditor
+        entity="vacation"
+        preset={{
+          employment_id: "employment",
+          period_id: "period",
+          start_date: "2026-10-01",
+          end_date: "2026-10-05",
+          notice_date: "2026-09-01",
+        }}
+        workspace={{ data: state.data, command: state.command }}
+        filters={{ from: "2026-10-01", to: "2026-10-31" }}
+        onClose={vi.fn()}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Sugerir datas" }));
+    await user.click(
+      screen.getAllByRole("button", { name: "Usar no rascunho" })[1],
+    );
+    expect(screen.getByLabelText("Primeiro dia de gozo *")).toHaveValue(
+      "2026-10-02",
+    );
+    expect(
+      screen.getByLabelText("Último dia de gozo (inclusivo) *"),
+    ).toHaveValue("2026-10-06");
+    expect(state.command).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Salvar rascunho" }));
+    await waitFor(() => expect(state.command).toHaveBeenCalled());
+    expect(state.command.mock.calls[0][0]).toMatchObject({
+      entity: "vacation",
+      operation: "save",
+      payload: {
+        start_date: "2026-10-02",
+        end_date: "2026-10-06",
+        status: "draft",
+      },
+    });
+    expect(state.command.mock.calls[0][0].payload).not.toHaveProperty("days");
+  });
+  it("keeps an unsuccessful save open, with its inputs and explicit server error", async () => {
+    const user = userEvent.setup();
+    state.command.mockRejectedValue(
+      new Error("O vínculo mudou; confira a revisão atual."),
+    );
+    render(tree(<PeopleOverview />));
+    await user.click(screen.getByRole("button", { name: "Novo colaborador" }));
+    await user.type(screen.getByLabelText("Nome completo *"), "Bruno Pereira");
+    await user.click(screen.getByRole("button", { name: "Salvar cadastro" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "O vínculo mudou",
+    );
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByLabelText("Nome completo *")).toHaveValue(
+      "Bruno Pereira",
+    );
+    expect(state.command).toHaveBeenCalledWith(
+      expect.objectContaining({
+        entity: "employee",
+        operation: "save",
+        payload: expect.objectContaining({
+          name: "Bruno Pereira",
+          corporate_id: null,
+        }),
+      }),
+    );
+  });
+  it("discards the old sector editor and its unsaved identity when the workspace changes", async () => {
+    const user = userEvent.setup();
+    const app = render(tree(<PeopleOverview />));
+    await user.click(screen.getByRole("button", { name: "Novo colaborador" }));
+    await user.type(
+      screen.getByLabelText("Nome completo *"),
+      "Cadastro do LSM",
+    );
+    state.scope = { id: "cs", name: "CS", generation: 2, cells: [] };
+    state.data = {
+      ...state.data,
+      sector_id: "cs",
+      employees: [],
+      employments: [],
+    };
+    app.rerender(tree(<PeopleOverview />));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByText("Ana Silva")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Novo colaborador" }));
+    expect(screen.getByLabelText("Nome completo *")).toHaveValue("");
+    expect(state.command).not.toHaveBeenCalled();
+  });
+  it("preserves a zero entitlement and never offers official approval while its gate is closed", async () => {
+    const user = userEvent.setup();
+    state.data.vacation_periods = [
+      {
+        id: "period",
+        employment_id: "employment",
+        acquisition_start: "2025-01-01",
+        acquisition_end: "2025-12-31",
+        entitlement_days: 0,
+        available_days: 0,
+        reserved_days: 0,
+        validation_status: "validated",
+      },
+    ];
+    state.data.vacations = [
+      {
+        id: "vacation",
+        employment_id: "employment",
+        period_id: "period",
+        start_date: "2026-10-10",
+        end_date: "2026-10-21",
+        days: 12,
+        status: "requested",
+        revision: 1,
+      },
+    ];
+    render(tree(<VacationPlanning />));
+    await user.click(screen.getByRole("tab", { name: "Períodos aquisitivos" }));
+    expect(screen.getAllByText("0").length).toBeGreaterThan(0);
+    expect(screen.queryByText("30")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Solicitações" }));
+    await user.click(
+      screen.getAllByRole("button", { name: "Alterar situação" })[0],
+    );
+    expect(
+      within(screen.getByRole("dialog")).queryByRole("option", {
+        name: "Aprovar oficialmente",
+      }),
+    ).not.toBeInTheDocument();
+    expect(state.command).not.toHaveBeenCalled();
+  });
+  it("omits absence categories and hides record actions from the operational view", () => {
+    state.data.permissions = { view_capacity: true, manage_hr_records: false };
+    state.data.absences = [
+      {
+        id: "absence",
+        employment_id: "employment",
+        type: "afastamento",
+        starts_at: "2026-10-05T09:00:00Z",
+        ends_at: null,
+        status: "open",
+        restricted_reason: "Dado médico restrito",
+      },
+    ];
+    render(tree(<Absences />));
+    expect(screen.getAllByText("Indisponibilidade").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Dado médico restrito")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Registrar ausência" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Editar / encerrar" }),
+    ).not.toBeInTheDocument();
+  });
+  it("saves explicit business-zone instants and preserves preexisting additional breaks", async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    state.command.mockResolvedValue({ id: "schedule" });
+    state.data.allocations = [
+      {
+        id: "allocation",
+        employment_id: "employment",
+        cell_id: "cut",
+        cell_name: "Corte",
+        shift: "1º Turno",
+        valid_from: "2026-10-01",
+      },
+    ];
+    const record = {
+      id: "schedule",
+      revision: 3,
+      allocation_id: "allocation",
+      employment_id: "employment",
+      cell_id: "cut",
+      shift: "1º Turno",
+      work_date: "2026-10-05",
+      starts_at: "2026-10-05T09:00:00Z",
+      ends_at: "2026-10-05T17:00:00Z",
+      break_intervals: [
+        { start: "2026-10-05T12:00:00Z", end: "2026-10-05T12:30:00Z" },
+        { start: "2026-10-05T15:00:00Z", end: "2026-10-05T15:15:00Z" },
+      ],
+    };
+    render(
+      <PeopleRecordEditor
+        entity="schedule"
+        record={record}
+        workspace={{ data: state.data, command: state.command }}
+        onClose={onClose}
+      />,
+    );
+    expect(screen.getByLabelText("Início da jornada *")).toHaveValue(
+      "2026-10-05T06:00",
+    );
+    await user.click(screen.getByRole("button", { name: "Salvar cadastro" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    const saved = state.command.mock.calls[0][0];
+    expect(saved).toMatchObject({ entity: "schedule", expectedRevision: 3 });
+    expect(Date.parse(saved.payload.starts_at)).toBe(
+      Date.parse(record.starts_at),
+    );
+    expect(
+      saved.payload.break_intervals.map((item) => [
+        Date.parse(item.start),
+        Date.parse(item.end),
+      ]),
+    ).toEqual(
+      record.break_intervals.map((item) => [
+        Date.parse(item.start),
+        Date.parse(item.end),
+      ]),
+    );
+    expect(saved.payload.revision).toBeUndefined();
+    expect(saved.payload.break_minutes).toBe(45);
+  });
+  it("uses annual data and exposes clickable navigation for the wide employee calendar", async () => {
+    const user = userEvent.setup();
+    render(tree(<PeopleCalendar />, "/calendario-pessoas?year=2026"));
+    expect(state.queries.at(-1)).toMatchObject({
+      from: "2026-01-01",
+      to: "2026-12-31",
+    });
+    expect(
+      screen.getByRole("button", {
+        name: "01/01/2026, 0 intervalos cadastrados",
+      }),
+    ).toBeInTheDocument();
+    await user.click(
+      screen.getByRole("tab", { name: "Faixa por colaborador" }),
+    );
+    expect(
+      screen.getByRole("button", { name: "Mover calendário para a direita" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Mover calendário para a esquerda" }),
+    ).toBeInTheDocument();
+  });
+  it("filters and edits explicit operator/profile UUID links without using credentials or name matching", async () => {
+    const user = userEvent.setup();
+    state.data.employees = [
+      {
+        id: "person",
+        name: "Ana Silva",
+        corporate_id: "RH-1",
+        employer_id: "employer",
+        operator_id: "operator-a",
+        profile_id: null,
+        active: true,
+        revision: 1,
+      },
+      {
+        id: "other",
+        name: "Outro colaborador",
+        operator_id: "operator-b",
+        active: true,
+      },
+    ];
+    state.data.employers = [{ id: "employer", name: "Empresa conferida" }];
+    state.data.operators = [
+      { id: "operator-a", name: "Operador A" },
+      { id: "operator-b", name: "Operador B" },
+    ];
+    state.data.profiles = [{ id: "profile-a", name: "Conta administrativa A" }];
+    state.command.mockResolvedValue({ record: { revision: 2 } });
+    render(
+      tree(
+        <PeopleOverview />,
+        "/pessoas-capacidade?from=2026-10-01&to=2026-10-31&operator=operator-a",
+      ),
+    );
+    expect(screen.queryByText("Outro colaborador")).not.toBeInTheDocument();
+    await user.click(
+      screen.getAllByRole("button", { name: "Editar Ana Silva" })[0],
+    );
+    await user.selectOptions(
+      screen.getByLabelText("Usuário administrativo vinculado (opcional)"),
+      "profile-a",
+    );
+    await user.click(screen.getByRole("button", { name: "Salvar cadastro" }));
+    await waitFor(() => expect(state.command).toHaveBeenCalled());
+    expect(state.command.mock.calls[0][0].payload).toMatchObject({
+      operator_id: "operator-a",
+      profile_id: "profile-a",
+      employer_id: "employer",
+    });
+    expect(state.command.mock.calls[0][0].payload.registration).toBeUndefined();
+  });
+});

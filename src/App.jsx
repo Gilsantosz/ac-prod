@@ -31,6 +31,11 @@ import Gamification from '@/pages/Gamification';
 import Reports from '@/pages/Reports';
 import Users from '@/pages/Users';
 import Operators from '@/pages/Operators';
+import PeopleOverview from '@/pages/people/PeopleOverview';
+import VacationPlanning from '@/pages/people/VacationPlanning';
+import PeopleCalendar from '@/pages/people/PeopleCalendar';
+import Absences from '@/pages/people/Absences';
+import PeopleCapacity from '@/pages/people/PeopleCapacity';
 import PromobIntegration from '@/pages/PromobIntegration';
 import SystemLogs from '@/pages/SystemLogs';
 import SystemSettings from '@/pages/SystemSettings';
@@ -139,6 +144,11 @@ const AuthenticatedApp = () => {
           <Route path="/setores" element={<Sectors />} />
           <Route path="/gamificacao" element={<Gamification />} />
           <Route path="/operadores" element={<Operators />} />
+          <Route path="/pessoas-capacidade" element={<PeopleOverview />} />
+          <Route path="/ferias" element={<VacationPlanning />} />
+          <Route path="/calendario-pessoas" element={<PeopleCalendar />} />
+          <Route path="/ausencias" element={<Absences />} />
+          <Route path="/capacidade-pessoas" element={<PeopleCapacity />} />
           <Route path="/metas" element={<Navigate to="/celulas-metas" replace />} />
           <Route path="/celulas" element={<Navigate to="/celulas-metas" replace />} />
           <Route path="/usuarios" element={<Users />} />

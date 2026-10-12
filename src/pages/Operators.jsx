@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 
 import { CellIcon, ShiftLabel } from '@/components/daily/DailyTableElements';
+import PeopleCoverageSummary from '@/components/people/PeopleCoverageSummary';
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -283,6 +284,7 @@ export default function Operators() {
           </Button>
         </div>
       </header>
+      <PeopleCoverageSummary cells={cellFilter !== 'all' ? [cellFilter] : []} shifts={shiftFilter !== 'all' ? [shiftFilter] : []} compact />
 
       <div className="operators-filters">
         <div className="relative">

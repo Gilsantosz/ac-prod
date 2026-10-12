@@ -10,6 +10,28 @@ import {
 import { normalizePagePermissions } from '@/components/users/PageAccessMatrix';
 
 describe('controle granular de acesso às páginas', () => {
+  it("não concede finalidade de RH a administradores e preserva autorização explícita por finalidade", () => {
+    const admin = { role: "admin", permissions: {} };
+    expect(canUserViewRoute(admin, "/pessoas-capacidade")).toBe(true);
+    expect(canUserEditRoute(admin, "/pessoas-capacidade")).toBe(false);
+    expect(canUserEditRoute(admin, "/capacidade-pessoas")).toBe(false);
+    const permissions = normalizePagePermissions({}, "admin");
+    expect(permissions.manage_hr_records).not.toBe(true);
+    expect(permissions.approve_vacations).not.toBe(true);
+    expect(
+      canUserEditRoute(
+        { ...admin, permissions: { manage_hr_records: true } },
+        "/ferias",
+      ),
+    ).toBe(true);
+    expect(
+      canUserEditRoute(
+        { ...admin, permissions: { manage_people_schedules: true } },
+        "/capacidade-pessoas",
+      ),
+    ).toBe(true);
+  });
+
   it('permite visualizar sem editar quando somente a permissão de consulta está ativa', () => {
     const user = {
       role: 'viewer',

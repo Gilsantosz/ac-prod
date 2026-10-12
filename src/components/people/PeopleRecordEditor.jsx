@@ -1,0 +1,1067 @@
+import { useState } from "react";
+import { Save, Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import { getWorkspaceContext } from "@/lib/sectorWorkspaceRuntime.mjs";
+import { simulatePeopleScenario } from "@/lib/peopleScenarios";
+import { Notice, PeopleStatus } from "./PeopleShared";
+import PeopleVacationPreview, {
+  VacationPeriodProposal,
+} from "./PeopleVacationPreview";
+import {
+  civilDate,
+  fmtNumber,
+  localInstantInput,
+  inputInstant,
+  personForEmployment,
+  ABSENCE_LABELS,
+} from "./peoplePresentation";
+
+const titles = {
+  employee: "Colaborador",
+  employment: "Vínculo laboral",
+  allocation: "Alocação",
+  schedule: "Jornada individual",
+  vacation_period: "Período aquisitivo",
+  vacation: "Planejamento de férias",
+  absence: "Ausência",
+  capacity_model: "Modelo de capacidade",
+  scenario: "Cenário de capacidade",
+  employer: "Empregador / estabelecimento",
+  skill: "Competência",
+  employee_skill: "Habilitação",
+};
+const createDefaults = {
+  employee: {
+    name: "",
+    corporate_id: "",
+    employer_id: "",
+    operator_id: "",
+    profile_id: "",
+    active: true,
+  },
+  employer: {
+    name: "",
+    establishment_name: "",
+    corporate_registration: "",
+    timezone: "America/Sao_Paulo",
+    calendar_id: "",
+    collective_agreement: "",
+    validated: false,
+  },
+  skill: { name: "", critical: false },
+  employee_skill: {
+    employee_id: "",
+    skill_id: "",
+    valid_from: "",
+    valid_until: "",
+    validation_status: "pending",
+    source: "",
+  },
+  employment: {
+    employee_id: "",
+    admission_date: "",
+    termination_date: "",
+    status: "active",
+    regime: "",
+    employer_id: "",
+    calendar_id: "",
+    collective_agreement: "",
+    rules_version: "",
+    validation_status: "pending",
+  },
+  allocation: {
+    employment_id: "",
+    cell_id: "",
+    shift: "",
+    valid_from: "",
+    valid_until: "",
+  },
+  schedule: {
+    employment_id: "",
+    work_date: "",
+    starts_at: "",
+    ends_at: "",
+    cell_id: "",
+    allocation_id: "",
+    shift: "",
+    break_start_at: "",
+    break_end_at: "",
+  },
+  vacation_period: {
+    employment_id: "",
+    acquisition_start: "",
+    acquisition_end: "",
+    concession_end: "",
+    entitlement_days: "",
+    validation_status: "pending",
+    source: "",
+    rules_version: "",
+  },
+  vacation: {
+    employment_id: "",
+    period_id: "",
+    start_date: "",
+    end_date: "",
+    status: "draft",
+    notice_date: "",
+    payment_date: "",
+    consent_split: false,
+    abono_days: 0,
+    abono_request_date: "",
+  },
+  absence: {
+    employment_id: "",
+    type: "falta",
+    starts_at: "",
+    ends_at: "",
+    status: "confirmed",
+    expected_return_at: "",
+    actual_return_at: "",
+  },
+  capacity_model: {
+    cell_id: "",
+    shift: "",
+    metric_unit: "",
+    model_type: "linear",
+    rate_per_labor_hour: "",
+    nominal_capacity: "",
+    min_staff: "",
+    team_curve: [],
+    resource_capacity: "",
+    material_capacity: "",
+    valid_from: "",
+    valid_until: "",
+    validation_status: "pending",
+    calibration_source: "",
+    calibration_date: "",
+    calibration_sample: "",
+    blocking_coverage: false,
+    required_skill_ids: [],
+  },
+  scenario: { name: "", assumptions: {}, justification: "", status: "draft" },
+};
+const instantFields = new Set([
+  "starts_at",
+  "ends_at",
+  "expected_return_at",
+  "actual_return_at",
+  "break_start_at",
+  "break_end_at",
+]);
+const numericFields = new Set([
+  "entitlement_days",
+  "abono_days",
+  "rate_per_labor_hour",
+  "nominal_capacity",
+  "min_staff",
+  "resource_capacity",
+  "material_capacity",
+  "calibration_sample",
+]);
+
+export default function PeopleRecordEditor({
+  entity,
+  record,
+  preset = {},
+  workspace,
+  filters,
+  onClose,
+}) {
+  const data = workspace.data || {};
+  const [form, setForm] = useState(() => {
+    const initial = { ...createDefaults[entity], ...preset, ...record };
+    if (entity === "schedule" && record?.break_intervals?.[0]) {
+      initial.break_start_at =
+        record.break_intervals[0].starts_at ?? record.break_intervals[0].start;
+      initial.break_end_at =
+        record.break_intervals[0].ends_at ?? record.break_intervals[0].end;
+    }
+    for (const key of instantFields)
+      if (initial[key]) initial[key] = localInstantInput(initial[key]);
+    if (initial.team_curve)
+      initial.team_curve = JSON.stringify(initial.team_curve, null, 2);
+    if (entity === "scenario") {
+      initial.extra_hours = initial.assumptions?.extra_hours ?? "";
+      initial.vacation_id = initial.assumptions?.vacation_id ?? "";
+      initial.proposed_start_date =
+        initial.assumptions?.proposed_start_date ?? "";
+      const extra = initial.assumptions?.additional_schedules?.[0];
+      initial.extra_allocation_id = extra?.allocation_id || "";
+      initial.extra_work_date = extra?.work_date || "";
+      initial.extra_starts_at = extra?.starts_at
+        ? localInstantInput(extra.starts_at)
+        : "";
+      initial.extra_ends_at = extra?.ends_at
+        ? localInstantInput(extra.ends_at)
+        : "";
+    }
+    return initial;
+  });
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const busy = saving || workspace.isSaving;
+  const field = (key, value) =>
+    setForm((previous) => {
+      const allocation =
+        entity === "schedule" && key === "allocation_id"
+          ? data.allocations?.find((item) => item.id === value)
+          : null;
+      return {
+        ...previous,
+        [key]: value,
+        ...(entity === "vacation" && key === "employment_id"
+          ? { period_id: "" }
+          : {}),
+        ...(entity === "schedule" && key === "employment_id"
+          ? { allocation_id: "" }
+          : {}),
+        ...(allocation
+          ? { cell_id: allocation.cell_id, shift: allocation.shift }
+          : {}),
+      };
+    });
+  const input = (key, label, type = "text", required = false, help = "") => (
+    <div className="space-y-1.5">
+      <Label htmlFor={`person-${key}`}>
+        {label}
+        {required ? " *" : ""}
+      </Label>
+      <Input
+        id={`person-${key}`}
+        type={type}
+        required={required}
+        min={type === "number" ? 0 : undefined}
+        step={type === "number" ? "any" : undefined}
+        value={form[key] ?? ""}
+        onChange={(event) => field(key, event.target.value)}
+        disabled={busy}
+      />
+      {help && <p className="text-xs text-muted-foreground">{help}</p>}
+    </div>
+  );
+  const select = (key, label, options, required = false, help = "") => (
+    <div className="space-y-1.5">
+      <Label htmlFor={`person-${key}`}>
+        {label}
+        {required ? " *" : ""}
+      </Label>
+      <select
+        className="people-field"
+        id={`person-${key}`}
+        required={required}
+        value={form[key] ?? ""}
+        onChange={(event) => field(key, event.target.value)}
+        disabled={busy}
+      >
+        <option value="">
+          {required ? "Selecione" : "Pendente / não informado"}
+        </option>
+        {options.map(([value, text]) => (
+          <option key={value} value={value}>
+            {text}
+          </option>
+        ))}
+      </select>
+      {help && <p className="text-xs text-muted-foreground">{help}</p>}
+    </div>
+  );
+  const checkbox = (key, label) => (
+    <label className="flex items-start gap-2 text-sm">
+      <input
+        className="mt-0.5 size-4 accent-blue-600"
+        type="checkbox"
+        checked={Boolean(form[key])}
+        onChange={(event) => field(key, event.target.checked)}
+        disabled={busy}
+      />
+      <span>{label}</span>
+    </label>
+  );
+  const employmentOptions = (data.employments || []).map((item) => [
+    item.id,
+    `${personForEmployment(data, item.id).name} · ${item.admission_date ? civilDate(item.admission_date) : "Admissão pendente"}`,
+  ]);
+  const cells = data.cells || getWorkspaceContext()?.cells || [];
+  const employment = () =>
+    select("employment_id", "Colaborador e vínculo", employmentOptions, true);
+  const cell = () =>
+    select(
+      "cell_id",
+      "Célula",
+      cells.map((item) => [item.id, item.name]),
+      true,
+    );
+  const shift = () =>
+    select(
+      "shift",
+      "Turno",
+      ["1º Turno", "2º Turno", "3º Turno"].map((value) => [value, value]),
+      true,
+    );
+  const validation = () =>
+    select(
+      "validation_status",
+      "Validação do cadastro",
+      [
+        ["pending", "Pendente de validação"],
+        ["validated", "Validado pelo responsável"],
+      ],
+      true,
+      "Marque validado somente após conferir a fonte e as regras aplicáveis.",
+    );
+  const days =
+    form.start_date && form.end_date
+      ? Math.round(
+          (Date.parse(`${form.end_date}T12:00Z`) -
+            Date.parse(`${form.start_date}T12:00Z`)) /
+            86400000,
+        ) + 1
+      : null;
+  async function submit(event) {
+    event.preventDefault();
+    setError("");
+    setSaving(true);
+    try {
+      const payload = Object.fromEntries(
+        Object.keys(createDefaults[entity]).map((key) => [key, form[key]]),
+      );
+      if (record?.id) payload.id = record.id;
+      if (["allocation", "capacity_model"].includes(entity))
+        payload.machine_id = record?.machine_id ?? null;
+      for (const key of Object.keys(payload)) {
+        if (instantFields.has(key)) payload[key] = inputInstant(payload[key]);
+        else if (numericFields.has(key))
+          payload[key] =
+            payload[key] === "" || payload[key] == null
+              ? null
+              : Number(payload[key]);
+        else if (payload[key] === "") payload[key] = null;
+      }
+      if (entity === "vacation") {
+        if (!days || days < 1)
+          throw new Error(
+            "O último dia de gozo precisa ser igual ou posterior ao início.",
+          );
+      }
+      if (entity === "absence") {
+        if (payload.ends_at && payload.ends_at <= payload.starts_at)
+          throw new Error("O fim da ausência precisa ser posterior ao início.");
+        if (payload.type !== "afastamento" && !payload.ends_at)
+          throw new Error("Informe o fim da falta ou falta parcial.");
+      }
+      if (entity === "schedule") {
+        if (payload.ends_at <= payload.starts_at)
+          throw new Error(
+            "O fim da jornada precisa ser posterior ao início, inclusive em turnos que cruzam a meia-noite.",
+          );
+        if (Boolean(payload.break_start_at) !== Boolean(payload.break_end_at))
+          throw new Error("Informe o início e o fim da pausa.");
+        payload.break_intervals = [
+          ...(payload.break_start_at
+            ? [{ start: payload.break_start_at, end: payload.break_end_at }]
+            : []),
+          ...(record?.break_intervals || []).slice(1).map((item) => ({
+            start: item.starts_at ?? item.start,
+            end: item.ends_at ?? item.end,
+          })),
+        ];
+        payload.break_minutes = payload.break_intervals.reduce(
+          (total, item) =>
+            total + (Date.parse(item.end) - Date.parse(item.start)) / 60000,
+          0,
+        );
+        delete payload.break_start_at;
+        delete payload.break_end_at;
+      }
+      if (entity === "capacity_model") {
+        payload.team_curve = JSON.parse(form.team_curve || "[]");
+        if (!Array.isArray(payload.team_curve))
+          throw new Error(
+            "A curva deve ser uma lista de composições de equipe.",
+          );
+        payload.required_skill_ids = form.required_skill_ids || [];
+      }
+      if (entity === "scenario") {
+        payload.assumptions = {
+          ...record?.assumptions,
+          extra_hours:
+            form.extra_hours === "" ? null : Number(form.extra_hours),
+          vacation_id: form.vacation_id || null,
+          proposed_start_date: form.proposed_start_date || null,
+        };
+        delete payload.extra_hours;
+        delete payload.vacation_id;
+        delete payload.proposed_start_date;
+        payload.status = "draft";
+        if (form.extra_allocation_id) {
+          payload.assumptions.additional_schedules = [
+            {
+              allocation_id: form.extra_allocation_id,
+              work_date: form.extra_work_date,
+              starts_at: inputInstant(form.extra_starts_at),
+              ends_at: inputInstant(form.extra_ends_at),
+              break_minutes: 0,
+              break_intervals: [],
+            },
+          ];
+        }
+        const simulation = simulatePeopleScenario(
+          data,
+          filters || { from: data.from, to: data.to },
+          payload.assumptions,
+        );
+        payload.results = simulation.results;
+        payload.input_versions = simulation.input_versions;
+      }
+      await workspace.command({
+        entity,
+        operation: "save",
+        payload,
+        expectedRevision: record?.revision,
+      });
+      onClose();
+    } catch (failure) {
+      setError(
+        failure.message ||
+          "Não foi possível salvar. Seus dados continuam no formulário.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !busy) onClose();
+      }}
+    >
+      <DialogContent className="people-dialog">
+        <DialogHeader>
+          <DialogTitle>
+            {record?.id ? "Editar" : "Novo"} {titles[entity]?.toLowerCase()}
+          </DialogTitle>
+          <DialogDescription>
+            Cadastro do setor ativo. Campos pendentes permanecem desconhecidos
+            até validação. Horários em Brasília.
+          </DialogDescription>
+        </DialogHeader>
+        <form onSubmit={submit} className="space-y-5">
+          <fieldset disabled={busy} className="people-form-grid">
+            {entity === "employee" && (
+              <>
+                {input("name", "Nome completo", "text", true)}
+                {input(
+                  "corporate_id",
+                  "Identificador corporativo de RH",
+                  "text",
+                  false,
+                  "É separado da matrícula usada no acesso operacional.",
+                )}
+                {select(
+                  "employer_id",
+                  "Empregador / estabelecimento",
+                  (data.employers || []).map((item) => [item.id, item.name]),
+                  Boolean(form.corporate_id),
+                  "O identificador de RH é único no empregador escolhido.",
+                )}
+                {select(
+                  "operator_id",
+                  "Operador vinculado (opcional)",
+                  (data.operators || []).map((item) => [item.id, item.name]),
+                  false,
+                  "Vínculo pelo UUID do cadastro operacional. Não altera login nem senha.",
+                )}
+                {select(
+                  "profile_id",
+                  "Usuário administrativo vinculado (opcional)",
+                  (data.profiles || []).map((item) => [item.id, item.name]),
+                )}
+                {checkbox("active", "Colaborador ativo")}
+              </>
+            )}
+            {entity === "employment" && (
+              <>
+                {select(
+                  "employee_id",
+                  "Colaborador",
+                  (data.employees || []).map((item) => [item.id, item.name]),
+                  true,
+                )}
+                {input("admission_date", "Admissão", "date")}
+                {input("termination_date", "Desligamento", "date")}
+                {select(
+                  "status",
+                  "Situação",
+                  [
+                    ["active", "Ativo"],
+                    ["inactive", "Encerrado"],
+                  ],
+                  true,
+                )}
+                {select("regime", "Regime", [
+                  ["clt", "CLT"],
+                  ["other", "Outro regime"],
+                ])}
+                {select(
+                  "employer_id",
+                  "Empregador / estabelecimento",
+                  (data.employers || []).map((item) => [item.id, item.name]),
+                )}
+                {select(
+                  "calendar_id",
+                  "Calendário aplicável",
+                  (data.calendars || []).map((item) => [item.id, item.name]),
+                )}
+                {input(
+                  "collective_agreement",
+                  "Instrumento coletivo aplicável",
+                )}
+                {input("rules_version", "Versão das regras / fonte")}
+                {validation()}
+              </>
+            )}
+            {entity === "allocation" && (
+              <>
+                {employment()}
+                {cell()}
+                {shift()}
+                {input("valid_from", "Vigente desde", "date", true)}
+                {input("valid_until", "Último dia de vigência", "date")}
+              </>
+            )}
+            {entity === "schedule" && (
+              <>
+                {employment()}
+                {select(
+                  "allocation_id",
+                  "Alocação vigente",
+                  (data.allocations || [])
+                    .filter((item) => item.employment_id === form.employment_id)
+                    .map((item) => [
+                      item.id,
+                      `${item.cell_name || cells.find((cellItem) => cellItem.id === item.cell_id)?.name || "Célula pendente"} · ${item.shift} · ${civilDate(item.valid_from)}`,
+                    ]),
+                  true,
+                )}
+                {input("work_date", "Data operacional", "date", true)}
+                {cell()}
+                {shift()}
+                {input(
+                  "starts_at",
+                  "Início da jornada",
+                  "datetime-local",
+                  true,
+                )}
+                {input("ends_at", "Fim da jornada", "datetime-local", true)}
+                {input("break_start_at", "Início da pausa", "datetime-local")}
+                {input("break_end_at", "Fim da pausa", "datetime-local")}
+              </>
+            )}
+            {entity === "vacation_period" && (
+              <>
+                {employment()}
+                {!record?.id && (
+                  <VacationPeriodProposal
+                    key={form.employment_id}
+                    employment={data.employments?.find(
+                      (item) => item.id === form.employment_id,
+                    )}
+                    disabled={busy}
+                    onApply={(proposal) =>
+                      setForm((previous) => ({ ...previous, ...proposal }))
+                    }
+                  />
+                )}
+                {input("acquisition_start", "Início aquisitivo", "date", true)}
+                {input("acquisition_end", "Fim aquisitivo", "date", true)}
+                {input("concession_end", "Último dia concessivo", "date", true)}
+                {input(
+                  "entitlement_days",
+                  "Direito validado (dias)",
+                  "number",
+                  false,
+                  "Em branco é desconhecido. Zero permanece zero.",
+                )}
+                {validation()}
+                {input(
+                  "source",
+                  "Fonte do direito / conferência",
+                  "text",
+                  form.validation_status === "validated",
+                )}
+                {input(
+                  "rules_version",
+                  "Versão das regras",
+                  "text",
+                  form.validation_status === "validated",
+                )}
+              </>
+            )}
+            {entity === "vacation" && (
+              <>
+                {employment()}
+                {select(
+                  "period_id",
+                  "Período aquisitivo",
+                  (data.vacation_periods || [])
+                    .filter((item) => item.employment_id === form.employment_id)
+                    .map((item) => [
+                      item.id,
+                      `${civilDate(item.acquisition_start)} a ${civilDate(item.acquisition_end)} · saldo ${fmtNumber(item.available_days)}`,
+                    ]),
+                  true,
+                )}
+                {input("start_date", "Primeiro dia de gozo", "date", true)}
+                {input(
+                  "end_date",
+                  "Último dia de gozo (inclusivo)",
+                  "date",
+                  true,
+                )}
+                {input("notice_date", "Data do aviso escrito", "date")}
+                {input("payment_date", "Data do pagamento confirmado", "date")}
+                {input("abono_days", "Dias solicitados em abono", "number")}
+                {input(
+                  "abono_request_date",
+                  "Data da solicitação de abono",
+                  "date",
+                )}
+                {checkbox(
+                  "consent_split",
+                  "Concordância com o fracionamento registrada",
+                )}
+              </>
+            )}
+            {entity === "absence" && (
+              <>
+                {employment()}
+                {select(
+                  "type",
+                  "Tipo de ausência",
+                  Object.entries(ABSENCE_LABELS),
+                  true,
+                )}
+                {input(
+                  "starts_at",
+                  "Início da ausência",
+                  "datetime-local",
+                  true,
+                )}
+                {input(
+                  "ends_at",
+                  "Fim da ausência",
+                  "datetime-local",
+                  form.type !== "afastamento",
+                  form.type === "afastamento"
+                    ? "Sem fim: o afastamento permanece aberto até encerramento central."
+                    : "",
+                )}
+                {input(
+                  "expected_return_at",
+                  "Retorno previsto",
+                  "datetime-local",
+                )}
+                {input(
+                  "actual_return_at",
+                  "Retorno confirmado",
+                  "datetime-local",
+                )}
+                {select(
+                  "status",
+                  "Situação",
+                  [
+                    ["confirmed", "Confirmada"],
+                    ["open", "Em aberto"],
+                    ["closed", "Encerrada"],
+                    ["cancelled", "Cancelada"],
+                  ],
+                  true,
+                )}
+              </>
+            )}
+            {entity === "capacity_model" && (
+              <>
+                {cell()}
+                {shift()}
+                {select(
+                  "metric_unit",
+                  "Unidade de produção",
+                  [
+                    ["pieces", "Peças"],
+                    ["sheets", "Chapas"],
+                    ["meters", "Metros"],
+                  ],
+                  true,
+                )}
+                {select(
+                  "model_type",
+                  "Modelo produtivo",
+                  [
+                    ["linear", "Taxa por hora de trabalho"],
+                    ["team_curve", "Curva por composição de equipe"],
+                  ],
+                  true,
+                )}
+                {input(
+                  "nominal_capacity",
+                  "Capacidade nominal de referência",
+                  "number",
+                )}
+                {input("min_staff", "Equipe mínima", "number")}
+                {form.model_type === "linear" &&
+                  input(
+                    "rate_per_labor_hour",
+                    "Produção por hora de trabalho",
+                    "number",
+                  )}
+                {input("resource_capacity", "Limite do recurso", "number")}
+                {input("material_capacity", "Limite de material", "number")}
+                {input("valid_from", "Vigente desde", "date", true)}
+                {input("valid_until", "Último dia de vigência", "date")}
+                {validation()}
+                {input(
+                  "calibration_source",
+                  "Fonte da calibração",
+                  "text",
+                  form.validation_status === "validated",
+                )}
+                {input("calibration_date", "Data da calibração", "date")}
+                {input("calibration_sample", "Tamanho da amostra", "number")}
+                {checkbox(
+                  "blocking_coverage",
+                  "Exigir cobertura suficiente na aprovação de férias",
+                )}
+                <div className="space-y-2 sm:col-span-2">
+                  <Label>Competências indispensáveis</Label>
+                  <div className="flex flex-wrap gap-3">
+                    {(data.skills || []).map((item) => (
+                      <label
+                        key={item.id}
+                        className="flex items-center gap-2 text-sm"
+                      >
+                        <input
+                          type="checkbox"
+                          className="size-4 accent-blue-600"
+                          checked={(form.required_skill_ids || []).includes(
+                            item.id,
+                          )}
+                          onChange={(event) =>
+                            field(
+                              "required_skill_ids",
+                              event.target.checked
+                                ? [...(form.required_skill_ids || []), item.id]
+                                : (form.required_skill_ids || []).filter(
+                                    (id) => id !== item.id,
+                                  ),
+                            )
+                          }
+                        />
+                        {item.name}
+                      </label>
+                    ))}
+                  </div>
+                  {!data.skills?.length && (
+                    <p className="text-xs text-muted-foreground">
+                      Cadastre competências na configuração de pessoas. Uma
+                      autorização de acesso não comprova habilitação.
+                    </p>
+                  )}
+                </div>
+                {form.model_type === "team_curve" && (
+                  <div className="space-y-1.5 sm:col-span-2">
+                    <Label htmlFor="person-team_curve">Curva de equipe</Label>
+                    <textarea
+                      id="person-team_curve"
+                      className="min-h-24 w-full rounded-xl border border-input bg-background p-3 font-mono text-xs"
+                      value={form.team_curve}
+                      onChange={(event) =>
+                        field("team_curve", event.target.value)
+                      }
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      Lista de pontos homologados, por exemplo: [
+                      {'{"staff":2,"capacity":100}'}].
+                    </p>
+                  </div>
+                )}
+              </>
+            )}
+            {entity === "scenario" && (
+              <>
+                {input("name", "Nome do cenário", "text", true)}
+                {input("justification", "Justificativa", "text", true)}
+                {select(
+                  "vacation_id",
+                  "Férias ainda planejadas",
+                  (data.vacations || [])
+                    .filter((item) => item.status === "draft")
+                    .map((item) => [
+                      item.id,
+                      `${personForEmployment(data, item.employment_id).name} · ${civilDate(item.start_date)}`,
+                    ]),
+                )}
+                {input(
+                  "proposed_start_date",
+                  "Início proposto para simulação",
+                  "date",
+                )}
+                {input(
+                  "extra_hours",
+                  "Horas adicionais propostas",
+                  "number",
+                  false,
+                  "Proposta sem autorização de jornada ou horas extras.",
+                )}
+                {select(
+                  "extra_allocation_id",
+                  "Alocação para jornada adicional",
+                  (data.allocations || []).map((a) => [
+                    a.id,
+                    `${personForEmployment(data, a.employment_id).name} · ${a.cell_name} · ${a.shift}`,
+                  ]),
+                )}
+                {input(
+                  "extra_work_date",
+                  "Data operacional da jornada adicional",
+                  "date",
+                )}
+                {input(
+                  "extra_starts_at",
+                  "Início da jornada adicional",
+                  "datetime-local",
+                )}
+                {input(
+                  "extra_ends_at",
+                  "Fim da jornada adicional",
+                  "datetime-local",
+                )}
+              </>
+            )}
+          </fieldset>
+          {entity === "employee" && (
+            <Notice
+              title="Identidade sem acesso ao sistema"
+              text="Este cadastro cria a identidade laboral. Não cria login, senha nem altera as credenciais do operador."
+            />
+          )}
+          <fieldset disabled={busy} className="people-form-grid">
+            {entity === "employer" && (
+              <>
+                {input("name", "Empregador", "text", true)}
+                {input("establishment_name", "Estabelecimento")}
+                {input("corporate_registration", "Registro empresarial (CNPJ)")}
+                {input("timezone", "Fuso IANA", "text", true)}
+                {select(
+                  "calendar_id",
+                  "Calendário aplicável",
+                  (data.calendars || []).map((item) => [item.id, item.name]),
+                )}
+                {input(
+                  "collective_agreement",
+                  "Instrumento coletivo aplicável",
+                )}
+                {checkbox(
+                  "validated",
+                  "Cadastro conferido e validado pelo responsável",
+                )}
+              </>
+            )}
+            {entity === "skill" && (
+              <>
+                {input("name", "Nome da competência", "text", true)}
+                {checkbox("critical", "Competência crítica para a operação")}
+              </>
+            )}
+            {entity === "employee_skill" && (
+              <>
+                {select(
+                  "employee_id",
+                  "Colaborador",
+                  (data.employees || []).map((item) => [item.id, item.name]),
+                  true,
+                )}
+                {select(
+                  "skill_id",
+                  "Competência",
+                  (data.skills || []).map((item) => [item.id, item.name]),
+                  true,
+                )}
+                {input("valid_from", "Habilitado desde", "date", true)}
+                {input("valid_until", "Validade da habilitação", "date")}
+                {validation()}
+                {input(
+                  "source",
+                  "Fonte da habilitação / treinamento",
+                  "text",
+                  true,
+                )}
+              </>
+            )}
+          </fieldset>
+          {entity === "schedule" && record?.break_intervals?.length > 1 && (
+            <Notice
+              title="Pausas adicionais preservadas"
+              text="Este formulário edita a primeira pausa. Os demais intervalos já registrados permanecem preservados no salvamento."
+            />
+          )}
+          {entity === "vacation" && (
+            <PeopleVacationPreview
+              data={data}
+              form={form}
+              record={record}
+              filters={filters}
+              disabled={busy}
+              onUseDates={(suggestion) =>
+                setForm((previous) => ({
+                  ...previous,
+                  start_date: suggestion.startDate,
+                  end_date: suggestion.endDate,
+                }))
+              }
+            />
+          )}
+          {entity === "scenario" && (
+            <Notice
+              title="Simulação em rascunho"
+              text="O cenário não altera férias, ausências, metas ou alocações oficiais. As hipóteses e a versão da base serão preservadas para comparação."
+            />
+          )}
+          {entity === "capacity_model" && (
+            <Notice
+              title="Referências separadas"
+              text="A capacidade nominal não altera a meta vigente. A previsão exige um modelo validado, escala e competências suficientes."
+            />
+          )}
+          {error && (
+            <div
+              role="alert"
+              className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-200"
+            >
+              {error}
+            </div>
+          )}
+          <DialogFooter className="gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              onClick={onClose}
+            >
+              Cancelar
+            </Button>
+            <Button className="people-button" type="submit" disabled={busy}>
+              {busy ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <Save className="size-4" />
+              )}
+              Salvar{" "}
+              {entity === "vacation" &&
+              record?.status &&
+              record.status !== "draft"
+                ? "alterações"
+                : entity === "vacation" || entity === "scenario"
+                  ? "rascunho"
+                  : "cadastro"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function PeopleTransitionDialog({
+  record,
+  entity,
+  workspace,
+  onClose,
+  options,
+}) {
+  const [status, setStatus] = useState(options[0]?.[0] || "");
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const busy = saving || workspace.isSaving;
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !busy) onClose();
+      }}
+    >
+      <DialogContent className="people-dialog sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Alterar situação</DialogTitle>
+          <DialogDescription>
+            A transição será validada pelo servidor sobre a versão atual do
+            registro.
+          </DialogDescription>
+        </DialogHeader>
+        <p className="text-sm">
+          Situação atual: <PeopleStatus status={record.status} />
+        </p>
+        <Label htmlFor="people-new-status">Nova situação</Label>
+        <select
+          id="people-new-status"
+          className="people-field"
+          value={status}
+          disabled={busy}
+          onChange={(event) => setStatus(event.target.value)}
+        >
+          {options.map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+        {error && (
+          <p role="alert" className="text-sm text-red-600">
+            {error}
+          </p>
+        )}
+        <DialogFooter className="gap-2">
+          <Button variant="outline" disabled={busy} onClick={onClose}>
+            Cancelar
+          </Button>
+          <Button
+            className="people-button"
+            disabled={busy || !status}
+            onClick={async () => {
+              setSaving(true);
+              setError("");
+              try {
+                await workspace.command({
+                  entity,
+                  operation: "transition",
+                  payload: { id: record.id, status },
+                  expectedRevision: record.revision,
+                });
+                onClose();
+              } catch (failure) {
+                setError(
+                  failure.message || "Não foi possível alterar a situação.",
+                );
+              } finally {
+                setSaving(false);
+              }
+            }}
+          >
+            {busy && <Loader2 className="size-4 animate-spin" />}Confirmar
+            alteração
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
