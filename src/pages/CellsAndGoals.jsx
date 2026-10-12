@@ -53,7 +53,7 @@ import { format, addDays, subDays, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { toast } from 'sonner';
 import { supabase } from '@/lib/supabaseClient';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { groupOperatorsByCells } from '@/lib/selectedSectorPresentation';
 
 import {
@@ -95,8 +95,12 @@ const initials = (value) =>
 
 export default function CellsAndGoals() {
   const queryClient = useQueryClient();
-  const [activeTab, setActiveTab] = useState('cells');
-  const [date, setDate] = useState(todayStr());
+  const [searchParams,setSearchParams]=useSearchParams();
+  const linkedDate=searchParams.get('date');
+  const validLinkedDate=/^\d{4}-\d{2}-\d{2}$/.test(linkedDate||'')&&!Number.isNaN(Date.parse(`${linkedDate}T12:00:00Z`));
+  const [activeTab, setActiveTab] = useState(searchParams.get('tab')==='goals'?'goals':'cells');
+  const [date, setDate] = useState(validLinkedDate?linkedDate:todayStr());
+  useEffect(()=>{if(searchParams.get('tab')==='goals')setActiveTab('goals');if(validLinkedDate)setDate(linkedDate);},[searchParams,linkedDate,validLinkedDate]);
 
   // Modais de Célula
   const [cellDialogOpen, setCellDialogOpen] = useState(false);
@@ -213,6 +217,9 @@ export default function CellsAndGoals() {
   };
 
   const invalidateGoalQueries = () => {
+    queryClient.invalidateQueries({ queryKey: ['people-goal-context'] });
+    queryClient.invalidateQueries({ queryKey: ['people-dashboard-sources', 'production'] });
+    queryClient.invalidateQueries({ queryKey: ['people-workspace'] });
     queryClient.invalidateQueries({ queryKey: ['production-daily-goals'] });
     queryClient.invalidateQueries({ queryKey: ['production-effective-goals'] });
     queryClient.invalidateQueries({ queryKey: ['productionDailyGoals'] });
@@ -994,6 +1001,7 @@ export default function CellsAndGoals() {
         </TabsContent>
 
         <TabsContent value="goals" className="space-y-5">
+          {(searchParams.get('cell')||searchParams.get('shift')||searchParams.get('unit'))&&<div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-100"><span>Metas do recorte de planejamento · {cells.find(c=>c.id===searchParams.get('cell'))?.name||searchParams.get('cell')||'Todas as células'} · {searchParams.get('shift')||'Todos os turnos'} · {getUnitLabel(searchParams.get('unit'))}</span><Button size="sm" variant="outline" onClick={()=>setSearchParams(current=>{const next=new URLSearchParams(current);for(const key of ['cell','shift','unit'])next.delete(key);return next;})}>Mostrar todas as metas</Button></div>}
           <DailyGoalEditor
             date={date}
             activeCells={activeCells}
@@ -1048,7 +1056,7 @@ export default function CellsAndGoals() {
                     </tr>
                   </thead>
                   <tbody>
-                    {effectiveGoals.map((g) => {
+                    {effectiveGoals.filter(g=>(!searchParams.get('cell')||g.cell_name===(cells.find(c=>c.id===searchParams.get('cell'))?.name||searchParams.get('cell'))) && (!searchParams.get('shift')||g.shift===searchParams.get('shift')) && (!searchParams.get('unit')||normalizeProductionUnit(g.metric_unit,null)===normalizeProductionUnit(searchParams.get('unit'),null))).map((g) => {
                       const pct =
                         g.capacity > 0
                           ? Math.round((g.target / g.capacity) * 100)

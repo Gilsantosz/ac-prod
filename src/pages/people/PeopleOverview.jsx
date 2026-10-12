@@ -23,6 +23,7 @@ import PeopleDecisionDashboard from "@/components/people/PeopleDecisionDashboard
 import PeopleDecisionDetail from "@/components/people/PeopleDecisionDetail";
 import PeopleCharts from "@/components/people/PeopleCharts";
 import PeopleLsmSourcePanel from "@/components/people/PeopleLsmSourcePanel";
+import PeopleIndustrialPlanningPanel from "@/components/people/PeopleIndustrialPlanningPanel";
 import PeopleDeleteDialog from "@/components/people/PeopleDeleteDialog";
 import { usePeopleWorkspace } from "@/hooks/usePeopleWorkspace";
 import { getUnitLabel } from "@/lib/productionUnitRules";
@@ -69,6 +70,8 @@ function Overview() {
     to: filters.to,
     cell: filters.cells.length > 1 ? filters.cells : filters.cell,
     shift: filters.shifts.length > 1 ? filters.shifts : filters.shift,
+    capacity: false,
+    goals: false,
     enabled: !filters.invalid && !sectorMismatch,
   });
   const extra = usePeopleDashboardSources({
@@ -85,6 +88,8 @@ function Overview() {
     if (sources.production?.state !== "ready") return base;
     return {
       ...base,
+      goalContext: sources.production.context,
+      goalError: null,
       capacity: buildPeopleCapacitySnapshot({ ...base, cells: scope?.cells || [] }, {
         from: filters.from, to: filters.to,
         cells: filters.cells, shifts: filters.shifts,
@@ -219,6 +224,7 @@ function Overview() {
           {detailId ? <PeopleDecisionDetail insights={insights} data={data} sources={sources} filters={filters} buildOriginUrl={link} detailId={detailId} onBack={() => filters.setFilter("detail", "")} loading={workspace.isLoading} error={workspace.error} />
             : <PeopleDecisionDashboard insights={insights} data={data} sources={sources} filters={filters} buildOriginUrl={link} loading={workspace.isLoading} error={workspace.error} compact referencesAction={(manage || scheduling) ? <Button variant="link" className="people-references-link" onClick={() => filters.setFilter("tab", "references")}>Referências e configurações <ArrowUpRight className="size-3.5" /></Button> : null} />}
           {!detailId && !workspace.error && <PeopleCharts data={data} filters={filters} buildOriginUrl={link} dashboard />}
+          {!detailId && !workspace.error && <PeopleIndustrialPlanningPanel workspace={pageWorkspace} filters={filters} production={sources.production} buildOriginUrl={link} />}
           {!detailId && <PeopleLsmSourcePanel enabled={manage && !workspace.error} filters={filters} buildOriginUrl={link} />}
         </>
       )}

@@ -1,5 +1,6 @@
 import { analyzeGoalProgress } from "@/lib/goalProgress";
 import { normalizeProductionUnit } from "@/lib/productionUnitRules";
+import { splitCollectiveGoal } from '@/lib/peopleGoalDistribution';
 import {
   civilDate,
   addCivilDays,
@@ -120,12 +121,12 @@ export function buildPeopleCapacitySnapshot(
   const cellName = (id) => cellsById.get(id)?.name;
   const byName = new Map(cells.map((item) => [item.name, item.id]));
   const selected = (row) =>
-    matchesSelection(row.cell || row.cell_name, selectedCells ?? cell) &&
+    matchesSelection(row.cell_id || row.cell || row.cell_name, selectedCells ?? cell, (value) => byName.get(value) || value) &&
     matchesSelection(row.shift, selectedShifts ?? shift, shiftOf);
   const inDateRange = (row) => row.date >= from && row.date <= to;
   const allocations = data.allocations || [];
   const allocationsById = groupBy(allocations, (row) => row.id);
-  const modelSource = data.capacity_models || [];
+  const modelSource = (data.capacity_models || []).filter((model) => model.planning_active !== false);
   const inSector = (row) => !row.sector_id || row.sector_id === data.sector_id;
 
   // Scoped projections may omit sector_id. Attach only the captured sector to absent IDs;
@@ -154,10 +155,13 @@ export function buildPeopleCapacitySnapshot(
   const goalByContext = new Map();
   for (const bucket of buckets) {
     const key = idKey(bucket.date, bucket.cell, shiftOf(bucket.shift));
-    if (!goalByContext.has(key)) goalByContext.set(key, bucket);
+    if (!goalByContext.has(key)) goalByContext.set(key, []);
+    goalByContext.get(key).push(bucket);
   }
-  const goalAt = (date, name, shift) =>
-    goalByContext.get(idKey(date, name, shift));
+  const goalAt = (date, name, shift) => {
+    const goals = goalByContext.get(idKey(date, name, shift)) || [];
+    return goals.length === 1 ? goals[0] : null;
+  };
   const modelKey = (name, shift, machineId) =>
     JSON.stringify([name, shift, machineId || ""]);
   const modelsByContext = groupBy(modelSource.filter(inSector), (model) =>
@@ -477,6 +481,9 @@ export function buildPeopleCapacitySnapshot(
         computed.complete && rowIssues.length === 0 && hoursKnown;
       const sum = (field) =>
         metrics.reduce((total, row) => total + row[field], 0);
+      const distribution=context.model?.goal_distribution==='equal'&&hoursKnown
+        ? splitCollectiveGoal(computed.target,computed.unit,people.filter((person,index)=>metrics[index].availableHours>0).map(person=>(data.employees||[]).find(employee=>employee.id===person.id)||{id:person.id}))
+        : null;
       return {
         id: context.key,
         date: context.date,
@@ -513,6 +520,11 @@ export function buildPeopleCapacitySnapshot(
         issues: [...new Set(rowIssues)],
         projected: computed.projected,
         model_revision: context.model?.revision ?? null,
+        goal_id: context.goal?.goal_id ?? null,
+        goal_date: context.goal?.goal_date ?? null,
+        goal_distribution: context.model?.goal_distribution || 'collective',
+        person_goals: distribution?.rows || [],
+        goal_distribution_complete: distribution?.complete ?? (context.model?.goal_distribution!=='equal'),
         methodology: computed.version,
       };
     })

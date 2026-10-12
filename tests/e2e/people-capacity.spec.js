@@ -193,7 +193,7 @@ async function fixture(page, { manageHr = true, failGoals = false } = {}) {
     name: "Administrador sintético",
     role: "admin",
     active: true,
-    permissions: {},
+    permissions: manageHr ? {manage_hr_records:true,manage_people_schedules:true} : {},
   };
   const encode = (value) =>
     Buffer.from(JSON.stringify(value)).toString("base64url");
@@ -271,6 +271,15 @@ async function fixture(page, { manageHr = true, failGoals = false } = {}) {
       return respond({ success: true });
     const data = state.sectors[sector];
     if (name === 'get_hr_lsm_source_v1') return respond(state.source && sector===LSM ? {...state.source,archive:body.p_archive ? state.source.archive : null} : { sector_id: sector, available: false });
+    if(name==='update_hr_lsm_planning_v1') {
+      state.writes.push({sector,body});
+      if(state.failCommand)return respond({message:'HR_STALE_REVISION',code:'40001'},409);
+      if(!state.source||sector!==LSM)return respond({message:'HR_RESOURCE_OUTSIDE_SECTOR'},403);
+      if(body.p_category){const row=state.source.data[body.p_category]?.find(r=>r.source_index===body.p_source_index);if(row)Object.assign(row,body.p_patch);}
+      if(body.p_planning_active!==null)state.source.planning_active=body.p_planning_active;
+      state.source.revision++;data.revision++;
+      return respond({entity:'source_workbook',record:{id:state.source.id,sector_id:LSM,revision:state.source.revision,planning_active:state.source.planning_active},revision:data.revision});
+    }
     if (name === "get_hr_workspace_v1") {
       if (!data) return respond({ message: "synthetic sector required" }, 403);
       const result = structuredClone(data);
@@ -302,6 +311,12 @@ async function fixture(page, { manageHr = true, failGoals = false } = {}) {
       if (body.p_entity==='vacation' && body.p_operation==='cancel') {
         const old=data.vacations.find(v=>v.id===body.p_payload.id);
         if(old) Object.assign(old,{status:'cancelled',revision:old.revision+1});
+      }
+      if(['capacity_model','scenario'].includes(body.p_entity)) {
+        const rows=data[body.p_entity==='capacity_model'?'capacity_models':'scenarios'];
+        const old=rows.find(row=>row.id===body.p_payload.id);
+        if(old)Object.assign(old,body.p_payload,{revision:old.revision+1});
+        else rows.push({id:uuid(9800),sector_id:sector,revision:1,...body.p_payload});
       }
       return respond({ success: true, revision: 1 });
     }
@@ -382,6 +397,58 @@ async function captureDesign(page, name) {
 }
 
 test.describe("Pessoas e capacidade — integração nativa sintética", () => {
+  test('edita referência, alterna meta coletiva/individual e pausa a base sem perder o cadastro',async({page})=>{
+    const state=await fixture(page),data=state.sectors[LSM];
+    data.allocations=data.employees.map((person,index)=>({id:uuid(2800+index),employee_id:person.id,employment_id:data.employments[index].id,sector_id:LSM,cell_id:data.cells[0].id,cell_name:'Corte',shift:'1º Turno',valid_from:'2026-07-01',revision:1}));
+    state.source={sector_id:LSM,available:true,id:uuid(9901),revision:1,planning_active:true,planning_controls_enabled:true,metadata:{sheet_count:1,workbook_revision:6},confirmed_at:'2026-10-05T12:00:00Z',
+      data:{capacity:[{source_index:1,celula:'Corte',turno:'Turno 1',equipeminima:3,equipeideal:10,equipemaxima:12,horasliquidasmes:176,oee:.85,produtividadepadraounidh:18}],scenarios:[]}};
+    await openPage(page,'capacidade-pessoas',`${params}&tab=industrial`);
+    const sourcePanel=panel(page,'Base LSM completa e referências industriais');
+    await sourcePanel.getByRole('button',{name:'Editar referência',exact:true}).click();
+    await page.getByLabel('Unidade vinculada').selectOption('pieces');
+    await page.getByLabel('Como a célula produz').selectOption('team');
+    await page.getByLabel('Equipe de referência do grupo').fill('9');
+    await page.getByLabel('Produção por hora da equipe',{exact:true}).fill('100');
+    await page.getByLabel('Distribuição da meta').selectOption('equal');
+    await page.getByRole('button',{name:'Salvar referência',exact:true}).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(state.source.data.capacity[0]).toMatchObject({production_basis:'team',team_rate_per_hour:100,reference_team_size:9,goal_distribution:'equal',cell_id:data.cells[0].id});
+    await page.getByRole('button',{name:'Ver metas por pessoa'}).click();
+    await expect(page.getByRole('dialog')).toContainText('Meta da célula: 750');
+    await expect(page.getByRole('dialog')).toContainText('Pessoa sintética LSM');
+    await page.getByRole('button',{name:'Fechar',exact:true}).click();
+    await sourcePanel.getByRole('button',{name:'Pausar referência',exact:true}).click();
+    await expect(sourcePanel.getByRole('button',{name:'Ativar referência',exact:true})).toBeVisible();
+    expect(state.source.data.capacity[0].active).toBe(false);
+    await sourcePanel.getByRole('button',{name:'Ativar referência',exact:true}).click();
+    await sourcePanel.getByRole('button',{name:'Pausar base no planejamento',exact:true}).click();
+    await expect(sourcePanel.getByRole('button',{name:'Ativar base no planejamento',exact:true})).toBeVisible();
+    expect(state.source.planning_active).toBe(false);
+    await sourcePanel.getByRole('button',{name:'Ativar base no planejamento',exact:true}).click();
+    await expect(sourcePanel.getByRole('button',{name:'Pausar base no planejamento',exact:true})).toBeVisible();
+    expect(state.source.planning_active).toBe(true);
+    await sourcePanel.getByRole('button',{name:'Editar referência',exact:true}).click();
+    await page.getByLabel('Distribuição da meta').selectOption('collective');
+    await page.getByRole('button',{name:'Salvar referência',exact:true}).click();
+    await expect(page.getByRole('button',{name:'Ver metas por pessoa'})).toHaveCount(0);
+    expect(state.sectors[LSM].employees).toHaveLength(10);
+  });
+  test('pausa e reativa modelos e cenários preservando suas hipóteses',async({page})=>{
+    const state=await fixture(page),data=state.sectors[LSM];data.config.planning_controls_enabled=true;
+    data.scenarios.push({id:uuid(9991),name:'Cenário sintético',status:'draft',planning_active:true,revision:1,assumptions:{extra_hours:10},input_versions:{workspace_revision:0},results:{}});
+    await openPage(page,'capacidade-pessoas',`${params}&tab=models`);
+    await page.getByRole('button',{name:'Pausar modelo',exact:true}).click();
+    await expect(page.getByRole('button',{name:'Ativar modelo',exact:true})).toBeVisible();
+    expect(data.capacity_models[0].planning_active).toBe(false);
+    await page.getByRole('button',{name:'Ativar modelo',exact:true}).click();
+    await page.getByRole('tab',{name:'Cenários',exact:true}).click();
+    await page.getByRole('button',{name:'Pausar cenário',exact:true}).click();
+    await expect(page.getByRole('button',{name:'Ativar cenário',exact:true})).toBeVisible();
+    expect(data.scenarios[0].assumptions).toEqual({extra_hours:10});
+    await page.getByRole('button',{name:'Ativar cenário',exact:true}).click();
+    await expect(page.getByRole('button',{name:'Pausar cenário',exact:true})).toBeVisible();
+    expect(data.scenarios[0].planning_active).toBe(true);
+  });
   test('gráficos de barras, pizza e linha abrem o mesmo recorte e a base original é consultável', async ({page}) => {
     const state=await fixture(page);
     state.source={sector_id:LSM,available:true,id:uuid(9901),revision:1,metadata:{sheet_count:1,workbook_revision:6},confirmed_at:'2026-10-05T12:00:00Z',
@@ -563,7 +630,8 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     await expect(cells.nth(6)).toHaveText("1.000");
     await expect(cells.nth(7)).toHaveText("600");
     await expect(cells.nth(8)).toHaveText("750");
-    await expect(cells.nth(9)).toHaveText(/150/);
+    await expect(cells.nth(9)).toHaveText('Coletiva da célula');
+    await expect(cells.nth(10)).toHaveText(/150/);
     await expect(
       page
         .locator(".people-kpi")

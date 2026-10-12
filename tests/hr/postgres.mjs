@@ -171,7 +171,15 @@ try {
   await owner.query('UPDATE public.profiles SET permissions=$1 WHERE id=$2',[JSON.stringify(importerPermissions),otherApprover]);
   console.log(`HR_POSTGRES_CONCURRENCY_OK ${extraChecks} assertions; two independent sessions; balance, coverage, replay, cross-sector overlap, import/edit and generic/link/import authorization revocation after waits checked`);
  };
- if(process.env.HR_TEST_EXTRA_SOURCE==='true') {
+ if(process.env.HR_TEST_EXTRA_PLANNING==='true') {
+  const previous=globalThis.__HR_AFTER_DATABASE_TESTS;
+  const {testPlanningControls}=await import('./planning-controls.mjs');
+  const {testPlanningControlsConcurrency}=await import('./planning-controls-concurrency.mjs');
+  globalThis.__HR_AFTER_DATABASE_TESTS=async(db,args)=>{
+   await previous(db,args);
+   await testPlanningControls(db,{...args,afterPlanningControls:(owner,context)=>testPlanningControlsConcurrency(owner,context,client)});
+  };
+ } else if(process.env.HR_TEST_EXTRA_SOURCE==='true') {
   const previous=globalThis.__HR_AFTER_DATABASE_TESTS;
   const {testSourceOperators}=await import('./source-operators.mjs');
   globalThis.__HR_AFTER_DATABASE_TESTS=async(db,args)=>{await previous(db,args);await testSourceOperators(db,args);};

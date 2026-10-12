@@ -1,0 +1,11 @@
+import { PeoplePanel, Notice } from './PeopleShared';
+export default function PeopleTeamProductionGuide(){return <PeoplePanel title="Metas por célula e trabalho em equipe" visualKind="team" description="Embalagem: produção conjunta, com referência inicial de nove pessoas.">
+  <div className="p-4 space-y-3"><Notice title="Uma produção por célula e turno" text="Compare o produzido coletivo com a meta da célula, no mesmo turno e unidade. Os participantes fornecem cobertura e horas; as peças não são divididas automaticamente entre as pessoas."/>
+    <div className="grid gap-3 md:grid-cols-3">{[
+      ['Atingimento da célula','Produzido ÷ meta × 100. Use a meta vigente e o apontamento coletivo, sem repetir a produção para cada integrante.'],
+      ['Produção por hora da equipe','Produzido ÷ horas efetivas da equipe. Para prever capacidade, cadastre taxas para as composições de equipe e confirme as jornadas simultâneas.'],
+      ['Produção por hora de trabalho','Produzido ÷ soma das horas trabalhadas pelos participantes. É um indicador coletivo de uso do trabalho, não uma produção atribuída individualmente.'],
+    ].map(([title,text])=><div key={title} className="rounded-xl border border-border bg-secondary/30 p-3"><p className="font-semibold text-sm">{title}</p><p className="mt-2 text-xs text-muted-foreground">{text}</p></div>)}</div>
+    <p className="text-xs text-muted-foreground">Exemplo: 900 peças em 8 horas, com nove pessoas trabalhando durante as 8 horas, equivalem a 112,5 peças por hora da equipe e 12,5 peças por pessoa-hora. Esses indicadores pertencem à equipe. Quando faltam jornadas ou uma taxa para a composição presente, a previsão fica indisponível.</p>
+    <details className="text-xs"><summary className="cursor-pointer font-semibold">Base técnica da avaliação</summary><p className="mt-2"><a className="text-blue-600 underline" href="https://www.bls.gov/productivity/" target="_blank" rel="noreferrer">BLS: produção e horas de trabalho</a> · <a className="text-blue-600 underline" href="https://learn.microsoft.com/en-us/dynamics365/supply-chain/production-control/operations-resources" target="_blank" rel="noreferrer">Microsoft: recursos, capacidade e equipes produtivas</a></p></details>
+  </div></PeoplePanel>;}

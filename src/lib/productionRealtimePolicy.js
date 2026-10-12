@@ -4,7 +4,7 @@ const roots = {
   cells: ['cells', 'cells-admin-list', 'cells-goals-summary', 'cellKpis', 'productionDailyGoals', 'production-effective-goals', 'dailyGoals', 'daily-summary-history-goals', 'report'],
   production_machines: ['machines-admin-list', 'production-machines-admin', 'production-machines', 'cells-goals-summary', 'cellKpis'],
   production_entries: ['production', 'productionEntries', 'recent-entries', 'daily-summary-history', 'test-entries-list', 'mes-hub-kpis', 'cellKpis', 'oeeStats', 'downtimeStats', 'gamification-production-teams', 'dashboard-production-year-bounds', 'daily-summary-year-bounds', 'report'],
-  production_daily_goals: ['productionDailyGoals', 'production-daily-goals', 'production-effective-goals', 'cells-goals-summary', 'dailyGoals', 'daily-summary-history-goals', 'cellKpis', 'goals-list', 'report', 'collection-kpis', 'cell-detailed-stats', 'oeeStats', 'gamification-production-teams'],
+  production_daily_goals: ['productionDailyGoals', 'production-daily-goals', 'production-effective-goals', 'cells-goals-summary', 'dailyGoals', 'daily-summary-history-goals', 'cellKpis', 'goals-list', 'report', 'collection-kpis', 'cell-detailed-stats', 'oeeStats', 'gamification-production-teams', 'people-goal-context', 'people-dashboard-sources', 'people-workspace'],
   production_stage_policies: ['production-stage-policies'],
   production_realtime_counters: ['realtimeCounters', 'collection-kpis', 'cell-detailed-stats', 'cellKpis', 'mes-hub-kpis'],
   production_collection_events: ['collectionEvents', 'collection-history', 'collection-kpis', 'general-lot-tracking', 'lot-tracking-dashboard', 'mes-hub-kpis', 'cellKpis'],
