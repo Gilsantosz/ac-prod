@@ -10,6 +10,8 @@ A migration 20261012025941_configurable_mes_alert_rules cria uma configuração 
 
 É possível editar nome, tempo, tolerância de entrega, quantidade e janela das frequências, célula e gravidade, conforme o tipo. Regras nativas preservam a identidade da condição e da etapa. Regras personalizadas usam as condições implementadas no MES, com assinatura própria, e podem ser criadas ou duplicadas. Pausar interrompe novas detecções e mantém os registros existentes; não equivale a dar baixa. A verificação completa pode normalizar condições de regras ativas que deixaram de existir.
 
+O editor oferece apenas células compatíveis com a etapa de retenção ou a condição de peça especial. Regras de entrega e bloqueio acompanham o setor inteiro. Trocar a etapa ou a condição limpa a seleção anterior, impedindo um cadastro que não corresponda aos dados monitorados.
+
 As automações de apontamentos existentes permanecem no mesmo banco e passam a permitir edição e pausa/ativação explícitas. Editar uma automação não muda seu estado de ativação. A regra histórica de queda de produtividade foi preservada.
 
 ## Contrato de diagnóstico

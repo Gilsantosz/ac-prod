@@ -16,6 +16,7 @@ import {
   describeMesRule,
   MES_RULE_SEVERITIES,
   MES_RULE_KINDS,
+  MES_RULE_STAGES,
 } from '@/lib/mesAlertConfiguration';
 import { runOperationalAlertDiagnostics } from '@/lib/operationalAlertService';
 import MesRuleEditor from './MesRuleEditor';
@@ -29,7 +30,15 @@ export default function MesRuleSettings() {
   const [editor, setEditor] = useState(null);
   const [busy, setBusy] = useState(false);
   const [checking, setChecking] = useState(false);
-  const rules = config.data?.rules || [];
+  const kinds = Object.keys(MES_RULE_KINDS),
+    stages = Object.keys(MES_RULE_STAGES);
+  const rules = [...(config.data?.rules || [])].sort(
+    (a, b) =>
+      Number(!!b.native_key) - Number(!!a.native_key) ||
+      kinds.indexOf(a.kind) - kinds.indexOf(b.kind) ||
+      stages.indexOf(a.stage) - stages.indexOf(b.stage) ||
+      a.name.localeCompare(b.name, 'pt-BR')
+  );
   const refresh = async () => {
     await queryClient.invalidateQueries({
       queryKey: ['mes-alert-configuration'],

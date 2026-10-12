@@ -14,7 +14,9 @@ import {
   MES_RULE_STAGES,
   MES_RULE_SEVERITIES,
   isFrequencyRule,
+  mesRuleStage,
 } from '@/lib/mesAlertConfiguration';
+import { canonicalProductionStage } from '@/lib/productionStagePolicyService';
 
 export default function MesRuleEditor({ rule, cells, onClose, onSave, busy }) {
   const [form, setForm] = useState(
@@ -33,6 +35,16 @@ export default function MesRuleEditor({ rule, cells, onClose, onSave, busy }) {
     }
   );
   const [error, setError] = useState('');
+  const wholeSector = ['late_lot', 'blocked_lot'].includes(form.kind);
+  const applicableCells = cells.filter((cell) => {
+    if (form.kind === 'retention')
+      return (
+        !['packaging', 'shipping'].includes(canonicalProductionStage(cell)) &&
+        mesRuleStage(cell) === form.stage
+      );
+    if (form.kind === 'special_piece') return mesRuleStage(cell) === 'joinery';
+    return true;
+  });
   const field = (key, value) => setForm((f) => ({ ...f, [key]: value }));
   const choice = (key, label, options) => (
     <div className="space-y-1.5">
@@ -49,6 +61,7 @@ export default function MesRuleEditor({ rule, cells, onClose, onSave, busy }) {
             ? setForm((f) => ({
                 ...f,
                 kind: e.target.value,
+                cell: '',
                 stage: e.target.value === 'retention' ? 'cut' : null,
                 threshold_minutes:
                   e.target.value === 'retention'
@@ -57,7 +70,9 @@ export default function MesRuleEditor({ rule, cells, onClose, onSave, busy }) {
                       ? 15
                       : 0,
               }))
-            : field(key, e.target.value)
+            : key === 'stage'
+              ? setForm((f) => ({ ...f, stage: e.target.value, cell: '' }))
+              : field(key, e.target.value)
         }
       >
         {Object.entries(options).map(([value, text]) => (
@@ -88,7 +103,15 @@ export default function MesRuleEditor({ rule, cells, onClose, onSave, busy }) {
     e.preventDefault();
     setError('');
     try {
-      const payload = { ...form, name: form.name.trim() };
+      const payload = {
+        ...form,
+        name: form.name.trim(),
+        cell: wholeSector ? '' : form.cell,
+      };
+      if (payload.cell && !applicableCells.includes(payload.cell))
+        throw new Error(
+          'Escolha uma célula que corresponda à condição e à etapa.'
+        );
       for (const key of [
         'threshold_minutes',
         'threshold_count',
@@ -141,10 +164,16 @@ export default function MesRuleEditor({ rule, cells, onClose, onSave, busy }) {
             {choice('severity', 'Gravidade', MES_RULE_SEVERITIES)}
             {form.kind === 'retention' &&
               choice('stage', 'Etapa', MES_RULE_STAGES)}
-            {choice('cell', 'Célula', {
-              '': 'Todas as células do setor',
-              ...Object.fromEntries(cells.map((c) => [c, c])),
-            })}
+            {wholeSector ? (
+              <p className="text-sm text-muted-foreground sm:col-span-2">
+                Esta condição acompanha todos os lotes do setor selecionado.
+              </p>
+            ) : (
+              choice('cell', 'Célula', {
+                '': 'Todas as células aplicáveis do setor',
+                ...Object.fromEntries(applicableCells.map((c) => [c, c])),
+              })
+            )}
             {form.kind === 'late_lot' ? (
               number('grace_days', 'Tolerância após entrega (dias)', 0, 365)
             ) : isFrequencyRule(form) ? (

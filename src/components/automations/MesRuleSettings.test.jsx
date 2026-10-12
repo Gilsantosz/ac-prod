@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
@@ -9,7 +9,7 @@ const state = vi.hoisted(() => ({
     name: 'LSM',
     accountId: 'admin',
     generation: 1,
-    cells: [{ name: 'Corte' }],
+    cells: [{ name: 'Corte' }, { name: 'Bordo' }, { name: 'Marcenaria' }],
   },
   rules: [],
   writes: [],
@@ -132,7 +132,10 @@ describe('MES rule management', () => {
     await user.selectOptions(screen.getByLabelText('Célula'), 'Corte');
     await user.click(screen.getByRole('button', { name: 'Salvar regra' }));
     await screen.findByText('Corte urgente');
-    await user.type(screen.getByLabelText('Buscar regra de alerta'),'Peças paradas');
+    await user.type(
+      screen.getByLabelText('Buscar regra de alerta'),
+      'Peças paradas'
+    );
     expect(screen.getByText('Corte urgente')).toBeInTheDocument();
     expect(state.writes[0]).toMatchObject({
       isNew: true,
@@ -140,6 +143,36 @@ describe('MES rule management', () => {
     });
     expect(state.writes[0].payload.native_key).toBeUndefined();
   });
+  it('offers cells compatible with the condition and clears the previous selection when the stage changes', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<MesRuleSettings />);
+    await user.click(await screen.findByRole('button', { name: 'Nova regra' }));
+    expect(
+      within(screen.getByLabelText('Célula')).queryByRole('option', {
+        name: 'Bordo',
+        exact: true,
+      })
+    ).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Célula'), 'Corte');
+    await user.selectOptions(screen.getByLabelText('Etapa'), 'edge');
+    expect(screen.getByLabelText('Célula')).toHaveValue('');
+    expect(
+      within(screen.getByLabelText('Célula')).getByRole('option', {
+        name: 'Bordo',
+        exact: true,
+      })
+    ).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Condição'), 'late_lot');
+    expect(screen.queryByLabelText('Célula')).not.toBeInTheDocument();
+    await user.type(
+      screen.getByLabelText('Nome da regra'),
+      'Entrega com tolerância'
+    );
+    await user.click(screen.getByRole('button', { name: 'Salvar regra' }));
+    await screen.findByText('Entrega com tolerância');
+    expect(state.writes[0].payload.cell).toBe('');
+  });
+
   it('keeps unsaved values visible after a concurrent update and does not claim success', async () => {
     const user = userEvent.setup();
     renderWithProviders(<MesRuleSettings />);
