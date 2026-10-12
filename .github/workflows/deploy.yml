@@ -26,6 +26,8 @@ env:
   REQUIRED_IMMEDIATE_GATE_RELEASE_VERSION: "20260913_acprod_collection_immediate_owner_gate_v1_1"
   REQUIRED_SECTOR_RELEASE_VERSION: "20260927_dashboard_sectors_v1"
   REQUIRED_COLLECTION_TEAMS_RELEASE_VERSION: "20260928_collection_teams_v1"
+  REQUIRED_PEOPLE_MIGRATION_VERSION: "20261012043208"
+  REQUIRED_PEOPLE_RELEASE_VERSION: "20261012_people_capacity_v1"
 
 concurrency:
   group: acprod2-${{ github.workflow }}-${{ github.ref }}
@@ -458,6 +460,12 @@ jobs:
               f'gate_migration={expected_gate_migration} gate_release={expected_gate_release}'
           )
           PY
+
+      - name: Confirmar schema protegido de pessoas e capacidade
+        env:
+          SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: node scripts/assertPeopleRelease.mjs
 
   build:
     name: Gerar artefato do release comprovado

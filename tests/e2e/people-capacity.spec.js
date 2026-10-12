@@ -1,0 +1,671 @@
+import { expect, test } from "playwright/test";
+import { mkdir } from "node:fs/promises";
+import { resolve } from "node:path";
+
+// The entire Supabase HTTP boundary is intercepted. No real people, HR records,
+// credentials, goals or production writes are used by this suite.
+const ADMIN = "00000000-0000-4000-8000-000000000001";
+const LSM = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+const CS = "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb";
+const DAY = "2026-10-05";
+const NEXT_DAY = "2026-10-06";
+const uuid = (value) =>
+  `00000000-0000-4000-8000-${String(value).padStart(12, "0")}`;
+const routes = [
+  ["pessoas-capacidade", "Pessoas e capacidade"],
+  ["ferias", "Férias e planejamento"],
+  ["calendario-pessoas", "Calendário de pessoas"],
+  ["ausencias", "Ausências"],
+  ["capacidade-pessoas", "Capacidade e cobertura"],
+];
+const params = `?from=${DAY}&to=${DAY}`;
+
+function seedSector(sectorId, name, count) {
+  const cellId = sectorId === LSM ? uuid(100) : uuid(200);
+  const cell = sectorId === LSM ? "Corte" : "Corte CS";
+  const cells = [{ id: cellId, name: cell, active: true }];
+  if (sectorId === LSM)
+    cells.push({ id: uuid(101), name: "Bordo", active: true });
+  const employees = Array.from({ length: count }, (_, index) => ({
+    id: uuid((sectorId === LSM ? 300 : 600) + index),
+    name: `Pessoa sintética ${name} ${String(index + 1).padStart(2, "0")}`,
+    corporate_id: `SYNTHETIC-${name}-${index + 1}`,
+    employer_id: uuid(900),
+    active: true,
+    revision: 1,
+  }));
+  const employments = employees.map((person, index) => ({
+    id: uuid((sectorId === LSM ? 400 : 700) + index),
+    employee_id: person.id,
+    admission_date: "2024-01-02",
+    termination_date: null,
+    employer_id: uuid(900),
+    status: "active",
+    regime: "clt",
+    validation_status: "validated",
+    revision: 1,
+  }));
+  const schedules = employees.flatMap((person, index) =>
+    [DAY, NEXT_DAY].map((date, dayIndex) => ({
+      id: uuid((sectorId === LSM ? 1000 : 2000) + index * 2 + dayIndex),
+      sector_id: sectorId,
+      employee_id: person.id,
+      employment_id: employments[index].id,
+      cell_id: cellId,
+      cell_name: cell,
+      work_date: date,
+      shift: "1º Turno",
+      starts_at: `${date}T06:00:00-03:00`,
+      ends_at: `${date}T14:00:00-03:00`,
+      break_minutes: 0,
+      break_intervals: [],
+      revision: 1,
+    })),
+  );
+  return {
+    sector_id: sectorId,
+    timezone: "America/Sao_Paulo",
+    complete: true,
+    updated_at: "2026-10-05T18:00:00.123456+00:00",
+    config: { pilot_enabled: true, official_approvals_enabled: false },
+    permissions: {
+      view_capacity: true,
+      manage_hr_records: true,
+      manage_schedules: true,
+      approve_vacations: false,
+      export_capacity: true,
+    },
+    cells,
+    employees,
+    employments,
+    employers: [
+      {
+        id: uuid(900),
+        name: "Estabelecimento sintético",
+        timezone: "America/Sao_Paulo",
+      },
+    ],
+    calendars: [],
+    allocations: [],
+    schedules,
+    skills: [],
+    employee_skills: [],
+    vacation_periods: [],
+    vacations:
+      sectorId === LSM
+        ? employees.slice(0, 2).map((person, index) => ({
+            id: uuid(3000 + index),
+            employee_id: person.id,
+            employment_id: employments[index].id,
+            start_date: DAY,
+            end_date: DAY,
+            status: "approved",
+            revision: 1,
+          }))
+        : [],
+    absences:
+      sectorId === LSM
+        ? [
+            {
+              id: uuid(3100),
+              employee_id: employees[2].id,
+              employment_id: employments[2].id,
+              type: "falta_parcial",
+              starts_at: `${DAY}T06:00:00-03:00`,
+              ends_at: `${DAY}T10:00:00-03:00`,
+              status: "confirmed",
+              revision: 1,
+            },
+          ]
+        : [],
+    capacity_models: [
+      {
+        id: uuid(sectorId === LSM ? 3200 : 3201),
+        sector_id: sectorId,
+        cell_id: cellId,
+        cell_name: cell,
+        shift: "1º Turno",
+        metric_unit: "pieces",
+        model_type: "linear",
+        rate_per_labor_hour: sectorId === LSM ? "10" : "5",
+        min_staff: 1,
+        required_skill_ids: [],
+        nominal_capacity: sectorId === LSM ? "1000" : "50",
+        valid_from: "2026-07-01",
+        valid_until: null,
+        validation_status: "validated",
+        calibration_source: "Estudo inteiramente sintético",
+        revision: 3,
+      },
+    ],
+    scenarios: [],
+    operators: [],
+    profiles: [],
+    goals: [
+      {
+        id: uuid(sectorId === LSM ? 3300 : 3301),
+        date: "2026-07-01",
+        cell_name: cell,
+        shift: "1º Turno",
+        metric_unit: "pieces",
+        target: sectorId === LSM ? 750 : 30,
+        capacity: sectorId === LSM ? 1000 : 50,
+        updated_at: "2026-07-01T00:00:00Z",
+      },
+    ],
+  };
+}
+
+async function fixture(page, { manageHr = true, failGoals = false } = {}) {
+  const state = {
+    sectors: {
+      [LSM]: seedSector(LSM, "LSM", 10),
+      [CS]: seedSector(CS, "CS", 1),
+    },
+    requests: [],
+    writes: [],
+    failCommand: false,
+    failGoals,
+  };
+  if (!manageHr) {
+    for (const data of Object.values(state.sectors)) {
+      data.permissions.manage_hr_records = false;
+      data.permissions.manage_schedules = false;
+      data.permissions.export_capacity = false;
+      data.absences = data.absences.map((row) => ({
+        ...row,
+        type: "ausencia",
+      }));
+    }
+  }
+  const user = {
+    id: ADMIN,
+    email: "people.fixture@example.test",
+    aud: "authenticated",
+    role: "authenticated",
+    app_metadata: { provider: "email" },
+    user_metadata: {},
+    created_at: "2026-01-01T00:00:00Z",
+  };
+  // An administrative role alone must not grant the independent HR permission.
+  const profile = {
+    ...user,
+    name: "Administrador sintético",
+    role: "admin",
+    active: true,
+    permissions: {},
+  };
+  const encode = (value) =>
+    Buffer.from(JSON.stringify(value)).toString("base64url");
+  const token = `${encode({ alg: "HS256", typ: "JWT" })}.${encode({ sub: ADMIN, role: "authenticated", exp: Math.floor(Date.now() / 1000) + 3600 })}.fixture-only`;
+  const sectors = Object.values(state.sectors).map((data) => ({
+    id: data.sector_id,
+    name: data.sector_id === LSM ? "LSM" : "CS",
+    cells: data.cells,
+    active: true,
+    updated_at: "fixture-1",
+    operators: [],
+    operator_ids: [],
+    profile_ids: [ADMIN],
+  }));
+  // Mock Realtime as well as HTTP. Not calling connectToServer keeps every
+  // Supabase WebSocket frame inside this synthetic fixture.
+  await page.routeWebSocket("**://*.supabase.co/**", (socket) => {
+    socket.onMessage((message) => {
+      const frame = JSON.parse(String(message));
+      const reply = { status: "ok", response: {} };
+      socket.send(
+        JSON.stringify(
+          Array.isArray(frame)
+            ? [frame[0], frame[1], frame[2], "phx_reply", reply]
+            : { ...frame, event: "phx_reply", payload: reply },
+        ),
+      );
+    });
+  });
+  await page.route("**://*.supabase.co/**", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const name = url.pathname
+      .split("/")
+      .pop()
+      .replace(/^ws_data_/, "");
+    const info = request.headers()["x-client-info"];
+    const sector = info?.startsWith("acprod-workspace/1/")
+      ? info.slice(19)
+      : null;
+    const body = request.method() === "POST" ? request.postDataJSON() : null;
+    state.requests.push({ name, sector, method: request.method(), body });
+    const respond = (data, status = 200) =>
+      route.fulfill({
+        status,
+        contentType: "application/json",
+        headers: { "content-range": "0-0/1" },
+        body: status === 204 ? "" : JSON.stringify(data),
+      });
+    if (url.pathname.includes("/auth/v1/")) {
+      if (name === "token")
+        return respond({
+          access_token: token,
+          refresh_token: "synthetic-refresh",
+          token_type: "bearer",
+          expires_in: 3600,
+          user,
+        });
+      if (name === "user") return respond(user);
+      return respond({}, 204);
+    }
+    if (name === "profiles")
+      return respond(
+        request.headers().accept?.includes("object+json") ? profile : [profile],
+      );
+    if (name === "list_sectors_v1") return respond(sectors);
+    if (name === "get_sector_access_status_v1")
+      return respond({ enforced: true, can_manage: true });
+    if (name === "get_workspace_release_v1")
+      return respond({ version: 1, scoped_relations: [] });
+    if (name === "get_active_sector_context_v1")
+      return respond(sectors.find((row) => row.id === body?.p_sector_id));
+    if (name === "logout_operator_session") return respond({ success: true });
+    if (url.pathname.includes("/functions/v1/"))
+      return respond({ success: true });
+    const data = state.sectors[sector];
+    if (name === "get_hr_workspace_v1") {
+      if (!data) return respond({ message: "synthetic sector required" }, 403);
+      const result = structuredClone(data);
+      delete result.goals;
+      result.schedules = result.schedules.filter(
+        (row) => row.work_date >= body.p_from && row.work_date <= body.p_to,
+      );
+      result.vacations = result.vacations.filter(
+        (row) => row.start_date <= body.p_to && row.end_date >= body.p_from,
+      );
+      result.absences = result.absences.filter(
+        (row) =>
+          row.starts_at.slice(0, 10) <= body.p_to &&
+          (!row.ends_at || row.ends_at.slice(0, 10) >= body.p_from),
+      );
+      return respond(result);
+    }
+    if (name === "hr_command_v1") {
+      state.writes.push({ sector, body });
+      if (state.failCommand)
+        return respond({ message: "HR_STALE_REVISION", code: "40001" }, 409);
+      if (!data || !data.permissions.manage_hr_records)
+        return respond({ message: "HR_COMMAND_DENIED", code: "42501" }, 403);
+      if (body.p_entity === "employee")
+        data.employees.push({ id: uuid(9900), revision: 1, ...body.p_payload });
+      return respond({ success: true, revision: 1 });
+    }
+    if (name === "production_daily_goals") {
+      if (state.failGoals)
+        return respond(
+          { message: "synthetic goal read failure", code: "XX000" },
+          500,
+        );
+      const to = url.searchParams.get("date")?.replace(/^lte\./, "");
+      const rows = (data?.goals || []).filter((row) => !to || row.date <= to);
+      const offset = Number(
+        request.headers().range?.split("-")[0] ||
+          url.searchParams.get("offset") ||
+          0,
+      );
+      return respond(rows.slice(offset, offset + 1000));
+    }
+    if (name === "cells") return respond(data?.cells || []);
+    if (url.pathname.includes("/rest/v1/"))
+      return respond(
+        request.headers().accept?.includes("object+json") ? {} : [],
+      );
+    return respond({});
+  });
+  await page.goto("login");
+  await page.getByLabel(/E-mail Corporativo/i).fill(user.email);
+  await page.getByLabel("Senha", { exact: true }).fill("SyntheticFixture123!");
+  await page.getByRole("button", { name: /Entrar no Leo Flow/i }).click();
+  await page
+    .getByRole("button", { name: "Entrar no setor LSM", exact: true })
+    .click();
+  await expect(page.getByLabel("Trocar setor")).toHaveValue(LSM);
+  return state;
+}
+
+async function openPage(page, route, query = params) {
+  await page.goto(route + query);
+  await expect(
+    page.getByRole("heading", {
+      level: 1,
+      name: routes.find(([path]) => path === route)[1],
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Carregando a base autorizada do setor...", { exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByText("Não foi possível carregar pessoas e capacidade", {
+      exact: true,
+    }),
+  ).toHaveCount(0);
+  return page.locator("main.people-page");
+}
+const panel = (page, title) =>
+  page
+    .locator("section.people-panel")
+    .filter({ has: page.getByRole("heading", { name: title, exact: true }) });
+const capacityRow = (page) =>
+  panel(page, "Cobertura por dia, turno e célula").locator("tbody tr").first();
+const hrReads = (state) =>
+  state.requests.filter((row) => row.name === "get_hr_workspace_v1");
+async function captureDesign(page, name) {
+  const destination =
+    process.env.PEOPLE_DESIGN_OUTPUT_DIR ||
+    resolve(process.cwd(), "../../outputs");
+  await mkdir(destination, { recursive: true });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.screenshot({
+    path: resolve(destination, `people-native-${name}-desktop.png`),
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({
+    path: resolve(destination, `people-native-${name}-mobile.png`),
+  });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+}
+
+test.describe("Pessoas e capacidade — integração nativa sintética", () => {
+  // The production CSP deliberately allows only known deployment projects.
+  // This fully intercepted suite uses a fictitious project in CI; bypassing
+  // that policy here lets the mock receive requests without relaxing the app.
+  test.use({ serviceWorkers: "block", bypassCSP: true });
+  // Each full native route restores the authenticated workspace before reading.
+  // This allowance covers five sequential routes; assertions still wait on UI.
+  test.setTimeout(90_000);
+
+  test("as cinco rotas carregam os dados autorizados e a navegação preserva o período", async ({
+    page,
+  }) => {
+    const state = await fixture(page);
+    await openPage(page, "pessoas-capacidade");
+    const main = page.locator("main.people-page");
+    await expect(
+      panel(page, "Colaboradores").getByRole("cell", {
+        name: "Pessoa sintética LSM 01",
+        exact: true,
+      }),
+    ).toBeVisible();
+    for (const [route, heading] of routes.slice(1)) {
+      const link = main.getByRole("link", { name: new RegExp(heading) });
+      await expect(link).toHaveAttribute(
+        "href",
+        new RegExp(`/${route}.*from=${DAY}.*to=${DAY}`),
+      );
+    }
+    await captureDesign(page, "overview");
+    for (const [route] of routes.slice(1))
+      await openPage(
+        page,
+        route,
+        route === "calendario-pessoas" ? "?year=2026" : params,
+      );
+    expect(hrReads(state).length).toBeGreaterThanOrEqual(5);
+    expect(hrReads(state).every((row) => row.sector === LSM)).toBe(true);
+    expect(state.writes).toHaveLength(0);
+  });
+
+  test("escala, férias, falta e modelo calculam 80/60 horas e 600 previstos sem copiar a meta 750", async ({
+    page,
+  }) => {
+    await fixture(page);
+    await openPage(page, "capacidade-pessoas");
+    const row = capacityRow(page);
+    const cells = row.getByRole("cell");
+    await expect(cells.nth(0)).toHaveText("05/10/2026");
+    await expect(cells.nth(1)).toHaveText("Corte");
+    await expect(cells.nth(2)).toHaveText("1º Turno");
+    await expect(cells.nth(3)).toHaveText("peças");
+    await expect(cells.nth(4)).toHaveText("80");
+    await expect(cells.nth(5)).toHaveText("60");
+    await expect(cells.nth(6)).toHaveText("1.000");
+    await expect(cells.nth(7)).toHaveText("600");
+    await expect(cells.nth(8)).toHaveText("750");
+    await expect(cells.nth(9)).toHaveText(/150/);
+    await expect(
+      page
+        .locator(".people-kpi")
+        .filter({ hasText: "Horas disponíveis" })
+        .locator("strong"),
+    ).toHaveText("60h");
+    await captureDesign(page, "capacity");
+  });
+
+  test("falha ao cadastrar conserva o formulário e a base; uma confirmação posterior recarrega o cadastro", async ({
+    page,
+  }) => {
+    const state = await fixture(page);
+    state.failCommand = true;
+    await openPage(page, "pessoas-capacidade");
+    await page
+      .getByRole("button", { name: "Novo colaborador", exact: true })
+      .click();
+    const dialog = page.getByRole("dialog");
+    await dialog
+      .getByLabel("Nome completo", { exact: false })
+      .fill("Pessoa nova inteiramente sintética");
+    await dialog
+      .getByLabel("Identificador corporativo de RH", { exact: true })
+      .fill("SYNTHETIC-NEW");
+    await dialog
+      .getByLabel("Empregador / estabelecimento", { exact: false })
+      .selectOption(uuid(900));
+    await dialog.getByRole("button", { name: /Salvar/ }).click();
+    await expect(dialog.getByRole("alert")).toContainText(
+      "Este registro mudou em outro acesso",
+    );
+    await expect(
+      dialog.getByLabel("Nome completo", { exact: false }),
+    ).toHaveValue("Pessoa nova inteiramente sintética");
+    await expect(
+      dialog.getByLabel("Identificador corporativo de RH", { exact: true }),
+    ).toHaveValue("SYNTHETIC-NEW");
+    expect(state.sectors[LSM].employees).toHaveLength(10);
+    expect(state.writes).toHaveLength(1);
+    const readsBefore = hrReads(state).length;
+    state.failCommand = false;
+    await dialog.getByRole("button", { name: /Salvar/ }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(
+      panel(page, "Colaboradores").getByRole("cell", {
+        name: "Pessoa nova inteiramente sintética",
+        exact: true,
+      }),
+    ).toBeVisible();
+    expect(hrReads(state).length).toBeGreaterThan(readsBefore);
+    expect(state.writes[0].body.p_request_id).toBe(
+      state.writes[1].body.p_request_id,
+    );
+    expect(state.writes.every((row) => row.sector === LSM)).toBe(true);
+  });
+
+  test("o calendário anual consulta o ano completo, troca de ano e navega dezembro para janeiro", async ({
+    page,
+  }) => {
+    const state = await fixture(page);
+    await openPage(page, "calendario-pessoas", "?year=2026");
+    await expect(
+      page.getByRole("button", {
+        name: /^\d{2}\/\d{2}\/2026, \d+ intervalos cadastrados$/,
+      }),
+    ).toHaveCount(365);
+    expect(
+      hrReads(state).some(
+        (row) =>
+          row.body.p_from === "2026-01-01" && row.body.p_to === "2026-12-31",
+      ),
+    ).toBe(true);
+    await page.getByLabel("Ano", { exact: true }).fill("2027");
+    await expect(
+      page.getByRole("button", {
+        name: /^\d{2}\/\d{2}\/2027, \d+ intervalos cadastrados$/,
+      }),
+    ).toHaveCount(365);
+    await expect
+      .poll(() =>
+        hrReads(state).some(
+          (row) =>
+            row.body.p_from === "2027-01-01" && row.body.p_to === "2027-12-31",
+        ),
+      )
+      .toBe(true);
+    await page.getByRole("tab", { name: "Mês", exact: true }).click();
+    await page.getByLabel("Mês do calendário").selectOption("12");
+    await expect
+      .poll(() =>
+        hrReads(state).some(
+          (row) =>
+            row.body.p_from === "2027-12-01" && row.body.p_to === "2027-12-31",
+        ),
+      )
+      .toBe(true);
+    await page
+      .getByRole("button", { name: "Próximo mês", exact: true })
+      .click();
+    await expect(page.getByLabel("Ano", { exact: true })).toHaveValue("2028");
+    await expect(page.getByLabel("Mês do calendário")).toHaveValue("01");
+    await expect
+      .poll(() =>
+        hrReads(state).some(
+          (row) =>
+            row.body.p_from === "2028-01-01" && row.body.p_to === "2028-01-31",
+        ),
+      )
+      .toBe(true);
+    await expect(
+      page.getByRole("button", {
+        name: /^\d{2}\/01\/2028, \d+ intervalos cadastrados$/,
+      }),
+    ).toHaveCount(31);
+  });
+
+  test("trocar LSM por CS remove as pessoas e a previsão LSM e consulta apenas o novo setor", async ({
+    page,
+  }) => {
+    const state = await fixture(page);
+    await openPage(page, "pessoas-capacidade");
+    await expect(
+      panel(page, "Colaboradores").getByRole("cell", {
+        name: "Pessoa sintética LSM 01",
+        exact: true,
+      }),
+    ).toBeVisible();
+    const before = state.requests.length;
+    await page.getByLabel("Trocar setor").selectOption(CS);
+    await expect(page.getByLabel("Trocar setor")).toHaveValue(CS);
+    await expect(
+      panel(page, "Colaboradores").getByRole("cell", {
+        name: "Pessoa sintética CS 01",
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(page.locator("main.people-page")).not.toContainText(
+      "Pessoa sintética LSM",
+    );
+    await expect(
+      panel(page, "Capacidade prevista e meta")
+        .getByRole("cell", {
+          name: "Corte CS",
+          exact: true,
+        })
+        .first(),
+    ).toBeVisible();
+    await expect(
+      panel(page, "Capacidade prevista e meta")
+        .getByRole("cell", {
+          name: "40",
+          exact: true,
+        })
+        .first(),
+    ).toBeVisible();
+    expect(
+      state.requests
+        .slice(before)
+        .filter((row) =>
+          ["get_hr_workspace_v1", "production_daily_goals"].includes(row.name),
+        )
+        .every((row) => row.sector === CS),
+    ).toBe(true);
+    expect(state.writes).toHaveLength(0);
+  });
+
+  test("administrador sem autorização RH consulta as cinco páginas mas não recebe ações de edição", async ({
+    page,
+  }) => {
+    const state = await fixture(page, { manageHr: false });
+    for (const [route] of routes) {
+      const main = await openPage(
+        page,
+        route,
+        route === "calendario-pessoas" ? "?year=2026" : params,
+      );
+      await expect(
+        main.getByText("Visão operacional", { exact: true }),
+      ).toBeVisible();
+      await expect(
+        main.getByRole("button", {
+          name: /Novo colaborador|Migrar base|Planejar férias|Registrar ausência|Simular cenário|Novo modelo|Editar|Novo vínculo|Nova jornada/,
+        }),
+      ).toHaveCount(0);
+    }
+    expect(state.writes).toHaveLength(0);
+  });
+
+  test("alterar período busca dados novos e retornar a turno/célula restaura a previsão sem cache vazio", async ({
+    page,
+  }) => {
+    const state = await fixture(page);
+    await openPage(page, "capacidade-pessoas");
+    await expect(capacityRow(page).getByRole("cell").nth(7)).toHaveText("600");
+    await page.getByLabel("Célula", { exact: true }).selectOption("Bordo");
+    await expect(
+      panel(page, "Cobertura por dia, turno e célula").locator("tbody tr"),
+    ).toHaveCount(0);
+    await page.getByLabel("Célula", { exact: true }).selectOption("Corte");
+    await expect(capacityRow(page).getByRole("cell").nth(7)).toHaveText("600");
+    await page.getByLabel("Turno", { exact: true }).selectOption("2º Turno");
+    await expect(
+      panel(page, "Cobertura por dia, turno e célula").locator("tbody tr"),
+    ).toHaveCount(0);
+    await page.getByLabel("Turno", { exact: true }).selectOption("1º Turno");
+    await expect(capacityRow(page).getByRole("cell").nth(7)).toHaveText("600");
+    await page.getByLabel("Até", { exact: true }).fill(NEXT_DAY);
+    await page.getByLabel("De", { exact: true }).fill(NEXT_DAY);
+    await expect(capacityRow(page).getByRole("cell").nth(0)).toHaveText(
+      "06/10/2026",
+    );
+    await expect(capacityRow(page).getByRole("cell").nth(5)).toHaveText("80");
+    await expect(capacityRow(page).getByRole("cell").nth(7)).toHaveText("800");
+    await expect
+      .poll(() =>
+        hrReads(state).some(
+          (row) => row.body.p_from === NEXT_DAY && row.body.p_to === NEXT_DAY,
+        ),
+      )
+      .toBe(true);
+  });
+
+  test("falha nas metas mantém as horas e a previsão técnica, sinalizando comparação incompleta", async ({
+    page,
+  }) => {
+    await fixture(page, { failGoals: true });
+    await openPage(page, "capacidade-pessoas");
+    const cells = capacityRow(page).getByRole("cell");
+    await expect(cells.nth(4)).toHaveText("80");
+    await expect(cells.nth(5)).toHaveText("60");
+    await expect(cells.nth(7)).toHaveText("600");
+    await expect(cells.nth(8)).toHaveText("—");
+    await expect(cells.nth(10)).not.toHaveText("Base completa");
+    await expect(page.locator("main.people-page")).toContainText(
+      /base incompleta|base insuficiente|previsão incompleta/i,
+    );
+  });
+});

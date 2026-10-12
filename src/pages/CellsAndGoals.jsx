@@ -628,6 +628,7 @@ export default function CellsAndGoals() {
           </Button>
         </div>
       </header>
+      <PeopleCoverageSummary from={date} compact />
 
       <div
         className="cells-kpi-grid"
@@ -1632,3 +1633,4 @@ function IconAction({ label, onClick, destructive = false, children }) {
     </Button>
   );
 }
+import PeopleCoverageSummary from '@/components/people/PeopleCoverageSummary';

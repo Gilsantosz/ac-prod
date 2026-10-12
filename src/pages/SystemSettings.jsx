@@ -21,6 +21,7 @@ import {
 } from '@/lib/systemSettingsService';
 import PageHeader from '@/components/ui/PageHeader';
 import Automations from '@/pages/Automations';
+import PeopleConfiguration from '@/components/people/PeopleConfiguration';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -727,7 +728,7 @@ export default function SystemSettings() {
       </div>
     );
   }
-  const tab = params.get('tab') === 'alerts' ? 'alerts' : 'session';
+  const tab = ['alerts', 'people'].includes(params.get('tab')) ? params.get('tab') : 'session';
   return (
     <div className="p-4 sm:p-6 lg:p-8 space-y-5">
       <PageHeader
@@ -738,12 +739,13 @@ export default function SystemSettings() {
       <Tabs
         value={tab}
         onValueChange={(value) =>
-          setParams(value === 'alerts' ? { tab: 'alerts' } : {})
+          setParams(value === 'session' ? {} : { tab: value })
         }
       >
         <TabsList className="h-auto flex-wrap">
           <TabsTrigger value="session">Acessos e sessões</TabsTrigger>
           <TabsTrigger value="alerts">Alertas e automações</TabsTrigger>
+          <TabsTrigger value="people">Pessoas e capacidade</TabsTrigger>
         </TabsList>
         <TabsContent
           value="session"
@@ -754,6 +756,9 @@ export default function SystemSettings() {
         </TabsContent>
         <TabsContent value="alerts" className="mt-5">
           <Automations />
+        </TabsContent>
+        <TabsContent value="people" className="mt-5">
+          <PeopleConfiguration />
         </TabsContent>
       </Tabs>
     </div>

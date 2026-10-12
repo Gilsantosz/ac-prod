@@ -9,7 +9,7 @@ import {
   LayoutDashboard, PlusCircle, ClipboardList, Gauge, Boxes,
   Layers, Plug, AlertOctagon, Trophy, LineChart, BrainCircuit,
   Zap, Users, Shield, HardDrive, Truck, Box, BellRing, FolderKanban, GitFork, ShieldCheck, Wrench, HardHat, Edit3,
-  ChartNoAxesCombined, RotateCcw, ShieldAlert, Settings
+  ChartNoAxesCombined, RotateCcw, ShieldAlert, Settings, CalendarDays, CalendarRange, UserRoundCheck
 } from 'lucide-react';
 
 export const routeGroups = {
@@ -17,6 +17,7 @@ export const routeGroups = {
   pcp:         'PCP e Engenharia',
   mes:         'Chão de Fábrica MES',
   management:  'Gestão',
+  people:      'Pessoas e capacidade',
   admin:       'Administração'
 };
 
@@ -285,6 +286,17 @@ export const appRoutes = [
     showInDashboardHub: true
   },
 
+  ...[
+    ['/pessoas-capacidade', 'Visão geral de pessoas', 'Equipe, disponibilidade e riscos de capacidade', Users],
+    ['/ferias', 'Férias e planejamento', 'Planejamento, solicitações e períodos de férias', CalendarRange],
+    ['/calendario-pessoas', 'Calendário de pessoas', 'Disponibilidade e cobertura nos doze meses', CalendarDays],
+    ['/ausencias', 'Ausências', 'Faltas, ausências parciais e afastamentos', UserRoundCheck],
+    ['/capacidade-pessoas', 'Capacidade e cobertura', 'Equipe prevista, competências e metas por unidade', ChartNoAxesCombined],
+  ].map(([path, label, description, icon]) => ({
+    path, label, description, icon, group: 'people', permission: 'view_people_capacity',
+    showInSidebar: true, showInDashboardHub: true,
+  })),
+
   // ─── GRUPO 5: ADMINISTRAÇÃO ────────────────────────────────────────
   {
     path: '/setores',
@@ -392,6 +404,11 @@ export const isRouteOnStandby = (path = '/') => {
 export const activeAppRoutes = appRoutes.filter((route) => !isRouteOnStandby(route.path));
 
 const PAGE_ACCESS_OVERRIDES = {
+  '/pessoas-capacidade': { viewPermission: 'view_people_capacity', legacyViewPermission: 'view_dashboards', editPermission: 'manage_hr_records' },
+  '/ferias': { viewPermission: 'view_people_capacity', legacyViewPermission: 'view_dashboards', editPermission: 'manage_hr_records' },
+  '/calendario-pessoas': { viewPermission: 'view_people_capacity', legacyViewPermission: 'view_dashboards', editPermission: 'manage_people_schedules' },
+  '/ausencias': { viewPermission: 'view_people_capacity', legacyViewPermission: 'view_dashboards', editPermission: 'manage_hr_records' },
+  '/capacidade-pessoas': { viewPermission: 'view_people_capacity', legacyViewPermission: 'view_dashboards', editPermission: 'manage_people_schedules' },
   '/': { viewPermission: 'view_dashboards' },
   '/coleta': { viewPermission: 'view_collection', editPermission: 'traceability_collect' },
   '/rastreabilidade': { viewPermission: 'view_traceability' },
@@ -460,8 +477,14 @@ export const getRouteAccess = (path) => {
     };
 };
 
+export const EXPLICIT_PEOPLE_PERMISSIONS = Object.freeze([
+  'manage_hr_records', 'approve_vacations', 'manage_people_schedules', 'manage_people_configuration',
+]);
+export const isExplicitPeoplePermission = permission => EXPLICIT_PEOPLE_PERMISSIONS.includes(permission);
+
 const getPermissionValue = (user, permission, legacyPermission) => {
   if (!permission) return true;
+  if (isExplicitPeoplePermission(permission)) return user?.permissions?.[permission] === true;
   if (user?.role === 'admin') return true;
   if (user?.permissions?.[permission] !== undefined) return user.permissions[permission] === true;
   if (legacyPermission && user?.permissions?.[legacyPermission] !== undefined) {
@@ -489,6 +512,11 @@ export const canUserEditRoute = (user, path) => {
 };
 
 export const permissionLabels = {
+  view_people_capacity: 'Consultar disponibilidade e capacidade de pessoas',
+  manage_hr_records: 'Gerenciar vínculos, direitos, férias e ausências (RH)',
+  approve_vacations: 'Aprovar concessões de férias (RH autorizado)',
+  manage_people_schedules: 'Gerenciar escalas, competências e modelos de capacidade',
+  manage_people_configuration: 'Configurar e homologar o módulo de pessoas',
   manage_system_settings: 'Gerenciar Configurações do Sistema (Administrador)',
   view_dashboards: 'Visualizar Painéis (Dashboard Principal)',
   register_production: 'Lançar Produção',

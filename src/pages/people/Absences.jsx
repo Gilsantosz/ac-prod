@@ -1,0 +1,218 @@
+import { useState } from "react";
+import { Clock3, Plus, Pencil } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { usePeopleWorkspace } from "@/hooks/usePeopleWorkspace";
+import { getWorkspaceContext } from "@/lib/sectorWorkspaceRuntime.mjs";
+import PeopleRecordEditor from "@/components/people/PeopleRecordEditor";
+import {
+  PeopleScope,
+  PeoplePageShell,
+  PeopleFilters,
+  PeoplePanel,
+  PeopleTable,
+  PeopleStatus,
+  PeopleStatCard,
+  Notice,
+  usePeopleFilters,
+} from "@/components/people/PeopleShared";
+import {
+  instantLabel,
+  personForEmployment,
+  ABSENCE_LABELS,
+  employmentMatches,
+  localInstantInput,
+} from "@/components/people/peoplePresentation";
+
+export default function Absences() {
+  return <PeopleScope component={AbsencePage} />;
+}
+function AbsencePage() {
+  const filters = usePeopleFilters();
+  const workspace = usePeopleWorkspace({
+    from: filters.from,
+    to: filters.to,
+    cell: filters.cell,
+    shift: filters.shift,
+  });
+  const data = workspace.data || {};
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("");
+  const [editor, setEditor] = useState(null);
+  const manage = data.permissions?.manage_hr_records === true;
+  const rows = (data.absences || []).filter(
+    (row) =>
+      personForEmployment(data, row.employment_id, row.employee_id)
+        .name.toLowerCase()
+        .includes(search.toLowerCase()) &&
+      employmentMatches(data, row.employment_id, filters) &&
+      localInstantInput(row.starts_at).slice(0, 10) <= filters.to &&
+      (!row.ends_at ||
+        localInstantInput(row.ends_at).slice(0, 10) >= filters.from) &&
+      (!status || row.status === status),
+  );
+  return (
+    <PeoplePageShell
+      title="Ausências"
+      description="Registre intervalos de indisponibilidade e acompanhe o retorno sem inferir faltas por ausência de leituras."
+      icon={Clock3}
+      workspace={workspace}
+      actions={
+        manage && (
+          <Button
+            className="people-button"
+            onClick={() => setEditor({ entity: "absence" })}
+          >
+            <Plus className="size-4" />
+            Registrar ausência
+          </Button>
+        )
+      }
+    >
+      <PeopleFilters
+        filters={filters}
+        cells={getWorkspaceContext()?.cells || []}
+        search={search}
+        onSearch={setSearch}
+      />
+      <div className="people-kpis">
+        <PeopleStatCard
+          label="Ocorrências cadastradas"
+          value={data.absences?.length}
+          hint="Registros sincronizados do setor"
+        />
+        <PeopleStatCard
+          label="Afastamentos em aberto"
+          value={
+            manage
+              ? data.absences?.filter(
+                  (row) =>
+                    row.type === "afastamento" &&
+                    !row.ends_at &&
+                    row.status !== "cancelled",
+                ).length
+              : null
+          }
+          hint="Sem alta presumida"
+        />
+        <PeopleStatCard
+          label="Horas indisponíveis"
+          value={data.capacity?.totals?.absence_hours}
+          unit="h"
+          hint="União dos intervalos sobre a jornada"
+        />
+        <PeopleStatCard
+          label="Horas previstas na escala"
+          value={data.capacity?.totals?.scheduled_hours}
+          unit="h"
+          hint="Base do período consultado"
+        />
+      </div>
+      <Notice
+        title="Intervalos e retorno"
+        text="Falta parcial exige duração coerente com a jornada. Afastamento sem fim permanece aberto até encerramento central. Retorno previsto e retorno confirmado são informações distintas."
+      />
+      <PeoplePanel
+        title="Registros de ausência"
+        description="A visão operacional omite subcategorias e informações médicas."
+        actions={
+          <select
+            aria-label="Situação da ausência"
+            className="people-field max-w-44"
+            value={status}
+            onChange={(event) => setStatus(event.target.value)}
+          >
+            <option value="">Todas as situações</option>
+            <option value="confirmed">Confirmadas</option>
+            <option value="open">Em aberto</option>
+            <option value="closed">Encerradas</option>
+            <option value="cancelled">Canceladas</option>
+          </select>
+        }
+      >
+        <PeopleTable
+          rows={rows}
+          columns={[
+            {
+              key: "person",
+              label: "Colaborador",
+              render: (row) =>
+                personForEmployment(data, row.employment_id, row.employee_id)
+                  .name,
+            },
+            {
+              key: "type",
+              label: "Categoria",
+              render: (row) =>
+                manage
+                  ? ABSENCE_LABELS[row.type] || "Indisponibilidade"
+                  : "Indisponibilidade",
+            },
+            {
+              key: "starts_at",
+              label: "Início",
+              render: (row) => instantLabel(row.starts_at),
+            },
+            {
+              key: "ends_at",
+              label: "Fim",
+              render: (row) =>
+                row.ends_at ? (
+                  instantLabel(row.ends_at)
+                ) : (
+                  <PeopleStatus status="open">Em aberto</PeopleStatus>
+                ),
+            },
+            {
+              key: "expected_return_at",
+              label: "Retorno previsto",
+              render: (row) => instantLabel(row.expected_return_at),
+            },
+            {
+              key: "actual_return_at",
+              label: "Retorno confirmado",
+              render: (row) => instantLabel(row.actual_return_at),
+            },
+            {
+              key: "status",
+              label: "Situação",
+              render: (row) => <PeopleStatus status={row.status} />,
+            },
+            ...(manage
+              ? [
+                  {
+                    key: "actions",
+                    label: "Ações",
+                    render: (row) => (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() =>
+                          setEditor({ entity: "absence", record: row })
+                        }
+                      >
+                        <Pencil className="mr-1 size-3.5" />
+                        Editar / encerrar
+                      </Button>
+                    ),
+                  },
+                ]
+              : []),
+          ]}
+          empty="Nenhuma ausência cadastrada no período. Falta de leitura não é prova de ausência."
+        />
+      </PeoplePanel>
+      <Notice
+        title="Metodologia preservada"
+        text="Férias não entram automaticamente no numerador de faltas. Sem jornada validada, as horas e a taxa de absenteísmo permanecem indisponíveis; não são convertidas em zero."
+      />
+      {editor && manage && (
+        <PeopleRecordEditor
+          key={editor.record?.id || "new"}
+          {...editor}
+          workspace={workspace}
+          onClose={() => setEditor(null)}
+        />
+      )}
+    </PeoplePageShell>
+  );
+}

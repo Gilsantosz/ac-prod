@@ -31,6 +31,7 @@ import {
   normalizeSystemRole,
 } from '@/lib/roleProfiles';
 import PageAccessMatrix, { normalizePagePermissions } from '@/components/users/PageAccessMatrix';
+import PeoplePermissionPanel from '@/components/users/PeoplePermissionPanel';
 import SectorAccessFields from '@/components/sectors/SectorAccessFields';
 import { normalizeReportPhone } from '../../../supabase/functions/_shared/reportPhone.mjs';
 
@@ -292,6 +293,7 @@ export default function CreateUserModal({ open, onOpenChange, onInvite, saving, 
             />
           </div>
 
+          <PeoplePermissionPanel permissions={permissions} onChange={setPermissions} disabled={normalizeSystemRole(creator?.role) !== 'admin'} />
           <div className="flex items-center justify-end gap-3 border-t border-border/40 pt-4">
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={saving} className="text-xs">Cancelar</Button>
             <Button type="submit" disabled={saving} className="gap-2 bg-primary px-6 text-xs font-bold text-primary-foreground shadow-md">

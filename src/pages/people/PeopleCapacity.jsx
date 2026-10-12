@@ -1,0 +1,417 @@
+import { useState } from "react";
+import { BarChart3, Plus, Target, Users, Clock3 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { usePeopleWorkspace } from "@/hooks/usePeopleWorkspace";
+import { getUnitLabel } from '@/lib/productionUnitRules';
+import { getWorkspaceContext } from "@/lib/sectorWorkspaceRuntime.mjs";
+import PeopleRecordEditor from "@/components/people/PeopleRecordEditor";
+import PeopleCapacityExport from "@/components/people/PeopleCapacityExport";
+import { scenarioInputsCurrent } from "@/lib/peopleScenarios";
+import {
+  PeopleScope,
+  PeoplePageShell,
+  PeopleFilters,
+  PeoplePanel,
+  PeopleTable,
+  PeopleStatCard,
+  PeopleStatus,
+  Notice,
+  CompletenessNotice,
+  usePeopleFilters,
+} from "@/components/people/PeopleShared";
+import {
+  civilDate,
+  fmtNumber,
+  rowMatches,
+  canEditPeopleEntity,
+} from "@/components/people/peoplePresentation";
+
+export default function PeopleCapacity() {
+  return <PeopleScope component={CapacityPage} />;
+}
+function CapacityPage() {
+  const filters = usePeopleFilters();
+  const workspace = usePeopleWorkspace({
+    from: filters.from,
+    to: filters.to,
+    cell: filters.cell,
+    shift: filters.shift,
+  });
+  const data = workspace.data || {};
+  const [tab, setTab] = useState("coverage");
+  const [editor, setEditor] = useState(null);
+  const [scenarioId, setScenarioId] = useState("");
+  const manageModels =
+    data.permissions?.manage_hr_records === true ||
+    data.permissions?.manage_schedules === true;
+  const manageScenarios = data.permissions?.manage_schedules === true;
+  const baseRows = (data.capacity?.rows || []).filter((row) =>
+    rowMatches(row, filters),
+  );
+  const scenario = data.scenarios?.find((row) => row.id === scenarioId);
+  const scenarioCurrent = scenarioInputsCurrent(scenario, data, filters);
+  const rows = scenarioId
+    ? (scenarioCurrent ? scenario?.results?.rows || [] : []).filter((row) =>
+        rowMatches(row, filters),
+      )
+    : baseRows;
+  const totals = data.capacity?.totals || {};
+  return (
+    <PeoplePageShell
+      title="Capacidade e cobertura"
+      description="Compare disponibilidade, restrições e metas sem alterar compromissos produtivos ou aprovar jornadas automaticamente."
+      icon={BarChart3}
+      workspace={workspace}
+      actions={
+        <>
+          <PeopleCapacityExport workspace={workspace} filters={filters} />
+          {manageScenarios && (
+            <Button
+              className="people-button"
+              onClick={() => setEditor({ entity: "scenario" })}
+            >
+              <Plus className="size-4" />
+              Simular cenário
+            </Button>
+          )}
+        </>
+      }
+    >
+      <PeopleFilters
+        filters={filters}
+        cells={getWorkspaceContext()?.cells || []}
+      />
+      <CompletenessNotice capacity={data.capacity} />
+      <div className="people-kpis">
+        <PeopleStatCard
+          label="Horas da equipe base"
+          value={totals.scheduled_hours}
+          unit="h"
+          icon={Users}
+        />
+        <PeopleStatCard
+          label="Horas disponíveis"
+          value={totals.available_hours}
+          unit="h"
+          icon={Clock3}
+          estimated
+        />
+        <PeopleStatCard
+          label="Horas de férias"
+          value={totals.vacation_hours}
+          unit="h"
+          icon={Clock3}
+          hint="Dias corridos intersectados com a jornada"
+        />
+        <PeopleStatCard
+          label="Horas de ausência"
+          value={totals.absence_hours}
+          unit="h"
+          icon={Target}
+          hint="Intervalos sobrepostos unidos"
+        />
+      </div>
+      <div role="tablist" aria-label="Capacidade" className="people-tabs">
+        {[
+          ["coverage", "Cobertura e previsão"],
+          ["models", "Modelos produtivos"],
+          ["scenarios", "Cenários"],
+        ].map(([value, label]) => (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === value}
+            key={value}
+            onClick={() => setTab(value)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {tab === "coverage" && (
+        <>
+          <PeoplePanel
+            title={
+              scenarioId
+                ? `Simulação · ${scenario?.name || "cenário"}`
+                : "Cobertura por dia, turno e célula"
+            }
+            description="Capacidade nominal, capacidade prevista e meta vigente são valores distintos."
+            actions={
+              <select
+                aria-label="Comparar cenário de capacidade"
+                className="people-field max-w-64"
+                value={scenarioId}
+                onChange={(event) => setScenarioId(event.target.value)}
+              >
+                <option value="">Cenário base</option>
+                {(data.scenarios || []).map((row) => (
+                  <option key={row.id} value={row.id}>
+                    {row.name} · simulação
+                  </option>
+                ))}
+              </select>
+            }
+          >
+            {scenarioId && (
+              <div className="p-4">
+                <Notice
+                  warning
+                  title="Simulação, sem alteração oficial"
+                  text={
+                    scenarioCurrent && scenario?.results?.rows
+                      ? "Este resultado preserva as hipóteses e a versão da base utilizadas. Compare com o cenário base antes de propor uma revisão."
+                      : "A base, as metas ou os filtros diferem desta simulação. Abra o cenário e simule novamente antes de comparar."
+                  }
+                />
+              </div>
+            )}
+            <PeopleTable
+              rows={rows}
+              columns={[
+                {
+                  key: "date",
+                  label: "Dia",
+                  render: (row) => civilDate(row.date),
+                },
+                { key: "cell", label: "Célula" },
+                { key: "shift", label: "Turno" },
+                { key: "unit", label: "Unidade", render: row => getUnitLabel(row.unit) },
+                {
+                  key: "scheduled_hours",
+                  label: "Horas base",
+                  numeric: true,
+                  render: (row) => fmtNumber(row.scheduled_hours),
+                },
+                {
+                  key: "available_hours",
+                  label: "Disponíveis",
+                  numeric: true,
+                  render: (row) => fmtNumber(row.available_hours),
+                },
+                {
+                  key: "nominal_capacity",
+                  label: "Nominal",
+                  numeric: true,
+                  render: (row) => fmtNumber(row.nominal_capacity),
+                },
+                {
+                  key: "estimated_capacity",
+                  label: "Prevista",
+                  numeric: true,
+                  render: (row) => fmtNumber(row.estimated_capacity),
+                },
+                {
+                  key: "goal",
+                  label: "Meta vigente",
+                  numeric: true,
+                  render: (row) => fmtNumber(row.goal),
+                },
+                {
+                  key: "risk",
+                  label: "Diferença prevista",
+                  numeric: true,
+                  render: (row) =>
+                    row.goal == null || row.estimated_capacity == null
+                      ? "—"
+                      : fmtNumber(
+                          Math.max(
+                            Number(row.goal) - Number(row.estimated_capacity),
+                            0,
+                          ),
+                        ),
+                },
+                {
+                  key: "issues",
+                  label: "Confiança",
+                  render: (row) => (
+                    <div>
+                      <PeopleStatus
+                        status={row.coverage_complete && !data.goalError ? "validated" : "pending"}
+                      >
+                        {row.coverage_complete
+                          ? data.goalError ? 'Modelo e escala conferidos; metas pendentes' : "Base completa"
+                          : "Base insuficiente"}
+                      </PeopleStatus>
+                      {row.issues?.length > 0 && (
+                        <p className="mt-1 max-w-56 text-xs text-muted-foreground">
+                          {row.issues
+                            .map((item) =>
+                              typeof item === "string" ? item : item.message,
+                            )
+                            .filter(Boolean)
+                            .join("; ")}
+                        </p>
+                      )}
+                    </div>
+                  ),
+                },
+              ]}
+              empty="Sem escala e modelo suficientes no período. Cadastre as referências e valide a fonte."
+            />
+          </PeoplePanel>
+          <Notice
+            title="Recomendações explicáveis"
+            text="Competência ausente, equipe mínima, recurso e material podem impedir a produção. Uma autorização de acesso não comprova habilitação, e a mesma pessoa não fornece horas simultâneas a várias células."
+          />
+        </>
+      )}
+      {tab === "models" && (
+        <PeoplePanel
+          title="Modelos de capacidade"
+          description="As taxas, curvas e limites precisam de vigência e validação responsável."
+          actions={
+            manageModels && (
+              <Button
+                variant="outline"
+                className="people-button-outline"
+                onClick={() => setEditor({ entity: "capacity_model" })}
+              >
+                <Plus className="size-4" />
+                Novo modelo
+              </Button>
+            )
+          }
+        >
+          <PeopleTable
+            rows={data.capacity_models || []}
+            columns={[
+              {
+                key: "cell_name",
+                label: "Célula",
+                render: (row) =>
+                  row.cell_name ||
+                  getWorkspaceContext()?.cells?.find(
+                    (cell) => cell.id === row.cell_id,
+                  )?.name ||
+                  "Pendente",
+              },
+              { key: "shift", label: "Turno" },
+              { key: "metric_unit", label: "Unidade" },
+              {
+                key: "model_type",
+                label: "Modelo",
+                render: (row) =>
+                  row.model_type === "team_curve"
+                    ? "Curva de equipe"
+                    : "Taxa por hora de trabalho",
+              },
+              {
+                key: "min_staff",
+                label: "Equipe mínima",
+                numeric: true,
+                render: (row) => fmtNumber(row.min_staff),
+              },
+              {
+                key: "nominal_capacity",
+                label: "Nominal",
+                numeric: true,
+                render: (row) => fmtNumber(row.nominal_capacity),
+              },
+              {
+                key: "valid_from",
+                label: "Vigência",
+                render: (row) =>
+                  `${civilDate(row.valid_from)}${row.valid_until ? ` a ${civilDate(row.valid_until)}` : ""}`,
+              },
+              {
+                key: "validation_status",
+                label: "Validação",
+                render: (row) => (
+                  <PeopleStatus status={row.validation_status} />
+                ),
+              },
+              ...(manageModels
+                ? [
+                    {
+                      key: "actions",
+                      label: "Ações",
+                      render: (row) => (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() =>
+                            setEditor({ entity: "capacity_model", record: row })
+                          }
+                        >
+                          Editar modelo
+                        </Button>
+                      ),
+                    },
+                  ]
+                : []),
+            ]}
+          />
+        </PeoplePanel>
+      )}
+      {tab === "scenarios" && (
+        <PeoplePanel
+          title="Cenários salvos"
+          description="Rascunhos mantêm autor, hipóteses e versões, preservando o cenário oficial."
+        >
+          <PeopleTable
+            rows={data.scenarios || []}
+            columns={[
+              { key: "name", label: "Cenário" },
+              { key: "justification", label: "Justificativa" },
+              {
+                key: "status",
+                label: "Situação",
+                render: (row) => (
+                  <PeopleStatus status={row.status}>
+                    Simulação em rascunho
+                  </PeopleStatus>
+                ),
+              },
+              {
+                key: "results",
+                label: "Resultado",
+                render: (row) =>
+                  row.results?.rows?.length
+                    ? `${row.results.rows.length} linhas calculadas`
+                    : "Base pendente / sem cálculo",
+              },
+              {
+                key: "actions",
+                label: "Ações",
+                render: (row) => (
+                  <div className="people-row-actions">
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        setScenarioId(row.id);
+                        setTab("coverage");
+                      }}
+                    >
+                      Comparar com a base
+                    </Button>
+                    {manageScenarios && (
+                      <Button
+                        variant="ghost"
+                        onClick={() =>
+                          setEditor({ entity: "scenario", record: row })
+                        }
+                      >
+                        Editar hipóteses
+                      </Button>
+                    )}
+                  </div>
+                ),
+              },
+            ]}
+            empty="Nenhum cenário salvo. Simulações não alteram férias ou jornadas oficiais."
+          />
+        </PeoplePanel>
+      )}
+      {editor && canEditPeopleEntity(data.permissions, editor.entity) && (
+        <PeopleRecordEditor
+          key={`${editor.entity}:${editor.record?.id || "new"}`}
+          {...editor}
+          workspace={workspace}
+          filters={filters}
+          onClose={() => setEditor(null)}
+        />
+      )}
+    </PeoplePageShell>
+  );
+}

@@ -15,6 +15,7 @@ import {
   FileText,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import PeopleCoverageSummary from '@/components/people/PeopleCoverageSummary';
 
 export default function LotKanban({ trace }) {
   const [expandedStages, setExpandedStages] = useState(
@@ -218,6 +219,7 @@ export default function LotKanban({ trace }) {
 
   return (
     <div className="lot-kanban space-y-3 relative">
+      <PeopleCoverageSummary compact />
       {/* Controles de agrupamento */}
       <div className="kanban-grouping flex items-center justify-between bg-card border border-border/60 rounded-xl p-3 shadow-sm flex-wrap gap-3">
         <div className="flex items-center gap-3 flex-wrap">
