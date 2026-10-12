@@ -87,10 +87,7 @@ export default function LotKanban({ trace }) {
     if (kanbanRef.current) {
       kanbanRef.current.scrollBy({
         left: amount,
-        behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)')
-          .matches
-          ? 'instant'
-          : 'smooth',
+        behavior: 'instant',
       });
     }
   };
@@ -106,10 +103,7 @@ export default function LotKanban({ trace }) {
           stageEl.getBoundingClientRect().left -
           board.getBoundingClientRect().left +
           board.scrollLeft,
-        behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)')
-          .matches
-          ? 'instant'
-          : 'smooth',
+        behavior: 'instant',
       });
     }
   };
