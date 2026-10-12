@@ -123,6 +123,15 @@ button.people-button {
 .people-dialog fieldset {
   @apply min-w-0;
 }
+.people-dialog-title {
+  @apply flex items-center gap-3 text-left;
+}
+.people-dialog-actions {
+  @apply items-center border-t border-slate-100 pt-4 dark:border-slate-800;
+}
+.people-dialog.people-delete-dialog[role="dialog"] {
+  @apply max-w-md;
+}
 .people-row-actions {
   @apply flex flex-wrap items-center gap-1;
 }

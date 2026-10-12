@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import VisualIcon from "@/components/ui/VisualIcon";
 import { getWorkspaceContext } from "@/lib/sectorWorkspaceRuntime.mjs";
 import {
   civilToday,
@@ -324,12 +325,13 @@ export function PeopleStatCard({
   icon: Icon = Users,
   to,
   estimated = false,
+  visualKind,
 }) {
   const content = (
     <>
-      <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-300">
+      {visualKind ? <VisualIcon kind={visualKind} name={label} className="size-10" /> : <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-300">
         <Icon className="size-5" aria-hidden="true" />
-      </span>
+      </span>}
       <div className="min-w-0">
         <p className="people-kpi-label">{label}</p>
         <strong>
@@ -360,12 +362,12 @@ export function PeopleStatCard({
   );
 }
 
-export function PeoplePanel({ title, description, actions, children }) {
+export function PeoplePanel({ title, description, actions, children, visualKind }) {
   return (
     <section className="people-panel">
       <header className="people-panel-heading">
         <div>
-          <h2>{title}</h2>
+          <h2>{visualKind && <VisualIcon kind={visualKind} name={typeof title === 'string' ? title : ''} />}{title}</h2>
           {description && <p>{description}</p>}
         </div>
         {actions}

@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Save, Loader2 } from "lucide-react";
+import { Save, Loader2, X, Check } from "lucide-react";
+import VisualIcon from "@/components/ui/VisualIcon";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -449,7 +450,8 @@ export default function PeopleRecordEditor({
     >
       <DialogContent className="people-dialog">
         <DialogHeader>
-          <DialogTitle>
+          <DialogTitle className="people-dialog-title">
+            <VisualIcon kind={entity} name={titles[entity]} className="size-10" />
             {record?.id ? "Editar" : "Novo"} {titles[entity]?.toLowerCase()}
           </DialogTitle>
           <DialogDescription>
@@ -952,14 +954,14 @@ export default function PeopleRecordEditor({
               {error}
             </div>
           )}
-          <DialogFooter className="gap-2">
+          <DialogFooter className="people-dialog-actions gap-2">
             <Button
               type="button"
               variant="outline"
               disabled={busy}
               onClick={onClose}
             >
-              Cancelar
+              <X className="size-4" aria-hidden="true" />Cancelar
             </Button>
             <Button className="people-button" type="submit" disabled={busy}>
               {busy ? (
@@ -1003,7 +1005,7 @@ export function PeopleTransitionDialog({
     >
       <DialogContent className="people-dialog sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Alterar situação</DialogTitle>
+          <DialogTitle className="people-dialog-title"><VisualIcon kind={entity} name={titles[entity]} className="size-10" />Alterar situação</DialogTitle>
           <DialogDescription>
             A transição será validada pelo servidor sobre a versão atual do
             registro.
@@ -1031,9 +1033,9 @@ export function PeopleTransitionDialog({
             {error}
           </p>
         )}
-        <DialogFooter className="gap-2">
+        <DialogFooter className="people-dialog-actions gap-2">
           <Button variant="outline" disabled={busy} onClick={onClose}>
-            Cancelar
+            <X className="size-4" aria-hidden="true" />Cancelar
           </Button>
           <Button
             className="people-button"
@@ -1058,7 +1060,7 @@ export function PeopleTransitionDialog({
               }
             }}
           >
-            {busy && <Loader2 className="size-4 animate-spin" />}Confirmar
+            {busy ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" aria-hidden="true" />}Confirmar
             alteração
           </Button>
         </DialogFooter>

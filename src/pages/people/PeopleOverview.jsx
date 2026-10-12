@@ -3,13 +3,8 @@ import { Link } from "react-router-dom";
 import {
   Users,
   Plus,
-  Pencil,
-  CalendarDays,
-  Clock3,
-  Umbrella,
   ArrowUpRight,
   Upload,
-  Trash2,
   MoreHorizontal,
   ChevronDown,
   Settings2,
@@ -17,6 +12,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { SectorSwitcher } from "@/components/sectors/SectorWorkspace";
+import VisualIcon from "@/components/ui/VisualIcon";
+import { CellLabel, ShiftLabel } from "@/components/daily/DailyTableElements";
 import { usePeopleDashboardSources } from "@/hooks/usePeopleDashboardSources";
 import { buildPeopleCapacitySnapshot } from "@/lib/peopleCapacitySnapshot";
 import { buildPeopleDashboardInsights } from "@/lib/peopleDashboardInsights";
@@ -247,14 +244,14 @@ function Overview() {
           label="Horas escaladas"
           value={totals.scheduled_hours}
           unit="h"
-          icon={Clock3}
+          visualKind="working_hours"
           to={link("/capacidade-pessoas")}
         />
         <PeopleStatCard
           label="Horas disponíveis"
           value={totals.available_hours}
           unit="h"
-          icon={CalendarDays}
+          visualKind="available_hours"
           estimated
           to={link("/capacidade-pessoas")}
         />
@@ -262,7 +259,7 @@ function Overview() {
           label="Horas de férias"
           value={totals.vacation_hours}
           unit="h"
-          icon={Umbrella}
+          visualKind="vacation_hours"
           to={link("/ferias")}
           hint="Interseção com a escala"
         />
@@ -287,7 +284,8 @@ function Overview() {
             className="people-panel flex items-center justify-between gap-3 p-4 transition-colors hover:border-blue-400"
             to={link(path)}
           >
-            <div>
+            <VisualIcon kind={{'/ferias': 'vacation', '/calendario-pessoas': 'calendar', '/ausencias': 'absence', '/capacidade-pessoas': 'coverage'}[path]} name={title} />
+            <div className="min-w-0 flex-1">
               <p className="text-sm font-bold">{title}</p>
               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                 {description}
@@ -299,6 +297,7 @@ function Overview() {
       </div>
       <PeoplePanel
         title="Capacidade prevista e meta"
+        visualKind="capacity"
         description="Prévia dos primeiros 12 recortes. Abra os indicadores ou Capacidade e cobertura para conferir o período completo por dia, turno, recurso e unidade."
       >
         <PeopleTable
@@ -308,9 +307,9 @@ function Overview() {
             {
               key: "cell",
               label: "Célula",
-              render: (row) => row.cell || row.cell_name,
+              render: (row) => <CellLabel cell={row.cell || row.cell_name} />,
             },
-            { key: "shift", label: "Turno" },
+            { key: "shift", label: "Turno", render: row => <ShiftLabel shift={row.shift} clock /> },
             {
               key: "unit",
               label: "Unidade",
@@ -339,13 +338,14 @@ function Overview() {
       </PeoplePanel>
       <PeoplePanel
         title="Colaboradores"
+        visualKind="employee"
         description="Uma identidade de RH pode existir sem login. Credenciais operacionais não aparecem nesta base."
         actions={manage && <label className="text-xs flex items-center gap-2"><input type="checkbox" checked={showInactive} onChange={e => setShowInactive(e.target.checked)} />Mostrar excluídos / inativos</label>}
       >
         <PeopleTable
           rows={employees}
           columns={[
-            { key: "name", label: "Colaborador" },
+            { key: "name", label: "Colaborador", render: row => <span className="flex items-center gap-2"><VisualIcon kind="employee" className="size-7" iconClassName="size-4" /><span>{row.name}</span></span> },
             {
               key: "corporate_id",
               label: "Matrícula corporativa",
@@ -375,14 +375,14 @@ function Overview() {
                     label: "Ações",
                     render: (row) => (
                       <div className="people-row-actions">
-                        {row.active !== false && <Button variant="ghost" className="text-destructive" onClick={() => setDeleting(row)}><Trash2 className="mr-1 size-3.5" />Excluir colaborador</Button>}
+                        {row.active !== false && <Button variant="ghost" className="text-destructive" onClick={() => setDeleting(row)}><VisualIcon kind="delete" className="size-5 rounded-[5px]" iconClassName="size-3.5" />Excluir colaborador</Button>}
                         <Button
                           variant="ghost"
                           onClick={() =>
                             setEditor({ entity: "employee", record: row })
                           }
                         >
-                          <Pencil className="mr-1 size-3.5" />
+                          <VisualIcon kind="edit" className="size-5 rounded-[5px]" iconClassName="size-3.5" />
                           Editar {row.name}
                         </Button>
                         <Button
@@ -394,7 +394,7 @@ function Overview() {
                             })
                           }
                         >
-                          Novo vínculo
+                          <VisualIcon kind="employment" className="size-5 rounded-[5px]" iconClassName="size-3.5" />Novo vínculo
                         </Button>
                       </div>
                     ),
@@ -408,6 +408,7 @@ function Overview() {
       {(manage || scheduling) && (
         <PeoplePanel
           title="Vínculos e escala"
+          visualKind="employment"
           description="As alocações possuem vigência. Uma autorização de acesso não comprova competência ou presença."
         >
           <PeopleTable
@@ -452,7 +453,7 @@ function Overview() {
                             setEditor({ entity: "employment", record: row })
                           }
                         >
-                          Editar vínculo
+                          <VisualIcon kind="edit" className="size-5 rounded-[5px]" iconClassName="size-3.5" />Editar vínculo
                         </Button>
                         <Button
                           variant="outline"
@@ -463,7 +464,7 @@ function Overview() {
                             })
                           }
                         >
-                          Período aquisitivo
+                          <VisualIcon kind="vacation_period" className="size-5 rounded-[5px]" iconClassName="size-3.5" />Período aquisitivo
                         </Button>
                       </>
                     )}
@@ -478,7 +479,7 @@ function Overview() {
                             })
                           }
                         >
-                          Alocação
+                          <VisualIcon kind="allocation" className="size-5 rounded-[5px]" iconClassName="size-3.5" />Alocação
                         </Button>
                         <Button
                           variant="outline"
@@ -489,7 +490,7 @@ function Overview() {
                             })
                           }
                         >
-                          Jornada
+                          <VisualIcon kind="schedule" className="size-5 rounded-[5px]" iconClassName="size-3.5" />Jornada
                         </Button>
                       </>
                     )}
@@ -503,6 +504,7 @@ function Overview() {
       {scheduling && (
         <PeoplePanel
           title="Jornadas cadastradas"
+          visualKind="schedule"
           description="A data operacional e os horários explícitos atendem também a turnos que cruzam a meia-noite."
         >
           <PeopleTable
@@ -525,8 +527,8 @@ function Overview() {
                 label: "Data operacional",
                 render: (row) => civilDate(row.work_date),
               },
-              { key: "cell_name", label: "Célula" },
-              { key: "shift", label: "Turno" },
+              { key: "cell_name", label: "Célula", render: row => <CellLabel cell={row.cell_name} /> },
+              { key: "shift", label: "Turno", render: row => <ShiftLabel shift={row.shift} clock /> },
               {
                 key: "actions",
                 label: "Ações",
@@ -538,7 +540,7 @@ function Overview() {
                       setEditor({ entity: "schedule", record: row })
                     }
                   >
-                    Editar jornada
+                    <VisualIcon kind="edit" className="size-5 rounded-[5px]" iconClassName="size-3.5" />Editar jornada
                   </Button>
                 ),
               },
