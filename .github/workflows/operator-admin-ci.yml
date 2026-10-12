@@ -1,0 +1,34 @@
+name: Operator administration regression
+on:
+  pull_request:
+    paths:
+      - 'supabase/migrations/*operator_machine_primary_null_safe*'
+      - 'supabase/rollbacks/*operator_machine_primary_null_safe*'
+      - 'tests/operators/**'
+      - 'src/pages/Operators*'
+      - '.github/workflows/operator-admin-ci.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/migrations/*operator_machine_primary_null_safe*'
+      - 'supabase/rollbacks/*operator_machine_primary_null_safe*'
+      - 'tests/operators/**'
+      - 'src/pages/Operators*'
+      - '.github/workflows/operator-admin-ci.yml'
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node tests/operators/database.mjs
+      - run: npx vitest run src/pages/Operators.employee.test.jsx
