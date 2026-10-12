@@ -1,8 +1,23 @@
 import { createClient } from '@supabase/supabase-js';
 import { describe, it, expect, vi } from 'vitest';
-import { buildDailyTrend, fetchMesAlerts, fetchMesAlertPage, fetchActiveAlertCount, formatAlertMessage, retainedPieceCount } from './mesAlertsDashboard';
+import { buildDailyTrend, fetchMesAlerts, fetchMesAlertPage, fetchActiveAlertCount, formatAlertMessage, retainedPieceCount, retentionLotSummary } from './mesAlertsDashboard';
 
 describe('MES dashboard data', () => {
+  it('soma todos os grupos de retenção por lote sem incluir especiais, coletas ou resolvidos', () => {
+    expect(retentionLotSummary([
+      { _count: 55, metadata: { type: 'stuck_pieces_group', general_lot_code: '15587', piece_count: 2000 } },
+      { _count: 4, metadata: { type: 'stuck_pieces_group', general_lot_code: '15587', piece_count: 115 } },
+      { _count: 82, metadata: { type: 'stuck_pieces_group', general_lot_code: '15855', piece_count: 2676 } },
+      { _count: 76, metadata: { type: 'special_piece', general_lot_code: '15855', piece_count: 76 } },
+      { _count: 344, metadata: { type: 'collection_error', piece_count: 344 } },
+      { resolved: true, metadata: { type: 'stuck_pieces_group', general_lot_code: '15855', piece_count: 3000 } },
+      { metadata: { type: 'stuck_pieces_group', piece_count: 24 } },
+    ])).toEqual([
+      { code: '15855', groups: 82, pieces: 2676 },
+      { code: '15587', groups: 59, pieces: 2115 },
+      { code: '', groups: 1, pieces: 24 },
+    ]);
+  });
   it('recebe agregados completos sem transferir histórico nem impor corte de 20 mil', async () => {
     const groups = [{ _count: 33000, metadata: { type: 'stuck_pieces_group', piece_count: 66000 } }];
     const client = { rpc: vi.fn(async () => ({ data: { complete: true, groups }, error: null })) };

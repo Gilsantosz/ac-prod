@@ -12,6 +12,7 @@ import { getWorkspaceContext, workspaceError } from '@/lib/sectorWorkspaceRuntim
 import { canonicalProductionStage, normalizeProductionName } from '@/lib/productionStagePolicyService';
 import { fetchCompleteAlertInput } from '@/lib/alertDiagnosticInput';
 import { fetchMesDiagnosticPieces } from '@/lib/mesDiagnosticPieces';
+import { mesRetentionLimitHours } from '@/lib/mesAlertRules';
 
 export const ACTIVE_ALERTS_QUERY_KEY = ['unresolved-alerts-list'];
 
@@ -24,27 +25,6 @@ const STAGE_CODE_TO_NAME = {
   separation: 'Separação',
   packaging: 'Embalagem',
   shipping: 'Expedição'
-};
-
-const STAGE_LIMITS_HOURS = {
-  cut: 4,
-  edge: 8,
-  drill: 8,
-  cnc: 8,
-  joinery: 12,
-  separation: 12,
-  packaging: 8,
-  shipping: 24,
-  // Suporte a nomes em português caso estejam salvos diretamente na peça
-  'Corte': 4,
-  'Borda': 8,
-  'Bordo': 8,
-  'Furação': 8,
-  'Usinagem': 8,
-  'Marcenaria': 12,
-  'Separação': 12,
-  'Embalagem': 8,
-  'Expedição': 24
 };
 
 function getStageDisplayName(stage) {
@@ -165,7 +145,7 @@ async function diagnose(captured) {
         // 2b. Peças retidas na etapa (atrasadas)
         const stage = p.current_stage;
         if (stage && !['packaging', 'shipping', 'embalagem', 'expedição'].includes(stage.toLowerCase()) && stage !== 'created' && stage !== 'completed' && stage !== 'shipped' && stage !== 'cancelled') {
-          const limitHours = STAGE_LIMITS_HOURS[canonicalAlertStage(stage)] || 12;
+          const limitHours = mesRetentionLimitHours(canonicalAlertStage(stage));
           const timeSpentMs = nowDate - new Date(p.updated_at);
           const timeSpentHours = timeSpentMs / (1000 * 60 * 60);
 

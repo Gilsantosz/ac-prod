@@ -121,6 +121,19 @@ describe('MES Alert Lifecycle & Diagnostics Unit Tests', () => {
     expect(rpcArgs.p_alerts[0].metadata.client_lot_code).toBe('LOT-C-A');
   });
 
+  it('mantém os limites em horas corridas, incluindo peças planejadas, e só alerta acima do limite', async () => {
+    const rules = [['cut', 4], ['edge', 8], ['drill', 8], ['cnc', 8], ['joinery', 12], ['separation', 12]];
+    const pieces = rules.flatMap(([stage, hours]) => [
+      { id: `${stage}-at-limit`, current_stage: stage, status: 'planned', updated_at: new Date(Date.now() - hours * 3600000).toISOString() },
+      { id: `${stage}-over-limit`, current_stage: stage, status: 'planned', updated_at: new Date(Date.now() - hours * 3600000 - 1).toISOString() },
+    ]);
+    vi.mocked(supabase.from).mockImplementation(table => ({ select: () => createMockQueryBuilder(table === 'production_pieces' ? pieces : []) }));
+    expect((await runOperationalAlertDiagnostics()).success).toBe(true);
+    const alerts = vi.mocked(supabase.rpc).mock.calls.find(([name]) => name === 'reconcile_mes_alerts')[1].p_alerts;
+    expect(alerts).toHaveLength(6);
+    expect(alerts.flatMap(alert => alert.metadata.piece_ids).sort()).toEqual(rules.map(([stage]) => `${stage}-over-limit`).sort());
+  });
+
   it('cria alertas individuais para pecas com manual_joinery = true', async () => {
     // Avançar o tempo para liberar o throttle do diagnóstico
     vi.advanceTimersByTime(15000);
