@@ -161,6 +161,7 @@ function CapacityPage() {
                 onChange={(event) => setScenarioId(event.target.value)}
               >
                 <option value="">Cenário base</option>
+                {scenarioId&&(!scenario||scenario.planning_active===false||scenario.status==='archived')&&<option value={scenarioId} disabled>Cenário selecionado indisponível</option>}
                 {(data.scenarios || []).filter(row=>row.planning_active!==false && row.status!=='archived').map((row) => (
                   <option key={row.id} value={row.id}>
                     {row.name} · simulação

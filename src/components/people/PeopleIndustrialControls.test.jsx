@@ -1135,3 +1135,38 @@ describe("recortes seguros das hipóteses industriais", () => {
     expect(result.rows.every((row) => row.goal === null)).toBe(true);
   });
 });
+
+describe('seletores de hipóteses pausadas', () => {
+  it('identifica a hipótese industrial pausada e permite retornar à base', async () => {
+    const user = userEvent.setup();
+    state.source.data.scenarios = [{source_index: 1, cenario: 'Hipótese teste', ano: 2026, mes: 'Nov', cell_id: CUT, turno: 'Turno 1', metric_unit: 'pieces', disponiveisbase: 1, active: true}];
+    const {client} = shell(<PeopleIndustrialPlanningPanel workspace={{data:{permissions:{manage_hr_records:true},goalContext:{goals:[],calendar:[]}}}} filters={filters}/>);
+    const select = await screen.findByRole('combobox', {name:'Hipótese industrial'});
+    await user.selectOptions(select,'Hipótese teste');
+    expect(select).toHaveValue('Hipótese teste');
+    state.source.data.scenarios[0].active = false;
+    state.source.revision++;
+    await act(async()=>client.invalidateQueries({queryKey:['people-lsm-source']}));
+    await waitFor(()=>expect(within(select).getByRole('option',{name:'Hipótese selecionada indisponível'})).toBeDisabled());
+    expect(select).toHaveValue('Hipótese teste');
+    await user.selectOptions(select,'');
+    expect(select).toHaveValue('');
+    expect(screen.queryByText(/Cenário ausente, pausado ou duplicado/)).not.toBeInTheDocument();
+  });
+  it('identifica o cenário diário pausado e permite retornar ao cenário base', async () => {
+    const user = userEvent.setup();
+    state.native.scenarios = [{id:'scenario-test',name:'Cenário teste',planning_active:true,status:'draft',results:{rows:[]},input_versions:{}}];
+    const {client} = shell(<PeopleCapacity/>);
+    const select = await screen.findByRole('combobox',{name:'Comparar cenário de capacidade'});
+    await user.selectOptions(select,'scenario-test');
+    expect(select).toHaveValue('scenario-test');
+    state.native.scenarios[0].planning_active = false;
+    state.native.revision++;
+    await act(async()=>client.invalidateQueries({queryKey:['people-workspace']}));
+    await waitFor(()=>expect(within(select).getByRole('option',{name:'Cenário selecionado indisponível'})).toBeDisabled());
+    expect(select).toHaveValue('scenario-test');
+    await user.selectOptions(select,'');
+    expect(select).toHaveValue('');
+    expect(screen.getByRole('heading',{name:'Cobertura por dia, turno e célula'})).toBeInTheDocument();
+  });
+});
