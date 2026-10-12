@@ -273,7 +273,8 @@ function Detail({
       revision: error
         ? null
         : (value.revision ?? value.source_revision ?? null),
-      updated_at: error ? null : value.updated_at || value.fetched_at,
+      updated_at: error ? null : value.fetched_at || null,
+      source_updated_at: error ? null : value.updated_at || null,
       route:
         key === "pcp"
           ? "/pcp"
@@ -443,6 +444,14 @@ function Detail({
                         render: (row) =>
                           row.updated_at
                             ? instantLabel(row.updated_at)
+                            : "Não informado",
+                      },
+                      {
+                        key: "source_updated_at",
+                        label: "Dados atualizados em",
+                        render: (row) =>
+                          row.source_updated_at
+                            ? instantLabel(row.source_updated_at)
                             : "Não informado",
                       },
                       originColumn(
