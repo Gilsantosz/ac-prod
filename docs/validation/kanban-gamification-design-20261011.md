@@ -49,3 +49,8 @@ O cliente passa a ler quatro lotes por chamada, com no máximo duas chamadas sim
 Na base real, o RPC autenticado concluiu a leitura dos quatro lotes mais pesados do LSM (1.495 peças, 46 grupos) com statement_timeout de oito segundos. Também concluiu oito lotes recentes (182 peças, 20 grupos). Os testes exercitam mais de 2.000 peças, limites de concorrência, divisão após timeout, erro de autorização, lote único indisponível, lotes inesperados, mudança de setor e cancelamento.
 
 O primeiro carregamento apresenta estado de consulta e indicadores sem confirmação, evitando mostrar zero como resultado de uma consulta ainda em andamento ou indisponível. O conjunto direcionado, agora com 48 testes, passou.
+
+
+## Navegação direta por clique
+
+Os botões e a seleção de etapa saltam diretamente para a posição horizontal solicitada. Isso mantém a navegação previsível inclusive em WebViews que suspendem animações de rolagem. A rolagem manual e sua barra sincronizada continuam disponíveis. Os testes de desktop executam também com preferência de movimento normal; o celular cobre movimento reduzido.

@@ -238,7 +238,9 @@ for (const width of [390, 1280, 1586]) {
     page,
   }) => {
     await page.setViewportSize({ width, height: 920 });
-    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.emulateMedia({
+      reducedMotion: width === 390 ? 'reduce' : 'no-preference',
+    });
     await fixture(page);
     await page.goto('rastreabilidade');
     const board = page.getByRole('region', {
