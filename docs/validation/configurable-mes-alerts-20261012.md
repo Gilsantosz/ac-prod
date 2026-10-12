@@ -20,7 +20,7 @@ O cliente exige um cadastro completo e captura sua versão antes de ler as orige
 
 O reconciliador original foi preservado em função privada: hash MD5 da definição, restaurando o nome original para comparação, 62d137c53ac8fb5152356e52ab1bf0dc. O novo invoker valida a versão e a regra ativa de cada payload, mantém assinaturas de regras pausadas e só normaliza no último lote de uma consulta completa. A versão anterior do cliente é recusada depois de uma alteração de configuração. Uma configuração alterada durante a leitura não autoriza normalização com limites antigos. O controle de baixas manuais e de acesso às células foi preservado.
 
-A detecção automática continua a cada cinco minutos com sessão ativa de gestão e autorização global de células. A configuração oferece “Verificar alertas agora”. Esta entrega não adiciona um monitor de servidor independente do navegador nem envia notificações externas.
+A detecção automática continua a cada cinco minutos com sessão ativa de gestão e autorização global de células. A configuração oferece “Verificar alertas agora”. A verificação manual atualiza o horário do diagnóstico e as listas sem repetir a leitura produtiva completa. Esta entrega não adiciona um monitor de servidor independente do navegador nem envia notificações externas.
 
 ## Evidência e validação
 

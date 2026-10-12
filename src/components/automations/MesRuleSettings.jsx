@@ -98,9 +98,27 @@ export default function MesRuleSettings() {
     try {
       const result = await runOperationalAlertDiagnostics();
       if (!result.success) throw new Error(result.error);
+      if (getWorkspaceContext() !== scope) throw workspaceError();
+      // Update the diagnostic timestamp without starting another full diagnosis.
+      queryClient.setQueriesData(
+        {
+          predicate: (q) =>
+            q.queryKey[0] === 'mes-alert-diagnostic' &&
+            q.queryKey[1] === scope.accountId &&
+            q.queryKey[3] === scope.id &&
+            q.queryKey[4] === scope.generation,
+        },
+        result
+      );
       await queryClient.invalidateQueries({
         predicate: (q) =>
-          q.queryKey.some((k) => typeof k === 'string' && k.includes('alert')),
+          typeof q.queryKey[0] === 'string' &&
+          q.queryKey[0].includes('alert') &&
+          ![
+            'mes-alert-diagnostic',
+            'mes-alert-diagnostic-access',
+            'mes-alert-configuration',
+          ].includes(q.queryKey[0]),
       });
       toast.success(
         `Verificação concluída: ${result.alertsTriggeredCount} condições encontradas.`

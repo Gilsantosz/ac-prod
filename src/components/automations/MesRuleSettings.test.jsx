@@ -1,4 +1,5 @@
 import { screen, within } from '@testing-library/react';
+import { useQuery } from '@tanstack/react-query';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
@@ -171,6 +172,33 @@ describe('MES rule management', () => {
     await user.click(screen.getByRole('button', { name: 'Salvar regra' }));
     await screen.findByText('Entrega com tolerância');
     expect(state.writes[0].payload.cell).toBe('');
+  });
+
+  it('updates the last diagnosis after a manual check without fetching the whole diagnosis again', async () => {
+    const user = userEvent.setup();
+    const automatic = vi.fn(async () => ({
+      success: true,
+      alertsTriggeredCount: 0,
+    }));
+    function Watcher() {
+      const query = useQuery({
+        queryKey: ['mes-alert-diagnostic', 'admin', 1, 'sector-a', 1],
+        queryFn: automatic,
+      });
+      return <p>Último diagnóstico: {query.data?.alertsTriggeredCount}</p>;
+    }
+    renderWithProviders(
+      <>
+        <Watcher />
+        <MesRuleSettings />
+      </>
+    );
+    await screen.findByText('Último diagnóstico: 0');
+    await user.click(
+      await screen.findByRole('button', { name: 'Verificar alertas agora' })
+    );
+    await screen.findByText('Último diagnóstico: 2');
+    expect(automatic).toHaveBeenCalledTimes(1);
   });
 
   it('keeps unsaved values visible after a concurrent update and does not claim success', async () => {
