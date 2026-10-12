@@ -1170,3 +1170,13 @@ describe('seletores de hipóteses pausadas', () => {
     expect(screen.getByRole('heading',{name:'Cobertura por dia, turno e célula'})).toBeInTheDocument();
   });
 });
+
+describe('referências chegam antes das metas',()=>{
+  it('mantém o painel visível e explicita a consulta pendente sem inventar meta',async()=>{
+    shell(<PeopleIndustrialPlanningPanel workspace={{data:{permissions:{manage_hr_records:true},goalContext:null,goalError:null}}} filters={filters}/>);
+    await screen.findByRole('heading',{name:'Planejamento industrial vinculado às metas'});
+    expect(screen.getByRole('table')).toBeInTheDocument();
+    expect(screen.getAllByText(/Metas nativas indisponíveis/).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('link',{name:'—'}).length).toBeGreaterThan(0);
+  });
+});

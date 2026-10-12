@@ -321,6 +321,7 @@ async function fixture(page, { manageHr = true, failGoals = false } = {}) {
       return respond({ success: true, revision: 1 });
     }
     if (name === "production_daily_goals") {
+      if(state.goalGate) await state.goalGate;
       if (state.failGoals)
         return respond(
           { message: "synthetic goal read failure", code: "XX000" },
@@ -397,6 +398,19 @@ async function captureDesign(page, name) {
 }
 
 test.describe("Pessoas e capacidade — integração nativa sintética", () => {
+  for(const route of ['pessoas-capacidade','capacidade-pessoas'])test(`${route} permanece visível quando referências chegam antes das metas`,async({page})=>{
+    const state=await fixture(page);let releaseGoals;
+    state.goalGate=new Promise(resolve=>{releaseGoals=resolve;});
+    state.source={sector_id:LSM,available:true,id:uuid(9901),revision:1,planning_active:true,planning_controls_enabled:true,metadata:{sheet_count:1,workbook_revision:6},confirmed_at:'2026-10-05T12:00:00Z',data:{capacity:[{source_index:1,celula:'Corte',cell_id:state.sectors[LSM].cells[0].id,turno:'Turno 1',metric_unit:'pieces',equipeideal:10,horasliquidasmes:176,oee:.85,produtividadepadraounidh:18}],scenarios:[]}};
+    try {
+      await openPage(page,route,`${params}&tab=industrial`);
+      await expect(page.getByRole('heading',{name:'Planejamento industrial vinculado às metas',exact:true})).toBeVisible();
+      await expect(page.getByRole('heading',{name:'Base LSM completa e referências industriais',exact:true})).toBeVisible();
+      delete state.goalGate;releaseGoals();
+      await expect(panel(page,'Planejamento industrial vinculado às metas').getByRole('link',{name:'750',exact:true}).first()).toBeVisible();
+      await expect(page.locator('main.people-page')).toBeVisible();
+    } finally {delete state.goalGate;releaseGoals();}
+  });
   test('edita referência, alterna meta coletiva/individual e pausa a base sem perder o cadastro',async({page})=>{
     const state=await fixture(page),data=state.sectors[LSM];
     data.allocations=data.employees.map((person,index)=>({id:uuid(2800+index),employee_id:person.id,employment_id:data.employments[index].id,sector_id:LSM,cell_id:data.cells[0].id,cell_name:'Corte',shift:'1º Turno',valid_from:'2026-07-01',revision:1}));

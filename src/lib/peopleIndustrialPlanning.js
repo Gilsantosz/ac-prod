@@ -47,6 +47,7 @@ export const industrialCell = (row, cells = []) => row.cell_id
 /** Monthly estimates use editable assumptions, while targets always use the native goal engine.
  * Partial months are displayed with their own target but never compared to a full-month estimate. */
 export function buildIndustrialReferencePlanning({ source, cells = [], sectorId, goalContext = {}, goalError, from, to, selectedCells = [], selectedShifts = [], scenarioName = '', production = [], people = {} }) {
+  if(goalContext==null){goalContext={};goalError=goalError||'Metas nativas ainda não confirmadas.';}
   const days=civilDate(to).dayNumber-civilDate(from).dayNumber+1;
   if(days<1||days>366)throw new Error('Selecione um intervalo válido de até 366 dias para o planejamento industrial.');
   const monthCount = (Number(to.slice(0,4))-Number(from.slice(0,4)))*12 + Number(to.slice(5,7))-Number(from.slice(5,7)) + 1;
