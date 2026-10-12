@@ -27,6 +27,7 @@ jobs:
       - run: node tests/sectors/workspace-legacy.test.mjs
         env:
           PGLITE_MODULE: /tmp/sector-test-engine/node_modules/@electric-sql/pglite/dist/index.js
+      - run: node tests/sectors/workspace-read-performance.test.mjs
       - run: npx vitest run src/components/sectors/SectorWorkspace.test.jsx src/lib/workspaceExportGuard.test.js src/lib/sectorWorkspaceRealtime.test.js --testTimeout=15000
       - run: npm run lint && npm run typecheck
       - run: npx playwright install --with-deps chromium

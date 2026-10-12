@@ -28,6 +28,7 @@ try {
  assert.deepEqual((await db.query('SELECT * FROM public.shipment_scans ORDER BY id')).rows,scans); checks++;
  assert.deepEqual((await db.query("SELECT proname,proowner,proacl,proconfig,prosecdef FROM pg_proc WHERE proname IN('ws_matches_in_sector','ws_guard_write') ORDER BY proname")).rows,metadata); checks++;
  assert.deepEqual((await db.query("SELECT md5(pg_get_functiondef('public.recalculate_replacement_lot_v2(uuid)'::regprocedure)) AS hash")).rows,recalculation); checks++;
+ await db.exec(await readFile(new URL('../../supabase/migrations/20261012013020_workspace_read_scope_performance.sql',import.meta.url),'utf8'));
 
 }
 catch(e) { console.error('MIGRATION FAILED',e.message,e.where,e.detail,e.position); await db.close(); process.exit(1); }

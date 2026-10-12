@@ -11,7 +11,7 @@ vi.mock('@/lib/sectorWorkspaceRuntime.mjs', () => ({
     Object.assign(new Error('Setor mudou'), { code: 'SECTOR_CONTEXT_CHANGED' }),
 }));
 import { fetchTraceabilityBoardLots } from '../productionHistoryService';
-const lots = Array.from({ length: 24 }, (_, i) => ({
+const lots = Array.from({ length: 72 }, (_, i) => ({
   id: `lot-${i}`,
   current_stage: 'cut',
   planned_quantity: 100,
@@ -60,17 +60,18 @@ describe('Kanban: leitura completa em consultas limitadas', () => {
       peak = Math.max(peak, active);
       await new Promise((r) => setTimeout(r, 5));
       active--;
-      return ids.length > 4 ? { error: { code: '57014' } } : reply(ids);
+      return reply(ids);
     });
     const rows = await fetchTraceabilityBoardLots();
-    expect(rows).toHaveLength(24);
+    expect(rows).toHaveLength(72);
     expect(rows.reduce((n, r) => n + r.traceability_progress.total, 0)).toBe(
-      2400,
+      7200,
     );
     expect(peak).toBeLessThanOrEqual(2);
     const readIds = rpc.mock.calls.flatMap(([, args]) => args.p_lot_ids);
-    expect(new Set(readIds).size).toBe(24);
-    expect(readIds).toHaveLength(24);
+    expect(new Set(readIds).size).toBe(72);
+    expect(readIds).toHaveLength(72);
+    expect(rpc).toHaveBeenCalledTimes(3);
   });
   it('reduz a consulta após timeout e conserva as quantidades, sem ler parcialmente', async () => {
     rpc.mockImplementation(async (_name, { p_lot_ids: ids }) =>
@@ -78,7 +79,7 @@ describe('Kanban: leitura completa em consultas limitadas', () => {
     );
     const rows = await fetchTraceabilityBoardLots();
     expect(rows.reduce((n, r) => n + r.traceability_progress.total, 0)).toBe(
-      2400,
+      7200,
     );
     expect(rpc.mock.calls.some(([, a]) => a.p_lot_ids.length === 2)).toBe(true);
   });

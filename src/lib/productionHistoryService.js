@@ -514,7 +514,10 @@ async function fetchRowsForLots(tableName, lotIds, warnings) {
 async function fetchBoardPieceGroups(lotIds, { signal, assertScope = () => {} } = {}) {
   if (!lotIds.length) return { groups: [], rejected: [], latest_approved: [] };
   const ids = [...new Set(lotIds)];
-  const batches = Array.from({ length: Math.ceil(ids.length / 4) }, (_, i) => ids.slice(i * 4, i * 4 + 4));
+  // Indexed ownership makes larger complete reads efficient; keep the timeout
+  // subdivision and at most two concurrent requests for a busy database.
+  const batchSize = 24;
+  const batches = Array.from({ length: Math.ceil(ids.length / batchSize) }, (_, i) => ids.slice(i * batchSize, (i + 1) * batchSize));
   const results = new Array(batches.length);
   let next = 0, stopped = false, fallback = false;
   const readBatch = async batch => {
