@@ -160,5 +160,5 @@ export function SectorWorkspaceRoute() {
   // Configuration is not operational data: an admin must be able to repair an empty grant setup.
   const setupRoute = user?.role === 'admin' && ['/setores', '/usuarios', '/configuracoes'].includes(location.pathname);
   if (!state.context && !setupRoute) return <SectorSelectionScreen state={state} canConfigure={user?.role === 'admin'} />;
-  return <div key={`${user?.id}:${state.context?.generation || 'setup'}`} className="h-full min-h-0">{location.pathname === '/quiosque' && <SectorSwitcher floating compact />}{state.context && <ScopedRealtime />}<Outlet /></div>;
+  return <div key={`${user?.id}:${state.context?.generation || 'setup'}`} className="h-full min-h-0">{state.context && <ScopedRealtime />}<Outlet /></div>;
 }
