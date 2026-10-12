@@ -63,15 +63,16 @@ export function SectorWorkspaceProvider({ children }) {
       rootClient.removeQueries({ predicate: q => !['me', 'auth'].includes(q.queryKey[0]) });
       setContext(ready);
       try { sessionStorage.setItem(savedKey(identityAtStart), ready.id); } catch { /* per-tab memory remains authoritative */ }
-      // Remove all old identifiers, not just the dashboard's cell filter.
-      if (!initial) navigate({ pathname: location.pathname, search: '', hash: '' }, { replace: true });
+      // Keep only the configuration tab; operational filters and old record IDs are discarded.
+      const search = location.pathname === '/configuracoes' && new URLSearchParams(location.search).get('tab') === 'alerts' ? '?tab=alerts' : '';
+      if (!initial) navigate({ pathname: location.pathname, search, hash: '' }, { replace: true });
       window.dispatchEvent(new CustomEvent('sector-workspace-changed', { detail: { sectorId: ready.id, generation: ready.generation } }));
     } catch (e) {
       if (identity.current === identityAtStart && turn === turnRef.current) { sectorRuntime.thaw(); setError(e.message || 'Falha ao trocar de setor.'); }
     } finally {
       if (identity.current === identityAtStart && turn === turnRef.current) { busy.current = false; setSwitching(false); }
     }
-  }, [location.pathname, navigate, rootClient]);
+  }, [location.pathname, location.search, navigate, rootClient]);
   const changeRef = useRef(changeSector); changeRef.current = changeSector;
   useEffect(() => {
     let alive = true;

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -17,29 +17,30 @@ const EMPTY = {
   occurrenceReason: 'Outros',
 };
 
-export default function RuleForm({ onSubmit, saving, cells = [] }) {
+export default function RuleForm({ onSubmit, saving, cells = [], initialRule }) {
   const [form, setForm] = useState(EMPTY);
+  useEffect(()=>setForm(initialRule ? {...EMPTY,...initialRule} : EMPTY),[initialRule]);
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
 
   const submit = async (e) => {
     e.preventDefault();
-    if (!form.name || form.threshold === '') return;
-    await onSubmit({
+    if (!form.name.trim() || form.threshold === '' || !Number.isFinite(Number(form.threshold))) return;
+    try { await onSubmit({
       ...form,
       threshold: Number(form.threshold),
-      active: true,
+      active: initialRule?.active ?? true,
       cell: form.cell === 'all' ? '' : form.cell,
     });
-    setForm(EMPTY);
+    setForm(EMPTY); } catch { /* The parent keeps the error and the editable values visible. */ }
   };
 
   return (
     <Card className="p-5">
-      <h2 className="font-semibold mb-4">Nova Regra de Automação</h2>
+      <h2 className="font-semibold mb-4">{initialRule ? 'Editar automação' : 'Nova automação'}</h2>
       <form onSubmit={submit} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         <div className="space-y-1.5 lg:col-span-3">
-          <Label>Nome da regra</Label>
-          <Input value={form.name} onChange={(e) => set('name', e.target.value)} placeholder="Ex: Alerta de eficiência baixa" />
+          <Label htmlFor="automation-name">Nome da regra</Label>
+          <Input id="automation-name" required maxLength={120} value={form.name} onChange={(e) => set('name', e.target.value)} placeholder="Ex: Alerta de eficiência baixa" />
         </div>
 
         <div className="space-y-1.5">
@@ -65,8 +66,8 @@ export default function RuleForm({ onSubmit, saving, cells = [] }) {
         </div>
 
         <div className="space-y-1.5">
-          <Label>Valor limite</Label>
-          <Input type="number" value={form.threshold} onChange={(e) => set('threshold', e.target.value)} placeholder="0" />
+          <Label htmlFor="automation-threshold">Valor limite</Label>
+          <Input id="automation-threshold" required type="number" value={form.threshold} onChange={(e) => set('threshold', e.target.value)} placeholder="0" />
         </div>
 
         <div className="space-y-1.5">
@@ -99,7 +100,7 @@ export default function RuleForm({ onSubmit, saving, cells = [] }) {
 
         <div className="flex items-end lg:col-span-3">
           <Button type="submit" disabled={saving} className="gap-2">
-            <Plus className="w-4 h-4" /> {saving ? 'Salvando...' : 'Criar regra'}
+            <Plus className="w-4 h-4" /> {saving ? 'Salvando...' : initialRule ? 'Salvar alterações' : 'Criar regra'}
           </Button>
         </div>
       </form>

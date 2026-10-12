@@ -1,11 +1,10 @@
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Switch } from '@/components/ui/switch';
 import { Button } from '@/components/ui/button';
-import { Trash2, Bell, FileWarning, Zap } from 'lucide-react';
+import { Pencil, Bell, FileWarning, Zap } from 'lucide-react';
 import { describeRule, ACTION_LABELS } from '@/lib/automationRules';
 
-export default function RuleList({ rules, onToggle, onDelete }) {
+export default function RuleList({ rules, onToggle, onEdit, busy }) {
   if (!rules.length) {
     return (
       <div className="text-center py-16 text-muted-foreground border border-dashed border-border rounded-2xl">
@@ -17,7 +16,7 @@ export default function RuleList({ rules, onToggle, onDelete }) {
   return (
     <div className="space-y-3">
       {rules.map((rule) => (
-        <Card key={rule.id} className="p-4 flex items-center gap-4">
+        <Card key={rule.id} className="p-4 flex flex-wrap items-center gap-4">
           <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${rule.active ? 'bg-accent text-accent-foreground' : 'bg-secondary text-muted-foreground'}`}>
             {rule.action === 'alert' ? <Bell className="w-5 h-5" /> : <FileWarning className="w-5 h-5" />}
           </div>
@@ -29,10 +28,7 @@ export default function RuleList({ rules, onToggle, onDelete }) {
             </div>
             <p className="text-sm text-muted-foreground mt-0.5">Quando {describeRule(rule)}</p>
           </div>
-          <Switch checked={rule.active} onCheckedChange={() => onToggle(rule)} />
-          <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-destructive" onClick={() => onDelete(rule.id)}>
-            <Trash2 className="w-4 h-4" />
-          </Button>
+          <div className="flex flex-wrap gap-2"><Button size="sm" variant="ghost" disabled={busy} onClick={()=>onEdit(rule)}><Pencil className="mr-1 h-4 w-4"/>Editar</Button><Button size="sm" variant={rule.active?'outline':'default'} disabled={busy} onClick={()=>onToggle(rule)} aria-label={`${rule.active?'Pausar':'Ativar'} ${rule.name}`}>{rule.active?'Pausar':'Ativar'}</Button></div>
         </Card>
       ))}
     </div>

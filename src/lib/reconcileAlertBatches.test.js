@@ -26,3 +26,9 @@ describe('complete alert reconciliation',()=>{
   expect(client.rpc).toHaveBeenCalledWith('reconcile_mes_alerts',{p_alerts:[],p_active_signatures:[]});
  });
 });
+it('pins every configured batch to the captured rule version, including an empty diagnostic',async()=>{
+ const client={rpc:vi.fn(async(_name,args)=>({data:{success:true,detected_count:args.p_alerts.length}}))};
+ await reconcileAlertBatches(client,Array(51).fill({signature:'x'}),['x'],()=>{},'revision-fingerprint');
+ expect(client.rpc.mock.calls.map(([name,args])=>[name,args.p_complete,args.p_rules_version])).toEqual([['reconcile_mes_alert_config_batch_v1',false,'revision-fingerprint'],['reconcile_mes_alert_config_batch_v1',true,'revision-fingerprint']]);
+ client.rpc.mockClear();await reconcileAlertBatches(client,[],[],()=>{},'revision-fingerprint');expect(client.rpc.mock.calls[0][1].p_complete).toBe(true);
+});

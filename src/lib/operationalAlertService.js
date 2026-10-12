@@ -12,7 +12,7 @@ import { getWorkspaceContext, workspaceError } from '@/lib/sectorWorkspaceRuntim
 import { canonicalProductionStage, normalizeProductionName } from '@/lib/productionStagePolicyService';
 import { fetchCompleteAlertInput } from '@/lib/alertDiagnosticInput';
 import { fetchMesDiagnosticPieces } from '@/lib/mesDiagnosticPieces';
-import { mesRetentionLimitHours } from '@/lib/mesAlertRules';
+import { fetchMesAlertConfiguration, evaluateMesAlertCandidates, isFrequencyRule } from '@/lib/mesAlertConfiguration';
 
 export const ACTIVE_ALERTS_QUERY_KEY = ['unresolved-alerts-list'];
 
@@ -73,16 +73,17 @@ export function runOperationalAlertDiagnostics() {
 
 async function diagnose(captured) {
   const alertsTriggered = [];
-  const activeSignatures = new Set();
   const nowDate = new Date();
 
   try {
+    const configuration = await fetchMesAlertConfiguration(supabase);
+    if (getWorkspaceContext() !== captured) throw workspaceError();
     // ─────────────────────────────────────────────────────────────
     // 1. CARREGAR DADOS DE AUXÍLIO (LOTES E BATCHES)
     // ─────────────────────────────────────────────────────────────
     const [lotsResult, batchesResult] = await Promise.all([
       fetchCompleteAlertInput(() => supabase.from('production_lots')
-        .select('id, lot_code, status, customer_name, progress_percent, pcp_import_batch_id, production_orders:production_orders!production_order_id ( delivery_date, customer_name )', { count: 'exact' })),
+        .select('id, lot_code, status, customer_name, progress_percent, pcp_import_batch_id, updated_at, production_orders:production_orders!production_order_id ( delivery_date, customer_name )', { count: 'exact' })),
       fetchCompleteAlertInput(() => supabase.from('promob_import_batches')
         .select('id, general_lot_code, progress_percent', { count: 'exact' }))
     ]);
@@ -120,9 +121,9 @@ async function diagnose(captured) {
         // 2a. Peças especiais aguardando baixa manual na Marcenaria
         if (p.manual_joinery && p.status !== 'completed' && p.status !== 'shipped' && p.status !== 'cancelled') {
           const signature = `pending_special_piece:${p.id}`;
-          activeSignatures.add(signature);
           alertsTriggered.push({
             signature,
+            _since: p.updated_at,
             cell: resolveAlertCell('joinery', captured?.cells),
             message: `Peça especial "${p.piece_name}" (${p.piece_uid}) do cliente ${customerName} aguardando baixa manual na Marcenaria.`,
             severity: 'warning',
@@ -145,11 +146,10 @@ async function diagnose(captured) {
         // 2b. Peças retidas na etapa (atrasadas)
         const stage = p.current_stage;
         if (stage && !['packaging', 'shipping', 'embalagem', 'expedição'].includes(stage.toLowerCase()) && stage !== 'created' && stage !== 'completed' && stage !== 'shipped' && stage !== 'cancelled') {
-          const limitHours = mesRetentionLimitHours(canonicalAlertStage(stage));
           const timeSpentMs = nowDate - new Date(p.updated_at);
           const timeSpentHours = timeSpentMs / (1000 * 60 * 60);
 
-          if (timeSpentHours > limitHours) {
+          if (timeSpentHours > 0) {
             const lotId = p.lot_id || 'no-lot';
             const batchId = p.pcp_import_batch_id || lot.pcp_import_batch_id || 'no-batch';
             const groupKey = `${batchId}:${lotId}:${stage}`;
@@ -219,12 +219,13 @@ async function diagnose(captured) {
       const clientProgress = lot.progress_percent ? Number(lot.progress_percent) : 0;
 
       const signature = `stuck_pieces_group:${group.batchId}:${group.lotId}:${group.stage}`;
-      activeSignatures.add(signature);
 
       const msg = `Lote Geral: ${batchCode} | Pedido: ${lotCode} (${customerName}) - ${count} peça(s) retida(s) em ${stageName} há mais de ${Math.round(group.maxTimeSpentHours)}h. A mais antiga desde: ${oldestDate}.`;
 
       alertsTriggered.push({
         signature,
+        _pieces: group.pieces,
+        _readings: readingsMap,
         cell: stageName,
         message: msg,
         severity: 'warning',
@@ -265,7 +266,6 @@ async function diagnose(captured) {
           const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(nowDate);
           if (deliveryDateStr.slice(0, 10) < today && !['completed', 'shipped', 'cancelled'].includes(l.status)) {
             const signature = `late_lot:${l.id}:${deliveryDateStr}`;
-            activeSignatures.add(signature);
             alertsTriggered.push({
               signature,
               cell: 'PCP',
@@ -288,9 +288,9 @@ async function diagnose(captured) {
         // 3b. Lote bloqueado
         if (l.status === 'blocked') {
           const signature = `blocked_lot:${l.id}`;
-          activeSignatures.add(signature);
           alertsTriggered.push({
             signature,
+            _since: l.updated_at,
             cell: 'Fábrica',
             message: `O Lote ${l.lot_code} encontra-se BLOQUEADO para produção. Libere as pendências.`,
             severity: 'critical',
@@ -312,15 +312,15 @@ async function diagnose(captured) {
     // 4. DIAGNÓSTICO: Retrabalho Pendente
     // ─────────────────────────────────────────────────────────────
     const reworkOrders = await fetchCompleteAlertInput(() => supabase.from('rework_orders')
-      .select('id, original_piece_id, replacement_piece_id, stage_at_damage, rework_reasons ( description )', { count: 'exact' })
+      .select('id, original_piece_id, replacement_piece_id, stage_at_damage, reported_at, rework_reasons ( description )', { count: 'exact' })
       .eq('status', 'pending'));
 
     if (reworkOrders) {
       reworkOrders.forEach(rw => {
         const signature = `pending_rework:${rw.id}`;
-        activeSignatures.add(signature);
         alertsTriggered.push({
           signature,
+          _since: rw.reported_at,
           cell: resolveAlertCell(rw.stage_at_damage || 'Qualidade', captured?.cells),
           message: `Ordem de retrabalho #${rw.id.substring(0, 8)} pendente. Motivo: ${rw.rework_reasons?.description || 'não informado'}.`,
           severity: 'warning',
@@ -349,7 +349,6 @@ async function diagnose(captured) {
         // 6a. Erro de Coleta
         if (collectionFailures.includes(evt.status) || collectionFailures.includes(evt.result_status)) {
           const signature = `collection_error:${evt.id}`;
-          activeSignatures.add(signature);
           alertsTriggered.push({
             signature,
             cell: evt.cell_name || 'Coleta',
@@ -370,9 +369,8 @@ async function diagnose(captured) {
 
         // 6b. Coleta travada (>15 minutos)
         const timeSpentMs = nowDate - new Date(evt.created_at);
-        if ((evt.status === 'pending' || evt.status === 'processing') && timeSpentMs > 15 * 60 * 1000) {
+        if ((evt.status === 'pending' || evt.status === 'processing') && timeSpentMs > 0) {
           const signature = `stuck_collection:${evt.id}`;
-          activeSignatures.add(signature);
           alertsTriggered.push({
             signature,
             cell: evt.cell_name || 'Coleta',
@@ -396,7 +394,8 @@ async function diagnose(captured) {
     // ─────────────────────────────────────────────────────────────
     // 7. DIAGNÓSTICO: Aumento anormal de rejeições ou leituras duplicadas
     // ─────────────────────────────────────────────────────────────
-    const oneHourAgo = new Date(nowDate - 60 * 60 * 1000).toISOString();
+    const windowMinutes = Math.max(60, ...configuration.rules.filter(r=>r.active&&isFrequencyRule(r)).map(r=>r.window_minutes));
+    const oneHourAgo = new Date(nowDate - windowMinutes * 60 * 1000).toISOString();
     const recentReadings = await fetchCompleteAlertInput(() => supabase.from('production_stage_readings')
       .select('id, cell_name, status, created_at', { count: 'exact' })
       .gte('created_at', oneHourAgo).in('status', ['rejected', 'error', 'duplicate', 'duplicated']));
@@ -408,20 +407,21 @@ async function diagnose(captured) {
       recentReadings.forEach(r => {
         const cell = r.cell_name || 'Fábrica';
         if (r.status === 'rejected' || r.status === 'error') {
-          rejectionsByCell[cell] = (rejectionsByCell[cell] || 0) + 1;
+          (rejectionsByCell[cell] ||= []).push(r);
         } else if (r.status === 'duplicate' || r.status === 'duplicated') {
-          duplicatesByCell[cell] = (duplicatesByCell[cell] || 0) + 1;
+          (duplicatesByCell[cell] ||= []).push(r);
         }
       });
 
       // Volume anormal de rejeições (limite: 5 na última hora)
-      Object.entries(rejectionsByCell).forEach(([cell, count]) => {
-        if (count >= 5) {
+      Object.entries(rejectionsByCell).forEach(([cell, readings]) => {
+        const count=readings.length;
+        if (count > 0) {
           const dateHourStr = nowDate.toISOString().substring(0, 13); // Agrupa por hora
           const signature = `high_rejections:${cell}:${dateHourStr}`;
-          activeSignatures.add(signature);
           alertsTriggered.push({
             signature,
+            _readings: readings,
             cell,
             message: `Aumento anormal de rejeições na célula ${cell}: ${count} ocorrências na última hora.`,
             severity: 'warning',
@@ -431,13 +431,14 @@ async function diagnose(captured) {
       });
 
       // Volume anormal de duplicados (limite: 10 na última hora)
-      Object.entries(duplicatesByCell).forEach(([cell, count]) => {
-        if (count >= 10) {
+      Object.entries(duplicatesByCell).forEach(([cell, readings]) => {
+        const count=readings.length;
+        if (count > 0) {
           const dateHourStr = nowDate.toISOString().substring(0, 13);
           const signature = `high_duplicates:${cell}:${dateHourStr}`;
-          activeSignatures.add(signature);
           alertsTriggered.push({
             signature,
+            _readings: readings,
             cell,
             message: `Volume anormal de leituras duplicadas na célula ${cell}: ${count} bipagens repetidas na última hora.`,
             severity: 'warning',
@@ -481,7 +482,6 @@ async function diagnose(captured) {
         const createdAt = new Date(ro.created_at).toLocaleString('pt-BR');
         const priority = ro.priority || 'high';
         const signature = `pending_replacement:${ro.id}`;
-        activeSignatures.add(signature);
 
         alertsTriggered.push({
           signature,
@@ -510,13 +510,12 @@ async function diagnose(captured) {
     // 9. SALVAR E RECONCILIAR NO BANCO DE DADOS VIA RPC
     // ─────────────────────────────────────────────────────────────
     if (getWorkspaceContext() !== captured) throw workspaceError();
-    const reconcileResult=await reconcileAlertBatches(supabase,alertsTriggered.map(alert=>({
-      signature:alert.signature,cell:alert.cell,message:alert.message,severity:alert.severity,metadata:alert.metadata,
-    })),Array.from(activeSignatures),()=>{if(getWorkspaceContext()!==captured)throw workspaceError();});
+    const configuredAlerts=evaluateMesAlertCandidates(alertsTriggered,configuration.rules,nowDate);
+    const reconcileResult=await reconcileAlertBatches(supabase,configuredAlerts,configuredAlerts.map(a=>a.signature),()=>{if(getWorkspaceContext()!==captured)throw workspaceError();},configuration.rules_version);
 
     return {
       success: true,
-      alertsTriggeredCount: alertsTriggered.length,
+      alertsTriggeredCount: configuredAlerts.length,
       reconcileResult
     };
 
