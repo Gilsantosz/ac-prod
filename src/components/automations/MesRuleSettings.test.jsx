@@ -132,6 +132,8 @@ describe('MES rule management', () => {
     await user.selectOptions(screen.getByLabelText('Célula'), 'Corte');
     await user.click(screen.getByRole('button', { name: 'Salvar regra' }));
     await screen.findByText('Corte urgente');
+    await user.type(screen.getByLabelText('Buscar regra de alerta'),'Peças paradas');
+    expect(screen.getByText('Corte urgente')).toBeInTheDocument();
     expect(state.writes[0]).toMatchObject({
       isNew: true,
       payload: { sector_id: 'sector-a', cell: 'Corte' },

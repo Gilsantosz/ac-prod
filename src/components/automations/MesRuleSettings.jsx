@@ -15,6 +15,7 @@ import { useMesAlertConfiguration } from '@/hooks/useMesAlertConfiguration';
 import {
   describeMesRule,
   MES_RULE_SEVERITIES,
+  MES_RULE_KINDS,
 } from '@/lib/mesAlertConfiguration';
 import { runOperationalAlertDiagnostics } from '@/lib/operationalAlertService';
 import MesRuleEditor from './MesRuleEditor';
@@ -197,7 +198,7 @@ export default function MesRuleSettings() {
                 (filter === 'paused' && !r.active) ||
                 (filter === 'native' && r.native_key) ||
                 (filter === 'custom' && !r.native_key)) &&
-              `${r.name} ${describeMesRule(r)}`
+              `${r.name} ${MES_RULE_KINDS[r.kind]} ${describeMesRule(r)}`
                 .toLocaleLowerCase('pt-BR')
                 .includes(search.toLocaleLowerCase('pt-BR'))
           )
