@@ -5,6 +5,125 @@ import {
 } from "@/lib/sectorWorkspaceRuntime.mjs";
 import { fetchGoalProgressContext } from "@/lib/goalProgress";
 import { buildPeopleCapacitySnapshot } from "@/lib/peopleCapacitySnapshot";
+import { profileAuthorizationRevision } from "@/lib/profileAuthorizationRevision";
+
+export const PEOPLE_QUERY_GC_TIME = 120000;
+export const PEOPLE_GOALS_STALE_TIME = 60000;
+export const PEOPLE_GOALS_TIMEOUT_MS = 20000;
+export const peopleAuthorizationKey = (user) =>
+  user ? profileAuthorizationRevision(user, user.permissions) : null;
+export const peopleQueryIdentity = (scope, user) => [
+  scope?.accountId,
+  scope?.id,
+  scope?.generation,
+  user?.id,
+  peopleAuthorizationKey(user),
+];
+export const peopleQueryKey = (family, scope, user, from, to) => [
+  family,
+  ...peopleQueryIdentity(scope, user),
+  ...(from && to ? [from, to] : []),
+];
+export const peopleQueryActive = (enabled, scope, user) =>
+  !!enabled &&
+  !!scope?.id &&
+  scope.active === true &&
+  !!user?.id &&
+  user.active !== false &&
+  scope.accountId === user.id;
+
+// Retain ordinary navigation in this sector's in-memory QueryClient, but never
+// retain an obsolete authority. The provider also clears on sector activation.
+export function prunePeopleQueryCache(client, scope, user) {
+  const identity = JSON.stringify(peopleQueryIdentity(scope, user));
+  const families = new Set([
+    "people-workspace",
+    "people-goal-context",
+    "people-lsm-source",
+    "people-dashboard-sources",
+  ]);
+  const predicate = (query) =>
+    families.has(query.queryKey[0]) &&
+    JSON.stringify(
+      query.queryKey.slice(
+        query.queryKey[0] === "people-dashboard-sources" ? 2 : 1,
+        query.queryKey[0] === "people-dashboard-sources" ? 7 : 6,
+      ),
+    ) !== identity;
+  void client.cancelQueries({ predicate });
+  client.removeQueries({ predicate });
+}
+
+export function peopleGoalQueryOptions({ from, to, scope, user, getUser }) {
+  return {
+    queryKey: peopleQueryKey("people-goal-context", scope, user, from, to),
+    queryFn: ({ signal }) =>
+      fetchPeopleGoals({ from, to, signal, user, getUser }),
+    staleTime: PEOPLE_GOALS_STALE_TIME,
+    gcTime: PEOPLE_QUERY_GC_TIME,
+    retry: false,
+  };
+}
+
+export async function fetchPeopleGoals({ from, to, signal, user, getUser }) {
+  const captured = getWorkspaceContext();
+  const authorization = peopleAuthorizationKey(user);
+  const guard = () => {
+    assertRequestContext(captured, signal);
+    const currentUser = getUser ? getUser() : user;
+    if (
+      !peopleQueryActive(true, captured, currentUser) ||
+      peopleAuthorizationKey(currentUser) !== authorization
+    )
+      throw workspaceError();
+  };
+  guard();
+  // This cache has multiple consumers: one page unmounting must not cancel
+  // another consumer's comparison. Give the shared request its own deadline,
+  // including a transport that ignores abort, rather than borrowing a page's.
+  const controller = new AbortController();
+  let rejectCancelled;
+  const cancelled = new Promise((_resolve, reject) => {
+    rejectCancelled = reject;
+  });
+  const abort = (reason) => {
+    controller.abort(reason);
+    rejectCancelled(reason);
+  };
+  const abortFromQuery = () =>
+    abort(new DOMException("A consulta foi cancelada.", "AbortError"));
+  signal?.addEventListener("abort", abortFromQuery, { once: true });
+  const timer = setTimeout(
+    () =>
+      abort(
+        new DOMException(
+          "A consulta de metas excedeu o prazo. Atualize para tentar novamente.",
+          "TimeoutError",
+        ),
+      ),
+    PEOPLE_GOALS_TIMEOUT_MS,
+  );
+  let result;
+  try {
+    result = await Promise.race([
+      fetchGoalProgressContext(from, to, controller.signal),
+      cancelled,
+    ]);
+    guard();
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", abortFromQuery);
+  }
+  if (!Array.isArray(result?.goals) || !Array.isArray(result?.calendar))
+    throw new Error("Metas vigentes indisponíveis nesta consulta.");
+  if (
+    [...result.goals, ...result.calendar].some(
+      (row) => row.sector_id && row.sector_id !== captured.id,
+    )
+  )
+    throw workspaceError();
+  return result;
+}
 
 const ARRAYS = [
   "employees",
@@ -59,6 +178,8 @@ export async function fetchPeopleWorkspace({
   to,
   signal,
   client = supabase,
+  goals = true,
+  capacity: includeCapacity = true,
 }) {
   const captured = getWorkspaceContext();
   if (!captured?.id)
@@ -72,8 +193,9 @@ export async function fetchPeopleWorkspace({
   if (error) throw error;
   assertPeopleSnapshot(data, captured);
   let goalContext = { goals: [], calendar: [] },
-    goalError = null;
+    goalError = goals ? null : "Metas não consultadas neste carregamento.";
   if (
+    goals &&
     data.config.pilot_enabled &&
     data.permissions.view_capacity &&
     (data.schedules.length ||
@@ -89,16 +211,18 @@ export async function fetchPeopleWorkspace({
   }
   assertRequestContext(captured, signal);
   assertPeopleSnapshot(data, captured);
-  const capacity = buildPeopleCapacitySnapshot(
-    { ...data, cells: captured.cells },
-    { from, to, goalContext, goalError },
-  );
+  const capacity = includeCapacity
+    ? buildPeopleCapacitySnapshot(
+        { ...data, cells: captured.cells },
+        { from, to, goalContext, goalError },
+      )
+    : undefined;
   return {
     ...data,
     from,
     to,
     cells: captured.cells,
-    goalContext,
+    goalContext: goals ? goalContext : null,
     goalError,
     capacity,
     workspace_scope: {

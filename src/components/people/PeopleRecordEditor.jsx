@@ -131,6 +131,8 @@ const createDefaults = {
     actual_return_at: "",
   },
   capacity_model: {
+    planning_active: true,
+    goal_distribution: 'collective',
     cell_id: "",
     shift: "",
     metric_unit: "",
@@ -150,7 +152,7 @@ const createDefaults = {
     blocking_coverage: false,
     required_skill_ids: [],
   },
-  scenario: { name: "", assumptions: {}, justification: "", status: "draft" },
+  scenario: { name: "", assumptions: {}, justification: "", status: "draft", planning_active: true },
 };
 const instantFields = new Set([
   "starts_at",
@@ -230,6 +232,8 @@ export default function PeopleRecordEditor({
         ...(allocation
           ? { cell_id: allocation.cell_id, shift: allocation.shift }
           : {}),
+        ...(entity==='capacity_model'&&key==='cell_id'&&!record&&getWorkspaceContext()?.cells?.find(cell=>cell.id===value)?.name==='Embalagem'&&!previous.rate_per_labor_hour
+          ? {model_type:'team_curve',min_staff:9,team_curve:JSON.stringify([{staff:9,capacity:''}])}:{}),
       };
     });
   const input = (key, label, type = "text", required = false, help = "") => (
@@ -697,6 +701,7 @@ export default function PeopleRecordEditor({
               <>
                 {cell()}
                 {shift()}
+                {select('goal_distribution','Distribuição da meta',[['collective','Meta coletiva da célula'],['equal','Dividir igualmente entre os participantes']],true)}
                 {select(
                   "metric_unit",
                   "Unidade de produção",
@@ -711,8 +716,8 @@ export default function PeopleRecordEditor({
                   "model_type",
                   "Modelo produtivo",
                   [
-                    ["linear", "Taxa por hora de trabalho"],
-                    ["team_curve", "Curva por composição de equipe"],
+                    ["linear", "Taxa por hora de trabalho (pessoa-h)"],
+                    ["team_curve", "Produção conjunta por composição da equipe"],
                   ],
                   true,
                 )}
@@ -725,7 +730,7 @@ export default function PeopleRecordEditor({
                 {form.model_type === "linear" &&
                   input(
                     "rate_per_labor_hour",
-                    "Produção por hora de trabalho",
+                    "Produção por hora de trabalho (pessoa-h)",
                     "number",
                   )}
                 {input("resource_capacity", "Limite do recurso", "number")}
@@ -741,6 +746,7 @@ export default function PeopleRecordEditor({
                 )}
                 {input("calibration_date", "Data da calibração", "date")}
                 {input("calibration_sample", "Tamanho da amostra", "number")}
+                {data.config?.planning_controls_enabled===true&&checkbox('planning_active','Participar do planejamento')}
                 {checkbox(
                   "blocking_coverage",
                   "Exigir cobertura suficiente na aprovação de férias",
@@ -783,18 +789,18 @@ export default function PeopleRecordEditor({
                 </div>
                 {form.model_type === "team_curve" && (
                   <div className="space-y-1.5 sm:col-span-2">
-                    <Label htmlFor="person-team_curve">Curva de equipe</Label>
-                    <textarea
-                      id="person-team_curve"
-                      className="min-h-24 w-full rounded-xl border border-input bg-background p-3 font-mono text-xs"
-                      value={form.team_curve}
-                      onChange={(event) =>
-                        field("team_curve", event.target.value)
-                      }
-                    />
+                    <Label>Produção por hora da equipe inteira</Label>
+                    {(() => {
+                      let points=[];try{points=JSON.parse(form.team_curve || '[]');}catch{/* Saved invalid legacy input remains a validation error at submission. */}
+                      const update=(next)=>field('team_curve',JSON.stringify(next));
+                      return <div className="space-y-2">{points.map((point,index)=><div className="flex items-end gap-2" key={index}>
+                        <label className="flex-1 text-xs">Pessoas na equipe<input className="people-field" aria-label={`Pessoas na equipe ${index+1}`} type="number" min="1" step="1" required value={point.staff} onChange={e=>update(points.map((p,i)=>i===index?{...p,staff:e.target.value===''?'':Number(e.target.value)}:p))}/></label>
+                        <label className="flex-1 text-xs">Unidades por hora da equipe<input className="people-field" aria-label={`Unidades por hora da equipe ${index+1}`} type="number" min="0" step="any" required value={point.capacity} onChange={e=>update(points.map((p,i)=>i===index?{...p,capacity:e.target.value===''?'':Number(e.target.value)}:p))}/></label>
+                        <Button type="button" size="sm" variant="outline" aria-label={`Remover composição ${index+1}`} onClick={()=>update(points.filter((_,i)=>i!==index))}>Remover</Button>
+                      </div>)}<Button type="button" size="sm" variant="outline" onClick={()=>update([...points,{staff:'',capacity:''}])}>Adicionar composição de equipe</Button></div>;
+                    })()}
                     <p className="text-xs text-muted-foreground">
-                      Lista de pontos homologados, por exemplo: [
-                      {'{"staff":2,"capacity":100}'}].
+                      Registre uma taxa para cada composição medida. Em Embalagem, a referência inicial é uma equipe de nove pessoas. O cálculo considera as jornadas simultâneas; não divide as peças entre os membros nem extrapola produtividade individual.
                     </p>
                   </div>
                 )}
@@ -802,6 +808,7 @@ export default function PeopleRecordEditor({
             )}
             {entity === "scenario" && (
               <>
+                {data.config?.planning_controls_enabled===true&&checkbox('planning_active','Participar do planejamento')}
                 {input("name", "Nome do cenário", "text", true)}
                 {input("justification", "Justificativa", "text", true)}
                 {select(

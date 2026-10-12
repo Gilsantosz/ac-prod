@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import PeopleOverview from "@/pages/people/PeopleOverview";
 import VacationPlanning from "@/pages/people/VacationPlanning";
 import PeopleCalendar from "@/pages/people/PeopleCalendar";
@@ -48,7 +49,7 @@ const permissions = {
 const tree = (
   component,
   path = "/pessoas-capacidade?from=2026-10-01&to=2026-10-31",
-) => <MemoryRouter initialEntries={[path]}>{component}</MemoryRouter>;
+) => <QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}><MemoryRouter initialEntries={[path]}>{component}</MemoryRouter></QueryClientProvider>;
 beforeEach(() => {
   state.scope = {
     id: "lsm",

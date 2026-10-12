@@ -7,6 +7,9 @@ import { getWorkspaceContext } from "@/lib/sectorWorkspaceRuntime.mjs";
 import PeopleRecordEditor from "@/components/people/PeopleRecordEditor";
 import PeopleCapacityExport from "@/components/people/PeopleCapacityExport";
 import PeopleLsmSourcePanel from "@/components/people/PeopleLsmSourcePanel";
+import PeopleIndustrialPlanningPanel from "@/components/people/PeopleIndustrialPlanningPanel";
+import PeopleTeamProductionGuide from "@/components/people/PeopleTeamProductionGuide";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { scenarioInputsCurrent } from "@/lib/peopleScenarios";
 import {
   PeopleScope,
@@ -40,24 +43,33 @@ function CapacityPage() {
     enabled: !filters.invalid && !filters.sectorMismatch,
   });
   const data = workspace.data || {};
-  const [tab, setTab] = useState("coverage");
+  const [tab, setTab] = useState(()=>['coverage','models','scenarios','industrial'].includes(new URLSearchParams(filters.query).get('tab'))?new URLSearchParams(filters.query).get('tab'):'coverage');
   const [editor, setEditor] = useState(null);
   const [scenarioId, setScenarioId] = useState("");
+  const [distributionId,setDistributionId]=useState(null);
+  const [controlError,setControlError]=useState('');
+  const controls=data.config?.planning_controls_enabled===true;
   const manageModels =
     data.permissions?.manage_hr_records === true ||
     data.permissions?.manage_schedules === true;
-  const manageScenarios = data.permissions?.manage_schedules === true;
+  const manageScenarios = manageModels;
+  const togglePlanning=async(entity,row)=>{
+    setControlError('');
+    try{await workspace.command({entity,payload:{id:row.id,planning_active:row.planning_active===false},expectedRevision:row.revision});}
+    catch(error){setControlError(error.message);}
+  };
   const baseRows = (data.capacity?.rows || []).filter((row) =>
     rowMatches(row, filters),
   );
   const scenario = data.scenarios?.find((row) => row.id === scenarioId);
-  const scenarioCurrent = scenarioInputsCurrent(scenario, data, filters);
+  const scenarioCurrent = scenario?.planning_active!==false && scenarioInputsCurrent(scenario, data, filters);
   const rows = scenarioId
     ? (scenarioCurrent ? scenario?.results?.rows || [] : []).filter((row) =>
         rowMatches(row, filters),
       )
     : baseRows;
   const totals = data.capacity?.totals || {};
+  const distributionRow=rows.find(row=>row.id===distributionId&&row.goal_distribution==='equal');
   return (
     <PeoplePageShell
       title="Capacidade e cobertura"
@@ -84,7 +96,7 @@ function CapacityPage() {
         cells={getWorkspaceContext()?.cells || []}
       />
       <CompletenessNotice capacity={data.capacity} />
-      <PeopleLsmSourcePanel enabled={data.permissions?.manage_hr_records && !filters.invalid && !filters.sectorMismatch && !workspace.error} filters={filters} />
+      {controlError&&<p role="alert" className="text-destructive">{controlError}</p>}
       <div className="people-kpis">
         <PeopleStatCard
           label="Horas da equipe base"
@@ -119,6 +131,7 @@ function CapacityPage() {
           ["coverage", "Cobertura e previsão"],
           ["models", "Modelos produtivos"],
           ["scenarios", "Cenários"],
+          ["industrial", "Referências industriais"],
         ].map(([value, label]) => (
           <button
             type="button"
@@ -148,7 +161,7 @@ function CapacityPage() {
                 onChange={(event) => setScenarioId(event.target.value)}
               >
                 <option value="">Cenário base</option>
-                {(data.scenarios || []).map((row) => (
+                {(data.scenarios || []).filter(row=>row.planning_active!==false && row.status!=='archived').map((row) => (
                   <option key={row.id} value={row.id}>
                     {row.name} · simulação
                   </option>
@@ -210,6 +223,7 @@ function CapacityPage() {
                   numeric: true,
                   render: (row) => fmtNumber(row.goal),
                 },
+                {key:'goal_distribution',label:'Distribuição da meta',render:row=>row.goal_distribution==='equal'?<Button size="sm" variant="outline" onClick={()=>setDistributionId(row.id)}>Ver metas por pessoa</Button>:'Coletiva da célula'},
                 {
                   key: "risk",
                   label: "Diferença prevista",
@@ -260,6 +274,8 @@ function CapacityPage() {
         </>
       )}
       {tab === "models" && (
+        <>
+        <PeopleTeamProductionGuide/>
         <PeoplePanel
           title="Modelos de capacidade"
           description="As taxas, curvas e limites precisam de vigência e validação responsável."
@@ -330,7 +346,7 @@ function CapacityPage() {
                       key: "actions",
                       label: "Ações",
                       render: (row) => (
-                        <Button
+                        <div className="people-row-actions"><Button
                           size="sm"
                           variant="outline"
                           onClick={() =>
@@ -338,7 +354,7 @@ function CapacityPage() {
                           }
                         >
                           Editar modelo
-                        </Button>
+                        </Button>{controls&&<Button size="sm" variant="outline" disabled={workspace.isSaving} onClick={()=>togglePlanning('capacity_model',row)}>{row.planning_active===false?'Ativar modelo':'Pausar modelo'}</Button>}<span className="text-xs">{row.planning_active===false?'Pausado no planejamento':'Ativo no planejamento'}</span></div>
                       ),
                     },
                   ]
@@ -346,6 +362,7 @@ function CapacityPage() {
             ]}
           />
         </PeoplePanel>
+        </>
       )}
       {tab === "scenarios" && (
         <PeoplePanel
@@ -362,7 +379,7 @@ function CapacityPage() {
                 label: "Situação",
                 render: (row) => (
                   <PeopleStatus status={row.status}>
-                    Simulação em rascunho
+                    {row.planning_active===false?'Pausado no planejamento':'Simulação em rascunho'}
                   </PeopleStatus>
                 ),
               },
@@ -398,6 +415,7 @@ function CapacityPage() {
                         Editar hipóteses
                       </Button>
                     )}
+                    {manageScenarios&&controls&&<Button variant="outline" disabled={workspace.isSaving} onClick={()=>togglePlanning('scenario',row)}>{row.planning_active===false?'Ativar cenário':'Pausar cenário'}</Button>}
                   </div>
                 ),
               },
@@ -406,6 +424,11 @@ function CapacityPage() {
           />
         </PeoplePanel>
       )}
+      {tab==='industrial'&&!filters.invalid&&!filters.sectorMismatch&&!workspace.error&&<>
+        <PeopleIndustrialPlanningPanel workspace={workspace} filters={filters}/>
+        <PeopleLsmSourcePanel enabled={data.permissions?.manage_hr_records===true} filters={filters}/>
+      </>}
+      {distributionRow&&<Dialog open onOpenChange={open=>!open&&setDistributionId(null)}><DialogContent className="max-w-xl"><DialogHeader><DialogTitle>Metas por pessoa · {distributionRow.cell}</DialogTitle><DialogDescription>Divisão da meta nativa entre os participantes com jornada disponível neste turno. Alterar a distribuição mantém a meta da célula e preserva a produção coletiva registrada.</DialogDescription></DialogHeader><p className="text-sm">Meta da célula: {fmtNumber(distributionRow.goal)}</p>{!distributionRow.goal_distribution_complete&&<Notice warning title="Distribuição ainda indisponível" text="Confirme as jornadas e os participantes. A falta de dados não corresponde a uma meta individual igual a zero."/>}<PeopleTable rows={(distributionRow.person_goals||[]).map(person=>({...person,id:person.employee_id}))} columns={[{key:'name',label:'Participante'},{key:'goal',label:'Meta planejada',render:person=>fmtNumber(person.goal)}]} empty="Sem participantes confirmados para distribuir a meta."/><Button variant="outline" onClick={()=>setDistributionId(null)}>Fechar</Button></DialogContent></Dialog>}
       {editor && canEditPeopleEntity(data.permissions, editor.entity) && (
         <PeopleRecordEditor
           key={`${editor.entity}:${editor.record?.id || "new"}`}
