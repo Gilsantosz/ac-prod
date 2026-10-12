@@ -568,6 +568,19 @@ describe("Pessoas decision evidence and origins", () => {
       within(screen.getByRole("table")).getAllByText("Indisponível"),
     ).toHaveLength(2);
   });
+  it("separates the time of the successful query from the last data change", async () => {
+    const user = userEvent.setup();
+    const source = allInsights();
+    source.sourceMetadata.production.updated_at = "2026-10-02T12:00:00Z";
+    source.sourceMetadata.production.fetched_at = "2026-10-12T14:00:00Z";
+    render(tree("outside", { insights: source }));
+    await user.click(screen.getByRole("tab", { name: "Fontes e origem" }));
+    const table = screen.getByRole("table");
+    expect(within(table).getByText("Consulta confirmada em")).toBeInTheDocument();
+    expect(within(table).getByText("Dados atualizados em")).toBeInTheDocument();
+    expect(within(table).getByText("12/10/2026, 11:00")).toBeInTheDocument();
+    expect(within(table).getByText("02/10/2026, 09:00")).toBeInTheDocument();
+  });
   it("uses the supplied back handler and resets detail tabs after the selected question changes", async () => {
     const user = userEvent.setup();
     const onBack = vi.fn();

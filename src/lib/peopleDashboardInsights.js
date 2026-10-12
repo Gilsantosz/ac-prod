@@ -15,6 +15,15 @@ const ZONE = "America/Sao_Paulo";
 const CONFIRMED_VACATIONS = new Set(["approved", "in_progress", "completed"]);
 const CONFIRMED_ABSENCES = new Set(["confirmed", "closed"]);
 const PLANNED = new Set(["draft", "requested", "under_review", "in_review"]);
+const VACATION_STATUS_LABELS = {
+  draft: "planejadas como rascunho",
+  requested: "solicitadas",
+  under_review: "em análise",
+  in_review: "em análise",
+  approved: "aprovadas",
+  in_progress: "em gozo",
+  completed: "concluídas",
+};
 const TITLES = {
   outside: "Quem está fora?",
   coverage: "Como está a cobertura?",
@@ -1525,7 +1534,7 @@ function registry(scope, records) {
         value: allowed && !records.gaps.length ? own.length : null,
         state: !allowed || records.gaps.length ? "unavailable" : "measurement",
         unit: "registros",
-        hint: `Registros ${desired.join(" / ")} que se sobrepõem ao período, à célula e ao turno do detalhe; confirmação cadastral não é comprovação de realização.`,
+        hint: `Férias ${unique(desired.map((status) => VACATION_STATUS_LABELS[status])).join(" ou ")} que se sobrepõem ao período, à célula e ao turno do detalhe. O cadastro não comprova a realização.`,
         rows: allowed ? own : [],
         gaps: !allowed
           ? [
