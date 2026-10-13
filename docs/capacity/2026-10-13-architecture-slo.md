@@ -23,9 +23,17 @@ Status: em investigação. Nenhuma aprovação de 300 postos + 100 consultas foi
 | Large / broadcast privado por setor | 565 | 107 | 88.658 ms | 565 |
 | Large / isolamento do wakeup V2 | 557 | 130 | 82.134 ms | 557 |
 
-Cada uma das 519 requisições com falha dos três primeiros ensaios foi reenviada com o envelope original; a segunda repetição confirmou resultado estável. Isso demonstra recuperação dessas requisições, não aprovação de desempenho. As 130 falhas do quarto ensaio estão em reconciliação.
+Cada uma das 519 requisições com falha dos três primeiros ensaios foi reenviada com o envelope original; a segunda repetição confirmou resultado estável. Isso demonstra recuperação dessas requisições, não aprovação de desempenho. As 130 falhas do quarto ensaio também foram reconciliadas com repetição estável.
 
 Uma chamada SQL autenticada caiu de aproximadamente 1954 ms para 376 ms após a correção de recibos. O perfil posterior registrou 282 ms; resultados isolados não representam concorrência. O pool chegou a 50 requisições ativas e houve PGRST003/57014. Pressão de CPU é uma hipótese apoiada pelas atividades sem espera de I/O, não uma porcentagem instantânea medida.
+
+## Projeção e leituras internas
+
+A vista de leitura manteve o contrato existente de manutenção global autenticada como serviço sem setor selecionado. O caminho equivalente reduziu uma contagem de 2500 peças de 121,349 ms / 51.840 blocos para 3,357 ms / 159 blocos. Contas humanas e serviço com setor selecionado mantêm os predicados anteriores; 24 verificações passaram.
+
+Um perfil transacional do projetor registrou 4195,975 ms para cinco eventos; 1968,792 ms de tempo próprio em collection_batch_stage_metrics, chamado quatro vezes. A seleção pelo lote explícito da peça ou, somente quando nulo, pelo lote herdado foi dividida em UNION ALL disjunto. A consulta completa de métricas caiu de 812,307 ms para 69,140 ms na comparação isolada. A lógica de exceções e o restante da função permanecem iguais; 26 verificações de equivalência, autorização e rollback passaram. Isso não é medição do projetor completo ou aprovação de concorrência.
+
+A medição da entrada materializada, antes das duas últimas otimizações, registrou 322 tentativas, 129 falhas e p95 53.836 ms, com todas as tentativas acima de 1 segundo. As 129 falhas foram recuperadas com repetição estável. O total dos cinco ensaios V3 medidos é 2261 tentativas / 778 falhas, todas reconciliadas; o tempo original de falha não foi substituído pelo retry. As novas preparações abortadas por limite de janela não começaram a medição e não são resultados de capacidade.
 
 ## Limites
 
@@ -33,4 +41,4 @@ Os perfis administrativos usam consultas de APIs, não 100 navegadores renderiza
 
 CI remoto bloqueado por cobrança/limite da conta GitHub. Verificação local: 1834 testes unitários, lint, tipos e build passaram. Testes SQL incluem equivalência de autorização, propriedade, revogação, conflitos, idempotência, rollback e ordenação antes de escritas. A migração candidata de materialização passou em 12 verificações.
 
-Compute temporário Large deve retornar a Micro até 18:40:12 UTC, com retorno planejado às 18:25 UTC. Qualquer outro tamanho ou janela depende da autorização específica pendente. Limite incremental Supabase US$25; estimativa de compute não substitui fatura do provedor.
+Compute temporário Large deve retornar a Micro até 18:40:12 UTC, com retorno confirmado às 18:36:18 UTC, reinício aguardando verificação. Qualquer outro tamanho ou janela depende da autorização específica pendente. Limite incremental Supabase US$25; estimativa de compute não substitui fatura do provedor.
