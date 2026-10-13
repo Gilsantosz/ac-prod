@@ -1,6 +1,8 @@
 import { useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabaseClient';
+import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
+import { subscribeProductionRefresh } from '@/lib/productionRefreshTransport';
 import { scheduleCollectionQueryInvalidation } from '@/hooks/collectionQueryInvalidation';
 import {
   PRODUCTION_TABLE_QUERY_KEYS as TABLE_TO_QUERY_KEYS,
@@ -70,13 +72,16 @@ export function useProductionRealtimeSync(options = {}) {
 
     const realtimeChannelName = [channelName, cleanChannelPart(cellName), cleanChannelPart(machineId),
       Math.random().toString(36).substring(2, 9)].join(':');
-    let channel = null;
+    let transport = null;
     try {
-      channel = supabase.channel(realtimeChannelName);
-      REALTIME_TABLES.forEach(table => {
-        channel = channel.on('postgres_changes', { event: '*', schema: 'public', table }, handlePayload);
+      transport = subscribeProductionRefresh(supabase, {
+        channelName: realtimeChannelName,
+        sectorId: getWorkspaceContext()?.id,
+        tables: REALTIME_TABLES,
+        onTableChange: handlePayload,
+        onRefresh: tables => tables.forEach(table => handlePayload({ table })),
+        onStatus: recovery.onStatus,
       });
-      channel.subscribe(recovery.onStatus);
     } catch (error) {
       console.warn('[Production Realtime] Erro ao registrar canal realtime:', error);
       recovery.onStatus('CHANNEL_ERROR');
@@ -85,10 +90,7 @@ export function useProductionRealtimeSync(options = {}) {
       disposed = true;
       recovery.stop();
       unsubscribeQueryCache();
-      if (channel) {
-        try { void Promise.resolve(supabase.removeChannel(channel)).catch(() => {}); }
-        catch { /* Already closed. */ }
-      }
+      transport?.stop();
     };
   }, [queryClient, enabled, cellName, machineId, channelName]);
 }

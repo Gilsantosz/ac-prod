@@ -36,3 +36,12 @@ jobs:
       - run: node tests/quality/collection-point-context.test.mjs
         env:
           PGLITE_MODULE: /tmp/quality-test-engine/node_modules/@electric-sql/pglite/dist/index.js
+      - run: node tests/quality/collection-bounded-receipts.test.mjs
+        env:
+          PGLITE_MODULE: /tmp/quality-test-engine/node_modules/@electric-sql/pglite/dist/index.js
+      - run: node tests/quality/collection-legacy-wakeup.test.mjs
+        env:
+          PGLITE_MODULE: /tmp/quality-test-engine/node_modules/@electric-sql/pglite/dist/index.js
+      - run: node tests/quality/collection-materialized-decision.test.mjs
+        env:
+          PGLITE_MODULE: /tmp/quality-test-engine/node_modules/@electric-sql/pglite/dist/index.js
