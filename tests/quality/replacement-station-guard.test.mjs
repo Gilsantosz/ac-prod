@@ -41,7 +41,7 @@ try {
  await scope();
  await assert.rejects(()=>collect('complete'),/REPLACEMENT_APPROVAL_PERMISSION_REQUIRED/);checks++;
  await db.exec('RESET ROLE'); eq(await scalar('SELECT status FROM public.replacement_orders'),'in_production');eq(await scalar('SELECT count(*)::int FROM public.production_stage_readings'),0);
- await db.exec(await readFile(new URL('../../supabase/migrations/20261013033100_replacement_station_completion_idempotent_guard.sql',import.meta.url),'utf8'));
+ await db.exec(await readFile(new URL('../../supabase/migrations/20261013033823_replacement_station_completion_idempotent_guard.sql',import.meta.url),'utf8'));
  eq(await metadata(),before);
  const reset=async()=>{await db.exec(`RESET ROLE; SELECT set_config('fixture.manager','true',false); UPDATE public.replacement_orders SET status='in_production',notes='Original',completed_at=null; UPDATE public.production_pieces SET status='in_progress',completed_steps='{}'; DELETE FROM public.production_stage_readings;`);await scope();};
  await scope(); eq((await collect('complete')).rows[0].collect_replacement_stage_v2.success,true);
@@ -50,6 +50,6 @@ try {
  await reset();await assert.rejects(()=>db.exec("UPDATE public.replacement_orders SET status='completed'"),/REPLACEMENT_APPROVAL_PERMISSION_REQUIRED/);checks++;
  await db.exec('RESET ROLE');await db.exec("SELECT set_config('fixture.manager','true',false);UPDATE public.replacement_orders SET status='requested'");await scope();await assert.rejects(()=>collect('complete'),/REPLACEMENT_APPROVAL_PERMISSION_REQUIRED/);checks++;
  await reset();await scope('');await assert.rejects(()=>collect('complete'),/REPLACEMENT_APPROVAL_PERMISSION_REQUIRED/);checks++;
- await db.exec('RESET ROLE');const after=await metadata();await db.exec(await readFile(new URL('../../supabase/migrations/20261013033100_replacement_station_completion_idempotent_guard.sql',import.meta.url),'utf8'));eq(await metadata(),after);
+ await db.exec('RESET ROLE');const after=await metadata();await db.exec(await readFile(new URL('../../supabase/migrations/20261013033823_replacement_station_completion_idempotent_guard.sql',import.meta.url),'utf8'));eq(await metadata(),after);
  console.log(JSON.stringify({passed:true,checks,rollback_reproduced:true,authorization_preserved:true}));
 } finally {await db.close();}
