@@ -24,3 +24,6 @@ jobs:
       - run: node tests/quality/literal-lot-lookup.test.mjs
         env:
           PGLITE_MODULE: /tmp/quality-test-engine/node_modules/@electric-sql/pglite/dist/index.js
+      - run: node tests/quality/replacement-station-guard.test.mjs
+        env:
+          PGLITE_MODULE: /tmp/quality-test-engine/node_modules/@electric-sql/pglite/dist/index.js
