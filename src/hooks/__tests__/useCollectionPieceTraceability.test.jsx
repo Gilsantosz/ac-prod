@@ -33,7 +33,9 @@ describe('selected-piece traceability', () => {
     const chosen = props('chosen', 1, 'manual'); view.rerender(chosen); expect(mocks.load.mock.calls.map(c => c[0])).toEqual(['scan', 'chosen']);
     act(() => view.result.current.refresh({ refreshSignalWillChange: true }));
     view.rerender({ ...chosen, refreshSignal: 1 });
-    expect(mocks.load).toHaveBeenCalledTimes(3); view.unmount();
+    expect(mocks.load).toHaveBeenCalledTimes(3);
+    expect(mocks.load.mock.calls.map(call => call[1].automaticReadingsOnly)).toEqual([true, false, false]);
+    view.unmount();
   });
   it('masks a prior context snapshot and aborts its outstanding request when scope changes', async () => {
     let resolve; mocks.load.mockImplementation(() => new Promise(done => { resolve = done; }));

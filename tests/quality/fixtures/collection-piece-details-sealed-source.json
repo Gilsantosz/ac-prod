@@ -1,0 +1,95 @@
+{
+  "source": [
+    {
+      "signature": "private.collection_piece_status_contract_valid_v1()",
+      "body_md5": "7913a6fe6fd1837105aee89b298cdbd8",
+      "owner": "postgres",
+      "acl": [
+        "postgres=X/postgres",
+        "authenticated=X/postgres",
+        "service_role=X/postgres"
+      ],
+      "config": [
+        "search_path=pg_catalog, public"
+      ],
+      "definer": true,
+      "volatility": "s",
+      "strict": false,
+      "returns_set": false,
+      "return_type": "boolean"
+    },
+    {
+      "signature": "private.get_collection_piece_statuses_point_v1(uuid[])",
+      "body_md5": "7b02360e753fe710bc3551820b696e0c",
+      "owner": "postgres",
+      "acl": [
+        "postgres=X/postgres",
+        "authenticated=X/postgres"
+      ],
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "definer": true,
+      "volatility": "s",
+      "strict": false,
+      "returns_set": true,
+      "return_type": "TABLE(id uuid, status text, replacement_status text, lot_id uuid, lot_code text, order_number text, customer_name text, current_stage text, piece_uid text, traceability_code text, piece_name text, route_steps text[], completed_steps text[])"
+    }
+  ],
+  "envelope": [
+    {
+      "acl": [
+        "postgres=X/postgres",
+        "authenticated=X/postgres",
+        "service_role=X/postgres"
+      ],
+      "owner": "postgres",
+      "config": [
+        "search_path=pg_catalog, public"
+      ],
+      "strict": false,
+      "definer": true,
+      "body_md5": "2105fd8f53924cd289d0ef6f8d40664b",
+      "signature": "private.collection_piece_details_contract_valid_v1()",
+      "volatility": "s",
+      "return_type": "boolean",
+      "returns_set": false
+    },
+    {
+      "acl": [
+        "postgres=X/postgres",
+        "authenticated=X/postgres",
+        "service_role=X/postgres"
+      ],
+      "owner": "postgres",
+      "config": [
+        "search_path=pg_catalog, public"
+      ],
+      "strict": false,
+      "definer": true,
+      "body_md5": "18e10e9aa9844b133334f065152e8dfa",
+      "signature": "private.get_collection_piece_details_point_v1(uuid)",
+      "volatility": "s",
+      "return_type": "jsonb",
+      "returns_set": false
+    },
+    {
+      "acl": [
+        "postgres=X/postgres",
+        "authenticated=X/postgres",
+        "service_role=X/postgres"
+      ],
+      "owner": "postgres",
+      "config": [
+        "search_path=pg_catalog, public"
+      ],
+      "strict": false,
+      "definer": false,
+      "body_md5": "d09862ec62d77279340369091c51481a",
+      "signature": "public.get_collection_piece_details_v1(uuid)",
+      "volatility": "s",
+      "return_type": "jsonb",
+      "returns_set": false
+    }
+  ]
+}

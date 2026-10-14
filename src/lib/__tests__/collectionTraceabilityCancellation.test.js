@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-const { from } = vi.hoisted(() => ({ from: vi.fn() }));
-vi.mock('@/lib/supabaseClient', () => ({ supabase: { from } }));
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+const { from, rpc } = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn() }));
+vi.mock('@/lib/supabaseClient', () => ({ supabase: { from, rpc } }));
 vi.mock('@/lib/auditLog', () => ({ auditLog: vi.fn(), AUDIT_ACTIONS: {} }));
 import { getPieceTraceability } from '../collectionService';
 import { getActiveDowntime } from '../downtimeService';
@@ -11,7 +11,12 @@ function query(response) {
   q.then = (resolve, reject) => Promise.resolve(typeof response === 'function' ? response(q) : response).then(resolve, reject);
   return q;
 }
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  rpc.mockImplementation(() => query({ data: null, error: { code: 'PGRST202' } }));
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+});
+afterEach(() => vi.restoreAllMocks());
 describe('cancel obsolete station reads without inventing fallback data', () => {
   it('does not start a trace query when the previous selection was already cancelled', async () => {
     const controller = new AbortController(); controller.abort();
@@ -60,5 +65,43 @@ describe('cancel obsolete station reads without inventing fallback data', () => 
     const result = await getPieceTraceability(id);
     expect(pcpQuery.or).toHaveBeenCalledWith('barcode_raw.eq.' + JSON.stringify(code) + ',barcode_normalized.eq.' + JSON.stringify(code));
     expect(result.piece).toMatchObject({ id, width: 450, height: 720, thickness: 18, material: 'MDF18', color: 'Branco' });
+  });
+  it('automatic updates retain every legacy alias predicate and readings while omitting unused enrichment', async () => {
+    const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', code = 'TC,"quoted\\code';
+    const piece = { id, piece_uid: 'UID-LEGACY', traceability_code: code, piece_code: 'OLD-CODE', lot_id: 'lot-one', status: 'rejected' };
+    const rpcQuery = query({ data: piece, error: null }); rpc.mockReturnValue(rpcQuery);
+    const readings = [{ id: 'legacy', piece_id: null, tag_value: 'UID-LEGACY', status: 'approved' }, { id: 'current', piece_id: id, status: 'rejected' }];
+    const timeline = query({ data: readings, error: null }); from.mockReturnValue(timeline);
+    const controller = new AbortController();
+    const result = await getPieceTraceability(id, { signal: controller.signal, automaticReadingsOnly: true });
+    expect(rpc).toHaveBeenCalledWith('get_collection_piece_details_v1', { p_piece_id: id });
+    expect(from.mock.calls.map(call => call[0])).toEqual(['production_stage_readings']);
+    const filters = timeline.or.mock.calls[0][0];
+    for (const column of ['tag_value', 'piece_code', 'raw_value']) {
+      for (const alias of ['UID-LEGACY', code, 'OLD-CODE']) expect(filters).toContain(`${column}.eq.${JSON.stringify(alias)}`);
+      expect(filters).toContain(`${column}.ilike.${JSON.stringify('%' + id + '%')}`);
+    }
+    expect(filters).toContain('traceability_code.eq.' + JSON.stringify(code));
+    expect(filters).toContain('traceability_code.ilike.' + JSON.stringify('%' + id + '%'));
+    expect(filters).toContain('piece_id.eq.' + JSON.stringify(id));
+    expect(timeline.order).toHaveBeenCalledWith('created_at', { ascending: true });
+    expect(rpcQuery.abortSignal).toHaveBeenCalledWith(controller.signal);
+    expect(result.readings).toEqual(readings); expect(result.route).toEqual([]); expect(result.piece.status).toBe('rejected');
+  });
+  it('explicit details still load authorized parents, PCP dimensions and the lot route after the point identity', async () => {
+    const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    rpc.mockReturnValue(query({ data: { id, lot_id: 'lot-one', traceability_code: 'BAR', status: 'approved' }, error: null }));
+    const requests = [];
+    from.mockImplementation(table => {
+      const data = table === 'production_lots' ? { id: 'lot-one', lot_code: 'LOT', production_orders: { order_number: 'ORDER', customer_name: 'CLIENT' } }
+        : table === 'pcp_import_rows' ? { normalized_payload: { width: 450, height: 720, thickness: 18 } }
+          : table === 'production_routes' ? [{ step_name: 'Furação' }] : [];
+      const q = query({ data, error: null }); requests.push({ table, q }); return q;
+    });
+    const result = await getPieceTraceability(id);
+    expect(requests.map(row => row.table)).toEqual(['production_lots', 'pcp_import_rows', 'production_stage_readings', 'production_routes']);
+    expect(requests[0].q.eq).toHaveBeenCalledWith('id', 'lot-one');
+    expect(result.piece).toMatchObject({ width: 450, height: 720, thickness: 18, lot_code: 'LOT', order_number: 'ORDER', customer_name: 'CLIENT' });
+    expect(result.route).toEqual([{ step_name: 'Furação' }]);
   });
 });

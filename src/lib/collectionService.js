@@ -391,7 +391,7 @@ export async function getRecentReadsByCell({ cellName, workstationId, limit = 10
 /**
  * Busca a rastreabilidade completa de uma peça a partir do seu ID ou código.
  */
-export async function getPieceTraceability(pieceIdOrCode, { signal } = {}) {
+export async function getPieceTraceability(pieceIdOrCode, { signal, automaticReadingsOnly = false } = {}) {
   const assertActive = () => {
     if (signal?.aborted) throw new DOMException('Consulta da peça cancelada.', 'AbortError');
   };
@@ -415,48 +415,30 @@ export async function getPieceTraceability(pieceIdOrCode, { signal } = {}) {
   const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(target);
   let piece = null;
   let pcpRowData = null;
+  let pointPieceFound = false;
+  const pieceProjection = automaticReadingsOnly ? '*' : `
+    *, production_lots(id,lot_code,customer_name,
+      production_orders:production_orders!production_order_id(id,order_code,order_number,customer_name))`;
 
   try {
     // 1. Busca canônica em production_pieces por ID, piece_uid ou traceability_code
     if (isUuid) {
-      const { data, error } = await runRead(supabase
-        .from('production_pieces')
-        .select(`
-          *,
-          production_lots (
-            id,
-            lot_code,
-            customer_name,
-            production_orders:production_orders!production_order_id (
-              id,
-              order_code,
-              order_number,
-              customer_name
-            )
-          )
-        `)
-        .eq('id', target)
-        .maybeSingle());
-      if (!error && data) piece = data;
+      if (typeof supabase.rpc === 'function') {
+        const { data, error } = await runRead(supabase.rpc('get_collection_piece_details_v1', { p_piece_id: target }));
+        if (!error && data && data.id === target) { piece = data; pointPieceFound = true; }
+        else if (error) console.warn('Erro ao consultar identidade canônica da peça:', error);
+      }
+      if (!piece) {
+        const { data, error } = await runRead(supabase.from('production_pieces')
+          .select(pieceProjection).eq('id', target).maybeSingle());
+        if (!error && data) piece = data;
+      }
     }
 
     if (!piece) {
       const { data, error } = await runRead(supabase
         .from('production_pieces')
-        .select(`
-          *,
-          production_lots (
-            id,
-            lot_code,
-            customer_name,
-            production_orders:production_orders!production_order_id (
-              id,
-              order_code,
-              order_number,
-              customer_name
-            )
-          )
-        `)
+        .select(pieceProjection)
         .or([
           `piece_uid.eq.${literalTarget}`,
           `traceability_code.eq.${literalTarget}`,
@@ -470,20 +452,7 @@ export async function getPieceTraceability(pieceIdOrCode, { signal } = {}) {
     if (!piece && !isUuid) {
       const { data, error } = await runRead(supabase
         .from('production_pieces')
-        .select(`
-          *,
-          production_lots (
-            id,
-            lot_code,
-            customer_name,
-            production_orders:production_orders!production_order_id (
-              id,
-              order_code,
-              order_number,
-              customer_name
-            )
-          )
-        `)
+        .select(pieceProjection)
         .or(`piece_uid.ilike.${literalLikeTarget},traceability_code.ilike.${literalLikeTarget},piece_code.ilike.${literalLikeTarget}`)
         .order('created_at', { ascending: false })
         .limit(1)
@@ -491,10 +460,20 @@ export async function getPieceTraceability(pieceIdOrCode, { signal } = {}) {
       if (!error && data) piece = data;
     }
 
+    // Dados comerciais são usados no detalhe explícito. A atualização automática
+    // da página consome somente readings e mantém todas as aliases da linha inteira.
+    if (pointPieceFound && !automaticReadingsOnly && piece.lot_id) {
+      const { data, error } = await runRead(supabase.from('production_lots')
+        .select('id,lot_code,customer_name,production_orders:production_orders!production_order_id(id,order_code,order_number,customer_name)')
+        .eq('id', piece.lot_id).maybeSingle());
+      if (!error) piece = { ...piece, production_lots: data };
+      else console.warn('Erro ao consultar lote/pedido da peça:', error);
+    }
+
     const pcpBarcode = piece?.traceability_code || piece?.piece_code || piece?.piece_uid || target;
     const literalPcpBarcode = JSON.stringify(String(pcpBarcode));
     // 2. Busca fallback em pcp_import_rows (ledger do PCP retaguarda)
-    try {
+    if (!automaticReadingsOnly) try {
       const { data: pcpRow } = await runRead(supabase
         .from('pcp_import_rows')
         .select('normalized_payload, barcode_raw')
@@ -600,7 +579,7 @@ export async function getPieceTraceability(pieceIdOrCode, { signal } = {}) {
 
   // 4. Resolução de Rota Produtiva com fallback automático do PCP
   let route = [];
-  if (resolvedPiece.lot_id) {
+  if (!automaticReadingsOnly && resolvedPiece.lot_id) {
     try {
       const { data: routeData } = await runRead(supabase
         .from('production_routes')
@@ -615,7 +594,7 @@ export async function getPieceTraceability(pieceIdOrCode, { signal } = {}) {
   }
 
   // Se a tabela de rotas do lote estiver vazia, montar a rota a partir do roteiro PCP da peça
-  if (!route || route.length === 0) {
+  if (!automaticReadingsOnly && (!route || route.length === 0)) {
     const STEP_NAMES = {
       cut: 'Corte',
       edge: 'Borda',

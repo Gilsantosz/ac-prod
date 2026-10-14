@@ -12,7 +12,9 @@ export function useCollectionPieceTraceability({ piece, selectionIntent, refresh
   const [loadingKey, setLoadingKey] = useState(null);
   const scheduler = useCallback(() => {
     if (!schedulerRef.current) schedulerRef.current = createCollectionTraceabilityCoalescer({
-      load: (request, options) => getPieceTraceability(request.target, options),
+      load: (request, options) => getPieceTraceability(request.target, {
+        ...options, automaticReadingsOnly: request.automaticReadingsOnly === true,
+      }),
       onSelection: request => setLoadingKey(request.key),
       onResult: (result, request) => { setSnapshot({ key: request.key, readings: result.readings || [] }); setLoadingKey(null); },
       onError: (error) => { setLoadingKey(null); console.error(error); },
@@ -25,18 +27,18 @@ export function useCollectionPieceTraceability({ piece, selectionIntent, refresh
   useEffect(() => {
     const request = currentRef.current;
     if (!request) { scheduler().clear(); setSnapshot({ key: null, readings: [] }); setLoadingKey(null); return; }
-    if (selectionIntent?.kind === 'manual') scheduler().requestImmediate(request);
-    else scheduler().requestAutomatic(request);
+    if (selectionIntent?.kind === 'manual') scheduler().requestImmediate({ ...request, automaticReadingsOnly: false });
+    else scheduler().requestAutomatic({ ...request, automaticReadingsOnly: true });
   }, [key, selectionIntent, scheduler]);
   useEffect(() => {
     if (previousRefreshRef.current === refreshSignal) return;
     previousRefreshRef.current = refreshSignal;
     if (skipNextRefreshRef.current) { skipNextRefreshRef.current = false; return; }
-    if (currentRef.current) scheduler().requestAutomatic(currentRef.current);
+    if (currentRef.current) scheduler().requestAutomatic({ ...currentRef.current, automaticReadingsOnly: true });
   }, [refreshSignal, scheduler]);
   const refresh = useCallback(({ refreshSignalWillChange = false } = {}) => {
     skipNextRefreshRef.current = refreshSignalWillChange;
-    if (currentRef.current) scheduler().requestImmediate(currentRef.current);
+    if (currentRef.current) scheduler().requestImmediate({ ...currentRef.current, automaticReadingsOnly: false });
   }, [scheduler]);
   const installReadings = useCallback((canonicalPiece, readings) => {
     scheduler().clear(); setLoadingKey(null);

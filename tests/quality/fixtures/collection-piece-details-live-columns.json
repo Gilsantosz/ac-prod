@@ -1,0 +1,345 @@
+{
+  "sourceProof": "work/frontend-ack-audit/piece-details-live-contract.json",
+  "checkedAt": "2026-10-14T22:41:29.204669+00:00",
+  "proof": {
+    "piece_table": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "not_null": true
+        },
+        {
+          "name": "piece_uid",
+          "type": "text",
+          "not_null": true
+        },
+        {
+          "name": "traceability_code",
+          "type": "text",
+          "not_null": true
+        },
+        {
+          "name": "production_order_id",
+          "type": "uuid",
+          "not_null": false
+        },
+        {
+          "name": "lot_id",
+          "type": "uuid",
+          "not_null": false
+        },
+        {
+          "name": "module_name",
+          "type": "text",
+          "not_null": false
+        },
+        {
+          "name": "environment",
+          "type": "text",
+          "not_null": false
+        },
+        {
+          "name": "piece_name",
+          "type": "text",
+          "not_null": true
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "not_null": false
+        },
+        {
+          "name": "material",
+          "type": "text",
+          "not_null": false
+        },
+        {
+          "name": "color",
+          "type": "text",
+          "not_null": false
+        },
+        {
+          "name": "thickness",
+          "type": "numeric(8,2)",
+          "not_null": false
+        },
+        {
+          "name": "width",
+          "type": "numeric(8,2)",
+          "not_null": false
+        },
+        {
+          "name": "height",
+          "type": "numeric(8,2)",
+          "not_null": false
+        },
+        {
+          "name": "length",
+          "type": "numeric(8,2)",
+          "not_null": false
+        },
+        {
+          "name": "grain_direction",
+          "type": "text",
+          "not_null": false
+        },
+        {
+          "name": "edge_front",
+          "type": "text",
+          "not_null": false
+        },
+        {
+          "name": "edge_back",
+          "type": "text",
+          "not_null": false
+        },
+        {
+          "name": "edge_left",
+          "type": "text",
+          "not_null": false
+        },
+        {
+          "name": "edge_right",
+          "type": "text",
+          "not_null": false
+        },
+        {
+          "name": "requires_cut",
+          "type": "boolean",
+          "not_null": false
+        },
+        {
+          "name": "requires_edge",
+          "type": "boolean",
+          "not_null": false
+        },
+        {
+          "name": "requires_cnc",
+          "type": "boolean",
+          "not_null": false
+        },
+        {
+          "name": "requires_joinery",
+          "type": "boolean",
+          "not_null": false
+        },
+        {
+          "name": "requires_separation",
+          "type": "boolean",
+          "not_null": false
+        },
+        {
+          "name": "requires_packaging",
+          "type": "boolean",
+          "not_null": false
+        },
+        {
+          "name": "current_stage",
+          "type": "text",
+          "not_null": true
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "not_null": true
+        },
+        {
+          "name": "source_origin",
+          "type": "text",
+          "not_null": true
+        },
+        {
+          "name": "cut_plan_id",
+          "type": "uuid",
+          "not_null": false
+        },
+        {
+          "name": "cut_plan_item_id",
+          "type": "uuid",
+          "not_null": false
+        },
+        {
+          "name": "optimizer_reference",
+          "type": "text",
+          "not_null": false
+        },
+        {
+          "name": "original_piece_id",
+          "type": "uuid",
+          "not_null": false
+        },
+        {
+          "name": "is_replacement",
+          "type": "boolean",
+          "not_null": false
+        },
+        {
+          "name": "is_blocked",
+          "type": "boolean",
+          "not_null": false
+        },
+        {
+          "name": "block_reason",
+          "type": "text",
+          "not_null": false
+        },
+        {
+          "name": "blocked_at",
+          "type": "timestamp with time zone",
+          "not_null": false
+        },
+        {
+          "name": "blocked_by",
+          "type": "uuid",
+          "not_null": false
+        },
+        {
+          "name": "legacy_lot_item_id",
+          "type": "uuid",
+          "not_null": false
+        },
+        {
+          "name": "legacy_production_lot_item_id",
+          "type": "uuid",
+          "not_null": false
+        },
+        {
+          "name": "created_by",
+          "type": "uuid",
+          "not_null": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "not_null": true
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "not_null": true
+        },
+        {
+          "name": "route_template_id",
+          "type": "uuid",
+          "not_null": false
+        },
+        {
+          "name": "route_steps",
+          "type": "text[]",
+          "not_null": false
+        },
+        {
+          "name": "completed_steps",
+          "type": "text[]",
+          "not_null": true
+        },
+        {
+          "name": "rework_status",
+          "type": "text",
+          "not_null": true
+        },
+        {
+          "name": "replacement_status",
+          "type": "text",
+          "not_null": true
+        },
+        {
+          "name": "packaging_status",
+          "type": "text",
+          "not_null": true
+        },
+        {
+          "name": "volume_id",
+          "type": "uuid",
+          "not_null": false
+        },
+        {
+          "name": "quantity",
+          "type": "integer",
+          "not_null": true
+        },
+        {
+          "name": "pcp_import_batch_id",
+          "type": "uuid",
+          "not_null": false
+        },
+        {
+          "name": "manual_joinery",
+          "type": "boolean",
+          "not_null": true
+        },
+        {
+          "name": "manual_joinery_reason",
+          "type": "text",
+          "not_null": false
+        },
+        {
+          "name": "is_rework",
+          "type": "boolean",
+          "not_null": false
+        },
+        {
+          "name": "lot_code",
+          "type": "text",
+          "not_null": false
+        },
+        {
+          "name": "order_number",
+          "type": "text",
+          "not_null": false
+        },
+        {
+          "name": "customer_name",
+          "type": "text",
+          "not_null": false
+        },
+        {
+          "name": "environment_name",
+          "type": "text",
+          "not_null": false
+        },
+        {
+          "name": "production_status",
+          "type": "text",
+          "not_null": false
+        },
+        {
+          "name": "lot_item_id",
+          "type": "uuid",
+          "not_null": false
+        },
+        {
+          "name": "item_id",
+          "type": "uuid",
+          "not_null": false
+        },
+        {
+          "name": "piece_code",
+          "type": "text",
+          "not_null": false
+        },
+        {
+          "name": "sequence_number",
+          "type": "integer",
+          "not_null": false
+        },
+        {
+          "name": "total_in_lot",
+          "type": "integer",
+          "not_null": false
+        },
+        {
+          "name": "is_active",
+          "type": "boolean",
+          "not_null": false
+        },
+        {
+          "name": "general_lot_code",
+          "type": "text",
+          "not_null": false
+        }
+      ]
+    }
+  }
+}
