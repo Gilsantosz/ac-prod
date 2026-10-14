@@ -2,6 +2,7 @@ import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCollectionPieceTraceability } from '@/hooks/useCollectionPieceTraceability';
 import { useStaggeredQueryPolling } from '@/hooks/useStaggeredQueryPolling';
 import { RadioTower, ScanLine } from 'lucide-react';
 import { toast } from 'sonner';
@@ -157,8 +158,7 @@ export default function TraceabilityCollection({ embedded = false }) {
 
   // Estados para as duas colunas operacionais da célula
   const [selectedPiece, setSelectedPiece] = useState(null);
-  const [selectedPieceEvents, setSelectedPieceEvents] = useState([]);
-  const [loadingPieceEvents, setLoadingPieceEvents] = useState(false);
+  const [traceSelectionIntent, setTraceSelectionIntent] = useState({ kind: 'automatic', sequence: 0 });
   const [traceabilityCodeForDrawer, setTraceabilityCodeForDrawer] = useState(null);
   const [traceabilityOpen, setTraceabilityOpen] = useState(false);
   const [rejectModalOpen, setRejectModalOpen] = useState(false);
@@ -210,7 +210,6 @@ export default function TraceabilityCollection({ embedded = false }) {
     setFeedback(restored);
     setLastIdentifiedFeedback(hasCollectionLotIdentity(restored) ? restored : null);
     setSelectedPiece(null);
-    setSelectedPieceEvents([]);
   }, [feedbackSessionId]);
 
   const updateFeedback = useCallback((incomingFeedback) => {
@@ -396,6 +395,23 @@ export default function TraceabilityCollection({ embedded = false }) {
     machine?.id || '',
   ].join(':');
   activeCollectionScopeRef.current = activeCollectionScope;
+  const { events: selectedPieceEvents, loading: loadingPieceEvents,
+    refresh: refreshSelectedPieceTraceability, installReadings: installCanonicalPieceReadings } = useCollectionPieceTraceability({
+    piece: selectedPiece, selectionIntent: traceSelectionIntent, refreshSignal: refreshReadsSignal,
+    scope: activeCollectionScope,
+  });
+  const selectPieceAutomatically = useCallback((piece, eventId) => {
+    const target = piece?.id || piece?.piece_uid || null;
+    setSelectedPiece(piece);
+    setTraceSelectionIntent(previous => previous.kind === 'automatic' && eventId
+      && previous.eventId === eventId && previous.target === target ? previous
+      : { kind: 'automatic', eventId, target, sequence: previous.sequence + 1 });
+  }, []);
+  const selectPieceByUser = useCallback(piece => {
+    setSelectedPiece(piece);
+    setTraceSelectionIntent(previous => ({ kind: 'manual', sequence: previous.sequence + 1 }));
+  }, []);
+
 
   // Auto-selecionar ou recuperar máquina
   useEffect(() => {
@@ -673,33 +689,6 @@ export default function TraceabilityCollection({ embedded = false }) {
     };
   }, [cellName, machine?.id, opSession?.id, refreshData]);
 
-  // Busca silenciosa da timeline da peça ativa
-  useEffect(() => {
-    if (!selectedPiece?.id && !selectedPiece?.piece_uid) {
-      setSelectedPieceEvents([]);
-      setLoadingPieceEvents(false);
-      return;
-    }
-    let isMounted = true;
-    const controller = new AbortController();
-    const targetKey = selectedPiece.id || selectedPiece.piece_uid;
-    const loadEvents = async () => {
-      setLoadingPieceEvents(true);
-      try {
-        const res = await getPieceTraceability(targetKey, { signal: controller.signal });
-        if (!isMounted) return;
-        setSelectedPieceEvents(res.readings || []);
-      } catch (e) {
-        if (controller.signal.aborted) return;
-        console.error(e);
-      } finally {
-        if (isMounted) setLoadingPieceEvents(false);
-      }
-    };
-    loadEvents();
-    return () => { isMounted = false; controller.abort(); };
-  }, [selectedPiece?.id, selectedPiece?.piece_uid, refreshReadsSignal]);
-
   // ─── Função que processa um evento da fila ──────────────────────────────────
   const processEvent = useCallback(async (event) => {
     if (event.event_kind !== COLLECTION_EVENT_KINDS.REPLACEMENT_STAGE && !event.cellName && !cellName) {
@@ -776,7 +765,7 @@ export default function TraceabilityCollection({ embedded = false }) {
       },
     }, locallyProjectedEventIdsRef.current);
     if (isLatest && domainResult?.item) {
-      setSelectedPiece({
+      selectPieceAutomatically({
         id: domainResult.item.id || domainResult.reading?.piece_id,
         piece_uid: domainResult.item.traceability_code || domainResult.item.piece_uid
           || event?.raw_value || event?.rawValue || domainResult.reading?.tag_value,
@@ -791,7 +780,7 @@ export default function TraceabilityCollection({ embedded = false }) {
         status: state.toLowerCase(),
         route: [],
         completedSteps: [],
-      });
+      }, clientEventId);
     }
     // Dados completos podem chegar depois da decisão: atualiza a tela e o
     // armazenamento do feedback, sem repetir som, aviso ou recarga de consultas.
@@ -818,7 +807,7 @@ export default function TraceabilityCollection({ embedded = false }) {
         id: COLLECTION_STATUS_TOAST_ID,
       });
     }
-  }, [cellName, feedbackSessionId, machine, operator, operatorId, queryClient, selectedCellId, shift, updateFeedback]);
+  }, [cellName, feedbackSessionId, machine, operator, operatorId, queryClient, selectedCellId, shift, updateFeedback, selectPieceAutomatically]);
 
   // ─── Fila de coleta com filtros ─────────────────────────────────────────────
   const {
@@ -962,7 +951,7 @@ export default function TraceabilityCollection({ embedded = false }) {
           route: [],
           completedSteps: []
         };
-        setSelectedPiece(tempPiece);
+        selectPieceAutomatically(tempPiece, clientEventId);
 
         return result;
       } catch (error) {
@@ -991,7 +980,7 @@ export default function TraceabilityCollection({ embedded = false }) {
       updateFeedback(result);
       return result;
     }
-  }, [cellName, shift, operator, operatorId, machine, collectionOnline, enqueue, processNow, updateFeedback, activeDowntime, collectionContextReady, collectionContextMessage, resetRealtimeActiveContextUpdate, opSession?.team]);
+  }, [cellName, shift, operator, operatorId, machine, collectionOnline, enqueue, processNow, updateFeedback, activeDowntime, collectionContextReady, collectionContextMessage, resetRealtimeActiveContextUpdate, opSession?.team, selectPieceAutomatically]);
 
   // Aberturas de modais operacionais
   const handleOpenRejectModal = (piece) => {
@@ -1052,7 +1041,7 @@ export default function TraceabilityCollection({ embedded = false }) {
       });
 
       const canonical = await getPieceTraceability(result?.piece_id || pieceToReject.piece_id || pieceToReject.id || code);
-      setSelectedPieceEvents(canonical.readings || []);
+      installCanonicalPieceReadings(canonical.piece || pieceToReject, canonical.readings || []);
       setSelectedPiece((previous) => mergeCanonicalPiece(previous || pieceToReject, canonical));
 
       toast.success(result?.idempotent ? 'A reprovação já estava registrada.' : 'Reprovação registrada com sucesso.');
@@ -1409,7 +1398,7 @@ export default function TraceabilityCollection({ embedded = false }) {
             operatorId={operatorId}
             shift={shift}
             selectedPiece={selectedPiece}
-            onSelectPiece={setSelectedPiece}
+            onSelectPiece={selectPieceByUser}
             onRejectPiece={handleOpenRejectModal}
             onCreateOccurrence={handleOpenReadingOccurrence}
             onOpenTraceability={handleOpenTraceabilityDrawer}
@@ -1428,7 +1417,7 @@ export default function TraceabilityCollection({ embedded = false }) {
             loading={loadingPieceEvents}
             onReject={handleOpenRejectModal}
             onOpenTraceability={handleOpenTraceabilityDrawer}
-            onRefresh={() => setRefreshReadsSignal(prev => prev + 1)}
+            onRefresh={() => { refreshSelectedPieceTraceability({ refreshSignalWillChange: true }); setRefreshReadsSignal(prev => prev + 1); }}
             onReplacement={handleRequestReplacement}
             canReject={true}
           />
@@ -1514,7 +1503,7 @@ export default function TraceabilityCollection({ embedded = false }) {
           refreshData={refreshData}
           onOpenDowntime={() => setDowntimeDialogOpen(true)}
           selectedPiece={selectedPiece}
-          onSelectPiece={setSelectedPiece}
+          onSelectPiece={selectPieceByUser}
           handleOpenRejectModal={handleOpenRejectModal}
           handleOpenReadingOccurrence={handleOpenReadingOccurrence}
           handleOpenTraceabilityDrawer={handleOpenTraceabilityDrawer}

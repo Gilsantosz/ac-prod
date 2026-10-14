@@ -1,0 +1,13 @@
+{
+  "migration": "20261014213147_collection_ingress_returning_cte.sql",
+  "source_md5": "966c6ac9b2d2b149ba0b3760fcee8894",
+  "optimized_md5": "5fa2889ed2ac10fc5d8384fd2bd30332",
+  "original_progress_source_md5": "ba23b29f2b4d8d77812232c21d676f31",
+  "no_remote_ddl": true,
+  "tests_not_yet_executed": false,
+  "scope": "Only public.ingest_collection_batch_v3; removes second temp table via bounded RETURNING JSONB variable; two statement callback order and immediate ingress temp table remain",
+  "migration_sha256": "e649e66f2c3c958149f673bec65b62d095a09b38220142547042bff87fea3752",
+  "rollback_sha256": "eb2a2b9ba623e7cab734385111d7b775d2b04b647ecc9551c184b3264545837f",
+  "local_test_checks": 103,
+  "local_test_comparisons": 72
+}
