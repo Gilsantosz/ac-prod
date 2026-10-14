@@ -1,34 +1,34 @@
 import { checked, prepareTelegramReport, deliverTelegramRun } from './telegramReportsCore.ts';
-import { localDate, resolveReportPeriod } from './reportTime.mjs';
+import { resolveReportPeriod } from './reportTime.mjs';
 import { fetchCanonicalReportData, resolveProductionReportPeriod } from './productionReports/reportData.mjs';
+import { canonicalReportPeriod, frozenDistributionPeriod } from './reportPeriodFreeze.mjs';
 
 export async function prepareTelegramBatch(client: any, schedule: any, context: any, options: any = {}) {
- const parent = await checked(client.rpc('prepare_telegram_distribution_v1', { p_schedule:schedule.id,p_actor:options.actor || null,p_run:options.runId || null,p_test:options.test===true }));
+ const prior = options.runId ? await checked(client.from('report_schedule_runs').select('*').eq('id', options.runId).eq('schedule_id', schedule.id).single()) : null;
+ const reference = prior?.scheduled_for || schedule.scheduled_for || new Date();
+ const requestedPeriod = frozenDistributionPeriod(prior || {}, schedule) || canonicalReportPeriod(options.test
+  ? resolveReportPeriod({...schedule,period_mode:'previous_day'}, reference, options.override)
+  : await resolveProductionReportPeriod(client, schedule, reference, options.override));
+ const parent = await checked(client.rpc('prepare_telegram_distribution_v2', { p_schedule:schedule.id,p_period:requestedPeriod,p_actor:options.actor || null,p_run:options.runId || null,p_test:options.test===true }));
+ if ((parent.distribution_snapshot.test===true)!==(options.test===true)) throw new Error('REPORT_OCCURRENCE_IMMUTABLE');
+ const period = frozenDistributionPeriod(parent, schedule);
+ if (!period || Date.parse(parent.period_start)!==Date.parse(period.start) || Date.parse(parent.period_end)!==Date.parse(period.end)) throw new Error('REPORT_DISTRIBUTION_PERIOD_MISMATCH');
  const runs=[];
  const chartCache=new Map();
  let canonicalData: any=options.canonicalData || null;
- let productiveDate = options.override?.date;
- if (!options.test && schedule.period_mode === 'last_productive_day') {
-  if (!parent.period_start) {
-   const period = await resolveProductionReportPeriod(client, schedule, parent.scheduled_for, options.override);
-   await checked(client.from('report_schedule_runs').update({period_start:period.start,period_end:period.end}).eq('id',parent.id).is('period_start',null));
-  }
-  const frozen = await checked(client.from('report_schedule_runs').select('period_start').eq('id',parent.id).single());
-  productiveDate = localDate(frozen.period_start, schedule.timezone);
- }
  for (const target of parent.distribution_snapshot.targets) {
   const existing=await checked(client.from('report_schedule_runs').select('*').eq('id',target.run_id).single());
   const personal={...schedule,scheduled_for:parent.scheduled_for,telegram_destination_id:target.destination_id,cell_filter:target.cells};
-  const requested=options.override?.cells;
+  const requested=period.cells;
   const cells=requested?.length ? target.cells.filter((c:string)=>requested.includes(c)) : target.cells;
   if (!cells.length) throw new Error('REPORT_RECIPIENT_CELL_DENIED');
-  const override={...options.override,...(productiveDate ? {date:productiveDate} : {}),cells};
+  const personalPeriod=canonicalReportPeriod({...period,cells});
+  const override={...options.override,date:period.date,shifts:period.shifts,cells};
   if (!existing.report_snapshot && existing.status==='blocked') await checked(client.from('report_schedule_runs').update({status:'processing'}).eq('id',existing.id).is('report_snapshot',null));
-  if (!options.test && !canonicalData) {
-   const period=resolveReportPeriod(personal,parent.scheduled_for,override);
-   canonicalData=await fetchCanonicalReportData(client,period.from,period.to);
+  if (parent.distribution_snapshot.test !== true && !canonicalData) {
+   canonicalData=await fetchCanonicalReportData(client,period.from,period.to,undefined,period);
   }
-  const prepared=await prepareTelegramReport(client,personal,context,{...options,runId:existing.id,test:parent.distribution_snapshot.test,override,canonicalData,chartCache});
+  const prepared=await prepareTelegramReport(client,personal,context,{...options,runId:existing.id,test:parent.distribution_snapshot.test,override,canonicalPeriod:personalPeriod,canonicalData,chartCache});
   // Retain a durable reference to the canonical occurrence; its actual outcome governs the alias.
   if (prepared.run.id!==existing.id && !existing.report_snapshot) await checked(client.from('report_schedule_runs').update({report_snapshot:{duplicateRunId:prepared.run.id}}).eq('id',existing.id).is('report_snapshot',null));
   runs.push(prepared.run);

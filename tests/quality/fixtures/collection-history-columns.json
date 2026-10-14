@@ -1,0 +1,1672 @@
+[
+  {
+    "table_name": "operators",
+    "column_name": "id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "operators",
+    "column_name": "name",
+    "column_type": "text"
+  },
+  {
+    "table_name": "operators",
+    "column_name": "role",
+    "column_type": "text"
+  },
+  {
+    "table_name": "operators",
+    "column_name": "active",
+    "column_type": "boolean"
+  },
+  {
+    "table_name": "operators",
+    "column_name": "created_at",
+    "column_type": "timestamp with time zone"
+  },
+  {
+    "table_name": "operators",
+    "column_name": "registration",
+    "column_type": "text"
+  },
+  {
+    "table_name": "operators",
+    "column_name": "login_name",
+    "column_type": "text"
+  },
+  {
+    "table_name": "operators",
+    "column_name": "primary_cell",
+    "column_type": "text"
+  },
+  {
+    "table_name": "operators",
+    "column_name": "cells",
+    "column_type": "text[]"
+  },
+  {
+    "table_name": "operators",
+    "column_name": "shift",
+    "column_type": "text"
+  },
+  {
+    "table_name": "operators",
+    "column_name": "login_enabled",
+    "column_type": "boolean"
+  },
+  {
+    "table_name": "operators",
+    "column_name": "last_login_at",
+    "column_type": "timestamp with time zone"
+  },
+  {
+    "table_name": "operators",
+    "column_name": "profile_id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "operators",
+    "column_name": "registration_normalized",
+    "column_type": "text"
+  },
+  {
+    "table_name": "operators",
+    "column_name": "credential_hash",
+    "column_type": "text"
+  },
+  {
+    "table_name": "operators",
+    "column_name": "primary_cell_id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "operators",
+    "column_name": "primary_machine_id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "operators",
+    "column_name": "failed_login_count",
+    "column_type": "integer"
+  },
+  {
+    "table_name": "operators",
+    "column_name": "locked_until",
+    "column_type": "timestamp with time zone"
+  },
+  {
+    "table_name": "operators",
+    "column_name": "deactivated_at",
+    "column_type": "timestamp with time zone"
+  },
+  {
+    "table_name": "operators",
+    "column_name": "deactivated_by",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "operators",
+    "column_name": "replacement_enabled",
+    "column_type": "boolean"
+  },
+  {
+    "table_name": "operators",
+    "column_name": "shift_start_time",
+    "column_type": "time without time zone"
+  },
+  {
+    "table_name": "operators",
+    "column_name": "shift_end_time",
+    "column_type": "time without time zone"
+  },
+  {
+    "table_name": "operators",
+    "column_name": "timezone",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "client_event_id",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "raw_value",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "normalized_value",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "reader_type",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "operator_id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "operator_name",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "cell_name",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "shift",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "date",
+    "column_type": "date"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "hour",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "status",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "result_status",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "reading_id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "production_entry_id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "lot_id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "production_order_id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "error_message",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "payload",
+    "column_type": "jsonb"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "created_at_client",
+    "column_type": "timestamp with time zone"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "created_at",
+    "column_type": "timestamp with time zone"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "processed_at",
+    "column_type": "timestamp with time zone"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "registration",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "operation_name",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "order_item_id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "lot_code",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "load_number",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "order_number",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "customer_name",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "environment_name",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "piece_code",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "machine_id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "machine_name",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "station_name",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "enqueue_duration_ms",
+    "column_type": "numeric"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "sync_started_at",
+    "column_type": "timestamp with time zone"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "sync_finished_at",
+    "column_type": "timestamp with time zone"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "sync_duration_ms",
+    "column_type": "numeric"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "updated_at",
+    "column_type": "timestamp with time zone"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "piece_id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "device_id",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "pcp_import_batch_id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "result_payload",
+    "column_type": "jsonb"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "attempt_count",
+    "column_type": "integer"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "last_attempt_at",
+    "column_type": "timestamp with time zone"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "operator_session_id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "cell_id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "operator_registration_snapshot",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "machine_name_snapshot",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "station_name_snapshot",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "shift_snapshot",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "server_received_at",
+    "column_type": "timestamp with time zone"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "operator_name_snapshot",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "entry_type",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "traceability_type",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "is_manual",
+    "column_type": "boolean"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "unit_of_measure",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "general_lot_code",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "lot_state_version",
+    "column_type": "bigint"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "broadcasted_at",
+    "column_type": "timestamp with time zone"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "broadcast_error",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "occurred_at",
+    "column_type": "timestamp with time zone"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "timestamp_adjusted",
+    "column_type": "boolean"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "reason_code",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "pipeline_version",
+    "column_type": "smallint"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "decision_committed_at",
+    "column_type": "timestamp with time zone"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "projected_at",
+    "column_type": "timestamp with time zone"
+  },
+  {
+    "table_name": "production_collection_events",
+    "column_name": "final_reason_code",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_lots",
+    "column_name": "id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "production_lots",
+    "column_name": "order_id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "production_lots",
+    "column_name": "lot_code",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_lots",
+    "column_name": "lot_sequence",
+    "column_type": "integer"
+  },
+  {
+    "table_name": "production_lots",
+    "column_name": "current_stage",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_lots",
+    "column_name": "status",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_lots",
+    "column_name": "priority",
+    "column_type": "integer"
+  },
+  {
+    "table_name": "production_lots",
+    "column_name": "planned_start",
+    "column_type": "timestamp with time zone"
+  },
+  {
+    "table_name": "production_lots",
+    "column_name": "planned_end",
+    "column_type": "timestamp with time zone"
+  },
+  {
+    "table_name": "production_lots",
+    "column_name": "actual_start",
+    "column_type": "timestamp with time zone"
+  },
+  {
+    "table_name": "production_lots",
+    "column_name": "actual_end",
+    "column_type": "timestamp with time zone"
+  },
+  {
+    "table_name": "production_lots",
+    "column_name": "progress_percent",
+    "column_type": "numeric(5,2)"
+  },
+  {
+    "table_name": "production_lots",
+    "column_name": "missing_count",
+    "column_type": "integer"
+  },
+  {
+    "table_name": "production_lots",
+    "column_name": "rework_count",
+    "column_type": "integer"
+  },
+  {
+    "table_name": "production_lots",
+    "column_name": "scrap_count",
+    "column_type": "integer"
+  },
+  {
+    "table_name": "production_lots",
+    "column_name": "blocked_reason",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_lots",
+    "column_name": "created_at",
+    "column_type": "timestamp with time zone"
+  },
+  {
+    "table_name": "production_lots",
+    "column_name": "updated_at",
+    "column_type": "timestamp with time zone"
+  },
+  {
+    "table_name": "production_lots",
+    "column_name": "order_number",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_lots",
+    "column_name": "product_code",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_lots",
+    "column_name": "product_name",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_lots",
+    "column_name": "customer_name",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_lots",
+    "column_name": "planned_quantity",
+    "column_type": "integer"
+  },
+  {
+    "table_name": "production_lots",
+    "column_name": "current_status",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_lots",
+    "column_name": "production_order_id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "production_lots",
+    "column_name": "product_description",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_lots",
+    "column_name": "produced_quantity",
+    "column_type": "numeric"
+  },
+  {
+    "table_name": "production_lots",
+    "column_name": "approved_quantity",
+    "column_type": "numeric"
+  },
+  {
+    "table_name": "production_lots",
+    "column_name": "rejected_quantity",
+    "column_type": "numeric"
+  },
+  {
+    "table_name": "production_lots",
+    "column_name": "pending_quantity",
+    "column_type": "numeric"
+  },
+  {
+    "table_name": "production_lots",
+    "column_name": "current_step",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_lots",
+    "column_name": "current_cell",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_lots",
+    "column_name": "created_by",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "production_lots",
+    "column_name": "pcp_import_batch_id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "production_lots",
+    "column_name": "customer_cover_id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "production_lots",
+    "column_name": "general_lot_code",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_lots",
+    "column_name": "state_version",
+    "column_type": "bigint"
+  },
+  {
+    "table_name": "production_lots",
+    "column_name": "closed_at",
+    "column_type": "timestamp with time zone"
+  },
+  {
+    "table_name": "production_lots",
+    "column_name": "retention_until",
+    "column_type": "timestamp with time zone"
+  },
+  {
+    "table_name": "production_lots",
+    "column_name": "legal_hold",
+    "column_type": "boolean"
+  },
+  {
+    "table_name": "production_lots",
+    "column_name": "detail_archived_at",
+    "column_type": "timestamp with time zone"
+  },
+  {
+    "table_name": "production_lots",
+    "column_name": "archive_manifest_id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "production_lots",
+    "column_name": "archive_storage_path",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_orders",
+    "column_name": "id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "production_orders",
+    "column_name": "order_code",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_orders",
+    "column_name": "customer_name",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_orders",
+    "column_name": "customer_document",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_orders",
+    "column_name": "promob_project_id",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_orders",
+    "column_name": "promob_project_name",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_orders",
+    "column_name": "source",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_orders",
+    "column_name": "delivery_date",
+    "column_type": "date"
+  },
+  {
+    "table_name": "production_orders",
+    "column_name": "priority",
+    "column_type": "integer"
+  },
+  {
+    "table_name": "production_orders",
+    "column_name": "status",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_orders",
+    "column_name": "notes",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_orders",
+    "column_name": "created_by",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "production_orders",
+    "column_name": "created_at",
+    "column_type": "timestamp with time zone"
+  },
+  {
+    "table_name": "production_orders",
+    "column_name": "updated_at",
+    "column_type": "timestamp with time zone"
+  },
+  {
+    "table_name": "production_orders",
+    "column_name": "system_order_number",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_orders",
+    "column_name": "customer_order_number",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_orders",
+    "column_name": "order_number",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_orders",
+    "column_name": "load_number",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_orders",
+    "column_name": "customer_code",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_orders",
+    "column_name": "customer_legal_name",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_orders",
+    "column_name": "customer_trade_name",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_orders",
+    "column_name": "cnpj",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_orders",
+    "column_name": "city",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_orders",
+    "column_name": "state",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_orders",
+    "column_name": "delivery_region",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_orders",
+    "column_name": "finalization_date",
+    "column_type": "date"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "piece_uid",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "traceability_code",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "production_order_id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "lot_id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "module_name",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "environment",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "piece_name",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "description",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "material",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "color",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "thickness",
+    "column_type": "numeric(8,2)"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "width",
+    "column_type": "numeric(8,2)"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "height",
+    "column_type": "numeric(8,2)"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "length",
+    "column_type": "numeric(8,2)"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "grain_direction",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "edge_front",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "edge_back",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "edge_left",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "edge_right",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "requires_cut",
+    "column_type": "boolean"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "requires_edge",
+    "column_type": "boolean"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "requires_cnc",
+    "column_type": "boolean"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "requires_joinery",
+    "column_type": "boolean"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "requires_separation",
+    "column_type": "boolean"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "requires_packaging",
+    "column_type": "boolean"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "current_stage",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "status",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "source_origin",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "cut_plan_id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "cut_plan_item_id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "optimizer_reference",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "original_piece_id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "is_replacement",
+    "column_type": "boolean"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "is_blocked",
+    "column_type": "boolean"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "block_reason",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "blocked_at",
+    "column_type": "timestamp with time zone"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "blocked_by",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "legacy_lot_item_id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "legacy_production_lot_item_id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "created_by",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "created_at",
+    "column_type": "timestamp with time zone"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "updated_at",
+    "column_type": "timestamp with time zone"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "route_template_id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "route_steps",
+    "column_type": "text[]"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "completed_steps",
+    "column_type": "text[]"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "rework_status",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "replacement_status",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "packaging_status",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "volume_id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "quantity",
+    "column_type": "integer"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "pcp_import_batch_id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "manual_joinery",
+    "column_type": "boolean"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "manual_joinery_reason",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "is_rework",
+    "column_type": "boolean"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "lot_code",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "order_number",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "customer_name",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "environment_name",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "production_status",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "lot_item_id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "item_id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "piece_code",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "sequence_number",
+    "column_type": "integer"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "total_in_lot",
+    "column_type": "integer"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "is_active",
+    "column_type": "boolean"
+  },
+  {
+    "table_name": "production_pieces",
+    "column_name": "general_lot_code",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "lot_id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "item_id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "tag_id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "tag_value",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "reader_type",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "reader_id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "reader_name",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "station_id",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "station_name",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "step_name",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "cell_name",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "operator",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "user_id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "shift",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "date",
+    "column_type": "date"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "hour",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "status",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "event_type",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "quantity",
+    "column_type": "integer"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "occurrence_id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "notes",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "rssi",
+    "column_type": "numeric"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "antenna_port",
+    "column_type": "integer"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "read_count",
+    "column_type": "integer"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "first_seen_at",
+    "column_type": "timestamp with time zone"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "last_seen_at",
+    "column_type": "timestamp with time zone"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "created_at",
+    "column_type": "timestamp with time zone"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "production_order_id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "order_item_id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "client_event_id",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "production_entry_id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "operator_id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "lot_code",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "load_number",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "order_number",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "customer_name",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "environment_name",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "operation_name",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "piece_code",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "machine_id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "machine_name",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "is_rework",
+    "column_type": "boolean"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "rework_of_reading_id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "rework_reason",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "piece_id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "production_cycle",
+    "column_type": "integer"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "tag_type",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "operator_name_snapshot",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "entry_type",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "traceability_type",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "is_manual",
+    "column_type": "boolean"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "unit_of_measure",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "general_lot_code",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "lot_state_version",
+    "column_type": "bigint"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "raw_value",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "traceability_code",
+    "column_type": "text"
+  },
+  {
+    "table_name": "production_stage_readings",
+    "column_name": "pipeline_version",
+    "column_type": "smallint"
+  },
+  {
+    "table_name": "promob_import_batches",
+    "column_name": "id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "promob_import_batches",
+    "column_name": "integration_id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "promob_import_batches",
+    "column_name": "source_type",
+    "column_type": "text"
+  },
+  {
+    "table_name": "promob_import_batches",
+    "column_name": "file_name",
+    "column_type": "text"
+  },
+  {
+    "table_name": "promob_import_batches",
+    "column_name": "file_hash",
+    "column_type": "text"
+  },
+  {
+    "table_name": "promob_import_batches",
+    "column_name": "promob_project_code",
+    "column_type": "text"
+  },
+  {
+    "table_name": "promob_import_batches",
+    "column_name": "promob_project_name",
+    "column_type": "text"
+  },
+  {
+    "table_name": "promob_import_batches",
+    "column_name": "customer_name",
+    "column_type": "text"
+  },
+  {
+    "table_name": "promob_import_batches",
+    "column_name": "order_code",
+    "column_type": "text"
+  },
+  {
+    "table_name": "promob_import_batches",
+    "column_name": "raw_xml_storage_path",
+    "column_type": "text"
+  },
+  {
+    "table_name": "promob_import_batches",
+    "column_name": "raw_json_storage_path",
+    "column_type": "text"
+  },
+  {
+    "table_name": "promob_import_batches",
+    "column_name": "status",
+    "column_type": "text"
+  },
+  {
+    "table_name": "promob_import_batches",
+    "column_name": "error_message",
+    "column_type": "text"
+  },
+  {
+    "table_name": "promob_import_batches",
+    "column_name": "imported_by",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "promob_import_batches",
+    "column_name": "imported_at",
+    "column_type": "timestamp with time zone"
+  },
+  {
+    "table_name": "promob_import_batches",
+    "column_name": "created_at",
+    "column_type": "timestamp with time zone"
+  },
+  {
+    "table_name": "promob_import_batches",
+    "column_name": "file_size",
+    "column_type": "bigint"
+  },
+  {
+    "table_name": "promob_import_batches",
+    "column_name": "total_parts",
+    "column_type": "integer"
+  },
+  {
+    "table_name": "promob_import_batches",
+    "column_name": "total_errors",
+    "column_type": "integer"
+  },
+  {
+    "table_name": "promob_import_batches",
+    "column_name": "total_warnings",
+    "column_type": "integer"
+  },
+  {
+    "table_name": "promob_import_batches",
+    "column_name": "validated_at",
+    "column_type": "timestamp with time zone"
+  },
+  {
+    "table_name": "promob_import_batches",
+    "column_name": "generated_op_id",
+    "column_type": "uuid"
+  },
+  {
+    "table_name": "promob_import_batches",
+    "column_name": "retention_until",
+    "column_type": "timestamp with time zone"
+  },
+  {
+    "table_name": "promob_import_batches",
+    "column_name": "backup_status",
+    "column_type": "text"
+  },
+  {
+    "table_name": "promob_import_batches",
+    "column_name": "notes",
+    "column_type": "text"
+  },
+  {
+    "table_name": "promob_import_batches",
+    "column_name": "source_format",
+    "column_type": "text"
+  },
+  {
+    "table_name": "promob_import_batches",
+    "column_name": "mapping_profile",
+    "column_type": "text"
+  },
+  {
+    "table_name": "promob_import_batches",
+    "column_name": "mapping_version",
+    "column_type": "integer"
+  },
+  {
+    "table_name": "promob_import_batches",
+    "column_name": "total_lines",
+    "column_type": "integer"
+  },
+  {
+    "table_name": "promob_import_batches",
+    "column_name": "valid_lines",
+    "column_type": "integer"
+  },
+  {
+    "table_name": "promob_import_batches",
+    "column_name": "empty_lines",
+    "column_type": "integer"
+  },
+  {
+    "table_name": "promob_import_batches",
+    "column_name": "duplicate_lines",
+    "column_type": "integer"
+  },
+  {
+    "table_name": "promob_import_batches",
+    "column_name": "error_details",
+    "column_type": "jsonb"
+  },
+  {
+    "table_name": "promob_import_batches",
+    "column_name": "general_lot_code",
+    "column_type": "text"
+  },
+  {
+    "table_name": "promob_import_batches",
+    "column_name": "completed_parts",
+    "column_type": "integer"
+  },
+  {
+    "table_name": "promob_import_batches",
+    "column_name": "pending_parts",
+    "column_type": "integer"
+  },
+  {
+    "table_name": "promob_import_batches",
+    "column_name": "progress_percent",
+    "column_type": "numeric(5,2)"
+  },
+  {
+    "table_name": "promob_import_batches",
+    "column_name": "total_operations",
+    "column_type": "bigint"
+  },
+  {
+    "table_name": "promob_import_batches",
+    "column_name": "completed_operations",
+    "column_type": "bigint"
+  },
+  {
+    "table_name": "promob_import_batches",
+    "column_name": "client_lots_count",
+    "column_type": "integer"
+  },
+  {
+    "table_name": "promob_import_batches",
+    "column_name": "customers_count",
+    "column_type": "integer"
+  },
+  {
+    "table_name": "promob_import_batches",
+    "column_name": "original_storage_path",
+    "column_type": "text"
+  },
+  {
+    "table_name": "promob_import_batches",
+    "column_name": "normalized_storage_prefix",
+    "column_type": "text"
+  },
+  {
+    "table_name": "promob_import_batches",
+    "column_name": "manifest_storage_path",
+    "column_type": "text"
+  },
+  {
+    "table_name": "promob_import_batches",
+    "column_name": "parser_version",
+    "column_type": "text"
+  },
+  {
+    "table_name": "promob_import_batches",
+    "column_name": "backup_verified_at",
+    "column_type": "timestamp with time zone"
+  },
+  {
+    "table_name": "promob_import_batches",
+    "column_name": "collection_snapshot_updated_at",
+    "column_type": "timestamp with time zone"
+  }
+]

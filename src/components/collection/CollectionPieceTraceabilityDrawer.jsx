@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { User, Layers, RefreshCw, AlertTriangle, AlertOctagon, Copy, ClipboardCheck, Tag } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -19,19 +19,26 @@ export default function CollectionPieceTraceabilityDrawer({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [copied, setCopied] = useState(false);
+  const requestRef = useRef(null);
 
   const fetchTraceability = async () => {
-    if (!pieceCode) return;
+    if (!open || !pieceCode) return;
+    requestRef.current?.abort();
+    const controller = new AbortController();
+    requestRef.current = controller;
+    setData(null);
     setLoading(true);
     setError(null);
     try {
-      const res = await getPieceTraceability(pieceCode);
+      const res = await getPieceTraceability(pieceCode, { signal: controller.signal });
+      if (controller.signal.aborted || requestRef.current !== controller) return;
       setData(res);
     } catch (e) {
+      if (controller.signal.aborted || requestRef.current !== controller) return;
       console.error(e);
       setError('Não foi possível carregar a rastreabilidade desta peça.');
     } finally {
-      setLoading(false);
+      if (requestRef.current === controller && !controller.signal.aborted) setLoading(false);
     }
   };
 
@@ -39,6 +46,7 @@ export default function CollectionPieceTraceabilityDrawer({
     if (open && pieceCode) {
       fetchTraceability();
     }
+    return () => { requestRef.current?.abort(); requestRef.current = null; };
   }, [open, pieceCode]);
 
   const handleCopyCode = () => {

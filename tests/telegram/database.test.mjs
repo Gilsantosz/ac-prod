@@ -1,10 +1,11 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
 import { prepareTelegramBatch, deliverTelegramBatch } from '../../supabase/functions/_shared/reportDistribution.ts';
 import { deliverTelegramRun, blockTelegramRun } from '../../supabase/functions/_shared/telegramReportsCore.ts';
 const db = new PGlite();
 let checks = 0;
+let snapshotRaceHook = null;
 const file = async p => readFile(new URL(p, import.meta.url), 'utf8');
 const one = async (sql, params = []) => (await db.query(sql, params)).rows[0];
 const eq = (a, b) => { assert.deepEqual(a, b); checks++; };
@@ -39,6 +40,9 @@ const client = {
       is(field, value) { assert.equal(value, null); plan.filters.push(`${field} IS NULL`); return query; },
       async then(resolve, reject) {
         try {
+          if (table==='report_schedule_runs' && plan.update?.report_snapshot && snapshotRaceHook) {
+            const hook=snapshotRaceHook;snapshotRaceHook=null;await hook(plan);
+          }
           const where = plan.filters.length ? ` WHERE ${plan.filters.join(' AND ')}` : '';
           let sql = `SELECT ${plan.columns} FROM public.ws_data_${table}${where}`;
           if (plan.update) {
@@ -72,7 +76,7 @@ try {
   await db.exec(`CREATE SCHEMA vault; CREATE TABLE vault.secrets(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),name text UNIQUE,secret text); CREATE VIEW vault.decrypted_secrets AS SELECT id,name,secret AS decrypted_secret FROM vault.secrets; CREATE FUNCTION vault.create_secret(s text,n text,d text) RETURNS uuid LANGUAGE sql AS $$ INSERT INTO vault.secrets(name,secret) VALUES(n,s) RETURNING id $$; CREATE FUNCTION vault.update_secret(i uuid,s text) RETURNS void LANGUAGE sql AS $$ UPDATE vault.secrets SET secret=s WHERE id=i $$; GRANT ALL ON report_schedules,report_schedule_runs,report_deliveries TO authenticated,service_role; ALTER TABLE report_schedules ENABLE ROW LEVEL SECURITY; ALTER TABLE report_schedule_runs ENABLE ROW LEVEL SECURITY; ALTER TABLE report_deliveries ENABLE ROW LEVEL SECURITY; CREATE POLICY fixture_original_policy ON report_schedules FOR ALL TO authenticated USING(true) WITH CHECK(true); CREATE POLICY fixture_original_policy ON report_schedule_runs FOR ALL TO authenticated USING(true) WITH CHECK(true); CREATE POLICY fixture_original_policy ON report_deliveries FOR ALL TO authenticated USING(true) WITH CHECK(true);`);
   await db.exec(`CREATE FUNCTION public.get_my_role() RETURNS text LANGUAGE sql STABLE SECURITY DEFINER AS $$SELECT role FROM public.profiles WHERE id=auth.uid()$$;CREATE FUNCTION public.has_permission(text) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER AS $$SELECT coalesce((permissions->>$1)::boolean,false) OR role='admin' FROM public.profiles WHERE id=auth.uid()$$;`);
   await db.exec(`CREATE FUNCTION public.block_external_email_group_member() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$BEGIN IF NEW.profile_id IS NULL OR NEW.external_email IS NOT NULL THEN RAISE EXCEPTION 'Legacy profile required';END IF;RETURN NEW;END$$;CREATE TRIGGER trg_block_external_email_group_member BEFORE INSERT OR UPDATE ON public.email_recipient_group_members FOR EACH ROW EXECUTE FUNCTION public.block_external_email_group_member();`);
-  for (const name of ['20261001135844_sector_profile_grants_editor_v1', '20261001171651_sector_workspace_isolation_v1', '20261001173446_sector_legacy_import_assignment_v1', '20261002130410_sector_workspace_review_guards', '20261008161823_telegram_production_reports','20261010155743_report_delivery_contacts','20261010164423_telegram_bot_safeupdate','20261010165909_telegram_last_productive_day','20261010174304_telegram_scheduled_productive_date','20261011185102_report_external_contacts','20261011185625_report_external_group_guard','20261011191316_report_contact_workspace_api_views']) await db.exec(await file(`../../supabase/migrations/${name}.sql`));
+  for (const name of ['20261001135844_sector_profile_grants_editor_v1', '20261001171651_sector_workspace_isolation_v1', '20261001173446_sector_legacy_import_assignment_v1', '20261002130410_sector_workspace_review_guards', '20261008161823_telegram_production_reports','20261010155743_report_delivery_contacts','20261010164423_telegram_bot_safeupdate','20261010165909_telegram_last_productive_day','20261010174304_telegram_scheduled_productive_date','20261011185102_report_external_contacts','20261011185625_report_external_group_guard','20261011191316_report_contact_workspace_api_views','20261014191056_telegram_distribution_period_v2']) await db.exec(await file(`../../supabase/migrations/${name}.sql`));
   await db.exec(`ALTER TABLE report_schedules ADD COLUMN IF NOT EXISTS report_date date,ADD COLUMN IF NOT EXISTS report_start_date date,ADD COLUMN IF NOT EXISTS report_end_date date;DROP POLICY fixture_original_policy ON report_schedules;CREATE POLICY report_schedules_write_admin ON report_schedules FOR ALL TO authenticated USING(public.get_my_role() IN('admin','manager')) WITH CHECK(public.get_my_role() IN('admin','manager'));`);
   await db.exec(await file('../../supabase/migrations/20261011185105_report_email_scoped_create.sql'));
   await db.exec(await file('../../supabase/migrations/20261011194205_profile_edit_contact_phone.sql'));
@@ -308,11 +312,53 @@ try {
   const resumedBatch=await prepareTelegramBatch(client,lastSchedule,{id:A,name:'LSM',active:true},{actor:admin,runId:lastBatch.parent.id,override:{date:'2026-01-05'},canonicalData});
   eq(resumedBatch.runs.every(r=>r.report_snapshot.productiveDate==='2026-01-02'),true);
   await denied("UPDATE report_schedule_runs SET period_start='2026-01-05T03:00:00Z' WHERE id=$1",[lastBatch.parent.id],'REPORT_SNAPSHOT_IMMUTABLE');
+  // The generic claim still supplies a default24h range. v2 must freeze the
+  // canonical overnight interval before it freezes recipients or snapshots.
+  await db.query("UPDATE report_schedules SET period_mode='closed_shift',shift_filter=ARRAY['3º Turno'],filter_snapshot=$1 WHERE id=$2",[{shift_window:{start:'22:00',end:'06:00'}},personalSchedule]);
+  const closedSchedule=await one('SELECT * FROM report_schedules WHERE id=$1',[personalSchedule]);
+  const defaultClaim=(await one("INSERT INTO report_schedule_runs(schedule_id,channel,trigger_source,status,idempotency_key,scheduled_for,period_start,period_end) VALUES($1,'telegram','scheduled','processing','fixture-closed-shift-claim',now(),now()-interval '1 day',now()) RETURNING id",[personalSchedule])).id;
+  const closedData={...canonicalData,entries:[
+    {id:'inside-offline',date:'2026-01-03',cell:'Corte LSM',shift:'3º Turno',metric_unit:'pieces',produced:7,approval_status:'valid',report_captured_at:'2026-01-03T02:00:00Z',created_at:'2026-01-03T12:00:00Z'},
+    {id:'after-end',date:'2026-01-03',cell:'Corte LSM',shift:'3º Turno',metric_unit:'pieces',produced:999,approval_status:'valid',report_captured_at:'2026-01-03T09:00:00Z',created_at:'2026-01-03T08:00:00Z'},
+  ]};
+  const closedBatch=await prepareTelegramBatch(client,closedSchedule,{id:A,name:'LSM',active:true},{runId:defaultClaim,override:{date:'2026-01-02'},canonicalData:closedData});
+  const expectedStart='2026-01-03T01:00:00Z',expectedEnd='2026-01-03T09:00:00Z';
+  eq(Date.parse(closedBatch.parent.period_start),Date.parse(expectedStart));eq(Date.parse(closedBatch.parent.period_end),Date.parse(expectedEnd));
+  eq(closedBatch.parent.distribution_snapshot.period.date,'2026-01-02');
+  eq(closedBatch.runs.every(r=>Date.parse(r.period_start)===Date.parse(expectedStart)&&Date.parse(r.period_end)===Date.parse(expectedEnd)),true);
+  eq(closedBatch.runs.every(r=>r.report_snapshot.period.date==='2026-01-02'&&r.report_snapshot.filters.shifts[0]==='3º Turno'),true);
+  eq(closedBatch.runs.every(r=>r.report_snapshot.summary.totalsByUnit.find(u=>u.metric_unit==='pieces').realized===7),true);
+  eq(closedBatch.runs.every(r=>r.report_snapshot.calculationVersion==='goal-summary-v2-closed-shift-time'),true);
+  const frozenClosed=closedBatch.runs.map(r=>JSON.stringify(r.report_snapshot));
+  const replayClosed=await prepareTelegramBatch(client,closedSchedule,{id:A,name:'LSM',active:true},{runId:defaultClaim,override:{date:'2026-01-05'},canonicalData:{...closedData,entries:[]}});
+  eq(replayClosed.runs.map(r=>JSON.stringify(r.report_snapshot)),frozenClosed);
+  await denied("UPDATE report_schedule_runs SET period_end=period_end+interval '1 minute' WHERE id=$1",[defaultClaim],'REPORT_SNAPSHOT_IMMUTABLE');
+  const frozenPeriod=closedBatch.parent.distribution_snapshot.period;
+  await denied('SELECT prepare_telegram_distribution_v2($1,$2,$3)',[personalSchedule,{...frozenPeriod,end:'2026-01-03T10:00:00Z'},admin],'REPORT_PERIOD_INVALID');
+  await denied('SELECT prepare_telegram_distribution_v2($1,$2,$3)',[personalSchedule,{...frozenPeriod,timezone:'UTC'},admin],'REPORT_PERIOD_INVALID');
+  await denied('SELECT prepare_telegram_distribution_v2($1,$2,$3)',[personalSchedule,{...frozenPeriod,shifts:['wrong']},admin],'REPORT_PERIOD_SCOPE_INVALID');
+  await denied('SELECT prepare_telegram_distribution_v2($1,$2,$3)',[personalSchedule,{...frozenPeriod,date:'2099-01-02',from:'2099-01-02',to:'2099-01-02',start:'2099-01-03T01:00:00Z',end:'2099-01-03T09:00:00Z'},admin],'REPORT_PERIOD_NOT_CLOSED');
+  // Simulate another calculation winning the snapshot UPDATE and inserting
+  // its delivery first. Reload that exact winner, tolerate23505, never overwrite.
+  snapshotRaceHook=async plan=>{
+    const runId=plan.values[0],winner={...plan.update.report_snapshot,testText:'Frozen concurrent winner',raceWinner:true};
+    await db.query('UPDATE report_schedule_runs SET report_snapshot=$1,period_start=$2,period_end=$3 WHERE id=$4',[winner,winner.period.start,winner.period.end,runId]);
+    await db.query("INSERT INTO report_deliveries(run_id,schedule_id,channel,destination_snapshot,telegram_parts,status,provider) VALUES($1,$2,'telegram',$3,$4,'queued','telegram')",[runId,personalSchedule,winner.destination,JSON.stringify([{index:0,text:winner.testText,state:'pending',attempts:0}])]);
+  };
+  const raceBatch=await prepareTelegramBatch(client,closedSchedule,{id:A,name:'LSM',active:true},{actor:admin,test:true,attemptKey:'snapshot-race'});
+  const raceWinner=raceBatch.runs.find(r=>r.report_snapshot.raceWinner);
+  eq(Boolean(raceWinner),true);eq(raceWinner.report_snapshot.testText,'Frozen concurrent winner');
+  eq((await one('SELECT count(*)::int AS n FROM report_deliveries WHERE run_id=$1',[raceWinner.id])).n,1);
+  eq((await one('SELECT telegram_parts FROM report_deliveries WHERE run_id=$1',[raceWinner.id])).telegram_parts[0].text,'Frozen concurrent winner');
+  await assert.rejects(prepareTelegramBatch(client,closedSchedule,{id:A,name:'LSM',active:true},{actor:admin,runId:raceBatch.parent.id,test:false}),/REPORT_OCCURRENCE_IMMUTABLE/);checks++;
+  // Keep legacy APIs and subsequent daily test scenarios unchanged.
+  await db.query("UPDATE report_schedules SET period_mode='last_productive_day',shift_filter=ARRAY['1º Turno'],filter_snapshot='{}'::jsonb WHERE id=$1",[personalSchedule]);
   await db.query('SELECT report_contact_v1($1,$2,$3,$4,NULL,true)',[admin,viewer,A,'+5511777777777']);
   eq((await one('SELECT link_verified_at,active FROM telegram_destinations WHERE id=$1',[privateDest])),{link_verified_at:null,active:false});
   await scope(A,'authenticated',admin);
   await denied('SELECT telegram_webhook_config_v1()',[],'permission denied');
   await denied('SELECT prepare_telegram_distribution_v1($1,$2)',[personalSchedule,admin],'permission denied');
+  await denied('SELECT prepare_telegram_distribution_v2($1,$2,$3)',[personalSchedule,frozenPeriod,admin],'permission denied');
   await scope(A);
   // External phones are distribution identities, never Auth/profile accounts.
   const profileCount=(await one('SELECT count(*)::int AS n FROM profiles')).n;
@@ -404,6 +450,40 @@ try {
   eq((await one('SELECT count(*)::int AS n FROM telegram_destinations WHERE active')).n, 0);
   eq(await one('SELECT count(*)::int AS n FROM report_schedule_runs'), historyBeforeRollback);
   eq((await one('SELECT status,report_snapshot FROM report_schedule_runs WHERE id=$1', [run.id])), { status: 'sent', report_snapshot: snapshot });
+  if (process.env.REPORT_PERIOD_METADATA_PATH) {
+    const metadata=await one("SELECT jsonb_build_object('definition',pg_get_functiondef(oid),'md5',md5(pg_get_functiondef(oid)),'owner',pg_get_userbyid(proowner),'acl',proacl::text,'config',proconfig,'definer',prosecdef,'volatility',provolatile) AS evidence FROM pg_proc WHERE oid='public.prepare_telegram_distribution_v2(uuid,jsonb,uuid,uuid,boolean)'::regprocedure");
+    await writeFile(process.env.REPORT_PERIOD_METADATA_PATH,JSON.stringify(metadata,null,2)+'\n');
+  }
+  // The V2 migration can be reapplied only to its own body/permission contract.
+  // Rollback removes only V2 and preserves every historical row and the V1 API.
+  await db.exec('RESET ROLE');
+  const periodMigration=await file('../../supabase/migrations/20261014191056_telegram_distribution_period_v2.sql');
+  const periodRollback=await file('../../supabase/rollbacks/20261014191056_telegram_distribution_period_v2.sql');
+  const periodSignature='public.prepare_telegram_distribution_v2(uuid,jsonb,uuid,uuid,boolean)';
+  const periodDefinition=(await one('SELECT pg_get_functiondef($1::regprocedure) AS body',[periodSignature])).body;
+  const preservedHistory=()=>one(`SELECT
+   (SELECT md5(coalesce(jsonb_agg(to_jsonb(r) ORDER BY id)::text,'[]')) FROM public.report_schedule_runs r) AS runs,
+   (SELECT md5(coalesce(jsonb_agg(to_jsonb(d) ORDER BY id)::text,'[]')) FROM public.report_deliveries d) AS deliveries,
+   md5(pg_get_functiondef('public.prepare_telegram_distribution_v1(uuid,uuid,uuid,boolean)'::regprocedure)) AS v1`);
+  const beforePeriodRollback=await preservedHistory();
+  await db.exec(periodMigration);eq((await one('SELECT pg_get_functiondef($1::regprocedure) AS body',[periodSignature])).body,periodDefinition);
+  await db.exec(`GRANT EXECUTE ON FUNCTION ${periodSignature} TO authenticated`);
+  await assert.rejects(db.exec(periodMigration),/REPORT_PERIOD_V2_FUNCTION_DRIFT/);checks++;
+  await assert.rejects(db.exec(periodRollback),/REPORT_PERIOD_V2_FUNCTION_DRIFT/);checks++;
+  await db.exec(`REVOKE EXECUTE ON FUNCTION ${periodSignature} FROM authenticated`);
+  await db.exec(`ALTER FUNCTION ${periodSignature} STABLE`);
+  await assert.rejects(db.exec(periodMigration),/REPORT_PERIOD_V2_FUNCTION_DRIFT/);checks++;
+  await assert.rejects(db.exec(periodRollback),/REPORT_PERIOD_V2_FUNCTION_DRIFT/);checks++;
+  await db.exec(`ALTER FUNCTION ${periodSignature} VOLATILE`);
+  await db.exec(periodDefinition.replace('PERFORM private.telegram_service_guard();','PERFORM private.telegram_service_guard(); PERFORM 1;'));
+  await assert.rejects(db.exec(periodMigration),/REPORT_PERIOD_V2_FUNCTION_DRIFT/);checks++;
+  await assert.rejects(db.exec(periodRollback),/REPORT_PERIOD_V2_FUNCTION_DRIFT/);checks++;
+  await db.exec(periodDefinition);
+  await db.exec(periodRollback);eq((await one('SELECT to_regprocedure($1) AS identity',[periodSignature])).identity,null);
+  eq(await preservedHistory(),beforePeriodRollback);
+  await db.exec(periodRollback);checks++;
+  await db.exec(periodMigration);eq((await one('SELECT pg_get_functiondef($1::regprocedure) AS body',[periodSignature])).body,periodDefinition);
+  eq(await preservedHistory(),beforePeriodRollback);
   console.log(JSON.stringify({ status: 'passed', checks, sector_isolation: true, immutable_snapshot: true, duplicate_send_blocked: true, multipart_persisted: true, unknown_not_retried: true, history_survives_schedule_deletion: true }));
 } catch (e) { console.error('Telegram database test failed:', e.message, e.where, e.detail); process.exitCode = 1; }
 finally { await db.close(); }

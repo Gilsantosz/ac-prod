@@ -39,6 +39,27 @@ jobs:
       - run: node tests/quality/collection-bounded-receipts.test.mjs
         env:
           PGLITE_MODULE: /tmp/quality-test-engine/node_modules/@electric-sql/pglite/dist/index.js
+      - run: node tests/quality/collection-response-point.test.mjs
+        env:
+          PGLITE_MODULE: /tmp/quality-test-engine/node_modules/@electric-sql/pglite/dist/index.js
+      - run: node tests/quality/collection-progress-canonical.test.mjs
+        env:
+          PGLITE_MODULE: /tmp/quality-test-engine/node_modules/@electric-sql/pglite/dist/index.js
+      - run: node tests/quality/collection-history-point.test.mjs
+        env:
+          PGLITE_MODULE: /tmp/quality-test-engine/node_modules/@electric-sql/pglite/dist/index.js
+      - run: node tests/quality/collection-history-operator-cache.test.mjs
+        env:
+          PGLITE_MODULE: /tmp/quality-test-engine/node_modules/@electric-sql/pglite/dist/index.js
+      - run: node tests/quality/kanban-authenticated-rls.test.mjs
+        env:
+          PGLITE_MODULE: /tmp/quality-test-engine/node_modules/@electric-sql/pglite/dist/index.js
+      - run: node tests/quality/collection-ingress-progress.test.mjs
+        env:
+          PGLITE_MODULE: /tmp/quality-test-engine/node_modules/@electric-sql/pglite/dist/index.js
+      - run: node tests/quality/collection-final-notifications.test.mjs
+        env:
+          PGLITE_MODULE: /tmp/quality-test-engine/node_modules/@electric-sql/pglite/dist/index.js
       - run: node tests/quality/collection-legacy-wakeup.test.mjs
         env:
           PGLITE_MODULE: /tmp/quality-test-engine/node_modules/@electric-sql/pglite/dist/index.js

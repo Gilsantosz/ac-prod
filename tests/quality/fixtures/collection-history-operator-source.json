@@ -1,0 +1,7 @@
+[
+  {
+    "operator_view": " SELECT id,\n    name,\n    role,\n    active,\n    created_at,\n    registration,\n    login_name,\n    primary_cell,\n    cells,\n    shift,\n    login_enabled,\n    last_login_at,\n    profile_id,\n    registration_normalized,\n    credential_hash,\n    primary_cell_id,\n    primary_machine_id,\n    failed_login_count,\n    locked_until,\n    deactivated_at,\n    deactivated_by,\n    replacement_enabled,\n    shift_start_time,\n    shift_end_time,\n    timezone\n   FROM operators r\n  WHERE private.ws_matches_in_sector(( SELECT private.ws_requested_sector() AS ws_requested_sector), 'operators'::text, to_jsonb(r.*));",
+    "source_hash": "76ab4b5366a561b35aeefc1296551abb",
+    "list_hash": "7c060dbc6a0ef097c541d3978e6e320e"
+  }
+]

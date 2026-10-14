@@ -2,6 +2,7 @@ import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useStaggeredQueryPolling } from '@/hooks/useStaggeredQueryPolling';
 import { RadioTower, ScanLine } from 'lucide-react';
 import { toast } from 'sonner';
 import PageHeader from '@/components/ui/PageHeader';
@@ -371,10 +372,11 @@ export default function TraceabilityCollection({ embedded = false }) {
   // Carregar Parada Ativa se existir
   const { data: activeDowntime, refetch: refetchActiveDowntime } = useQuery({
     queryKey: ['active-downtime', cellName, machine?.id],
-    queryFn: () => getActiveDowntime({ machineId: machine?.id || null, cellId: null }),
+    queryFn: ({ signal }) => getActiveDowntime({ machineId: machine?.id || null, cellId: null, signal }),
     enabled: !!cellName,
-    refetchInterval: 10000
+    refetchInterval: false,
   });
+  useStaggeredQueryPolling(queryClient, ['active-downtime', cellName, machine?.id], !!cellName);
 
   // Filtrar máquinas autorizadas do operador para a célula selecionada
   const displayMachines = useMemo(() => {
@@ -675,24 +677,27 @@ export default function TraceabilityCollection({ embedded = false }) {
   useEffect(() => {
     if (!selectedPiece?.id && !selectedPiece?.piece_uid) {
       setSelectedPieceEvents([]);
+      setLoadingPieceEvents(false);
       return;
     }
     let isMounted = true;
+    const controller = new AbortController();
     const targetKey = selectedPiece.id || selectedPiece.piece_uid;
     const loadEvents = async () => {
       setLoadingPieceEvents(true);
       try {
-        const res = await getPieceTraceability(targetKey);
+        const res = await getPieceTraceability(targetKey, { signal: controller.signal });
         if (!isMounted) return;
         setSelectedPieceEvents(res.readings || []);
       } catch (e) {
+        if (controller.signal.aborted) return;
         console.error(e);
       } finally {
         if (isMounted) setLoadingPieceEvents(false);
       }
     };
     loadEvents();
-    return () => { isMounted = false; };
+    return () => { isMounted = false; controller.abort(); };
   }, [selectedPiece?.id, selectedPiece?.piece_uid, refreshReadsSignal]);
 
   // ─── Função que processa um evento da fila ──────────────────────────────────
