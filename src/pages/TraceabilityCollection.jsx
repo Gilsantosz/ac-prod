@@ -60,6 +60,7 @@ import {
 } from '@/lib/collectionService';
 import { applyCollectionTerminalResultToCache, collectionSnapshotIsBehindDecision, collectionSnapshotMatchesPendingLot, preserveCollectionSnapshotIdentity } from '@/lib/collectionLocalProjection';
 import { resolveCollectionSnapshotAfterLocalUpdates, scheduleCollectionCounterReconciliation } from '@/hooks/collectionCounterReconciliation';
+import { useCollectionLotKpiReconciliation } from '@/hooks/useCollectionLotKpiReconciliation';
 
 const COLLECTION_STATUS_TOAST_ID = 'collection-live-status';
 const COLLECTION_SAFETY_RECONCILIATION_MIN_MS = 60_000;
@@ -632,18 +633,12 @@ export default function TraceabilityCollection({ embedded = false }) {
     queryClient, shift, shiftKpis.counter_reconciliation_required,
     shiftRange.dateFrom, shiftRange.dateTo, kpiBatchId]);
 
-  // Uma troca de lote exige nova base de contagem. A coleta segue imediatamente;
-  // no máximo três snapshots reconciliam essa transição, sem GET por leitura.
-  useEffect(() => {
-    if (!kpis.lot_kpis_stale) return undefined;
-    const timers = [3_000, 8_000, 35_000].map((delay) => window.setTimeout(() => {
-      scheduleCollectionQueryInvalidation(queryClient, {
-        queryKey: ['collection-kpis', cellName, machine?.id],
-      });
-    }, delay));
-    return () => timers.forEach((timer) => window.clearTimeout(timer));
-  }, [cellName, kpis.lot_kpis_stale, kpis.active_context?.active_pcp_import_batch_id,
-    kpis.active_context?.active_general_lot_code, machine?.id, queryClient]);
+  useCollectionLotKpiReconciliation({
+    queryClient,
+    cellName,
+    machineId: machine?.id,
+    stale: kpis.lot_kpis_stale,
+  });
 
   useEffect(() => () => {
     if (refreshReadsTimerRef.current !== null) clearTimeout(refreshReadsTimerRef.current);
