@@ -26,4 +26,13 @@ describe('Participantes no histórico',()=>{
    expect(await enrichCollectionTeamHistory([{id:'legacy'}])).toEqual([{id:'legacy'}]);
    expect(rpc).not.toHaveBeenCalled();
  });
+ it('passa sinal para100IDs e aborto impede lote seguinte sem devolver equipe indisponível',async()=>{
+   const ac=new AbortController();let finish;const promise=new Promise(resolve=>{finish=resolve;});
+   const abortSignal=vi.fn().mockReturnValue(promise);rpc.mockReturnValue({abortSignal});
+   const work=enrichCollectionTeamHistory(Array.from({length:101},(_,i)=>({client_event_id:`event-${i}`})),{signal:ac.signal});
+   ac.abort();finish({data:{},error:null});
+   await expect(work).rejects.toMatchObject({name:'AbortError'});
+   expect(abortSignal).toHaveBeenCalledWith(ac.signal);expect(rpc).toHaveBeenCalledTimes(1);
+ });
+
 });

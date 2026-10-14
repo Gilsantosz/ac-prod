@@ -58,6 +58,28 @@ describe('CollectionRecentReadsPanel realtime refresh', () => {
     vi.restoreAllMocks();
   });
 
+  it('cancela history e count com mesmo sinal ao trocar célula e não cancela o novo filtro', async () => {
+    mocks.getCollectionHistory.mockImplementation(() => new Promise(() => {}));
+    mocks.getCollectionHistoryCount.mockImplementation(() => new Promise(() => {}));
+    const view = renderPanel(<CollectionRecentReadsPanel cellName="Corte" cellId="cell-1" realtimeEnabled={false} periodicReconciliationEnabled={false} onSelectPiece={vi.fn()} />);
+    await flushInitialQuery();
+    const firstHistory=mocks.getCollectionHistory.mock.calls[0][0];
+    const firstCount=mocks.getCollectionHistoryCount.mock.calls[0][0];
+    expect(firstHistory.signal).toBeInstanceOf(AbortSignal);
+    expect(firstCount.signal).toBe(firstHistory.signal);
+    expect(firstHistory.signal.aborted).toBe(false);
+    view.rerender(<CollectionRecentReadsPanel cellName="Bordo" cellId="cell-2" realtimeEnabled={false} periodicReconciliationEnabled={false} onSelectPiece={vi.fn()} />);
+    await flushInitialQuery();
+    expect(firstHistory.signal.aborted).toBe(true);
+    const next=mocks.getCollectionHistory.mock.calls.at(-1)[0];
+    expect(next).toMatchObject({cellId:'cell-2',cellName:'Bordo',workstationId:null,operatorId:null,limit:50});
+    expect(next.signal).not.toBe(firstHistory.signal);
+    expect(next.signal.aborted).toBe(false);
+    expect(mocks.getCollectionHistoryCount.mock.calls.at(-1)[0].signal).toBe(next.signal);
+    view.unmount();
+    expect(next.signal.aborted).toBe(true);
+  });
+
   it('aplica INSERT e UPDATE terminais no cache sem novo GET ou COUNT', async () => {
     const view = renderPanel(
       <CollectionRecentReadsPanel

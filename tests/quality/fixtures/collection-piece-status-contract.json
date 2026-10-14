@@ -1,0 +1,437 @@
+{
+  "view": {
+    "acl": [
+      "postgres=a*r*w*d*D*x*t*m/postgres",
+      "authenticated=r/postgres",
+      "service_role=r/postgres"
+    ],
+    "owner": "postgres",
+    "options": [
+      "security_barrier=true",
+      "security_invoker=true"
+    ],
+    "definition": " SELECT id,\n    piece_uid,\n    traceability_code,\n    production_order_id,\n    lot_id,\n    module_name,\n    environment,\n    piece_name,\n    description,\n    material,\n    color,\n    thickness,\n    width,\n    height,\n    length,\n    grain_direction,\n    edge_front,\n    edge_back,\n    edge_left,\n    edge_right,\n    requires_cut,\n    requires_edge,\n    requires_cnc,\n    requires_joinery,\n    requires_separation,\n    requires_packaging,\n    current_stage,\n    status,\n    source_origin,\n    cut_plan_id,\n    cut_plan_item_id,\n    optimizer_reference,\n    original_piece_id,\n    is_replacement,\n    is_blocked,\n    block_reason,\n    blocked_at,\n    blocked_by,\n    legacy_lot_item_id,\n    legacy_production_lot_item_id,\n    created_by,\n    created_at,\n    updated_at,\n    route_template_id,\n    route_steps,\n    completed_steps,\n    rework_status,\n    replacement_status,\n    packaging_status,\n    volume_id,\n    quantity,\n    pcp_import_batch_id,\n    manual_joinery,\n    manual_joinery_reason,\n    is_rework,\n    lot_code,\n    order_number,\n    customer_name,\n    environment_name,\n    production_status,\n    lot_item_id,\n    item_id,\n    piece_code,\n    sequence_number,\n    total_in_lot,\n    is_active,\n    general_lot_code\n   FROM production_pieces r\n  WHERE\n        CASE\n            WHEN (( SELECT private.ws_requested_sector() AS ws_requested_sector)) IS NULL AND ((( SELECT auth.role() AS role)) = 'service_role'::text OR (( SELECT auth.role() AS role)) IS NULL AND (( SELECT auth.uid() AS uid)) IS NULL) THEN true\n            ELSE (EXISTS ( SELECT 1\n               FROM private.ws_authorized_ownership_v2 a\n              WHERE a.relation_name = 'production_pieces'::text AND a.resource_id = r.id::text)) OR (EXISTS ( SELECT 1\n               FROM private.ws_authorized_unowned_v2 u\n              WHERE u.relation_name = 'production_pieces'::text AND u.resource_id = r.id))\n        END;"
+  },
+  "columns": [
+    {
+      "name": "id",
+      "type": "uuid"
+    },
+    {
+      "name": "piece_uid",
+      "type": "text"
+    },
+    {
+      "name": "traceability_code",
+      "type": "text"
+    },
+    {
+      "name": "production_order_id",
+      "type": "uuid"
+    },
+    {
+      "name": "lot_id",
+      "type": "uuid"
+    },
+    {
+      "name": "module_name",
+      "type": "text"
+    },
+    {
+      "name": "environment",
+      "type": "text"
+    },
+    {
+      "name": "piece_name",
+      "type": "text"
+    },
+    {
+      "name": "description",
+      "type": "text"
+    },
+    {
+      "name": "material",
+      "type": "text"
+    },
+    {
+      "name": "color",
+      "type": "text"
+    },
+    {
+      "name": "thickness",
+      "type": "numeric(8,2)"
+    },
+    {
+      "name": "width",
+      "type": "numeric(8,2)"
+    },
+    {
+      "name": "height",
+      "type": "numeric(8,2)"
+    },
+    {
+      "name": "length",
+      "type": "numeric(8,2)"
+    },
+    {
+      "name": "grain_direction",
+      "type": "text"
+    },
+    {
+      "name": "edge_front",
+      "type": "text"
+    },
+    {
+      "name": "edge_back",
+      "type": "text"
+    },
+    {
+      "name": "edge_left",
+      "type": "text"
+    },
+    {
+      "name": "edge_right",
+      "type": "text"
+    },
+    {
+      "name": "requires_cut",
+      "type": "boolean"
+    },
+    {
+      "name": "requires_edge",
+      "type": "boolean"
+    },
+    {
+      "name": "requires_cnc",
+      "type": "boolean"
+    },
+    {
+      "name": "requires_joinery",
+      "type": "boolean"
+    },
+    {
+      "name": "requires_separation",
+      "type": "boolean"
+    },
+    {
+      "name": "requires_packaging",
+      "type": "boolean"
+    },
+    {
+      "name": "current_stage",
+      "type": "text"
+    },
+    {
+      "name": "status",
+      "type": "text"
+    },
+    {
+      "name": "source_origin",
+      "type": "text"
+    },
+    {
+      "name": "cut_plan_id",
+      "type": "uuid"
+    },
+    {
+      "name": "cut_plan_item_id",
+      "type": "uuid"
+    },
+    {
+      "name": "optimizer_reference",
+      "type": "text"
+    },
+    {
+      "name": "original_piece_id",
+      "type": "uuid"
+    },
+    {
+      "name": "is_replacement",
+      "type": "boolean"
+    },
+    {
+      "name": "is_blocked",
+      "type": "boolean"
+    },
+    {
+      "name": "block_reason",
+      "type": "text"
+    },
+    {
+      "name": "blocked_at",
+      "type": "timestamp with time zone"
+    },
+    {
+      "name": "blocked_by",
+      "type": "uuid"
+    },
+    {
+      "name": "legacy_lot_item_id",
+      "type": "uuid"
+    },
+    {
+      "name": "legacy_production_lot_item_id",
+      "type": "uuid"
+    },
+    {
+      "name": "created_by",
+      "type": "uuid"
+    },
+    {
+      "name": "created_at",
+      "type": "timestamp with time zone"
+    },
+    {
+      "name": "updated_at",
+      "type": "timestamp with time zone"
+    },
+    {
+      "name": "route_template_id",
+      "type": "uuid"
+    },
+    {
+      "name": "route_steps",
+      "type": "text[]"
+    },
+    {
+      "name": "completed_steps",
+      "type": "text[]"
+    },
+    {
+      "name": "rework_status",
+      "type": "text"
+    },
+    {
+      "name": "replacement_status",
+      "type": "text"
+    },
+    {
+      "name": "packaging_status",
+      "type": "text"
+    },
+    {
+      "name": "volume_id",
+      "type": "uuid"
+    },
+    {
+      "name": "quantity",
+      "type": "integer"
+    },
+    {
+      "name": "pcp_import_batch_id",
+      "type": "uuid"
+    },
+    {
+      "name": "manual_joinery",
+      "type": "boolean"
+    },
+    {
+      "name": "manual_joinery_reason",
+      "type": "text"
+    },
+    {
+      "name": "is_rework",
+      "type": "boolean"
+    },
+    {
+      "name": "lot_code",
+      "type": "text"
+    },
+    {
+      "name": "order_number",
+      "type": "text"
+    },
+    {
+      "name": "customer_name",
+      "type": "text"
+    },
+    {
+      "name": "environment_name",
+      "type": "text"
+    },
+    {
+      "name": "production_status",
+      "type": "text"
+    },
+    {
+      "name": "lot_item_id",
+      "type": "uuid"
+    },
+    {
+      "name": "item_id",
+      "type": "uuid"
+    },
+    {
+      "name": "piece_code",
+      "type": "text"
+    },
+    {
+      "name": "sequence_number",
+      "type": "integer"
+    },
+    {
+      "name": "total_in_lot",
+      "type": "integer"
+    },
+    {
+      "name": "is_active",
+      "type": "boolean"
+    },
+    {
+      "name": "general_lot_code",
+      "type": "text"
+    }
+  ],
+  "policies": [
+    {
+      "name": "pieces_insert_rpc_only",
+      "qual": null,
+      "roles": [
+        "authenticated"
+      ],
+      "command": "INSERT",
+      "permissive": "PERMISSIVE",
+      "with_check": "false"
+    },
+    {
+      "name": "pieces_update_rpc_only",
+      "qual": "false",
+      "roles": [
+        "authenticated"
+      ],
+      "command": "UPDATE",
+      "permissive": "PERMISSIVE",
+      "with_check": null
+    },
+    {
+      "name": "production_pieces_scoped_read",
+      "qual": "((( SELECT auth.uid() AS uid) IS NOT NULL) AND (( SELECT current_profile_has_global_cell_access() AS current_profile_has_global_cell_access) OR (lot_id IN ( SELECT current_profile_readable_lot_ids() AS current_profile_readable_lot_ids)) OR (production_order_id IN ( SELECT current_profile_readable_order_ids() AS current_profile_readable_order_ids)) OR (id IN ( SELECT current_profile_readable_recorded_piece_ids() AS current_profile_readable_recorded_piece_ids))))",
+      "roles": [
+        "authenticated"
+      ],
+      "command": "SELECT",
+      "permissive": "PERMISSIVE",
+      "with_check": null
+    },
+    {
+      "name": "workspace_selected_read",
+      "qual": "((EXISTS ( SELECT 1\n   FROM private.ws_authorized_ownership_v2 a\n  WHERE ((a.relation_name = 'production_pieces'::text) AND (a.resource_id = (production_pieces.id)::text)))) OR (EXISTS ( SELECT 1\n   FROM private.ws_authorized_unowned_v2 u\n  WHERE ((u.relation_name = 'production_pieces'::text) AND (u.resource_id = production_pieces.id)))))",
+      "roles": [
+        "authenticated"
+      ],
+      "command": "SELECT",
+      "permissive": "RESTRICTIVE",
+      "with_check": null
+    }
+  ],
+  "functions": [
+    {
+      "acl": [
+        "postgres=X/postgres",
+        "service_role=X/postgres",
+        "authenticated=X/postgres"
+      ],
+      "owner": "postgres",
+      "config": [
+        "search_path=pg_catalog, public"
+      ],
+      "definer": true,
+      "signature": "can_access_production_lot(uuid)",
+      "definition": "CREATE OR REPLACE FUNCTION public.can_access_production_lot(p_lot_id uuid)\n RETURNS boolean\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public'\nAS $function$\nDECLARE\n  v_order_id uuid;\nBEGIN\n  IF (SELECT auth.uid()) IS NULL THEN\n    RETURN false;\n  END IF;\n\n  IF public.current_profile_has_global_cell_access() THEN\n    RETURN true;\n  END IF;\n\n  SELECT COALESCE(lot.production_order_id, lot.order_id)\n  INTO v_order_id\n  FROM sector_workspace.production_lots lot\n  WHERE lot.id = p_lot_id;\n\n  IF NOT FOUND THEN\n    RETURN false;\n  END IF;\n\n  RETURN\n    EXISTS (\n      SELECT 1\n      FROM sector_workspace.production_lots lot\n      WHERE lot.id = p_lot_id\n        AND public.profile_can_access_cell(lot.current_cell)\n    )\n    OR EXISTS (\n      SELECT 1\n      FROM sector_workspace.production_lot_items item\n      WHERE item.lot_id = p_lot_id\n        AND public.profile_can_access_cell(item.current_cell)\n    )\n    OR EXISTS (\n      SELECT 1\n      FROM sector_workspace.production_routes route\n      WHERE route.lot_id = p_lot_id\n        AND public.profile_can_access_cell(route.cell_name)\n    )\n    OR EXISTS (\n      SELECT 1\n      FROM sector_workspace.production_stage_readings reading\n      WHERE reading.lot_id = p_lot_id\n        AND public.profile_can_access_cell(reading.cell_name)\n    )\n    OR EXISTS (\n      SELECT 1\n      FROM sector_workspace.production_collection_events event\n      WHERE event.lot_id = p_lot_id\n        AND public.profile_can_access_cell(event.cell_name)\n    )\n    OR EXISTS (\n      SELECT 1\n      FROM sector_workspace.production_entries entry\n      WHERE entry.production_order_id = v_order_id\n        AND public.profile_can_access_cell(entry.cell)\n    );\nEND;\n$function$\n",
+      "volatility": "s"
+    },
+    {
+      "acl": [
+        "postgres=X/postgres",
+        "service_role=X/postgres",
+        "authenticated=X/postgres"
+      ],
+      "owner": "postgres",
+      "config": [
+        "search_path=pg_catalog, public"
+      ],
+      "definer": true,
+      "signature": "can_access_production_order(uuid)",
+      "definition": "CREATE OR REPLACE FUNCTION public.can_access_production_order(p_order_id uuid)\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public'\nAS $function$\n  SELECT\n    (SELECT auth.uid()) IS NOT NULL\n    AND (\n      public.current_profile_has_global_cell_access()\n      OR EXISTS (\n        SELECT 1\n        FROM sector_workspace.production_entries entry\n        WHERE entry.production_order_id = p_order_id\n          AND public.profile_can_access_cell(entry.cell)\n      )\n      OR EXISTS (\n        SELECT 1\n        FROM sector_workspace.production_lots lot\n        WHERE COALESCE(lot.production_order_id, lot.order_id) = p_order_id\n          AND public.can_access_production_lot(lot.id)\n      )\n    );\n$function$\n",
+      "volatility": "s"
+    },
+    {
+      "acl": [
+        "postgres=X/postgres",
+        "service_role=X/postgres",
+        "authenticated=X/postgres"
+      ],
+      "owner": "postgres",
+      "config": [
+        "search_path=pg_catalog, public"
+      ],
+      "definer": true,
+      "signature": "can_access_production_piece(uuid)",
+      "definition": "CREATE OR REPLACE FUNCTION public.can_access_production_piece(p_piece_id uuid)\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public'\nAS $function$\n  SELECT EXISTS (\n    SELECT 1\n    FROM sector_workspace.production_pieces piece\n    WHERE piece.id = p_piece_id\n      AND (SELECT auth.uid()) IS NOT NULL\n      AND (\n        public.current_profile_has_global_cell_access()\n        OR (\n          piece.lot_id IS NOT NULL\n          AND public.can_access_production_lot(piece.lot_id)\n        )\n        OR (\n          piece.production_order_id IS NOT NULL\n          AND public.can_access_production_order(piece.production_order_id)\n        )\n        OR EXISTS (\n          SELECT 1\n          FROM sector_workspace.production_stage_readings reading\n          WHERE reading.piece_id = piece.id\n            AND public.profile_can_access_cell(reading.cell_name)\n        )\n      )\n  );\n$function$\n",
+      "volatility": "s"
+    },
+    {
+      "acl": [
+        "postgres=X/postgres",
+        "service_role=X/postgres",
+        "authenticated=X/postgres"
+      ],
+      "owner": "postgres",
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "definer": true,
+      "signature": "current_profile_has_global_cell_access()",
+      "definition": "CREATE OR REPLACE FUNCTION public.current_profile_has_global_cell_access()\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\n  SELECT CASE WHEN NOT private.sector_access_is_enforced() THEN private.sector_legacy_current_profile_has_global_cell_access() ELSE private.sector_is_admin() END;\n$function$\n",
+      "volatility": "s"
+    },
+    {
+      "acl": [
+        "postgres=X/postgres",
+        "service_role=X/postgres",
+        "anon=X/postgres",
+        "authenticated=X/postgres"
+      ],
+      "owner": "postgres",
+      "config": [
+        "search_path=pg_catalog, public"
+      ],
+      "definer": true,
+      "signature": "current_profile_readable_lot_ids()",
+      "definition": "CREATE OR REPLACE FUNCTION public.current_profile_readable_lot_ids()\n RETURNS SETOF uuid\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public'\nAS $function$\nDECLARE allowed_cells text[];\nBEGIN\n  IF (SELECT auth.uid()) IS NULL THEN RETURN; END IF;\n  IF public.current_profile_has_global_cell_access() THEN\n    RETURN QUERY SELECT id FROM sector_workspace.production_lots;\n    RETURN;\n  END IF;\n  allowed_cells := ARRAY(SELECT private.current_profile_authorized_cells());\n  -- Bind the real scope so the planner can choose indexed lookups for one\n  -- physical cell instead of a generic plan that scans every station.\n  RETURN QUERY EXECUTE $scope$\n    WITH allowed AS MATERIALIZED (SELECT unnest($1::text[]) AS name),\n    accessible AS (\n      SELECT lot.id FROM sector_workspace.production_lots lot JOIN allowed ON allowed.name=lot.current_cell\n      UNION\n      SELECT item.lot_id FROM sector_workspace.production_lot_items item JOIN allowed ON allowed.name=item.current_cell\n      UNION\n      SELECT route.lot_id FROM sector_workspace.production_routes route JOIN allowed ON allowed.name=route.cell_name\n      UNION\n      SELECT reading.lot_id FROM sector_workspace.production_stage_readings reading JOIN allowed ON allowed.name=reading.cell_name\n      UNION\n      SELECT event.lot_id FROM sector_workspace.production_collection_events event JOIN allowed ON allowed.name=event.cell_name\n      UNION\n      SELECT lot.id FROM sector_workspace.production_entries entry JOIN allowed ON allowed.name=entry.cell\n      JOIN sector_workspace.production_lots lot ON coalesce(lot.production_order_id,lot.order_id)=entry.production_order_id\n    )\n    SELECT lot.id FROM sector_workspace.production_lots lot JOIN accessible ON accessible.id=lot.id\n  $scope$ USING allowed_cells;\nEND;\n$function$\n",
+      "volatility": "s"
+    },
+    {
+      "acl": [
+        "postgres=X/postgres",
+        "service_role=X/postgres",
+        "anon=X/postgres",
+        "authenticated=X/postgres"
+      ],
+      "owner": "postgres",
+      "config": [
+        "search_path=pg_catalog, public"
+      ],
+      "definer": true,
+      "signature": "current_profile_readable_order_ids()",
+      "definition": "CREATE OR REPLACE FUNCTION public.current_profile_readable_order_ids()\n RETURNS SETOF uuid\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public'\nAS $function$\nDECLARE allowed_cells text[]; allowed_lots uuid[];\nBEGIN\n  IF (SELECT auth.uid()) IS NULL THEN RETURN; END IF;\n  IF public.current_profile_has_global_cell_access() THEN\n    RETURN QUERY SELECT id FROM sector_workspace.production_orders;\n    RETURN;\n  END IF;\n  allowed_cells := ARRAY(SELECT private.current_profile_authorized_cells());\n  allowed_lots := ARRAY(SELECT public.current_profile_readable_lot_ids());\n  RETURN QUERY EXECUTE $scope$\n    WITH allowed AS MATERIALIZED (SELECT unnest($1::text[]) AS name),\n    allowed_lots AS MATERIALIZED (SELECT unnest($2::uuid[]) AS id),\n    accessible AS (\n      SELECT entry.production_order_id AS id FROM sector_workspace.production_entries entry\n      JOIN allowed ON allowed.name=entry.cell\n      UNION\n      SELECT coalesce(lot.production_order_id,lot.order_id) FROM sector_workspace.production_lots lot\n      JOIN allowed_lots ON allowed_lots.id=lot.id\n    )\n    SELECT orders.id FROM sector_workspace.production_orders orders JOIN accessible ON accessible.id=orders.id\n  $scope$ USING allowed_cells,allowed_lots;\nEND;\n$function$\n",
+      "volatility": "s"
+    },
+    {
+      "acl": [
+        "postgres=X/postgres",
+        "service_role=X/postgres",
+        "anon=X/postgres",
+        "authenticated=X/postgres"
+      ],
+      "owner": "postgres",
+      "config": [
+        "search_path=pg_catalog, public"
+      ],
+      "definer": true,
+      "signature": "current_profile_readable_recorded_piece_ids()",
+      "definition": "CREATE OR REPLACE FUNCTION public.current_profile_readable_recorded_piece_ids()\n RETURNS SETOF uuid\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public'\nAS $function$\nDECLARE allowed_cells text[];\nBEGIN\n  IF (SELECT auth.uid()) IS NULL THEN RETURN; END IF;\n  -- profile_can_access_cell rejects NULL active as well as false. Preserve\n  -- that rule even though the separate global-access helper allows NULL.\n  IF public.current_profile_has_global_cell_access() AND EXISTS (\n    SELECT 1 FROM sector_workspace.profiles profile WHERE profile.id=(SELECT auth.uid()) AND profile.active IS TRUE\n  ) THEN\n    RETURN QUERY SELECT DISTINCT reading.piece_id FROM sector_workspace.production_stage_readings reading\n      WHERE reading.piece_id IS NOT NULL AND nullif(btrim(reading.cell_name),'') IS NOT NULL;\n    RETURN;\n  END IF;\n  allowed_cells := ARRAY(SELECT private.current_profile_authorized_cells());\n  RETURN QUERY EXECUTE $scope$\n    SELECT DISTINCT reading.piece_id FROM sector_workspace.production_stage_readings reading\n    WHERE reading.piece_id IS NOT NULL AND reading.cell_name=ANY($1::text[])\n  $scope$ USING allowed_cells;\nEND;\n$function$\n",
+      "volatility": "s"
+    }
+  ]
+}

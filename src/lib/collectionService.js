@@ -19,7 +19,28 @@ function normalizeCurrentPieceStatus(piece) {
   return status || null;
 }
 
-async function enrichCollectionRowsWithCurrentPieceStatus(rows, requestedStatus = null) {
+function assertCollectionReadActive(signal) {
+  if (signal?.aborted) throw new DOMException('Consulta de coleta cancelada.', 'AbortError');
+}
+
+/** Preserve the exact current-piece DTO; the RPC handles at most 50 UUIDs per call. */
+export async function getCollectionPieceStatuses(pieceIds = [], { signal } = {}) {
+  const ids = [...new Set(pieceIds.filter(Boolean))];
+  const pieces = [];
+  for (let start = 0; start < ids.length; start += 50) {
+    assertCollectionReadActive(signal);
+    let query = supabase.rpc('get_collection_piece_statuses_v1', { p_piece_ids: ids.slice(start, start + 50) });
+    if (signal) query = query.abortSignal(signal);
+    const { data, error } = await query;
+    assertCollectionReadActive(signal);
+    if (error) throw error;
+    pieces.push(...(data || []));
+  }
+  assertCollectionReadActive(signal);
+  return pieces;
+}
+
+async function enrichCollectionRowsWithCurrentPieceStatus(rows, requestedStatus = null, signal) {
   // A decisão e a etapa pertencem à leitura. A peça pode ter avançado ou ter
   // sido substituída depois; esse estado atual fica em campos independentes.
   const readings = (rows || []).map((row) => {
@@ -49,12 +70,11 @@ async function enrichCollectionRowsWithCurrentPieceStatus(rows, requestedStatus 
   const pieceIds = [...new Set(readings.map((row) => row.piece_id).filter(Boolean))];
   if (!pieceIds.length) return filterReadings(readings);
 
-  const { data: pieces, error } = await supabase
-    .from('production_pieces')
-    .select('id,status,replacement_status,lot_id,lot_code,order_number,customer_name,current_stage,piece_uid,traceability_code,piece_name,route_steps,completed_steps')
-    .in('id', pieceIds);
-
-  if (error) {
+  let pieces;
+  try {
+    pieces = await getCollectionPieceStatuses(pieceIds, { signal });
+  } catch (error) {
+    assertCollectionReadActive(signal);
     console.warn('Não foi possível sincronizar o estado atual das peças no histórico:', error);
     return filterReadings(readings);
   }
@@ -96,12 +116,14 @@ export async function getCollectionHistory({
   limit = 50,
   offset = 0,
   dateFrom = null,
-  dateTo = null
+  dateTo = null,
+  signal
 }) {
   const trimmedName = cellName?.trim();
   const resolvedCellId = cellId || null;
 
-  const { data, error } = await supabase.rpc('get_collection_history', {
+  assertCollectionReadActive(signal);
+  let query = supabase.rpc('get_collection_history', {
     p_cell_id: resolvedCellId,
     p_workstation_id: workstationId,
     p_operator_id: operatorId,
@@ -114,13 +136,19 @@ export async function getCollectionHistory({
     p_date_to: dateTo,
     p_cell_name: trimmedName
   });
+  if (signal) query = query.abortSignal(signal);
+  const { data, error } = await query;
+  assertCollectionReadActive(signal);
 
   if (error) {
     console.error('rpc get_collection_history error:', error);
     throw error;
   }
-  const rows = await enrichCollectionRowsWithCurrentPieceStatus(data || [], status);
-  return enrichCollectionTeamHistory(rows);
+  const rows = await enrichCollectionRowsWithCurrentPieceStatus(data || [], status, signal);
+  assertCollectionReadActive(signal);
+  const enriched = await enrichCollectionTeamHistory(rows, { signal });
+  assertCollectionReadActive(signal);
+  return enriched;
 }
 
 /**
@@ -135,12 +163,14 @@ export async function getCollectionHistoryCount({
   status = null,
   lotId = null,
   dateFrom = null,
-  dateTo = null
+  dateTo = null,
+  signal
 }) {
   const trimmedName = cellName?.trim();
   const resolvedCellId = cellId || null;
 
-  const { data, error } = await supabase.rpc('get_collection_history_count', {
+  assertCollectionReadActive(signal);
+  let query = supabase.rpc('get_collection_history_count', {
     p_cell_id: resolvedCellId,
     p_workstation_id: workstationId,
     p_operator_id: operatorId,
@@ -151,6 +181,9 @@ export async function getCollectionHistoryCount({
     p_date_to: dateTo,
     p_cell_name: trimmedName
   });
+  if (signal) query = query.abortSignal(signal);
+  const { data, error } = await query;
+  assertCollectionReadActive(signal);
 
   if (error) throw error;
   return Number(data || 0);

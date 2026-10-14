@@ -1,0 +1,419 @@
+{
+  "table": {
+    "acl": [
+      "postgres=a*r*w*d*D*x*t*m/postgres",
+      "anon=arwdDxt/postgres",
+      "authenticated=arwdDxt/postgres",
+      "service_role=arwdDxt/postgres"
+    ],
+    "rls": true,
+    "name": "production_pieces",
+    "owner": "postgres",
+    "forced": false
+  },
+  "views": [
+    {
+      "acl": [
+        "postgres=arwdDxtm/postgres",
+        "authenticated=r/postgres",
+        "service_role=r/postgres"
+      ],
+      "name": "private.ws_authorized_ownership_v2",
+      "owner": "postgres",
+      "options": [
+        "security_barrier=true",
+        "security_invoker=false"
+      ],
+      "body_md5": "23cdd7e8ac3e9c39ff938e3f2f63da5e"
+    },
+    {
+      "acl": [
+        "postgres=arwdDxtm/postgres",
+        "authenticated=r/postgres",
+        "service_role=r/postgres"
+      ],
+      "name": "private.ws_authorized_unowned_v2",
+      "owner": "postgres",
+      "options": [
+        "security_barrier=true",
+        "security_invoker=false"
+      ],
+      "body_md5": "78d8473bac0a9bba6326726d84d299ad"
+    },
+    {
+      "acl": [
+        "postgres=a*r*w*d*D*x*t*m/postgres",
+        "authenticated=r/postgres",
+        "service_role=r/postgres"
+      ],
+      "name": "sector_workspace.production_collection_events",
+      "owner": "postgres",
+      "options": [
+        "security_barrier=true",
+        "security_invoker=true"
+      ],
+      "body_md5": "99e68cab7d6c09efc774d6b0acd097f3"
+    },
+    {
+      "acl": [
+        "postgres=a*r*w*d*D*x*t*m/postgres",
+        "authenticated=r/postgres",
+        "service_role=r/postgres"
+      ],
+      "name": "sector_workspace.production_entries",
+      "owner": "postgres",
+      "options": [
+        "security_barrier=true",
+        "security_invoker=true"
+      ],
+      "body_md5": "056619daaf28ed1b96d8511b20260f65"
+    },
+    {
+      "acl": [
+        "postgres=a*r*w*d*D*x*t*m/postgres",
+        "authenticated=r/postgres",
+        "service_role=r/postgres"
+      ],
+      "name": "sector_workspace.production_lot_items",
+      "owner": "postgres",
+      "options": [
+        "security_barrier=true",
+        "security_invoker=true"
+      ],
+      "body_md5": "195a4dd53f0ca7fa9e5c2797347ecb4c"
+    },
+    {
+      "acl": [
+        "postgres=a*r*w*d*D*x*t*m/postgres",
+        "authenticated=r/postgres",
+        "service_role=r/postgres"
+      ],
+      "name": "sector_workspace.production_lots",
+      "owner": "postgres",
+      "options": [
+        "security_barrier=true",
+        "security_invoker=true"
+      ],
+      "body_md5": "faba86341449b8cca9056effc1c948b4"
+    },
+    {
+      "acl": [
+        "postgres=a*r*w*d*D*x*t*m/postgres",
+        "authenticated=r/postgres",
+        "service_role=r/postgres"
+      ],
+      "name": "sector_workspace.production_orders",
+      "owner": "postgres",
+      "options": [
+        "security_barrier=true",
+        "security_invoker=true"
+      ],
+      "body_md5": "aa5c0e1eab095abb2d21af4d01749053"
+    },
+    {
+      "acl": [
+        "postgres=a*r*w*d*D*x*t*m/postgres",
+        "authenticated=r/postgres",
+        "service_role=r/postgres"
+      ],
+      "name": "sector_workspace.production_pieces",
+      "owner": "postgres",
+      "options": [
+        "security_barrier=true",
+        "security_invoker=true"
+      ],
+      "body_md5": "fb8ce77657bef3e48a6830de13dd8361"
+    },
+    {
+      "acl": [
+        "postgres=a*r*w*d*D*x*t*m/postgres",
+        "authenticated=r/postgres",
+        "service_role=r/postgres"
+      ],
+      "name": "sector_workspace.production_routes",
+      "owner": "postgres",
+      "options": [
+        "security_barrier=true",
+        "security_invoker=true"
+      ],
+      "body_md5": "a15fa606856e7d5a587f313eebbee342"
+    },
+    {
+      "acl": [
+        "postgres=a*r*w*d*D*x*t*m/postgres",
+        "authenticated=r/postgres",
+        "service_role=r/postgres"
+      ],
+      "name": "sector_workspace.production_stage_readings",
+      "owner": "postgres",
+      "options": [
+        "security_barrier=true",
+        "security_invoker=true"
+      ],
+      "body_md5": "ee7c82e6b779be80a7f73f483b2cdd53"
+    }
+  ],
+  "policies": [
+    {
+      "name": "production_pieces_scoped_read",
+      "qual": "((( SELECT auth.uid() AS uid) IS NOT NULL) AND (( SELECT current_profile_has_global_cell_access() AS current_profile_has_global_cell_access) OR (lot_id IN ( SELECT current_profile_readable_lot_ids() AS current_profile_readable_lot_ids)) OR (production_order_id IN ( SELECT current_profile_readable_order_ids() AS current_profile_readable_order_ids)) OR (id IN ( SELECT current_profile_readable_recorded_piece_ids() AS current_profile_readable_recorded_piece_ids))))",
+      "roles": [
+        "authenticated"
+      ],
+      "command": "SELECT",
+      "permissive": "PERMISSIVE",
+      "with_check": null
+    },
+    {
+      "name": "workspace_selected_read",
+      "qual": "((EXISTS ( SELECT 1\n   FROM private.ws_authorized_ownership_v2 a\n  WHERE ((a.relation_name = 'production_pieces'::text) AND (a.resource_id = (production_pieces.id)::text)))) OR (EXISTS ( SELECT 1\n   FROM private.ws_authorized_unowned_v2 u\n  WHERE ((u.relation_name = 'production_pieces'::text) AND (u.resource_id = production_pieces.id)))))",
+      "roles": [
+        "authenticated"
+      ],
+      "command": "SELECT",
+      "permissive": "RESTRICTIVE",
+      "with_check": null
+    }
+  ],
+  "functions": [
+    {
+      "acl": [
+        "postgres=X/postgres",
+        "service_role=X/postgres",
+        "authenticated=X/postgres"
+      ],
+      "owner": "postgres",
+      "config": [
+        "search_path=pg_catalog, public"
+      ],
+      "definer": true,
+      "body_md5": "0012c4d5c640948a47f7cda6d71c2853",
+      "signature": "can_access_production_lot(uuid)",
+      "volatility": "s"
+    },
+    {
+      "acl": [
+        "postgres=X/postgres",
+        "service_role=X/postgres",
+        "authenticated=X/postgres"
+      ],
+      "owner": "postgres",
+      "config": [
+        "search_path=pg_catalog, public"
+      ],
+      "definer": true,
+      "body_md5": "1b48b5f2223165b0b17bab01f87bb105",
+      "signature": "can_access_production_order(uuid)",
+      "volatility": "s"
+    },
+    {
+      "acl": [
+        "postgres=X/postgres",
+        "service_role=X/postgres",
+        "authenticated=X/postgres"
+      ],
+      "owner": "postgres",
+      "config": [
+        "search_path=pg_catalog, public"
+      ],
+      "definer": true,
+      "body_md5": "8863e84881469451c795bc0d8300ae01",
+      "signature": "can_access_production_piece(uuid)",
+      "volatility": "s"
+    },
+    {
+      "acl": [
+        "postgres=X/postgres",
+        "service_role=X/postgres",
+        "authenticated=X/postgres"
+      ],
+      "owner": "postgres",
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "definer": true,
+      "body_md5": "7db4f3ab0dc61effb002c24450ce1a60",
+      "signature": "current_profile_has_global_cell_access()",
+      "volatility": "s"
+    },
+    {
+      "acl": [
+        "postgres=X/postgres",
+        "service_role=X/postgres",
+        "anon=X/postgres",
+        "authenticated=X/postgres"
+      ],
+      "owner": "postgres",
+      "config": [
+        "search_path=pg_catalog, public"
+      ],
+      "definer": true,
+      "body_md5": "689cc27ef530c43a6e8554e9e81a4183",
+      "signature": "current_profile_readable_lot_ids()",
+      "volatility": "s"
+    },
+    {
+      "acl": [
+        "postgres=X/postgres",
+        "service_role=X/postgres",
+        "anon=X/postgres",
+        "authenticated=X/postgres"
+      ],
+      "owner": "postgres",
+      "config": [
+        "search_path=pg_catalog, public"
+      ],
+      "definer": true,
+      "body_md5": "6f6f3236ed771a5c1b605e7d04c658a2",
+      "signature": "current_profile_readable_order_ids()",
+      "volatility": "s"
+    },
+    {
+      "acl": [
+        "postgres=X/postgres",
+        "service_role=X/postgres",
+        "anon=X/postgres",
+        "authenticated=X/postgres"
+      ],
+      "owner": "postgres",
+      "config": [
+        "search_path=pg_catalog, public"
+      ],
+      "definer": true,
+      "body_md5": "8da2ab935db62076573a05b70a55fb6a",
+      "signature": "current_profile_readable_recorded_piece_ids()",
+      "volatility": "s"
+    },
+    {
+      "acl": [
+        "postgres=X/postgres"
+      ],
+      "owner": "postgres",
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "definer": true,
+      "body_md5": "6a79840a966c5cd53b8610f9bc740f54",
+      "signature": "private.current_profile_authorized_cells()",
+      "volatility": "s"
+    },
+    {
+      "acl": [
+        "postgres=X/postgres",
+        "authenticated=X/postgres",
+        "service_role=X/postgres"
+      ],
+      "owner": "postgres",
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "definer": true,
+      "body_md5": "02dd6f1d2cf2fbad03e8fd0910a17fa9",
+      "signature": "private.sector_access_is_enforced()",
+      "volatility": "s"
+    },
+    {
+      "acl": [
+        "postgres=X/postgres",
+        "authenticated=X/postgres",
+        "service_role=X/postgres"
+      ],
+      "owner": "postgres",
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "definer": true,
+      "body_md5": "baddc672517c00eacdc9c56a76ba7582",
+      "signature": "private.sector_can_read(uuid)",
+      "volatility": "s"
+    },
+    {
+      "acl": [
+        "postgres=X/postgres",
+        "authenticated=X/postgres",
+        "service_role=X/postgres"
+      ],
+      "owner": "postgres",
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "definer": true,
+      "body_md5": "17ed9c5caee1bdc0ea8a19a82fba5a68",
+      "signature": "private.sector_is_admin()",
+      "volatility": "s"
+    },
+    {
+      "acl": [
+        "postgres=X/postgres"
+      ],
+      "owner": "postgres",
+      "config": [
+        "search_path=pg_catalog, public"
+      ],
+      "definer": true,
+      "body_md5": "6814d91f0bd38fa500c573d0dce737e7",
+      "signature": "private.sector_legacy_current_profile_has_global_cell_access()",
+      "volatility": "s"
+    },
+    {
+      "acl": [
+        "postgres=X/postgres",
+        "authenticated=X/postgres",
+        "service_role=X/postgres"
+      ],
+      "owner": "postgres",
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "definer": true,
+      "body_md5": "053700c980ce36b0e1cc6036df331acc",
+      "signature": "private.ws_candidate_sectors(text,jsonb)",
+      "volatility": "s"
+    },
+    {
+      "acl": [
+        "postgres=X/postgres",
+        "authenticated=X/postgres",
+        "service_role=X/postgres"
+      ],
+      "owner": "postgres",
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "definer": true,
+      "body_md5": "c471e9366d183a199081b2d25054c425",
+      "signature": "private.ws_infer_sector(text,jsonb)",
+      "volatility": "s"
+    },
+    {
+      "acl": [
+        "postgres=X/postgres",
+        "authenticated=X/postgres",
+        "service_role=X/postgres"
+      ],
+      "owner": "postgres",
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "definer": true,
+      "body_md5": "4fb2b9d34beab8ef8debd73e879a36fe",
+      "signature": "private.ws_matches_in_sector(uuid,text,jsonb)",
+      "volatility": "s"
+    },
+    {
+      "acl": [
+        "postgres=X/postgres",
+        "authenticated=X/postgres",
+        "service_role=X/postgres"
+      ],
+      "owner": "postgres",
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "definer": true,
+      "body_md5": "85cf1484b568f551ba00c571f6d4ad08",
+      "signature": "private.ws_requested_sector()",
+      "volatility": "s"
+    }
+  ]
+}
