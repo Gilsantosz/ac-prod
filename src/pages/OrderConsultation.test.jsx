@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
@@ -6,7 +6,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { decorateConsultationPieces } from '@/lib/orderConsultationModel.mjs';
 import OrderConsultation from './OrderConsultation';
 
-const mocks = vi.hoisted(() => ({ workspace: { context: null }, search: vi.fn(), load: vi.fn() }));
+const mocks = vi.hoisted(() => ({ workspace: { context: null }, search: vi.fn(), load: vi.fn(), scroll: vi.fn() }));
+const originalScroll = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView');
+afterAll(() => {
+  if (originalScroll) Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', originalScroll);
+  else delete HTMLElement.prototype.scrollIntoView;
+});
 vi.mock('@/components/sectors/SectorWorkspace', () => ({ useSectorWorkspace: () => mocks.workspace }));
 vi.mock('@/lib/orderConsultationService', () => ({ searchOrderConsultation: mocks.search, loadOrderConsultation: mocks.load }));
 
@@ -32,6 +37,8 @@ function renderPage(entry = '/consulta-pedidos') {
   return render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[entry]}><OrderConsultation /></MemoryRouter></QueryClientProvider>);
 }
 beforeEach(() => {
+  mocks.scroll.mockClear();
+  Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: mocks.scroll });
   mocks.workspace.context = { id: sectorId, generation: 1, name: 'LSM' };
   mocks.search.mockResolvedValue({ sector_id: sectorId, has_more: false, options: [
     { kind: 'order', id: orderId, code: '001234', label: 'Pedido', context: 'Pedido de teste' },
@@ -75,11 +82,12 @@ describe('Consulta de Lotes e Pedidos', () => {
     expect(screen.getByRole('button', { name: 'Tentar novamente' })).toBeEnabled();
   });
 
-  it('shows manual Gallardo pieces and filters panels with only one oversize side', async () => {
+  it('shows manual Gallardo pieces and requires both oversize sides for dimensional highlighting', async () => {
     mocks.load.mockResolvedValue({ ...snapshot(), rows: decorateConsultationPieces([
       piece(1, { piece_name: 'PAINEL GALLARDO ZERO 6MM', length: 576, width: 706, manual_joinery: true, manual_joinery_reason: 'Baixa manual na Marcenaria' }),
       piece(2, { piece_name: 'PAINEL GALLARDO ZERO 15MM', length: 576, width: 706, requires_joinery: true }),
       piece(3, { piece_name: 'Painel comprido', length: 2400, width: 800 }),
+      piece(4, { piece_name: 'Painel largo', length: 1800, width: 1258 }),
     ]) });
     const user = userEvent.setup(); renderPage(`/consulta-pedidos?kind=order&id=${orderId}`);
     const joinery = await screen.findByRole('button', { name: 'Marcenaria especial 2' });
@@ -95,7 +103,8 @@ describe('Consulta de Lotes e Pedidos', () => {
     expect(within(screen.getByRole('dialog')).getByText('Baixa manual na Marcenaria')).toBeInTheDocument();
     await user.keyboard('{Escape}');
     await user.click(screen.getByRole('button', { name: 'Dimensões > 1.200 mm 1' }));
-    expect(screen.getByText('00000003')).toBeInTheDocument();
+    expect(screen.getByText('00000004')).toBeInTheDocument();
+    expect(screen.queryByText('00000003')).not.toBeInTheDocument();
     expect(screen.queryByText('00000001')).not.toBeInTheDocument();
     expect(screen.getByText('Painel grande')).toBeInTheDocument();
   });
@@ -108,19 +117,33 @@ describe('Consulta de Lotes e Pedidos', () => {
     expect(mocks.search).not.toHaveBeenCalled();
   });
 
+  it('opens the full card population after a previous situation filter and keeps the card selected on repeat', async () => {
+    const user = userEvent.setup(); renderPage(`/consulta-pedidos?kind=order&id=${orderId}`);
+    await screen.findByText('00000003');
+    await user.selectOptions(screen.getByLabelText('Situação'), 'completed');
+    expect(screen.getByText('00000001')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Sorrento 1' }));
+    expect(screen.getByLabelText('Situação')).toHaveValue('all');
+    expect(screen.getByText('00000002')).toBeInTheDocument();
+    expect(screen.queryByText('00000001')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Sorrento 1' }));
+    expect(screen.queryByText('00000003')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sorrento 1' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('filters each new product card and preserves the joinery exceptions and shared visual icons', async () => {
     const names = ['PAINEL GALLARDO', 'PORTA MARANELLO', 'RÉGUA BATENTE', 'PAILEO', 'PAINEL EDI', 'Mão amiga', 'Painel grande'];
     mocks.load.mockResolvedValue({ ...snapshot(), rows: decorateConsultationPieces(names.map((piece_name, i) => piece(i + 1, { piece_name, length: i === 6 ? 2400 : 500 }))) });
     const user = userEvent.setup(); renderPage(`/consulta-pedidos?kind=order&id=${orderId}`);
     await screen.findByRole('button', { name: 'Gallardo 1' });
-    for (const [index, label] of ['Gallardo', 'Maranelo', 'Réguas', 'Paileo', 'Painel Edi'].entries()) {
+    for (const [index, label] of ['Gallardo', 'Maranelo', 'Réguas', 'PaiLeo', 'Painel Edi'].entries()) {
       const card = screen.getByRole('button', { name: `${label} 1` });
       expect(card.querySelector('svg')).toBeInTheDocument();
       await user.click(card);
       expect(card).toHaveAttribute('aria-pressed', 'true');
       expect(screen.getByText(String(index + 1).padStart(8, '0'))).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /Peças do pedido \/ lote/ })).toHaveTextContent('7');
-      expect(screen.getByText('1 peças · 1 registros no filtro')).toBeInTheDocument();
+      expect(screen.getByText('1 peça · 1 registro no filtro')).toBeInTheDocument();
     }
     await user.click(screen.getByRole('button', { name: 'Marcenaria especial 5' }));
     expect(screen.getByText('00000001')).toBeInTheDocument();
@@ -129,5 +152,45 @@ describe('Consulta de Lotes e Pedidos', () => {
     await user.click(screen.getByRole('button', { name: 'Mão amiga 1' }));
     expect(screen.getByText('00000006')).toBeInTheDocument();
     expect(screen.queryByText('00000001')).not.toBeInTheDocument();
+  });
+
+  it('navigates directly to the correct summary and pagination for a 2676-piece general lot', async () => {
+    const all = Array.from({ length: 2676 }, (_, i) => piece(i + 1, { piece_name: i < 60 ? 'SORRENTO' : 'Peça comum', completed_steps: i % 2 ? ['cut', 'edge'] : ['cut'] }));
+    mocks.load.mockResolvedValue({ ...snapshot(), target: { kind: 'general_lot', id: orderId, code: '15855' }, rows: decorateConsultationPieces(all) });
+    const user = userEvent.setup(); renderPage(`/consulta-pedidos?kind=general_lot&id=${orderId}`);
+    await user.click(await screen.findByRole('button', { name: /Especiais não concluídas/ }));
+    expect(screen.getByLabelText('Situação')).toHaveValue('pending');
+    await user.click(screen.getByRole('button', { name: 'Sorrento 60' }));
+    const result = screen.getByRole('region', { name: 'Relação de peças · Sorrento' });
+    expect(result).toHaveFocus();
+    expect(mocks.scroll).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+    expect(within(result).getByText('60 peças · 60 registros no filtro')).toBeInTheDocument();
+    expect(within(result).getByText('Exibindo 1–50 de 60 registros · Situação: Todas')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Peças do pedido \/ lote/ })).toHaveTextContent('2.676');
+    await user.click(within(result).getByRole('button', { name: 'Próxima' }));
+    expect(within(result).getByText('Exibindo 51–60 de 60 registros · Situação: Todas')).toBeInTheDocument();
+    expect(screen.getByText('00000060')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Sorrento 60' }));
+    expect(within(result).getByText('Página 1 de 2')).toBeInTheDocument();
+    await user.click(within(result).getByRole('button', { name: 'Ver todas as peças' }));
+    expect(within(result).getByText('2.676 peças · 2.676 registros no filtro')).toBeInTheDocument();
+  });
+
+  it('removes the French support card and displays packaging on product cards, rows and details', async () => {
+    mocks.load.mockResolvedValue({ ...snapshot(), rows: decorateConsultationPieces([
+      piece(1, { piece_name: 'PaiLeo', quantity: 2 }), piece(2, { piece_name: 'Painel Edi' }), piece(3, { piece_name: 'Mão francesa' }),
+    ]) });
+    const user = userEvent.setup(); renderPage(`/consulta-pedidos?kind=order&id=${orderId}`);
+    const paileo = await screen.findByRole('button', { name: 'PaiLeo 2' });
+    expect(within(paileo).getByText('Embalagem especial: caixa')).toBeInTheDocument();
+    expect(within(screen.getByRole('button', { name: 'Painel Edi 1' })).getByText('Embalagem padrão')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Mão francesa/ })).not.toBeInTheDocument();
+    expect(within(screen.getByText('00000001').closest('tr')).getByText('Embalagem especial: caixa')).toBeInTheDocument();
+    expect(within(screen.getByText('00000002').closest('tr')).getByText('Embalagem padrão')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Ver detalhes da peça 00000001' }));
+    expect(within(screen.getByRole('region', { name: 'Orientação de embalagem' })).getByText('PaiLeo deve receber embalagem especial em caixa.')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: 'Ver detalhes da peça 00000002' }));
+    expect(within(screen.getByRole('region', { name: 'Orientação de embalagem' })).getByText('Painel Edi deve receber embalagem padrão.')).toBeInTheDocument();
   });
 });

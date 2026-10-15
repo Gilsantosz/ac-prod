@@ -19,7 +19,7 @@ await check('new product cards recognize imported names, aliases, plurals and ac
 });
 await check('named joinery products aggregate without changing routes or including exceptions automatically',()=>{
   const names=['Tamburato','Sorrento','Pivotante','Mão francesa','Gallardo','Maranelo','Régua','Paileo','Painel Edi','Mão amiga','Painel'];
-  const pieces=names.map((piece_name,i)=>base(i+1,{piece_name,length:i===10?2400:500}));
+  const pieces=names.map((piece_name,i)=>base(i+1,{piece_name,length:i===10?2400:500,width:i===10?1300:300}));
   const before=JSON.stringify(pieces);const v=view(pieces,{category:'joinery'});assert.equal(v.summary.categories.joinery,9);assert.equal(v.filtered_records,9);assert.equal(v.summary.special_quantity,11);assert.equal(v.summary.categories.mao_amiga,1);assert.equal(v.summary.categories.large,1);assert.equal(JSON.stringify(pieces),before);
   for(const piece_name of ['Mão amiga','Painel']) assert.ok(!model.classifyConsultationPiece(base(1,{piece_name,length:2400})).categories.includes('joinery'));
   assert.ok(model.classifyConsultationPiece(base(1,{piece_name:'Mão amiga',manual_joinery:true})).categories.includes('joinery'));
@@ -28,18 +28,18 @@ await check('new products retain material-only review and reject accidental subs
   for(const material of ['Gallardo','Maranello','Régua','Paileo','Painel Edi']) {const c=model.classifyConsultationPiece(base(1,{material}));assert.deepEqual(c.categories,[]);assert.equal(c.needs_review,true);}
   assert.deepEqual(model.classifyConsultationPiece(base(1,{piece_name:'gallardox maranelox regulagem paileox painel edital'})).categories,[]);
 });
-await check('oversize rulers and other recognized products do not require panel-type review',()=>{
+await check('recognized products with both oversize sides do not require panel-type review',()=>{
   for(const piece_name of ['REGUA 2400X80','PORTA MARANELLO','Paileo','Mão amiga']) {
-    const c=model.classifyConsultationPiece(base(1,{piece_name,length:2400,width:80}));assert.ok(c.categories.includes('dimensao_especial'));assert.equal(c.needs_review,false,piece_name);
+    const c=model.classifyConsultationPiece(base(1,{piece_name,length:2400,width:1300}));assert.ok(c.categories.includes('dimensao_especial'));assert.equal(c.needs_review,false,piece_name);
   }
 });
 await check('product cards remain independent and count overlapping physical quantities once',()=>{
-  const pieces=[base(1,{piece_name:'PAINEL GALLARDO',manual_joinery:true,length:2000,quantity:2}),base(2,{piece_name:'REGUA',quantity:3}),base(3,{piece_name:'MARANELLO',is_replacement:true})];
+  const pieces=[base(1,{piece_name:'PAINEL GALLARDO',manual_joinery:true,length:2000,width:1300,quantity:2}),base(2,{piece_name:'REGUA',quantity:3}),base(3,{piece_name:'MARANELLO',is_replacement:true})];
   const v=view(pieces,{category:'gallardo'});assert.equal(v.summary.special_quantity,5);assert.equal(v.summary.categories.gallardo,2);assert.equal(v.summary.categories.joinery,5);assert.equal(v.summary.categories.large,2);assert.equal(v.filtered_quantity,2);assert.equal(view(pieces,{category:'regua'}).filtered_quantity,3);assert.equal(view(pieces,{population:'replacement',category:'maranello'}).filtered_quantity,1);
 });
-await check('strict dimension boundaries: either side above 1200, never height',()=>{
-  for(const [length,width,height] of [[1200,800,2400],[800,1200,2400],[1200,1200,2400]]) assert.equal(model.classifyConsultationPiece(base(1,{piece_name:'Painel',length,width,height})).categories.length,0);
-  for(const [length,width] of [[1200,1500],[2400,800],[800,2400],[1300,1250],[1200.01,800]]) assert.ok(model.classifyConsultationPiece(base(1,{piece_name:'Painel',length,width})).categories.includes('painel_grande'));
+await check('strict dimension boundaries: both sides above 1200, never height',()=>{
+  for(const [length,width,height] of [[1200,800,2400],[800,1200,2400],[1200,1200,2400],[1200,1500,2400],[2400,800,2400],[800,2400,2400],[1200.01,800,2400]]) assert.equal(model.classifyConsultationPiece(base(1,{piece_name:'Painel',length,width,height})).categories.length,0);
+  for(const [length,width] of [[1300,1250],[1200.01,1200.01],['1258.00','1800.00']]) assert.ok(model.classifyConsultationPiece(base(1,{piece_name:'Painel',length,width})).categories.includes('painel_grande'));
 });
 await check('large dimensions without panel identity remain reviewable',()=>{
   const c=model.classifyConsultationPiece(base(1,{piece_name:'Fundo',length:1500,width:1300}));assert.deepEqual(c.categories,['dimensao_especial']);assert.equal(c.needs_review,true);
@@ -53,8 +53,21 @@ await check('material-only product terms do not create confirmed category',()=>{
 await check('missing, zero, negative and non-finite dimensions require review',()=>{
   for(const length of [null,undefined,0,-1,NaN,Infinity,'NaN','Infinity','']){const c=model.classifyConsultationPiece(base(1,{length,width:500}));assert.equal(c.needs_review,true);assert.equal(c.categories.length,0);}
 });
-await check('one known oversize side stays highlighted while a missing side requires review',()=>{
-  const c=model.classifyConsultationPiece(base(1,{piece_name:'Painel',length:null,width:1500}));assert.deepEqual(c.categories,['painel_grande']);assert.equal(c.needs_review,true);
+await check('one known oversize side cannot satisfy both sides and missing dimensions require review',()=>{
+  const c=model.classifyConsultationPiece(base(1,{piece_name:'Painel',length:null,width:1500}));assert.deepEqual(c.categories,[]);assert.equal(c.needs_review,true);
+});
+await check('French support has no standalone card while its identification stays available',()=>{
+  assert.ok(!model.CONSULTATION_CATEGORIES.some(([code])=>code==='mao_francesa'));assert.equal(model.CATEGORY_LABELS.mao_francesa,'Mão francesa');assert.ok(model.classifyConsultationPiece(base(1,{piece_name:'MÃO FRANCESA'})).categories.includes('mao_francesa'));
+});
+await check('PaiLeo uses a special box and Painel Edi uses standard packaging without changing routes',()=>{
+  for(const [piece_name,code,label] of [['PaiLeo','special_box','Embalagem especial: caixa'],['PAINEL EDI','standard_packaging','Embalagem padrão']]) {
+    const p=base(1,{piece_name});const before=JSON.stringify(p);const c=model.classifyConsultationPiece(p);assert.equal(c.packaging.code,code);assert.equal(c.packaging.label,label);assert.equal(JSON.stringify(p),before);assert.equal(c.needs_review,false);
+  }
+  assert.equal(model.classifyConsultationPiece(base()).packaging,null);
+  assert.equal(model.classifyConsultationPiece(base(1,{material:'PaiLeo'})).packaging,null);
+});
+await check('conflicting packaging types require review instead of an arbitrary default',()=>{
+  const c=model.classifyConsultationPiece(base(1,{piece_name:'PaiLeo Painel Edi'}));assert.equal(c.packaging.code,'review');assert.equal(c.needs_review,true);assert.ok(c.review_reasons.some(reason=>reason.includes('embalagem')));
 });
 await check('manual Gallardo pieces are special even without the original five named types',()=>{
   const pieces=[6,15].map((thickness,i)=>base(i+1,{piece_name:`PAINEL GALLARDO ZERO ${thickness}MM`,length:576,width:706,thickness,manual_joinery:true,requires_joinery:true,manual_joinery_reason:'Peça especial sem código de barras — baixa manual na Marcenaria',route_steps:['joinery','cut','separation','packaging']}));

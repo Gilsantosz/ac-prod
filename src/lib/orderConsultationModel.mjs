@@ -1,13 +1,18 @@
 /** Pure read model. Never changes production routing, piece counts or scan records. */
 export const CONSULTATION_CATEGORIES = [
   ['tamburato', 'Tamburato'], ['sorrento', 'Sorrento'], ['pivotante', 'Pivotante'],
-  ['mao_francesa', 'Mão francesa'], ['gallardo', 'Gallardo'], ['maranello', 'Maranelo'],
-  ['regua', 'Réguas'], ['paileo', 'Paileo'], ['painel_edi', 'Painel Edi'],
+  ['gallardo', 'Gallardo'], ['maranello', 'Maranelo'],
+  ['regua', 'Réguas'], ['paileo', 'PaiLeo'], ['painel_edi', 'Painel Edi'],
   ['mao_amiga', 'Mão amiga'], ['large', 'Dimensões > 1.200 mm'],
   ['joinery', 'Marcenaria especial'],
 ];
 export const CATEGORY_LABELS = Object.fromEntries([...CONSULTATION_CATEGORIES,
+  ['mao_francesa', 'Mão francesa'],
   ['painel_grande', 'Painel grande'], ['dimensao_especial', 'Dimensão acima de 1.200 mm']]);
+export const CONSULTATION_PACKAGING = {
+  paileo: {code:'special_box',label:'Embalagem especial: caixa',detail:'PaiLeo deve receber embalagem especial em caixa.'},
+  painel_edi: {code:'standard_packaging',label:'Embalagem padrão',detail:'Painel Edi deve receber embalagem padrão.'},
+};
 export const STATE_LABELS = { pending: 'Pendente', completed: 'Concluída', blocked: 'Bloqueada', unknown: 'Roteiro a revisar' };
 export const KIND_LABELS = { general_lot: 'Lote geral / carga', lot: 'Lote do pedido', order: 'Pedido' };
 export const STAGE_LABELS = { cut: 'Corte', edge: 'Borda', cnc: 'Usinagem', drill: 'Furação', maranello: 'Maranello', joinery: 'Marcenaria', separation: 'Separação', packaging: 'Embalagem', shipping: 'Expedição' };
@@ -56,16 +61,22 @@ export function classifyConsultationPiece(piece) {
       detail:piece.manual_joinery === true ? piece.manual_joinery_reason || 'Peça especial cadastrada para baixa manual na Marcenaria.' : registeredJoinery ? 'Peça com Marcenaria indicada no cadastro ou no roteiro produtivo.' : `${productJoinery.map(code=>CATEGORY_LABELS[code]).join(', ')}: produto especial de Marcenaria. Agrupamento de consulta; o roteiro cadastrado continua sendo usado para a situação produtiva.`});
   }
   if (!positive(piece.length) || !positive(piece.width)) review_reasons.push('Comprimento ou largura ausente/inválido. Conferir medidas da peça em milímetros.');
-  if ((positive(piece.length) && Number(piece.length)>1200) || (positive(piece.width) && Number(piece.width)>1200)) {
+  if (positive(piece.length) && positive(piece.width) && Number(piece.length)>1200 && Number(piece.width)>1200) {
     const panel=/\b(painel|paineis)\b/.test(text);
     const knownProduct=categories.some(code=>code!=='joinery');
     const category=panel ? 'painel_grande' : 'dimensao_especial';
     categories.push(category);
-    reasons.push({category,source:'Dimensões da peça',detail:panel ? 'Painel com pelo menos um lado estritamente maior que 1.200 mm.' : knownProduct ? 'Produto identificado no nome/descrição, com pelo menos um lado maior que 1.200 mm.' : 'Pelo menos um lado maior que 1.200 mm. O texto não confirma o tipo do produto.'});
+    reasons.push({category,source:'Dimensões da peça',detail:panel ? 'Painel com comprimento e largura estritamente maiores que 1.200 mm.' : knownProduct ? 'Produto identificado no nome/descrição, com comprimento e largura maiores que 1.200 mm.' : 'Comprimento e largura maiores que 1.200 mm. O texto não confirma o tipo do produto.'});
     if (!panel && !knownProduct) review_reasons.push('Dimensão especial: confirmar o tipo do produto.');
   }
+  const packagingRules=Object.entries(CONSULTATION_PACKAGING).filter(([code])=>categories.includes(code));
+  let packaging=packagingRules.length===1 ? packagingRules[0][1] : null;
+  if (packagingRules.length>1) {
+    review_reasons.push('Mais de um tipo de embalagem identificado: confirmar se o produto é PaiLeo ou Painel Edi.');
+    packaging={code:'review',label:'Embalagem a revisar',detail:'Confirmar o tipo do produto antes de definir a embalagem.'};
+  }
   if (!text.trim()) review_reasons.push('Nome/descrição ausente; classificação textual não disponível.');
-  return {categories,reasons,review_reasons,needs_review:review_reasons.length>0,version:3};
+  return {categories,reasons,packaging,review_reasons,needs_review:review_reasons.length>0,version:4};
 }
 export function consultationProgress(piece) {
   const inactive=new Set(['packaging','shipping']);
