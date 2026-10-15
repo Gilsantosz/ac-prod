@@ -13,6 +13,18 @@ export const isConsultationTarget = (kind,id) => ['general_lot','lot','order'].i
 const positive = value => value !== null && value !== undefined && String(value).trim() !== '' && Number.isFinite(Number(value)) && Number(value)>0;
 export const formatConsultationMeasure = value => positive(value) ? Number(value).toLocaleString('pt-BR',{maximumFractionDigits:2}) : '—';
 const normalize = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const excludedStatuses = new Set(['cancelled','canceled','cancelado','cancelada','replaced','substituido','substituida']);
+// Same operational aliases as productionStagePolicyService, without importing its database client.
+const stepAliases = Object.fromEntries([
+  ['cut', ['cut','corte','cutting']], ['edge', ['edge','borda','bordo','edging']],
+  ['drill', ['drill','drilling','fura','furacao','furadeira']], ['cnc', ['cnc','usinagem','usinagemcnc']],
+  ['joinery', ['joinery','marcenaria']], ['separation', ['separation','separacao']],
+  ['packaging', ['packaging','packing','embalagem']], ['shipping', ['shipping','dispatch','expedition','expedicao']],
+].flatMap(([canonical, aliases]) => aliases.map(alias => [alias, canonical])));
+const canonicalStep = value => {
+  const key = normalize(value).trim().replace(/\s+/g, '_');
+  return stepAliases[key.replace(/[_-]/g, '')] || key;
+};
 const rules = [
   ['tamburato', /\btamburato\b/], ['sorrento', /\bsorrento\b/], ['pivotante', /\bpivotantes?\b/],
   ['mao_francesa', /\bmao[\s-]+francesa\b/], ['mao_amiga', /\bmao[\s-]+amiga\b/],
@@ -39,18 +51,18 @@ export function classifyConsultationPiece(piece) {
   return {categories,reasons,review_reasons,needs_review:review_reasons.length>0,version:1};
 }
 export function consultationProgress(piece) {
-  const inactive=new Set(['packaging','packing','shipping','dispatch','expedition']);
+  const inactive=new Set(['packaging','shipping']);
   const steps=Array.isArray(piece.route_steps) ? piece.route_steps : [];
   const completed=Array.isArray(piece.completed_steps) ? piece.completed_steps : [];
-  const required_steps=[...new Set(steps.map(normalize).map(s=>s.trim()).filter(s=>s && !inactive.has(s)))];
-  const done=new Set(completed.map(normalize).map(s=>s.trim()));
+  const required_steps=[...new Set(steps.map(canonicalStep).filter(s=>s && !inactive.has(s)))];
+  const done=new Set(completed.map(canonicalStep));
   const pending_steps=required_steps.filter(s=>!done.has(s));
   return {required_steps,pending_steps,state:piece.is_blocked===true ? 'blocked' : !required_steps.length ? 'unknown' : pending_steps.length ? 'pending' : 'completed'};
 }
 export function decorateConsultationPieces(pieces) {
   const unique=new Map();
   for (const piece of pieces) {
-    if (!piece.id || piece.is_active!==true) continue;
+    if (!piece.id || piece.is_active!==true || excludedStatuses.has(normalize(piece.status).trim())) continue;
     const classification=classifyConsultationPiece(piece),progress=consultationProgress(piece);
     unique.set(piece.id,{...piece,classification,progress,
       needs_review:classification.needs_review || progress.state==='unknown' || !positive(piece.quantity),

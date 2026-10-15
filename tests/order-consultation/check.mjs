@@ -36,6 +36,15 @@ await check('overlapping categories counted once in special total',()=>{
 await check('duplicate IDs and inactive revisions cannot inflate totals',()=>{
   const p=base();const v=view([p,{...p},base(2,{is_active:false})]);assert.equal(v.summary.quantity,1);assert.equal(v.summary.records,1);
 });
+await check('cancelled and replaced active rows never inflate any composition totals',()=>{
+  const statuses=['cancelled','canceled',' CANCELADA ','Cancelado','replaced','Substituída','substituido'];
+  const pieces=[base(1,{piece_name:'Sorrento'})];
+  statuses.forEach((status,i)=>pieces.push(base(i+2,{status,piece_name:'Painel Tamburato',length:1500,width:1300,quantity:99,is_blocked:true,is_replacement:i%2===0})));
+  const v=view(pieces);assert.equal(v.summary.quantity,1);assert.equal(v.summary.records,1);assert.equal(v.summary.special_quantity,1);
+  assert.equal(v.summary.special_pending_quantity,1);assert.equal(v.summary.categories.tamburato,0);assert.equal(v.summary.replacement_quantity,0);
+  assert.equal(view(pieces,{population:'replacement'}).summary.records,0);
+  assert.equal(view(['completed','shipped','blocked'].map((status,i)=>base(i+1,{status}))).summary.quantity,3);
+});
 await check('replacement composition stays separate',()=>{
   const pieces=[base(),base(2,{is_replacement:true,piece_name:'Pivotante'})];assert.equal(view(pieces).summary.quantity,1);assert.equal(view(pieces).summary.replacement_quantity,1);assert.equal(view(pieces,{population:'replacement'}).summary.special_quantity,1);
 });
@@ -46,6 +55,13 @@ await check('invalid quantities are not invented',()=>{
 await check('positive quantities are aggregated, not row-counted',()=>assert.equal(view([base(1,{quantity:3}),base(2)]).summary.quantity,4));
 await check('single cut never implies route completion',()=>assert.equal(model.consultationProgress(base(1,{completed_steps:['cut'],status:'completed'})).state,'pending'));
 await check('standby packaging and shipping are excluded from production completion',()=>assert.equal(model.consultationProgress(base(1,{route_steps:['cut','separation','packaging','shipping'],completed_steps:['cut','separation']})).state,'completed'));
+await check('localized finish stages and mixed-language completion use canonical aliases',()=>{
+  const p=base(1,{route_steps:['Corte','Bordo','Furação','Usinagem CNC','Marcenaria','Separação','Embalagem','Expedição'],completed_steps:['cut','edge','drill','cnc','joinery','separation']});
+  const progress=model.consultationProgress(p);assert.equal(progress.state,'completed');
+  assert.deepEqual(progress.required_steps,['cut','edge','drill','cnc','joinery','separation']);assert.deepEqual(progress.pending_steps,[]);
+  assert.equal(model.consultationProgress({...p,route_steps:['cut','edge','packaging','shipping'],completed_steps:['Corte','Borda']}).state,'completed');
+  const v=view([{...p,piece_name:'Tamburato'}]);assert.equal(v.summary.special_pending_quantity,0);
+});
 await check('unknown route is not silently completed',()=>assert.equal(model.consultationProgress(base(1,{route_steps:[]})).state,'unknown'));
 await check('blocked state remains visible even after recorded steps',()=>assert.equal(model.consultationProgress(base(1,{completed_steps:['cut','separation'],is_blocked:true})).state,'blocked'));
 await check('summary covers all rows, not only first page',()=>{
