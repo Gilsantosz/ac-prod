@@ -69,8 +69,14 @@ describe('Consulta de Lotes e Pedidos', () => {
 
   it('opens piece details and keeps leading zeroes in the traceability link', async () => {
     const user = userEvent.setup(); renderPage(`/consulta-pedidos?kind=order&id=${orderId}`);
-    await user.click(await screen.findByRole('button', { name: 'Ver detalhes da peça 00000001' }));
+    const traceability = await screen.findByText('00000001');
+    const row = within(traceability.closest('tr'));
+    expect(row.getByText('001234', { exact: true })).toBeInTheDocument();
+    expect(row.getByText('Rastreabilidade', { exact: true })).toBeInTheDocument();
+    await user.click(row.getByRole('button', { name: 'Ver detalhes da peça 00000001' }));
     const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getAllByText('001234', { exact: true }).length).toBeGreaterThan(0);
+    expect(within(dialog).getByText('00000001', { exact: true })).toBeInTheDocument();
     expect(within(dialog).getByText('Painel Tamburato')).toBeInTheDocument();
     expect(within(dialog).getByRole('link', { name: 'Abrir na Rastreabilidade' })).toHaveAttribute('href', '/rastreabilidade?tab=search&q=00000001');
   });

@@ -162,9 +162,9 @@ export default function OrderConsultation() {
           </select></label>
         </div>
         <div className="md:overflow-x-auto"><table className="block w-full text-left text-sm md:table md:min-w-[820px]">
-          <thead className="hidden bg-secondary/40 text-xs text-muted-foreground md:table-header-group"><tr>{['Código / Pedido','Peça / Ambiente','Medidas (mm)','Destaques','Situação',''].map((heading,index) => <th scope="col" key={index} className="px-4 py-3 font-medium">{heading || <span className="sr-only">Detalhes</span>}</th>)}</tr></thead>
+          <thead className="hidden bg-secondary/40 text-xs text-muted-foreground md:table-header-group"><tr>{['Pedido / Rastreabilidade','Peça / Ambiente','Medidas (mm)','Destaques','Situação',''].map((heading,index) => <th scope="col" key={index} className="px-4 py-3 font-medium">{heading || <span className="sr-only">Detalhes</span>}</th>)}</tr></thead>
           <tbody className="block divide-y divide-border/50 md:table-row-group">{rows.map(piece => <tr key={piece.id} className={cn('grid grid-cols-2 py-3 hover:bg-secondary/20 md:table-row md:py-0',piece.classification.categories.length>0 && 'bg-primary/5')}>
-            <td className="col-span-2 block min-w-0 px-4 py-2 md:table-cell md:py-3"><p className="break-all font-mono text-xs font-semibold md:text-sm">{piece.traceability_code || 'Sem código'}</p><p className="mt-1 text-xs text-muted-foreground">Pedido {piece.order_number || '—'}</p></td>
+            <td className="col-span-2 block min-w-0 px-4 py-2 md:table-cell md:py-3"><PieceIdentity piece={piece} /></td>
             <td className="col-span-2 block min-w-0 px-4 py-2 md:table-cell md:max-w-sm md:py-3"><p className="break-words font-medium md:line-clamp-2" title={piece.piece_name}>{piece.piece_name || piece.description || 'Sem descrição'}</p><p className="mt-1 text-xs text-muted-foreground">{piece.environment || 'Ambiente não informado'}</p></td>
             <td className="block px-4 py-2 text-xs md:table-cell md:whitespace-nowrap md:py-3">{formatConsultationMeasure(piece.length)} × {formatConsultationMeasure(piece.width)} × {formatConsultationMeasure(piece.thickness)} mm<p className="mt-1 text-muted-foreground">Qtd.: {piece.quantity ?? '—'}</p></td>
             <td className="block min-w-0 px-4 py-2 md:table-cell md:max-w-xs md:py-3"><PieceTags piece={piece} /></td>
@@ -181,7 +181,7 @@ export default function OrderConsultation() {
       <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
         <SheetHeader><SheetTitle>Detalhes da peça</SheetTitle><SheetDescription>Identificação, origem dos destaques e roteiro produtivo.</SheetDescription></SheetHeader>
         {selectedPiece && <div className="mt-6 space-y-5">
-          <div><p className="break-all font-mono text-xl font-bold">{selectedPiece.traceability_code || 'Sem código'}</p><h3 className="mt-2 text-sm font-semibold">{selectedPiece.piece_name}</h3><div className="mt-3"><PieceTags piece={selectedPiece} /></div></div>
+          <div><PieceIdentity piece={selectedPiece} /><h3 className="mt-2 text-sm font-semibold">{selectedPiece.piece_name}</h3><div className="mt-3"><PieceTags piece={selectedPiece} /></div></div>
           <dl className="grid grid-cols-2 gap-4 rounded-xl border border-border/60 bg-secondary/20 p-4 text-sm">{[
             ['Pedido',selectedPiece.order_number],['Lote geral',selectedPiece.general_lot_code],['Ambiente',selectedPiece.environment],['Quantidade',selectedPiece.quantity],
             ['Comprimento',`${formatConsultationMeasure(selectedPiece.length)} mm`],['Largura',`${formatConsultationMeasure(selectedPiece.width)} mm`],['Espessura',`${formatConsultationMeasure(selectedPiece.thickness)} mm`],['Tipo',selectedPiece.is_replacement ? 'Reposição' : 'Original'],
@@ -203,4 +203,17 @@ function Metric({kind,label,value,note,onClick,highlight=false}) {
 }
 function PieceTags({piece}) {
   return <div className="flex flex-wrap gap-1.5">{piece.classification.categories.map(tag => <Badge key={tag} variant="outline" className="gap-1 border-primary/30 bg-primary/10 text-[10px] text-primary"><VisualIcon kind={tag} category="product" className="size-5 rounded-md" iconClassName="size-3" />{CATEGORY_LABELS[tag] || tag}</Badge>)}{piece.classification.packaging && <Badge variant="outline" className="max-w-full items-start gap-1 whitespace-normal text-[10px]"><VisualIcon kind={piece.classification.packaging.code} category="product" className="size-5 rounded-md" iconClassName="size-3" /><span className="min-w-0">{piece.classification.packaging.label}</span></Badge>}{piece.needs_review && <Badge variant="outline" className="border-amber-500/30 text-[10px] text-amber-700 dark:text-amber-300">A revisar</Badge>}{piece.is_rework && <Badge variant="outline" className="text-[10px]">Retrabalho</Badge>}{!piece.classification.categories.length && !piece.needs_review && <span className="text-xs text-muted-foreground">Sem destaque especial</span>}</div>;
+}
+
+function PieceIdentity({ piece }) {
+  return <div className="space-y-2">
+    <div className="inline-flex max-w-full flex-wrap items-baseline gap-x-2 rounded-lg border border-emerald-700/20 bg-emerald-500/10 px-2.5 py-1.5 text-emerald-950 dark:border-emerald-400/25 dark:text-emerald-200">
+      <span className="text-[10px] font-bold uppercase tracking-wide">Pedido</span>
+      <strong className="max-w-full break-all font-mono text-xl font-extrabold leading-tight tabular-nums sm:text-2xl">{piece.order_number || 'Não informado'}</strong>
+    </div>
+    <div>
+      <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Rastreabilidade</p>
+      <p className="break-all font-mono text-sm font-semibold tabular-nums sm:text-base">{piece.traceability_code || 'Sem código'}</p>
+    </div>
+  </div>;
 }
