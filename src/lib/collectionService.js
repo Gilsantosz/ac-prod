@@ -19,7 +19,28 @@ function normalizeCurrentPieceStatus(piece) {
   return status || null;
 }
 
-async function enrichCollectionRowsWithCurrentPieceStatus(rows, requestedStatus = null) {
+function assertCollectionReadActive(signal) {
+  if (signal?.aborted) throw new DOMException('Consulta de coleta cancelada.', 'AbortError');
+}
+
+/** Preserve the exact current-piece DTO; the RPC handles at most 50 UUIDs per call. */
+export async function getCollectionPieceStatuses(pieceIds = [], { signal } = {}) {
+  const ids = [...new Set(pieceIds.filter(Boolean))];
+  const pieces = [];
+  for (let start = 0; start < ids.length; start += 50) {
+    assertCollectionReadActive(signal);
+    let query = supabase.rpc('get_collection_piece_statuses_v1', { p_piece_ids: ids.slice(start, start + 50) });
+    if (signal) query = query.abortSignal(signal);
+    const { data, error } = await query;
+    assertCollectionReadActive(signal);
+    if (error) throw error;
+    pieces.push(...(data || []));
+  }
+  assertCollectionReadActive(signal);
+  return pieces;
+}
+
+async function enrichCollectionRowsWithCurrentPieceStatus(rows, requestedStatus = null, signal) {
   // A decisão e a etapa pertencem à leitura. A peça pode ter avançado ou ter
   // sido substituída depois; esse estado atual fica em campos independentes.
   const readings = (rows || []).map((row) => {
@@ -49,12 +70,11 @@ async function enrichCollectionRowsWithCurrentPieceStatus(rows, requestedStatus 
   const pieceIds = [...new Set(readings.map((row) => row.piece_id).filter(Boolean))];
   if (!pieceIds.length) return filterReadings(readings);
 
-  const { data: pieces, error } = await supabase
-    .from('production_pieces')
-    .select('id,status,replacement_status,lot_id,lot_code,order_number,customer_name,current_stage,piece_uid,traceability_code,piece_name,route_steps,completed_steps')
-    .in('id', pieceIds);
-
-  if (error) {
+  let pieces;
+  try {
+    pieces = await getCollectionPieceStatuses(pieceIds, { signal });
+  } catch (error) {
+    assertCollectionReadActive(signal);
     console.warn('Não foi possível sincronizar o estado atual das peças no histórico:', error);
     return filterReadings(readings);
   }
@@ -96,12 +116,14 @@ export async function getCollectionHistory({
   limit = 50,
   offset = 0,
   dateFrom = null,
-  dateTo = null
+  dateTo = null,
+  signal
 }) {
   const trimmedName = cellName?.trim();
   const resolvedCellId = cellId || null;
 
-  const { data, error } = await supabase.rpc('get_collection_history', {
+  assertCollectionReadActive(signal);
+  let query = supabase.rpc('get_collection_history', {
     p_cell_id: resolvedCellId,
     p_workstation_id: workstationId,
     p_operator_id: operatorId,
@@ -114,13 +136,19 @@ export async function getCollectionHistory({
     p_date_to: dateTo,
     p_cell_name: trimmedName
   });
+  if (signal) query = query.abortSignal(signal);
+  const { data, error } = await query;
+  assertCollectionReadActive(signal);
 
   if (error) {
     console.error('rpc get_collection_history error:', error);
     throw error;
   }
-  const rows = await enrichCollectionRowsWithCurrentPieceStatus(data || [], status);
-  return enrichCollectionTeamHistory(rows);
+  const rows = await enrichCollectionRowsWithCurrentPieceStatus(data || [], status, signal);
+  assertCollectionReadActive(signal);
+  const enriched = await enrichCollectionTeamHistory(rows, { signal });
+  assertCollectionReadActive(signal);
+  return enriched;
 }
 
 /**
@@ -135,12 +163,14 @@ export async function getCollectionHistoryCount({
   status = null,
   lotId = null,
   dateFrom = null,
-  dateTo = null
+  dateTo = null,
+  signal
 }) {
   const trimmedName = cellName?.trim();
   const resolvedCellId = cellId || null;
 
-  const { data, error } = await supabase.rpc('get_collection_history_count', {
+  assertCollectionReadActive(signal);
+  let query = supabase.rpc('get_collection_history_count', {
     p_cell_id: resolvedCellId,
     p_workstation_id: workstationId,
     p_operator_id: operatorId,
@@ -151,6 +181,9 @@ export async function getCollectionHistoryCount({
     p_date_to: dateTo,
     p_cell_name: trimmedName
   });
+  if (signal) query = query.abortSignal(signal);
+  const { data, error } = await query;
+  assertCollectionReadActive(signal);
 
   if (error) throw error;
   return Number(data || 0);
@@ -358,7 +391,17 @@ export async function getRecentReadsByCell({ cellName, workstationId, limit = 10
 /**
  * Busca a rastreabilidade completa de uma peça a partir do seu ID ou código.
  */
-export async function getPieceTraceability(pieceIdOrCode) {
+export async function getPieceTraceability(pieceIdOrCode, { signal, automaticReadingsOnly = false } = {}) {
+  const assertActive = () => {
+    if (signal?.aborted) throw new DOMException('Consulta da peça cancelada.', 'AbortError');
+  };
+  const runRead = async (query) => {
+    assertActive();
+    const response = await (signal ? query.abortSignal(signal) : query);
+    assertActive();
+    return response;
+  };
+  assertActive();
   if (!pieceIdOrCode) throw new Error('Código ou ID da peça inválido.');
 
   const target = typeof pieceIdOrCode === 'object'
@@ -367,101 +410,86 @@ export async function getPieceTraceability(pieceIdOrCode) {
 
   if (!target) throw new Error('Código ou ID da peça é obrigatório.');
 
+  const literalTarget = JSON.stringify(String(target));
+  const literalLikeTarget = JSON.stringify('%' + String(target) + '%');
   const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(target);
   let piece = null;
   let pcpRowData = null;
+  let pointPieceFound = false;
+  const pieceProjection = automaticReadingsOnly ? '*' : `
+    *, production_lots(id,lot_code,customer_name,
+      production_orders:production_orders!production_order_id(id,order_code,order_number,customer_name))`;
 
   try {
     // 1. Busca canônica em production_pieces por ID, piece_uid ou traceability_code
     if (isUuid) {
-      const { data, error } = await supabase
-        .from('production_pieces')
-        .select(`
-          *,
-          production_lots (
-            id,
-            lot_code,
-            customer_name,
-            production_orders:production_orders!production_order_id (
-              id,
-              order_code,
-              order_number,
-              customer_name
-            )
-          )
-        `)
-        .eq('id', target)
-        .maybeSingle();
-      if (!error && data) piece = data;
+      if (typeof supabase.rpc === 'function') {
+        const { data, error } = await runRead(supabase.rpc('get_collection_piece_details_v1', { p_piece_id: target }));
+        if (!error && data && data.id === target) { piece = data; pointPieceFound = true; }
+        else if (error) console.warn('Erro ao consultar identidade canônica da peça:', error);
+      }
+      if (!piece) {
+        const { data, error } = await runRead(supabase.from('production_pieces')
+          .select(pieceProjection).eq('id', target).maybeSingle());
+        if (!error && data) piece = data;
+      }
     }
 
     if (!piece) {
-      const { data, error } = await supabase
+      const { data, error } = await runRead(supabase
         .from('production_pieces')
-        .select(`
-          *,
-          production_lots (
-            id,
-            lot_code,
-            customer_name,
-            production_orders:production_orders!production_order_id (
-              id,
-              order_code,
-              order_number,
-              customer_name
-            )
-          )
-        `)
+        .select(pieceProjection)
         .or([
-          `piece_uid.eq.${target}`,
-          `traceability_code.eq.${target}`,
-          `piece_code.eq.${target}`,
-          ...(isUuid ? [`id.eq.${target}`] : []),
+          `piece_uid.eq.${literalTarget}`,
+          `traceability_code.eq.${literalTarget}`,
+          `piece_code.eq.${literalTarget}`,
+          ...(isUuid ? [`id.eq.${literalTarget}`] : []),
         ].join(','))
-        .maybeSingle();
+        .maybeSingle());
       if (!error && data) piece = data;
     }
 
     if (!piece && !isUuid) {
-      const { data, error } = await supabase
+      const { data, error } = await runRead(supabase
         .from('production_pieces')
-        .select(`
-          *,
-          production_lots (
-            id,
-            lot_code,
-            customer_name,
-            production_orders:production_orders!production_order_id (
-              id,
-              order_code,
-              order_number,
-              customer_name
-            )
-          )
-        `)
-        .or(`piece_uid.ilike.%${target}%,traceability_code.ilike.%${target}%,piece_code.ilike.%${target}%`)
+        .select(pieceProjection)
+        .or(`piece_uid.ilike.${literalLikeTarget},traceability_code.ilike.${literalLikeTarget},piece_code.ilike.${literalLikeTarget}`)
         .order('created_at', { ascending: false })
         .limit(1)
-        .maybeSingle();
+        .maybeSingle());
       if (!error && data) piece = data;
     }
 
+    // Dados comerciais são usados no detalhe explícito. A atualização automática
+    // da página consome somente readings e mantém todas as aliases da linha inteira.
+    if (pointPieceFound && !automaticReadingsOnly && piece.lot_id) {
+      const { data, error } = await runRead(supabase.from('production_lots')
+        .select('id,lot_code,customer_name,production_orders:production_orders!production_order_id(id,order_code,order_number,customer_name)')
+        .eq('id', piece.lot_id).maybeSingle());
+      if (!error) piece = { ...piece, production_lots: data };
+      else console.warn('Erro ao consultar lote/pedido da peça:', error);
+    }
+
+    const pcpBarcode = piece?.traceability_code || piece?.piece_code || piece?.piece_uid || target;
+    const literalPcpBarcode = JSON.stringify(String(pcpBarcode));
     // 2. Busca fallback em pcp_import_rows (ledger do PCP retaguarda)
-    try {
-      const { data: pcpRow } = await supabase
+    if (!automaticReadingsOnly) try {
+      const { data: pcpRow } = await runRead(supabase
         .from('pcp_import_rows')
         .select('normalized_payload, barcode_raw')
-        .or(`barcode_raw.eq.${target},barcode_normalized.eq.${target}`)
+        .or(`barcode_raw.eq.${literalPcpBarcode},barcode_normalized.eq.${literalPcpBarcode}`)
         .limit(1)
-        .maybeSingle();
+        .maybeSingle());
 
       if (pcpRow?.normalized_payload) {
         pcpRowData = pcpRow.normalized_payload;
       }
     } catch (pcpErr) {
+      assertActive();
       console.warn('Erro ao consultar retaguarda pcp_import_rows:', pcpErr);
     }
   } catch (err) {
+    assertActive();
     console.warn('Erro ao buscar peça em production_pieces:', err);
   }
 
@@ -471,37 +499,38 @@ export async function getPieceTraceability(pieceIdOrCode) {
   const idToSearch = piece?.id || (isUuid ? target : null);
 
   let filterConditions = [
-    `tag_value.eq.${uidToSearch}`,
-    `tag_value.eq.${tcodeToSearch}`,
-    `tag_value.eq.${pcodeToSearch}`,
-    `tag_value.ilike.%${target}%`,
-    `piece_code.eq.${uidToSearch}`,
-    `piece_code.eq.${tcodeToSearch}`,
-    `piece_code.eq.${pcodeToSearch}`,
-    `piece_code.ilike.%${target}%`,
-    `raw_value.eq.${uidToSearch}`,
-    `raw_value.eq.${tcodeToSearch}`,
-    `raw_value.eq.${pcodeToSearch}`,
-    `raw_value.ilike.%${target}%`,
-    `traceability_code.eq.${tcodeToSearch}`,
-    `traceability_code.ilike.%${target}%`
+    `tag_value.eq.${JSON.stringify(String(uidToSearch))}`,
+    `tag_value.eq.${JSON.stringify(String(tcodeToSearch))}`,
+    `tag_value.eq.${JSON.stringify(String(pcodeToSearch))}`,
+    `tag_value.ilike.${literalLikeTarget}`,
+    `piece_code.eq.${JSON.stringify(String(uidToSearch))}`,
+    `piece_code.eq.${JSON.stringify(String(tcodeToSearch))}`,
+    `piece_code.eq.${JSON.stringify(String(pcodeToSearch))}`,
+    `piece_code.ilike.${literalLikeTarget}`,
+    `raw_value.eq.${JSON.stringify(String(uidToSearch))}`,
+    `raw_value.eq.${JSON.stringify(String(tcodeToSearch))}`,
+    `raw_value.eq.${JSON.stringify(String(pcodeToSearch))}`,
+    `raw_value.ilike.${literalLikeTarget}`,
+    `traceability_code.eq.${JSON.stringify(String(tcodeToSearch))}`,
+    `traceability_code.ilike.${literalLikeTarget}`
   ];
   if (idToSearch) {
-    filterConditions.push(`piece_id.eq.${idToSearch}`);
+    filterConditions.push(`piece_id.eq.${JSON.stringify(String(idToSearch))}`);
   }
 
   let readings = [];
   try {
-    const { data: readingsData, error: readingsError } = await supabase
+    const { data: readingsData, error: readingsError } = await runRead(supabase
       .from('production_stage_readings')
       .select('*')
       .or(filterConditions.join(','))
-      .order('created_at', { ascending: true });
+      .order('created_at', { ascending: true }));
 
     if (!readingsError && readingsData) {
       readings = readingsData;
     }
   } catch (e) {
+      assertActive();
     console.warn('Erro ao buscar leituras de rastreabilidade:', e);
   }
 
@@ -550,21 +579,22 @@ export async function getPieceTraceability(pieceIdOrCode) {
 
   // 4. Resolução de Rota Produtiva com fallback automático do PCP
   let route = [];
-  if (resolvedPiece.lot_id) {
+  if (!automaticReadingsOnly && resolvedPiece.lot_id) {
     try {
-      const { data: routeData } = await supabase
+      const { data: routeData } = await runRead(supabase
         .from('production_routes')
         .select('*')
         .eq('lot_id', resolvedPiece.lot_id)
-        .order('step_order', { ascending: true });
+        .order('step_order', { ascending: true }));
       route = routeData || [];
     } catch (e) {
+      assertActive();
       console.warn('Erro ao buscar rota produtiva do lote:', e);
     }
   }
 
   // Se a tabela de rotas do lote estiver vazia, montar a rota a partir do roteiro PCP da peça
-  if (!route || route.length === 0) {
+  if (!automaticReadingsOnly && (!route || route.length === 0)) {
     const STEP_NAMES = {
       cut: 'Corte',
       edge: 'Borda',

@@ -277,11 +277,12 @@ export default function CollectionRecentReadsPanel({
     // outro GET+COUNT; uma ausência real de cache ainda executa o queryFn.
     refetchOnMount,
     retry: false,
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const startedGeneration = generationRef.current;
       const { dateFrom, dateTo } = getDateRange(period);
       const activeStatus = statusFilter === 'all' ? null : statusFilter;
       const filters = {
+        signal,
         cellId: cellId || null,
         cellName,
         // O histórico da célula deve incluir leituras feitas com "Todas as

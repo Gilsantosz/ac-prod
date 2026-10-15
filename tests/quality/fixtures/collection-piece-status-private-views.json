@@ -1,0 +1,34 @@
+[
+  {
+    "views": [
+      {
+        "acl": [
+          "postgres=arwdDxtm/postgres",
+          "authenticated=r/postgres",
+          "service_role=r/postgres"
+        ],
+        "name": "private.ws_authorized_ownership_v2",
+        "owner": "postgres",
+        "options": [
+          "security_barrier=true",
+          "security_invoker=false"
+        ],
+        "definition": " WITH context AS MATERIALIZED (\n         SELECT private.ws_requested_sector() AS selected,\n            auth.uid() AS actor,\n            auth.role() AS request_role,\n            (EXISTS ( SELECT 1\n                   FROM profiles p\n                  WHERE p.id = auth.uid() AND p.active IS TRUE)) AS actor_active,\n            private.sector_is_admin() AS is_admin\n        ), readable_sectors AS MATERIALIZED (\n         SELECT s.id\n           FROM sectors s\n          WHERE private.sector_can_read(s.id)\n        )\n SELECT w.relation_name,\n    w.resource_id\n   FROM private.ws_ownership w\n     CROSS JOIN context c\n  WHERE (w.relation_name = ANY (ARRAY['production_entries'::text, 'production_pieces'::text, 'production_stage_readings'::text, 'production_collection_events'::text, 'production_lots'::text, 'alert_logs'::text])) AND (c.selected IS NULL OR w.sector_id = c.selected) AND (c.request_role = 'service_role'::text OR c.request_role IS NULL AND c.actor IS NULL AND c.selected IS NULL OR c.actor IS NOT NULL AND c.actor_active AND (c.is_admin OR (w.sector_id IN ( SELECT readable_sectors.id\n           FROM readable_sectors))));"
+      },
+      {
+        "acl": [
+          "postgres=arwdDxtm/postgres",
+          "authenticated=r/postgres",
+          "service_role=r/postgres"
+        ],
+        "name": "private.ws_authorized_unowned_v2",
+        "owner": "postgres",
+        "options": [
+          "security_barrier=true",
+          "security_invoker=false"
+        ],
+        "definition": " SELECT 'production_entries'::text AS relation_name,\n    r.id AS resource_id\n   FROM production_entries r\n  WHERE\n        CASE\n            WHEN (EXISTS ( SELECT 1\n               FROM private.ws_ownership w\n              WHERE w.relation_name = 'production_entries'::text AND w.resource_id = r.id::text)) THEN false\n            ELSE private.ws_matches_in_sector(( SELECT private.ws_requested_sector() AS ws_requested_sector), 'production_entries'::text, to_jsonb(r.*))\n        END\nUNION ALL\n SELECT 'production_pieces'::text AS relation_name,\n    r.id AS resource_id\n   FROM production_pieces r\n  WHERE\n        CASE\n            WHEN (EXISTS ( SELECT 1\n               FROM private.ws_ownership w\n              WHERE w.relation_name = 'production_pieces'::text AND w.resource_id = r.id::text)) THEN false\n            ELSE private.ws_matches_in_sector(( SELECT private.ws_requested_sector() AS ws_requested_sector), 'production_pieces'::text, to_jsonb(r.*))\n        END\nUNION ALL\n SELECT 'production_stage_readings'::text AS relation_name,\n    r.id AS resource_id\n   FROM production_stage_readings r\n  WHERE\n        CASE\n            WHEN (EXISTS ( SELECT 1\n               FROM private.ws_ownership w\n              WHERE w.relation_name = 'production_stage_readings'::text AND w.resource_id = r.id::text)) THEN false\n            ELSE private.ws_matches_in_sector(( SELECT private.ws_requested_sector() AS ws_requested_sector), 'production_stage_readings'::text, to_jsonb(r.*))\n        END\nUNION ALL\n SELECT 'production_collection_events'::text AS relation_name,\n    r.id AS resource_id\n   FROM production_collection_events r\n  WHERE\n        CASE\n            WHEN (EXISTS ( SELECT 1\n               FROM private.ws_ownership w\n              WHERE w.relation_name = 'production_collection_events'::text AND w.resource_id = r.id::text)) THEN false\n            ELSE private.ws_matches_in_sector(( SELECT private.ws_requested_sector() AS ws_requested_sector), 'production_collection_events'::text, to_jsonb(r.*))\n        END\nUNION ALL\n SELECT 'production_lots'::text AS relation_name,\n    r.id AS resource_id\n   FROM production_lots r\n  WHERE\n        CASE\n            WHEN (EXISTS ( SELECT 1\n               FROM private.ws_ownership w\n              WHERE w.relation_name = 'production_lots'::text AND w.resource_id = r.id::text)) THEN false\n            ELSE private.ws_matches_in_sector(( SELECT private.ws_requested_sector() AS ws_requested_sector), 'production_lots'::text, to_jsonb(r.*))\n        END\nUNION ALL\n SELECT 'alert_logs'::text AS relation_name,\n    r.id AS resource_id\n   FROM alert_logs r\n  WHERE\n        CASE\n            WHEN (EXISTS ( SELECT 1\n               FROM private.ws_ownership w\n              WHERE w.relation_name = 'alert_logs'::text AND w.resource_id = r.id::text)) THEN false\n            ELSE private.ws_matches_in_sector(( SELECT private.ws_requested_sector() AS ws_requested_sector), 'alert_logs'::text, to_jsonb(r.*))\n        END;"
+      }
+    ]
+  }
+]

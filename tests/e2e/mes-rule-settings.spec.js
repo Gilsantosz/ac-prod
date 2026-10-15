@@ -127,6 +127,9 @@ async function setup(page) {
   });
   await choosePcpSector(page, LSM);
   await page.goto('configuracoes?tab=alerts');
+  await expect(
+    page.getByRole('button', { name: 'Editar Peças paradas · Corte' })
+  ).toBeVisible();
   return state;
 }
 test('a configuração edita, pausa, reativa, cria regras e mantém LSM independente de CS', async ({
@@ -206,6 +209,9 @@ test('editar uma automação existente mantém sua pausa e usa o cadastro atual'
   await page
     .getByRole('tab', { name: 'Automações de apontamentos', exact: true })
     .click();
+  await expect(
+    page.getByRole('tab', { name: 'Automações de apontamentos', exact: true })
+  ).toHaveAttribute('aria-selected', 'true');
   await expect(
     page.getByText('Queda de produtividade', { exact: true })
   ).toBeVisible();

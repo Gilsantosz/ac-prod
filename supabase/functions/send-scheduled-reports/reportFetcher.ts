@@ -1,4 +1,5 @@
-
+import { resolveReportPeriod } from '../_shared/reportTime.mjs';
+import { attachReportCaptureTimes, reportEntryQueryDates, selectClosedShiftEntries } from '../_shared/productionReports/reportData.mjs';
 function getSaoPauloDateString(offsetDays = 0) {
   const d = new Date();
   if (offsetDays !== 0) {
@@ -153,10 +154,17 @@ export async function fetchReportDataForType(supabase: any, type: string, schedu
   };
 
   const fetchProductionBundle = async (fromDate: string | null, toDate: string | null) => {
+    const period = schedule.period_mode === 'closed_shift'
+      ? resolveReportPeriod(schedule, new Date(), {
+        ...(fromDate ? { date: fromDate } : {}), cells: normalizedCells, shifts: normalizedShifts,
+      }) : null;
+    if (period && fromDate && toDate && fromDate !== toDate) throw new Error('REPORT_PERIOD_INVALID');
+    const dates = period ? reportEntryQueryDates(fromDate || period.from, toDate || period.to, period)
+      : { from: fromDate, to: toDate };
     let entriesQuery = supabase
       .from('production_entries')
       .select('*');
-    entriesQuery = applyDateRange(entriesQuery, fromDate, toDate);
+    entriesQuery = applyDateRange(entriesQuery, dates.from, dates.to);
     entriesQuery = applyProductionFilters(entriesQuery, 'cell');
 
     let goalsQuery = supabase
@@ -194,13 +202,15 @@ export async function fetchReportDataForType(supabase: any, type: string, schedu
         !requestedLots.length || requestedLots.some((lot) => includesText(item.lot_code, lot))
       ))
       .map((item: any) => `${item.date}|${item.shift}|${item.cell}`));
-    const entries = (entriesResult.data || []).filter((entry: any) => (
+    const matchingEntries = (entriesResult.data || []).filter((entry: any) => (
       matchesEntry(entry)
       && (
         filters.onlyWithOccurrence !== true
         || occurrenceKeys.has(`${entry.date}|${entry.shift}|${entry.cell}`)
       )
     ));
+    const capturedEntries = await attachReportCaptureTimes(supabase, matchingEntries, period);
+    const entries = selectClosedShiftEntries(capturedEntries, period);
     const effectiveGoals = !hasEntityScope && fromDate && toDate
       ? materializeEffectiveGoals(
         priorGoalsResult.data || [],

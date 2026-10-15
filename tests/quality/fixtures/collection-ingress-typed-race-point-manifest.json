@@ -1,0 +1,14 @@
+{
+  "source_core_md5": "c9c4074ebda6a52ecbd48101bde217a1",
+  "candidate_core_md5": "774e3f2584885193d60dc21526d1b34e",
+  "source_core_body_md5": "9c8ca3a6a1942824e41e4e22559939de",
+  "candidate_core_body_md5": "8ae1b641b26af579407148ae393f5eb7",
+  "source_audit_md5": "9575f148e3486174f931e10bee5afda8",
+  "candidate_audit_md5": "8ddf89c5e117be7509910342631f642d",
+  "old": "      LEFT JOIN sector_workspace.coletas_producao existing ON input.error_code IS NULL\n    AND input.receipt_id IS NULL\n    AND (\n      existing.client_event_id = input.client_event_id\n      OR (\n        existing.device_id = p_device_id::text\n        AND existing.device_sequence = input.device_sequence\n      )\n    )",
+  "new": "      LEFT JOIN LATERAL (\n        SELECT scoped.* FROM sector_workspace.coletas_producao scoped\n        WHERE input.error_code IS NULL AND input.receipt_id IS NULL\n          AND (scoped.client_event_id = input.client_event_id\n            OR (scoped.device_id = p_device_id::text\n              AND scoped.device_sequence = input.device_sequence))\n        OFFSET 0\n      ) existing ON true",
+  "unapplied": true,
+  "migration": "20261014225724_collection_ingress_typed_receipt_point_scope.sql",
+  "migration_sha256": "abef9ae34204a704578dd6a30a88b1f361db4328bfe998724a19eaa40543a61a",
+  "rollback_sha256": "dba630bc4b215e50a717abe150ea8b597fc259f21302d42c0450fb07acbe0342"
+}

@@ -3,6 +3,7 @@ import { pcpFixture, choosePcpSector, LSM, CS } from './pcp-fixture.js';
 
 async function setup(page, {ready=false,longReport=false,chart=false,interactive=false}={}) {
   const state = await pcpFixture(page);
+  const inviteExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
   state.telegramActions = [];
   state.reportExternalContacts=[];
   state.reportPrivateDestinations=[];
@@ -18,7 +19,7 @@ async function setup(page, {ready=false,longReport=false,chart=false,interactive
     state.telegramActions.push({ ...body, sector });
     let result = { success:true };
     if(body.action==='state') result={ success:true,sector:{id:sector,name:sector===LSM?'LSM':'CS'},configured:ready,tokenVersion:1,capacityConfirmed:ready,canConfigureBot:true,recipients:sector===LSM?state.reportContacts:[],contacts:sector===LSM?state.reportExternalContacts:[],groups:sector===LSM?state.reportGroups:[],destinations:sector===LSM?[{id:'dest-fixture',name:'Grupo LSM',chat_id:'-100123',active:ready,verified_at:ready?'2026-10-08T00:00:00Z':null,tested_at:ready?'2026-10-08T00:00:00Z':null,token_version:1},...state.reportPrivateDestinations]:[],schedules:sector===LSM?state.telegramSchedules:[],runs:[] };
-    if(body.action==='create_link') result=state.failLink?{success:false,error:'TELEGRAM_TOKEN_NOT_CONFIGURED'}:{success:true,url:'https://t.me/synthetic_bot?start=synthetic',expiresAt:'2026-10-12T00:00:00Z'};
+    if(body.action==='create_link') result=state.failLink?{success:false,error:'TELEGRAM_TOKEN_NOT_CONFIGURED'}:{success:true,url:'https://t.me/synthetic_bot?start=synthetic',expiresAt:inviteExpiresAt};
     if(body.action==='test_recipient') Object.assign(state.reportPrivateDestinations.find(d=>d.id===body.id),{active:true,tested_at:'2026-10-11T00:00:00Z',verified_at:'2026-10-11T00:00:00Z'});
     if(body.action==='save_contact') {
       if(state.failContactSave) result={success:false,error:'REPORT_PHONE_INVALID'};

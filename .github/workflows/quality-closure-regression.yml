@@ -24,3 +24,66 @@ jobs:
       - run: node tests/quality/literal-lot-lookup.test.mjs
         env:
           PGLITE_MODULE: /tmp/quality-test-engine/node_modules/@electric-sql/pglite/dist/index.js
+      - run: node tests/quality/replacement-station-guard.test.mjs
+        env:
+          PGLITE_MODULE: /tmp/quality-test-engine/node_modules/@electric-sql/pglite/dist/index.js
+      - run: node tests/quality/collection-identifier-scope.test.mjs
+        env:
+          PGLITE_MODULE: /tmp/quality-test-engine/node_modules/@electric-sql/pglite/dist/index.js
+      - run: node tests/quality/collection-immediate-response.test.mjs
+        env:
+          PGLITE_MODULE: /tmp/quality-test-engine/node_modules/@electric-sql/pglite/dist/index.js
+      - run: node tests/quality/collection-point-context.test.mjs
+        env:
+          PGLITE_MODULE: /tmp/quality-test-engine/node_modules/@electric-sql/pglite/dist/index.js
+      - run: node tests/quality/collection-bounded-receipts.test.mjs
+        env:
+          PGLITE_MODULE: /tmp/quality-test-engine/node_modules/@electric-sql/pglite/dist/index.js
+      - run: node tests/quality/collection-response-point.test.mjs
+        env:
+          PGLITE_MODULE: /tmp/quality-test-engine/node_modules/@electric-sql/pglite/dist/index.js
+      - run: node tests/quality/collection-progress-canonical.test.mjs
+        env:
+          PGLITE_MODULE: /tmp/quality-test-engine/node_modules/@electric-sql/pglite/dist/index.js
+      - run: node tests/quality/collection-history-point.test.mjs
+        env:
+          PGLITE_MODULE: /tmp/quality-test-engine/node_modules/@electric-sql/pglite/dist/index.js
+      - run: node tests/quality/collection-history-operator-cache.test.mjs
+        env:
+          PGLITE_MODULE: /tmp/quality-test-engine/node_modules/@electric-sql/pglite/dist/index.js
+      - run: node tests/quality/kanban-authenticated-rls.test.mjs
+        env:
+          PGLITE_MODULE: /tmp/quality-test-engine/node_modules/@electric-sql/pglite/dist/index.js
+      - run: node tests/quality/collection-ingress-progress.test.mjs
+        env:
+          PGLITE_MODULE: /tmp/quality-test-engine/node_modules/@electric-sql/pglite/dist/index.js
+      - run: node tests/quality/collection-final-notifications.test.mjs
+        env:
+          PGLITE_MODULE: /tmp/quality-test-engine/node_modules/@electric-sql/pglite/dist/index.js
+      - run: node tests/quality/collection-legacy-wakeup.test.mjs
+        env:
+          PGLITE_MODULE: /tmp/quality-test-engine/node_modules/@electric-sql/pglite/dist/index.js
+      - run: node tests/quality/collection-materialized-decision.test.mjs
+        env:
+          PGLITE_MODULE: /tmp/quality-test-engine/node_modules/@electric-sql/pglite/dist/index.js
+      - run: node tests/quality/collection-batch-indexed-scope.test.mjs
+        env:
+          PGLITE_MODULE: /tmp/quality-test-engine/node_modules/@electric-sql/pglite/dist/index.js
+      - run: node tests/quality/collection-piece-status.test.mjs
+        env:
+          PGLITE_MODULE: /tmp/quality-test-engine/node_modules/@electric-sql/pglite/dist/index.js
+      - run: node tests/quality/collection-workspace-actor-contract.test.mjs
+        env:
+          PGLITE_MODULE: /tmp/quality-test-engine/node_modules/@electric-sql/pglite/dist/index.js
+      - run: node tests/quality/collection-ingress-returning.test.mjs
+        env:
+          PGLITE_MODULE: /tmp/quality-test-engine/node_modules/@electric-sql/pglite/dist/index.js
+      - run: node tests/quality/collection-ingress-typed-state.test.mjs
+        env:
+          PGLITE_MODULE: /tmp/quality-test-engine/node_modules/@electric-sql/pglite/dist/index.js
+      - run: node tests/quality/collection-piece-details.test.mjs
+        env:
+          PGLITE_MODULE: /tmp/quality-test-engine/node_modules/@electric-sql/pglite/dist/index.js
+      - run: node tests/quality/collection-ingress-typed-point.test.mjs
+        env:
+          PGLITE_MODULE: /tmp/quality-test-engine/node_modules/@electric-sql/pglite/dist/index.js

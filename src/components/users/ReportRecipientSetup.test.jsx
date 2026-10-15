@@ -40,6 +40,15 @@ describe('recipient setup within a send or group',()=>{
   await user.click(screen.getByRole('button',{name:'Copiar link de ativação',exact:true}));
   await waitFor(()=>expect(action).toHaveBeenCalledTimes(2));
  });
+ it('does not display or reuse a link whose expiry has already passed',async()=>{
+  const action=vi.fn(async(_body,after)=>after({url:'https://t.me/existing_bot?start=expired',expiresAt:new Date(Date.now()-1000).toISOString()}));
+  const {user}=setup({action});
+  await user.click(screen.getByRole('button',{name:'Copiar link de ativação',exact:true}));
+  expect(screen.queryByText(/Link de ativação pronto para/)).toBeNull();
+  expect(screen.queryByLabelText('Convite Telegram de Contato externo')).toBeNull();
+  await user.click(screen.getByRole('button',{name:'Copiar link de ativação',exact:true}));
+  expect(action).toHaveBeenCalledTimes(2);
+ });
  it('reuses a ready profile destination without asking for an invitation or a new bot',()=>{
   const {action}=setup({recipient:{...recipient,kind:undefined},data:{...data,destinations:[{id:'ready',profile_id:'external',link_verified_at:'date',verified_at:'date',tested_at:'date',active:true,token_version:1}]}});
   expect(screen.getByText('Telegram pronto')).toBeInTheDocument();

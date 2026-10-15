@@ -1,0 +1,170 @@
+[
+  {
+    "args": "p_relation text, p_row jsonb",
+    "name": "ws_matches",
+    "owner": "postgres",
+    "grants": [
+      {
+        "role": "postgres",
+        "grantable": false,
+        "privilege": "EXECUTE"
+      },
+      {
+        "role": "authenticated",
+        "grantable": false,
+        "privilege": "EXECUTE"
+      },
+      {
+        "role": "service_role",
+        "grantable": false,
+        "privilege": "EXECUTE"
+      }
+    ],
+    "schema": "private",
+    "definition": "CREATE OR REPLACE FUNCTION private.ws_matches(p_relation text, p_row jsonb)\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$ SELECT private.ws_matches_in_sector(private.ws_requested_sector(),p_relation,p_row); $function$\n"
+  },
+  {
+    "args": "selected uuid, p_relation text, p_row jsonb",
+    "name": "ws_matches_in_sector",
+    "owner": "postgres",
+    "grants": [
+      {
+        "role": "postgres",
+        "grantable": false,
+        "privilege": "EXECUTE"
+      },
+      {
+        "role": "authenticated",
+        "grantable": false,
+        "privilege": "EXECUTE"
+      },
+      {
+        "role": "service_role",
+        "grantable": false,
+        "privilege": "EXECUTE"
+      }
+    ],
+    "schema": "private",
+    "definition": "CREATE OR REPLACE FUNCTION private.ws_matches_in_sector(selected uuid, p_relation text, p_row jsonb)\n RETURNS boolean\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\nDECLARE assigned uuid;\nBEGIN\n -- Selection is an additional restriction, never the authorization boundary.\n -- Headerless trusted maintenance retains its established service contract.\n IF selected IS NULL AND (auth.role()='service_role' OR auth.role() IS NULL AND auth.uid() IS NULL) THEN RETURN true; END IF;\n IF auth.role() IS DISTINCT FROM 'service_role' THEN\n   IF auth.uid() IS NULL OR NOT EXISTS(SELECT 1 FROM public.profiles WHERE id=auth.uid() AND active IS TRUE) THEN RETURN false; END IF;\n   IF selected IS NULL AND private.sector_is_admin() THEN RETURN true; END IF;\n END IF;\n IF p_relation='profiles' THEN\n   RETURN p_row->>'id'=auth.uid()::text OR p_row->>'role'='admin' OR EXISTS(\n     SELECT 1 FROM public.sector_profiles WHERE profile_id::text=p_row->>'id'\n       AND (selected IS NULL OR sector_id=selected) AND (auth.role()='service_role' OR private.sector_can_read(sector_id)));\n ELSIF p_relation='cells' THEN\n   RETURN EXISTS(SELECT 1 FROM public.sector_cells WHERE cell_id::text=p_row->>'id'\n     AND (selected IS NULL OR sector_id=selected) AND (auth.role()='service_role' OR private.sector_can_read(sector_id)));\n ELSIF p_relation='operators' THEN\n   RETURN EXISTS(SELECT 1 FROM public.sector_operators WHERE operator_id::text=p_row->>'id'\n     AND (selected IS NULL OR sector_id=selected) AND (auth.role()='service_role' OR private.sector_can_read(sector_id)));\n END IF;\n SELECT sector_id INTO assigned FROM private.ws_ownership WHERE relation_name=p_relation AND resource_id=p_row->>'id';\n -- Scan enrollment assigns only complete, nonconflicting parent lineage.\n -- Never infer a partially assigned scan into an authorized sector.\n IF p_relation='shipment_scans' AND assigned IS NULL THEN RETURN false; END IF;\n -- Company-wide holidays have an explicit shared-calendar contract in the\n -- existing RLS boundary; they must remain available to OEE in each sector.\n IF p_relation='workday_calendar' AND assigned IS NULL AND nullif(btrim(p_row->>'cell'),'') IS NULL\n    AND nullif(p_row->>'sector_id','') IS NULL THEN\n   RETURN auth.role()='service_role' OR EXISTS(SELECT 1 FROM public.sectors s WHERE private.sector_can_read(s.id));\n END IF;\n assigned:=coalesce(assigned,private.ws_infer_sector(p_relation,p_row));\n RETURN assigned IS NOT NULL AND (selected IS NULL OR assigned=selected)\n   AND (auth.role()='service_role' OR private.sector_can_read(assigned));\nEND; $function$\n"
+  },
+  {
+    "args": "",
+    "name": "ws_requested_sector",
+    "owner": "postgres",
+    "grants": [
+      {
+        "role": "postgres",
+        "grantable": false,
+        "privilege": "EXECUTE"
+      },
+      {
+        "role": "authenticated",
+        "grantable": false,
+        "privilege": "EXECUTE"
+      },
+      {
+        "role": "service_role",
+        "grantable": false,
+        "privilege": "EXECUTE"
+      }
+    ],
+    "schema": "private",
+    "definition": "CREATE OR REPLACE FUNCTION private.ws_requested_sector()\n RETURNS uuid\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\nDECLARE headers jsonb; marker text; result uuid;\nBEGIN\nheaders:=coalesce(nullif(current_setting('request.headers',true),''),'{}')::jsonb;\nmarker:=coalesce(headers->>'x-client-info','');\nIF marker NOT LIKE 'acprod-workspace/%' THEN RETURN NULL; END IF;\nIF marker !~ '^acprod-workspace/1/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN RAISE EXCEPTION 'WORKSPACE_INVALID_CONTEXT' USING errcode='42501'; END IF;\nresult:=substring(marker FROM 20)::uuid;\nIF NOT EXISTS(SELECT 1 FROM public.sectors WHERE id=result AND active IS TRUE) THEN RAISE EXCEPTION 'WORKSPACE_ACCESS_DENIED' USING errcode='42501'; END IF;\nIF auth.role()='service_role' THEN RETURN result; END IF;\nIF auth.uid() IS NULL OR NOT EXISTS(SELECT 1 FROM public.profiles WHERE id=auth.uid() AND active IS TRUE) OR NOT private.sector_can_read(result) THEN RAISE EXCEPTION 'WORKSPACE_ACCESS_DENIED' USING errcode='42501'; END IF;\nRETURN result; END; $function$\n"
+  },
+  {
+    "args": "p_relation text, p_row jsonb",
+    "name": "ws_infer_sector",
+    "owner": "postgres",
+    "grants": [
+      {
+        "role": "postgres",
+        "grantable": false,
+        "privilege": "EXECUTE"
+      },
+      {
+        "role": "authenticated",
+        "grantable": false,
+        "privilege": "EXECUTE"
+      },
+      {
+        "role": "service_role",
+        "grantable": false,
+        "privilege": "EXECUTE"
+      }
+    ],
+    "schema": "private",
+    "definition": "CREATE OR REPLACE FUNCTION private.ws_infer_sector(p_relation text, p_row jsonb)\n RETURNS uuid\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$ SELECT CASE WHEN cardinality(choices)=1 THEN choices[1] END FROM (SELECT private.ws_candidate_sectors(p_relation,p_row) choices) v; $function$\n"
+  },
+  {
+    "args": "p_relation text, p_row jsonb",
+    "name": "ws_candidate_sectors",
+    "owner": "postgres",
+    "grants": [
+      {
+        "role": "postgres",
+        "grantable": false,
+        "privilege": "EXECUTE"
+      },
+      {
+        "role": "authenticated",
+        "grantable": false,
+        "privilege": "EXECUTE"
+      },
+      {
+        "role": "service_role",
+        "grantable": false,
+        "privilege": "EXECUTE"
+      }
+    ],
+    "schema": "private",
+    "definition": "CREATE OR REPLACE FUNCTION private.ws_candidate_sectors(p_relation text, p_row jsonb)\n RETURNS uuid[]\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\nDECLARE choices uuid[]:='{}'; candidate uuid; edge record; label text; field text; primary_id text;\nBEGIN\nprimary_id:=p_row->>'id'; SELECT id INTO candidate FROM public.sectors WHERE id::text=p_row->>'sector_id'; IF candidate IS NOT NULL THEN choices:=array_append(choices,candidate); END IF;\nIF p_relation='cells' THEN SELECT sector_id INTO candidate FROM public.sector_cells WHERE cell_id::text=primary_id; RETURN array_remove(ARRAY[candidate],NULL);\nELSIF p_relation='operators' THEN SELECT CASE WHEN count(DISTINCT sector_id)=1 THEN min(sector_id::text)::uuid END INTO candidate FROM public.sector_operators WHERE operator_id::text=primary_id; RETURN array_remove(ARRAY[candidate],NULL); END IF;\nFOREACH field IN ARRAY ARRAY['cell_name','cell','origin_cell_name','cell_name_snapshot','current_cell'] LOOP\nlabel:=nullif(btrim(p_row->>field),''); IF label IS NOT NULL THEN choices:=choices || ARRAY(SELECT DISTINCT sc.sector_id FROM public.sector_cells sc JOIN public.cells c ON c.id=sc.cell_id WHERE lower(regexp_replace(btrim(c.name),'\\s+',' ','g'))=lower(regexp_replace(label,'\\s+',' ','g'))); END IF; END LOOP;\nFOREACH field IN ARRAY ARRAY['cell_id','origin_cell_id','primary_cell_id'] LOOP SELECT sector_id INTO candidate FROM public.sector_cells WHERE cell_id::text=p_row->>field; IF candidate IS NOT NULL THEN choices:=array_append(choices,candidate); END IF; END LOOP;\nFOR edge IN SELECT * FROM private.ws_edges WHERE relation_name=p_relation LOOP\nIF nullif(p_row->>edge.column_name,'') IS NOT NULL THEN SELECT sector_id INTO candidate FROM private.ws_ownership WHERE relation_name=edge.parent_relation AND resource_id=p_row->>edge.column_name; IF candidate IS NOT NULL THEN choices:=array_append(choices,candidate); END IF; END IF; END LOOP;\nRETURN ARRAY(SELECT DISTINCT x FROM unnest(choices) x WHERE x IS NOT NULL); END; $function$\n"
+  },
+  {
+    "args": "p_sector_id uuid",
+    "name": "sector_can_read",
+    "owner": "postgres",
+    "grants": [
+      {
+        "role": "postgres",
+        "grantable": false,
+        "privilege": "EXECUTE"
+      },
+      {
+        "role": "authenticated",
+        "grantable": false,
+        "privilege": "EXECUTE"
+      },
+      {
+        "role": "service_role",
+        "grantable": false,
+        "privilege": "EXECUTE"
+      }
+    ],
+    "schema": "private",
+    "definition": "CREATE OR REPLACE FUNCTION private.sector_can_read(p_sector_id uuid)\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\n  SELECT private.sector_is_admin() OR EXISTS (\n    SELECT 1 FROM public.sector_profiles grant_row\n    JOIN public.sectors s ON s.id=grant_row.sector_id AND s.active\n    JOIN public.profiles p ON p.id=grant_row.profile_id AND p.active IS TRUE\n    WHERE grant_row.profile_id=(SELECT auth.uid()) AND s.id=p_sector_id\n  );\n$function$\n"
+  },
+  {
+    "args": "",
+    "name": "sector_is_admin",
+    "owner": "postgres",
+    "grants": [
+      {
+        "role": "postgres",
+        "grantable": false,
+        "privilege": "EXECUTE"
+      },
+      {
+        "role": "authenticated",
+        "grantable": false,
+        "privilege": "EXECUTE"
+      },
+      {
+        "role": "service_role",
+        "grantable": false,
+        "privilege": "EXECUTE"
+      }
+    ],
+    "schema": "private",
+    "definition": "CREATE OR REPLACE FUNCTION private.sector_is_admin()\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\n  SELECT coalesce((SELECT p.active IS TRUE AND p.role='admin'\n    FROM public.profiles p WHERE p.id=(SELECT auth.uid())),false);\n$function$\n"
+  }
+]

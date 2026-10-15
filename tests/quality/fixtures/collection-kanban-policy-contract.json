@@ -1,0 +1,71 @@
+{
+  "table_rls": [
+    {
+      "rls": true,
+      "table": "production_pieces",
+      "forced": false
+    },
+    {
+      "rls": true,
+      "table": "production_stage_readings",
+      "forced": false
+    }
+  ],
+  "policy_kind": [
+    {
+      "qual": "((( SELECT auth.uid() AS uid) IS NOT NULL) AND (( SELECT current_profile_has_global_cell_access() AS current_profile_has_global_cell_access) OR (lot_id IN ( SELECT current_profile_readable_lot_ids() AS current_profile_readable_lot_ids)) OR (production_order_id IN ( SELECT current_profile_readable_order_ids() AS current_profile_readable_order_ids)) OR (id IN ( SELECT current_profile_readable_recorded_piece_ids() AS current_profile_readable_recorded_piece_ids))))",
+      "roles": [
+        "authenticated"
+      ],
+      "table": "production_pieces",
+      "policy": "production_pieces_scoped_read",
+      "command": "SELECT",
+      "qual_md5": "80e97529fd6e6a8b91f48864793e2dd0",
+      "permissive": "PERMISSIVE"
+    },
+    {
+      "qual": "((EXISTS ( SELECT 1\n   FROM private.ws_authorized_ownership_v2 a\n  WHERE ((a.relation_name = 'production_pieces'::text) AND (a.resource_id = (production_pieces.id)::text)))) OR (EXISTS ( SELECT 1\n   FROM private.ws_authorized_unowned_v2 u\n  WHERE ((u.relation_name = 'production_pieces'::text) AND (u.resource_id = production_pieces.id)))))",
+      "roles": [
+        "authenticated"
+      ],
+      "table": "production_pieces",
+      "policy": "workspace_selected_read",
+      "command": "SELECT",
+      "qual_md5": "f5b4b1199e7325c018d93965a87f993b",
+      "permissive": "RESTRICTIVE"
+    },
+    {
+      "qual": "(( SELECT current_profile_has_global_cell_access() AS current_profile_has_global_cell_access) OR (cell_name IN ( SELECT current_profile_readable_cell_names() AS current_profile_readable_cell_names)) OR ((NULLIF(btrim(cell_name), ''::text) IS NULL) AND (piece_id IS NOT NULL) AND can_access_production_piece(piece_id)) OR ((NULLIF(btrim(cell_name), ''::text) IS NULL) AND (piece_id IS NULL) AND can_access_production_lot(lot_id)))",
+      "roles": [
+        "authenticated"
+      ],
+      "table": "production_stage_readings",
+      "policy": "production_stage_readings_scoped_read",
+      "command": "SELECT",
+      "qual_md5": "34e5e70204c1a86b2d076e13b32b1952",
+      "permissive": "PERMISSIVE"
+    },
+    {
+      "qual": "((NOT ( SELECT private.sector_access_is_enforced() AS sector_access_is_enforced)) OR ( SELECT private.sector_is_admin() AS sector_is_admin) OR (lower(regexp_replace(btrim(cell_name), '\\s+'::text, ' '::text, 'g'::text)) IN ( SELECT private.sector_readable_cell_keys() AS sector_readable_cell_keys)))",
+      "roles": [
+        "authenticated"
+      ],
+      "table": "production_stage_readings",
+      "policy": "sector_read_boundary",
+      "command": "SELECT",
+      "qual_md5": "cf9848ba9b9482f220c7ff4c431610cb",
+      "permissive": "RESTRICTIVE"
+    },
+    {
+      "qual": "((EXISTS ( SELECT 1\n   FROM private.ws_authorized_ownership_v2 a\n  WHERE ((a.relation_name = 'production_stage_readings'::text) AND (a.resource_id = (production_stage_readings.id)::text)))) OR (EXISTS ( SELECT 1\n   FROM private.ws_authorized_unowned_v2 u\n  WHERE ((u.relation_name = 'production_stage_readings'::text) AND (u.resource_id = production_stage_readings.id)))))",
+      "roles": [
+        "authenticated"
+      ],
+      "table": "production_stage_readings",
+      "policy": "workspace_selected_read",
+      "command": "SELECT",
+      "qual_md5": "08a22b3b448bfac86dc2fe67b5ae5b09",
+      "permissive": "RESTRICTIVE"
+    }
+  ]
+}

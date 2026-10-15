@@ -1,0 +1,242 @@
+{
+  "source": {
+    "ingest_collection_batch_immediate_v3(uuid,uuid,jsonb)": "7fd7b444d8a8691e01fd76a01f02cfd5",
+    "ingest_collection_batch_v3(uuid,uuid,jsonb)": "5fa2889ed2ac10fc5d8384fd2bd30332",
+    "private.audit_collection_immediate_release_v1()": "c9b4e6840aeecae84f4ae8e0f92fbef1",
+    "private.collection_immediate_context_active_v3()": "2794fb5ae19c50d223ec84e1247b26a4",
+    "private.process_collection_batch_v3(text,jsonb)": "6c9dd231cf9c763e119de95d6760050e"
+  },
+  "optimized": {
+    "public.ingest_collection_batch_v3(uuid,uuid,jsonb)": "bc32d751220783e44f203b1efae20cce",
+    "public.ingest_collection_batch_immediate_v3(uuid,uuid,jsonb)": "0b6e527576ca65fbfbd257c39366cd57",
+    "private.ingest_collection_batch_core_v4(uuid,uuid,jsonb)": "c9c4074ebda6a52ecbd48101bde217a1",
+    "private.audit_collection_immediate_release_v1()": "9575f148e3486174f931e10bee5afda8"
+  },
+  "audit_needle": "          = '0b6e527576ca65fbfbd257c39366cd57',",
+  "audit_replacement": "          = '0b6e527576ca65fbfbd257c39366cd57'\n        AND md5(pg_get_functiondef('public.ingest_collection_batch_v3(uuid,uuid,jsonb)'::regprocedure)) = 'bc32d751220783e44f203b1efae20cce'\n        AND EXISTS (SELECT 1 FROM pg_proc p WHERE p.oid=to_regprocedure('private.ingest_collection_batch_core_v4(uuid,uuid,jsonb)')\n          AND md5(p.prosrc)='9c8ca3a6a1942824e41e4e22559939de' AND p.prorettype='private.collection_ingress_bundle_v4'::regtype\n          AND p.proargnames=ARRAY['p_batch_id','p_device_id','p_events']::text[] AND pg_get_userbyid(p.proowner)='postgres'\n          AND p.prosecdef AND p.provolatile='v'\n          AND p.proconfig=ARRAY['search_path=pg_catalog, public, private, extensions, pgmq, realtime, pg_temp']::text[]\n          AND p.proacl::text='{postgres=X/postgres}')\n        AND NOT EXISTS(SELECT 1 FROM pg_type t WHERE t.oid IN('private.collection_ingress_input_v4'::regtype,'private.collection_ingress_bundle_v4'::regtype)\n          AND (pg_get_userbyid(t.typowner)<>'postgres' OR t.typtype<>'c' OR t.typacl::text IS DISTINCT FROM '{postgres=U/postgres}'))\n        AND (SELECT array_agg(a.attname::text||':'||format_type(a.atttypid,a.atttypmod) ORDER BY a.attnum)\n          FROM pg_attribute a WHERE a.attrelid=(SELECT typrelid FROM pg_type WHERE oid='private.collection_ingress_input_v4'::regtype) AND a.attnum>0 AND NOT a.attisdropped)\n          = ARRAY['ordinal:integer','client_event_id:text','raw_value:text','normalized_value:text','reader_type:text','captured_at_client:timestamp with time zone','device_sequence:bigint','quantity:integer','safe_payload:jsonb','error_code:text','receipt_id:uuid','inserted:boolean','is_batch_duplicate:boolean','queue_message_id:bigint']::text[]\n        AND (SELECT array_agg(a.attname::text||':'||format_type(a.atttypid,a.atttypmod) ORDER BY a.attnum)\n          FROM pg_attribute a WHERE a.attrelid=(SELECT typrelid FROM pg_type WHERE oid='private.collection_ingress_bundle_v4'::regtype) AND a.attnum>0 AND NOT a.attisdropped)\n          = ARRAY['response:jsonb','input_state:'||format_type('private.collection_ingress_input_v4[]'::regtype,NULL)]::text[],",
+  "migration": "20261014224006_collection_ingress_typed_state.sql",
+  "migration_sha256": "1e6df1b4565b72d542aec3c38c709d4bfaa5abaa1fe172db28905d6002fe5449",
+  "rollback_sha256": "26c5a835e406638f05ba6f5618d08ce5e040a1690b726e1b2b774e667def8632",
+  "optimized_contract": {
+    "public.ingest_collection_batch_v3(uuid,uuid,jsonb)": {
+      "hash": "bc32d751220783e44f203b1efae20cce",
+      "metadata": {
+        "owner": "postgres",
+        "acl": [
+          "postgres=X/postgres",
+          "authenticated=X/postgres"
+        ],
+        "config": [
+          "search_path=pg_catalog, public, private, extensions, pgmq, realtime, pg_temp"
+        ],
+        "definer": true,
+        "volatility": "v"
+      }
+    },
+    "public.ingest_collection_batch_immediate_v3(uuid,uuid,jsonb)": {
+      "hash": "0b6e527576ca65fbfbd257c39366cd57",
+      "metadata": {
+        "owner": "postgres",
+        "acl": [
+          "postgres=X/postgres",
+          "authenticated=X/postgres"
+        ],
+        "config": [
+          "search_path=pg_catalog, public, private, pgmq, pg_temp"
+        ],
+        "definer": true,
+        "volatility": "v"
+      }
+    },
+    "private.ingest_collection_batch_core_v4(uuid,uuid,jsonb)": {
+      "hash": "c9c4074ebda6a52ecbd48101bde217a1",
+      "metadata": {
+        "owner": "postgres",
+        "acl": [
+          "postgres=X/postgres"
+        ],
+        "config": [
+          "search_path=pg_catalog, public, private, extensions, pgmq, realtime, pg_temp"
+        ],
+        "definer": true,
+        "volatility": "v"
+      }
+    },
+    "private.audit_collection_immediate_release_v1()": {
+      "hash": "9575f148e3486174f931e10bee5afda8",
+      "metadata": {
+        "owner": "postgres",
+        "acl": [
+          "postgres=X/postgres"
+        ],
+        "config": [
+          "search_path=pg_catalog, public, private, pg_temp"
+        ],
+        "definer": true,
+        "volatility": "s"
+      }
+    }
+  },
+  "original_contract": {
+    "public.ingest_collection_batch_immediate_v3(uuid,uuid,jsonb)": {
+      "hash": "7fd7b444d8a8691e01fd76a01f02cfd5",
+      "metadata": {
+        "owner": "postgres",
+        "acl": [
+          "postgres=X/postgres",
+          "authenticated=X/postgres"
+        ],
+        "config": [
+          "search_path=pg_catalog, public, private, pgmq, pg_temp"
+        ],
+        "definer": true,
+        "volatility": "v"
+      }
+    },
+    "public.ingest_collection_batch_v3(uuid,uuid,jsonb)": {
+      "hash": "5fa2889ed2ac10fc5d8384fd2bd30332",
+      "metadata": {
+        "owner": "postgres",
+        "acl": [
+          "postgres=X/postgres",
+          "authenticated=X/postgres"
+        ],
+        "config": [
+          "search_path=pg_catalog, public, private, extensions, pgmq, realtime, pg_temp"
+        ],
+        "definer": true,
+        "volatility": "v"
+      }
+    },
+    "private.audit_collection_immediate_release_v1()": {
+      "hash": "c9b4e6840aeecae84f4ae8e0f92fbef1",
+      "metadata": {
+        "owner": "postgres",
+        "acl": [
+          "postgres=X/postgres"
+        ],
+        "config": [
+          "search_path=pg_catalog, public, private, pg_temp"
+        ],
+        "definer": true,
+        "volatility": "s"
+      }
+    },
+    "private.collection_immediate_context_active_v3()": {
+      "hash": "2794fb5ae19c50d223ec84e1247b26a4",
+      "metadata": {
+        "owner": "postgres",
+        "acl": [
+          "postgres=X/postgres"
+        ],
+        "config": [
+          "search_path=pg_catalog, private, pg_temp"
+        ],
+        "definer": true,
+        "volatility": "v"
+      }
+    },
+    "private.process_collection_batch_v3(text,jsonb)": {
+      "hash": "6c9dd231cf9c763e119de95d6760050e",
+      "metadata": {
+        "owner": "postgres",
+        "acl": [
+          "postgres=X/postgres",
+          "service_role=X/postgres"
+        ],
+        "config": [
+          "search_path=pg_catalog, public, private, extensions, pgmq, realtime, pg_temp",
+          "TimeZone=America/Sao_Paulo"
+        ],
+        "definer": true,
+        "volatility": "v"
+      }
+    }
+  },
+  "types_contract": [
+    {
+      "name": "private.collection_ingress_bundle_v4",
+      "owner": "postgres",
+      "acl": [
+        "postgres=U/postgres"
+      ],
+      "kind": "c",
+      "columns": [
+        {
+          "name": "response",
+          "type": "jsonb"
+        },
+        {
+          "name": "input_state",
+          "type": "private.collection_ingress_input_v4[]"
+        }
+      ]
+    },
+    {
+      "name": "private.collection_ingress_input_v4",
+      "owner": "postgres",
+      "acl": [
+        "postgres=U/postgres"
+      ],
+      "kind": "c",
+      "columns": [
+        {
+          "name": "ordinal",
+          "type": "integer"
+        },
+        {
+          "name": "client_event_id",
+          "type": "text"
+        },
+        {
+          "name": "raw_value",
+          "type": "text"
+        },
+        {
+          "name": "normalized_value",
+          "type": "text"
+        },
+        {
+          "name": "reader_type",
+          "type": "text"
+        },
+        {
+          "name": "captured_at_client",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "device_sequence",
+          "type": "bigint"
+        },
+        {
+          "name": "quantity",
+          "type": "integer"
+        },
+        {
+          "name": "safe_payload",
+          "type": "jsonb"
+        },
+        {
+          "name": "error_code",
+          "type": "text"
+        },
+        {
+          "name": "receipt_id",
+          "type": "uuid"
+        },
+        {
+          "name": "inserted",
+          "type": "boolean"
+        },
+        {
+          "name": "is_batch_duplicate",
+          "type": "boolean"
+        },
+        {
+          "name": "queue_message_id",
+          "type": "bigint"
+        }
+      ]
+    }
+  ]
+}

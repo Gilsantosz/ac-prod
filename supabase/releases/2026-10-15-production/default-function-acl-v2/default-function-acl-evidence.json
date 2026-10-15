@@ -1,0 +1,19 @@
+{
+  "project": "uozuzdfvnufsjsonswag",
+  "capturedAt": "2026-10-15 01:26:44.668496+00",
+  "defaultFunctionsPublic": {
+    "acl": [
+      "postgres=X/postgres",
+      "service_role=X/postgres"
+    ],
+    "type": "f",
+    "owner": "postgres",
+    "schema": "public"
+  },
+  "newFunctionsAbsentAfterStep17Rollback": {
+    "public.get_collection_piece_statuses_v1(uuid[])": false,
+    "private.collection_piece_status_contract_valid_v1()": false,
+    "private.get_collection_piece_statuses_point_v1(uuid[])": false
+  },
+  "contractAbsentAfterRollback": true
+}

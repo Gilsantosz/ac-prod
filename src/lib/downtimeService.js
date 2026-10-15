@@ -46,7 +46,7 @@ export async function getDowntimeReasons({ activeOnly = true } = {}) {
 /**
  * Verifica se existe uma parada ativa na máquina ou célula atual.
  */
-export async function getActiveDowntime({ machineId = null, cellId = null } = {}) {
+export async function getActiveDowntime({ machineId = null, cellId = null, signal } = {}) {
   if (!machineId && !cellId) return null;
 
   let query = supabase
@@ -62,13 +62,18 @@ export async function getActiveDowntime({ machineId = null, cellId = null } = {}
   }
 
   try {
-    const { data, error } = await query.maybeSingle();
+    if (signal?.aborted) throw new DOMException('Consulta de parada cancelada.', 'AbortError');
+    let request = query.maybeSingle();
+    if (signal) request = request.abortSignal(signal);
+    const { data, error } = await request;
+    if (signal?.aborted) throw new DOMException('Consulta de parada cancelada.', 'AbortError');
     if (error && error.code !== 'PGRST116') {
       console.warn('Verificação de parada ativa ignorada:', error.message);
       return null;
     }
     return data || null;
   } catch (err) {
+    if (signal?.aborted || err?.name === 'AbortError') throw err;
     console.warn('Erro ao consultar parada ativa:', err);
     return null;
   }

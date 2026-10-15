@@ -106,6 +106,13 @@ export default function LotKanban({ trace }) {
           board.scrollLeft,
         behavior: 'instant',
       });
+      // The picker can be above the board on narrow screens. Bring the
+      // selected column header into view as well as scrolling horizontally.
+      stageEl.firstElementChild?.scrollIntoView({
+        block: 'nearest',
+        inline: 'nearest',
+        behavior: 'instant',
+      });
     }
   };
 

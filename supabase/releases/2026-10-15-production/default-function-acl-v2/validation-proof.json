@@ -1,0 +1,46 @@
+{
+  "productionReadAt": "2026-10-15T01:26:44.668496Z",
+  "remoteDdl": false,
+  "rootReportedAppliedSteps": 16,
+  "failedStep17RolledBack": true,
+  "cause": "Only catalog ACL array ordering of new public functions under existing public-schema defaults. No additional privilege or grant option.",
+  "expectedBefore": [
+    "postgres=X/postgres",
+    "authenticated=X/postgres",
+    "service_role=X/postgres"
+  ],
+  "actualAndRevisedExpected": [
+    "postgres=X/postgres",
+    "service_role=X/postgres",
+    "authenticated=X/postgres"
+  ],
+  "unchangedPrivateStatusBodyMd5": [
+    "7913a6fe6fd1837105aee89b298cdbd8",
+    "7b02360e753fe710bc3551820b696e0c"
+  ],
+  "unchangedPublicStatusBodyMd5": "af201e2bdf7175ee8ffa07c96fd42496",
+  "offlineVerification": {
+    "artifactFiles": 6,
+    "expectedEnvelopeAclOrderLeaves": 7,
+    "adversarialTests": 7,
+    "first16SequenceEntriesUnchanged": true,
+    "bodiesGuardsAndRevokeGrantUnchanged": true
+  },
+  "localPGlite": {
+    "statusAndDetails": {
+      "passed": true,
+      "checks": 825,
+      "comparisons": 705,
+      "source": "tests/quality/collection-piece-details.test.mjs with production public-function defaults and the revised artifacts; synthetic fixture source metadata captured as in original test"
+    },
+    "statusAndWorkspaceActor": {
+      "passed": true,
+      "checks": 467,
+      "comparisons": 434,
+      "source": "tests/quality/collection-workspace-actor-contract.test.mjs with production public-function defaults and the revised artifacts"
+    },
+    "originalFailureReproduced": true,
+    "diagnosticOriginalMigrationAlwaysRolledBack": true
+  },
+  "newSequenceSha256": "77d4d7e8dc9f8355ced3c66aaf068553522215945952fb8c32bbce72f3cc7aed"
+}

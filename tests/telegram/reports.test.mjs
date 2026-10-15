@@ -4,6 +4,155 @@ import { addDays, localDate, localInstant, nextReportRun, resolveReportPeriod, R
 import { fetchReportPages, fetchCanonicalReportData, buildReportSnapshot, resolveProductionReportPeriod } from '../../supabase/functions/_shared/productionReports/reportData.mjs';
 import { analyzeGoalProgress, summaryFromGoalProgress } from '../../supabase/functions/_shared/productionReports/goalProgress.js';
 import { TelegramError, sendTelegramPart, verifyTelegramDestination, renderTelegramReport } from '../../supabase/functions/_shared/telegramTransport.mjs';
+import { fetchReportDataForType } from '../../supabase/functions/send-scheduled-reports/reportFetcher.ts';
+
+function captureClient(entries, captures, { failure = null } = {}) {
+  const tables = { production_entries: entries, production_collection_events: captures,
+    production_daily_goals: [], workday_calendar: [], cells: [{ id: 'cell-cut', name: 'Corte', active: true }] };
+  const calls = [];
+  return { calls, from(table) {
+    let rows = [...tables[table]], columns = '*', range = [0, 999], signal;
+    const filters = [];
+    const query = {
+      select(value) { columns = value; return query; },
+      gte(field, value) { filters.push(['gte', field, value]); rows = rows.filter(row => row[field] >= value); return query; },
+      lte(field, value) { filters.push(['lte', field, value]); rows = rows.filter(row => row[field] <= value); return query; },
+      lt(field, value) { rows = rows.filter(row => row[field] < value); return query; },
+      in(field, values) { filters.push(['in', field, values]); rows = rows.filter(row => values.includes(row[field])); return query; },
+      order() { return query; }, limit(max) { rows = rows.slice(0, max); return query; },
+      range(start, end) { range = [start, end]; return query; },
+      abortSignal(value) { signal = value; return query; },
+      then(resolve, reject) {
+        calls.push({ table, columns, filters, range, signal });
+        const result = { error: table === failure ? { code: '57014' } : null,
+          data: rows.slice(range[0], range[1] + 1).map(row => columns === '*' ? { ...row }
+            : Object.fromEntries(columns.split(',').map(name => [name, row[name]]))) };
+        return Promise.resolve(result).then(resolve, reject);
+      },
+    };
+    return query;
+  } };
+}
+function captureEntry(id, overrides = {}) {
+  return { id, client_event_id: 'event-' + id, date: '2026-10-14', shift: '1º Turno', cell: 'Corte',
+    produced: 1, pieces_quantity: 1, metric_unit: 'pieces', source: 'collection_fabric_v3',
+    approval_status: 'valid', created_at: '2026-10-14T12:00:00Z', ...overrides };
+}
+const captureSector = { id: 'sector-fixture', name: 'Setor de teste', active: true };
+const captureSchedule = { period_mode: 'closed_shift', report_date: '2026-10-14',
+  cell_filter: ['Corte'], shift_filter: ['1º Turno'], filter_snapshot: { shift_window: { start: '00:00', end: '15:19' } } };
+
+test('closed shift selects original client capture with half-open boundaries, timezone and delayed offline ingestion', async () => {
+  const period = resolveReportPeriod(captureSchedule, '2026-10-14T20:00:00Z');
+  const entries = [
+    captureEntry('start', { created_at: '2026-10-14T15:00:00Z' }),
+    captureEntry('offline', { created_at: '2026-10-15T12:00:00Z' }),
+    captureEntry('offset'), captureEntry('before'), captureEntry('end'), captureEntry('after'),
+    captureEntry('other-shift', { shift: '2º Turno' }), captureEntry('other-cell', { cell: 'Outro setor' }),
+    captureEntry('pending', { approval_status: 'pending' }),
+  ];
+  const captures = [
+    ['start', '2026-10-14T03:00:00Z'], ['offline', '2026-10-14T18:18:59.999Z'],
+    ['offset', '2026-10-14T10:00:00-03:00'], ['before', '2026-10-14T02:59:59.999Z'],
+    ['end', '2026-10-14T18:19:00Z'], ['after', '2026-10-14T18:20:00Z'],
+  ].map(([id, time]) => ({ id: 'capture-' + id, client_event_id: 'event-' + id, created_at_client: time }));
+  const before = structuredClone({ entries, captures });
+  const client = captureClient(entries, captures);
+  const controller = new AbortController();
+  const data = await fetchCanonicalReportData(client, period.from, period.to, controller.signal, period);
+  assert.deepEqual(data.entries.map(row => row.id), ['start', 'offline', 'offset']);
+  const snapshot = buildReportSnapshot(data, period, captureSector);
+  assert.equal(snapshot.coverage.productionRows, 3);
+  assert.equal(snapshot.summary.totalsByUnit[0].produced, 3);
+  assert.equal(snapshot.productiveDate, '2026-10-14');
+  assert.equal(snapshot.calculationVersion, 'goal-summary-v2-closed-shift-time');
+  assert.ok(client.calls.filter(call => call.table === 'production_collection_events').every(call => call.signal === controller.signal));
+  assert.deepEqual({ entries, captures }, before, 'Original ledger rows and capture evidence remain unchanged');
+  const raw = { ...data, entries: entries.map(row => ({ ...row, report_captured_at: captures.find(event => event.client_event_id === row.client_event_id)?.created_at_client })) };
+  assert.equal(buildReportSnapshot(raw, period, captureSector).summary.totalsByUnit[0].produced, 3,
+    'Snapshot independently filters canonical data supplied by a caller');
+});
+
+test('overnight shift fetches the following UTC date and uses its starting productive date for goal analysis', async () => {
+  const schedule = { ...captureSchedule, report_date: '2026-12-31', shift_filter: ['3º Turno'],
+    filter_snapshot: { shift_window: { start: '22:00', end: '06:00' } } };
+  const period = resolveReportPeriod(schedule, '2027-01-01T10:00:00Z');
+  const entries = [captureEntry('night', { date: '2027-01-01', shift: '3º Turno', created_at: '2027-01-02T10:00:00Z' })];
+  const client = captureClient(entries, [{ id: 'capture-night', client_event_id: 'event-night', created_at_client: '2027-01-01T05:45:00Z' }]);
+  const data = await fetchCanonicalReportData(client, period.from, period.to, undefined, period);
+  assert.equal(data.entries.length, 1);
+  assert.equal(data.entries[0].date, '2026-12-31');
+  assert.equal(entries[0].date, '2027-01-01', 'Canonical production entry remains unchanged');
+  assert.equal(buildReportSnapshot(data, period, captureSector).summary.totalsByUnit[0].produced, 1);
+  assert.ok(client.calls.some(call => call.table === 'production_entries'
+    && call.filters.some(filter => filter[0] === 'lte' && filter[1] === 'date' && filter[2] === '2027-01-01')));
+});
+
+test('closed shift blocks missing, malformed or ambiguous capture evidence and failed capture pages', async () => {
+  const period = resolveReportPeriod(captureSchedule, '2026-10-14T20:00:00Z');
+  const row = captureEntry('missing');
+  await assert.rejects(fetchCanonicalReportData(captureClient([row], []), period.from, period.to, undefined, period), /REPORT_ENTRY_TIMESTAMP_REQUIRED/);
+  assert.throws(() => buildReportSnapshot({ entries: [{ ...row, created_at: period.start, hour: '00:00' }], goals: [], calendar: [],
+    cells: [{ name: 'Corte', active: true }] }, period, captureSector), /REPORT_ENTRY_TIMESTAMP_REQUIRED/,
+  'Ingestion timestamp and editable hour bucket do not fabricate exact capture time');
+  const malformed = [{ id: 'capture', client_event_id: row.client_event_id, created_at_client: '2026-10-14T12:00:00' }];
+  await assert.rejects(fetchCanonicalReportData(captureClient([row], malformed), period.from, period.to, undefined, period), /REPORT_ENTRY_TIMESTAMP_REQUIRED/);
+  const duplicate = [{ id: 'one', client_event_id: row.client_event_id, created_at_client: period.start },
+    { id: 'two', client_event_id: row.client_event_id, created_at_client: period.start }];
+  await assert.rejects(fetchCanonicalReportData(captureClient([row], duplicate), period.from, period.to, undefined, period), /REPORT_ENTRY_TIMESTAMP_AMBIGUOUS/);
+  await assert.rejects(fetchCanonicalReportData(captureClient([row], [], { failure: 'production_collection_events' }), period.from, period.to, undefined, period), /REPORT_QUERY_INCOMPLETE/);
+  assert.throws(() => buildReportSnapshot({ entries: [], goals: [], calendar: [], cells: [{ name: 'Corte' }] }, { ...period, end: period.start }, captureSector), /REPORT_PERIOD_INVALID/);
+});
+
+test('capture lookup batches every client event while daily reports retain date and shift behavior without new capture queries', async () => {
+  const period = resolveReportPeriod(captureSchedule, '2026-10-14T20:00:00Z');
+  const entries = Array.from({ length: 201 }, (_, i) => captureEntry(String(i)));
+  const captures = entries.map(row => ({ id: 'capture-' + row.id, client_event_id: row.client_event_id, created_at_client: period.start }));
+  const client = captureClient(entries, captures);
+  assert.equal((await fetchCanonicalReportData(client, period.from, period.to, undefined, period)).entries.length, 201);
+  assert.equal(client.calls.filter(call => call.table === 'production_collection_events').length, 3);
+  const daily = captureClient([captureEntry('legacy', { client_event_id: null })], []);
+  const dayData = await fetchCanonicalReportData(daily, period.from, period.to);
+  const dailySnapshot = buildReportSnapshot(dayData, { ...period, mode: 'current_day' }, captureSector);
+  assert.equal(dailySnapshot.summary.totalsByUnit[0].produced, 1);
+  assert.equal(dailySnapshot.calculationVersion, 'goal-summary-v1');
+  assert.equal(daily.calls.some(call => call.table === 'production_collection_events'), false);
+});
+
+test('email closed-shift production uses the same original-capture boundary as the canonical Telegram snapshot', async () => {
+  const entries = [captureEntry('inside', { created_at: '2026-10-15T12:00:00Z' }), captureEntry('outside')];
+  const captures = [{ id: 'capture-inside', client_event_id: 'event-inside', created_at_client: '2026-10-14T18:18:59Z' },
+    { id: 'capture-outside', client_event_id: 'event-outside', created_at_client: '2026-10-14T18:19:00Z' }];
+  const data = await fetchReportDataForType(captureClient(entries, captures), 'shift_closure', captureSchedule);
+  assert.deepEqual(data.entries.map(row => row.id), ['inside']);
+  await assert.rejects(fetchReportDataForType(captureClient([captureEntry('manual', {
+    client_event_id: null, source: 'manual_entry', hour: '15:00' })], []), 'shift_closure', captureSchedule), /REPORT_ENTRY_TIME_BUCKET_AMBIGUOUS/);
+});
+
+test('declared manual hour and volume minute buckets count only when wholly inside the interval, with explicit precision', async () => {
+  const period = resolveReportPeriod(captureSchedule, '2026-10-14T20:00:00Z');
+  const entries = [
+    captureEntry('hour', { client_event_id: null, source: 'manual_entry', entry_mode: 'manual', hour: '14:00', created_at: '2026-10-15T18:00:00Z' }),
+    captureEntry('minute', { client_event_id: null, source: 'manual_untraceable_stage', entry_mode: 'manual_volume', hour: '15:18', created_at: '2026-10-15T18:00:00Z' }),
+    captureEntry('outside', { client_event_id: null, source: 'manual_entry', hour: '16:00' }),
+  ];
+  const original = structuredClone(entries);
+  const data = await fetchCanonicalReportData(captureClient(entries, []), period.from, period.to, undefined, period);
+  const snapshot = buildReportSnapshot(data, period, captureSector);
+  assert.deepEqual(data.entries.map(row => row.id), ['hour', 'minute']);
+  assert.deepEqual(snapshot.coverage.timeBasis, { interval: '[start,end)', exactCaptureRows: 0, containedHourBucketRows: 1, containedMinuteBucketRows: 1 });
+  assert.equal(snapshot.summary.totalsByUnit[0].produced, 2);
+  assert.deepEqual(entries, original, 'Declared production dates and ingestion timestamps are not edited');
+  const partial = { ...period, end: '2026-10-14T18:18:30Z' };
+  assert.throws(() => buildReportSnapshot({ ...data, entries: [data.entries[1]] }, partial, captureSector), /REPORT_ENTRY_TIME_BUCKET_AMBIGUOUS/);
+  const overnight = resolveReportPeriod({ ...captureSchedule, report_date: '2026-12-31', shift_filter: ['3º Turno'],
+    filter_snapshot: { shift_window: { start: '22:00', end: '06:00' } } }, '2027-01-01T10:00:00Z');
+  const night = captureEntry('night-manual', { client_event_id: null, source: 'manual_entry', date: '2027-01-01', shift: '3º Turno', hour: '05:00' });
+  const nightData = await fetchCanonicalReportData(captureClient([night], []), overnight.from, overnight.to, undefined, overnight);
+  assert.equal(buildReportSnapshot(nightData, overnight, captureSector).summary.totalsByUnit[0].produced, 1);
+  assert.equal(nightData.entries[0].date, '2026-12-31');
+  assert.equal(nightData.entries[0].report_original_date, '2027-01-01');
+});
 
 test('Brasília midnight, calendar boundaries and completed overnight shifts', () => {
   assert.equal(localInstant('2026-12-31', '00:00').toISOString(), '2026-12-31T03:00:00.000Z');

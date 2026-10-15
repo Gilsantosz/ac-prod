@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 
-const { rpc, from, select, selectPieces } = vi.hoisted(() => ({
-  rpc: vi.fn(), from: vi.fn(), select: vi.fn(), selectPieces: vi.fn(),
+const { rpc, historyRpc, from, select, selectPieces } = vi.hoisted(() => ({
+  rpc: vi.fn(), historyRpc: vi.fn(), from: vi.fn(), select: vi.fn(), selectPieces: vi.fn(),
 }));
 vi.mock('@/lib/supabaseClient', () => ({ supabase: { rpc, from } }));
 vi.mock('@/lib/auditLog', () => ({ auditLog: vi.fn(), AUDIT_ACTIONS: {} }));
@@ -28,7 +28,8 @@ describe('histórico preserva o snapshot da leitura', () => {
     vi.clearAllMocks();
     from.mockReturnValue({ select });
     select.mockReturnValue({ in: selectPieces });
-    rpc.mockResolvedValue({ data: [reading()], error: null });
+    historyRpc.mockResolvedValue({ data: [reading()], error: null });
+    rpc.mockImplementation((name, args) => name === 'get_collection_history' ? historyRpc(args) : name === 'get_collection_piece_statuses_v1' ? selectPieces(args) : Promise.resolve({ data: {}, error: null }));
     selectPieces.mockResolvedValue({ data: [piece()], error: null });
   });
 
@@ -47,7 +48,7 @@ describe('histórico preserva o snapshot da leitura', () => {
   it.each([
     ['duplicated', 'DUPLICADA'], ['blocked', 'BLOQUEADA'], ['rejected', 'REPROVADA'],
   ])('não transforma decisão %s em aprovada pelo estado atual da peça', async (status, badge) => {
-    rpc.mockResolvedValue({ data: [reading({ result_status: status, event_status: 'approved' })], error: null });
+    historyRpc.mockResolvedValue({ data: [reading({ result_status: status, event_status: 'approved' })], error: null });
     const [read] = await getCollectionHistory({ status });
     expect(read.event_status).toBe(status);
     render(<CollectionReadItem read={read} onSelect={vi.fn()} />);
@@ -56,7 +57,7 @@ describe('histórico preserva o snapshot da leitura', () => {
   });
 
   it('reposicionar ou substituir a peça não altera reprovação, código ou lote da leitura original', async () => {
-    rpc.mockResolvedValue({ data: [reading({
+    historyRpc.mockResolvedValue({ data: [reading({
       result_status: 'rejected', event_status: 'approved_via_replacement', lot_code: 'LOTE-ORIGINAL',
     })], error: null });
     selectPieces.mockResolvedValue({ data: [piece({
@@ -77,7 +78,7 @@ describe('histórico preserva o snapshot da leitura', () => {
   });
 
   it('mantém a baixa real de reposição como evento próprio nos filtros de aprovação', async () => {
-    rpc.mockResolvedValue({ data: [reading({
+    historyRpc.mockResolvedValue({ data: [reading({
       raw_value: 'REP-001', result_payload: { status: 'approved', entry_type: 'baixa_reposicao' },
     })], error: null });
 
@@ -102,14 +103,14 @@ describe('histórico preserva o snapshot da leitura', () => {
   });
 
   it('prioriza a etapa do resultado sobre o fallback antigo da RPC', async () => {
-    rpc.mockResolvedValue({ data: [reading({ operation_name: null, current_stage_name: 'edge' })], error: null });
+    historyRpc.mockResolvedValue({ data: [reading({ operation_name: null, current_stage_name: 'edge' })], error: null });
     const [read] = await getCollectionHistory({});
     expect(read.current_stage_name).toBe('cut');
     expect(read.piece_current_stage).toBe('edge');
   });
 
   it('conserva a decisão do evento sem acesso ao enriquecimento das peças', async () => {
-    rpc.mockResolvedValue({ data: [reading({ result_status: 'duplicated', event_status: 'approved' })], error: null });
+    historyRpc.mockResolvedValue({ data: [reading({ result_status: 'duplicated', event_status: 'approved' })], error: null });
     selectPieces.mockResolvedValue({ data: null, error: { message: 'temporary failure' } });
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {

@@ -1,0 +1,365 @@
+{
+  "views": [
+    {
+      "md5": "faba86341449b8cca9056effc1c948b4",
+      "name": "production_lots",
+      "definition": " SELECT id,\n    order_id,\n    lot_code,\n    lot_sequence,\n    current_stage,\n    status,\n    priority,\n    planned_start,\n    planned_end,\n    actual_start,\n    actual_end,\n    progress_percent,\n    missing_count,\n    rework_count,\n    scrap_count,\n    blocked_reason,\n    created_at,\n    updated_at,\n    order_number,\n    product_code,\n    product_name,\n    customer_name,\n    planned_quantity,\n    current_status,\n    production_order_id,\n    product_description,\n    produced_quantity,\n    approved_quantity,\n    rejected_quantity,\n    pending_quantity,\n    current_step,\n    current_cell,\n    created_by,\n    pcp_import_batch_id,\n    customer_cover_id,\n    general_lot_code,\n    state_version,\n    closed_at,\n    retention_until,\n    legal_hold,\n    detail_archived_at,\n    archive_manifest_id,\n    archive_storage_path\n   FROM production_lots r\n  WHERE\n        CASE\n            WHEN (( SELECT private.ws_requested_sector() AS ws_requested_sector)) IS NULL AND ((( SELECT auth.role() AS role)) = 'service_role'::text OR (( SELECT auth.role() AS role)) IS NULL AND (( SELECT auth.uid() AS uid)) IS NULL) THEN true\n            ELSE (EXISTS ( SELECT 1\n               FROM private.ws_authorized_ownership_v2 a\n              WHERE a.relation_name = 'production_lots'::text AND a.resource_id = r.id::text)) OR (EXISTS ( SELECT 1\n               FROM private.ws_authorized_unowned_v2 u\n              WHERE u.relation_name = 'production_lots'::text AND u.resource_id = r.id))\n        END;"
+    },
+    {
+      "md5": "fb8ce77657bef3e48a6830de13dd8361",
+      "name": "production_pieces",
+      "definition": " SELECT id,\n    piece_uid,\n    traceability_code,\n    production_order_id,\n    lot_id,\n    module_name,\n    environment,\n    piece_name,\n    description,\n    material,\n    color,\n    thickness,\n    width,\n    height,\n    length,\n    grain_direction,\n    edge_front,\n    edge_back,\n    edge_left,\n    edge_right,\n    requires_cut,\n    requires_edge,\n    requires_cnc,\n    requires_joinery,\n    requires_separation,\n    requires_packaging,\n    current_stage,\n    status,\n    source_origin,\n    cut_plan_id,\n    cut_plan_item_id,\n    optimizer_reference,\n    original_piece_id,\n    is_replacement,\n    is_blocked,\n    block_reason,\n    blocked_at,\n    blocked_by,\n    legacy_lot_item_id,\n    legacy_production_lot_item_id,\n    created_by,\n    created_at,\n    updated_at,\n    route_template_id,\n    route_steps,\n    completed_steps,\n    rework_status,\n    replacement_status,\n    packaging_status,\n    volume_id,\n    quantity,\n    pcp_import_batch_id,\n    manual_joinery,\n    manual_joinery_reason,\n    is_rework,\n    lot_code,\n    order_number,\n    customer_name,\n    environment_name,\n    production_status,\n    lot_item_id,\n    item_id,\n    piece_code,\n    sequence_number,\n    total_in_lot,\n    is_active,\n    general_lot_code\n   FROM production_pieces r\n  WHERE\n        CASE\n            WHEN (( SELECT private.ws_requested_sector() AS ws_requested_sector)) IS NULL AND ((( SELECT auth.role() AS role)) = 'service_role'::text OR (( SELECT auth.role() AS role)) IS NULL AND (( SELECT auth.uid() AS uid)) IS NULL) THEN true\n            ELSE (EXISTS ( SELECT 1\n               FROM private.ws_authorized_ownership_v2 a\n              WHERE a.relation_name = 'production_pieces'::text AND a.resource_id = r.id::text)) OR (EXISTS ( SELECT 1\n               FROM private.ws_authorized_unowned_v2 u\n              WHERE u.relation_name = 'production_pieces'::text AND u.resource_id = r.id))\n        END;"
+    },
+    {
+      "md5": "ee7c82e6b779be80a7f73f483b2cdd53",
+      "name": "production_stage_readings",
+      "definition": " SELECT id,\n    lot_id,\n    item_id,\n    tag_id,\n    tag_value,\n    reader_type,\n    reader_id,\n    reader_name,\n    station_id,\n    station_name,\n    step_name,\n    cell_name,\n    operator,\n    user_id,\n    shift,\n    date,\n    hour,\n    status,\n    event_type,\n    quantity,\n    occurrence_id,\n    notes,\n    rssi,\n    antenna_port,\n    read_count,\n    first_seen_at,\n    last_seen_at,\n    created_at,\n    production_order_id,\n    order_item_id,\n    client_event_id,\n    production_entry_id,\n    operator_id,\n    lot_code,\n    load_number,\n    order_number,\n    customer_name,\n    environment_name,\n    operation_name,\n    piece_code,\n    machine_id,\n    machine_name,\n    is_rework,\n    rework_of_reading_id,\n    rework_reason,\n    piece_id,\n    production_cycle,\n    tag_type,\n    operator_name_snapshot,\n    entry_type,\n    traceability_type,\n    is_manual,\n    unit_of_measure,\n    general_lot_code,\n    lot_state_version,\n    raw_value,\n    traceability_code,\n    pipeline_version\n   FROM production_stage_readings r\n  WHERE\n        CASE\n            WHEN (( SELECT private.ws_requested_sector() AS ws_requested_sector)) IS NULL AND ((( SELECT auth.role() AS role)) = 'service_role'::text OR (( SELECT auth.role() AS role)) IS NULL AND (( SELECT auth.uid() AS uid)) IS NULL) THEN true\n            ELSE (EXISTS ( SELECT 1\n               FROM private.ws_authorized_ownership_v2 a\n              WHERE a.relation_name = 'production_stage_readings'::text AND a.resource_id = r.id::text)) OR (EXISTS ( SELECT 1\n               FROM private.ws_authorized_unowned_v2 u\n              WHERE u.relation_name = 'production_stage_readings'::text AND u.resource_id = r.id))\n        END;"
+    }
+  ],
+  "indexes": [
+    {
+      "name": "production_lots_lot_code_key",
+      "table": "production_lots",
+      "definition": "CREATE UNIQUE INDEX production_lots_lot_code_key ON public.production_lots USING btree (lot_code)"
+    },
+    {
+      "name": "production_lots_pkey",
+      "table": "production_lots",
+      "definition": "CREATE UNIQUE INDEX production_lots_pkey ON public.production_lots USING btree (id)"
+    },
+    {
+      "name": "idx_lots_lot_code_context",
+      "table": "production_lots",
+      "definition": "CREATE INDEX idx_lots_lot_code_context ON public.production_lots USING btree (lot_code)"
+    },
+    {
+      "name": "idx_lots_production_order",
+      "table": "production_lots",
+      "definition": "CREATE INDEX idx_lots_production_order ON public.production_lots USING btree (production_order_id)"
+    },
+    {
+      "name": "idx_production_lots_cover",
+      "table": "production_lots",
+      "definition": "CREATE INDEX idx_production_lots_cover ON public.production_lots USING btree (customer_cover_id)"
+    },
+    {
+      "name": "idx_production_lots_order_id",
+      "table": "production_lots",
+      "definition": "CREATE INDEX idx_production_lots_order_id ON public.production_lots USING btree (order_id)"
+    },
+    {
+      "name": "idx_production_lots_status",
+      "table": "production_lots",
+      "definition": "CREATE INDEX idx_production_lots_status ON public.production_lots USING btree (status)"
+    },
+    {
+      "name": "idx_production_lots_current_stage",
+      "table": "production_lots",
+      "definition": "CREATE INDEX idx_production_lots_current_stage ON public.production_lots USING btree (current_stage)"
+    },
+    {
+      "name": "idx_production_lots_batch_code",
+      "table": "production_lots",
+      "definition": "CREATE INDEX idx_production_lots_batch_code ON public.production_lots USING btree (pcp_import_batch_id, lot_code)"
+    },
+    {
+      "name": "idx_production_lots_production_order_id",
+      "table": "production_lots",
+      "definition": "CREATE INDEX idx_production_lots_production_order_id ON public.production_lots USING btree (production_order_id)"
+    },
+    {
+      "name": "idx_production_lots_current_step",
+      "table": "production_lots",
+      "definition": "CREATE INDEX idx_production_lots_current_step ON public.production_lots USING btree (current_step)"
+    },
+    {
+      "name": "idx_production_lots_lot_code",
+      "table": "production_lots",
+      "definition": "CREATE INDEX idx_production_lots_lot_code ON public.production_lots USING btree (lot_code)"
+    },
+    {
+      "name": "idx_production_lots_retention_due",
+      "table": "production_lots",
+      "definition": "CREATE INDEX idx_production_lots_retention_due ON public.production_lots USING btree (retention_until, closed_at) WHERE ((closed_at IS NOT NULL) AND (legal_hold IS FALSE))"
+    },
+    {
+      "name": "idx_production_lots_pcp_import_batch",
+      "table": "production_lots",
+      "definition": "CREATE INDEX idx_production_lots_pcp_import_batch ON public.production_lots USING btree (pcp_import_batch_id, status, lot_code)"
+    },
+    {
+      "name": "production_pieces_piece_uid_key",
+      "table": "production_pieces",
+      "definition": "CREATE UNIQUE INDEX production_pieces_piece_uid_key ON public.production_pieces USING btree (piece_uid)"
+    },
+    {
+      "name": "production_pieces_pkey",
+      "table": "production_pieces",
+      "definition": "CREATE UNIQUE INDEX production_pieces_pkey ON public.production_pieces USING btree (id)"
+    },
+    {
+      "name": "production_pieces_traceability_code_key",
+      "table": "production_pieces",
+      "definition": "CREATE UNIQUE INDEX production_pieces_traceability_code_key ON public.production_pieces USING btree (traceability_code)"
+    },
+    {
+      "name": "idx_production_pieces_manual_joinery_pending",
+      "table": "production_pieces",
+      "definition": "CREATE INDEX idx_production_pieces_manual_joinery_pending ON public.production_pieces USING btree (pcp_import_batch_id, lot_id) WHERE (manual_joinery = true)"
+    },
+    {
+      "name": "idx_production_pieces_batch_lot",
+      "table": "production_pieces",
+      "definition": "CREATE INDEX idx_production_pieces_batch_lot ON public.production_pieces USING btree (pcp_import_batch_id, lot_id)"
+    },
+    {
+      "name": "idx_production_pieces_piece_uid",
+      "table": "production_pieces",
+      "definition": "CREATE INDEX idx_production_pieces_piece_uid ON public.production_pieces USING btree (piece_uid)"
+    },
+    {
+      "name": "idx_production_pieces_traceability_code",
+      "table": "production_pieces",
+      "definition": "CREATE INDEX idx_production_pieces_traceability_code ON public.production_pieces USING btree (traceability_code)"
+    },
+    {
+      "name": "idx_production_pieces_production_order_id",
+      "table": "production_pieces",
+      "definition": "CREATE INDEX idx_production_pieces_production_order_id ON public.production_pieces USING btree (production_order_id)"
+    },
+    {
+      "name": "idx_production_pieces_lot_id",
+      "table": "production_pieces",
+      "definition": "CREATE INDEX idx_production_pieces_lot_id ON public.production_pieces USING btree (lot_id)"
+    },
+    {
+      "name": "idx_production_pieces_status",
+      "table": "production_pieces",
+      "definition": "CREATE INDEX idx_production_pieces_status ON public.production_pieces USING btree (status)"
+    },
+    {
+      "name": "idx_production_pieces_current_stage",
+      "table": "production_pieces",
+      "definition": "CREATE INDEX idx_production_pieces_current_stage ON public.production_pieces USING btree (current_stage)"
+    },
+    {
+      "name": "idx_production_pieces_created_at_capacity",
+      "table": "production_pieces",
+      "definition": "CREATE INDEX idx_production_pieces_created_at_capacity ON public.production_pieces USING btree (created_at DESC)"
+    },
+    {
+      "name": "production_pieces_piece_uid_upper_v3_idx",
+      "table": "production_pieces",
+      "definition": "CREATE INDEX production_pieces_piece_uid_upper_v3_idx ON public.production_pieces USING btree (upper(piece_uid)) INCLUDE (id)"
+    },
+    {
+      "name": "production_pieces_traceability_upper_v3_idx",
+      "table": "production_pieces",
+      "definition": "CREATE INDEX production_pieces_traceability_upper_v3_idx ON public.production_pieces USING btree (upper(traceability_code)) INCLUDE (id) WHERE (traceability_code IS NOT NULL)"
+    },
+    {
+      "name": "production_stage_readings_pkey",
+      "table": "production_stage_readings",
+      "definition": "CREATE UNIQUE INDEX production_stage_readings_pkey ON public.production_stage_readings USING btree (id)"
+    },
+    {
+      "name": "uq_stage_readings_piece_step_cycle_approved",
+      "table": "production_stage_readings",
+      "definition": "CREATE UNIQUE INDEX uq_stage_readings_piece_step_cycle_approved ON public.production_stage_readings USING btree (piece_id, step_name, production_cycle) WHERE ((status = 'approved'::text) AND (piece_id IS NOT NULL) AND (step_name IS NOT NULL))"
+    },
+    {
+      "name": "idx_stage_readings_authorized_cell_lot_piece",
+      "table": "production_stage_readings",
+      "definition": "CREATE INDEX idx_stage_readings_authorized_cell_lot_piece ON public.production_stage_readings USING btree (cell_name, lot_id, piece_id)"
+    },
+    {
+      "name": "idx_stage_readings_piece_status",
+      "table": "production_stage_readings",
+      "definition": "CREATE INDEX idx_stage_readings_piece_status ON public.production_stage_readings USING btree (piece_id, status) INCLUDE (step_name) WHERE (piece_id IS NOT NULL)"
+    },
+    {
+      "name": "idx_stage_readings_created",
+      "table": "production_stage_readings",
+      "definition": "CREATE INDEX idx_stage_readings_created ON public.production_stage_readings USING btree (created_at DESC)"
+    },
+    {
+      "name": "idx_stage_readings_lot",
+      "table": "production_stage_readings",
+      "definition": "CREATE INDEX idx_stage_readings_lot ON public.production_stage_readings USING btree (lot_id, item_id, step_name)"
+    },
+    {
+      "name": "idx_stage_readings_filters",
+      "table": "production_stage_readings",
+      "definition": "CREATE INDEX idx_stage_readings_filters ON public.production_stage_readings USING btree (date, shift, cell_name, status, reader_type)"
+    },
+    {
+      "name": "idx_stage_readings_tag_context",
+      "table": "production_stage_readings",
+      "definition": "CREATE INDEX idx_stage_readings_tag_context ON public.production_stage_readings USING btree (tag_value)"
+    },
+    {
+      "name": "uq_stage_readings_client_event",
+      "table": "production_stage_readings",
+      "definition": "CREATE UNIQUE INDEX uq_stage_readings_client_event ON public.production_stage_readings USING btree (client_event_id) WHERE (client_event_id IS NOT NULL)"
+    },
+    {
+      "name": "idx_stage_readings_machine",
+      "table": "production_stage_readings",
+      "definition": "CREATE INDEX idx_stage_readings_machine ON public.production_stage_readings USING btree (machine_id)"
+    },
+    {
+      "name": "idx_stage_readings_lot_cell_machine",
+      "table": "production_stage_readings",
+      "definition": "CREATE INDEX idx_stage_readings_lot_cell_machine ON public.production_stage_readings USING btree (lot_id, cell_name, machine_id, created_at DESC)"
+    },
+    {
+      "name": "idx_stage_readings_rework",
+      "table": "production_stage_readings",
+      "definition": "CREATE INDEX idx_stage_readings_rework ON public.production_stage_readings USING btree (is_rework, created_at DESC) WHERE (is_rework = true)"
+    },
+    {
+      "name": "idx_stage_readings_approved_legacy_time",
+      "table": "production_stage_readings",
+      "definition": "CREATE INDEX idx_stage_readings_approved_legacy_time ON public.production_stage_readings USING btree (created_at) WHERE ((status = 'approved'::text) AND (NULLIF(btrim(cell_name), ''::text) IS NULL))"
+    },
+    {
+      "name": "idx_sector_collection_readings_cell_lot",
+      "table": "production_stage_readings",
+      "definition": "CREATE INDEX idx_sector_collection_readings_cell_lot ON public.production_stage_readings USING btree (lower(regexp_replace(btrim(cell_name), '\\s+'::text, ' '::text, 'g'::text)), lot_id, machine_id)"
+    },
+    {
+      "name": "idx_stage_readings_operator_created_status",
+      "table": "production_stage_readings",
+      "definition": "CREATE INDEX idx_stage_readings_operator_created_status ON public.production_stage_readings USING btree (operator_id, created_at DESC, status) INCLUDE (client_event_id)"
+    },
+    {
+      "name": "idx_stage_readings_raw_value_compat",
+      "table": "production_stage_readings",
+      "definition": "CREATE INDEX idx_stage_readings_raw_value_compat ON public.production_stage_readings USING btree (raw_value) WHERE (raw_value IS NOT NULL)"
+    },
+    {
+      "name": "idx_stage_readings_traceability_code_compat",
+      "table": "production_stage_readings",
+      "definition": "CREATE INDEX idx_stage_readings_traceability_code_compat ON public.production_stage_readings USING btree (traceability_code) WHERE (traceability_code IS NOT NULL)"
+    },
+    {
+      "name": "profiles_pkey",
+      "table": "profiles",
+      "definition": "CREATE UNIQUE INDEX profiles_pkey ON public.profiles USING btree (id)"
+    },
+    {
+      "name": "profiles_report_email_unique_idx",
+      "table": "profiles",
+      "definition": "CREATE UNIQUE INDEX profiles_report_email_unique_idx ON public.profiles USING btree (lower(report_email)) WHERE ((report_email IS NOT NULL) AND (btrim(report_email) <> ''::text))"
+    },
+    {
+      "name": "profiles_report_phone_unique",
+      "table": "profiles",
+      "definition": "CREATE UNIQUE INDEX profiles_report_phone_unique ON public.profiles USING btree (report_phone) WHERE (report_phone IS NOT NULL)"
+    }
+  ],
+  "functions": [
+    {
+      "md5": "3f91ca77e046ea05569049783a390cd2",
+      "name": "ws_guard_write",
+      "identity": "",
+      "definition": "CREATE OR REPLACE FUNCTION private.ws_guard_write()\n RETURNS trigger\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\nDECLARE selected uuid:=private.ws_requested_sector(); body jsonb; assigned uuid; inferred uuid; edge record; parent_sector uuid; candidate_sectors uuid[];\nBEGIN\n IF TG_TABLE_NAME='profiles' THEN RETURN CASE WHEN TG_OP='DELETE' THEN OLD ELSE NEW END; END IF;\n body:=CASE WHEN TG_OP='DELETE' THEN to_jsonb(OLD) ELSE to_jsonb(NEW) END;\n SELECT sector_id INTO assigned FROM private.ws_ownership WHERE relation_name=TG_TABLE_NAME::text AND resource_id=body->>'id';\n IF TG_OP='DELETE' THEN\n   IF NOT private.ws_matches(TG_TABLE_NAME,body) THEN RAISE EXCEPTION 'WORKSPACE_WRITE_DENIED' USING errcode='42501'; END IF;\n   -- Root metadata is retained for audit/history instead of cascading industrial facts.\n   RETURN OLD;\n END IF;\n candidate_sectors:=private.ws_candidate_sectors(TG_TABLE_NAME,body);\n inferred:=CASE WHEN cardinality(candidate_sectors)=1 THEN candidate_sectors[1] END;\n IF auth.role()='authenticated' THEN\n   IF NOT EXISTS(SELECT 1 FROM public.profiles WHERE id=auth.uid() AND active IS TRUE)\n      OR NOT (selected IS NULL AND private.sector_is_admin()\n        OR selected IS NULL AND TG_TABLE_NAME IN('cells','operators') AND private.ws_matches(TG_TABLE_NAME,body)\n        OR TG_TABLE_NAME='workday_calendar' AND assigned IS NULL AND nullif(btrim(body->>'cell'),'') IS NULL AND private.ws_matches(TG_TABLE_NAME,body)\n        OR coalesce(assigned,inferred,selected) IS NOT NULL AND private.sector_can_read(coalesce(assigned,inferred,selected))) THEN\n     RAISE EXCEPTION 'WORKSPACE_WRITE_DENIED' USING errcode='42501';\n   END IF;\n   IF TG_OP='UPDATE' AND NOT private.ws_matches(TG_TABLE_NAME,to_jsonb(OLD)) THEN\n     RAISE EXCEPTION 'WORKSPACE_WRITE_DENIED' USING errcode='42501';\n   END IF;\n   IF EXISTS(SELECT 1 FROM unnest(candidate_sectors) x WHERE NOT private.sector_can_read(x)) THEN\n     RAISE EXCEPTION 'WORKSPACE_PARENT_DENIED' USING errcode='42501';\n   END IF;\n   IF cardinality(candidate_sectors)>1\n      OR assigned IS NOT NULL AND EXISTS(SELECT 1 FROM unnest(candidate_sectors) x WHERE x<>assigned) THEN\n     RAISE EXCEPTION 'WORKSPACE_CONFLICTING_LINEAGE' USING errcode='42501';\n   END IF;\n   IF selected IS NULL AND NOT private.sector_is_admin() THEN\n     FOR edge IN SELECT * FROM private.ws_edges WHERE relation_name=TG_TABLE_NAME::text LOOP\n       SELECT sector_id INTO parent_sector FROM private.ws_ownership\n         WHERE relation_name=edge.parent_relation AND resource_id=body->>edge.column_name;\n       IF parent_sector IS NULL AND nullif(body->>edge.column_name,'') IS NOT NULL AND edge.parent_relation NOT IN('cells','production_machines') THEN\n         RAISE EXCEPTION 'WORKSPACE_PARENT_UNASSIGNED' USING errcode='42501';\n       END IF;\n     END LOOP;\n   END IF;\n END IF;\n IF selected IS NOT NULL THEN\n   IF EXISTS(SELECT 1 FROM unnest(candidate_sectors) x WHERE x<>selected) THEN\n     RAISE EXCEPTION 'WORKSPACE_CONFLICTING_LINEAGE' USING errcode='42501';\n   END IF;\n   IF assigned IS NOT NULL AND assigned<>selected OR inferred IS NOT NULL AND inferred<>selected THEN\n     RAISE EXCEPTION 'WORKSPACE_WRITE_DENIED' USING errcode='42501';\n   END IF;\n   -- Check each known parent individually; conflicting parents cannot collapse to NULL then pass.\n   FOR edge IN SELECT * FROM private.ws_edges WHERE relation_name=TG_TABLE_NAME::text LOOP\n     SELECT sector_id INTO parent_sector FROM private.ws_ownership\n       WHERE relation_name=edge.parent_relation AND resource_id=body->>edge.column_name;\n     IF parent_sector IS NOT NULL AND parent_sector<>selected THEN RAISE EXCEPTION 'WORKSPACE_PARENT_DENIED' USING errcode='42501'; END IF;\n     IF parent_sector IS NULL AND nullif(body->>edge.column_name,'') IS NOT NULL AND edge.parent_relation NOT IN('cells','production_machines') THEN\n       RAISE EXCEPTION 'WORKSPACE_PARENT_UNASSIGNED' USING errcode='42501';\n     END IF;\n   END LOOP;\n   IF TG_OP='UPDATE' AND NOT private.ws_matches(TG_TABLE_NAME,to_jsonb(OLD)) THEN\n     RAISE EXCEPTION 'WORKSPACE_WRITE_DENIED' USING errcode='42501';\n   END IF;\n END IF;\n IF TG_TABLE_NAME='production_stage_readings' AND auth.uid() IS NOT NULL AND auth.role()<>'service_role'\n     AND (inferred IS NULL OR NOT private.sector_can_read(inferred)) THEN\n   RAISE EXCEPTION 'WORKSPACE_READING_SCOPE_REQUIRED' USING errcode='42501';\n END IF;\n IF body->>'id' IS NOT NULL AND coalesce(assigned,inferred,selected) IS NOT NULL AND TG_TABLE_NAME NOT IN('cells','operators')\n    AND NOT (TG_TABLE_NAME='workday_calendar' AND assigned IS NULL AND nullif(btrim(body->>'cell'),'') IS NULL AND nullif(body->>'sector_id','') IS NULL) THEN\n   INSERT INTO private.ws_ownership(relation_name,resource_id,sector_id,source)\n   VALUES(TG_TABLE_NAME,body->>'id',coalesce(assigned,inferred,selected),CASE WHEN selected IS NULL THEN 'linked' ELSE 'request' END)\n   ON CONFLICT DO NOTHING;\n END IF;\n RETURN NEW;\nEND; $function$\n"
+    },
+    {
+      "md5": "02dd6f1d2cf2fbad03e8fd0910a17fa9",
+      "name": "sector_access_is_enforced",
+      "identity": "",
+      "definition": "CREATE OR REPLACE FUNCTION private.sector_access_is_enforced()\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\n SELECT coalesce((SELECT enforced FROM private.sector_access_control WHERE singleton),false);\n$function$\n"
+    },
+    {
+      "md5": "a86d63e3f5f90bb62e3a9386b74aaa16",
+      "name": "sector_can_read",
+      "identity": "p_sector_id uuid",
+      "definition": "CREATE OR REPLACE FUNCTION private.sector_can_read(p_sector_id uuid)\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\n  SELECT private.sector_is_admin() OR EXISTS (\n    SELECT 1 FROM public.sector_profiles grant_row\n    JOIN public.sectors s ON s.id=grant_row.sector_id AND s.active\n    JOIN public.profiles p ON p.id=grant_row.profile_id AND p.active IS TRUE\n    WHERE grant_row.profile_id=(SELECT auth.uid()) AND s.id=p_sector_id\n  );\n$function$\n"
+    },
+    {
+      "md5": "c471e9366d183a199081b2d25054c425",
+      "name": "ws_infer_sector",
+      "identity": "p_relation text, p_row jsonb",
+      "definition": "CREATE OR REPLACE FUNCTION private.ws_infer_sector(p_relation text, p_row jsonb)\n RETURNS uuid\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$ SELECT CASE WHEN cardinality(choices)=1 THEN choices[1] END FROM (SELECT private.ws_candidate_sectors(p_relation,p_row) choices) v; $function$\n"
+    },
+    {
+      "md5": "154e2a0aad4ffcdb0b02a41efa64d6ed",
+      "name": "ws_matches",
+      "identity": "p_relation text, p_row jsonb",
+      "definition": "CREATE OR REPLACE FUNCTION private.ws_matches(p_relation text, p_row jsonb)\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$ SELECT private.ws_matches_in_sector(private.ws_requested_sector(),p_relation,p_row); $function$\n"
+    },
+    {
+      "md5": "26c30ec857e36fe9143c4f4961e67f97",
+      "name": "assert_sector_global_read",
+      "identity": "",
+      "definition": "CREATE OR REPLACE FUNCTION private.assert_sector_global_read()\n RETURNS void\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\nBEGIN IF private.ws_requested_sector() IS NOT NULL THEN RETURN; END IF; IF NOT private.sector_access_is_enforced() OR auth.role()='service_role' OR private.sector_is_admin() THEN RETURN; END IF; RAISE EXCEPTION 'SECTOR_GLOBAL_AGGREGATE_FORBIDDEN' USING errcode='42501'; END; $function$\n"
+    },
+    {
+      "md5": "47273fa512704860e0cd18a93be2cf02",
+      "name": "ws_unowned_matches_in_sector_v1",
+      "identity": "selected uuid, p_relation text, p_row jsonb",
+      "definition": "CREATE OR REPLACE FUNCTION private.ws_unowned_matches_in_sector_v1(selected uuid, p_relation text, p_row jsonb)\n RETURNS boolean\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\nBEGIN\n  -- Owned but unauthorized rows must not fall through to cell/parent inference.\n  IF EXISTS(SELECT 1 FROM private.ws_ownership w WHERE w.relation_name=p_relation AND w.resource_id=p_row->>'id') THEN RETURN false; END IF;\n  RETURN private.ws_matches_in_sector(selected,p_relation,p_row);\nEND; $function$\n"
+    },
+    {
+      "md5": "e0a102712e70500e21673082406d1f4e",
+      "name": "ws_readable_owned_ids_v1",
+      "identity": "selected uuid, p_relation text",
+      "definition": "CREATE OR REPLACE FUNCTION private.ws_readable_owned_ids_v1(selected uuid, p_relation text)\n RETURNS SETOF text\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\nDECLARE actor uuid := auth.uid(); request_role text := auth.role(); unrestricted boolean;\nBEGIN\n  IF p_relation <> ALL(ARRAY['production_entries','production_pieces','production_stage_readings',\n    'production_collection_events','production_lots','alert_logs']) THEN RETURN; END IF;\n  unrestricted := request_role = 'service_role'\n    OR (request_role IS NULL AND actor IS NULL AND selected IS NULL);\n  IF NOT coalesce(unrestricted, false) THEN\n    IF actor IS NULL OR NOT EXISTS(SELECT 1 FROM public.profiles WHERE id=actor AND active IS TRUE) THEN RETURN; END IF;\n    unrestricted := private.sector_is_admin();\n  END IF;\n  IF unrestricted THEN\n    RETURN QUERY SELECT w.resource_id FROM private.ws_ownership w\n      WHERE w.relation_name=p_relation AND (selected IS NULL OR w.sector_id=selected);\n  ELSE\n    RETURN QUERY SELECT w.resource_id FROM private.ws_ownership w\n      WHERE w.relation_name=p_relation AND (selected IS NULL OR w.sector_id=selected)\n      AND w.sector_id IN (SELECT s.id FROM public.sectors s WHERE private.sector_can_read(s.id));\n  END IF;\nEND; $function$\n"
+    },
+    {
+      "md5": "17ed9c5caee1bdc0ea8a19a82fba5a68",
+      "name": "sector_is_admin",
+      "identity": "",
+      "definition": "CREATE OR REPLACE FUNCTION private.sector_is_admin()\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\n  SELECT coalesce((SELECT p.active IS TRUE AND p.role='admin'\n    FROM public.profiles p WHERE p.id=(SELECT auth.uid())),false);\n$function$\n"
+    },
+    {
+      "md5": "63e4a1f615f43648be46e939bc05a522",
+      "name": "ws_release",
+      "identity": "",
+      "definition": "CREATE OR REPLACE FUNCTION private.ws_release()\n RETURNS jsonb\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$ SELECT jsonb_build_object('version',1,'scope','request_local','ownership','explicit_or_unique_lineage','scoped_relations',(SELECT jsonb_agg(relation_name ORDER BY relation_name) FROM private.ws_relations WHERE kind<>'c')); $function$\n"
+    },
+    {
+      "md5": "85cf1484b568f551ba00c571f6d4ad08",
+      "name": "ws_requested_sector",
+      "identity": "",
+      "definition": "CREATE OR REPLACE FUNCTION private.ws_requested_sector()\n RETURNS uuid\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\nDECLARE headers jsonb; marker text; result uuid;\nBEGIN\nheaders:=coalesce(nullif(current_setting('request.headers',true),''),'{}')::jsonb;\nmarker:=coalesce(headers->>'x-client-info','');\nIF marker NOT LIKE 'acprod-workspace/%' THEN RETURN NULL; END IF;\nIF marker !~ '^acprod-workspace/1/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN RAISE EXCEPTION 'WORKSPACE_INVALID_CONTEXT' USING errcode='42501'; END IF;\nresult:=substring(marker FROM 20)::uuid;\nIF NOT EXISTS(SELECT 1 FROM public.sectors WHERE id=result AND active IS TRUE) THEN RAISE EXCEPTION 'WORKSPACE_ACCESS_DENIED' USING errcode='42501'; END IF;\nIF auth.role()='service_role' THEN RETURN result; END IF;\nIF auth.uid() IS NULL OR NOT EXISTS(SELECT 1 FROM public.profiles WHERE id=auth.uid() AND active IS TRUE) OR NOT private.sector_can_read(result) THEN RAISE EXCEPTION 'WORKSPACE_ACCESS_DENIED' USING errcode='42501'; END IF;\nRETURN result; END; $function$\n"
+    },
+    {
+      "md5": "b4328ec60b055523868eea46e9694615",
+      "name": "ws_link_new_station",
+      "identity": "",
+      "definition": "CREATE OR REPLACE FUNCTION private.ws_link_new_station()\n RETURNS trigger\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\nDECLARE selected uuid:=private.ws_requested_sector(); BEGIN IF selected IS NULL THEN RETURN NEW; END IF;\nIF TG_TABLE_NAME='cells' THEN INSERT INTO public.sector_cells(sector_id,cell_id) VALUES(selected,NEW.id) ON CONFLICT DO NOTHING;\nELSIF TG_TABLE_NAME='operators' THEN INSERT INTO public.sector_operators(sector_id,operator_id) VALUES(selected,NEW.id) ON CONFLICT DO NOTHING;\nEND IF; RETURN NEW; END; $function$\n"
+    },
+    {
+      "md5": "053700c980ce36b0e1cc6036df331acc",
+      "name": "ws_candidate_sectors",
+      "identity": "p_relation text, p_row jsonb",
+      "definition": "CREATE OR REPLACE FUNCTION private.ws_candidate_sectors(p_relation text, p_row jsonb)\n RETURNS uuid[]\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\nDECLARE choices uuid[]:='{}'; candidate uuid; edge record; label text; field text; primary_id text;\nBEGIN\nprimary_id:=p_row->>'id'; SELECT id INTO candidate FROM public.sectors WHERE id::text=p_row->>'sector_id'; IF candidate IS NOT NULL THEN choices:=array_append(choices,candidate); END IF;\nIF p_relation='cells' THEN SELECT sector_id INTO candidate FROM public.sector_cells WHERE cell_id::text=primary_id; RETURN array_remove(ARRAY[candidate],NULL);\nELSIF p_relation='operators' THEN SELECT CASE WHEN count(DISTINCT sector_id)=1 THEN min(sector_id::text)::uuid END INTO candidate FROM public.sector_operators WHERE operator_id::text=primary_id; RETURN array_remove(ARRAY[candidate],NULL); END IF;\nFOREACH field IN ARRAY ARRAY['cell_name','cell','origin_cell_name','cell_name_snapshot','current_cell'] LOOP\nlabel:=nullif(btrim(p_row->>field),''); IF label IS NOT NULL THEN choices:=choices || ARRAY(SELECT DISTINCT sc.sector_id FROM public.sector_cells sc JOIN public.cells c ON c.id=sc.cell_id WHERE lower(regexp_replace(btrim(c.name),'\\s+',' ','g'))=lower(regexp_replace(label,'\\s+',' ','g'))); END IF; END LOOP;\nFOREACH field IN ARRAY ARRAY['cell_id','origin_cell_id','primary_cell_id'] LOOP SELECT sector_id INTO candidate FROM public.sector_cells WHERE cell_id::text=p_row->>field; IF candidate IS NOT NULL THEN choices:=array_append(choices,candidate); END IF; END LOOP;\nFOR edge IN SELECT * FROM private.ws_edges WHERE relation_name=p_relation LOOP\nIF nullif(p_row->>edge.column_name,'') IS NOT NULL THEN SELECT sector_id INTO candidate FROM private.ws_ownership WHERE relation_name=edge.parent_relation AND resource_id=p_row->>edge.column_name; IF candidate IS NOT NULL THEN choices:=array_append(choices,candidate); END IF; END IF; END LOOP;\nRETURN ARRAY(SELECT DISTINCT x FROM unnest(choices) x WHERE x IS NOT NULL); END; $function$\n"
+    },
+    {
+      "md5": "37cea7b8dc886dc87647720157b9f225",
+      "name": "ws_unassigned_imports",
+      "identity": "",
+      "definition": "CREATE OR REPLACE FUNCTION private.ws_unassigned_imports()\n RETURNS jsonb\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\nBEGIN\n IF auth.uid() IS NULL OR NOT private.sector_is_admin() THEN RAISE EXCEPTION 'SECTOR_ADMIN_REQUIRED' USING errcode='42501'; END IF;\n RETURN (SELECT coalesce(jsonb_agg(jsonb_build_object('id',b.id,'file_name',b.file_name,\n   'code',coalesce(to_jsonb(b)->>'general_lot_code',b.id::text),'created_at',to_jsonb(b)->>'created_at',\n   'total_parts',to_jsonb(b)->'total_parts','revision',md5(to_jsonb(b)::text)) ORDER BY b.id),'[]')\n FROM public.promob_import_batches b WHERE NOT EXISTS(SELECT 1 FROM private.ws_ownership o\n WHERE o.relation_name='promob_import_batches' AND o.resource_id=b.id::text));\nEND; $function$\n"
+    },
+    {
+      "md5": "37e72a4c224f8e365c22fd0f73e0a0e2",
+      "name": "ws_assign_legacy_import",
+      "identity": "p_batch_id uuid, p_sector_id uuid, p_revision text, p_confirmation text",
+      "definition": "CREATE OR REPLACE FUNCTION private.ws_assign_legacy_import(p_batch_id uuid, p_sector_id uuid, p_revision text, p_confirmation text)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'pg_catalog'\n SET lock_timeout TO '3s'\n SET statement_timeout TO '30s'\nAS $function$\nDECLARE body jsonb; e record; r record; changed integer; total integer; pass integer; selected uuid; assigned_count integer; conflicting boolean;\nBEGIN\n IF auth.uid() IS NULL OR NOT private.sector_is_admin() THEN RAISE EXCEPTION 'SECTOR_ADMIN_REQUIRED' USING errcode='42501'; END IF;\n selected:=private.ws_requested_sector();\n IF selected IS NULL OR selected IS DISTINCT FROM p_sector_id THEN RAISE EXCEPTION 'WORKSPACE_ACCESS_DENIED' USING errcode='42501'; END IF;\n LOCK TABLE private.ws_ownership IN SHARE ROW EXCLUSIVE MODE;\n SELECT to_jsonb(b) INTO body FROM public.promob_import_batches b WHERE id=p_batch_id FOR UPDATE;\n IF body IS NULL OR md5(body::text) IS DISTINCT FROM p_revision THEN RAISE EXCEPTION 'SECTOR_EDIT_CONFLICT' USING errcode='40001'; END IF;\n IF p_confirmation IS DISTINCT FROM coalesce(body->>'general_lot_code',p_batch_id::text) THEN RAISE EXCEPTION 'WORKSPACE_CONFIRMATION_REQUIRED' USING errcode='22023'; END IF;\n IF EXISTS(SELECT 1 FROM private.ws_ownership WHERE relation_name='promob_import_batches' AND resource_id=p_batch_id::text) THEN RAISE EXCEPTION 'WORKSPACE_IMPORT_ALREADY_ASSIGNED' USING errcode='40001'; END IF;\n CREATE TEMP TABLE ws_assignment_ids(relation_name text,resource_id text,PRIMARY KEY(relation_name,resource_id)) ON COMMIT DROP;\n INSERT INTO pg_temp.ws_assignment_ids VALUES('promob_import_batches',p_batch_id::text);\n INSERT INTO pg_temp.ws_assignment_ids SELECT 'production_lots',l.id::text FROM public.production_lots l WHERE l.pcp_import_batch_id=p_batch_id ON CONFLICT DO NOTHING;\n INSERT INTO pg_temp.ws_assignment_ids SELECT 'production_orders',coalesce(l.production_order_id,l.order_id)::text FROM public.production_lots l WHERE l.pcp_import_batch_id=p_batch_id AND coalesce(l.production_order_id,l.order_id) IS NOT NULL ON CONFLICT DO NOTHING;\n INSERT INTO pg_temp.ws_assignment_ids SELECT DISTINCT 'customer_covers',to_jsonb(l)->>'customer_cover_id' FROM public.production_lots l WHERE l.pcp_import_batch_id=p_batch_id AND nullif(to_jsonb(l)->>'customer_cover_id','') IS NOT NULL ON CONFLICT DO NOTHING;\n FOR pass IN 1..24 LOOP\n  total:=0;\n  FOR e IN SELECT edges.* FROM private.ws_edges edges JOIN private.ws_relations rel USING(relation_name)\n    WHERE rel.kind IN('r','p') AND rel.relation_name NOT IN('cells','operators','profiles','production_machines')\n    AND EXISTS(SELECT 1 FROM information_schema.columns col WHERE col.table_schema='public' AND col.table_name=rel.relation_name AND col.column_name='id') LOOP\n    EXECUTE format('INSERT INTO pg_temp.ws_assignment_ids SELECT %L,c.id::text FROM public.%I c JOIN pg_temp.ws_assignment_ids p ON p.relation_name=%L AND p.resource_id=c.%I::text ON CONFLICT DO NOTHING',e.relation_name,e.relation_name,e.parent_relation,e.column_name);\n    GET DIAGNOSTICS changed=ROW_COUNT; total:=total+changed;\n  END LOOP;\n  EXIT WHEN total=0;\n END LOOP;\n IF total<>0 THEN RAISE EXCEPTION 'WORKSPACE_LINEAGE_NOT_CONVERGED'; END IF;\n IF EXISTS(SELECT 1 FROM pg_temp.ws_assignment_ids WHERE relation_name='promob_import_batches' AND resource_id<>p_batch_id::text)\n OR EXISTS(SELECT 1 FROM public.production_lots l JOIN pg_temp.ws_assignment_ids i ON i.relation_name='production_lots' AND i.resource_id=l.id::text WHERE l.pcp_import_batch_id IS DISTINCT FROM p_batch_id)\n OR EXISTS(SELECT 1 FROM pg_temp.ws_assignment_ids i JOIN private.ws_ownership o USING(relation_name,resource_id) WHERE o.sector_id<>selected) THEN\n   RAISE EXCEPTION 'WORKSPACE_CONFLICTING_LINEAGE' USING errcode='42501'; END IF;\n FOR r IN SELECT DISTINCT relation_name FROM pg_temp.ws_assignment_ids LOOP\n   EXECUTE format('SELECT EXISTS(SELECT 1 FROM public.%I c JOIN pg_temp.ws_assignment_ids i ON i.relation_name=%L AND i.resource_id=c.id::text CROSS JOIN LATERAL unnest(private.ws_candidate_sectors(%L,to_jsonb(c))) s WHERE s<>$1)',r.relation_name,r.relation_name,r.relation_name) INTO conflicting USING selected;\n   IF conflicting THEN RAISE EXCEPTION 'WORKSPACE_CONFLICTING_LINEAGE' USING errcode='42501'; END IF;\n END LOOP;\n INSERT INTO private.ws_ownership(relation_name,resource_id,sector_id,source)\n SELECT relation_name,resource_id,selected,'request' FROM pg_temp.ws_assignment_ids ON CONFLICT DO NOTHING;\n GET DIAGNOSTICS assigned_count=ROW_COUNT;\n INSERT INTO public.system_audit_logs(user_id,action,entity,entity_id,metadata,success)\n VALUES(auth.uid(),'legacy_import_sector_assigned','promob_import_batches',p_batch_id::text,\n jsonb_build_object('sector_id',selected,'assigned_records',assigned_count,'confirmation',p_confirmation),true);\n RETURN jsonb_build_object('success',true,'batch_id',p_batch_id,'sector_id',selected,'assigned_records',assigned_count);\nEND; $function$\n"
+    },
+    {
+      "md5": "00cf707f1482744f6ae9966e92c9bc9c",
+      "name": "ws_report_schedule_context",
+      "identity": "p_schedule_id uuid",
+      "definition": "CREATE OR REPLACE FUNCTION private.ws_report_schedule_context(p_schedule_id uuid)\n RETURNS jsonb\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\nDECLARE selected uuid;\nBEGIN\n IF auth.role() IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'SERVICE_ROLE_REQUIRED' USING errcode='42501'; END IF;\n IF NOT EXISTS(SELECT 1 FROM public.report_schedules WHERE id=p_schedule_id) THEN RAISE EXCEPTION 'REPORT_SCHEDULE_NOT_FOUND' USING errcode='P0002'; END IF;\n SELECT sector_id INTO selected FROM private.ws_ownership WHERE relation_name='report_schedules' AND resource_id=p_schedule_id::text;\n IF selected IS NULL THEN RETURN NULL; END IF;\n IF NOT EXISTS(SELECT 1 FROM public.sectors WHERE id=selected AND active IS TRUE) THEN RAISE EXCEPTION 'WORKSPACE_ACCESS_DENIED' USING errcode='42501'; END IF;\n RETURN jsonb_build_object('id',selected,'active',true,'scopedRelations',(SELECT jsonb_agg(relation_name ORDER BY relation_name) FROM private.ws_relations WHERE kind<>'c'));\nEND; $function$\n"
+    },
+    {
+      "md5": "4fb2b9d34beab8ef8debd73e879a36fe",
+      "name": "ws_matches_in_sector",
+      "identity": "selected uuid, p_relation text, p_row jsonb",
+      "definition": "CREATE OR REPLACE FUNCTION private.ws_matches_in_sector(selected uuid, p_relation text, p_row jsonb)\n RETURNS boolean\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\nDECLARE assigned uuid;\nBEGIN\n -- Selection is an additional restriction, never the authorization boundary.\n -- Headerless trusted maintenance retains its established service contract.\n IF selected IS NULL AND (auth.role()='service_role' OR auth.role() IS NULL AND auth.uid() IS NULL) THEN RETURN true; END IF;\n IF auth.role() IS DISTINCT FROM 'service_role' THEN\n   IF auth.uid() IS NULL OR NOT EXISTS(SELECT 1 FROM public.profiles WHERE id=auth.uid() AND active IS TRUE) THEN RETURN false; END IF;\n   IF selected IS NULL AND private.sector_is_admin() THEN RETURN true; END IF;\n END IF;\n IF p_relation='profiles' THEN\n   RETURN p_row->>'id'=auth.uid()::text OR p_row->>'role'='admin' OR EXISTS(\n     SELECT 1 FROM public.sector_profiles WHERE profile_id::text=p_row->>'id'\n       AND (selected IS NULL OR sector_id=selected) AND (auth.role()='service_role' OR private.sector_can_read(sector_id)));\n ELSIF p_relation='cells' THEN\n   RETURN EXISTS(SELECT 1 FROM public.sector_cells WHERE cell_id::text=p_row->>'id'\n     AND (selected IS NULL OR sector_id=selected) AND (auth.role()='service_role' OR private.sector_can_read(sector_id)));\n ELSIF p_relation='operators' THEN\n   RETURN EXISTS(SELECT 1 FROM public.sector_operators WHERE operator_id::text=p_row->>'id'\n     AND (selected IS NULL OR sector_id=selected) AND (auth.role()='service_role' OR private.sector_can_read(sector_id)));\n END IF;\n SELECT sector_id INTO assigned FROM private.ws_ownership WHERE relation_name=p_relation AND resource_id=p_row->>'id';\n -- Scan enrollment assigns only complete, nonconflicting parent lineage.\n -- Never infer a partially assigned scan into an authorized sector.\n IF p_relation='shipment_scans' AND assigned IS NULL THEN RETURN false; END IF;\n -- Company-wide holidays have an explicit shared-calendar contract in the\n -- existing RLS boundary; they must remain available to OEE in each sector.\n IF p_relation='workday_calendar' AND assigned IS NULL AND nullif(btrim(p_row->>'cell'),'') IS NULL\n    AND nullif(p_row->>'sector_id','') IS NULL THEN\n   RETURN auth.role()='service_role' OR EXISTS(SELECT 1 FROM public.sectors s WHERE private.sector_can_read(s.id));\n END IF;\n assigned:=coalesce(assigned,private.ws_infer_sector(p_relation,p_row));\n RETURN assigned IS NOT NULL AND (selected IS NULL OR assigned=selected)\n   AND (auth.role()='service_role' OR private.sector_can_read(assigned));\nEND; $function$\n"
+    }
+  ]
+}

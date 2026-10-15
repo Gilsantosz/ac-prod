@@ -1,0 +1,114 @@
+[
+  {
+    "acl": [
+      "postgres=a*r*w*d*D*x*t*m/postgres",
+      "authenticated=r/postgres",
+      "service_role=r/postgres"
+    ],
+    "name": "sector_workspace.production_collection_events",
+    "owner": "postgres",
+    "options": [
+      "security_barrier=true",
+      "security_invoker=true"
+    ],
+    "definition": " SELECT id,\n    client_event_id,\n    raw_value,\n    normalized_value,\n    reader_type,\n    operator_id,\n    operator_name,\n    cell_name,\n    shift,\n    date,\n    hour,\n    status,\n    result_status,\n    reading_id,\n    production_entry_id,\n    lot_id,\n    production_order_id,\n    error_message,\n    payload,\n    created_at_client,\n    created_at,\n    processed_at,\n    registration,\n    operation_name,\n    order_item_id,\n    lot_code,\n    load_number,\n    order_number,\n    customer_name,\n    environment_name,\n    piece_code,\n    machine_id,\n    machine_name,\n    station_name,\n    enqueue_duration_ms,\n    sync_started_at,\n    sync_finished_at,\n    sync_duration_ms,\n    updated_at,\n    piece_id,\n    device_id,\n    pcp_import_batch_id,\n    result_payload,\n    attempt_count,\n    last_attempt_at,\n    operator_session_id,\n    cell_id,\n    operator_registration_snapshot,\n    machine_name_snapshot,\n    station_name_snapshot,\n    shift_snapshot,\n    server_received_at,\n    operator_name_snapshot,\n    entry_type,\n    traceability_type,\n    is_manual,\n    unit_of_measure,\n    general_lot_code,\n    lot_state_version,\n    broadcasted_at,\n    broadcast_error,\n    occurred_at,\n    timestamp_adjusted,\n    reason_code,\n    pipeline_version,\n    decision_committed_at,\n    projected_at,\n    final_reason_code\n   FROM production_collection_events r\n  WHERE\n        CASE\n            WHEN (( SELECT private.ws_requested_sector() AS ws_requested_sector)) IS NULL AND ((( SELECT auth.role() AS role)) = 'service_role'::text OR (( SELECT auth.role() AS role)) IS NULL AND (( SELECT auth.uid() AS uid)) IS NULL) THEN true\n            ELSE (EXISTS ( SELECT 1\n               FROM private.ws_authorized_ownership_v2 a\n              WHERE a.relation_name = 'production_collection_events'::text AND a.resource_id = r.id::text)) OR (EXISTS ( SELECT 1\n               FROM private.ws_authorized_unowned_v2 u\n              WHERE u.relation_name = 'production_collection_events'::text AND u.resource_id = r.id))\n        END;"
+  },
+  {
+    "acl": [
+      "postgres=a*r*w*d*D*x*t*m/postgres",
+      "authenticated=r/postgres",
+      "service_role=r/postgres"
+    ],
+    "name": "sector_workspace.production_entries",
+    "owner": "postgres",
+    "options": [
+      "security_barrier=true",
+      "security_invoker=true"
+    ],
+    "definition": " SELECT id,\n    date,\n    shift,\n    cell,\n    hour,\n    produced,\n    target,\n    scrap,\n    downtime,\n    operator,\n    notes,\n    created_by,\n    created_at,\n    order_id,\n    lot_id,\n    lot_item_id,\n    step_code,\n    route_step_id,\n    work_center_id,\n    order_number,\n    lot_code,\n    product_code,\n    product_name,\n    customer_name,\n    process_step,\n    station_name,\n    entry_mode,\n    source,\n    occurrence_id,\n    approval_status,\n    correction_of,\n    correction_reason,\n    corrected_by,\n    corrected_at,\n    production_order_id,\n    order_item_id,\n    system_order_number,\n    customer_order_number,\n    load_number,\n    customer_code,\n    customer_legal_name,\n    customer_trade_name,\n    cnpj,\n    product_description,\n    route_code,\n    route_name,\n    finalization_date,\n    city,\n    state,\n    delivery_region,\n    mirror_quantity,\n    pallet_number,\n    traceability_status,\n    client_event_id,\n    operator_id,\n    environment_name,\n    operation_name,\n    metric_unit,\n    metric_unit_label,\n    metric_name,\n    planned_capacity,\n    planned_target,\n    realized_quantity,\n    difference_quantity,\n    efficiency_percent,\n    sheet_count,\n    edge_meters,\n    pieces_quantity,\n    covers_quantity,\n    machine_id,\n    machine_name,\n    is_rework,\n    rework_of_reading_id,\n    rework_reason,\n    pcp_import_batch_id,\n    operator_name_snapshot,\n    is_manual,\n    unit_of_measure,\n    updated_at\n   FROM production_entries r\n  WHERE\n        CASE\n            WHEN (( SELECT private.ws_requested_sector() AS ws_requested_sector)) IS NULL AND ((( SELECT auth.role() AS role)) = 'service_role'::text OR (( SELECT auth.role() AS role)) IS NULL AND (( SELECT auth.uid() AS uid)) IS NULL) THEN true\n            ELSE (EXISTS ( SELECT 1\n               FROM private.ws_authorized_ownership_v2 a\n              WHERE a.relation_name = 'production_entries'::text AND a.resource_id = r.id::text)) OR (EXISTS ( SELECT 1\n               FROM private.ws_authorized_unowned_v2 u\n              WHERE u.relation_name = 'production_entries'::text AND u.resource_id = r.id))\n        END;"
+  },
+  {
+    "acl": [
+      "postgres=a*r*w*d*D*x*t*m/postgres",
+      "authenticated=r/postgres",
+      "service_role=r/postgres"
+    ],
+    "name": "sector_workspace.production_lot_items",
+    "owner": "postgres",
+    "options": [
+      "security_barrier=true",
+      "security_invoker=true"
+    ],
+    "definition": " SELECT id,\n    lot_id,\n    source_lot_item_id,\n    item_code,\n    product_code,\n    product_name,\n    current_step,\n    current_cell,\n    status,\n    created_at,\n    updated_at,\n    lot_code,\n    load_number,\n    order_number,\n    customer_name,\n    environment_name,\n    sheet_count,\n    edge_meters,\n    pieces_quantity,\n    covers_quantity,\n    rework_count,\n    last_rejection_reading_id,\n    last_rejection_reason\n   FROM production_lot_items r\n  WHERE private.ws_matches_in_sector(( SELECT private.ws_requested_sector() AS ws_requested_sector), 'production_lot_items'::text, to_jsonb(r.*));"
+  },
+  {
+    "acl": [
+      "postgres=a*r*w*d*D*x*t*m/postgres",
+      "authenticated=r/postgres",
+      "service_role=r/postgres"
+    ],
+    "name": "sector_workspace.production_lots",
+    "owner": "postgres",
+    "options": [
+      "security_barrier=true",
+      "security_invoker=true"
+    ],
+    "definition": " SELECT id,\n    order_id,\n    lot_code,\n    lot_sequence,\n    current_stage,\n    status,\n    priority,\n    planned_start,\n    planned_end,\n    actual_start,\n    actual_end,\n    progress_percent,\n    missing_count,\n    rework_count,\n    scrap_count,\n    blocked_reason,\n    created_at,\n    updated_at,\n    order_number,\n    product_code,\n    product_name,\n    customer_name,\n    planned_quantity,\n    current_status,\n    production_order_id,\n    product_description,\n    produced_quantity,\n    approved_quantity,\n    rejected_quantity,\n    pending_quantity,\n    current_step,\n    current_cell,\n    created_by,\n    pcp_import_batch_id,\n    customer_cover_id,\n    general_lot_code,\n    state_version,\n    closed_at,\n    retention_until,\n    legal_hold,\n    detail_archived_at,\n    archive_manifest_id,\n    archive_storage_path\n   FROM production_lots r\n  WHERE\n        CASE\n            WHEN (( SELECT private.ws_requested_sector() AS ws_requested_sector)) IS NULL AND ((( SELECT auth.role() AS role)) = 'service_role'::text OR (( SELECT auth.role() AS role)) IS NULL AND (( SELECT auth.uid() AS uid)) IS NULL) THEN true\n            ELSE (EXISTS ( SELECT 1\n               FROM private.ws_authorized_ownership_v2 a\n              WHERE a.relation_name = 'production_lots'::text AND a.resource_id = r.id::text)) OR (EXISTS ( SELECT 1\n               FROM private.ws_authorized_unowned_v2 u\n              WHERE u.relation_name = 'production_lots'::text AND u.resource_id = r.id))\n        END;"
+  },
+  {
+    "acl": [
+      "postgres=a*r*w*d*D*x*t*m/postgres",
+      "authenticated=r/postgres",
+      "service_role=r/postgres"
+    ],
+    "name": "sector_workspace.production_orders",
+    "owner": "postgres",
+    "options": [
+      "security_barrier=true",
+      "security_invoker=true"
+    ],
+    "definition": " SELECT id,\n    order_code,\n    customer_name,\n    customer_document,\n    promob_project_id,\n    promob_project_name,\n    source,\n    delivery_date,\n    priority,\n    status,\n    notes,\n    created_by,\n    created_at,\n    updated_at,\n    system_order_number,\n    customer_order_number,\n    order_number,\n    load_number,\n    customer_code,\n    customer_legal_name,\n    customer_trade_name,\n    cnpj,\n    city,\n    state,\n    delivery_region,\n    finalization_date\n   FROM production_orders r\n  WHERE private.ws_matches_in_sector(( SELECT private.ws_requested_sector() AS ws_requested_sector), 'production_orders'::text, to_jsonb(r.*));"
+  },
+  {
+    "acl": [
+      "postgres=a*r*w*d*D*x*t*m/postgres",
+      "authenticated=r/postgres",
+      "service_role=r/postgres"
+    ],
+    "name": "sector_workspace.production_routes",
+    "owner": "postgres",
+    "options": [
+      "security_barrier=true",
+      "security_invoker=true"
+    ],
+    "definition": " SELECT id,\n    lot_id,\n    step_order,\n    step_name,\n    cell_name,\n    required,\n    created_at,\n    order_item_id,\n    status,\n    started_at,\n    finished_at,\n    updated_at\n   FROM production_routes r\n  WHERE private.ws_matches_in_sector(( SELECT private.ws_requested_sector() AS ws_requested_sector), 'production_routes'::text, to_jsonb(r.*));"
+  },
+  {
+    "acl": [
+      "postgres=a*r*w*d*D*x*t*m/postgres",
+      "authenticated=r/postgres",
+      "service_role=r/postgres"
+    ],
+    "name": "sector_workspace.production_stage_readings",
+    "owner": "postgres",
+    "options": [
+      "security_barrier=true",
+      "security_invoker=true"
+    ],
+    "definition": " SELECT id,\n    lot_id,\n    item_id,\n    tag_id,\n    tag_value,\n    reader_type,\n    reader_id,\n    reader_name,\n    station_id,\n    station_name,\n    step_name,\n    cell_name,\n    operator,\n    user_id,\n    shift,\n    date,\n    hour,\n    status,\n    event_type,\n    quantity,\n    occurrence_id,\n    notes,\n    rssi,\n    antenna_port,\n    read_count,\n    first_seen_at,\n    last_seen_at,\n    created_at,\n    production_order_id,\n    order_item_id,\n    client_event_id,\n    production_entry_id,\n    operator_id,\n    lot_code,\n    load_number,\n    order_number,\n    customer_name,\n    environment_name,\n    operation_name,\n    piece_code,\n    machine_id,\n    machine_name,\n    is_rework,\n    rework_of_reading_id,\n    rework_reason,\n    piece_id,\n    production_cycle,\n    tag_type,\n    operator_name_snapshot,\n    entry_type,\n    traceability_type,\n    is_manual,\n    unit_of_measure,\n    general_lot_code,\n    lot_state_version,\n    raw_value,\n    traceability_code,\n    pipeline_version\n   FROM production_stage_readings r\n  WHERE\n        CASE\n            WHEN (( SELECT private.ws_requested_sector() AS ws_requested_sector)) IS NULL AND ((( SELECT auth.role() AS role)) = 'service_role'::text OR (( SELECT auth.role() AS role)) IS NULL AND (( SELECT auth.uid() AS uid)) IS NULL) THEN true\n            ELSE (EXISTS ( SELECT 1\n               FROM private.ws_authorized_ownership_v2 a\n              WHERE a.relation_name = 'production_stage_readings'::text AND a.resource_id = r.id::text)) OR (EXISTS ( SELECT 1\n               FROM private.ws_authorized_unowned_v2 u\n              WHERE u.relation_name = 'production_stage_readings'::text AND u.resource_id = r.id))\n        END;"
+  },
+  {
+    "name": "sector_workspace.production_pieces",
+    "acl": [
+      "postgres=a*r*w*d*D*x*t*m/postgres",
+      "authenticated=r/postgres",
+      "service_role=r/postgres"
+    ],
+    "owner": "postgres",
+    "options": [
+      "security_barrier=true",
+      "security_invoker=true"
+    ],
+    "definition": " SELECT id,\n    piece_uid,\n    traceability_code,\n    production_order_id,\n    lot_id,\n    module_name,\n    environment,\n    piece_name,\n    description,\n    material,\n    color,\n    thickness,\n    width,\n    height,\n    length,\n    grain_direction,\n    edge_front,\n    edge_back,\n    edge_left,\n    edge_right,\n    requires_cut,\n    requires_edge,\n    requires_cnc,\n    requires_joinery,\n    requires_separation,\n    requires_packaging,\n    current_stage,\n    status,\n    source_origin,\n    cut_plan_id,\n    cut_plan_item_id,\n    optimizer_reference,\n    original_piece_id,\n    is_replacement,\n    is_blocked,\n    block_reason,\n    blocked_at,\n    blocked_by,\n    legacy_lot_item_id,\n    legacy_production_lot_item_id,\n    created_by,\n    created_at,\n    updated_at,\n    route_template_id,\n    route_steps,\n    completed_steps,\n    rework_status,\n    replacement_status,\n    packaging_status,\n    volume_id,\n    quantity,\n    pcp_import_batch_id,\n    manual_joinery,\n    manual_joinery_reason,\n    is_rework,\n    lot_code,\n    order_number,\n    customer_name,\n    environment_name,\n    production_status,\n    lot_item_id,\n    item_id,\n    piece_code,\n    sequence_number,\n    total_in_lot,\n    is_active,\n    general_lot_code\n   FROM production_pieces r\n  WHERE\n        CASE\n            WHEN (( SELECT private.ws_requested_sector() AS ws_requested_sector)) IS NULL AND ((( SELECT auth.role() AS role)) = 'service_role'::text OR (( SELECT auth.role() AS role)) IS NULL AND (( SELECT auth.uid() AS uid)) IS NULL) THEN true\n            ELSE (EXISTS ( SELECT 1\n               FROM private.ws_authorized_ownership_v2 a\n              WHERE a.relation_name = 'production_pieces'::text AND a.resource_id = r.id::text)) OR (EXISTS ( SELECT 1\n               FROM private.ws_authorized_unowned_v2 u\n              WHERE u.relation_name = 'production_pieces'::text AND u.resource_id = r.id))\n        END;"
+  }
+]

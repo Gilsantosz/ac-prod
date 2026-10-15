@@ -55,7 +55,8 @@ describe('AC.Prod2 collection rollout contract', () => {
     expect(realtime).toContain("from '@/lib/productionRealtimePolicy'");
     expect(realtime).toContain('PRODUCTION_REALTIME_TABLES as REALTIME_TABLES');
     expect(realtime).toContain('PRODUCTION_TABLE_QUERY_KEYS as TABLE_TO_QUERY_KEYS');
-    expect(realtime).toContain('REALTIME_TABLES.forEach');
+    expect(realtime).toContain('tables: REALTIME_TABLES');
+    expect(repoFile('src/lib/productionRefreshTransport.js')).toContain("legacy.on('postgres_changes'");
     expect(realtime).toContain('TABLE_TO_QUERY_KEYS[payload.table]');
     for (const table of ['production_cell_lot_states', 'production_cell_active_contexts']) {
       expect(PRODUCTION_REALTIME_TABLES).toContain(table);

@@ -3,6 +3,7 @@ import { fetchCanonicalReportData, buildReportSnapshot, resolveProductionReportP
 import { isScheduled } from './productionReports/dashboardGoalAnalysis.js';
 import { reportDeliveryParts, sendTelegramPart, sendTelegramPhoto, TelegramError } from './telegramTransport.mjs';
 import { renderReportCharts, frozenChartBytes, REPORT_CHART_VERSION } from './reportChart.mjs';
+import { canonicalReportPeriod, assertReportPeriodMatches, CLOSED_SHIFT_CALCULATION_VERSION } from './reportPeriodFreeze.mjs';
 
 export const safeReportError = (error: any) => [error?.message, error?.code].find(value => typeof value === 'string' && /^[A-Z][A-Z0-9_]{2,80}$/.test(value) && value.includes('_')) || 'REPORT_OPERATION_FAILED';
 export async function checked(query: any) { const { data, error } = await query; if (error) throw error; return data; }
@@ -25,17 +26,26 @@ async function digest(value: any) {
   return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 const targetSnapshot = (destination: any) => ({ id: destination.id, name: destination.name, chat_id: destination.chat_id, thread_id: destination.thread_id, token_version: destination.token_version });
-export async function prepareTelegramReport(client: any, schedule: any, context: any, { actor = null, runId = null, test = false, override = {}, revision = 1, reason = null, priorRun = null, canonicalData = null, attemptKey = null, chartCache = null }: any = {}) {
+export async function prepareTelegramReport(client: any, schedule: any, context: any, { actor = null, runId = null, test = false, override = {}, revision = 1, reason = null, priorRun = null, canonicalData = null, attemptKey = null, chartCache = null, canonicalPeriod = null }: any = {}) {
   if (schedule.channel !== 'telegram') throw new Error('REPORT_CHANNEL_INVALID');
   const { destination } = await authorizedDestination(client, schedule, { test });
   const reference = actor ? new Date() : schedule.scheduled_for || schedule.next_run_at || new Date();
-  const period = test ? resolveReportPeriod({ ...schedule, period_mode: 'previous_day' }, reference, override)
+  const period = canonicalPeriod ? canonicalReportPeriod(canonicalPeriod) : test ? resolveReportPeriod({ ...schedule, period_mode: 'previous_day' }, reference, override)
     : await resolveProductionReportPeriod(client, schedule, reference, override);
-  const normalized = { ...(test && attemptKey ? {testAttempt:attemptKey} : {}), sector: context.id, type: schedule.report_type, period: { date: period.date, start: period.start, end: period.end, shifts: period.shifts, cells: period.cells }, channel: 'telegram', destination: { id: destination.id, chat: destination.chat_id, topic: destination.thread_id, botVersion: destination.token_version }, revision, test };
+  const normalized = { ...(test && attemptKey ? {testAttempt:attemptKey} : {}), ...(!test && period.mode==='closed_shift' ? {calculationVersion:CLOSED_SHIFT_CALCULATION_VERSION} : {}), sector: context.id, type: schedule.report_type, period: { date: period.date, start: period.start, end: period.end, shifts: period.shifts, cells: period.cells }, channel: 'telegram', destination: { id: destination.id, chat: destination.chat_id, topic: destination.thread_id, botVersion: destination.token_version }, revision, test };
   const businessKey = await digest({...normalized,...(!test && schedule.filter_snapshot?.include_chart === true ? {chartVersion:REPORT_CHART_VERSION} : {})});
+  const frozenRun = runId ? await checked(client.from('report_schedule_runs').select('*').eq('id',runId).eq('schedule_id',schedule.id).single()) : null;
+  if (frozenRun?.report_snapshot && !frozenRun.report_snapshot.duplicateRunId) {
+    assertReportPeriodMatches(frozenRun.report_snapshot, period);
+    if (!test && period.mode==='closed_shift' && frozenRun.report_snapshot.coverage?.timeBasis?.interval!=='[start,end)') throw new Error('REPORT_CLOSED_SHIFT_SNAPSHOT_LEGACY');
+    if ((frozenRun.report_snapshot.test===true)!==test || frozenRun.report_snapshot.revision!==revision ||
+        frozenRun.telegram_business_key && frozenRun.telegram_business_key!==businessKey) throw new Error('REPORT_OCCURRENCE_IMMUTABLE');
+  }
   const run = await checked(client.rpc('prepare_telegram_report_run_v1', { p_schedule: schedule.id, p_key: businessKey, p_actor: actor, p_run: runId, p_test: test }));
   if (runId && run.id !== runId) await checked(client.from('report_schedule_runs').update({ status: 'skipped', last_error: 'REPORT_DUPLICATE_OCCURRENCE', finished_at: new Date().toISOString() }).eq('id', runId));
   if (run.report_snapshot) {
+    assertReportPeriodMatches(run.report_snapshot, period);
+    if (!test && period.mode==='closed_shift' && run.report_snapshot.coverage?.timeBasis?.interval!=='[start,end)') throw new Error('REPORT_CLOSED_SHIFT_SNAPSHOT_LEGACY');
     // Repair a crash between freezing the snapshot and inserting its delivery.
     const existingParts = reportDeliveryParts(run.report_snapshot);
     const pending = await client.from('report_deliveries').insert({ channel: 'telegram', run_id: run.id, schedule_id: schedule.id, profile_id: destination.profile_id || null, contact_id: destination.contact_id || null, recipient_name_snapshot: destination.name, destination_snapshot: run.report_snapshot.destination, telegram_parts: existingParts, status: 'queued', provider: 'telegram' });
@@ -51,7 +61,7 @@ export async function prepareTelegramReport(client: any, schedule: any, context:
     snapshot = { reportId: run.id, revision, sector: { id: context.id, name: context.name }, period, productiveDate: period.date, timezone: period.timezone, filters: { cells: period.cells, shifts: period.shifts }, test: true, generatedAt: new Date().toISOString(), coverage: { complete: true }, reason, priorRun };
     parts = [{ index: 0, text: `TESTE LeoFlow — integração Telegram\nSetor: ${context.name}\nDestino escolhido: ${destination.name}\nEsta mensagem confirma a publicação do bot. Nenhum dado de produção foi enviado.\nhttps://leoflow.net`, state: 'pending', attempts: 0 }];
   } else {
-    const data = canonicalData || await fetchCanonicalReportData(client, period.from, period.to);
+    const data = canonicalData || await fetchCanonicalReportData(client, period.from, period.to, undefined, period);
     snapshot = { ...buildReportSnapshot(data, period, context, { revision, reportId: run.id }), reason, priorRun };
     if (schedule.frequency === 'workdays' && !data.entries.some((entry: any) => isScheduled(period.date, entry.cell, entry.shift, data.calendar, '')) &&
         !data.cells.some((cell: any) => period.shifts.some((shift: string) => (!period.cells.length || period.cells.includes(cell.name)) && isScheduled(period.date, cell.name, shift, data.calendar, '')))) {
@@ -75,6 +85,7 @@ export async function prepareTelegramReport(client: any, schedule: any, context:
   const saved = await client.from('report_schedule_runs').update({ report_snapshot: snapshot, period_start: period.start, period_end: period.end }).eq('id', run.id).is('report_snapshot', null).select('id');
   if (saved.error) throw saved.error;
   const canonical = await checked(client.from('report_schedule_runs').select('*').eq('id', run.id).single());
+  assertReportPeriodMatches(canonical.report_snapshot, period);
   parts = reportDeliveryParts(canonical.report_snapshot);
   const pending = await client.from('report_deliveries').insert({ channel: 'telegram', run_id: run.id, schedule_id: schedule.id, profile_id: destination.profile_id || null, contact_id: destination.contact_id || null, recipient_name_snapshot: destination.name, destination_snapshot: canonical.report_snapshot.destination, telegram_parts: parts, status: 'queued', provider: 'telegram' });
   if (pending.error && pending.error.code !== '23505') throw pending.error;
@@ -97,6 +108,7 @@ export async function deliverTelegramRun(client: any, runId: string, { actor = n
   }
   try {
   if (!run.report_snapshot?.coverage?.complete) throw new Error('REPORT_SNAPSHOT_REQUIRED');
+  if (run.report_snapshot.test!==true && run.report_snapshot.period?.mode==='closed_shift' && run.report_snapshot.coverage?.timeBasis?.interval!=='[start,end)') throw new Error('REPORT_CLOSED_SHIFT_SNAPSHOT_LEGACY');
   if (run.report_snapshot.skipReason) {
     await checked(client.from('report_schedule_runs').update({ status: 'skipped', last_error: run.report_snapshot.skipReason, finished_at: new Date().toISOString(), locked_at: null, lock_token: null }).eq('id', runId).eq('lock_token', lock));
     await checked(client.from('report_deliveries').update({ status: 'skipped', delivery_state: 'skipped', error_message: run.report_snapshot.skipReason }).eq('run_id', runId));

@@ -1,0 +1,24 @@
+| Ordem | Versão / nome canônico | SQL a aplicar | Rollback |
+|---:|---|---|---|
+|1|`20261013161500_workspace_relational_read_scope`|`supabase/migrations/20261013161500_workspace_relational_read_scope.sql`|`supabase/rollbacks/20261013161500_workspace_relational_read_scope.sql`|
+|2|`20261013163500_collection_receipts_point_resolution`|`supabase/migrations/20261013163500_collection_receipts_point_resolution.sql`|`supabase/rollbacks/20261013163500_collection_receipts_point_resolution.sql`|
+|3|`20261013165000_production_refresh_broadcast`|`supabase/migrations/20261013165000_production_refresh_broadcast.sql`|`supabase/rollbacks/20261013165000_production_refresh_broadcast.sql`|
+|4|`20261013180100_collection_legacy_wakeup_isolation`|`supabase/migrations/20261013180100_collection_legacy_wakeup_isolation.sql`|`supabase/rollbacks/20261013180100_collection_legacy_wakeup_isolation.sql`|
+|5|`20261013181500_collection_materialized_decision_input`|`supabase/migrations/20261013181500_collection_materialized_decision_input.sql`|`supabase/rollbacks/20261013181500_collection_materialized_decision_input.sql`|
+|6|`20261013182600_workspace_trusted_maintenance_reads`|`supabase/migrations/20261013182600_workspace_trusted_maintenance_reads.sql`|`supabase/rollbacks/20261013182600_workspace_trusted_maintenance_reads.sql`|
+|7|`20261013183400_collection_batch_indexed_scope`|`supabase/migrations/20261013183400_collection_batch_indexed_scope.sql`|`supabase/rollbacks/20261013183400_collection_batch_indexed_scope.sql`|
+|8|`20261014145546_workspace_projection_trusted_reads`|`supabase/migrations/20261014145546_workspace_projection_trusted_reads.sql`|`supabase/rollbacks/20261014145546_workspace_projection_trusted_reads.sql`|
+|9|`20261014163846_workspace_write_lineage_reuse`|`supabase/migrations/20261014163846_workspace_write_lineage_reuse.sql`|`supabase/changes/rollback_workspace_write_lineage_reuse.sql`|
+|10|`20261014164140_collection_response_point_scope`|`supabase/migrations/20261014164140_collection_response_point_scope.sql`|`supabase/rollbacks/20261014164140_collection_response_point_scope.sql`|
+|11|`20261014165158_collection_history_point_scope`|`supabase/migrations/20261014165158_collection_history_point_scope.sql`|`supabase/rollbacks/20261014165158_collection_history_point_scope.sql`|
+|12|`20261014171804_collection_immediate_progress_isolation`|`supabase/migrations/20261014171804_collection_immediate_progress_isolation.sql`|`supabase/rollbacks/20261014171804_collection_immediate_progress_isolation.sql`|
+|13|`20261014181107_collection_history_operator_cache`|`supabase/migrations/20261014181107_collection_history_operator_cache.sql`|`supabase/rollbacks/20261014181107_collection_history_operator_cache.sql`|
+|14|`20261014184223_kanban_authenticated_rls_read`|`supabase/migrations/20261014184223_kanban_authenticated_rls_read.sql`|`supabase/rollbacks/20261014184223_kanban_authenticated_rls_read.sql`|
+|15|`20261014191056_telegram_distribution_period_v2`|`supabase/migrations/20261014191056_telegram_distribution_period_v2.sql`|`supabase/rollbacks/20261014191056_telegram_distribution_period_v2.sql`|
+|16|`20261014192741_workspace_sector_actor_point`|`supabase/migrations/20261014192741_workspace_sector_actor_point.sql`|`supabase/rollbacks/20261014192741_workspace_sector_actor_point.sql`|
+|17|`20261014202005_collection_piece_status_point_read`|`supabase/releases/2026-10-15-production/migrations/20261014202005_collection_piece_status_point_read.sql`|`supabase/releases/2026-10-15-production/rollbacks/20261014202005_collection_piece_status_point_read.sql`|
+|18|`20261014205220_workspace_requested_actor_point`|`supabase/releases/2026-10-15-production/migrations/20261014205220_workspace_requested_actor_point.sql`|`supabase/releases/2026-10-15-production/rollbacks/20261014205220_workspace_requested_actor_point.sql`|
+|19|`20261014213147_collection_ingress_returning_cte`|`supabase/migrations/20261014213147_collection_ingress_returning_cte.sql`|`supabase/rollbacks/20261014213147_collection_ingress_returning_cte.sql`|
+|20|`20261014224006_collection_ingress_typed_state`|`supabase/migrations/20261014224006_collection_ingress_typed_state.sql`|`supabase/rollbacks/20261014224006_collection_ingress_typed_state.sql`|
+|21|`20261014224645_collection_piece_details_point_read`|`supabase/migrations/20261014224645_collection_piece_details_point_read.sql`|`supabase/rollbacks/20261014224645_collection_piece_details_point_read.sql`|
+|22|`20261014225724_collection_ingress_typed_receipt_point_scope`|`supabase/migrations/20261014225724_collection_ingress_typed_receipt_point_scope.sql`|`supabase/rollbacks/20261014225724_collection_ingress_typed_receipt_point_scope.sql`|

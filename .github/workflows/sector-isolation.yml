@@ -9,7 +9,7 @@ permissions:
 jobs:
   sector-boundaries:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
         with:
@@ -28,6 +28,24 @@ jobs:
         env:
           PGLITE_MODULE: /tmp/sector-test-engine/node_modules/@electric-sql/pglite/dist/index.js
       - run: node tests/sectors/workspace-read-performance.test.mjs
+      - run: node tests/sectors/workspace-relational-read.test.mjs && node tests/sectors/workspace-write-index.test.mjs && node tests/sectors/production-refresh.test.mjs
+        env:
+          PGLITE_MODULE: /tmp/sector-test-engine/node_modules/@electric-sql/pglite/dist/index.js
+      - run: node tests/sectors/workspace-trusted-maintenance.test.mjs
+        env:
+          PGLITE_MODULE: /tmp/sector-test-engine/node_modules/@electric-sql/pglite/dist/index.js
+      - run: node tests/sectors/workspace-projection-trusted.test.mjs
+        env:
+          PGLITE_MODULE: /tmp/sector-test-engine/node_modules/@electric-sql/pglite/dist/index.js
+      - run: node tests/sectors/workspace-write-lineage.test.mjs
+        env:
+          PGLITE_MODULE: /tmp/sector-test-engine/node_modules/@electric-sql/pglite/dist/index.js
+      - run: node tests/sectors/sector-can-read-actor-point.test.mjs
+        env:
+          PGLITE_MODULE: /tmp/sector-test-engine/node_modules/@electric-sql/pglite/dist/index.js
+      - run: node tests/sectors/workspace-requested-actor-point.test.mjs
+        env:
+          PGLITE_MODULE: /tmp/sector-test-engine/node_modules/@electric-sql/pglite/dist/index.js
       - run: npx vitest run src/components/sectors/SectorWorkspace.test.jsx src/lib/workspaceExportGuard.test.js src/lib/sectorWorkspaceRealtime.test.js --testTimeout=15000
       - run: npm run lint && npm run typecheck
       - run: npx playwright install --with-deps chromium

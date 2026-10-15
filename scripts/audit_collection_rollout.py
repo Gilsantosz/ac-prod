@@ -700,9 +700,20 @@ def main() -> int:
         realtime,
         ("PRODUCTION_TABLE_QUERY_KEYS as TABLE_TO_QUERY_KEYS",
          "PRODUCTION_REALTIME_TABLES as REALTIME_TABLES",
-         "from '@/lib/productionRealtimePolicy'", "REALTIME_TABLES.forEach",
+         "from '@/lib/productionRealtimePolicy'", "tables: REALTIME_TABLES",
+         "subscribeProductionRefresh(supabase",
          "TABLE_TO_QUERY_KEYS[payload.table]", "startProductionRealtimeRecovery(recoverAllActive)"),
         "uso do mapa Realtime importado",
+    )
+    refresh_transport = read(repo / "src" / "lib" / "productionRefreshTransport.js")
+    require_all(
+        refresh_transport,
+        ("tables.forEach(table => legacy.on('postgres_changes'",
+         "payload.tables.filter(table => tables.includes(table))",
+         "data.topic !== `production:sector:${sectorId}`",
+         "config: { private: true",
+         "broadcastActive = true", "close(legacy)"),
+        "transporte Realtime com mapa restrito, fallback e canal privado do setor",
     )
     require_all(
         realtime_policy,
