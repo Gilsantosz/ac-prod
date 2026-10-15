@@ -12,6 +12,13 @@ function guard(sectorId,signal) {
   if (signal?.aborted) throw new DOMException('Consulta cancelada.','AbortError');
   if (!sectorId || getWorkspaceContext()?.id!==sectorId) throw new Error('O setor mudou. Faça uma nova consulta.');
 }
+async function authorize(sectorId, signal) {
+  guard(sectorId, signal);
+  const { data, error } = await supabase.rpc('can_view_order_consultation').abortSignal(signal);
+  guard(sectorId, signal);
+  if (error) throw new Error('Não foi possível validar a permissão de consulta. Tente novamente.');
+  if (data !== true) throw new Error('Acesso não autorizado à Consulta de Lotes e Pedidos.');
+}
 async function read(query,sectorId,signal) {
   guard(sectorId,signal);
   const result=await query.abortSignal(signal);
@@ -48,6 +55,7 @@ async function readIds(table,columns,ids,sectorId,signal) {
 export async function searchOrderConsultation({mode,text},sectorId,signal) {
   const term=String(text||'').trim();
   if (!['lot','order','barcode'].includes(mode) || !term || term.length>80) throw new Error('Confira o número e o tipo da busca.');
+  await authorize(sectorId,signal);
   let options=[];const like=`%${escapeLike(term)}%`;
   const query=async(table,columns,field)=>{
     const {data}=await read(supabase.from(table).select(columns).ilike(field,like).order('created_at',{ascending:false}).limit(31),sectorId,signal);
@@ -76,6 +84,7 @@ export async function searchOrderConsultation({mode,text},sectorId,signal) {
 }
 export async function loadOrderConsultation({kind,id},sectorId,signal) {
   if(!isConsultationTarget(kind,id)) throw new Error('Selecione um lote ou pedido válido.');
+  await authorize(sectorId,signal);
   const table=kind==='general_lot' ? 'promob_import_batches' : kind==='order' ? 'production_orders' : 'production_lots';
   const columns=kind==='general_lot' ? BATCH : kind==='order' ? ORDER : LOT;
   const {data:record}=await read(supabase.from(table).select(columns).eq('id',id).maybeSingle(),sectorId,signal);
