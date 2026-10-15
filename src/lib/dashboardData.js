@@ -1,5 +1,5 @@
 import { supabase } from '@/lib/supabaseClient';
-import { getDashboardPeriodRange, isAnnualFilterActive } from '@/lib/dashboardPeriod';
+import { getDashboardPeriodRange, isAnnualFilterActive, nextCalendarDate } from '@/lib/dashboardPeriod';
 
 const PAGE_SIZE = 1000;
 
@@ -48,7 +48,7 @@ const scopeQuery = (query, column, names) => names === undefined ? query : query
 export async function fetchDashboardProductionEntries(referenceDate, year, options = {}) {
   const names = scopeNames(options);
   if (names?.length === 0) return [];
-  const { startDate, endDate } = getDashboardPeriodRange(referenceDate, year);
+  const { startDate, endDate } = getDashboardPeriodRange(referenceDate, year, options.period);
   const rows = [];
 
   for (let offset = 0; ; offset += PAGE_SIZE) {
@@ -103,7 +103,7 @@ export async function fetchDashboardYearBounds(options = {}) {
 export async function fetchDashboardDailyGoals(referenceDate, year, options = {}) {
   const names = scopeNames(options);
   if (names?.length === 0) return [];
-  const { endDate } = getDashboardPeriodRange(referenceDate, year);
+  const { endDate } = getDashboardPeriodRange(referenceDate, year, options.period);
   const rows = [];
   for (let offset = 0; ; offset += PAGE_SIZE) {
     const query = supabase.from('production_daily_goals')
@@ -120,7 +120,7 @@ export async function fetchDashboardDailyGoals(referenceDate, year, options = {}
 export async function fetchDashboardGoalContext(referenceDate, year, options = {}) {
   const names = scopeNames(options);
   if (names?.length === 0) return { goals: [], calendar: [] };
-  const { startDate, endDate } = getDashboardPeriodRange(referenceDate, year);
+  const { startDate, endDate } = getDashboardPeriodRange(referenceDate, year, options.period);
   const loadCalendar = async () => {
     const rows = [];
     for (let offset = 0; ; offset += PAGE_SIZE) {
@@ -158,11 +158,11 @@ export async function fetchDashboardQualityContext(referenceDate, year, options 
   const names = scopeNames(options);
   if (names?.length === 0) return [];
   const annual = isAnnualFilterActive(year);
-  const fromDate = annual ? `${year}-01-01` : referenceDate;
+  const fromDate = options.period?.from || (annual ? `${year}-01-01` : referenceDate);
   const from = businessDayStart(fromDate);
   const nextDay = new Date(`${fromDate}T12:00:00Z`);
   nextDay.setUTCDate(nextDay.getUTCDate() + 1);
-  const toDate = annual ? `${Number(year) + 1}-01-01` : nextDay.toISOString().slice(0, 10);
+  const toDate = options.period ? nextCalendarDate(options.period.to) : annual ? `${Number(year) + 1}-01-01` : nextDay.toISOString().slice(0, 10);
   const to = businessDayStart(toDate);
   const rows = [];
   for (let offset = 0; ; offset += PAGE_SIZE) {

@@ -40,6 +40,23 @@ beforeEach(() => { vi.clearAllMocks(); mocks.exportReport.mockResolvedValue({ fi
 afterEach(() => vi.restoreAllMocks());
 
 describe('um único botão Exportar no painel', () => {
+  it.each([
+    [{ periodMode: 'month', month: '2026-09' }, '2026-09-01', '2026-09-30', [10, 10, 25, 875]],
+    [{ periodMode: 'custom', from: '2026-09-15', to: '2026-09-21' }, '2026-09-15', '2026-09-21', [25, 875]],
+  ])('exporta exatamente o período %j e não oferece uma semana de outro recorte', async (periodFilters, from, to, quantities) => {
+    render(<ExportMenu {...props} entries={allEntries} goalContext={{ goals: [], calendar: [], status: 'ready' }} filters={{ ...filters, ...periodFilters }} />);
+    await choose(/Período selecionado/);
+    await waitFor(() => expect(mocks.exportReport).toHaveBeenCalledOnce());
+    const report = mocks.exportReport.mock.calls[0][0];
+    expect(report.period).toMatchObject({ from, to });
+    expect(exportedRows(report).map(row => row.produced).sort((a, b) => a - b)).toEqual(quantities);
+    await openMenu();
+    expect(screen.queryByRole('group', { name: /Últimos 7 dias/ })).toBeNull();
+  });
+  it('bloqueia exportação de um intervalo invertido', () => {
+    render(<ExportMenu {...props} filters={{ ...filters, periodMode: 'custom', from: '2026-09-22', to: '2026-09-21' }} />);
+    expect(screen.getByRole('button', { name: 'Exportar' })).toBeDisabled();
+  });
   it('reúne os dois períodos em um único acionador sem o botão Semana externo', async () => {
     render(<ExportMenu {...props} />);
     expect(screen.getAllByRole('button', { name: 'Exportar' })).toHaveLength(1);

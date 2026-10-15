@@ -2,12 +2,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 
 const mocks = vi.hoisted(() => ({ production: vi.fn(), goals: vi.fn(), report: vi.fn(), quality: vi.fn() }));
 vi.mock('@/lib/dashboardData', () => ({ fetchDashboardProductionEntries: mocks.production, fetchDashboardGoalContext: mocks.goals, fetchDashboardQualityContext: mocks.quality, fetchDashboardYearBounds: async () => ({ oldestDate: '2025-01-01', newestDate: '2026-12-31' }) }));
+vi.mock('@/lib/localDb', () => ({ base44: { entities: { Occurrence: { filter: async () => [] } } } }));
 vi.mock('@/lib/reports/productionReportData', () => ({ fetchProductionReportSnapshot: mocks.report }));
-vi.mock('@/hooks/useCells', () => ({ HOURS_KEY: {}, useCells: () => ({ activeCells: [{ name: 'Corte' }, { name: 'Bordo' }, { name: 'Embalagem' }], getCell: () => ({}) }) }));
+vi.mock('@/hooks/useCells', () => ({ HOURS_KEY: {}, useCells: () => ({ activeCells: [{ name: 'Corte' }, { name: 'Bordo' }, { name: 'Embalagem' }, { name: 'Furação' }], getCell: name => ({ name, sourceName: name === 'Furação' ? 'Furação ' : name, shift_hours: { shift1: 8 } }) }) }));
 vi.mock('@/hooks/useTheme', () => ({ useTheme: () => ['light', vi.fn()] }));
 vi.mock('@/lib/KioskContext', () => ({ useKiosk: () => ({ kiosk: false, toggleKiosk: vi.fn() }) }));
 vi.mock('@/lib/AuthContext', () => ({ useAuth: () => ({ user: { id: 'filter-test-admin', name: 'Teste', role: 'admin', active: true } }) }));
@@ -38,13 +39,14 @@ vi.mock('recharts', () => {
 
 import Dashboard from './Dashboard';
 import Reports from './Reports';
+import OEE from './OEE';
 
 const row = (date, cell, produced, shift = '1º Turno', extra = {}) => ({ date, cell, produced, target: produced * 2, shift, hour: '08:00', scrap: 0, downtime: 0, lot_id: `${cell}-${date}-${shift}`, ...extra });
 const entries = [row('2026-08-01', 'Corte', 10), row('2026-08-01', 'Corte', 30, '2º Turno'), row('2026-08-01', 'Bordo', 200), row('2026-08-01', 'Embalagem', 50), row('2026-08-02', 'Corte', 90), row('2025-08-01', 'Corte', 7), row('2026-08-01', 'Corte', 999, '1º Turno', { approval_status: 'reversed' })];
 const data = (testId) => JSON.parse(screen.getByTestId(testId).textContent);
-function mount(Page) {
+function mount(Page, initialEntries = ['/']) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-  render(<QueryClientProvider client={client}><MemoryRouter><Page /></MemoryRouter></QueryClientProvider>);
+  render(<QueryClientProvider client={client}><MemoryRouter initialEntries={initialEntries}><Page /></MemoryRouter></QueryClientProvider>);
   return userEvent.setup();
 }
 async function selectRadix(label, text) {
@@ -56,7 +58,7 @@ beforeEach(() => {
   HTMLElement.prototype.hasPointerCapture = () => false;
   HTMLElement.prototype.setPointerCapture = () => {};
   HTMLElement.prototype.releasePointerCapture = () => {};
-  mocks.production.mockImplementation(async (date, year, options = {}) => entries.filter(e => (options.cellNames === undefined || options.cellNames.includes(e.cell)) && (year !== 'disabled' ? e.date.startsWith(year) : e.date.slice(0, 7) === date.slice(0, 7))));
+  mocks.production.mockImplementation(async (date, year, options = {}) => entries.filter(e => (options.cellNames === undefined || options.cellNames.includes(e.cell)) && (options.period ? e.date >= options.period.from && e.date <= options.period.to : year !== 'disabled' ? e.date.startsWith(year) : e.date.slice(0, 7) === date.slice(0, 7))));
   mocks.quality.mockResolvedValue([]);
   // The new context uses registry goals, not the target stored on each reading.
   // Explicit weekend overrides keep this original Aug 1/2 filter fixture productive.
@@ -88,11 +90,30 @@ describe('filtros conectados aos indicadores e gráficos', () => {
     expect(data('dashboard-export').map(e => e.produced)).toEqual([10]);
     fireEvent.change(screen.getByLabelText('Data do painel'), { target: { value: '2026-08-02' } });
     await waitFor(() => expect(data('dashboard-export').map(e => e.produced)).toEqual([90]));
+    await selectRadix('Período do painel', 'Ano');
     await selectRadix('Filtro de ano', 'Resumo anual · 2025');
     await waitFor(() => expect(data('dashboard-export').map(e => e.produced)).toEqual([7]));
     const annual = JSON.parse(screen.getByTestId('monthlyTracker').querySelector('output').textContent);
     expect(annual.find(m => m.label === 'Ago').produced).toBe(7);
     expect(mocks.goals).toHaveBeenCalledWith('2026-08-02', '2025', { cellNames: undefined });
+  });
+
+  it('Painel aplica mês e período personalizado aos resultados sem incluir dias externos', async () => {
+    mount(Dashboard);
+    await selectRadix('Período do painel', 'Mês');
+    fireEvent.change(screen.getByLabelText('Mês do painel'), { target: { value: '2026-08' } });
+    await waitFor(() => expect(data('dashboard-export').map(e => e.produced)).toEqual([10, 30, 90]));
+    expect(data('monthly-values').produced).toBe(130);
+    expect(screen.queryByTestId('hourly')).not.toBeInTheDocument();
+    await selectRadix('Período do painel', 'Período personalizado');
+    fireEvent.change(screen.getByLabelText('Data inicial do painel'), { target: { value: '2026-08-02' } });
+    fireEvent.change(screen.getByLabelText('Data final do painel'), { target: { value: '2026-08-02' } });
+    await waitFor(() => expect(data('dashboard-export').map(e => e.produced)).toEqual([90]));
+    fireEvent.change(screen.getByLabelText('Data final do painel'), { target: { value: '2026-08-01' } });
+    expect(screen.getByRole('alert')).toHaveTextContent('data final');
+    expect(screen.queryByTestId('monthlyTracker')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('executive-kpis')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Atualizar produção e metas' })).toBeDisabled();
   });
 
   it('Quiosque aplica a célula escolhida e permite voltar a todas', async () => {
@@ -143,6 +164,60 @@ describe('filtros conectados aos indicadores e gráficos', () => {
     expect(data('report-export').map(e => e.produced)).toEqual([30]);
   });
 
+  it('OEE abre e informa ausência de produção em vez de mostrar zero como resultado confirmado', async () => {
+    mocks.report.mockResolvedValue({ entries: [], goalContext: { goals: [], calendar: [], status: 'ready' } });
+    mount(OEE);
+    await screen.findByText('Nenhum dado para os filtros selecionados.');
+    expect(screen.getByRole('button', { name: 'Atualizar OEE' })).toBeEnabled();
+  });
+
+  it('OEE calcula coleta automática por capacidade em peças e permite atualizar a consulta', async () => {
+    const entry = { date: '2026-10-01', cell: 'Corte', shift: '1º Turno', produced: 80, pieces_quantity: 80, metric_unit: 'pieces', _reportedUnit: 'sheets', source: 'collection_fabric_v3', scrap: 20, downtime: 60 };
+    mocks.report.mockImplementation(async () => ({ entries: [entry], goalContext: {
+      goals: [{ id: 'g', date: entry.date, cell_name: 'Corte', shift: entry.shift, metric_unit: 'pieces', target: 90, capacity: 200 }], calendar: [], status: 'ready',
+    } }));
+    const user = mount(OEE);
+    fireEvent.change(screen.getByLabelText('Data do painel'), { target: { value: entry.date } });
+    await selectRadix('Célula do painel', 'Corte');
+    await selectRadix('Turno do painel', '1º Turno');
+    await waitFor(() => expect(screen.getByRole('table')).toHaveTextContent('40.0%'));
+    expect(screen.getByRole('table')).toHaveTextContent('80.0%');
+    expect(screen.queryByText(/OEE sem base completa/)).not.toBeInTheDocument();
+    const calls = mocks.report.mock.calls.length;
+    await user.click(screen.getByRole('button', { name: 'Atualizar OEE' }));
+    await waitFor(() => expect(mocks.report.mock.calls.length).toBeGreaterThan(calls));
+  });
+
+  it('OEE consulta o nome original de uma célula legada com espaço no fim', async () => {
+    const user = mount(OEE);
+    await selectRadix('Célula do painel', 'Furação');
+    await waitFor(() => expect(mocks.report).toHaveBeenCalledWith(expect.objectContaining({ filters: { cell: 'Furação ', shift: 'all' } })));
+    await user.click(screen.getByRole('button', { name: 'Atualizar OEE' }));
+  });
+
+  it('Tendência permite limpar o mês e voltar a consultar sem quebrar a página', async () => {
+    const user = mount(Reports);
+    await user.click(screen.getByRole('tab', { name: 'Tendência' }));
+    fireEvent.change(screen.getByLabelText('Mês da tendência'), { target: { value: '' } });
+    expect(screen.getByText('Informe um mês válido para consultar a tendência.')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Mês da tendência'), { target: { value: '2026-08' } });
+    await waitFor(() => expect(screen.queryByText('Informe um mês válido para consultar a tendência.')).not.toBeInTheDocument());
+    await waitFor(() => expect(mocks.report).toHaveBeenCalledWith(expect.objectContaining({ period: expect.objectContaining({ from: '2026-08-01', to: '2026-08-31' }) })));
+  });
+
+  it('Tendência preserva o setor da URL ao trocar de aba e consulta o nome original da célula', async () => {
+    function Page() {
+      const location = useLocation();
+      return <><Reports /><output data-testid="route-search">{location.search}</output></>;
+    }
+    const user = mount(Page, ['/?sector=setor-autorizado']);
+    fireEvent.change(screen.getByLabelText('Célula do relatório'), { target: { value: 'Furação' } });
+    await user.click(screen.getByRole('tab', { name: 'Tendência' }));
+    expect(new URLSearchParams(screen.getByTestId('route-search').textContent).get('sector')).toBe('setor-autorizado');
+    fireEvent.change(screen.getByLabelText('Mês da tendência'), { target: { value: '2026-08' } });
+    await waitFor(() => expect(mocks.report).toHaveBeenCalledWith(expect.objectContaining({ filters: { cell: 'Furação ', shift: 'all' }, includeComparison: false })));
+  });
+
   it('Tendência recebe os mesmos filtros de célula e turno ao trocar de aba', async () => {
     const user = mount(Reports);
     fireEvent.change(screen.getByLabelText('Célula do relatório'), { target: { value: 'Corte' } });
@@ -150,8 +225,8 @@ describe('filtros conectados aos indicadores e gráficos', () => {
     await user.click(screen.getByRole('tab', { name: 'Tendência' }));
     fireEvent.change(screen.getByLabelText('Mês da tendência'), { target: { value: '2026-08' } });
     await waitFor(() => expect(mocks.report).toHaveBeenCalledWith(expect.objectContaining({ period: { from: '2026-08-01', to: '2026-08-31' }, filters: { cell: 'Corte', shift: '2º Turno' }, includeComparison: false })));
-    await waitFor(() => expect(screen.getAllByTestId('chart-data').length).toBe(2));
-    const plotted = JSON.parse(screen.getAllByTestId('chart-data')[1].textContent);
+    await waitFor(() => expect(screen.getAllByTestId('chart-data').length).toBe(3));
+    const plotted = JSON.parse(screen.getAllByTestId('chart-data')[2].textContent);
     expect(Object.keys(plotted[0])).toEqual(['day', 'Corte']);
     expect(plotted[0].Corte).toBe(50);
   });
