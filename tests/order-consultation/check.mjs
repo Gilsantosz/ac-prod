@@ -1,0 +1,145 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import vm from 'node:vm';
+import * as model from '../../src/lib/orderConsultationModel.mjs';
+
+let passed=0;
+const check=async(name,fn)=>{ await fn();passed++;console.log(`PASS ${name}`); };
+const id=n=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
+const base=(n=1,extra={})=>({id:id(n),traceability_code:String(n).padStart(8,'0'),piece_name:'Peça comum',length:500,width:300,quantity:1,is_active:true,route_steps:['cut','separation','packaging'],completed_steps:[],...extra});
+const view=(pieces,filters)=>model.buildConsultationView({found:true,rows:model.decorateConsultationPieces(pieces)},filters);
+await check('all named categories, accents, case and whitespace',()=>{
+  const cases=[['CHAPA TAMBURATO','tamburato'],['Frente SORRENTO','sorrento'],['Portas pivotantes','pivotante'],['MÃO  FRANCESA','mao_francesa'],['mão-amiga','mao_amiga']];
+  for(const [piece_name,tag] of cases) assert.ok(model.classifyConsultationPiece(base(1,{piece_name})).categories.includes(tag));
+});
+await check('strict dimension boundaries: both dimensions, not height',()=>{
+  for(const [length,width,height] of [[1200,1500,2400],[2400,800,2400],[1200,1200,2400]]) assert.equal(model.classifyConsultationPiece(base(1,{piece_name:'Painel',length,width,height})).categories.length,0);
+  assert.ok(model.classifyConsultationPiece(base(1,{piece_name:'Painel',length:1300,width:1250})).categories.includes('painel_grande'));
+});
+await check('large dimensions without panel identity remain reviewable',()=>{
+  const c=model.classifyConsultationPiece(base(1,{piece_name:'Fundo',length:1500,width:1300}));assert.deepEqual(c.categories,['dimensao_especial']);assert.equal(c.needs_review,true);
+});
+await check('raw sheet dimensions are never used as piece dimensions',()=>{
+  const c=model.classifyConsultationPiece(base(1,{material:'MDF 2750X1840X18'}));assert.deepEqual(c.categories,[]);
+});
+await check('material-only product terms do not create confirmed category',()=>{
+  const c=model.classifyConsultationPiece(base(1,{material:'SORRENTO'}));assert.deepEqual(c.categories,[]);assert.equal(c.needs_review,true);
+});
+await check('missing, zero, negative and non-finite dimensions require review',()=>{
+  for(const length of [null,undefined,0,-1,NaN,Infinity,'NaN','Infinity','']){const c=model.classifyConsultationPiece(base(1,{length,width:1500}));assert.equal(c.needs_review,true);assert.equal(c.categories.length,0);}
+});
+await check('word boundaries avoid accidental substring matches',()=>assert.deepEqual(model.classifyConsultationPiece(base(1,{piece_name:'sorrentox antitamburato'})).categories,[]));
+await check('component explanations do not assert assembled sets',()=>assert.match(model.classifyConsultationPiece(base(1,{piece_name:'CHAPA TAMBURATO 6MM'})).reasons[0].detail,/não conjuntos montados/));
+await check('overlapping categories counted once in special total',()=>{
+  const v=view([base(1,{piece_name:'Painel Tamburato',length:1500,width:1300})]);assert.equal(v.summary.quantity,1);assert.equal(v.summary.special_quantity,1);assert.equal(v.summary.categories.tamburato,1);assert.equal(v.summary.categories.large,1);
+});
+await check('duplicate IDs and inactive revisions cannot inflate totals',()=>{
+  const p=base();const v=view([p,{...p},base(2,{is_active:false})]);assert.equal(v.summary.quantity,1);assert.equal(v.summary.records,1);
+});
+await check('replacement composition stays separate',()=>{
+  const pieces=[base(),base(2,{is_replacement:true,piece_name:'Pivotante'})];assert.equal(view(pieces).summary.quantity,1);assert.equal(view(pieces).summary.replacement_quantity,1);assert.equal(view(pieces,{population:'replacement'}).summary.special_quantity,1);
+});
+await check('rework marker is not a new physical piece',()=>assert.equal(view([base(1,{is_rework:true})]).summary.quantity,1));
+await check('invalid quantities are not invented',()=>{
+  const v=view([base(1,{quantity:null}),base(2,{quantity:0}),base(3,{quantity:-2})]);assert.equal(v.summary.quantity,0);assert.equal(v.summary.invalid_quantity_records,3);
+});
+await check('positive quantities are aggregated, not row-counted',()=>assert.equal(view([base(1,{quantity:3}),base(2)]).summary.quantity,4));
+await check('single cut never implies route completion',()=>assert.equal(model.consultationProgress(base(1,{completed_steps:['cut'],status:'completed'})).state,'pending'));
+await check('standby packaging and shipping are excluded from production completion',()=>assert.equal(model.consultationProgress(base(1,{route_steps:['cut','separation','packaging','shipping'],completed_steps:['cut','separation']})).state,'completed'));
+await check('unknown route is not silently completed',()=>assert.equal(model.consultationProgress(base(1,{route_steps:[]})).state,'unknown'));
+await check('blocked state remains visible even after recorded steps',()=>assert.equal(model.consultationProgress(base(1,{completed_steps:['cut','separation'],is_blocked:true})).state,'blocked'));
+await check('summary covers all rows, not only first page',()=>{
+  const p=Array.from({length:125},(_,i)=>base(i+1));const v=view(p,{page:2});assert.equal(v.summary.quantity,125);assert.equal(v.rows.length,50);assert.equal(v.rows[0].traceability_code,'00000051');
+});
+await check('filtering does not change scope summary and page clamps safely',()=>{
+  const v=view([base(),base(2,{piece_name:'Sorrento'})],{category:'sorrento',page:10});assert.equal(v.summary.quantity,2);assert.equal(v.filtered_records,1);assert.equal(v.page,1);
+});
+await check('barcodes retain leading zeros',()=>assert.equal(view([base()]).rows[0].traceability_code,'00000001'));
+await check('target validation rejects invalid identifiers and modes',()=>{
+  assert.equal(model.isConsultationTarget('order',id(1)),true);assert.equal(model.isConsultationTarget('admin',id(1)),false);assert.equal(model.isConsultationTarget('order','1'),false);
+});
+
+// Link the real service module to an in-memory query adapter. No external requests or credentials.
+let currentSector=id(900),calls=0,failAt=-1,changeAt=-1;
+let tables={};
+class Query {
+  constructor(table){this.table=table;this.filters=[];this.limitN=Infinity;this.count=false;this.head=false;this.single=false;}
+  select(_columns,opts={}){this.count=opts?.count==='exact';this.head=Boolean(opts?.head);return this;}
+  eq(k,v){this.filters.push(r=>r[k]===v);return this;}
+  is(k,v){this.filters.push(r=>v===null ? r[k]===null || r[k]===undefined : r[k]===v);return this;}
+  in(k,vs){this.filters.push(r=>vs.includes(r[k]));return this;}
+  gt(k,v){this.filters.push(r=>r[k]>v);return this;}
+  ilike(k,pattern){
+    let re='';for(let i=0;i<pattern.length;i++){const ch=pattern[i];if(ch==='\\' && i+1<pattern.length){re+=pattern[++i].replace(/[.*+?^${}()|[\]\\]/g,'\\$&');}else if(ch==='%') re+='.*';else if(ch==='_') re+='.';else re+=ch.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');}
+    const rx=new RegExp(`^${re}$`,'i');this.filters.push(r=>rx.test(String(r[k]||'')));return this;
+  }
+  order(k,opts){this.orderK=k;this.ascending=opts?.ascending;return this;}
+  limit(n){this.limitN=n;return this;}
+  maybeSingle(){this.single=true;return this;}
+  async abortSignal(signal){
+    calls++;if(signal?.aborted) return {error:{message:'aborted'}};
+    if(calls===failAt) return {error:{code:'NETWORK'}};
+    if(calls===changeAt) currentSector=id(901);
+    let rows=(tables[this.table]||[]).filter(r=>!r.sector_id || r.sector_id===currentSector).filter(r=>this.filters.every(f=>f(r)));
+    if(this.head && this.table==='production_pieces' && this.count && tables.__changeCount) rows=rows.slice(1);
+    const count=this.count ? rows.length : null;
+    if(this.orderK) rows.sort((a,b)=>String(a[this.orderK]).localeCompare(String(b[this.orderK]))*(this.ascending ? 1 : -1));
+    rows=rows.slice(0,this.limitN).map(r=>({...r}));
+    return {data:this.head ? null : this.single ? rows[0]||null : rows,count,error:null};
+  }
+}
+const client={from:table=>new Query(table)};
+const context=vm.createContext({console,DOMException,AbortController,URL,Date,Map,Set,Number,String,Array,Promise,Error});
+const source=await readFile(new URL('../../src/lib/orderConsultationService.js',import.meta.url),'utf8');
+const service=new vm.SourceTextModule(source,{context});
+await service.link(async spec=>{
+  let exports;
+  if(spec==='@/lib/supabaseClient') exports={supabase:client};
+  else if(spec==='@/lib/sectorWorkspaceRuntime.mjs') exports={getWorkspaceContext:()=>({id:currentSector})};
+  else if(spec==='./orderConsultationModel.mjs') exports=model;
+  else throw new Error(`Unexpected import ${spec}`);
+  return new vm.SyntheticModule(Object.keys(exports),function(){for(const [key,value] of Object.entries(exports))this.setExport(key,value);},{context});
+});
+await service.evaluate();
+const api=service.namespace;
+const setup=(count=2)=>{
+  currentSector=id(900);calls=0;failAt=-1;changeAt=-1;
+  tables={production_orders:[{id:id(800),order_number:'143364',order_code:'143364',customer_name:'Cliente de teste',created_at:'2026-01-01',sector_id:id(900)}],
+    production_lots:[{id:id(801),lot_code:'143364',order_number:'143364',production_order_id:id(800),order_id:id(800),pcp_import_batch_id:id(802),created_at:'2026-01-01',sector_id:id(900)}],
+    promob_import_batches:[{id:id(802),general_lot_code:'15855',file_name:'teste.csv',created_at:'2026-01-01',sector_id:id(900)}],
+    production_pieces:Array.from({length:count},(_,i)=>base(i+1,{production_order_id:id(800),lot_id:id(801),pcp_import_batch_id:id(802),sector_id:id(900)}))};
+};
+await check('service reads every page beyond 500, without truncation',async()=>{
+  setup(601);const s=await api.loadOrderConsultation({kind:'order',id:id(800)},id(900));assert.equal(s.rows.length,601);assert.equal(model.buildConsultationView(s).summary.quantity,601);
+});
+await check('service follows lot fallback when direct order link is missing',async()=>{
+  setup();tables.production_pieces[0].production_order_id=null;const s=await api.loadOrderConsultation({kind:'order',id:id(800)},id(900));assert.equal(s.rows.length,2);
+});
+await check('general lot includes all linked orders without duplicating fallback pieces',async()=>{
+  setup();tables.production_pieces[0].pcp_import_batch_id=null;const s=await api.loadOrderConsultation({kind:'general_lot',id:id(802)},id(900));assert.equal(s.rows.length,2);assert.equal(s.rows[0].general_lot_code,'15855');
+});
+await check('barcode search uses full string, including leading zeros',async()=>{
+  setup();const s=await api.searchOrderConsultation({mode:'barcode',text:'00000001'},id(900));assert.equal(s.options[0].id,id(800));const absent=await api.searchOrderConsultation({mode:'barcode',text:'1'},id(900));assert.equal(absent.options.length,0);
+});
+await check('wildcards in input are literal, not an unrestricted search',async()=>{
+  setup();assert.equal((await api.searchOrderConsultation({mode:'order',text:'%'},id(900))).options.length,0);
+});
+await check('repeated order-code matches are deduplicated',async()=>{
+  setup();assert.equal((await api.searchOrderConsultation({mode:'order',text:'143364'},id(900))).options.length,1);
+});
+await check('unavailable sector-scoped target exposes no composition',async()=>{
+  setup();currentSector=id(901);const s=await api.loadOrderConsultation({kind:'order',id:id(800)},id(901));assert.equal(s.found,false);assert.equal(s.rows,undefined);
+});
+await check('client workspace change discards in-flight results',async()=>{
+  setup();changeAt=1;await assert.rejects(api.loadOrderConsultation({kind:'order',id:id(800)},id(900)),/setor mudou/);
+});
+await check('network failure never becomes a partial total',async()=>{
+  setup(601);failAt=6;await assert.rejects(api.loadOrderConsultation({kind:'order',id:id(800)},id(900)),/Não foi possível/);
+});
+await check('changed record counts are detected before totals are returned',async()=>{
+  setup();tables.__changeCount=true;await assert.rejects(api.loadOrderConsultation({kind:'order',id:id(800)},id(900)),/dados mudaram/);
+});
+await check('aborted reads stop before any data is used',async()=>{
+  setup();const ac=new AbortController();ac.abort();await assert.rejects(api.loadOrderConsultation({kind:'order',id:id(800)},id(900),ac.signal),/cancelada/);assert.equal(calls,0);
+});
+console.log(`\n${passed} checks passed. No production data or external services were modified.`);

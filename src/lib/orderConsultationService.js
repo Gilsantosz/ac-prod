@@ -1,0 +1,111 @@
+import { supabase } from '@/lib/supabaseClient';
+import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
+import { decorateConsultationPieces, isConsultationTarget } from './orderConsultationModel.mjs';
+
+const LOT='id,lot_code,order_number,production_order_id,order_id,pcp_import_batch_id,general_lot_code,customer_name,created_at,detail_archived_at';
+const ORDER='id,order_code,order_number,customer_order_number,system_order_number,customer_name,created_at';
+const BATCH='id,general_lot_code,file_name,created_at';
+const PIECE='id,traceability_code,piece_name,description,material,length,width,thickness,height,quantity,lot_id,production_order_id,pcp_import_batch_id,is_active,is_rework,is_replacement,is_blocked,block_reason,status,current_stage,updated_at,route_steps,completed_steps,environment,environment_name,order_number,lot_code,general_lot_code';
+const MAX_ROWS=50000;
+const escapeLike=value=>String(value).replace(/[\\%_]/g,'\\$&');
+function guard(sectorId,signal) {
+  if (signal?.aborted) throw new DOMException('Consulta cancelada.','AbortError');
+  if (!sectorId || getWorkspaceContext()?.id!==sectorId) throw new Error('O setor mudou. Faça uma nova consulta.');
+}
+async function read(query,sectorId,signal) {
+  guard(sectorId,signal);
+  const result=await query.abortSignal(signal);
+  guard(sectorId,signal);
+  if (result.error) {
+    if (result.error.code==='42501') throw new Error('Acesso não autorizado. Valide o setor novamente.');
+    throw new Error('Não foi possível atualizar a consulta. Confira a conexão e tente novamente.');
+  }
+  return result;
+}
+const unique=rows=>[...new Map(rows.map(row=>[row.id,row])).values()];
+async function readAll(table,columns,apply,sectorId,signal) {
+  const rows=[];let after=null,expected=null;
+  for (;;) {
+    let q=apply(supabase.from(table).select(columns,{count:after ? undefined : 'exact'})).order('id',{ascending:true}).limit(500);
+    if (after) q=q.gt('id',after);
+    const {data,count}=await read(q,sectorId,signal);
+    if (!after) expected=count;
+    if (!Array.isArray(data) || expected===null) throw new Error('Não foi possível confirmar a leitura completa. Tente atualizar.');
+    rows.push(...data);
+    if (rows.length>MAX_ROWS) throw new Error('Consulta muito grande. Selecione um pedido ou lote menor. Nenhum total parcial foi exibido.');
+    if (data.length<500) break;
+    after=data[data.length-1].id;
+  }
+  const {count}=await read(apply(supabase.from(table).select('id',{count:'exact',head:true})),sectorId,signal);
+  if (rows.length!==expected || rows.length!==count) throw new Error('Os dados mudaram durante a leitura. Atualize para conferir novamente.');
+  return rows;
+}
+async function readIds(table,columns,ids,sectorId,signal) {
+  const keys=[...new Set(ids.filter(Boolean))];const out=[];
+  for(let i=0;i<keys.length;i+=100) out.push(...await readAll(table,columns,q=>q.in('id',keys.slice(i,i+100)),sectorId,signal));
+  return unique(out);
+}
+export async function searchOrderConsultation({mode,text},sectorId,signal) {
+  const term=String(text||'').trim();
+  if (!['lot','order','barcode'].includes(mode) || !term || term.length>80) throw new Error('Confira o número e o tipo da busca.');
+  let options=[];const like=`%${escapeLike(term)}%`;
+  const query=async(table,columns,field)=>{
+    const {data}=await read(supabase.from(table).select(columns).ilike(field,like).order('created_at',{ascending:false}).limit(31),sectorId,signal);
+    return data || [];
+  };
+  if (mode==='lot') {
+    const [batches,lots]=await Promise.all([query('promob_import_batches',BATCH,'general_lot_code'),query('production_lots',LOT,'lot_code')]);
+    options=[...batches.map(b=>({kind:'general_lot',id:b.id,code:b.general_lot_code,label:'Lote geral / carga',context:b.file_name,created_at:b.created_at})),
+      ...lots.map(l=>({kind:'lot',id:l.id,code:l.lot_code,label:'Lote do pedido',context:l.order_number,created_at:l.created_at}))];
+  } else if (mode==='order') {
+    const results=await Promise.all(['order_code','order_number','customer_order_number','system_order_number'].map(field=>query('production_orders',ORDER,field)));
+    options=unique(results.flat()).map(o=>({kind:'order',id:o.id,code:o.order_number||o.order_code,label:'Pedido',context:o.customer_name,created_at:o.created_at}));
+  } else {
+    const {data:pieces}=await read(supabase.from('production_pieces').select('id,production_order_id,lot_id').eq('is_active',true).eq('traceability_code',term).limit(1),sectorId,signal);
+    const piece=pieces?.[0];
+    if(piece?.production_order_id) {
+      const {data:o}=await read(supabase.from('production_orders').select(ORDER).eq('id',piece.production_order_id).maybeSingle(),sectorId,signal);
+      if(o) options=[{kind:'order',id:o.id,code:o.order_number||o.order_code,label:'Pedido da peça',context:o.customer_name,created_at:o.created_at}];
+    } else if(piece?.lot_id) {
+      const {data:l}=await read(supabase.from('production_lots').select(LOT).eq('id',piece.lot_id).maybeSingle(),sectorId,signal);
+      if(l) options=[{kind:'lot',id:l.id,code:l.lot_code,label:'Lote da peça',context:l.order_number,created_at:l.created_at}];
+    }
+  }
+  options.sort((a,b)=>Number(b.code===term)-Number(a.code===term) || String(b.created_at).localeCompare(String(a.created_at)) || a.id.localeCompare(b.id));
+  return {sector_id:sectorId,has_more:options.length>30,options:options.slice(0,30)};
+}
+export async function loadOrderConsultation({kind,id},sectorId,signal) {
+  if(!isConsultationTarget(kind,id)) throw new Error('Selecione um lote ou pedido válido.');
+  const table=kind==='general_lot' ? 'promob_import_batches' : kind==='order' ? 'production_orders' : 'production_lots';
+  const columns=kind==='general_lot' ? BATCH : kind==='order' ? ORDER : LOT;
+  const {data:record}=await read(supabase.from(table).select(columns).eq('id',id).maybeSingle(),sectorId,signal);
+  if(!record) return {found:false,sector_id:sectorId};
+  let lots=[];
+  if(kind==='lot') lots=[record];
+  else if(kind==='general_lot') lots=await readAll('production_lots',LOT,q=>q.eq('pcp_import_batch_id',id),sectorId,signal);
+  else lots=unique((await Promise.all(['production_order_id','order_id'].map(field=>readAll('production_lots',LOT,q=>q.eq(field,id),sectorId,signal)))).flat());
+  const field=kind==='general_lot' ? 'pcp_import_batch_id' : kind==='order' ? 'production_order_id' : 'lot_id';
+  let pieces=await readAll('production_pieces',PIECE,q=>q.eq('is_active',true).eq(field,id),sectorId,signal);
+  if(kind!=='lot') for(let i=0;i<lots.length;i+=100) {
+    const ids=lots.slice(i,i+100).filter(l=>kind!=='order' || (l.production_order_id||l.order_id)===id).map(l=>l.id);
+    if(ids.length) pieces.push(...await readAll('production_pieces',PIECE,q=>q.eq('is_active',true).is(field,null).in('lot_id',ids),sectorId,signal));
+  }
+  pieces=unique(pieces);
+  if(pieces.length>MAX_ROWS) throw new Error('Consulta muito grande. Selecione um pedido menor.');
+  lots=unique([...lots,...await readIds('production_lots',LOT,pieces.map(p=>p.lot_id).filter(lid=>!lots.some(l=>l.id===lid)),sectorId,signal)]);
+  const lotMap=new Map(lots.map(l=>[l.id,l]));
+  const [orders,batches]=await Promise.all([
+    readIds('production_orders',ORDER,pieces.map(p=>p.production_order_id||lotMap.get(p.lot_id)?.production_order_id||lotMap.get(p.lot_id)?.order_id),sectorId,signal),
+    readIds('promob_import_batches',BATCH,pieces.map(p=>p.pcp_import_batch_id||lotMap.get(p.lot_id)?.pcp_import_batch_id),sectorId,signal),
+  ]);
+  const orderMap=new Map(orders.map(o=>[o.id,o])),batchMap=new Map(batches.map(b=>[b.id,b]));
+  const decorated=decorateConsultationPieces(pieces.map(p=>{
+    const lot=lotMap.get(p.lot_id),order=orderMap.get(p.production_order_id||lot?.production_order_id||lot?.order_id),batch=batchMap.get(p.pcp_import_batch_id||lot?.pcp_import_batch_id);
+    return {...p,environment:p.environment_name||p.environment,order_number:p.order_number||order?.order_number||order?.order_code||lot?.order_number,
+      lot_code:p.lot_code||lot?.lot_code,general_lot_code:p.general_lot_code||lot?.general_lot_code||batch?.general_lot_code};
+  }));
+  guard(sectorId,signal);
+  return {found:true,sector_id:sectorId,as_of:new Date().toISOString(),rows:decorated,
+    target:{kind,id,code:kind==='general_lot' ? record.general_lot_code : kind==='order' ? record.order_number||record.order_code : record.lot_code,
+      description:record.file_name||record.customer_name,archived:lots.some(l=>l.detail_archived_at)}};
+}

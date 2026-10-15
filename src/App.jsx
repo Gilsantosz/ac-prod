@@ -60,6 +60,9 @@ import { SectorWorkspaceProvider, SectorWorkspaceRoute } from '@/components/sect
 import { isSupabaseConfigured } from '@/lib/supabaseClient';
 
 
+// LeoFlow order consultation v1
+const OrderConsultation = React.lazy(() => import('@/pages/OrderConsultation'));
+
 const AcProdRedirect = () => {
   const location = useLocation();
   const cleanPath = location.pathname.replace(/^\/ac-prod/, '');
@@ -157,6 +160,11 @@ const AuthenticatedApp = () => {
           <Route path="/ia-operacional" element={<AiOperations />} />
           {/* ── Rotas Rastreabilidade Geral ── */}
           <Route path="/rastreabilidade" element={<Traceability />} />
+          <Route path="/consulta-pedidos" element={
+            <React.Suspense fallback={<div className="p-6 text-sm text-muted-foreground">Carregando consulta…</div>}>
+              <OrderConsultation />
+            </React.Suspense>
+          } />
           <Route path="/rastreabilidade/kanban" element={<Navigate to="/rastreabilidade?tab=kanban" replace />} />
           <Route path="/rastreabilidade/buscar" element={<Navigate to="/rastreabilidade?tab=search" replace />} />
           <Route path="/rastreabilidade/historico" element={<Navigate to="/rastreabilidade?tab=timeline" replace />} />

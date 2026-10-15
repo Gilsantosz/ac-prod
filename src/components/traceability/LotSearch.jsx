@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { KANBAN_STAGES, translateStage } from '@/hooks/useTraceability';
 import { fetchTraceabilityBoardLots } from '@/lib/productionHistoryService';
@@ -6,8 +7,11 @@ import { Search, RefreshCw, Layers, CheckCircle2, MapPin, Route } from 'lucide-r
 import { cn } from '@/lib/utils';
 
 export default function LotSearch() {
-  const [query, setQuery] = useState('');
-  const [debouncedQuery, setDebouncedQuery] = useState('');
+  // LeoFlow consultation deep link v1
+  const [consultationParams] = useSearchParams();
+  const consultationInitialQuery = (consultationParams.get('q') || '').slice(0, 80);
+  const [query, setQuery] = useState(consultationInitialQuery);
+  const [debouncedQuery, setDebouncedQuery] = useState(consultationInitialQuery);
   const [timer, setTimer] = useState(null);
 
   const updateQuery = (value) => {

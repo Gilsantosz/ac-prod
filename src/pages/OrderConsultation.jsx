@@ -1,0 +1,195 @@
+import { useMemo, useState } from 'react';
+import { useSearchParams, Link } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { Search, RefreshCw, PackageSearch, Layers, Ruler, ArrowUpRight, ChevronLeft, ChevronRight, Info, AlertTriangle } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Badge } from '@/components/ui/badge';
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet';
+import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
+import { cn } from '@/lib/utils';
+import {
+  CONSULTATION_CATEGORIES, CATEGORY_LABELS, STATE_LABELS, KIND_LABELS,
+  STAGE_LABELS, isConsultationTarget, formatConsultationMeasure,
+  buildConsultationView,
+} from '@/lib/orderConsultationModel.mjs';
+import { searchOrderConsultation, loadOrderConsultation } from '@/lib/orderConsultationService';
+
+const number = value => Number(value || 0).toLocaleString('pt-BR');
+const selectClass = 'h-10 rounded-xl border border-input bg-card px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring';
+const categoryTones = [
+  'text-emerald-700 dark:text-emerald-300 bg-emerald-500/10',
+  'text-blue-700 dark:text-blue-300 bg-blue-500/10',
+  'text-violet-700 dark:text-violet-300 bg-violet-500/10',
+  'text-amber-700 dark:text-amber-300 bg-amber-500/10',
+  'text-cyan-700 dark:text-cyan-300 bg-cyan-500/10',
+  'text-indigo-700 dark:text-indigo-300 bg-indigo-500/10',
+];
+
+export default function OrderConsultation() {
+  const workspace = useSectorWorkspace();
+  const sector = workspace?.context;
+  const [params, setParams] = useSearchParams();
+  const kind = params.get('kind');
+  const id = params.get('id');
+  const validTarget = isConsultationTarget(kind, id);
+  const [mode, setMode] = useState('lot');
+  const [text, setText] = useState('');
+  const [search, setSearch] = useState(null);
+  const [category, setCategory] = useState('all');
+  const [status, setStatus] = useState('all');
+  const [population, setPopulation] = useState('original');
+  const [page, setPage] = useState(1);
+  const [pieceId, setPieceId] = useState(null);
+  const resetFilters = () => { setCategory('all'); setStatus('all'); setPopulation('original'); setPage(1); setPieceId(null); };
+  const options = useQuery({
+    queryKey: ['order-consultation-options', sector?.id, sector?.generation, search],
+    queryFn: ({ signal }) => searchOrderConsultation(search, sector.id, signal),
+    enabled: Boolean(sector?.id && search && !validTarget), retry: false, staleTime: 0, gcTime: 60000,
+  });
+  const detail = useQuery({
+    queryKey: ['order-consultation', sector?.id, sector?.generation, kind, id],
+    queryFn: ({ signal }) => loadOrderConsultation({kind,id}, sector.id, signal),
+    enabled: Boolean(sector?.id && validTarget), retry: false, staleTime: 0, gcTime: 60000,
+    refetchOnWindowFocus: false,
+  });
+  const data = useMemo(() => validTarget && !detail.isError
+    ? buildConsultationView(detail.data,{category,status,population,page}) : null,
+    [validTarget,detail.isError,detail.data,category,status,population,page]);
+  const summary = data?.summary;
+  const rows = data?.rows || [];
+  const selectedPiece = rows.find(row => row.id === pieceId);
+  const pageCount = Math.max(1, Math.ceil(Number(data?.filtered_records || 0) / 50));
+  const applyCategory = value => { setCategory(value); setPage(1); setPieceId(null); };
+  const applyStatus = value => { setStatus(value); setPage(1); setPieceId(null); };
+  const choose = option => { resetFilters(); setParams({ kind: option.kind, id: option.id }); };
+  const submit = event => {
+    event.preventDefault();
+    if (!text.trim()) return;
+    resetFilters(); setParams({}); setSearch({ mode, text: text.trim(), attempt: (search?.attempt || 0) + 1 });
+  };
+  const currentError = validTarget ? detail.error : options.error;
+
+  return <div className="mx-auto max-w-[1600px] space-y-5 p-4 pb-24 sm:p-6 lg:p-8" data-testid="order-consultation-page">
+    <header className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex items-center gap-3">
+        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-primary/20 bg-primary/10 text-primary"><PackageSearch className="h-6 w-6" /></span>
+        <div><h1 className="font-display text-xl font-bold sm:text-2xl">Consulta de Lotes e Pedidos</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Composição, peças especiais e pontos de atenção antes da produção.</p></div>
+      </div>
+      <Badge variant="outline" className="rounded-lg px-3 py-1.5">{sector?.name || 'Selecione o setor'} · Somente consulta</Badge>
+    </header>
+
+    <section className="rounded-2xl border border-border/60 bg-card p-4 shadow-sm">
+      <form onSubmit={submit} className="flex flex-col gap-3 sm:flex-row sm:items-end">
+        <label className="space-y-1.5 text-xs font-semibold">Consultar por
+          <select aria-label="Consultar por" value={mode} onChange={e => setMode(e.target.value)} className={`${selectClass} block w-full sm:w-48`}>
+            <option value="lot">Lote / carga</option><option value="order">Pedido</option><option value="barcode">Código de barras</option>
+          </select>
+        </label>
+        <label className="min-w-0 flex-1 space-y-1.5 text-xs font-semibold">Número ou código
+          <Input aria-label="Número ou código" value={text} onChange={e => setText(e.target.value)} maxLength={80}
+            placeholder={mode === 'barcode' ? 'Código completo, incluindo zeros à esquerda' : 'Digite o número do lote ou pedido'} className="h-10 rounded-xl" />
+        </label>
+        <Button type="submit" disabled={!text.trim() || !sector?.id || options.isFetching} className="h-10 gap-2 rounded-xl"><Search className="h-4 w-4" />Consultar</Button>
+      </form>
+      <p className="mt-3 flex items-start gap-2 text-xs leading-relaxed text-muted-foreground"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />A busca respeita o setor selecionado. Quando houver mais de um resultado, escolha o lote ou pedido correto abaixo.</p>
+    </section>
+
+    {currentError && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm">
+      <p>{currentError.message}</p><Button variant="outline" onClick={() => validTarget ? detail.refetch() : options.refetch()}>Tentar novamente</Button>
+    </div>}
+    {!validTarget && options.isFetching && <p role="status" className="text-sm text-muted-foreground">Buscando no setor {sector?.name}…</p>}
+    {!validTarget && search && !options.isError && options.data && <section className="space-y-3" aria-label="Resultados da busca">
+      <h2 className="text-sm font-semibold">Resultados para “{search.text}”</h2>
+      {options.data.options?.length ? <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{options.data.options.map(option =>
+        <button type="button" key={`${option.kind}:${option.id}`} onClick={() => choose(option)} className="rounded-2xl border border-border/60 bg-card p-4 text-left shadow-sm transition hover:border-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <span className="text-xs text-muted-foreground">{option.label}</span><span className="mt-1 flex items-center justify-between gap-2 text-lg font-bold">{option.code}<ArrowUpRight className="h-4 w-4 text-primary" /></span>
+          <span className="mt-1 block break-words text-xs text-muted-foreground">{option.context || 'Sem descrição complementar'}</span>
+        </button>)}</div> : <div className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">Nenhum resultado disponível neste setor. Confira o número e o tipo da busca.</div>}
+      {options.data.has_more && <p className="text-xs text-muted-foreground">Exibindo os primeiros 30 resultados. Digite mais números para restringir a busca.</p>}
+    </section>}
+    {!validTarget && !search && <div className="rounded-2xl border border-dashed border-border p-10 text-center text-muted-foreground"><PackageSearch className="mx-auto mb-3 h-9 w-9 opacity-50" /><p className="font-medium text-foreground">Veja o que compõe o seu lote ou pedido</p><p className="mx-auto mt-2 max-w-xl text-sm">Consulte a quantidade prevista e localize Tamburato, Sorrento, Pivotante, Mão francesa, Mão amiga e peças com os dois lados acima de 1.200 mm.</p></div>}
+    {validTarget && detail.isPending && <p role="status" className="text-sm text-muted-foreground">Conferindo peças e classificações…</p>}
+    {data?.found === false && <div role="status" className="rounded-xl border border-border p-6 text-sm">Registro não disponível no setor atual. Faça uma nova busca ou selecione o setor autorizado correspondente.</div>}
+
+    {data?.found && summary && <>
+      <section className="flex flex-wrap items-center justify-between gap-3">
+        <div><h2 className="text-lg font-bold">{KIND_LABELS[data.target.kind]} <span className="font-mono">{data.target.code}</span></h2><p className="mt-1 break-words text-xs text-muted-foreground">{data.target.description}</p></div>
+        <div className="flex items-center gap-3"><span className="text-xs text-muted-foreground">{detail.isFetching ? 'Atualizando…' : `Atualizado às ${new Date(data.as_of).toLocaleTimeString('pt-BR')}`}</span>
+          <Button variant="outline" size="sm" disabled={detail.isFetching} onClick={() => detail.refetch()} className="gap-2 rounded-xl"><RefreshCw className={cn('h-4 w-4', detail.isFetching && 'animate-spin')} />Atualizar</Button></div>
+      </section>
+      <div className="flex flex-wrap items-center gap-3">
+        <label className="flex items-center gap-2 text-xs font-medium">Composição
+          <select aria-label="Composição" value={population} onChange={e => { setPopulation(e.target.value); setCategory('all'); setStatus('all'); setPage(1); setPieceId(null); }} className={selectClass}>
+            <option value="original">Peças originais ({number(summary.original_quantity)})</option><option value="replacement">Reposições ({number(summary.replacement_quantity)})</option>
+          </select>
+        </label>
+        <p className="text-xs text-muted-foreground">Reposições separadas da composição original. Retrabalho não cria uma nova peça nesta contagem.</p>
+      </div>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Metric label={population === 'original' ? 'Peças do pedido / lote' : 'Peças de reposição'} value={summary.quantity} note={`${number(summary.records)} registros ativos`} onClick={() => { applyCategory('all'); applyStatus('all'); }} />
+        <Metric label="Peças especiais" value={summary.special_quantity} note="Sem duplicar múltiplas categorias" onClick={() => { applyCategory('special'); applyStatus('all'); }} />
+        <Metric label="Especiais não concluídas" value={summary.special_pending_quantity} note="Inclui bloqueios e roteiro a revisar" onClick={() => { applyCategory('special'); applyStatus('pending'); }} />
+        <Metric label="Dados a revisar" value={summary.review_records} note="Quantidade de registros com atenção" onClick={() => { applyCategory('all'); applyStatus('review'); }} />
+      </div>
+      {summary.invalid_quantity_records > 0 && <p role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-sm">Existem registros sem quantidade válida. Os totais em peças não incluem essas quantidades; confira “Dados a revisar”.</p>}
+      {data.target.archived && <p role="status" className="rounded-xl border border-border p-3 text-sm">Este lote possui detalhes arquivados. A consulta mostra somente as peças ativas disponíveis, não o total histórico arquivado.</p>}
+      <section className="space-y-3" aria-label="Destaques de peças especiais">
+        <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-semibold">Peças que merecem atenção</h3><button type="button" onClick={() => { applyCategory('all'); applyStatus('all'); }} className="text-xs font-semibold text-primary underline-offset-4 hover:underline">Limpar filtros</button></div>
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">{CONSULTATION_CATEGORIES.map(([code,label],index) => <button type="button" key={code} aria-pressed={category===code}
+          onClick={() => applyCategory(category===code ? 'all' : code)} className={cn('rounded-2xl border bg-card p-4 text-left shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', category===code ? 'border-primary ring-1 ring-primary/30' : 'border-border/60 hover:border-primary/40')}>
+          <span className={cn('mb-3 inline-flex rounded-lg p-2',categoryTones[index])}>{code==='large' ? <Ruler className="h-4 w-4" /> : <Layers className="h-4 w-4" />}</span>
+          <span className="block text-xs font-medium text-muted-foreground">{label}</span><span className="mt-1 block text-2xl font-extrabold">{number(summary.categories?.[code])}</span>
+        </button>)}</div>
+        <p className="text-xs leading-relaxed text-muted-foreground">Categorias podem se sobrepor; o total de especiais conta cada peça uma vez. “Dimensões &gt; 1.200” exige comprimento <strong>e</strong> largura acima de 1.200 mm. Componentes não equivalem a conjuntos montados.</p>
+      </section>
+      <section className="overflow-hidden rounded-2xl border border-border/60 bg-card shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 p-4">
+          <div><h3 className="text-sm font-semibold">Relação de peças{category!=='all' ? ` · ${category==='special' ? 'Especiais' : CATEGORY_LABELS[category]}` : ''}</h3><p className="mt-1 text-xs text-muted-foreground">{number(data.filtered_quantity)} peças · {number(data.filtered_records)} registros no filtro</p></div>
+          <label className="flex items-center gap-2 text-xs">Situação<select aria-label="Situação" value={status} onChange={e => applyStatus(e.target.value)} className={selectClass}>
+            <option value="all">Todas</option><option value="pending">Não concluídas</option><option value="completed">Concluídas</option><option value="blocked">Bloqueadas</option><option value="review">Dados a revisar</option>
+          </select></label>
+        </div>
+        <div className="overflow-x-auto"><table className="w-full min-w-[820px] text-left text-sm">
+          <thead className="bg-secondary/40 text-xs text-muted-foreground"><tr>{['Código / Pedido','Peça / Ambiente','Medidas (mm)','Destaques','Situação',''].map((heading,index) => <th scope="col" key={index} className="px-4 py-3 font-medium">{heading || <span className="sr-only">Detalhes</span>}</th>)}</tr></thead>
+          <tbody className="divide-y divide-border/50">{rows.map(piece => <tr key={piece.id} className="hover:bg-secondary/20">
+            <td className="px-4 py-3"><p className="font-mono font-semibold">{piece.traceability_code || 'Sem código'}</p><p className="mt-1 text-xs text-muted-foreground">Pedido {piece.order_number || '—'}</p></td>
+            <td className="max-w-sm px-4 py-3"><p className="line-clamp-2 font-medium" title={piece.piece_name}>{piece.piece_name || piece.description || 'Sem descrição'}</p><p className="mt-1 text-xs text-muted-foreground">{piece.environment || 'Ambiente não informado'}</p></td>
+            <td className="whitespace-nowrap px-4 py-3 text-xs">{formatConsultationMeasure(piece.length)} × {formatConsultationMeasure(piece.width)} × {formatConsultationMeasure(piece.thickness)}<p className="mt-1 text-muted-foreground">Qtd.: {piece.quantity ?? '—'}</p></td>
+            <td className="max-w-xs px-4 py-3"><PieceTags piece={piece} /></td>
+            <td className="px-4 py-3"><Badge variant="outline" className={cn('whitespace-nowrap',piece.progress.state==='blocked' && 'border-destructive/30 text-destructive',piece.progress.state==='completed' && 'border-emerald-500/30 text-emerald-700 dark:text-emerald-300')}>{STATE_LABELS[piece.progress.state]}</Badge></td>
+            <td className="px-4 py-3"><Button variant="ghost" size="sm" aria-label={`Ver detalhes da peça ${piece.traceability_code || piece.id}`} onClick={() => setPieceId(piece.id)}>Detalhes<ArrowUpRight className="ml-1 h-3.5 w-3.5" /></Button></td>
+          </tr>)}</tbody>
+        </table></div>
+        {!rows.length && <p role="status" className="p-8 text-center text-sm text-muted-foreground">Nenhuma peça ativa neste filtro. Os totais acima consideram toda a composição selecionada.</p>}
+        <div className="flex items-center justify-between gap-3 border-t border-border/60 p-4 text-xs text-muted-foreground"><span>Página {data.page} de {pageCount}</span><div className="flex gap-2"><Button variant="outline" size="sm" disabled={data.page<=1 || detail.isFetching} onClick={() => { setPage(data.page-1); setPieceId(null); }}><ChevronLeft className="mr-1 h-4 w-4" />Anterior</Button><Button variant="outline" size="sm" disabled={data.page>=pageCount || detail.isFetching} onClick={() => { setPage(data.page+1); setPieceId(null); }}>Próxima<ChevronRight className="ml-1 h-4 w-4" /></Button></div></div>
+      </section>
+      <p className="text-xs leading-relaxed text-muted-foreground">Conclusão produtiva considera o roteiro aplicável anterior à embalagem/expedição, módulos atualmente fora da operação. Não significa que o pedido foi entregue. Use Atualizar para conferir novas movimentações. Totais só são exibidos após a leitura completa da composição selecionada.</p>
+    </>}
+    <Sheet open={Boolean(selectedPiece)} onOpenChange={open => { if (!open) setPieceId(null); }}>
+      <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
+        <SheetHeader><SheetTitle>Detalhes da peça</SheetTitle><SheetDescription>Identificação, origem dos destaques e roteiro produtivo.</SheetDescription></SheetHeader>
+        {selectedPiece && <div className="mt-6 space-y-5">
+          <div><p className="font-mono text-xl font-bold">{selectedPiece.traceability_code || 'Sem código'}</p><h3 className="mt-2 text-sm font-semibold">{selectedPiece.piece_name}</h3><div className="mt-3"><PieceTags piece={selectedPiece} /></div></div>
+          <dl className="grid grid-cols-2 gap-4 rounded-xl border border-border/60 bg-secondary/20 p-4 text-sm">{[
+            ['Pedido',selectedPiece.order_number],['Lote geral',selectedPiece.general_lot_code],['Ambiente',selectedPiece.environment],['Quantidade',selectedPiece.quantity],
+            ['Comprimento',`${formatConsultationMeasure(selectedPiece.length)} mm`],['Largura',`${formatConsultationMeasure(selectedPiece.width)} mm`],['Espessura',`${formatConsultationMeasure(selectedPiece.thickness)} mm`],['Tipo',selectedPiece.is_replacement ? 'Reposição' : 'Original'],
+          ].map(([label,value]) => <div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-1 break-words font-medium">{value ?? '—'}</dd></div>)}</dl>
+          <section><h4 className="text-sm font-semibold">Material informado</h4><p className="mt-2 text-sm text-muted-foreground">{selectedPiece.material || 'Não informado'}</p><p className="mt-1 text-xs text-muted-foreground">Medidas no texto do material não são usadas como dimensões da peça.</p></section>
+          <section><h4 className="text-sm font-semibold">Por que esta peça foi destacada?</h4><div className="mt-3 space-y-2">{selectedPiece.classification.reasons.map((reason,index) => <div key={index} className="rounded-xl border border-border/60 p-3 text-sm"><p className="font-medium">{CATEGORY_LABELS[reason.category]}</p><p className="mt-1 text-muted-foreground">{reason.detail}</p><p className="mt-2 text-xs text-muted-foreground">Origem: {reason.source} · Regra v{selectedPiece.classification.version}</p></div>)}
+            {!selectedPiece.classification.reasons.length && <p className="text-sm text-muted-foreground">Nenhuma regra especial identificada no nome, descrição ou dimensões disponíveis.</p>}</div></section>
+          {selectedPiece.needs_review && <section className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4"><h4 className="flex items-center gap-2 text-sm font-semibold"><AlertTriangle className="h-4 w-4" />Dados a revisar</h4>{selectedPiece.classification.review_reasons.map(reason => <p key={reason} className="mt-2 text-sm">{reason}</p>)}{selectedPiece.progress.state==='unknown' && <p className="mt-2 text-sm">Roteiro não definido: conclusão não presumida.</p>}{!(selectedPiece.quantity>0) && <p className="mt-2 text-sm">Quantidade ausente/inválida: não incluída nos totais em peças.</p>}<p className="mt-3 text-xs text-muted-foreground">Esta tela não altera o cadastro. Corrija a informação na origem/PCP e consulte novamente.</p></section>}
+          <section><h4 className="text-sm font-semibold">Roteiro e situação</h4><p className="mt-2 text-sm">{STATE_LABELS[selectedPiece.progress.state]}</p><div className="mt-3 flex flex-wrap gap-2">{selectedPiece.progress.required_steps.map(step => <Badge key={step} variant="outline" className={cn(!selectedPiece.progress.pending_steps.includes(step) && 'border-emerald-500/30 text-emerald-700 dark:text-emerald-300')}>{STAGE_LABELS[step] || step} · {selectedPiece.progress.pending_steps.includes(step) ? 'Pendente' : 'Concluída'}</Badge>)}</div>{selectedPiece.is_blocked && <p className="mt-3 text-sm text-destructive">{selectedPiece.block_reason || 'Peça bloqueada'}</p>}</section>
+          <Button asChild variant="outline" className="w-full gap-2 rounded-xl"><Link to={`/rastreabilidade?tab=search&q=${encodeURIComponent(selectedPiece.traceability_code || selectedPiece.order_number || '')}`}>Abrir na Rastreabilidade<ArrowUpRight className="h-4 w-4" /></Link></Button>
+        </div>}
+      </SheetContent>
+    </Sheet>
+  </div>;
+}
+function Metric({label,value,note,onClick}) {
+  return <button type="button" onClick={onClick} className="rounded-2xl border border-border/60 bg-card p-4 text-left shadow-sm transition hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><span className="text-xs font-medium text-muted-foreground">{label}</span><span className="mt-2 block text-3xl font-extrabold tracking-tight">{number(value)}</span><span className="mt-2 block text-[11px] leading-relaxed text-muted-foreground">{note}</span></button>;
+}
+function PieceTags({piece}) {
+  return <div className="flex flex-wrap gap-1.5">{piece.classification.categories.map(tag => <Badge key={tag} variant="secondary" className="text-[10px]">{CATEGORY_LABELS[tag] || tag}</Badge>)}{piece.needs_review && <Badge variant="outline" className="border-amber-500/30 text-[10px] text-amber-700 dark:text-amber-300">A revisar</Badge>}{piece.is_rework && <Badge variant="outline" className="text-[10px]">Retrabalho</Badge>}{!piece.classification.categories.length && !piece.needs_review && <span className="text-xs text-muted-foreground">Sem destaque especial</span>}</div>;
+}
