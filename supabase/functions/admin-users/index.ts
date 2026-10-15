@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
+import { canDelegatePagePermission } from '../_shared/pagePermissionDelegation.mjs';
 import { normalizeReportPhone } from '../_shared/reportPhone.mjs';
 import { requestSectorId } from '../_shared/sectorWorkspaceTransport.mjs';
 import { createWorkspaceClient } from '../_shared/sectorWorkspace.ts';
@@ -73,7 +74,7 @@ function requestedPermissionEscalations(
   return Object.entries(requested)
     .filter(([, enabled]) => enabled === true)
     .map(([key]) => key)
-    .filter((key) => caller.permissions?.[key] !== true);
+    .filter((key) => !canDelegatePagePermission(caller.permissions, key));
 }
 
 Deno.serve(async (request) => {

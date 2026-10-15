@@ -51,6 +51,7 @@ const PERMISSION_LABELS = {
   manage_routes: 'Rotas MES',
   traceability_collect: 'Bipagem / Coleta',
   view_traceability: 'Rastreabilidade',
+  view_order_consultation: 'Consulta de Lotes e Pedidos',
   manage_packaging: 'Embalagem',
   manage_shipping: 'Expedição',
   view_mes_alerts: 'Alertas MES',

@@ -16,7 +16,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { activeAppRoutes, routeGroups } from '@/config/appRoutes';
+import { activeAppRoutes, canUserViewRoute, routeGroups } from '@/config/appRoutes';
 
 const DESKTOP_POINTER_QUERY = '(hover: hover) and (pointer: fine)';
 const SIDEBAR_CLOSE_DELAY_MS = 180;
@@ -91,6 +91,7 @@ function AppShell() {
     if (item.permission === 'adminOnly' && user?.role !== 'admin') return false;
     if (user?.role === 'operator' && ['/pcp', '/celulas-metas', '/usuarios', '/rotas-produtivas'].includes(item.path)) return false;
     if (user?.role === 'admin') return true;
+    if (item.path === '/consulta-pedidos') return Boolean(user) && canUserViewRoute(user, item.path);
     if (!user?.permissions) return false;
     if (item.path === '/envio-relatorios') return user?.role === 'manager' || Boolean(user.permissions.schedule_reports || user.permissions.send_reports || user.permissions.manage_automations);
     if (item.permission === 'ai_operations') {
@@ -207,7 +208,7 @@ function AppShell() {
         </div>
       )}
 
-      <div className={cn('flex min-w-0 flex-1 flex-col overflow-hidden', kiosk && 'w-full')}>
+      <div className={cn('flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden', kiosk && 'w-full')}>
         {!kiosk && !desktopNavigation && (
           <header className={cn('relative z-20 flex h-16 shrink-0 items-center justify-between border-b border-border/60 bg-card px-4 transition-colors', mobileOnlyClass)}>
             <div className="flex items-center gap-3">
@@ -239,7 +240,7 @@ function AppShell() {
           )}
         </AnimatePresence>
 
-        <main className="min-w-0 flex-1 overflow-y-auto" data-testid="app-content"><Outlet /></main>
+        <main className="min-h-0 min-w-0 flex-1 overflow-y-auto" data-app-scroll data-testid="app-content"><Outlet /></main>
       </div>
       {user && <LeoAssistantChat user={user} />}
     </div>

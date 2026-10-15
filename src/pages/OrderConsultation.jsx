@@ -40,7 +40,12 @@ export default function OrderConsultation() {
     if (!resultRequest) return;
     const result = resultRef.current;
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
-    result?.scrollIntoView?.({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
+    const content = result?.closest('[data-app-scroll]');
+    if (content) {
+      // Scroll the content pane only: scrollIntoView also moves the app shell.
+      const top = content.scrollTop + result.getBoundingClientRect().top - content.getBoundingClientRect().top - 16;
+      content.scrollTo({ top: Math.max(0, top), behavior: reducedMotion ? 'auto' : 'smooth' });
+    }
     result?.focus({ preventScroll: true });
   }, [resultRequest]);
   const resetFilters = () => { setCategory('all'); setStatus('all'); setPopulation('original'); setPage(1); setPieceId(null); };
