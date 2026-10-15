@@ -179,9 +179,10 @@ describe('AC.Prod2 asynchronous collection v9.2.3 contract', () => {
     const service = readRepoFile('src/lib/collectionService.js');
 
     expect(service).toContain('const isUuid = /^[0-9a-f]{8}-');
-    expect(service).toContain('...(isUuid ? [`id.eq.${target}`] : [])');
+    expect(service).toContain('const literalTarget = JSON.stringify(String(target))');
+    expect(service).toContain('...(isUuid ? [`id.eq.${literalTarget}`] : [])');
     expect(service).toContain('if (idToSearch)');
-    expect(service).toContain('filterConditions.push(`piece_id.eq.${idToSearch}`)');
+    expect(service).toContain('filterConditions.push(`piece_id.eq.${JSON.stringify(String(idToSearch))}`)');
   });
 
   it('escuta a criação e a finalização assíncrona e consolida invalidações do dashboard', () => {

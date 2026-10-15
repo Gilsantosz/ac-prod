@@ -18,6 +18,26 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 describe('cancel obsolete station reads without inventing fallback data', () => {
+  it('never compares an unresolved numeric barcode with UUID columns', async () => {
+    const requests = [];
+    from.mockImplementation(table => {
+      const q = query({ data: table === 'production_stage_readings' ? [] : null, error: null });
+      requests.push({ table, q });
+      return q;
+    });
+    await getPieceTraceability('00001234', { automaticReadingsOnly: true });
+    expect(rpc).not.toHaveBeenCalled();
+    for (const { table, q } of requests) {
+      for (const [filter] of q.or.mock.calls) {
+        expect(filter).not.toMatch(/(?:^|,)(?:id|piece_id)\.eq\./);
+      }
+      if (table === 'production_pieces') {
+        expect(q.eq).not.toHaveBeenCalledWith('id', expect.anything());
+      }
+    }
+    expect(requests.some(({ table, q }) => table === 'production_pieces'
+      && q.or.mock.calls.some(([filter]) => filter.includes('traceability_code.eq."00001234"')))).toBe(true);
+  });
   it('does not start a trace query when the previous selection was already cancelled', async () => {
     const controller = new AbortController(); controller.abort();
     await expect(getPieceTraceability('OLD', { signal: controller.signal })).rejects.toMatchObject({ name: 'AbortError' });
