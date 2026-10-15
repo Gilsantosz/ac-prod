@@ -84,7 +84,9 @@ export function buildDashboardProductivity(analysis = {}, options = {}) {
     if (!ready || bucket.unavailable) fail('unavailable');
     if (outsideCalendar) fail('calendar');
     if (!rows.length) fail(bucket.measurementPending ? 'measurement' : 'no_production');
-    if (bucket.measurementPending || rows.some((row) => row._reportedUnit)) fail('measurement');
+    // A piece scan is comparable when the effective plan is also in pieces.
+    // _reportedUnit records the original physical unit, not a missing piece count.
+    if (bucket.measurementPending) fail('measurement');
     // The current production form writes scrap in pieces. A meter or sheet
     // counter cannot be added to this field to derive a quality-adjusted OEE.
     if (bucket.metric_unit !== 'pieces') fail('unit');

@@ -3,6 +3,43 @@ import { efficiency, isValidProductionEntry, scrapRate } from '@/lib/productionM
 
 export const ANNUAL_FILTER_DISABLED = 'disabled';
 
+export function isCalendarDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value || '')) return false;
+  const date = new Date(`${value}T12:00:00Z`);
+  return Number.isFinite(+date) && date.toISOString().slice(0, 10) === value;
+}
+
+export function nextCalendarDate(value) {
+  const date = new Date(`${value}T12:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + 1);
+  return date.toISOString().slice(0, 10);
+}
+
+// Inclusive dates used consistently by cards, charts, queries and exports.
+export function resolveDashboardPeriod(filters = {}) {
+  const mode = filters.periodMode || (isAnnualFilterActive(filters.year) ? 'year' : 'day');
+  let from = filters.date, to = filters.date;
+  if (mode === 'year') {
+    from = `${filters.year}-01-01`; to = `${filters.year}-12-31`;
+  } else if (mode === 'month') {
+    from = `${filters.month}-01`;
+    if (isCalendarDate(from)) {
+      const end = new Date(`${from}T12:00:00Z`);
+      end.setUTCMonth(end.getUTCMonth() + 1, 0);
+      to = end.toISOString().slice(0, 10);
+    } else to = '';
+  } else if (mode === 'custom') {
+    from = filters.from; to = filters.to;
+  }
+  const days = isCalendarDate(from) && isCalendarDate(to)
+    ? Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86400000) + 1 : 0;
+  const error = !isCalendarDate(from) || !isCalendarDate(to) ? 'Informe as datas do período.' : from > to ? 'A data final deve ser igual ou posterior à data inicial.'
+    : days > 366 ? 'Selecione um período de até 366 dias.' : '';
+  const display = (date) => date?.split('-').reverse().join('/');
+  return { mode, from, to, valid: !error, error, singleDay: from === to,
+    label: mode === 'year' ? `Ano de ${filters.year}` : from === to ? display(from) : `${display(from)} a ${display(to)}` };
+}
+
 const MONTHS = [
   ['Jan', 'Janeiro'],
   ['Fev', 'Fevereiro'],
@@ -22,7 +59,11 @@ export function isAnnualFilterActive(year) {
   return /^\d{4}$/.test(String(year || ''));
 }
 
-export function getDashboardPeriodRange(referenceDate, year) {
+export function getDashboardPeriodRange(referenceDate, year, selectedPeriod) {
+  if (selectedPeriod && !['day', 'year'].includes(selectedPeriod.mode)) {
+    if (!selectedPeriod.valid) throw new Error(selectedPeriod.error || 'Período inválido.');
+    return { startDate: selectedPeriod.from, endDate: nextCalendarDate(selectedPeriod.to) };
+  }
   if (isAnnualFilterActive(year)) {
     const selectedYear = Number(year);
     return {

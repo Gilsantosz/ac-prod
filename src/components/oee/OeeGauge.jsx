@@ -61,13 +61,7 @@ const CX = 120, CY = 115, R = 82, SW = 16;
 const ARC_START = 210, ARC_TOTAL = 300;
 const SEGS = 30;
 
-const SCALE_MARKS = [
-  { label: '300', angle: 210 },
-  { label: '450', angle: 247.5 },
-  { label: '580', angle: 270 },
-  { label: '700', angle: 292.5 },
-  { label: '850', angle: 330 },
-];
+const SCALE_MARKS = [0, 25, 50, 75, 100].map(value => ({ label: `${value}%`, angle: ARC_START + value / 100 * ARC_TOTAL }));
 
 function polarToXY(cx, cy, r, angleDeg) {
   const rad = ((angleDeg - 90) * Math.PI) / 180;

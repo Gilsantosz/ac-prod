@@ -51,8 +51,8 @@ import AnnualProductionSummary from '@/components/dashboard/AnnualProductionSumm
 import {
   ANNUAL_FILTER_DISABLED,
   buildDashboardYearOptions,
-  isAnnualFilterActive,
   getDashboardPeriodRange,
+  resolveDashboardPeriod,
 } from '@/lib/dashboardPeriod';
 import {
   fetchDashboardProductionEntries,
@@ -85,16 +85,23 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
   const [filters, setFilters] = useState({
     date: format(new Date(), 'yyyy-MM-dd'),
     year: ANNUAL_FILTER_DISABLED,
+    month: format(new Date(), 'yyyy-MM'),
+    from: format(new Date(), 'yyyy-MM-dd'),
+    to: format(new Date(), 'yyyy-MM-dd'),
     shift: 'all',
     cell: 'all',
   });
-  const annualMode = isAnnualFilterActive(filters.year);
+  const selectedPeriod = useMemo(() => resolveDashboardPeriod(filters), [filters]);
+  const annualMode = selectedPeriod.mode === 'year';
+  const dayMode = selectedPeriod.mode === 'day';
+  const period = useMemo(() => selectedPeriod.valid ? { from: selectedPeriod.from, to: selectedPeriod.to }
+    : { from: format(new Date(), 'yyyy-MM-dd'), to: format(new Date(), 'yyyy-MM-dd') }, [selectedPeriod]);
+  const periodOptions = useMemo(() => ({ cellNames: scope.cellNames, ...(dayMode || annualMode ? {} : { period: selectedPeriod }) }), [scope.cellNames, dayMode, annualMode, selectedPeriod]);
 
   const { data: all = [], isFetching: productionLoading, isError: productionError, dataUpdatedAt, refetch: refetchProduction } = useQuery({
-    queryKey: ['production', 'dashboard', userId, scope.id, scope.cellNames, filters.date, filters.year],
-    queryFn: () => fetchDashboardProductionEntries(filters.date, filters.year, { cellNames: scope.cellNames }),
-    initialData: [],
-    initialDataUpdatedAt: 0,
+    queryKey: ['production', 'dashboard', userId, scope.id, scope.cellNames, filters.date, filters.year, selectedPeriod.mode, selectedPeriod.from, selectedPeriod.to],
+    queryFn: () => fetchDashboardProductionEntries(filters.date, filters.year, periodOptions),
+    enabled: selectedPeriod.valid,
     staleTime: 10_000,
     refetchOnMount: true,
     // Realtime invalida ['production']; o intervalo é apenas contingência.
@@ -103,8 +110,9 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
 
   const { data: goalData, isFetching: goalsLoading, isError: goalsError,
     dataUpdatedAt: goalsUpdatedAt, refetch: refetchGoals } = useQuery({
-    queryKey: ['dailyGoals', 'dashboard', userId, scope.id, scope.cellNames, filters.date, filters.year],
-    queryFn: () => fetchDashboardGoalContext(filters.date, filters.year, { cellNames: scope.cellNames }),
+    queryKey: ['dailyGoals', 'dashboard', userId, scope.id, scope.cellNames, filters.date, filters.year, selectedPeriod.mode, selectedPeriod.from, selectedPeriod.to],
+    queryFn: () => fetchDashboardGoalContext(filters.date, filters.year, periodOptions),
+    enabled: selectedPeriod.valid,
     staleTime: 30_000,
     refetchOnMount: true,
     refetchInterval: 60_000,
@@ -112,8 +120,9 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
   const goals = goalData?.goals || [];
   const calendar = goalData?.calendar || [];
   const { data: qualityRecords = [], isError: qualityError, dataUpdatedAt: qualityUpdatedAt, refetch: refetchQuality } = useQuery({
-    queryKey: ['dashboard-quality', userId, scope.id, scope.cellNames, filters.date, filters.year],
-    queryFn: () => fetchDashboardQualityContext(filters.date, filters.year, { cellNames: scope.cellNames }),
+    queryKey: ['dashboard-quality', userId, scope.id, scope.cellNames, filters.date, filters.year, selectedPeriod.mode, selectedPeriod.from, selectedPeriod.to],
+    queryFn: () => fetchDashboardQualityContext(filters.date, filters.year, periodOptions),
+    enabled: selectedPeriod.valid,
     staleTime: 30_000,
     refetchInterval: 60_000,
   });
@@ -200,10 +209,6 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
 
   const [selectedUnit, setSelectedUnit] = useState('');
   const setKioskFilterCell = useCallback((cell) => { setKioskCell(cell); setSelectedUnit(''); }, []);
-  const period = useMemo(() => ({
-    from: annualMode ? `${filters.year}-01-01` : filters.date,
-    to: annualMode ? `${filters.year}-12-31` : filters.date,
-  }), [annualMode, filters.year, filters.date]);
   const scopeFilters = useMemo(() => ({ ...filters, cell: activeCell }), [filters, activeCell]);
   const allUnitAnalysis = useMemo(() => buildDashboardGoalAnalysis(all, goals, {
     period, filters: scopeFilters, validCells: validCellNames, calendar, status: analysisStatus, includeInsights: false,
@@ -229,15 +234,15 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
     .filter((c) => c.attainment != null && c.attainment >= 100)
     .map((c) => ({ ...c, key: `${c.cell} · ${c.unitLabel}`, efficiency: Math.round(c.attainment) })), [analysis, analysisStatus]);
   const explicitHourlyEntries = useMemo(() => chartEntries.filter((e) => !e.client_event_id && !e._reportedUnit && e.target > 0), [chartEntries]);
-  const effDrop = useMemo(() => detectEfficiencyDrop(annualMode || analysisStatus !== 'ready' ? [] : explicitHourlyEntries, 3, 10), [annualMode, analysisStatus, explicitHourlyEntries]);
+  const effDrop = useMemo(() => detectEfficiencyDrop(!dayMode || analysisStatus !== 'ready' ? [] : explicitHourlyEntries, 3, 10), [dayMode, analysisStatus, explicitHourlyEntries]);
   const historyAnalysis = useMemo(() => buildDashboardGoalAnalysis(all, goals, {
-    ...goalContext, period: { from: getDashboardPeriodRange(filters.date, filters.year).startDate, to: period.to },
+    ...goalContext, period: { from: getDashboardPeriodRange(filters.date, filters.year, selectedPeriod.valid ? selectedPeriod : undefined).startDate, to: period.to },
     filters: { ...scopeFilters, metric_unit: chartUnit?.key },
-  }), [all, goals, goalContext, filters.date, filters.year, period.to, scopeFilters, chartUnit?.key]);
+  }), [all, goals, goalContext, filters.date, filters.year, selectedPeriod, period.to, scopeFilters, chartUnit?.key]);
   const monthAnalysis = useMemo(() => buildDashboardGoalAnalysis(all, goals, {
-    ...goalContext, period: { from: period.from.slice(0, 7) + '-01', to: period.to },
+    ...goalContext, period: { from: dayMode ? period.from.slice(0, 7) + '-01' : period.from, to: period.to },
     filters: { ...scopeFilters, metric_unit: chartUnit?.key },
-  }), [all, goals, goalContext, period, scopeFilters, chartUnit?.key]);
+  }), [all, goals, goalContext, period, dayMode, scopeFilters, chartUnit?.key]);
   const weeklyTrend = useMemo(() => {
     const groups = aggregateGoalBuckets(historyAnalysis.goalBuckets, (b) => b.date);
     return Array.from({ length: 7 }, (_, i) => {
@@ -248,17 +253,17 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
     });
   }, [historyAnalysis, filters.date]);
   const weeklyTrendLabel = `${activeCell === 'all' ? 'Todas as células' : activeCell} · ${chartUnit?.unitLabel || ''} · metas vigentes`;
-  const goalProgress = useMemo(() => annualMode ? [] : analysis.goalBuckets
-    .filter((b) => b.target > 0 && !b.measurementPending && !b.unavailable), [annualMode, analysis]);
+  const goalProgress = useMemo(() => !dayMode ? [] : analysis.goalBuckets
+    .filter((b) => b.target > 0 && !b.measurementPending && !b.unavailable), [dayMode, analysis]);
 
-  const alertPerformers = useMemo(() => annualMode ? [] : performers, [annualMode, performers]);
+  const alertPerformers = useMemo(() => !dayMode ? [] : performers, [dayMode, performers]);
   usePerformanceAlert(alertPerformers);
   useEfficiencyDropAlert(effDrop);
 
   // Monitora células com eficiência < 70% por 3h+ seguidas (sobre os dados do dia selecionado)
   const dayEntries = useMemo(
-    () => annualMode || analysisStatus !== 'ready' ? [] : explicitHourlyEntries,
-    [annualMode, analysisStatus, explicitHourlyEntries]
+    () => !dayMode || analysisStatus !== 'ready' ? [] : explicitHourlyEntries,
+    [dayMode, analysisStatus, explicitHourlyEntries]
   );
   const lowEffAlerts = useMemo(
     () => detectSustainedLowEfficiency(dayEntries, 70, 3),
@@ -276,7 +281,7 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
     ];
     if (isAdmin && scope.id === 'all') result.push({ id: 'generalLotProgress', title: 'Lotes Gerais PCP', node: <GeneralLotProgressPanel lotIds={selectedLotIds} /> });
 
-    if (!annualMode) {
+    if (dayMode) {
       result.push(
         { id: 'hourly', title: 'Produção por hora', node: <HourlyChart grouped={byHour} unitLabel={chartUnit?.unitLabel} subtitle="Volume por hora · a meta do turno não é rateada sem programação horária" /> },
         { id: 'cellChart', title: 'Comparativo por célula', node: <ShiftCellPanel title="Produção por célula" subtitle={`Mesmo recorte · ${chartUnit?.unitLabel || ''}`} grouped={byCell} unitLabel={chartUnit?.unitLabel} /> },
@@ -291,7 +296,7 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
     }
 
 
-    if (!annualMode) {
+    if (dayMode) {
       result.push({
         id: 'realtimeProgress',
         title: 'Avanço da meta por célula',
@@ -304,15 +309,15 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
       title: annualMode ? `Resumo Anual ${filters.year}` : 'Acompanhamento Mensal',
       node: annualMode
         ? <AnnualProductionSummary unitLabel={chartUnit?.unitLabel} entries={chartEntries} analysis={analysis} year={filters.year} chartRef={chartsRef} loading={productionLoading} />
-        : <GoalPeriodSummary analysis={monthAnalysis} title="Acumulado do mês até a data selecionada" />,
+        : <GoalPeriodSummary analysis={monthAnalysis} title={dayMode ? "Acumulado do mês até a data selecionada" : selectedPeriod.label} />,
     });
 
-    if (!annualMode) {
+    if (dayMode) {
       result.push({ id: 'goalProgress', title: 'Progresso do Turno', node: <GoalProgressPanel items={goalProgress} /> });
     }
 
     return result;
-  }, [annualMode, filters.date, filters.cell, filters.year, monthAnalysis, goalProgress, weeklyTrend, weeklyTrendLabel, performers, byHour, byShift, byCell, kiosk, kioskCell, productionLoading, analysis, chartEntries, chartUnit, filters.shift, selectedLotIds, activeCells, analysisStatus, isAdmin, scope.id, scopedQualityRecords, qualityStatus]);
+  }, [annualMode, dayMode, selectedPeriod.label, filters.date, filters.cell, filters.year, monthAnalysis, goalProgress, weeklyTrend, weeklyTrendLabel, performers, byHour, byShift, byCell, kiosk, kioskCell, productionLoading, analysis, chartEntries, chartUnit, filters.shift, selectedLotIds, activeCells, analysisStatus, isAdmin, scope.id, scopedQualityRecords, qualityStatus]);
 
   const visiblePanels = useMemo(() => order.map((id) => panels.find((panel) => panel.id === id)).filter((panel) => panel && !hidden.includes(panel.id)), [panels, order, hidden]);
   const tvPages = useMemo(() => {
@@ -330,21 +335,22 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
     const timer = setInterval(() => setTvPage((page) => (page + 1) % tvPages.length), 20_000);
     return () => clearInterval(timer);
   }, [kiosk, tvCycling, tvPages.length]);
-  const displayedPanels = kiosk ? tvPages[currentTvPage] || [] : visiblePanels;
+  const displayedPanels = !selectedPeriod.valid ? [] : kiosk ? tvPages[currentTvPage] || [] : visiblePanels;
 
   return (
     <div className={kiosk ? 'dashboard-modern dashboard-tv p-4 space-y-4' : 'dashboard-modern p-4 sm:p-6 lg:p-8 space-y-5 sm:space-y-6'}>
+      {!selectedPeriod.valid && <p role="alert" className="rounded-xl border border-destructive/40 p-4 text-destructive">{selectedPeriod.error}</p>}
       <LowEfficiencyAlertModal open={lowEff.open} alerts={lowEff.alerts} onDismiss={lowEff.dismiss} />
       {!kiosk && (
         <>
           <PageHeader
             title={`Painéis de Produtividade`}
-            subtitle={annualMode
+            subtitle={!selectedPeriod.valid ? 'Escolha um período válido para consultar os resultados.' : annualMode
               ? `Resumo consolidado de janeiro a dezembro de ${filters.year}.`
-              : 'Indicadores automáticos por turno, célula e hora.'}
+              : dayMode ? 'Indicadores automáticos por turno, célula e hora.' : `Resultados de ${selectedPeriod.label}.`}
             icon={LayoutDashboard}
             actions={
-              <DashboardFilters filters={filters} setFilters={(update) => { const next = typeof update === 'function' ? update(filters) : update; if (next.cell !== filters.cell) setSelectedUnit(''); setFilters(next); }} cells={cells} years={availableYears} />
+              <DashboardFilters filters={filters} setFilters={(update) => { const next = typeof update === 'function' ? update(filters) : update; if (next.cell !== filters.cell) setSelectedUnit(''); setFilters(next); }} cells={cells} years={availableYears} allowPeriods />
             }
           />
           <div className="flex flex-wrap items-center gap-2.5">
@@ -352,9 +358,9 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
             <CellReportButton
               cells={cells}
               allEntries={all}
-              goalContext={{ ...goalContext, period, filters: { ...scopeFilters, metric_unit: chartUnit?.key } }}
-              date={annualMode ? null : filters.date}
-              periodLabel={annualMode ? `Ano de ${filters.year}` : ''}
+              goalContext={{ ...goalContext, status: selectedPeriod.valid ? goalContext.status : 'unavailable', period, filters: { ...scopeFilters, metric_unit: chartUnit?.key } }}
+              date={dayMode ? filters.date : null}
+              periodLabel={dayMode ? '' : selectedPeriod.label}
             />
             <ExportMenu entries={chartEntries} allEntries={all} goalContext={goalContext} filters={{ ...filters, cell: activeCell, metric_unit: chartUnit?.key }} chartsRef={chartsRef} />
             <DashboardLayoutSettings disabled={!layoutReady} saving={layoutSaving} panels={panels} hidden={hidden} sizes={sizes} toggleHidden={toggleHidden} toggleSize={toggleSize} />
@@ -368,7 +374,7 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
           </div>
         </>
       )}
-      {!kiosk && <PeopleCoverageSummary from={period.from} to={period.to} cells={activeCell && activeCell !== 'all' ? [activeCell] : []} compact />}
+      {!kiosk && selectedPeriod.valid && <PeopleCoverageSummary from={period.from} to={period.to} cells={activeCell && activeCell !== 'all' ? [activeCell] : []} compact />}
       {kiosk && (
         <div className="dashboard-shell-header bg-card/40 border border-border/40 p-4 sm:p-5 rounded-2xl flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <TvBrandHeading sectorName={scope.name} cellName={activeCell} />
@@ -396,8 +402,8 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
 
       {productionError && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">Não foi possível atualizar a produção. Os dados abaixo podem estar desatualizados.</p>}
       {goalsError && <div role="alert" className="rounded-xl border border-amber-500/40 bg-amber-500/5 p-4 text-sm">Não foi possível confirmar as metas ou o calendário. Isso não significa que não há metas cadastradas. Os percentuais estão suspensos.</div>}
-      <div className="dashboard-status flex flex-wrap items-center justify-between gap-2"><p role="status" className="text-xs text-muted-foreground">{productionLoading ? 'Atualizando indicadores…' : dataUpdatedAt ? `Última consulta: ${new Date(dataUpdatedAt).toLocaleTimeString('pt-BR')}` : 'Aguardando dados de produção.'} {goalsLoading ? 'Consultando metas…' : goalsUpdatedAt ? `Metas consultadas: ${new Date(goalsUpdatedAt).toLocaleTimeString('pt-BR')}` : 'Aguardando metas.'}</p><Button variant="outline" size="sm" disabled={productionLoading || goalsLoading} onClick={() => Promise.all([refetchProduction(), refetchGoals(), refetchQuality()])}>Atualizar produção e metas</Button></div>
-      {dataUpdatedAt > 0 && <ExecutiveDashboard analysis={analysis} />}
+      <div className="dashboard-status flex flex-wrap items-center justify-between gap-2"><p role="status" className="text-xs text-muted-foreground">{productionLoading ? 'Atualizando indicadores…' : dataUpdatedAt ? `Última consulta: ${new Date(dataUpdatedAt).toLocaleTimeString('pt-BR')}` : 'Aguardando dados de produção.'} {goalsLoading ? 'Consultando metas…' : goalsUpdatedAt ? `Metas consultadas: ${new Date(goalsUpdatedAt).toLocaleTimeString('pt-BR')}` : 'Aguardando metas.'}</p><Button variant="outline" size="sm" disabled={!selectedPeriod.valid || productionLoading || goalsLoading} onClick={() => Promise.all([refetchProduction(), refetchGoals(), refetchQuality()])}>Atualizar produção e metas</Button></div>
+      {selectedPeriod.valid && dataUpdatedAt > 0 && <ExecutiveDashboard analysis={analysis} />}
       <div className="dashboard-unit-switcher flex flex-wrap items-center gap-3 rounded-2xl border border-border/70 bg-card p-4">
         <span className="text-sm font-medium">Unidade dos indicadores e gráficos</span>
         {chartUnits.map((unit) => <button type="button" key={unit.key} aria-pressed={unit.key === chartUnit?.key} onClick={() => setSelectedUnit(unit.key)} className={`rounded-full border px-4 py-2 text-sm capitalize ${unit.key === chartUnit?.key ? 'bg-primary text-primary-foreground border-primary' : 'border-border text-muted-foreground'}`}>{unit.unitLabel}</button>)}
@@ -410,7 +416,7 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
       </nav>}
       <div key="sortable-panels">
         <SortablePanels editable={layoutReady && !kiosk} panels={displayedPanels} order={order} sizes={sizes} onReorder={reorder} onToggleHide={toggleHidden} onToggleSize={toggleSize} />
-        {!displayedPanels.length && <p className="rounded-xl border border-dashed border-border p-8 text-center text-muted-foreground">Nenhum gráfico visível. Selecione os painéis em Layout.</p>}
+        {selectedPeriod.valid && !displayedPanels.length && <p className="rounded-xl border border-dashed border-border p-8 text-center text-muted-foreground">Nenhum gráfico visível. Selecione os painéis em Layout.</p>}
       </div>
     </div>
   );

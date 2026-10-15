@@ -21,6 +21,7 @@ export async function getCells() {
     const sh = row.shift_hours || {};
     return {
       ...row,
+      sourceName: row.name,
       name: String(row.name || '').trim().replace(/\s+/g, ' '),
       hoursShift1: Number(sh.shift1 ?? 8),
       hoursShift2: Number(sh.shift2 ?? 8),
@@ -41,6 +42,7 @@ export async function getActiveCells() {
     const sh = row.shift_hours || {};
     return {
       ...row,
+      sourceName: row.name,
       name: String(row.name || '').trim().replace(/\s+/g, ' '),
       hoursShift1: Number(sh.shift1 ?? 8),
       hoursShift2: Number(sh.shift2 ?? 8),

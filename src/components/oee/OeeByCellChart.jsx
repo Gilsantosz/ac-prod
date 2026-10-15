@@ -38,7 +38,7 @@ const METRIC_GRADIENTS = {
 };
 
 const METRICS = ['availability', 'performance', 'quality'];
-const SCALE = ['300', '450', '580', '700', '850'];
+const SCALE = ['0%', '25%', '50%', '75%', '100%'];
 const BAR_H = 11;
 const BAR_GAP = 5;
 const GROUP_GAP = 28;
