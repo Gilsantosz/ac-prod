@@ -3,7 +3,7 @@ import {
   Factory, FileText, Flag, Layers, LineChart, Package, Ruler, Scissors, Settings,
   Shuffle, TreePine, Truck, Drill, UsersRound, Target, Warehouse, Building2,
   Clock3, CalendarRange, CalendarX2, FileBadge, FileSpreadsheet, GitBranch,
-  CircleDollarSign, Scale, Pencil, Trash2, Umbrella,
+  CircleDollarSign, Scale, Pencil, Trash2, Umbrella, DoorOpen, TriangleRight, MoveHorizontal,
 } from 'lucide-react';
 
 const tones = {
@@ -75,11 +75,32 @@ const peopleKinds = {
   team_cells: visual('team', Factory),
   vacation_months: visual('calendar', CalendarDays),
 };
+const productKinds = {
+  pieces: visual('pieces', Package, 'blue'),
+  special: visual('special', BadgeCheck, 'green'),
+  pending: visual('pending', ClipboardList, 'orange'),
+  review: visual('review', Flag, 'rose'),
+  tamburato: visual('tamburato', Layers, 'green'),
+  sorrento: visual('sorrento', DoorOpen, 'blue'),
+  pivotante: visual('pivotante', DoorOpen, 'orange'),
+  mao_francesa: visual('mao_francesa', TriangleRight, 'amber'),
+  gallardo: visual('gallardo', Layers, 'cyan'),
+  maranello: visual('maranello', DoorOpen, 'rose'),
+  regua: visual('regua', Ruler, 'amber'),
+  paileo: visual('paileo', Layers, 'slate'),
+  painel_edi: visual('painel_edi', Layers, 'blue'),
+  mao_amiga: visual('mao_amiga', MoveHorizontal, 'cyan'),
+  large: visual('large', Ruler, 'blue'),
+  painel_grande: visual('large', Ruler, 'blue'),
+  dimensao_especial: visual('large', Ruler, 'blue'),
+  joinery: visual('joinery', TreePine, 'green'),
+};
 const normalize = name => String(name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 // One identity resolver for the validated industrial symbols and people themes.
 // New names inherit a matching semantic family; unknown names keep a category fallback.
 export function getVisualIdentity({ name, kind, category = 'people' } = {}) {
+  if (category === 'product') return productKinds[kind] || visual('piece', Layers);
   if (peopleKinds[kind]) return peopleKinds[kind];
   const text = normalize(name);
   if (category === 'cell') return cellRules.find(([rule]) => rule.test(text))?.[1] || visual('cell', Factory);

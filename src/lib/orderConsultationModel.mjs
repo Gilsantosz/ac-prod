@@ -1,7 +1,9 @@
 /** Pure read model. Never changes production routing, piece counts or scan records. */
 export const CONSULTATION_CATEGORIES = [
   ['tamburato', 'Tamburato'], ['sorrento', 'Sorrento'], ['pivotante', 'Pivotante'],
-  ['mao_francesa', 'Mão francesa'], ['mao_amiga', 'Mão amiga'], ['large', 'Dimensões > 1.200 mm'],
+  ['mao_francesa', 'Mão francesa'], ['gallardo', 'Gallardo'], ['maranello', 'Maranelo'],
+  ['regua', 'Réguas'], ['paileo', 'Paileo'], ['painel_edi', 'Painel Edi'],
+  ['mao_amiga', 'Mão amiga'], ['large', 'Dimensões > 1.200 mm'],
   ['joinery', 'Marcenaria especial'],
 ];
 export const CATEGORY_LABELS = Object.fromEntries([...CONSULTATION_CATEGORIES,
@@ -29,7 +31,11 @@ const canonicalStep = value => {
 const rules = [
   ['tamburato', /\btamburato\b/], ['sorrento', /\bsorrento\b/], ['pivotante', /\bpivotantes?\b/],
   ['mao_francesa', /\bmao[\s-]+francesa\b/], ['mao_amiga', /\bmao[\s-]+amiga\b/],
+  ['gallardo', /\bgallardos?\b/], ['maranello', /\bmaranell?os?\b/],
+  ['regua', /\breguas?\b/], ['paileo', /\bpaileos?\b/], ['painel_edi', /\bpaine(?:l|is)[\s_-]+edi\b/],
 ];
+// Consultation grouping only: never adds or completes a production route step.
+const joineryProducts = new Set(['tamburato','sorrento','pivotante','mao_francesa','gallardo','maranello','regua','paileo','painel_edi']);
 export function classifyConsultationPiece(piece) {
   const text=normalize(`${piece.piece_name || ''} ${piece.description || ''}`);
   const material=normalize(piece.material);
@@ -42,10 +48,12 @@ export function classifyConsultationPiece(piece) {
   }
   const joinerySteps = [piece.current_stage, ...(Array.isArray(piece.route_steps) ? piece.route_steps : []),
     ...(Array.isArray(piece.completed_steps) ? piece.completed_steps : [])].map(canonicalStep);
-  if (piece.manual_joinery === true || piece.requires_joinery === true || joinerySteps.includes('joinery')) {
+  const registeredJoinery = piece.manual_joinery === true || piece.requires_joinery === true || joinerySteps.includes('joinery');
+  const productJoinery = categories.filter(category => joineryProducts.has(category));
+  if (registeredJoinery || productJoinery.length) {
     categories.push('joinery');
-    reasons.push({category:'joinery',source:piece.manual_joinery === true ? 'Cadastro de marcenaria manual' : 'Cadastro / roteiro produtivo',
-      detail:piece.manual_joinery === true ? piece.manual_joinery_reason || 'Peça especial cadastrada para baixa manual na Marcenaria.' : 'Peça com Marcenaria indicada no cadastro ou no roteiro produtivo.'});
+    reasons.push({category:'joinery',source:piece.manual_joinery === true ? 'Cadastro de marcenaria manual' : registeredJoinery ? 'Cadastro / roteiro produtivo' : 'Tipo de produto',
+      detail:piece.manual_joinery === true ? piece.manual_joinery_reason || 'Peça especial cadastrada para baixa manual na Marcenaria.' : registeredJoinery ? 'Peça com Marcenaria indicada no cadastro ou no roteiro produtivo.' : `${productJoinery.map(code=>CATEGORY_LABELS[code]).join(', ')}: produto especial de Marcenaria. Agrupamento de consulta; o roteiro cadastrado continua sendo usado para a situação produtiva.`});
   }
   if (!positive(piece.length) || !positive(piece.width)) review_reasons.push('Comprimento ou largura ausente/inválido. Conferir medidas da peça em milímetros.');
   if ((positive(piece.length) && Number(piece.length)>1200) || (positive(piece.width) && Number(piece.width)>1200)) {
@@ -56,7 +64,7 @@ export function classifyConsultationPiece(piece) {
     if (!panel) review_reasons.push('Dimensão especial: confirmar se o item é um painel.');
   }
   if (!text.trim()) review_reasons.push('Nome/descrição ausente; classificação textual não disponível.');
-  return {categories,reasons,review_reasons,needs_review:review_reasons.length>0,version:2};
+  return {categories,reasons,review_reasons,needs_review:review_reasons.length>0,version:3};
 }
 export function consultationProgress(piece) {
   const inactive=new Set(['packaging','shipping']);

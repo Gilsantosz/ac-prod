@@ -1,6 +1,6 @@
 # LeoFlow — Consulta de Lotes e Pedidos
 
-Versão da classificação: 2, atualizada em 15/10/2026.
+Versão da classificação: 3, atualizada em 15/10/2026.
 Rota após integração: `/consulta-pedidos`.
 
 ## Integração e publicação
@@ -13,19 +13,19 @@ Esta versão é somente leitura. **Não exige migração, nova tabela, função 
 
 Pesquisa por lote geral/carga, lote do pedido, número de pedido e código de barras completo. Havendo mais de um resultado, apresenta opções identificadas, sem escolher silenciosamente uma delas. O cadastro existente é a fonte dos dados, sem gerar cópias de pedidos ou peças.
 
-A página apresenta composição original e reposições separadas; quantidade total; quantidade de peças especiais sem duplicidade entre categorias; especiais não concluídas; registros com dados a revisar; sete filtros clicáveis; tabela paginada; e painel lateral com identificação, medidas, origem da classificação e situação do roteiro. Cards com peças recebem realce. Em telas pequenas cada linha mostra código, descrição completa, medidas, destaques e situação sem rolagem horizontal. O detalhe oferece acesso à busca da Rastreabilidade com o código preenchido.
+A página apresenta composição original e reposições separadas; quantidade total; quantidade de peças especiais sem duplicidade entre categorias; especiais não concluídas; registros com dados a revisar; doze filtros clicáveis; tabela paginada; e painel lateral com identificação, medidas, origem da classificação e situação do roteiro. Cards com peças recebem realce. Cards, indicadores e etiquetas usam o componente compartilhado `VisualIcon`, com símbolos por família e as mesmas cores para os temas claro/escuro. A identidade da Marcenaria é a mesma usada nas células produtivas. Em telas pequenas cada linha mostra código, descrição completa, medidas, destaques e situação sem rolagem horizontal. O detalhe oferece acesso à busca da Rastreabilidade com o código preenchido.
 
 As classes e os componentes usam o tema atual. A página é registrada no menu Operação e utiliza a permissão existente `view_traceability`, além do workspace de setor existente. Não modifica o fluxo de Coleta, metas, gamificação ou lançamentos.
 
 ## Regras de classificação e contagem
 
-O nome e a descrição são normalizados para reconhecimento de maiúsculas/minúsculas e acentos. Os tipos reconhecidos são Tamburato, Sorrento, Pivotante, Mão francesa e Mão amiga. Menções encontradas exclusivamente no material geram revisão, não confirmação automática do produto.
+O nome e a descrição são normalizados para reconhecimento de maiúsculas/minúsculas e acentos. Os tipos reconhecidos são Tamburato, Sorrento, Pivotante, Mão francesa, Mão amiga, Gallardo, Maranelo, Réguas, Paileo e Painel Edi. Gallardos, Maranello, régua/réguas e painel/painéis Edi são aceitos, inclusive com separador de espaço, hífen ou sublinhado em Painel Edi. Menções encontradas exclusivamente no material geram revisão, não confirmação automática do produto. Cada tipo possui seu próprio card e filtro, além dos agrupamentos por dimensão e marcenaria.
 
 A regra dimensional usa os campos `length` e `width` da peça em milímetros: pelo menos um lado precisa ser finito, positivo e estritamente maior que 1.200. Não usa `height` nem as dimensões de chapa escritas no material. 1.300 × 1.250, 2.400 × 800 e 1.200 × 1.500 entram; 1.200 × 800 não entra. Valores inválidos exigem revisão, sem ocultar um lado conhecido acima do limite.
 
 Quando o texto confirma painel e pelo menos uma medida ultrapassa o limite, a classificação é Painel grande. Quando só a medida atende, a peça recebe Dimensão especial — revisar tipo. As duas classificações são agrupadas no filtro Dimensões > 1.200 mm.
 
-Marcenaria especial considera os campos `manual_joinery`, `manual_joinery_reason` e `requires_joinery`, além da etapa Marcenaria/joinery no roteiro, etapa atual ou etapas concluídas. Peças manuais Gallardo são identificadas pelo cadastro existente, mesmo sem os cinco termos originais no nome. O motivo de cadastro aparece no detalhe. Uma peça manual que também tenha dimensão especial ou tipo conhecido continua contando uma única vez no total de especiais.
+Marcenaria especial considera os campos `manual_joinery`, `manual_joinery_reason` e `requires_joinery`, além da etapa Marcenaria/joinery no roteiro, etapa atual ou etapas concluídas. Também agrupa os produtos Tamburato, Sorrento, Pivotante, Mão francesa, Gallardo, Maranelo, Réguas, Paileo e Painel Edi identificados no nome/descrição. Mão amiga e dimensão acima de 1.200 mm, isoladamente, não geram essa classificação; uma indicação explícita de marcenaria no cadastro/roteiro continua visível. O motivo aparece no detalhe, distinguindo cadastro, roteiro e tipo de produto. Esse agrupamento não adiciona etapas nem altera a conclusão do roteiro cadastrado. Uma peça que pertença a vários tipos continua contando uma única vez no total de especiais.
 
 Uma peça pode receber mais de uma categoria, mas entra uma única vez no indicador de especiais. Componentes de tamburato são contabilizados como peças/componentes, nunca automaticamente como conjuntos montados. Leituras em várias etapas não aumentam a composição.
 
@@ -55,7 +55,7 @@ Novos arquivos de produção:
 - `src/lib/orderConsultationService.js`: leitura paginada e relacionada.
 - `src/lib/orderConsultationModel.mjs`: regras e contagens puras.
 
-Testes: `src/lib/orderConsultation.test.js` integra ao Vitest as 39 verificações executáveis de `tests/order-consultation/check.mjs`. O adaptador de consulta projeta somente os campos solicitados, para detectar omissões na leitura de marcenaria. `src/pages/OrderConsultation.test.jsx` verifica busca, filtros sem alteração dos totais, separação das reposições, detalhe e atalho com zeros iniciais, erro de leitura, bloqueio sem setor, os Gallardo manuais e painel com apenas um lado acima do limite.
+Testes: `src/lib/orderConsultation.test.js` integra ao Vitest as 43 verificações executáveis de `tests/order-consultation/check.mjs`. O adaptador de consulta projeta somente os campos solicitados, para detectar omissões na leitura de marcenaria. `src/pages/OrderConsultation.test.jsx` verifica busca, filtros sem alteração dos totais, separação das reposições, detalhe e atalho com zeros iniciais, erro de leitura, bloqueio sem setor, os Gallardo manuais, painel com apenas um lado acima do limite, os cinco novos filtros e as exceções de marcenaria. `src/lib/visualIdentity.test.js` confere a identidade visual compartilhada e a cobertura de todos os cards.
 
 O instalador faz alterações pontuais em `src/App.jsx`, `src/config/appRoutes.js` e `src/components/traceability/LotSearch.jsx`. Ele não substitui esses arquivos por versões antigas completas, não instala dependências, não muda o Worker e não executa commit/push/deploy. Confere todos os pontos antes de escrever, rejeita conflitos e mantém backup temporário fora do repositório.
 

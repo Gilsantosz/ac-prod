@@ -107,4 +107,27 @@ describe('Consulta de Lotes e Pedidos', () => {
     expect(screen.getByRole('button', { name: 'Consultar', exact: true })).toBeDisabled();
     expect(mocks.search).not.toHaveBeenCalled();
   });
+
+  it('filters each new product card and preserves the joinery exceptions and shared visual icons', async () => {
+    const names = ['PAINEL GALLARDO', 'PORTA MARANELLO', 'RÉGUA BATENTE', 'PAILEO', 'PAINEL EDI', 'Mão amiga', 'Painel grande'];
+    mocks.load.mockResolvedValue({ ...snapshot(), rows: decorateConsultationPieces(names.map((piece_name, i) => piece(i + 1, { piece_name, length: i === 6 ? 2400 : 500 }))) });
+    const user = userEvent.setup(); renderPage(`/consulta-pedidos?kind=order&id=${orderId}`);
+    await screen.findByRole('button', { name: 'Gallardo 1' });
+    for (const [index, label] of ['Gallardo', 'Maranelo', 'Réguas', 'Paileo', 'Painel Edi'].entries()) {
+      const card = screen.getByRole('button', { name: `${label} 1` });
+      expect(card.querySelector('svg')).toBeInTheDocument();
+      await user.click(card);
+      expect(card).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByText(String(index + 1).padStart(8, '0'))).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Peças do pedido \/ lote/ })).toHaveTextContent('7');
+      expect(screen.getByText('1 peças · 1 registros no filtro')).toBeInTheDocument();
+    }
+    await user.click(screen.getByRole('button', { name: 'Marcenaria especial 5' }));
+    expect(screen.getByText('00000001')).toBeInTheDocument();
+    expect(screen.queryByText('00000006')).not.toBeInTheDocument();
+    expect(screen.queryByText('00000007')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Mão amiga 1' }));
+    expect(screen.getByText('00000006')).toBeInTheDocument();
+    expect(screen.queryByText('00000001')).not.toBeInTheDocument();
+  });
 });

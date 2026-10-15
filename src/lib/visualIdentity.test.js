@@ -1,7 +1,20 @@
 import { describe, it, expect } from 'vitest';
 import { getVisualIdentity } from './visualIdentity';
+import { CONSULTATION_CATEGORIES } from './orderConsultationModel.mjs';
 
 describe('shared semantic visual identities', () => {
+  it('gives every consultation product a themed symbol and reuses the validated joinery identity', () => {
+    for (const [kind] of CONSULTATION_CATEGORIES) {
+      const identity = getVisualIdentity({ kind, category: 'product' });
+      expect(identity.key).not.toBe('piece');
+      expect(identity.tone).toContain('dark:');
+    }
+    const joinery = getVisualIdentity({ kind: 'joinery', category: 'product' });
+    const cell = getVisualIdentity({ name: 'Marcenaria', category: 'cell' });
+    expect(joinery.Icon).toBe(cell.Icon);
+    expect(joinery.tone).toBe(cell.tone);
+    expect(getVisualIdentity({ kind: 'unknown', category: 'product' }).key).toBe('piece');
+  });
   it.each([
     ['Bordo', 'edge'], ['Capas Fechadas', 'covers'], ['Corte', 'cut'],
     ['Embalagem', 'packaging'], ['Expedição !', 'shipping'], ['Furação', 'drilling'],
