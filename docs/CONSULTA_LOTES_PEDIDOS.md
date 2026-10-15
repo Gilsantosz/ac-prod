@@ -53,13 +53,15 @@ Novos arquivos de produção:
 - `src/lib/orderConsultationService.js`: leitura paginada e relacionada.
 - `src/lib/orderConsultationModel.mjs`: regras e contagens puras.
 
-Testes: `src/lib/orderConsultation.test.js` integra a verificação ao Vitest existente; `tests/order-consultation/check.mjs` contém 33 verificações executáveis com Node.
+Testes: `src/lib/orderConsultation.test.js` integra ao Vitest as 33 verificações executáveis de `tests/order-consultation/check.mjs`. `src/pages/OrderConsultation.test.jsx` verifica busca, filtros sem alteração dos totais, separação das reposições, detalhe e atalho com zeros iniciais, erro de leitura e bloqueio sem setor.
 
 O instalador faz alterações pontuais em `src/App.jsx`, `src/config/appRoutes.js` e `src/components/traceability/LotSearch.jsx`. Ele não substitui esses arquivos por versões antigas completas, não instala dependências, não muda o Worker e não executa commit/push/deploy. Confere todos os pontos antes de escrever, rejeita conflitos e mantém backup temporário fora do repositório.
 
 ## Validação necessária no projeto completo
 
 Os 33 testes de lógica e serviço com dados sintéticos passaram no ambiente de preparação. Eles cobrem limites dimensionais, classificação, somas, registros duplicados/inativos, reposições, paginação acima de 500 registros, FK alternativa, erros, cancelamento e troca de setor simulada. Não são testes de segurança com usuários reais.
+
+Os quatro testes de interface também passaram no Vitest com os componentes reais e serviços simulados. Esses testes não substituem a validação autenticada em navegador com usuários LSM/CS.
 
 É obrigatório executar no checkout real: lint, typecheck, suíte unitária, auditoria existente e build; testar a tela no navegador; e conferir usuários/setores LSM e CS. A validação de sintaxe isolada não substitui essas etapas. Não publicar com falhas ou remover verificações para obter um resultado verde.
 
