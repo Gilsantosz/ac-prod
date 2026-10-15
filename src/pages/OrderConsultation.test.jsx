@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { decorateConsultationPieces } from '@/lib/orderConsultationModel.mjs';
 import OrderConsultation from './OrderConsultation';
 
-const mocks = vi.hoisted(() => ({ workspace: { context: null }, search: vi.fn(), load: vi.fn(), scroll: vi.fn(), contentScroll: vi.fn() }));
+const mocks = vi.hoisted(() => ({ workspace: { context: null }, search: vi.fn(), load: vi.fn(), pdf: vi.fn(), scroll: vi.fn(), contentScroll: vi.fn() }));
 const originalScroll = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView');
 afterAll(() => {
   if (originalScroll) Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', originalScroll);
@@ -14,6 +14,7 @@ afterAll(() => {
 });
 vi.mock('@/components/sectors/SectorWorkspace', () => ({ useSectorWorkspace: () => mocks.workspace }));
 vi.mock('@/lib/orderConsultationService', () => ({ searchOrderConsultation: mocks.search, loadOrderConsultation: mocks.load }));
+vi.mock('@/lib/exportOrderConsultation', () => ({ exportOrderConsultationPdf: mocks.pdf }));
 
 const sectorId = '00000000-0000-4000-8000-000000000900';
 const orderId = '00000000-0000-4000-8000-000000000100';
@@ -45,9 +46,37 @@ beforeEach(() => {
     { kind: 'order', id: orderId, code: '001234', label: 'Pedido', context: 'Pedido de teste' },
   ] });
   mocks.load.mockResolvedValue(snapshot());
+  mocks.pdf.mockReset().mockResolvedValue({ records: 3, printed: false });
 });
 
 describe('Consulta de Lotes e Pedidos', () => {
+  it('exports the whole snapshot with active filters from page two and offers direct printing', async () => {
+    mocks.load.mockResolvedValue({ ...snapshot(), rows: decorateConsultationPieces(Array.from({ length: 61 }, (_, i) => piece(i + 1, { piece_name: 'Sorrento' }))) });
+    const user = userEvent.setup(); renderPage(`/consulta-pedidos?kind=order&id=${orderId}`);
+    await user.click(await screen.findByRole('button', { name: 'Sorrento 61' }));
+    await user.click(screen.getByRole('button', { name: 'Próxima' }));
+    await user.click(screen.getByRole('button', { name: 'Baixar PDF' }));
+    expect(mocks.pdf.mock.calls[0][0]).toMatchObject({ sector: mocks.workspace.context, filters: { category: 'sorrento', status: 'all', population: 'original' } });
+    expect(mocks.pdf.mock.calls[0][0].snapshot.rows).toHaveLength(61);
+    expect(mocks.pdf.mock.calls[0][1]).toEqual({ print: false });
+    await user.selectOptions(screen.getByLabelText('Situação'), 'blocked');
+    await user.click(screen.getByRole('button', { name: 'Imprimir PDF' }));
+    expect(mocks.pdf.mock.calls[1][0].filters.status).toBe('blocked');
+    expect(mocks.pdf.mock.calls[1][1]).toEqual({ print: true });
+  });
+
+  it('blocks duplicate exports and recovers the buttons after a generation error', async () => {
+    let fail;
+    mocks.pdf.mockImplementationOnce(() => new Promise((_, reject) => { fail = reject; }));
+    const user = userEvent.setup(); renderPage(`/consulta-pedidos?kind=order&id=${orderId}`);
+    await user.click(await screen.findByRole('button', { name: 'Baixar PDF' }));
+    expect(screen.getByRole('button', { name: 'Baixar PDF' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Imprimir PDF' })).toBeDisabled();
+    fail(new Error('Falha ao gerar o PDF.'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Falha ao gerar o PDF.');
+    expect(screen.getByRole('button', { name: 'Baixar PDF' })).toBeEnabled();
+    expect(mocks.pdf).toHaveBeenCalledOnce();
+  });
   it('searches by the selected mode, filters pieces and preserves whole-order totals', async () => {
     const user = userEvent.setup(); renderPage();
     await user.selectOptions(screen.getByLabelText('Consultar por'), 'order');

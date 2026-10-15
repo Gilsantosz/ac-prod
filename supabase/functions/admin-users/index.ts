@@ -3,6 +3,7 @@ import { canDelegatePagePermission } from '../_shared/pagePermissionDelegation.m
 import { normalizeReportPhone } from '../_shared/reportPhone.mjs';
 import { requestSectorId } from '../_shared/sectorWorkspaceTransport.mjs';
 import { createWorkspaceClient } from '../_shared/sectorWorkspace.ts';
+import { classifyAdminAuthError, findAuthUserByEmail } from '../_shared/adminAuthErrors.mjs';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -287,11 +288,12 @@ Deno.serve(async (request) => {
       }
     }
 
-    const { data: existingProfile } = await admin
+    const { data: existingProfile, error: existingProfileError } = await admin
       .from('profiles')
       .select('id')
-      .ilike('email', email)
+      .ilike('email', email.replace(/[\\%_]/g, '\\$&'))
       .maybeSingle();
+    if (existingProfileError) throw existingProfileError;
     if (existingProfile) {
       return json({ success: false, error: 'Este e-mail já está cadastrado no sistema.' }, 409);
     }
@@ -313,35 +315,37 @@ Deno.serve(async (request) => {
 
     let authUser = created?.user || null;
     if (createError) {
-      const isDuplicate =
-        createError.message?.toLowerCase().includes('already been registered')
-        || createError.message?.toLowerCase().includes('already exists')
-        || createError.message?.toLowerCase().includes('duplicate')
-        || (createError as { status?: number })?.status === 422;
+      const failure = classifyAdminAuthError(createError);
+      if (!failure.duplicate) return json({ success: false, error: failure.message, code: failure.code }, failure.status);
+      if (callerRole !== 'admin') return json({ success: false, error: 'A conta de autenticação já existe. Um administrador deve conferir e concluir o cadastro.' }, 409);
 
-      if (!isDuplicate) throw createError;
-
-      const { data: listResult, error: listError } = await admin.auth.admin.listUsers({
-        page: 1,
-        perPage: 50,
-      });
-      const existingAuth = listError
-        ? null
-        : listResult?.users?.find((candidate) => candidate.email?.toLowerCase() === email);
+      let existingAuth;
+      try { existingAuth = await findAuthUserByEmail(admin.auth.admin, email); }
+      catch {
+        return json({ success: false, error: 'Não foi possível consultar a autenticação para concluir o cadastro. Tente novamente em instantes.' }, 503);
+      }
 
       if (!existingAuth) {
         return json({
           success: false,
-          error: 'Este e-mail já possui uma conta de autenticação mas não foi possível recuperá-la. Tente resetar a senha.',
-        }, 409);
+          error: 'Não foi possível confirmar a conta de autenticação. Tente cadastrar novamente em instantes.',
+        }, 503);
       }
+
+      const { data: linkedProfile, error: linkedError } = await admin.from('profiles').select('id').eq('id', existingAuth.id).maybeSingle();
+      if (linkedError) throw linkedError;
+      if (linkedProfile) return json({ success: false, error: 'Este e-mail já está cadastrado no sistema. Atualize a lista de usuários.' }, 409);
+      if (existingAuth.banned_until === 'infinity' || (existingAuth.banned_until && new Date(existingAuth.banned_until).getTime() > Date.now())) return json({ success: false, error: 'Esta conta está bloqueada. Revise o cadastro existente antes de criar outro.' }, 409);
 
       const { data: updated, error: updateError } = await admin.auth.admin.updateUserById(existingAuth.id, {
         password,
         email_confirm: true,
         user_metadata: { name },
       });
-      if (updateError) throw updateError;
+      if (updateError) {
+        const failure = classifyAdminAuthError(updateError);
+        return json({ success: false, error: failure.message, code: failure.code }, failure.status);
+      }
       authUser = updated.user;
     }
 

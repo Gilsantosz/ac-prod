@@ -1,0 +1,153 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { buildOrderConsultationReport, createOrderConsultationPdf, exportOrderConsultationPdf } from './exportOrderConsultation';
+import { buildConsultationView, decorateConsultationPieces } from './orderConsultationModel.mjs';
+import { sectorRuntime } from './sectorWorkspaceRuntime.mjs';
+
+const mocks = vi.hoisted(() => ({ docs: [], gate: null, headerStarted: false }));
+vi.mock('jspdf', async original => {
+  const actual = await original();
+  return { ...actual, jsPDF: vi.fn(function (...args) {
+    const doc = new actual.jsPDF(...args);
+    doc.save = vi.fn();
+    vi.spyOn(doc, 'autoPrint');
+    mocks.docs.push(doc);
+    return doc;
+  }) };
+});
+vi.mock('@/lib/reportBranding', async original => {
+  const actual = await original();
+  return { ...actual, drawBrandedPdfHeader: async (doc, options) => {
+    mocks.headerStarted = true;
+    if (mocks.gate) await mocks.gate;
+    return actual.drawBrandedPdfHeader(doc, { ...options, logoDataUrl: null });
+  } };
+});
+
+const sector = { id: '00000000-0000-4000-8000-000000000900', name: 'LSM', active: true, cells: [] };
+const piece = (i, extra = {}) => ({
+  id: String(i), is_active: true, piece_name: 'Sorrento', traceability_code: String(i).padStart(12, '0'),
+  order_number: '00145898', environment: 'Suíte', length: 1400, width: 1300, thickness: 18,
+  route_steps: ['cut'], completed_steps: [], quantity: 2, ...extra,
+});
+const input = (rows = [piece(1)]) => ({
+  snapshot: { found: true, sector_id: sector.id, target: { kind: 'general_lot', code: '00015855', description: 'Carga de teste' }, as_of: '2026-10-15T10:00:00Z', rows: decorateConsultationPieces(rows) },
+  sector, filters: {}, generatedAt: '2026-10-15T11:00:00Z',
+});
+const commands = doc => doc.internal.pages.flat().join('\n');
+beforeEach(() => { mocks.docs.length = 0; mocks.gate = null; mocks.headerStarted = false; sectorRuntime.reset(); });
+afterEach(() => { sectorRuntime.reset(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+describe('PDF da consulta com os filtros da página', () => {
+  it('includes every matching row across UI pages and retains complete identifiers', () => {
+    const source = input(Array.from({ length: 123 }, (_, i) => piece(i + 1, { is_replacement: i >= 61, completed_steps: i % 2 ? ['cut'] : [] })));
+    source.filters = { category: 'sorrento', status: 'pending', population: 'original' };
+    const screen = buildConsultationView(source.snapshot, { ...source.filters, page: 2, pageSize: 10 });
+    const report = buildOrderConsultationReport(source);
+    expect(screen.rows).toHaveLength(10);
+    expect(report.rows).toHaveLength(31);
+    expect(report.quantity).toBe(62);
+    expect(report.rows[0]).toMatchObject({ order: '00145898', traceability: '000000000001' });
+    expect(report.rows.at(-1).traceability).toBe('000000000061');
+    expect(report.filters).toEqual({ composition: 'Peças originais', category: 'Sorrento', status: 'Não concluídas' });
+    expect(report.target).toBe('Lote geral / carga 00015855');
+    expect(report.filename).toContain('original-sorrento-pending.pdf');
+    source.filters.population = 'replacement';
+    expect(buildOrderConsultationReport(source).rows).toHaveLength(31);
+  });
+
+  it('uses the same category, situation and review predicates as the table', () => {
+    const source = input([piece(1), piece(2, { piece_name: 'Peça comum', width: 300 }), piece(3, { is_blocked: true }), piece(4, { quantity: null }), piece(5, { completed_steps: ['cut'] })]);
+    for (const category of ['all', 'special', 'large', 'sorrento', 'joinery']) {
+      for (const status of ['all', 'pending', 'completed', 'blocked', 'review']) {
+        source.filters = { category, status };
+        const screen = buildConsultationView(source.snapshot, source.filters);
+        const report = buildOrderConsultationReport(source);
+        expect(report.rows.map(row => row.traceability)).toEqual(screen.rows.map(row => row.traceability_code));
+        expect(report.quantity).toBe(screen.filtered_quantity);
+      }
+    }
+    source.filters = { status: 'review' };
+    const report = buildOrderConsultationReport(source);
+    expect(report.invalidQuantities).toBe(1);
+    expect(report.rows.find(row => row.traceability === '000000000004').quantity).toBe('Não informada');
+  });
+
+  it('refuses unavailable snapshots, other sectors and invalid filters', () => {
+    expect(() => buildOrderConsultationReport({ ...input(), snapshot: { found: false } })).toThrow('Atualize');
+    expect(() => buildOrderConsultationReport({ ...input(), sector: { id: 'another' } })).toThrow('setor');
+    expect(() => buildOrderConsultationReport({ ...input(), filters: { status: 'fake' } })).toThrow('Filtros inválidos');
+  });
+
+  it('respects the existing PDF limit of 5000 rows without truncating the result', () => {
+    const source = input(Array.from({ length: 5001 }, (_, i) => piece(i)));
+    expect(() => buildOrderConsultationReport(source)).toThrow('5.000');
+    source.filters = { status: 'blocked' };
+    expect(buildOrderConsultationReport(source).rows).toHaveLength(0);
+  });
+
+  it('creates a real branded multipage A4 PDF with every record and no truncated long description', async () => {
+    const source = input(Array.from({ length: 61 }, (_, i) => piece(i + 1)));
+    source.snapshot.rows[0].piece_name = `${'DESCRICAO COMPLETA '.repeat(300)}FIM_DA_DESCRICAO`;
+    const doc = await createOrderConsultationPdf(buildOrderConsultationReport(source));
+    const buffer = doc.output('arraybuffer');
+    expect(new TextDecoder().decode(new Uint8Array(buffer).slice(0, 5))).toBe('%PDF-');
+    expect(doc.internal.pageSize.getWidth()).toBeCloseTo(297, 0);
+    expect(doc.getNumberOfPages()).toBeGreaterThan(3);
+    const content = commands(doc);
+    expect(content).toContain('Leo Madeiras');
+    expect(content).toContain('FIM_DA_DESCRICAO');
+    expect(content).toContain('Pedido 00145898');
+    for (let i = 1; i <= 61; i++) expect(content).toContain(String(i).padStart(12, '0'));
+    expect(content).toContain(`Pagina ${doc.getNumberOfPages()}/${doc.getNumberOfPages()}`);
+  });
+
+  it('exports an empty result honestly instead of exporting unfiltered pieces', async () => {
+    const report = buildOrderConsultationReport({ ...input(), filters: { status: 'blocked' } });
+    const doc = await createOrderConsultationPdf(report);
+    expect(report.rows).toHaveLength(0);
+    expect(commands(doc)).toContain('Nenhuma');
+    expect(commands(doc)).not.toContain('Pedido 00145898');
+  });
+
+  it.each(['switch', 'logout'])('blocks delivery after an asynchronous %s and closes the pending viewer', async action => {
+    sectorRuntime.enable();
+    const context = sectorRuntime.activate(sector);
+    let release;
+    mocks.gate = new Promise(resolve => { release = resolve; });
+    const viewer = { opener: {}, document: { title: '', body: { textContent: '' } }, closed: false, close: vi.fn(), location: { replace: vi.fn() } };
+    vi.spyOn(window, 'open').mockReturnValue(viewer);
+    const pending = exportOrderConsultationPdf({ ...input(), sector: context }, { print: true });
+    await vi.waitFor(() => expect(mocks.headerStarted).toBe(true));
+    if (action === 'switch') sectorRuntime.activate({ ...sector, id: '00000000-0000-4000-8000-000000000901' });
+    else sectorRuntime.lock();
+    release();
+    await expect(pending).rejects.toMatchObject({ code: 'SECTOR_CONTEXT_CHANGED' });
+    expect(mocks.docs[0].save).not.toHaveBeenCalled();
+    expect(viewer.location.replace).not.toHaveBeenCalled();
+    expect(viewer.close).toHaveBeenCalledOnce();
+  });
+
+  it('rejects a stale input workspace even if the new workspace is already active', async () => {
+    sectorRuntime.enable(); sectorRuntime.activate(sector);
+    await expect(exportOrderConsultationPdf(input())).rejects.toMatchObject({ code: 'SECTOR_CONTEXT_CHANGED' });
+    expect(mocks.docs).toHaveLength(0);
+  });
+
+  it('opens a PDF prepared for printing and falls back to download when popups are blocked', async () => {
+    const viewer = { document: { body: {} }, closed: false, location: { replace: vi.fn() } };
+    const open = vi.spyOn(window, 'open').mockReturnValue(viewer);
+    const createUrl = vi.fn(() => 'blob:pdf-test');
+    vi.stubGlobal('URL', Object.assign(class extends URL {}, { createObjectURL: createUrl, revokeObjectURL: vi.fn() }));
+    const printed = await exportOrderConsultationPdf(input(), { print: true });
+    expect(printed.printed).toBe(true);
+    expect(viewer.opener).toBeNull();
+    expect(mocks.docs[0].autoPrint).toHaveBeenCalledOnce();
+    expect(viewer.location.replace).toHaveBeenCalledWith('blob:pdf-test');
+    expect(createUrl).toHaveBeenCalledWith(expect.any(Blob));
+    expect(mocks.docs[0].save).not.toHaveBeenCalled();
+    open.mockReturnValue(null);
+    const downloaded = await exportOrderConsultationPdf(input(), { print: true });
+    expect(downloaded.printed).toBe(false);
+    expect(mocks.docs[1].save).toHaveBeenCalledWith(downloaded.filename);
+  });
+});

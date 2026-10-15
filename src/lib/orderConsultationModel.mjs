@@ -100,16 +100,23 @@ export function decorateConsultationPieces(pieces) {
   }
   return [...unique.values()].sort((a,b)=>String(a.traceability_code || '').localeCompare(String(b.traceability_code || '')) || a.id.localeCompare(b.id));
 }
+const special=row=>row.classification.categories.length>0;
+const matchCategory=(row,code)=>code==='all' || (code==='special' && special(row)) ||
+  (code==='large' && row.classification.categories.some(tag=>['painel_grande','dimensao_especial'].includes(tag))) || row.classification.categories.includes(code);
+
+// Both the screen and the PDF use this complete filtered population, before pagination.
+export function filterConsultationRows(snapshot,{category='all',status='all',population='original'}={}) {
+  return (snapshot?.rows || []).filter(row=>row.is_replacement===(population==='replacement') && matchCategory(row,category) &&
+    (status==='all' || (status==='review' && row.needs_review) ||
+      (status==='pending' && row.progress.state!=='completed') || row.progress.state===status));
+}
+
 export function buildConsultationView(snapshot,{category='all',status='all',population='original',page=1,pageSize=50}={}) {
   if (!snapshot?.found) return snapshot;
   const all=snapshot.rows || [];
   const rows=all.filter(row=>row.is_replacement===(population==='replacement'));
   const sum=items=>items.reduce((total,row)=>total+row.counted_quantity,0);
-  const special=row=>row.classification.categories.length>0;
-  const matchCategory=(row,code)=>code==='all' || (code==='special' && special(row)) ||
-    (code==='large' && row.classification.categories.some(tag=>['painel_grande','dimensao_especial'].includes(tag))) || row.classification.categories.includes(code);
-  const filtered=rows.filter(row=>matchCategory(row,category) && (status==='all' ||
-    (status==='review' && row.needs_review) || (status==='pending' && row.progress.state!=='completed') || row.progress.state===status));
+  const filtered=filterConsultationRows(snapshot,{category,status,population});
   const size=Math.max(1,Math.min(100,Number(pageSize)||50));
   const current=Math.max(1,Math.min(Math.ceil(filtered.length/size)||1,Math.floor(Number(page)||1)));
   return {...snapshot,population,page:current,page_size:size,
