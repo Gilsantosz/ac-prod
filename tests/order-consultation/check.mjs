@@ -28,6 +28,11 @@ await check('new products retain material-only review and reject accidental subs
   for(const material of ['Gallardo','Maranello','Régua','Paileo','Painel Edi']) {const c=model.classifyConsultationPiece(base(1,{material}));assert.deepEqual(c.categories,[]);assert.equal(c.needs_review,true);}
   assert.deepEqual(model.classifyConsultationPiece(base(1,{piece_name:'gallardox maranelox regulagem paileox painel edital'})).categories,[]);
 });
+await check('oversize rulers and other recognized products do not require panel-type review',()=>{
+  for(const piece_name of ['REGUA 2400X80','PORTA MARANELLO','Paileo','Mão amiga']) {
+    const c=model.classifyConsultationPiece(base(1,{piece_name,length:2400,width:80}));assert.ok(c.categories.includes('dimensao_especial'));assert.equal(c.needs_review,false,piece_name);
+  }
+});
 await check('product cards remain independent and count overlapping physical quantities once',()=>{
   const pieces=[base(1,{piece_name:'PAINEL GALLARDO',manual_joinery:true,length:2000,quantity:2}),base(2,{piece_name:'REGUA',quantity:3}),base(3,{piece_name:'MARANELLO',is_replacement:true})];
   const v=view(pieces,{category:'gallardo'});assert.equal(v.summary.special_quantity,5);assert.equal(v.summary.categories.gallardo,2);assert.equal(v.summary.categories.joinery,5);assert.equal(v.summary.categories.large,2);assert.equal(v.filtered_quantity,2);assert.equal(view(pieces,{category:'regua'}).filtered_quantity,3);assert.equal(view(pieces,{population:'replacement',category:'maranello'}).filtered_quantity,1);

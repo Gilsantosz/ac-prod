@@ -7,7 +7,7 @@ export const CONSULTATION_CATEGORIES = [
   ['joinery', 'Marcenaria especial'],
 ];
 export const CATEGORY_LABELS = Object.fromEntries([...CONSULTATION_CATEGORIES,
-  ['painel_grande', 'Painel grande'], ['dimensao_especial', 'Dimensão especial — revisar tipo']]);
+  ['painel_grande', 'Painel grande'], ['dimensao_especial', 'Dimensão acima de 1.200 mm']]);
 export const STATE_LABELS = { pending: 'Pendente', completed: 'Concluída', blocked: 'Bloqueada', unknown: 'Roteiro a revisar' };
 export const KIND_LABELS = { general_lot: 'Lote geral / carga', lot: 'Lote do pedido', order: 'Pedido' };
 export const STAGE_LABELS = { cut: 'Corte', edge: 'Borda', cnc: 'Usinagem', drill: 'Furação', maranello: 'Maranello', joinery: 'Marcenaria', separation: 'Separação', packaging: 'Embalagem', shipping: 'Expedição' };
@@ -58,10 +58,11 @@ export function classifyConsultationPiece(piece) {
   if (!positive(piece.length) || !positive(piece.width)) review_reasons.push('Comprimento ou largura ausente/inválido. Conferir medidas da peça em milímetros.');
   if ((positive(piece.length) && Number(piece.length)>1200) || (positive(piece.width) && Number(piece.width)>1200)) {
     const panel=/\b(painel|paineis)\b/.test(text);
+    const knownProduct=categories.some(code=>code!=='joinery');
     const category=panel ? 'painel_grande' : 'dimensao_especial';
     categories.push(category);
-    reasons.push({category,source:'Dimensões da peça',detail:panel ? 'Painel com pelo menos um lado estritamente maior que 1.200 mm.' : 'Pelo menos um lado maior que 1.200 mm. O texto não confirma que seja painel.'});
-    if (!panel) review_reasons.push('Dimensão especial: confirmar se o item é um painel.');
+    reasons.push({category,source:'Dimensões da peça',detail:panel ? 'Painel com pelo menos um lado estritamente maior que 1.200 mm.' : knownProduct ? 'Produto identificado no nome/descrição, com pelo menos um lado maior que 1.200 mm.' : 'Pelo menos um lado maior que 1.200 mm. O texto não confirma o tipo do produto.'});
+    if (!panel && !knownProduct) review_reasons.push('Dimensão especial: confirmar o tipo do produto.');
   }
   if (!text.trim()) review_reasons.push('Nome/descrição ausente; classificação textual não disponível.');
   return {categories,reasons,review_reasons,needs_review:review_reasons.length>0,version:3};
