@@ -12,6 +12,31 @@ await check('all named categories, accents, case and whitespace',()=>{
   const cases=[['CHAPA TAMBURATO','tamburato'],['Frente SORRENTO','sorrento'],['Portas pivotantes','pivotante'],['MÃO  FRANCESA','mao_francesa'],['mão-amiga','mao_amiga']];
   for(const [piece_name,tag] of cases) assert.ok(model.classifyConsultationPiece(base(1,{piece_name})).categories.includes(tag));
 });
+await check('new product cards recognize imported names, aliases, plurals and accents',()=>{
+  const cases=[['PAINEL GALLARDO ZERO 6MM','gallardo'],['PUXADORES CAVA GALLARDOS','gallardo'],['PORTA MARANELO','maranello'],['FR DE GAV DIR 2D MARANELLO LONGO BRANCO TX','maranello'],['RÉGUA BATENTE','regua'],['REGUAS','regua'],['Paileo','paileo'],['PAINEL EDI','painel_edi'],['PAINÉIS-EDI','painel_edi'],['PAINEL_EDI','painel_edi']];
+  for(const [piece_name,tag] of cases) {const c=model.classifyConsultationPiece(base(1,{piece_name}));assert.ok(c.categories.includes(tag),piece_name);assert.ok(c.categories.includes('joinery'),piece_name);}
+  assert.ok(model.classifyConsultationPiece(base(1,{piece_name:'Peça',description:'Painel Edi'})).categories.includes('painel_edi'));
+});
+await check('named joinery products aggregate without changing routes or including exceptions automatically',()=>{
+  const names=['Tamburato','Sorrento','Pivotante','Mão francesa','Gallardo','Maranelo','Régua','Paileo','Painel Edi','Mão amiga','Painel'];
+  const pieces=names.map((piece_name,i)=>base(i+1,{piece_name,length:i===10?2400:500}));
+  const before=JSON.stringify(pieces);const v=view(pieces,{category:'joinery'});assert.equal(v.summary.categories.joinery,9);assert.equal(v.filtered_records,9);assert.equal(v.summary.special_quantity,11);assert.equal(v.summary.categories.mao_amiga,1);assert.equal(v.summary.categories.large,1);assert.equal(JSON.stringify(pieces),before);
+  for(const piece_name of ['Mão amiga','Painel']) assert.ok(!model.classifyConsultationPiece(base(1,{piece_name,length:2400})).categories.includes('joinery'));
+  assert.ok(model.classifyConsultationPiece(base(1,{piece_name:'Mão amiga',manual_joinery:true})).categories.includes('joinery'));
+});
+await check('new products retain material-only review and reject accidental substrings',()=>{
+  for(const material of ['Gallardo','Maranello','Régua','Paileo','Painel Edi']) {const c=model.classifyConsultationPiece(base(1,{material}));assert.deepEqual(c.categories,[]);assert.equal(c.needs_review,true);}
+  assert.deepEqual(model.classifyConsultationPiece(base(1,{piece_name:'gallardox maranelox regulagem paileox painel edital'})).categories,[]);
+});
+await check('oversize rulers and other recognized products do not require panel-type review',()=>{
+  for(const piece_name of ['REGUA 2400X80','PORTA MARANELLO','Paileo','Mão amiga']) {
+    const c=model.classifyConsultationPiece(base(1,{piece_name,length:2400,width:80}));assert.ok(c.categories.includes('dimensao_especial'));assert.equal(c.needs_review,false,piece_name);
+  }
+});
+await check('product cards remain independent and count overlapping physical quantities once',()=>{
+  const pieces=[base(1,{piece_name:'PAINEL GALLARDO',manual_joinery:true,length:2000,quantity:2}),base(2,{piece_name:'REGUA',quantity:3}),base(3,{piece_name:'MARANELLO',is_replacement:true})];
+  const v=view(pieces,{category:'gallardo'});assert.equal(v.summary.special_quantity,5);assert.equal(v.summary.categories.gallardo,2);assert.equal(v.summary.categories.joinery,5);assert.equal(v.summary.categories.large,2);assert.equal(v.filtered_quantity,2);assert.equal(view(pieces,{category:'regua'}).filtered_quantity,3);assert.equal(view(pieces,{population:'replacement',category:'maranello'}).filtered_quantity,1);
+});
 await check('strict dimension boundaries: either side above 1200, never height',()=>{
   for(const [length,width,height] of [[1200,800,2400],[800,1200,2400],[1200,1200,2400]]) assert.equal(model.classifyConsultationPiece(base(1,{piece_name:'Painel',length,width,height})).categories.length,0);
   for(const [length,width] of [[1200,1500],[2400,800],[800,2400],[1300,1250],[1200.01,800]]) assert.ok(model.classifyConsultationPiece(base(1,{piece_name:'Painel',length,width})).categories.includes('painel_grande'));
@@ -33,7 +58,7 @@ await check('one known oversize side stays highlighted while a missing side requ
 });
 await check('manual Gallardo pieces are special even without the original five named types',()=>{
   const pieces=[6,15].map((thickness,i)=>base(i+1,{piece_name:`PAINEL GALLARDO ZERO ${thickness}MM`,length:576,width:706,thickness,manual_joinery:true,requires_joinery:true,manual_joinery_reason:'Peça especial sem código de barras — baixa manual na Marcenaria',route_steps:['joinery','cut','separation','packaging']}));
-  const v=view(pieces,{category:'joinery'});assert.equal(v.summary.special_quantity,2);assert.equal(v.summary.special_pending_quantity,2);assert.equal(v.summary.categories.joinery,2);assert.equal(v.summary.categories.large,0);assert.equal(v.filtered_records,2);assert.equal(v.summary.review_records,0);assert.match(v.rows[0].classification.reasons[0].detail,/baixa manual/);
+  const v=view(pieces,{category:'joinery'});assert.equal(v.summary.special_quantity,2);assert.equal(v.summary.special_pending_quantity,2);assert.equal(v.summary.categories.joinery,2);assert.equal(v.summary.categories.gallardo,2);assert.equal(v.summary.categories.large,0);assert.equal(v.filtered_records,2);assert.equal(v.summary.review_records,0);assert.match(v.rows[0].classification.reasons.find(r=>r.category==='joinery').detail,/baixa manual/);
 });
 await check('joinery flags and localized production routes identify special joinery independently',()=>{
   for(const extra of [{requires_joinery:true},{route_steps:['Corte','Marcenaria']},{current_stage:'joinery'},{completed_steps:['Marcenaria']}]) assert.ok(model.classifyConsultationPiece(base(1,extra)).categories.includes('joinery'));
@@ -142,7 +167,7 @@ await check('service reads every page beyond 500, without truncation',async()=>{
 });
 await check('service loads manual joinery evidence from selected database fields',async()=>{
   setup();Object.assign(tables.production_pieces[0],{piece_name:'PAINEL GALLARDO ZERO 6MM',manual_joinery:true,manual_joinery_reason:'Baixa manual de peça especial',requires_joinery:true});
-  const s=await api.loadOrderConsultation({kind:'order',id:id(800)},id(900));const v=model.buildConsultationView(s,{category:'joinery'});assert.equal(v.summary.special_quantity,1);assert.equal(v.filtered_records,1);assert.equal(v.rows[0].requires_joinery,true);assert.equal(v.rows[0].classification.reasons[0].detail,'Baixa manual de peça especial');
+  const s=await api.loadOrderConsultation({kind:'order',id:id(800)},id(900));const v=model.buildConsultationView(s,{category:'joinery'});assert.equal(v.summary.special_quantity,1);assert.equal(v.filtered_records,1);assert.equal(v.rows[0].requires_joinery,true);assert.equal(v.rows[0].classification.reasons.find(r=>r.category==='joinery').detail,'Baixa manual de peça especial');
 });
 await check('service follows lot fallback when direct order link is missing',async()=>{
   setup();tables.production_pieces[0].production_order_id=null;const s=await api.loadOrderConsultation({kind:'order',id:id(800)},id(900));assert.equal(s.rows.length,2);
