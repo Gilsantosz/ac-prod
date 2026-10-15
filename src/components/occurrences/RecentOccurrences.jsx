@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Trash2, Clock } from 'lucide-react';
 import { formatDuration } from '@/lib/durationFormat';
 
-export default function RecentOccurrences({ occurrences, onDelete }) {
+export default function RecentOccurrences({ occurrences, onDelete, readOnly = false }) {
   const { user } = useAuth();
   const userRole = user?.role || 'operator';
 
@@ -59,6 +59,7 @@ export default function RecentOccurrences({ occurrences, onDelete }) {
                   <Button
                     variant="ghost"
                     size="icon"
+                    disabled={readOnly}
                     onClick={() => {
                       if (cannotDelete) {
                         toast.warning('Acesso Restrito: Seu perfil operacional não permite excluir ocorrências cadastradas por gestores ou administradores.');

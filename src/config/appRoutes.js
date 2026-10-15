@@ -292,7 +292,7 @@ export const appRoutes = [
     description: 'Conquistas, rankings e metas participativas de produção',
     icon: Trophy,
     group: 'management',
-    permission: 'view_dashboards',
+    permission: 'view_gamification',
     showInSidebar: true,
     showInDashboardHub: true
   },
@@ -470,12 +470,16 @@ export const pageAccessCatalog = routeAccessCatalog.filter(
 
 const normalizePath = (path = '/') => {
   const cleanPath = String(path).split('?')[0].replace(/\/$/, '') || '/';
+  const redirects = { '/painel': '/', '/mes': '/', '/quiosque': '/', '/analise-paradas': '/ocorrencias',
+    '/analise-tendencia': '/relatorios', '/metas': '/celulas-metas', '/celulas': '/celulas-metas', '/backups': '/downloads-backups' };
+  if (redirects[cleanPath]) return redirects[cleanPath];
   const direct = appRoutes.find((route) => route.path === cleanPath);
   if (direct) return direct.path;
   const alias = appRoutes.find((route) => route.aliases?.some((candidate) => candidate.split('?')[0] === cleanPath));
   if (alias) return alias.path;
   if (cleanPath.startsWith('/pcp/')) return '/pcp';
   if (cleanPath.startsWith('/rastreabilidade/')) return '/rastreabilidade';
+  if (cleanPath.startsWith('/reposicao/')) return '/reposicao';
   return cleanPath;
 };
 
@@ -495,6 +499,7 @@ export const EXPLICIT_PEOPLE_PERMISSIONS = Object.freeze([
 export const isExplicitPeoplePermission = permission => EXPLICIT_PEOPLE_PERMISSIONS.includes(permission);
 
 const getPermissionValue = (user, permission, legacyPermission) => {
+  if (!user || user.active === false) return false;
   if (!permission) return true;
   if (isExplicitPeoplePermission(permission)) return user?.permissions?.[permission] === true;
   if (user?.role === 'admin') return true;
@@ -508,7 +513,6 @@ const getPermissionValue = (user, permission, legacyPermission) => {
 };
 
 export const canUserViewRoute = (user, path) => {
-  if (path === '/envio-relatorios') return ['admin','manager'].includes(user?.role) || Boolean(user?.permissions?.schedule_reports || user?.permissions?.send_reports || user?.permissions?.manage_automations);
   if (isRouteOnStandby(path)) return false;
   const access = getRouteAccess(path);
   if (access.adminOnly && user?.role !== 'admin') return false;
@@ -519,9 +523,12 @@ export const canUserEditRoute = (user, path) => {
   if (isRouteOnStandby(path)) return false;
   const access = getRouteAccess(path);
   if (!access.editPermission) return false;
+  if (!canUserViewRoute(user, path)) return false;
   if (access.adminOnly && user?.role !== 'admin') return false;
   return getPermissionValue(user, access.editPermission);
 };
+
+export const hasUserPermission = (user, permission, legacyPermission) => getPermissionValue(user, permission, legacyPermission);
 
 export const permissionLabels = {
   view_people_capacity: 'Consultar disponibilidade e capacidade de pessoas',

@@ -55,6 +55,7 @@ import { toast } from 'sonner';
 import { supabase } from '@/lib/supabaseClient';
 import { Link, useSearchParams } from 'react-router-dom';
 import { groupOperatorsByCells } from '@/lib/selectedSectorPresentation';
+import { usePageAccess } from '@/hooks/usePageAccess';
 
 import {
   getCells,
@@ -94,6 +95,7 @@ const initials = (value) =>
     .toUpperCase();
 
 export default function CellsAndGoals() {
+  const { canEdit, guardMutation } = usePageAccess('/celulas-metas');
   const queryClient = useQueryClient();
   const [searchParams,setSearchParams]=useSearchParams();
   const linkedDate=searchParams.get('date');
@@ -231,7 +233,7 @@ export default function CellsAndGoals() {
 
   // Células
   const mutationCreateCell = useMutation({
-    mutationFn: createCell,
+    mutationFn: guardMutation(createCell),
     onSuccess: () => {
       invalidateCellQueries();
       refetchSummary();
@@ -242,7 +244,7 @@ export default function CellsAndGoals() {
   });
 
   const mutationUpdateCell = useMutation({
-    mutationFn: ({ id, payload }) => updateCell(id, payload),
+    mutationFn: guardMutation(({ id, payload }) => updateCell(id, payload)),
     onSuccess: () => {
       invalidateCellQueries();
       invalidateMachineQueries();
@@ -256,7 +258,7 @@ export default function CellsAndGoals() {
   });
 
   const mutationDeleteCell = useMutation({
-    mutationFn: deleteCell,
+    mutationFn: guardMutation(deleteCell),
     onSuccess: () => {
       invalidateCellQueries();
       refetchSummary();
@@ -266,7 +268,7 @@ export default function CellsAndGoals() {
   });
 
   const mutationToggleCellActive = useMutation({
-    mutationFn: ({ id, active }) => updateCell(id, { active }),
+    mutationFn: guardMutation(({ id, active }) => updateCell(id, { active })),
     onSuccess: () => {
       invalidateCellQueries();
       refetchSummary();
@@ -277,7 +279,7 @@ export default function CellsAndGoals() {
 
   // Máquinas/Postos
   const mutationCreateMachine = useMutation({
-    mutationFn: createWorkstation,
+    mutationFn: guardMutation(createWorkstation),
     onSuccess: () => {
       invalidateMachineQueries();
       refetchMachines();
@@ -289,7 +291,7 @@ export default function CellsAndGoals() {
   });
 
   const mutationUpdateMachine = useMutation({
-    mutationFn: ({ id, payload }) => updateWorkstation(id, payload),
+    mutationFn: guardMutation(({ id, payload }) => updateWorkstation(id, payload)),
     onSuccess: () => {
       invalidateMachineQueries();
       refetchMachines();
@@ -302,7 +304,7 @@ export default function CellsAndGoals() {
   });
 
   const mutationDeleteMachine = useMutation({
-    mutationFn: deleteWorkstation,
+    mutationFn: guardMutation(deleteWorkstation),
     onSuccess: () => {
       invalidateMachineQueries();
       refetchMachines();
@@ -313,14 +315,14 @@ export default function CellsAndGoals() {
   });
 
   const mutationToggleMachineActive = useMutation({
-    mutationFn: ({ id, active, name, cell_name, station_name, metric_unit }) =>
+    mutationFn: guardMutation(({ id, active, name, cell_name, station_name, metric_unit }) =>
       updateWorkstation(id, {
         name,
         cell_name,
         station_name,
         metric_unit,
         active,
-      }),
+      })),
     onSuccess: () => {
       invalidateMachineQueries();
       refetchMachines();
@@ -337,7 +339,7 @@ export default function CellsAndGoals() {
 
   // Metas
   const mutationUpdateGoal = useMutation({
-    mutationFn: ({ id, payload }) => updateProductionGoal(id, payload),
+    mutationFn: guardMutation(({ id, payload }) => updateProductionGoal(id, payload)),
     onSuccess: async () => {
       await refreshGoals();
       toast.success('Meta diária atualizada com sucesso');
@@ -348,7 +350,7 @@ export default function CellsAndGoals() {
   });
 
   const mutationDeleteGoal = useMutation({
-    mutationFn: deleteProductionGoal,
+    mutationFn: guardMutation(deleteProductionGoal),
     onSuccess: async () => {
       await refreshGoals();
       toast.success('Meta diária removida com sucesso');
@@ -619,7 +621,7 @@ export default function CellsAndGoals() {
           <Button
             variant="outline"
             onClick={() => openNewMachineDialog()}
-            disabled={activeCells.length === 0}
+            disabled={!canEdit || activeCells.length === 0}
             className="cells-outline-button"
           >
             <Plus className="size-5" /> Novo Posto
@@ -629,6 +631,7 @@ export default function CellsAndGoals() {
               setEditingCell(null);
               setCellDialogOpen(true);
             }}
+            disabled={!canEdit}
             className="cells-primary-button"
           >
             <Plus className="size-5" /> Nova Célula
@@ -762,6 +765,7 @@ export default function CellsAndGoals() {
                   <Button
                     key={machine.id}
                     variant="outline"
+                    disabled={!canEdit}
                     onClick={() => openEditMachineDialog(machine)}
                   >
                     {machine.name} · {machine.cell_name}
@@ -872,6 +876,7 @@ export default function CellsAndGoals() {
                         </span>
                         <Button
                           variant="ghost"
+                          disabled={!canEdit}
                           onClick={() => openNewMachineDialog(c.name)}
                           aria-label={`Adicionar posto em ${c.name}`}
                         >
@@ -910,7 +915,7 @@ export default function CellsAndGoals() {
                                 className="cells-switch"
                                 aria-label={`Posto ${machine.name} ativo em ${c.name}`}
                                 checked={machine.active !== false}
-                                disabled={mutationToggleMachineActive.isPending}
+                                disabled={!canEdit || mutationToggleMachineActive.isPending}
                                 onCheckedChange={(checked) =>
                                   mutationToggleMachineActive.mutate({
                                     ...machine,
@@ -918,13 +923,13 @@ export default function CellsAndGoals() {
                                   })
                                 }
                               />
-                              <IconAction
+                              <IconAction disabled={!canEdit}
                                 label={`Editar posto ${machine.name} em ${c.name}`}
                                 onClick={() => openEditMachineDialog(machine)}
                               >
                                 <Pencil className="size-4" />
                               </IconAction>
-                              <IconAction
+                              <IconAction disabled={!canEdit}
                                 label={`Excluir posto ${machine.name} em ${c.name}`}
                                 destructive
                                 onClick={() => {
@@ -949,7 +954,7 @@ export default function CellsAndGoals() {
                           className="cells-switch"
                           aria-label={`Célula ${c.name} ativa`}
                           checked={c.active !== false}
-                          disabled={mutationToggleCellActive.isPending}
+                          disabled={!canEdit || mutationToggleCellActive.isPending}
                           onCheckedChange={(checked) =>
                             mutationToggleCellActive.mutate({
                               id: c.id,
@@ -968,7 +973,7 @@ export default function CellsAndGoals() {
                         >
                           Detalhes <ChevronRight className="size-4" />
                         </Button>
-                        <IconAction
+                        <IconAction disabled={!canEdit}
                           label={`Editar célula ${c.name}`}
                           onClick={() => {
                             setEditingCell(c);
@@ -977,7 +982,7 @@ export default function CellsAndGoals() {
                         >
                           <Pencil className="size-5" />
                         </IconAction>
-                        <IconAction
+                        <IconAction disabled={!canEdit}
                           label={`Excluir célula ${c.name}`}
                           destructive
                           onClick={() => {
@@ -1098,13 +1103,13 @@ export default function CellsAndGoals() {
                           </td>
                           <td>
                             <div className="flex">
-                              <IconAction
+                              <IconAction disabled={!canEdit}
                                 label={`Editar meta de ${g.cell_name || g.area_name}, ${g.shift}`}
                                 onClick={() => openEditGoalDialog(g)}
                               >
                                 <Pencil className="size-5" />
                               </IconAction>
-                              <IconAction
+                              <IconAction disabled={!canEdit}
                                 label={`Remover meta de ${g.cell_name || g.area_name}, ${g.shift}`}
                                 destructive
                                 onClick={() => {
@@ -1305,7 +1310,7 @@ export default function CellsAndGoals() {
       </Dialog>
 
       {/* DIÁLOGO MODAL: CADASTRAR/EDITAR CÉLULA */}
-      <Dialog open={cellDialogOpen} onOpenChange={setCellDialogOpen}>
+      <Dialog open={cellDialogOpen && canEdit} onOpenChange={setCellDialogOpen}>
         <DialogContent className="cells-admin-dialog sm:max-w-[520px]">
           <DialogHeader>
             <DialogTitle className="font-bold text-foreground">
@@ -1333,7 +1338,7 @@ export default function CellsAndGoals() {
       </Dialog>
 
       {/* DIÁLOGO MODAL: CADASTRAR/EDITAR MÁQUINA/POSTO */}
-      <Dialog open={machineDialogOpen} onOpenChange={setMachineDialogOpen}>
+      <Dialog open={machineDialogOpen && canEdit} onOpenChange={setMachineDialogOpen}>
         <DialogContent className="cells-admin-dialog sm:max-w-[480px]">
           <DialogHeader>
             <DialogTitle className="font-bold text-foreground">
@@ -1440,7 +1445,7 @@ export default function CellsAndGoals() {
                   Postos inativos não aparecem na tela de Coleta/Bipagem.
                 </span>
               </div>
-              <Switch
+              <Switch disabled={!canEdit}
                 id="m-active"
                 checked={mActive}
                 onCheckedChange={setMActive}
@@ -1469,7 +1474,7 @@ export default function CellsAndGoals() {
       </Dialog>
 
       {/* DIÁLOGO MODAL: EDITAR META DIÁRIA */}
-      <Dialog open={goalDialogOpen} onOpenChange={setGoalDialogOpen}>
+      <Dialog open={goalDialogOpen && canEdit} onOpenChange={setGoalDialogOpen}>
         <DialogContent className="cells-admin-dialog sm:max-w-[480px]">
           <DialogHeader>
             <DialogTitle className="font-bold text-foreground">
@@ -1624,12 +1629,13 @@ function Status({ active, machine = false }) {
     </span>
   );
 }
-function IconAction({ label, onClick, destructive = false, children }) {
+function IconAction({ label, onClick, destructive = false, children, disabled = false }) {
   return (
     <Button
       variant="ghost"
       size="icon"
       aria-label={label}
+      disabled={disabled}
       title={label}
       onClick={onClick}
       className={cn(

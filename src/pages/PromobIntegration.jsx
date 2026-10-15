@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { invalidateAllMesQueries } from '@/config/queryKeys';
 import { useAuth } from '@/lib/AuthContext';
+import { usePageAccess } from '@/hooks/usePageAccess';
 import { Tabs, TabsContent } from '@/components/ui/tabs';
 import PageHeader from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/button';
@@ -37,6 +38,7 @@ import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
 
 
 export default function PromobIntegration() {
+  const { canEdit } = usePageAccess('/pcp');
   const { user } = useAuth();
   const workspace = useSectorWorkspace();
   const queryClient = useQueryClient();
@@ -49,7 +51,8 @@ export default function PromobIntegration() {
     next.delete('planId'); next.delete('revisionId'); next.delete('orderPage'); return next;
   });
   const requestedTab = searchParams.get('tab');
-  const activeTab = ['import', 'history', 'orders', 'planning', 'logs', 'backup', 'settings'].includes(requestedTab) ? requestedTab : 'import';
+  const allowedTabs = canEdit ? ['import', 'history', 'orders', 'planning', 'logs', 'backup', 'settings'] : ['history', 'orders', 'planning', 'logs', 'backup'];
+  const activeTab = allowedTabs.includes(requestedTab) ? requestedTab : canEdit ? 'import' : 'orders';
   const [importMode, setImportMode] = useState('promob');
   const [preselectedPcpFile, setPreselectedPcpFile] = useState(null);
   
@@ -218,7 +221,7 @@ export default function PromobIntegration() {
   };
 
   const requestBatchDelete = (batch) => {
-    const isAuthorized = user?.role === 'admin' || user?.role === 'manager';
+    const isAuthorized = canEdit && (user?.role === 'admin' || user?.role === 'manager');
     if (!isAuthorized) {
       toast.error('Apenas usuários com perfil de Administrador ou Gestor podem excluir importações.');
       return;
@@ -230,6 +233,7 @@ export default function PromobIntegration() {
 
   const confirmBatchDelete = async (e) => {
     e.preventDefault();
+    if (!canEdit) { toast.error('A edição do PCP não está autorizada.'); return; }
     if (!batchToDelete) return;
     if (!deletePassword) {
       toast.error('Por favor, digite sua senha para confirmar.');
@@ -445,6 +449,7 @@ export default function PromobIntegration() {
   };
 
   const deleteExpiredBackups = async () => {
+    if (!canEdit) { toast.error('A edição do PCP não está autorizada.'); return; }
     const confirm = window.confirm('Deseja realmente excluir todos os arquivos com retenção expirada?');
     if (!confirm) return;
 
@@ -603,7 +608,7 @@ export default function PromobIntegration() {
           ['logs', Database, 'Logs do PCP', 'Eventos do PCP'],
           ['backup', Shield, 'Backups', 'Arquivos originais'],
           ['settings', Settings, 'Configurações', 'Perfis existentes'],
-        ].map(([tab, Icon, label, description]) => (
+        ].filter(([tab]) => allowedTabs.includes(tab)).map(([tab, Icon, label, description]) => (
           <button key={tab} type="button" aria-current={activeTab === tab ? 'page' : undefined}
             onClick={() => handleTabChange(tab)}
             className={cn('min-w-[140px] shrink-0 rounded-2xl border border-border bg-card p-4 text-left transition-colors hover:bg-secondary/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:min-w-0',
@@ -622,7 +627,7 @@ export default function PromobIntegration() {
           : <PcpPlanningTab release={pcpRelease.data} onDownloadOriginal={downloadOriginalFile} />}</TabsContent>
         {/* ── 1. Entrada / Importação do PCP ─────────────────────────── */}
         <TabsContent value="import" className="space-y-6 outline-none">
-          <PcpImportTab preselectedFile={preselectedPcpFile} clearPreselected={() => setPreselectedPcpFile(null)} onPlanImport={pcpRelease.data?.enabled ? planImport : undefined} />
+          {canEdit && <PcpImportTab preselectedFile={preselectedPcpFile} clearPreselected={() => setPreselectedPcpFile(null)} onPlanImport={pcpRelease.data?.enabled ? planImport : undefined} />}
           <Card className="flex flex-wrap items-center justify-between gap-4 p-5">
             <div><h3 className="text-sm font-semibold">Já importou o arquivo?</h3><p className="mt-1 text-xs text-muted-foreground">Abra o Histórico para planejar a origem existente.</p></div>
             <Button variant="outline" onClick={() => handleTabChange('history')}><History className="mr-2 h-4 w-4" />Abrir Histórico</Button>
@@ -732,7 +737,7 @@ export default function PromobIntegration() {
                           >
                             <Download className="w-4 h-4" />
                           </Button>
-                          {(user?.role === 'admin' || user?.role === 'manager') && (
+                          {canEdit && (user?.role === 'admin' || user?.role === 'manager') && (
                             <Button
                               variant="ghost"
                               size="sm"
@@ -1011,7 +1016,7 @@ export default function PromobIntegration() {
                   <Cloud className="w-3.5 h-3.5" /> Google Drive
                 </Link>
               </Button>
-              <Button variant="destructive" size="sm" className="gap-2" onClick={deleteExpiredBackups}>
+              <Button variant="destructive" size="sm" className="gap-2" disabled={!canEdit} onClick={deleteExpiredBackups}>
                 <Trash2 className="w-3.5 h-3.5" /> Excluir Expirados
               </Button>
             </div>

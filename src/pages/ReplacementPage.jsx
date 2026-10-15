@@ -30,6 +30,7 @@ import ExportReportMenu from '@/components/reports/ExportReportMenu';
 import { fetchReplacementReportRows } from '@/lib/reports/replacementReportData';
 import { createReplacementReportDefinition } from '@/lib/reports/replacementReportDefinition';
 import { useAuth } from '@/lib/AuthContext';
+import { hasUserPermission } from '@/config/appRoutes';
 import ReplacementOrderCard from '@/components/replacement/ReplacementOrderCard';
 import ReplacementApproveModal from '@/components/replacement/ReplacementApproveModal';
 import ReplacementLabelPreviewModal from '@/components/replacement/ReplacementLabelPreviewModal';
@@ -61,8 +62,9 @@ export default function ReplacementPage() {
   const [selectedIds, setSelectedIds] = useState([]);
 
   const userPermissions = {
-    approve_replacements: user?.role === 'admin' || user?.role === 'manager' || user?.permissions?.approve_replacements,
-    manage_replacements: ['admin', 'manager', 'supervisor'].includes(user?.role) || user?.permissions?.manage_replacements,
+    approve_replacements: hasUserPermission(user, 'manage_replacements') && hasUserPermission(user, 'approve_replacements'),
+    force_complete_replacements: hasUserPermission(user, 'manage_replacements') && hasUserPermission(user, 'force_complete_replacements', 'approve_replacements'),
+    manage_replacements: hasUserPermission(user, 'manage_replacements'),
     admin: user?.role === 'admin',
   };
 

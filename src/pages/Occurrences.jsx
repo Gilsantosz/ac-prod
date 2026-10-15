@@ -12,10 +12,12 @@ import RecentOccurrences from '@/components/occurrences/RecentOccurrences';
 import ExportOccurrencesButton from '@/components/occurrences/ExportOccurrencesButton';
 import PageHeader from '@/components/ui/PageHeader';
 import { useAuth } from '@/lib/AuthContext';
+import { usePageAccess } from '@/hooks/usePageAccess';
 import PageInsightsButton from '@/components/reports/PageInsightsButton';
 import { occurrencePageInsights } from '@/lib/pageInsights';
 
 export default function Occurrences() {
+  const { canEdit, guardMutation } = usePageAccess('/ocorrencias');
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const [saving, setSaving] = useState(false);
@@ -50,7 +52,7 @@ export default function Occurrences() {
   }, [occurrences, date, cell, shift]);
 
   const create = useMutation({
-    mutationFn: (payload) => base44.entities.Occurrence.create(payload),
+    mutationFn: guardMutation((payload) => base44.entities.Occurrence.create(payload)),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['occurrences'] });
       toast.success('Ocorrência registrada');
@@ -59,7 +61,7 @@ export default function Occurrences() {
   });
 
   const remove = useMutation({
-    mutationFn: (id) => base44.entities.Occurrence.delete(id),
+    mutationFn: guardMutation((id) => base44.entities.Occurrence.delete(id)),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['occurrences'] });
       toast.success('Ocorrência removida');
@@ -161,14 +163,16 @@ export default function Occurrences() {
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
         <div className="xl:col-span-1">
+          {canEdit ?
           <OccurrenceForm onSubmit={handleSubmit} saving={saving} />
+          : <p className="rounded-xl border p-4 text-sm text-muted-foreground">Somente consulta. O registro de ocorrências não está autorizado.</p>}
         </div>
         <div ref={chartRef} className="xl:col-span-2">
           <ParetoChart occurrences={filteredOccurrences} />
         </div>
       </div>
 
-      <RecentOccurrences occurrences={filteredOccurrences} onDelete={(id) => remove.mutate(id)} />
+      <RecentOccurrences occurrences={filteredOccurrences} readOnly={!canEdit} onDelete={(id) => remove.mutate(id)} />
     </div>
   );
 }

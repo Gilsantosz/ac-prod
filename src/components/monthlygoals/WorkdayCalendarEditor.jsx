@@ -9,7 +9,7 @@ import { monthDates, calendarMap, isWorkdayDate, workdaysInMonth } from '@/lib/w
 const WD_LABELS = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
 
 // Editor visual: clique em um dia alterna útil/não-útil (sobrepondo o padrão seg-sex).
-export default function WorkdayCalendarEditor({ entries = [], onToggle }) {
+export default function WorkdayCalendarEditor({ entries = [], onToggle, readOnly = false }) {
   const [month, setMonth] = useState(format(new Date(), 'yyyy-MM'));
   const map = useMemo(() => calendarMap(entries), [entries]);
   const dates = useMemo(() => monthDates(month), [month]);
@@ -41,6 +41,7 @@ export default function WorkdayCalendarEditor({ entries = [], onToggle }) {
             return (
               <button
                 key={date}
+                disabled={readOnly}
                 onClick={() => onToggle(date, !work)}
                 className={cn(
                   'h-8 w-8 rounded-md text-xs font-medium border transition-colors flex items-center justify-center relative',

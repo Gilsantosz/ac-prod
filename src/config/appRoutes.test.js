@@ -6,10 +6,37 @@ import {
   getRouteAccess,
   isRouteOnStandby,
   pageAccessCatalog,
+  hasUserPermission,
 } from './appRoutes';
 import { normalizePagePermissions } from '@/components/users/PageAccessMatrix';
 
 describe('controle granular de acesso às páginas', () => {
+  it.each(['operator','viewer','supervisor','quality_manager','manager'])('respeita negativas explícitas em todas as páginas e ações para %s', role => {
+    for (const page of pageAccessCatalog) {
+      if (page.adminOnly) continue;
+      const user = { role, permissions: { view_dashboards: true, view_traceability: true, view_reports: true, ai_operations: true, manage_automations: true,
+        ...(page.editPermission ? { [page.editPermission]: true } : {}), [page.viewPermission]: false } };
+      expect(canUserViewRoute(user,page.path),page.path).toBe(false);
+      expect(canUserEditRoute(user,page.path),page.path).toBe(false);
+      if (page.editPermission) {
+        const readOnly = { role, permissions: { [page.viewPermission]: true, [page.editPermission]: false } };
+        expect(canUserEditRoute(readOnly,page.path),page.path).toBe(false);
+      }
+    }
+    for (const permission of ['manage_users','manage_operators','manage_quality','approve_replacements','manage_replacements','schedule_reports']) {
+      expect(hasUserPermission({role,permissions:{[permission]:false}},permission),permission).toBe(false);
+    }
+  });
+
+  it.each([['/quiosque','view_dashboards'],['/painel','view_dashboards'],['/analise-tendencia','view_reports'],['/analise-paradas','view_occurrences'],['/metas','view_cells'],['/celulas','view_cells'],['/backups','view_backups'],['/reposicao/posto','view_replacements']])('protege o caminho alternativo %s', (path,permission) => {
+    expect(getRouteAccess(path).viewPermission).toBe(permission);
+    expect(canUserViewRoute({role:'operator',permissions:{[permission]:false}},path)).toBe(false);
+  });
+
+  it('não libera páginas para usuário ausente ou inativo', () => {
+    expect(canUserViewRoute(null,'/')).toBe(false);
+    expect(canUserViewRoute({role:'admin',active:false},'/gamificacao')).toBe(false);
+  });
   it.each(['operator', 'viewer', 'supervisor', 'quality_manager', 'manager', 'admin'])('inclui a consulta como página própria no nível %s', role => {
     const access = getRouteAccess('/consulta-pedidos');
     expect(access).toMatchObject({ permission: 'view_order_consultation', viewPermission: 'view_order_consultation', legacyViewPermission: 'view_traceability' });

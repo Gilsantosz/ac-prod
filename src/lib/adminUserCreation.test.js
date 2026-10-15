@@ -10,8 +10,8 @@ import * as phone from '../../supabase/functions/_shared/reportPhone.mjs';
 const source = readFileSync(resolve(process.cwd(), 'supabase/functions/admin-users/index.ts'), 'utf8');
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
 const callerId = '00000000-0000-4000-8000-000000000001', accountId = '00000000-0000-4000-8000-000000000002';
-function fixture({ createError = null, role = 'admin', linked = null, existing = null, ban = null, listError = null } = {}) {
-  const caller = { id: callerId, role, active: true, permissions: {}, managed_cells: [] };
+function fixture({ createError = null, role = 'admin', callerPermissions = {}, linked = null, existing = null, ban = null, listError = null } = {}) {
+  const caller = { id: callerId, role, active: true, permissions: callerPermissions, managed_cells: [] };
   const writes = [];
   const auth = {
     createUser: vi.fn(async () => ({ data: createError ? null : { user: { id: accountId } }, error: createError })),
@@ -57,6 +57,11 @@ function fixture({ createError = null, role = 'admin', linked = null, existing =
 }
 
 describe('cadastro administrativo com erro real de autenticação', () => {
+  it.each([{view_users:false,manage_users:true},{view_users:true,manage_users:false}])('does not let a manager bypass an unchecked Users permission (%j)', async callerPermissions => {
+    const test=fixture({role:'manager',callerPermissions});
+    expect((await test.send({permissions:{}})).status).toBe(403);
+    expect(test.auth.createUser).not.toHaveBeenCalled();expect(test.writes).toHaveLength(0);
+  });
   it.each([
     { code: 'weak_password', status: 422 },
     { name: 'AuthWeakPasswordError', status: 422 },

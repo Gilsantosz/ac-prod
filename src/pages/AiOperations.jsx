@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { IndustrialModeTabs, IndustrialPageShell } from '@/components/industrial';
 import { useAuth } from '@/lib/AuthContext';
+import { hasUserPermission } from '@/config/appRoutes';
 import { canUseAiOperations, fetchAiMetadata } from '@/lib/ai/aiContextService';
 import { generateOperationalReport, listReportJobs, createScheduledReport } from '@/lib/ai/aiReportService';
 import { listEmailLogs, listReportRecipients, sendReportEmail } from '@/lib/ai/aiEmailService';
@@ -35,8 +36,7 @@ export default function AiOperations() {
   const [report, setReport] = useState(null);
   const [emailOpen, setEmailOpen] = useState(false);
   const [scheduleOpen, setScheduleOpen] = useState(false);
-  // canManage: admin e manager podem criar agendamentos (alinhado com RLS do banco).
-  const canManage = user?.role === 'admin' || user?.role === 'manager';
+  const canManage = hasUserPermission(user, 'schedule_reports');
 
   const metadataQuery = useQuery({ queryKey: ['ai-metadata', user?.id], queryFn: () => fetchAiMetadata(user), enabled: !!user });
   const historyQuery = useQuery({ queryKey: ['ai-report-jobs'], queryFn: () => listReportJobs(), enabled: tab === 'history' });

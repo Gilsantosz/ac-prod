@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { usePageAccess } from '@/hooks/usePageAccess';
 import { base44 } from '@/lib/localDb';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -12,6 +13,7 @@ import { toast } from 'sonner';
 import { Loader2, Plus, ArrowUp, ArrowDown, Trash2, Edit3, X, GitCommit, ListOrdered, CheckCircle2, AlertCircle } from 'lucide-react';
 
 export default function RouteTemplatesManager() {
+  const { canEdit, guardMutation } = usePageAccess('/rotas-produtivas');
   const qc = useQueryClient();
   const [selectedId, setSelectedId] = useState(null);
   const [showForm, setShowForm] = useState(false);
@@ -55,10 +57,10 @@ export default function RouteTemplatesManager() {
 
   // Mutations - Template
   const saveTemplate = useMutation({
-    mutationFn: (payload) =>
+    mutationFn: guardMutation((payload) =>
       editingTemplate
         ? base44.entities.RouteTemplate.update(editingTemplate.id, payload)
-        : base44.entities.RouteTemplate.create(payload),
+        : base44.entities.RouteTemplate.create(payload)),
     onSuccess: (data) => {
       qc.invalidateQueries({ queryKey: ['routeTemplates'] });
       toast.success(editingTemplate ? 'Roteiro atualizado!' : 'Roteiro criado com sucesso!');
@@ -72,7 +74,7 @@ export default function RouteTemplatesManager() {
   });
 
   const deleteTemplate = useMutation({
-    mutationFn: (id) => base44.entities.RouteTemplate.delete(id),
+    mutationFn: guardMutation((id) => base44.entities.RouteTemplate.delete(id)),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['routeTemplates'] });
       setSelectedId(null);
@@ -83,7 +85,7 @@ export default function RouteTemplatesManager() {
 
   // Mutations - Steps
   const addStep = useMutation({
-    mutationFn: (payload) => base44.entities.RouteTemplateStep.create(payload),
+    mutationFn: guardMutation((payload) => base44.entities.RouteTemplateStep.create(payload)),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['routeTemplateSteps', selectedId] });
       toast.success('Etapa adicionada ao roteiro!');
@@ -92,7 +94,7 @@ export default function RouteTemplatesManager() {
   });
 
   const removeStep = useMutation({
-    mutationFn: (id) => base44.entities.RouteTemplateStep.delete(id),
+    mutationFn: guardMutation((id) => base44.entities.RouteTemplateStep.delete(id)),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['routeTemplateSteps', selectedId] });
       toast.success('Etapa removida do roteiro.');
@@ -100,9 +102,9 @@ export default function RouteTemplatesManager() {
   });
 
   const updateStepSequence = useMutation({
-    mutationFn: async ({ stepId, sequence }) => {
+    mutationFn: guardMutation(async ({ stepId, sequence }) => {
       return base44.entities.RouteTemplateStep.update(stepId, { sequence });
-    },
+    }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['routeTemplateSteps', selectedId] });
     },
@@ -182,13 +184,13 @@ export default function RouteTemplatesManager() {
             Roteiros de Produção
           </h3>
           {!showForm && (
-            <Button size="sm" onClick={handleCreateTemplate} className="gap-1">
+            <Button size="sm" disabled={!canEdit} onClick={handleCreateTemplate} className="gap-1">
               <Plus className="w-4 h-4" /> Novo
             </Button>
           )}
         </div>
 
-        {showForm && (
+      {showForm && canEdit && (
           <Card className="p-4 border-border/60 shadow-sm space-y-4">
             <div className="flex justify-between items-center">
               <h4 className="font-semibold text-sm text-foreground">
@@ -347,6 +349,7 @@ export default function RouteTemplatesManager() {
                     size="icon"
                     variant="ghost"
                     className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                    disabled={!canEdit}
                     onClick={(e) => {
                       e.stopPropagation();
                       handleEditTemplate(t);
@@ -358,6 +361,7 @@ export default function RouteTemplatesManager() {
                     size="icon"
                     variant="ghost"
                     className="h-7 w-7 text-muted-foreground hover:text-destructive"
+                    disabled={!canEdit}
                     onClick={(e) => {
                       e.stopPropagation();
                       if (confirm('Deseja excluir este roteiro de produção permanentemente?')) {
@@ -441,7 +445,7 @@ export default function RouteTemplatesManager() {
                             size="icon"
                             variant="ghost"
                             className="h-7 w-7"
-                            disabled={index === 0}
+                            disabled={!canEdit || index === 0}
                             onClick={() => handleMove(index, 'up')}
                           >
                             <ArrowUp className="w-3.5 h-3.5" />
@@ -450,7 +454,7 @@ export default function RouteTemplatesManager() {
                             size="icon"
                             variant="ghost"
                             className="h-7 w-7"
-                            disabled={index === templateSteps.length - 1}
+                            disabled={!canEdit || index === templateSteps.length - 1}
                             onClick={() => handleMove(index, 'down')}
                           >
                             <ArrowDown className="w-3.5 h-3.5" />
@@ -459,6 +463,7 @@ export default function RouteTemplatesManager() {
                             size="icon"
                             variant="ghost"
                             className="h-7 w-7 text-destructive hover:bg-destructive/10"
+                            disabled={!canEdit}
                             onClick={() => removeStep.mutate(ts.id)}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -485,7 +490,7 @@ export default function RouteTemplatesManager() {
                         size="sm"
                         variant={exists ? 'secondary' : 'outline'}
                         className="h-8 text-xs gap-1"
-                        disabled={exists}
+                        disabled={!canEdit || exists}
                         onClick={() => handleAddStep(rs.code)}
                       >
                         <Plus className="w-3 h-3" />

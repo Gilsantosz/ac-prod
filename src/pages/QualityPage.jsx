@@ -14,6 +14,7 @@ import {
   Tooltip, Legend, CartesianGrid, PieChart, Pie, Cell, LabelList
 } from 'recharts';
 import { useAuth } from '@/lib/AuthContext';
+import { hasUserPermission } from '@/config/appRoutes';
 import { getQualityDashboardMetrics } from '@/lib/qualityService';
 import PageInsightsButton from '@/components/reports/PageInsightsButton';
 import { qualityPageInsights } from '@/lib/pageInsights';
@@ -67,8 +68,8 @@ export default function QualityPage() {
   const [detailsModalState, setDetailsModalState] = useState({ open: false, chartType: null });
 
   const userPermissions = {
-    manage_quality: user?.role === 'admin' || user?.role === 'manager' || user?.permissions?.manage_quality,
-    close_quality_nonconformities: user?.role === 'admin' || user?.role === 'manager' || user?.permissions?.close_quality_nonconformities,
+    manage_quality: hasUserPermission(user, 'manage_quality'),
+    close_quality_nonconformities: hasUserPermission(user, 'manage_quality') && hasUserPermission(user, 'close_quality_nonconformities'),
     admin: user?.role === 'admin'
   };
 
