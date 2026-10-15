@@ -10,6 +10,32 @@ import {
 import { normalizePagePermissions } from '@/components/users/PageAccessMatrix';
 
 describe('controle granular de acesso às páginas', () => {
+  it.each(['operator', 'viewer', 'supervisor', 'quality_manager', 'manager', 'admin'])('inclui a consulta como página própria no nível %s', role => {
+    const access = getRouteAccess('/consulta-pedidos');
+    expect(access).toMatchObject({ permission: 'view_order_consultation', viewPermission: 'view_order_consultation', legacyViewPermission: 'view_traceability' });
+    expect(pageAccessCatalog).toContainEqual(access);
+    const permissions = normalizePagePermissions({}, role);
+    expect(permissions.view_order_consultation).toBe(true);
+    expect(canUserViewRoute({ role, permissions }, '/consulta-pedidos')).toBe(true);
+    expect(canUserEditRoute({ role, permissions }, '/consulta-pedidos')).toBe(false);
+  });
+
+  it.each(['operator', 'viewer', 'supervisor', 'quality_manager', 'manager'])('controla consulta e Kanban independentemente para %s', role => {
+    const user = { role, permissions: { view_order_consultation: true, view_traceability: false } };
+    expect(canUserViewRoute(user, '/consulta-pedidos')).toBe(true);
+    expect(canUserViewRoute(user, '/rastreabilidade')).toBe(false);
+    const inverse = { role, permissions: { view_order_consultation: false, view_traceability: true } };
+    expect(canUserViewRoute(inverse, '/consulta-pedidos')).toBe(false);
+    expect(canUserViewRoute(inverse, '/rastreabilidade')).toBe(true);
+    expect(normalizePagePermissions(inverse.permissions, role).view_order_consultation).toBe(false);
+  });
+
+  it.each([true, false])('preserva o acesso legado %s ao visualizar e salvar um usuário existente', allowed => {
+    const user = { role: 'viewer', permissions: { view_traceability: allowed } };
+    expect(canUserViewRoute(user, '/consulta-pedidos')).toBe(allowed);
+    expect(normalizePagePermissions(user.permissions, user.role).view_order_consultation).toBe(allowed);
+  });
+
   it("não concede finalidade de RH a administradores e preserva autorização explícita por finalidade", () => {
     const admin = { role: "admin", permissions: {} };
     expect(canUserViewRoute(admin, "/pessoas-capacidade")).toBe(true);

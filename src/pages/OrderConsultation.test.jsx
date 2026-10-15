@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { decorateConsultationPieces } from '@/lib/orderConsultationModel.mjs';
 import OrderConsultation from './OrderConsultation';
 
-const mocks = vi.hoisted(() => ({ workspace: { context: null }, search: vi.fn(), load: vi.fn(), scroll: vi.fn() }));
+const mocks = vi.hoisted(() => ({ workspace: { context: null }, search: vi.fn(), load: vi.fn(), scroll: vi.fn(), contentScroll: vi.fn() }));
 const originalScroll = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView');
 afterAll(() => {
   if (originalScroll) Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', originalScroll);
@@ -34,10 +34,11 @@ const snapshot = () => ({
 });
 function renderPage(entry = '/consulta-pedidos') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[entry]}><OrderConsultation /></MemoryRouter></QueryClientProvider>);
+  return render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[entry]}><main data-app-scroll ref={element => { if (element) element.scrollTo = mocks.contentScroll; }}><OrderConsultation /></main></MemoryRouter></QueryClientProvider>);
 }
 beforeEach(() => {
   mocks.scroll.mockClear();
+  mocks.contentScroll.mockClear();
   Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: mocks.scroll });
   mocks.workspace.context = { id: sectorId, generation: 1, name: 'LSM' };
   mocks.search.mockResolvedValue({ sector_id: sectorId, has_more: false, options: [
@@ -118,13 +119,24 @@ describe('Consulta de Lotes e Pedidos', () => {
   });
 
   it('opens the full card population after a previous situation filter and keeps the card selected on repeat', async () => {
+    const outerScroll = vi.spyOn(window, 'scrollTo');
     const user = userEvent.setup(); renderPage(`/consulta-pedidos?kind=order&id=${orderId}`);
     await screen.findByText('00000003');
+    const content = screen.getByRole('main');
+    content.scrollTop = 250;
+    vi.spyOn(content, 'getBoundingClientRect').mockReturnValue({ top: 60 });
+    const result = screen.getByRole('region', { name: 'Relação de peças' });
+    vi.spyOn(result, 'getBoundingClientRect').mockReturnValue({ top: 600 });
     await user.selectOptions(screen.getByLabelText('Situação'), 'completed');
     expect(screen.getByText('00000001')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Sorrento 1' }));
     expect(screen.getByLabelText('Situação')).toHaveValue('all');
     expect(screen.getByText('00000002')).toBeInTheDocument();
+    expect(mocks.contentScroll).toHaveBeenCalledWith({ top: 774, behavior: 'smooth' });
+    expect(mocks.scroll).not.toHaveBeenCalled();
+    expect(outerScroll).not.toHaveBeenCalled();
+    expect(content.scrollTop).toBe(250);
+    expect(result).toHaveFocus();
     expect(screen.queryByText('00000001')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Sorrento 1' }));
     expect(screen.queryByText('00000003')).not.toBeInTheDocument();
@@ -154,6 +166,21 @@ describe('Consulta de Lotes e Pedidos', () => {
     expect(screen.queryByText('00000001')).not.toBeInTheDocument();
   });
 
+  it('respects reduced motion and never scrolls an ancestor outside the application content', async () => {
+    vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true });
+    const outerScroll = vi.spyOn(window, 'scrollTo');
+    const user = userEvent.setup(); renderPage(`/consulta-pedidos?kind=order&id=${orderId}`);
+    await user.click(await screen.findByRole('button', { name: 'Sorrento 1' }));
+    expect(mocks.contentScroll).toHaveBeenCalledWith({ top: 0, behavior: 'auto' });
+    screen.getByRole('main').removeAttribute('data-app-scroll');
+    mocks.contentScroll.mockClear();
+    await user.click(screen.getByRole('button', { name: 'Sorrento 1' }));
+    expect(screen.getByRole('region', { name: 'Relação de peças · Sorrento' })).toHaveFocus();
+    expect(mocks.contentScroll).not.toHaveBeenCalled();
+    expect(mocks.scroll).not.toHaveBeenCalled();
+    expect(outerScroll).not.toHaveBeenCalled();
+  });
+
   it('navigates directly to the correct summary and pagination for a 2676-piece general lot', async () => {
     const all = Array.from({ length: 2676 }, (_, i) => piece(i + 1, { piece_name: i < 60 ? 'SORRENTO' : 'Peça comum', completed_steps: i % 2 ? ['cut', 'edge'] : ['cut'] }));
     mocks.load.mockResolvedValue({ ...snapshot(), target: { kind: 'general_lot', id: orderId, code: '15855' }, rows: decorateConsultationPieces(all) });
@@ -163,7 +190,8 @@ describe('Consulta de Lotes e Pedidos', () => {
     await user.click(screen.getByRole('button', { name: 'Sorrento 60' }));
     const result = screen.getByRole('region', { name: 'Relação de peças · Sorrento' });
     expect(result).toHaveFocus();
-    expect(mocks.scroll).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+    expect(mocks.contentScroll).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
+    expect(mocks.scroll).not.toHaveBeenCalled();
     expect(within(result).getByText('60 peças · 60 registros no filtro')).toBeInTheDocument();
     expect(within(result).getByText('Exibindo 1–50 de 60 registros · Situação: Todas')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Peças do pedido \/ lote/ })).toHaveTextContent('2.676');

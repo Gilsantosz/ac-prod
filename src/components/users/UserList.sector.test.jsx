@@ -31,6 +31,25 @@ it('identifies administrators as global instead of claiming sector membership', 
   show({ ...profile, role: 'admin' });
   expect(screen.getByText('Administrador global')).toBeVisible();
 });
+it('preserves a legacy consultation denial when saving an existing user', async () => {
+  const save = vi.fn().mockResolvedValue();
+  show({ ...profile, permissions: { view_traceability: false, manage_lot_integrity: false } }, save);
+  fireEvent.click(screen.getByTitle('Editar colaborador'));
+  expect(screen.getByRole('button', { name: 'Visualizar Consulta de Lotes e Pedidos' })).toHaveAttribute('aria-pressed', 'false');
+  fireEvent.click(screen.getByRole('button', { name: 'Salvar alterações' }));
+  await waitFor(() => expect(save).toHaveBeenCalled());
+  expect(save.mock.calls[0][1].permissions).toMatchObject({ view_order_consultation: false, view_traceability: false });
+});
+it('saves consultation access independently of Kanban for an existing user', async () => {
+  const save = vi.fn().mockResolvedValue();
+  show({ ...profile, permissions: { view_traceability: false, manage_lot_integrity: false, view_order_consultation: false } }, save);
+  fireEvent.click(screen.getByTitle('Editar colaborador'));
+  fireEvent.click(screen.getByRole('button', { name: 'Visualizar Consulta de Lotes e Pedidos' }));
+  expect(screen.queryByRole('button', { name: 'Editar Consulta de Lotes e Pedidos' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Salvar alterações' }));
+  await waitFor(() => expect(save).toHaveBeenCalled());
+  expect(save.mock.calls[0][1].permissions).toMatchObject({ view_order_consultation: true, view_traceability: false });
+});
 it('loads the saved phone and normalizes an edited Brazilian number', async () => {
   const save = vi.fn().mockResolvedValue(); show({...profile, report_phone:'+5511999999999'},save);
   fireEvent.click(screen.getByTitle('Editar colaborador'));

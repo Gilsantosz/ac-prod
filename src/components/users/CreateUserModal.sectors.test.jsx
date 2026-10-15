@@ -22,9 +22,13 @@ describe('account sector creation',()=>{
   fireEvent.change(screen.getByLabelText('E-mail de acesso'),{target:{value:'fixture@example.test'}});
   fireEvent.change(screen.getByLabelText('Senha de acesso'),{target:{value:'SyntheticTest123!'}});
   fireEvent.change(screen.getByLabelText('Celular de contato / Telegram (opcional)'),{target:{value:'(11) 96666-6666'}});
+  const consultationAccess = screen.getByRole('button', {name:'Visualizar Consulta de Lotes e Pedidos'});
+  expect(consultationAccess).toHaveAttribute('aria-pressed','true');
+  fireEvent.click(consultationAccess);
   fireEvent.click(screen.getByRole('button',{name:'Cadastrar usuário'}));
   await waitFor(()=>expect(invite).toHaveBeenCalledTimes(1));
   expect(invite.mock.calls[0][5]).toBe('Corte CS');
+  expect(invite.mock.calls[0][4]).toMatchObject({view_order_consultation:false,view_traceability:true});
   expect(invite.mock.calls[0][6]).toEqual(['Corte CS']);
   expect(invite.mock.calls[0][7].sector_ids).toEqual(['cs']);
   expect(invite.mock.calls[0][7].report_phone).toBe('+5511966666666');

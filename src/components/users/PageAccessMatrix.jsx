@@ -25,9 +25,12 @@ export function normalizePagePermissions(permissions, role) {
   const normalizedRole = normalizeSystemRole(role);
   const normalized = { ...getRoleDefaultPermissions(normalizedRole), ...(permissions || {}) };
   pageAccessCatalog.forEach((page) => {
-    normalized[page.viewPermission] = checked(normalized, normalizedRole, page, 'view');
+    // Resolve saved/legacy grants before applying defaults, including explicit denials.
+    normalized[page.viewPermission] = checked(permissions, normalizedRole, page, 'view');
+  });
+  pageAccessCatalog.forEach((page) => {
     if (page.editPermission) {
-      normalized[page.editPermission] = checked(normalized, normalizedRole, page, 'edit');
+      normalized[page.editPermission] = checked(permissions, normalizedRole, page, 'edit');
       if (normalized[page.editPermission]) normalized[page.viewPermission] = true;
     }
   });
