@@ -24,6 +24,7 @@ const categoryTones = [
   'text-amber-700 dark:text-amber-300 bg-amber-500/10',
   'text-cyan-700 dark:text-cyan-300 bg-cyan-500/10',
   'text-indigo-700 dark:text-indigo-300 bg-indigo-500/10',
+  'text-orange-700 dark:text-orange-300 bg-orange-500/10',
 ];
 
 export default function OrderConsultation() {
@@ -109,7 +110,7 @@ export default function OrderConsultation() {
         </button>)}</div> : <div className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">Nenhum resultado disponível neste setor. Confira o número e o tipo da busca.</div>}
       {options.data.has_more && <p className="text-xs text-muted-foreground">Exibindo os primeiros 30 resultados. Digite mais números para restringir a busca.</p>}
     </section>}
-    {!validTarget && !search && <div className="rounded-2xl border border-dashed border-border p-10 text-center text-muted-foreground"><PackageSearch className="mx-auto mb-3 h-9 w-9 opacity-50" /><p className="font-medium text-foreground">Veja o que compõe o seu lote ou pedido</p><p className="mx-auto mt-2 max-w-xl text-sm">Consulte a quantidade prevista e localize Tamburato, Sorrento, Pivotante, Mão francesa, Mão amiga e peças com os dois lados acima de 1.200 mm.</p></div>}
+    {!validTarget && !search && <div className="rounded-2xl border border-dashed border-border p-10 text-center text-muted-foreground"><PackageSearch className="mx-auto mb-3 h-9 w-9 opacity-50" /><p className="font-medium text-foreground">Veja o que compõe o seu lote ou pedido</p><p className="mx-auto mt-2 max-w-xl text-sm">Consulte a quantidade prevista e localize Tamburato, Sorrento, Pivotante, Mão francesa, Mão amiga, marcenaria especial e peças com pelo menos um lado acima de 1.200 mm.</p></div>}
     {validTarget && detail.isPending && <p role="status" className="text-sm text-muted-foreground">Conferindo peças e classificações…</p>}
     {data?.found === false && <div role="status" className="rounded-xl border border-border p-6 text-sm">Registro não disponível no setor atual. Faça uma nova busca ou selecione o setor autorizado correspondente.</div>}
 
@@ -129,20 +130,20 @@ export default function OrderConsultation() {
       </div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Metric label={population === 'original' ? 'Peças do pedido / lote' : 'Peças de reposição'} value={summary.quantity} note={`${number(summary.records)} registros ativos`} onClick={() => { applyCategory('all'); applyStatus('all'); }} />
-        <Metric label="Peças especiais" value={summary.special_quantity} note="Sem duplicar múltiplas categorias" onClick={() => { applyCategory('special'); applyStatus('all'); }} />
-        <Metric label="Especiais não concluídas" value={summary.special_pending_quantity} note="Inclui bloqueios e roteiro a revisar" onClick={() => { applyCategory('special'); applyStatus('pending'); }} />
+        <Metric label="Peças especiais" value={summary.special_quantity} highlight={summary.special_quantity>0} note="Sem duplicar múltiplas categorias" onClick={() => { applyCategory('special'); applyStatus('all'); }} />
+        <Metric label="Especiais não concluídas" value={summary.special_pending_quantity} highlight={summary.special_pending_quantity>0} note="Inclui bloqueios e roteiro a revisar" onClick={() => { applyCategory('special'); applyStatus('pending'); }} />
         <Metric label="Dados a revisar" value={summary.review_records} note="Quantidade de registros com atenção" onClick={() => { applyCategory('all'); applyStatus('review'); }} />
       </div>
       {summary.invalid_quantity_records > 0 && <p role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-sm">Existem registros sem quantidade válida. Os totais em peças não incluem essas quantidades; confira “Dados a revisar”.</p>}
       {data.target.archived && <p role="status" className="rounded-xl border border-border p-3 text-sm">Este lote possui detalhes arquivados. A consulta mostra somente as peças ativas disponíveis, não o total histórico arquivado.</p>}
       <section className="space-y-3" aria-label="Destaques de peças especiais">
         <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-semibold">Peças que merecem atenção</h3><button type="button" onClick={() => { applyCategory('all'); applyStatus('all'); }} className="text-xs font-semibold text-primary underline-offset-4 hover:underline">Limpar filtros</button></div>
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">{CONSULTATION_CATEGORIES.map(([code,label],index) => <button type="button" key={code} aria-pressed={category===code}
-          onClick={() => applyCategory(category===code ? 'all' : code)} className={cn('rounded-2xl border bg-card p-4 text-left shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', category===code ? 'border-primary ring-1 ring-primary/30' : 'border-border/60 hover:border-primary/40')}>
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">{CONSULTATION_CATEGORIES.map(([code,label],index) => <button type="button" key={code} aria-pressed={category===code}
+          onClick={() => applyCategory(category===code ? 'all' : code)} className={cn('rounded-2xl border bg-card p-4 text-left shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', category===code ? 'border-primary ring-1 ring-primary/30' : summary.categories?.[code]>0 ? 'border-primary/40 bg-primary/5 hover:border-primary/60' : 'border-border/60 hover:border-primary/40')}>
           <span className={cn('mb-3 inline-flex rounded-lg p-2',categoryTones[index])}>{code==='large' ? <Ruler className="h-4 w-4" /> : <Layers className="h-4 w-4" />}</span>
-          <span className="block text-xs font-medium text-muted-foreground">{label}</span><span className="mt-1 block text-2xl font-extrabold">{number(summary.categories?.[code])}</span>
+          <span className="block text-xs font-medium text-muted-foreground">{label}</span><span className={cn('mt-1 block text-2xl font-extrabold',summary.categories?.[code]>0 && 'text-primary')}>{number(summary.categories?.[code])}</span>
         </button>)}</div>
-        <p className="text-xs leading-relaxed text-muted-foreground">Categorias podem se sobrepor; o total de especiais conta cada peça uma vez. “Dimensões &gt; 1.200” exige comprimento <strong>e</strong> largura acima de 1.200 mm. Componentes não equivalem a conjuntos montados.</p>
+        <p className="text-xs leading-relaxed text-muted-foreground">Categorias podem se sobrepor; o total de especiais conta cada peça uma vez. “Dimensões &gt; 1.200 mm” considera comprimento <strong>ou</strong> largura acima de 1.200 mm. “Marcenaria especial” inclui peças manuais, como Gallardo, e peças com Marcenaria no cadastro ou roteiro. Componentes não equivalem a conjuntos montados.</p>
       </section>
       <section className="overflow-hidden rounded-2xl border border-border/60 bg-card shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 p-4">
@@ -151,15 +152,15 @@ export default function OrderConsultation() {
             <option value="all">Todas</option><option value="pending">Não concluídas</option><option value="completed">Concluídas</option><option value="blocked">Bloqueadas</option><option value="review">Dados a revisar</option>
           </select></label>
         </div>
-        <div className="overflow-x-auto"><table className="w-full min-w-[820px] text-left text-sm">
-          <thead className="bg-secondary/40 text-xs text-muted-foreground"><tr>{['Código / Pedido','Peça / Ambiente','Medidas (mm)','Destaques','Situação',''].map((heading,index) => <th scope="col" key={index} className="px-4 py-3 font-medium">{heading || <span className="sr-only">Detalhes</span>}</th>)}</tr></thead>
-          <tbody className="divide-y divide-border/50">{rows.map(piece => <tr key={piece.id} className="hover:bg-secondary/20">
-            <td className="px-4 py-3"><p className="font-mono font-semibold">{piece.traceability_code || 'Sem código'}</p><p className="mt-1 text-xs text-muted-foreground">Pedido {piece.order_number || '—'}</p></td>
-            <td className="max-w-sm px-4 py-3"><p className="line-clamp-2 font-medium" title={piece.piece_name}>{piece.piece_name || piece.description || 'Sem descrição'}</p><p className="mt-1 text-xs text-muted-foreground">{piece.environment || 'Ambiente não informado'}</p></td>
-            <td className="whitespace-nowrap px-4 py-3 text-xs">{formatConsultationMeasure(piece.length)} × {formatConsultationMeasure(piece.width)} × {formatConsultationMeasure(piece.thickness)}<p className="mt-1 text-muted-foreground">Qtd.: {piece.quantity ?? '—'}</p></td>
-            <td className="max-w-xs px-4 py-3"><PieceTags piece={piece} /></td>
-            <td className="px-4 py-3"><Badge variant="outline" className={cn('whitespace-nowrap',piece.progress.state==='blocked' && 'border-destructive/30 text-destructive',piece.progress.state==='completed' && 'border-emerald-500/30 text-emerald-700 dark:text-emerald-300')}>{STATE_LABELS[piece.progress.state]}</Badge></td>
-            <td className="px-4 py-3"><Button variant="ghost" size="sm" aria-label={`Ver detalhes da peça ${piece.traceability_code || piece.id}`} onClick={() => setPieceId(piece.id)}>Detalhes<ArrowUpRight className="ml-1 h-3.5 w-3.5" /></Button></td>
+        <div className="md:overflow-x-auto"><table className="block w-full text-left text-sm md:table md:min-w-[820px]">
+          <thead className="hidden bg-secondary/40 text-xs text-muted-foreground md:table-header-group"><tr>{['Código / Pedido','Peça / Ambiente','Medidas (mm)','Destaques','Situação',''].map((heading,index) => <th scope="col" key={index} className="px-4 py-3 font-medium">{heading || <span className="sr-only">Detalhes</span>}</th>)}</tr></thead>
+          <tbody className="block divide-y divide-border/50 md:table-row-group">{rows.map(piece => <tr key={piece.id} className={cn('grid grid-cols-2 py-3 hover:bg-secondary/20 md:table-row md:py-0',piece.classification.categories.length>0 && 'bg-primary/5')}>
+            <td className="col-span-2 block min-w-0 px-4 py-2 md:table-cell md:py-3"><p className="break-all font-mono text-xs font-semibold md:text-sm">{piece.traceability_code || 'Sem código'}</p><p className="mt-1 text-xs text-muted-foreground">Pedido {piece.order_number || '—'}</p></td>
+            <td className="col-span-2 block min-w-0 px-4 py-2 md:table-cell md:max-w-sm md:py-3"><p className="break-words font-medium md:line-clamp-2" title={piece.piece_name}>{piece.piece_name || piece.description || 'Sem descrição'}</p><p className="mt-1 text-xs text-muted-foreground">{piece.environment || 'Ambiente não informado'}</p></td>
+            <td className="block px-4 py-2 text-xs md:table-cell md:whitespace-nowrap md:py-3">{formatConsultationMeasure(piece.length)} × {formatConsultationMeasure(piece.width)} × {formatConsultationMeasure(piece.thickness)} mm<p className="mt-1 text-muted-foreground">Qtd.: {piece.quantity ?? '—'}</p></td>
+            <td className="block min-w-0 px-4 py-2 md:table-cell md:max-w-xs md:py-3"><PieceTags piece={piece} /></td>
+            <td className="block px-4 py-2 md:table-cell md:py-3"><Badge variant="outline" className={cn('whitespace-nowrap',piece.progress.state==='blocked' && 'border-destructive/30 text-destructive',piece.progress.state==='completed' && 'border-emerald-500/30 text-emerald-700 dark:text-emerald-300')}>{STATE_LABELS[piece.progress.state]}</Badge></td>
+            <td className="block px-4 py-2 text-right md:table-cell md:py-3 md:text-left"><Button variant="ghost" size="sm" aria-label={`Ver detalhes da peça ${piece.traceability_code || piece.id}`} onClick={() => setPieceId(piece.id)}>Detalhes<ArrowUpRight className="ml-1 h-3.5 w-3.5" /></Button></td>
           </tr>)}</tbody>
         </table></div>
         {!rows.length && <p role="status" className="p-8 text-center text-sm text-muted-foreground">Nenhuma peça ativa neste filtro. Os totais acima consideram toda a composição selecionada.</p>}
@@ -187,9 +188,9 @@ export default function OrderConsultation() {
     </Sheet>
   </div>;
 }
-function Metric({label,value,note,onClick}) {
-  return <button type="button" onClick={onClick} className="rounded-2xl border border-border/60 bg-card p-4 text-left shadow-sm transition hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><span className="text-xs font-medium text-muted-foreground">{label}</span><span className="mt-2 block text-3xl font-extrabold tracking-tight">{number(value)}</span><span className="mt-2 block text-[11px] leading-relaxed text-muted-foreground">{note}</span></button>;
+function Metric({label,value,note,onClick,highlight=false}) {
+  return <button type="button" onClick={onClick} className={cn('rounded-2xl border bg-card p-4 text-left shadow-sm transition hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',highlight ? 'border-primary/40 bg-primary/5' : 'border-border/60')}><span className="text-xs font-medium text-muted-foreground">{label}</span><span className={cn('mt-2 block text-3xl font-extrabold tracking-tight',highlight && 'text-primary')}>{number(value)}</span><span className="mt-2 block text-[11px] leading-relaxed text-muted-foreground">{note}</span></button>;
 }
 function PieceTags({piece}) {
-  return <div className="flex flex-wrap gap-1.5">{piece.classification.categories.map(tag => <Badge key={tag} variant="secondary" className="text-[10px]">{CATEGORY_LABELS[tag] || tag}</Badge>)}{piece.needs_review && <Badge variant="outline" className="border-amber-500/30 text-[10px] text-amber-700 dark:text-amber-300">A revisar</Badge>}{piece.is_rework && <Badge variant="outline" className="text-[10px]">Retrabalho</Badge>}{!piece.classification.categories.length && !piece.needs_review && <span className="text-xs text-muted-foreground">Sem destaque especial</span>}</div>;
+  return <div className="flex flex-wrap gap-1.5">{piece.classification.categories.map(tag => <Badge key={tag} variant="outline" className="border-primary/30 bg-primary/10 text-[10px] text-primary">{CATEGORY_LABELS[tag] || tag}</Badge>)}{piece.needs_review && <Badge variant="outline" className="border-amber-500/30 text-[10px] text-amber-700 dark:text-amber-300">A revisar</Badge>}{piece.is_rework && <Badge variant="outline" className="text-[10px]">Retrabalho</Badge>}{!piece.classification.categories.length && !piece.needs_review && <span className="text-xs text-muted-foreground">Sem destaque especial</span>}</div>;
 }

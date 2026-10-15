@@ -1,6 +1,6 @@
 # LeoFlow — Consulta de Lotes e Pedidos
 
-Versão do pacote: 1.0, preparada em 15/10/2026.
+Versão da classificação: 2, atualizada em 15/10/2026.
 Rota após integração: `/consulta-pedidos`.
 
 ## Integração e publicação
@@ -13,7 +13,7 @@ Esta versão é somente leitura. **Não exige migração, nova tabela, função 
 
 Pesquisa por lote geral/carga, lote do pedido, número de pedido e código de barras completo. Havendo mais de um resultado, apresenta opções identificadas, sem escolher silenciosamente uma delas. O cadastro existente é a fonte dos dados, sem gerar cópias de pedidos ou peças.
 
-A página apresenta composição original e reposições separadas; quantidade total; quantidade de peças especiais sem duplicidade entre categorias; especiais não concluídas; registros com dados a revisar; seis filtros clicáveis; tabela paginada; e painel lateral com identificação, medidas, origem da classificação e situação do roteiro. O detalhe oferece acesso à busca da Rastreabilidade com o código preenchido.
+A página apresenta composição original e reposições separadas; quantidade total; quantidade de peças especiais sem duplicidade entre categorias; especiais não concluídas; registros com dados a revisar; sete filtros clicáveis; tabela paginada; e painel lateral com identificação, medidas, origem da classificação e situação do roteiro. Cards com peças recebem realce. Em telas pequenas cada linha mostra código, descrição completa, medidas, destaques e situação sem rolagem horizontal. O detalhe oferece acesso à busca da Rastreabilidade com o código preenchido.
 
 As classes e os componentes usam o tema atual. A página é registrada no menu Operação e utiliza a permissão existente `view_traceability`, além do workspace de setor existente. Não modifica o fluxo de Coleta, metas, gamificação ou lançamentos.
 
@@ -21,9 +21,11 @@ As classes e os componentes usam o tema atual. A página é registrada no menu O
 
 O nome e a descrição são normalizados para reconhecimento de maiúsculas/minúsculas e acentos. Os tipos reconhecidos são Tamburato, Sorrento, Pivotante, Mão francesa e Mão amiga. Menções encontradas exclusivamente no material geram revisão, não confirmação automática do produto.
 
-A regra dimensional usa os campos `length` e `width` da peça em milímetros: ambos precisam ser finitos, positivos e estritamente maiores que 1.200. Não usa `height` nem as dimensões de chapa escritas no material. 1.300 × 1.250 entra; 2.400 × 800 não entra; 1.200 × 1.500 não entra. Valores inválidos exigem revisão.
+A regra dimensional usa os campos `length` e `width` da peça em milímetros: pelo menos um lado precisa ser finito, positivo e estritamente maior que 1.200. Não usa `height` nem as dimensões de chapa escritas no material. 1.300 × 1.250, 2.400 × 800 e 1.200 × 1.500 entram; 1.200 × 800 não entra. Valores inválidos exigem revisão, sem ocultar um lado conhecido acima do limite.
 
-Quando o texto confirma painel e ambas as medidas ultrapassam o limite, a classificação é Painel grande. Quando só a medida atende, a peça recebe Dimensão especial — revisar tipo. As duas classificações são agrupadas no filtro Dimensões > 1.200.
+Quando o texto confirma painel e pelo menos uma medida ultrapassa o limite, a classificação é Painel grande. Quando só a medida atende, a peça recebe Dimensão especial — revisar tipo. As duas classificações são agrupadas no filtro Dimensões > 1.200 mm.
+
+Marcenaria especial considera os campos `manual_joinery`, `manual_joinery_reason` e `requires_joinery`, além da etapa Marcenaria/joinery no roteiro, etapa atual ou etapas concluídas. Peças manuais Gallardo são identificadas pelo cadastro existente, mesmo sem os cinco termos originais no nome. O motivo de cadastro aparece no detalhe. Uma peça manual que também tenha dimensão especial ou tipo conhecido continua contando uma única vez no total de especiais.
 
 Uma peça pode receber mais de uma categoria, mas entra uma única vez no indicador de especiais. Componentes de tamburato são contabilizados como peças/componentes, nunca automaticamente como conjuntos montados. Leituras em várias etapas não aumentam a composição.
 
@@ -53,15 +55,15 @@ Novos arquivos de produção:
 - `src/lib/orderConsultationService.js`: leitura paginada e relacionada.
 - `src/lib/orderConsultationModel.mjs`: regras e contagens puras.
 
-Testes: `src/lib/orderConsultation.test.js` integra ao Vitest as 35 verificações executáveis de `tests/order-consultation/check.mjs`. `src/pages/OrderConsultation.test.jsx` verifica busca, filtros sem alteração dos totais, separação das reposições, detalhe e atalho com zeros iniciais, erro de leitura e bloqueio sem setor.
+Testes: `src/lib/orderConsultation.test.js` integra ao Vitest as 39 verificações executáveis de `tests/order-consultation/check.mjs`. O adaptador de consulta projeta somente os campos solicitados, para detectar omissões na leitura de marcenaria. `src/pages/OrderConsultation.test.jsx` verifica busca, filtros sem alteração dos totais, separação das reposições, detalhe e atalho com zeros iniciais, erro de leitura, bloqueio sem setor, os Gallardo manuais e painel com apenas um lado acima do limite.
 
 O instalador faz alterações pontuais em `src/App.jsx`, `src/config/appRoutes.js` e `src/components/traceability/LotSearch.jsx`. Ele não substitui esses arquivos por versões antigas completas, não instala dependências, não muda o Worker e não executa commit/push/deploy. Confere todos os pontos antes de escrever, rejeita conflitos e mantém backup temporário fora do repositório.
 
 ## Validação necessária no projeto completo
 
-Os 35 testes de lógica e serviço com dados sintéticos passaram no ambiente de preparação. Eles cobrem limites dimensionais, classificação, somas, registros duplicados/inativos, reposições, paginação acima de 500 registros, FK alternativa, erros, cancelamento e troca de setor simulada. Não são testes de segurança com usuários reais.
+Os testes de lógica e serviço com dados sintéticos cobrem limites dimensionais, classificação, marcenaria manual, somas, registros duplicados/inativos, reposições, paginação acima de 500 registros, FK alternativa, erros, cancelamento e troca de setor simulada. Não são testes de segurança com usuários reais.
 
-Os quatro testes de interface também passaram no Vitest com os componentes reais e serviços simulados. Esses testes não substituem a validação autenticada em navegador com usuários LSM/CS.
+Os testes de interface usam os componentes reais e serviços simulados. Esses testes não substituem a validação autenticada em navegador com usuários LSM/CS.
 
 É obrigatório executar no checkout real: lint, typecheck, suíte unitária, auditoria existente e build; testar a tela no navegador; e conferir usuários/setores LSM e CS. A validação de sintaxe isolada não substitui essas etapas. Não publicar com falhas ou remover verificações para obter um resultado verde.
 
