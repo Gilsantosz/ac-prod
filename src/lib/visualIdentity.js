@@ -80,6 +80,8 @@ const productKinds = {
   special: visual('special', BadgeCheck, 'green'),
   pending: visual('pending', ClipboardList, 'orange'),
   review: visual('review', Flag, 'rose'),
+  special_box: visual('special_box', Package, 'orange'),
+  standard_packaging: visual('standard_packaging', Package, 'blue'),
   tamburato: visual('tamburato', Layers, 'green'),
   sorrento: visual('sorrento', DoorOpen, 'blue'),
   pivotante: visual('pivotante', DoorOpen, 'orange'),
