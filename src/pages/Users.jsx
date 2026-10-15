@@ -5,6 +5,8 @@ import { useState, useEffect } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import { base44 } from '@/lib/localDb';
 import { useReportContacts } from '@/hooks/useReportContacts';
+import { canUserViewRoute, canUserEditRoute } from '@/config/appRoutes';
+import { useAuth } from '@/lib/AuthContext';
 import ReportGroupsPanel from '@/components/users/ReportGroupsPanel';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -29,6 +31,7 @@ import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 export default function Users({ reportsOnly = false }) {
+  const { user: authorizationUser } = useAuth();
   const context = getWorkspaceContext();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -47,18 +50,14 @@ export default function Users({ reportsOnly = false }) {
 
   // Carregar dados de autenticação do usuário atual
   const { data: me, isLoading: loadingMe } = useQuery({
-    queryKey: ['me'],
+    queryKey: ['me', authorizationUser?.id, authorizationUser?.permission_version],
     queryFn: () => base44.auth.me(),
   });
 
-  const canManageReports = ['admin','manager'].includes(me?.role) || me?.permissions?.schedule_reports || me?.permissions?.send_reports || me?.permissions?.manage_automations;
-  const canManageUsers = reportsOnly ? Boolean(canManageReports) :
-    me?.role === 'admin' ||
-    me?.role === 'manager' ||
-    me?.role === 'supervisor' ||
-    Boolean(me?.permissions?.manage_users);
-  const canViewUsers = canManageUsers || Boolean(me?.permissions?.view_users);
-  const canManageOperators = canManageUsers || Boolean(me?.permissions?.manage_operators);
+  const canManageReports = canUserEditRoute(authorizationUser, '/envio-relatorios');
+  const canManageUsers = reportsOnly ? canManageReports : canUserEditRoute(authorizationUser, '/usuarios');
+  const canViewUsers = canUserViewRoute(authorizationUser, reportsOnly ? '/envio-relatorios' : '/usuarios');
+  const canManageOperators = canUserEditRoute(authorizationUser, '/operadores');
   const telegramState = useReportContacts({enabled: reportsOnly && Boolean(canManageReports)});
 
   const allowedTabs = canManageUsers
@@ -333,7 +332,7 @@ export default function Users({ reportsOnly = false }) {
         icon={UsersIcon}
       />
 
-      {!reportsOnly && me?.role === 'admin' && <AccountSectorAccessPanel users={users} focusProfileId={sectorProfileToReview} />}
+      {!reportsOnly && authorizationUser?.role === 'admin' && <AccountSectorAccessPanel users={users} focusProfileId={sectorProfileToReview} />}
 
       <Tabs value={activeTab} onValueChange={handleTabChange} className="space-y-6">
         <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1 bg-muted/60 p-1 rounded-xl">
@@ -372,13 +371,13 @@ export default function Users({ reportsOnly = false }) {
               onOpenChange={setIsCreateModalOpen}
               onInvite={handleInvite}
               saving={saving}
-              creator={me}
+              creator={authorizationUser}
             />
           )}
           <UserList
             users={users}
-            currentUserId={me?.id}
-            currentUser={me}
+            currentUserId={authorizationUser?.id}
+            currentUser={authorizationUser}
             readOnly={!canManageUsers}
             onOpenCreateModal={() => setIsCreateModalOpen(true)}
             onUpdate={(id, payload) => updateUser.mutateAsync({ id, payload })}

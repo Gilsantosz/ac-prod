@@ -5,7 +5,7 @@ import { Trash2, Pencil } from 'lucide-react';
 
 const fmt = (n) => (Number(n) || 0).toLocaleString('pt-BR');
 
-export default function MonthlyGoalList({ goals = [], onDelete, onEdit, dailyPreview }) {
+export default function MonthlyGoalList({ goals = [], onDelete, onEdit, dailyPreview, readOnly = false }) {
   return (
     <Card>
       <CardHeader><CardTitle className="text-base">Metas mensais cadastradas</CardTitle></CardHeader>
@@ -32,7 +32,7 @@ export default function MonthlyGoalList({ goals = [], onDelete, onEdit, dailyPre
                   <TableCell className="text-right font-medium text-blue-700">{fmt(dailyPreview(g.monthlyTarget, g.month))}</TableCell>
                   <TableCell className="text-right">
                     <div className="flex items-center justify-end gap-1">
-                      {onEdit && (
+                      {onEdit && !readOnly && (
                         <Button
                           variant="ghost"
                           size="icon"
@@ -46,6 +46,7 @@ export default function MonthlyGoalList({ goals = [], onDelete, onEdit, dailyPre
                       <Button
                         variant="ghost"
                         size="icon"
+                        disabled={readOnly}
                         onClick={() => {
                           if (confirm(`Deseja realmente excluir a meta mensal da célula "${g.cell}" (${g.month})?`)) {
                             onDelete(g.id);

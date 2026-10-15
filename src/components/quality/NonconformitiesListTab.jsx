@@ -320,7 +320,7 @@ export default function NonconformitiesListTab({ userPermissions = {} }) {
                       </Button>
                     )}
 
-                    {nc.status !== 'closed' && (userPermissions.close_quality_nonconformities || userPermissions.manage_quality) && (
+                    {nc.status !== 'closed' && (userPermissions.close_quality_nonconformities ?? userPermissions.manage_quality) && (
                       <Button
                         type="button"
                         size="sm"

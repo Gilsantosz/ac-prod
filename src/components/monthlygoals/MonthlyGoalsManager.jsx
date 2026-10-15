@@ -7,8 +7,10 @@ import { calendarMap, workdaysInMonth, dailyTargetFromMonthly, dailyDistribution
 import MonthlyGoalForm from './MonthlyGoalForm';
 import MonthlyGoalList from './MonthlyGoalList';
 import WorkdayCalendarEditor from './WorkdayCalendarEditor';
+import { usePageAccess } from '@/hooks/usePageAccess';
 
 export default function MonthlyGoalsManager() {
+  const { canEdit, guardMutation } = usePageAccess('/celulas-metas');
   const queryClient = useQueryClient();
   const [saving, setSaving] = useState(false);
   const [editingGoal, setEditingGoal] = useState(null);
@@ -32,7 +34,7 @@ export default function MonthlyGoalsManager() {
   const dailyDistribution = (monthly, month) => dailyDistributionFromMonthly(monthly, month, map);
 
   const createGoal = useMutation({
-    mutationFn: (payload) => base44.entities.MonthlyGoal.create(payload),
+    mutationFn: guardMutation((payload) => base44.entities.MonthlyGoal.create(payload)),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['monthlyGoals'] });
       toast.success('Meta mensal salva');
@@ -41,7 +43,7 @@ export default function MonthlyGoalsManager() {
   });
 
   const removeGoal = useMutation({
-    mutationFn: (id) => base44.entities.MonthlyGoal.delete(id),
+    mutationFn: guardMutation((id) => base44.entities.MonthlyGoal.delete(id)),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['monthlyGoals'] });
       toast.success('Meta removida');
@@ -49,17 +51,17 @@ export default function MonthlyGoalsManager() {
   });
 
   const toggleDay = useMutation({
-    mutationFn: async ({ date, isWorkday }) => {
+    mutationFn: guardMutation(async ({ date, isWorkday }) => {
       const existing = calendar.find((c) => c.date === date);
       if (existing) return base44.entities.WorkdayCalendar.update(existing.id, { isWorkday });
       return base44.entities.WorkdayCalendar.create({ date, isWorkday });
-    },
+    }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['workdayCalendar'] }),
     onError: () => toast.error('Falha ao atualizar calendário'),
   });
 
   const updateGoal = useMutation({
-    mutationFn: ({ id, payload }) => base44.entities.MonthlyGoal.update(id, payload),
+    mutationFn: guardMutation(({ id, payload }) => base44.entities.MonthlyGoal.update(id, payload)),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['monthlyGoals'] });
       toast.success('Meta mensal atualizada');
@@ -81,7 +83,7 @@ export default function MonthlyGoalsManager() {
 
   return (
     <div className="space-y-6">
-      <MonthlyGoalForm
+      {canEdit ? <MonthlyGoalForm
         onSubmit={handleSubmit}
         saving={saving}
         cells={activeCells}
@@ -90,10 +92,10 @@ export default function MonthlyGoalsManager() {
         dailyDistribution={dailyDistribution}
         goals={goals}
         editingGoal={editingGoal}
-      />
+      /> : <p className="text-sm text-muted-foreground">Somente consulta. A edição de metas e calendário não está autorizada.</p>}
 
-      <WorkdayCalendarEditor entries={calendar} onToggle={(date, isWorkday) => toggleDay.mutate({ date, isWorkday })} />
-      <MonthlyGoalList goals={goals} onDelete={(id) => removeGoal.mutate(id)} onEdit={(g) => setEditingGoal(g)} dailyPreview={dailyPreview} />
+      <WorkdayCalendarEditor readOnly={!canEdit} entries={calendar} onToggle={(date, isWorkday) => toggleDay.mutate({ date, isWorkday })} />
+      <MonthlyGoalList readOnly={!canEdit} goals={goals} onDelete={(id) => removeGoal.mutate(id)} onEdit={(g) => setEditingGoal(g)} dailyPreview={dailyPreview} />
     </div>
   );
 }

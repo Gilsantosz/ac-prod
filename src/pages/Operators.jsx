@@ -39,6 +39,7 @@ import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { useCells } from '@/hooks/useCells';
 import { useAuth } from '@/lib/AuthContext';
+import { usePageAccess } from '@/hooks/usePageAccess';
 import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { visibleOperator } from '@/lib/selectedSectorPresentation';
 import { fetchProductionMachines } from '@/lib/traceabilityService';
@@ -53,6 +54,7 @@ import {
 } from '@/lib/operatorAdminService';
 
 export default function Operators() {
+  const { canEdit, guardMutation } = usePageAccess('/operadores');
   const context = getWorkspaceContext();
   const queryClient = useQueryClient();
   const { user } = useAuth();
@@ -111,7 +113,7 @@ export default function Operators() {
 
   // Mutações
   const createMut = useMutation({
-    mutationFn: createOperator,
+    mutationFn: guardMutation(createOperator),
     onSuccess: () => {
       invalidateOperators();
       toast.success('Operador cadastrado com sucesso!');
@@ -121,7 +123,7 @@ export default function Operators() {
   });
 
   const updateMut = useMutation({
-    mutationFn: ({ id, data }) => updateOperator(id, data),
+    mutationFn: guardMutation(({ id, data }) => updateOperator(id, data)),
     onSuccess: () => {
       invalidateOperators();
       toast.success('Operador atualizado com sucesso!');
@@ -131,7 +133,7 @@ export default function Operators() {
   });
 
   const toggleStatusMut = useMutation({
-    mutationFn: ({ id, data }) => updateOperator(id, data),
+    mutationFn: guardMutation(({ id, data }) => updateOperator(id, data)),
     onSuccess: () => {
       invalidateOperators();
       toast.success('Status do operador atualizado!');
@@ -140,7 +142,7 @@ export default function Operators() {
   });
 
   const unlockMut = useMutation({
-    mutationFn: unlockOperator,
+    mutationFn: guardMutation(unlockOperator),
     onSuccess: () => {
       invalidateOperators();
       toast.success('Operador desbloqueado com sucesso!');
@@ -150,7 +152,7 @@ export default function Operators() {
   });
 
   const deleteMut = useMutation({
-    mutationFn: ({ id, confirmation }) => deleteOperator(id, confirmation),
+    mutationFn: guardMutation(({ id, confirmation }) => deleteOperator(id, confirmation)),
     onSuccess: () => {
       invalidateOperators();
       queryClient.invalidateQueries({ queryKey: ['operators'] });
@@ -281,7 +283,7 @@ export default function Operators() {
           </Button>
           <Button
             onClick={handleCreateClick}
-            disabled={loadingData || Boolean(dataError)}
+            disabled={!canEdit || loadingData || Boolean(dataError)}
             className="cells-primary-button"
           >
             <Plus className="size-5" /> Novo Operador
@@ -490,7 +492,7 @@ export default function Operators() {
                   </p>
                 )}
                 <footer className="operators-card-footer">
-                  <Button variant="ghost" onClick={() => handleEditClick(op)}>
+                  <Button variant="ghost" disabled={!canEdit} onClick={() => handleEditClick(op)}>
                     <Edit2 className="size-5" /> Editar
                   </Button>
                   <Button
@@ -505,6 +507,7 @@ export default function Operators() {
                         variant="ghost"
                         size="icon"
                         aria-label={`Mais ações para ${op.name}`}
+                        disabled={!canEdit}
                         className="operators-more"
                       >
                         <MoreVertical className="size-5" />
@@ -606,7 +609,7 @@ export default function Operators() {
       )}
 
       {/* Modal de Formulário (Add/Edit) */}
-      {formModalOpen && (
+      {formModalOpen && canEdit && (
         <OperatorFormModal
           operator={selectedOperator}
           activeCells={activeCells}

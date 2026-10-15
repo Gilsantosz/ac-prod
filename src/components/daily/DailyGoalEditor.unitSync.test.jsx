@@ -2,9 +2,9 @@ import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ goals: vi.fn(), upsert: vi.fn() }));
+const mocks = vi.hoisted(() => ({ goals: vi.fn(), upsert: vi.fn(), user: null }));
 vi.mock('@/lib/cellsGoalsService', () => ({ getEffectiveProductionGoals: mocks.goals }));
-vi.mock('@/lib/AuthContext', () => ({ useAuth: () => ({ user: { id: 'admin', role: 'admin' } }) }));
+vi.mock('@/lib/AuthContext', () => ({ useAuth: () => ({ user: mocks.user }) }));
 vi.mock('@/hooks/useOperatorSession', () => ({ useOperatorSession: () => ({ isLoggedIn: false }) }));
 vi.mock('@/lib/supabaseClient', () => ({ supabase: { from: () => ({ upsert: mocks.upsert }) } }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() } }));
@@ -23,6 +23,7 @@ const cells = [{ id: 'cut', name: 'Corte' }];
 const goal = { id: 'pieces', date: '2026-07-27', cell_name: 'Corte', shift: '1º Turno', metric_unit: 'pieces', metric_unit_label: 'peças', metric_name: 'Peças produzidas', target: 150, capacity: 200 };
 
 beforeEach(() => {
+  mocks.user={id:'admin',role:'admin'};
   mocks.goals.mockReset().mockResolvedValue([goal]);
   mocks.upsert.mockReset().mockImplementation(payload => ({ error: null,
     select: () => ({ single: async () => ({ data: { id: 'saved', ...payload }, error: null }) }),
@@ -30,6 +31,12 @@ beforeEach(() => {
 });
 
 describe('DailyGoalEditor uses the same effective unit as Daily Summary', () => {
+  it('respects an unchecked edit permission even for a manager with a legacy goal grant', async()=>{
+    mocks.user={id:'manager',role:'manager',permissions:{view_cells:true,manage_cells:false,manage_goals:true}};
+    render(<DailyGoalEditor date="2026-09-29" activeCells={cells}/>);
+    await waitFor(()=>expect(screen.getByRole('button',{name:'Salvar meta'})).toBeDisabled());
+    fireEvent.click(screen.getByRole('button',{name:'Salvar meta'}));expect(mocks.upsert).not.toHaveBeenCalled();
+  });
   it('prefills pieces instead of the cell-name default sheets, and saves that unit', async () => {
     const onSaved = vi.fn();
     render(<DailyGoalEditor date="2026-09-29" activeCells={cells} onSaved={onSaved} />);

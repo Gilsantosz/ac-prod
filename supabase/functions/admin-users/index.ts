@@ -109,13 +109,18 @@ Deno.serve(async (request) => {
       .maybeSingle() as { data: CallerProfile | null };
 
     const callerRole = normalizeRole(caller?.role);
+    const profilePageDenied = ['view_users', 'manage_users'].some(key =>
+      Object.prototype.hasOwnProperty.call(caller?.permissions || {}, key) && caller?.permissions?.[key] !== true);
     const isAuthorized = Boolean(
       caller
       && caller.active !== false
       && (
-        ['admin', 'manager', 'supervisor'].includes(callerRole)
-        || caller.permissions?.manage_users === true
-        || caller.permissions?.manage_operators === true
+        callerRole === 'admin'
+        || (!profilePageDenied && (
+          ['manager', 'supervisor'].includes(callerRole)
+          || caller.permissions?.manage_users === true
+          || caller.permissions?.manage_operators === true
+        ))
       )
     );
 

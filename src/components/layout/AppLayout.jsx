@@ -86,19 +86,7 @@ function AppShell() {
     hovered, focused, profileOpen, notificationsOpen,
   });
 
-  const visibleNav = useMemo(() => activeAppRoutes.filter((item) => {
-    if (!item.showInSidebar) return false;
-    if (item.permission === 'adminOnly' && user?.role !== 'admin') return false;
-    if (user?.role === 'operator' && ['/pcp', '/celulas-metas', '/usuarios', '/rotas-produtivas'].includes(item.path)) return false;
-    if (user?.role === 'admin') return true;
-    if (item.path === '/consulta-pedidos') return Boolean(user) && canUserViewRoute(user, item.path);
-    if (!user?.permissions) return false;
-    if (item.path === '/envio-relatorios') return user?.role === 'manager' || Boolean(user.permissions.schedule_reports || user.permissions.send_reports || user.permissions.manage_automations);
-    if (item.permission === 'ai_operations') {
-      return !!(user.permissions.ai_operations || user.permissions.view_reports || user.permissions.manage_automations);
-    }
-    return item.permission ? !!user.permissions[item.permission] : true;
-  }), [user]);
+  const visibleNav = useMemo(() => activeAppRoutes.filter(item => item.showInSidebar && canUserViewRoute(user, item.path)), [user]);
 
   const userInitials = user
     ? (user.name || user.email || '??').substring(0, 2).toUpperCase()

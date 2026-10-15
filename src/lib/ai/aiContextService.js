@@ -1,15 +1,11 @@
 import { supabase } from '@/lib/supabaseClient';
 import { resolveAiLotContext } from './aiLotContextService';
+import { canUserViewRoute } from '@/config/appRoutes';
 
 const DAY_MS = 86400000;
 
 export function canUseAiOperations(user) {
-  return !!user && (
-    user.role === 'admin'
-    || user.role === 'manager'
-    || user.permissions?.ai_operations
-    || user.permissions?.view_reports
-  );
+  return canUserViewRoute(user, '/ia-operacional');
 }
 
 function isoDate(value) {

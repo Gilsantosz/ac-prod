@@ -69,8 +69,7 @@ export default function ReplacementOrderCard({
     && (userPermissions.manage_replacements || userPermissions.admin);
   const canForceComplete = !CLOSED_STATUSES.has(order.status)
     && (
-      userPermissions.force_complete_replacements
-      || userPermissions.approve_replacements
+      (userPermissions.force_complete_replacements ?? userPermissions.approve_replacements)
       || userPermissions.admin
     );
   const canCancel = !CLOSED_STATUSES.has(order.status)

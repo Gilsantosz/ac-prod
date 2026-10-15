@@ -27,6 +27,7 @@ import {
 } from '@/components/ui/select';
 import { supabase } from '@/lib/supabaseClient';
 import { useAuth } from '@/lib/AuthContext';
+import { hasUserPermission } from '@/config/appRoutes';
 import { useOperatorSession } from '@/hooks/useOperatorSession';
 import { getEffectiveProductionGoals } from '@/lib/cellsGoalsService';
 import {
@@ -86,12 +87,8 @@ export default function DailyGoalEditor({
   const [loadError, setLoadError] = useState(null);
   const [existingGoalId, setExistingGoalId] = useState(null);
   const [inheritedGoalDate, setInheritedGoalDate] = useState(null);
-  const userRole = String(user?.role || '').toLowerCase();
-  const canEditGoals =
-    !isOperatorLoggedIn &&
-    (['admin', 'manager', 'gestor', 'supervisor'].includes(userRole) ||
-      Boolean(user?.permissions?.manage_cells) ||
-      Boolean(user?.permissions?.manage_goals));
+  const canEditGoals = !isOperatorLoggedIn && (!Object.hasOwn(user?.permissions || {}, 'view_cells') || user.permissions.view_cells === true)
+    && hasUserPermission(user, 'manage_cells', 'manage_goals');
   const selectedUnit = unit || inferred.unit;
 
   useEffect(() => {
