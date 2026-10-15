@@ -5,9 +5,27 @@ import {
   buildDashboardYearOptions,
   getDashboardPeriodRange,
   matchesDashboardPeriod,
+  resolveDashboardPeriod,
 } from '@/lib/dashboardPeriod';
 
 describe('dashboardPeriod', () => {
+  it('resolve mês bissexto, virada do ano e intervalo inclusivo sem deslocar datas', () => {
+    expect(resolveDashboardPeriod({ periodMode: 'month', month: '2024-02' })).toMatchObject({ from: '2024-02-01', to: '2024-02-29', valid: true });
+    const december = resolveDashboardPeriod({ periodMode: 'month', month: '2026-12' });
+    expect(getDashboardPeriodRange('2026-10-15', 'disabled', december)).toEqual({ startDate: '2026-12-01', endDate: '2027-01-01' });
+    const custom = resolveDashboardPeriod({ periodMode: 'custom', from: '2026-09-28', to: '2026-10-02' });
+    expect(getDashboardPeriodRange('2026-10-15', 'disabled', custom)).toEqual({ startDate: '2026-09-28', endDate: '2026-10-03' });
+  });
+  it.each([
+    { periodMode: 'month', month: '' }, { periodMode: 'month', month: '2026-13' },
+    { periodMode: 'custom', from: '2026-02-30', to: '2026-03-01' },
+    { periodMode: 'custom', from: '2026-10-03', to: '2026-10-02' },
+    { periodMode: 'custom', from: '2024-01-01', to: '2025-01-01' },
+  ])('rejeita período inválido ou acima do limite suportado: %j', (filters) => {
+    const period = resolveDashboardPeriod(filters);
+    expect(period.valid).toBe(false);
+    expect(() => getDashboardPeriodRange('2026-10-15', 'disabled', period)).toThrow();
+  });
   it('usa o ano inteiro quando o filtro anual está ativo', () => {
     expect(getDashboardPeriodRange('2026-08-23', '2025')).toEqual({
       startDate: '2025-01-01',

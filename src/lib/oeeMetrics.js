@@ -4,13 +4,13 @@ import { buildDashboardProductivity } from '@/lib/dashboardProductivity';
 // Keep the legacy consumer interface while using the Panel's authoritative engine.
 // Missing goal history/calendar never falls back to copied entry targets.
 export function computeOEE(entries = [], getCell, context = {}) {
-  const cells = [...new Set(entries.map(e => e.cell || e.cell_name).filter(Boolean))]
+  const cells = [...new Set([...(context.cellNames || []), ...(context.analysis?.goalBuckets || []).map(b => b.cell), ...entries.map(e => e.cell || e.cell_name)].filter(Boolean))]
     .map(name => { const cell = getCell?.(name); return cell ? { ...cell, name } : null; }).filter(Boolean);
   const dates = entries.map(e => e.date).filter(Boolean).sort();
   const analysis = context.analysis || (dates.length ? analyzeGoalProgress(entries, context, {
     period: context.period || { from: dates[0], to: dates.at(-1) },
     status: context.status || (context.goals ? 'ready' : 'unavailable'),
-    cellNames: context.cellNames || cells.map(c => c.name), shifts: context.shifts,
+    cellNames: context.cellNames || cells.map(c => c.name), shifts: context.shifts, includeInsights: false,
   }) : { entries: [], goalBuckets: [] });
   const result = buildDashboardProductivity(analysis, { cells, status: context.status || (context.analysis || context.goals ? 'ready' : 'unavailable') });
   const rows = analysis.entries || [];
@@ -20,7 +20,7 @@ export function computeOEE(entries = [], getCell, context = {}) {
   return { ...result.overall, plannedMin: result.overall.plannedMinutes,
     operatingMin: result.overall.operatingMinutes, downtimeMin: sum('downtime'),
     produced, target: units.size > 1 ? null : analysis.goalBuckets?.reduce((total, b) => total + (Number(b.capacity) || 0), 0) || null,
-    scrap: sum('scrap'), goodParts: produced, methodology: result.methodology };
+    scrap: sum('scrap'), goodParts: produced, groups: result.groups, methodology: result.methodology };
 }
 
 export function oeeByCell(entries = [], getCell, context = {}) {

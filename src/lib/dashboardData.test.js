@@ -14,6 +14,7 @@ import {
   fetchDashboardYearBounds,
   fetchDashboardQualityContext,
 } from '@/lib/dashboardData';
+import { resolveDashboardPeriod } from '@/lib/dashboardPeriod';
 
 function productionQuery(page) {
   const query = {
@@ -40,6 +41,24 @@ function productionQuery(page) {
 
  describe('dashboardData', () => {
   beforeEach(() => vi.clearAllMocks());
+
+  it('aplica o mesmo intervalo inclusivo a produção, calendário, metas e NCs', async () => {
+    const period = resolveDashboardPeriod({ periodMode: 'custom', from: '2026-09-28', to: '2026-10-02' });
+    const queries = {};
+    fromMock.mockImplementation(table => queries[table] ||= productionQuery([]));
+    const options = { period, cellNames: ['Corte'] };
+    await fetchDashboardProductionEntries('2026-10-15', 'disabled', options);
+    await fetchDashboardGoalContext('2026-10-15', 'disabled', options);
+    await fetchDashboardQualityContext('2026-10-15', 'disabled', options);
+    for (const table of ['production_entries', 'workday_calendar']) {
+      expect(queries[table].gte).toHaveBeenCalledWith('date', '2026-09-28');
+      expect(queries[table].lt).toHaveBeenCalledWith('date', '2026-10-03');
+    }
+    expect(queries.production_daily_goals.gte).not.toHaveBeenCalled();
+    expect(queries.production_daily_goals.lt).toHaveBeenCalledWith('date', '2026-10-03');
+    expect(queries.quality_nonconformities.gte).toHaveBeenCalledWith('created_at', '2026-09-28T03:00:00.000Z');
+    expect(queries.quality_nonconformities.lt).toHaveBeenCalledWith('created_at', '2026-10-03T03:00:00.000Z');
+  });
 
   it('carrega somente a projeção necessária e preserva o contrato do dashboard', async () => {
     const query = productionQuery([

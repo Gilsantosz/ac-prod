@@ -4,6 +4,7 @@ import { cn } from '@/lib/utils';
 import { trendDirection } from '@/lib/trendMetrics';
 
 const DIR = {
+  unavailable: { icon: Minus, color: 'text-muted-foreground', bg: 'bg-muted', label: 'Sem base para tendência' },
   up: { icon: TrendingUp, color: 'text-green-600', bg: 'bg-green-50', label: 'Melhorando' },
   down: { icon: TrendingDown, color: 'text-red-600', bg: 'bg-red-50', label: 'Caindo' },
   flat: { icon: Minus, color: 'text-slate-500', bg: 'bg-slate-50', label: 'Estável' },
@@ -27,6 +28,7 @@ export default function TrendSummaryCards({ byCell }) {
               <p className={cn('text-sm', cfg.color)}>
                 {cfg.label} {delta !== 0 && `(${delta > 0 ? '+' : ''}${delta} p.p.)`}
               </p>
+              {dir === 'unavailable' && <p className="text-xs text-muted-foreground mt-1">{series.find(p => p.produced > 0 && p.oeeReasons?.length)?.oeeReasons.join(' ') || 'São necessários ao menos quatro dias com OEE válido para comparar a evolução.'}</p>}
             </div>
           </Card>
         );
