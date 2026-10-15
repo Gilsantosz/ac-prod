@@ -1,0 +1,95 @@
+/** Pure read model. Never changes production routing, piece counts or scan records. */
+export const CONSULTATION_CATEGORIES = [
+  ['tamburato', 'Tamburato'], ['sorrento', 'Sorrento'], ['pivotante', 'Pivotante'],
+  ['mao_francesa', 'Mão francesa'], ['mao_amiga', 'Mão amiga'], ['large', 'Dimensões > 1.200'],
+];
+export const CATEGORY_LABELS = Object.fromEntries([...CONSULTATION_CATEGORIES,
+  ['painel_grande', 'Painel grande'], ['dimensao_especial', 'Dimensão especial — revisar tipo']]);
+export const STATE_LABELS = { pending: 'Pendente', completed: 'Concluída', blocked: 'Bloqueada', unknown: 'Roteiro a revisar' };
+export const KIND_LABELS = { general_lot: 'Lote geral / carga', lot: 'Lote do pedido', order: 'Pedido' };
+export const STAGE_LABELS = { cut: 'Corte', edge: 'Borda', cnc: 'Usinagem', drill: 'Furação', maranello: 'Maranello', joinery: 'Marcenaria', separation: 'Separação', packaging: 'Embalagem', shipping: 'Expedição' };
+export const isConsultationTarget = (kind,id) => ['general_lot','lot','order'].includes(kind)
+  && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id || '');
+const positive = value => value !== null && value !== undefined && String(value).trim() !== '' && Number.isFinite(Number(value)) && Number(value)>0;
+export const formatConsultationMeasure = value => positive(value) ? Number(value).toLocaleString('pt-BR',{maximumFractionDigits:2}) : '—';
+const normalize = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const excludedStatuses = new Set(['cancelled','canceled','cancelado','cancelada','replaced','substituido','substituida']);
+// Same operational aliases as productionStagePolicyService, without importing its database client.
+const stepAliases = Object.fromEntries([
+  ['cut', ['cut','corte','cutting']], ['edge', ['edge','borda','bordo','edging']],
+  ['drill', ['drill','drilling','fura','furacao','furadeira']], ['cnc', ['cnc','usinagem','usinagemcnc']],
+  ['joinery', ['joinery','marcenaria']], ['separation', ['separation','separacao']],
+  ['packaging', ['packaging','packing','embalagem']], ['shipping', ['shipping','dispatch','expedition','expedicao']],
+].flatMap(([canonical, aliases]) => aliases.map(alias => [alias, canonical])));
+const canonicalStep = value => {
+  const key = normalize(value).trim().replace(/\s+/g, '_');
+  return stepAliases[key.replace(/[_-]/g, '')] || key;
+};
+const rules = [
+  ['tamburato', /\btamburato\b/], ['sorrento', /\bsorrento\b/], ['pivotante', /\bpivotantes?\b/],
+  ['mao_francesa', /\bmao[\s-]+francesa\b/], ['mao_amiga', /\bmao[\s-]+amiga\b/],
+];
+export function classifyConsultationPiece(piece) {
+  const text=normalize(`${piece.piece_name || ''} ${piece.description || ''}`);
+  const material=normalize(piece.material);
+  const categories=[], reasons=[], review_reasons=[];
+  for (const [code,pattern] of rules) {
+    if (pattern.test(text)) {
+      categories.push(code);
+      reasons.push({category:code,source:'Texto importado',detail:`${CATEGORY_LABELS[code]} identificado no nome/descrição. Conta peças/componentes, não conjuntos montados.`});
+    } else if (pattern.test(material)) review_reasons.push(`${CATEGORY_LABELS[code]} consta apenas no material; confirmar o tipo da peça.`);
+  }
+  if (!positive(piece.length) || !positive(piece.width)) review_reasons.push('Comprimento ou largura ausente/inválido. Conferir medidas da peça em milímetros.');
+  else if (Number(piece.length)>1200 && Number(piece.width)>1200) {
+    const panel=/\b(painel|paineis)\b/.test(text);
+    const category=panel ? 'painel_grande' : 'dimensao_especial';
+    categories.push(category);
+    reasons.push({category,source:'Dimensões da peça',detail:panel ? 'Painel com comprimento e largura estritamente maiores que 1.200 mm.' : 'Ambos os lados maiores que 1.200 mm. O texto não confirma que seja painel.'});
+    if (!panel) review_reasons.push('Dimensão especial: confirmar se o item é um painel.');
+  }
+  if (!text.trim()) review_reasons.push('Nome/descrição ausente; classificação textual não disponível.');
+  return {categories,reasons,review_reasons,needs_review:review_reasons.length>0,version:1};
+}
+export function consultationProgress(piece) {
+  const inactive=new Set(['packaging','shipping']);
+  const steps=Array.isArray(piece.route_steps) ? piece.route_steps : [];
+  const completed=Array.isArray(piece.completed_steps) ? piece.completed_steps : [];
+  const required_steps=[...new Set(steps.map(canonicalStep).filter(s=>s && !inactive.has(s)))];
+  const done=new Set(completed.map(canonicalStep));
+  const pending_steps=required_steps.filter(s=>!done.has(s));
+  return {required_steps,pending_steps,state:piece.is_blocked===true ? 'blocked' : !required_steps.length ? 'unknown' : pending_steps.length ? 'pending' : 'completed'};
+}
+export function decorateConsultationPieces(pieces) {
+  const unique=new Map();
+  for (const piece of pieces) {
+    if (!piece.id || piece.is_active!==true || excludedStatuses.has(normalize(piece.status).trim())) continue;
+    const classification=classifyConsultationPiece(piece),progress=consultationProgress(piece);
+    unique.set(piece.id,{...piece,classification,progress,
+      needs_review:classification.needs_review || progress.state==='unknown' || !positive(piece.quantity),
+      counted_quantity:positive(piece.quantity) ? Number(piece.quantity) : 0,
+      is_replacement:piece.is_replacement===true,
+    });
+  }
+  return [...unique.values()].sort((a,b)=>String(a.traceability_code || '').localeCompare(String(b.traceability_code || '')) || a.id.localeCompare(b.id));
+}
+export function buildConsultationView(snapshot,{category='all',status='all',population='original',page=1,pageSize=50}={}) {
+  if (!snapshot?.found) return snapshot;
+  const all=snapshot.rows || [];
+  const rows=all.filter(row=>row.is_replacement===(population==='replacement'));
+  const sum=items=>items.reduce((total,row)=>total+row.counted_quantity,0);
+  const special=row=>row.classification.categories.length>0;
+  const matchCategory=(row,code)=>code==='all' || (code==='special' && special(row)) ||
+    (code==='large' && row.classification.categories.some(tag=>['painel_grande','dimensao_especial'].includes(tag))) || row.classification.categories.includes(code);
+  const filtered=rows.filter(row=>matchCategory(row,category) && (status==='all' ||
+    (status==='review' && row.needs_review) || (status==='pending' && row.progress.state!=='completed') || row.progress.state===status));
+  const size=Math.max(1,Math.min(100,Number(pageSize)||50));
+  const current=Math.max(1,Math.min(Math.ceil(filtered.length/size)||1,Math.floor(Number(page)||1)));
+  return {...snapshot,population,page:current,page_size:size,
+    summary:{quantity:sum(rows),records:rows.length,special_quantity:sum(rows.filter(special)),
+      special_pending_quantity:sum(rows.filter(row=>special(row) && row.progress.state!=='completed')),
+      review_records:rows.filter(row=>row.needs_review).length,
+      invalid_quantity_records:rows.filter(row=>!positive(row.quantity)).length,
+      replacement_quantity:sum(all.filter(row=>row.is_replacement)),original_quantity:sum(all.filter(row=>!row.is_replacement)),
+      categories:Object.fromEntries(CONSULTATION_CATEGORIES.map(([code])=>[code,sum(rows.filter(row=>matchCategory(row,code)))]))},
+    filtered_records:filtered.length,filtered_quantity:sum(filtered),rows:filtered.slice((current-1)*size,current*size)};
+}

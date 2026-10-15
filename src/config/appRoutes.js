@@ -64,6 +64,17 @@ export const appRoutes = [
     showInSidebar: true,
     showInDashboardHub: true
   },
+  // LeoFlow order consultation v1
+  {
+    path: '/consulta-pedidos',
+    label: 'Consulta de Lotes e Pedidos',
+    description: 'Composição e destaques de peças especiais por lote ou pedido',
+    icon: Layers,
+    group: 'operation',
+    permission: 'view_traceability',
+    showInSidebar: true,
+    showInDashboardHub: true
+  },
   {
     path: '/integridade-lote',
     label: 'Integridade do Lote',
