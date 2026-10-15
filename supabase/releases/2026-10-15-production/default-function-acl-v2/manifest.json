@@ -1,0 +1,207 @@
+{
+  "reason": "Preserve exact catalog ACL order created by existing production per-schema function defaults; no privilege changes",
+  "entries": [
+    {
+      "sourcePath": "supabase/releases/2026-10-15-production/migrations/20261014202005_collection_piece_status_point_read.sql",
+      "sourceSha256": "f03d53fe34e4e44b61cf92b56f75dac08414b175640adab447dabb7862663f6d",
+      "artifactPath": "supabase/releases/2026-10-15-production/default-function-acl-v2/migrations/20261014202005_collection_piece_status_point_read.sql",
+      "artifactSha256": "f2c2543fb4daf01632e7d75cf962ca0cd4996ca45b5b01e440a5c9c43f24502b",
+      "onlyExpectedEnvelopeAclArrayOrderChanged": true,
+      "sourceBytes": 39186,
+      "artifactBytes": 39186,
+      "differences": [
+        {
+          "line": 9,
+          "signature": "public.get_collection_piece_statuses_v1(uuid[])",
+          "path": [
+            2,
+            "acl"
+          ],
+          "before": [
+            "postgres=X/postgres",
+            "authenticated=X/postgres",
+            "service_role=X/postgres"
+          ],
+          "after": [
+            "postgres=X/postgres",
+            "service_role=X/postgres",
+            "authenticated=X/postgres"
+          ],
+          "samePrivilegeSet": true
+        },
+        {
+          "line": 182,
+          "signature": "public.get_collection_piece_statuses_v1(uuid[])",
+          "path": [
+            2,
+            "acl"
+          ],
+          "before": [
+            "postgres=X/postgres",
+            "authenticated=X/postgres",
+            "service_role=X/postgres"
+          ],
+          "after": [
+            "postgres=X/postgres",
+            "service_role=X/postgres",
+            "authenticated=X/postgres"
+          ],
+          "samePrivilegeSet": true
+        }
+      ]
+    },
+    {
+      "sourcePath": "supabase/releases/2026-10-15-production/migrations/20261014205220_workspace_requested_actor_point.sql",
+      "sourceSha256": "e7cbfafca7cdf765fc04ed659ccdc5f754e19d268020ce5fc861e1db93205e87",
+      "artifactPath": "supabase/releases/2026-10-15-production/default-function-acl-v2/migrations/20261014205220_workspace_requested_actor_point.sql",
+      "artifactSha256": "d7e5632f3e6d7b4d2d2457dfe7997d8ebee977e2d8bfee813653f150a6c35d38",
+      "onlyExpectedEnvelopeAclArrayOrderChanged": true,
+      "sourceBytes": 35162,
+      "artifactBytes": 35162,
+      "differences": [
+        {
+          "line": 9,
+          "signature": "public.get_collection_piece_statuses_v1(uuid[])",
+          "path": [
+            2,
+            "acl"
+          ],
+          "before": [
+            "postgres=X/postgres",
+            "authenticated=X/postgres",
+            "service_role=X/postgres"
+          ],
+          "after": [
+            "postgres=X/postgres",
+            "service_role=X/postgres",
+            "authenticated=X/postgres"
+          ],
+          "samePrivilegeSet": true
+        }
+      ]
+    },
+    {
+      "sourcePath": "supabase/migrations/20261014224645_collection_piece_details_point_read.sql",
+      "sourceSha256": "86361cdef155df2721fd9a9e40145168aedae69317c4913c803bc54900b44da5",
+      "artifactPath": "supabase/releases/2026-10-15-production/default-function-acl-v2/migrations/20261014224645_collection_piece_details_point_read.sql",
+      "artifactSha256": "8decf593386a7236e393bbc58d9e5d7fc12879ee548ae1e90b8c136475b66dd4",
+      "onlyExpectedEnvelopeAclArrayOrderChanged": true,
+      "sourceBytes": 13758,
+      "artifactBytes": 13758,
+      "differences": [
+        {
+          "line": 6,
+          "signature": "public.get_collection_piece_details_v1(uuid)",
+          "path": [
+            2,
+            "acl"
+          ],
+          "before": [
+            "postgres=X/postgres",
+            "authenticated=X/postgres",
+            "service_role=X/postgres"
+          ],
+          "after": [
+            "postgres=X/postgres",
+            "service_role=X/postgres",
+            "authenticated=X/postgres"
+          ],
+          "samePrivilegeSet": true
+        }
+      ]
+    },
+    {
+      "sourcePath": "supabase/releases/2026-10-15-production/rollbacks/20261014202005_collection_piece_status_point_read.sql",
+      "sourceSha256": "610fa38f3524fdfcdc3f015ac8d6b2214687e8523cc5adb8592a0b44494b3bad",
+      "artifactPath": "supabase/releases/2026-10-15-production/default-function-acl-v2/rollbacks/20261014202005_collection_piece_status_point_read.sql",
+      "artifactSha256": "fae43ee1b43a2e7042a6f481eb1d154381150ef26d45d49b3acf4a8becc8f0b4",
+      "onlyExpectedEnvelopeAclArrayOrderChanged": true,
+      "sourceBytes": 12033,
+      "artifactBytes": 12033,
+      "differences": [
+        {
+          "line": 7,
+          "signature": "public.get_collection_piece_statuses_v1(uuid[])",
+          "path": [
+            2,
+            "acl"
+          ],
+          "before": [
+            "postgres=X/postgres",
+            "authenticated=X/postgres",
+            "service_role=X/postgres"
+          ],
+          "after": [
+            "postgres=X/postgres",
+            "service_role=X/postgres",
+            "authenticated=X/postgres"
+          ],
+          "samePrivilegeSet": true
+        }
+      ]
+    },
+    {
+      "sourcePath": "supabase/releases/2026-10-15-production/rollbacks/20261014205220_workspace_requested_actor_point.sql",
+      "sourceSha256": "e62b73c0a11e38943a9e3035fa045fff90b84bf48d0b22e67a3b969b59d46779",
+      "artifactPath": "supabase/releases/2026-10-15-production/default-function-acl-v2/rollbacks/20261014205220_workspace_requested_actor_point.sql",
+      "artifactSha256": "2ed2568d6102fc4435e2aaf141b662834a218ec4699251c56b8db8b66efb870d",
+      "onlyExpectedEnvelopeAclArrayOrderChanged": true,
+      "sourceBytes": 21331,
+      "artifactBytes": 21331,
+      "differences": [
+        {
+          "line": 7,
+          "signature": "public.get_collection_piece_statuses_v1(uuid[])",
+          "path": [
+            2,
+            "acl"
+          ],
+          "before": [
+            "postgres=X/postgres",
+            "authenticated=X/postgres",
+            "service_role=X/postgres"
+          ],
+          "after": [
+            "postgres=X/postgres",
+            "service_role=X/postgres",
+            "authenticated=X/postgres"
+          ],
+          "samePrivilegeSet": true
+        }
+      ]
+    },
+    {
+      "sourcePath": "supabase/rollbacks/20261014224645_collection_piece_details_point_read.sql",
+      "sourceSha256": "b98eba77550465455aa6a9e0b036a7df26c1617e394bebe57c6aa583a7ba1a56",
+      "artifactPath": "supabase/releases/2026-10-15-production/default-function-acl-v2/rollbacks/20261014224645_collection_piece_details_point_read.sql",
+      "artifactSha256": "7485462fc0e18b3c9190b1fda143896d71039d2905bed9ef576e5bd12273fd7b",
+      "onlyExpectedEnvelopeAclArrayOrderChanged": true,
+      "sourceBytes": 5415,
+      "artifactBytes": 5415,
+      "differences": [
+        {
+          "line": 6,
+          "signature": "public.get_collection_piece_details_v1(uuid)",
+          "path": [
+            2,
+            "acl"
+          ],
+          "before": [
+            "postgres=X/postgres",
+            "authenticated=X/postgres",
+            "service_role=X/postgres"
+          ],
+          "after": [
+            "postgres=X/postgres",
+            "service_role=X/postgres",
+            "authenticated=X/postgres"
+          ],
+          "samePrivilegeSet": true
+        }
+      ]
+    }
+  ],
+  "canonicalAndV1FilesChanged": false,
+  "remoteMutation": false,
+  "functionsBodiesAndRevokeGrantStatementsUnchanged": true
+}
