@@ -61,7 +61,10 @@ const CX = 120, CY = 115, R = 82, SW = 16;
 const ARC_START = 210, ARC_TOTAL = 300;
 const SEGS = 30;
 
-const SCALE_MARKS = [0, 25, 50, 75, 100].map(value => ({ label: `${value}%`, angle: ARC_START + value / 100 * ARC_TOTAL }));
+const SCALE_MARKS = [0, 25, 50, 75, 100].map(value => ({
+  label: `${value}%`, angle: ARC_START + value / 100 * ARC_TOTAL,
+  radius: value === 0 || value === 100 ? R - 20 : R + 24,
+}));
 
 function polarToXY(cx, cy, r, angleDeg) {
   const rad = ((angleDeg - 90) * Math.PI) / 180;
@@ -188,9 +191,9 @@ export default function OeeGauge({ value = 0, title, subtitle, index = 0 }) {
             );
           })}
 
-          {/* Marcações de escala — deslocadas para fora do arco */}
-          {SCALE_MARKS.map(({ label, angle }) => {
-            const pos = polarToXY(CX, CY, R + 24, angle);
+          {/* Extremidades dentro do arco para não sobrepor a legenda inferior. */}
+          {SCALE_MARKS.map(({ label, angle, radius }) => {
+            const pos = polarToXY(CX, CY, radius, angle);
             return (
               <text
                 key={label}
