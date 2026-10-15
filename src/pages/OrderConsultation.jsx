@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Search, RefreshCw, PackageSearch, ArrowUpRight, ChevronLeft, ChevronRight, Info, AlertTriangle } from 'lucide-react';
+import { Search, RefreshCw, PackageSearch, ArrowUpRight, ChevronLeft, ChevronRight, Info, AlertTriangle, FileDown, Printer } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -15,6 +15,7 @@ import {
   buildConsultationView,
 } from '@/lib/orderConsultationModel.mjs';
 import { searchOrderConsultation, loadOrderConsultation } from '@/lib/orderConsultationService';
+import { exportOrderConsultationPdf } from '@/lib/exportOrderConsultation';
 
 const number = value => Number(value || 0).toLocaleString('pt-BR');
 const selectClass = 'h-10 rounded-xl border border-input bg-card px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring';
@@ -34,6 +35,10 @@ export default function OrderConsultation() {
   const [population, setPopulation] = useState('original');
   const [page, setPage] = useState(1);
   const [pieceId, setPieceId] = useState(null);
+  const [exporting, setExporting] = useState(false);
+  const exportLock = useRef(false);
+  const [exportFeedback, setExportFeedback] = useState(null);
+  useEffect(() => { setExportFeedback(null); }, [kind, id, sector?.id, sector?.generation, category, status, population]);
   const resultRef = useRef(null);
   const [resultRequest, setResultRequest] = useState(0);
   useEffect(() => {
@@ -76,6 +81,17 @@ export default function OrderConsultation() {
     resetFilters(); setParams({}); setSearch({ mode, text: text.trim(), attempt: (search?.attempt || 0) + 1 });
   };
   const currentError = validTarget ? detail.error : options.error;
+  const canExport = Boolean(data?.found && sector?.id === detail.data?.sector_id && !detail.isFetching && !exporting);
+  const exportPdf = async print => {
+    if (!canExport || exportLock.current) return;
+    exportLock.current = true; setExporting(true); setExportFeedback(null);
+    try {
+      const result = await exportOrderConsultationPdf({ snapshot: detail.data, sector, filters: { category, status, population } }, { print });
+      setExportFeedback({ message: `PDF com ${number(result.records)} registros do filtro. ${result.printed ? 'Aberto para impressão.' : print ? 'A janela de impressão foi bloqueada ou fechada. O PDF foi baixado para impressão.' : 'Download concluído.'}` });
+    } catch (error) {
+      setExportFeedback({ error: true, message: error?.message || 'Não foi possível gerar o PDF. Tente novamente.' });
+    } finally { exportLock.current = false; setExporting(false); }
+  };
 
   return <div className="mx-auto max-w-[1600px] space-y-5 p-4 pb-24 sm:p-6 lg:p-8" data-testid="order-consultation-page">
     <header className="flex flex-wrap items-center justify-between gap-4">
@@ -123,9 +139,13 @@ export default function OrderConsultation() {
     {data?.found && summary && <>
       <section className="flex flex-wrap items-center justify-between gap-3">
         <div><h2 className="text-lg font-bold">{KIND_LABELS[data.target.kind]} <span className="font-mono">{data.target.code}</span></h2><p className="mt-1 break-words text-xs text-muted-foreground">{data.target.description}</p></div>
-        <div className="flex items-center gap-3"><span className="text-xs text-muted-foreground">{detail.isFetching ? 'Atualizando…' : `Atualizado às ${new Date(data.as_of).toLocaleTimeString('pt-BR')}`}</span>
+        <div className="flex flex-wrap items-center gap-3"><span className="text-xs text-muted-foreground">{detail.isFetching ? 'Atualizando…' : `Atualizado às ${new Date(data.as_of).toLocaleTimeString('pt-BR')}`}</span>
+          <Button variant="outline" size="sm" disabled={!canExport} onClick={() => exportPdf(false)} className="gap-2 rounded-xl"><FileDown className="h-4 w-4" />Baixar PDF</Button>
+          <Button variant="outline" size="sm" disabled={!canExport} onClick={() => exportPdf(true)} className="gap-2 rounded-xl"><Printer className="h-4 w-4" />Imprimir PDF</Button>
           <Button variant="outline" size="sm" disabled={detail.isFetching} onClick={() => detail.refetch()} className="gap-2 rounded-xl"><RefreshCw className={cn('h-4 w-4', detail.isFetching && 'animate-spin')} />Atualizar</Button></div>
       </section>
+      {exporting && <p role="status" className="text-xs text-muted-foreground">Gerando PDF completo com os filtros selecionados…</p>}
+      {exportFeedback && <p role={exportFeedback.error ? 'alert' : 'status'} className={cn('text-xs', exportFeedback.error ? 'text-destructive' : 'text-muted-foreground')}>{exportFeedback.message}</p>}
       <div className="flex flex-wrap items-center gap-3">
         <label className="flex items-center gap-2 text-xs font-medium">Composição
           <select aria-label="Composição" value={population} onChange={e => { setPopulation(e.target.value); setCategory('all'); setStatus('all'); setPage(1); setPieceId(null); }} className={selectClass}>
