@@ -107,7 +107,7 @@ function AppShell() {
   const desktopNavigation = desktopPointer && desktopWidth;
 
   return (
-    <div className="relative flex h-[100dvh] w-full overflow-hidden bg-background">
+    <div className="relative flex h-[100dvh] w-full overflow-clip bg-background">
       {!kiosk && desktopNavigation && (
         <div
           className={cn(
@@ -208,7 +208,7 @@ function AppShell() {
         </div>
       )}
 
-      <div className={cn('flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden', kiosk && 'w-full')}>
+      <div className={cn('flex min-h-0 min-w-0 flex-1 flex-col overflow-clip', kiosk && 'w-full')}>
         {!kiosk && !desktopNavigation && (
           <header className={cn('relative z-20 flex h-16 shrink-0 items-center justify-between border-b border-border/60 bg-card px-4 transition-colors', mobileOnlyClass)}>
             <div className="flex items-center gap-3">
@@ -240,7 +240,7 @@ function AppShell() {
           )}
         </AnimatePresence>
 
-        <main className="min-h-0 min-w-0 flex-1 overflow-y-auto" data-app-scroll data-testid="app-content"><Outlet /></main>
+        <main className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain" data-app-scroll data-testid="app-content"><Outlet /></main>
       </div>
       {user && <LeoAssistantChat user={user} />}
     </div>
