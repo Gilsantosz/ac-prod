@@ -5,7 +5,7 @@ import { decorateConsultationPieces, isConsultationTarget } from './orderConsult
 const LOT='id,lot_code,order_number,production_order_id,order_id,pcp_import_batch_id,general_lot_code,customer_name,created_at,detail_archived_at';
 const ORDER='id,order_code,order_number,customer_order_number,system_order_number,customer_name,created_at';
 const BATCH='id,general_lot_code,file_name,created_at';
-const PIECE='id,traceability_code,piece_name,description,material,length,width,thickness,height,quantity,lot_id,production_order_id,pcp_import_batch_id,is_active,is_rework,is_replacement,is_blocked,block_reason,status,current_stage,updated_at,route_steps,completed_steps,environment,environment_name,order_number,lot_code,general_lot_code';
+const PIECE='id,traceability_code,piece_name,description,material,length,width,thickness,height,quantity,lot_id,production_order_id,pcp_import_batch_id,is_active,is_rework,is_replacement,is_blocked,block_reason,status,current_stage,updated_at,route_steps,completed_steps,manual_joinery,manual_joinery_reason,requires_joinery,environment,environment_name,order_number,lot_code,general_lot_code';
 const MAX_ROWS=50000;
 const escapeLike=value=>String(value).replace(/[\\%_]/g,'\\$&');
 function guard(sectorId,signal) {

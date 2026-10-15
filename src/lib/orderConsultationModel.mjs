@@ -1,7 +1,8 @@
 /** Pure read model. Never changes production routing, piece counts or scan records. */
 export const CONSULTATION_CATEGORIES = [
   ['tamburato', 'Tamburato'], ['sorrento', 'Sorrento'], ['pivotante', 'Pivotante'],
-  ['mao_francesa', 'Mão francesa'], ['mao_amiga', 'Mão amiga'], ['large', 'Dimensões > 1.200'],
+  ['mao_francesa', 'Mão francesa'], ['mao_amiga', 'Mão amiga'], ['large', 'Dimensões > 1.200 mm'],
+  ['joinery', 'Marcenaria especial'],
 ];
 export const CATEGORY_LABELS = Object.fromEntries([...CONSULTATION_CATEGORIES,
   ['painel_grande', 'Painel grande'], ['dimensao_especial', 'Dimensão especial — revisar tipo']]);
@@ -39,16 +40,23 @@ export function classifyConsultationPiece(piece) {
       reasons.push({category:code,source:'Texto importado',detail:`${CATEGORY_LABELS[code]} identificado no nome/descrição. Conta peças/componentes, não conjuntos montados.`});
     } else if (pattern.test(material)) review_reasons.push(`${CATEGORY_LABELS[code]} consta apenas no material; confirmar o tipo da peça.`);
   }
+  const joinerySteps = [piece.current_stage, ...(Array.isArray(piece.route_steps) ? piece.route_steps : []),
+    ...(Array.isArray(piece.completed_steps) ? piece.completed_steps : [])].map(canonicalStep);
+  if (piece.manual_joinery === true || piece.requires_joinery === true || joinerySteps.includes('joinery')) {
+    categories.push('joinery');
+    reasons.push({category:'joinery',source:piece.manual_joinery === true ? 'Cadastro de marcenaria manual' : 'Cadastro / roteiro produtivo',
+      detail:piece.manual_joinery === true ? piece.manual_joinery_reason || 'Peça especial cadastrada para baixa manual na Marcenaria.' : 'Peça com Marcenaria indicada no cadastro ou no roteiro produtivo.'});
+  }
   if (!positive(piece.length) || !positive(piece.width)) review_reasons.push('Comprimento ou largura ausente/inválido. Conferir medidas da peça em milímetros.');
-  else if (Number(piece.length)>1200 && Number(piece.width)>1200) {
+  if ((positive(piece.length) && Number(piece.length)>1200) || (positive(piece.width) && Number(piece.width)>1200)) {
     const panel=/\b(painel|paineis)\b/.test(text);
     const category=panel ? 'painel_grande' : 'dimensao_especial';
     categories.push(category);
-    reasons.push({category,source:'Dimensões da peça',detail:panel ? 'Painel com comprimento e largura estritamente maiores que 1.200 mm.' : 'Ambos os lados maiores que 1.200 mm. O texto não confirma que seja painel.'});
+    reasons.push({category,source:'Dimensões da peça',detail:panel ? 'Painel com pelo menos um lado estritamente maior que 1.200 mm.' : 'Pelo menos um lado maior que 1.200 mm. O texto não confirma que seja painel.'});
     if (!panel) review_reasons.push('Dimensão especial: confirmar se o item é um painel.');
   }
   if (!text.trim()) review_reasons.push('Nome/descrição ausente; classificação textual não disponível.');
-  return {categories,reasons,review_reasons,needs_review:review_reasons.length>0,version:1};
+  return {categories,reasons,review_reasons,needs_review:review_reasons.length>0,version:2};
 }
 export function consultationProgress(piece) {
   const inactive=new Set(['packaging','shipping']);

@@ -75,6 +75,31 @@ describe('Consulta de Lotes e Pedidos', () => {
     expect(screen.getByRole('button', { name: 'Tentar novamente' })).toBeEnabled();
   });
 
+  it('shows manual Gallardo pieces and filters panels with only one oversize side', async () => {
+    mocks.load.mockResolvedValue({ ...snapshot(), rows: decorateConsultationPieces([
+      piece(1, { piece_name: 'PAINEL GALLARDO ZERO 6MM', length: 576, width: 706, manual_joinery: true, manual_joinery_reason: 'Baixa manual na Marcenaria' }),
+      piece(2, { piece_name: 'PAINEL GALLARDO ZERO 15MM', length: 576, width: 706, requires_joinery: true }),
+      piece(3, { piece_name: 'Painel comprido', length: 2400, width: 800 }),
+    ]) });
+    const user = userEvent.setup(); renderPage(`/consulta-pedidos?kind=order&id=${orderId}`);
+    const joinery = await screen.findByRole('button', { name: 'Marcenaria especial 2' });
+    expect(screen.getByRole('button', { name: /Peças especiais/ })).toHaveTextContent('3');
+    const gallardoRow = screen.getByText('00000001').closest('tr');
+    expect(within(gallardoRow).getByText('576 × 706 × 18 mm')).toBeInTheDocument();
+    expect(within(gallardoRow).getByText('Marcenaria especial')).toBeInTheDocument();
+    await user.click(joinery);
+    expect(screen.getByText('00000001')).toBeInTheDocument();
+    expect(screen.getByText('00000002')).toBeInTheDocument();
+    expect(screen.queryByText('00000003')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Ver detalhes da peça 00000001' }));
+    expect(within(screen.getByRole('dialog')).getByText('Baixa manual na Marcenaria')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: 'Dimensões > 1.200 mm 1' }));
+    expect(screen.getByText('00000003')).toBeInTheDocument();
+    expect(screen.queryByText('00000001')).not.toBeInTheDocument();
+    expect(screen.getByText('Painel grande')).toBeInTheDocument();
+  });
+
   it('prevents a search until a sector has been selected', async () => {
     mocks.workspace.context = null;
     const user = userEvent.setup(); renderPage();
