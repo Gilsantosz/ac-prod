@@ -1,0 +1,1442 @@
+{
+  "productionProject": "uozuzdfvnufsjsonswag",
+  "capturedAt": "2026-10-15T00:14:56.770365+00:00",
+  "productionAclEvidenceSha256": "a1b8a8d54adb19e8df66195950c1ef584f9fcd3f29321a8fca44a40c27786b91",
+  "canonicalFilesModified": false,
+  "remoteMutation": false,
+  "privilegesChanged": false,
+  "entries": [
+    {
+      "canonicalPath": "supabase/migrations/20261014202005_collection_piece_status_point_read.sql",
+      "artifactPath": "supabase/releases/2026-10-15-production/migrations/20261014202005_collection_piece_status_point_read.sql",
+      "canonicalSha256": "9706575de8ef3709a96efb20fcbb175622aa2f28a57258079fdd815b27c3aac2",
+      "artifactSha256": "f03d53fe34e4e44b61cf92b56f75dac08414b175640adab447dabb7862663f6d",
+      "canonicalBytes": 39306,
+      "artifactBytes": 39186,
+      "contractLiterals": 2,
+      "changes": [
+        {
+          "literal": 0,
+          "canonicalLine": 8,
+          "path": [
+            "table",
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "anon=arwdDxt/postgres",
+            "authenticated=arwdDxt/postgres",
+            "service_role=arwdDxt/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "anon=arwdDxtm/postgres",
+            "authenticated=arwdDxtm/postgres",
+            "service_role=arwdDxtm/postgres"
+          ]
+        },
+        {
+          "literal": 0,
+          "canonicalLine": 8,
+          "path": [
+            "views",
+            2,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 0,
+          "canonicalLine": 8,
+          "path": [
+            "views",
+            3,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 0,
+          "canonicalLine": 8,
+          "path": [
+            "views",
+            4,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 0,
+          "canonicalLine": 8,
+          "path": [
+            "views",
+            5,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 0,
+          "canonicalLine": 8,
+          "path": [
+            "views",
+            6,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 0,
+          "canonicalLine": 8,
+          "path": [
+            "views",
+            7,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 0,
+          "canonicalLine": 8,
+          "path": [
+            "views",
+            8,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 0,
+          "canonicalLine": 8,
+          "path": [
+            "views",
+            9,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 1,
+          "canonicalLine": 32,
+          "path": [
+            "table",
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "anon=arwdDxt/postgres",
+            "authenticated=arwdDxt/postgres",
+            "service_role=arwdDxt/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "anon=arwdDxtm/postgres",
+            "authenticated=arwdDxtm/postgres",
+            "service_role=arwdDxtm/postgres"
+          ]
+        },
+        {
+          "literal": 1,
+          "canonicalLine": 32,
+          "path": [
+            "views",
+            2,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 1,
+          "canonicalLine": 32,
+          "path": [
+            "views",
+            3,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 1,
+          "canonicalLine": 32,
+          "path": [
+            "views",
+            4,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 1,
+          "canonicalLine": 32,
+          "path": [
+            "views",
+            5,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 1,
+          "canonicalLine": 32,
+          "path": [
+            "views",
+            6,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 1,
+          "canonicalLine": 32,
+          "path": [
+            "views",
+            7,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 1,
+          "canonicalLine": 32,
+          "path": [
+            "views",
+            8,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 1,
+          "canonicalLine": 32,
+          "path": [
+            "views",
+            9,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        }
+      ],
+      "outsideContractJsonByteIdentical": true,
+      "onlyAclLeavesChanged": true,
+      "functionsEnvelopesPoliciesAndQueriesByteIdentical": true
+    },
+    {
+      "canonicalPath": "supabase/migrations/20261014205220_workspace_requested_actor_point.sql",
+      "artifactPath": "supabase/releases/2026-10-15-production/migrations/20261014205220_workspace_requested_actor_point.sql",
+      "canonicalSha256": "213ffff96480888c752adf3c149b589831123afb16756b22a4928c0304c8cc92",
+      "artifactSha256": "e7cbfafca7cdf765fc04ed659ccdc5f754e19d268020ce5fc861e1db93205e87",
+      "canonicalBytes": 35342,
+      "artifactBytes": 35162,
+      "contractLiterals": 3,
+      "changes": [
+        {
+          "literal": 0,
+          "canonicalLine": 9,
+          "path": [
+            "table",
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "anon=arwdDxt/postgres",
+            "authenticated=arwdDxt/postgres",
+            "service_role=arwdDxt/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "anon=arwdDxtm/postgres",
+            "authenticated=arwdDxtm/postgres",
+            "service_role=arwdDxtm/postgres"
+          ]
+        },
+        {
+          "literal": 0,
+          "canonicalLine": 9,
+          "path": [
+            "views",
+            2,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 0,
+          "canonicalLine": 9,
+          "path": [
+            "views",
+            3,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 0,
+          "canonicalLine": 9,
+          "path": [
+            "views",
+            4,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 0,
+          "canonicalLine": 9,
+          "path": [
+            "views",
+            5,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 0,
+          "canonicalLine": 9,
+          "path": [
+            "views",
+            6,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 0,
+          "canonicalLine": 9,
+          "path": [
+            "views",
+            7,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 0,
+          "canonicalLine": 9,
+          "path": [
+            "views",
+            8,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 0,
+          "canonicalLine": 9,
+          "path": [
+            "views",
+            9,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 1,
+          "canonicalLine": 9,
+          "path": [
+            "table",
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "anon=arwdDxt/postgres",
+            "authenticated=arwdDxt/postgres",
+            "service_role=arwdDxt/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "anon=arwdDxtm/postgres",
+            "authenticated=arwdDxtm/postgres",
+            "service_role=arwdDxtm/postgres"
+          ]
+        },
+        {
+          "literal": 1,
+          "canonicalLine": 9,
+          "path": [
+            "views",
+            2,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 1,
+          "canonicalLine": 9,
+          "path": [
+            "views",
+            3,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 1,
+          "canonicalLine": 9,
+          "path": [
+            "views",
+            4,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 1,
+          "canonicalLine": 9,
+          "path": [
+            "views",
+            5,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 1,
+          "canonicalLine": 9,
+          "path": [
+            "views",
+            6,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 1,
+          "canonicalLine": 9,
+          "path": [
+            "views",
+            7,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 1,
+          "canonicalLine": 9,
+          "path": [
+            "views",
+            8,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 1,
+          "canonicalLine": 9,
+          "path": [
+            "views",
+            9,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 2,
+          "canonicalLine": 34,
+          "path": [
+            "table",
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "anon=arwdDxt/postgres",
+            "authenticated=arwdDxt/postgres",
+            "service_role=arwdDxt/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "anon=arwdDxtm/postgres",
+            "authenticated=arwdDxtm/postgres",
+            "service_role=arwdDxtm/postgres"
+          ]
+        },
+        {
+          "literal": 2,
+          "canonicalLine": 34,
+          "path": [
+            "views",
+            2,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 2,
+          "canonicalLine": 34,
+          "path": [
+            "views",
+            3,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 2,
+          "canonicalLine": 34,
+          "path": [
+            "views",
+            4,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 2,
+          "canonicalLine": 34,
+          "path": [
+            "views",
+            5,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 2,
+          "canonicalLine": 34,
+          "path": [
+            "views",
+            6,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 2,
+          "canonicalLine": 34,
+          "path": [
+            "views",
+            7,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 2,
+          "canonicalLine": 34,
+          "path": [
+            "views",
+            8,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 2,
+          "canonicalLine": 34,
+          "path": [
+            "views",
+            9,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        }
+      ],
+      "outsideContractJsonByteIdentical": true,
+      "onlyAclLeavesChanged": true,
+      "functionsEnvelopesPoliciesAndQueriesByteIdentical": true
+    },
+    {
+      "canonicalPath": "supabase/rollbacks/20261014202005_collection_piece_status_point_read.sql",
+      "artifactPath": "supabase/releases/2026-10-15-production/rollbacks/20261014202005_collection_piece_status_point_read.sql",
+      "canonicalSha256": "d470999245c57e656309cdac3c720496f59f041c14496ffd3f8becd00b08ec38",
+      "artifactSha256": "610fa38f3524fdfcdc3f015ac8d6b2214687e8523cc5adb8592a0b44494b3bad",
+      "canonicalBytes": 12093,
+      "artifactBytes": 12033,
+      "contractLiterals": 1,
+      "changes": [
+        {
+          "literal": 0,
+          "canonicalLine": 8,
+          "path": [
+            "table",
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "anon=arwdDxt/postgres",
+            "authenticated=arwdDxt/postgres",
+            "service_role=arwdDxt/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "anon=arwdDxtm/postgres",
+            "authenticated=arwdDxtm/postgres",
+            "service_role=arwdDxtm/postgres"
+          ]
+        },
+        {
+          "literal": 0,
+          "canonicalLine": 8,
+          "path": [
+            "views",
+            2,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 0,
+          "canonicalLine": 8,
+          "path": [
+            "views",
+            3,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 0,
+          "canonicalLine": 8,
+          "path": [
+            "views",
+            4,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 0,
+          "canonicalLine": 8,
+          "path": [
+            "views",
+            5,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 0,
+          "canonicalLine": 8,
+          "path": [
+            "views",
+            6,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 0,
+          "canonicalLine": 8,
+          "path": [
+            "views",
+            7,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 0,
+          "canonicalLine": 8,
+          "path": [
+            "views",
+            8,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 0,
+          "canonicalLine": 8,
+          "path": [
+            "views",
+            9,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        }
+      ],
+      "outsideContractJsonByteIdentical": true,
+      "onlyAclLeavesChanged": true,
+      "functionsEnvelopesPoliciesAndQueriesByteIdentical": true
+    },
+    {
+      "canonicalPath": "supabase/rollbacks/20261014205220_workspace_requested_actor_point.sql",
+      "artifactPath": "supabase/releases/2026-10-15-production/rollbacks/20261014205220_workspace_requested_actor_point.sql",
+      "canonicalSha256": "1546525f99bf4a62e5aec20c313f482584fdd1f974b6034da4608eb040c749a1",
+      "artifactSha256": "e62b73c0a11e38943a9e3035fa045fff90b84bf48d0b22e67a3b969b59d46779",
+      "canonicalBytes": 21451,
+      "artifactBytes": 21331,
+      "contractLiterals": 2,
+      "changes": [
+        {
+          "literal": 0,
+          "canonicalLine": 7,
+          "path": [
+            "table",
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "anon=arwdDxt/postgres",
+            "authenticated=arwdDxt/postgres",
+            "service_role=arwdDxt/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "anon=arwdDxtm/postgres",
+            "authenticated=arwdDxtm/postgres",
+            "service_role=arwdDxtm/postgres"
+          ]
+        },
+        {
+          "literal": 0,
+          "canonicalLine": 7,
+          "path": [
+            "views",
+            2,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 0,
+          "canonicalLine": 7,
+          "path": [
+            "views",
+            3,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 0,
+          "canonicalLine": 7,
+          "path": [
+            "views",
+            4,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 0,
+          "canonicalLine": 7,
+          "path": [
+            "views",
+            5,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 0,
+          "canonicalLine": 7,
+          "path": [
+            "views",
+            6,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 0,
+          "canonicalLine": 7,
+          "path": [
+            "views",
+            7,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 0,
+          "canonicalLine": 7,
+          "path": [
+            "views",
+            8,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 0,
+          "canonicalLine": 7,
+          "path": [
+            "views",
+            9,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 1,
+          "canonicalLine": 7,
+          "path": [
+            "table",
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "anon=arwdDxt/postgres",
+            "authenticated=arwdDxt/postgres",
+            "service_role=arwdDxt/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "anon=arwdDxtm/postgres",
+            "authenticated=arwdDxtm/postgres",
+            "service_role=arwdDxtm/postgres"
+          ]
+        },
+        {
+          "literal": 1,
+          "canonicalLine": 7,
+          "path": [
+            "views",
+            2,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 1,
+          "canonicalLine": 7,
+          "path": [
+            "views",
+            3,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 1,
+          "canonicalLine": 7,
+          "path": [
+            "views",
+            4,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 1,
+          "canonicalLine": 7,
+          "path": [
+            "views",
+            5,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 1,
+          "canonicalLine": 7,
+          "path": [
+            "views",
+            6,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 1,
+          "canonicalLine": 7,
+          "path": [
+            "views",
+            7,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 1,
+          "canonicalLine": 7,
+          "path": [
+            "views",
+            8,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        },
+        {
+          "literal": 1,
+          "canonicalLine": 7,
+          "path": [
+            "views",
+            9,
+            "acl"
+          ],
+          "before": [
+            "postgres=a*r*w*d*D*x*t*m/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ],
+          "after": [
+            "postgres=arwdDxtm/postgres",
+            "authenticated=r/postgres",
+            "service_role=r/postgres"
+          ]
+        }
+      ],
+      "outsideContractJsonByteIdentical": true,
+      "onlyAclLeavesChanged": true,
+      "functionsEnvelopesPoliciesAndQueriesByteIdentical": true
+    }
+  ]
+}
