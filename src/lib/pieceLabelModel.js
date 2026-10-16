@@ -57,6 +57,3 @@ export function buildPieceLabelData(selection, sources = []) {
     };
   });
 }
-
-// This is also the single source of the printed fields. No remote URL or truncated QR payload.
-export const pieceLabelQrPayload = data => JSON.stringify(data);

@@ -44,7 +44,7 @@ export function createVectorLabelPage(documentRef, metrics, draw) {
       const rows = Array.isArray(value) ? value : [value];
       rows.forEach((row, index) => {
         const baseline = y + index * size * mmPerPoint * 1.15;
-        const node = add('text', { x, y: baseline, fill: ink, 'font-family': 'Arial, Helvetica, sans-serif',
+        const node = add('text', { x, y: baseline, fill: ink, 'font-family': 'Arial, Helvetica, sans-serif', 'xml:space': 'preserve',
           'font-size': size * mmPerPoint, 'font-weight': weight,
           'text-anchor': options.align === 'center' ? 'middle' : options.align === 'right' ? 'end' : 'start' });
         const width = metrics.getTextWidth(String(row));

@@ -216,14 +216,14 @@ export default function OrderConsultation() {
     </>}
     <Dialog open={labelsOpen} onOpenChange={open => { if (!exporting) setLabelsOpen(open); }}>
       <DialogContent>
-        <DialogHeader><DialogTitle>Etiquetas 105 × 90 mm</DialogTitle><DialogDescription>PDF vetorial com Pedido e Lote em destaque, dados reais da peça e QR Code com todas as informações impressas, incluindo usinagem e rastreabilidade.</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>Etiquetas 105 × 90 mm</DialogTitle><DialogDescription>Etiqueta vetorial com Pedido e Lote em destaque, dados reais da peça, códigos de usinagem e rastreabilidade e esquema dimensional ampliado.</DialogDescription></DialogHeader>
         <p className="text-sm">{number(data?.filtered_records)} registro(s) nos filtros atuais. Uma etiqueta por registro de peça; a quantidade cadastrada é impressa na etiqueta.</p>
         <div className="grid grid-cols-2 gap-4">
           <label className="space-y-2 text-sm font-medium">Primeira etiqueta<Input aria-label="Primeira etiqueta" type="number" min="1" max={data?.filtered_records || 1} value={labelStart} disabled={exporting} onChange={e => setLabelStart(e.target.value)} /></label>
           <label className="space-y-2 text-sm font-medium">Última etiqueta<Input aria-label="Última etiqueta" type="number" min={labelStart || 1} max={data?.filtered_records || 1} value={labelEnd} disabled={exporting} onChange={e => setLabelEnd(e.target.value)} /></label>
         </div>
         <p className="text-xs leading-relaxed text-muted-foreground">Até 200 etiquetas por PDF. Para continuar, escolha o próximo intervalo. O esquema dimensional é proporcional à peça e não substitui o desenho técnico. Imprima em papel 105 × 90 mm, tamanho real / 100%, sem ajustar à página.</p>
-        {exporting && <p role="status" className="text-sm">Gerando etiquetas e QR Codes completos…</p>}
+        {exporting && <p role="status" className="text-sm">Gerando etiquetas vetoriais…</p>}
         {exportFeedback && <p role={exportFeedback.error ? 'alert' : 'status'} className={cn('text-sm', exportFeedback.error ? 'text-destructive' : 'text-emerald-700 dark:text-emerald-300')}>{exportFeedback.message}</p>}
         <DialogFooter><Button variant="outline" disabled={!canExport} onClick={() => exportLabels(false)}>Baixar etiquetas</Button><Button disabled={!canExport} onClick={() => exportLabels(true)}>Imprimir etiquetas</Button></DialogFooter>
       </DialogContent>
