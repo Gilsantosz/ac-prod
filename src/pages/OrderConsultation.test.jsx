@@ -74,8 +74,10 @@ describe('Consulta de Lotes e Pedidos', () => {
     expect(mocks.labels).toHaveBeenCalledWith(expect.objectContaining({ sector: mocks.workspace.context, filters: { category: 'sorrento', status: 'all', population: 'original' } }), { start: 201, end: 261, print: false });
     expect(mocks.labels.mock.calls[0][0].snapshot.rows).toHaveLength(261);
     expect(await modal.findByRole('status')).toHaveTextContent('105 × 90 mm');
+    mocks.labels.mockResolvedValueOnce({ records: 61, printed: true });
     await user.click(modal.getByRole('button', { name: 'Imprimir etiquetas' }));
     expect(mocks.labels.mock.calls.at(-1)[1].print).toBe(true);
+    expect(await modal.findByRole('status')).toHaveTextContent('Escolha a impressora');
   });
   it('keeps label failures visible and allows correcting the range without losing filters', async () => {
     mocks.labels.mockRejectedValue(new Error('Confira o intervalo selecionado.'));

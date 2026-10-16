@@ -102,7 +102,7 @@ export default function OrderConsultation() {
     exportLock.current = true; setExporting(true); setExportFeedback(null);
     try {
       const result = await exportPieceLabels({ snapshot: detail.data, sector, filters: { category, status, population } }, { start: Number(labelStart), end: Number(labelEnd), print });
-      setExportFeedback({ message: `${number(result.records)} etiqueta(s) vetorial(is) de 105 × 90 mm. ${result.printed ? 'Aberto para impressão.' : print ? 'Janela bloqueada ou fechada; PDF baixado para impressão.' : 'Download concluído.'}` });
+      setExportFeedback({ message: `${number(result.records)} etiqueta(s) vetorial(is) de 105 × 90 mm. ${result.printed ? 'Diálogo de impressão solicitado. Escolha a impressora para continuar.' : 'Download concluído.'}` });
     } catch (error) {
       setExportFeedback({ error: true, message: error?.message || 'Não foi possível gerar as etiquetas. Tente novamente.' });
     } finally { exportLock.current = false; setExporting(false); }

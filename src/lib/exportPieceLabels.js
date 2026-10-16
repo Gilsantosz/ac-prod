@@ -5,6 +5,7 @@ import { loadPieceLabelSources } from './orderConsultationService';
 import { beginWorkspaceExport } from './workspaceExportGuard';
 import { getWorkspaceContext, workspaceError } from './sectorWorkspaceRuntime.mjs';
 import { pieceLabelDescription, pieceLabelMaterialLines } from './pieceLabelPresentation.mjs';
+import { createVectorLabelPage, openPieceLabelPrintDialog } from './pieceLabelPrint.mjs';
 
 const measure = n => Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
 const BLACK = [0, 0, 0];
@@ -50,7 +51,6 @@ function detailBlocks(data) {
     `Medidas: ${measure(C)} × ${measure(L)} × ${measure(E)} mm | Qtd.: ${data.QTD}`,
     `Mód.: ${data.MODULO} | ID PCP: ${data.ID_PCP}`,
     `Roteiro: ${data.ROTEIRO.join(' - ')}`,
-    ...(material.stock ? [material.stock] : []),
     ...(edges || data.VEIO ? [`Bordas: ${edges || 'Não informadas'} | Veio: ${data.VEIO || 'Não informado'}`] : []),
     ...(data.OBS !== '—' ? [`Obs.: ${data.OBS}`] : []),
     ...(data.IDENTIFICACAO_INTERNA ? [`ID interno: ${data.IDENTIFICACAO_INTERNA}`] : []),
@@ -88,7 +88,7 @@ function barcode(doc, code, label, x, y, width, height = 12) {
   drawCode128Pdf(doc, code, { x, y, width, height });
   font(doc, 7, true); doc.text(code, x + width / 2, y + height + 2.4, { align: 'center' });
 }
-export async function createPieceLabelsPdf(labels) {
+async function preparePieceLabels(labels) {
   if (!labels.length || labels.length > 200) throw new Error('Selecione entre 1 e 200 etiquetas.');
   const { jsPDF } = await import('jspdf');
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: [105, 90], compress: true, precision: 5 });
@@ -101,25 +101,41 @@ export async function createPieceLabelsPdf(labels) {
     }
     return { details: detailLayout(doc, data), qr: pieceLabelQrGeometry(data) };
   });
+  return { doc, plans };
+}
+function drawPieceLabel(doc, d, plan) {
+  doc.setDrawColor(140, 145, 150); doc.setLineWidth(.15); doc.roundedRect(1, 1, 103, 88, 1.5, 1.5);
+  doc.line(2.5, 12, 102.5, 12); doc.line(67, 13, 67, 88);
+  font(doc, 7); doc.text('Pedido', 3, 4); doc.text('Seq. PCP', 29, 4); doc.text('Lote', 46, 4);
+  fitText(doc, d.PEDIDO, 3, 10, 24, 17, true); fitText(doc, d.SEQ_PCP, 29, 10, 15, 11, true); fitText(doc, d.LOTE, 46, 10, 22, 15, true);
+  const [date, time] = d.EMITIDA_EM.split(', ');
+  font(doc, 6); doc.text(date, 70, 4); doc.text(time || '', 70, 7); doc.text(`Etiqueta ${d.ETIQUETA}`, 70, 10);
+  font(doc, plan.details.size, true);
+  plan.details.lines.forEach((line, n) => doc.text(line, 3, 14.5 + n * plan.details.step));
+  drawDiagram(doc, d);
+  // Right-hand band between the diagram and QR stays unassigned for a future barcode.
+  barcode(doc, d.USINAGEM, 'Código de usinagem', 3, 54, 63);
+  barcode(doc, d.RASTREABILIDADE, 'Código de rastreabilidade', 3, 72, 63);
+  drawQr(doc, plan.qr);
+}
+export async function createPieceLabelsPdf(labels) {
+  const { doc, plans } = await preparePieceLabels(labels);
   for (let i = 0; i < labels.length; i++) {
     if (i > 0) doc.addPage([105, 90], 'landscape');
     if (i % 10 === 0) await new Promise(resolve => setTimeout(resolve, 0));
-    const d = labels[i], plan = plans[i];
-    doc.setDrawColor(140, 145, 150); doc.setLineWidth(.15); doc.roundedRect(1, 1, 103, 88, 1.5, 1.5);
-    doc.line(2.5, 12, 102.5, 12); doc.line(67, 13, 67, 88);
-    font(doc, 7); doc.text('Pedido', 3, 4); doc.text('Seq. PCP', 29, 4); doc.text('Lote', 46, 4);
-    fitText(doc, d.PEDIDO, 3, 10, 24, 17, true); fitText(doc, d.SEQ_PCP, 29, 10, 15, 11, true); fitText(doc, d.LOTE, 46, 10, 22, 15, true);
-    const [date, time] = d.EMITIDA_EM.split(', ');
-    font(doc, 6); doc.text(date, 70, 4); doc.text(time || '', 70, 7); doc.text(`Etiqueta ${d.ETIQUETA}`, 70, 10);
-    font(doc, plan.details.size, true);
-    plan.details.lines.forEach((line, n) => doc.text(line, 3, 14.5 + n * plan.details.step));
-    drawDiagram(doc, d);
-    // Right-hand band between the diagram and QR stays unassigned for a future barcode.
-    barcode(doc, d.USINAGEM, 'Código de usinagem', 3, 54, 63);
-    barcode(doc, d.RASTREABILIDADE, 'Código de rastreabilidade', 3, 72, 63);
-    drawQr(doc, plan.qr);
+    drawPieceLabel(doc, labels[i], plans[i]);
   }
   return doc;
+}
+
+export async function createPieceLabelPrintPages(labels, documentRef) {
+  const { doc, plans } = await preparePieceLabels(labels);
+  const pages = [];
+  for (let i = 0; i < labels.length; i++) {
+    if (i % 10 === 0) await new Promise(resolve => setTimeout(resolve, 0));
+    pages.push(createVectorLabelPage(documentRef, doc, surface => drawPieceLabel(surface, labels[i], plans[i])));
+  }
+  return pages;
 }
 
 export async function exportPieceLabels(input, { start = 1, end, print = false } = {}) {
@@ -129,18 +145,20 @@ export async function exportPieceLabels(input, { start = 1, end, print = false }
   const selection = selectPieceLabels(input, { start, end });
   const viewer = print && typeof window !== 'undefined' ? window.open('about:blank', '_blank') : null;
   try {
+    if (print && !viewer) throw new Error('Permita a abertura da janela de impressão para escolher a impressora. Nenhum arquivo foi baixado.');
     if (viewer) { viewer.opener = null; viewer.document.title = 'Preparando etiquetas 105 × 90 mm'; viewer.document.body.textContent = 'Preparando etiquetas com os dados reais das peças…'; }
     const sources = await loadPieceLabelSources(selection.pieces, input.sector.id);
     assertWorkspace();
     const labels = buildPieceLabelData(selection, sources);
-    const doc = await createPieceLabelsPdf(labels);
-    assertWorkspace();
-    if (viewer && !viewer.closed) {
-      doc.autoPrint(); const url = URL.createObjectURL(doc.output('blob'));
-      try { viewer.location.replace(url); } catch (error) { URL.revokeObjectURL(url); throw error; }
-      const cleanup = setTimeout(() => URL.revokeObjectURL(url), 60_000); cleanup?.unref?.();
+    if (print) {
+      if (viewer.closed) throw new Error('A janela de impressão foi fechada. Clique em Imprimir etiquetas novamente.');
+      const pages = await createPieceLabelPrintPages(labels, viewer.document);
+      assertWorkspace();
+      await openPieceLabelPrintDialog(viewer, pages, assertWorkspace);
       return { records: labels.length, printed: true, filename: selection.filename };
     }
+    const doc = await createPieceLabelsPdf(labels);
+    assertWorkspace();
     doc.save(selection.filename);
     return { records: labels.length, printed: false, filename: selection.filename };
   } catch (error) { if (viewer && !viewer.closed) viewer.close(); throw error; }

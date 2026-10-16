@@ -1,0 +1,88 @@
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const mmPerPoint = 25.4 / 72;
+const rgb = values => `rgb(${values.join(',')})`;
+
+/** Draw the same validated label using native SVG, without a PDF viewer or raster image. */
+export function createVectorLabelPage(documentRef, metrics, draw) {
+  const svg = documentRef.createElementNS(SVG_NS, 'svg');
+  svg.setAttributeNS('http://www.w3.org/2000/xmlns/', 'xmlns', SVG_NS);
+  for (const [key, value] of Object.entries({ viewBox: '0 0 105 90', width: '105mm', height: '90mm' })) svg.setAttribute(key, value);
+  let size = 8, weight = 'normal', ink = 'rgb(0,0,0)', fill = 'rgb(0,0,0)', stroke = 'rgb(0,0,0)', lineWidth = .2;
+  let filledRects = null;
+  const flushRects = () => {
+    if (!filledRects) return;
+    const node = documentRef.createElementNS(SVG_NS, 'path');
+    node.setAttribute('fill', filledRects.fill); node.setAttribute('d', filledRects.paths.join(' '));
+    node.setAttribute('shape-rendering', 'crispEdges');
+    svg.appendChild(node); filledRects = null;
+  };
+  const add = (name, attributes) => {
+    flushRects();
+    const node = documentRef.createElementNS(SVG_NS, name);
+    for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, String(value));
+    svg.appendChild(node); return node;
+  };
+  const shape = style => ({ fill: style?.includes('F') ? fill : 'none', stroke: style === 'F' ? 'none' : stroke, 'stroke-width': lineWidth });
+  add('rect', { x: 0, y: 0, width: 105, height: 90, fill: 'white' });
+  const surface = {
+    setFont(name, style) { metrics.setFont(name, style); weight = style === 'bold' ? 'bold' : 'normal'; },
+    setFontSize(value) { metrics.setFontSize(value); size = value; },
+    getTextWidth(value) { return metrics.getTextWidth(value); },
+    setTextColor(...values) { ink = rgb(values); },
+    setFillColor(...values) { fill = rgb(values); },
+    setDrawColor(...values) { stroke = rgb(values); },
+    setLineWidth(value) { lineWidth = value; },
+    line(x1, y1, x2, y2) { add('line', { x1, y1, x2, y2, stroke, 'stroke-width': lineWidth }); },
+    rect(x, y, width, height, style) {
+      if (style !== 'F') { add('rect', { x, y, width, height, ...shape(style) }); return; }
+      if (filledRects && filledRects.fill !== fill) flushRects();
+      filledRects ??= { fill, paths: [] };
+      filledRects.paths.push(`M${x} ${y}h${width}v${height}h${-width}Z`);
+    },
+    roundedRect(x, y, width, height, rx, ry, style) { add('rect', { x, y, width, height, rx, ry, ...shape(style) }); },
+    text(value, x, y, options = {}) {
+      const rows = Array.isArray(value) ? value : [value];
+      rows.forEach((row, index) => {
+        const baseline = y + index * size * mmPerPoint * 1.15;
+        const node = add('text', { x, y: baseline, fill: ink, 'font-family': 'Arial, Helvetica, sans-serif',
+          'font-size': size * mmPerPoint, 'font-weight': weight,
+          'text-anchor': options.align === 'center' ? 'middle' : options.align === 'right' ? 'end' : 'start' });
+        const width = metrics.getTextWidth(String(row));
+        if (width > 0) { node.setAttribute('textLength', String(width)); node.setAttribute('lengthAdjust', 'spacingAndGlyphs'); }
+        if (options.angle) node.setAttribute('transform', `rotate(${-options.angle} ${x} ${baseline})`);
+        node.textContent = String(row);
+      });
+    },
+  };
+  draw(surface);
+  flushRects();
+  return svg;
+}
+
+/** Request the browser's printer dialog directly; never create a blob URL or download. */
+export async function openPieceLabelPrintDialog(viewer, pages, assertWorkspace) {
+  if (viewer.closed) throw new Error('A janela de impressão foi fechada. Clique em Imprimir etiquetas novamente.');
+  assertWorkspace();
+  const doc = viewer.document;
+  const title = doc.createElement('title'); title.textContent = 'Etiquetas 105 × 90 mm';
+  const style = doc.createElement('style');
+  style.textContent = '@page{size:105mm 90mm;margin:0}html,body{margin:0;padding:0;background:white}.label-page{width:105mm;height:90mm;break-after:page;page-break-after:always}.label-page:last-child{break-after:auto;page-break-after:auto}.label-page svg{display:block;width:105mm;height:90mm}.print-tools{padding:16px;font:14px Arial,sans-serif;background:#f3f4f6}.print-tools button{padding:10px 16px;cursor:pointer}@media print{.print-tools{display:none}}';
+  doc.head.replaceChildren(title, style);
+  const tools = doc.createElement('div'); tools.className = 'print-tools';
+  const note = doc.createElement('p'); note.textContent = 'Escolha a impressora no diálogo de impressão. Papel 105 × 90 mm, tamanho real / 100%, sem cabeçalhos ou rodapés.';
+  const button = doc.createElement('button'); button.textContent = 'Escolher impressora / Imprimir';
+  tools.append(note, button);
+  const wrappers = pages.map(svg => { const page = doc.createElement('section'); page.className = 'label-page'; page.appendChild(svg); return page; });
+  doc.body.replaceChildren(tools, ...wrappers);
+  const requestPrint = () => {
+    assertWorkspace();
+    if (viewer.closed) throw new Error('A janela de impressão foi fechada. Clique em Imprimir etiquetas novamente.');
+    viewer.focus(); viewer.print();
+  };
+  button.addEventListener('click', () => {
+    try { requestPrint(); }
+    catch (error) { const message = doc.createElement('p'); message.textContent = error.message; doc.body.replaceChildren(message); }
+  });
+  await doc.fonts?.ready;
+  requestPrint();
+}
