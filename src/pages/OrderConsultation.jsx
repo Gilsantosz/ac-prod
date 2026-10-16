@@ -6,8 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import VisualIcon from '@/components/ui/VisualIcon';
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
 import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
 import { cn } from '@/lib/utils';
 import {
@@ -248,25 +247,40 @@ export default function OrderConsultation() {
         <DialogFooter><Button variant="outline" disabled={!canExport} onClick={() => exportLabels(false)}>Baixar etiquetas</Button><Button disabled={!canExport} onClick={() => exportLabels(true)}>Imprimir etiquetas</Button></DialogFooter>
       </DialogContent>
     </Dialog>
-    <Sheet open={Boolean(selectedPiece)} onOpenChange={open => { if (!open) setPieceId(null); }}>
-      <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
-        <SheetHeader><SheetTitle>Detalhes da peça</SheetTitle><SheetDescription>Identificação, origem dos destaques e roteiro produtivo.</SheetDescription></SheetHeader>
-        {selectedPiece && <div className="mt-6 space-y-5">
-          <div><PieceIdentity piece={selectedPiece} /><h3 className="mt-2 text-sm font-semibold">{selectedPiece.piece_name}</h3><div className="mt-3"><PieceTags piece={selectedPiece} /></div></div>
-          <dl className="grid grid-cols-2 gap-4 rounded-xl border border-border/60 bg-secondary/20 p-4 text-sm">{[
-            ['Pedido',selectedPiece.order_number],['Lote geral',selectedPiece.general_lot_code],['Ambiente',selectedPiece.environment],['Quantidade',selectedPiece.quantity],
-            ['Comprimento',`${formatConsultationMeasure(selectedPiece.length)} mm`],['Largura',`${formatConsultationMeasure(selectedPiece.width)} mm`],['Espessura',`${formatConsultationMeasure(selectedPiece.thickness)} mm`],['Tipo',selectedPiece.is_replacement ? 'Reposição' : 'Original'],
-          ].map(([label,value]) => <div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-1 break-words font-medium">{value ?? '—'}</dd></div>)}</dl>
-          {selectedPiece.classification.packaging && <section aria-label="Orientação de embalagem" className="rounded-xl border border-border/60 bg-secondary/20 p-4"><div className="flex items-center gap-2"><VisualIcon kind={selectedPiece.classification.packaging.code} category="product" /><h4 className="text-sm font-semibold">{selectedPiece.classification.packaging.label}</h4></div><p className="mt-2 text-sm text-muted-foreground">{selectedPiece.classification.packaging.detail}</p></section>}
-          <section><h4 className="text-sm font-semibold">Material informado</h4><p className="mt-2 text-sm text-muted-foreground">{selectedPiece.material || 'Não informado'}</p><p className="mt-1 text-xs text-muted-foreground">Medidas no texto do material não são usadas como dimensões da peça.</p></section>
-          <section><h4 className="text-sm font-semibold">Por que esta peça foi destacada?</h4><div className="mt-3 space-y-2">{selectedPiece.classification.reasons.map((reason,index) => <div key={index} className="rounded-xl border border-border/60 p-3 text-sm"><p className="font-medium">{CATEGORY_LABELS[reason.category]}</p><p className="mt-1 text-muted-foreground">{reason.detail}</p><p className="mt-2 text-xs text-muted-foreground">Origem: {reason.source} · Regra v{selectedPiece.classification.version}</p></div>)}
-            {!selectedPiece.classification.reasons.length && <p className="text-sm text-muted-foreground">Nenhuma regra especial identificada no nome, descrição ou dimensões disponíveis.</p>}</div></section>
-          {selectedPiece.needs_review && <section className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4"><h4 className="flex items-center gap-2 text-sm font-semibold"><AlertTriangle className="h-4 w-4" />Dados a revisar</h4>{selectedPiece.classification.review_reasons.map(reason => <p key={reason} className="mt-2 text-sm">{reason}</p>)}{selectedPiece.progress.state==='unknown' && <p className="mt-2 text-sm">Roteiro não definido: conclusão não presumida.</p>}{!(selectedPiece.quantity>0) && <p className="mt-2 text-sm">Quantidade ausente/inválida: não incluída nos totais em peças.</p>}<p className="mt-3 text-xs text-muted-foreground">Esta tela não altera o cadastro. Corrija a informação na origem/PCP e consulte novamente.</p></section>}
-          <section><h4 className="text-sm font-semibold">Roteiro e situação</h4><p className="mt-2 text-sm">{STATE_LABELS[selectedPiece.progress.state]}</p><div className="mt-3 flex flex-wrap gap-2">{selectedPiece.progress.required_steps.map(step => <Badge key={step} variant="outline" className={cn(!selectedPiece.progress.pending_steps.includes(step) && 'border-emerald-500/30 text-emerald-700 dark:text-emerald-300')}>{STAGE_LABELS[step] || step} · {selectedPiece.progress.pending_steps.includes(step) ? 'Pendente' : 'Concluída'}</Badge>)}</div>{selectedPiece.is_blocked && <p className="mt-3 text-sm text-destructive">{selectedPiece.block_reason || 'Peça bloqueada'}</p>}</section>
-          <Button asChild variant="outline" className="w-full gap-2 rounded-xl"><Link to={`/rastreabilidade?tab=search&q=${encodeURIComponent(selectedPiece.traceability_code || selectedPiece.order_number || '')}`}>Abrir na Rastreabilidade<ArrowUpRight className="h-4 w-4" /></Link></Button>
-        </div>}
-      </SheetContent>
-    </Sheet>
+    <Dialog open={Boolean(selectedPiece)} onOpenChange={open => { if (!open) setPieceId(null); }}>
+      <DialogContent className="flex max-h-[calc(100dvh-2rem)] max-w-[1120px] flex-col gap-3 overflow-hidden p-4 sm:p-5">
+        <DialogHeader className="shrink-0 pr-8 text-left"><DialogTitle>Detalhes da peça</DialogTitle><DialogDescription>Identificação, origem dos destaques e roteiro produtivo.</DialogDescription></DialogHeader>
+        {selectedPiece && <>
+          <div className="min-h-0 space-y-3 overflow-y-auto overscroll-contain pr-1" data-testid="piece-details-content">
+            <div className="space-y-3 rounded-xl border border-border/60 bg-secondary/20 p-3">
+              <PieceIdentity piece={selectedPiece} horizontal />
+              <div className="flex flex-wrap items-start justify-between gap-2"><h3 className="min-w-0 flex-1 basis-72 break-words text-sm font-semibold">{selectedPiece.piece_name}</h3><PieceTags piece={selectedPiece} /></div>
+            </div>
+            <div className="grid gap-3 md:grid-cols-2">
+              <div className="min-w-0 space-y-3">
+                <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-xl border border-border/60 p-3 text-sm sm:grid-cols-3">{[
+                  ['Lote geral',selectedPiece.general_lot_code],['Quantidade',selectedPiece.quantity],['Tipo',selectedPiece.is_replacement ? 'Reposição' : 'Original'],
+                  ['Comprimento',`${formatConsultationMeasure(selectedPiece.length)} mm`],['Largura',`${formatConsultationMeasure(selectedPiece.width)} mm`],['Espessura',`${formatConsultationMeasure(selectedPiece.thickness)} mm`],
+                  ['Ambiente',selectedPiece.environment],
+                ].map(([label,value]) => <div key={label} className={label==='Ambiente' ? 'col-span-2 sm:col-span-3' : 'min-w-0'}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-0.5 break-words font-medium">{value ?? '—'}</dd></div>)}</dl>
+                <section className="rounded-xl border border-border/60 p-3"><h4 className="text-sm font-semibold">Material informado</h4><p className="mt-1 break-words text-sm">{selectedPiece.material || 'Não informado'}</p><p className="mt-1 text-xs text-muted-foreground">Medidas no texto do material não são usadas como dimensões da peça.</p></section>
+                {selectedPiece.classification.packaging && <section aria-label="Orientação de embalagem" className="rounded-xl border border-border/60 bg-secondary/20 p-3"><div className="flex items-center gap-2"><VisualIcon kind={selectedPiece.classification.packaging.code} category="product" className="size-7 rounded-lg" /><h4 className="text-sm font-semibold">{selectedPiece.classification.packaging.label}</h4></div><p className="mt-1 text-sm text-muted-foreground">{selectedPiece.classification.packaging.detail}</p></section>}
+              </div>
+              <div className="min-w-0 space-y-3">
+                <section className="rounded-xl border border-border/60 bg-secondary/20 p-3"><div className="flex flex-wrap items-center justify-between gap-2"><h4 className="text-sm font-semibold">Roteiro e situação</h4><Badge variant="outline">{STATE_LABELS[selectedPiece.progress.state]}</Badge></div><div className="mt-2 flex flex-wrap gap-2">{selectedPiece.progress.required_steps.map(step => <Badge key={step} variant="outline" className={cn(!selectedPiece.progress.pending_steps.includes(step) && 'border-emerald-500/30 text-emerald-700 dark:text-emerald-300')}>{STAGE_LABELS[step] || step} · {selectedPiece.progress.pending_steps.includes(step) ? 'Pendente' : 'Concluída'}</Badge>)}</div>{selectedPiece.is_blocked && <p className="mt-2 text-sm text-destructive">{selectedPiece.block_reason || 'Peça bloqueada'}</p>}</section>
+                <section className="rounded-xl border border-border/60 p-3"><h4 className="text-sm font-semibold">Por que esta peça foi destacada?</h4><div className="mt-2 space-y-2">{selectedPiece.classification.reasons.map((reason,index) => <div key={index} className="rounded-lg bg-secondary/30 p-2 text-xs"><p className="font-semibold">{CATEGORY_LABELS[reason.category]}</p><p className="mt-1 text-muted-foreground">{reason.detail}</p><p className="mt-1 text-muted-foreground">Origem: {reason.source} · Regra v{selectedPiece.classification.version}</p></div>)}
+                  {!selectedPiece.classification.reasons.length && <p className="text-sm text-muted-foreground">Nenhuma regra especial identificada no nome, descrição ou dimensões disponíveis.</p>}</div></section>
+                {selectedPiece.needs_review && <section className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3"><h4 className="flex items-center gap-2 text-sm font-semibold"><AlertTriangle className="h-4 w-4" />Dados a revisar</h4>{selectedPiece.classification.review_reasons.map(reason => <p key={reason} className="mt-1 text-xs">{reason}</p>)}{selectedPiece.progress.state==='unknown' && <p className="mt-1 text-xs">Roteiro não definido: conclusão não presumida.</p>}{!(selectedPiece.quantity>0) && <p className="mt-1 text-xs">Quantidade ausente/inválida: não incluída nos totais em peças.</p>}<p className="mt-2 text-xs text-muted-foreground">Esta tela não altera o cadastro. Corrija a informação na origem/PCP e consulte novamente.</p></section>}
+              </div>
+            </div>
+          </div>
+          <DialogFooter className="shrink-0 gap-2 border-t border-border/60 pt-3 sm:space-x-0">
+            <DialogClose asChild><Button variant="outline" className="rounded-xl">Fechar detalhes</Button></DialogClose>
+            <Button asChild variant="outline" className="gap-2 rounded-xl"><Link to={`/rastreabilidade?tab=search&q=${encodeURIComponent(selectedPiece.traceability_code || selectedPiece.order_number || '')}`}>Abrir na Rastreabilidade<ArrowUpRight className="h-4 w-4" /></Link></Button>
+          </DialogFooter>
+        </>}
+      </DialogContent>
+    </Dialog>
   </div>;
 }
 function Metric({kind,label,value,note,onClick,highlight=false}) {
@@ -276,8 +290,8 @@ function PieceTags({piece}) {
   return <div className="flex flex-wrap gap-1.5">{piece.classification.categories.map(tag => <Badge key={tag} variant="outline" className="gap-1 border-primary/30 bg-primary/10 text-[10px] text-primary"><VisualIcon kind={tag} category="product" className="size-5 rounded-md" iconClassName="size-3" />{CATEGORY_LABELS[tag] || tag}</Badge>)}{piece.classification.packaging && <Badge variant="outline" className="max-w-full items-start gap-1 whitespace-normal text-[10px]"><VisualIcon kind={piece.classification.packaging.code} category="product" className="size-5 rounded-md" iconClassName="size-3" /><span className="min-w-0">{piece.classification.packaging.label}</span></Badge>}{piece.needs_review && <Badge variant="outline" className="border-amber-500/30 text-[10px] text-amber-700 dark:text-amber-300">A revisar</Badge>}{piece.is_rework && <Badge variant="outline" className="text-[10px]">Retrabalho</Badge>}{!piece.classification.categories.length && !piece.needs_review && <span className="text-xs text-muted-foreground">Sem destaque especial</span>}</div>;
 }
 
-function PieceIdentity({ piece }) {
-  return <div className="space-y-2">
+function PieceIdentity({ piece, horizontal=false }) {
+  return <div className={horizontal ? 'grid items-center gap-3 sm:grid-cols-[auto_1fr_1fr]' : 'space-y-2'}>
     <div className="inline-flex max-w-full flex-wrap items-baseline gap-x-2 rounded-lg border border-emerald-700/20 bg-emerald-500/10 px-2.5 py-1.5 text-emerald-950 dark:border-emerald-400/25 dark:text-emerald-200">
       <span className="text-[10px] font-bold uppercase tracking-wide">Pedido</span>
       <strong className="max-w-full break-all font-mono text-xl font-extrabold leading-tight tabular-nums sm:text-2xl">{piece.order_number || 'Não informado'}</strong>
