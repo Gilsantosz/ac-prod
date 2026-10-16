@@ -199,6 +199,20 @@ await check('service selects registered material and color without extra request
   const s=await api.loadOrderConsultation({kind:'order',id:id(800)},id(900));
   assert.equal(s.rows[0].material,'MDF GIANDUIA TRAMA');assert.equal(s.rows[0].color,'COR CAVA TITANIO TRAMA');
 });
+await check('label metadata uses the real customer of each piece order, not the first customer in the load',async()=>{
+  setup();Object.assign(tables.production_pieces[0],{module_name:'MOD-001',edge_front:'B1',grain_direction:'horizontal'});
+  const s=await api.loadOrderConsultation({kind:'order',id:id(800)},id(900));
+  assert.equal(s.rows[0].customer_name,'Cliente de teste');assert.equal(s.rows[0].module_name,'MOD-001');assert.equal(s.rows[0].edge_front,'B1');
+});
+await check('label source enrichment groups physical identifiers by batch, without reading an entire import',async()=>{
+  setup(101);tables.pcp_import_rows=tables.production_pieces.map((p,i)=>({batch_id:id(802),barcode_normalized:p.traceability_code,row_number:i+1,raw_cells:['PCP'],normalized_payload:{lineSequence:String(i+1)}}));
+  const pieces=tables.production_pieces.map(p=>({...p,pcp_import_batch_id:id(802)}));
+  const sources=await api.loadPieceLabelSources(pieces,id(900));assert.equal(sources.length,101);assert.equal(calls,2);
+});
+await check('label source reads fail closed after permission denial or an in-flight workspace switch',async()=>{
+  setup();pageAccess=false;await assert.rejects(api.loadPieceLabelSources([],id(900)),/Acesso não autorizado/);assert.equal(calls,0);
+  setup();changeAt=1;await assert.rejects(api.loadPieceLabelSources([{pcp_import_batch_id:id(802),traceability_code:'00000001'}],id(900)),/setor mudou/);
+});
 await check('barcode search uses full string, including leading zeros',async()=>{
   setup();const s=await api.searchOrderConsultation({mode:'barcode',text:'00000001'},id(900));assert.equal(s.options[0].id,id(800));const absent=await api.searchOrderConsultation({mode:'barcode',text:'1'},id(900));assert.equal(absent.options.length,0);
 });

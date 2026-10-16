@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import VisualIcon from '@/components/ui/VisualIcon';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
 import { cn } from '@/lib/utils';
 import {
@@ -16,6 +17,7 @@ import {
 } from '@/lib/orderConsultationModel.mjs';
 import { searchOrderConsultation, loadOrderConsultation } from '@/lib/orderConsultationService';
 import { exportOrderConsultationPdf } from '@/lib/exportOrderConsultation';
+import { exportPieceLabels } from '@/lib/exportPieceLabels';
 
 const number = value => Number(value || 0).toLocaleString('pt-BR');
 const selectClass = 'h-10 rounded-xl border border-input bg-card px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring';
@@ -38,7 +40,10 @@ export default function OrderConsultation() {
   const [exporting, setExporting] = useState(false);
   const exportLock = useRef(false);
   const [exportFeedback, setExportFeedback] = useState(null);
-  useEffect(() => { setExportFeedback(null); }, [kind, id, sector?.id, sector?.generation, category, status, population]);
+  const [labelsOpen, setLabelsOpen] = useState(false);
+  const [labelStart, setLabelStart] = useState('1');
+  const [labelEnd, setLabelEnd] = useState('1');
+  useEffect(() => { setExportFeedback(null); setLabelsOpen(false); }, [kind, id, sector?.id, sector?.generation, category, status, population]);
   const resultRef = useRef(null);
   const [resultRequest, setResultRequest] = useState(0);
   useEffect(() => {
@@ -92,6 +97,16 @@ export default function OrderConsultation() {
       setExportFeedback({ error: true, message: error?.message || 'Não foi possível gerar o PDF. Tente novamente.' });
     } finally { exportLock.current = false; setExporting(false); }
   };
+  const exportLabels = async print => {
+    if (!canExport || exportLock.current) return;
+    exportLock.current = true; setExporting(true); setExportFeedback(null);
+    try {
+      const result = await exportPieceLabels({ snapshot: detail.data, sector, filters: { category, status, population } }, { start: Number(labelStart), end: Number(labelEnd), print });
+      setExportFeedback({ message: `${number(result.records)} etiqueta(s) vetorial(is) de 100 × 80 mm. ${result.printed ? 'Aberto para impressão.' : print ? 'Janela bloqueada ou fechada; PDF baixado para impressão.' : 'Download concluído.'}` });
+    } catch (error) {
+      setExportFeedback({ error: true, message: error?.message || 'Não foi possível gerar as etiquetas. Tente novamente.' });
+    } finally { exportLock.current = false; setExporting(false); }
+  };
 
   return <div className="mx-auto max-w-[1600px] space-y-5 p-4 pb-24 sm:p-6 lg:p-8" data-testid="order-consultation-page">
     <header className="flex flex-wrap items-center justify-between gap-4">
@@ -142,9 +157,11 @@ export default function OrderConsultation() {
         <div className="flex flex-wrap items-center gap-3"><span className="text-xs text-muted-foreground">{detail.isFetching ? 'Atualizando…' : `Atualizado às ${new Date(data.as_of).toLocaleTimeString('pt-BR')}`}</span>
           <Button variant="outline" size="sm" disabled={!canExport} onClick={() => exportPdf(false)} className="gap-2 rounded-xl"><FileDown className="h-4 w-4" />Baixar PDF</Button>
           <Button variant="outline" size="sm" disabled={!canExport} onClick={() => exportPdf(true)} className="gap-2 rounded-xl"><Printer className="h-4 w-4" />Imprimir PDF</Button>
+          <Button variant="outline" size="sm" disabled={!canExport || !data.filtered_records || population === 'replacement'} onClick={() => { setLabelStart('1'); setLabelEnd(String(Math.min(200, data.filtered_records))); setExportFeedback(null); setLabelsOpen(true); }} className="gap-2 rounded-xl"><Printer className="h-4 w-4" />Etiquetas 100 × 80 mm</Button>
           <Button variant="outline" size="sm" disabled={detail.isFetching} onClick={() => detail.refetch()} className="gap-2 rounded-xl"><RefreshCw className={cn('h-4 w-4', detail.isFetching && 'animate-spin')} />Atualizar</Button></div>
       </section>
       {exporting && <p role="status" className="text-xs text-muted-foreground">Gerando PDF completo com os filtros selecionados…</p>}
+      {population === 'replacement' && <p className="text-xs text-muted-foreground">Para etiquetar reposições, use o <Link to="/reposicao" className="font-medium underline">fluxo de Reposição</Link>, que registra a via e o motivo de reimpressão.</p>}
       {exportFeedback && <p role={exportFeedback.error ? 'alert' : 'status'} className={cn('text-xs', exportFeedback.error ? 'text-destructive' : 'text-muted-foreground')}>{exportFeedback.message}</p>}
       <div className="flex flex-wrap items-center gap-3">
         <label className="flex items-center gap-2 text-xs font-medium">Composição
@@ -197,6 +214,20 @@ export default function OrderConsultation() {
       </section>
       <p className="text-xs leading-relaxed text-muted-foreground">Conclusão produtiva considera o roteiro aplicável anterior à embalagem/expedição, módulos atualmente fora da operação. Não significa que o pedido foi entregue. Use Atualizar para conferir novas movimentações. Totais só são exibidos após a leitura completa da composição selecionada.</p>
     </>}
+    <Dialog open={labelsOpen} onOpenChange={open => { if (!exporting) setLabelsOpen(open); }}>
+      <DialogContent>
+        <DialogHeader><DialogTitle>Etiquetas 100 × 80 mm</DialogTitle><DialogDescription>PDF vetorial com Pedido e Lote em destaque, dados reais da peça e QR Code com todas as informações impressas, incluindo usinagem e rastreabilidade.</DialogDescription></DialogHeader>
+        <p className="text-sm">{number(data?.filtered_records)} registro(s) nos filtros atuais. Uma etiqueta por registro de peça; a quantidade cadastrada é impressa na etiqueta.</p>
+        <div className="grid grid-cols-2 gap-4">
+          <label className="space-y-2 text-sm font-medium">Primeira etiqueta<Input aria-label="Primeira etiqueta" type="number" min="1" max={data?.filtered_records || 1} value={labelStart} disabled={exporting} onChange={e => setLabelStart(e.target.value)} /></label>
+          <label className="space-y-2 text-sm font-medium">Última etiqueta<Input aria-label="Última etiqueta" type="number" min={labelStart || 1} max={data?.filtered_records || 1} value={labelEnd} disabled={exporting} onChange={e => setLabelEnd(e.target.value)} /></label>
+        </div>
+        <p className="text-xs leading-relaxed text-muted-foreground">Até 200 etiquetas por PDF. Para continuar, escolha o próximo intervalo. O esquema dimensional é proporcional à peça e não substitui o desenho técnico. Imprima em papel 100 × 80 mm, tamanho real / 100%, sem ajustar à página.</p>
+        {exporting && <p role="status" className="text-sm">Gerando etiquetas e QR Codes completos…</p>}
+        {exportFeedback && <p role={exportFeedback.error ? 'alert' : 'status'} className={cn('text-sm', exportFeedback.error ? 'text-destructive' : 'text-emerald-700 dark:text-emerald-300')}>{exportFeedback.message}</p>}
+        <DialogFooter><Button variant="outline" disabled={!canExport} onClick={() => exportLabels(false)}>Baixar etiquetas</Button><Button disabled={!canExport} onClick={() => exportLabels(true)}>Imprimir etiquetas</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
     <Sheet open={Boolean(selectedPiece)} onOpenChange={open => { if (!open) setPieceId(null); }}>
       <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
         <SheetHeader><SheetTitle>Detalhes da peça</SheetTitle><SheetDescription>Identificação, origem dos destaques e roteiro produtivo.</SheetDescription></SheetHeader>

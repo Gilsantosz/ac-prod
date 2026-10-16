@@ -1,0 +1,62 @@
+import { buildOrderConsultationReport } from './exportOrderConsultation';
+import { filterConsultationRows, STAGE_LABELS } from './orderConsultationModel.mjs';
+import { pieceMaterialAppearance } from './pieceMaterialAppearance.mjs';
+
+export const MAX_PIECE_LABELS = 200;
+const text = value => String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
+const absent = value => text(value) || 'Não informado';
+const positive = value => value !== null && text(value) !== '' && Number.isFinite(Number(value)) && Number(value) > 0;
+export const labelSourceKey = (batch, code) => `${batch}:${code}`;
+
+export function selectPieceLabels(input, { start = 1, end } = {}) {
+  if (input.filters?.population === 'replacement') throw new Error('Gere etiquetas de reposição no fluxo de Reposição, que registra a via e o motivo de reimpressão.');
+  const report = buildOrderConsultationReport(input); // Same permission scope, filters and complete-snapshot contract.
+  const all = filterConsultationRows(input.snapshot, input.filters || {});
+  end ??= Math.min(all.length, MAX_PIECE_LABELS);
+  start = Number(start); end = Number(end);
+  if (!Number.isInteger(start) || !Number.isInteger(end) || start < 1 || end < start || end > all.length || end - start + 1 > MAX_PIECE_LABELS) {
+    throw new Error(`Confira o intervalo: de 1 a ${all.length}, com até ${MAX_PIECE_LABELS} etiquetas por arquivo.`);
+  }
+  return { pieces: JSON.parse(JSON.stringify(all.slice(start - 1, end))), start, end, total: all.length,
+    generatedAt: report.generatedAt, filename: report.filename.replace('consulta-', 'etiquetas-100x80-').replace('.pdf', `-${start}-${end}.pdf`) };
+}
+
+export function buildPieceLabelData(selection, sources = []) {
+  const sourceMap = new Map();
+  for (const source of sources) {
+    const key = labelSourceKey(source.batch_id, source.barcode_normalized);
+    if (sourceMap.has(key)) throw new Error('Mais de uma origem PCP para a mesma peça. Confira o cadastro.');
+    sourceMap.set(key, source);
+  }
+  const emitted = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'medium' }).format(selection.generatedAt);
+  return selection.pieces.map((p, index) => {
+    const source = sourceMap.get(labelSourceKey(p.pcp_import_batch_id, p.traceability_code));
+    const imported = source?.normalized_payload || {};
+    const cells = Array.isArray(source?.raw_cells) ? source.raw_cells : [];
+    const appearance = pieceMaterialAppearance(p);
+    if (![p.length, p.width, p.thickness].every(positive)) throw new Error(`Peça ${p.traceability_code || p.id}: confira comprimento, largura e espessura reais antes de etiquetar.`);
+    const trace = text(p.traceability_code);
+    const physical = Boolean(trace) && !/^(MARCENARIA-|PCP-SEM-ETIQUETA-)/.test(trace);
+    const steps = Array.isArray(p.route_steps) ? p.route_steps.map(s => STAGE_LABELS[s] || ({ canal: 'Rasgo', sorrento: 'Sorrento' })[s] || text(s)) : [];
+    return {
+      V: 1, PEDIDO: absent(p.order_number || imported.orderCode), LOTE: absent(p.general_lot_code || imported.generalLotCode),
+      SEQ_PCP: text(p.sequence_number ?? imported.lineSequence ?? cells[12]) || 'Não informada',
+      EMITIDA_EM: emitted, ETIQUETA: `${selection.start + index}/${selection.total}`,
+      CLIENTE: absent(p.customer_name || imported.customer), AMBIENTE: absent(p.environment), PECA: absent(p.piece_name || p.description),
+      MATERIAL: text(appearance.material).match(/^(M\.?D\.?[FP]\.?)\b/i)?.[1] || appearance.material,
+      COR: appearance.color, ORIGEM_COR: appearance.colorSource || 'Não informada', CAVA: appearance.cavaColor || 'Não informada',
+      MEDIDAS_MM: { C: Number(p.length), L: Number(p.width), E: Number(p.thickness) },
+      QTD: positive(p.quantity) ? Number(p.quantity) : 'Não informada',
+      MODULO: absent(p.module_name || imported.moduleName), ID_PCP: absent(cells[31]),
+      ROTEIRO: steps.length ? steps : ['Não informado'], USINAGEM: text(p.machining_code || p.piece_code),
+      RASTREABILIDADE: physical ? trace : '', IDENTIFICACAO_INTERNA: physical ? '' : trace,
+      MATERIA_PRIMA: appearance.material,
+      BORDAS: { F: text(p.edge_front), T: text(p.edge_back), E: text(p.edge_left), D: text(p.edge_right) },
+      VEIO: text(p.grain_direction), DESENHO: 'Esquema dimensional',
+      OBS: p.is_blocked ? `BLOQUEADA: ${absent(p.block_reason)}` : p.is_replacement ? 'REPOSIÇÃO' : '—',
+    };
+  });
+}
+
+// This is also the single source of the printed fields. No remote URL or truncated QR payload.
+export const pieceLabelQrPayload = data => JSON.stringify(data);
