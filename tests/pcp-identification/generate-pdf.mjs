@@ -10,7 +10,7 @@ try {
  const {jsPDF}=await import('jspdf');
  const {drawCode128Pdf,code128PrintGeometry}=await import('../../src/lib/barcodeGenerator.js');
  const logoDataUrl='data:image/png;base64,'+(await fs.readFile('src/assets/leo-madeiras-logo.png')).toString('base64');
- const base={is_active:true,quantity:1,route_steps:['cut','edge','cnc'],completed_steps:[],length:560,width:169,thickness:18,order_number:'143364',environment:'NILTON - DMHOSP',piece_name:'FR DE GAV SORRENTO LINEAR GIANDUA TRAMA'};
+ const base={is_active:true,quantity:1,route_steps:['cut','edge','cnc'],completed_steps:[],length:560,width:169,thickness:18,order_number:'143364',material:'MDF GIANDUIA TRAMA 2F 2750X1840X18MM',color:'COR CAVA GIANDUIA TRAMA',environment:'NILTON - DMHOSP',piece_name:'FR DE GAV SORRENTO LINEAR GIANDUA TRAMA'};
  const rows=[0,1,2].map(i=>({...base,id:String(i+1),traceability_code:`0990787${i+6}`,machining_code:`SOR03.00001954${i+1}`}));
  const source={sector:{id:'LSM',name:'LSM'},generatedAt:new Date('2026-10-16T04:00:00Z'),filters:{category:'sorrento'},snapshot:{found:true,sector_id:'LSM',as_of:new Date('2026-10-16T03:59:00Z'),target:{kind:'general_lot',code:'15587'},rows:decorateConsultationPieces(rows)}};
  for(const [name,rs] of [['modelo-sorrento',rows],['sem-etiqueta-e-codigos-longos',[...rows,{...base,id:'4',piece_name:'PAINEL EDI',traceability_code:'PCP-SEM-ETIQUETA-15587-143364-000123-10',machining_code:'000123.USI'},{...base,id:'5',traceability_code:'09950020-REP-R01',machining_code:'LONG-MACHINING-CODE-0000000000000123'}]],['multipagina',Array.from({length:30},(_,i)=>({...base,id:String(i+1),traceability_code:String(9900000+i),machining_code:'PRA01.000240608'}))]]) {

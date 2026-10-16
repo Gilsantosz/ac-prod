@@ -163,3 +163,21 @@ it('recusa reduzir um código além da largura legível da página',async()=>{
  const report=buildOrderConsultationReport(input([piece(1,{machining_code:'A'.repeat(90)})]));
  await expect(createOrderConsultationPdf(report)).rejects.toThrow('longo demais');
 });
+
+it('inclui material completo e distingue cor do produto e cor da cava no PDF real',async()=>{
+ const report=buildOrderConsultationReport(input([piece(1,{material:'MDF GIANDUIA TRAMA 2F 2750X1840X18MM',color:'COR CAVA TITANIO TRAMA'})]));
+ expect(report.rows[0]).toMatchObject({material:'MDF GIANDUIA TRAMA 2F 2750X1840X18MM',color:'GIANDUIA TRAMA',colorSource:'material',cavaColor:'TITANIO TRAMA'});
+ const doc=await createOrderConsultationPdf(report);
+ const content=commands(doc);
+ for(const word of ['Material:','GIANDUIA','TITANIO','cava:'])expect(content.includes(word)).toBe(true);
+});
+it('exibe ausência de cor e material sem valores fictícios',()=>{
+ const report=buildOrderConsultationReport(input([piece(1,{color:'0'})]));
+ expect(report.rows[0]).toMatchObject({material:'Não informado',color:'Não informada',colorSource:null});
+});
+it('não corta material e cor longos quando a peça continua em outra página',async()=>{
+ const report=buildOrderConsultationReport(input([piece(1,{material:'MATERIAL DETALHADO '.repeat(100)+'FIM_MATERIAL',color:'COR DETALHADA '.repeat(60)+'FIM_COR'})]));
+ const doc=await createOrderConsultationPdf(report);const content=commands(doc);
+ expect(doc.getNumberOfPages()).toBeGreaterThan(1);
+ expect(content.includes('FIM_MATERIAL')).toBe(true);expect(content.includes('FIM_COR')).toBe(true);
+});
