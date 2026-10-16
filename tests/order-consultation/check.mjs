@@ -194,6 +194,11 @@ await check('machining code uses canonical field or legacy imported product code
   const s=await api.loadOrderConsultation({kind:'order',id:id(800)},id(900));
   assert.equal(s.rows[0].machining_code,'000123.USI');assert.equal(s.rows[1].machining_code,'SOR03.000019541');
 });
+await check('service selects registered material and color without extra requests',async()=>{
+  setup();Object.assign(tables.production_pieces[0],{material:'MDF GIANDUIA TRAMA',color:'COR CAVA TITANIO TRAMA'});
+  const s=await api.loadOrderConsultation({kind:'order',id:id(800)},id(900));
+  assert.equal(s.rows[0].material,'MDF GIANDUIA TRAMA');assert.equal(s.rows[0].color,'COR CAVA TITANIO TRAMA');
+});
 await check('barcode search uses full string, including leading zeros',async()=>{
   setup();const s=await api.searchOrderConsultation({mode:'barcode',text:'00000001'},id(900));assert.equal(s.options[0].id,id(800));const absent=await api.searchOrderConsultation({mode:'barcode',text:'1'},id(900));assert.equal(absent.options.length,0);
 });

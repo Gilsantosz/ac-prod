@@ -4,6 +4,7 @@ import {
 } from '@/lib/orderConsultationModel.mjs';
 import { drawBrandedPdfHeader, drawBrandedPdfFooter, REPORT_BRAND } from '@/lib/reportBranding';
 import { code128PrintGeometry, drawCode128Pdf } from '@/lib/barcodeGenerator';
+import { pieceMaterialAppearance } from '@/lib/pieceMaterialAppearance.mjs';
 import { beginWorkspaceExport } from '@/lib/workspaceExportGuard';
 import { getWorkspaceContext, workspaceError } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { assertReportRowLimit } from '@/lib/reports/reportDataUtils';
@@ -33,6 +34,7 @@ export function buildOrderConsultationReport({ snapshot, sector, filters = {}, g
     physicalBarcode: Boolean(piece.traceability_code) && !/^(MARCENARIA-|PCP-SEM-ETIQUETA-)/.test(piece.traceability_code),
     name: text(piece.piece_name || piece.description) || 'Sem descrição',
     environment: text(piece.environment) || 'Ambiente não informado',
+    ...pieceMaterialAppearance(piece),
     measures: `${formatConsultationMeasure(piece.length)} × ${formatConsultationMeasure(piece.width)} × ${formatConsultationMeasure(piece.thickness)} mm`,
     quantity: piece.quantity == null ? 'Não informada' : text(piece.quantity),
     highlights: [
@@ -91,7 +93,7 @@ export async function createOrderConsultationPdf(report, { logoDataUrl } = {}) {
   paragraph('Conclusão produtiva considera o roteiro anterior à embalagem/expedição, módulos fora da operação. Não significa pedido entregue. Categorias podem se sobrepor; cada registro é contado uma única vez.');
 
   const columns = [
-    { label: 'Pedido /\nRastreabilidade', width: 26 }, { label: 'Peça / Ambiente', width: 38 },
+    { label: 'Pedido /\nRastreabilidade', width: 26 }, { label: 'Peça / Ambiente /\nMaterial / Cor', width: 38 },
     { label: 'Medidas /\nQuantidade', width: 23 }, { label: 'Códigos de identificação', width: 57 },
     { label: 'Destaques', width: 22 }, { label: 'Situação', width: width - 166 },
   ];
@@ -110,7 +112,10 @@ export async function createOrderConsultationPdf(report, { logoDataUrl } = {}) {
     if (index > 0 && index % 100 === 0) await new Promise(resolve => setTimeout(resolve, 0));
     const cells = [
       [{ value: `Pedido ${row.order}`, bold: true, size: 11, color: REPORT_BRAND.primary }, { value: row.physicalBarcode ? 'Rastreabilidade' : 'Identificação interna', size: 6.5 }, { value: row.traceability, bold: true, size: 8.5 }],
-      [{ value: row.name, bold: true }, { value: row.environment }],
+      [{ value: row.name, bold: true }, { value: row.environment },
+        { value: `Material: ${row.material}` },
+        { value: `${row.colorSource === 'material' ? 'Cor/padrão (material)' : 'Cor/padrão'}: ${row.color}` },
+        ...(row.cavaColor ? [{ value: `Cor da cava: ${row.cavaColor}` }] : [])],
       [{ value: row.measures }, { value: `Qtd.: ${row.quantity}` }],
       [], [{ value: row.highlights }], [{ value: row.state }],
     ].map((blocks, i) => blocks.flatMap(block => {

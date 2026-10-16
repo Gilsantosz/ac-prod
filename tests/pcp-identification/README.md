@@ -21,6 +21,13 @@ com mensagem explícita. Campo ausente não gera um código inventado.
 O cabeçalho e rodapé institucionais são compartilhados pelos exportadores web.
 Relatórios sem peças mantêm seus indicadores, gráficos e colunas próprios.
 
+O PDF também inclui material completo, cor/padrão do produto e cor da cava
+quando cadastrada separadamente. A cor cadastrada tem prioridade. Valores
+vazios/zero não viram cor. Em descrições PCP reconhecidas como
+`MDF <padrão> [2F] <dimensões>` ou MDP equivalente, o padrão literal é
+exibido com origem `(material)`. Não há inferência a partir do nome da peça;
+descrição ambígua fica como `Não informada`.
+
 ## Verificação reproduzível
 
 ```sh
