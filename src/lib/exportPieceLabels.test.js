@@ -38,7 +38,8 @@ describe('Etiquetas PDF vetoriais', () => {
     const page = doc.internal.pages[1].join('\n');
     expect(page).toContain('(Peça: Frente Sorrento) Tj');
     expect(page).toContain('(Material: MDF | Cor / cava: GIANDUIA TRAMA) Tj');
-    expect(page).toContain('(Chapa: 2.750 × 1.840 × 18 mm | 2F) Tj');
+    expect(page).not.toContain('Chapa:');
+    expect(page).toContain('(16/10/2026) Tj'); expect(page).toContain('(09:00:00) Tj');
     expect(page).not.toContain('Matéria-prima:'); expect(page).not.toContain('Cor da cava:');
     expect(JSON.parse(pieceLabelQrGeometry(data).payload).PECA).toBe(data.PECA);
     expect(JSON.parse(pieceLabelQrGeometry(data).payload).MATERIA_PRIMA).toBe(data.MATERIA_PRIMA);
@@ -53,6 +54,53 @@ describe('Etiquetas PDF vetoriais', () => {
     const result = await exportPieceLabels(input(), { start: 1, end: 1 });
     expect(result.records).toBe(1); expect(mocks.docs[0].save).toHaveBeenCalledOnce();
     expect(mocks.sources).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ traceability_code: '09907876' })]), sector.id);
+  });
+  it('opens the printer dialog with vector pages and the preserved date/time without downloading a PDF', async () => {
+    const preview = document.implementation.createHTMLDocument('preview');
+    const viewer = { opener: {}, document: preview, closed: false, focus: vi.fn(), print: vi.fn(), close: vi.fn() };
+    vi.spyOn(window, 'open').mockReturnValue(viewer);
+    const result = await exportPieceLabels(input(), { print: true });
+    expect(result.printed).toBe(true); expect(viewer.print).toHaveBeenCalledOnce();
+    expect(mocks.docs[0].save).not.toHaveBeenCalled();
+    expect(viewer.opener).toBeNull();
+    expect(preview.querySelectorAll('.label-page > svg')).toHaveLength(1);
+    expect(preview.querySelector('svg').getAttribute('viewBox')).toBe('0 0 105 90');
+    expect(preview.body.textContent).toContain('16/10/2026'); expect(preview.body.textContent).toContain('09:00:00');
+    expect(preview.body.textContent).not.toContain('Chapa:'); expect(preview.body.textContent).not.toContain('2750');
+    expect(preview.querySelector('iframe,embed,object,image,script')).toBeNull();
+  });
+  it('does not turn a blocked print window into a download', async () => {
+    vi.spyOn(window, 'open').mockReturnValue(null);
+    await expect(exportPieceLabels(input(), { print: true })).rejects.toThrow(/Permita.*impressora/);
+    expect(mocks.sources).not.toHaveBeenCalled(); expect(mocks.docs).toHaveLength(0);
+  });
+  it('does not download if the print preview is closed during preparation', async () => {
+    const viewer = { opener: {}, document: document.implementation.createHTMLDocument('preview'), closed: false, focus: vi.fn(), print: vi.fn(), close: vi.fn() };
+    vi.spyOn(window, 'open').mockReturnValue(viewer);
+    mocks.sources.mockImplementation(async () => { viewer.closed = true; return []; });
+    await expect(exportPieceLabels(input(), { print: true })).rejects.toThrow(/fechada/);
+    expect(viewer.print).not.toHaveBeenCalled(); expect(mocks.docs).toHaveLength(0);
+  });
+  it('inserts customer data as text instead of executable print markup', async () => {
+    const preview = document.implementation.createHTMLDocument('preview');
+    const viewer = { opener: {}, document: preview, closed: false, focus: vi.fn(), print: vi.fn(), close: vi.fn() };
+    vi.spyOn(window, 'open').mockReturnValue(viewer);
+    const request = input(); request.snapshot.rows[0].customer_name = '<img src=x onerror=alert(1)>';
+    await exportPieceLabels(request, { print: true });
+    expect(preview.querySelector('img,script')).toBeNull();
+    expect(preview.body.textContent).toContain('<img src=x onerror=alert(1)>');
+  });
+  it('rechecks the sector before printing again from the preview', async () => {
+    sectorRuntime.enable(); const context = sectorRuntime.activate(sector);
+    const preview = document.implementation.createHTMLDocument('preview');
+    const viewer = { opener: {}, document: preview, closed: false, focus: vi.fn(), print: vi.fn(), close: vi.fn() };
+    vi.spyOn(window, 'open').mockReturnValue(viewer);
+    await exportPieceLabels({ ...input(), sector: context }, { print: true });
+    sectorRuntime.activate({ ...sector, id: '00000000-0000-4000-8000-000000000901', name: 'CS' });
+    preview.querySelector('button').click();
+    expect(viewer.print).toHaveBeenCalledOnce();
+    expect(preview.body.textContent).toMatch(/setor/);
+    expect(preview.querySelector('svg')).toBeNull();
   });
   it('fails closed after a sector switch during source enrichment', async () => {
     sectorRuntime.enable(); const context = sectorRuntime.activate(sector);
