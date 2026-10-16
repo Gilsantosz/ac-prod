@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { decorateConsultationPieces } from '@/lib/orderConsultationModel.mjs';
 import OrderConsultation from './OrderConsultation';
 
-const mocks = vi.hoisted(() => ({ workspace: { context: null }, search: vi.fn(), load: vi.fn(), pdf: vi.fn(), scroll: vi.fn(), contentScroll: vi.fn() }));
+const mocks = vi.hoisted(() => ({ workspace: { context: null }, search: vi.fn(), load: vi.fn(), pdf: vi.fn(), labels: vi.fn(), scroll: vi.fn(), contentScroll: vi.fn() }));
 const originalScroll = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView');
 afterAll(() => {
   if (originalScroll) Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', originalScroll);
@@ -15,6 +15,7 @@ afterAll(() => {
 vi.mock('@/components/sectors/SectorWorkspace', () => ({ useSectorWorkspace: () => mocks.workspace }));
 vi.mock('@/lib/orderConsultationService', () => ({ searchOrderConsultation: mocks.search, loadOrderConsultation: mocks.load }));
 vi.mock('@/lib/exportOrderConsultation', () => ({ exportOrderConsultationPdf: mocks.pdf }));
+vi.mock('@/lib/exportPieceLabels', () => ({ exportPieceLabels: mocks.labels }));
 
 const sectorId = '00000000-0000-4000-8000-000000000900';
 const orderId = '00000000-0000-4000-8000-000000000100';
@@ -47,9 +48,35 @@ beforeEach(() => {
   ] });
   mocks.load.mockResolvedValue(snapshot());
   mocks.pdf.mockReset().mockResolvedValue({ records: 3, printed: false });
+  mocks.labels.mockReset().mockResolvedValue({ records: 2, printed: false });
 });
 
 describe('Consulta de Lotes e Pedidos', () => {
+  it('generates vector labels for a chosen range within the full filtered composition', async () => {
+    mocks.load.mockResolvedValue({ ...snapshot(), rows: decorateConsultationPieces(Array.from({ length: 261 }, (_, i) => piece(i + 1, { piece_name: 'Sorrento' }))) });
+    const user = userEvent.setup(); renderPage(`/consulta-pedidos?kind=order&id=${orderId}`);
+    await user.click(await screen.findByRole('button', { name: 'Sorrento 261' }));
+    await user.click(screen.getByRole('button', { name: 'Próxima' }));
+    await user.click(screen.getByRole('button', { name: 'Etiquetas 100 × 80 mm' }));
+    const modal = within(screen.getByRole('dialog'));
+    expect(modal.getByLabelText('Última etiqueta')).toHaveValue(200);
+    await user.clear(modal.getByLabelText('Primeira etiqueta')); await user.type(modal.getByLabelText('Primeira etiqueta'), '201');
+    await user.clear(modal.getByLabelText('Última etiqueta')); await user.type(modal.getByLabelText('Última etiqueta'), '261');
+    await user.click(modal.getByRole('button', { name: 'Baixar etiquetas' }));
+    expect(mocks.labels).toHaveBeenCalledWith(expect.objectContaining({ sector: mocks.workspace.context, filters: { category: 'sorrento', status: 'all', population: 'original' } }), { start: 201, end: 261, print: false });
+    expect(mocks.labels.mock.calls[0][0].snapshot.rows).toHaveLength(261);
+    expect(await modal.findByRole('status')).toHaveTextContent('100 × 80 mm');
+    await user.click(modal.getByRole('button', { name: 'Imprimir etiquetas' }));
+    expect(mocks.labels.mock.calls.at(-1)[1].print).toBe(true);
+  });
+  it('keeps label failures visible and allows correcting the range without losing filters', async () => {
+    mocks.labels.mockRejectedValue(new Error('Confira o intervalo selecionado.'));
+    const user = userEvent.setup(); renderPage(`/consulta-pedidos?kind=order&id=${orderId}`);
+    await user.click(await screen.findByRole('button', { name: 'Etiquetas 100 × 80 mm' }));
+    const modal = within(screen.getByRole('dialog')); await user.click(modal.getByRole('button', { name: 'Baixar etiquetas' }));
+    expect(await modal.findByRole('alert')).toHaveTextContent('Confira o intervalo selecionado.');
+    expect(modal.getByRole('button', { name: 'Baixar etiquetas' })).toBeEnabled();
+  });
   it('exports the whole snapshot with active filters from page two and offers direct printing', async () => {
     mocks.load.mockResolvedValue({ ...snapshot(), rows: decorateConsultationPieces(Array.from({ length: 61 }, (_, i) => piece(i + 1, { piece_name: 'Sorrento' }))) });
     const user = userEvent.setup(); renderPage(`/consulta-pedidos?kind=order&id=${orderId}`);

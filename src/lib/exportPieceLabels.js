@@ -1,0 +1,148 @@
+import QRCode from 'qrcode';
+import { code128PrintGeometry, drawCode128Pdf } from './barcodeGenerator';
+import { buildPieceLabelData, pieceLabelQrPayload, selectPieceLabels } from './pieceLabelModel';
+import { loadPieceLabelSources } from './orderConsultationService';
+import { beginWorkspaceExport } from './workspaceExportGuard';
+import { getWorkspaceContext, workspaceError } from './sectorWorkspaceRuntime.mjs';
+
+const measure = n => Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
+const BLACK = [0, 0, 0];
+
+function font(doc, size, bold = false) { doc.setFont('helvetica', bold ? 'bold' : 'normal'); doc.setFontSize(size); doc.setTextColor(...BLACK); }
+function fitText(doc, value, x, y, width, size = 8, bold = false) {
+  font(doc, size, bold);
+  while (doc.getTextWidth(value) > width && size > 6) { size -= .25; font(doc, size, bold); }
+  if (doc.getTextWidth(value) > width) throw new Error('Um identificador não cabe na etiqueta de 100 × 80 mm. Confira o cadastro.');
+  doc.text(value, x, y);
+}
+function arrow(doc, x1, y1, x2, y2) {
+  doc.line(x1, y1, x2, y2);
+  const horizontal = y1 === y2, d = .65;
+  if (horizontal) {
+    doc.line(x1, y1, x1 + d, y1 - d / 2); doc.line(x1, y1, x1 + d, y1 + d / 2);
+    doc.line(x2, y2, x2 - d, y2 - d / 2); doc.line(x2, y2, x2 - d, y2 + d / 2);
+  } else {
+    doc.line(x1, y1, x1 - d / 2, y1 + d); doc.line(x1, y1, x1 + d / 2, y1 + d);
+    doc.line(x2, y2, x2 - d / 2, y2 - d); doc.line(x2, y2, x2 + d / 2, y2 - d);
+  }
+}
+function drawDiagram(doc, data) {
+  const { C, L } = data.MEDIDAS_MM;
+  const scale = Math.min(23 / C, 12 / L), w = C * scale, h = L * scale;
+  const x = 70 + (23 - w) / 2, y = 18 + (12 - h) / 2;
+  doc.setDrawColor(...BLACK); doc.setLineWidth(.18); doc.rect(x, y, w, h);
+  font(doc, 5.5); doc.text(data.DESENHO, 81.5, 14.2, { align: 'center' });
+  arrow(doc, x, y - 1, x + w, y - 1); doc.text(measure(C), x + w / 2, y - 1.7, { align: 'center' });
+  arrow(doc, x - 1, y, x - 1, y + h); doc.text(measure(L), x - 1.7, y + h / 2, { angle: 90, align: 'center' });
+  font(doc, 5);
+  const grain = data.VEIO.toLowerCase();
+  if (['horizontal', 'longitudinal', 'x'].includes(grain)) arrow(doc, x + w * .25, y + h / 2, x + w * .75, y + h / 2);
+  if (['vertical', 'transversal', 'y'].includes(grain)) arrow(doc, x + w / 2, y + h * .25, x + w / 2, y + h * .75);
+}
+function detailBlocks(data) {
+  const { C, L, E } = data.MEDIDAS_MM;
+  const edges = Object.entries(data.BORDAS).filter(([, v]) => v).map(([k, v]) => `${k}:${v}`).join(' ');
+  return [
+    `Cliente: ${data.CLIENTE}`, `Ambiente: ${data.AMBIENTE}`, `Peça: ${data.PECA}`,
+    `Material: ${data.MATERIAL} | Cor${data.ORIGEM_COR === 'material' ? ' (material)' : ''}: ${data.COR}`,
+    ...(data.CAVA !== 'Não informada' ? [`Cor da cava: ${data.CAVA}`] : []),
+    `Medidas: ${measure(C)} × ${measure(L)} × ${measure(E)} mm | Qtd.: ${data.QTD}`,
+    `Mód.: ${data.MODULO} | ID PCP: ${data.ID_PCP}`,
+    `Roteiro: ${data.ROTEIRO.join(' - ')}`,
+    `Matéria-prima: ${data.MATERIA_PRIMA}`,
+    ...(edges || data.VEIO ? [`Bordas: ${edges || 'Não informadas'} | Veio: ${data.VEIO || 'Não informado'}`] : []),
+    ...(data.OBS !== '—' ? [`Obs.: ${data.OBS}`] : []),
+    ...(data.IDENTIFICACAO_INTERNA ? [`ID interno: ${data.IDENTIFICACAO_INTERNA}`] : []),
+  ];
+}
+function detailLayout(doc, data) {
+  const blocks = detailBlocks(data);
+  for (let size = 7.5; size >= 6; size -= .25) {
+    font(doc, size, true);
+    const lines = blocks.flatMap(s => doc.splitTextToSize(s, 60));
+    const step = size * .352778 * 1.08;
+    if (lines.length * step <= 29.5) return { lines, step, size };
+  }
+  throw new Error(`Peça ${data.RASTREABILIDADE || data.ID_PCP}: o texto excede a etiqueta de 100 × 80 mm. Confira descrições e observações; nenhum dado foi cortado.`);
+}
+export function pieceLabelQrGeometry(data) {
+  const payload = pieceLabelQrPayload(data);
+  const qr = QRCode.create(payload, { errorCorrectionLevel: 'M' });
+  const pitch = 32 / (qr.modules.size + 8); // Four clear modules on every side.
+  if (pitch < .254) throw new Error(`Peça ${data.RASTREABILIDADE || data.ID_PCP}: informações demais para um QR legível em 100 × 80 mm. Nenhum dado foi removido.`);
+  return { qr, pitch, payload };
+}
+function drawQr(doc, { qr, pitch }) {
+  const x = 65, y = 47;
+  doc.setFillColor(255, 255, 255); doc.rect(x, y, 32, 32, 'F'); doc.setFillColor(...BLACK);
+  for (let r = 0; r < qr.modules.size; r++) for (let c = 0; c < qr.modules.size;) {
+    if (!qr.modules.get(r, c)) { c++; continue; }
+    const start = c; while (c < qr.modules.size && qr.modules.get(r, c)) c++;
+    doc.rect(x + (start + 4) * pitch, y + (r + 4) * pitch, (c - start) * pitch, pitch, 'F');
+  }
+}
+function barcode(doc, code, label, x, y, width, height = 12) {
+  font(doc, 6.5, true); doc.text(label, x, y - .9);
+  if (!code) { font(doc, 6); doc.text(label.includes('rastreabilidade') ? 'Sem etiqueta de rastreio' : 'Não informado', x + width / 2, y + 6, { align: 'center' }); return; }
+  drawCode128Pdf(doc, code, { x, y, width, height });
+  font(doc, 7, true); doc.text(code, x + width / 2, y + height + 2.4, { align: 'center' });
+}
+export async function createPieceLabelsPdf(labels) {
+  if (!labels.length || labels.length > 200) throw new Error('Selecione entre 1 e 200 etiquetas.');
+  const { jsPDF } = await import('jspdf');
+  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: [100, 80], compress: true, precision: 5 });
+  doc.viewerPreferences({ PrintScaling: 'None' });
+  doc.setProperties({ title: 'Leo Flow - Etiquetas 100 x 80 mm', author: 'Leo Flow', subject: 'Dados reais da peça, códigos vetoriais e QR completo' });
+  // Preflight every page before allowing any download or print; never partially export.
+  const plans = labels.map(data => {
+    for (const [code, max] of [[data.USINAGEM, 60], [data.RASTREABILIDADE, 60]]) {
+      if (code && code128PrintGeometry(code).width > max) throw new Error(`O código ${code} excede o espaço de barras legíveis na etiqueta de 100 × 80 mm.`);
+    }
+    return { details: detailLayout(doc, data), qr: pieceLabelQrGeometry(data) };
+  });
+  for (let i = 0; i < labels.length; i++) {
+    if (i > 0) doc.addPage([100, 80], 'landscape');
+    if (i % 10 === 0) await new Promise(resolve => setTimeout(resolve, 0));
+    const d = labels[i], plan = plans[i];
+    doc.setDrawColor(140, 145, 150); doc.setLineWidth(.15); doc.roundedRect(1, 1, 98, 78, 1.5, 1.5);
+    doc.line(2.5, 12, 97.5, 12); doc.line(64, 13, 64, 78);
+    font(doc, 7); doc.text('Pedido', 3, 4); doc.text('Seq. PCP', 29, 4); doc.text('Lote', 46, 4);
+    fitText(doc, d.PEDIDO, 3, 10, 24, 17, true); fitText(doc, d.SEQ_PCP, 29, 10, 15, 11, true); fitText(doc, d.LOTE, 46, 10, 19, 15, true);
+    const [date, time] = d.EMITIDA_EM.split(', ');
+    font(doc, 6); doc.text(date, 67, 4); doc.text(time || '', 67, 7); doc.text(`Etiqueta ${d.ETIQUETA}`, 67, 10);
+    doc.setFillColor(0, 82, 44); doc.roundedRect(85, 2, 12, 8.7, 1, 1, 'F');
+    font(doc, 15, true); doc.setTextColor(255, 235, 0); doc.text('Leo', 86, 8.8);
+    font(doc, plan.details.size, true);
+    plan.details.lines.forEach((line, n) => doc.text(line, 3, 14.5 + n * plan.details.step));
+    drawDiagram(doc, d);
+    // Right-hand band between the diagram and QR stays unassigned for a future barcode.
+    barcode(doc, d.USINAGEM, 'Código de usinagem', 3, 45, 60);
+    barcode(doc, d.RASTREABILIDADE, 'Código de rastreabilidade', 3, 63, 60);
+    drawQr(doc, plan.qr);
+  }
+  return doc;
+}
+
+export async function exportPieceLabels(input, { start = 1, end, print = false } = {}) {
+  const assertWorkspace = beginWorkspaceExport();
+  const context = getWorkspaceContext();
+  if (context && (context.id !== input.sector?.id || context.generation !== input.sector?.generation)) throw workspaceError();
+  const selection = selectPieceLabels(input, { start, end });
+  const viewer = print && typeof window !== 'undefined' ? window.open('about:blank', '_blank') : null;
+  try {
+    if (viewer) { viewer.opener = null; viewer.document.title = 'Preparando etiquetas 100 × 80 mm'; viewer.document.body.textContent = 'Preparando etiquetas com os dados reais das peças…'; }
+    const sources = await loadPieceLabelSources(selection.pieces, input.sector.id);
+    assertWorkspace();
+    const labels = buildPieceLabelData(selection, sources);
+    const doc = await createPieceLabelsPdf(labels);
+    assertWorkspace();
+    if (viewer && !viewer.closed) {
+      doc.autoPrint(); const url = URL.createObjectURL(doc.output('blob'));
+      try { viewer.location.replace(url); } catch (error) { URL.revokeObjectURL(url); throw error; }
+      const cleanup = setTimeout(() => URL.revokeObjectURL(url), 60_000); cleanup?.unref?.();
+      return { records: labels.length, printed: true, filename: selection.filename };
+    }
+    doc.save(selection.filename);
+    return { records: labels.length, printed: false, filename: selection.filename };
+  } catch (error) { if (viewer && !viewer.closed) viewer.close(); throw error; }
+}

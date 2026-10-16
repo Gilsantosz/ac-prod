@@ -5,7 +5,7 @@ import { decorateConsultationPieces, isConsultationTarget } from './orderConsult
 const LOT='id,lot_code,order_number,production_order_id,order_id,pcp_import_batch_id,general_lot_code,customer_name,created_at,detail_archived_at';
 const ORDER='id,order_code,order_number,customer_order_number,system_order_number,customer_name,created_at';
 const BATCH='id,general_lot_code,file_name,created_at';
-const PIECE='id,traceability_code,piece_code,piece_name,description,material,color,length,width,thickness,height,quantity,lot_id,production_order_id,pcp_import_batch_id,is_active,is_rework,is_replacement,is_blocked,block_reason,status,current_stage,updated_at,route_steps,completed_steps,manual_joinery,manual_joinery_reason,requires_joinery,environment,environment_name,order_number,lot_code,general_lot_code,pcp_item:production_lot_items!production_pieces_legacy_production_lot_item_id_fkey(product_code)';
+const PIECE='id,traceability_code,piece_code,piece_name,description,material,color,length,width,thickness,height,quantity,lot_id,production_order_id,pcp_import_batch_id,is_active,is_rework,is_replacement,is_blocked,block_reason,status,current_stage,updated_at,route_steps,completed_steps,manual_joinery,manual_joinery_reason,requires_joinery,environment,environment_name,order_number,lot_code,general_lot_code,customer_name,module_name,grain_direction,edge_front,edge_back,edge_left,edge_right,sequence_number,total_in_lot,pcp_item:production_lot_items!production_pieces_legacy_production_lot_item_id_fkey(product_code)';
 const MAX_ROWS=50000;
 const escapeLike=value=>String(value).replace(/[\\%_]/g,'\\$&');
 function guard(sectorId,signal) {
@@ -111,10 +111,37 @@ export async function loadOrderConsultation({kind,id},sectorId,signal) {
   const decorated=decorateConsultationPieces(pieces.map(p=>{
     const lot=lotMap.get(p.lot_id),order=orderMap.get(p.production_order_id||lot?.production_order_id||lot?.order_id),batch=batchMap.get(p.pcp_import_batch_id||lot?.pcp_import_batch_id);
     return {...p,machining_code:p.piece_code||p.pcp_item?.product_code||null,environment:p.environment_name||p.environment,order_number:p.order_number||order?.order_number||order?.order_code||lot?.order_number,
-      lot_code:p.lot_code||lot?.lot_code,general_lot_code:p.general_lot_code||lot?.general_lot_code||batch?.general_lot_code};
+      lot_code:p.lot_code||lot?.lot_code,general_lot_code:p.general_lot_code||lot?.general_lot_code||batch?.general_lot_code,
+      customer_name:p.customer_name||order?.customer_name||lot?.customer_name,
+      pcp_import_batch_id:p.pcp_import_batch_id||lot?.pcp_import_batch_id};
   }));
   guard(sectorId,signal);
   return {found:true,sector_id:sectorId,as_of:new Date().toISOString(),rows:decorated,
     target:{kind,id,code:kind==='general_lot' ? record.general_lot_code : kind==='order' ? record.order_number||record.order_code : record.lot_code,
       description:record.file_name||record.customer_name,archived:lots.some(l=>l.detail_archived_at)}};
+}
+
+// Enrich only the labels explicitly selected for export, in bounded batch reads.
+// Never load the entire import file or use a machining program as a unique key.
+export async function loadPieceLabelSources(pieces, sectorId, signal) {
+  if (!Array.isArray(pieces) || pieces.length > 200) throw new Error('Selecione até 200 etiquetas por arquivo.');
+  await authorize(sectorId, signal);
+  const groups = new Map();
+  for (const p of pieces) {
+    if (!p.pcp_import_batch_id || !p.traceability_code) continue;
+    if (!groups.has(p.pcp_import_batch_id)) groups.set(p.pcp_import_batch_id, new Set());
+    groups.get(p.pcp_import_batch_id).add(p.traceability_code);
+  }
+  const sources = [];
+  for (const [batch, codes] of groups) {
+    const keys = [...codes];
+    for (let i = 0; i < keys.length; i += 100) {
+      const { data } = await read(supabase.from('pcp_import_rows')
+        .select('batch_id,barcode_normalized,row_number,raw_cells,normalized_payload')
+        .eq('batch_id', batch).in('barcode_normalized', keys.slice(i, i + 100)).limit(201), sectorId, signal);
+      if (data?.length > 200) throw new Error('Origem PCP ambígua. Confira os registros antes de gerar as etiquetas.');
+      sources.push(...(data || []));
+    }
+  }
+  return sources;
 }
