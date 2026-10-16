@@ -52,6 +52,45 @@ beforeEach(() => {
 });
 
 describe('Consulta de Lotes e Pedidos', () => {
+  it('opens a unique code match as one piece and exports only that piece until the full order is requested', async () => {
+    const found=piece(2,{machining_code:'MOD.0002'});
+    const exact={...snapshot(),target:{kind:'piece',id:found.id,code:found.traceability_code,description:found.piece_name,order_id:orderId},rows:decorateConsultationPieces([found])};
+    mocks.search.mockResolvedValue({sector_id:sectorId,has_more:false,options:[{kind:'piece',id:found.id,code:found.traceability_code,label:'Peça'}]});
+    mocks.load.mockImplementation(({kind})=>Promise.resolve(kind==='piece' ? exact : snapshot()));
+    const user=userEvent.setup();renderPage();
+    await user.selectOptions(screen.getByLabelText('Consultar por'),'barcode');await user.type(screen.getByLabelText('Número ou código'),'00000002');
+    await user.click(screen.getByRole('button',{name:'Consultar',exact:true}));
+    expect(await screen.findByRole('heading',{name:'Peça 00000002'})).toBeInTheDocument();
+    expect(screen.queryByText('00000001')).not.toBeInTheDocument();expect(screen.queryByText('00000003')).not.toBeInTheDocument();
+    expect(mocks.load).toHaveBeenCalledWith({kind:'piece',id:found.id},sectorId,expect.anything());
+    await user.click(screen.getByRole('button',{name:'Baixar PDF'}));expect(mocks.pdf.mock.calls.at(-1)[0].snapshot.rows.map(p=>p.id)).toEqual([found.id]);
+    await user.click(screen.getByRole('button',{name:'Etiquetas 105 × 90 mm'}));await user.click(within(screen.getByRole('dialog')).getByRole('button',{name:'Baixar etiquetas'}));
+    expect(mocks.labels.mock.calls.at(-1)[0].snapshot.rows.map(p=>p.id)).toEqual([found.id]);
+    await user.click(within(screen.getByRole('dialog')).getByRole('button',{name:'Close'}));
+    await user.click(screen.getByRole('link',{name:'Ver pedido completo'}));expect(await screen.findByRole('heading',{name:'Pedido 001234'})).toBeInTheDocument();
+    expect(await screen.findByText('00000003')).toBeInTheDocument();
+  });
+  it('requires choosing the physical piece when a machining code has several exact matches', async () => {
+    const a=piece(1),b=piece(2);
+    mocks.search.mockResolvedValue({sector_id:sectorId,has_more:false,options:[a,b].map(p=>({kind:'piece',id:p.id,code:p.traceability_code,label:'Peça',context:'Pedido 001234 · Usinagem MOD.01'}))});
+    mocks.load.mockResolvedValue({...snapshot(),target:{kind:'piece',id:b.id,code:b.traceability_code},rows:decorateConsultationPieces([b])});
+    const user=userEvent.setup();renderPage();await user.selectOptions(screen.getByLabelText('Consultar por'),'barcode');await user.type(screen.getByLabelText('Número ou código'),'MOD.01');await user.click(screen.getByRole('button',{name:'Consultar',exact:true}));
+    const results=await screen.findByRole('region',{name:'Resultados da busca'});expect(within(results).getAllByRole('button')).toHaveLength(2);expect(mocks.load).not.toHaveBeenCalled();
+    await user.click(within(results).getByRole('button',{name:/Peça 00000002/}));expect(await screen.findByRole('heading',{name:'Peça 00000002'})).toBeInTheDocument();expect(screen.queryByText('00000001')).not.toBeInTheDocument();
+  });
+  it('keeps later pages of a shared code available without automatically opening the last single result', async () => {
+    const initial={kind:'piece',id:piece(1).id,code:'00000001',label:'Peça'};
+    mocks.search.mockImplementation(({after})=>Promise.resolve({sector_id:sectorId,has_more:!after,next_after:!after ? initial.id : undefined,options:[after ? {...initial,id:piece(31).id,code:'00000031'} : initial]}));
+    const user=userEvent.setup();renderPage();await user.selectOptions(screen.getByLabelText('Consultar por'),'barcode');await user.type(screen.getByLabelText('Número ou código'),'SHARED.01');await user.click(screen.getByRole('button',{name:'Consultar',exact:true}));
+    await user.click(await screen.findByRole('button',{name:'Próximas peças'}));expect(await screen.findByRole('button',{name:/Peça 00000031/})).toBeInTheDocument();expect(mocks.load).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button',{name:'Peças anteriores'}));expect(await screen.findByRole('button',{name:/Peça 00000001/})).toBeInTheDocument();
+  });
+  it('shows a replacement code match in its own population and preserves audited label generation', async () => {
+    const p=piece(4,{is_replacement:true});mocks.load.mockResolvedValue({...snapshot(),target:{kind:'piece',id:p.id,code:p.traceability_code},rows:decorateConsultationPieces([p])});
+    renderPage(`/consulta-pedidos?kind=piece&id=${p.id}`);expect(await screen.findByRole('heading',{name:'Peça 00000004'})).toBeInTheDocument();
+    expect(screen.getByLabelText('Composição')).toHaveValue('replacement');expect(screen.getByLabelText('Composição')).toBeDisabled();
+    expect(screen.getByRole('button',{name:'Etiquetas 105 × 90 mm'})).toBeDisabled();expect(screen.getByRole('link',{name:'fluxo de Reposição'})).toHaveAttribute('href','/reposicao');
+  });
   it('preserves the audited replacement label workflow while retaining replacement reports', async () => {
     const user = userEvent.setup(); renderPage(`/consulta-pedidos?kind=order&id=${orderId}`);
     await screen.findByRole('button', { name: 'Etiquetas 105 × 90 mm' });

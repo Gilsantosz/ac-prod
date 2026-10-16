@@ -32,9 +32,11 @@ export default function OrderConsultation() {
   const [mode, setMode] = useState('lot');
   const [text, setText] = useState('');
   const [search, setSearch] = useState(null);
+  const [codeCursors, setCodeCursors] = useState([]);
+  const autoOpened = useRef(null);
   const [category, setCategory] = useState('all');
   const [status, setStatus] = useState('all');
-  const [population, setPopulation] = useState('original');
+  const [selectedPopulation, setPopulation] = useState('original');
   const [page, setPage] = useState(1);
   const [pieceId, setPieceId] = useState(null);
   const [exporting, setExporting] = useState(false);
@@ -43,7 +45,7 @@ export default function OrderConsultation() {
   const [labelsOpen, setLabelsOpen] = useState(false);
   const [labelStart, setLabelStart] = useState('1');
   const [labelEnd, setLabelEnd] = useState('1');
-  useEffect(() => { setExportFeedback(null); setLabelsOpen(false); }, [kind, id, sector?.id, sector?.generation, category, status, population]);
+  useEffect(() => { setExportFeedback(null); setLabelsOpen(false); }, [kind, id, sector?.id, sector?.generation, category, status, selectedPopulation]);
   const resultRef = useRef(null);
   const [resultRequest, setResultRequest] = useState(0);
   useEffect(() => {
@@ -70,6 +72,16 @@ export default function OrderConsultation() {
     enabled: Boolean(sector?.id && validTarget), retry: false, staleTime: 0, gcTime: 60000,
     refetchOnWindowFocus: false,
   });
+  const population = kind==='piece' && detail.data?.found ? detail.data.rows[0]?.is_replacement ? 'replacement' : 'original' : selectedPopulation;
+  useEffect(() => {
+    if(validTarget || options.isFetching || options.isError || search?.mode!=='barcode' || search.after || options.data?.sector_id!==sector?.id ||
+      options.data.has_more || options.data.options?.length!==1) return;
+    const request=`${sector.id}:${sector.generation}:${search.attempt}`;
+    const option=options.data.options[0];
+    if(autoOpened.current===request || option.kind!=='piece') return;
+    autoOpened.current=request;
+    setParams({kind:'piece',id:option.id},{replace:true});
+  },[validTarget,options.isFetching,options.isError,options.data,search,sector?.id,sector?.generation,setParams]);
   const data = useMemo(() => validTarget && !detail.isError
     ? buildConsultationView(detail.data,{category,status,population,page}) : null,
     [validTarget,detail.isError,detail.data,category,status,population,page]);
@@ -83,7 +95,7 @@ export default function OrderConsultation() {
   const submit = event => {
     event.preventDefault();
     if (!text.trim()) return;
-    resetFilters(); setParams({}); setSearch({ mode, text: text.trim(), attempt: (search?.attempt || 0) + 1 });
+    resetFilters(); setCodeCursors([]); setParams({}); setSearch({ mode, text: text.trim(), attempt: (search?.attempt || 0) + 1 });
   };
   const currentError = validTarget ? detail.error : options.error;
   const canExport = Boolean(data?.found && sector?.id === detail.data?.sector_id && !detail.isFetching && !exporting);
@@ -121,17 +133,17 @@ export default function OrderConsultation() {
     <section className="rounded-2xl border border-border/60 bg-card p-4 shadow-sm">
       <form onSubmit={submit} className="flex flex-col gap-3 sm:flex-row sm:items-end">
         <label className="space-y-1.5 text-xs font-semibold">Consultar por
-          <select aria-label="Consultar por" value={mode} onChange={e => setMode(e.target.value)} className={`${selectClass} block w-full sm:w-48`}>
-            <option value="lot">Lote / carga</option><option value="order">Pedido</option><option value="barcode">Código de barras</option>
+          <select aria-label="Consultar por" value={mode} onChange={e => setMode(e.target.value)} className={`${selectClass} block w-full sm:w-64`}>
+            <option value="lot">Lote / carga</option><option value="order">Pedido</option><option value="barcode">Código de barras / usinagem</option>
           </select>
         </label>
         <label className="min-w-0 flex-1 space-y-1.5 text-xs font-semibold">Número ou código
           <Input aria-label="Número ou código" value={text} onChange={e => setText(e.target.value)} maxLength={80}
-            placeholder={mode === 'barcode' ? 'Código completo, incluindo zeros à esquerda' : 'Digite o número do lote ou pedido'} className="h-10 rounded-xl" />
+            placeholder={mode === 'barcode' ? 'Rastreabilidade ou usinagem: código completo, incluindo zeros à esquerda' : 'Digite o número do lote ou pedido'} className="h-10 rounded-xl" />
         </label>
         <Button type="submit" disabled={!text.trim() || !sector?.id || options.isFetching} className="h-10 gap-2 rounded-xl"><Search className="h-4 w-4" />Consultar</Button>
       </form>
-      <p className="mt-3 flex items-start gap-2 text-xs leading-relaxed text-muted-foreground"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />A busca respeita o setor selecionado. Quando houver mais de um resultado, escolha o lote ou pedido correto abaixo.</p>
+      <p className="mt-3 flex items-start gap-2 text-xs leading-relaxed text-muted-foreground"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />{mode==='barcode' ? 'Busca exata por rastreabilidade ou usinagem no setor selecionado. Se o código pertencer a várias peças, escolha a peça pela rastreabilidade e pelo pedido.' : 'A busca respeita o setor selecionado. Quando houver mais de um resultado, escolha o lote ou pedido correto abaixo.'}</p>
     </section>
 
     {currentError && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm">
@@ -145,7 +157,11 @@ export default function OrderConsultation() {
           <span className="text-xs text-muted-foreground">{option.label}</span><span className="mt-1 flex items-center justify-between gap-2 text-lg font-bold">{option.code}<ArrowUpRight className="h-4 w-4 text-primary" /></span>
           <span className="mt-1 block break-words text-xs text-muted-foreground">{option.context || 'Sem descrição complementar'}</span>
         </button>)}</div> : <div className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">Nenhum resultado disponível neste setor. Confira o número e o tipo da busca.</div>}
-      {options.data.has_more && <p className="text-xs text-muted-foreground">Exibindo os primeiros 30 resultados. Digite mais números para restringir a busca.</p>}
+      {search.mode==='barcode' && (codeCursors.length>0 || options.data.has_more) ? <div className="flex items-center justify-between gap-3 text-xs">
+        <span>Página {codeCursors.length+1} de peças com este código exato</span>
+        <div className="flex gap-2"><Button variant="outline" disabled={!codeCursors.length || options.isFetching} onClick={()=>{const after=codeCursors.at(-1);setCodeCursors(codeCursors.slice(0,-1));setSearch({...search,after});}}>Peças anteriores</Button>
+          <Button variant="outline" disabled={!options.data.next_after || options.isFetching} onClick={()=>{setCodeCursors([...codeCursors,search.after||null]);setSearch({...search,after:options.data.next_after});}}>Próximas peças</Button></div>
+      </div> : options.data.has_more && <p className="text-xs text-muted-foreground">Exibindo os primeiros 30 resultados. Digite mais números para restringir a busca.</p>}
     </section>}
     {!validTarget && !search && <div className="rounded-2xl border border-dashed border-border p-10 text-center text-muted-foreground"><PackageSearch className="mx-auto mb-3 h-9 w-9 opacity-50" /><p className="font-medium text-foreground">Veja o que compõe o seu lote ou pedido</p><p className="mx-auto mt-2 max-w-xl text-sm">Localize Gallardo, Maranelo, Tamburato, Sorrento, Pivotante, réguas, PaiLeo, Painel Edi e Mão amiga, além de peças com comprimento e largura acima de 1.200 mm.</p></div>}
     {validTarget && detail.isPending && <p role="status" className="text-sm text-muted-foreground">Conferindo peças e classificações…</p>}
@@ -160,26 +176,30 @@ export default function OrderConsultation() {
           <Button variant="outline" size="sm" disabled={!canExport || !data.filtered_records || population === 'replacement'} onClick={() => { setLabelStart('1'); setLabelEnd(String(Math.min(200, data.filtered_records))); setExportFeedback(null); setLabelsOpen(true); }} className="gap-2 rounded-xl"><Printer className="h-4 w-4" />Etiquetas 105 × 90 mm</Button>
           <Button variant="outline" size="sm" disabled={detail.isFetching} onClick={() => detail.refetch()} className="gap-2 rounded-xl"><RefreshCw className={cn('h-4 w-4', detail.isFetching && 'animate-spin')} />Atualizar</Button></div>
       </section>
+      {kind==='piece' && <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/5 p-4 text-sm">
+        <p>Consulta restrita à peça localizada. Pedido <strong>{detail.data.rows[0]?.order_number || 'Não informado'}</strong> · Usinagem <strong className="font-mono">{detail.data.rows[0]?.machining_code || 'Não informada'}</strong>.</p>
+        {isConsultationTarget('order',data.target.order_id) && <Link className="font-semibold text-primary underline" to={`?kind=order&id=${data.target.order_id}`}>Ver pedido completo</Link>}
+      </div>}
       {exporting && <p role="status" className="text-xs text-muted-foreground">Gerando PDF completo com os filtros selecionados…</p>}
       {population === 'replacement' && <p className="text-xs text-muted-foreground">Para etiquetar reposições, use o <Link to="/reposicao" className="font-medium underline">fluxo de Reposição</Link>, que registra a via e o motivo de reimpressão.</p>}
       {exportFeedback && <p role={exportFeedback.error ? 'alert' : 'status'} className={cn('text-xs', exportFeedback.error ? 'text-destructive' : 'text-muted-foreground')}>{exportFeedback.message}</p>}
       <div className="flex flex-wrap items-center gap-3">
         <label className="flex items-center gap-2 text-xs font-medium">Composição
-          <select aria-label="Composição" value={population} onChange={e => { setPopulation(e.target.value); setCategory('all'); setStatus('all'); setPage(1); setPieceId(null); }} className={selectClass}>
+          <select aria-label="Composição" value={population} disabled={kind==='piece'} onChange={e => { setPopulation(e.target.value); setCategory('all'); setStatus('all'); setPage(1); setPieceId(null); }} className={selectClass}>
             <option value="original">Peças originais ({number(summary.original_quantity)})</option><option value="replacement">Reposições ({number(summary.replacement_quantity)})</option>
           </select>
         </label>
         <p className="text-xs text-muted-foreground">Reposições separadas da composição original. Retrabalho não cria uma nova peça nesta contagem.</p>
       </div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Metric kind="pieces" label={population === 'original' ? 'Peças do pedido / lote' : 'Peças de reposição'} value={summary.quantity} note={`${number(summary.records)} registros ativos`} onClick={() => applyCategory('all')} />
+        <Metric kind="pieces" label={kind==='piece' ? 'Peça localizada' : population === 'original' ? 'Peças do pedido / lote' : 'Peças de reposição'} value={summary.quantity} note={`${number(summary.records)} registros ativos`} onClick={() => applyCategory('all')} />
         <Metric kind="special" label="Peças especiais" value={summary.special_quantity} highlight={summary.special_quantity>0} note="Sem duplicar múltiplas categorias" onClick={() => applyCategory('special')} />
         <Metric kind="pending" label="Especiais não concluídas" value={summary.special_pending_quantity} highlight={summary.special_pending_quantity>0} note="Inclui bloqueios e roteiro a revisar" onClick={() => applyCategory('special', 'pending')} />
         <Metric kind="review" label="Dados a revisar" value={summary.review_records} note="Quantidade de registros com atenção" onClick={() => applyCategory('all', 'review')} />
       </div>
       {summary.invalid_quantity_records > 0 && <p role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-sm">Existem registros sem quantidade válida. Os totais em peças não incluem essas quantidades; confira “Dados a revisar”.</p>}
       {data.target.archived && <p role="status" className="rounded-xl border border-border p-3 text-sm">Este lote possui detalhes arquivados. A consulta mostra somente as peças ativas disponíveis, não o total histórico arquivado.</p>}
-      <section className="space-y-3" aria-label="Destaques de peças especiais">
+      {kind!=='piece' && <section className="space-y-3" aria-label="Destaques de peças especiais">
         <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-semibold">Peças que merecem atenção</h3><button type="button" onClick={() => applyCategory('all')} className="text-xs font-semibold text-primary underline-offset-4 hover:underline">Limpar filtros</button></div>
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">{CONSULTATION_CATEGORIES.map(([code,label]) => <button type="button" key={code} aria-pressed={category===code} aria-label={`${label} ${number(summary.categories?.[code])}`} aria-describedby={CONSULTATION_PACKAGING[code] ? `packaging-${code}` : undefined}
           onClick={() => applyCategory(code)} className={cn('rounded-2xl border bg-card p-4 text-left shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', category===code ? 'border-primary ring-1 ring-primary/30' : summary.categories?.[code]>0 ? 'border-primary/40 bg-primary/5 hover:border-primary/60' : 'border-border/60 hover:border-primary/40')}>
@@ -189,7 +209,7 @@ export default function OrderConsultation() {
           {code==='large' && <span className="mt-2 block text-[11px] text-muted-foreground">Comprimento e largura</span>}
         </button>)}</div>
         <p className="text-xs leading-relaxed text-muted-foreground">Categorias podem se sobrepor; o total de especiais conta cada peça uma vez. “Dimensões &gt; 1.200 mm” exige comprimento <strong>e</strong> largura acima de 1.200 mm. Os produtos especiais e as peças manuais ou com Marcenaria no cadastro/roteiro compõem “Marcenaria especial”. Mão amiga e tamanho acima do limite, isoladamente, não indicam Marcenaria. Componentes não equivalem a conjuntos montados.</p>
-      </section>
+      </section>}
       <section ref={resultRef} tabIndex={-1} aria-labelledby="consultation-results-heading" className="scroll-mt-28 overflow-hidden rounded-2xl border border-border/60 bg-card shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 p-4">
           <div><h3 id="consultation-results-heading" className="text-sm font-semibold">Relação de peças{category!=='all' ? ` · ${category==='special' ? 'Especiais' : CATEGORY_LABELS[category]}` : ''}</h3><p aria-live="polite" aria-atomic="true" className="mt-1 text-xs text-muted-foreground">{number(data.filtered_quantity)} {data.filtered_quantity===1 ? 'peça' : 'peças'} · {number(data.filtered_records)} {data.filtered_records===1 ? 'registro' : 'registros'} no filtro</p><p className="mt-1 text-[11px] text-muted-foreground">Exibindo {data.filtered_records ? number((data.page-1)*data.page_size+1) : '0'}–{number(Math.min(data.page*data.page_size,data.filtered_records))} de {number(data.filtered_records)} registros · Situação: {status==='all' ? 'Todas' : status==='pending' ? 'Não concluídas' : status==='review' ? 'Dados a revisar' : STATE_LABELS[status]}</p></div>
@@ -266,5 +286,6 @@ function PieceIdentity({ piece }) {
       <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Rastreabilidade</p>
       <p className="break-all font-mono text-sm font-semibold tabular-nums sm:text-base">{piece.traceability_code || 'Sem código'}</p>
     </div>
+    {piece.machining_code && <div><p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Usinagem</p><p className="break-all font-mono text-xs font-semibold">{piece.machining_code}</p></div>}
   </div>;
 }

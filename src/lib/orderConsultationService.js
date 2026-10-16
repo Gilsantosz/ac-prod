@@ -1,6 +1,6 @@
 import { supabase } from '@/lib/supabaseClient';
 import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
-import { decorateConsultationPieces, isConsultationTarget } from './orderConsultationModel.mjs';
+import { CONSULTATION_EXCLUDED_STATUSES, decorateConsultationPieces, isConsultationTarget } from './orderConsultationModel.mjs';
 
 const LOT='id,lot_code,order_number,production_order_id,order_id,pcp_import_batch_id,general_lot_code,customer_name,created_at,detail_archived_at';
 const ORDER='id,order_code,order_number,customer_order_number,system_order_number,customer_name,created_at';
@@ -52,9 +52,10 @@ async function readIds(table,columns,ids,sectorId,signal) {
   for(let i=0;i<keys.length;i+=100) out.push(...await readAll(table,columns,q=>q.in('id',keys.slice(i,i+100)),sectorId,signal));
   return unique(out);
 }
-export async function searchOrderConsultation({mode,text},sectorId,signal) {
+export async function searchOrderConsultation({mode,text,after},sectorId,signal) {
   const term=String(text||'').trim();
   if (!['lot','order','barcode'].includes(mode) || !term || term.length>80) throw new Error('Confira o número e o tipo da busca.');
+  if(after && !isConsultationTarget('piece',after)) throw new Error('Página de busca inválida. Faça uma nova consulta.');
   await authorize(sectorId,signal);
   let options=[];const like=`%${escapeLike(term)}%`;
   const query=async(table,columns,field)=>{
@@ -69,33 +70,49 @@ export async function searchOrderConsultation({mode,text},sectorId,signal) {
     const results=await Promise.all(['order_code','order_number','customer_order_number','system_order_number'].map(field=>query('production_orders',ORDER,field)));
     options=unique(results.flat()).map(o=>({kind:'order',id:o.id,code:o.order_number||o.order_code,label:'Pedido',context:o.customer_name,created_at:o.created_at}));
   } else {
-    const {data:pieces}=await read(supabase.from('production_pieces').select('id,production_order_id,lot_id').eq('is_active',true).eq('traceability_code',term).limit(1),sectorId,signal);
-    const piece=pieces?.[0];
-    if(piece?.production_order_id) {
-      const {data:o}=await read(supabase.from('production_orders').select(ORDER).eq('id',piece.production_order_id).maybeSingle(),sectorId,signal);
-      if(o) options=[{kind:'order',id:o.id,code:o.order_number||o.order_code,label:'Pedido da peça',context:o.customer_name,created_at:o.created_at}];
-    } else if(piece?.lot_id) {
-      const {data:l}=await read(supabase.from('production_lots').select(LOT).eq('id',piece.lot_id).maybeSingle(),sectorId,signal);
-      if(l) options=[{kind:'lot',id:l.id,code:l.lot_code,label:'Lote da peça',context:l.order_number,created_at:l.created_at}];
-    }
+    const exact=async(field,legacy=false)=>{
+      // !inner is required: a filter on a left embed does not restrict the pieces.
+      let q=supabase.from('production_pieces').select(legacy ? PIECE.replace('(product_code)','!inner(product_code)') : PIECE)
+        .eq('is_active',true).eq(field,term)
+        .or(`status.is.null,status.not.in.(${CONSULTATION_EXCLUDED_STATUSES.join(',')})`);
+      if(legacy) q=q.or('piece_code.is.null,piece_code.eq.""');
+      if(after) q=q.gt('id',after);
+      const {data}=await read(q.order('id',{ascending:true}).limit(31),sectorId,signal);
+      return data || [];
+    };
+    const matches=unique((await Promise.all([exact('traceability_code'),exact('piece_code'),exact('pcp_item.product_code',true)])).flat());
+    const pieces=decorateConsultationPieces(matches).sort((a,b)=>a.id.localeCompare(b.id)).slice(0,31);
+    const lots=await readIds('production_lots',LOT,pieces.filter(p=>!p.production_order_id && !p.order_number).map(p=>p.lot_id),sectorId,signal);
+    const lotMap=new Map(lots.map(l=>[l.id,l]));
+    const orders=await readIds('production_orders',ORDER,pieces.filter(p=>!p.order_number).map(p=>p.production_order_id||lotMap.get(p.lot_id)?.production_order_id||lotMap.get(p.lot_id)?.order_id),sectorId,signal);
+    const orderMap=new Map(orders.map(o=>[o.id,o]));
+    options=pieces.map(p=>{
+      const lot=lotMap.get(p.lot_id),order=orderMap.get(p.production_order_id||lot?.production_order_id||lot?.order_id);
+      const machining=p.piece_code||p.pcp_item?.product_code;
+      const orderNumber=p.order_number||order?.order_number||order?.order_code||lot?.order_number;
+      return {kind:'piece',id:p.id,code:p.traceability_code||machining,label:'Peça',
+        context:[p.piece_name,orderNumber && `Pedido ${orderNumber}`,machining && `Usinagem ${machining}`,p.is_replacement && 'Reposição'].filter(Boolean).join(' · '),
+        is_replacement:p.is_replacement};
+    });
   }
-  options.sort((a,b)=>Number(b.code===term)-Number(a.code===term) || String(b.created_at).localeCompare(String(a.created_at)) || a.id.localeCompare(b.id));
-  return {sector_id:sectorId,has_more:options.length>30,options:options.slice(0,30)};
+  if(mode!=='barcode') options.sort((a,b)=>Number(b.code===term)-Number(a.code===term) || String(b.created_at).localeCompare(String(a.created_at)) || a.id.localeCompare(b.id));
+  return {sector_id:sectorId,has_more:options.length>30,options:options.slice(0,30),
+    ...(mode==='barcode' && options.length>30 ? {next_after:options[29].id} : {})};
 }
 export async function loadOrderConsultation({kind,id},sectorId,signal) {
   if(!isConsultationTarget(kind,id)) throw new Error('Selecione um lote ou pedido válido.');
   await authorize(sectorId,signal);
-  const table=kind==='general_lot' ? 'promob_import_batches' : kind==='order' ? 'production_orders' : 'production_lots';
-  const columns=kind==='general_lot' ? BATCH : kind==='order' ? ORDER : LOT;
+  const table=kind==='piece' ? 'production_pieces' : kind==='general_lot' ? 'promob_import_batches' : kind==='order' ? 'production_orders' : 'production_lots';
+  const columns=kind==='piece' ? PIECE : kind==='general_lot' ? BATCH : kind==='order' ? ORDER : LOT;
   const {data:record}=await read(supabase.from(table).select(columns).eq('id',id).maybeSingle(),sectorId,signal);
-  if(!record) return {found:false,sector_id:sectorId};
+  if(!record || (kind==='piece' && !decorateConsultationPieces([record]).length)) return {found:false,sector_id:sectorId};
   let lots=[];
   if(kind==='lot') lots=[record];
   else if(kind==='general_lot') lots=await readAll('production_lots',LOT,q=>q.eq('pcp_import_batch_id',id),sectorId,signal);
-  else lots=unique((await Promise.all(['production_order_id','order_id'].map(field=>readAll('production_lots',LOT,q=>q.eq(field,id),sectorId,signal)))).flat());
+  else if(kind==='order') lots=unique((await Promise.all(['production_order_id','order_id'].map(field=>readAll('production_lots',LOT,q=>q.eq(field,id),sectorId,signal)))).flat());
   const field=kind==='general_lot' ? 'pcp_import_batch_id' : kind==='order' ? 'production_order_id' : 'lot_id';
-  let pieces=await readAll('production_pieces',PIECE,q=>q.eq('is_active',true).eq(field,id),sectorId,signal);
-  if(kind!=='lot') for(let i=0;i<lots.length;i+=100) {
+  let pieces=kind==='piece' ? [record] : await readAll('production_pieces',PIECE,q=>q.eq('is_active',true).eq(field,id),sectorId,signal);
+  if(kind==='order' || kind==='general_lot') for(let i=0;i<lots.length;i+=100) {
     const ids=lots.slice(i,i+100).filter(l=>kind!=='order' || (l.production_order_id||l.order_id)===id).map(l=>l.id);
     if(ids.length) pieces.push(...await readAll('production_pieces',PIECE,q=>q.eq('is_active',true).is(field,null).in('lot_id',ids),sectorId,signal));
   }
@@ -117,8 +134,9 @@ export async function loadOrderConsultation({kind,id},sectorId,signal) {
   }));
   guard(sectorId,signal);
   return {found:true,sector_id:sectorId,as_of:new Date().toISOString(),rows:decorated,
-    target:{kind,id,code:kind==='general_lot' ? record.general_lot_code : kind==='order' ? record.order_number||record.order_code : record.lot_code,
-      description:record.file_name||record.customer_name,archived:lots.some(l=>l.detail_archived_at)}};
+    target:{kind,id,code:kind==='piece' ? record.traceability_code||decorated[0]?.machining_code : kind==='general_lot' ? record.general_lot_code : kind==='order' ? record.order_number||record.order_code : record.lot_code,
+      description:kind==='piece' ? record.piece_name||record.description : record.file_name||record.customer_name,archived:lots.some(l=>l.detail_archived_at),
+      ...(kind==='piece' ? {order_id:record.production_order_id||lotMap.get(record.lot_id)?.production_order_id||lotMap.get(record.lot_id)?.order_id} : {})}};
 }
 
 // Enrich only the labels explicitly selected for export, in bounded batch reads.
