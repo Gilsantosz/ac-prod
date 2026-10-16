@@ -12,7 +12,7 @@ Existem apenas **dois códigos de barras**: usinagem e rastreabilidade. A faixa 
 
 O QR contém JSON UTF-8 de todos os dados da etiqueta, inclusive usinagem, rastreabilidade e número do lote. Não depende de um link ou serviço externo. Sua matriz é desenhada com retângulos vetoriais, correção M, margem de quatro módulos e módulo mínimo de 0,254 mm. Code 128 mantém módulos de 0,254 mm, margens de 10 módulos e barras de 12 mm. A validação rejeita dados que não caibam com legibilidade; não comprime barras nem corta dados.
 
-Texto, marca tipográfica, esquema, QR e barras são vetoriais. `PrintScaling: None` pede ao visualizador que não aplique escala. Imprimir em papel **105 × 90 mm**, **tamanho real / 100%**, sem cabeçalhos/rodapés nem ajuste à página. Isso não substitui a calibração e o ensaio de uma impressora/coletor físicos.
+Texto, esquema, QR e barras são vetoriais. A etiqueta não imprime logomarca no cabeçalho. `PrintScaling: None` pede ao visualizador que não aplique escala. Imprimir em papel **105 × 90 mm**, **tamanho real / 100%**, sem cabeçalhos/rodapés nem ajuste à página. Isso não substitui a calibração e o ensaio de uma impressora/coletor físicos.
 
 ```sh
 npm run test:unit -- --maxWorkers=2 src/lib/pieceLabelModel.test.js src/lib/exportPieceLabels.test.js src/pages/OrderConsultation.test.jsx
