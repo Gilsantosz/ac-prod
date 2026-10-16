@@ -28,6 +28,7 @@ try {
  await db.exec(await fs.readFile('supabase/migrations/20261016042120_pcp_unlabelled_file_routes.sql','utf8'));
  same(await scalar("SELECT md5(pg_get_functiondef('public.parse_pcp_route_tokens(text)'::regprocedure))"),'d36e889804284ff973ef7271bc2e4d3a','matches applied route function');
  same(await scalar("SELECT md5(pg_get_functiondef('public.commit_pcp_import(uuid,text,text,text,text,text,integer,jsonb,boolean)'::regprocedure))"),'56e3462492a7ef18881a531ea725476b','matches applied commit function');
+ await db.exec(await fs.readFile('supabase/migrations/20261016043047_pcp_unlabelled_route_file_order.sql','utf8'));
  same(await scalar("SELECT public.parse_pcp_route_tokens('CORTAR-BORDEAR-RASGO')"),['cut','edge','canal','separation','packaging'],'rasgo is not lost');
  await db.query("SELECT set_config('test.actor',$1,false),set_config('test.role','admin',false)",['00000000-0000-4000-8000-000000000001']);
  const batch = await scalar("INSERT INTO public.promob_import_batches(general_lot_code) VALUES('TEST-PDF') RETURNING id");
@@ -43,6 +44,10 @@ try {
  await db.exec("INSERT INTO public.production_pieces(piece_uid) VALUES('MARCENARIA-TEST-PDF-TEST-ORDER-000123-USI')");
  await assert.rejects(commit([row(74,'PAINEL','CORTAR-BORDEAR')]),/já cadastrada/);checks++;
  await db.exec("DELETE FROM public.production_pieces WHERE piece_uid='MARCENARIA-TEST-PDF-TEST-ORDER-000123-USI'");
+ await commit([row(61,'PaiLeo','CORTAR-BORDEAR-RASGO-USINAR')]);
+ same(await scalar("SELECT route_steps FROM public.production_pieces WHERE piece_uid='PCP-SEM-ETIQUETA-TEST-61'"),['cut','edge','canal','cnc','separation','packaging'],'explicit Rasgo before machining');
+ await commit([row(62,'regua painel edi','BORDEAR-CORTAR-BORDEAR')]);
+ same(await scalar("SELECT route_steps FROM public.production_pieces WHERE piece_uid='PCP-SEM-ETIQUETA-TEST-62'"),['edge','cut','separation','packaging'],'file order and deduplication');
  const before=await scalar('SELECT count(*) FROM public.production_pieces');
  for(const r of [row(70,'PaiLeo',''),row(71,'painel','INVALID'),row(72,'regua painel','CORTAR',{pieceCode:''}),row(73,'painel','CORTAR',{checkBarcode:'123'})]) {
    await assert.rejects(commit([r]),/exige|conferência/); checks++;
@@ -58,6 +63,8 @@ try {
  same(await scalar("SELECT count(*)::int FROM public.production_pieces WHERE piece_uid='09907876'"),1,'retry idempotence');
  await db.query("SELECT set_config('test.role','operator',false)");
  await assert.rejects(commit([row(90,'PaiLeo','CORTAR')]),/sem permissão/); checks++;
+ await db.exec(await fs.readFile('supabase/rollbacks/20261016043047_pcp_unlabelled_route_file_order.sql','utf8'));
+ same(await scalar("SELECT md5(pg_get_functiondef('public.commit_pcp_import(uuid,text,text,text,text,text,integer,jsonb,boolean)'::regprocedure))"),'56e3462492a7ef18881a531ea725476b','ordered route rollback exact');
  await db.exec(await fs.readFile('supabase/rollbacks/20261016042120_pcp_unlabelled_file_routes.sql','utf8'));
  same(await scalar("SELECT md5(pg_get_functiondef('public.commit_pcp_import(uuid,text,text,text,text,text,integer,jsonb,boolean)'::regprocedure))"),'64d054289f076bab43ebe9225efe3510','exact rollback');
  console.log(JSON.stringify({passed:true,checks,actualProductionFunctionExecuted:true,productionWrites:false}));
