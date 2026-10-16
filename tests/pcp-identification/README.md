@@ -5,7 +5,7 @@ O/Y para a etiqueta física de rastreabilidade e AA para o roteiro.
 Os códigos são strings: pontos, letras e zeros são preservados.
 
 - PaiLeo, painel, painel Edi e suas réguas sem etiqueta exigem N e AA.
-- O roteiro explícito é a autoridade. Não se acrescenta Marcenaria por faltar etiqueta.
+- A ordem explícita das etapas em AA é a autoridade, incluindo Rasgo antes de Usinagem quando assim informado. Não se acrescenta Marcenaria por faltar etiqueta.
 - Gallardo, Maranelo/Maranello, Tamburato, Sorrento e Pivotante mantêm a regra especial existente.
 - O identificador interno inclui lote, pedido, programa e sequência; não vira etiqueta física.
 - O programa de usinagem pode se repetir. Não é usado como chave de coleta individual.
