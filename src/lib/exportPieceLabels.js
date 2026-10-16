@@ -4,6 +4,7 @@ import { buildPieceLabelData, pieceLabelQrPayload, selectPieceLabels } from './p
 import { loadPieceLabelSources } from './orderConsultationService';
 import { beginWorkspaceExport } from './workspaceExportGuard';
 import { getWorkspaceContext, workspaceError } from './sectorWorkspaceRuntime.mjs';
+import { pieceLabelDescription, pieceLabelMaterialLines } from './pieceLabelPresentation.mjs';
 
 const measure = n => Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
 const BLACK = [0, 0, 0];
@@ -42,14 +43,14 @@ function drawDiagram(doc, data) {
 function detailBlocks(data) {
   const { C, L, E } = data.MEDIDAS_MM;
   const edges = Object.entries(data.BORDAS).filter(([, v]) => v).map(([k, v]) => `${k}:${v}`).join(' ');
+  const material = pieceLabelMaterialLines(data);
   return [
-    `Cliente: ${data.CLIENTE}`, `Ambiente: ${data.AMBIENTE}`, `Peça: ${data.PECA}`,
-    `Material: ${data.MATERIAL} | Cor${data.ORIGEM_COR === 'material' ? ' (material)' : ''}: ${data.COR}`,
-    ...(data.CAVA !== 'Não informada' ? [`Cor da cava: ${data.CAVA}`] : []),
+    `Cliente: ${data.CLIENTE}`, `Ambiente: ${data.AMBIENTE}`, `Peça: ${pieceLabelDescription(data)}`,
+    ...material.lines,
     `Medidas: ${measure(C)} × ${measure(L)} × ${measure(E)} mm | Qtd.: ${data.QTD}`,
     `Mód.: ${data.MODULO} | ID PCP: ${data.ID_PCP}`,
     `Roteiro: ${data.ROTEIRO.join(' - ')}`,
-    `Matéria-prima: ${data.MATERIA_PRIMA}`,
+    ...(material.stock ? [material.stock] : []),
     ...(edges || data.VEIO ? [`Bordas: ${edges || 'Não informadas'} | Veio: ${data.VEIO || 'Não informado'}`] : []),
     ...(data.OBS !== '—' ? [`Obs.: ${data.OBS}`] : []),
     ...(data.IDENTIFICACAO_INTERNA ? [`ID interno: ${data.IDENTIFICACAO_INTERNA}`] : []),
