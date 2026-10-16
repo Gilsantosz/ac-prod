@@ -126,11 +126,11 @@ await check('target validation rejects invalid identifiers and modes',()=>{
 });
 
 // Link the real service module to an in-memory query adapter. No external requests or credentials.
-let currentSector=id(900),calls=0,failAt=-1,changeAt=-1;
+let currentSector=id(900),calls=0,failAt=-1,changeAt=-1,queries=[];
 let tables={};
 class Query {
   constructor(table){this.table=table;this.filters=[];this.limitN=Infinity;this.count=false;this.head=false;this.single=false;}
-  select(columns,opts={}){this.columns=columns.split(',').map(column=>column.includes(':') ? column.split(':')[0] : column);this.count=opts?.count==='exact';this.head=Boolean(opts?.head);return this;}
+  select(columns,opts={}){this.selection=columns;this.columns=columns.split(',').map(column=>column.includes(':') ? column.split(':')[0] : column);this.count=opts?.count==='exact';this.head=Boolean(opts?.head);return this;}
   eq(k,v){this.filters.push(r=>k.split('.').reduce((value,key)=>value?.[key],r)===v);return this;}
   or(expression){
     if(expression==='piece_code.is.null,piece_code.eq.""')this.filters.push(r=>r.piece_code==null || r.piece_code==='');
@@ -138,7 +138,7 @@ class Query {
     return this;
   }
   is(k,v){this.filters.push(r=>v===null ? r[k]===null || r[k]===undefined : r[k]===v);return this;}
-  in(k,vs){this.filters.push(r=>vs.includes(r[k]));return this;}
+  in(k,vs){this.idKeys=k==='id' ? vs : this.idKeys;this.filters.push(r=>vs.includes(r[k]));return this;}
   gt(k,v){this.filters.push(r=>r[k]>v);return this;}
   ilike(k,pattern){
     let re='';for(let i=0;i<pattern.length;i++){const ch=pattern[i];if(ch==='\\' && i+1<pattern.length){re+=pattern[++i].replace(/[.*+?^${}()|[\]\\]/g,'\\$&');}else if(ch==='%') re+='.*';else if(ch==='_') re+='.';else re+=ch.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');}
@@ -149,6 +149,10 @@ class Query {
   maybeSingle(){this.single=true;return this;}
   async abortSignal(signal){
     calls++;if(signal?.aborted) return {error:{message:'aborted'}};
+    queries.push({table:this.table,selection:this.selection,ids:this.idKeys,limit:this.limitN});
+    if(this.table==='production_pieces' && this.selection.includes('pcp_item:') && tables.__rejectEmbedded) return {error:{code:'57014'}};
+    if(this.table==='production_lot_items' && tables.__sourceError) return {error:{code:'NETWORK'}};
+    if(this.table==='production_lot_items' && tables.__sourceSectorChange) currentSector=id(901);
     if(calls===failAt) return {error:{code:'NETWORK'}};
     if(calls===changeAt) currentSector=id(901);
     let rows=(tables[this.table]||[]).filter(r=>!r.sector_id || r.sector_id===currentSector).filter(r=>this.filters.every(f=>f(r)));
@@ -175,7 +179,7 @@ await service.link(async spec=>{
 await service.evaluate();
 const api=service.namespace;
 const setup=(count=2)=>{
-  currentSector=id(900);calls=0;failAt=-1;changeAt=-1;pageAccess=true;accessError=null;
+  currentSector=id(900);calls=0;failAt=-1;changeAt=-1;queries=[];pageAccess=true;accessError=null;
   tables={production_orders:[{id:id(800),order_number:'143364',order_code:'143364',customer_name:'Cliente de teste',created_at:'2026-01-01',sector_id:id(900)}],
     production_lots:[{id:id(801),lot_code:'143364',order_number:'143364',production_order_id:id(800),order_id:id(800),pcp_import_batch_id:id(802),created_at:'2026-01-01',sector_id:id(900)}],
     promob_import_batches:[{id:id(802),general_lot_code:'15855',file_name:'teste.csv',created_at:'2026-01-01',sector_id:id(900)}],
@@ -195,9 +199,45 @@ await check('general lot includes all linked orders without duplicating fallback
   setup();tables.production_pieces[0].pcp_import_batch_id=null;const s=await api.loadOrderConsultation({kind:'general_lot',id:id(802)},id(900));assert.equal(s.rows.length,2);assert.equal(s.rows[0].general_lot_code,'15855');
 });
 await check('machining code uses canonical field or legacy imported product code within the same scope',async()=>{
-  setup();tables.production_pieces[0].piece_code='000123.USI';tables.production_pieces[1].pcp_item={product_code:'SOR03.000019541'};
+  setup();tables.production_pieces[0].piece_code='000123.USI';tables.production_pieces[1].legacy_production_lot_item_id=id(10001);
+  tables.production_lot_items=[{id:id(10001),product_code:'SOR03.000019541',sector_id:id(900)}];
   const s=await api.loadOrderConsultation({kind:'order',id:id(800)},id(900));
   assert.equal(s.rows[0].machining_code,'000123.USI');assert.equal(s.rows[1].machining_code,'SOR03.000019541');
+});
+await check('operator lot composition avoids the timed-out per-piece embed and retains all machining codes',async()=>{
+  setup(601);tables.__rejectEmbedded=true;
+  tables.production_lot_items=tables.production_pieces.map((p,i)=>{
+    p.legacy_production_lot_item_id=id(10000+i);
+    return {id:id(10000+i),product_code:`USI.00${i}`,sector_id:id(900)};
+  });
+  const snapshot=await api.loadOrderConsultation({kind:'general_lot',id:id(802)},id(900));
+  assert.equal(snapshot.rows.length,601);assert.equal(model.buildConsultationView(snapshot).summary.quantity,601);
+  for(let i=0;i<601;i++) assert.equal(snapshot.rows[i].machining_code,`USI.00${i}`);
+  assert.ok(queries.filter(q=>q.table==='production_pieces').every(q=>!q.selection.includes('pcp_item:')));
+  const sourceReads=queries.filter(q=>q.table==='production_lot_items');
+  assert.equal(sourceReads.length,7);
+  assert.ok(sourceReads.every(q=>q.selection==='id,product_code' && q.ids.length<=100 && q.limit===100));
+  assert.equal(new Set(sourceReads.flatMap(q=>q.ids)).size,601);
+});
+await check('source enrichment deduplicates shared references and preserves canonical codes',async()=>{
+  setup(3);for(const p of tables.production_pieces) p.legacy_production_lot_item_id=id(10001);
+  tables.production_pieces[0].piece_code='CANONICAL.01';
+  tables.production_lot_items=[{id:id(10001),product_code:'SHARED.01',sector_id:id(900)}];
+  const s=await api.loadOrderConsultation({kind:'order',id:id(800)},id(900));
+  assert.deepEqual(Array.from(s.rows,p=>p.machining_code),['CANONICAL.01','SHARED.01','SHARED.01']);
+  assert.deepEqual(Array.from(queries.find(q=>q.table==='production_lot_items').ids),[id(10001)]);
+});
+await check('unreadable PCP source never exposes its machining code or hides an authorized piece',async()=>{
+  setup();tables.production_pieces[0].legacy_production_lot_item_id=id(10001);
+  tables.production_lot_items=[{id:id(10001),product_code:'OTHER-SECTOR',sector_id:id(901)}];
+  const s=await api.loadOrderConsultation({kind:'piece',id:id(1)},id(900));
+  assert.equal(s.rows.length,1);assert.equal(s.rows[0].machining_code,null);
+});
+await check('PCP source errors and workspace changes never return a partial composition',async()=>{
+  for(const failure of ['__sourceError','__sourceSectorChange']) {
+    setup();tables.production_pieces[0].legacy_production_lot_item_id=id(10001);tables[failure]=true;
+    await assert.rejects(api.loadOrderConsultation({kind:'general_lot',id:id(802)},id(900)),failure==='__sourceError' ? /Não foi possível/ : /setor mudou/);
+  }
 });
 await check('service selects registered material and color without extra requests',async()=>{
   setup();Object.assign(tables.production_pieces[0],{material:'MDF GIANDUIA TRAMA',color:'COR CAVA TITANIO TRAMA'});

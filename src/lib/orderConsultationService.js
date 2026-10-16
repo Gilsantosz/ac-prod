@@ -5,7 +5,8 @@ import { CONSULTATION_EXCLUDED_STATUSES, decorateConsultationPieces, isConsultat
 const LOT='id,lot_code,order_number,production_order_id,order_id,pcp_import_batch_id,general_lot_code,customer_name,created_at,detail_archived_at';
 const ORDER='id,order_code,order_number,customer_order_number,system_order_number,customer_name,created_at';
 const BATCH='id,general_lot_code,file_name,created_at';
-const PIECE='id,traceability_code,piece_code,piece_name,description,material,color,length,width,thickness,height,quantity,lot_id,production_order_id,pcp_import_batch_id,is_active,is_rework,is_replacement,is_blocked,block_reason,status,current_stage,updated_at,route_steps,completed_steps,manual_joinery,manual_joinery_reason,requires_joinery,environment,environment_name,order_number,lot_code,general_lot_code,customer_name,module_name,grain_direction,edge_front,edge_back,edge_left,edge_right,sequence_number,total_in_lot,pcp_item:production_lot_items!production_pieces_legacy_production_lot_item_id_fkey(product_code)';
+const PIECE='id,traceability_code,piece_code,piece_name,description,material,color,length,width,thickness,height,quantity,lot_id,production_order_id,pcp_import_batch_id,is_active,is_rework,is_replacement,is_blocked,block_reason,status,current_stage,updated_at,route_steps,completed_steps,manual_joinery,manual_joinery_reason,requires_joinery,environment,environment_name,order_number,lot_code,general_lot_code,customer_name,module_name,grain_direction,edge_front,edge_back,edge_left,edge_right,sequence_number,total_in_lot,legacy_production_lot_item_id';
+const PIECE_WITH_SOURCE=`${PIECE},pcp_item:production_lot_items!production_pieces_legacy_production_lot_item_id_fkey(product_code)`;
 const MAX_ROWS=50000;
 const escapeLike=value=>String(value).replace(/[\\%_]/g,'\\$&');
 function guard(sectorId,signal) {
@@ -52,6 +53,21 @@ async function readIds(table,columns,ids,sectorId,signal) {
   for(let i=0;i<keys.length;i+=100) out.push(...await readAll(table,columns,q=>q.in('id',keys.slice(i,i+100)),sectorId,signal));
   return unique(out);
 }
+async function loadMachiningSources(pieces, sectorId, signal) {
+  const ids=[...new Set(pieces.filter(p=>!p.piece_code).map(p=>p.legacy_production_lot_item_id).filter(Boolean))];
+  const sources=new Map();
+  // A lateral embed repeats the PCP item's RLS work for every piece and can
+  // exhaust the statement budget for an operator's 500-piece page. Read only
+  // the referenced IDs in bounded groups, under the same workspace and RLS.
+  for(let start=0;start<ids.length;start+=300) {
+    const groups=[];
+    for(let i=start;i<Math.min(start+300,ids.length);i+=100) groups.push(ids.slice(i,i+100));
+    const results=await Promise.all(groups.map(keys=>read(supabase.from('production_lot_items')
+      .select('id,product_code').in('id',keys).limit(100),sectorId,signal)));
+    for(const result of results) for(const source of result.data || []) sources.set(source.id,source);
+  }
+  return pieces.map(p=>({...p,pcp_item:sources.get(p.legacy_production_lot_item_id) || null}));
+}
 export async function searchOrderConsultation({mode,text,after},sectorId,signal) {
   const term=String(text||'').trim();
   if (!['lot','order','barcode'].includes(mode) || !term || term.length>80) throw new Error('Confira o número e o tipo da busca.');
@@ -72,7 +88,7 @@ export async function searchOrderConsultation({mode,text,after},sectorId,signal)
   } else {
     const exact=async(field,legacy=false)=>{
       // !inner is required: a filter on a left embed does not restrict the pieces.
-      let q=supabase.from('production_pieces').select(legacy ? PIECE.replace('(product_code)','!inner(product_code)') : PIECE)
+      let q=supabase.from('production_pieces').select(legacy ? PIECE_WITH_SOURCE.replace('(product_code)','!inner(product_code)') : PIECE_WITH_SOURCE)
         .eq('is_active',true).eq(field,term)
         .or(`status.is.null,status.not.in.(${CONSULTATION_EXCLUDED_STATUSES.join(',')})`);
       if(legacy) q=q.or('piece_code.is.null,piece_code.eq.""');
@@ -125,7 +141,8 @@ export async function loadOrderConsultation({kind,id},sectorId,signal) {
     readIds('promob_import_batches',BATCH,pieces.map(p=>p.pcp_import_batch_id||lotMap.get(p.lot_id)?.pcp_import_batch_id),sectorId,signal),
   ]);
   const orderMap=new Map(orders.map(o=>[o.id,o])),batchMap=new Map(batches.map(b=>[b.id,b]));
-  const decorated=decorateConsultationPieces(pieces.map(p=>{
+  const sourcedPieces=await loadMachiningSources(pieces,sectorId,signal);
+  const decorated=decorateConsultationPieces(sourcedPieces.map(p=>{
     const lot=lotMap.get(p.lot_id),order=orderMap.get(p.production_order_id||lot?.production_order_id||lot?.order_id),batch=batchMap.get(p.pcp_import_batch_id||lot?.pcp_import_batch_id);
     return {...p,machining_code:p.piece_code||p.pcp_item?.product_code||null,environment:p.environment_name||p.environment,order_number:p.order_number||order?.order_number||order?.order_code||lot?.order_number,
       lot_code:p.lot_code||lot?.lot_code,general_lot_code:p.general_lot_code||lot?.general_lot_code||batch?.general_lot_code,
