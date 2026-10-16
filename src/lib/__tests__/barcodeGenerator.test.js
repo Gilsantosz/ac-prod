@@ -1,14 +1,14 @@
 import { describe, it, expect } from 'vitest';
-import { encodeCode128, getCode128Modules, generateCode128Svg, generateCode128DataUri } from '@/lib/barcodeGenerator';
+import { encodeCode128, getCode128Modules, generateCode128Svg, generateCode128DataUri, code128PrintGeometry } from '@/lib/barcodeGenerator';
 
 describe('barcodeGenerator — Code 128 (Subset B / Subset C)', () => {
-  it('encoda código de barras alfanumérico corretamente com Start B e checksum', () => {
+  it('encoda código de barras alfanumérico corretamente com comutação B/C e checksum', () => {
     const text = '09950020-REP-R01';
     const codes = encodeCode128(text);
     
     expect(codes).toBeInstanceOf(Array);
     expect(codes.length).toBeGreaterThan(5);
-    expect(codes[0]).toBe(104); // START B
+    expect(codes[0]).toBe(105); // Numeric prefix uses START C
     expect(codes[codes.length - 1]).toBe(106); // STOP
   });
 
@@ -46,4 +46,15 @@ describe('barcodeGenerator — Code 128 (Subset B / Subset C)', () => {
     expect(svg).toContain('&lt;/text&gt;&lt;image onerror="alert(1)"&gt;');
     expect(svg).toContain('mono&quot; onload=&quot;alert(1)');
   });
+});
+
+it('rejeita códigos ausentes ou não representáveis sem inventar etiqueta', () => {
+  for (const value of ['', null, 'código', '\u0001ABC']) expect(() => encodeCode128(value)).toThrow();
+});
+it('usa vetor conhecido com checksum e STOP único para preservar zeros', () => {
+  expect(encodeCode128('09907876')).toEqual([105,9,90,78,76,8,106]);
+  const geometry=code128PrintGeometry('590821160100');
+  expect(geometry.modules.endsWith('2331112')).toBe(true);
+  expect(geometry.moduleWidth).toBe(0.254);
+  expect(geometry.quietZone).toBeGreaterThanOrEqual(2.54);
 });

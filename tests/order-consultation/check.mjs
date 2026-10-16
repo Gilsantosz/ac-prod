@@ -130,7 +130,7 @@ let currentSector=id(900),calls=0,failAt=-1,changeAt=-1;
 let tables={};
 class Query {
   constructor(table){this.table=table;this.filters=[];this.limitN=Infinity;this.count=false;this.head=false;this.single=false;}
-  select(columns,opts={}){this.columns=columns.split(',');this.count=opts?.count==='exact';this.head=Boolean(opts?.head);return this;}
+  select(columns,opts={}){this.columns=columns.split(',').map(column=>column.includes(':') ? column.split(':')[0] : column);this.count=opts?.count==='exact';this.head=Boolean(opts?.head);return this;}
   eq(k,v){this.filters.push(r=>r[k]===v);return this;}
   is(k,v){this.filters.push(r=>v===null ? r[k]===null || r[k]===undefined : r[k]===v);return this;}
   in(k,vs){this.filters.push(r=>vs.includes(r[k]));return this;}
@@ -188,6 +188,11 @@ await check('service follows lot fallback when direct order link is missing',asy
 });
 await check('general lot includes all linked orders without duplicating fallback pieces',async()=>{
   setup();tables.production_pieces[0].pcp_import_batch_id=null;const s=await api.loadOrderConsultation({kind:'general_lot',id:id(802)},id(900));assert.equal(s.rows.length,2);assert.equal(s.rows[0].general_lot_code,'15855');
+});
+await check('machining code uses canonical field or legacy imported product code within the same scope',async()=>{
+  setup();tables.production_pieces[0].piece_code='000123.USI';tables.production_pieces[1].pcp_item={product_code:'SOR03.000019541'};
+  const s=await api.loadOrderConsultation({kind:'order',id:id(800)},id(900));
+  assert.equal(s.rows[0].machining_code,'000123.USI');assert.equal(s.rows[1].machining_code,'SOR03.000019541');
 });
 await check('barcode search uses full string, including leading zeros',async()=>{
   setup();const s=await api.searchOrderConsultation({mode:'barcode',text:'00000001'},id(900));assert.equal(s.options[0].id,id(800));const absent=await api.searchOrderConsultation({mode:'barcode',text:'1'},id(900));assert.equal(absent.options.length,0);

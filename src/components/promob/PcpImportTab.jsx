@@ -8,6 +8,7 @@ import {
   Upload, FileText, CheckCircle, RefreshCw, X, Plus, Trash2, Layers
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
+import { pcpRowIdentity, parsePcpDelimitedText } from '@/lib/pcpImportIdentity.mjs';
 import { assertSafeImportFile, assertWorksheetBounds } from '@/lib/spreadsheetSecurity';
 
 export default function PcpImportTab({ preselectedFile, clearPreselected, onPlanImport }) {
@@ -101,21 +102,6 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
     }
   };
 
-  const buildManualJoineryUid = (colsClean, rowNumber) => {
-    const raw = [
-      'MARCENARIA',
-      colsClean[25] || 'SEM-LOTE-GERAL',
-      colsClean[28] || 'SEM-LOTE-CLIENTE',
-      colsClean[13] || `LINHA-${rowNumber}`,
-    ].join('-');
-    return raw
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .toUpperCase()
-      .replace(/[^A-Z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '');
-  };
-
   // Processa um único arquivo e retorna seu preview
   const parseSingleFile = async (selectedFile) => {
     const extension = assertSafeImportFile(
@@ -132,15 +118,17 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
       const sheetName = workbook.SheetNames[0];
       const worksheet = workbook.Sheets[sheetName];
       assertWorksheetBounds(worksheet, XLSX.utils);
-      const sheetData = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
+      const sheetData = XLSX.utils.sheet_to_json(worksheet, { header: 1, raw: false, defval: '' });
 
       for (let i = 0; i < sheetData.length; i++) {
         const rowData = sheetData[i];
         if (!rowData || rowData.length === 0) continue;
-        const joined = rowData.map(c => String(c ?? '')).join('');
-        if (joined.trim() === '') continue;
-        const cols = joined.split(';');
-        rawRows.push(cols);
+        const cells = rowData.map(c => String(c ?? ''));
+        if (!cells.some(value => value.trim())) continue;
+        // Some legacy XLS files contain a delimited line fragmented into cells;
+        // native spreadsheets already have one field per column.
+        if (cells[0].includes(';')) rawRows.push(...parsePcpDelimitedText(cells.join('')));
+        else rawRows.push(cells);
       }
     } else {
       const arrayBuffer = await selectedFile.arrayBuffer();
@@ -154,13 +142,7 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
         text = decoder.decode(arrayBuffer);
       }
 
-      const lines = text.split(/\r?\n/);
-      for (const line of lines) {
-        if (line.trim() === '') continue;
-        const delimiter = line.includes('\t') ? '\t' : ';';
-        const cols = line.split(delimiter);
-        rawRows.push(cols);
-      }
+      rawRows = parsePcpDelimitedText(text);
     }
 
     const validRows = [];
@@ -171,8 +153,8 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
 
     const fileBarcodes = [...new Set(rawRows.flatMap((cols, rowIndex) => {
       const colsClean = cols.map(cleanCell);
-      const barcode = colsClean[14] || buildManualJoineryUid(colsClean, rowIndex + 1);
-      return barcode ? [barcode] : [];
+      const identity = pcpRowIdentity(colsClean, rowIndex + 1);
+      return [identity.traceabilityCode, identity.legacyTraceabilityCode].filter(Boolean);
     }).filter(Boolean))];
 
     const dbBarcodes = new Set();
@@ -200,13 +182,12 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
       const cols = rawRows[i];
       const rowNum = i + 1;
       const colsClean = cols.map(cleanCell);
-      const physicalBarcode = colsClean[14] || "";
+      const identity = pcpRowIdentity(colsClean, rowNum);
+      const { physicalBarcode, machiningCode, manualJoinery, traceabilityCode, routedWithoutLabel } = identity;
       const checkBarcode = colsClean[24] || "";
       const route = colsClean[26] || "";
       const rowGeneralLotCode = colsClean[25] || "";
       const rowClientLotCode = colsClean[28] || "";
-      const manualJoinery = !physicalBarcode && Boolean(colsClean[13]);
-      const traceabilityCode = physicalBarcode || buildManualJoineryUid(colsClean, rowNum);
 
       if (orderCode === "" && rowClientLotCode !== "") orderCode = rowClientLotCode;
       if (generalLotCode === "" && rowGeneralLotCode !== "") generalLotCode = rowGeneralLotCode;
@@ -223,7 +204,10 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
         projectName: colsClean[1] || "",
         environmentName: colsClean[1] || "",
         moduleName: colsClean[15] || colsClean[16] || "",
-        pieceCode: colsClean[13] || traceabilityCode,
+        pieceCode: machiningCode || traceabilityCode,
+        machiningCode,
+        noPhysicalBarcode: !physicalBarcode,
+        routedWithoutLabel,
         pieceName: colsClean[11] || "",
         materialCode: colsClean[8] || "",
         material: colsClean[10] || "",
@@ -243,7 +227,7 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
         sourceFormat: extension,
       };
 
-      const errors = [];
+      const errors = [...identity.errors];
 
       if (!rowPayload.generalLotCode) {
         errors.push('Lote geral PCP (campo 26) não informado.');
@@ -265,7 +249,7 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
         }
       }
 
-      if (!physicalBarcode && !manualJoinery) {
+      if (!physicalBarcode && !manualJoinery && !routedWithoutLabel) {
         errors.push("Linha sem código de barras e sem código de peça para identificação manual.");
       } else {
         if (physicalBarcode && physicalBarcode !== checkBarcode) {
@@ -276,7 +260,7 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
         } else {
           seenBarcodes.add(traceabilityCode);
         }
-        const collisions = dbBarcodes.has(traceabilityCode) ? [traceabilityCode] : [];
+        const collisions = [traceabilityCode, identity.legacyTraceabilityCode].filter(code => code && dbBarcodes.has(code));
         if (collisions.length > 0) {
           errors.push(`Código(s) já cadastrado(s) no banco: ${collisions.slice(0, 5).join(', ')}${collisions.length > 5 ? '…' : ''}.`);
         }
@@ -335,6 +319,7 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
       total_pieces: totalPieces,
       valid_pieces: validRows.length,
       error_lines: errorRows.length,
+      unlabelled_routed_lines: normalizedRows.filter(row => row.routedWithoutLabel).length,
       manual_joinery_lines: normalizedRows.filter(row => row.manualJoinery).length,
       errors: errorRows,
       lot_code: generalLotCode,
@@ -815,7 +800,7 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
                 <div>
                   <p className="font-bold text-sm text-foreground">Pronto para Enviar à Produção</p>
                   <p className="text-xs text-muted-foreground">
-                    Confirme para criar os lotes, ordens de produção e peças no banco de dados.
+                    Confirme para criar os lotes, ordens de produção e peças no banco de dados. PaiLeo, painéis e suas réguas sem etiqueta mantêm o código de usinagem (N) e o roteiro do arquivo (AA).
                   </p>
                 </div>
                 <Button
@@ -879,6 +864,12 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
                       </div>
                     ))}
                   </div>
+                  {activePreview.unlabelled_routed_lines > 0 && <p className="text-xs text-muted-foreground">{activePreview.unlabelled_routed_lines} peça(s) sem etiqueta física: código de usinagem preservado e produção conforme o roteiro do arquivo.</p>}
+                  {activePreview.errors?.length > 0 && <div role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/5 p-3 text-xs">
+                    <p className="font-semibold">Confira as {activePreview.errors.length} linha(s) com erro. Somente peças aptas serão importadas.</p>
+                    <ul className="mt-2 space-y-1">{activePreview.errors.slice(0, 20).map(row => <li key={row.row_number}>Linha {row.row_number}: {row.errors.join(' ')}</li>)}</ul>
+                    {activePreview.errors.length > 20 && <p className="mt-2">Mais {activePreview.errors.length - 20} linha(s) com erro no arquivo. Corrija o arquivo e analise novamente.</p>}
+                  </div>}
                   {activePreview.committed && activePreview.import_batch_id && onPlanImport && <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-4">
                     <div><p className="text-sm font-semibold">Importação processada. Próximo passo: programar.</p><p className="mt-1 text-xs text-muted-foreground">O plano usa esta origem, sem repetir a importação.</p></div>
                     <Button onClick={()=>onPlanImport(activePreview.import_batch_id)}>Planejar esta importação</Button>
