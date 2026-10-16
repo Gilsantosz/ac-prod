@@ -111,8 +111,6 @@ export async function createPieceLabelsPdf(labels) {
     fitText(doc, d.PEDIDO, 3, 10, 24, 17, true); fitText(doc, d.SEQ_PCP, 29, 10, 15, 11, true); fitText(doc, d.LOTE, 46, 10, 22, 15, true);
     const [date, time] = d.EMITIDA_EM.split(', ');
     font(doc, 6); doc.text(date, 70, 4); doc.text(time || '', 70, 7); doc.text(`Etiqueta ${d.ETIQUETA}`, 70, 10);
-    doc.setFillColor(0, 82, 44); doc.roundedRect(90, 2, 12, 8.7, 1, 1, 'F');
-    font(doc, 15, true); doc.setTextColor(255, 235, 0); doc.text('Leo', 91, 8.8);
     font(doc, plan.details.size, true);
     plan.details.lines.forEach((line, n) => doc.text(line, 3, 14.5 + n * plan.details.step));
     drawDiagram(doc, d);
