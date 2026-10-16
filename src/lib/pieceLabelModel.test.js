@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildPieceLabelData, selectPieceLabels, pieceLabelQrPayload } from './pieceLabelModel';
+import { buildPieceLabelData, selectPieceLabels } from './pieceLabelModel';
 import { decorateConsultationPieces } from './orderConsultationModel.mjs';
 
 const p = (i, extra = {}) => ({ id: String(i), traceability_code: String(i).padStart(8, '0'), pcp_import_batch_id: 'batch',
@@ -39,7 +39,6 @@ describe('Modelo de etiquetas reais', () => {
       USINAGEM: 'LAT01.0007262', RASTREABILIDADE: '00000001', BORDAS: { F: 'B1' }, VEIO: 'horizontal', DESENHO: 'Esquema dimensional',
       ROTEIRO: ['Corte', 'Borda', 'Usinagem'] });
     expect(label.EMITIDA_EM).toContain('09:00:00');
-    expect(JSON.parse(pieceLabelQrPayload(label))).toEqual(label);
   });
   it('never uses data from a different import batch or machining-code collision', () => {
     const [label] = buildPieceLabelData(selectPieceLabels(input([p(1)])), [{ batch_id: 'other', barcode_normalized: '00000001', raw_cells: ['wrong'], normalized_payload: { lineSequence: '9999' } }]);

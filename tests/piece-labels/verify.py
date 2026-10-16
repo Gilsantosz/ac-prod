@@ -32,14 +32,15 @@ for name in ['modelo', 'sem-rastreio', 'lote-200', 'modelo-real', 'producao']:
             image = bitmap.to_pil().copy().convert('RGB')
             decoded = zxingcpp.read_barcodes(image, try_downscale=False)
             qr = [c.text for c in decoded if c.format == zxingcpp.BarcodeFormat.QRCode]
-            assert len(qr) == 1, (name, dpi, i, 'QR not found')
-            assert json.loads(qr[0]) == expected[i], (name, dpi, i, 'QR field mismatch')
+            assert not qr, (name, dpi, i, 'Unexpected QR')
+            reserve = image.crop(tuple(round(mm*dpi/25.4) for mm in [69, 63, 101, 86]))
+            assert all(lo == hi == 255 for lo, hi in reserve.getextrema()), (name, dpi, i, 'Future barcode area is not blank')
             actual = [c.text for c in decoded if c.format == zxingcpp.BarcodeFormat.Code128]
             bars = [v for v in [expected[i]['USINAGEM'], expected[i]['RASTREABILIDADE']] if v]
             assert Counter(actual) == Counter(bars), (name, dpi, i, actual, bars)
             if dpi == 300 and i < 2:
                 image.save(root / f'{name}-{i+1}.png')
-            proof.append({'pdf': path.name, 'page': i+1, 'dpi': dpi, 'barcodes': actual, 'qrAllFieldsExact': True,
+            proof.append({'pdf': path.name, 'page': i+1, 'dpi': dpi, 'barcodes': actual, 'qrPresent': False, 'futureBarcodeAreaBlank': True,
                           'pageMm': [105,90], 'rasterImages': 0, 'sha256': hashlib.sha256(path.read_bytes()).hexdigest()})
 (root/'verificacao-etiquetas.json').write_text(json.dumps(proof, ensure_ascii=False, indent=2))
 print(json.dumps({'checks': len(proof), 'passed': True, 'physicalPrinterOrCollectorTested': False}, indent=2))

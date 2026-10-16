@@ -1,6 +1,5 @@
-import QRCode from 'qrcode';
 import { code128PrintGeometry, drawCode128Pdf } from './barcodeGenerator';
-import { buildPieceLabelData, pieceLabelQrPayload, selectPieceLabels } from './pieceLabelModel';
+import { buildPieceLabelData, selectPieceLabels } from './pieceLabelModel';
 import { loadPieceLabelSources } from './orderConsultationService';
 import { beginWorkspaceExport } from './workspaceExportGuard';
 import { getWorkspaceContext, workspaceError } from './sectorWorkspaceRuntime.mjs';
@@ -30,10 +29,11 @@ function arrow(doc, x1, y1, x2, y2) {
 }
 function drawDiagram(doc, data) {
   const { C, L } = data.MEDIDAS_MM;
-  const scale = Math.min(25 / C, 18 / L), w = C * scale, h = L * scale;
-  const x = 73 + (25 - w) / 2, y = 19 + (18 - h) / 2;
+  // Generated from the canonical piece dimensions, not from a PCP image path.
+  const scale = Math.min(30 / C, 38 / L), w = C * scale, h = L * scale;
+  const x = 71 + (30 - w) / 2, y = 20 + (38 - h) / 2;
   doc.setDrawColor(...BLACK); doc.setLineWidth(.18); doc.rect(x, y, w, h);
-  font(doc, 5.5); doc.text(data.DESENHO, 85.5, 14.2, { align: 'center' });
+  font(doc, 6.5); doc.text(data.DESENHO, 85.5, 14.2, { align: 'center' });
   arrow(doc, x, y - 1, x + w, y - 1); doc.text(measure(C), x + w / 2, y - 1.7, { align: 'center' });
   arrow(doc, x - 1, y, x - 1, y + h); doc.text(measure(L), x - 1.7, y + h / 2, { angle: 90, align: 'center' });
   font(doc, 5);
@@ -45,42 +45,49 @@ function detailBlocks(data) {
   const { C, L, E } = data.MEDIDAS_MM;
   const edges = Object.entries(data.BORDAS).filter(([, v]) => v).map(([k, v]) => `${k}:${v}`).join(' ');
   const material = pieceLabelMaterialLines(data);
+  const field = (label, value) => [{ text: `${label}: `, bold: false }, { text: String(value), bold: true }];
+  const pair = (a, b) => [...a, { text: ' | ', bold: false }, ...b];
+  const colorLabel = material.lines[0].startsWith(`Material: ${data.MATERIAL} | Cor / cava: `) ? 'Cor / cava' : 'Cor';
   return [
-    `Cliente: ${data.CLIENTE}`, `Ambiente: ${data.AMBIENTE}`, `Peça: ${pieceLabelDescription(data)}`,
-    ...material.lines,
-    `Medidas: ${measure(C)} × ${measure(L)} × ${measure(E)} mm | Qtd.: ${data.QTD}`,
-    `Mód.: ${data.MODULO} | ID PCP: ${data.ID_PCP}`,
-    `Roteiro: ${data.ROTEIRO.join(' - ')}`,
-    ...(edges || data.VEIO ? [`Bordas: ${edges || 'Não informadas'} | Veio: ${data.VEIO || 'Não informado'}`] : []),
-    ...(data.OBS !== '—' ? [`Obs.: ${data.OBS}`] : []),
-    ...(data.IDENTIFICACAO_INTERNA ? [`ID interno: ${data.IDENTIFICACAO_INTERNA}`] : []),
+    field('Cliente', data.CLIENTE), field('Ambiente', data.AMBIENTE), field('Peça', pieceLabelDescription(data)),
+    pair(field('Material', data.MATERIAL), field(colorLabel, data.COR)),
+    ...(material.lines.length > 1 ? [field('Cor da cava', data.CAVA)] : []),
+    pair(field('Medidas', `${measure(C)} × ${measure(L)} × ${measure(E)} mm`), field('Qtd.', data.QTD)),
+    pair(field('Mód.', data.MODULO), field('ID PCP', data.ID_PCP)),
+    field('Roteiro', data.ROTEIRO.join(' - ')),
+    ...(edges || data.VEIO ? [pair(field('Bordas', edges || 'Não informadas'), field('Veio', data.VEIO || 'Não informado'))] : []),
+    ...(data.OBS !== '—' ? [field('Obs.', data.OBS)] : []),
+    ...(data.IDENTIFICACAO_INTERNA ? [field('ID interno', data.IDENTIFICACAO_INTERNA)] : []),
   ];
+}
+function wrapDetailBlock(doc, runs, size) {
+  const lines = [{ runs: [], width: 0 }];
+  for (const run of runs) {
+    font(doc, size, run.bold);
+    for (const token of run.text.match(/\s+|\S+/g) || []) {
+      const parts = doc.getTextWidth(token) > 63 ? doc.splitTextToSize(token, 63) : [token];
+      for (const part of parts) {
+        let line = lines[lines.length - 1];
+        const width = doc.getTextWidth(part);
+        if (line.width + width > 63 && line.runs.length) { line = { runs: [], width: 0 }; lines.push(line); }
+        if (!line.runs.length && !part.trim()) continue;
+        const last = line.runs[line.runs.length - 1];
+        if (last?.bold === run.bold) last.text += part;
+        else line.runs.push({ text: part, bold: run.bold });
+        line.width += width;
+      }
+    }
+  }
+  return lines.filter(line => line.runs.length);
 }
 function detailLayout(doc, data) {
   const blocks = detailBlocks(data);
   for (let size = 7.5; size >= 6; size -= .25) {
-    font(doc, size, true);
-    const lines = blocks.flatMap(s => doc.splitTextToSize(s, 63));
+    const lines = blocks.flatMap(runs => wrapDetailBlock(doc, runs, size));
     const step = size * .352778 * 1.08;
     if (lines.length * step <= 37.5) return { lines, step, size };
   }
   throw new Error(`Peça ${data.RASTREABILIDADE || data.ID_PCP}: o texto excede a etiqueta de 105 × 90 mm. Confira descrições e observações; nenhum dado foi cortado.`);
-}
-export function pieceLabelQrGeometry(data) {
-  const payload = pieceLabelQrPayload(data);
-  const qr = QRCode.create(payload, { errorCorrectionLevel: 'M' });
-  const pitch = 34 / (qr.modules.size + 8); // Four clear modules on every side.
-  if (pitch < .254) throw new Error(`Peça ${data.RASTREABILIDADE || data.ID_PCP}: informações demais para um QR legível em 105 × 90 mm. Nenhum dado foi removido.`);
-  return { qr, pitch, payload };
-}
-function drawQr(doc, { qr, pitch }) {
-  const x = 68, y = 54;
-  doc.setFillColor(255, 255, 255); doc.rect(x, y, 34, 34, 'F'); doc.setFillColor(...BLACK);
-  for (let r = 0; r < qr.modules.size; r++) for (let c = 0; c < qr.modules.size;) {
-    if (!qr.modules.get(r, c)) { c++; continue; }
-    const start = c; while (c < qr.modules.size && qr.modules.get(r, c)) c++;
-    doc.rect(x + (start + 4) * pitch, y + (r + 4) * pitch, (c - start) * pitch, pitch, 'F');
-  }
 }
 function barcode(doc, code, label, x, y, width, height = 12) {
   font(doc, 6.5, true); doc.text(label, x, y - .9);
@@ -93,13 +100,13 @@ async function preparePieceLabels(labels) {
   const { jsPDF } = await import('jspdf');
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: [105, 90], compress: true, precision: 5 });
   doc.viewerPreferences({ PrintScaling: 'None' });
-  doc.setProperties({ title: 'Leo Flow - Etiquetas 105 x 90 mm', author: 'Leo Flow', subject: 'Dados reais da peça, códigos vetoriais e QR completo' });
+  doc.setProperties({ title: 'Leo Flow - Etiquetas 105 x 90 mm', author: 'Leo Flow', subject: 'Dados reais da peça, códigos vetoriais e esquema dimensional' });
   // Preflight every page before allowing any download or print; never partially export.
   const plans = labels.map(data => {
     for (const [code, max] of [[data.USINAGEM, 63], [data.RASTREABILIDADE, 63]]) {
       if (code && code128PrintGeometry(code).width > max) throw new Error(`O código ${code} excede o espaço de barras legíveis na etiqueta de 105 × 90 mm.`);
     }
-    return { details: detailLayout(doc, data), qr: pieceLabelQrGeometry(data) };
+    return { details: detailLayout(doc, data) };
   });
   return { doc, plans };
 }
@@ -110,13 +117,18 @@ function drawPieceLabel(doc, d, plan) {
   fitText(doc, d.PEDIDO, 3, 10, 24, 17, true); fitText(doc, d.SEQ_PCP, 29, 10, 15, 11, true); fitText(doc, d.LOTE, 46, 10, 22, 15, true);
   const [date, time] = d.EMITIDA_EM.split(', ');
   font(doc, 6); doc.text(date, 70, 4); doc.text(time || '', 70, 7); doc.text(`Etiqueta ${d.ETIQUETA}`, 70, 10);
-  font(doc, plan.details.size, true);
-  plan.details.lines.forEach((line, n) => doc.text(line, 3, 14.5 + n * plan.details.step));
+  plan.details.lines.forEach((line, n) => {
+    let x = 3;
+    for (const run of line.runs) {
+      font(doc, plan.details.size, run.bold);
+      doc.text(run.text, x, 14.5 + n * plan.details.step);
+      x += doc.getTextWidth(run.text);
+    }
+  });
   drawDiagram(doc, d);
-  // Right-hand band between the diagram and QR stays unassigned for a future barcode.
+  // Lower-right area (68–102 × 62–87 mm) stays blank for a future barcode.
   barcode(doc, d.USINAGEM, 'Código de usinagem', 3, 54, 63);
   barcode(doc, d.RASTREABILIDADE, 'Código de rastreabilidade', 3, 72, 63);
-  drawQr(doc, plan.qr);
 }
 export async function createPieceLabelsPdf(labels) {
   const { doc, plans } = await preparePieceLabels(labels);

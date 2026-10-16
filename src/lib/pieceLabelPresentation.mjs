@@ -5,7 +5,7 @@ const measure = value => number(value).toLocaleString('pt-BR', { maximumFraction
 const known = value => text(value) && !/^não informad[oa]$/i.test(text(value));
 const escaped = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-// Presentation only: original descriptions and source material stay intact in the QR.
+// Presentation only: original descriptions and source material stay intact in the data model.
 export function pieceLabelDescription(data) {
   const original = text(data.PECA);
   const { C, L, E } = data.MEDIDAS_MM;
