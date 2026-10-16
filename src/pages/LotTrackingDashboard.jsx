@@ -1,7 +1,7 @@
 import { useAuth } from '@/lib/AuthContext';
 import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
 import GradientBarShape from '@/components/ui/GradientBarShape';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
@@ -66,7 +66,6 @@ export default function LotTrackingDashboard() {
   const [searchParams, setSearchParams] = useSearchParams();
   const cacheScope = [user?.id, user?.permission_version, workspace?.context?.id || searchParams.get('sector')];
   const refreshMeta = { manualRecoveryOnError: true, minRefreshIntervalMs: 60_000 };
-  const [selectedBatchId, setSelectedBatchId] = useState('');
   const [page, setPage] = useState(0);
   const requestedCode = searchParams.get('generalLot') || '';
   const requestedBatchId = searchParams.get('batchId') || '';
@@ -87,15 +86,11 @@ export default function LotTrackingDashboard() {
 
   const generalLots = tracking?.general_lots || [];
 
-  useEffect(() => {
-    if (requestedCode||requestedBatchId) {
-      // Selecting a catalogue row already supplies the canonical batch ID.
-      // Do not cancel/restart its detail requests while the URL is validated.
-      if (linking && !linkedError && requestedBatchId === selectedBatchId) return;
-      setSelectedBatchId(linkedBatch || ''); return;
-    }
-    if (!selectedBatchId && generalLots.length) setSelectedBatchId(generalLots[0].batch_id);
-  }, [requestedCode, requestedBatchId, linkedBatch, linking, linkedError, selectedBatchId, generalLots]);
+  // The validated URL owns selection. A separate state and URL-sync effect
+  // could restore the previous batch while the next link was still loading.
+  const selectedBatchId = requestedCode || requestedBatchId
+    ? (!linkedError && linkedBatch) || ''
+    : generalLots[0]?.batch_id || '';
 
   const { data: selectedTracking, isLoading: loadingDetails, isFetching: fetchingDetails, error: detailError, refetch: refetchDetails } = useQuery({
     queryKey: ['lot-tracking-dashboard', 'batch', ...cacheScope, selectedBatchId],
@@ -117,15 +112,6 @@ export default function LotTrackingDashboard() {
     ...(selectedBatchId ? [refetchDetails()] : []),
   ]);
 
-  useEffect(() => {
-    if (!selectedLot) return;
-    const next = new URLSearchParams(searchParams);
-    next.set('generalLot', selectedLot.general_lot_code);
-    next.set('batchId', selectedLot.batch_id);
-    if (next.toString() !== searchParams.toString()) {
-      setSearchParams(next, { replace: true });
-    }
-  }, [searchParams, selectedLot, setSearchParams]);
 
   const totals = useMemo(() => selectedLot ? ({
     pieces: Number(selectedLot.total_pieces || 0),
@@ -350,7 +336,7 @@ export default function LotTrackingDashboard() {
                 key={lot.batch_id}
                 lot={selectedLot?.batch_id === lot.batch_id ? selectedLot : lot}
                 selected={selectedBatchId === lot.batch_id}
-                onSelect={(nextLot) => { setSelectedBatchId(nextLot.batch_id); setSearchParams(previous => { const next = new URLSearchParams(previous); next.set('generalLot', nextLot.general_lot_code); next.set('batchId', nextLot.batch_id); next.delete('clientLot'); return next; }); }}
+                onSelect={(nextLot) => { setSearchParams(previous => { const next = new URLSearchParams(previous); next.set('generalLot', nextLot.general_lot_code); next.set('batchId', nextLot.batch_id); next.delete('clientLot'); return next; }); }}
               />
             ))}
           </section>

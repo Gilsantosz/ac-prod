@@ -379,7 +379,6 @@ export default function LotIntegrity() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const qc = useQueryClient();
-  const [selectedBatchId, setSelectedBatchId] = useState('');
   const [expandedLotIds, setExpandedLotIds] = useState([]);
   const [focusedLotId, setFocusedLotId] = useState('');
   const appliedClientLotParamRef = useRef('');
@@ -400,17 +399,6 @@ export default function LotIntegrity() {
   const [filterStatus, setFilterStatus] = useState('all'); // all, started, not_started, completed
   const [filterCell, setFilterCell] = useState('all');
   const [filterBalance, setFilterBalance] = useState('all'); // all, balanced, unbalanced
-
-  // Resetar filtros ao trocar o lote geral
-  useEffect(() => {
-    setClientLotSearch('');
-    setFilterStatus('all');
-    setFilterCell('all');
-    setFilterBalance('all');
-    appliedClientLotParamRef.current = '';
-    setExpandedLotIds([]);
-    setFocusedLotId('');
-  }, [selectedBatchId]);
 
   // Liberação Especial Modal State
   const [releaseModalOpen, setReleaseModalOpen] = useState(false);
@@ -438,16 +426,20 @@ export default function LotIntegrity() {
     ...LOT_QUERY_OPTIONS,
   });
 
+  const selectedBatchId = requestedCode || requestedBatchId
+    ? (!linkError && linkedBatch) || ''
+    : generalLots.length === 1 ? generalLots[0].batch_id : '';
+
+  // Resetar filtros ao trocar o lote geral validado.
   useEffect(() => {
-    if (requestedCode || requestedBatchId) {
-      if (linking && !linkError && requestedBatchId === selectedBatchId) return;
-      setSelectedBatchId(linkedBatch || '');
-      return;
-    }
-    if (!selectedBatchId && generalLots.length === 1) {
-      setSelectedBatchId(generalLots[0].batch_id);
-    }
-  }, [generalLots, requestedCode, requestedBatchId, selectedBatchId, linkedBatch, linking, linkError]);
+    setClientLotSearch('');
+    setFilterStatus('all');
+    setFilterCell('all');
+    setFilterBalance('all');
+    appliedClientLotParamRef.current = '';
+    setExpandedLotIds([]);
+    setFocusedLotId('');
+  }, [selectedBatchId]);
 
   const { data: selectedTracking, isLoading: loadingSelectedBatch, isFetching: fetchingSelectedBatch,
     error: selectedError, refetch: refetchSelected } = useQuery({
@@ -749,7 +741,6 @@ export default function LotIntegrity() {
                 selected={lot.batch_id === selectedBatchId}
                 onSelect={(nextLot) => {
                   appliedClientLotParamRef.current = '';
-                  setSelectedBatchId(nextLot.batch_id);
                   setExpandedLotIds([]);
                   setFocusedLotId('');
                   const next = new URLSearchParams(searchParams);
