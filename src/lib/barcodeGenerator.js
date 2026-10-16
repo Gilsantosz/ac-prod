@@ -4,20 +4,9 @@
  */
 
 // Padrões de código de barras Code 128 (107 elementos, cada um com 6 barras/espaços de larguras 1..4, exceto STOP com 7)
-const CODE128_PATTERNS = [
-  "212222", "222122", "222221", "121223", "121322", "131222", "122213", "122312", "132212", "221213", // 0-9
-  "221312", "231212", "112232", "122132", "122231", "113222", "123122", "123221", "223211", "221132", // 10-19
-  "221231", "213212", "223112", "312131", "311222", "321122", "321221", "312212", "322112", "322211", // 20-29
-  "212123", "212321", "232121", "111323", "131123", "131321", "112313", "132113", "132311", "211313", // 30-39
-  "231113", "231311", "112133", "112331", "132131", "113123", "113321", "133121", "313121", "312113", // 40-49
-  "312311", "332111", "314111", "221411", "431111", "111224", "111422", "121124", "121421", "141122", // 50-59
-  "141221", "112214", "112412", "122114", "122411", "142112", "142211", "241211", "221114", "411122", // 60-69
-  "411221", "421112", "421221", "211142", "211241", "211421", "231121", "211114", "411112", "412111", // 70-79
-  "211133", "311123", "311321", "113131", "113313", "133113", "133311", "311313", "331113", "331311", // 80-89
-  "112133", "112331", "132131", "113123", "113321", "133121", "313121", "312113", "312311", "332111", // 90-99
-  "233111", "211412", "211214", "211232", "2331112" // 100-104 (103=START B, 104=START C, 105=STOP, 106=STOP extra)
-];
-
+// Standard symbol widths (0..106); STOP is included exactly once.
+// Reference: BWIPP code128 / JsBarcode CODE128 constants.
+const CODE128_PATTERNS = '212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 221312 231212 112232 122132 122231 113222 123122 123221 223211 221132 221231 213212 223112 312131 311222 321122 321221 312212 322112 322211 212123 212321 232121 111323 131123 131321 112313 132113 132311 211313 231113 231311 112133 112331 132131 113123 113321 133121 313121 211331 231131 213113 213311 213131 311123 311321 331121 312113 312311 332111 314111 221411 431111 111224 111422 121124 121421 141122 141221 112214 112412 122114 122411 142112 142211 241211 221114 413111 241112 134111 111242 121142 121241 114212 124112 124211 411212 421112 421211 212141 214121 412121 111143 111341 131141 114113 114311 411113 411311 113141 114131 311141 411131 211412 211214 211232 2331112'.split(' ');
 const START_CODE_B = 104;
 const START_CODE_C = 105;
 const STOP_CODE = 106;
@@ -39,50 +28,55 @@ function escapeXmlAttribute(value) {
  * Codifica uma string textual para a sequência de valores numéricos Code 128 (Auto B/C)
  */
 export function encodeCode128(text) {
-  if (!text || typeof text !== 'string') {
-    text = '00000000';
+  const clean = String(text ?? '').trim();
+  if (!clean || !/^[\x20-\x7e]+$/.test(clean)) {
+    throw new Error('Código de barras vazio ou com caracteres não suportados pelo Code 128.');
   }
-  const clean = text.trim();
-  const codes = [];
-  
-  // Usar Start B como padrão
-  codes.push(START_CODE_B);
-  let checksum = START_CODE_B;
-
-  for (let i = 0; i < clean.length; i++) {
-    const charCode = clean.charCodeAt(i);
-    let val = charCode - 32;
-    if (val < 0 || val > 95) {
-      val = 31; // Fallback para espaço/interrogação se fora do ASCII imprimível
+  const firstRun = clean.match(/^\d+/)?.[0].length || 0;
+  let subset = firstRun >= 4 && firstRun % 2 === 0 ? 'C' : 'B';
+  const codes = [subset === 'C' ? START_CODE_C : START_CODE_B];
+  for (let i = 0; i < clean.length;) {
+    const run = clean.slice(i).match(/^\d+/)?.[0].length || 0;
+    if (subset === 'C') {
+      if (run >= 2) { codes.push(Number(clean.slice(i, i + 2))); i += 2; }
+      else { codes.push(100); subset = 'B'; }
+    } else if (run >= 4 && run % 2 === 0) {
+      codes.push(99); subset = 'C';
+    } else {
+      codes.push(clean.charCodeAt(i) - 32); i += 1;
     }
-    codes.push(val);
-    checksum += val * (i + 1);
   }
-
-  const checkSymbol = checksum % 103;
-  codes.push(checkSymbol);
-  codes.push(STOP_CODE);
-
-  return codes;
+  const checksum = codes.reduce((sum, code, index) => sum + code * (index || 1), 0) % 103;
+  return [...codes, checksum, STOP_CODE];
 }
 
-/**
- * Gera os módulos binários (larguras 1..4) a partir dos códigos Code 128
- */
+/** Alternating bar/space widths in modules, including a single STOP. */
 export function getCode128Modules(text) {
-  const codes = encodeCode128(text);
-  let bars = "";
+  return encodeCode128(text).map(code => CODE128_PATTERNS[code]).join('');
+}
 
-  codes.forEach((codeIdx) => {
-    let pattern = CODE128_PATTERNS[codeIdx];
-    if (!pattern) {
-      pattern = CODE128_PATTERNS[104];
-    }
-    bars += pattern;
+/** Print geometry in mm: 10 mil modules and at least 10X quiet zones. */
+export function code128PrintGeometry(text, { moduleWidth = 0.254, quietModules = 10 } = {}) {
+  const modules = getCode128Modules(text);
+  const units = [...modules].reduce((sum, value) => sum + Number(value), 0);
+  const x = Math.max(0.254, Number(moduleWidth) || 0.254);
+  const quiet = Math.max(10, Number(quietModules) || 10) * x;
+  return { modules, moduleWidth: x, quietZone: quiet, width: units * x + 2 * quiet };
+}
+
+/** Vector rectangles, never resampled or compressed to fit a narrow column. */
+export function drawCode128Pdf(doc, text, { x, y, width, height = 12 } = {}) {
+  const geometry = code128PrintGeometry(text);
+  if (width < geometry.width || height < 12) throw new Error('Espaço insuficiente para imprimir o código de barras legível.');
+  doc.setFillColor(255, 255, 255); doc.rect(x, y, width, height, 'F');
+  let cursor = x + (width - geometry.width) / 2 + geometry.quietZone;
+  doc.setFillColor(0, 0, 0);
+  [...geometry.modules].forEach((units, index) => {
+    const barWidth = Number(units) * geometry.moduleWidth;
+    if (index % 2 === 0) doc.rect(cursor, y, barWidth, height, 'F');
+    cursor += barWidth;
   });
-  bars += "2331112"; // Stop pattern completo
-
-  return bars;
+  return geometry;
 }
 
 /**
@@ -96,23 +90,10 @@ export function generateCode128Svg(text, {
   fontSize = 12,
   fontFamily = 'monospace'
 } = {}) {
-  const cleanText = (text || '').trim() || '00000000';
-  const codes = encodeCode128(cleanText);
-
-  // Converter a sequência de códigos em padrões de barras (largura de cada barra/espaço)
-  let elements = [];
-  codes.forEach((c) => {
-    const pattern = CODE128_PATTERNS[c] || CODE128_PATTERNS[104];
-    for (let i = 0; i < pattern.length; i++) {
-      elements.push(parseInt(pattern[i], 10));
-    }
-  });
-
-  // Padrão de término (STOP symbol pattern)
-  const stopPattern = "2331112";
-  for (let i = 0; i < stopPattern.length; i++) {
-    elements.push(parseInt(stopPattern[i], 10));
-  }
+  const cleanText = String(text ?? '').trim();
+  const elements = [...getCode128Modules(cleanText)].map(Number);
+  if (!(barWidth > 0) || !(height > 0)) throw new Error('Dimensões de código de barras inválidas.');
+  quietZone = Math.max(Number(quietZone) || 0, 10 * barWidth);
 
   let x = quietZone;
   let rects = [];

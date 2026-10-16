@@ -91,12 +91,12 @@ describe('PDF da consulta com os filtros da página', () => {
     const doc = await createOrderConsultationPdf(buildOrderConsultationReport(source));
     const buffer = doc.output('arraybuffer');
     expect(new TextDecoder().decode(new Uint8Array(buffer).slice(0, 5))).toBe('%PDF-');
-    expect(doc.internal.pageSize.getWidth()).toBeCloseTo(297, 0);
+    expect(doc.internal.pageSize.getWidth()).toBeCloseTo(210, 0);
     expect(doc.getNumberOfPages()).toBeGreaterThan(3);
     const content = commands(doc);
     expect(content).toContain('Leo Madeiras');
     expect(content).toContain('FIM_DA_DESCRICAO');
-    expect(content).toContain('Pedido 00145898');
+    expect(content.includes('00145898')).toBe(true);
     for (let i = 1; i <= 61; i++) expect(content).toContain(String(i).padStart(12, '0'));
     expect(content).toContain(`Pagina ${doc.getNumberOfPages()}/${doc.getNumberOfPages()}`);
   });
@@ -106,7 +106,7 @@ describe('PDF da consulta com os filtros da página', () => {
     const doc = await createOrderConsultationPdf(report);
     expect(report.rows).toHaveLength(0);
     expect(commands(doc)).toContain('Nenhuma');
-    expect(commands(doc)).not.toContain('Pedido 00145898');
+    expect(commands(doc).includes('00145898')).toBe(false);
   });
 
   it.each(['switch', 'logout'])('blocks delivery after an asynchronous %s and closes the pending viewer', async action => {
@@ -150,4 +150,16 @@ describe('PDF da consulta com os filtros da página', () => {
     expect(downloaded.printed).toBe(false);
     expect(mocks.docs[1].save).toHaveBeenCalledWith(downloaded.filename);
   });
+});
+
+it('mantém código de usinagem separado e não imprime identificação interna como etiqueta física',()=>{
+ const report=buildOrderConsultationReport(input([piece(1,{machining_code:'000123.USI'}),piece(2,{traceability_code:'PCP-SEM-ETIQUETA-15587-143364-000123-2',piece_code:'000123.USI'}),piece(3)]));
+ expect(report.rows.find(row=>row.traceability==='000000000001')).toMatchObject({machining:'000123.USI',physicalBarcode:true});
+ expect(report.rows.find(row=>row.traceability.startsWith('PCP-SEM-ETIQUETA'))).toMatchObject({machining:'000123.USI',physicalBarcode:false});
+ expect(report.rows.find(row=>row.traceability==='000000000003').machining).toBe('');
+});
+
+it('recusa reduzir um código além da largura legível da página',async()=>{
+ const report=buildOrderConsultationReport(input([piece(1,{machining_code:'A'.repeat(90)})]));
+ await expect(createOrderConsultationPdf(report)).rejects.toThrow('longo demais');
 });

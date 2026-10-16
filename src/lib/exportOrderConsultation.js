@@ -3,6 +3,7 @@ import {
   filterConsultationRows, formatConsultationMeasure,
 } from '@/lib/orderConsultationModel.mjs';
 import { drawBrandedPdfHeader, drawBrandedPdfFooter, REPORT_BRAND } from '@/lib/reportBranding';
+import { code128PrintGeometry, drawCode128Pdf } from '@/lib/barcodeGenerator';
 import { beginWorkspaceExport } from '@/lib/workspaceExportGuard';
 import { getWorkspaceContext, workspaceError } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { assertReportRowLimit } from '@/lib/reports/reportDataUtils';
@@ -28,6 +29,8 @@ export function buildOrderConsultationReport({ snapshot, sector, filters = {}, g
   const rows = selected.map(piece => ({
     order: text(piece.order_number) || 'Não informado',
     traceability: text(piece.traceability_code) || 'Sem código',
+    machining: text(piece.machining_code || piece.piece_code),
+    physicalBarcode: Boolean(piece.traceability_code) && !/^(MARCENARIA-|PCP-SEM-ETIQUETA-)/.test(piece.traceability_code),
     name: text(piece.piece_name || piece.description) || 'Sem descrição',
     environment: text(piece.environment) || 'Ambiente não informado',
     measures: `${formatConsultationMeasure(piece.length)} × ${formatConsultationMeasure(piece.width)} × ${formatConsultationMeasure(piece.thickness)} mm`,
@@ -52,8 +55,14 @@ export function buildOrderConsultationReport({ snapshot, sector, filters = {}, g
 }
 
 export async function createOrderConsultationPdf(report, { logoDataUrl } = {}) {
+  for (const row of report.rows) {
+    for (const code of [row.machining, row.physicalBarcode && row.traceability].filter(Boolean)) {
+      if (code128PrintGeometry(code).width > 174) throw new Error(`O código ${code.slice(0, 40)} é longo demais para barras legíveis em A4. Confira o cadastro.`);
+    }
+  }
   const { jsPDF } = await import('jspdf');
-  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true });
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
+  doc.viewerPreferences({ PrintScaling: 'None' });
   doc.setProperties({ title: `Consulta de Lotes e Pedidos - ${report.target}`, subject: 'Relação completa de peças com os filtros da consulta', author: 'Leo Flow' });
   const margin = 14, pageW = doc.internal.pageSize.getWidth(), pageH = doc.internal.pageSize.getHeight();
   const bottom = pageH - 19, width = pageW - margin * 2;
@@ -82,16 +91,17 @@ export async function createOrderConsultationPdf(report, { logoDataUrl } = {}) {
   paragraph('Conclusão produtiva considera o roteiro anterior à embalagem/expedição, módulos fora da operação. Não significa pedido entregue. Categorias podem se sobrepor; cada registro é contado uma única vez.');
 
   const columns = [
-    { label: 'Pedido / Rastreabilidade', width: 44 }, { label: 'Peça / Ambiente', width: 87 },
-    { label: 'Medidas / Quantidade', width: 45 }, { label: 'Destaques', width: 60 }, { label: 'Situação', width: width - 236 },
+    { label: 'Pedido /\nRastreabilidade', width: 26 }, { label: 'Peça / Ambiente', width: 38 },
+    { label: 'Medidas /\nQuantidade', width: 23 }, { label: 'Códigos de identificação', width: 57 },
+    { label: 'Destaques', width: 22 }, { label: 'Situação', width: width - 166 },
   ];
   const tableHeader = () => {
     if (y + 16 > bottom) addPage();
-    doc.setFillColor(...REPORT_BRAND.primary); doc.rect(margin, y, width, 9, 'F');
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); doc.setTextColor(255, 255, 255);
+    doc.setFillColor(...REPORT_BRAND.primary); doc.rect(margin, y, width, 12, 'F');
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(6.2); doc.setTextColor(255, 255, 255);
     let x = margin;
-    for (const column of columns) { doc.text(column.label, x + 2, y + 5.5); x += column.width; }
-    y += 9;
+    for (const column of columns) { doc.text(column.label, x + 2, y + 5); x += column.width; }
+    y += 12;
   };
   tableHeader();
   if (!report.rows.length) paragraph('Nenhuma peça ativa neste filtro.');
@@ -99,39 +109,80 @@ export async function createOrderConsultationPdf(report, { logoDataUrl } = {}) {
   for (const [index, row] of report.rows.entries()) {
     if (index > 0 && index % 100 === 0) await new Promise(resolve => setTimeout(resolve, 0));
     const cells = [
-      [{ value: `Pedido ${row.order}`, bold: true, size: 11, color: REPORT_BRAND.primary }, { value: 'Rastreabilidade', size: 7 }, { value: row.traceability, bold: true, size: 8.5 }],
+      [{ value: `Pedido ${row.order}`, bold: true, size: 11, color: REPORT_BRAND.primary }, { value: row.physicalBarcode ? 'Rastreabilidade' : 'Identificação interna', size: 6.5 }, { value: row.traceability, bold: true, size: 8.5 }],
       [{ value: row.name, bold: true }, { value: row.environment }],
       [{ value: row.measures }, { value: `Qtd.: ${row.quantity}` }],
-      [{ value: row.highlights }], [{ value: row.state }],
+      [], [{ value: row.highlights }], [{ value: row.state }],
     ].map((blocks, i) => blocks.flatMap(block => {
-      doc.setFont('helvetica', block.bold ? 'bold' : 'normal'); doc.setFontSize(block.size || 8);
+      doc.setFont('helvetica', block.bold ? 'bold' : 'normal'); doc.setFontSize(block.size || 7);
       return doc.splitTextToSize(block.value, columns[i].width - 4).map(value => ({ ...block, value }));
     }));
-    const lineHeight = 4.3;
+    const barcodeCards = [
+      { label: 'Código de usinagem', value: row.machining, color: [0, 109, 220], absent: 'Não informado no PCP' },
+      { label: 'Código de rastreabilidade', value: row.physicalBarcode ? row.traceability : '', color: REPORT_BRAND.primary, absent: 'Sem etiqueta de rastreio' },
+    ];
+    const geometry = card => { try { return card.value ? code128PrintGeometry(card.value) : null; } catch { return null; } };
+    // Long identifiers receive a full-width band. Never squeeze the barcode.
+    const extended = barcodeCards.some(card => geometry(card)?.width > columns[3].width - 8);
+    const codeHeight = 52;
+    const drawCard = (card, x, top, cardWidth) => {
+      doc.setDrawColor(...card.color); doc.setLineWidth(0.2); doc.setFillColor(255, 255, 255);
+      doc.roundedRect(x, top, cardWidth, 24, 1, 1, 'FD');
+      doc.setFillColor(...card.color); doc.rect(x, top, cardWidth, 5, 'F');
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(6.1); doc.setTextColor(255, 255, 255);
+      doc.text(card.label, x + cardWidth / 2, top + 3.4, { align: 'center' });
+      const shape = geometry(card);
+      if (shape && shape.width <= cardWidth - 4) {
+        drawCode128Pdf(doc, card.value, { x: x + 2, y: top + 6, width: cardWidth - 4, height: 12 });
+        doc.setTextColor(0, 0, 0); doc.setFont('courier', 'bold'); doc.setFontSize(7);
+        const lines = doc.splitTextToSize(card.value, cardWidth - 4);
+        doc.text(lines, x + cardWidth / 2, top + 21.5, { align: 'center' });
+      } else {
+        doc.setTextColor(...REPORT_BRAND.muted); doc.setFontSize(6.3);
+        const message = !card.value ? card.absent : `${card.value} - código não imprimível em barras; conferir cadastro.`;
+        doc.text(doc.splitTextToSize(message, cardWidth - 4), x + 2, top + 11);
+      }
+    };
+    const lineHeight = 4;
     let offset = 0;
-    const lineCount = Math.max(...cells.map(cell => cell.length));
-    const completeHeight = lineCount * lineHeight + 5;
-    if (y + completeHeight > bottom && completeHeight <= bottom - 34) { addPage(); tableHeader(); }
+    const lineCount = Math.max(1, ...cells.map(cell => cell.length));
+    const completeHeight = Math.max(lineCount * lineHeight + 5, extended ? 0 : codeHeight) + (extended ? codeHeight : 0);
+    if (y + completeHeight > bottom && completeHeight <= bottom - 42) { addPage(); tableHeader(); }
     while (offset < lineCount) {
-      const capacity = Math.floor((bottom - y - 5) / lineHeight);
-      if (capacity < 1) { addPage(); tableHeader(); continue; }
-      const count = Math.min(capacity, lineCount - offset), height = count * lineHeight + 5;
-      doc.setFillColor(...(index % 2 ? [248, 250, 252] : [255, 255, 255]));
+      const first = offset === 0;
+      const bandHeight = extended && first ? codeHeight : 0;
+      const minimum = first ? codeHeight + (extended ? 9 : 0) : 9;
+      if (bottom - y < minimum) { addPage(); tableHeader(); continue; }
+      const capacity = Math.floor((bottom - y - 5 - bandHeight) / lineHeight);
+      const count = Math.min(capacity, lineCount - offset);
+      const height = Math.max(count * lineHeight + 5, first && !extended ? codeHeight : 0) + bandHeight;
+      doc.setFillColor(...(index % 2 ? [240, 248, 253] : [255, 255, 255]));
       doc.rect(margin, y, width, height, 'F');
       let x = margin;
       cells.forEach((cell, i) => {
+        if (i === 5 && first) {
+          doc.setFillColor(...(row.state === 'Pendente' ? [255, 222, 113] : [230, 243, 236]));
+          doc.roundedRect(x + 1, y + 1.5, columns[i].width - 2, cell.length * lineHeight + 3, 1.5, 1.5, 'F');
+        }
         cell.slice(offset, offset + count).forEach((line, n) => {
-          doc.setFont('helvetica', line.bold ? 'bold' : 'normal'); doc.setFontSize(line.size || 8);
+          doc.setFont('helvetica', line.bold ? 'bold' : 'normal'); doc.setFontSize(line.size || 7);
           doc.setTextColor(...(line.color || REPORT_BRAND.ink));
           doc.text(line.value, x + 2, y + 5 + n * lineHeight);
         });
         x += columns[i].width;
       });
+      if (first) {
+        const cardX = extended ? margin + 2 : margin + columns.slice(0, 3).reduce((sum, column) => sum + column.width, 0) + 2;
+        const cardWidth = extended ? width - 4 : columns[3].width - 4;
+        const top = extended ? y + height - codeHeight : y + 2;
+        barcodeCards.forEach((card, n) => drawCard(card, cardX, top + n * 25, cardWidth));
+      }
       doc.setDrawColor(...REPORT_BRAND.border); doc.line(margin, y + height, pageW - margin, y + height);
       y += height; offset += count;
       if (offset < lineCount) { addPage(); tableHeader(); }
     }
   }
+
   drawBrandedPdfFooter(doc);
   return doc;
 }
