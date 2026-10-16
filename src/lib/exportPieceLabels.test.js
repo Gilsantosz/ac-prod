@@ -32,6 +32,17 @@ describe('Etiquetas PDF vetoriais', () => {
     expect((g.qr.modules.size + 8) * g.pitch).toBeCloseTo(34);
     expect(g.payload).toContain('09907876'); expect(g.payload).toContain('SOR03.000019541');
   });
+  it('prints distinct material facts once while keeping the full original description in the QR', async () => {
+    const data = { ...labels()[0], PECA: 'Frente Sorrento GIANDUIA TRAMA 560X169X18' };
+    const doc = await createPieceLabelsPdf([data]);
+    const page = doc.internal.pages[1].join('\n');
+    expect(page).toContain('(Peça: Frente Sorrento) Tj');
+    expect(page).toContain('(Material: MDF | Cor / cava: GIANDUIA TRAMA) Tj');
+    expect(page).toContain('(Chapa: 2.750 × 1.840 × 18 mm | 2F) Tj');
+    expect(page).not.toContain('Matéria-prima:'); expect(page).not.toContain('Cor da cava:');
+    expect(JSON.parse(pieceLabelQrGeometry(data).payload).PECA).toBe(data.PECA);
+    expect(JSON.parse(pieceLabelQrGeometry(data).payload).MATERIA_PRIMA).toBe(data.MATERIA_PRIMA);
+  });
   it('rejects oversized QR, impossible barcodes, overlong text and an empty export without shrinking symbols', async () => {
     expect(() => pieceLabelQrGeometry({ ...labels()[0], OBS: 'texto '.repeat(600) })).toThrow();
     await expect(createPieceLabelsPdf([{ ...labels()[0], USINAGEM: 'A'.repeat(80) }])).rejects.toThrow(/espaço|excede/);

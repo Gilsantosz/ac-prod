@@ -6,6 +6,8 @@ Pedido e Lote aparecem em negrito. A etiqueta preserva cliente de cada pedido, a
 
 O desenho é um esquema dimensional proporcional às medidas reais; não substitui o desenho técnico. Bordas e veio só são indicados quando cadastrados. Caminhos BMP locais no arquivo PCP não fornecem uma imagem acessível ao servidor e não são lidos do computador do usuário. Medidas no texto da chapa nunca substituem as da peça.
 
+A impressão reúne cor e cava quando forem iguais e apresenta apenas as dimensões/faces da chapa quando material e acabamento já estiverem no campo próprio. Remove da descrição somente palavras de material/cor e grupos de duas ou três medidas que coincidam com os campos dedicados. Medidas divergentes, grupos com dimensões adicionais e referências não reconhecidas permanecem. A descrição e a matéria-prima originais continuam completas no QR, sem alterar o cadastro.
+
 Existem apenas **dois códigos de barras**: usinagem e rastreabilidade. A faixa à direita entre o esquema e o QR fica livre para uma definição futura; não existe código de barras de lote. Peças sem etiqueta de rastreio mantêm seu identificador interno por escrito e no QR, sem convertê-lo em uma etiqueta física.
 
 O QR contém JSON UTF-8 de todos os dados da etiqueta, inclusive usinagem, rastreabilidade e número do lote. Não depende de um link ou serviço externo. Sua matriz é desenhada com retângulos vetoriais, correção M, margem de quatro módulos e módulo mínimo de 0,254 mm. Code 128 mantém módulos de 0,254 mm, margens de 10 módulos e barras de 12 mm. A validação rejeita dados que não caibam com legibilidade; não comprime barras nem corta dados.
