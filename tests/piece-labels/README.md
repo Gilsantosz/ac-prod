@@ -1,6 +1,6 @@
-# Etiquetas vetoriais de 100 × 80 mm
+# Etiquetas vetoriais de 105 × 90 mm
 
-O botão **Etiquetas 100 × 80 mm** na Consulta de Lotes e Pedidos respeita os filtros da composição original. O usuário escolhe um intervalo de até 200 registros por PDF, inclusive além da página exibida. Uma página de 100 × 80 mm é gerada por registro, sem multiplicar ou inventar identificadores físicos quando a quantidade for maior que um. Etiquetas de reposição continuam no fluxo próprio de Reposição, que registra via e motivo obrigatório de reimpressão; o gerador da consulta não contorna essa auditoria. Os relatórios de consulta de reposições permanecem disponíveis.
+O botão **Etiquetas 105 × 90 mm** na Consulta de Lotes e Pedidos respeita os filtros da composição original. O usuário escolhe um intervalo de até 200 registros por PDF, inclusive além da página exibida. Uma página de 105 × 90 mm é gerada por registro, sem multiplicar ou inventar identificadores físicos quando a quantidade for maior que um. Etiquetas de reposição continuam no fluxo próprio de Reposição, que registra via e motivo obrigatório de reimpressão; o gerador da consulta não contorna essa auditoria. Os relatórios de consulta de reposições permanecem disponíveis.
 
 Pedido e Lote aparecem em negrito. A etiqueta preserva cliente de cada pedido, ambiente, descrição, material, cor/padrão, cor da cava quando disponível, medidas reais, quantidade, módulo, sequência e ID de origem PCP, roteiro atual, matéria-prima e observações de bloqueio/reposição. A origem PCP é consultada por lote de importação + identificação física, em blocos de 100, apenas ao exportar. Código de usinagem não é usado como chave única.
 
@@ -10,7 +10,7 @@ Existem apenas **dois códigos de barras**: usinagem e rastreabilidade. A faixa 
 
 O QR contém JSON UTF-8 de todos os dados da etiqueta, inclusive usinagem, rastreabilidade e número do lote. Não depende de um link ou serviço externo. Sua matriz é desenhada com retângulos vetoriais, correção M, margem de quatro módulos e módulo mínimo de 0,254 mm. Code 128 mantém módulos de 0,254 mm, margens de 10 módulos e barras de 12 mm. A validação rejeita dados que não caibam com legibilidade; não comprime barras nem corta dados.
 
-Texto, marca tipográfica, esquema, QR e barras são vetoriais. `PrintScaling: None` pede ao visualizador que não aplique escala. Imprimir em papel **100 × 80 mm**, **tamanho real / 100%**, sem cabeçalhos/rodapés nem ajuste à página. Isso não substitui a calibração e o ensaio de uma impressora/coletor físicos.
+Texto, marca tipográfica, esquema, QR e barras são vetoriais. `PrintScaling: None` pede ao visualizador que não aplique escala. Imprimir em papel **105 × 90 mm**, **tamanho real / 100%**, sem cabeçalhos/rodapés nem ajuste à página. Isso não substitui a calibração e o ensaio de uma impressora/coletor físicos.
 
 ```sh
 npm run test:unit -- --maxWorkers=2 src/lib/pieceLabelModel.test.js src/lib/exportPieceLabels.test.js src/pages/OrderConsultation.test.jsx
