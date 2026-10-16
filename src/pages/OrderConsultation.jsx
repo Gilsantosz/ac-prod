@@ -157,10 +157,11 @@ export default function OrderConsultation() {
         <div className="flex flex-wrap items-center gap-3"><span className="text-xs text-muted-foreground">{detail.isFetching ? 'Atualizando…' : `Atualizado às ${new Date(data.as_of).toLocaleTimeString('pt-BR')}`}</span>
           <Button variant="outline" size="sm" disabled={!canExport} onClick={() => exportPdf(false)} className="gap-2 rounded-xl"><FileDown className="h-4 w-4" />Baixar PDF</Button>
           <Button variant="outline" size="sm" disabled={!canExport} onClick={() => exportPdf(true)} className="gap-2 rounded-xl"><Printer className="h-4 w-4" />Imprimir PDF</Button>
-          <Button variant="outline" size="sm" disabled={!canExport || !data.filtered_records} onClick={() => { setLabelStart('1'); setLabelEnd(String(Math.min(200, data.filtered_records))); setExportFeedback(null); setLabelsOpen(true); }} className="gap-2 rounded-xl"><Printer className="h-4 w-4" />Etiquetas 100 × 80 mm</Button>
+          <Button variant="outline" size="sm" disabled={!canExport || !data.filtered_records || population === 'replacement'} onClick={() => { setLabelStart('1'); setLabelEnd(String(Math.min(200, data.filtered_records))); setExportFeedback(null); setLabelsOpen(true); }} className="gap-2 rounded-xl"><Printer className="h-4 w-4" />Etiquetas 100 × 80 mm</Button>
           <Button variant="outline" size="sm" disabled={detail.isFetching} onClick={() => detail.refetch()} className="gap-2 rounded-xl"><RefreshCw className={cn('h-4 w-4', detail.isFetching && 'animate-spin')} />Atualizar</Button></div>
       </section>
       {exporting && <p role="status" className="text-xs text-muted-foreground">Gerando PDF completo com os filtros selecionados…</p>}
+      {population === 'replacement' && <p className="text-xs text-muted-foreground">Para etiquetar reposições, use o <Link to="/reposicao" className="font-medium underline">fluxo de Reposição</Link>, que registra a via e o motivo de reimpressão.</p>}
       {exportFeedback && <p role={exportFeedback.error ? 'alert' : 'status'} className={cn('text-xs', exportFeedback.error ? 'text-destructive' : 'text-muted-foreground')}>{exportFeedback.message}</p>}
       <div className="flex flex-wrap items-center gap-3">
         <label className="flex items-center gap-2 text-xs font-medium">Composição

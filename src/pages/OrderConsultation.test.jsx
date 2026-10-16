@@ -52,6 +52,14 @@ beforeEach(() => {
 });
 
 describe('Consulta de Lotes e Pedidos', () => {
+  it('preserves the audited replacement label workflow while retaining replacement reports', async () => {
+    const user = userEvent.setup(); renderPage(`/consulta-pedidos?kind=order&id=${orderId}`);
+    await screen.findByRole('button', { name: 'Etiquetas 100 × 80 mm' });
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Composição' }), 'replacement');
+    expect(screen.getByRole('button', { name: 'Etiquetas 100 × 80 mm' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Baixar PDF' })).toBeEnabled();
+    expect(screen.getByRole('link', { name: 'fluxo de Reposição' })).toHaveAttribute('href', '/reposicao');
+  });
   it('generates vector labels for a chosen range within the full filtered composition', async () => {
     mocks.load.mockResolvedValue({ ...snapshot(), rows: decorateConsultationPieces(Array.from({ length: 261 }, (_, i) => piece(i + 1, { piece_name: 'Sorrento' }))) });
     const user = userEvent.setup(); renderPage(`/consulta-pedidos?kind=order&id=${orderId}`);

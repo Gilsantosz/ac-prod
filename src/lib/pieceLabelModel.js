@@ -9,6 +9,7 @@ const positive = value => value !== null && text(value) !== '' && Number.isFinit
 export const labelSourceKey = (batch, code) => `${batch}:${code}`;
 
 export function selectPieceLabels(input, { start = 1, end } = {}) {
+  if (input.filters?.population === 'replacement') throw new Error('Gere etiquetas de reposição no fluxo de Reposição, que registra a via e o motivo de reimpressão.');
   const report = buildOrderConsultationReport(input); // Same permission scope, filters and complete-snapshot contract.
   const all = filterConsultationRows(input.snapshot, input.filters || {});
   end ??= Math.min(all.length, MAX_PIECE_LABELS);

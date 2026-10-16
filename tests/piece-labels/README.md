@@ -1,6 +1,6 @@
 # Etiquetas vetoriais de 100 × 80 mm
 
-O botão **Etiquetas 100 × 80 mm** na Consulta de Lotes e Pedidos respeita os filtros completos da página. O usuário escolhe um intervalo de até 200 registros por PDF, inclusive além da página exibida. Uma página de 100 × 80 mm é gerada por registro, sem multiplicar ou inventar identificadores físicos quando a quantidade for maior que um.
+O botão **Etiquetas 100 × 80 mm** na Consulta de Lotes e Pedidos respeita os filtros da composição original. O usuário escolhe um intervalo de até 200 registros por PDF, inclusive além da página exibida. Uma página de 100 × 80 mm é gerada por registro, sem multiplicar ou inventar identificadores físicos quando a quantidade for maior que um. Etiquetas de reposição continuam no fluxo próprio de Reposição, que registra via e motivo obrigatório de reimpressão; o gerador da consulta não contorna essa auditoria. Os relatórios de consulta de reposições permanecem disponíveis.
 
 Pedido e Lote aparecem em negrito. A etiqueta preserva cliente de cada pedido, ambiente, descrição, material, cor/padrão, cor da cava quando disponível, medidas reais, quantidade, módulo, sequência e ID de origem PCP, roteiro atual, matéria-prima e observações de bloqueio/reposição. A origem PCP é consultada por lote de importação + identificação física, em blocos de 100, apenas ao exportar. Código de usinagem não é usado como chave única.
 

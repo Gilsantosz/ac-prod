@@ -20,7 +20,9 @@ describe('Modelo de etiquetas reais', () => {
   it('uses the existing category, status and replacement filters', () => {
     const source = input([p(1), p(2, { piece_name: 'Sorrento', is_replacement: true }), p(3, { piece_name: 'Sorrento' })]);
     source.filters = { category: 'sorrento', population: 'replacement', status: 'pending' };
-    expect(selectPieceLabels(source).pieces.map(x => x.id)).toEqual(['2']);
+    expect(() => selectPieceLabels(source)).toThrow(/fluxo de Reposição/);
+    source.filters.population = 'original';
+    expect(selectPieceLabels(source).pieces.map(x => x.id)).toEqual(['3']);
   });
   it('rejects invalid ranges, excessive batches, empty filters and another sector', () => {
     const source = input(Array.from({ length: 250 }, (_, i) => p(i + 1)));
