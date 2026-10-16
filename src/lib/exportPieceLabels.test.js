@@ -18,10 +18,15 @@ const labels = () => buildPieceLabelData(selectPieceLabels(input()));
 beforeEach(() => { mocks.docs.length = 0; mocks.sources.mockReset().mockResolvedValue([]); sectorRuntime.reset(); });
 afterEach(() => { sectorRuntime.reset(); vi.restoreAllMocks(); });
 describe('Etiquetas PDF vetoriais', () => {
-  it('makes one exact 105 × 90 mm vector page per piece with bold identifiers and no lot barcode', async () => {
+  it('makes one exact horizontal 100 × 80 mm vector page per piece with bold identifiers and no lot barcode', async () => {
     const data = labels(); const doc = await createPieceLabelsPdf([data[0], { ...data[0], ETIQUETA: '2/2' }]);
-    expect(doc.getNumberOfPages()).toBe(2); expect(doc.internal.pageSize.getWidth()).toBeCloseTo(105, 3); expect(doc.internal.pageSize.getHeight()).toBeCloseTo(90, 3);
-    const pdf = doc.output(); expect(pdf).toContain('/PrintScaling /None'); expect(pdf).not.toContain('/Subtype /Image');
+    expect(doc.getNumberOfPages()).toBe(2); expect(doc.internal.pageSize.getWidth()).toBeCloseTo(100, 3); expect(doc.internal.pageSize.getHeight()).toBeCloseTo(80, 3);
+    for (let page=1;page<=2;page++) {
+      doc.setPage(page);
+      expect(doc.internal.pageSize.getWidth()).toBeCloseTo(100,3);
+      expect(doc.internal.pageSize.getHeight()).toBeCloseTo(80,3);
+    }
+    const pdf = doc.output(); expect(pdf).toContain('/PrintScaling /None'); expect(pdf).toContain('/PickTrayByPDFSize true'); expect(pdf).not.toContain('/Subtype /Image');
     const page = doc.internal.pages[1].join('\n'); expect(page).toContain('(143364) Tj'); expect(page).toContain('(15587) Tj');
     expect(page).toMatch(/\/F2 17 Tf[\s\S]*?\(143364\) Tj/); expect(page).toMatch(/\/F2 15 Tf[\s\S]*?\(15587\) Tj/);
     expect(page).not.toContain('Código do lote'); expect(page).toContain('(SOR03.000019541) Tj');
@@ -57,7 +62,15 @@ describe('Etiquetas PDF vetoriais', () => {
     expect(mocks.docs[0].save).not.toHaveBeenCalled();
     expect(viewer.opener).toBeNull();
     expect(preview.querySelectorAll('.label-page > svg')).toHaveLength(1);
-    expect(preview.querySelector('svg').getAttribute('viewBox')).toBe('0 0 105 90');
+    const svg = preview.querySelector('svg');
+    expect(svg.getAttribute('viewBox')).toBe('0 0 100 80');
+    expect(svg.getAttribute('width')).toBe('100mm'); expect(svg.getAttribute('height')).toBe('80mm');
+    expect(svg.hasAttribute('transform')).toBe(false);
+    const css=preview.querySelector('style').textContent;
+    expect(css).toContain('size:100mm 80mm;margin:0;page-orientation:upright');
+    expect(css).not.toMatch(/105mm|90mm|scale\(|rotate\(/);
+    expect(preview.body.textContent).toMatch(/100 mm de largura × 80 mm de altura/);
+    expect(preview.body.textContent).toMatch(/rotação adicional/);
     const texts = [...preview.querySelectorAll('svg text')];
     for (const heading of ['Cliente: ', 'Ambiente: ', 'Peça: ', 'Material: ', 'Medidas: ', 'Mód.: ', 'Roteiro: ']) {
       expect(texts.find(node => node.textContent === heading)?.getAttribute('font-weight')).toBe('normal');

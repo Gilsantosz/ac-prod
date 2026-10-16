@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createServer } from 'vite';
-const out = path.resolve(process.argv[2] || '../../outputs/etiquetas-105x90-2026-10-16');
+const out = path.resolve(process.argv[2] || '../../outputs/etiquetas-100x80-2026-10-16');
 await fs.mkdir(out, { recursive: true });
 const server = await createServer({ server: { middlewareMode: true, hmr: false }, appType: 'custom', optimizeDeps: { noDiscovery: true, include: [], entries: [] } });
 try {

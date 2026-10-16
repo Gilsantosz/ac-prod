@@ -1,6 +1,7 @@
 import { buildOrderConsultationReport } from './exportOrderConsultation';
 import { filterConsultationRows, STAGE_LABELS } from './orderConsultationModel.mjs';
 import { pieceMaterialAppearance } from './pieceMaterialAppearance.mjs';
+import { PIECE_LABEL_FORMAT } from './pieceLabelFormat.mjs';
 
 export const MAX_PIECE_LABELS = 200;
 const text = value => String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
@@ -18,7 +19,7 @@ export function selectPieceLabels(input, { start = 1, end } = {}) {
     throw new Error(`Confira o intervalo: de 1 a ${all.length}, com até ${MAX_PIECE_LABELS} etiquetas por arquivo.`);
   }
   return { pieces: JSON.parse(JSON.stringify(all.slice(start - 1, end))), start, end, total: all.length,
-    generatedAt: report.generatedAt, filename: report.filename.replace('consulta-', 'etiquetas-105x90-').replace('.pdf', `-${start}-${end}.pdf`) };
+    generatedAt: report.generatedAt, filename: report.filename.replace('consulta-', `etiquetas-${PIECE_LABEL_FORMAT.width}x${PIECE_LABEL_FORMAT.height}-`).replace('.pdf', `-${start}-${end}.pdf`) };
 }
 
 export function buildPieceLabelData(selection, sources = []) {

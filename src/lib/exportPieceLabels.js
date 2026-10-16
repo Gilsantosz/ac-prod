@@ -5,6 +5,7 @@ import { beginWorkspaceExport } from './workspaceExportGuard';
 import { getWorkspaceContext, workspaceError } from './sectorWorkspaceRuntime.mjs';
 import { pieceLabelDescription, pieceLabelMaterialLines } from './pieceLabelPresentation.mjs';
 import { createVectorLabelPage, openPieceLabelPrintDialog } from './pieceLabelPrint.mjs';
+import { PIECE_LABEL_FORMAT } from './pieceLabelFormat.mjs';
 
 const measure = n => Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
 const BLACK = [0, 0, 0];
@@ -13,7 +14,7 @@ function font(doc, size, bold = false) { doc.setFont('helvetica', bold ? 'bold' 
 function fitText(doc, value, x, y, width, size = 8, bold = false) {
   font(doc, size, bold);
   while (doc.getTextWidth(value) > width && size > 6) { size -= .25; font(doc, size, bold); }
-  if (doc.getTextWidth(value) > width) throw new Error('Um identificador não cabe na etiqueta de 105 × 90 mm. Confira o cadastro.');
+  if (doc.getTextWidth(value) > width) throw new Error(`Um identificador não cabe na etiqueta de ${PIECE_LABEL_FORMAT.label}. Confira o cadastro.`);
   doc.text(value, x, y);
 }
 function arrow(doc, x1, y1, x2, y2) {
@@ -30,10 +31,10 @@ function arrow(doc, x1, y1, x2, y2) {
 function drawDiagram(doc, data) {
   const { C, L } = data.MEDIDAS_MM;
   // Generated from the canonical piece dimensions, not from a PCP image path.
-  const scale = Math.min(30 / C, 38 / L), w = C * scale, h = L * scale;
-  const x = 71 + (30 - w) / 2, y = 20 + (38 - h) / 2;
+  const scale = Math.min(26 / C, 31 / L), w = C * scale, h = L * scale;
+  const x = 70 + (26 - w) / 2, y = 20 + (31 - h) / 2;
   doc.setDrawColor(...BLACK); doc.setLineWidth(.18); doc.rect(x, y, w, h);
-  font(doc, 6.5); doc.text(data.DESENHO, 85.5, 14.2, { align: 'center' });
+  font(doc, 6.5); doc.text(data.DESENHO, 83, 14.2, { align: 'center' });
   arrow(doc, x, y - 1, x + w, y - 1); doc.text(measure(C), x + w / 2, y - 1.7, { align: 'center' });
   arrow(doc, x - 1, y, x - 1, y + h); doc.text(measure(L), x - 1.7, y + h / 2, { angle: 90, align: 'center' });
   font(doc, 5);
@@ -85,9 +86,9 @@ function detailLayout(doc, data) {
   for (let size = 7.5; size >= 6; size -= .25) {
     const lines = blocks.flatMap(runs => wrapDetailBlock(doc, runs, size));
     const step = size * .352778 * 1.08;
-    if (lines.length * step <= 37.5) return { lines, step, size };
+    if (lines.length * step <= 29.5) return { lines, step, size };
   }
-  throw new Error(`Peça ${data.RASTREABILIDADE || data.ID_PCP}: o texto excede a etiqueta de 105 × 90 mm. Confira descrições e observações; nenhum dado foi cortado.`);
+  throw new Error(`Peça ${data.RASTREABILIDADE || data.ID_PCP}: o texto excede a etiqueta de ${PIECE_LABEL_FORMAT.label}. Confira descrições e observações; nenhum dado foi cortado.`);
 }
 function barcode(doc, code, label, x, y, width, height = 12) {
   font(doc, 6.5, true); doc.text(label, x, y - .9);
@@ -98,21 +99,22 @@ function barcode(doc, code, label, x, y, width, height = 12) {
 async function preparePieceLabels(labels) {
   if (!labels.length || labels.length > 200) throw new Error('Selecione entre 1 e 200 etiquetas.');
   const { jsPDF } = await import('jspdf');
-  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: [105, 90], compress: true, precision: 5 });
-  doc.viewerPreferences({ PrintScaling: 'None' });
-  doc.setProperties({ title: 'Leo Flow - Etiquetas 105 x 90 mm', author: 'Leo Flow', subject: 'Dados reais da peça, códigos vetoriais e esquema dimensional' });
+  const { width, height, orientation, label } = PIECE_LABEL_FORMAT;
+  const doc = new jsPDF({ orientation, unit: 'mm', format: [width, height], compress: true, precision: 5 });
+  doc.viewerPreferences({ PrintScaling: 'None', PickTrayByPDFSize: true });
+  doc.setProperties({ title: `Leo Flow - Etiquetas ${label}`, author: 'Leo Flow', subject: 'Uma etiqueta por página, em tamanho real e sem rotação adicional' });
   // Preflight every page before allowing any download or print; never partially export.
   const plans = labels.map(data => {
     for (const [code, max] of [[data.USINAGEM, 63], [data.RASTREABILIDADE, 63]]) {
-      if (code && code128PrintGeometry(code).width > max) throw new Error(`O código ${code} excede o espaço de barras legíveis na etiqueta de 105 × 90 mm.`);
+      if (code && code128PrintGeometry(code).width > max) throw new Error(`O código ${code} excede o espaço de barras legíveis na etiqueta de ${label}.`);
     }
     return { details: detailLayout(doc, data) };
   });
   return { doc, plans };
 }
 function drawPieceLabel(doc, d, plan) {
-  doc.setDrawColor(140, 145, 150); doc.setLineWidth(.15); doc.roundedRect(1, 1, 103, 88, 1.5, 1.5);
-  doc.line(2.5, 12, 102.5, 12); doc.line(67, 13, 67, 88);
+  doc.setDrawColor(140, 145, 150); doc.setLineWidth(.15); doc.roundedRect(1, 1, 98, 78, 1.5, 1.5);
+  doc.line(2.5, 12, 97.5, 12); doc.line(67, 13, 67, 78);
   font(doc, 7); doc.text('Pedido', 3, 4); doc.text('Seq. PCP', 29, 4); doc.text('Lote', 46, 4);
   fitText(doc, d.PEDIDO, 3, 10, 24, 17, true); fitText(doc, d.SEQ_PCP, 29, 10, 15, 11, true); fitText(doc, d.LOTE, 46, 10, 22, 15, true);
   const [date, time] = d.EMITIDA_EM.split(', ');
@@ -126,14 +128,14 @@ function drawPieceLabel(doc, d, plan) {
     }
   });
   drawDiagram(doc, d);
-  // Lower-right area (68–102 × 62–87 mm) stays blank for a future barcode.
-  barcode(doc, d.USINAGEM, 'Código de usinagem', 3, 54, 63);
-  barcode(doc, d.RASTREABILIDADE, 'Código de rastreabilidade', 3, 72, 63);
+  // Lower-right area (68–98 × 55–78 mm) stays blank for a future barcode.
+  barcode(doc, d.USINAGEM, 'Código de usinagem', 3, 46, 63);
+  barcode(doc, d.RASTREABILIDADE, 'Código de rastreabilidade', 3, 64, 63);
 }
 export async function createPieceLabelsPdf(labels) {
   const { doc, plans } = await preparePieceLabels(labels);
   for (let i = 0; i < labels.length; i++) {
-    if (i > 0) doc.addPage([105, 90], 'landscape');
+    if (i > 0) doc.addPage([PIECE_LABEL_FORMAT.width, PIECE_LABEL_FORMAT.height], PIECE_LABEL_FORMAT.orientation);
     if (i % 10 === 0) await new Promise(resolve => setTimeout(resolve, 0));
     drawPieceLabel(doc, labels[i], plans[i]);
   }
@@ -158,7 +160,7 @@ export async function exportPieceLabels(input, { start = 1, end, print = false }
   const viewer = print && typeof window !== 'undefined' ? window.open('about:blank', '_blank') : null;
   try {
     if (print && !viewer) throw new Error('Permita a abertura da janela de impressão para escolher a impressora. Nenhum arquivo foi baixado.');
-    if (viewer) { viewer.opener = null; viewer.document.title = 'Preparando etiquetas 105 × 90 mm'; viewer.document.body.textContent = 'Preparando etiquetas com os dados reais das peças…'; }
+    if (viewer) { viewer.opener = null; viewer.document.title = `Preparando etiquetas ${PIECE_LABEL_FORMAT.label}`; viewer.document.body.textContent = 'Preparando etiquetas com os dados reais das peças…'; }
     const sources = await loadPieceLabelSources(selection.pieces, input.sector.id);
     assertWorkspace();
     const labels = buildPieceLabelData(selection, sources);

@@ -6,7 +6,8 @@ const rgb = values => `rgb(${values.join(',')})`;
 export function createVectorLabelPage(documentRef, metrics, draw) {
   const svg = documentRef.createElementNS(SVG_NS, 'svg');
   svg.setAttributeNS('http://www.w3.org/2000/xmlns/', 'xmlns', SVG_NS);
-  for (const [key, value] of Object.entries({ viewBox: '0 0 105 90', width: '105mm', height: '90mm' })) svg.setAttribute(key, value);
+  const { width, height } = PIECE_LABEL_FORMAT;
+  for (const [key, value] of Object.entries({ viewBox: `0 0 ${width} ${height}`, width: `${width}mm`, height: `${height}mm` })) svg.setAttribute(key, value);
   let size = 8, weight = 'normal', ink = 'rgb(0,0,0)', fill = 'rgb(0,0,0)', stroke = 'rgb(0,0,0)', lineWidth = .2;
   let filledRects = null;
   const flushRects = () => {
@@ -23,7 +24,7 @@ export function createVectorLabelPage(documentRef, metrics, draw) {
     svg.appendChild(node); return node;
   };
   const shape = style => ({ fill: style?.includes('F') ? fill : 'none', stroke: style === 'F' ? 'none' : stroke, 'stroke-width': lineWidth });
-  add('rect', { x: 0, y: 0, width: 105, height: 90, fill: 'white' });
+  add('rect', { x: 0, y: 0, width, height, fill: 'white' });
   const surface = {
     setFont(name, style) { metrics.setFont(name, style); weight = style === 'bold' ? 'bold' : 'normal'; },
     setFontSize(value) { metrics.setFontSize(value); size = value; },
@@ -64,12 +65,22 @@ export async function openPieceLabelPrintDialog(viewer, pages, assertWorkspace) 
   if (viewer.closed) throw new Error('A janela de impressão foi fechada. Clique em Imprimir etiquetas novamente.');
   assertWorkspace();
   const doc = viewer.document;
-  const title = doc.createElement('title'); title.textContent = 'Etiquetas 105 × 90 mm';
+  const { width, height, label } = PIECE_LABEL_FORMAT;
+  const title = doc.createElement('title'); title.textContent = `Etiquetas ${label}`;
   const style = doc.createElement('style');
-  style.textContent = '@page{size:105mm 90mm;margin:0}html,body{margin:0;padding:0;background:white}.label-page{width:105mm;height:90mm;break-after:page;page-break-after:always}.label-page:last-child{break-after:auto;page-break-after:auto}.label-page svg{display:block;width:105mm;height:90mm}.print-tools{padding:16px;font:14px Arial,sans-serif;background:#f3f4f6}.print-tools button{padding:10px 16px;cursor:pointer}@media print{.print-tools{display:none}}';
+  // Absolute physical dimensions avoid a responsive preview or default A4 box
+  // shrinking the label. The artwork is already horizontal; never rotate it.
+  style.textContent = `@page{size:${width}mm ${height}mm;margin:0;page-orientation:upright}
+    html,body{margin:0;padding:0;background:white}
+    .label-page{box-sizing:border-box;width:${width}mm;height:${height}mm;margin:0;padding:0;break-inside:avoid;break-after:page;page-break-after:always}
+    .label-page:last-child{break-after:auto;page-break-after:auto}
+    .label-page svg{display:block;width:${width}mm;height:${height}mm;max-width:none;max-height:none;transform:none}
+    .print-tools{padding:16px;font:14px Arial,sans-serif;background:#f3f4f6}
+    .print-tools button{padding:10px 16px;cursor:pointer}
+    @media print{html,body{width:${width}mm;min-width:${width}mm}.print-tools{display:none!important}.label-page,.label-page svg{width:${width}mm!important;height:${height}mm!important;max-width:none!important;transform:none!important;zoom:1}}`;
   doc.head.replaceChildren(title, style);
   const tools = doc.createElement('div'); tools.className = 'print-tools';
-  const note = doc.createElement('p'); note.textContent = 'Escolha a impressora no diálogo de impressão. Papel 105 × 90 mm, tamanho real / 100%, sem cabeçalhos ou rodapés.';
+  const note = doc.createElement('p'); note.textContent = `Na Zebra, selecione papel de ${width} mm de largura × ${height} mm de altura. A etiqueta já está horizontal: use escala 100%, margens Nenhuma e sem cabeçalhos/rodapés, ajuste à página ou rotação adicional no driver. O navegador não altera o cadastro do papel na impressora.`;
   const button = doc.createElement('button'); button.textContent = 'Escolher impressora / Imprimir';
   tools.append(note, button);
   const wrappers = pages.map(svg => { const page = doc.createElement('section'); page.className = 'label-page'; page.appendChild(svg); return page; });
@@ -86,3 +97,5 @@ export async function openPieceLabelPrintDialog(viewer, pages, assertWorkspace) 
   await doc.fonts?.ready;
   requestPrint();
 }
+import { PIECE_LABEL_FORMAT } from './pieceLabelFormat.mjs';
+
