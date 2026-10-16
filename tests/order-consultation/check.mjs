@@ -131,7 +131,12 @@ let tables={};
 class Query {
   constructor(table){this.table=table;this.filters=[];this.limitN=Infinity;this.count=false;this.head=false;this.single=false;}
   select(columns,opts={}){this.columns=columns.split(',').map(column=>column.includes(':') ? column.split(':')[0] : column);this.count=opts?.count==='exact';this.head=Boolean(opts?.head);return this;}
-  eq(k,v){this.filters.push(r=>r[k]===v);return this;}
+  eq(k,v){this.filters.push(r=>k.split('.').reduce((value,key)=>value?.[key],r)===v);return this;}
+  or(expression){
+    if(expression==='piece_code.is.null,piece_code.eq.""')this.filters.push(r=>r.piece_code==null || r.piece_code==='');
+    else {assert.equal(expression,`status.is.null,status.not.in.(${model.CONSULTATION_EXCLUDED_STATUSES.join(',')})`);this.filters.push(r=>r.status==null || !model.CONSULTATION_EXCLUDED_STATUSES.includes(r.status));}
+    return this;
+  }
   is(k,v){this.filters.push(r=>v===null ? r[k]===null || r[k]===undefined : r[k]===v);return this;}
   in(k,vs){this.filters.push(r=>vs.includes(r[k]));return this;}
   gt(k,v){this.filters.push(r=>r[k]>v);return this;}
@@ -214,7 +219,40 @@ await check('label source reads fail closed after permission denial or an in-fli
   setup();changeAt=1;await assert.rejects(api.loadPieceLabelSources([{pcp_import_batch_id:id(802),traceability_code:'00000001'}],id(900)),/setor mudou/);
 });
 await check('barcode search uses full string, including leading zeros',async()=>{
-  setup();const s=await api.searchOrderConsultation({mode:'barcode',text:'00000001'},id(900));assert.equal(s.options[0].id,id(800));const absent=await api.searchOrderConsultation({mode:'barcode',text:'1'},id(900));assert.equal(absent.options.length,0);
+  setup();const s=await api.searchOrderConsultation({mode:'barcode',text:'00000001'},id(900));assert.equal(s.options[0].id,id(1));assert.equal(s.options[0].kind,'piece');
+  const exact=await api.loadOrderConsultation(s.options[0],id(900));assert.deepEqual(Array.from(exact.rows,p=>p.id),[id(1)]);assert.equal(exact.target.kind,'piece');assert.equal(exact.target.order_id,id(800));assert.equal(exact.rows[0].order_number,'143364');
+  const absent=await api.searchOrderConsultation({mode:'barcode',text:'1'},id(900));assert.equal(absent.options.length,0);
+});
+await check('exact machining searches use canonical and legacy fields, with no partial matches or duplicate pieces',async()=>{
+  setup(4);Object.assign(tables.production_pieces[0],{piece_code:'MOD.001',pcp_item:{product_code:'MOD.001'}});
+  tables.production_pieces[1].pcp_item={product_code:'MOD.001'};
+  Object.assign(tables.production_pieces[2],{piece_code:'OTHER',pcp_item:{product_code:'MOD.001'}});
+  Object.assign(tables.production_pieces[3],{piece_code:'',pcp_item:{product_code:'MOD.001'}});
+  const result=await api.searchOrderConsultation({mode:'barcode',text:'MOD.001'},id(900));assert.deepEqual(Array.from(result.options,p=>p.id),[id(1),id(2),id(4)]);
+  for(const option of result.options){assert.equal(option.kind,'piece');assert.match(option.context,/Pedido 143364/);}
+  for(const text of ['MOD','%','_','*','MOD.0010']) assert.equal((await api.searchOrderConsultation({mode:'barcode',text},id(900))).options.length,0);
+});
+await check('shared machining codes paginate without skipping, duplicating or selecting an arbitrary piece',async()=>{
+  setup(61);for(const p of tables.production_pieces)p.pcp_item={product_code:'SHARED.01'};
+  const first=await api.searchOrderConsultation({mode:'barcode',text:'SHARED.01'},id(900));assert.equal(first.options.length,30);assert.equal(first.has_more,true);
+  const second=await api.searchOrderConsultation({mode:'barcode',text:'SHARED.01',after:first.next_after},id(900));assert.equal(second.options.length,30);assert.equal(second.has_more,true);
+  const third=await api.searchOrderConsultation({mode:'barcode',text:'SHARED.01',after:second.next_after},id(900));assert.equal(third.options.length,1);assert.equal(third.has_more,false);
+  const ids=[...first.options,...second.options,...third.options].map(p=>p.id);assert.equal(new Set(ids).size,61);assert.deepEqual(ids,Array.from({length:61},(_,i)=>id(i+1)));
+});
+await check('piece queries preserve active-state, workspace and permission boundaries',async()=>{
+  setup();tables.production_pieces[0].is_active=false;assert.equal((await api.searchOrderConsultation({mode:'barcode',text:'00000001'},id(900))).options.length,0);
+  assert.equal((await api.loadOrderConsultation({kind:'piece',id:id(1)},id(900))).found,false);
+  setup();currentSector=id(901);assert.equal((await api.loadOrderConsultation({kind:'piece',id:id(1)},id(901))).found,false);
+  assert.equal((await api.searchOrderConsultation({mode:'barcode',text:'00000001'},id(901))).options.length,0);
+  setup();pageAccess=false;await assert.rejects(api.loadOrderConsultation({kind:'piece',id:id(1)},id(900)),/Acesso não autorizado/);assert.equal(calls,0);
+});
+await check('cancelled records do not hide a valid exact code beyond the first search page',async()=>{
+  setup(61);for(const p of tables.production_pieces){p.pcp_item={product_code:'VALID.01'};p.status='cancelled';}tables.production_pieces[60].status='planned';
+  const result=await api.searchOrderConsultation({mode:'barcode',text:'VALID.01'},id(900));assert.deepEqual(Array.from(result.options,p=>p.id),[id(61)]);assert.equal(result.has_more,false);
+});
+await check('replacement and unlinked pieces load only themselves without opening an entire order',async()=>{
+  setup();Object.assign(tables.production_pieces[0],{is_replacement:true,lot_id:null,production_order_id:null,pcp_import_batch_id:null});
+  const exact=await api.loadOrderConsultation({kind:'piece',id:id(1)},id(900));assert.equal(exact.rows.length,1);assert.equal(exact.rows[0].is_replacement,true);assert.equal(exact.target.order_id,undefined);
 });
 await check('wildcards in input are literal, not an unrestricted search',async()=>{
   setup();assert.equal((await api.searchOrderConsultation({mode:'order',text:'%'},id(900))).options.length,0);
