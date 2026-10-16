@@ -17,7 +17,7 @@ for name in ['modelo', 'sem-rastreio', 'lote-200', 'modelo-real', 'producao']:
     pages = list(range(len(expected))) if len(expected) <= 10 else [0, 99, len(expected)-1]
     for i, page in enumerate(reader.pages):
         w, h = float(page.mediabox.width)*25.4/72, float(page.mediabox.height)*25.4/72
-        assert abs(w-100) < .001 and abs(h-80) < .001
+        assert abs(w-105) < .001 and abs(h-90) < .001
         images = [v for v in page['/Resources'].get('/XObject', {}).values() if v.get_object().get('/Subtype') == '/Image']
         assert not images, 'Raster image in vector label'
         txt = page.extract_text()
@@ -40,6 +40,6 @@ for name in ['modelo', 'sem-rastreio', 'lote-200', 'modelo-real', 'producao']:
             if dpi == 300 and i < 2:
                 image.save(root / f'{name}-{i+1}.png')
             proof.append({'pdf': path.name, 'page': i+1, 'dpi': dpi, 'barcodes': actual, 'qrAllFieldsExact': True,
-                          'pageMm': [100,80], 'rasterImages': 0, 'sha256': hashlib.sha256(path.read_bytes()).hexdigest()})
+                          'pageMm': [105,90], 'rasterImages': 0, 'sha256': hashlib.sha256(path.read_bytes()).hexdigest()})
 (root/'verificacao-etiquetas.json').write_text(json.dumps(proof, ensure_ascii=False, indent=2))
 print(json.dumps({'checks': len(proof), 'passed': True, 'physicalPrinterOrCollectorTested': False}, indent=2))

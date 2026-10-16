@@ -18,9 +18,9 @@ const labels = () => buildPieceLabelData(selectPieceLabels(input()));
 beforeEach(() => { mocks.docs.length = 0; mocks.sources.mockReset().mockResolvedValue([]); sectorRuntime.reset(); });
 afterEach(() => { sectorRuntime.reset(); vi.restoreAllMocks(); });
 describe('Etiquetas PDF vetoriais', () => {
-  it('makes one exact 100 × 80 mm vector page per piece with bold identifiers and no lot barcode', async () => {
+  it('makes one exact 105 × 90 mm vector page per piece with bold identifiers and no lot barcode', async () => {
     const data = labels(); const doc = await createPieceLabelsPdf([data[0], { ...data[0], ETIQUETA: '2/2' }]);
-    expect(doc.getNumberOfPages()).toBe(2); expect(doc.internal.pageSize.getWidth()).toBeCloseTo(100, 3); expect(doc.internal.pageSize.getHeight()).toBeCloseTo(80, 3);
+    expect(doc.getNumberOfPages()).toBe(2); expect(doc.internal.pageSize.getWidth()).toBeCloseTo(105, 3); expect(doc.internal.pageSize.getHeight()).toBeCloseTo(90, 3);
     const pdf = doc.output(); expect(pdf).toContain('/PrintScaling /None'); expect(pdf).not.toContain('/Subtype /Image');
     const page = doc.internal.pages[1].join('\n'); expect(page).toContain('(143364) Tj'); expect(page).toContain('(15587) Tj');
     expect(page).toMatch(/\/F2 17 Tf[\s\S]*?\(143364\) Tj/); expect(page).toMatch(/\/F2 15 Tf[\s\S]*?\(15587\) Tj/);
@@ -29,7 +29,7 @@ describe('Etiquetas PDF vetoriais', () => {
   it('encodes every label field in the QR with readable physical module size and four quiet modules', () => {
     const data = labels()[0], g = pieceLabelQrGeometry(data);
     expect(JSON.parse(g.payload)).toEqual(data); expect(g.pitch).toBeGreaterThanOrEqual(.254);
-    expect((g.qr.modules.size + 8) * g.pitch).toBeCloseTo(32);
+    expect((g.qr.modules.size + 8) * g.pitch).toBeCloseTo(34);
     expect(g.payload).toContain('09907876'); expect(g.payload).toContain('SOR03.000019541');
   });
   it('rejects oversized QR, impossible barcodes, overlong text and an empty export without shrinking symbols', async () => {
