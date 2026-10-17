@@ -1,5 +1,16 @@
 // Register after startup cache migration, then update every app-owned scope.
 // The old /ac-prod/ scope must not prevent the canonical / worker from updating.
+export function deferPwaReloadForOperationalRoute(pathname, baseUrl = '/') {
+  let path = String(pathname || '/').replace(/\/+$/, '') || '/';
+  const base = String(baseUrl).replace(/\/+$/, '');
+  if (base && base !== '/' && path.startsWith(base + '/')) path = path.slice(base.length);
+  if (path === '/ac-prod') path = '/';
+  else if (path.startsWith('/ac-prod/')) path = path.slice('/ac-prod'.length);
+  return ['/coleta', '/coleta-rastreabilidade', '/coleta-codigo-rfid', '/entrada',
+    '/baixa-manual', '/entrada-manual', '/reposicao/posto', '/marcenaria',
+    '/embalagem', '/expedicao'].some(route => path === route || path.startsWith(route + '/'));
+}
+
 export function startPwaUpdates({ baseUrl = '/', afterPreflight = Promise.resolve(), development = false } = {}) {
   if (!('serviceWorker' in navigator) || !/^https?:$/.test(window.location.protocol)) return () => {};
   const workers = navigator.serviceWorker;
@@ -47,6 +58,9 @@ export function startPwaUpdates({ baseUrl = '/', afterPreflight = Promise.resolv
   const handleControllerChange = () => {
     if (stopped || refreshing) return;
     if (!hadController) { hadController = true; return; }
+    // App is mounted here. Keep the operator's form and pending collection in
+    // place; the new version takes effect at the next full navigation/reopening.
+    if (deferPwaReloadForOperationalRoute(window.location.pathname, baseUrl)) return;
     refreshing = true;
     window.location.reload();
   };
