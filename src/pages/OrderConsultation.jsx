@@ -17,6 +17,7 @@ import {
 import { searchOrderConsultation, loadOrderConsultation, listOngoingConsultationLots } from '@/lib/orderConsultationService';
 import { exportOrderConsultationPdf } from '@/lib/exportOrderConsultation';
 import { exportPieceLabels } from '@/lib/exportPieceLabels';
+import ExternalPackagingPanel from '@/components/consultation/ExternalPackagingPanel';
 import { PIECE_LABEL_FORMAT } from '@/lib/pieceLabelFormat.mjs';
 import PieceDrawingPreview from '@/components/consultation/PieceDrawingPreview';
 import { buildSelectedConsultationInput, consultationSelectionKey, toggleConsultationSelection } from '@/lib/consultationDocumentSelection.mjs';
@@ -178,7 +179,7 @@ export default function OrderConsultation() {
         <div><h1 className="font-display text-xl font-bold sm:text-2xl">Consulta de Lotes e Pedidos</h1>
           <p className="mt-1 text-sm text-muted-foreground">Composição, peças especiais e pontos de atenção antes da produção.</p></div>
       </div>
-      <Badge variant="outline" className="rounded-lg px-3 py-1.5">{sector?.name || 'Selecione o setor'} · Somente consulta</Badge>
+      <Badge variant="outline" className="rounded-lg px-3 py-1.5">{sector?.name || 'Selecione o setor'} · Consulta de lotes</Badge>
     </header>
 
     <section className="rounded-2xl border border-border/60 bg-card p-4 shadow-sm">
@@ -238,6 +239,7 @@ export default function OrderConsultation() {
     {data?.found === false && <div role="status" className="rounded-xl border border-border p-6 text-sm">Registro não disponível no setor atual. Faça uma nova busca ou selecione o setor autorizado correspondente.</div>}
 
     {data?.found && summary && <>
+      {kind==='general_lot' && <ExternalPackagingPanel key={`${sector?.id}:${sector?.generation}:${id}`} batchId={id} sectorId={sector?.id} onApplied={() => detail.refetch()} />}
       <section className="flex flex-wrap items-center justify-between gap-3">
         <div><h2 className="text-lg font-bold">{KIND_LABELS[data.target.kind]} <span className="font-mono">{data.target.code}</span></h2><p className="mt-1 break-words text-xs text-muted-foreground">{data.target.description}</p></div>
         <div className="flex flex-wrap items-center gap-3"><span className="text-xs text-muted-foreground">{detail.isFetching ? 'Atualizando…' : `Atualizado às ${new Date(data.as_of).toLocaleTimeString('pt-BR')}`}</span>

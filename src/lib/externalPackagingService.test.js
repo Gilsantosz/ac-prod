@@ -1,0 +1,114 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+const { rpc, context } = vi.hoisted(() => ({ rpc: vi.fn(), context: { current: { id: 'sector-lsm', generation: 1 } } }));
+vi.mock('@/lib/supabaseClient', () => ({ supabase: { rpc } }));
+vi.mock('@/lib/sectorWorkspaceRuntime.mjs', () => ({ getWorkspaceContext: () => context.current }));
+import {
+  applyExternalPackagingChunk, confirmExternalPackaging, downloadExternalPackagingFile, EXTERNAL_PACKAGING_MAX_BYTES,
+  externalPackagingMapping, loadExternalPackaging, previewExternalPackaging, readExternalPackagingFile,
+  stopExternalPackaging,
+} from './externalPackagingService';
+
+const csv = 'Lote (Número)\tPedido (Número)\tCódigo de barras\tQuantidade\tItem\r\n15924\t00146377\t000000000000750647100000002\t1,0000\tBASE.TESTE';
+const file = text => {
+  const bytes = new TextEncoder().encode(text);
+  return { name: 'faltantes.csv', size: bytes.length, arrayBuffer: async () => bytes.buffer };
+};
+const answer = (data, error = null) => {
+  const promise = Promise.resolve({ data, error });
+  promise.abortSignal = vi.fn(() => promise);
+  return promise;
+};
+beforeEach(() => { vi.clearAllMocks(); context.current = { id: 'sector-lsm', generation: 1 }; });
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.useRealTimers(); });
+
+describe('conciliação de embalagem por CSV', () => {
+  it('preserves exact original bytes and sends mapping only, never client completion decisions', async () => {
+    const selected = file(csv);
+    const { mapping } = await readExternalPackagingFile(selected);
+    rpc.mockReturnValueOnce(answer({ id: 'import-1', state: 'preview' }));
+    const result = await previewExternalPackaging({ batchId: 'batch-1', file: selected, mapping }, 'sector-lsm');
+    expect(result).toMatchObject({ state: 'preview' });
+    expect(rpc).toHaveBeenCalledTimes(1);
+    const [name, payload] = rpc.mock.calls[0];
+    expect(name).toBe('preview_external_packaging_v1');
+    expect(new TextDecoder().decode(Uint8Array.from(atob(payload.p_file_base64), c => c.charCodeAt(0)))).toBe(csv);
+    expect(payload).toMatchObject({ p_batch_id: 'batch-1', p_file_name: 'faltantes.csv', p_mapping: { identifier: 2, lot: 0, order: 1, quantity: 3, machining: 4 } });
+    expect(Object.keys(payload).sort()).toEqual(['p_batch_id', 'p_file_name', 'p_file_base64', 'p_mapping'].sort());
+  });
+  it('keeps absent optional mappings explicit and requires every identity column and quantity', async () => {
+    expect(externalPackagingMapping({ identifier: 1, lot: 2, order: 3, quantity: 4, stage: 8 })).toMatchObject({ machining: -1, stage: -1 });
+    const { mapping } = await readExternalPackagingFile(file(csv));
+    await expect(previewExternalPackaging({ batchId: 'batch-1', file: file(csv), mapping: { ...mapping, quantity: -1 } }, 'sector-lsm')).rejects.toThrow('Selecione as colunas');
+    expect(rpc).not.toHaveBeenCalled();
+  });
+  it('blocks malformed, mixed-lot and repeated identifiers before any server mutation', async () => {
+    for (const text of [
+      csv + '\r\n15924\t009999\t000000000000750647100000002\t1,0000\tOUTRO',
+      csv + '\r\n15925\t009999\t000000000000750647100000003\t1,0000\tOUTRO',
+      csv.replace('1,0000', '2,0000'),
+    ]) {
+      const selected = file(text);
+      const { mapping } = await readExternalPackagingFile(selected);
+      await expect(previewExternalPackaging({ batchId: 'batch-1', file: selected, mapping }, 'sector-lsm')).rejects.toThrow('Corrija');
+    }
+    expect(rpc).not.toHaveBeenCalled();
+  });
+  it('enforces the documented 2 MB upload limit and refuses header-only files', async () => {
+    await expect(readExternalPackagingFile({ size: EXTERNAL_PACKAGING_MAX_BYTES + 1 })).rejects.toThrow('2 MB');
+    await expect(readExternalPackagingFile(file('Código de barras;Lote;Pedido;Quantidade'))).rejects.toThrow('pelo menos uma linha');
+  });
+  it('fails closed before and after reads when the active sector or session generation changes', async () => {
+    await expect(loadExternalPackaging('batch-1', 'sector-cs')).rejects.toThrow('O setor mudou');
+    expect(rpc).not.toHaveBeenCalled();
+    rpc.mockImplementationOnce(() => { context.current = { id: 'sector-lsm', generation: 2 }; return answer({ active: null }); });
+    await expect(loadExternalPackaging('batch-1', 'sector-lsm')).rejects.toThrow('O setor mudou');
+  });
+  it('preserves server matching provenance and distinct CSV and canonical codes without reinterpreting them', async () => {
+    const row = { source_identifier: '000000000000750647100000002', traceability_code: '10001234', source_machining: 'BASE.TESTE', match_method: 'order_item' };
+    rpc.mockReturnValueOnce(answer({ active: { exact_match_count: 90, compound_match_count: 12 }, rows: [row] }));
+    const result = await loadExternalPackaging('batch-1', 'sector-lsm');
+    expect(result.active).toEqual({ exact_match_count: 90, compound_match_count: 12 });
+    expect(result.rows).toEqual([row]);
+  });
+  it('does not upload bytes if the sector changes while the file is being read', async () => {
+    const selected = file(csv);
+    selected.arrayBuffer = async () => { context.current = { id: 'sector-cs', generation: 1 }; return new TextEncoder().encode(csv).buffer; };
+    await expect(previewExternalPackaging({ batchId: 'batch-1', file: selected, mapping: {} }, 'sector-lsm')).rejects.toThrow('O setor mudou');
+    expect(rpc).not.toHaveBeenCalled();
+  });
+  it('uses exact RPC confirmation/chunk payloads and never automatically retries a failed mutation', async () => {
+    rpc.mockReturnValueOnce(answer({ id: 'import-1', state: 'applying' })).mockReturnValueOnce(answer(null, { message: 'Conflito detectado. Atualize a prévia.' }));
+    await confirmExternalPackaging('import-1', '15924', 'sector-lsm');
+    await expect(applyExternalPackagingChunk('import-1', 'sector-lsm')).rejects.toThrow('Conflito detectado');
+    expect(rpc.mock.calls).toEqual([
+      ['confirm_external_packaging_v1', { p_import_id: 'import-1', p_confirmation: '15924' }],
+      ['apply_external_packaging_chunk_v1', { p_import_id: 'import-1' }],
+    ]);
+  });
+  it('propagates abort and invalid server responses instead of inventing a successful result', async () => {
+    const controller = new AbortController(); controller.abort();
+    await expect(loadExternalPackaging('batch-1', 'sector-lsm', controller.signal)).rejects.toMatchObject({ name: 'AbortError' });
+    rpc.mockReturnValueOnce(answer(null));
+    await expect(loadExternalPackaging('batch-1', 'sector-lsm')).rejects.toThrow('servidor não confirmou');
+    await expect(loadExternalPackaging('batch-1', 'sector-lsm', undefined, -100)).rejects.toThrow('Página');
+  });
+  it('stops remaining chunks using only the import identifier and preserves the returned partial counts', async () => {
+    rpc.mockReturnValueOnce(answer({ id: 'import-1', state: 'stopped', processed: 25, total: 100 }));
+    await expect(stopExternalPackaging('import-1', 'sector-lsm')).resolves.toMatchObject({ state: 'stopped', processed: 25, total: 100 });
+    expect(rpc).toHaveBeenCalledOnce();
+    expect(rpc).toHaveBeenCalledWith('stop_external_packaging_v1', { p_import_id: 'import-1' });
+  });
+  it('downloads retained original bytes only after the authorized file RPC confirms them', async () => {
+    vi.useFakeTimers();
+    const createObjectURL = vi.fn(() => 'blob:original-file');
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal('URL', { createObjectURL, revokeObjectURL });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    rpc.mockReturnValueOnce(answer({ file_name: 'faltantes.csv', file_base64: btoa(csv) }));
+    await downloadExternalPackagingFile('import-1', 'sector-lsm');
+    expect(rpc).toHaveBeenCalledWith('get_external_packaging_file_v1', { p_import_id: 'import-1' });
+    expect(createObjectURL).toHaveBeenCalledOnce(); expect(click).toHaveBeenCalledOnce();
+    expect(document.querySelector('a')).toBeNull();
+    vi.runAllTimers(); expect(revokeObjectURL).toHaveBeenCalledWith('blob:original-file');
+  });
+});

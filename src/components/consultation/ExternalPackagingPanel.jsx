@@ -1,0 +1,294 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Upload, RefreshCw, FileDown, PackageCheck, AlertTriangle } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
+import { EXTERNAL_CSV_FIELDS, mapExternalCompletionRows } from '@/lib/externalCompletionCsv.mjs';
+import {
+  applyExternalPackagingChunk, confirmExternalPackaging, downloadExternalPackagingFile,
+  EXTERNAL_PACKAGING_MAPPING_FIELDS, loadExternalPackaging, previewExternalPackaging, readExternalPackagingFile,
+  stopExternalPackaging,
+} from '@/lib/externalPackagingService';
+
+const number = value => Number(value || 0).toLocaleString('pt-BR');
+const resultLabels = {
+  missing: 'Faltante', conflict: 'Conflito', invalid: 'Não identificado',
+  replacement_requested: 'Reposição solicitada', replacement_existing: 'Reposição já existente',
+};
+const stateLabels = { preview: 'Prévia', applying: 'Em processamento', completed: 'Concluída', stopped: 'Interrompida · efeitos aplicados preservados' };
+
+function Counts({ summary }) {
+  return <div className="space-y-2"><dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-5">
+    {[[summary.total, 'Peças no lote'], [summary.missing_count, 'Faltantes no CSV'],
+      [summary.completion_count, 'Baixas no complemento'], [summary.conflict_count, 'Conflitos'],
+      [summary.invalid_count, 'Linhas inválidas']].map(([value, label]) => <div key={label} className="rounded-xl border border-border bg-muted/30 p-3">
+      <dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-1 text-lg font-bold">{number(value)}</dd>
+    </div>)}
+  </dl>
+    {(summary.exact_match_count !== undefined || summary.compound_match_count !== undefined) && <p className="text-xs text-muted-foreground">Correspondências do CSV: <strong>{number(summary.exact_match_count)}</strong> por código de barras · <strong>{number(summary.compound_match_count)}</strong> por Lote + pedido + Item.</p>}
+  </div>;
+}
+
+export default function ExternalPackagingPanel({ batchId, sectorId, onApplied }) {
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [open, setOpen] = useState(false);
+  const [stopOpen, setStopOpen] = useState(false);
+  const [file, setFile] = useState(null);
+  const [parsed, setParsed] = useState(null);
+  const [mapping, setMapping] = useState(null);
+  const [draftDirty, setDraftDirty] = useState(false);
+  const [declared, setDeclared] = useState(false);
+  const [confirmation, setConfirmation] = useState('');
+  const [working, setWorking] = useState(false);
+  const [progress, setProgress] = useState(null);
+  const [offset, setOffset] = useState(0);
+  const busy = useRef(false);
+  const pauseAtBoundary = useRef(false);
+  const requestVersion = useRef(0);
+  const fileVersion = useRef(0);
+  const scope = `${sectorId}:${batchId}`;
+  const currentScope = useRef(scope);
+  currentScope.current = scope;
+
+  const reload = useCallback(async (nextOffset = 0, signal) => {
+    const version = ++requestVersion.current;
+    setLoading(true);
+    try {
+      const result = await loadExternalPackaging(batchId, sectorId, signal, nextOffset);
+      if (version !== requestVersion.current || signal?.aborted) return;
+      setData(result); setOffset(nextOffset); setError('');
+      return result;
+    } catch (failure) {
+      if (version === requestVersion.current && !signal?.aborted) setError(failure.message || 'Não foi possível carregar a conciliação.');
+    } finally {
+      if (version === requestVersion.current && !signal?.aborted) setLoading(false);
+    }
+  }, [batchId, sectorId]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    currentScope.current = `${sectorId}:${batchId}`;
+    fileVersion.current += 1;
+    setData(null); setOpen(false); setStopOpen(false); setFile(null); setParsed(null); setMapping(null); pauseAtBoundary.current = false;
+    setDeclared(false); setConfirmation(''); setProgress(null); setError(''); setDraftDirty(false); setWorking(false);
+    reload(0, controller.signal);
+    return () => { controller.abort(); requestVersion.current += 1; fileVersion.current += 1; currentScope.current = null; };
+  }, [reload, batchId, sectorId]);
+
+  const mappedRows = useMemo(() => {
+    if (!parsed || !mapping) return [];
+    try { return mapExternalCompletionRows(parsed, mapping, 'missing_packaging'); }
+    catch (failure) { return [{ row_number: null, errors: [failure.message] }]; }
+  }, [parsed, mapping]);
+  const invalidRows = mappedRows.filter(row => row.errors.length);
+  const latest = progress || data?.latest;
+  const canMutate = data?.can_mutate === true;
+  const preview = latest?.state === 'preview' && !draftDirty && (!progress || progress.id === data?.latest?.id) ? latest : null;
+  const applying = latest?.state === 'applying' ? latest : null;
+
+  const chooseFile = async event => {
+    const selected = event.target.files?.[0];
+    event.target.value = '';
+    const version = ++fileVersion.current;
+    setFile(null); setParsed(null); setMapping(null); setDeclared(false); setConfirmation(''); setProgress(null); setError(''); setDraftDirty(true);
+    if (!selected) return;
+    try {
+      const result = await readExternalPackagingFile(selected);
+      if (version !== fileVersion.current) return;
+      setFile(selected); setParsed(result.parsed); setMapping(result.mapping);
+    } catch (failure) { if (version === fileVersion.current) setError(failure.message); }
+  };
+
+  const makePreview = async () => {
+    if (busy.current || !file || !declared || invalidRows.length || !canMutate) return;
+    const operationScope = scope;
+    busy.current = true; setWorking(true); setError('');
+    try {
+      const summary = await previewExternalPackaging({ batchId, file, mapping }, sectorId);
+      if (operationScope !== currentScope.current) return;
+      setProgress(summary); setConfirmation(''); setDraftDirty(false);
+      await reload(0);
+    } catch (failure) { if (operationScope === currentScope.current) setError(failure.message); }
+    finally { busy.current = false; if (operationScope === currentScope.current) setWorking(false); }
+  };
+
+  const apply = async (resume = false) => {
+    if (busy.current || !canMutate || (!resume && (!preview?.can_apply || !declared || confirmation.trim() !== data?.lot_code))) return;
+    const operationScope = scope;
+    const target = resume ? applying : preview;
+    if (!target) return;
+    pauseAtBoundary.current = false;
+    busy.current = true; setWorking(true); setError('');
+    let started = false;
+    try {
+      let summary = resume ? target : await confirmExternalPackaging(target.id, confirmation.trim(), sectorId);
+      started = true;
+      if (operationScope !== currentScope.current) return;
+      setProgress(summary);
+      while (summary.state === 'applying') {
+        const previous = Number(summary.processed || 0);
+        summary = await applyExternalPackagingChunk(summary.id, sectorId);
+        if (operationScope !== currentScope.current) return;
+        setProgress(summary);
+        if (pauseAtBoundary.current && summary.state === 'applying') return;
+        if (summary.state === 'applying' && Number(summary.processed || 0) <= previous) {
+          throw new Error('O processamento não avançou. Atualize a conciliação e use Retomar processamento.');
+        }
+      }
+      if (summary.state !== 'completed') throw new Error('A conciliação ainda não foi concluída. Atualize para verificar a situação.');
+      setProgress(null); setFile(null); setParsed(null); setMapping(null); setDeclared(false); setConfirmation(''); setOpen(false); setStopOpen(false); pauseAtBoundary.current = false;
+      await reload(0);
+    } catch (failure) {
+      if (operationScope === currentScope.current) {
+        setProgress(null);
+        await reload(0);
+        setError(`${failure.message} O trabalho confirmado permanece salvo e pode ser retomado.`);
+      }
+    } finally {
+      busy.current = false;
+      if (operationScope === currentScope.current) {
+        setWorking(false);
+        if (started) onApplied?.();
+      }
+    }
+  };
+
+  const stop = async () => {
+    if (busy.current || !canMutate || !applying) return;
+    const operationScope = scope;
+    busy.current = true; setWorking(true); setError('');
+    try {
+      const result = await stopExternalPackaging(applying.id, sectorId);
+      if (operationScope !== currentScope.current) return;
+      if (result.state !== 'stopped') throw new Error('O servidor não confirmou a interrupção. Atualize a conciliação.');
+      setProgress(result); setData(previous => previous ? { ...previous, latest: result } : previous);
+      setStopOpen(false); setOpen(false); pauseAtBoundary.current = false;
+      const fresh = await reload(0);
+      if (fresh) setProgress(null);
+      onApplied?.();
+    } catch (failure) { if (operationScope === currentScope.current) setError(failure.message); }
+    finally { busy.current = false; if (operationScope === currentScope.current) setWorking(false); }
+  };
+
+  const download = async id => {
+    if (busy.current) return;
+    const operationScope = scope;
+    busy.current = true; setWorking(true); setError('');
+    try { await downloadExternalPackagingFile(id, sectorId); }
+    catch (failure) { if (operationScope === currentScope.current) setError(failure.message); }
+    finally { busy.current = false; if (operationScope === currentScope.current) setWorking(false); }
+  };
+
+  if (!loading && !error && !canMutate && !data?.active && !data?.latest) return null;
+  return <section className="space-y-4 rounded-2xl border border-border/60 bg-card p-4 shadow-sm sm:p-5" aria-label="Conciliação de embalagem por CSV">
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div><h2 className="flex items-center gap-2 font-semibold"><PackageCheck className="size-5" />Faltantes de embalagem por CSV</h2>
+        <p className="mt-1 max-w-3xl text-sm text-muted-foreground">O arquivo lista somente as peças ainda não embaladas do lote geral completo. As demais são conciliadas por evidência externa; faltantes geram reposição sem duplicar solicitações existentes.</p></div>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="outline" disabled={loading || working} onClick={() => reload(offset)} aria-label="Atualizar conciliação de embalagem"><RefreshCw className="mr-2 size-4" />Atualizar</Button>
+        {canMutate && <Button disabled={loading || working || Boolean(applying)} onClick={() => { setOpen(true); setError(''); }}><Upload className="mr-2 size-4" />Conciliar faltantes por CSV</Button>}
+      </div>
+    </div>
+    {loading && <p role="status" className="text-sm text-muted-foreground">Carregando conciliação…</p>}
+    {error && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
+    {applying && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+      <p role="status">Conciliação em processamento: {number(applying.processed)} de {number(applying.total)} peças. O arquivo vigente anterior é preservado até a conclusão.</p>
+      {canMutate && <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={working} onClick={() => apply(true)}>Retomar processamento</Button>
+        <Button variant="outline" onClick={() => { pauseAtBoundary.current = true; setStopOpen(true); }}>Interromper restante</Button></div>}
+    </div>}
+    {latest?.state === 'stopped' && <p role="status" className="rounded-xl border border-border bg-muted/30 p-3 text-sm">Conciliação interrompida após {number(latest.processed)} de {number(latest.total)} peças. Os efeitos aplicados, o CSV original e as evidências foram preservados. Você pode carregar um novo arquivo para gerar outra prévia.</p>}
+    {data?.active ? <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+        <div><p className="font-semibold break-all">Arquivo vigente: {data.active.file_name}</p>
+          <p className="text-xs text-muted-foreground">Carregado em {new Date(data.active.created_at).toLocaleString('pt-BR')} · mantido até nova conciliação; remoção somente com a exclusão do lote.</p></div>
+        <Button variant="outline" size="sm" disabled={working} onClick={() => download(data.active.id)}><FileDown className="mr-2 size-4" />Baixar CSV original</Button>
+      </div>
+      <Counts summary={data.active} />
+    </div> : !loading && <p className="text-sm text-muted-foreground">Nenhum arquivo de faltantes foi confirmado para este lote.</p>}
+    {preview && !open && <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border p-3 text-sm">
+      <span>Prévia salva: {preview.file_name}. Nenhuma baixa desta prévia foi aplicada.</span>
+      {canMutate && <Button variant="outline" onClick={() => { setOpen(true); setDeclared(false); }}>Revisar prévia</Button>}
+    </div>}
+    {(data?.rows?.length > 0 || data?.has_more) && <div className="space-y-2">
+      <h3 className="text-sm font-semibold">{preview || applying ? 'Faltantes e pendências da conciliação em análise' : data?.latest?.state === 'stopped' ? `Faltantes da conciliação interrompida · ${data.latest.file_name}` : 'Faltantes do arquivo persistido'}</h3>
+      <div className="overflow-x-auto rounded-xl border border-border"><table className="w-full text-left text-sm">
+        <thead className="bg-muted/50 text-xs text-muted-foreground"><tr><th className="p-3">Pedido / Rastreabilidade</th><th className="p-3">Peça</th><th className="p-3">Situação</th><th className="p-3">Reposição / Observação</th></tr></thead>
+        <tbody>{data.rows.map((row, index) => <tr key={`${row.source_row}:${row.piece_id || index}`} className="border-t border-border align-top">
+          <td className="space-y-1 p-3"><p className="font-bold">{row.order_number || 'Pedido não identificado'}</p>
+            <p className="break-all text-xs">Rastreabilidade no LeoFlow: <span className="font-mono">{row.traceability_code || 'Não identificada'}</span></p>
+            {row.source_identifier && (row.match_method === 'order_item' || row.source_identifier !== row.traceability_code) && <p className="break-all text-xs">Código no CSV: <span className="font-mono">{row.source_identifier}</span></p>}
+            {row.source_machining && <p className="break-all text-xs">Item no CSV: <span className="font-mono">{row.source_machining || '—'}</span></p>}
+            <p className="text-xs text-muted-foreground">{row.match_method === 'order_item' ? 'Lote + pedido + Item' : row.match_method === 'barcode' ? 'Código de barras exato' : 'Identificação pendente'} · linha {row.source_row}</p>
+          </td>
+          <td className="p-3">{row.piece_name || '—'}</td><td className="p-3">{resultLabels[row.result] || row.result || 'Pendente'}</td>
+          <td className="p-3">{[row.replacement_code, row.reason].filter(Boolean).join(' · ') || '—'}</td>
+        </tr>)}</tbody>
+      </table></div>
+      <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground"><span>Exibindo {number(offset + 1)}–{number(offset + data.rows.length)} registros do arquivo</span>
+        <div className="flex gap-2"><Button variant="outline" size="sm" disabled={loading || working || offset === 0} onClick={() => reload(Math.max(0, offset - 100))}>Anterior</Button>
+          <Button variant="outline" size="sm" disabled={loading || working || !data.has_more} onClick={() => reload(offset + 100)}>Próxima</Button></div></div>
+    </div>}
+    {data?.history?.length > 0 && <details className="text-sm"><summary className="cursor-pointer font-medium">Histórico dos arquivos ({data.history.length})</summary>
+      <ul className="mt-2 space-y-2">{data.history.map(item => <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border p-3">
+        <div><p className="break-all font-medium">{item.file_name}</p><p className="text-xs text-muted-foreground">{new Date(item.created_at).toLocaleString('pt-BR')} · {stateLabels[item.state] || item.state}{item.id === data.active?.id ? ' · Vigente' : item.state === 'completed' ? ' · Histórico preservado' : ''}</p></div>
+        <Button variant="outline" size="sm" disabled={working} onClick={() => download(item.id)}>Baixar original</Button>
+      </li>)}</ul>
+    </details>}
+
+    <Dialog open={open} onOpenChange={value => { if (!working) setOpen(value); }}>
+      <DialogContent className="max-h-[92dvh] w-[calc(100%-2rem)] max-w-5xl overflow-y-auto">
+        <DialogHeader><DialogTitle>Conciliar faltantes de embalagem · lote {data?.lot_code}</DialogTitle>
+          <DialogDescription>A conciliação abrange o lote geral inteiro, independente dos filtros da consulta. A prévia mostra as baixas das peças ausentes do CSV e os faltantes que geram reposição.</DialogDescription></DialogHeader>
+        <div className="space-y-4">
+          <p className="rounded-xl border border-border bg-muted/30 p-3 text-sm">A conclusão é registrada como conciliação externa. Não gera leitura fictícia de coletor, produção de operador, pontuação ou OEE.</p>
+          <p className="text-sm text-muted-foreground">O sistema busca primeiro pelo código de barras. Quando o código da origem for diferente, aceita Lote + pedido + Item somente com uma correspondência única no lote selecionado. Combinações ambíguas ou sem correspondência bloqueiam a confirmação. O código original do CSV e a rastreabilidade atual ficam visíveis no histórico.</p>
+          <label className="block space-y-2 text-sm font-medium">CSV de peças ainda não embaladas (até 2 MB)
+            <Input aria-label="CSV de peças ainda não embaladas" type="file" accept=".csv,.tsv,text/csv,text/tab-separated-values" disabled={working} onChange={chooseFile} /></label>
+          {parsed && <div className="space-y-3"><p className="text-sm">{file.name} · {number(parsed.rows.length)} registros · {parsed.encoding} · {parsed.delimiter}</p>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{EXTERNAL_PACKAGING_MAPPING_FIELDS.map(field => <label key={field} className="space-y-1 text-sm">
+              <span>{EXTERNAL_CSV_FIELDS[field]}{field === 'machining' ? ' (opcional)' : ' *'}</span>
+              <select className="h-10 w-full rounded-xl border border-input bg-background px-2 text-sm" aria-label={`Coluna: ${EXTERNAL_CSV_FIELDS[field]}`} disabled={working} value={mapping?.[field] ?? -1}
+                onChange={event => { setMapping(previous => ({ ...previous, [field]: Number(event.target.value) })); setProgress(null); setDraftDirty(true); }}>
+                <option value={-1}>Não informada</option>{parsed.headers.map((header, index) => <option key={index} value={index}>{header}</option>)}
+              </select></label>)}</div>
+            {invalidRows.length > 0 && <div role="alert" className="rounded-xl border border-destructive/30 p-3 text-sm text-destructive"><p>{number(invalidRows.length)} linha(s) precisam de correção. Nenhuma baixa será confirmada.</p>
+              <ul className="mt-1 space-y-1">{invalidRows.slice(0, 5).map((row, index) => <li key={index}>{row.row_number ? `Linha ${row.row_number}: ` : ''}{row.errors.join(' ')}</li>)}</ul></div>}
+          </div>}
+          <label className="flex items-start gap-3 rounded-xl border border-border p-3 text-sm">
+            <Checkbox aria-label="Declaro que o CSV contém a lista completa de peças ainda não embaladas deste lote geral" disabled={working} checked={declared} onCheckedChange={checked => setDeclared(checked === true)} />
+            <span>Declaro que o CSV contém a lista completa de peças ainda não embaladas deste lote geral. As peças do lote que não estiverem no arquivo serão candidatas à baixa externa até Embalagem.</span>
+          </label>
+          {preview && <div className="space-y-3 rounded-xl border border-border p-3"><h3 className="font-semibold">Prévia salva · {preview.file_name}</h3><Counts summary={preview} />
+            {preview.errors?.length > 0 && <div role="alert" className="space-y-1 text-sm text-destructive">{preview.errors.map((message, index) => <p key={index}>{message}</p>)}</div>}
+            {!preview.can_apply && <p className="flex gap-2 text-sm text-destructive"><AlertTriangle className="size-4 shrink-0" />Há conflitos ou linhas inválidas. Corrija o arquivo e gere uma nova prévia.</p>}
+            {preview.can_apply && <label className="block space-y-2 text-sm font-medium">Para confirmar as baixas externas e reposições, digite o lote geral {data?.lot_code}
+              <Input aria-label="Confirmação do lote geral" value={confirmation} onChange={event => setConfirmation(event.target.value)} disabled={working} autoComplete="off" /></label>}
+          </div>}
+          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+          {working && <p role="status" className="text-sm">{applying ? `Aplicando: ${number(applying.processed)} de ${number(applying.total)} peças…` : 'Processando…'}</p>}
+        </div>
+        <DialogFooter className="gap-2"><Button variant="outline" disabled={working} onClick={() => setOpen(false)}>Fechar</Button>
+          <Button variant="outline" disabled={working || !file || !declared || invalidRows.length > 0 || !canMutate} onClick={makePreview}>Gerar prévia do arquivo</Button>
+          {preview && <Button disabled={working || !canMutate || !preview.can_apply || !declared || confirmation.trim() !== data?.lot_code} onClick={() => apply(false)}>Confirmar baixas e reposições</Button>}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+    <Dialog open={stopOpen && Boolean(applying)} onOpenChange={value => { if (!working) { setStopOpen(value); if (!value) pauseAtBoundary.current = false; } }}>
+      <DialogContent className="max-w-xl">
+        <DialogHeader><DialogTitle>Interromper restante da conciliação?</DialogTitle>
+          <DialogDescription>Foram processadas {number(applying?.processed)} de {number(applying?.total)} peças do lote {data?.lot_code}. A interrupção impede o processamento das peças restantes.</DialogDescription></DialogHeader>
+        <div className="space-y-3 text-sm">
+          <p>As baixas, reposições e evidências já gravadas permanecem no sistema. Esta ação não desfaz os blocos aplicados.</p>
+          <p>O CSV original e o histórico serão preservados. O arquivo vigente anterior continua vigente; você poderá carregar outro CSV e gerar uma nova prévia.</p>
+          {working && <p role="status">Aguarde a conclusão do bloco em andamento. Nenhum novo bloco será iniciado.</p>}
+          {error && <p role="alert" className="text-destructive">{error}</p>}
+        </div>
+        <DialogFooter className="gap-2"><Button variant="outline" disabled={working} onClick={() => { setStopOpen(false); pauseAtBoundary.current = false; }}>Voltar</Button>
+          <Button disabled={working || !applying || !canMutate} onClick={stop}>Confirmar interrupção</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
+  </section>;
+}

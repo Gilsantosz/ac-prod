@@ -3,10 +3,12 @@ import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabaseClient';
 import { KANBAN_STAGES } from '@/hooks/useTraceability';
 import { cn } from '@/lib/utils';
+import { fetchExternalPackagingHistory } from '@/lib/externalPackagingHistory';
+import { getWorkspaceContext, workspaceError } from '@/lib/sectorWorkspaceRuntime.mjs';
 import {
   GitBranch, Clock, User, Package,
   CheckCircle, XCircle, AlertCircle, ArrowRightLeft,
-  Play, Square, RefreshCw,
+  Play, Square, RefreshCw, FileCheck,
 } from 'lucide-react';
 
 const EVENT_ICONS = {
@@ -19,6 +21,13 @@ const EVENT_ICONS = {
   scrap:    { icon: XCircle,       color: 'text-red-600',    bg: 'bg-red-100 dark:bg-red-900/30' },
   transfer: { icon: ArrowRightLeft,color: 'text-purple-500', bg: 'bg-purple-100 dark:bg-purple-900/30' },
   note:     { icon: GitBranch,     color: 'text-slate-500',  bg: 'bg-slate-100 dark:bg-slate-800' },
+  external_reconciliation: { icon: FileCheck, color: 'text-sky-600', bg: 'bg-sky-100 dark:bg-sky-900/30' },
+};
+
+const EVENT_LABELS = {
+  start: 'Início', finish: 'Conclusão', pause: 'Pausa', block: 'Bloqueio',
+  unblock: 'Desbloqueio', rework: 'Retrabalho', scrap: 'Reprovação',
+  transfer: 'Transferência', note: 'Registro',
 };
 
 const READING_STATUS_CONFIG = {
@@ -32,37 +41,42 @@ const READING_STATUS_CONFIG = {
 export default function LotTimeline({ trace }) {
   const [selectedLotId, setSelectedLotId] = useState(null);
   const [showAllReadings, setShowAllReadings] = useState(false);
+  const workspace = getWorkspaceContext();
+  const cacheScope = [workspace?.id, workspace?.generation];
 
-  const { data: events = [], isLoading: eventsLoading } = useQuery({
-    queryKey: ['lot-events', selectedLotId],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('lot_step_events')
-        .select('*, profiles(name, role)')
-        .eq('lot_id', selectedLotId)
-        .order('created_at', { ascending: true });
+  const { data: events = [], isLoading: eventsLoading, error: eventsError } = useQuery({
+    queryKey: ['lot-events', selectedLotId, ...cacheScope],
+    queryFn: async ({ signal }) => {
+      const [{ data, error }, external] = await Promise.all([
+        supabase.from('lot_step_events').select('*, profiles(name, role)')
+          .eq('lot_id', selectedLotId).order('created_at', { ascending: true }).abortSignal(signal),
+        fetchExternalPackagingHistory({ lotId: selectedLotId, signal }),
+      ]);
+      if (workspace && getWorkspaceContext() !== workspace) throw workspaceError();
       if (error) throw error;
-      return data || [];
+      return [...(data || []), ...external];
     },
     enabled: !!selectedLotId,
-    initialData: [],
+    retry: false,
   });
 
   // Busca TODAS as leituras do lote diretamente — sem depender do join do useTraceability
-  const { data: lotReadings = [], isLoading: readingsLoading } = useQuery({
-    queryKey: ['lot-readings', selectedLotId],
-    queryFn: async () => {
+  const { data: lotReadings = [], isLoading: readingsLoading, error: readingsError } = useQuery({
+    queryKey: ['lot-readings', selectedLotId, ...cacheScope],
+    queryFn: async ({ signal }) => {
       const { data, error } = await supabase
         .from('production_stage_readings')
         .select('*')
         .eq('lot_id', selectedLotId)
-        .order('created_at', { ascending: false });
+        .order('created_at', { ascending: false })
+        .abortSignal(signal);
+      if (workspace && getWorkspaceContext() !== workspace) throw workspaceError();
       if (error) throw error;
       return data || [];
     },
     enabled: !!selectedLotId,
     staleTime: 0,
-    initialData: [],
+    retry: false,
   });
 
   const selectedLot = trace.lots.data.find(l => l.id === selectedLotId);
@@ -153,6 +167,8 @@ export default function LotTimeline({ trace }) {
                 <div className="flex items-center gap-3 p-4 text-sm text-muted-foreground">
                   <RefreshCw className="w-4 h-4 animate-spin" /> Carregando coletas…
                 </div>
+              ) : readingsError ? (
+                <p role="alert" className="p-4 text-sm text-destructive">Não foi possível carregar as coletas deste lote. {readingsError.message}</p>
               ) : lotReadings.length === 0 ? (
                 <p className="p-5 text-sm text-muted-foreground text-center">Nenhuma coleta registrada para este lote.</p>
               ) : (
@@ -199,6 +215,10 @@ export default function LotTimeline({ trace }) {
                 <div className="flex items-center gap-3 p-4 text-sm text-muted-foreground">
                   <RefreshCw className="w-4 h-4 animate-spin" /> Carregando eventos…
                 </div>
+              ) : eventsError ? (
+                <p role="alert" className="rounded-xl border border-destructive/30 p-4 text-sm text-destructive">
+                  Histórico incompleto: não foi possível carregar os eventos deste lote. {eventsError.message}
+                </p>
               ) : combinedEvents.length === 0 ? (
                 <div className="text-center py-8 text-muted-foreground">
                   <GitBranch className="w-6 h-6 mx-auto mb-2 opacity-40" />
@@ -212,7 +232,7 @@ export default function LotTimeline({ trace }) {
                   {combinedEvents.map((event) => {
                     const config = EVENT_ICONS[event.event_type] || EVENT_ICONS.note;
                     const Icon = config.icon;
-                    const stageName = stageInfo(event.step_code)?.label || event.step_code;
+                    const stageName = event.step_name || stageInfo(event.step_code)?.label || event.step_code;
 
                     return (
                       <div key={event.id} className="relative flex gap-3 pb-4">
@@ -232,7 +252,7 @@ export default function LotTimeline({ trace }) {
                               'text-[10px] px-2 py-0.5 rounded-full font-medium capitalize',
                               config.bg, config.color
                             )}>
-                              {event.event_type}
+                              {event.event_label || EVENT_LABELS[event.event_type] || 'Registro'}
                             </span>
                           </div>
                           {event.notes && (
