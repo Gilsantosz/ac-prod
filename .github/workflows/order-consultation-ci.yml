@@ -1,0 +1,48 @@
+name: Consulta de lotes e acesso rápido
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/pages/OrderConsultation*'
+      - 'src/lib/orderConsultation*'
+      - 'src/lib/sectorWorkspaceRuntime.mjs'
+      - 'tests/order-consultation/**'
+      - 'supabase/migrations/*order_consultation*'
+      - '.github/workflows/order-consultation-ci.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'src/pages/OrderConsultation*'
+      - 'src/lib/orderConsultation*'
+      - 'src/lib/sectorWorkspaceRuntime.mjs'
+      - 'tests/order-consultation/**'
+      - 'supabase/migrations/*order_consultation*'
+      - '.github/workflows/order-consultation-ci.yml'
+permissions:
+  contents: read
+jobs:
+  consultation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Interface, escolha por UUID e descarte de respostas de outro setor
+        run: npx vitest run src/pages/OrderConsultation.test.jsx src/pages/OrderConsultation.ongoing-lots.test.jsx src/lib/orderConsultationOngoingLots.test.js
+      - name: Busca, código de barras, filtros e fontes de etiquetas
+        run: node --experimental-vm-modules tests/order-consultation/check.mjs
+      - name: Permissões e RLS em PostgreSQL local isolado
+        run: |
+          node tests/order-consultation/access-database.mjs
+          node tests/order-consultation/ongoing-lots-database.mjs
+      - name: Lint da interface
+        run: npx eslint src/pages/OrderConsultation.jsx src/pages/OrderConsultation.test.jsx src/pages/OrderConsultation.ongoing-lots.test.jsx --quiet

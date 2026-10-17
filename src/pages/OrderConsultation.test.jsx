@@ -6,14 +6,14 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { decorateConsultationPieces } from '@/lib/orderConsultationModel.mjs';
 import OrderConsultation from './OrderConsultation';
 
-const mocks = vi.hoisted(() => ({ workspace: { context: null }, search: vi.fn(), load: vi.fn(), pdf: vi.fn(), labels: vi.fn(), scroll: vi.fn(), contentScroll: vi.fn() }));
+const mocks = vi.hoisted(() => ({ workspace: { context: null }, search: vi.fn(), load: vi.fn(), ongoing: vi.fn(), pdf: vi.fn(), labels: vi.fn(), scroll: vi.fn(), contentScroll: vi.fn() }));
 const originalScroll = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView');
 afterAll(() => {
   if (originalScroll) Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', originalScroll);
   else delete HTMLElement.prototype.scrollIntoView;
 });
 vi.mock('@/components/sectors/SectorWorkspace', () => ({ useSectorWorkspace: () => mocks.workspace }));
-vi.mock('@/lib/orderConsultationService', () => ({ searchOrderConsultation: mocks.search, loadOrderConsultation: mocks.load }));
+vi.mock('@/lib/orderConsultationService', () => ({ searchOrderConsultation: mocks.search, loadOrderConsultation: mocks.load, listOngoingConsultationLots: mocks.ongoing }));
 vi.mock('@/lib/exportOrderConsultation', () => ({ exportOrderConsultationPdf: mocks.pdf }));
 vi.mock('@/lib/exportPieceLabels', () => ({ exportPieceLabels: mocks.labels }));
 
@@ -47,6 +47,7 @@ beforeEach(() => {
     { kind: 'order', id: orderId, code: '001234', label: 'Pedido', context: 'Pedido de teste' },
   ] });
   mocks.load.mockResolvedValue(snapshot());
+  mocks.ongoing.mockReset().mockResolvedValue({ sector_id: sectorId, sector_generation: 1, options: [], has_more: false, next_after: null });
   mocks.pdf.mockReset().mockResolvedValue({ records: 3, printed: false });
   mocks.labels.mockReset().mockResolvedValue({ records: 2, printed: false });
 });
