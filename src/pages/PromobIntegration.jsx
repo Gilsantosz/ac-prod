@@ -31,6 +31,8 @@ import {
 // ─── Sub-componentes ──────────────────────────────────────────
 import PcpPlanningTab from '@/components/promob/PcpPlanningTab';
 import PcpImportTab from '@/components/promob/PcpImportTab';
+import PcpHistoryImageStatus from '@/components/promob/PcpHistoryImageStatus';
+import { loadPcpImageHistory } from '@/lib/pcpImageHistory';
 import PcpRevisionLog from '@/components/promob/PcpRevisionLog';
 import ApiConfigTab from '@/components/promob/ApiConfigTab';
 import { getPcpV3Context } from '@/lib/pcpV3Service';
@@ -63,6 +65,15 @@ export default function PromobIntegration() {
   const [batchSearch, setBatchSearch] = useState('');
   const [batchStatusFilter, setBatchStatusFilter] = useState('');
   const [loadingBatches, setLoadingBatches] = useState(false);
+  const imageHistory = useQuery({
+    queryKey: ['pcp-history-images', workspace?.context?.id, user?.id, user?.permission_version,
+      batches.map(batch => `${batch.id}:${batch.status}:${batch.total_parts || 0}`).sort()],
+    queryFn: ({ signal }) => loadPcpImageHistory(batches.map(batch => batch.id), signal),
+    enabled: activeTab === 'history' && Boolean(workspace?.context?.id && user?.id && batches.length),
+    staleTime: 10000,
+    refetchInterval: query => query.state.data?.some(item => Number(item.missing_images) > 0) ? 15000 : false,
+  });
+  const imagesByBatch = new Map((imageHistory.data || []).map(item => [item.batch_id, item]));
 
   // Estados para Exclusão de Lotes de Importação
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
@@ -636,7 +647,11 @@ export default function PromobIntegration() {
 
         {/* ── 2. Histórico de Importações ────────────────────────── */}
         <TabsContent value="history" className="space-y-5 outline-none rounded-3xl border border-border bg-card p-4 sm:p-6">
-          <div><h2 className="text-lg font-bold">Histórico de importações</h2><p className="mt-1 text-xs text-muted-foreground">Consulte o original ou planeje uma importação já processada.</p></div>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div><h2 className="text-lg font-bold">Histórico de importações</h2><p className="mt-1 text-xs text-muted-foreground">Consulte o original, a cobertura das imagens ou planeje uma importação já processada.</p></div>
+            <Button variant="outline" size="sm" disabled={loadingBatches || imageHistory.isFetching} onClick={() => { fetchBatches(); imageHistory.refetch(); }}><RefreshCw className="mr-2 h-4 w-4" />Atualizar histórico</Button>
+          </div>
+          {imageHistory.error && <p role="alert" className="text-xs text-red-600">Não foi possível consultar as imagens dos lotes. Use Atualizar histórico para tentar novamente.</p>}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="relative col-span-2">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
@@ -675,7 +690,7 @@ export default function PromobIntegration() {
                 <table className="w-full text-sm">
                   <thead className="bg-secondary/30 border-b border-border/60">
                     <tr>
-                      {['Data/Hora', 'Arquivo', 'Lote Geral', 'Cliente/Projeto', 'Pedido', 'Peças', 'Status', 'Retenção 4 Anos', 'Ações'].map(h => (
+                      {['Data/Hora', 'Arquivo', 'Lote Geral', 'Cliente/Projeto', 'Pedido', 'Peças', 'Status do arquivo', 'Imagens do lote', 'Retenção 4 Anos', 'Ações'].map(h => (
                         <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                           {h}
                         </th>
@@ -715,6 +730,9 @@ export default function PromobIntegration() {
                           <Badge variant="outline" className={cn('text-[10px] py-0.5 px-2 font-medium', getBatchStatusBadge(batch.status))}>
                             {batch.status}
                           </Badge>
+                        </td>
+                        <td className="px-4 py-3 text-[10px] text-muted-foreground">
+                          <PcpHistoryImageStatus summary={imagesByBatch.get(batch.id)} loading={imageHistory.isPending} failed={Boolean(imageHistory.error)} />
                         </td>
                         <td className="px-4 py-3 text-[10px] text-muted-foreground">
                           {batch.retention_until ? new Date(batch.retention_until).toLocaleDateString('pt-BR') : '—'}
