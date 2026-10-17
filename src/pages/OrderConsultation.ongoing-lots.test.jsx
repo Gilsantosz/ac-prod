@@ -13,7 +13,7 @@ vi.mock('@/lib/exportOrderConsultation', () => ({ exportOrderConsultationPdf: vi
 vi.mock('@/lib/exportPieceLabels', () => ({ exportPieceLabels: vi.fn() }));
 const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const sectorId = id(900);
-const card = (n, extra = {}) => ({ kind: 'general_lot', id: id(n), code: '001234', label: 'Lote geral / carga', context: `arquivo-${n}.csv`, created_at: '2026-10-17T10:00:00Z', ...extra });
+const card = (n, extra = {}) => ({ kind: 'general_lot', id: id(n), code: '001234', label: 'Lote', context: `arquivo-${n}.csv`, created_at: '2026-10-17T10:00:00Z', ...extra });
 const page = (options = [card(1)], extra = {}) => ({ sector_id: mocks.workspace.context?.id, sector_generation: mocks.workspace.context?.generation, options, has_more: false, next_after: null, ...extra });
 const snapshot = target => ({ found: true, sector_id: sectorId, as_of: '2026-10-17T10:00:00Z', target: { ...target, code: '001234' }, rows: decorateConsultationPieces([
   { id: id(100), traceability_code: '00000001', piece_name: 'Frente Sorrento', quantity: 1, length: 500, width: 300, is_active: true, route_steps: ['cut'], completed_steps: [] },
@@ -36,8 +36,14 @@ describe('ongoing lot quick access', () => {
   it('loads metadata automatically and opens the selected duplicate-code batch by UUID only on click', async () => {
     mocks.ongoing.mockResolvedValue(page([card(1), card(2)]));
     const user = userEvent.setup(); renderPage();
-    const second = await screen.findByRole('button', { name: /Lote geral \/ carga 001234 arquivo-2.csv/ });
+    const second = await screen.findByRole('button', { name: /Lote 001234 arquivo-2.csv/ });
     expect(screen.getAllByText('001234')).toHaveLength(2);
+    expect(screen.getAllByText('Lote')).toHaveLength(2);
+    expect(screen.queryByText('Lote geral / carga')).not.toBeInTheDocument();
+    expect(screen.queryByText('Lote do pedido')).not.toBeInTheDocument();
+    for (const number of screen.getAllByText('001234')) {
+      expect(number).toHaveClass('text-3xl', 'font-extrabold', 'text-primary', 'tabular-nums');
+    }
     expect(mocks.ongoing).toHaveBeenCalledWith({ after: null }, sectorId, expect.anything());
     expect(mocks.load).not.toHaveBeenCalled();
     expect(mocks.search).not.toHaveBeenCalled();
@@ -46,16 +52,16 @@ describe('ongoing lot quick access', () => {
     expect(mocks.load).toHaveBeenCalledWith({ kind: 'general_lot', id: id(2) }, sectorId, expect.anything());
     expect(screen.queryByRole('region', { name: 'Lotes em andamento' })).not.toBeInTheDocument();
   });
-  it('retains standalone lot targets and resets the existing consultation filters on selection', async () => {
-    mocks.ongoing.mockResolvedValue(page([card(1), card(2, { kind: 'lot', label: 'Lote do pedido', context: 'Pedido 000002' })]));
+  it('resets the existing consultation filters when another PCP import is selected', async () => {
+    mocks.ongoing.mockResolvedValue(page([card(1), card(2)]));
     const user = userEvent.setup(); renderPage();
     await user.click(await screen.findByRole('button', { name: /arquivo-1.csv/ }));
     await user.click(await screen.findByRole('button', { name: 'Sorrento 1' }));
     await user.selectOptions(screen.getByLabelText('Situação'), 'completed');
     await user.click(screen.getByRole('button', { name: 'Ver lotes em andamento' }));
-    await user.click(await screen.findByRole('button', { name: /Lote do pedido 001234 Pedido 000002/ }));
+    await user.click(await screen.findByRole('button', { name: /Lote 001234 arquivo-2.csv/ }));
     await screen.findByText('00000002');
-    expect(mocks.load).toHaveBeenLastCalledWith({ kind: 'lot', id: id(2) }, sectorId, expect.anything());
+    expect(mocks.load).toHaveBeenLastCalledWith({ kind: 'general_lot', id: id(2) }, sectorId, expect.anything());
     expect(screen.getByLabelText('Situação')).toHaveValue('all');
     expect(screen.getByLabelText('Composição')).toHaveValue('original');
     expect(screen.getByRole('region', { name: 'Relação de peças' })).toBeInTheDocument();
