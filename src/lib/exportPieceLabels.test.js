@@ -3,11 +3,11 @@ import { createPieceLabelsPdf, exportPieceLabels } from './exportPieceLabels';
 import { buildPieceLabelData, selectPieceLabels } from './pieceLabelModel';
 import { decorateConsultationPieces } from './orderConsultationModel.mjs';
 import { sectorRuntime } from './sectorWorkspaceRuntime.mjs';
-const mocks = vi.hoisted(() => ({ sources: vi.fn(), docs: [] }));
+const mocks = vi.hoisted(() => ({ sources: vi.fn(), docs: [], createUrl: vi.fn(), revokeUrl: vi.fn(), onCreate: null }));
 vi.mock('./orderConsultationService', () => ({ loadPieceLabelSources: mocks.sources }));
 vi.mock('jspdf', async original => {
   const actual = await original();
-  return { ...actual, jsPDF: vi.fn(function (...args) { const doc = new actual.jsPDF(...args); doc.save = vi.fn(); mocks.docs.push(doc); return doc; }) };
+  return { ...actual, jsPDF: vi.fn(function (...args) { const doc = new actual.jsPDF(...args); doc.save = vi.fn(); mocks.docs.push(doc); mocks.onCreate?.(doc); return doc; }) };
 });
 const sector = { id: '00000000-0000-4000-8000-000000000900', name: 'LSM', generation: 1, active: true, cells: [] };
 const piece = { id: 'piece', is_active: true, traceability_code: '09907876', machining_code: 'SOR03.000019541', piece_name: 'Frente Sorrento',
@@ -15,8 +15,12 @@ const piece = { id: 'piece', is_active: true, traceability_code: '09907876', mac
   quantity: 1, customer_name: 'Cliente Árvore', general_lot_code: '15587', order_number: '143364', route_steps: ['cut', 'edge', 'cnc'], completed_steps: [] };
 const input = () => ({ sector, generatedAt: '2026-10-16T12:00:00Z', filters: {}, snapshot: { found: true, sector_id: sector.id, target: { kind: 'order', code: '143364' }, as_of: '2026-10-16T11:59:00Z', rows: decorateConsultationPieces([piece]) } });
 const labels = () => buildPieceLabelData(selectPieceLabels(input()));
-beforeEach(() => { mocks.docs.length = 0; mocks.sources.mockReset().mockResolvedValue([]); sectorRuntime.reset(); });
-afterEach(() => { sectorRuntime.reset(); vi.restoreAllMocks(); });
+beforeEach(() => {
+  mocks.docs.length = 0; mocks.onCreate = null; mocks.sources.mockReset().mockResolvedValue([]); sectorRuntime.reset();
+  mocks.createUrl.mockReset().mockReturnValue('blob:http://localhost/etiquetas'); mocks.revokeUrl.mockReset();
+  vi.stubGlobal('URL', Object.assign(class extends URL {}, { createObjectURL: mocks.createUrl, revokeObjectURL: mocks.revokeUrl }));
+});
+afterEach(() => { sectorRuntime.reset(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 describe('Etiquetas PDF vetoriais', () => {
   it('makes one exact horizontal 100 × 80 mm vector page per piece with bold identifiers and no lot barcode', async () => {
     const data = labels(); const doc = await createPieceLabelsPdf([data[0], { ...data[0], ETIQUETA: '2/2' }]);
@@ -53,36 +57,34 @@ describe('Etiquetas PDF vetoriais', () => {
     expect(result.records).toBe(1); expect(mocks.docs[0].save).toHaveBeenCalledOnce();
     expect(mocks.sources).toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ traceability_code: '09907876' })]), sector.id);
   });
-  it('opens the printer dialog with vector pages and the preserved date/time without downloading a PDF', async () => {
+  it('opens the exact-size PDF in the reserved tab without printing HTML or downloading it', async () => {
     const preview = document.implementation.createHTMLDocument('preview');
-    const viewer = { opener: {}, document: preview, closed: false, focus: vi.fn(), print: vi.fn(), close: vi.fn() };
-    vi.spyOn(window, 'open').mockReturnValue(viewer);
-    const result = await exportPieceLabels(input(), { print: true });
-    expect(result.printed).toBe(true); expect(viewer.print).toHaveBeenCalledOnce();
+    const viewer = { opener: {}, document: preview, closed: false, print: vi.fn(), close: vi.fn(), location: { replace: vi.fn() } };
+    const open = vi.spyOn(window, 'open').mockReturnValue(viewer);
+    let finishSources;
+    mocks.sources.mockImplementation(() => new Promise(resolve => { finishSources = resolve; }));
+    const exporting = exportPieceLabels(input(), { print: true });
+    expect(open).toHaveBeenCalledWith('about:blank', '_blank');
+    expect(mocks.docs).toHaveLength(0);
+    finishSources([]);
+    const result = await exporting;
+    expect(result.printed).toBe(true);
+    expect(viewer.print).not.toHaveBeenCalled();
     expect(mocks.docs[0].save).not.toHaveBeenCalled();
     expect(viewer.opener).toBeNull();
-    expect(preview.querySelectorAll('.label-page > svg')).toHaveLength(1);
-    const svg = preview.querySelector('svg');
-    expect(svg.getAttribute('viewBox')).toBe('0 0 100 80');
-    expect(svg.getAttribute('width')).toBe('100mm'); expect(svg.getAttribute('height')).toBe('80mm');
-    expect(svg.hasAttribute('transform')).toBe(false);
-    const css=preview.querySelector('style').textContent;
-    expect(css).toContain('size:100mm 80mm;margin:0;page-orientation:upright');
-    expect(css).not.toMatch(/105mm|90mm|scale\(|rotate\(/);
-    expect(preview.body.textContent).toMatch(/100 mm de largura × 80 mm de altura/);
-    expect(preview.body.textContent).toMatch(/rotação adicional/);
-    const texts = [...preview.querySelectorAll('svg text')];
-    for (const heading of ['Cliente: ', 'Ambiente: ', 'Peça: ', 'Material: ', 'Medidas: ', 'Mód.: ', 'Roteiro: ']) {
-      expect(texts.find(node => node.textContent === heading)?.getAttribute('font-weight')).toBe('normal');
-    }
-    expect(texts.find(node => node.textContent === 'Cliente Árvore')?.getAttribute('font-weight')).toBe('bold');
-    expect(preview.body.textContent).toContain('16/10/2026'); expect(preview.body.textContent).toContain('09:00:00');
-    expect(preview.body.textContent).not.toContain('Chapa:'); expect(preview.body.textContent).not.toContain('2750');
-    expect(preview.querySelector('iframe,embed,object,image,script')).toBeNull();
+    expect(mocks.createUrl).toHaveBeenCalledOnce();
+    expect(mocks.createUrl.mock.calls[0][0].type).toBe('application/pdf');
+    expect(viewer.location.replace).toHaveBeenCalledWith('blob:http://localhost/etiquetas');
+    expect(preview.querySelector('svg,iframe,embed,object,script')).toBeNull();
+    expect(mocks.docs[0].internal.pageSize.getWidth()).toBeCloseTo(100,3);
+    expect(mocks.docs[0].internal.pageSize.getHeight()).toBeCloseTo(80,3);
+    expect(mocks.docs[0].output()).toContain('/PrintScaling /None');
+    const page = mocks.docs[0].internal.pages[1].join('\n');
+    expect(page).toContain('(16/10/2026) Tj'); expect(page).toContain('(09:00:00) Tj');
   });
   it('does not turn a blocked print window into a download', async () => {
     vi.spyOn(window, 'open').mockReturnValue(null);
-    await expect(exportPieceLabels(input(), { print: true })).rejects.toThrow(/Permita.*impressora/);
+    await expect(exportPieceLabels(input(), { print: true })).rejects.toThrow(/Permita.*PDF.*impressora/);
     expect(mocks.sources).not.toHaveBeenCalled(); expect(mocks.docs).toHaveLength(0);
   });
   it('does not download if the print preview is closed during preparation', async () => {
@@ -94,24 +96,39 @@ describe('Etiquetas PDF vetoriais', () => {
   });
   it('inserts customer data as text instead of executable print markup', async () => {
     const preview = document.implementation.createHTMLDocument('preview');
-    const viewer = { opener: {}, document: preview, closed: false, focus: vi.fn(), print: vi.fn(), close: vi.fn() };
+    const viewer = { opener: {}, document: preview, closed: false, close: vi.fn(), location: { replace: vi.fn() } };
     vi.spyOn(window, 'open').mockReturnValue(viewer);
     const request = input(); request.snapshot.rows[0].customer_name = '<img src=x onerror=alert(1)>';
     await exportPieceLabels(request, { print: true });
     expect(preview.querySelector('img,script')).toBeNull();
-    expect(preview.body.textContent).toContain('<img src=x onerror=alert(1)>');
+    expect(preview.body.textContent).not.toContain('<img');
+    expect(mocks.docs[0].internal.pages[1].join('\n')).toContain('(<img src=x onerror=alert\\(1\\)>) Tj');
   });
-  it('rechecks the sector before printing again from the preview', async () => {
+  it('refuses to open the PDF if the sector changes while it is generated', async () => {
     sectorRuntime.enable(); const context = sectorRuntime.activate(sector);
     const preview = document.implementation.createHTMLDocument('preview');
-    const viewer = { opener: {}, document: preview, closed: false, focus: vi.fn(), print: vi.fn(), close: vi.fn() };
+    const viewer = { opener: {}, document: preview, closed: false, close: vi.fn(), location: { replace: vi.fn() } };
     vi.spyOn(window, 'open').mockReturnValue(viewer);
-    await exportPieceLabels({ ...input(), sector: context }, { print: true });
-    sectorRuntime.activate({ ...sector, id: '00000000-0000-4000-8000-000000000901', name: 'CS' });
-    preview.querySelector('button').click();
-    expect(viewer.print).toHaveBeenCalledOnce();
-    expect(preview.body.textContent).toMatch(/setor/);
-    expect(preview.querySelector('svg')).toBeNull();
+    mocks.onCreate = () => sectorRuntime.activate({ ...sector, id: '00000000-0000-4000-8000-000000000901', name: 'CS' });
+    await expect(exportPieceLabels({ ...input(), sector: context }, { print: true })).rejects.toThrow(/setor/);
+    expect(mocks.docs).toHaveLength(1); expect(mocks.docs[0].save).not.toHaveBeenCalled();
+    expect(mocks.createUrl).not.toHaveBeenCalled(); expect(viewer.location.replace).not.toHaveBeenCalled();
+    expect(viewer.close).toHaveBeenCalledOnce();
+  });
+  it('revokes the PDF URL and closes the reserved tab if PDF navigation fails', async () => {
+    const viewer = { document: document.implementation.createHTMLDocument('preview'), closed: false, close: vi.fn(), location: { replace: vi.fn(() => { throw new Error('falha ao abrir PDF'); }) } };
+    vi.spyOn(window, 'open').mockReturnValue(viewer);
+    await expect(exportPieceLabels(input(), { print: true })).rejects.toThrow('falha ao abrir PDF');
+    expect(mocks.revokeUrl).toHaveBeenCalledWith('blob:http://localhost/etiquetas');
+    expect(viewer.close).toHaveBeenCalledOnce(); expect(mocks.docs[0].save).not.toHaveBeenCalled();
+  });
+  it('does not navigate or download when the tab closes during PDF generation', async () => {
+    const viewer = { document: document.implementation.createHTMLDocument('preview'), closed: false, close: vi.fn(), location: { replace: vi.fn() } };
+    vi.spyOn(window, 'open').mockReturnValue(viewer);
+    mocks.onCreate = () => { viewer.closed = true; };
+    await expect(exportPieceLabels(input(), { print: true })).rejects.toThrow(/fechada/);
+    expect(mocks.createUrl).not.toHaveBeenCalled(); expect(viewer.location.replace).not.toHaveBeenCalled();
+    expect(mocks.docs[0].save).not.toHaveBeenCalled();
   });
   it('fails closed after a sector switch during source enrichment', async () => {
     sectorRuntime.enable(); const context = sectorRuntime.activate(sector);

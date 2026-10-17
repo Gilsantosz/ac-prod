@@ -4,7 +4,7 @@ import { loadPieceLabelSources } from './orderConsultationService';
 import { beginWorkspaceExport } from './workspaceExportGuard';
 import { getWorkspaceContext, workspaceError } from './sectorWorkspaceRuntime.mjs';
 import { pieceLabelDescription, pieceLabelMaterialLines } from './pieceLabelPresentation.mjs';
-import { createVectorLabelPage, openPieceLabelPrintDialog } from './pieceLabelPrint.mjs';
+import { createVectorLabelPage } from './pieceLabelPrint.mjs';
 import { PIECE_LABEL_FORMAT } from './pieceLabelFormat.mjs';
 
 const measure = n => Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
@@ -159,20 +159,23 @@ export async function exportPieceLabels(input, { start = 1, end, print = false }
   const selection = selectPieceLabels(input, { start, end });
   const viewer = print && typeof window !== 'undefined' ? window.open('about:blank', '_blank') : null;
   try {
-    if (print && !viewer) throw new Error('Permita a abertura da janela de impressão para escolher a impressora. Nenhum arquivo foi baixado.');
-    if (viewer) { viewer.opener = null; viewer.document.title = `Preparando etiquetas ${PIECE_LABEL_FORMAT.label}`; viewer.document.body.textContent = 'Preparando etiquetas com os dados reais das peças…'; }
+    if (print && !viewer) throw new Error('Permita a abertura da nova aba com o PDF para escolher a impressora. Nenhum arquivo foi baixado.');
+    if (viewer) { viewer.opener = null; viewer.document.title = `Preparando PDF de etiquetas ${PIECE_LABEL_FORMAT.label}`; viewer.document.body.textContent = 'Preparando PDF com os dados reais das peças…'; }
     const sources = await loadPieceLabelSources(selection.pieces, input.sector.id);
     assertWorkspace();
     const labels = buildPieceLabelData(selection, sources);
-    if (print) {
-      if (viewer.closed) throw new Error('A janela de impressão foi fechada. Clique em Imprimir etiquetas novamente.');
-      const pages = await createPieceLabelPrintPages(labels, viewer.document);
-      assertWorkspace();
-      await openPieceLabelPrintDialog(viewer, pages, assertWorkspace);
-      return { records: labels.length, printed: true, filename: selection.filename };
-    }
+    if (viewer?.closed) throw new Error('A aba do PDF foi fechada. Clique em Imprimir etiquetas novamente.');
     const doc = await createPieceLabelsPdf(labels);
     assertWorkspace();
+    if (print) {
+      if (viewer.closed) throw new Error('A aba do PDF foi fechada. Clique em Imprimir etiquetas novamente.');
+      const url = URL.createObjectURL(doc.output('blob'));
+      try { viewer.location.replace(url); }
+      catch (error) { URL.revokeObjectURL(url); throw error; }
+      const cleanup = setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      cleanup?.unref?.();
+      return { records: labels.length, printed: true, filename: selection.filename };
+    }
     doc.save(selection.filename);
     return { records: labels.length, printed: false, filename: selection.filename };
   } catch (error) { if (viewer && !viewer.closed) viewer.close(); throw error; }

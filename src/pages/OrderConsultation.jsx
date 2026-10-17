@@ -114,7 +114,7 @@ export default function OrderConsultation() {
     exportLock.current = true; setExporting(true); setExportFeedback(null);
     try {
       const result = await exportPieceLabels({ snapshot: detail.data, sector, filters: { category, status, population } }, { start: Number(labelStart), end: Number(labelEnd), print });
-      setExportFeedback({ message: `${number(result.records)} etiqueta(s) vetorial(is) de ${PIECE_LABEL_FORMAT.label}. ${result.printed ? 'Diálogo de impressão solicitado. Escolha a impressora Zebra e confira o papel 100 × 80 mm e a escala 100%.' : 'Download concluído.'}` });
+      setExportFeedback({ message: `${number(result.records)} etiqueta(s) vetorial(is) de ${PIECE_LABEL_FORMAT.label}. ${result.printed ? 'PDF aberto em nova aba. No PDF, clique em Imprimir e escolha a impressora Zebra, papel 10 × 8 cm e Tamanho real / 100%.' : 'Download concluído.'}` });
     } catch (error) {
       setExportFeedback({ error: true, message: error?.message || 'Não foi possível gerar as etiquetas. Tente novamente.' });
     } finally { exportLock.current = false; setExporting(false); }
@@ -236,13 +236,13 @@ export default function OrderConsultation() {
     </>}
     <Dialog open={labelsOpen} onOpenChange={open => { if (!exporting) setLabelsOpen(open); }}>
       <DialogContent>
-        <DialogHeader><DialogTitle>Etiquetas {PIECE_LABEL_FORMAT.label}</DialogTitle><DialogDescription>Etiqueta horizontal para Zebra, com Pedido e Lote em destaque, dados reais da peça, códigos de usinagem e rastreabilidade e esquema dimensional.</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>Etiquetas {PIECE_LABEL_FORMAT.label}</DialogTitle><DialogDescription>PDF com etiquetas horizontais de 10 × 8 cm para Zebra, com Pedido e Lote em destaque, dados reais da peça, códigos de usinagem e rastreabilidade e esquema dimensional.</DialogDescription></DialogHeader>
         <p className="text-sm">{number(data?.filtered_records)} registro(s) nos filtros atuais. Uma etiqueta por registro de peça; a quantidade cadastrada é impressa na etiqueta.</p>
         <div className="grid grid-cols-2 gap-4">
           <label className="space-y-2 text-sm font-medium">Primeira etiqueta<Input aria-label="Primeira etiqueta" type="number" min="1" max={data?.filtered_records || 1} value={labelStart} disabled={exporting} onChange={e => setLabelStart(e.target.value)} /></label>
           <label className="space-y-2 text-sm font-medium">Última etiqueta<Input aria-label="Última etiqueta" type="number" min={labelStart || 1} max={data?.filtered_records || 1} value={labelEnd} disabled={exporting} onChange={e => setLabelEnd(e.target.value)} /></label>
         </div>
-        <p className="text-xs leading-relaxed text-muted-foreground">Até 200 etiquetas por PDF. Para continuar, escolha o próximo intervalo. O esquema dimensional é proporcional à peça e não substitui o desenho técnico. Na Zebra, cadastre o papel com largura de 100 mm e altura de 80 mm. Imprima em escala 100%, margens Nenhuma e sem ajuste à página ou rotação adicional no driver. O formato da impressora precisa corresponder ao da etiqueta.</p>
+        <p className="text-xs leading-relaxed text-muted-foreground">Até 200 etiquetas por PDF, uma por página de 10 × 8 cm (100 × 80 mm). Imprimir etiquetas abre o PDF em nova aba. No visualizador, clique em Imprimir e selecione Tamanho real / 100%, com papel de 10 cm de largura e 8 cm de altura na Zebra. O esquema dimensional é proporcional à peça e não substitui o desenho técnico.</p>
         {exporting && <p role="status" className="text-sm">Gerando etiquetas vetoriais…</p>}
         {exportFeedback && <p role={exportFeedback.error ? 'alert' : 'status'} className={cn('text-sm', exportFeedback.error ? 'text-destructive' : 'text-emerald-700 dark:text-emerald-300')}>{exportFeedback.message}</p>}
         <DialogFooter><Button variant="outline" disabled={!canExport} onClick={() => exportLabels(false)}>Baixar etiquetas</Button><Button disabled={!canExport} onClick={() => exportLabels(true)}>Imprimir etiquetas</Button></DialogFooter>

@@ -116,7 +116,8 @@ describe('Consulta de Lotes e Pedidos', () => {
     mocks.labels.mockResolvedValueOnce({ records: 61, printed: true });
     await user.click(modal.getByRole('button', { name: 'Imprimir etiquetas' }));
     expect(mocks.labels.mock.calls.at(-1)[1].print).toBe(true);
-    expect(await modal.findByRole('status')).toHaveTextContent('Escolha a impressora');
+    expect(await modal.findByRole('status')).toHaveTextContent('PDF aberto em nova aba');
+    expect(modal.getByRole('status')).toHaveTextContent('Tamanho real / 100%');
   });
   it('keeps label failures visible and allows correcting the range without losing filters', async () => {
     mocks.labels.mockRejectedValue(new Error('Confira o intervalo selecionado.'));
