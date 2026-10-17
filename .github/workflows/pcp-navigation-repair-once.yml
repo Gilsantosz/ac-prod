@@ -1,0 +1,56 @@
+name: Validate PCP navigation repair
+on:
+  push:
+    branches: ['codex/pcp-import-navigation-progress-20261017']
+    paths: ['scripts/repair-pcp-navigation.mjs']
+permissions:
+  contents: write
+concurrency:
+  group: pcp-navigation-repair-once
+  cancel-in-progress: false
+jobs:
+  repair:
+    if: github.ref == 'refs/heads/codex/pcp-import-navigation-progress-20261017'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: codex/pcp-import-navigation-progress-20261017
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - name: Apply reviewed exact-anchor patch
+        run: node scripts/repair-pcp-navigation.mjs
+      - run: npm ci --ignore-scripts
+      - name: Regression tests
+        run: npx vitest run src/components/promob/PcpImportTab.identification.test.jsx src/components/promob/PcpImportTab.navigation.test.jsx src/lib/pcpImportSession.test.js src/lib/pcpImageService.progress.test.js
+      - name: Image matching regressions
+        run: node --test tests/pcp-images/*.test.mjs
+      - name: Production build
+        run: npm run build
+      - name: Save tested changes on the isolated branch
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add src/components/promob/PcpImportTab.jsx src/components/promob/PcpImagesPanel.jsx src/lib/pcpImageService.js
+          if ! git diff --cached --quiet; then
+            git commit -m 'fix(pcp): manter importação ao navegar e acompanhar imagens'
+            git push origin HEAD:refs/heads/codex/pcp-import-navigation-progress-20261017
+          fi
+      - name: Diagnostic files
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: pcp-navigation-validated-source
+          retention-days: 3
+          path: |
+            src/components/promob/PcpImportTab.jsx
+            src/components/promob/PcpImagesPanel.jsx
+            src/components/promob/PcpImportProgress.jsx
+            src/lib/pcpImageService.js
+            src/lib/pcpImportSession.mjs
+            src/hooks/usePcpImportSession.js
