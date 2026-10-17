@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useEffect } from 'react';
+import { useRef, useCallback, useEffect } from 'react';
 import { toast } from 'sonner';
 import { supabase } from '@/lib/supabaseClient';
 import { Button } from '@/components/ui/button';
@@ -10,21 +10,27 @@ import {
 import * as XLSX from 'xlsx';
 import { pcpRowIdentity, parsePcpDelimitedText } from '@/lib/pcpImportIdentity.mjs';
 import PcpImagesPanel from './PcpImagesPanel';
+import PcpImportProgress from './PcpImportProgress';
+import { usePcpImportSession, usePcpImportField } from '@/hooks/usePcpImportSession';
+import { PCP_IMPORT_CANCELLED } from '@/lib/pcpImportSession.mjs';
 import { savePcpImages } from '@/lib/pcpImageService';
-import { imageFileKey } from '@/lib/pcpImageMatching.mjs';
+import { imageFileKey, matchPcpImages } from '@/lib/pcpImageMatching.mjs';
 import { sectorRuntime } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { assertSafeImportFile, assertWorksheetBounds } from '@/lib/spreadsheetSecurity';
 
 export default function PcpImportTab({ preselectedFile, clearPreselected, onPlanImport }) {
-  const [files, setFiles] = useState([]);
-  const [images, setImages] = useState([]);
-  const [imageBusy, setImageBusy] = useState(false);
-  const [fileItems, setFileItems] = useState([]);
-  const [activeFileIndex, setActiveFileIndex] = useState(0);
-  const [loading, setLoading] = useState(false);
-  const [importing, setImporting] = useState(false);
-  const [importProgress, setImportProgress] = useState({ currentFileIndex: 0, currentFileName: '', processed: 0, total: 0 });
+  const { session, snapshot } = usePcpImportSession();
+  const [files, setFiles] = usePcpImportField(session, snapshot, 'files');
+  const [images, setImages] = usePcpImportField(session, snapshot, 'images');
+  const [imageBusy, setImageBusy] = usePcpImportField(session, snapshot, 'imageBusy');
+  const [fileItems, setFileItems] = usePcpImportField(session, snapshot, 'fileItems');
+  const [activeFileIndex, setActiveFileIndex] = usePcpImportField(session, snapshot, 'activeFileIndex');
+  const [loading, setLoading] = usePcpImportField(session, snapshot, 'loading');
+  const importing = snapshot.importing;
+  const [importProgress, setImportProgress] = usePcpImportField(session, snapshot, 'importProgress');
+  const [imageProgress, setImageProgress] = usePcpImportField(session, snapshot, 'imageProgress');
   const fileRef = useRef(null);
+  const consumedPreselection = useRef(null);
 
   const cleanCell = (val) => {
     if (val === undefined || val === null) return "";
@@ -345,6 +351,10 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
 
   // Atualiza e analisa a lista de arquivos selecionados
   const processFileList = async (newFileList) => {
+    const live = session.getSnapshot();
+    if (live.loading || live.importing || live.imageBusy) return;
+    session.set('outcome', null);
+    setImageProgress(null);
     if (!newFileList || newFileList.length === 0) {
       setFiles([]);
       setFileItems([]);
@@ -384,11 +394,12 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
 
   // Se houver um arquivo pré-selecionado (passado por auto-detecção da aba Promob)
   useEffect(() => {
-    if (preselectedFile) {
+    if (preselectedFile && consumedPreselection.current !== preselectedFile && !loading && !importing && !imageBusy) {
+      consumedPreselection.current = preselectedFile;
       processFileList([preselectedFile]);
       if (clearPreselected) clearPreselected();
     }
-  }, [preselectedFile]);
+  }, [preselectedFile, loading, importing, imageBusy]);
 
   const handleDragOver = useCallback((e) => {
     e.preventDefault();
@@ -417,12 +428,12 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
   };
 
   const handleClearAll = () => {
-    setFiles([]);
-    setImages([]);
-    setFileItems([]);
-    setActiveFileIndex(0);
-    setImportProgress({ currentFileIndex: 0, currentFileName: '', processed: 0, total: 0 });
+    if (!session.clear()) return;
     if (fileRef.current) fileRef.current.value = '';
+  };
+
+  const handleCancelImport = () => {
+    if (globalThis.confirm('Cancelar a importação? O envio em andamento será concluído e as peças e imagens já confirmadas serão preservadas.')) session.requestCancel();
   };
 
   // Métricas agregadas combinadas de todos os arquivos lidos
@@ -439,26 +450,44 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
 
   // Salva e submete todos os arquivos selecionados para produção em lote
   const handleImportCommitAll = async () => {
-    const validItems = fileItems.filter(item => item.preview && item.preview.validRows && item.preview.validRows.length > 0 && !item.preview.committed);
+    const runItems = fileItems.map(item => ({ ...item, preview: item.preview ? { ...item.preview } : null }));
+    const publishItems = () => setFileItems(runItems.map(item => ({ ...item, preview: item.preview ? { ...item.preview } : null })));
+    const validItems = runItems.filter(item => item.preview && item.preview.validRows && item.preview.validRows.length > 0 && !item.preview.committed);
     if (validItems.length === 0) {
       toast.error('Nenhum arquivo válido disponível para importação.');
       return;
     }
 
-    let importGuard;
-    try { importGuard = sectorRuntime.beginLocalWrite(); } catch (error) { toast.error(error.message); return; }
-    setImporting(true);
+    let importGuard, run;
+    let outcome = 'error';
+    const captured = sectorRuntime.snapshot();
+    try {
+      importGuard = sectorRuntime.beginLocalWrite();
+      run = session.begin(() => {
+        const current = sectorRuntime.snapshot();
+        if (current.generation !== captured.generation || current.context?.id !== captured.context?.id
+          || current.context?.accountId !== captured.context?.accountId) {
+          throw Object.assign(new Error('O contexto de acesso mudou. Confirme seu setor antes de continuar.'), { code: 'SECTOR_CONTEXT_CHANGED' });
+        }
+      });
+      if (!run) { importGuard.finish(); return; }
+    } catch (error) { importGuard?.finish(); toast.error(error.message); return; }
     try {
     let totalPiecesCreatedAll = 0;
     let successfulFiles = 0;
+    const selectedImageMatch = matchPcpImages(validItems.flatMap(item => item.preview.validRows), images, []);
+    let imageWarnings = selectedImageMatch.unmatched.length || selectedImageMatch.conflicts.length ? 1 : 0;
     const failedFiles = [];
     const userRes = await supabase.auth.getUser();
-    if (userRes.error || !userRes.data.user) throw new Error('Entre novamente para importar o arquivo.');
+    run.check();
+    if (userRes.error || !userRes.data.user || userRes.data.user.id !== session.ownerId) throw new Error('Entre novamente para importar o arquivo.');
 
     for (let fIdx = 0; fIdx < validItems.length; fIdx++) {
+      run.check();
       const item = validItems[fIdx];
       const preview = item.preview;
       const fileObj = item.file;
+      setImageProgress(images.length ? { phase: 'waiting', selected: images.length, completed: 0, total: null } : null);
 
       setImportProgress({
         currentFileIndex: fIdx + 1,
@@ -474,6 +503,7 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
       let archiveCreatedBeforeBatch = null;
 
       try {
+        run.check();
         if (batchId) {
           const { data: existingBatch, error: resetError } = await supabase
             .from('promob_import_batches')
@@ -494,13 +524,18 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
           }
         }
 
+        run.check();
         if (!archivedPath) {
           const archived = await archiveOriginalFile(fileObj, preview);
           archivedPath = archived.storagePath;
           retentionUntil = archived.retentionUntil;
           archiveCreatedBeforeBatch = archived.storagePath;
+          item.preview.raw_xml_storage_path = archivedPath;
+          item.preview.retention_until = retentionUntil;
+          publishItems();
         }
 
+        run.check();
         if (!batchId) {
           const { data: batch, error: batchError } = await supabase.rpc('create_pcp_import_batch', { p_file: {
             file_name: fileObj.name,
@@ -534,6 +569,7 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
           item.preview.retention_until = retentionUntil;
         }
 
+        publishItems();
         const chunkSize = 50;
         const chunks = [];
         for (let index = 0; index < preview.validRows.length; index += chunkSize) {
@@ -543,6 +579,8 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
         let commitRes = null;
         let processed = 0;
         for (let index = 0; index < chunks.length; index += 1) {
+          // Never abort a committed RPC in flight; stop before submitting the next chunk.
+          run.check();
           const { data, error: commitError } = await supabase.rpc(
             "commit_pcp_import",
             {
@@ -575,21 +613,39 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
         item.preview.committed = true;
         item.preview.import_batch_id = batchId;
         item.preview.import_error = null;
+        publishItems();
         // Optional uploads cannot mark an already committed production batch as failed.
         if (images.length) {
           try {
-            item.preview.image_upload_result = await savePcpImages(batchId, preview.validRows, images);
-            if (item.preview.image_upload_result.failures.length) toast.warning(`Lote ${preview.general_lot_code} importado. Algumas imagens precisam de novo envio.`);
+            run.check();
+            setImageProgress({ phase: 'preparing', selected: images.length, completed: 0, total: null });
+            item.preview.image_upload_result = await savePcpImages(batchId, preview.validRows, images, setImageProgress, run);
+            run.check();
+            const imageResult = item.preview.image_upload_result;
+            if (imageResult.failures.length || imageResult.conflicts || imageResult.warnings?.length) {
+              imageWarnings++;
+              toast.warning(`Lote ${preview.general_lot_code} importado. Algumas imagens precisam de revisão ou novo envio.`);
+            }
           } catch (imageError) {
+            if ([PCP_IMPORT_CANCELLED, 'PCP_IMPORT_SESSION_CHANGED', 'SECTOR_CONTEXT_CHANGED'].includes(imageError.code)) throw imageError;
+            imageWarnings++;
+            setImageProgress(previous => ({ ...previous, phase: 'error', error: imageError.message }));
             item.preview.image_upload_result = { saved: 0, unchanged: 0, failures: [{ name: 'Imagens', message: imageError.message }] };
             toast.warning('Produção importada; imagens pendentes. Use Salvar imagens neste lote para tentar novamente.');
           }
         }
       } catch (err) {
+        if ([PCP_IMPORT_CANCELLED, 'PCP_IMPORT_SESSION_CHANGED', 'SECTOR_CONTEXT_CHANGED'].includes(err.code)) {
+          item.preview.import_error = err.message;
+          throw err;
+        }
+        run.assertContext();
         if (!batchId && archiveCreatedBeforeBatch) {
           await removeArchivedFile(archiveCreatedBeforeBatch);
+          item.preview.raw_xml_storage_path = null;
+          item.preview.retention_until = null;
         }
-        if (batchId) {
+        if (batchId && !item.preview.committed) {
           await supabase
             .from('promob_import_batches')
             .update({ status: 'error', error_message: err.message })
@@ -601,8 +657,11 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
       }
     }
 
-    setImporting(false);
-    if (failedFiles.length === 0) {
+    run.check();
+    outcome = failedFiles.length || imageWarnings ? 'partial' : 'completed';
+    if (failedFiles.length === 0 && imageWarnings) {
+      toast.warning(`Produção confirmada: ${totalPiecesCreatedAll} peças. Há imagens pendentes; confira o andamento antes de encerrar.`);
+    } else if (failedFiles.length === 0) {
       toast.success(`Importação concluída com sucesso! ${totalPiecesCreatedAll} peças criadas para produção.`);
     } else if (successfulFiles > 0) {
       toast.warning(
@@ -613,9 +672,17 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
         `Nenhum arquivo foi importado. Verifique o erro exibido e tente novamente.`
       );
     }
-    setFileItems([...fileItems]);
-    } catch (error) { toast.error(error.message); }
-    finally { setImporting(false); importGuard.finish(); }
+    publishItems();
+    } catch (error) {
+      outcome = error.code === PCP_IMPORT_CANCELLED ? 'cancelled'
+        : ['PCP_IMPORT_SESSION_CHANGED', 'SECTOR_CONTEXT_CHANGED'].includes(error.code) ? 'paused' : 'error';
+      if (outcome === 'cancelled') toast.warning(error.message);
+      else toast.error(error.message);
+    } finally {
+      publishItems();
+      run.finish(outcome);
+      importGuard.finish();
+    }
   };
 
   const currentPreviewItem = fileItems[activeFileIndex] || fileItems[0];
@@ -756,29 +823,8 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
             </div>
           )}
 
-          {importing && (
-            <Card className="p-5 border border-[#2d9c4a]/40 bg-[#2d9c4a]/5 space-y-3">
-              <div className="flex items-center justify-between text-xs font-semibold">
-                <span className="flex items-center gap-2 text-foreground">
-                  <RefreshCw className="w-4 h-4 animate-spin text-[#2d9c4a]" />
-                  Importando arquivo {importProgress.currentFileIndex} de {importProgress.totalFiles}: {importProgress.currentFileName}
-                </span>
-                <span className="text-[#2d9c4a] font-bold">
-                  {importProgress.processed} / {importProgress.total} peças
-                </span>
-              </div>
-              <div className="w-full h-2 rounded-full bg-secondary overflow-hidden">
-                <div
-                  className="h-full bg-[#2d9c4a] transition-all duration-300"
-                  style={{
-                    width: importProgress.total > 0
-                      ? `${Math.min(100, Math.round((importProgress.processed / importProgress.total) * 100))}%`
-                      : '0%',
-                  }}
-                />
-              </div>
-            </Card>
-          )}
+          <PcpImportProgress importing={importing} progress={importProgress} images={imageProgress}
+            outcome={snapshot.outcome} cancelRequested={snapshot.cancelRequested} onCancel={handleCancelImport} />
 
           {/* Cards de Métricas Consolidadas dos Arquivos */}
           {fileItems.length > 0 && !loading && (
