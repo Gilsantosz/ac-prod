@@ -85,10 +85,13 @@ export default defineConfig(() => {
         }
       },
       VitePWA({
+        strategies: 'injectManifest',
+        srcDir: 'src',
+        filename: 'sw.js',
         devOptions: { enabled: false },
         registerType: 'autoUpdate',
-        // App owns registration after preflight; public/registerSW.js remains
-        // available solely for HTML cached by earlier releases.
+        // The independent HTML bootstrap can recover a failed entry module;
+        // App continues to own updates after a successful startup.
         injectRegister: false,
         includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'icons/*.png'],
         manifest: {
@@ -109,19 +112,12 @@ export default defineConfig(() => {
             { src: `${normalizedBase}icons/icon-512-v2.png`, sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
           ],
         },
-        workbox: {
-          skipWaiting: true,
-          clientsClaim: true,
-          cleanupOutdatedCaches: true,
+        injectManifest: {
           // Inclui também marca legada e todos os módulos de exportação. O motor
           // Excel continua lazy no JS, mas não desaparece no primeiro uso offline.
           globPatterns: ['**/*.{js,css,html,ico,png,jpg,jpeg,svg,woff2}'],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-          // Apenas estáticos no cache. Dados MES continuam transacionais e nunca
-          // reutilizam respostas antigas do Supabase; a fila durável é da aplicação.
-          runtimeCaching: [
-            { urlPattern: /^https:\/\/.*\.supabase\.co\/.*/i, handler: 'NetworkOnly' },
-          ],
+          // Navigation order and its bounded network/offline policy live in src/sw.js.
         },
       }),
     ],

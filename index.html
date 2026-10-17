@@ -42,6 +42,8 @@
   </head>
   <body>
     <div id="root"></div>
+    <!-- Runs independently even if an outdated entry module cannot be loaded. -->
+    <script src="%BASE_URL%registerSW.js" data-leoflow-mode="%MODE%"></script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
