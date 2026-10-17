@@ -9,10 +9,15 @@ import {
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { pcpRowIdentity, parsePcpDelimitedText } from '@/lib/pcpImportIdentity.mjs';
+import PcpImagesPanel from './PcpImagesPanel';
+import { savePcpImages } from '@/lib/pcpImageService';
+import { imageFileKey } from '@/lib/pcpImageMatching.mjs';
 import { assertSafeImportFile, assertWorksheetBounds } from '@/lib/spreadsheetSecurity';
 
 export default function PcpImportTab({ preselectedFile, clearPreselected, onPlanImport }) {
   const [files, setFiles] = useState([]);
+  const [images, setImages] = useState([]);
+  const [imageBusy, setImageBusy] = useState(false);
   const [fileItems, setFileItems] = useState([]);
   const [activeFileIndex, setActiveFileIndex] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -206,6 +211,7 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
         moduleName: colsClean[15] || colsClean[16] || "",
         pieceCode: machiningCode || traceabilityCode,
         machiningCode,
+        imageFileName: imageFileKey(colsClean[23]),
         noPhysicalBarcode: !physicalBarcode,
         routedWithoutLabel,
         pieceName: colsClean[11] || "",
@@ -385,18 +391,20 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
 
   const handleDrop = useCallback((e) => {
     e.preventDefault();
+    if (loading || importing || imageBusy) return;
     const droppedFiles = Array.from(e.dataTransfer.files || []);
     if (droppedFiles.length > 0) {
       processFileList([...files, ...droppedFiles]);
     }
-  }, [files]);
+  }, [files, loading, importing, imageBusy]);
 
   const handleFileChange = useCallback((e) => {
+    if (loading || importing || imageBusy) return;
     const selectedFiles = Array.from(e.target.files || []);
     if (selectedFiles.length > 0) {
       processFileList([...files, ...selectedFiles]);
     }
-  }, [files]);
+  }, [files, loading, importing, imageBusy]);
 
   const handleRemoveFile = (fileName) => {
     const updated = files.filter(f => f.name !== fileName);
@@ -405,6 +413,7 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
 
   const handleClearAll = () => {
     setFiles([]);
+    setImages([]);
     setFileItems([]);
     setActiveFileIndex(0);
     setImportProgress({ currentFileIndex: 0, currentFileName: '', processed: 0, total: 0 });
@@ -570,6 +579,16 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
         item.preview.committed = true;
         item.preview.import_batch_id = batchId;
         item.preview.import_error = null;
+        // Optional uploads cannot mark an already committed production batch as failed.
+        if (images.length) {
+          try {
+            item.preview.image_upload_result = await savePcpImages(batchId, preview.validRows, images);
+            if (item.preview.image_upload_result.failures.length) toast.warning(`Lote ${preview.general_lot_code} importado. Algumas imagens precisam de novo envio.`);
+          } catch (imageError) {
+            item.preview.image_upload_result = { saved: 0, unchanged: 0, failures: [{ name: 'Imagens', message: imageError.message }] };
+            toast.warning('Produção importada; imagens pendentes. Use Salvar imagens neste lote para tentar novamente.');
+          }
+        }
       } catch (err) {
         if (!batchId && archiveCreatedBeforeBatch) {
           await removeArchivedFile(archiveCreatedBeforeBatch);
@@ -621,7 +640,7 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
               variant="outline"
               size="sm"
               onClick={() => fileRef.current?.click()}
-              disabled={loading || importing}
+              disabled={loading || importing || imageBusy}
               className="text-xs gap-1.5"
             >
               <Plus className="w-3.5 h-3.5" /> Adicionar Arquivos
@@ -630,7 +649,7 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
               variant="ghost"
               size="sm"
               onClick={handleClearAll}
-              disabled={loading || importing}
+              disabled={loading || importing || imageBusy}
               className="text-xs text-rose-500 hover:text-rose-600 gap-1.5"
             >
               <Trash2 className="w-3.5 h-3.5" /> Limpar Todos
@@ -647,6 +666,9 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
         accept=".xlsx,.xls,.csv,.tsv,.txt,.html,.htm,.xml"
         className="hidden"
       />
+
+      <PcpImagesPanel preview={activePreview} images={images} setImages={setImages}
+        busy={loading || importing} onBusyChange={setImageBusy} />
 
       {files.length === 0 ? (
         <div
@@ -719,7 +741,7 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
                       e.stopPropagation();
                       handleRemoveFile(item.file.name);
                     }}
-                    disabled={loading || importing}
+                    disabled={loading || importing || imageBusy}
                   >
                     <X className="w-3.5 h-3.5" />
                   </Button>
@@ -805,7 +827,7 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
                 </div>
                 <Button
                   onClick={handleImportCommitAll}
-                  disabled={importing || loading || combinedMetrics.validPieces === 0}
+                  disabled={importing || loading || imageBusy || combinedMetrics.validPieces === 0}
                   className="bg-[#2d9c4a] hover:bg-[#25823e] text-white font-bold text-sm px-6 h-auto min-h-11 py-3 whitespace-normal w-full sm:w-auto rounded-xl shadow-lg shadow-[#2d9c4a]/20"
                 >
                   {importing ? (
@@ -883,3 +905,4 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
     </div>
   );
 }
+
