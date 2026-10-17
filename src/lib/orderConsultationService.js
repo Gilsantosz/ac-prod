@@ -52,13 +52,15 @@ async function readIds(table,columns,ids,sectorId,signal) {
   for(let i=0;i<keys.length;i+=100) out.push(...await readAll(table,columns,q=>q.in('id',keys.slice(i,i+100)),sectorId,signal));
   return unique(out);
 }
-// Cards load only authorized lot headers. Piece compositions and label sources
+// Cards load only valid, authorized PCP import headers. Standalone order lots
+// remain available through manual search, never through this quick catalogue.
+// Piece compositions and label sources
 // remain behind loadOrderConsultation, called only after a user chooses a card.
 export const ONGOING_LOTS_PAGE_SIZE = 12;
 export async function listOngoingConsultationLots({ after = null } = {}, sectorId, signal) {
   guard(sectorId, signal);
   const generation = getWorkspaceContext()?.generation;
-  if (after && (!['general_lot', 'lot'].includes(after.kind) || !isConsultationTarget(after.kind, after.id)
+  if (after && (after.kind !== 'general_lot' || !isConsultationTarget(after.kind, after.id)
     || typeof after.created_at !== 'string' || !Number.isFinite(Date.parse(after.created_at)))) {
     throw new Error('Página de lotes inválida. Atualize a lista.');
   }
@@ -71,15 +73,15 @@ export async function listOngoingConsultationLots({ after = null } = {}, sectorI
   }), sectorId, signal);
   if (getWorkspaceContext()?.generation !== generation) throw new Error('O setor mudou. Faça uma nova consulta.');
   if (!Array.isArray(data) || data.length > ONGOING_LOTS_PAGE_SIZE + 1 || data.some(row =>
-    !row || typeof row !== 'object' || !['general_lot', 'lot'].includes(row.kind) || !isConsultationTarget(row.kind, row.id)
+    !row || typeof row !== 'object' || row.kind !== 'general_lot' || !isConsultationTarget(row.kind, row.id)
     || typeof row.created_at !== 'string' || !Number.isFinite(Date.parse(row.created_at))
-    || (row.code !== null && typeof row.code !== 'string')
+    || typeof row.code !== 'string' || !row.code.trim()
     || (row.context !== null && typeof row.context !== 'string'))) {
     throw new Error('Não foi possível confirmar a lista de lotes. Tente atualizar.');
   }
   const options = data.slice(0, ONGOING_LOTS_PAGE_SIZE).map(row => ({
     kind: row.kind, id: row.id, code: row.code,
-    label: row.kind === 'general_lot' ? 'Lote geral / carga' : 'Lote do pedido',
+    label: 'Lote',
     context: row.context, created_at: row.created_at,
   }));
   const last = options.at(-1);
@@ -199,3 +201,4 @@ export async function loadPieceLabelSources(pieces, sectorId, signal) {
   }
   return sources;
 }
+

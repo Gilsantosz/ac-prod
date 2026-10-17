@@ -34,12 +34,22 @@ describe('ongoing consultation metadata', () => {
     await listOngoingConsultationLots({ after: first.next_after }, sector);
     expect(mocks.rpc).toHaveBeenLastCalledWith('list_order_consultation_lots_v1', { p_limit: 13, p_after_created_at: row(12).created_at, p_after_id: id(12), p_after_kind: 'general_lot' });
   });
-  it('retains standalone lot identity and strips non-metadata payloads', async () => {
-    mocks.rpc.mockImplementation(name => respond(name === 'can_view_order_consultation' ? true : [{ ...row(4), kind: 'lot', pieces: [{ private: true }], total_parts: 10000 }]));
+  it('labels PCP imports as Lote and strips non-metadata payloads', async () => {
+    mocks.rpc.mockImplementation(name => respond(name === 'can_view_order_consultation' ? true : [{ ...row(4), pieces: [{ private: true }], total_parts: 10000 }]));
     const { options } = await listOngoingConsultationLots({}, sector);
-    expect(options[0]).toMatchObject({ kind: 'lot', label: 'Lote do pedido', id: id(4) });
+    expect(options[0]).toMatchObject({ kind: 'general_lot', label: 'Lote', id: id(4) });
     expect(options[0]).not.toHaveProperty('pieces');
     expect(options[0]).not.toHaveProperty('total_parts');
+  });
+  it('fails closed if an older endpoint returns standalone or mixed legacy order cards', async () => {
+    for (const data of [[{ ...row(4), kind: 'lot', code: '947001' }], [row(1), { ...row(4), kind: 'lot', code: '947001' }]]) {
+      mocks.rpc.mockImplementation(name => respond(name === 'can_view_order_consultation' ? true : data));
+      await expect(listOngoingConsultationLots({}, sector)).rejects.toThrow('confirmar a lista');
+    }
+  });
+  it('allows a finalized PCP import without a legacy filename', async () => {
+    mocks.rpc.mockImplementation(name => respond(name === 'can_view_order_consultation' ? true : [{ ...row(1), context: null }]));
+    expect((await listOngoingConsultationLots({}, sector)).options[0]).toMatchObject({ code: '001234', context: null, label: 'Lote' });
   });
   it('does not read metadata after denial or a failed access check', async () => {
     mocks.rpc.mockReturnValue(respond(false));
@@ -54,7 +64,7 @@ describe('ongoing consultation metadata', () => {
     await expect(listOngoingConsultationLots({}, id(901))).rejects.toThrow('setor mudou');
     const controller = new AbortController(); controller.abort();
     await expect(listOngoingConsultationLots({}, sector, controller.signal)).rejects.toThrow('cancelada');
-    for (const after of [{ kind: 'piece', id: id(1), created_at: row(1).created_at }, { ...row(1), id: '001234' }, { ...row(1), created_at: 'no date' }]) {
+    for (const after of [{ ...row(1), kind: 'lot' }, { kind: 'piece', id: id(1), created_at: row(1).created_at }, { ...row(1), id: '001234' }, { ...row(1), created_at: 'no date' }]) {
       await expect(listOngoingConsultationLots({ after }, sector)).rejects.toThrow('Página de lotes inválida');
     }
     expect(mocks.rpc).not.toHaveBeenCalled();
@@ -69,7 +79,7 @@ describe('ongoing consultation metadata', () => {
     }
   });
   it('fails closed on unreadable, truncated or malformed metadata', async () => {
-    for (const data of [null, [null], [{ ...row(1), context: { invalid: true } }], Array.from({ length: 14 }, (_, i) => row(i)), [{ ...row(1), id: 'display-code' }], [{ ...row(1), kind: 'order' }], [{ ...row(1), code: 1234 }], [{ ...row(1), created_at: null }]]) {
+    for (const data of [null, [null], [{ ...row(1), context: { invalid: true } }], Array.from({ length: 14 }, (_, i) => row(i)), [{ ...row(1), id: 'display-code' }], [{ ...row(1), kind: 'order' }], [{ ...row(1), code: 1234 }], [{ ...row(1), code: null }], [{ ...row(1), code: '   ' }], [{ ...row(1), created_at: null }]]) {
       mocks.rpc.mockImplementation(name => respond(name === 'can_view_order_consultation' ? true : data));
       await expect(listOngoingConsultationLots({}, sector)).rejects.toThrow('confirmar a lista');
     }

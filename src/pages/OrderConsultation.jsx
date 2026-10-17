@@ -184,14 +184,14 @@ export default function OrderConsultation() {
     </section>}
     {showOngoingLots && <section className="space-y-3" aria-labelledby="ongoing-lots-heading" aria-busy={ongoing.isFetching}>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div><h2 id="ongoing-lots-heading" className="text-base font-semibold">Lotes em andamento</h2><p className="mt-1 text-xs text-muted-foreground">Inclui lotes ainda não iniciados e bloqueados. Selecione um cartão para consultar a composição.</p></div>
+        <div><h2 id="ongoing-lots-heading" className="text-base font-semibold">Lotes em andamento</h2><p className="mt-1 text-xs text-muted-foreground">Lotes carregados no PCP, incluindo os ainda não iniciados e bloqueados. Selecione um cartão para consultar a composição.</p></div>
         <Button type="button" variant="outline" size="sm" disabled={!sector?.id || ongoing.isFetching} onClick={refreshLots} className="gap-2 rounded-xl"><RefreshCw className={cn('h-4 w-4', ongoing.isFetching && 'animate-spin')} />Atualizar lotes</Button>
       </div>
       {ongoing.isError && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm"><p>{ongoing.error.message}</p><Button variant="outline" onClick={() => ongoing.refetch()}>Tentar carregar lotes novamente</Button></div>}
       {ongoing.isFetching && <p role="status" className="text-sm text-muted-foreground">Carregando lotes do setor {sector?.name}…</p>}
       {ongoingData?.options?.length > 0 && <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{ongoingData.options.map(option =>
         <button type="button" key={`${option.kind}:${option.id}`} onClick={() => choose(option)} className="rounded-2xl border border-border/60 bg-card p-4 text-left shadow-sm transition hover:border-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          <span className="text-xs text-muted-foreground">{option.label}</span><span className="mt-1 flex items-center justify-between gap-2 text-lg font-bold"><span className="break-all font-mono">{option.code || 'Sem código'}</span><ArrowUpRight className="h-4 w-4 shrink-0 text-primary" /></span>
+          <span className="text-xs text-muted-foreground">{option.label}</span><span className="mt-2 flex items-center justify-between gap-3"><span className="break-all font-mono text-3xl font-extrabold leading-tight tracking-tight text-primary tabular-nums">{option.code}</span><ArrowUpRight className="h-4 w-4 shrink-0 text-primary" /></span>
           <span className="mt-1 block break-words text-xs text-muted-foreground">{option.context || 'Sem descrição complementar'}</span>
           <span className="mt-2 block text-xs text-muted-foreground">Criado em {new Date(option.created_at).toLocaleString('pt-BR')}</span>
         </button>)}</div>}
@@ -341,3 +341,4 @@ function PieceIdentity({ piece, horizontal=false }) {
     {piece.machining_code && <div><p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Usinagem</p><p className="break-all font-mono text-xs font-semibold">{piece.machining_code}</p></div>}
   </div>;
 }
+

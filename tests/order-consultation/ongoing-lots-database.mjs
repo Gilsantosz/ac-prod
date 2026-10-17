@@ -23,8 +23,8 @@ const select = async (profile = 1, sector = 900) => {
   await db.query("SELECT set_config('request.jwt.claim.sub',$1,false), set_config('request.headers',$2,false)", [profile ? id(profile) : '', JSON.stringify(sector ? { 'x-client-info': `acprod-workspace/1/${id(sector)}` } : {})]);
   await db.exec('SET ROLE authenticated');
 };
-const addBatch = async (n, { sector = 900, status = 'processed', code = '001234', createdAt = '2026-10-17T10:00:00Z' } = {}) => {
-  await db.query('INSERT INTO public.promob_import_batches(id,sector_id,status,general_lot_code,file_name,created_at) VALUES($1,$2,$3,$4,$5,$6)', [id(n), id(sector), status, code, `arquivo-${n}.csv`, createdAt]);
+const addBatch = async (n, { sector = 900, status = 'processed', code = '001234', filename = `arquivo-${n}.csv`, createdAt = '2026-10-17T10:00:00Z' } = {}) => {
+  await db.query('INSERT INTO public.promob_import_batches(id,sector_id,status,general_lot_code,file_name,created_at) VALUES($1,$2,$3,$4,$5,$6)', [id(n), id(sector), status, code, filename, createdAt]);
 };
 const addLot = async (n, batch, { sector = 900, status = null, currentStatus = null, cell = 'A', routeCell = null, code = '000007', createdAt = '2026-10-17T10:00:00Z' } = {}) => {
   await db.query('INSERT INTO public.production_lots(id,pcp_import_batch_id,sector_id,status,current_status,current_cell,route_cell,lot_code,order_number,customer_name,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)', [id(n), batch ? id(batch) : null, id(sector), status, currentStatus, cell, routeCell, code, '000123', `Cliente ${n}`, createdAt]);
@@ -71,6 +71,7 @@ try {
   await db.exec(await readFile(new URL('../../supabase/migrations/20261015155356_order_consultation_page_access.sql', import.meta.url), 'utf8'));
   const beforePolicies = (await db.query('SELECT schemaname,tablename,policyname,permissive,roles,cmd,qual,with_check FROM pg_policies ORDER BY schemaname,tablename,policyname')).rows;
   await db.exec(await readFile(new URL('../../supabase/migrations/20261017163500_order_consultation_ongoing_lots.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../../supabase/migrations/20261017172000_order_consultation_valid_pcp_lots.sql', import.meta.url), 'utf8'));
   for (const n of [100, 101, 102, 103, 104, 105, 106, 107, 108]) await addBatch(n);
   await addLot(200, 100); // Unstarted/null states, no piece table or readings.
   await addLot(201, 101, { status: 'blocked', currentStatus: 'pending' });
@@ -85,19 +86,46 @@ try {
   await addLot(210, 108, { status: 'closed' });
   await addLot(211, 108, { status: 'in_progress', cell: 'B' }); // Invisible open sibling must not qualify the batch.
   await addBatch(109, { sector: 901 }); await addLot(212, 109, { sector: 901 });
-  await addLot(213, null, { status: 'imported' });
-  await addBatch(110, { sector: 901 }); await addLot(214, 110); // Parent is outside visible scope: lot-only fallback.
-  await addBatch(111, { status: 'cancelled' }); await addLot(215, 111, { status: 'replacement' }); // Import status does not decide lifecycle.
+  await addLot(213, null, { status: 'imported', code: '947001' });
+  await addBatch(110, { sector: 901 }); await addLot(214, 110); // Invisible parent must not qualify or fall back.
+  await addBatch(111, { status: 'completed' }); await addLot(215, 111, { status: 'replacement' }); // Import completion does not decide production lifecycle.
   await addBatch(112); // No production children: not an ongoing production lot.
+  for (const n of [947002,947003,947004]) await addLot(n, null, { status: 'open', code: String(n) });
+  await addLot(216, 9999); // Broken historical relationship is not a PCP import.
 
   await check('consultation-only role sees unstarted, blocked, mixed and planned-route children without traceability', async () => {
     await select();
     const result = await rows();
     assert.deepEqual(new Set(result.filter(row => row.kind === 'general_lot').map(row => row.id)), new Set([100,101,103,106,107,111].map(id)));
-    assert.deepEqual(new Set(result.filter(row => row.kind === 'lot').map(row => row.id)), new Set([213,214].map(id)));
-    assert.ok(result.every(row => row.code === (row.kind === 'lot' ? '000007' : '001234')));
+    assert.ok(result.every(row => row.kind === 'general_lot' && row.code === '001234'));
     assert.equal(result.filter(row => row.id === id(106)).length, 1);
     assert.ok(!result.some(row => row.id === id(108)), 'invisible open sibling must not reveal batch');
+  });
+  await check('only finalized identified PCP imports qualify, independently of filename and production completion', async () => {
+    await db.exec('RESET ROLE');
+    const invalidStates = ['pending','parsed','processing','importing','error','failed','failed_validation','duplicated','cancelled','canceled',null,''];
+    for (const [i, status] of invalidStates.entries()) {
+      await addBatch(600 + i, { status }); await addLot(1600 + i, 600 + i, { status: 'in_progress' });
+    }
+    for (const [i, code] of [null,'','  '].entries()) {
+      await addBatch(620 + i, { code }); await addLot(1620 + i, 620 + i);
+    }
+    await addBatch(630, { status: 'imported', filename: null }); await addLot(1630, 630);
+    await addBatch(631, { status: ' PROCESSED ' }); await addLot(1631, 631);
+    await select();
+    const result = await rows();
+    assert.deepEqual(result.filter(row => Number(row.id.slice(-12)) >= 600).map(row => row.id), [631,630].map(id));
+    assert.equal(result.find(row => row.id === id(630)).context, null);
+    await db.exec('RESET ROLE');
+    await db.query('DELETE FROM public.production_lots WHERE id BETWEEN $1 AND $2', [id(1600), id(1631)]);
+    await db.query('DELETE FROM public.promob_import_batches WHERE id BETWEEN $1 AND $2', [id(600), id(631)]);
+  });
+  await check('standalone test orders, orphans and missing parents never become quick cards', async () => {
+    await select();
+    const result = await rows();
+    assert.ok(!result.some(row => ['947001','947002','947003','947004'].includes(row.code)));
+    for (const n of [213,214,216,947002,947003,947004]) assert.ok(!result.some(row => row.id === id(n)));
+    assert.ok(result.every(row => row.kind === 'general_lot'));
   });
   await check('terminal primary statuses and absent-status fallbacks exclude every terminal state', async () => {
     await db.exec('RESET ROLE');
@@ -125,9 +153,9 @@ try {
     await select(1, 901); const result = await rows();
     assert.deepEqual(result.map(row => row.id), [id(109)]);
     await select();
-    const orphan = (await rows()).find(row => row.id === id(214));
-    assert.equal(orphan.kind, 'lot'); assert.equal(orphan.code, '000007');
-    assert.ok(!orphan.context.includes('arquivo-110'));
+    const resultInFirstSector = await rows();
+    assert.ok(!resultInFirstSector.some(row => row.id === id(110) || row.id === id(214)));
+    assert.ok(!resultInFirstSector.some(row => row.context?.includes('arquivo-110')));
   });
   await check('denied, inactive, unauthenticated and absent or unauthorized workspace calls fail closed', async () => {
     for (const [profile, sector] of [[2,900],[3,900],[null,900],[1,null],[1,999]]) {
@@ -142,7 +170,7 @@ try {
     await db.exec('RESET ROLE');
     for (let n = 500; n < 531; n++) { await addBatch(n); await addLot(1000 + n, n); }
     await addBatch(532, { createdAt: null }); await addLot(1532, 532);
-    await addLot(530, null); // Same UUID in both tables must remain two distinct targets.
+    await addLot(530, null); // Same UUID in legacy table must not add another card.
     await select();
     const seen = []; let cursor = null;
     for (;;) {
@@ -150,10 +178,10 @@ try {
       if (page.length < 12) break;
       cursor = page.at(-1);
     }
-    assert.equal(seen.length, 41);
-    assert.equal(new Set(seen.map(row => `${row.kind}:${row.id}`)).size, 41);
+    assert.equal(seen.length, 38);
+    assert.equal(new Set(seen.map(row => `${row.kind}:${row.id}`)).size, 38);
     assert.equal(seen.at(-1).id, id(532));
-    assert.deepEqual(seen.filter(row => row.id === id(530)).map(row => row.kind), ['lot', 'general_lot']);
+    assert.deepEqual(seen.filter(row => row.id === id(530)).map(row => row.kind), ['general_lot']);
     assert.ok(seen.filter(row => row.kind === 'general_lot').every(row => row.code === '001234'));
   });
   await check('refresh reflects closing and reopening without relying on import state or detail reads', async () => {
