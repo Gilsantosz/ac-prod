@@ -10,8 +10,9 @@ import {
 import * as XLSX from 'xlsx';
 import { pcpRowIdentity, parsePcpDelimitedText } from '@/lib/pcpImportIdentity.mjs';
 import PcpImagesPanel from './PcpImagesPanel';
+import PcpImportUploadProgress from './PcpImportUploadProgress';
 import { savePcpImages } from '@/lib/pcpImageService';
-import { imageFileKey } from '@/lib/pcpImageMatching.mjs';
+import { imageFileKey, matchPcpImages } from '@/lib/pcpImageMatching.mjs';
 import { sectorRuntime } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { assertSafeImportFile, assertWorksheetBounds } from '@/lib/spreadsheetSecurity';
 
@@ -23,8 +24,20 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
   const [activeFileIndex, setActiveFileIndex] = useState(0);
   const [loading, setLoading] = useState(false);
   const [importing, setImporting] = useState(false);
-  const [importProgress, setImportProgress] = useState({ currentFileIndex: 0, currentFileName: '', processed: 0, total: 0 });
+  const [importProgress, setImportProgress] = useState(null);
+  const [imageProgress, setImageProgress] = useState(null);
+  const importInFlight = useRef(false);
+  const mounted = useRef(true);
   const fileRef = useRef(null);
+  const progressRef = useRef(null);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  useEffect(() => {
+    if (importing) progressRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [importing]);
 
   const cleanCell = (val) => {
     if (val === undefined || val === null) return "";
@@ -362,6 +375,8 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
       }
     });
 
+    setImportProgress(null);
+    setImageProgress(null);
     setFiles(uniqueFiles);
 
     const items = [];
@@ -421,7 +436,8 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
     setImages([]);
     setFileItems([]);
     setActiveFileIndex(0);
-    setImportProgress({ currentFileIndex: 0, currentFileName: '', processed: 0, total: 0 });
+    setImportProgress(null);
+    setImageProgress(null);
     if (fileRef.current) fileRef.current.value = '';
   };
 
@@ -439,6 +455,7 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
 
   // Salva e submete todos os arquivos selecionados para produção em lote
   const handleImportCommitAll = async () => {
+    if (importInFlight.current || loading || imageBusy) return;
     const validItems = fileItems.filter(item => item.preview && item.preview.validRows && item.preview.validRows.length > 0 && !item.preview.committed);
     if (validItems.length === 0) {
       toast.error('Nenhum arquivo válido disponível para importação.');
@@ -447,11 +464,20 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
 
     let importGuard;
     try { importGuard = sectorRuntime.beginLocalWrite(); } catch (error) { toast.error(error.message); return; }
+    importInFlight.current = true;
     setImporting(true);
     try {
     let totalPiecesCreatedAll = 0;
     let successfulFiles = 0;
+    let imagePendingFiles = 0;
     const failedFiles = [];
+    // A selection can span several CSVs. Only warn for images absent from every
+    // selected import, rather than images that belong to a different CSV.
+    const unmatchedImages = images.length
+      ? matchPcpImages(validItems.flatMap(item => item.preview.validRows), images).unmatched.length : 0;
+    setImportProgress({ phase: 'preparing', currentFileIndex: 1, totalFiles: validItems.length,
+      currentFileName: validItems[0].file.name, processed: 0, total: validItems[0].preview.validRows.length });
+    setImageProgress(null);
     const userRes = await supabase.auth.getUser();
     if (userRes.error || !userRes.data.user) throw new Error('Entre novamente para importar o arquivo.');
 
@@ -461,12 +487,25 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
       const fileObj = item.file;
 
       setImportProgress({
+        phase: 'archiving',
         currentFileIndex: fIdx + 1,
         totalFiles: validItems.length,
         currentFileName: fileObj.name,
         processed: 0,
         total: preview.validRows.length,
       });
+
+      const matchingImages = images.length ? matchPcpImages(preview.validRows, images) : null;
+      let latestImageProgress = matchingImages ? {
+        phase: 'waiting', currentFile: '', completed: 0, total: matchingImages.matched.length,
+        saved: 0, unchanged: 0, failed: 0, conflicts: matchingImages.conflicts.length,
+        unmatched: matchingImages.unmatched.length, rejected: matchingImages.rejected.length,
+      } : null;
+      const updateImageProgress = update => {
+        latestImageProgress = { ...latestImageProgress, ...update };
+        if (mounted.current) setImageProgress(latestImageProgress);
+      };
+      setImageProgress(latestImageProgress);
 
       let batchId = preview.import_batch_id || null;
       let archivedPath = preview.raw_xml_storage_path || null;
@@ -540,6 +579,7 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
           chunks.push(preview.validRows.slice(index, index + chunkSize));
         }
 
+        setImportProgress(current => ({ ...current, phase: 'production' }));
         let commitRes = null;
         let processed = 0;
         for (let index = 0; index < chunks.length; index += 1) {
@@ -562,6 +602,7 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
           commitRes = data;
           processed += chunks[index].length;
           setImportProgress({
+            phase: 'production',
             currentFileIndex: fIdx + 1,
             totalFiles: validItems.length,
             currentFileName: fileObj.name,
@@ -577,15 +618,26 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
         item.preview.import_error = null;
         // Optional uploads cannot mark an already committed production batch as failed.
         if (images.length) {
+          setImportProgress(current => ({ ...current, phase: 'images' }));
+          updateImageProgress({ phase: 'preparing' });
           try {
-            item.preview.image_upload_result = await savePcpImages(batchId, preview.validRows, images);
-            if (item.preview.image_upload_result.failures.length) toast.warning(`Lote ${preview.general_lot_code} importado. Algumas imagens precisam de novo envio.`);
+            const result = await savePcpImages(batchId, preview.validRows, images, updateImageProgress);
+            item.preview.image_upload_result = result;
+            const hasImageIssues = result.failures.length > 0 || result.conflicts > 0 || result.rejected > 0;
+            updateImageProgress({ phase: hasImageIssues ? 'partial' : latestImageProgress.total ? 'completed' : 'no_matches', currentFile: '',
+              saved: result.saved, unchanged: result.unchanged, failed: result.failures.length });
+            if (hasImageIssues) imagePendingFiles += 1;
           } catch (imageError) {
-            item.preview.image_upload_result = { saved: 0, unchanged: 0, failures: [{ name: 'Imagens', message: imageError.message }] };
-            toast.warning('Produção importada; imagens pendentes. Use Salvar imagens neste lote para tentar novamente.');
+            imagePendingFiles += 1;
+            item.preview.image_upload_result = { saved: latestImageProgress.saved, unchanged: latestImageProgress.unchanged,
+              failures: [{ name: 'Imagens', message: imageError.message }] };
+            updateImageProgress({ phase: 'error', error: imageError.message });
           }
         }
+        // Show each result immediately, including partial image failures.
+        if (mounted.current) setFileItems([...fileItems]);
       } catch (err) {
+        if (latestImageProgress) updateImageProgress({ phase: 'blocked' });
         if (!batchId && archiveCreatedBeforeBatch) {
           await removeArchivedFile(archiveCreatedBeforeBatch);
         }
@@ -602,8 +654,15 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
     }
 
     setImporting(false);
-    if (failedFiles.length === 0) {
+    const phase = failedFiles.length || imagePendingFiles || unmatchedImages ? (successfulFiles ? 'partial' : 'error') : 'completed';
+    const summary = `${successfulFiles} arquivo(s) confirmado(s) · ${failedFiles.length} com erro · ${imagePendingFiles} com imagens pendentes.${unmatchedImages ? ` ${unmatchedImages} imagem(ns) sem correspondência nos arquivos selecionados.` : ''}`;
+    setImportProgress(current => ({ ...current, phase, message: summary }));
+    if (failedFiles.length === 0 && imagePendingFiles === 0 && unmatchedImages === 0) {
       toast.success(`Importação concluída com sucesso! ${totalPiecesCreatedAll} peças criadas para produção.`);
+    } else if (failedFiles.length === 0 && (imagePendingFiles > 0 || unmatchedImages > 0)) {
+      const imageSummary = [imagePendingFiles ? `${imagePendingFiles} arquivo(s) com imagens pendentes` : '',
+        unmatchedImages ? `${unmatchedImages} imagem(ns) sem correspondência nos arquivos selecionados` : ''].filter(Boolean).join('; ');
+      toast.warning(`Produção importada; ${imageSummary}. Confira a seleção e use Salvar imagens neste lote para tentar novamente.`);
     } else if (successfulFiles > 0) {
       toast.warning(
         `Importação parcial: ${successfulFiles} arquivo(s) concluído(s) e ${failedFiles.length} com erro. ${totalPiecesCreatedAll} peças confirmadas.`
@@ -614,8 +673,11 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
       );
     }
     setFileItems([...fileItems]);
-    } catch (error) { toast.error(error.message); }
-    finally { setImporting(false); importGuard.finish(); }
+    } catch (error) {
+      setImportProgress(current => ({ ...current, phase: 'error', message: error.message }));
+      toast.error(error.message);
+    }
+    finally { importInFlight.current = false; setImporting(false); importGuard.finish(); }
   };
 
   const currentPreviewItem = fileItems[activeFileIndex] || fileItems[0];
@@ -664,6 +726,10 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
         accept=".xlsx,.xls,.csv,.tsv,.txt,.html,.htm,.xml"
         className="hidden"
       />
+
+      <div ref={progressRef} className="scroll-mt-6">
+        <PcpImportUploadProgress progress={importProgress} images={imageProgress} busy={importing} />
+      </div>
 
       <PcpImagesPanel preview={activePreview} images={images} setImages={setImages}
         busy={loading || importing || imageBusy} onBusyChange={setImageBusy} />
@@ -754,30 +820,6 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
               <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-[#2d9c4a]" />
               <p className="text-xs font-semibold">Processando e validando arquivos do PCP...</p>
             </div>
-          )}
-
-          {importing && (
-            <Card className="p-5 border border-[#2d9c4a]/40 bg-[#2d9c4a]/5 space-y-3">
-              <div className="flex items-center justify-between text-xs font-semibold">
-                <span className="flex items-center gap-2 text-foreground">
-                  <RefreshCw className="w-4 h-4 animate-spin text-[#2d9c4a]" />
-                  Importando arquivo {importProgress.currentFileIndex} de {importProgress.totalFiles}: {importProgress.currentFileName}
-                </span>
-                <span className="text-[#2d9c4a] font-bold">
-                  {importProgress.processed} / {importProgress.total} peças
-                </span>
-              </div>
-              <div className="w-full h-2 rounded-full bg-secondary overflow-hidden">
-                <div
-                  className="h-full bg-[#2d9c4a] transition-all duration-300"
-                  style={{
-                    width: importProgress.total > 0
-                      ? `${Math.min(100, Math.round((importProgress.processed / importProgress.total) * 100))}%`
-                      : '0%',
-                  }}
-                />
-              </div>
-            </Card>
           )}
 
           {/* Cards de Métricas Consolidadas dos Arquivos */}
