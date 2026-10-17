@@ -12,6 +12,7 @@ import { pcpRowIdentity, parsePcpDelimitedText } from '@/lib/pcpImportIdentity.m
 import PcpImagesPanel from './PcpImagesPanel';
 import { savePcpImages } from '@/lib/pcpImageService';
 import { imageFileKey } from '@/lib/pcpImageMatching.mjs';
+import { sectorRuntime } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { assertSafeImportFile, assertWorksheetBounds } from '@/lib/spreadsheetSecurity';
 
 export default function PcpImportTab({ preselectedFile, clearPreselected, onPlanImport }) {
@@ -167,11 +168,12 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
       const chunkSize = 500;
       for (let i = 0; i < fileBarcodes.length; i += chunkSize) {
         const chunk = fileBarcodes.slice(i, i + chunkSize);
-        const { data: dbPieces } = await supabase
+        const { data: dbPieces, error: duplicateError } = await supabase
           .from("production_pieces")
           .select("piece_uid")
           .in("piece_uid", chunk);
         
+        if (duplicateError) throw new Error(`Não foi possível conferir peças já importadas: ${duplicateError.message}`);
         if (dbPieces) {
           dbPieces.forEach(p => dbBarcodes.add(p.piece_uid));
         }
@@ -440,12 +442,15 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
       return;
     }
 
+    let importGuard;
+    try { importGuard = sectorRuntime.beginLocalWrite(); } catch (error) { toast.error(error.message); return; }
     setImporting(true);
+    try {
     let totalPiecesCreatedAll = 0;
     let successfulFiles = 0;
     const failedFiles = [];
     const userRes = await supabase.auth.getUser();
-    const userId = userRes.data.user?.id;
+    if (userRes.error || !userRes.data.user) throw new Error('Entre novamente para importar o arquivo.');
 
     for (let fIdx = 0; fIdx < validItems.length; fIdx++) {
       const item = validItems[fIdx];
@@ -494,27 +499,15 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
         }
 
         if (!batchId) {
-          const { data: batch, error: batchError } = await supabase
-            .from("promob_import_batches")
-            .insert({
-              file_name: fileObj.name,
-              general_lot_code: preview.general_lot_code || fileObj.name.replace(/\.[^.]+$/, ''),
-              file_size: fileObj.size,
-              status: "pending",
-              source_type: "xml_upload",
-              source_format: fileObj.name.split('.').pop()?.toLowerCase() || 'xlsx',
-              mapping_profile: "pcp_promob_semicolon_v2",
-              mapping_version: 2,
-              total_lines: preview.total_lines,
-              valid_lines: preview.valid_lines,
-              imported_by: userId,
-              imported_at: new Date().toISOString(),
-              raw_xml_storage_path: archivedPath,
-              retention_until: retentionUntil,
-              backup_status: "realizado",
-            })
-            .select()
-            .single();
+          const { data: batch, error: batchError } = await supabase.rpc('create_pcp_import_batch', { p_file: {
+            file_name: fileObj.name,
+            general_lot_code: preview.general_lot_code || fileObj.name.replace(/\.[^.]+$/, ''),
+            file_size: fileObj.size,
+            source_format: fileObj.name.split('.').pop()?.toLowerCase() || 'xlsx',
+            total_lines: preview.total_lines,
+            valid_lines: preview.valid_lines,
+            raw_xml_storage_path: archivedPath,
+          } });
 
           if (batchError) throw batchError;
           batchId = batch.id;
@@ -618,6 +611,8 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
       );
     }
     setFileItems([...fileItems]);
+    } catch (error) { toast.error(error.message); }
+    finally { setImporting(false); importGuard.finish(); }
   };
 
   const currentPreviewItem = fileItems[activeFileIndex] || fileItems[0];
@@ -668,7 +663,7 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
       />
 
       <PcpImagesPanel preview={activePreview} images={images} setImages={setImages}
-        busy={loading || importing} onBusyChange={setImageBusy} />
+        busy={loading || importing || imageBusy} onBusyChange={setImageBusy} />
 
       {files.length === 0 ? (
         <div

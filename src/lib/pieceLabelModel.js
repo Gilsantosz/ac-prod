@@ -1,6 +1,7 @@
 import { buildOrderConsultationReport } from './exportOrderConsultation';
 import { filterConsultationRows, STAGE_LABELS } from './orderConsultationModel.mjs';
 import { pieceMaterialAppearance } from './pieceMaterialAppearance.mjs';
+import { imageReference } from './pcpImageMatching.mjs';
 import { PIECE_LABEL_FORMAT } from './pieceLabelFormat.mjs';
 
 export const MAX_PIECE_LABELS = 200;
@@ -53,8 +54,10 @@ export function buildPieceLabelData(selection, sources = []) {
       RASTREABILIDADE: physical ? trace : '', IDENTIFICACAO_INTERNA: physical ? '' : trace,
       MATERIA_PRIMA: appearance.material,
       BORDAS: { F: text(p.edge_front), T: text(p.edge_back), E: text(p.edge_left), D: text(p.edge_right) },
+      ORIGEM_DESENHO: { batch_id: p.pcp_import_batch_id, file_key: imageReference(source), raw_cells: cells },
       VEIO: text(p.grain_direction), DESENHO: 'Esquema dimensional',
       OBS: p.is_blocked ? `BLOQUEADA: ${absent(p.block_reason)}` : p.is_replacement ? 'REPOSIÇÃO' : '—',
     };
   });
 }
+

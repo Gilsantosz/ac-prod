@@ -1,6 +1,7 @@
 import { supabase } from '@/lib/supabaseClient';
 import { sectorRuntime } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { matchPcpImages, inspectImage } from './pcpImageMatching.mjs';
+import { inspectDiagram } from './pcpDiagram.mjs';
 
 export const PCP_IMAGE_BUCKET = 'pcp-piece-images';
 export async function loadPcpImages(batchId) {
@@ -36,19 +37,26 @@ export async function savePcpImages(batchId, rows, files, onProgress = () => {})
       while (next < matching.matched.length) {
         const item = matching.matched[next++]; let uploadedPath = null;
         try {
+          let asset;
           const { contentType, sha256 } = await inspectImage(item.file);
           const existing = byKey.get(item.key);
           if (existing) {
             if (existing.sha256 !== sha256) throw new Error('Já existe uma imagem diferente com este nome nesta importação.');
-            result.unchanged++;
+            result.unchanged++; asset = existing;
           } else {
             const path = `${batchId}/${crypto.randomUUID()}/${sha256}.${item.key.split('.').pop().toLowerCase()}`;
             const { error: uploadError } = await supabase.storage.from(PCP_IMAGE_BUCKET).upload(path, item.file, { contentType, upsert: false });
             if (uploadError) throw uploadError;
             uploadedPath = path;
-            const { error } = await supabase.from('pcp_piece_images').insert({ batch_id: batchId, file_key: item.key, original_name: item.file.name, storage_path: path, content_type: contentType, byte_size: item.file.size, sha256, uploaded_by: auth.user.id });
+            const { data: inserted, error } = await supabase.from('pcp_piece_images').insert({ batch_id: batchId, file_key: item.key, original_name: item.file.name, storage_path: path, content_type: contentType, byte_size: item.file.size, sha256, uploaded_by: auth.user.id }).select().single();
             if (error) throw error;
-            uploadedPath = null; result.saved++;
+            uploadedPath = null; result.saved++; asset = inserted;
+          }
+          if (!['detected', 'reviewed'].includes(asset?.diagram_analysis?.status)) {
+            try {
+              const analysis = await inspectDiagram(item.file, item.rows);
+              if (analysis.status === 'detected') await setPcpImageEdges(asset.id, analysis);
+            } catch (error) { (result.warnings ||= []).push({ name: item.file.name, message: `Imagem salva; bordo pendente: ${error.message}` }); }
           }
         } catch (error) {
           if (uploadedPath) {
@@ -61,5 +69,18 @@ export async function savePcpImages(batchId, rows, files, onProgress = () => {})
     }
     await Promise.all(Array.from({ length: Math.min(3, matching.matched.length) }, worker));
     return result;
+  } finally { guard.finish(); }
+}
+
+
+export async function setPcpImageEdges(imageId, analysis) {
+  const guard = sectorRuntime.beginLocalWrite();
+  try {
+    const { data, error } = await supabase.rpc('set_pcp_image_edges', {
+      p_image_id: imageId, p_sides: analysis.sides, p_horizontal_axis: analysis.horizontal_axis,
+      p_status: analysis.status === 'detected' ? 'detected' : 'reviewed',
+    });
+    if (error) throw error;
+    return data;
   } finally { guard.finish(); }
 }
