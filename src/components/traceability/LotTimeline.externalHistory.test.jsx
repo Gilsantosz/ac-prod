@@ -1,0 +1,58 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor, cleanup } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import LotTimeline from './LotTimeline';
+
+const state = vi.hoisted(() => ({ events: [], readings: [], external: [], error: null, context: { id: 'sector-a', generation: 1 } }));
+const fetchExternal = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/externalPackagingHistory', () => ({ fetchExternalPackagingHistory: fetchExternal }));
+vi.mock('@/lib/sectorWorkspaceRuntime.mjs', () => ({
+  getWorkspaceContext: () => state.context, workspaceError: () => new Error('O setor mudou.'),
+}));
+vi.mock('@/hooks/useTraceability', () => ({ KANBAN_STAGES: [{ code: 'packaging', label: 'Embalagem', color: 'text-green-500' }] }));
+vi.mock('@/lib/supabaseClient', () => ({ supabase: {
+  from: table => { const query = { select: () => query, eq: () => query, order: () => query,
+    abortSignal: async () => ({ data: table === 'lot_step_events' ? state.events : state.readings, error: null }) }; return query; },
+} }));
+const externalEvent = {
+  id: 'external-packaging-1', event_type: 'external_reconciliation', event_label: 'Conclusão por conciliação externa',
+  step_code: 'packaging', step_name: 'Embalagem', created_at: '2026-10-17T12:00:00Z', quantity: 0,
+  notes: 'Arquivo faltantes.csv: embalagem confirmada; etapas anteriores inferidas. Não representa coleta de operador.',
+};
+beforeEach(() => {
+  cleanup(); state.events = []; state.readings = []; state.external = []; state.error = null;
+  state.context = { id: 'sector-a', generation: 1 };
+  fetchExternal.mockImplementation(async () => { if (state.error) throw state.error; return state.external; });
+});
+const show = () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+  render(<QueryClientProvider client={client}><LotTimeline trace={{ lots: { data: [
+    { id: 'lot-1', lot_code: '15937', current_stage: 'packaging' },
+  ] } }} /></QueryClientProvider>);
+  fireEvent.click(screen.getByRole('button', { name: /15937/ }));
+};
+describe('LotTimeline external evidence', () => {
+  it('shows external provenance in the timeline separately from the real collection history', async () => {
+    state.external = [externalEvent]; show();
+    expect(await screen.findByText('Conclusão por conciliação externa')).toBeInTheDocument();
+    expect(screen.getByText(/Arquivo faltantes.csv/)).toBeInTheDocument();
+    expect(screen.getByText('Nenhuma coleta registrada para este lote.')).toBeInTheDocument();
+    expect(screen.queryByText('external_reconciliation')).not.toBeInTheDocument();
+    expect(fetchExternal).toHaveBeenCalledWith(expect.objectContaining({ lotId: 'lot-1', signal: expect.any(AbortSignal) }));
+  });
+  it('shows a missing-piece replacement event without a collector approval badge or synthetic quantity', async () => {
+    state.external = [{ ...externalEvent, event_label: 'Reposição por conciliação externa',
+      notes: 'Arquivo faltantes.csv: peça indicada como faltante; reposição solicitada automaticamente.' }];
+    show();
+    expect(await screen.findByText('Reposição por conciliação externa')).toBeInTheDocument();
+    expect(screen.getByText(/reposição solicitada automaticamente/)).toBeInTheDocument();
+    expect(screen.queryByText('Aprovada')).not.toBeInTheDocument();
+    expect(screen.queryByText('1 pç')).not.toBeInTheDocument();
+  });
+  it('displays an explicit incomplete-history error if external history fails', async () => {
+    state.error = new Error('Falha de rede na conciliação externa.'); show();
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Histórico incompleto'));
+    expect(screen.getByRole('alert')).toHaveTextContent('Falha de rede na conciliação externa');
+    expect(screen.queryByText('Nenhum evento de status registrado para este lote')).not.toBeInTheDocument();
+  });
+});

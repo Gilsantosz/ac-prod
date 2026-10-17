@@ -9,6 +9,8 @@
  */
 
 import { supabase } from '@/lib/supabaseClient';
+import { fetchExternalPackagingHistory } from '@/lib/externalPackagingHistory';
+import { getWorkspaceContext, workspaceError } from '@/lib/sectorWorkspaceRuntime.mjs';
 
 // ─── Tipos de origem (espelho do CHECK no banco) ───────────────────────────────
 
@@ -267,15 +269,16 @@ export async function cancelPiece(pieceId, reason) {
  */
 export async function getPieceEvents(pieceId) {
   if (!pieceId) throw new Error('Informe o ID da peça.');
+  const captured = getWorkspaceContext();
+  const [{ data, error }, external] = await Promise.all([
+    supabase.from('production_events').select('*').eq('piece_id', pieceId)
+      .order('created_at', { ascending: true }),
+    fetchExternalPackagingHistory({ pieceId }),
+  ]);
 
-  const { data, error } = await supabase
-    .from('production_events')
-    .select('*')
-    .eq('piece_id', pieceId)
-    .order('created_at', { ascending: true });
-
+  if (captured && getWorkspaceContext() !== captured) throw workspaceError();
   if (error) throw new Error(`Falha ao buscar eventos: ${error.message}`);
-  return data || [];
+  return [...(data || []), ...external].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
 }
 
 // ─── Buscar eventos recentes (para dashboard de rastreabilidade) ───────────────

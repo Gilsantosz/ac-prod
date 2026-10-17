@@ -1,0 +1,21 @@
+name: Conciliação externa de embalagem
+on:
+  pull_request:
+    branches: [main]
+    paths: ['src/lib/external*', 'src/components/consultation/External*', 'src/components/users/*', 'src/pages/OrderConsultation*', 'src/lib/productionPieceService*', 'src/components/traceability/LotTimeline*', 'supabase/migrations/*external_packaging*', 'tests/external-reconciliation/**', '.github/workflows/external-packaging-ci.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  reconciliation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v6
+        with: {node-version: 22, cache: npm}
+      - run: npm ci
+      - run: node tests/external-reconciliation/database.mjs
+      - run: node tests/external-reconciliation/operational-metrics-database.mjs
+      - run: npx vitest run src/lib/externalCompletionCsv.test.js src/lib/externalPackagingService.test.js src/components/consultation/ExternalPackagingPanel.test.jsx src/lib/productionPieceService.externalHistory.test.js src/components/traceability/LotTimeline.externalHistory.test.jsx

@@ -1,0 +1,251 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+const service = vi.hoisted(() => ({
+  applyExternalPackagingChunk: vi.fn(), confirmExternalPackaging: vi.fn(), downloadExternalPackagingFile: vi.fn(),
+  loadExternalPackaging: vi.fn(), previewExternalPackaging: vi.fn(), readExternalPackagingFile: vi.fn(),
+  stopExternalPackaging: vi.fn(),
+}));
+vi.mock('@/lib/externalPackagingService', () => ({ ...service, EXTERNAL_PACKAGING_MAPPING_FIELDS: ['identifier', 'lot', 'order', 'quantity', 'machining'] }));
+import { decodeExternalCompletionCsv } from '@/lib/externalCompletionCsv.mjs';
+import ExternalPackagingPanel from './ExternalPackagingPanel';
+import ExternalPackagingPermissionPanel from '@/components/users/ExternalPackagingPermissionPanel';
+
+const base = { can_mutate: true, sector_id: 'sector-lsm', lot_code: '15924', active: null, latest: null, history: [], rows: [], has_more: false };
+const summary = { id: 'import-1', file_name: 'faltantes.csv', state: 'preview', created_at: '2026-10-17T15:00:00Z', total: 3, processed: 0, missing_count: 1, completion_count: 2, conflict_count: 0, invalid_count: 0, can_apply: true, errors: [] };
+const missing = { piece_id: 'piece-1', traceability_code: '000000000000750647100000002', order_number: '00146377', piece_name: 'BASE TESTE', source_row: 2, replacement_code: 'REP-100', result: 'replacement_requested', reason: 'Peça ainda não embalada.' };
+const selected = new File(['Lote;Pedido;Código de barras;Quantidade\n15924;00146377;000000000000750647100000002;1,0000'], 'faltantes.csv', { type: 'text/csv' });
+const parsed = decodeExternalCompletionCsv(new TextEncoder().encode('Lote;Pedido;Código de barras;Quantidade\n15924;00146377;000000000000750647100000002;1,0000'));
+const readResult = { parsed, mapping: parsed.mapping };
+const declaration = () => screen.getByRole('checkbox', { name: /Declaro que o CSV contém a lista completa/ });
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  service.loadExternalPackaging.mockResolvedValue(base);
+  service.readExternalPackagingFile.mockResolvedValue(readResult);
+  service.previewExternalPackaging.mockResolvedValue(summary);
+  service.confirmExternalPackaging.mockResolvedValue({ ...summary, state: 'applying' });
+  service.applyExternalPackagingChunk.mockResolvedValue({ ...summary, state: 'completed', processed: 3 });
+  service.downloadExternalPackagingFile.mockResolvedValue(undefined);
+  service.stopExternalPackaging.mockResolvedValue({ ...summary, state: 'stopped', processed: 1 });
+});
+afterEach(cleanup);
+
+describe('painel de faltantes de embalagem por arquivo', () => {
+  it('shows persisted missing pieces and original file to viewers without granting mutation controls', async () => {
+    service.loadExternalPackaging.mockResolvedValue({ ...base, can_mutate: false, active: { ...summary, state: 'completed' }, rows: [missing] });
+    render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" />);
+    expect(await screen.findByText('Arquivo vigente: faltantes.csv')).toBeInTheDocument();
+    expect(screen.getByText('00146377')).toHaveClass('font-bold');
+    expect(screen.getByText(/000000000000750647100000002/)).toBeInTheDocument();
+    expect(screen.getByText('Reposição solicitada')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Conciliar faltantes por CSV' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Baixar CSV original' }));
+    expect(service.downloadExternalPackagingFile).toHaveBeenCalledWith('import-1', 'sector-lsm');
+  });
+
+  it('shows both source and current codes for a unique lot/order/Item match and counts exact versus compound matches', async () => {
+    const matched = { ...summary, state: 'completed', exact_match_count: 1, compound_match_count: 1 };
+    service.loadExternalPackaging.mockResolvedValue({ ...base, can_mutate: false, active: matched, rows: [
+      { ...missing, traceability_code: '10001234', source_identifier: '000000000000750647100000002', source_machining: 'BASE.TESTE', match_method: 'order_item' },
+      { ...missing, piece_id: 'piece-2', source_row: 3, traceability_code: '10005678', source_identifier: '10005678', match_method: 'barcode' },
+    ] });
+    render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" />);
+    expect(await screen.findByText('10001234')).toBeInTheDocument();
+    expect(screen.getByText('000000000000750647100000002')).toBeInTheDocument();
+    expect(screen.getByText('BASE.TESTE')).toBeInTheDocument();
+    expect(screen.getByText('Lote + pedido + Item · linha 2')).toBeInTheDocument();
+    expect(screen.getByText('Código de barras exato · linha 3')).toBeInTheDocument();
+    expect(screen.getByText(/Correspondências do CSV/)).toHaveTextContent('1 por código de barras · 1 por Lote + pedido + Item');
+    expect(screen.getAllByText(/Código no CSV/)).toHaveLength(1);
+  });
+
+  it('explains unique compound matching and blocks a preview with ambiguous Item or unknown pieces', async () => {
+    service.loadExternalPackaging.mockResolvedValue({ ...base, latest: {
+      ...summary, can_apply: false, invalid_count: 2, exact_match_count: 0, compound_match_count: 1,
+      errors: ['Mais de uma peça corresponde ao mesmo lote, pedido e Item.', 'Item sem correspondência no lote selecionado.'],
+    } });
+    render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Revisar prévia' }));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText(/somente com uma correspondência única no lote selecionado/)).toBeInTheDocument();
+    expect(within(dialog).getByText('Mais de uma peça corresponde ao mesmo lote, pedido e Item.')).toBeInTheDocument();
+    expect(within(dialog).getByText('Item sem correspondência no lote selecionado.')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Confirmar baixas e reposições' })).toBeDisabled();
+    expect(service.confirmExternalPackaging).not.toHaveBeenCalled();
+  });
+
+  it('requires explicit full-lot declaration, server preview and exact lot confirmation before processing', async () => {
+    const onApplied = vi.fn();
+    render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" onApplied={onApplied} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Conciliar faltantes por CSV' }));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText(/lote geral inteiro/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/Não gera leitura fictícia/)).toBeInTheDocument();
+    await userEvent.upload(within(dialog).getByLabelText('CSV de peças ainda não embaladas'), selected);
+    const previewButton = within(dialog).getByRole('button', { name: 'Gerar prévia do arquivo' });
+    expect(previewButton).toBeDisabled();
+    await userEvent.click(declaration());
+    service.loadExternalPackaging.mockResolvedValue({ ...base, latest: summary, rows: [missing] });
+    await userEvent.click(previewButton);
+    expect(await within(dialog).findByText('Prévia salva · faltantes.csv')).toBeInTheDocument();
+    expect(service.previewExternalPackaging).toHaveBeenCalledWith({ batchId: 'batch-1', file: selected, mapping: parsed.mapping }, 'sector-lsm');
+    expect(service.confirmExternalPackaging).not.toHaveBeenCalled();
+    const confirmButton = within(dialog).getByRole('button', { name: 'Confirmar baixas e reposições' });
+    expect(confirmButton).toBeDisabled();
+    await userEvent.type(within(dialog).getByLabelText('Confirmação do lote geral'), '1592');
+    expect(confirmButton).toBeDisabled();
+    await userEvent.type(within(dialog).getByLabelText('Confirmação do lote geral'), '4');
+    service.loadExternalPackaging.mockResolvedValue({ ...base, active: { ...summary, state: 'completed', processed: 3 }, latest: { ...summary, state: 'completed', processed: 3 }, rows: [missing] });
+    await userEvent.click(confirmButton);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(service.confirmExternalPackaging).toHaveBeenCalledWith('import-1', '15924', 'sector-lsm');
+    expect(service.applyExternalPackagingChunk).toHaveBeenCalledWith('import-1', 'sector-lsm');
+    expect(onApplied).toHaveBeenCalledOnce();
+    expect(await screen.findByText('Arquivo vigente: faltantes.csv')).toBeInTheDocument();
+  });
+
+  it('refuses confirmation of a saved preview after selecting a new local file or changing mapping', async () => {
+    service.loadExternalPackaging.mockResolvedValue({ ...base, latest: summary });
+    render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Revisar prévia' }));
+    expect(screen.getByRole('button', { name: 'Confirmar baixas e reposições' })).toBeInTheDocument();
+    await userEvent.upload(screen.getByLabelText('CSV de peças ainda não embaladas'), selected);
+    await screen.findByText(/faltantes.csv · 1 registros/);
+    expect(screen.queryByRole('button', { name: 'Confirmar baixas e reposições' })).not.toBeInTheDocument();
+    expect(service.confirmExternalPackaging).not.toHaveBeenCalled();
+  });
+
+  it('shows invalid source rows and prevents server preview for duplicates', async () => {
+    const duplicateParsed = decodeExternalCompletionCsv(new TextEncoder().encode('Lote;Pedido;Código de barras;Quantidade\n15924;1;001;1\n15924;2;001;1'));
+    service.readExternalPackagingFile.mockResolvedValue({ parsed: duplicateParsed, mapping: duplicateParsed.mapping });
+    render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Conciliar faltantes por CSV' }));
+    await userEvent.upload(screen.getByLabelText('CSV de peças ainda não embaladas'), selected);
+    await userEvent.click(declaration());
+    expect(await screen.findByText('2 linha(s) precisam de correção. Nenhuma baixa será confirmada.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Gerar prévia do arquivo' })).toBeDisabled();
+    expect(service.previewExternalPackaging).not.toHaveBeenCalled();
+  });
+
+  it('blocks server conflicts instead of treating them as a completed import', async () => {
+    service.loadExternalPackaging.mockResolvedValue({ ...base, latest: { ...summary, can_apply: false, conflict_count: 1, errors: ['Peça já embalada consta na lista de faltantes.'] } });
+    render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Revisar prévia' }));
+    expect(screen.getByText('Peça já embalada consta na lista de faltantes.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Confirmar baixas e reposições' })).toBeDisabled();
+  });
+
+  it('resumes a saved partial operation and reports a failure without retrying or claiming completion', async () => {
+    const onApplied = vi.fn();
+    const applying = { ...summary, state: 'applying', processed: 1 };
+    service.loadExternalPackaging.mockResolvedValue({ ...base, latest: applying });
+    service.applyExternalPackagingChunk.mockRejectedValue(new Error('Conexão interrompida.'));
+    render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" onApplied={onApplied} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Retomar processamento' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Conexão interrompida.*permanece salvo/);
+    expect(service.applyExternalPackagingChunk).toHaveBeenCalledOnce();
+    expect(service.confirmExternalPackaging).not.toHaveBeenCalled();
+    expect(onApplied).toHaveBeenCalledOnce();
+    expect(screen.getByRole('button', { name: 'Retomar processamento' })).toBeEnabled();
+  });
+
+  it('stops a non-progressing chunk loop instead of issuing unlimited mutation calls', async () => {
+    const applying = { ...summary, state: 'applying', processed: 1 };
+    service.loadExternalPackaging.mockResolvedValue({ ...base, latest: applying });
+    service.applyExternalPackagingChunk.mockResolvedValue(applying);
+    render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Retomar processamento' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('processamento não avançou');
+    expect(service.applyExternalPackagingChunk).toHaveBeenCalledOnce();
+  });
+
+  it('stops scheduling further chunks after leaving the consultation page', async () => {
+    const onApplied = vi.fn();
+    const applying = { ...summary, state: 'applying', processed: 1 };
+    let finishChunk;
+    service.loadExternalPackaging.mockResolvedValue({ ...base, latest: applying });
+    service.applyExternalPackagingChunk.mockImplementation(() => new Promise(resolve => { finishChunk = resolve; }));
+    const { unmount } = render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" onApplied={onApplied} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Retomar processamento' }));
+    expect(service.applyExternalPackagingChunk).toHaveBeenCalledOnce();
+    unmount();
+    finishChunk({ ...applying, processed: 2 });
+    await Promise.resolve(); await Promise.resolve();
+    expect(service.applyExternalPackagingChunk).toHaveBeenCalledOnce();
+    expect(onApplied).not.toHaveBeenCalled();
+  });
+
+  it('requires a concrete interruption confirmation and retains applied effects and the previous active file', async () => {
+    const applying = { ...summary, state: 'applying', processed: 1 };
+    const active = { ...summary, id: 'prior-import', file_name: 'anterior.csv', state: 'completed', processed: 3 };
+    service.loadExternalPackaging.mockResolvedValue({ ...base, latest: applying, active });
+    render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Interromper restante' }));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText(/Foram processadas 1 de 3 peças/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/não desfaz os blocos aplicados/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/CSV original e o histórico serão preservados/)).toBeInTheDocument();
+    expect(service.stopExternalPackaging).not.toHaveBeenCalled();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Voltar' }));
+    expect(service.stopExternalPackaging).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Interromper restante' }));
+    const stopped = { ...summary, state: 'stopped', processed: 1 };
+    service.loadExternalPackaging.mockResolvedValue({ ...base, latest: stopped, active, history: [stopped, active] });
+    await userEvent.click(screen.getByRole('button', { name: 'Confirmar interrupção' }));
+    expect(await screen.findByText(/Conciliação interrompida após 1 de 3 peças/)).toBeInTheDocument();
+    expect(service.stopExternalPackaging).toHaveBeenCalledWith('import-1', 'sector-lsm');
+    expect(service.stopExternalPackaging).toHaveBeenCalledOnce();
+    expect(service.applyExternalPackagingChunk).not.toHaveBeenCalled();
+    expect(service.confirmExternalPackaging).not.toHaveBeenCalled();
+    expect(screen.getByText('Arquivo vigente: anterior.csv')).toBeInTheDocument();
+    expect(screen.getByText(/Interrompida · efeitos aplicados preservados/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Conciliar faltantes por CSV' })).toBeEnabled();
+  });
+
+  it('pauses scheduling after the current chunk before allowing the user to interrupt remaining chunks', async () => {
+    const applying = { ...summary, state: 'applying', processed: 1 };
+    let finishChunk;
+    service.loadExternalPackaging.mockResolvedValue({ ...base, latest: applying });
+    service.applyExternalPackagingChunk.mockImplementation(() => new Promise(resolve => { finishChunk = resolve; }));
+    render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Retomar processamento' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Interromper restante' }));
+    expect(screen.getByRole('button', { name: 'Confirmar interrupção' })).toBeDisabled();
+    expect(screen.getByText(/Nenhum novo bloco será iniciado/)).toBeInTheDocument();
+    finishChunk({ ...applying, processed: 2 });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Confirmar interrupção' })).toBeEnabled());
+    expect(service.applyExternalPackagingChunk).toHaveBeenCalledOnce();
+    expect(service.stopExternalPackaging).not.toHaveBeenCalled();
+  });
+
+  it('pages retained missing rows without omitting later rows', async () => {
+    service.loadExternalPackaging.mockResolvedValue({ ...base, active: { ...summary, state: 'completed' }, rows: [missing], has_more: true });
+    render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" />);
+    const next = await screen.findByRole('button', { name: 'Próxima' });
+    service.loadExternalPackaging.mockResolvedValue({ ...base, active: { ...summary, state: 'completed' }, rows: [{ ...missing, source_row: 102, traceability_code: 'FINAL-001' }], has_more: false });
+    await userEvent.click(next);
+    expect(await screen.findByText(/FINAL-001/)).toBeInTheDocument();
+    expect(service.loadExternalPackaging).toHaveBeenLastCalledWith('batch-1', 'sector-lsm', undefined, 100);
+    expect(screen.getByRole('button', { name: 'Próxima' })).toBeDisabled();
+  });
+
+  it('does not retain a previous lot file or preview after switching lot scope', async () => {
+    service.loadExternalPackaging.mockResolvedValue({ ...base, active: { ...summary, state: 'completed' }, rows: [missing] });
+    const { rerender } = render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" />);
+    await screen.findByText('Arquivo vigente: faltantes.csv');
+    service.loadExternalPackaging.mockResolvedValue({ ...base, lot_code: '15925' });
+    rerender(<ExternalPackagingPanel batchId="batch-2" sectorId="sector-lsm" />);
+    await screen.findByText('Nenhum arquivo de faltantes foi confirmado para este lote.');
+    expect(screen.queryByText(/000000000000750647100000002/)).not.toBeInTheDocument();
+  });
+
+  it('exposes the purpose-specific permission separately and retains unrelated permissions', () => {
+    const onChange = vi.fn();
+    render(<ExternalPackagingPermissionPanel permissions={{ view_order_consultation: true }} onChange={onChange} />);
+    const checkbox = screen.getByRole('checkbox', { name: /Conciliar faltantes, confirmar baixas externas/ });
+    expect(checkbox).not.toBeChecked();
+    fireEvent.click(checkbox);
+    expect(onChange).toHaveBeenCalledWith({ view_order_consultation: true, manage_external_packaging: true });
+  });
+});
