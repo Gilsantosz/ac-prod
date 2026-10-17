@@ -217,9 +217,9 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied })
       <div className="overflow-x-auto rounded-xl border border-border"><table className="w-full text-left text-sm">
         <thead className="bg-muted/50 text-xs text-muted-foreground"><tr><th className="p-3">Pedido / Rastreabilidade</th><th className="p-3">Peça</th><th className="p-3">Situação</th><th className="p-3">Reposição / Observação</th></tr></thead>
         <tbody>{data.rows.map((row, index) => <tr key={`${row.source_row}:${row.piece_id || index}`} className="border-t border-border align-top">
-          <td className="space-y-1 p-3"><p className="font-bold">{row.order_number || 'Pedido não identificado'}</p>
-            <p className="break-all text-xs">Rastreabilidade no LeoFlow: <span className="font-mono">{row.traceability_code || 'Não identificada'}</span></p>
-            {row.source_identifier && (row.match_method === 'order_item' || row.source_identifier !== row.traceability_code) && <p className="break-all text-xs">Código no CSV: <span className="font-mono">{row.source_identifier}</span></p>}
+          <td className="space-y-1 p-3"><p className="font-bold">{row.order_number || 'Pedido no LeoFlow não identificado'}</p>
+            <p className="break-all text-xs">Rastreabilidade no LeoFlow: <span className="font-mono">{row.piece_id && row.traceability_code ? row.traceability_code : 'Não identificada'}</span></p>
+            {row.source_identifier && (!row.piece_id || row.match_method === 'order_item' || row.source_identifier !== row.traceability_code) && <p className="break-all text-xs">Código no CSV: <span className="font-mono">{row.source_identifier}</span></p>}
             {row.source_machining && <p className="break-all text-xs">Item no CSV: <span className="font-mono">{row.source_machining || '—'}</span></p>}
             <p className="text-xs text-muted-foreground">{row.match_method === 'order_item' ? 'Lote + pedido + Item' : row.match_method === 'barcode' ? 'Código de barras exato' : 'Identificação pendente'} · linha {row.source_row}</p>
           </td>

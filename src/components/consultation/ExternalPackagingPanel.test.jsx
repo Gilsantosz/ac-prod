@@ -60,6 +60,24 @@ describe('painel de faltantes de embalagem por arquivo', () => {
     expect(screen.getAllByText(/Código no CSV/)).toHaveLength(1);
   });
 
+  it('shows an unmatched source barcode only as CSV evidence when the backend repeats it in traceability_code', async () => {
+    const sourceIdentifier = '146400000000750745900000002';
+    service.loadExternalPackaging.mockResolvedValue({ ...base, latest: { ...summary, can_apply: false, invalid_count: 1 }, rows: [{
+      piece_id: null, traceability_code: sourceIdentifier, source_identifier: sourceIdentifier,
+      order_number: null, source_machining: 'BASE.TESTE', piece_name: null, source_row: 8,
+      match_method: null, result: 'invalid', reason: 'Peça não identificada no lote selecionado.',
+    }] });
+    render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" />);
+    const sourceCode = await screen.findByText(sourceIdentifier);
+    const row = sourceCode.closest('tr');
+    expect(within(row).getByText('Pedido no LeoFlow não identificado')).toBeInTheDocument();
+    expect(within(row).getByText('Não identificada').closest('p')).toHaveTextContent('Rastreabilidade no LeoFlow: Não identificada');
+    expect(sourceCode.closest('p')).toHaveTextContent(`Código no CSV: ${sourceIdentifier}`);
+    expect(within(row).getAllByText(sourceIdentifier)).toHaveLength(1);
+    expect(within(row).queryByText('146400')).not.toBeInTheDocument();
+    expect(service.confirmExternalPackaging).not.toHaveBeenCalled();
+  });
+
   it('explains unique compound matching and blocks a preview with ambiguous Item or unknown pieces', async () => {
     service.loadExternalPackaging.mockResolvedValue({ ...base, latest: {
       ...summary, can_apply: false, invalid_count: 2, exact_match_count: 0, compound_match_count: 1,
