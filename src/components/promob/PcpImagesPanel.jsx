@@ -5,6 +5,8 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { supabase } from '@/lib/supabaseClient';
 import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
+import PcpImageEdges from './PcpImageEdges';
+import { inspectDiagram, diagramMeters } from '@/lib/pcpDiagram.mjs';
 import { IMAGE_ACCEPT, matchPcpImages } from '@/lib/pcpImageMatching.mjs';
 import { loadPcpImages, loadPcpImageRows, savePcpImages, PCP_IMAGE_BUCKET } from '@/lib/pcpImageService';
 
@@ -39,6 +41,8 @@ export default function PcpImagesPanel({ preview, images, setImages, busy, onBus
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
   const [page, setPage] = useState(0);
+  const [analyses, setAnalyses] = useState({});
+  const [analyzing, setAnalyzing] = useState(false);
   const batchId = mode === 'existing' ? chosen?.id : preview?.import_batch_id;
   const rows = mode === 'existing' ? storedRows : preview?.validRows || [];
   const disabled = busy || saving || loading;
@@ -86,9 +90,34 @@ export default function PcpImagesPanel({ preview, images, setImages, busy, onBus
     } catch (e) { setError(e.message); }
     finally { setSaving(false); onBusyChange(false); setProgress(null); }
   }
-  const galleryMap = new Map(saved.map(asset => [asset.file_key, { key: asset.file_key, stored: asset, rows: matches.references.get(asset.file_key) || [] }]));
-  matches.matched.forEach(item => { if (!galleryMap.has(item.key)) galleryMap.set(item.key, item); });
-  const gallery = [...galleryMap.values()];
+  const gallery = useMemo(() => {
+    const map = new Map(saved.map(asset => [asset.file_key, { key: asset.file_key, stored: asset, rows: matches.references.get(asset.file_key) || [] }]));
+    matches.matched.forEach(item => { if (!map.has(item.key)) map.set(item.key, item); });
+    return [...map.values()];
+  }, [saved, matches]);
+  useEffect(() => {
+    let active = true;
+    const results = Object.fromEntries(gallery.filter(item => item.stored).map(item => [item.key, item.stored.diagram_analysis]));
+    setAnalyses(results); setAnalyzing(gallery.some(item => item.file));
+    (async () => {
+      for (const item of gallery) {
+        if (!active) return;
+        if (!item.file) continue;
+        try { results[item.key] = await inspectDiagram(item.file, item.rows); }
+        catch (e) { results[item.key] = { status: 'pending', reason: e.message }; }
+        if (active) setAnalyses({ ...results });
+        await new Promise(resolve => setTimeout(resolve, 0));
+      }
+      if (active) setAnalyzing(false);
+    })();
+    return () => { active = false; };
+  }, [gallery]);
+  const edgeTotals = gallery.reduce((sum, item) => {
+    const value = diagramMeters(analyses[item.key], item.rows);
+    if (value !== null) { sum.meters += value; sum.pieces += item.rows.length; }
+    return sum;
+  }, { meters: 0, pieces: 0 });
+  async function refreshImages() { setSaved(await loadPcpImages(batchId)); }
   const report = result || (mode === 'current' ? preview?.image_upload_result : null);
   return <Card className="p-4 sm:p-5 border border-border bg-card space-y-4 min-w-0">
     <div><h4 className="font-semibold flex items-center gap-2"><ImagePlus className="w-5 h-5 text-[#2d9c4a]" /> Imagens das peças <span className="text-xs font-normal text-muted-foreground">Opcional</span></h4>
@@ -114,13 +143,19 @@ export default function PcpImagesPanel({ preview, images, setImages, busy, onBus
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-center text-xs">
       {[['Imagens correspondentes', matches.matched.length], ['Peças com imagem', matches.linkedPieces], ['Referências sem imagem', matches.missing.length], ['Imagens já salvas', saved.length]].map(([label, value]) => <div key={label} className="rounded-xl border border-border bg-secondary/20 p-3"><strong className="block text-xl text-foreground">{value}</strong><span className="text-muted-foreground">{label}</span></div>)}
     </div>
+    <div className="rounded-xl border border-border bg-secondary/20 p-3 text-sm space-y-1">
+      <strong>Bordo B1 identificado: {edgeTotals.meters.toLocaleString('pt-BR', { maximumFractionDigits: 5 })} m</strong>
+      <p className="text-xs text-muted-foreground">{edgeTotals.pieces} de {rows.length} peça(s) com metragem definida. Total parcial: peças sem imagem ou com leitura pendente não entram nesta soma. Comprimento dos lados em milímetros ÷ 1.000, multiplicado pela quantidade. Sem acréscimo de perda.</p>
+      {analyzing && <p role="status" className="text-xs">Lendo marcações B1 dos desenhos…</p>}
+    </div>
     {(matches.unmatched.length > 0 || matches.conflicts.length > 0 || matches.rejected.length > 0 || matches.missing.length > 0) && <details className="text-xs space-y-2"><summary className="cursor-pointer text-amber-600">Conferir pendências: {matches.unmatched.length} sem correspondência · {matches.conflicts.length} nomes repetidos · {matches.rejected.length} ignorados</summary>
       <div className="max-h-48 overflow-auto space-y-1 break-all">{matches.unmatched.map((f,i) => <p key={`u${i}`}>Sem correspondência: {f.webkitRelativePath || f.name}</p>)}{matches.conflicts.map(c => <p key={c.key}>Nome repetido: {c.key} — {c.files.map(f => f.webkitRelativePath || f.name).join(' / ')}</p>)}{matches.rejected.map((r,i) => <p key={`r${i}`}>{r.file.name}: {r.reason}</p>)}{matches.missing.map(key => <p key={`m${key}`}>Imagem não selecionada: {key}</p>)}</div>
     </details>}
     {batchId ? <Button disabled={disabled || !matches.matched.length || Boolean(error)} onClick={upload} className="bg-[#2d9c4a] hover:bg-[#25823e] text-white"><Upload className="w-4 h-4 mr-2" />Salvar imagens neste lote</Button> : <p className="text-xs text-muted-foreground">As imagens correspondentes serão salvas após confirmar a importação. Você também pode adicioná-las depois em “Lote já importado”.</p>}
     {progress && <p role="status" className="text-sm">Enviando imagens: {progress.completed} / {progress.total}</p>}
-    {report && <div role="status" className="text-xs space-y-1"><p>{report.saved} salva(s) · {report.unchanged} já existente(s) · {report.failures.length} falha(s)</p>{report.failures.map((f,i) => <p key={i} className="text-amber-600 break-words">{f.name}: {f.message}</p>)}</div>}
-    {gallery.length > 0 && <><div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-6 gap-3">{gallery.slice(page*24,(page+1)*24).map(item => <div key={item.key} className="rounded-xl border border-border p-2 min-w-0 space-y-2"><ImagePreview file={item.file} stored={item.stored} name={item.key} /><p className="text-xs font-medium break-all">{item.key}</p><p className="text-xs text-muted-foreground">{item.rows.length} peça(s) · {item.stored ? 'Salva' : 'Selecionada'}</p><details className="text-xs"><summary className="cursor-pointer">Ver peças</summary><div className="max-h-32 overflow-auto space-y-1">{item.rows.map((row,i) => <p key={i} className="break-words">Pedido {row.clientLotCode || row.raw_cells?.[28]} · {row.barcode || row.raw_cells?.[14] || row.machiningCode} · {row.pieceName || row.raw_cells?.[11]}</p>)}</div></details></div>)}</div>
+    {report && <div role="status" className="text-xs space-y-1"><p>{report.saved} salva(s) · {report.unchanged} já existente(s) · {report.failures.length} falha(s)</p>{(report.warnings || []).map((w,i) => <p key={`w${i}`} className="text-amber-600">{w.name}: {w.message}</p>)}{report.failures.map((f,i) => <p key={i} className="text-amber-600 break-words">{f.name}: {f.message}</p>)}</div>}
+    {gallery.length > 0 && <><div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-6 gap-3">{gallery.slice(page*24,(page+1)*24).map(item => <div key={item.key} className="rounded-xl border border-border p-2 min-w-0 space-y-2"><ImagePreview file={item.file} stored={item.stored} name={item.key} /><p className="text-xs font-medium break-all">{item.key}</p><p className="text-xs text-muted-foreground">{item.rows.length} peça(s) · {item.stored ? 'Salva' : 'Selecionada'}</p><PcpImageEdges item={item} analysis={analyses[item.key]} disabled={disabled} onBusyChange={onBusyChange} onSaved={refreshImages} /><details className="text-xs"><summary className="cursor-pointer">Ver peças</summary><div className="max-h-32 overflow-auto space-y-1">{item.rows.map((row,i) => <p key={i} className="break-words">Pedido {row.clientLotCode || row.raw_cells?.[28]} · {row.barcode || row.raw_cells?.[14] || row.machiningCode} · {row.pieceName || row.raw_cells?.[11]}</p>)}</div></details></div>)}</div>
       {gallery.length > 24 && <div className="flex items-center gap-3"><Button size="sm" variant="outline" disabled={page === 0} onClick={() => setPage(p => p-1)}>Anterior</Button><span className="text-xs">{page+1} / {Math.ceil(gallery.length/24)}</span><Button size="sm" variant="outline" disabled={(page+1)*24 >= gallery.length} onClick={() => setPage(p => p+1)}>Próxima</Button></div>}</>}
   </Card>;
 }
+

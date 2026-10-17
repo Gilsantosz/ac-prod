@@ -4,6 +4,7 @@ import { buildPieceLabelData, selectPieceLabels } from './pieceLabelModel';
 import { decorateConsultationPieces } from './orderConsultationModel.mjs';
 import { sectorRuntime } from './sectorWorkspaceRuntime.mjs';
 const mocks = vi.hoisted(() => ({ sources: vi.fn(), docs: [], createUrl: vi.fn(), revokeUrl: vi.fn(), onCreate: null }));
+vi.mock('./pieceLabelDrawingService', () => ({ loadPieceLabelDrawings: async () => ({ warnings: [] }) }));
 vi.mock('./orderConsultationService', () => ({ loadPieceLabelSources: mocks.sources }));
 vi.mock('jspdf', async original => {
   const actual = await original();
@@ -34,6 +35,18 @@ describe('Etiquetas PDF vetoriais', () => {
     const page = doc.internal.pages[1].join('\n'); expect(page).toContain('(143364) Tj'); expect(page).toContain('(15587) Tj');
     expect(page).toMatch(/\/F2 17 Tf[\s\S]*?\(143364\) Tj/); expect(page).toMatch(/\/F2 15 Tf[\s\S]*?\(15587\) Tj/);
     expect(page).not.toContain('Código do lote'); expect(page).toContain('(SOR03.000019541) Tj');
+  });
+  it('traces the actual drawing as native vector rectangles with dimensions and B1 meters', async () => {
+    const data = { ...labels()[0], DESENHO_VETOR: { width: 100, height: 60, rects: [[0,0,100,2],[0,58,100,2],[0,0,2,60],[98,0,2,60],[30,20,4,4]] },
+      ORIGEM_DESENHO: { width: 540, height: 210 }, ORIENTACAO_DESENHO: 0,
+      BORDO_DESENHO: { status: 'detected', meters_per_piece: .42 } };
+    const doc = await createPieceLabelsPdf([data]);
+    expect(doc.output()).not.toContain('/Subtype /Image');
+    const page = doc.internal.pages[1].join('\n');
+    expect(page).toContain('(Desenho da peça) Tj');
+    expect(page).toContain('(B1: 0,42 m/peça) Tj');
+    expect(page).toContain('(540 × 210 mm) Tj');
+    expect(page).toContain('(SOR03.000019541) Tj');
   });
   it('prints distinct material facts once while preserving the original data and date/time', async () => {
     const data = { ...labels()[0], PECA: 'Frente Sorrento GIANDUIA TRAMA 560X169X18' };
@@ -143,3 +156,4 @@ describe('Etiquetas PDF vetoriais', () => {
     expect(viewer.close).toHaveBeenCalledOnce(); expect(viewer.location.replace).not.toHaveBeenCalled(); expect(mocks.docs).toHaveLength(0);
   });
 });
+

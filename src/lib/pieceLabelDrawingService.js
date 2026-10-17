@@ -1,0 +1,48 @@
+import { supabase } from '@/lib/supabaseClient';
+import { PCP_IMAGE_BUCKET } from './pcpImageService';
+import { imageFileKey } from './pcpImageMatching.mjs';
+import { decodeDiagram, analyzeDiagram, traceDiagram } from './pcpDiagram.mjs';
+
+// Private Storage download, scoped by the same batch/sector policies as the PCP.
+// A missing or unreadable drawing never prevents the dimensional fallback label.
+export async function loadPieceLabelDrawings(labels, assertWorkspace = () => {}) {
+  const groups = new Map(), assets = new Map(), warnings = [];
+  for (const label of labels) {
+    const source = label.ORIGEM_DESENHO;
+    if (!source?.batch_id || !imageFileKey(source.file_key)) continue;
+    const group = groups.get(source.batch_id) || new Set(); group.add(source.file_key); groups.set(source.batch_id, group);
+  }
+  for (const [batch, keys] of groups) {
+    const { data, error } = await supabase.from('pcp_piece_images').select('id,batch_id,file_key,storage_path,diagram_analysis').eq('batch_id', batch).in('file_key', [...keys]);
+    assertWorkspace();
+    if (error) { warnings.push('Não foi possível consultar os desenhos. Usado esquema dimensional.'); continue; }
+    data.forEach(asset => assets.set(`${asset.batch_id}:${asset.file_key}`, asset));
+  }
+  const jobs = [...assets.entries()]; let next = 0;
+  async function worker() {
+    while (next < jobs.length) {
+      const [key, asset] = jobs[next++];
+      try {
+        const { data, error } = await supabase.storage.from(PCP_IMAGE_BUCKET).download(asset.storage_path);
+        assertWorkspace(); if (error) throw error;
+        const image = await decodeDiagram(data);
+        const label = labels.find(d => `${d.ORIGEM_DESENHO?.batch_id}:${d.ORIGEM_DESENHO?.file_key}` === key);
+        const detected = analyzeDiagram(image, [{ raw_cells: label.ORIGEM_DESENHO.raw_cells }]);
+        asset.vector = traceDiagram(image, detected.frame);
+        asset.orientation = asset.diagram_analysis?.horizontal_axis ?? detected.horizontal_axis;
+      } catch (error) { assertWorkspace(); warnings.push(`${asset.file_key}: desenho indisponível; usado esquema dimensional.`); }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(2, jobs.length) }, worker));
+  assertWorkspace();
+  for (const label of labels) {
+    const asset = assets.get(`${label.ORIGEM_DESENHO?.batch_id}:${label.ORIGEM_DESENHO?.file_key}`);
+    if (asset?.vector) {
+      label.DESENHO_VETOR = asset.vector;
+      label.BORDO_DESENHO = asset.diagram_analysis;
+      label.ORIENTACAO_DESENHO = asset.orientation;
+      label.DESENHO = 'Desenho da peça';
+    }
+  }
+  return { warnings };
+}

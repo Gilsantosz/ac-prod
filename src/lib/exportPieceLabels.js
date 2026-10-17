@@ -5,6 +5,8 @@ import { beginWorkspaceExport } from './workspaceExportGuard';
 import { getWorkspaceContext, workspaceError } from './sectorWorkspaceRuntime.mjs';
 import { pieceLabelDescription, pieceLabelMaterialLines } from './pieceLabelPresentation.mjs';
 import { createVectorLabelPage } from './pieceLabelPrint.mjs';
+import { loadPieceLabelDrawings } from './pieceLabelDrawingService';
+import { rowDimensions } from './pcpDiagram.mjs';
 import { PIECE_LABEL_FORMAT } from './pieceLabelFormat.mjs';
 
 const measure = n => Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
@@ -29,6 +31,25 @@ function arrow(doc, x1, y1, x2, y2) {
   }
 }
 function drawDiagram(doc, data) {
+  if (data.DESENHO_VETOR) {
+    const vector = data.DESENHO_VETOR, scale = Math.min(28 / vector.width, 43 / vector.height);
+    const x = 69 + (28 - vector.width * scale) / 2, y = 18 + (43 - vector.height * scale) / 2;
+    font(doc, 6.5); doc.text('Desenho da peça', 83, 15, { align: 'center' });
+    doc.setFillColor(...BLACK);
+    for (const [rx, ry, w, h] of vector.rects) doc.rect(x + rx * scale, y + ry * scale, w * scale, h * scale, 'F');
+    const dims = rowDimensions(data.ORIGEM_DESENHO), axis = data.ORIENTACAO_DESENHO;
+    const measurements = [0, 1].includes(axis) && dims.every(n => n > 0)
+      ? `${measure(dims[axis])} × ${measure(dims[1-axis])} mm`
+      : `${measure(data.MEDIDAS_MM.C)} × ${measure(data.MEDIDAS_MM.L)} mm`;
+    font(doc, 6.5, true); doc.text(measurements, 83, 65, { align: 'center' });
+    font(doc, 6);
+    const edge = data.BORDO_DESENHO;
+    doc.text(['detected', 'reviewed'].includes(edge?.status)
+      ? `B1: ${Number(edge.meters_per_piece).toLocaleString('pt-BR', { maximumFractionDigits: 5 })} m/peça`
+      : 'Bordo: conferir desenho', 83, 70, { align: 'center' });
+    font(doc, 5); doc.text('Desenho sem escala', 83, 75, { align: 'center' });
+    return;
+  }
   const { C, L } = data.MEDIDAS_MM;
   // Generated from the canonical piece dimensions, not from a PCP image path.
   const scale = Math.min(26 / C, 31 / L), w = C * scale, h = L * scale;
@@ -128,7 +149,7 @@ function drawPieceLabel(doc, d, plan) {
     }
   });
   drawDiagram(doc, d);
-  // Lower-right area (68–98 × 55–78 mm) stays blank for a future barcode.
+  // The original drawing uses the right column; both barcode quiet zones remain unchanged.
   barcode(doc, d.USINAGEM, 'Código de usinagem', 3, 46, 63);
   barcode(doc, d.RASTREABILIDADE, 'Código de rastreabilidade', 3, 64, 63);
 }
@@ -164,6 +185,7 @@ export async function exportPieceLabels(input, { start = 1, end, print = false }
     const sources = await loadPieceLabelSources(selection.pieces, input.sector.id);
     assertWorkspace();
     const labels = buildPieceLabelData(selection, sources);
+    const { warnings } = await loadPieceLabelDrawings(labels, assertWorkspace);
     if (viewer?.closed) throw new Error('A aba do PDF foi fechada. Clique em Imprimir etiquetas novamente.');
     const doc = await createPieceLabelsPdf(labels);
     assertWorkspace();
@@ -174,9 +196,10 @@ export async function exportPieceLabels(input, { start = 1, end, print = false }
       catch (error) { URL.revokeObjectURL(url); throw error; }
       const cleanup = setTimeout(() => URL.revokeObjectURL(url), 60_000);
       cleanup?.unref?.();
-      return { records: labels.length, printed: true, filename: selection.filename };
+      return { records: labels.length, warnings, printed: true, filename: selection.filename };
     }
     doc.save(selection.filename);
-    return { records: labels.length, printed: false, filename: selection.filename };
+    return { records: labels.length, warnings, printed: false, filename: selection.filename };
   } catch (error) { if (viewer && !viewer.closed) viewer.close(); throw error; }
 }
+
