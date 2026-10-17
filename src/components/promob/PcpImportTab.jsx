@@ -376,7 +376,10 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
 
     setFileItems(items);
     setLoading(false);
-    toast.success(`${uniqueFiles.length} arquivo(s) lido(s) com sucesso! Analise o preview antes de importar.`);
+    const readableFiles = items.filter(item => !item.error).length;
+    const failedFiles = items.length - readableFiles;
+    if (readableFiles) toast.success(`${readableFiles} arquivo(s) lido(s) com sucesso! Analise o preview antes de importar.`);
+    if (failedFiles) toast.error(`${failedFiles} arquivo(s) não puderam ser lidos. Confira o erro em cada arquivo e tente novamente.`);
   };
 
   // Se houver um arquivo pré-selecionado (passado por auto-detecção da aba Promob)
@@ -710,6 +713,7 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
                     <FileText className="w-5 h-5 text-blue-500 shrink-0" />
                     <div className="min-w-0 flex-1">
                       <p className="font-semibold text-xs text-foreground truncate">{item.file.name}</p>
+                      {item.error && <p role="alert" className="text-xs text-red-600 break-words mt-1">{item.error}</p>}
                       <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
                         <span>{(item.file.size / 1024).toFixed(1)} KB</span>
                         {item.preview && (

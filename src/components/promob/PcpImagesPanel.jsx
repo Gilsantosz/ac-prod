@@ -10,6 +10,8 @@ import { inspectDiagram, diagramMeters } from '@/lib/pcpDiagram.mjs';
 import { IMAGE_ACCEPT, matchPcpImages } from '@/lib/pcpImageMatching.mjs';
 import { loadPcpImages, loadPcpImageRows, savePcpImages, PCP_IMAGE_BUCKET } from '@/lib/pcpImageService';
 
+const EMPTY_ROWS = [];
+
 function ImagePreview({ file, stored, name }) {
   const [url, setUrl] = useState('');
   const [failed, setFailed] = useState(false);
@@ -44,7 +46,7 @@ export default function PcpImagesPanel({ preview, images, setImages, busy, onBus
   const [analyses, setAnalyses] = useState({});
   const [analyzing, setAnalyzing] = useState(false);
   const batchId = mode === 'existing' ? chosen?.id : preview?.import_batch_id;
-  const rows = mode === 'existing' ? storedRows : preview?.validRows || [];
+  const rows = mode === 'existing' ? storedRows : preview?.validRows || EMPTY_ROWS;
   const disabled = busy || saving || loading;
   const context = getWorkspaceContext();
   const matches = useMemo(() => matchPcpImages(rows, images, saved), [rows, images, saved]);
@@ -131,7 +133,7 @@ export default function PcpImagesPanel({ preview, images, setImages, busy, onBus
       {batches.length > 0 && <select aria-label="Importação das imagens" className="w-full rounded-lg border border-border bg-background p-2 text-sm" value={chosen?.id || ''} disabled={disabled} onChange={e => setChosen(batches.find(b => b.id === e.target.value) || null)}><option value="">Selecione a importação do lote</option>{batches.map(b => <option key={b.id} value={b.id}>{b.general_lot_code} — {b.file_name} — {new Date(b.created_at).toLocaleString('pt-BR')}</option>)}</select>}
     </div> : <p className="text-sm">{preview ? `Lote ${preview.general_lot_code} · ${preview.file_name}` : 'Carregue o plano de corte para conferir as correspondências.'}</p>}
     <input ref={imageRef} type="file" multiple accept={IMAGE_ACCEPT} className="hidden" aria-label="Selecionar imagens das peças" onChange={selectImages} disabled={disabled} />
-    <input ref={folderRef} type="file" multiple webkitdirectory="" directory="" className="hidden" aria-label="Selecionar pasta de imagens" onChange={selectImages} disabled={disabled} />
+    <input ref={folderRef} type="file" multiple webkitdirectory="" className="hidden" aria-label="Selecionar pasta de imagens" onChange={selectImages} disabled={disabled} />
     <div className="flex flex-wrap gap-2">
       <Button size="sm" variant="outline" disabled={disabled} onClick={() => imageRef.current?.click()}><ImagePlus className="w-4 h-4 mr-2" />Selecionar imagens</Button>
       <Button size="sm" variant="outline" disabled={disabled} onClick={() => folderRef.current?.click()}><FolderOpen className="w-4 h-4 mr-2" />Selecionar pasta</Button>

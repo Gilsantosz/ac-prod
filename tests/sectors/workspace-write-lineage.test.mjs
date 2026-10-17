@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 const engine = process.env.PGLITE_MODULE || '/tmp/sector-test-engine/node_modules/@electric-sql/pglite/dist/index.js';
 const {PGlite}=await import(engine);
 const db=new PGlite();
-let checks=0; let lineageBaseline; let lineageMetadata;
+let checks=0; let lineageBaseline; let lineageMetadata; let lookupBaseline;
 await db.exec(await readFile(new URL('./workspace-fixture.sql',import.meta.url),'utf8'));
 await db.exec(await readFile(new URL('../../supabase/migrations/20261001135844_sector_profile_grants_editor_v1.sql',import.meta.url),'utf8'));
 try {
@@ -37,6 +37,14 @@ try {
  assert.deepEqual((await db.query("SELECT proowner,proacl,proconfig,prosecdef FROM pg_proc WHERE oid='private.ws_guard_write()'::regprocedure")).rows,lineageMetadata);checks++;
  // Reapplication must retain the captured baseline and current function.
  await db.exec(await readFile(new URL('../../supabase/migrations/20261014163846_workspace_write_lineage_reuse.sql',import.meta.url),'utf8'));checks++;
+ lookupBaseline=(await db.query("SELECT pg_get_functiondef('private.ws_guard_write()'::regprocedure) AS body")).rows[0].body;
+ assert.equal((await db.query("SELECT md5(pg_get_functiondef('private.ws_guard_write()'::regprocedure)) AS hash")).rows[0].hash,'3f91ca77e046ea05569049783a390cd2');checks++;
+ const lookupMigration=await readFile(new URL('../../supabase/migrations/20261017025128_workspace_write_lookup_collation.sql',import.meta.url),'utf8');
+ await db.exec(lookupMigration);await db.exec(lookupMigration);
+ assert.deepEqual((await db.query("SELECT proowner,proacl,proconfig,prosecdef FROM pg_proc WHERE oid='private.ws_guard_write()'::regprocedure")).rows,lineageMetadata);checks++;
+ assert.equal((await db.query("SELECT md5(pg_get_functiondef('private.ws_guard_write()'::regprocedure)) AS hash")).rows[0].hash,'d6aa69421e6923596647bf7c29e407cf');checks++;
+
+
 
 
 }
@@ -129,6 +137,8 @@ try {
  await db.query('SELECT set_profile_sector_access_v1($1,$2::uuid[],$3)',[profile,before.sector_ids,(await access()).revision]);checks++;
  await db.exec("RESET ROLE; SELECT set_config('request.headers','{}',false),set_config('request.jwt.claim.sub','',false),set_config('request.jwt.claim.role','',false)");
 
+ await db.exec(await readFile(new URL('../../supabase/rollbacks/20261017025128_workspace_write_lookup_collation.sql',import.meta.url),'utf8'));
+ assert.equal((await db.query("SELECT pg_get_functiondef('private.ws_guard_write()'::regprocedure) AS body")).rows[0].body,lookupBaseline);checks++;
  await db.exec(await readFile(new URL('../../supabase/changes/rollback_workspace_write_lineage_reuse.sql',import.meta.url),'utf8'));
  assert.equal((await db.query("SELECT pg_get_functiondef('private.ws_guard_write()'::regprocedure) AS body")).rows[0].body,lineageBaseline);checks++;
  assert.deepEqual((await db.query("SELECT proowner,proacl,proconfig,prosecdef FROM pg_proc WHERE oid='private.ws_guard_write()'::regprocedure")).rows,lineageMetadata);checks++;
