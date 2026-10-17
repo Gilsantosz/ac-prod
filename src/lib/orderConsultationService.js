@@ -52,6 +52,42 @@ async function readIds(table,columns,ids,sectorId,signal) {
   for(let i=0;i<keys.length;i+=100) out.push(...await readAll(table,columns,q=>q.in('id',keys.slice(i,i+100)),sectorId,signal));
   return unique(out);
 }
+// Cards load only authorized lot headers. Piece compositions and label sources
+// remain behind loadOrderConsultation, called only after a user chooses a card.
+export const ONGOING_LOTS_PAGE_SIZE = 12;
+export async function listOngoingConsultationLots({ after = null } = {}, sectorId, signal) {
+  guard(sectorId, signal);
+  const generation = getWorkspaceContext()?.generation;
+  if (after && (!['general_lot', 'lot'].includes(after.kind) || !isConsultationTarget(after.kind, after.id)
+    || typeof after.created_at !== 'string' || !Number.isFinite(Date.parse(after.created_at)))) {
+    throw new Error('Página de lotes inválida. Atualize a lista.');
+  }
+  await authorize(sectorId, signal);
+  const { data } = await read(supabase.rpc('list_order_consultation_lots_v1', {
+    p_limit: ONGOING_LOTS_PAGE_SIZE + 1,
+    p_after_created_at: after?.created_at || null,
+    p_after_id: after?.id || null,
+    p_after_kind: after?.kind || null,
+  }), sectorId, signal);
+  if (getWorkspaceContext()?.generation !== generation) throw new Error('O setor mudou. Faça uma nova consulta.');
+  if (!Array.isArray(data) || data.length > ONGOING_LOTS_PAGE_SIZE + 1 || data.some(row =>
+    !row || typeof row !== 'object' || !['general_lot', 'lot'].includes(row.kind) || !isConsultationTarget(row.kind, row.id)
+    || typeof row.created_at !== 'string' || !Number.isFinite(Date.parse(row.created_at))
+    || (row.code !== null && typeof row.code !== 'string')
+    || (row.context !== null && typeof row.context !== 'string'))) {
+    throw new Error('Não foi possível confirmar a lista de lotes. Tente atualizar.');
+  }
+  const options = data.slice(0, ONGOING_LOTS_PAGE_SIZE).map(row => ({
+    kind: row.kind, id: row.id, code: row.code,
+    label: row.kind === 'general_lot' ? 'Lote geral / carga' : 'Lote do pedido',
+    context: row.context, created_at: row.created_at,
+  }));
+  const last = options.at(-1);
+  const hasMore = data.length > ONGOING_LOTS_PAGE_SIZE;
+  return { sector_id: sectorId, sector_generation: generation, options, has_more: hasMore,
+    next_after: hasMore ? { created_at: last.created_at, id: last.id, kind: last.kind } : null };
+}
+
 export async function searchOrderConsultation({mode,text,after},sectorId,signal) {
   const term=String(text||'').trim();
   if (!['lot','order','barcode'].includes(mode) || !term || term.length>80) throw new Error('Confira o número e o tipo da busca.');

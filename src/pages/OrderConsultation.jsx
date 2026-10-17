@@ -14,7 +14,7 @@ import {
   STAGE_LABELS, isConsultationTarget, formatConsultationMeasure,
   buildConsultationView,
 } from '@/lib/orderConsultationModel.mjs';
-import { searchOrderConsultation, loadOrderConsultation } from '@/lib/orderConsultationService';
+import { searchOrderConsultation, loadOrderConsultation, listOngoingConsultationLots } from '@/lib/orderConsultationService';
 import { exportOrderConsultationPdf } from '@/lib/exportOrderConsultation';
 import { exportPieceLabels } from '@/lib/exportPieceLabels';
 import { PIECE_LABEL_FORMAT } from '@/lib/pieceLabelFormat.mjs';
@@ -33,6 +33,11 @@ export default function OrderConsultation() {
   const [text, setText] = useState('');
   const [search, setSearch] = useState(null);
   const [codeCursors, setCodeCursors] = useState([]);
+  const [lotNavigation, setLotNavigation] = useState({ scope: null, after: null, previous: [] });
+  const lotScope = `${sector?.id || ''}:${sector?.generation ?? ''}`;
+  // Do not carry a cursor (or its page history) into a different sector/session.
+  const lotPage = lotNavigation.scope === lotScope ? lotNavigation : { scope: lotScope, after: null, previous: [] };
+  const showOngoingLots = !validTarget && !search;
   const autoOpened = useRef(null);
   const [category, setCategory] = useState('all');
   const [status, setStatus] = useState('all');
@@ -61,6 +66,14 @@ export default function OrderConsultation() {
     result?.focus({ preventScroll: true });
   }, [resultRequest]);
   const resetFilters = () => { setCategory('all'); setStatus('all'); setPopulation('original'); setPage(1); setPieceId(null); };
+  const ongoing = useQuery({
+    queryKey: ['order-consultation-ongoing-lots', sector?.id, sector?.generation, lotPage.after],
+    queryFn: ({ signal }) => listOngoingConsultationLots({ after: lotPage.after }, sector.id, signal),
+    enabled: Boolean(sector?.id && showOngoingLots), retry: false, staleTime: 0, gcTime: 60000,
+    refetchOnWindowFocus: false,
+  });
+  const ongoingData = !ongoing.isError && ongoing.data?.sector_id === sector?.id
+    && ongoing.data?.sector_generation === sector?.generation ? ongoing.data : null;
   const options = useQuery({
     queryKey: ['order-consultation-options', sector?.id, sector?.generation, search],
     queryFn: ({ signal }) => searchOrderConsultation(search, sector.id, signal),
@@ -96,6 +109,11 @@ export default function OrderConsultation() {
     event.preventDefault();
     if (!text.trim()) return;
     resetFilters(); setCodeCursors([]); setParams({}); setSearch({ mode, text: text.trim(), attempt: (search?.attempt || 0) + 1 });
+  };
+  const showLotCards = () => { resetFilters(); setCodeCursors([]); setText(''); setSearch(null); setParams({}); };
+  const refreshLots = () => {
+    setLotNavigation({ scope: lotScope, after: null, previous: [] });
+    if (!lotPage.after) ongoing.refetch();
   };
   const currentError = validTarget ? detail.error : options.error;
   const canExport = Boolean(data?.found && sector?.id === detail.data?.sector_id && !detail.isFetching && !exporting);
@@ -143,6 +161,7 @@ export default function OrderConsultation() {
         </label>
         <Button type="submit" disabled={!text.trim() || !sector?.id || options.isFetching} className="h-10 gap-2 rounded-xl"><Search className="h-4 w-4" />Consultar</Button>
       </form>
+      {!showOngoingLots && <Button type="button" variant="ghost" size="sm" onClick={showLotCards} className="mt-3 gap-2 rounded-xl"><PackageSearch className="h-4 w-4" />Ver lotes em andamento</Button>}
       <p className="mt-3 flex items-start gap-2 text-xs leading-relaxed text-muted-foreground"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />{mode==='barcode' ? 'Busca exata por rastreabilidade ou usinagem no setor selecionado. Se o código pertencer a várias peças, escolha a peça pela rastreabilidade e pelo pedido.' : 'A busca respeita o setor selecionado. Quando houver mais de um resultado, escolha o lote ou pedido correto abaixo.'}</p>
     </section>
 
@@ -163,7 +182,25 @@ export default function OrderConsultation() {
           <Button variant="outline" disabled={!options.data.next_after || options.isFetching} onClick={()=>{setCodeCursors([...codeCursors,search.after||null]);setSearch({...search,after:options.data.next_after});}}>Próximas peças</Button></div>
       </div> : options.data.has_more && <p className="text-xs text-muted-foreground">Exibindo os primeiros 30 resultados. Digite mais números para restringir a busca.</p>}
     </section>}
-    {!validTarget && !search && <div className="rounded-2xl border border-dashed border-border p-10 text-center text-muted-foreground"><PackageSearch className="mx-auto mb-3 h-9 w-9 opacity-50" /><p className="font-medium text-foreground">Veja o que compõe o seu lote ou pedido</p><p className="mx-auto mt-2 max-w-xl text-sm">Localize Gallardo, Maranelo, Tamburato, Sorrento, Pivotante, réguas, PaiLeo, Painel Edi e Mão amiga, além de peças com comprimento e largura acima de 1.200 mm.</p></div>}
+    {showOngoingLots && <section className="space-y-3" aria-labelledby="ongoing-lots-heading" aria-busy={ongoing.isFetching}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div><h2 id="ongoing-lots-heading" className="text-base font-semibold">Lotes em andamento</h2><p className="mt-1 text-xs text-muted-foreground">Inclui lotes ainda não iniciados e bloqueados. Selecione um cartão para consultar a composição.</p></div>
+        <Button type="button" variant="outline" size="sm" disabled={!sector?.id || ongoing.isFetching} onClick={refreshLots} className="gap-2 rounded-xl"><RefreshCw className={cn('h-4 w-4', ongoing.isFetching && 'animate-spin')} />Atualizar lotes</Button>
+      </div>
+      {ongoing.isError && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm"><p>{ongoing.error.message}</p><Button variant="outline" onClick={() => ongoing.refetch()}>Tentar carregar lotes novamente</Button></div>}
+      {ongoing.isFetching && <p role="status" className="text-sm text-muted-foreground">Carregando lotes do setor {sector?.name}…</p>}
+      {ongoingData?.options?.length > 0 && <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{ongoingData.options.map(option =>
+        <button type="button" key={`${option.kind}:${option.id}`} onClick={() => choose(option)} className="rounded-2xl border border-border/60 bg-card p-4 text-left shadow-sm transition hover:border-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <span className="text-xs text-muted-foreground">{option.label}</span><span className="mt-1 flex items-center justify-between gap-2 text-lg font-bold"><span className="break-all font-mono">{option.code || 'Sem código'}</span><ArrowUpRight className="h-4 w-4 shrink-0 text-primary" /></span>
+          <span className="mt-1 block break-words text-xs text-muted-foreground">{option.context || 'Sem descrição complementar'}</span>
+          <span className="mt-2 block text-xs text-muted-foreground">Criado em {new Date(option.created_at).toLocaleString('pt-BR')}</span>
+        </button>)}</div>}
+      {ongoingData && !ongoingData.options.length && !ongoing.isFetching && <div role="status" className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground"><PackageSearch className="mx-auto mb-3 h-9 w-9 opacity-50" /><p>{lotPage.previous.length ? 'Não há mais lotes em andamento nesta página. Volte à página anterior ou atualize a lista.' : 'Nenhum lote em andamento disponível neste setor.'}</p><p className="mt-2">Use a busca acima para consultar um lote ou pedido específico, inclusive do histórico.</p></div>}
+      {(lotPage.previous.length > 0 || ongoingData?.has_more) && <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground"><span>Página {lotPage.previous.length + 1} de lotes em andamento</span><div className="flex gap-2">
+        <Button type="button" variant="outline" size="sm" disabled={!lotPage.previous.length || ongoing.isFetching} onClick={() => setLotNavigation({ scope: lotScope, after: lotPage.previous.at(-1), previous: lotPage.previous.slice(0, -1) })}><ChevronLeft className="mr-1 h-4 w-4" />Lotes anteriores</Button>
+        <Button type="button" variant="outline" size="sm" disabled={!ongoingData?.next_after || ongoing.isFetching} onClick={() => setLotNavigation({ scope: lotScope, after: ongoingData.next_after, previous: [...lotPage.previous, lotPage.after] })}>Próximos lotes<ChevronRight className="ml-1 h-4 w-4" /></Button>
+      </div></div>}
+    </section>}
     {validTarget && detail.isPending && <p role="status" className="text-sm text-muted-foreground">Conferindo peças e classificações…</p>}
     {data?.found === false && <div role="status" className="rounded-xl border border-border p-6 text-sm">Registro não disponível no setor atual. Faça uma nova busca ou selecione o setor autorizado correspondente.</div>}
 
