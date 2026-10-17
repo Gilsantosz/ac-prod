@@ -1,0 +1,57 @@
+import { useEffect, useMemo, useState } from 'react';
+import { RefreshCw } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { loadConsultationPieceDrawing } from '@/lib/consultationDrawingService';
+import { pieceDrawingSchematic, pieceDrawingVector, positiveDrawingMeasure } from '@/lib/consultationDrawingModel.mjs';
+
+const measure = value => {
+  const number = positiveDrawingMeasure(value);
+  return number === null ? 'Não informada' : `${number.toLocaleString('pt-BR', { maximumFractionDigits: 2 })} mm`;
+};
+
+export default function PieceDrawingPreview({ piece, sector }) {
+  const [state, setState] = useState({ result: null, error: '', loading: true });
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    setState({ result: null, error: '', loading: true });
+    loadConsultationPieceDrawing(piece, sector, controller.signal)
+      .then(result => { if (!controller.signal.aborted) setState({ result, error: '', loading: false }); })
+      .catch(error => { if (!controller.signal.aborted) setState({ result: null, error: error.message, loading: false }); });
+    return () => controller.abort();
+  }, [piece, sector, attempt]);
+  const vector = useMemo(() => pieceDrawingVector(state.result?.label?.DESENHO_VETOR), [state.result]);
+  const box = pieceDrawingSchematic(piece);
+  const title = vector ? 'Desenho da peça' : 'Esquema dimensional';
+  return <section aria-label="Desenho e medidas da peça" className="rounded-xl border border-border/60 p-3">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h4 className="text-sm font-semibold">{title}</h4>
+      <span className="text-[11px] text-muted-foreground">{vector ? 'Origem: desenho importado no PCP' : 'Base: medidas cadastradas'} · Sem escala</span>
+    </div>
+    <figure className="mt-3">
+      <div className="overflow-hidden rounded-lg border border-border/50 bg-white text-black">
+        {vector ? <svg role="img" aria-label="Desenho real da peça importado no PCP" viewBox={`0 0 ${vector.width} ${vector.height}`} preserveAspectRatio="xMidYMid meet" className="h-64 w-full p-3">
+          <path d={vector.path} fill="black" />
+        </svg> : box ? <svg role="img" aria-label="Esquema proporcional com comprimento e largura" viewBox="0 0 450 270" className="h-56 w-full">
+          <rect x={box.x} y={box.y} width={box.width} height={box.height} fill="none" stroke="currentColor" strokeWidth="1.5" />
+          <g fill="none" stroke="currentColor" strokeWidth="1">
+            <path d={`M${box.x} ${box.y-8}V${box.y-21}M${box.x+box.width} ${box.y-8}V${box.y-21}M${box.x} ${box.y-15}H${box.x+box.width}`} />
+            <path d={`M${box.x-8} ${box.y}H${box.x-21}M${box.x-8} ${box.y+box.height}H${box.x-21}M${box.x-15} ${box.y}V${box.y+box.height}`} />
+          </g>
+          <text x={box.x+box.width/2} y={box.y-24} textAnchor="middle" fontSize="12">{measure(piece.length)}</text>
+          <text transform={`translate(${box.x-24} ${box.y+box.height/2}) rotate(-90)`} textAnchor="middle" fontSize="12">{measure(piece.width)}</text>
+          <text x="225" y="256" textAnchor="middle" fontSize="11">Esquema dimensional · não representa furos ou usinagens</text>
+        </svg> : <p className="p-6 text-center text-sm">Medidas insuficientes para apresentar um esquema proporcional.</p>}
+      </div>
+      <figcaption className="mt-2 grid grid-cols-3 gap-2 text-xs">
+        {[['Comprimento',piece.length],['Largura',piece.width],['Espessura',piece.thickness]].map(([label,value]) => <div key={label}><span className="text-muted-foreground">{label}</span><strong className="mt-1 block">{measure(value)}</strong></div>)}
+      </figcaption>
+    </figure>
+    {state.loading ? <p role="status" className="mt-2 flex items-center gap-2 text-xs text-muted-foreground"><RefreshCw className="h-3.5 w-3.5 animate-spin" />Carregando desenho vinculado à peça…</p>
+      : !vector && <p className="mt-2 text-xs text-muted-foreground">Desenho técnico indisponível. O esquema usa somente as medidas cadastradas; não substitui o desenho de fabricação.</p>}
+    {(state.error || state.result?.warnings?.length > 0) && <div className="mt-2 space-y-2 text-xs text-muted-foreground">
+      <p role="status">{state.error || 'Não foi possível carregar o desenho original. As informações da peça e a impressão continuam disponíveis.'}</p>
+      <Button variant="outline" size="sm" disabled={state.loading} onClick={() => setAttempt(value => value + 1)}>Tentar carregar desenho novamente</Button>
+    </div>}
+  </section>;
+}
