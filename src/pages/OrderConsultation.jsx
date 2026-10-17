@@ -12,12 +12,16 @@ import { cn } from '@/lib/utils';
 import {
   CONSULTATION_CATEGORIES, CONSULTATION_PACKAGING, CATEGORY_LABELS, STATE_LABELS, KIND_LABELS,
   STAGE_LABELS, isConsultationTarget, formatConsultationMeasure,
-  buildConsultationView,
+  buildConsultationView, filterConsultationRows,
 } from '@/lib/orderConsultationModel.mjs';
 import { searchOrderConsultation, loadOrderConsultation, listOngoingConsultationLots } from '@/lib/orderConsultationService';
 import { exportOrderConsultationPdf } from '@/lib/exportOrderConsultation';
 import { exportPieceLabels } from '@/lib/exportPieceLabels';
 import { PIECE_LABEL_FORMAT } from '@/lib/pieceLabelFormat.mjs';
+import PieceDrawingPreview from '@/components/consultation/PieceDrawingPreview';
+import { buildSelectedConsultationInput, consultationSelectionKey, toggleConsultationSelection } from '@/lib/consultationDocumentSelection.mjs';
+import { MAX_PIECE_LABELS } from '@/lib/pieceLabelModel';
+import { pieceMaterialAppearance } from '@/lib/pieceMaterialAppearance.mjs';
 
 const number = value => Number(value || 0).toLocaleString('pt-BR');
 const selectClass = 'h-10 rounded-xl border border-input bg-card px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring';
@@ -44,6 +48,7 @@ export default function OrderConsultation() {
   const [selectedPopulation, setPopulation] = useState('original');
   const [page, setPage] = useState(1);
   const [pieceId, setPieceId] = useState(null);
+  const [selection, setSelection] = useState({ scope: null, ids: [] });
   const [exporting, setExporting] = useState(false);
   const exportLock = useRef(false);
   const [exportFeedback, setExportFeedback] = useState(null);
@@ -101,6 +106,26 @@ export default function OrderConsultation() {
   const summary = data?.summary;
   const rows = data?.rows || [];
   const selectedPiece = rows.find(row => row.id === pieceId);
+  const selectedAppearance = selectedPiece ? pieceMaterialAppearance(selectedPiece) : null;
+  const availableRows = useMemo(() => filterConsultationRows(detail.data, { category, status, population }),
+    [detail.data, category, status, population]);
+  const selectionScope = consultationSelectionKey({ sector, kind, id, category, status, population });
+  const selectedIds = selection.scope === selectionScope ? selection.ids : [];
+  const selectedSet = new Set(selectedIds);
+  const pageSelected = rows.length > 0 && rows.every(row => selectedSet.has(row.id));
+  const changeSelection = (ids, checked) => setSelection(previous => ({
+    scope: selectionScope,
+    ids: toggleConsultationSelection(previous.scope === selectionScope ? previous.ids : [], ids, checked),
+  }));
+  useEffect(() => { setSelection({ scope: selectionScope, ids: [] }); }, [selectionScope]);
+  // On refresh, remove selections that are no longer in this same filtered population.
+  useEffect(() => {
+    const available = new Set(availableRows.map(row => row.id));
+    setSelection(previous => {
+      if (previous.scope !== selectionScope || previous.ids.every(id => available.has(id))) return previous;
+      return { ...previous, ids: previous.ids.filter(id => available.has(id)) };
+    });
+  }, [availableRows, selectionScope]);
   const pageCount = Math.max(1, Math.ceil(Number(data?.filtered_records || 0) / 50));
   const applyCategory = (value, nextStatus = 'all') => { setCategory(value); setStatus(nextStatus); setPage(1); setPieceId(null); setResultRequest(current => current + 1); };
   const applyStatus = value => { setStatus(value); setPage(1); setPieceId(null); };
@@ -117,22 +142,30 @@ export default function OrderConsultation() {
   };
   const currentError = validTarget ? detail.error : options.error;
   const canExport = Boolean(data?.found && sector?.id === detail.data?.sector_id && !detail.isFetching && !exporting);
-  const exportPdf = async print => {
+  const documentInput = ids => {
+    const input = { snapshot: detail.data, sector, filters: { category, status, population } };
+    return ids === null ? input : buildSelectedConsultationInput(input, availableRows, ids);
+  };
+  const exportPdf = async (print, ids = null) => {
     if (!canExport || exportLock.current) return;
     exportLock.current = true; setExporting(true); setExportFeedback(null);
     try {
-      const result = await exportOrderConsultationPdf({ snapshot: detail.data, sector, filters: { category, status, population } }, { print });
-      setExportFeedback({ message: `PDF com ${number(result.records)} registros do filtro. ${result.printed ? 'Aberto para impressão.' : print ? 'A janela de impressão foi bloqueada ou fechada. O PDF foi baixado para impressão.' : 'Download concluído.'}` });
+      const result = await exportOrderConsultationPdf(documentInput(ids), { print });
+      setExportFeedback({ message: `PDF A4 vertical com ${number(result.records)} registros ${ids === null ? 'do filtro' : 'selecionados'}. ${result.printed ? 'Aberto para impressão.' : print ? 'A janela de impressão foi bloqueada ou fechada. O PDF foi baixado para impressão.' : 'Download concluído.'}` });
     } catch (error) {
       setExportFeedback({ error: true, message: error?.message || 'Não foi possível gerar o PDF. Tente novamente.' });
     } finally { exportLock.current = false; setExporting(false); }
   };
-  const exportLabels = async print => {
+  const exportLabels = async (print, ids = null) => {
     if (!canExport || exportLock.current) return;
     exportLock.current = true; setExporting(true); setExportFeedback(null);
     try {
-      const result = await exportPieceLabels({ snapshot: detail.data, sector, filters: { category, status, population } }, { start: Number(labelStart), end: Number(labelEnd), print });
-      setExportFeedback({ message: `${number(result.records)} etiqueta(s) vetorial(is) de ${PIECE_LABEL_FORMAT.label}. ${result.printed ? 'PDF aberto em nova aba. No PDF, clique em Imprimir e escolha a impressora Zebra, papel 10 × 8 cm e Tamanho real / 100%.' : 'Download concluído.'}` });
+      const input = documentInput(ids);
+      const start = ids === null ? Number(labelStart) : 1;
+      const end = ids === null ? Number(labelEnd) : input.snapshot.rows.length;
+      if (end - start + 1 > MAX_PIECE_LABELS) throw new Error(`Selecione até ${MAX_PIECE_LABELS} etiquetas por PDF. Nenhuma peça foi omitida ou impressa.`);
+      const result = await exportPieceLabels(input, { start, end, print });
+      setExportFeedback({ message: `${number(result.records)} etiqueta(s) vetorial(is) de ${PIECE_LABEL_FORMAT.label}. ${result.printed ? 'PDF aberto em nova aba. No PDF, clique em Imprimir e escolha a impressora Zebra, papel 10 × 8 cm e Tamanho real / 100%.' : 'Download concluído.'}${result.warnings?.length ? ` Atenção: ${result.warnings.length} aviso(s) de desenho; foi usado esquema dimensional nas peças sem desenho disponível.` : ''}` });
     } catch (error) {
       setExportFeedback({ error: true, message: error?.message || 'Não foi possível gerar as etiquetas. Tente novamente.' });
     } finally { exportLock.current = false; setExporting(false); }
@@ -217,7 +250,7 @@ export default function OrderConsultation() {
         <p>Consulta restrita à peça localizada. Pedido <strong>{detail.data.rows[0]?.order_number || 'Não informado'}</strong> · Usinagem <strong className="font-mono">{detail.data.rows[0]?.machining_code || 'Não informada'}</strong>.</p>
         {isConsultationTarget('order',data.target.order_id) && <Link className="font-semibold text-primary underline" to={`?kind=order&id=${data.target.order_id}`}>Ver pedido completo</Link>}
       </div>}
-      {exporting && <p role="status" className="text-xs text-muted-foreground">Gerando PDF completo com os filtros selecionados…</p>}
+      {exporting && <p role="status" className="text-xs text-muted-foreground">Gerando documento com as peças solicitadas…</p>}
       {population === 'replacement' && <p className="text-xs text-muted-foreground">Para etiquetar reposições, use o <Link to="/reposicao" className="font-medium underline">fluxo de Reposição</Link>, que registra a via e o motivo de reimpressão.</p>}
       {exportFeedback && <p role={exportFeedback.error ? 'alert' : 'status'} className={cn('text-xs', exportFeedback.error ? 'text-destructive' : 'text-muted-foreground')}>{exportFeedback.message}</p>}
       <div className="flex flex-wrap items-center gap-3">
@@ -255,15 +288,32 @@ export default function OrderConsultation() {
             <option value="all">Todas</option><option value="pending">Não concluídas</option><option value="completed">Concluídas</option><option value="blocked">Bloqueadas</option><option value="review">Dados a revisar</option>
           </select></label>
         </div>
+        <div aria-label="Seleção para impressão" className="space-y-3 border-b border-border/60 bg-secondary/10 p-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <p role="status" className="text-sm font-semibold">{number(selectedIds.length)} item(ns) selecionado(s)</p>
+            <Button variant="outline" size="sm" disabled={!canExport || !rows.length} onClick={() => changeSelection(rows.map(row => row.id), !pageSelected)}>{pageSelected ? 'Desmarcar página' : 'Selecionar página'}</Button>
+            <Button variant="outline" size="sm" disabled={!canExport || !availableRows.length} onClick={() => changeSelection(availableRows.map(row => row.id), true)}>Selecionar todos do filtro</Button>
+            <Button variant="ghost" size="sm" disabled={!canExport || !selectedIds.length} onClick={() => setSelection({ scope: selectionScope, ids: [] })}>Limpar seleção</Button>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" className="gap-2 rounded-xl" disabled={!canExport || !selectedIds.length || selectedIds.length > MAX_PIECE_LABELS || population === 'replacement'} onClick={() => exportLabels(true, selectedIds)}><Printer className="h-4 w-4" />Imprimir etiquetas selecionadas</Button>
+            <Button variant="outline" size="sm" className="gap-2 rounded-xl" disabled={!canExport || !selectedIds.length || selectedIds.length > MAX_PIECE_LABELS || population === 'replacement'} onClick={() => exportLabels(false, selectedIds)}><FileDown className="h-4 w-4" />Baixar etiquetas selecionadas</Button>
+            <Button variant="outline" size="sm" className="gap-2 rounded-xl" disabled={!canExport || !selectedIds.length} onClick={() => exportPdf(false, selectedIds)}><FileDown className="h-4 w-4" />Relatório PDF da seleção</Button>
+            <Button variant="outline" size="sm" className="gap-2 rounded-xl" disabled={!canExport || !selectedIds.length} onClick={() => exportPdf(true, selectedIds)}><Printer className="h-4 w-4" />Imprimir PDF da seleção</Button>
+          </div>
+          <p className="text-xs text-muted-foreground">Marque itens específicos, inclusive em páginas diferentes. A seleção é limpa ao trocar de lote, pedido, setor ou filtro. Etiquetas: 100 × 80 mm, até {MAX_PIECE_LABELS} por PDF. Relatório: A4 vertical.</p>
+          {selectedIds.length > MAX_PIECE_LABELS && <p role="alert" className="text-xs text-amber-700 dark:text-amber-300">Há mais de {MAX_PIECE_LABELS} itens selecionados. Reduza a seleção para etiquetas; o relatório PDF continua disponível.</p>}
+        </div>
         <div className="md:overflow-x-auto"><table className="block w-full text-left text-sm md:table md:min-w-[820px]">
-          <thead className="hidden bg-secondary/40 text-xs text-muted-foreground md:table-header-group"><tr>{['Pedido / Rastreabilidade','Peça / Ambiente','Medidas (mm)','Destaques','Situação',''].map((heading,index) => <th scope="col" key={index} className="px-4 py-3 font-medium">{heading || <span className="sr-only">Detalhes</span>}</th>)}</tr></thead>
+          <thead className="hidden bg-secondary/40 text-xs text-muted-foreground md:table-header-group"><tr><th scope="col" className="px-4 py-3"><input type="checkbox" aria-label="Selecionar peças desta página" checked={pageSelected} disabled={!canExport || !rows.length} onChange={e => changeSelection(rows.map(row => row.id), e.target.checked)} className="h-4 w-4 accent-primary" /></th>{['Pedido / Rastreabilidade','Peça / Ambiente','Medidas (mm)','Destaques','Situação',''].map((heading,index) => <th scope="col" key={index} className="px-4 py-3 font-medium">{heading || <span className="sr-only">Detalhes</span>}</th>)}</tr></thead>
           <tbody className="block divide-y divide-border/50 md:table-row-group">{rows.map(piece => <tr key={piece.id} className={cn('grid grid-cols-2 py-3 hover:bg-secondary/20 md:table-row md:py-0',piece.classification.categories.length>0 && 'bg-primary/5')}>
+            <td className="col-span-2 block px-4 py-2 md:table-cell md:py-3"><label className="inline-flex items-center gap-2 text-xs"><input type="checkbox" aria-label={`Selecionar peça ${piece.traceability_code || piece.id}`} checked={selectedSet.has(piece.id)} disabled={!canExport} onChange={e => changeSelection([piece.id], e.target.checked)} className="h-4 w-4 accent-primary" /><span className="md:sr-only">Selecionar peça</span></label></td>
             <td className="col-span-2 block min-w-0 px-4 py-2 md:table-cell md:py-3"><PieceIdentity piece={piece} /></td>
             <td className="col-span-2 block min-w-0 px-4 py-2 md:table-cell md:max-w-sm md:py-3"><p className="break-words font-medium md:line-clamp-2" title={piece.piece_name}>{piece.piece_name || piece.description || 'Sem descrição'}</p><p className="mt-1 text-xs text-muted-foreground">{piece.environment || 'Ambiente não informado'}</p></td>
             <td className="block px-4 py-2 text-xs md:table-cell md:whitespace-nowrap md:py-3">{formatConsultationMeasure(piece.length)} × {formatConsultationMeasure(piece.width)} × {formatConsultationMeasure(piece.thickness)} mm<p className="mt-1 text-muted-foreground">Qtd.: {piece.quantity ?? '—'}</p></td>
             <td className="block min-w-0 px-4 py-2 md:table-cell md:max-w-xs md:py-3"><PieceTags piece={piece} /></td>
             <td className="block px-4 py-2 md:table-cell md:py-3"><Badge variant="outline" className={cn('whitespace-nowrap',piece.progress.state==='blocked' && 'border-destructive/30 text-destructive',piece.progress.state==='completed' && 'border-emerald-500/30 text-emerald-700 dark:text-emerald-300')}>{STATE_LABELS[piece.progress.state]}</Badge></td>
-            <td className="block px-4 py-2 text-right md:table-cell md:py-3 md:text-left"><Button variant="ghost" size="sm" aria-label={`Ver detalhes da peça ${piece.traceability_code || piece.id}`} onClick={() => setPieceId(piece.id)}>Detalhes<ArrowUpRight className="ml-1 h-3.5 w-3.5" /></Button></td>
+            <td className="block px-4 py-2 text-right md:table-cell md:py-3 md:text-left"><Button variant="ghost" size="sm" aria-label={`Ver detalhes da peça ${piece.traceability_code || piece.id}`} onClick={() => { setPieceId(piece.id); setExportFeedback(null); }}>Detalhes<ArrowUpRight className="ml-1 h-3.5 w-3.5" /></Button></td>
           </tr>)}</tbody>
         </table></div>
         {!rows.length && <p role="status" className="p-8 text-center text-sm text-muted-foreground">Nenhuma peça ativa neste filtro. Os totais acima consideram toda a composição selecionada.</p>}
@@ -296,12 +346,13 @@ export default function OrderConsultation() {
             </div>
             <div className="grid gap-3 md:grid-cols-2">
               <div className="min-w-0 space-y-3">
+                <PieceDrawingPreview key={`${sector?.id}:${sector?.generation}:${selectedPiece.id}:${selectedPiece.pcp_import_batch_id}:${selectedPiece.traceability_code}`} piece={selectedPiece} sector={sector} />
                 <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-xl border border-border/60 p-3 text-sm sm:grid-cols-3">{[
                   ['Lote geral',selectedPiece.general_lot_code],['Quantidade',selectedPiece.quantity],['Tipo',selectedPiece.is_replacement ? 'Reposição' : 'Original'],
                   ['Comprimento',`${formatConsultationMeasure(selectedPiece.length)} mm`],['Largura',`${formatConsultationMeasure(selectedPiece.width)} mm`],['Espessura',`${formatConsultationMeasure(selectedPiece.thickness)} mm`],
                   ['Ambiente',selectedPiece.environment],
                 ].map(([label,value]) => <div key={label} className={label==='Ambiente' ? 'col-span-2 sm:col-span-3' : 'min-w-0'}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-0.5 break-words font-medium">{value ?? '—'}</dd></div>)}</dl>
-                <section className="rounded-xl border border-border/60 p-3"><h4 className="text-sm font-semibold">Material informado</h4><p className="mt-1 break-words text-sm">{selectedPiece.material || 'Não informado'}</p><p className="mt-1 text-xs text-muted-foreground">Medidas no texto do material não são usadas como dimensões da peça.</p></section>
+                <section className="rounded-xl border border-border/60 p-3"><h4 className="text-sm font-semibold">Material informado</h4><p className="mt-1 break-words text-sm">{selectedPiece.material || 'Não informado'}</p><p className="mt-2 text-sm"><span className="text-muted-foreground">Cor / padrão: </span><strong>{selectedAppearance?.color || 'Não informada'}</strong></p><p className="mt-1 text-xs text-muted-foreground">Medidas no texto do material não são usadas como dimensões da peça.</p></section>
                 {selectedPiece.classification.packaging && <section aria-label="Orientação de embalagem" className="rounded-xl border border-border/60 bg-secondary/20 p-3"><div className="flex items-center gap-2"><VisualIcon kind={selectedPiece.classification.packaging.code} category="product" className="size-7 rounded-lg" /><h4 className="text-sm font-semibold">{selectedPiece.classification.packaging.label}</h4></div><p className="mt-1 text-sm text-muted-foreground">{selectedPiece.classification.packaging.detail}</p></section>}
               </div>
               <div className="min-w-0 space-y-3">
@@ -312,7 +363,12 @@ export default function OrderConsultation() {
               </div>
             </div>
           </div>
-          <DialogFooter className="shrink-0 gap-2 border-t border-border/60 pt-3 sm:space-x-0">
+          {exportFeedback && <p role={exportFeedback.error ? 'alert' : 'status'} className={cn('shrink-0 text-xs', exportFeedback.error ? 'text-destructive' : 'text-muted-foreground')}>{exportFeedback.message}</p>}
+          {selectedPiece.is_replacement && <p className="shrink-0 text-xs text-muted-foreground">A etiqueta de reposição deve ser emitida no fluxo de Reposição, com registro da via e do motivo. O relatório PDF da peça está disponível.</p>}
+          <DialogFooter className="shrink-0 flex-wrap gap-2 border-t border-border/60 pt-3 sm:space-x-0">
+            <Button disabled={!canExport || selectedPiece.is_replacement} onClick={() => exportLabels(true, [selectedPiece.id])} className="gap-2 rounded-xl"><Printer className="h-4 w-4" />Imprimir etiqueta</Button>
+            <Button variant="outline" disabled={!canExport} onClick={() => exportPdf(false, [selectedPiece.id])} className="gap-2 rounded-xl"><FileDown className="h-4 w-4" />Relatório PDF da peça</Button>
+            <Button variant="outline" disabled={!canExport} onClick={() => exportPdf(true, [selectedPiece.id])} className="gap-2 rounded-xl"><Printer className="h-4 w-4" />Imprimir relatório da peça</Button>
             <DialogClose asChild><Button variant="outline" className="rounded-xl">Fechar detalhes</Button></DialogClose>
             <Button asChild variant="outline" className="gap-2 rounded-xl"><Link to={`/rastreabilidade?tab=search&q=${encodeURIComponent(selectedPiece.traceability_code || selectedPiece.order_number || '')}`}>Abrir na Rastreabilidade<ArrowUpRight className="h-4 w-4" /></Link></Button>
           </DialogFooter>
