@@ -1,6 +1,7 @@
 import { supabase } from '@/lib/supabaseClient';
 import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { PRODUCTION_TABLE_QUERY_KEYS } from '@/lib/productionRealtimePolicy';
+import { DASHBOARD_EXTERNAL_COMPLETION_QUERY_ROOT } from '@/lib/dashboardExternalCompletionQuery';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const STORAGE_CHUNK_SIZE = 100;
@@ -11,6 +12,7 @@ const refreshRoots = new Set([
   'pcp-v3', 'pcp-batches', 'pcp-history-images', 'order-consultation', 'order-consultation-ongoing-lots',
   'lotIntegrityData', 'lotPiecesFull', 'problematicPieces', 'integrityAuditLogs', 'integrityLogsSearch',
   'lot-events', 'lot-readings', 'joinery-lots', 'joinery-monitor', 'packing-progress',
+  DASHBOARD_EXTERNAL_COMPLETION_QUERY_ROOT,
 ]);
 
 function assertScope(scope) {

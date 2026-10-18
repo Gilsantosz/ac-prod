@@ -1,14 +1,16 @@
 import { PRODUCTION_TABLE_QUERY_KEYS } from './productionRealtimePolicy.js';
+import { DASHBOARD_EXTERNAL_COMPLETION_QUERY_ROOT } from './dashboardExternalCompletionQuery.js';
 
 // production_entries are not written by a CSV closure. Its derived dashboard
-// projection shares the production query family and must be revalidated once
-// after the application, without making every piece event refetch analytics.
+// projection must be revalidated once after the application, without making
+// every piece event refetch analytics.
 const changedTables = ['production_pieces', 'production_lots', 'promob_import_batches', 'replacement_orders', 'lot_step_events', 'production_entries'];
 const roots = new Set([
   ...changedTables.flatMap(table => PRODUCTION_TABLE_QUERY_KEYS[table].map(key => key[0])),
   'order-consultation', 'order-consultation-ongoing-lots',
   'lotIntegrityData', 'lotPiecesFull', 'problematicPieces', 'outOfFlowReadings', 'integrityAuditLogs',
   'packing-progress', 'lot-readings', 'lot-events', 'joinery-lots', 'joinery-monitor',
+  DASHBOARD_EXTERNAL_COMPLETION_QUERY_ROOT,
 ]);
 
 /** A confirmed bulk mutation needs one authoritative refresh, not a refetch per piece. */

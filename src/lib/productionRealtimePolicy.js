@@ -1,3 +1,5 @@
+import { DASHBOARD_EXTERNAL_COMPLETION_QUERY_ROOT } from './dashboardExternalCompletionQuery.js';
+
 // Only tables verified in supabase_realtime. Legacy aliases are query keys,
 // not real tables: subscribing to them can prevent a healthy channel join.
 const roots = {
@@ -34,7 +36,7 @@ export const PRODUCTION_REALTIME_TABLES = Object.keys(roots);
 // Also revalidate derived planning/quality contexts whose backing tables are
 // not published. These are ordinary authorized queries, never cached payloads.
 export const PRODUCTION_RECOVERY_QUERY_KEYS = [...new Set([
-  ...Object.values(roots).flat(), 'quality-defects', 'quality-occurrences',
+  ...Object.values(roots).flat(), 'quality-defects', 'quality-occurrences', DASHBOARD_EXTERNAL_COMPLETION_QUERY_ROOT,
 ])].map(key => [key]);
 export const PRODUCTION_RECOVERY_INTERVAL_MS = 30_000;
 export const PRODUCTION_DISCONNECTED_INTERVAL_MS = 15_000;

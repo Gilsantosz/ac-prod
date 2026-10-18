@@ -12,7 +12,10 @@ export default function NotificationCenter() {
   const { user } = useAuth();
   const { context } = useSectorWorkspace() || {};
   const navigate = useNavigate();
-  const diagnostic = useOperationalAlertDiagnostics();
+  // The shell only reads alerts already recorded. A full production diagnostic
+  // belongs to the MES page; mounting every tab must not rescan all pieces.
+  // Keep the scoped observer so a failure from the MES page remains visible.
+  const diagnostic = useOperationalAlertDiagnostics({ enabled: false });
   const { data, isError, isPending } = useQuery({
     queryKey: [...ACTIVE_ALERTS_QUERY_KEY, user?.id, user?.permission_version, context?.id, context?.generation],
     queryFn: ({ signal }) => fetchActiveAlertCount(supabase, signal),

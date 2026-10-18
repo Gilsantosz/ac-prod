@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   LogIn,
@@ -42,13 +42,19 @@ const SYSTEM_HIGHLIGHTS = [
 ];
 
 export default function Login() {
-  const { login, authError } = useAuth();
+  const { login, authError, isAuthenticated, isLoadingAuth } = useAuth();
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [showForgotModal, setShowForgotModal] = useState(false);
+
+  useEffect(() => {
+    // A valid session recovered after a transient failure should finish entry
+    // without requiring the user to submit the same credential again.
+    if (isAuthenticated && !isLoadingAuth && !authError) navigate('/', { replace: true });
+  }, [isAuthenticated, isLoadingAuth, authError, navigate]);
 
   const handleSubmit = async (event) => {
     event.preventDefault();
