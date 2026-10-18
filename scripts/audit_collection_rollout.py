@@ -826,13 +826,15 @@ def main() -> int:
 
     station = read(repo / "src" / "pages" / "ReplacementStationPage.jsx")
     require_all(
-        station,
+        station + read(repo / "src" / "components" / "replacement" / "ReplacementPieceDetails.jsx")
+        + read(repo / "src" / "components" / "consultation" / "PieceDrawingPreview.jsx"),
         (
-            'data-testid="replacement-station-technical-specs"',
-            "Dimensões da peça",
-            "Material / cor",
+            "<ReplacementQueueWorkspace",
+            "<PieceDrawingPreview",
+            "<PieceIdentificationCodes",
+            "Cor / padrão",
             "Espessura",
-            "Peça substituta para produzir",
+            "DESENHO NÃO OFICIAL",
         ),
         "posto de reposição",
     )

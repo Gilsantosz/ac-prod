@@ -3,11 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
   BellRing,
-  Box,
   CheckCircle2,
-  Clock3,
   Factory,
-  Layers,
   LogOut,
   MapPin,
   PackageCheck,
@@ -23,6 +20,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import ReplacementQueueWorkspace from '@/components/replacement/ReplacementQueueWorkspace';
 import OperationalLoginGate from '@/components/entry/OperationalLoginGate';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -36,7 +34,6 @@ import {
   getDeviceId,
 } from '@/lib/operatorSessionService';
 import {
-  formatStageName,
   getReplacementStationQueue,
   subscribeToReplacementCell,
   unsubscribeFromReplacementCell,
@@ -47,205 +44,6 @@ import {
 } from '@/lib/collectionEventDispatcher';
 
 const EMPTY_QUEUE = { available: [], on_way: [], completed: [], summary: {} };
-
-function normalizeStage(value) {
-  const key = String(value || '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '_')
-    .replace(/^_|_$/g, '');
-  return ({
-    corte: 'cut', cut: 'cut',
-    borda: 'edge', bordo: 'edge', edge: 'edge',
-    furacao: 'drill', drill: 'drill',
-    usinagem: 'cnc', usinagem_cnc: 'cnc', cnc: 'cnc',
-    marcenaria: 'joinery', joinery: 'joinery',
-    separacao: 'separation', separation: 'separation',
-    embalagem: 'packaging', packaging: 'packaging',
-  })[key] || key;
-}
-
-function formatDuration(seconds) {
-  const value = Math.max(Number(seconds) || 0, 0);
-  if (value < 3600) return `${Math.max(Math.floor(value / 60), 1)} min`;
-  const hours = Math.floor(value / 3600);
-  const minutes = Math.floor((value % 3600) / 60);
-  return `${hours}h ${minutes}min`;
-}
-
-function formatMeasurement(value) {
-  if (value == null || value === '') return '—';
-  const numeric = Number(value);
-  return Number.isFinite(numeric) ? `${numeric.toLocaleString('pt-BR')} mm` : `${value} mm`;
-}
-
-function dimensionsLabel(dimensions = {}) {
-  const length = dimensions.length ?? dimensions.comprimento;
-  const width = dimensions.width ?? dimensions.largura;
-  const height = dimensions.height ?? dimensions.altura;
-  if ([length, width, height].every((value) => value == null || value === '')) return '—';
-  const show = (value) => value == null || value === '' ? '—' : Number(value).toLocaleString('pt-BR');
-  return `C ${show(length)} × L ${show(width)} × A ${show(height)} mm`;
-}
-
-function QueueCard({ item, informative = false, completed = false }) {
-  const route = Array.isArray(item.route) ? item.route : [];
-  const completedSteps = new Set((item.completed_steps || []).map(normalizeStage));
-  const materialColor = [item.material, item.color].filter(Boolean).join(' · ') || '—';
-  const statusLabel = completed ? 'Baixa concluída' : informative ? 'A caminho' : 'Disponível agora';
-  const statusClass = completed
-    ? 'border-violet-500/25 bg-violet-500/10 text-violet-700 dark:text-violet-300'
-    : informative
-      ? 'border-blue-500/25 bg-blue-500/10 text-blue-700 dark:text-blue-300'
-      : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300';
-
-  return (
-    <article className="overflow-hidden rounded-3xl border border-border/70 bg-card shadow-sm transition-shadow hover:shadow-md">
-      <div className="border-b border-border/50 bg-secondary/15 p-4 md:p-5">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-mono text-base font-black text-foreground">{item.replacement_code || 'REP'}</span>
-              <Badge variant="outline" className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${statusClass}`}>{statusLabel}</Badge>
-              <Badge variant="outline" className="rounded-full px-2.5 py-1 text-[10px] font-bold capitalize">{item.priority || 'normal'}</Badge>
-            </div>
-            <p className="mt-1 break-all font-mono text-xs font-semibold text-muted-foreground">Etiqueta: {item.barcode || 'Sem código'}</p>
-          </div>
-          {item.open_seconds != null && (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-border/60 bg-background px-3 py-1.5 text-xs font-semibold text-muted-foreground">
-              <Clock3 className="h-3.5 w-3.5" /> {formatDuration(item.open_seconds)}
-            </span>
-          )}
-        </div>
-      </div>
-
-      <div className="space-y-4 p-4 md:p-5">
-        <section className="grid gap-3 md:grid-cols-2">
-          <IdentityPanel
-            title="Peça original reprovada"
-            code={item.original_piece?.code}
-            name={item.original_piece?.name}
-            tone="rose"
-          />
-          <IdentityPanel
-            title="Peça substituta para produzir"
-            code={item.replacement_piece?.code || item.barcode}
-            name={item.replacement_piece?.name}
-            tone="emerald"
-          />
-        </section>
-
-        <section data-testid="replacement-station-technical-specs" className="grid gap-3 md:grid-cols-3">
-          <TechnicalSpec
-            icon={Box}
-            label="Dimensões da peça"
-            value={dimensionsLabel(item.dimensions)}
-            description="Comprimento × largura × altura"
-            emphasis
-          />
-          <TechnicalSpec
-            icon={Layers}
-            label="Material / cor"
-            value={materialColor}
-            description="Padrão que deve ser utilizado"
-          />
-          <TechnicalSpec
-            icon={Factory}
-            label="Espessura"
-            value={formatMeasurement(item.thickness)}
-            description="Conferir antes de iniciar a produção"
-          />
-        </section>
-
-        <section className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-          <InfoTile label="Lote geral" value={item.general_lot_code} mono />
-          <InfoTile label="Pedido" value={item.client_lot_code} mono />
-          <InfoTile label="Pedido" value={item.order_number} mono />
-          <InfoTile label="Cliente" value={item.customer_name} />
-          <InfoTile label="Ambiente" value={item.environment_name} />
-          <InfoTile label="Descrição" value={item.description} />
-        </section>
-
-        <section className="rounded-2xl border border-rose-500/20 bg-rose-500/5 p-3">
-          <p className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-300">
-            <ShieldAlert className="h-3.5 w-3.5" /> Motivo da reposição
-          </p>
-          <p className="mt-1 break-words text-sm font-bold text-foreground">{item.rejection_reason || 'Motivo não informado'}</p>
-        </section>
-
-        <section className="space-y-3 rounded-2xl border border-border/60 bg-secondary/15 p-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="flex items-center gap-2 text-xs font-black text-foreground"><Route className="h-4 w-4 text-amber-500" /> Rota produtiva</p>
-            <p className="text-[10px] font-semibold text-muted-foreground">Verde: concluída · Laranja: etapa deste posto</p>
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {route.map((step, index) => {
-              const code = normalizeStage(step);
-              const isDone = completedSteps.has(code) || completed;
-              const isCurrent = !completed && code === normalizeStage(item.current_step);
-              const style = isDone
-                ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                : isCurrent
-                  ? 'border-amber-500/40 bg-amber-500/10 text-amber-700 ring-1 ring-amber-500/20 dark:text-amber-300'
-                  : 'border-border bg-background text-muted-foreground';
-              return (
-                <span key={`${step}-${index}`} className="contents">
-                  {index > 0 && <span className="text-[10px] text-muted-foreground">➔</span>}
-                  <span className={`rounded-xl border px-2.5 py-1.5 text-[10px] font-bold ${style}`}>
-                    {isDone ? '✓' : isCurrent ? '●' : '○'} {formatStageName(step)}
-                  </span>
-                </span>
-              );
-            })}
-          </div>
-          <div className="grid gap-2 sm:grid-cols-2">
-            <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 px-3 py-2">
-              <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">Etapa atual</p>
-              <p className="mt-0.5 text-sm font-black text-amber-700 dark:text-amber-300">{formatStageName(item.current_step || item.completed_stage || '—')}</p>
-            </div>
-            <div className="rounded-xl border border-blue-500/20 bg-blue-500/5 px-3 py-2">
-              <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">Próxima etapa</p>
-              <p className="mt-0.5 text-sm font-black text-blue-700 dark:text-blue-300">{item.next_step ? formatStageName(item.next_step) : completed ? 'Rota finalizada' : 'Última etapa da rota'}</p>
-            </div>
-          </div>
-        </section>
-      </div>
-    </article>
-  );
-}
-
-function IdentityPanel({ title, code, name, tone }) {
-  const toneClass = tone === 'rose'
-    ? 'border-rose-500/20 bg-rose-500/5 text-rose-600 dark:text-rose-300'
-    : 'border-emerald-500/20 bg-emerald-500/5 text-emerald-600 dark:text-emerald-300';
-  return (
-    <div className={`rounded-2xl border p-3 ${toneClass}`}>
-      <p className="text-[9px] font-bold uppercase tracking-wider">{title}</p>
-      <p className="mt-1 break-all font-mono text-sm font-black text-foreground">{code || 'Código não informado'}</p>
-      <p className="mt-1 break-words text-xs font-semibold text-muted-foreground">{name || 'Nome da peça não informado'}</p>
-    </div>
-  );
-}
-
-function TechnicalSpec({ icon: Icon, label, value, description, emphasis = false }) {
-  return (
-    <div className={`rounded-2xl border p-4 ${emphasis ? 'border-amber-500/30 bg-amber-500/8' : 'border-border/60 bg-background'}`}>
-      <div className="flex items-center gap-2 text-muted-foreground"><Icon className={`h-4 w-4 ${emphasis ? 'text-amber-600' : 'text-primary'}`} /><p className="text-[10px] font-bold uppercase tracking-wider">{label}</p></div>
-      <p className={`mt-2 break-words font-black text-foreground ${emphasis ? 'text-lg' : 'text-base'}`}>{value || '—'}</p>
-      <p className="mt-1 text-[10px] text-muted-foreground">{description}</p>
-    </div>
-  );
-}
-
-function InfoTile({ label, value, mono = false }) {
-  return (
-    <div className="min-w-0 rounded-xl border border-border/50 bg-secondary/20 px-3 py-2.5">
-      <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">{label}</p>
-      <p className={`mt-1 break-words text-xs font-bold text-foreground ${mono ? 'font-mono' : ''}`}>{value || '—'}</p>
-    </div>
-  );
-}
 
 function ContextSelector({ session, onConfirm, loading }) {
   const cells = session?.cells || [];
@@ -592,12 +390,8 @@ function ReplacementStation() {
         </div>
       </section>
 
-      <section className={`grid gap-5 ${queue.on_way?.length > 0 ? 'xl:grid-cols-[minmax(0,1.3fr)_minmax(0,0.7fr)]' : 'grid-cols-1'}`}>
-        <QueueGroup title="Disponíveis agora" subtitle="Peças prontas para produção e baixa nesta célula" items={queue.available} icon={PackageCheck} loading={loadingQueue} />
-        {queue.on_way?.length > 0 && <QueueGroup title="A caminho" subtitle="Visão antecipada; a bipagem permanece bloqueada" items={queue.on_way} icon={Truck} informative loading={loadingQueue} />}
-      </section>
+      <ReplacementQueueWorkspace queue={queue} loading={loadingQueue} />
 
-      {queue.completed?.length > 0 && <QueueGroup title="Últimas baixas do turno" subtitle="Confirmações persistidas pelo servidor neste posto" items={queue.completed} icon={CheckCircle2} completed loading={loadingQueue} />}
     </div>
   );
 }
@@ -621,35 +415,6 @@ function StatusCard({ icon: Icon, label, value, caption, tone, spin = false }) {
       <p className="mt-1 text-2xl font-black tabular-nums text-foreground">{value}</p>
       <p className="mt-1 text-[10px] text-muted-foreground">{caption}</p>
     </div>
-  );
-}
-
-function QueueGroup({ title, subtitle, items = [], icon: Icon, informative = false, completed = false, loading }) {
-  return (
-    <section className="space-y-3">
-      <div className="flex items-center justify-between gap-3 rounded-2xl border border-border/50 bg-card px-4 py-3">
-        <div>
-          <h2 className="flex items-center gap-2 text-sm font-black"><Icon className="h-5 w-5 text-amber-500" /> {title}</h2>
-          <p className="mt-0.5 text-xs text-muted-foreground">{subtitle}</p>
-        </div>
-        <Badge variant="outline" className="min-w-9 justify-center rounded-full py-1 text-xs font-black">{items.length}</Badge>
-      </div>
-      {loading && items.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-border bg-card p-10 text-center text-sm text-muted-foreground"><RefreshCw className="mx-auto mb-2 h-5 w-5 animate-spin" />Carregando fila...</div>
-      ) : items.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-border bg-card p-10 text-center text-sm text-muted-foreground">
-          <PackageCheck className="mx-auto mb-2 h-6 w-6 opacity-50" />
-          <p className="font-semibold text-foreground">Nenhuma peça neste grupo</p>
-          <p className="mt-1 text-xs">A lista será atualizada automaticamente quando houver movimentação.</p>
-        </div>
-      ) : (
-        <div className={`grid gap-4 ${completed ? 'lg:grid-cols-2 2xl:grid-cols-3' : ''}`}>
-          {items.map((item, index) => (
-            <QueueCard key={item.reading_id || item.replacement_order_id || index} item={item} informative={informative} completed={completed} />
-          ))}
-        </div>
-      )}
-    </section>
   );
 }
 

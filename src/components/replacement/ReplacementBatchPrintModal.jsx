@@ -5,7 +5,8 @@ import {
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
-import { recordReplacementLabelPrint } from '@/lib/replacementLabelService';
+import { exportReplacementLabels } from '@/lib/exportReplacementLabels';
+import { Input } from '@/components/ui/input';
 import { generateReplacementPdfReport } from '@/lib/reports/replacementPdfReportService';
 
 export default function ReplacementBatchPrintModal({
@@ -17,6 +18,7 @@ export default function ReplacementBatchPrintModal({
 }) {
   const [isProcessing, setIsProcessing] = useState(false);
   const [progress, setProgress] = useState({ current: 0, total: 0 });
+  const [reprintReason, setReprintReason] = useState('');
 
   const totalCount = selectedOrders.length;
   const validOrders = selectedOrders.filter(o => o.status !== 'cancelled');
@@ -31,31 +33,14 @@ export default function ReplacementBatchPrintModal({
     setIsProcessing(true);
     setProgress({ current: 0, total: validOrders.length });
 
-    let successCount = 0;
-    for (let i = 0; i < validOrders.length; i++) {
-      const order = validOrders[i];
-      try {
-        await recordReplacementLabelPrint({
-          replacementOrderId: order.id,
-          printerName: 'Impressora Térmica em Lote',
-          userName: 'Operador MES'
-        });
-        successCount++;
-      } catch (err) {
-        console.error(`Erro ao registrar impressão em lote para ${order.replacement_code}:`, err);
-      }
-      setProgress({ current: i + 1, total: validOrders.length });
-    }
-
-    setIsProcessing(false);
-    toast.success(`${successCount} etiquetas registradas e enviadas para o spool de impressão em lote.`);
-    
-    setTimeout(() => {
-      window.print();
-    }, 300);
-
-    onBatchComplete();
-    onOpenChange(false);
+    try {
+      const result = await exportReplacementLabels(validOrders, { reprintReason: reprintReason.trim() || null });
+      setProgress({ current: result.records, total: result.records });
+      toast.success(`PDF aberto com ${result.records} etiquetas de 105 × 90 mm. Escolha a impressora no visualizador.`);
+      if (result.warnings.length) toast.warning(result.warnings.join(' '));
+      onBatchComplete(); onOpenChange(false);
+    } catch (error) { toast.error(error.message); }
+    finally { setIsProcessing(false); }
   };
 
   const handleExportPdf = async () => {
@@ -81,11 +66,13 @@ export default function ReplacementBatchPrintModal({
             Impressão e Exportação em Lote
           </DialogTitle>
           <DialogDescription className="text-xs text-muted-foreground mt-1">
-            Resumo de validação e emissão industrial para os registros selecionados.
+            Etiquetas no mesmo formato de 105 × 90 mm da Consulta. Uma peça por página do PDF, para impressão sequencial.
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4 py-3 text-xs">
+          <label className="block text-sm">Motivo, caso haja reimpressões na seleção<Input aria-label="Motivo das reimpressões em lote" value={reprintReason} onChange={event => setReprintReason(event.target.value)} className="mt-2" placeholder="Informe o motivo real das vias adicionais" /></label>
+          <p className="text-xs text-muted-foreground">As vias são registradas individualmente. Se alguma etiqueta já tiver sido emitida, o servidor exige justificativa. O PDF será aberto sem baixar antes e sem confirmar impressão física.</p>
           {/* Quadro de Resumo */}
           <div className="grid grid-cols-3 gap-3 text-center">
             <div className="bg-secondary/40 p-3 rounded-2xl border border-border/40">
@@ -156,7 +143,7 @@ export default function ReplacementBatchPrintModal({
             </Button>
             <Button
               size="sm"
-              disabled={validOrders.length === 0 || isProcessing}
+                disabled={validOrders.length === 0 || validOrders.length > 200 || isProcessing}
               onClick={handleBatchPrint}
               className="w-1/2 sm:w-auto h-10 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white flex items-center justify-center gap-1.5"
             >

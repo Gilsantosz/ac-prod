@@ -30,12 +30,15 @@ describe('AC.Prod2 replacement workflow v8.4 dentro do release de coleta v8.5', 
 
   it('destaca dimensões, material/cor e espessura no posto por célula', () => {
     const station = repoFile('src/pages/ReplacementStationPage.jsx');
-
-    expect(station).toContain('replacement-station-technical-specs');
-    expect(station).toContain('Dimensões da peça');
-    expect(station).toContain('Material / cor');
-    expect(station).toContain('Espessura');
-    expect(station).toContain('Peça substituta para produzir');
+    const details = repoFile('src/components/replacement/ReplacementPieceDetails.jsx');
+    const drawing = repoFile('src/components/consultation/PieceDrawingPreview.jsx');
+    expect(station).toContain('<ReplacementQueueWorkspace');
+    expect(details).toContain('<PieceDrawingPreview');
+    expect(details).toContain('<PieceIdentificationCodes');
+    expect(details).toContain('Material');
+    expect(details).toContain('Cor / padrão');
+    expect(drawing).toContain('Espessura');
+    expect(drawing).toContain('DESENHO NÃO OFICIAL');
   });
 
   it('disponibiliza o papel Qualidade na hierarquia e no backend de usuários', () => {

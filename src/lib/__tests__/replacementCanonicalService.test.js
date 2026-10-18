@@ -72,4 +72,25 @@ describe('replacementCanonicalService', () => {
     expect(result.orders[0].canonical_barcode).toBe('09907891');
     expect(result.count).toBe(1);
   });
+  it('localiza a peça pelo código exato de usinagem e busca as reposições dos dois vínculos', async () => {
+    const filters = [];
+    const pieceQuery = { ilike: vi.fn().mockReturnThis(), limit: vi.fn().mockResolvedValue({ data: [{ id: 'piece-1' }], error: null }) };
+    const orderQuery = { in: vi.fn().mockReturnThis(), or: vi.fn(filter => { filters.push(filter); return orderQuery; }), order: vi.fn().mockReturnThis(), range: vi.fn().mockResolvedValue({ data: [{ id: 'order-1' }], count: 1 }) };
+    vi.spyOn(supabase,'from').mockImplementation(table => ({ select: () => table === 'production_pieces' ? pieceQuery : orderQuery }));
+    vi.spyOn(supabase,'rpc').mockResolvedValue({ data: context });
+    const result = await getCanonicalReplacementOrders({ search: 'FUN01.000232339', searchMode: 'machining', statuses: ['released'] });
+    expect(pieceQuery.ilike).toHaveBeenCalledWith('piece_code','FUN01.000232339');
+    expect(filters[0]).toContain('original_piece_id.in.(piece-1)');
+    expect(filters[0]).toContain('replacement_piece_id.in.(piece-1)');
+    expect(orderQuery.in).toHaveBeenCalledWith('status',['released']);
+    expect(result.count).toBe(1);
+  });
+  it('não injeta operadores PostgREST por texto digitado nem amplia uma busca sem correspondências', async () => {
+    const filters = [];
+    const query = { or: vi.fn(filter => { filters.push(filter); return query; }), order: vi.fn().mockReturnThis(), range: vi.fn().mockResolvedValue({ data: [], count: 0 }) };
+    vi.spyOn(supabase,'from').mockReturnValue({ select: () => query });
+    await getCanonicalReplacementOrders({ search: '15921),status.eq.completed', searchMode: 'lot' });
+    expect(filters[0]).toContain('general_lot_code.ilike."%15921),status.eq.completed%"');
+    expect(filters[0]).toContain('lot_code.ilike."%15921),status.eq.completed%"');
+  });
 });
