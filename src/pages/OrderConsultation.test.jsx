@@ -174,7 +174,10 @@ describe('Consulta de Lotes e Pedidos', () => {
     expect(screen.queryByText('00000002')).not.toBeInTheDocument();
   });
 
-  it('opens piece details and keeps leading zeroes in the traceability link', async () => {
+  it('highlights the real general lot beside the order in details while preserving traceability and machining', async () => {
+    const detail = snapshot();
+    detail.rows[0] = { ...detail.rows[0], general_lot_code: '0015921', lot_code: 'PEDIDO-INTERNO-0042', machining_code: 'LAT01.000728481' };
+    mocks.load.mockResolvedValue(detail);
     const user = userEvent.setup(); renderPage(`/consulta-pedidos?kind=order&id=${orderId}`);
     const traceability = await screen.findByText('00000001');
     const row = within(traceability.closest('tr'));
@@ -182,10 +185,32 @@ describe('Consulta de Lotes e Pedidos', () => {
     expect(row.getByText('Rastreabilidade', { exact: true })).toBeInTheDocument();
     await user.click(row.getByRole('button', { name: 'Ver detalhes da peça 00000001' }));
     const dialog = screen.getByRole('dialog');
+    const lot = within(dialog).getByRole('group', { name: 'Lote geral da peça' });
+    expect(within(lot).getByText('Lote geral', { exact: true })).toBeInTheDocument();
+    expect(within(lot).getByText('0015921', { exact: true }).tagName).toBe('STRONG');
+    expect(within(dialog).getAllByText('0015921', { exact: true })).toHaveLength(1);
+    expect(within(dialog).queryByText('PEDIDO-INTERNO-0042')).not.toBeInTheDocument();
     expect(within(dialog).getAllByText('001234', { exact: true }).length).toBeGreaterThan(0);
     expect(within(dialog).getByText('00000001', { exact: true })).toBeInTheDocument();
+    expect(within(dialog).getByText('LAT01.000728481', { exact: true })).toBeInTheDocument();
     expect(within(dialog).getByText('Painel Tamburato')).toBeInTheDocument();
     expect(within(dialog).getByRole('link', { name: 'Abrir na Rastreabilidade' })).toHaveAttribute('href', '/rastreabilidade?tab=search&q=00000001');
+  });
+
+  it('shows an explicit unknown general lot instead of using the order or internal lot number', async () => {
+    const detail = snapshot();
+    detail.rows[0] = { ...detail.rows[0], general_lot_code: null, lot_code: 'PEDIDO-INTERNO-0042' };
+    mocks.load.mockResolvedValue(detail);
+    const user = userEvent.setup(); renderPage(`/consulta-pedidos?kind=order&id=${orderId}`);
+    const traceability = await screen.findByText('00000001');
+    await user.click(within(traceability.closest('tr')).getByRole('button', { name: 'Ver detalhes da peça 00000001' }));
+    const dialog = screen.getByRole('dialog');
+    const lot = within(dialog).getByRole('group', { name: 'Lote geral da peça' });
+    expect(within(lot).getByText('Não informado')).toBeInTheDocument();
+    expect(lot).not.toHaveTextContent('001234');
+    expect(lot).not.toHaveTextContent('PEDIDO-INTERNO-0042');
+    expect(within(dialog).getByText('001234', { exact: true })).toBeInTheDocument();
+    expect(within(dialog).getByText('00000001', { exact: true })).toBeInTheDocument();
   });
 
   it('shows the read failure without displaying composition totals', async () => {
