@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Search, RefreshCw, PackageSearch, ArrowUpRight, ChevronLeft, ChevronRight, Info, AlertTriangle, FileDown, Printer } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -21,6 +21,7 @@ import ExternalPackagingPanel from '@/components/consultation/ExternalPackagingP
 import { PIECE_LABEL_FORMAT } from '@/lib/pieceLabelFormat.mjs';
 import { pieceLabelPageFormat } from '@/lib/pieceLabelFormat.mjs';
 import { buildMissingConsultationSnapshot } from '@/lib/consultationMissingSelection.mjs';
+import { invalidateExternalPackagingQueries } from '@/lib/externalPackagingInvalidation.mjs';
 import PieceDrawingPreview from '@/components/consultation/PieceDrawingPreview';
 import { buildSelectedConsultationInput, consultationSelectionKey, toggleConsultationSelection } from '@/lib/consultationDocumentSelection.mjs';
 import { MAX_PIECE_LABELS } from '@/lib/pieceLabelModel';
@@ -30,6 +31,7 @@ const number = value => Number(value || 0).toLocaleString('pt-BR');
 const selectClass = 'h-10 rounded-xl border border-input bg-card px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring';
 
 export default function OrderConsultation() {
+  const queryClient = useQueryClient();
   const workspace = useSectorWorkspace();
   const sector = workspace?.context;
   const [params, setParams] = useSearchParams();
@@ -67,6 +69,9 @@ export default function OrderConsultation() {
   const onReconciliationLoaded = useCallback(result => {
     setReconciliation({ scope: reconciliationScope, data: result?.sector_id === sector?.id && result?.batch_id === id ? result : null });
   }, [reconciliationScope, sector?.id, id]);
+  const onReconciliationApplied = useCallback(() => {
+    void invalidateExternalPackagingQueries(queryClient);
+  }, [queryClient]);
   useEffect(() => { setExportFeedback(null); setLabelsOpen(false); }, [kind, id, sector?.id, sector?.generation, category, status, selectedPopulation]);
   const resultRef = useRef(null);
   const [resultRequest, setResultRequest] = useState(0);
@@ -88,6 +93,7 @@ export default function OrderConsultation() {
     queryFn: ({ signal }) => listOngoingConsultationLots({ after: lotPage.after }, sector.id, signal),
     enabled: Boolean(sector?.id && showOngoingLots), retry: false, staleTime: 0, gcTime: 60000,
     refetchOnWindowFocus: false,
+    meta: { manualRecoveryOnError: true, minRefreshIntervalMs: 10_000 },
   });
   const ongoingData = !ongoing.isError && ongoing.data?.sector_id === sector?.id
     && ongoing.data?.sector_generation === sector?.generation ? ongoing.data : null;
@@ -101,6 +107,7 @@ export default function OrderConsultation() {
     queryFn: ({ signal }) => loadOrderConsultation({kind,id}, sector.id, signal),
     enabled: Boolean(sector?.id && validTarget), retry: false, staleTime: 0, gcTime: 60000,
     refetchOnWindowFocus: false,
+    meta: { manualRecoveryOnError: true, minRefreshIntervalMs: 10_000 },
   });
   const population = kind==='piece' && detail.data?.found ? detail.data.rows[0]?.is_replacement ? 'replacement' : 'original' : selectedPopulation;
   const reconciliationData = reconciliation.scope === reconciliationScope ? reconciliation.data : null;
@@ -276,7 +283,7 @@ export default function OrderConsultation() {
     {data?.found === false && <div role="status" className="rounded-xl border border-border p-6 text-sm">Registro não disponível no setor atual. Faça uma nova busca ou selecione o setor autorizado correspondente.</div>}
 
     {data?.found && summary && <>
-      {kind==='general_lot' && <ExternalPackagingPanel key={`${sector?.id}:${sector?.generation}:${id}`} batchId={id} sectorId={sector?.id} onApplied={() => detail.refetch()} onDataLoaded={onReconciliationLoaded} refreshToken={reconciliationRefresh} />}
+      {kind==='general_lot' && <ExternalPackagingPanel key={`${sector?.id}:${sector?.generation}:${id}`} batchId={id} sectorId={sector?.id} onApplied={onReconciliationApplied} onDataLoaded={onReconciliationLoaded} refreshToken={`${reconciliationRefresh}:${detail.dataUpdatedAt}`} />}
       {kind==='general_lot' && <section className="space-y-3 rounded-2xl border border-primary/25 bg-primary/5 p-4" aria-label="Visualização da consulta">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div><h3 className="text-sm font-semibold">{missingOnly ? 'Consulta das peças faltantes' : 'Consulta do lote completo'}</h3>

@@ -1037,11 +1037,11 @@ export default function LotIntegrity() {
                                   Detalhamento por Estação Produtiva
                                 </h5>
                                 <p className="text-xs text-muted-foreground mt-0.5">
-                                  Contagem por etapa da rota, distinguindo coleta física de volume manual sem rastreabilidade
+                                  Conclusões por etapa da rota, incluindo baixas externas confirmadas; volume manual identificado quando permitido
                                 </p>
                               </div>
                               <Badge variant="outline" className="w-fit text-[10px] font-bold border-primary/20 text-primary bg-primary/5">
-                                Coletas Obrigatórias: {effectiveIntegrity.stages.filter(s => (s.required_pieces || 0) > 0 && s.traceable_collection_required !== false).length}
+                                Etapas obrigatórias: {effectiveIntegrity.stages.filter(s => (s.required_pieces || 0) > 0 && s.traceable_collection_required !== false).length}
                               </Badge>
                             </div>
 

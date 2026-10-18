@@ -1,35 +1,43 @@
 import { useQuery } from '@tanstack/react-query';
-import { Layers3, PackageCheck, UsersRound } from 'lucide-react';
+import { Layers3, PackageCheck, PackageSearch, UsersRound } from 'lucide-react';
 import { supabase } from '@/lib/supabaseClient';
+import { canUserViewRoute } from '@/config/appRoutes';
 
-export async function fetchPcpBatchProgress(lotIds = []) {
-  if (!lotIds.length) return [];
+export const canShowOperationalLotProgress = user =>
+  canUserViewRoute(user, '/consulta-pedidos') || canUserViewRoute(user, '/acompanhamento-lotes');
+
+export async function fetchPcpBatchProgress(lotIds = [], { operational = false } = {}) {
+  if (!operational && !lotIds.length) return [];
   const batches = new Map();
-  for (let offset = 0; offset < lotIds.length; offset += 100) {
-    const { data, error } = await supabase.from('promob_import_batches')
+  for (let offset = 0; operational ? offset === 0 : offset < lotIds.length; offset += 100) {
+    let query = supabase.from('promob_import_batches')
       .select(`id, general_lot_code, file_name, status, total_parts,
         completed_parts, pending_parts, progress_percent, total_operations, completed_operations,
-        client_lots_count, customers_count, imported_at, created_at, production_lots!inner(id)`)
-      .in('production_lots.id', lotIds.slice(offset, offset + 100))
+        client_lots_count, customers_count, imported_at, created_at, production_lots!inner(id)`);
+    // Operational progress exists even when the lot has no operator production
+    // entries in the dashboard's time period. Workspace/RLS still scopes rows.
+    if (!operational) query = query.in('production_lots.id', lotIds.slice(offset, offset + 100));
+    const { data, error } = await query
       .in('status', ['parsed', 'processed'])
-      .order('created_at', { ascending: false }).limit(20);
+      .order('created_at', { ascending: false }).order('id').limit(20);
     if (error) throw error;
     (data || []).forEach((batch) => batches.set(batch.id, batch));
   }
   return [...batches.values()].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 20);
 }
 
-export default function GeneralLotProgressPanel({ lotIds = [] }) {
+export default function GeneralLotProgressPanel({ lotIds = [], operational = false, scopeKey = '' }) {
   const { data: batches = [], isLoading, isError } = useQuery({
-    queryKey: ['pcp-batches', 'dashboard', lotIds],
-    queryFn: () => fetchPcpBatchProgress(lotIds),
-    enabled: lotIds.length > 0,
+    queryKey: ['pcp-batches', 'dashboard', operational ? 'current' : 'production-period', scopeKey, lotIds],
+    queryFn: () => fetchPcpBatchProgress(lotIds, { operational }),
+    enabled: operational || lotIds.length > 0,
     staleTime: 10_000,
     refetchInterval: 60_000,
   });
-  const visible = batches.slice(0, 8);
+  const visible = batches;
   const totalPieces = visible.reduce((sum, batch) => sum + Number(batch.total_parts || 0), 0);
   const completedPieces = visible.reduce((sum, batch) => sum + Number(batch.completed_parts || 0), 0);
+  const pendingPieces = visible.reduce((sum, batch) => sum + Number(batch.pending_parts ?? Math.max(0, Number(batch.total_parts || 0) - Number(batch.completed_parts || 0))), 0);
   const clientLots = visible.reduce((sum, batch) => sum + Number(batch.client_lots_count || 0), 0);
   const overallPercent = totalPieces > 0 ? ((completedPieces / totalPieces) * 100).toFixed(2) : '0.00';
 
@@ -39,13 +47,15 @@ export default function GeneralLotProgressPanel({ lotIds = [] }) {
       <div>
         <div className="flex items-center gap-2 flex-wrap">
           <Layers3 className="w-5 h-5 text-blue-500 shrink-0" />
-          <h3 className="font-semibold text-base text-foreground tracking-tight">Andamento dos pedidos por célula produtiva</h3>
+          <h3 className="font-semibold text-base text-foreground tracking-tight">{operational ? 'Andamento atual dos lotes' : 'Andamento dos pedidos por célula produtiva'}</h3>
           <span className="text-xs font-semibold rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 px-2.5 py-0.5 border border-blue-500/20">
             {visible.length} lote{visible.length === 1 ? '' : 's'}
           </span>
         </div>
         <p className="text-xs sm:text-sm text-muted-foreground mt-1">
-          Pedidos com produção no recorte selecionado. As barras mostram o progresso consolidado por célula produtiva.
+          {operational
+            ? 'Até os 20 lotes PCP mais recentes autorizados neste setor. Estado atual, independente do período dos indicadores de produção; inclui baixas confirmadas por CSV.'
+            : 'Pedidos com produção no recorte selecionado. As barras mostram o progresso consolidado por célula produtiva.'}
         </p>
       </div>
 
@@ -87,9 +97,10 @@ export default function GeneralLotProgressPanel({ lotIds = [] }) {
         </div>
       )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
         <Summary icon={Layers3} label="Pedidos" value={clientLots} />
         <Summary icon={PackageCheck} label="Peças finais" value={`${completedPieces}/${totalPieces}`} />
+        <Summary icon={PackageSearch} label="Peças faltantes" value={pendingPieces.toLocaleString('pt-BR')} />
         <Summary icon={UsersRound} label="Lotes gerais" value={visible.length} />
       </div>
 
@@ -97,7 +108,7 @@ export default function GeneralLotProgressPanel({ lotIds = [] }) {
         <p className="text-xs text-muted-foreground py-5 text-center">Carregando lotes PCP…</p>
       ) : visible.length === 0 ? (
         <p className="text-xs text-muted-foreground py-5 text-center border border-dashed border-border/50 rounded-xl">
-          Nenhum lote PCP vinculado aos registros selecionados.
+          {operational ? 'Nenhum lote PCP autorizado disponível neste setor.' : 'Nenhum lote PCP vinculado aos registros selecionados.'}
         </p>
       ) : (
         <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1">
@@ -111,14 +122,14 @@ export default function GeneralLotProgressPanel({ lotIds = [] }) {
                     <span className="font-mono font-bold text-foreground">{batch.general_lot_code || batch.file_name || '—'}</span>
                     <span className="text-muted-foreground"> · {Number(batch.client_lots_count || 0)} pedidos</span>
                   </div>
-                  <strong className="text-blue-600 dark:text-blue-400 shrink-0 font-semibold">{percent}%</strong>
+                  <strong className="text-blue-600 dark:text-blue-400 shrink-0 font-semibold">{percent}% das operações</strong>
                 </div>
                 <div className="h-2 rounded-full bg-secondary/80 overflow-hidden">
                   <div className="h-full rounded-full bg-gradient-to-r from-blue-500 to-indigo-600 transition-all duration-700 ease-out" style={{ width: `${percent}%` }} />
                 </div>
                 <div className="flex justify-between gap-3 text-[10px] text-muted-foreground">
                   <span>{Number(batch.completed_operations || 0)}/{Number(batch.total_operations || 0)} operações concluídas</span>
-                  <span>{Number(batch.completed_parts || 0)}/{Number(batch.total_parts || 0)} peças finalizadas</span>
+                  <span>{Number(batch.completed_parts || 0)}/{Number(batch.total_parts || 0)} peças finalizadas · {Number(batch.pending_parts ?? Math.max(0, Number(batch.total_parts || 0) - Number(batch.completed_parts || 0)))} faltantes</span>
                 </div>
               </div>
             );

@@ -23,7 +23,7 @@ const roots = {
   shipment_items: ['shipments'],
   replacement_orders: ['replacements', 'replacement-orders', 'rejected-pieces', 'production-lots', 'replacement-kpis'],
   quality_nonconformities: ['quality-metrics', 'quality-nonconformities', 'replacement-orders', 'dashboard-quality'],
-  promob_import_batches: ['pcp-batches', 'production-lots', 'productionLots', 'general-lot-tracking', 'lot-tracking-dashboard', 'collection-kpis', 'cellKpis', 'mes-hub-kpis'],
+  promob_import_batches: ['pcp-batches', 'production-lots', 'productionLots', 'general-lot-tracking', 'lot-tracking-dashboard', 'collection-kpis', 'cellKpis', 'mes-hub-kpis', 'order-consultation', 'order-consultation-ongoing-lots', 'lotIntegrityData', 'lotPiecesFull', 'problematicPieces', 'integrityAuditLogs'],
   alert_logs: ['all-alerts-list', 'unresolved-alerts-list', 'mes-alerts', 'mes-hub-kpis'],
 };
 

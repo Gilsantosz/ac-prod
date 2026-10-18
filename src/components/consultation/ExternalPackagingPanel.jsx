@@ -26,7 +26,7 @@ const matchLabel = row => isQuantityMatch(row) ? 'Quantidade por equivalência'
 function Counts({ summary }) {
   return <div className="space-y-2"><dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-5">
     {[[summary.total, 'Peças no lote'], [summary.missing_count, 'Peças faltantes no CSV'],
-      [summary.completion_count, 'Baixas no complemento'], [summary.conflict_count, 'Conflitos'],
+      [summary.completion_count, summary.state === 'completed' ? 'Peças concluídas no complemento' : 'Peças candidatas à baixa'], [summary.conflict_count, 'Conflitos'],
       [summary.invalid_count, 'Linhas inválidas']].map(([value, label]) => <div key={label} className="rounded-xl border border-border bg-muted/30 p-3">
       <dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-1 text-lg font-bold">{number(value)}</dd>
     </div>)}
@@ -47,7 +47,6 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
   const [mapping, setMapping] = useState(null);
   const [draftDirty, setDraftDirty] = useState(false);
   const [declared, setDeclared] = useState(false);
-  const [confirmation, setConfirmation] = useState('');
   const [working, setWorking] = useState(false);
   const [progress, setProgress] = useState(null);
   const [offset, setOffset] = useState(0);
@@ -89,7 +88,7 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
     currentScope.current = `${sectorId}:${batchId}`;
     fileVersion.current += 1;
     setData(null); setOpen(false); setStopOpen(false); setFile(null); setParsed(null); setMapping(null); pauseAtBoundary.current = false;
-    setDeclared(false); setConfirmation(''); setProgress(null); setError(''); setDraftDirty(false); setWorking(false); setRowsExpanded(false);
+    setDeclared(false); setProgress(null); setError(''); setDraftDirty(false); setWorking(false); setRowsExpanded(false);
     onDataLoadedRef.current?.(null);
     reload(0, controller.signal);
     return () => { controller.abort(); requestVersion.current += 1; fileVersion.current += 1; currentScope.current = null; };
@@ -129,7 +128,7 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
     const selected = event.target.files?.[0];
     event.target.value = '';
     const version = ++fileVersion.current;
-    setFile(null); setParsed(null); setMapping(null); setDeclared(false); setConfirmation(''); setProgress(null); setError(''); setDraftDirty(true);
+    setFile(null); setParsed(null); setMapping(null); setDeclared(false); setProgress(null); setError(''); setDraftDirty(true);
     if (!selected) return;
     try {
       const result = await readExternalPackagingFile(selected);
@@ -138,29 +137,49 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
     } catch (failure) { if (version === fileVersion.current) setError(failure.message); }
   };
 
-  const makePreview = async () => {
-    if (busy.current || !file || !declared || invalidRows.length || !canMutate) return;
+  const reconcile = async ({ resume = false, previewOnly = false } = {}) => {
+    const needsPreview = !resume && Boolean(file && (draftDirty || !preview));
+    const invalidTarget = needsPreview || previewOnly ? !file || invalidRows.length > 0 : !preview?.can_apply;
+    if (busy.current || !canMutate || (!resume && (!declared || invalidTarget))) return;
     const operationScope = scope;
-    busy.current = true; setWorking(true); setError('');
-    try {
-      const summary = await previewExternalPackaging({ batchId, file, mapping }, sectorId);
-      if (operationScope !== currentScope.current) return;
-      setProgress(summary); setConfirmation(''); setDraftDirty(false);
-      await reload(0);
-    } catch (failure) { if (operationScope === currentScope.current) setError(failure.message); }
-    finally { busy.current = false; if (operationScope === currentScope.current) setWorking(false); }
-  };
-
-  const apply = async (resume = false) => {
-    if (busy.current || !canMutate || (!resume && (!preview?.can_apply || !declared || confirmation.trim() !== data?.lot_code))) return;
-    const operationScope = scope;
-    const target = resume ? applying : preview;
-    if (!target) return;
+    const operationFileVersion = fileVersion.current;
+    let target = resume ? applying : preview;
+    if (!needsPreview && !target) return;
     pauseAtBoundary.current = false;
     busy.current = true; setWorking(true); setError('');
     let started = false;
     try {
-      let summary = resume ? target : await confirmExternalPackaging(target.id, confirmation.trim(), sectorId);
+      let fresh = data;
+      if (needsPreview || previewOnly) {
+        if (mappedRows.some(row => row.lot !== data?.lot_code)) throw new Error(`O lote do arquivo deve ser ${data?.lot_code}. Nenhuma baixa foi aplicada.`);
+        target = await previewExternalPackaging({ batchId, file, mapping }, sectorId);
+        if (operationScope !== currentScope.current || operationFileVersion !== fileVersion.current) return;
+        setProgress(target); setDraftDirty(false);
+        fresh = await reload(0);
+        if (operationScope !== currentScope.current || operationFileVersion !== fileVersion.current) return;
+        if (previewOnly) return;
+        if (target.state === 'preview' && !target.can_apply) {
+          setError('O relatório contém conflitos ou linhas inválidas. A prévia foi salva para revisão; nenhuma baixa foi aplicada.');
+          return;
+        }
+      }
+      if (!resume && !needsPreview && !previewOnly) {
+        fresh = await reload(0);
+        if (operationScope !== currentScope.current || operationFileVersion !== fileVersion.current) return;
+      }
+      const freshTarget = fresh?.latest?.id === target?.id ? fresh.latest
+        : target?.state === 'completed' && fresh?.active?.id === target.id ? fresh.active : null;
+      if (!resume && (!fresh?.can_mutate || fresh.lot_code !== data?.lot_code || !freshTarget)) {
+        throw new Error('A conciliação ou o acesso ao lote mudou. Atualize e revise o relatório antes de aplicar.');
+      }
+      if (!resume) target = freshTarget;
+      if (!target || (!resume && !['preview', 'applying', 'completed'].includes(target.state))) throw new Error('A conciliação não está disponível para aplicação. Atualize o lote.');
+      if (!resume && target.state === 'preview' && !target.can_apply) {
+        setError('O relatório contém conflitos ou linhas inválidas. A prévia foi salva para revisão; nenhuma baixa foi aplicada.');
+        return;
+      }
+      if (!String(fresh?.lot_code || '').trim()) throw new Error('O lote geral não foi confirmado pelo servidor. Atualize a consulta.');
+      let summary = target.state === 'preview' ? await confirmExternalPackaging(target.id, fresh.lot_code, sectorId) : target;
       started = true;
       if (operationScope !== currentScope.current) return;
       setProgress(summary);
@@ -175,13 +194,13 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
         }
       }
       if (summary.state !== 'completed') throw new Error('A conciliação ainda não foi concluída. Atualize para verificar a situação.');
-      setProgress(null); setFile(null); setParsed(null); setMapping(null); setDeclared(false); setConfirmation(''); setOpen(false); setStopOpen(false); pauseAtBoundary.current = false;
+      setProgress(null); setFile(null); setParsed(null); setMapping(null); setDeclared(false); setOpen(false); setStopOpen(false); pauseAtBoundary.current = false;
       await reload(0);
     } catch (failure) {
       if (operationScope === currentScope.current) {
         setProgress(null);
         await reload(0);
-        setError(`${failure.message} O trabalho confirmado permanece salvo e pode ser retomado.`);
+        setError(started ? `${failure.message} O trabalho confirmado permanece salvo e pode ser retomado.` : failure.message);
       }
     } finally {
       busy.current = false;
@@ -222,7 +241,7 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
   return <section className="space-y-4 rounded-2xl border border-border/60 bg-card p-4 shadow-sm sm:p-5" aria-label="Conciliação de embalagem por CSV">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div><h2 className="flex items-center gap-2 font-semibold"><PackageCheck className="size-5" />Faltantes de embalagem por CSV</h2>
-        <p className="mt-1 max-w-3xl text-sm text-muted-foreground">O arquivo lista somente as peças ainda não embaladas do lote geral completo. As demais são conciliadas por evidência externa; faltantes geram reposição sem duplicar solicitações existentes.</p></div>
+        <p className="mt-1 max-w-3xl text-sm text-muted-foreground">O relatório oficial lista somente as peças ainda não embaladas do lote geral completo. Ao aplicar, as demais recebem baixa externa até Embalagem; os faltantes permanecem pendentes e geram reposição sem duplicar solicitações existentes.</p></div>
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" disabled={loading || working} onClick={() => reload(offset)} aria-label="Atualizar conciliação de embalagem"><RefreshCw className="mr-2 size-4" />Atualizar</Button>
         {canMutate && <Button disabled={loading || working || Boolean(applying)} onClick={() => { setOpen(true); setError(''); }}><Upload className="mr-2 size-4" />Conciliar faltantes por CSV</Button>}
@@ -232,7 +251,7 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
     {error && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
     {applying && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
       <p role="status">Conciliação em processamento: {number(applying.processed)} de {number(applying.total)} peças. O arquivo vigente anterior é preservado até a conclusão.</p>
-      {canMutate && <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={working} onClick={() => apply(true)}>Retomar processamento</Button>
+      {canMutate && <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={working} onClick={() => reconcile({ resume: true })}>Retomar processamento</Button>
         <Button variant="outline" onClick={() => { pauseAtBoundary.current = true; setStopOpen(true); }}>Interromper restante</Button></div>}
     </div>}
     {latest?.state === 'stopped' && <p role="status" className="rounded-xl border border-border bg-muted/30 p-3 text-sm">Conciliação interrompida após {number(latest.processed)} de {number(latest.total)} peças. Os efeitos aplicados, o CSV original e as evidências foram preservados. Você pode carregar um novo arquivo para gerar outra prévia.</p>}
@@ -242,6 +261,7 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
           <p className="text-xs text-muted-foreground">Carregado em {new Date(data.active.created_at).toLocaleString('pt-BR')} · mantido até nova conciliação; remoção somente com a exclusão do lote.</p></div>
         <Button variant="outline" size="sm" disabled={working} onClick={() => download(data.active.id)}><FileDown className="mr-2 size-4" />Baixar CSV original</Button>
       </div>
+      <p role="status" className="rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-950">Relatório oficial aplicado: {number(data.active.completion_count)} peças do complemento concluídas até Embalagem. Os {number(data.active.missing_count)} faltantes do arquivo não receberam baixa por esta conciliação.</p>
       <Counts summary={data.active} />
     </div> : !loading && <p className="text-sm text-muted-foreground">Nenhum arquivo de faltantes foi confirmado para este lote.</p>}
     {preview && !open && <div className="space-y-3 rounded-xl border border-border p-3 text-sm">
@@ -288,7 +308,7 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
     <Dialog open={open} onOpenChange={value => { if (!working) setOpen(value); }}>
       <DialogContent className="max-h-[92dvh] w-[calc(100%-2rem)] max-w-5xl overflow-y-auto">
         <DialogHeader><DialogTitle>Conciliar faltantes de embalagem · lote {data?.lot_code}</DialogTitle>
-          <DialogDescription>A conciliação abrange o lote geral inteiro, independente dos filtros da consulta. A prévia mostra as baixas das peças ausentes do CSV e os faltantes que geram reposição.</DialogDescription></DialogHeader>
+          <DialogDescription>A aplicação abrange o lote geral inteiro, independente dos filtros da consulta. O sistema valida o relatório e dá baixa somente nas peças ausentes do CSV, até Embalagem. As peças listadas continuam faltantes.</DialogDescription></DialogHeader>
         <div className="space-y-4">
           <p className="rounded-xl border border-border bg-muted/30 p-3 text-sm">A conclusão é registrada como conciliação externa. Não gera leitura fictícia de coletor, produção de operador, pontuação ou OEE.</p>
           <p className="text-sm text-muted-foreground">O código de barras é opcional nesta lista de faltantes. O sistema busca primeiro pelo código de barras, quando informado, e depois por Lote + pedido + Item. Sem código de barras e Item, informe descrição e cliente; os dois campos são obrigatórios nessa alternativa. Quando o Item estiver ausente ou não corresponder, o servidor confere descrição exata e cliente. Para grupos de peças repetidas equivalentes, a quantidade é conciliada somente quando lote, pedido, cliente, descrição, medidas, material e roteiro correspondem. Medidas isoladas ou aproximação do nome não identificam um grupo. Exemplo: de 10 peças equivalentes, 3 declaradas como faltantes geram 3 faltantes e 7 candidatas à baixa externa. Grupos incompatíveis, insuficientes ou sem correspondência bloqueiam a confirmação. Os dados originais do CSV e a rastreabilidade atual ficam visíveis no histórico.</p>
@@ -307,20 +327,19 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
           </div>}
           <label className="flex items-start gap-3 rounded-xl border border-border p-3 text-sm">
             <Checkbox aria-label="Declaro que o CSV contém a lista completa de peças ainda não embaladas deste lote geral" disabled={working} checked={declared} onCheckedChange={checked => setDeclared(checked === true)} />
-            <span>Declaro que o CSV contém a lista completa de peças ainda não embaladas deste lote geral. As peças do lote que não estiverem no arquivo serão candidatas à baixa externa até Embalagem.</span>
+            <span>Declaro que o CSV é o relatório oficial com a lista completa de peças ainda não embaladas do lote geral {data?.lot_code}. Ao aplicar, autorizo a baixa externa até Embalagem somente das peças que não estiverem neste arquivo.</span>
           </label>
           {preview && <div className="space-y-3 rounded-xl border border-border p-3"><h3 className="font-semibold">Prévia salva · {preview.file_name}</h3><Counts summary={preview} />
             {preview.errors?.length > 0 && <div role="alert" className="space-y-1 text-sm text-destructive">{preview.errors.map((message, index) => <p key={index}>{message}</p>)}</div>}
             {!preview.can_apply && <p className="flex gap-2 text-sm text-destructive"><AlertTriangle className="size-4 shrink-0" />Há conflitos ou linhas inválidas. Corrija o arquivo e gere uma nova prévia.</p>}
-            {preview.can_apply && <label className="block space-y-2 text-sm font-medium">Para confirmar as baixas externas e reposições, digite o lote geral {data?.lot_code}
-              <Input aria-label="Confirmação do lote geral" value={confirmation} onChange={event => setConfirmation(event.target.value)} disabled={working} autoComplete="off" /></label>}
+            {preview.can_apply && <p className="text-sm">Ao clicar em <strong>Aplicar relatório oficial</strong>, o sistema confirma o lote {data?.lot_code} e processa as baixas do complemento e as reposições dos faltantes.</p>}
           </div>}
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           {working && <p role="status" className="text-sm">{applying ? `Aplicando: ${number(applying.processed)} de ${number(applying.total)} peças…` : 'Processando…'}</p>}
         </div>
         <DialogFooter className="gap-2"><Button variant="outline" disabled={working} onClick={() => setOpen(false)}>Fechar</Button>
-          <Button variant="outline" disabled={working || !file || !declared || invalidRows.length > 0 || !canMutate} onClick={makePreview}>Gerar prévia do arquivo</Button>
-          {preview && <Button disabled={working || !canMutate || !preview.can_apply || !declared || confirmation.trim() !== data?.lot_code} onClick={() => apply(false)}>Confirmar baixas e reposições</Button>}
+          <Button variant="outline" disabled={working || !file || !declared || invalidRows.length > 0 || !canMutate} onClick={() => reconcile({ previewOnly: true })}>Gerar prévia sem aplicar</Button>
+          <Button disabled={working || !canMutate || !declared || (draftDirty || !preview ? !file || invalidRows.length > 0 : !preview.can_apply)} onClick={() => reconcile()}>Aplicar relatório oficial</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

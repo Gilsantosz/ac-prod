@@ -46,7 +46,7 @@ import { usePerformanceAlert } from '@/hooks/usePerformanceAlert';
 import { useEfficiencyDropAlert } from '@/hooks/useEfficiencyDropAlert';
 import DashboardLayoutSettings from '@/components/dashboard/DashboardLayoutSettings';
 import RealtimeCellProgressPanel from '@/components/dashboard/RealtimeCellProgressPanel';
-import GeneralLotProgressPanel from '@/components/dashboard/GeneralLotProgressPanel';
+import GeneralLotProgressPanel, { canShowOperationalLotProgress } from '@/components/dashboard/GeneralLotProgressPanel';
 import AnnualProductionSummary from '@/components/dashboard/AnnualProductionSummary';
 import {
   ANNUAL_FILTER_DISABLED,
@@ -75,10 +75,10 @@ export default function Dashboard({ kioskModeOverride = false }) {
   if (isLoading) return <div className="p-8" role="status">Verificando acesso aos setores…</div>;
   if (error) return <div className="space-y-3 p-8" role="alert"><p>Não foi possível confirmar seu acesso aos setores.</p><Button variant="outline" onClick={() => refetch()}>Tentar novamente</Button></div>;
   if (!user || !scope.allowed) return <div className="space-y-2 p-8" role="status"><h1 className="text-xl font-semibold">Nenhum setor autorizado</h1><p className="text-muted-foreground">Solicite ao administrador a autorização para visualizar os indicadores do seu setor.</p></div>;
-  return <DashboardContent key={user.id} kioskModeOverride={kioskModeOverride} scope={scope} onSectorChange={selectSector} isAdmin={!workspace && isAdmin} userId={user.id} />;
+  return <DashboardContent key={user.id} kioskModeOverride={kioskModeOverride} scope={scope} onSectorChange={selectSector} isAdmin={!workspace && isAdmin} userId={user.id} canReadLots={canShowOperationalLotProgress(user)} />;
 }
 
-function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, userId }) {
+function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, userId, canReadLots }) {
   const navigate = useNavigate();
   const [theme, setTheme] = useTheme();
 
@@ -223,7 +223,6 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
     ...goalContext, period, filters: { ...scopeFilters, metric_unit: chartUnit?.key },
   }), [all, goals, goalContext, period, scopeFilters, chartUnit?.key]);
   const chartEntries = analysis.entries;
-  const selectedLotIds = useMemo(() => [...new Set(chartEntries.map((entry) => entry.lot_id).filter(Boolean))].sort(), [chartEntries]);
   // No fabricated hourly target: the registry defines whole-shift goals.
   const byHour = useMemo(() => aggregateAnalysis(chartEntries, (e) => e.hour)
     .map((r) => ({ ...r, target: null, efficiency: null })), [chartEntries]);
@@ -279,7 +278,7 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
       { id: 'productivity', title: 'OEE produtivo e qualidade', node: <DashboardProductivityPanel analysis={analysis} cells={activeCells} status={analysisStatus} kiosk={kiosk} qualityRecords={scopedQualityRecords} qualityStatus={qualityStatus} /> },
       { id: 'productionMix', title: 'Distribuição por célula', node: <ProductionMixChart grouped={byCell} unitLabel={chartUnit?.unitLabel} /> },
     ];
-    if (isAdmin && scope.id === 'all') result.push({ id: 'generalLotProgress', title: 'Lotes Gerais PCP', node: <GeneralLotProgressPanel lotIds={selectedLotIds} /> });
+    if (canReadLots) result.push({ id: 'generalLotProgress', title: 'Lotes Gerais PCP', node: <GeneralLotProgressPanel operational scopeKey={`${userId}:${scope.id}`} /> });
 
     if (dayMode) {
       result.push(
@@ -317,7 +316,7 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
     }
 
     return result;
-  }, [annualMode, dayMode, selectedPeriod.label, filters.date, filters.cell, filters.year, monthAnalysis, goalProgress, weeklyTrend, weeklyTrendLabel, performers, byHour, byShift, byCell, kiosk, kioskCell, productionLoading, analysis, chartEntries, chartUnit, filters.shift, selectedLotIds, activeCells, analysisStatus, isAdmin, scope.id, scopedQualityRecords, qualityStatus]);
+  }, [annualMode, dayMode, selectedPeriod.label, filters.date, filters.cell, filters.year, monthAnalysis, goalProgress, weeklyTrend, weeklyTrendLabel, performers, byHour, byShift, byCell, kiosk, kioskCell, productionLoading, analysis, chartEntries, chartUnit, filters.shift, activeCells, analysisStatus, canReadLots, userId, scope.id, scopedQualityRecords, qualityStatus]);
 
   const visiblePanels = useMemo(() => order.map((id) => panels.find((panel) => panel.id === id)).filter((panel) => panel && !hidden.includes(panel.id)), [panels, order, hidden]);
   const tvPages = useMemo(() => {

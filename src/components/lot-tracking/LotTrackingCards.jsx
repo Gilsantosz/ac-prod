@@ -78,7 +78,7 @@ export function ProductionRouteFlow({ stages = [] }) {
         <div>
           <p className="text-[10px] font-extrabold uppercase tracking-widest text-muted-foreground">Fluxo da rota</p>
           <p className="text-[11px] text-muted-foreground mt-0.5">
-            A rota permanece visível mesmo quando a coleta física da etapa está opcional.
+            As conclusões incluem coletas registradas, baixas externas confirmadas e volumes manuais permitidos. A rota permanece visível nas etapas com coleta opcional.
           </p>
         </div>
         <Badge variant="outline" className="text-[9px] shrink-0">
@@ -112,7 +112,7 @@ export function ProductionRouteFlow({ stages = [] }) {
                       ? `${manualQuantity.toLocaleString('pt-BR')} pçs informadas`
                       : 'coleta opcional'
                     : required > 0
-                      ? `${completed}/${required} coletadas`
+                      ? `${completed}/${required} concluídas`
                       : 'não exigida'}
                 </p>
               </div>

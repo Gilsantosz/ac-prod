@@ -24,7 +24,10 @@ vi.mock('@/components/dashboard/LowEfficiencyAlertModal', () => ({ default: () =
 vi.mock('@/components/dashboard/CellReportButton', () => ({ default: () => null }));
 vi.mock('@/components/dashboard/DashboardLayoutSettings', () => ({ default: () => null }));
 vi.mock('@/components/dashboard/SortablePanels', () => ({ default: ({ panels }) => <div>{panels.map((p) => <section key={p.id} data-testid={p.id}>{p.node}</section>)}</div> }));
-vi.mock('@/components/dashboard/GeneralLotProgressPanel', () => ({ default: ({ lotIds }) => <output data-testid="lot-scope">{JSON.stringify(lotIds)}</output> }));
+vi.mock('@/components/dashboard/GeneralLotProgressPanel', async importOriginal => ({
+  ...await importOriginal(),
+  default: ({ operational, scopeKey }) => <output data-testid="lot-scope">{JSON.stringify({ operational, scopeKey })}</output>,
+}));
 vi.mock('@/components/dashboard/GoalPeriodSummary', () => ({ default: ({ analysis }) => <output data-testid="monthly-values">{JSON.stringify(analysis.units[0] || {})}</output> }));
 vi.mock('@/components/dashboard/ExportMenu', () => ({ default: ({ entries }) => <output data-testid="dashboard-export">{JSON.stringify(entries)}</output> }));
 vi.mock('@/components/reports/ExportReportMenu', () => ({ default: ({ report, disabled }) => <output data-testid="report-export" data-disabled={disabled}>{JSON.stringify(report?.tables[0].rows || [])}</output> }));
@@ -84,7 +87,7 @@ describe('filtros conectados aos indicadores e gráficos', () => {
     await waitFor(() => expect(data('dashboard-export').map(e => e.produced)).toEqual([10]));
     await user.click(screen.getByRole('button', { name: 'metros', exact: true }));
     expect(data('dashboard-export').map(e => e.produced)).toEqual([200]);
-    expect(data('lot-scope')).toEqual(['Bordo-2026-08-01-1º Turno']);
+    expect(data('lot-scope')).toEqual({ operational: true, scopeKey: 'filter-test-admin:all' });
     expect(screen.getByTestId('realtimeProgress')).toHaveTextContent('200 / 400 metros');
     await selectRadix('Célula do painel', 'Corte');
     expect(data('dashboard-export').map(e => e.produced)).toEqual([10]);
@@ -121,14 +124,17 @@ describe('filtros conectados aos indicadores e gráficos', () => {
     mocks.production.mockResolvedValue(entries.filter(e => e.date === '2026-08-01').map(e => ({ ...e, date: today })));
     mount(() => <Dashboard kioskModeOverride />);
     await screen.findByTestId('executive-kpis');
-    // The TV presents one page at a time; the first is productive OEE and the
-    // next contains the admin-only global lot panel used to inspect its scope.
+    // Production follows the chosen cell. The current operational lot panel
+    // keeps its authorized sector scope independently of these time/unit filters.
+    expect(screen.getByTestId('executive-kpis').querySelector('[data-kpi="produced"] .executive-kpi-value')).toHaveTextContent(/^40$/);
     fireEvent.click(screen.getByRole('button', { name: 'Próximo', exact: true }));
-    await waitFor(() => expect(data('lot-scope')).toContain('Corte-2026-08-01-1º Turno'));
+    await waitFor(() => expect(data('lot-scope')).toEqual({ operational: true, scopeKey: 'filter-test-admin:all' }));
     await selectRadix('Célula do quiosque', 'Bordo');
-    expect(data('lot-scope')).toEqual(['Bordo-2026-08-01-1º Turno']);
+    expect(screen.getByTestId('executive-kpis').querySelector('[data-kpi="produced"] .executive-kpi-value')).toHaveTextContent(/^200$/);
+    expect(data('lot-scope')).toEqual({ operational: true, scopeKey: 'filter-test-admin:all' });
     await selectRadix('Célula do quiosque', 'Todas as células');
-    expect(data('lot-scope')).toContain('Corte-2026-08-01-1º Turno');
+    expect(screen.getByTestId('executive-kpis').querySelector('[data-kpi="produced"] .executive-kpi-value')).toHaveTextContent(/^40$/);
+    expect(data('lot-scope')).toEqual({ operational: true, scopeKey: 'filter-test-admin:all' });
   });
 
   it('trocar setor recupera uma unidade com produção quando a unidade anterior não existe no novo recorte', async () => {
@@ -143,6 +149,7 @@ describe('filtros conectados aos indicadores e gráficos', () => {
     expect(screen.queryByRole('button', { name: 'metros', exact: true })).not.toBeInTheDocument();
     expect(mocks.production).toHaveBeenCalledWith('2026-08-01', 'disabled', { cellNames: ['Embalagem'] });
     expect(mocks.quality).toHaveBeenCalledWith('2026-08-01', 'disabled', { cellNames: ['Embalagem'] });
+    expect(data('lot-scope')).toEqual({ operational: true, scopeKey: 'filter-test-admin:packing' });
   });
 
   it('Relatórios mantém gráficos, tabela e arquivo no recorte e não troca a unidade quando ele está vazio', async () => {
