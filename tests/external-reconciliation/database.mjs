@@ -796,6 +796,7 @@ try {
   await db.exec(await read(perfMigration.replace('/migrations/','/rollbacks/')));
   await db.exec(await read(perfMigration));
   await db.exec(await read('supabase/migrations/20261018235900_external_packaging_bulk_resolution.sql'));
+  await db.exec(await read('supabase/migrations/20261019000100_external_packaging_reuse_revalidation.sql'));
   const assembled=await seedFamily(id(180),LSM,180,5,78000);
   const srcMapping={lot:0,order:1,identifier:-1,machining:3,description:4,customer:2,quantity:5};
   const assemblyText=(qty='1')=>[
@@ -841,6 +842,11 @@ try {
   const repeated=await preview(assembled.batch,[],'nova-consulta.csv',{mapping:srcMapping,text:assemblyText()+'\r\n'});
   same(repeated.can_apply,true,'verified lot-specific resolutions are reused for a subsequent source file');
   same(repeated.external_missing_count,1,'reused hardware resolution stays explicitly external');
+  await owner(); await db.query("UPDATE public.production_pieces SET material='MDF DIFERENTE APOS REVISAO' WHERE id=$1",[assembled.pieces[0].id]);
+  await actor(); const changedSpecification=await preview(assembled.batch,[],'especificacao-alterada.csv',{mapping:srcMapping,text:assemblyText()+'\r\n\r\n'});
+  same(changedSpecification.can_apply,false,'changed component specification makes learned composition reviewable rather than silently reused');
+  same((await rpc('get_external_packaging_v1',[assembled.batch,0])).pending_rows.length,1,'stale composition can be resolved again through the ordinary UI');
+
   const changedQty=await preview(assembled.batch,[],'quantidade-alterada.csv',{mapping:srcMapping,text:assemblyText('2')});
   same(changedQty.can_apply,false,'changed quantity cannot reuse an earlier composition decision silently');
   await owner();
