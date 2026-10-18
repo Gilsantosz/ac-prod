@@ -1,6 +1,9 @@
 import { PRODUCTION_TABLE_QUERY_KEYS } from './productionRealtimePolicy.js';
 
-const changedTables = ['production_pieces', 'production_lots', 'promob_import_batches', 'replacement_orders', 'lot_step_events'];
+// production_entries are not written by a CSV closure. Its derived dashboard
+// projection shares the production query family and must be revalidated once
+// after the application, without making every piece event refetch analytics.
+const changedTables = ['production_pieces', 'production_lots', 'promob_import_batches', 'replacement_orders', 'lot_step_events', 'production_entries'];
 const roots = new Set([
   ...changedTables.flatMap(table => PRODUCTION_TABLE_QUERY_KEYS[table].map(key => key[0])),
   'order-consultation', 'order-consultation-ongoing-lots',

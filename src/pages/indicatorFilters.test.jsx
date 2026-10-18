@@ -4,8 +4,9 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 
-const mocks = vi.hoisted(() => ({ production: vi.fn(), goals: vi.fn(), report: vi.fn(), quality: vi.fn() }));
+const mocks = vi.hoisted(() => ({ production: vi.fn(), goals: vi.fn(), report: vi.fn(), quality: vi.fn(), external: vi.fn() }));
 vi.mock('@/lib/dashboardData', () => ({ fetchDashboardProductionEntries: mocks.production, fetchDashboardGoalContext: mocks.goals, fetchDashboardQualityContext: mocks.quality, fetchDashboardYearBounds: async () => ({ oldestDate: '2025-01-01', newestDate: '2026-12-31' }) }));
+vi.mock('@/lib/dashboardExternalCompletion', () => ({ fetchDashboardExternalCompletionMetrics: mocks.external }));
 vi.mock('@/lib/localDb', () => ({ base44: { entities: { Occurrence: { filter: async () => [] } } } }));
 vi.mock('@/lib/reports/productionReportData', () => ({ fetchProductionReportSnapshot: mocks.report }));
 vi.mock('@/hooks/useCells', () => ({ HOURS_KEY: {}, useCells: () => ({ activeCells: [{ name: 'Corte' }, { name: 'Bordo' }, { name: 'Embalagem' }, { name: 'Furação' }], getCell: name => ({ name, sourceName: name === 'Furação' ? 'Furação ' : name, shift_hours: { shift1: 8 } }) }) }));
@@ -22,6 +23,7 @@ vi.mock('@/hooks/useEfficiencyDropAlert', () => ({ useEfficiencyDropAlert: vi.fn
 vi.mock('@/hooks/useLowEfficiencyAlert', () => ({ useLowEfficiencyAlert: () => ({ open: false, alerts: [], dismiss: vi.fn() }) }));
 vi.mock('@/components/dashboard/LowEfficiencyAlertModal', () => ({ default: () => null }));
 vi.mock('@/components/dashboard/CellReportButton', () => ({ default: () => null }));
+vi.mock('@/components/dashboard/DashboardProductivityPanel', () => ({ default: ({ analysis }) => <output data-testid="physical-analysis">{JSON.stringify(analysis.entries)}</output> }));
 vi.mock('@/components/dashboard/DashboardLayoutSettings', () => ({ default: () => null }));
 vi.mock('@/components/dashboard/SortablePanels', () => ({ default: ({ panels }) => <div>{panels.map((p) => <section key={p.id} data-testid={p.id}>{p.node}</section>)}</div> }));
 vi.mock('@/components/dashboard/GeneralLotProgressPanel', async importOriginal => ({
@@ -63,6 +65,7 @@ beforeEach(() => {
   HTMLElement.prototype.releasePointerCapture = () => {};
   mocks.production.mockImplementation(async (date, year, options = {}) => entries.filter(e => (options.cellNames === undefined || options.cellNames.includes(e.cell)) && (options.period ? e.date >= options.period.from && e.date <= options.period.to : year !== 'disabled' ? e.date.startsWith(year) : e.date.slice(0, 7) === date.slice(0, 7))));
   mocks.quality.mockResolvedValue([]);
+  mocks.external.mockResolvedValue({ version: 1, entries: [], cutting: [], coverage: {}, warnings: [] });
   // The new context uses registry goals, not the target stored on each reading.
   // Explicit weekend overrides keep this original Aug 1/2 filter fixture productive.
   mocks.goals.mockResolvedValue({
@@ -76,6 +79,57 @@ beforeEach(() => {
 });
 
 describe('filtros conectados aos indicadores e gráficos', () => {
+  it('inclui CSV nos cards e gráficos existentes sem atribuir turno nem contaminar o OEE', async () => {
+    const csv = { id: 'csv-cut', date: '2026-08-01', hour: '10:00', cell: 'Corte', shift: 'Não informado no arquivo', source: 'official_missing_csv',
+      entry_mode: 'external_completion', metric_unit: 'pieces', produced: 2096, pieces_quantity: 2096, measurement_complete: true };
+    mocks.external.mockResolvedValue({ version: 1, entries: [csv], cutting: [], coverage: {}, warnings: [] });
+    mount(Dashboard);
+    fireEvent.change(screen.getByLabelText('Data do painel'), { target: { value: '2026-08-01' } });
+    await selectRadix('Célula do painel', 'Corte');
+    await waitFor(() => expect(data('dashboard-export').map((entry) => entry.produced)).toEqual([2096]));
+    expect(screen.getByTestId('executive-kpis').querySelector('[data-kpi="produced"]')).toHaveTextContent('2.096');
+    const hourly = JSON.parse(screen.getByTestId('hourly').querySelector('output').textContent);
+    expect(hourly).toEqual([expect.objectContaining({ hora: '10:00', Produzido: 2096, Meta: null })]);
+    const shifts = JSON.parse(screen.getByTestId('shiftChart').querySelector('output').textContent);
+    expect(shifts.some((group) => group.nome === 'Não informado no arquivo' && group.Produzido === 2096)).toBe(true);
+    expect(data('physical-analysis').some((entry) => entry.source === 'official_missing_csv')).toBe(false);
+    expect(screen.getByTestId('executive-kpis').querySelector('[data-kpi="attainment"]')).toHaveTextContent('CSV sem turno informado');
+    expect(screen.getByLabelText('Origem das conclusões por CSV')).toHaveTextContent('hora indicam o registro da conciliação');
+    await selectRadix('Turno do painel', '1º Turno');
+    await waitFor(() => expect(data('dashboard-export').every((entry) => entry.source !== 'official_missing_csv')).toBe(true));
+    expect(screen.getByLabelText('Origem das conclusões por CSV')).toHaveTextContent('O turno selecionado exclui');
+  });
+
+  it('CSV participa do mês e período e é consultado outra vez na atualização manual', async () => {
+    const csv = { id: 'csv-cut', date: '2026-08-02', hour: '10:00', cell: 'Corte', shift: 'Não informado no arquivo', source: 'official_missing_csv',
+      entry_mode: 'external_completion', metric_unit: 'pieces', produced: 2096, pieces_quantity: 2096 };
+    mocks.external.mockResolvedValue({ version: 1, entries: [csv], cutting: [], coverage: {}, warnings: [] });
+    mount(Dashboard);
+    await selectRadix('Período do painel', 'Mês');
+    fireEvent.change(screen.getByLabelText('Mês do painel'), { target: { value: '2026-08' } });
+    await selectRadix('Célula do painel', 'Corte');
+    await waitFor(() => expect(data('dashboard-export').some((entry) => entry.id === 'csv-cut')).toBe(true));
+    expect(data('monthly-values').produced).toBe(2096);
+    const before = mocks.external.mock.calls.length;
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Atualizar produção e metas' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Atualizar produção e metas' }));
+    await waitFor(() => expect(mocks.external.mock.calls.length).toBeGreaterThan(before));
+    await selectRadix('Período do painel', 'Período personalizado');
+    fireEvent.change(screen.getByLabelText('Data inicial do painel'), { target: { value: '2026-08-01' } });
+    fireEvent.change(screen.getByLabelText('Data final do painel'), { target: { value: '2026-08-01' } });
+    await waitFor(() => expect(data('dashboard-export').every((entry) => entry.id !== 'csv-cut')).toBe(true));
+  });
+
+  it('falha na projeção CSV é visível e não invalida o OEE dos apontamentos', async () => {
+    mocks.external.mockRejectedValue(new Error('CSV timeout'));
+    mount(Dashboard);
+    fireEvent.change(screen.getByLabelText('Data do painel'), { target: { value: '2026-08-01' } });
+    await screen.findByText(/Não foi possível confirmar as conclusões por CSV/);
+    await waitFor(() => expect(data('dashboard-export').map((entry) => entry.produced)).toEqual([10, 30]));
+    expect(data('physical-analysis').map((entry) => entry.produced)).toEqual([10, 30]);
+    expect(screen.getByTestId('executive-kpis').querySelector('[data-kpi="attainment"]')).toHaveTextContent('Indisponível');
+  });
+
   it('Painel aplica dia, turno, célula, unidade e ano aos gráficos e às exportações', async () => {
     const user = mount(Dashboard);
     fireEvent.change(screen.getByLabelText('Data do painel'), { target: { value: '2026-08-01' } });

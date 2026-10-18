@@ -5,7 +5,7 @@ import GlassChartCard from '@/components/ui/GlassChartCard';
 import { ResponsiveContainer, Bar, XAxis, YAxis, Tooltip, Line, ComposedChart, CartesianGrid, Legend } from 'recharts';
 import { sortByHour } from '@/lib/productionMetrics';
 
-export default function HourlyChart({ grouped, unitLabel = '', subtitle }) {
+export default function HourlyChart({ grouped, unitLabel = '', subtitle, title = 'Produtividade por Hora' }) {
   const id = useId().replace(/:/g, '');
   const isAnimated = useChartMotion();
   const data = sortByHour(grouped).map((g) => ({
@@ -17,7 +17,7 @@ export default function HourlyChart({ grouped, unitLabel = '', subtitle }) {
 
   return (
     <GlassChartCard
-      title="Produtividade por Hora"
+      title={title}
       subtitle={subtitle || `${unitLabel || 'unidades'} · atingimento no eixo direito`}
     >
       <ResponsiveContainer width="100%" height={290}>
@@ -71,7 +71,7 @@ export default function HourlyChart({ grouped, unitLabel = '', subtitle }) {
             fill={`url(#${id}-produced)`}
             maxBarSize={26}
             radius={[7, 7, 1, 1]}
-            name="Produzido"
+            name={title === 'Confirmações por hora' ? 'Volume registrado' : 'Produzido'}
           />
           <Line
             type="monotone"

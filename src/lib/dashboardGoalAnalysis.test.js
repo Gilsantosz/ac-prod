@@ -161,3 +161,41 @@ const meters = (analysis) => analysis.units.find((u) => u.key === 'meters');
     expect(report.metadata.analysis.goalBuckets).toBeUndefined();
   });
 });
+
+describe('conclusões oficiais de CSV em volumes e metas', () => {
+  const csv = (patch = {}) => entry({ source: 'official_missing_csv', entry_mode: 'external_completion',
+    shift: 'Não informado no arquivo', produced: 100, pieces_quantity: 100, measurement_complete: true, ...patch });
+  it('conta o volume por célula sem atribuir a meta de um turno desconhecido', () => {
+    const a = analyze([entry(), csv()], [goal()], opts);
+    expect(meters(a)).toMatchObject({ produced: 975, target: 3000, externalProduced: 100, unassignedShiftCount: 1, attainment: null });
+    expect(a.goalBuckets.find((bucket) => bucket.shift === '1º Turno').produced).toBe(875);
+    expect(a.goalBuckets.find((bucket) => bucket.shift === 'Não informado no arquivo')).toMatchObject({ produced: 100, target: null });
+  });
+  it('mantém os filtros por turno sem distribuir CSV entre turnos conhecidos', () => {
+    const a = analyze([entry(), csv()], [goal()], { ...opts, filters: { shift: '1º Turno' } });
+    expect(meters(a)).toMatchObject({ produced: 875, attainment: 875 / 3000 * 100, externalProduced: 0 });
+  });
+  it('mostra os metros conhecidos como base parcial e suspende percentual/refugo', () => {
+    const a = analyze([csv({ edge_meters: 75.25, produced: 75.25, pieces_quantity: 100, unmeasured_pieces: 20, measurement_complete: false })], [goal()], opts);
+    expect(meters(a)).toMatchObject({ produced: 75.25, measurementPending: 20, attainment: null, scrapRate: null });
+    expect(a.goalBuckets.find((bucket) => bucket.count)).toMatchObject({ status: 'pending_measurement' });
+  });
+  it('não associa nem uma meta cujo nome de turno imite o rótulo sem turno do CSV', () => {
+    const a = analyze([csv()], [goal({ shift: 'Não informado no arquivo' })], opts);
+    expect(meters(a).attainment).toBeNull();
+    expect(a.goalBuckets.find((bucket) => bucket.count).target).toBeNull();
+  });
+  it('exporta a proveniência e mantém refugo e parada do CSV desconhecidos', () => {
+    const report = createProductionAnalysisReport({ entries: [csv()], period: opts.period, goalContext: { goals: [goal()], validCells: opts.validCells } });
+    const table = report.tables.find((item) => item.id === 'production-data');
+    expect(table.columns.some((column) => column.key === 'source_label')).toBe(true);
+    expect(table.rows[0]).toMatchObject({ source_label: 'Conclusão por CSV oficial (hora da conciliação)', scrap: null, downtime: null, scrapRate: null });
+    expect(report.metadata.source).toContain('official_missing_csv');
+    expect(report.metadata.methodology.some((message) => message.includes('não o momento físico'))).toBe(true);
+  });
+  it('o volume CSV não dilui a taxa de refugo descrita pelos apontamentos', () => {
+    const a = analyze([entry({ produced: 90, scrap: 10 }), csv({ produced: 900 })], [goal()], opts);
+    expect(a.insights.find((insight) => insight.id === 'scrap').evidence).toContain('10% de refugo');
+    expect(meters(a).scrapRate).toBeNull();
+  });
+});

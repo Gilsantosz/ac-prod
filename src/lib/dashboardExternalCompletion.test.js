@@ -1,0 +1,67 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+const mocks = vi.hoisted(() => ({ rpc: vi.fn(), workspace: vi.fn() }));
+vi.mock('@/lib/supabaseClient', () => ({ supabase: { rpc: mocks.rpc } }));
+vi.mock('@/lib/sectorWorkspaceRuntime.mjs', () => ({ getWorkspaceContext: mocks.workspace }));
+import { EXTERNAL_COMPLETION_SHIFT, fetchDashboardExternalCompletionMetrics, normalizeExternalCompletionMetrics } from './dashboardExternalCompletion';
+
+const row = (patch = {}) => ({ id: 'audit-1', source: 'official_missing_csv', sector_id: 'LSM', date: '2026-10-18', hour: '10:35',
+  cell: 'Corte', process_step: 'cut', metric_unit: 'pieces', produced: 2096, pieces_quantity: 2096, is_additive: true, ...patch });
+const result = (entries = [row()]) => ({ version: 1, entries, cutting: [], coverage: {}, warnings: [] });
+beforeEach(() => { vi.clearAllMocks(); mocks.workspace.mockReturnValue({ id: 'LSM', generation: 1 }); mocks.rpc.mockResolvedValue({ data: result(), error: null }); });
+
+describe('projeção de conclusões oficiais do painel', () => {
+  it('preserva peças de Corte e origem sem inventar chapa, operador, refugo ou turno', () => {
+    const source = result();
+    const copy = JSON.stringify(source);
+    const normalized = normalizeExternalCompletionMetrics(source);
+    expect(normalized.entries[0]).toMatchObject({ produced: 2096, pieces_quantity: 2096, metric_unit: 'pieces', origin_sector_id: 'LSM',
+      shift: EXTERNAL_COMPLETION_SHIFT, source: 'official_missing_csv', entry_mode: 'external_completion', target: 0, scrap: null, downtime: null, operator: null });
+    expect(normalized.entries[0].sector_id).toBeUndefined();
+    expect(normalized.entries[0].sheet_count).toBeUndefined();
+    expect(JSON.stringify(source)).toBe(copy);
+  });
+  it('mantém peças e metros B1 como medidas distintas e preserva cobertura parcial', () => {
+    const normalized = normalizeExternalCompletionMetrics(result([
+      row({ cell: 'Bordo', produced: 1797, pieces_quantity: 1797 }),
+      row({ id: 'meters', cell: 'Bordo', metric_unit: 'meters', produced: 1623.94597, pieces_quantity: 1797, edge_meters: 1623.94597, unmeasured_pieces: 892, measurement_complete: false }),
+    ]));
+    expect(normalized.entries.map((entry) => entry.metric_unit)).toEqual(['pieces', 'meters']);
+    expect(normalized.entries[1]).toMatchObject({ produced: 1623.94597, unmeasured_pieces: 892, measurement_complete: false });
+    expect(normalized.entries.every((entry) => !entry._reportedUnit)).toBe(true);
+  });
+  it('aceita zero metros quando o desenho foi conferido sem lados B1', () => {
+    const normalized = normalizeExternalCompletionMetrics(result([row({ metric_unit: 'meters', edge_meters: 0, produced: 0, unmeasured_pieces: 0, measurement_complete: true })]));
+    expect(normalized.entries[0].produced).toBe(0);
+  });
+  it('mantém filtros de células e não reaproveita os dados de outro setor', () => {
+    const data = result([row(), row({ cell: ' Embalagem ', produced: 3 })]);
+    data.cutting = [{ cell: 'Corte' }, { cell: 'Embalagem' }];
+    const normalized = normalizeExternalCompletionMetrics(data, { cellNames: ['Embalagem'] });
+    expect(normalized.entries.map((entry) => entry.cell)).toEqual(['Embalagem']);
+    expect(normalized.cutting).toEqual([{ cell: 'Embalagem' }]);
+  });
+  it.each([
+    { source: 'simulated' }, { is_additive: false }, { metric_unit: 'sheets' }, { produced: -1 }, { produced: null },
+    { date: '2026-99-99' }, { hour: '25:00' }, { cell: '' },
+    { metric_unit: 'meters', edge_meters: 4, unmeasured_pieces: 5 },
+  ])('rejeita base não confirmada ou sem a medição necessária: %j', (patch) => {
+    expect(() => normalizeExternalCompletionMetrics(result([row(patch)]))).toThrow();
+  });
+  it('consulta o mesmo intervalo histórico do painel, com fim inclusivo para a RPC', async () => {
+    await fetchDashboardExternalCompletionMetrics('2026-10-18', 'disabled', { period: { mode: 'custom', valid: true, from: '2026-10-17', to: '2026-10-18' } });
+    expect(mocks.rpc).toHaveBeenCalledWith('get_dashboard_external_completion_metrics_v1', { p_from: '2026-10-17', p_to: '2026-10-18' });
+  });
+  it('não converte falha do servidor em volume zero', async () => {
+    mocks.rpc.mockResolvedValue({ data: null, error: new Error('timeout') });
+    await expect(fetchDashboardExternalCompletionMetrics('2026-10-18', 'disabled')).rejects.toThrow('timeout');
+  });
+  it('descarta resposta quando o setor muda durante a leitura', async () => {
+    mocks.workspace.mockReturnValueOnce({ id: 'LSM', generation: 1 }).mockReturnValueOnce({ id: 'LSM', generation: 1 }).mockReturnValue({ id: 'CS', generation: 2 });
+    await expect(fetchDashboardExternalCompletionMetrics('2026-10-18', 'disabled')).rejects.toThrow('O setor mudou');
+  });
+  it('escopo vazio não consulta e resposta incompatível não é aceita como vazia', async () => {
+    await expect(fetchDashboardExternalCompletionMetrics('2026-10-18', 'disabled', { cellNames: [] })).resolves.toMatchObject({ entries: [] });
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(() => normalizeExternalCompletionMetrics({ entries: [] })).toThrow();
+  });
+});

@@ -1,0 +1,56 @@
+import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import DashboardExternalCompletionNotice from './DashboardExternalCompletionNotice';
+
+const period = { from: '2026-10-18', to: '2026-10-18' };
+const entry = { date: period.from, cell: 'Bordo', metric_unit: 'meters', pieces_quantity: 1797, produced: 1623.94597, unmeasured_pieces: 892 };
+const metrics = {
+  entries: [entry], warnings: ['Crédito manual sem identidade da peça não foi somado.'],
+  cutting: [{ date: period.from, cell: 'Corte', material: 'MDF Branco', thickness_mm: 18, sheet_width_mm: 2750, sheet_height_mm: 1850,
+    pieces_quantity: 2096, area_m2: 206.75, area_known_pieces: 2096, sheet_equivalents: 40.63882, sheet_known_pieces: 2096 }],
+};
+describe('origem e medição das conclusões por CSV no painel', () => {
+  it('informa a cobertura B1 e não chama equivalentes de consumo físico de chapas', () => {
+    render(<DashboardExternalCompletionNotice metrics={metrics} period={period} filters={{ cell: 'all', shift: 'all' }} />);
+    expect(screen.getByText(/905 de 1.797 peças com desenho medido/)).toBeInTheDocument();
+    expect(screen.getByText(/892 peças aguardam conferência/)).toBeInTheDocument();
+    fireEvent.click(screen.getByText(/Corte: área das peças/));
+    expect(screen.getByText('206,75 m²')).toBeInTheDocument();
+    expect(screen.getByText(/Não comprova consumo físico/)).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Chapas equivalentes' })).toBeInTheDocument();
+  });
+  it('respeita célula/período/turno nos detalhes sem expor volume fora do recorte', () => {
+    render(<DashboardExternalCompletionNotice metrics={metrics} period={period} filters={{ cell: 'Bordo', shift: '1º Turno' }} />);
+    expect(screen.getByText(/O turno selecionado exclui/)).toBeInTheDocument();
+    expect(screen.queryByText('MDF Branco')).not.toBeInTheDocument();
+    expect(screen.queryByText(/905 de 1.797/)).not.toBeInTheDocument();
+  });
+  it('não interpreta área ou formato ausente como zero chapas', () => {
+    const absent = { entries: [{ ...entry, cell: 'Corte' }], warnings: [], cutting: [{ date: period.from, cell: 'Corte', pieces_quantity: 8, area_m2: null,
+      area_known_pieces: 0, sheet_equivalents: null, sheet_known_pieces: 0 }] };
+    render(<DashboardExternalCompletionNotice metrics={absent} period={period} />);
+    expect(screen.getByText('Formato da chapa não identificado')).toBeInTheDocument();
+    expect(screen.getByText('A medir')).toBeInTheDocument();
+    expect(screen.getByText('Sem formato')).toBeInTheDocument();
+  });
+  it('falha de consulta aparece como indisponibilidade explícita', () => {
+    render(<DashboardExternalCompletionNotice period={period} error />);
+    expect(screen.getByRole('alert')).toHaveTextContent('percentuais consolidados estão suspensos');
+  });
+  it('o denominador B1 inclui grupos sem qualquer desenho medido, mesmo sem linha de metros', () => {
+    render(<DashboardExternalCompletionNotice metrics={{ entries: [
+      { ...entry, metric_unit: 'pieces', process_step: 'edge', pieces_quantity: 10, edge_known_pieces: 10 },
+      { ...entry, metric_unit: 'pieces', process_step: 'edge', pieces_quantity: 8, edge_known_pieces: 0 },
+      { ...entry, pieces_quantity: 10, unmeasured_pieces: 0 },
+    ], warnings: [], cutting: [] }} period={period} />);
+    expect(screen.getByText(/10 de 18 peças com desenho medido/)).toBeInTheDocument();
+    expect(screen.getByText(/8 peças aguardam conferência/)).toBeInTheDocument();
+  });
+  it('nenhuma linha meters não significa zero metros nem cobertura completa', () => {
+    render(<DashboardExternalCompletionNotice metrics={{ entries: [
+      { ...entry, metric_unit: 'pieces', process_step: 'edge', pieces_quantity: 8, edge_known_pieces: 0 },
+    ], warnings: [], cutting: [] }} period={period} />);
+    expect(screen.getByText(/0 de 8 peças com desenho medido/)).toBeInTheDocument();
+    expect(screen.getByText(/a metragem ainda não foi confirmada/)).toBeInTheDocument();
+  });
+});

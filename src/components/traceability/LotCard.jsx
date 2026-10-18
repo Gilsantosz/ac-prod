@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { STAGE_NEXT, KANBAN_STAGES, translateStage } from '@/hooks/useTraceability';
 import { Button } from '@/components/ui/button';
 import {
@@ -7,12 +8,16 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-export default function LotCard({ lot, _stage, onAdvance, onBlock, onUnblock }) {
+export default function LotCard({ lot, _stage, onAdvance, onBlock, onUnblock, canReadOrderDetails = false }) {
   const [showBlockModal, setShowBlockModal] = useState(false);
   const [blockReason, setBlockReason] = useState('');
   const [showAllStages, setShowAllStages] = useState(false);
 
   const order = lot.production_orders || {};
+  const batchId = lot.pcp_import_batch_id || lot.pcp_import_batch?.id;
+  const detailsHref = canReadOrderDetails && batchId && lot.lot_code
+    ? `/integridade-lote?${new URLSearchParams({ batchId, clientLot: lot.lot_code, ...(lot.pcp_import_batch?.general_lot_code ? { generalLot: lot.pcp_import_batch.general_lot_code } : {}) })}`
+    : null;
   const items = lot.production_lot_items || lot.lot_items || [];
   const progress = lot.traceability_progress || {};
   const routeProgress = lot.route_progress || [];
@@ -121,7 +126,7 @@ export default function LotCard({ lot, _stage, onAdvance, onBlock, onUnblock }) 
       {routeProgress.length > 0 && (
         <div className="space-y-1.5 border-t border-border/60 pt-2.5">
           <div className="flex items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground/80">
-            <span>COLETAS POR ETAPA</span>
+            <span>CONCLUSÕES POR ETAPA</span>
             <span>REAL / PREVISTO</span>
           </div>
           {visibleRouteProgress.map((step) => {
@@ -162,6 +167,7 @@ export default function LotCard({ lot, _stage, onAdvance, onBlock, onUnblock }) 
       )}
 
       {/* ── Ações ─────────────────────────────────────────────── */}
+      {detailsHref && <Button asChild size="sm" variant="outline" className="h-7 w-full text-xs"><Link to={detailsHref}>Detalhes do pedido</Link></Button>}
       <div className="flex gap-1.5 pt-1">
         {isBlocked ? (
           <Button

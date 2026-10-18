@@ -50,7 +50,11 @@ export function createProductionAnalysisReport(snapshot, { generatedBy = '', inc
   });
   summary.push({ key: 'downtime', label: 'Paradas registradas', value: analysis.downtime,
     previous: previousUnits.length ? previousUnits.reduce((sum, r) => sum + r.downtime, 0) : null, format: 'duration', lowerIsBetter: true });
-  const dataRows = entries.map((entry) => fractions({ ...entry, attainment: ratio(entry.produced, entry.target), scrapRate: ratio(entry.scrap, entry.produced + entry.scrap), gap: entry.target > 0 ? Math.max(0, entry.target - entry.produced) : null }));
+  const hasExternal = entries.some((entry) => entry.source === 'official_missing_csv');
+  const dataRows = entries.map((entry) => fractions({ ...entry,
+    source_label: entry.source === 'official_missing_csv' ? 'Conclusão por CSV oficial (hora da conciliação)' : 'Apontamento de produção',
+    ...(entry.source === 'official_missing_csv' ? { scrap: null, downtime: null } : {}),
+    attainment: ratio(entry.produced, entry.target), scrapRate: entry.source === 'official_missing_csv' ? null : ratio(entry.scrap, entry.produced + entry.scrap), gap: entry.target > 0 ? Math.max(0, entry.target - entry.produced) : null }));
   const monthlyRows = units.flatMap((unit) => (analysis.goalBuckets ? aggregateGoalBuckets(analysis.goalBuckets.filter((e) => e.metric_unit === unit.key), (e) => e.date.slice(0, 7)) : aggregateAnalysis(entries.filter((e) => e.metric_unit === unit.key), (e) => e.date.slice(0, 7)))
     .map((r) => ({ ...r, label: r.key.split('-').reverse().join('/') })).sort((a, b) => a.key.localeCompare(b.key)));
   const charts = units.map((unit) => {
@@ -76,6 +80,7 @@ export function createProductionAnalysisReport(snapshot, { generatedBy = '', inc
           { key: 'shift', label: 'Turno', type: 'text', width: 16 },
           { key: 'cell', label: 'Célula', type: 'text', width: 24 },
           { key: 'hour', label: 'Hora', type: 'text', width: 12 },
+          ...(hasExternal ? [{ key: 'source_label', label: 'Origem', type: 'text', width: 32, pdf: true }] : []),
           ...METRIC_COLUMNS.map((c) => ({ ...c, ...(analysis.goalBuckets && c.key === 'target' ? { label: 'Meta do lançamento (histórica)' } : {}), pdf: ['unitLabel', 'produced', 'target', 'attainment', 'scrap', 'downtime'].includes(c.key) })),
           { key: 'operator', label: 'Operador', type: 'text', width: 24 },
           { key: 'notes', label: 'Observações', type: 'text', width: 40 },
@@ -91,7 +96,7 @@ export function createProductionAnalysisReport(snapshot, { generatedBy = '', inc
           { key: 'goal_date', label: 'Origem da meta', type: 'date' }, { key: 'goal_status_label', label: 'Vínculo', type: 'text', width: 24 }],
         rows: analysis.goalBuckets.map((b) => ({ ...b, produced: b.count ? b.produced : null, goal_status_label: goalStatusLabel(b.status) })) }] : []),
     ],
-    metadata: { source: analysis.goalBuckets ? 'production_entries + production_daily_goals + workday_calendar' : 'production_entries', generatedAt: snapshot.generatedAt, fetchedRowCount: snapshot.fetchedRowCount,
+    metadata: { source: (analysis.goalBuckets ? 'production_entries + production_daily_goals + workday_calendar' : 'production_entries') + (hasExternal ? ' + official_missing_csv (audit projection)' : ''), generatedAt: snapshot.generatedAt, fetchedRowCount: snapshot.fetchedRowCount,
       rowCount: entries.length, analysis, insights: analysis.insights, methodology: analysis.methodology,
       excludedCount: analysis.excludedCount, monthlyRows },
   });

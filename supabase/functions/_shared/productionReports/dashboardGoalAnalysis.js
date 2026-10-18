@@ -68,7 +68,8 @@ export function aggregateGoalBuckets(buckets, keyFor) {
     const key = keyFor(b);
     const g = groups.get(key) || { key, cell: b.cell, metric_unit: b.metric_unit, unitLabel: b.unitLabel,
       produced: 0, target: 0, scrap: 0, downtime: 0, count: 0, missingTargets: 0,
-      buckets: 0, matchedGoals: 0, inheritedGoals: 0, noProduction: 0, measurementPending: 0, knownTargets: 0 };
+      buckets: 0, matchedGoals: 0, inheritedGoals: 0, noProduction: 0, measurementPending: 0, knownTargets: 0,
+      externalProduced: 0, externalCount: 0, unassignedShiftCount: 0 };
     for (const field of ['produced', 'scrap', 'downtime', 'count']) g[field] += b[field];
     g.target += b.target ?? 0;
     g.buckets++;
@@ -77,16 +78,19 @@ export function aggregateGoalBuckets(buckets, keyFor) {
     g.inheritedGoals += b.is_inherited ? 1 : 0;
     g.noProduction += b.count === 0 ? 1 : 0;
     g.measurementPending += b.measurementPending;
+    g.externalProduced += b.externalProduced || 0;
+    g.externalCount += b.externalCount || 0;
+    g.unassignedShiftCount += b.unassignedShiftCount || 0;
     // A known plan without readings is visible, not silently dropped. A reading
     // without comparable goals makes the aggregate partial, never 100% by default.
-    g.missingTargets += (b.count > 0 && !(b.target > 0)) || b.measurementPending || b.unavailable ? 1 : 0;
+    g.missingTargets += (b.count > 0 && !(b.target > 0)) || b.measurementPending || b.unassignedShiftCount || b.unavailable ? 1 : 0;
     groups.set(key, g);
   }
   return [...groups.values()].map((g) => ({ ...g,
     target: g.knownTargets ? g.target : null,
     attainment: g.count && !g.missingTargets ? ratio(g.produced, g.target) : null,
     gap: g.count && !g.missingTargets && g.target > 0 ? Math.max(0, g.target - g.produced) : null,
-    scrapRate: ratio(g.scrap, g.produced + g.scrap),
+    scrapRate: g.externalCount ? null : ratio(g.scrap, g.produced + g.scrap),
   }));
 }
 
@@ -107,7 +111,8 @@ export function buildDashboardGoalAnalysis(source = [], goals = [], options = {}
   const selected = normalized.filter((e) => !filters.metric_unit || e.metric_unit === filters.metric_unit);
   const includeInsights = options.includeInsights !== false;
   const base = buildOperationalAnalysis(selected, [], { includeInsights });
-  const contextKey = (r) => JSON.stringify([sector(r), text(r.cell), text(r.shift)]);
+  const contextKey = (r) => JSON.stringify([sector(r), text(r.cell), text(r.shift),
+    ...(r.source === 'official_missing_csv' ? ['official_missing_csv'] : [])]);
   const goalKey = (r) => JSON.stringify([contextKey(r), r.metric_unit]);
   // Do not filter by unit before resolving a revision, even if a chart is
   // showing sheets: otherwise the chart resurrects an obsolete sheets target.
@@ -126,7 +131,8 @@ export function buildDashboardGoalAnalysis(source = [], goals = [], options = {}
     const capacity = status === 'ready' && scheduled && goal?.capacity != null && Number.isFinite(Number(goal.capacity)) && Number(goal.capacity) > 0 ? Number(goal.capacity) : null;
     const b = { key, date, cell: row.cell, shift: row.shift, sector_id: sector(row), metric_unit: row.metric_unit, capacity,
       unitLabel: getUnitLabel(row.metric_unit), produced: 0, target, scrap: 0, downtime: 0, count: 0,
-      measurementPending: 0, goal_id: goal?.id, goal_date: goal?.date, is_inherited: Boolean(goal && goal.date < date),
+      measurementPending: 0, externalProduced: 0, externalCount: 0, unassignedShiftCount: 0,
+      goal_id: goal?.id, goal_date: goal?.date, is_inherited: Boolean(goal && goal.date < date),
       unavailable: status !== 'ready',
       status: status !== 'ready' ? 'unavailable' : !scheduled ? 'non_workday' : !goal ? 'missing' : target == null ? 'invalid' : target === 0 ? 'zero' : goal.date < date ? 'inherited' : 'matched' };
     buckets.set(key, b);
@@ -141,11 +147,22 @@ export function buildDashboardGoalAnalysis(source = [], goals = [], options = {}
     }
   }
   for (const entry of selected) {
-    const current = effectiveFor(entry);
+    const current = entry.source === 'official_missing_csv' ? null : effectiveFor(entry);
     const goal = current?.metric_unit === entry.metric_unit ? current : null;
     const b = make(entry, entry.date, goal);
     for (const field of ['produced', 'scrap', 'downtime']) b[field] += entry[field];
     b.count++;
+    if (entry.source === 'official_missing_csv') {
+      b.externalProduced += entry.produced;
+      b.externalCount++;
+      b.unassignedShiftCount++;
+      // A known subset of B1 meters is a lower bound. It must never imply that
+      // the unmeasured remainder is zero or that a compatible target was met.
+      if (entry.measurement_complete === false) {
+        b.measurementPending += n(entry.unmeasured_pieces);
+        b.status = 'pending_measurement';
+      }
+    }
   }
   // A piece-only reading cannot demonstrate zero meters/sheets or target failure.
   for (const entry of normalized.filter((e) => e._reportedUnit)) {
@@ -192,7 +209,10 @@ export function buildDashboardGoalAnalysis(source = [], goals = [], options = {}
     const empty = rows.filter((b) => b.target > 0 && b.count === 0 && !b.measurementPending);
     if (empty.length) add('no-production-plan', 'info', 'Metas previstas sem apontamento', `${empty.length} grupo(s) do recorte têm meta vigente, mas não possuem produção registrada.`, 'Verifique calendário e horário de início dos turnos. Ausência de apontamento não comprova parada ou falta de produção física.');
   }
-  insights.push(...base.insights.filter((i) => ['downtime', 'scrap'].includes(i.id)));
+  const physicalInsights = includeInsights && selected.some((entry) => entry.source === 'official_missing_csv')
+    ? buildOperationalAnalysis(selected.filter((entry) => entry.source !== 'official_missing_csv'), [], { includeInsights })
+    : base;
+  insights.push(...physicalInsights.insights.filter((i) => ['downtime', 'scrap'].includes(i.id)));
   if (!insights.length) add('empty', 'info', 'Nenhum apontamento neste recorte', 'Não há produção nem metas aplicáveis aos filtros selecionados.', 'Confira período, turno, célula e unidade antes de avaliar desempenho.');
   const methodology = [
     'Metas: production_daily_goals, a mesma fonte de Células e Metas. A última revisão por célula/turno até cada data define valor e unidade; a troca de unidade encerra a herança anterior, sem converter a produção. Zero é respeitado e capacidade não substitui meta.',
@@ -200,6 +220,10 @@ export function buildDashboardGoalAnalysis(source = [], goals = [], options = {}
     'Calendário cadastrado sobrepõe o padrão seg–sex. Metas em dias sem apontamento continuam visíveis. Períodos incompletos mostram avanço sobre a meta integral, não ritmo horário.',
     'Peças, metros, chapas e capas não são somados nem convertidos entre si. Baixas por peças sem medição de metros/chapas são sinalizadas; registros originais não são alterados.',
     'Atingimento = volume medido / metas compatíveis. Sem base completa ou com falha de consulta, não é calculado. Não é OEE e não é previsão de demanda.',
+    ...(selected.some((entry) => entry.source === 'official_missing_csv') ? [
+      'Conclusões por CSV oficial usam a data e a hora do registro da conciliação, não o momento físico da fabricação. Não informam operador, turno, parada ou refugo; não participam do OEE nem dos alertas de produtividade.',
+      'Peças concluídas e metros B1 são unidades separadas. Metros parciais mostram somente os lados conhecidos; área e chapas equivalentes não são chapas efetivamente consumidas nem compõem metas em chapas.',
+    ] : []),
     ...base.methodology.filter((t) => t.startsWith('Fonte:') || t.startsWith('Refugo =')),
   ];
   return { ...base, entries: selected, units, cells, goalBuckets: rows, period, status, insights, methodology,

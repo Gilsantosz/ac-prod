@@ -10,6 +10,7 @@ import {
   GeneralLotSummaryCard,
   ProductionRouteFlow,
 } from '@/components/lot-tracking/LotTrackingCards';
+import OrderPieceIdentifiers from '@/components/lot-tracking/OrderPieceIdentifiers';
 import PageHeader from '@/components/ui/PageHeader';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -76,6 +77,23 @@ async function runLotDetailQuery(request, label, signal) {
     window.clearTimeout(timeoutId);
     signal?.removeEventListener('abort', abort);
   }
+}
+
+export async function fetchLotIntegrityPieces(lotId, signal) {
+  const rows = [];
+  const pageSize = 500;
+  for (let offset = 0; offset <= 20000; offset += pageSize) {
+    if (signal?.aborted) throw new DOMException('Consulta cancelada.', 'AbortError');
+    const { data, error } = await runLotDetailQuery(supabase.from('production_pieces')
+      .select('id, piece_uid, piece_name, traceability_code, piece_code, pcp_item:production_lot_items!production_pieces_legacy_production_lot_item_id_fkey(product_code), status, current_stage, is_blocked, rework_status, replacement_status, is_replacement, original_piece_id')
+      .eq('lot_id', lotId).neq('status', 'cancelled').order('id').range(offset, offset + pageSize - 1), 'as peças', signal);
+    if (error) throw error;
+    if (signal?.aborted) throw new DOMException('Consulta cancelada.', 'AbortError');
+    rows.push(...(data || []));
+    if (rows.length > 20000) throw new Error('Este pedido excede o limite de 20.000 peças para consulta. Consulte um pedido menor.');
+    if (!data || data.length < pageSize) return rows;
+  }
+  return rows;
 }
 
 function LotDetailLoadError({ title, error, onRetry }) {
@@ -259,18 +277,7 @@ function LotIntegrityPanelData({ lot, cacheScope, children }) {
 
   const piecesQuery = useQuery({
     queryKey: ['lotPiecesFull', lotId, ...cacheScope],
-    queryFn: async ({ signal }) => {
-      const { data, error } = await runLotDetailQuery(
-        supabase
-          .from('production_pieces')
-          .select('id, piece_uid, status, current_stage, is_blocked, rework_status, replacement_status, is_replacement, original_piece_id')
-          .eq('lot_id', lotId)
-          .neq('status', 'cancelled'),
-        'as peças', signal
-      );
-      if (error) throw error;
-      return data || [];
-    },
+    queryFn: ({ signal }) => fetchLotIntegrityPieces(lotId, signal),
     ...sharedQueryOptions,
   });
 
@@ -358,6 +365,10 @@ function LotIntegrityPanelData({ lot, cacheScope, children }) {
     loadingIntegrity: integrityQuery.isLoading || piecesQuery.isLoading,
     integrityError: integrityQuery.error || piecesQuery.error,
     retryIntegrity: () => Promise.all([integrityQuery.refetch(), piecesQuery.refetch()]),
+    identifierPieces: piecesQuery.data || [],
+    loadingIdentifiers: piecesQuery.isLoading,
+    identifiersError: piecesQuery.error,
+    retryIdentifiers: piecesQuery.refetch,
     problematicPieces: problematicQuery.data || [],
     loadingPieces: problematicQuery.isLoading,
     problematicError: problematicQuery.error,
@@ -875,6 +886,10 @@ export default function LotIntegrity() {
                     loadingIntegrity,
                     integrityError,
                     retryIntegrity,
+                    identifierPieces,
+                    loadingIdentifiers,
+                    identifiersError,
+                    retryIdentifiers,
                     problematicPieces,
                     loadingPieces,
                     problematicError,
@@ -897,6 +912,7 @@ export default function LotIntegrity() {
 
                   {/* ABA 1: INTEGRIDADE DO LOTE */}
                   <TabsContent value="integrity" className="space-y-6 focus-visible:outline-none">
+                    <OrderPieceIdentifiers key={lot.lot_id} pieces={identifierPieces} loading={loadingIdentifiers} error={identifiersError} onRetry={retryIdentifiers} />
                     {integrityError ? (
                       <LotDetailLoadError
                         title="Falha ao carregar a integridade deste lote"
