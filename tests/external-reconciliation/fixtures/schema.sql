@@ -615,3 +615,20 @@ GRANT SELECT ON sector_workspace.rework_orders TO authenticated;
 GRANT SELECT,INSERT,UPDATE,DELETE ON public.rework_orders TO authenticated;
 CREATE VIEW sector_workspace.profiles AS SELECT * FROM public.profiles WHERE id=auth.uid();
 GRANT SELECT ON sector_workspace.profiles TO authenticated;
+-- Retained PCP origins and private image metadata used by equivalence checks.
+CREATE TABLE public.pcp_import_rows (
+  id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
+  batch_id uuid NOT NULL,
+  row_number integer NOT NULL,
+  raw_cells jsonb NOT NULL DEFAULT '[]',
+  normalized_payload jsonb NOT NULL DEFAULT '{}',
+  barcode_normalized text,
+  UNIQUE(batch_id,row_number)
+);
+CREATE TABLE public.pcp_piece_images (
+  id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
+  batch_id uuid NOT NULL,
+  file_key text NOT NULL,
+  sha256 text,
+  UNIQUE(batch_id,file_key)
+);

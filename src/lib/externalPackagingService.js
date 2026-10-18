@@ -3,8 +3,8 @@ import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { decodeExternalCompletionCsv, EXTERNAL_CSV_FIELDS, mapExternalCompletionRows } from './externalCompletionCsv.mjs';
 
 export const EXTERNAL_PACKAGING_MAX_BYTES = 2 * 1024 * 1024;
-export const EXTERNAL_PACKAGING_MAPPING_FIELDS = ['identifier', 'lot', 'order', 'quantity', 'machining'];
-const requiredFields = ['identifier', 'lot', 'order', 'quantity'];
+export const EXTERNAL_PACKAGING_MAPPING_FIELDS = ['identifier', 'lot', 'order', 'quantity', 'machining', 'description', 'customer'];
+const requiredFields = ['lot', 'order', 'quantity'];
 
 function assertScope(sectorId, generation, signal) {
   if (signal?.aborted) throw new DOMException('Consulta cancelada.', 'AbortError');
@@ -59,7 +59,10 @@ export async function previewExternalPackaging({ batchId, file, mapping }, secto
   assertScope(sectorId, generation, signal);
   const selected = externalPackagingMapping(mapping);
   if (requiredFields.some(field => !Number.isInteger(selected[field]) || selected[field] < 0)) {
-    throw new Error('Selecione as colunas de código de barras, lote, pedido e quantidade.');
+    throw new Error('Selecione as colunas de lote, pedido e quantidade.');
+  }
+  if (selected.identifier < 0 && selected.machining < 0 && (selected.description < 0 || selected.customer < 0)) {
+    throw new Error('Selecione código de barras, Item / código de usinagem ou as duas colunas de descrição e cliente.');
   }
   const rows = mapExternalCompletionRows(parsed, selected, 'missing_packaging');
   const invalid = rows.filter(row => row.errors.length);

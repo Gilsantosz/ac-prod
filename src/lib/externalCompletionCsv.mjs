@@ -2,11 +2,13 @@ import { parsePcpDelimitedText } from './pcpImportIdentity.mjs';
 
 export const EXTERNAL_CSV_MAX_BYTES = 10 * 1024 * 1024;
 export const EXTERNAL_CSV_MAX_ROWS = 50000;
+export const EXTERNAL_MISSING_MAX_QUANTITY = 20000;
 export const EXTERNAL_CSV_REPORT_TYPES = ['missing_packaging', 'packaging', 'shipping'];
 const key = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
 export const EXTERNAL_CSV_FIELDS = {
   identifier: 'Código de barras na origem / rastreabilidade', lot: 'Lote geral', order: 'Pedido',
   machining: 'Item / código de usinagem', quantity: 'Quantidade',
+  description: 'Descrição da peça na origem', customer: 'Cliente na origem',
   sourceRecord: 'Identificador do registro na origem', date: 'Data da baixa na origem',
   hour: 'Hora na origem', minute: 'Minuto na origem', stage: 'Etapa / situação na origem',
 };
@@ -14,6 +16,8 @@ const aliases = {
   identifier: ['rastreabilidade','codigoderastreabilidade','codigodebarras','barcode','traceabilitycode','pieceuid','etiqueta'],
   lot: ['lote','lotenumero','lotegeral','carga'], order: ['pedido','pedidonumero','numeropedido'],
   machining: ['item','codigodeusinagem','usinagem'], quantity: ['quantidade','qtd'],
+  description: ['itemdescricaoitem','descricao','descricaodapeca','descricaodoitem'],
+  customer: ['clienterazaosocialcliente','cliente','razaosocial'],
   sourceRecord: ['idregistro','idbaixa','identificadorregistro'], date: ['databaixa','dataentrada'],
   hour: ['horabaixa','horaentrada'], minute: ['minutobaixa','minentrada','minutoentrada'], stage: ['etapa','situacao','status'],
 };
@@ -52,6 +56,12 @@ export function mapExternalCompletionRows(parsed, mapping, reportType) {
   const selected = Object.values(mapping).filter(index => index >= 0);
   if (new Set(selected).size !== selected.length) throw new Error('A mesma coluna não pode representar dois campos.');
   const read = (row, field) => String(row[mapping[field]] ?? '').trim();
+  const missingQuantities = reportType === 'missing_packaging' ? parsed.rows.map(row => {
+    const match = /^(\d+)(?:[.,]0+)?$/.exec(read(row, 'quantity'));
+    const quantity = match ? Number(match[1]) : NaN;
+    return Number.isSafeInteger(quantity) && quantity > 0 ? quantity : null;
+  }) : [];
+  const overQuantityLimit = missingQuantities.reduce((sum, quantity) => Math.min(EXTERNAL_MISSING_MAX_QUANTITY + 1, sum + (quantity || 0)), 0) > EXTERNAL_MISSING_MAX_QUANTITY;
   const identifiers = new Map();
   const lots = new Set();
   // An order number cannot disambiguate a duplicated physical label in one lot.
@@ -69,13 +79,25 @@ export function mapExternalCompletionRows(parsed, mapping, reportType) {
   return parsed.rows.map((raw, index) => {
     const errors = [];
     const identifier = read(raw, 'identifier'), lot = read(raw, 'lot'), order = read(raw, 'order');
-    if (!identifier) errors.push('Sem código de rastreabilidade. O código de usinagem não identifica a peça física.');
+    const machining = read(raw, 'machining');
+    if (!identifier) {
+      if (reportType !== 'missing_packaging') errors.push('Sem código de rastreabilidade. O código de usinagem não identifica a peça física.');
+      else {
+        if (!machining && !(read(raw, 'description') && read(raw, 'customer'))) errors.push('Informe o código de barras, o Item / código de usinagem ou a descrição e o cliente para identificar o faltante.');
+        if (['lot', 'order', 'quantity'].some(field => mapping[field] < 0)) errors.push('Sem código de barras, selecione as colunas de lote, pedido e quantidade.');
+        if (!order) errors.push('Pedido não informado para a identificação do faltante.');
+      }
+    }
     if (!lot) errors.push('Lote não informado.');
     if (reportType === 'missing_packaging' && lots.size > 1) errors.push('A lista de peças ainda não embaladas deve conter um único lote geral.');
     if (raw.length !== parsed.headers.length) errors.push('Quantidade de colunas diferente do cabeçalho.');
     const quantity = read(raw, 'quantity');
-    const validQuantity = mapping.quantity < 0 || /^0*1(?:[.,]0+)?$/.test(quantity);
-    if (!validQuantity) errors.push('A conciliação exige quantidade 1 por identificador físico.');
+    const validQuantity = reportType === 'missing_packaging' ? missingQuantities[index] !== null
+      : mapping.quantity < 0 || /^0*1(?:[.,]0+)?$/.test(quantity);
+    if (!validQuantity) errors.push(reportType === 'missing_packaging'
+      ? 'Informe uma quantidade inteira positiva, sem fração, sinal ou notação exponencial.'
+      : 'A conciliação exige quantidade 1 por identificador físico.');
+    if (overQuantityLimit) errors.push('O arquivo excede o limite de 20.000 peças faltantes declaradas.');
     const unique = signature(identifier, lot);
     if (identifier && identifiers.get(unique) > 1) errors.push('Identificador repetido neste arquivo.');
     const stage = key(read(raw, 'stage'));
@@ -95,9 +117,10 @@ export function mapExternalCompletionRows(parsed, mapping, reportType) {
       if (!externalDate || !/^\d{1,2}$/.test(hour) || !/^\d{1,2}$/.test(minute) || Number(hour) > 23 || Number(minute) > 59) errors.push('Data/hora externa incompleta ou inválida.');
       else externalTime = `${hour.padStart(2,'0')}:${minute.padStart(2,'0')}`;
     }
-    return { row_number: index + 2, identifier, lot, order, machining: read(raw, 'machining'),
+    return { row_number: index + 2, identifier, lot, order, machining,
+      description: read(raw, 'description'), customer: read(raw, 'customer'),
       source_record_id: read(raw, 'sourceRecord'), external_date: externalDate, external_time: externalTime,
-      quantity: validQuantity ? 1 : null, report_type: reportType,
+      quantity: validQuantity ? reportType === 'missing_packaging' ? missingQuantities[index] : 1 : null, report_type: reportType,
       membership: reportType === 'missing_packaging' ? 'missing' : 'completed', raw_cells: raw, errors };
   });
 }

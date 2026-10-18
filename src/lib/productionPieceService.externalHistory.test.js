@@ -69,4 +69,17 @@ describe('external packaging history integration', () => {
     expect(event.event_type).toBe('external_reconciliation');
     expect(event.metadata).toMatchObject({ action: 'missing', source_row: 3, proven_stage: null, inferred_stages: [] });
   });
+  it('preserves logical quantity provenance without promoting aggregate packaging evidence to a unit scan', async () => {
+    const metadata = { action: 'complete', source_quantity: 3, source_unit: 1,
+      proven_stage: null, inferred_stages: ['cut', 'packaging'],
+      aggregate_packaging_proven: true, unit_identity_proven: false,
+      match_context: { group_key: 'full-spec-hash', group_population: 10, group_missing_requested: 3, allocation_order: 'root_piece_id' } };
+    state.external = [externalEvent({ event_label: 'Conclusão por quantidade equivalente', quantity: 0,
+      notes: 'Conciliação por quantidade de peças equivalentes; identidade unitária não comprovada.', metadata })];
+    const [event] = await getPieceEvents('piece-1');
+    expect(event.event_type).toBe('external_reconciliation');
+    expect(event.quantity).toBe(0);
+    expect(event.event_label).toBe('Conclusão por quantidade equivalente');
+    expect(event.metadata).toEqual(metadata);
+  });
 });

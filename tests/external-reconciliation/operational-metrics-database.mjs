@@ -52,7 +52,8 @@ try {
       PRIMARY KEY(import_id,piece_id,step_code));
     CREATE TABLE private.external_packaging_imports(id uuid PRIMARY KEY,batch_id uuid,sector_id uuid,file_name text,file_hash text,file_bytes bytea);
     CREATE TABLE private.external_packaging_decisions(id bigint PRIMARY KEY,import_id uuid,piece_id uuid,source_row integer,identifier text,source_machining text,match_method text,
-      action text,route_prefix text[],processed boolean,processed_at timestamptz,result text,replacement_order_id uuid,before_state jsonb,apply_before_state jsonb);
+      action text,route_prefix text[],processed boolean,processed_at timestamptz,result text,replacement_order_id uuid,before_state jsonb,apply_before_state jsonb,
+      source_quantity integer,source_unit integer,match_context jsonb DEFAULT '{}'::jsonb);
     ALTER TABLE private.external_packaging_evidence ENABLE ROW LEVEL SECURITY;
     REVOKE ALL ON private.external_packaging_evidence FROM PUBLIC,anon,authenticated,service_role;
     CREATE FUNCTION public.normalize_route_step_code(input text) RETURNS text LANGUAGE sql IMMUTABLE AS $$SELECT nullif(lower(btrim(input)),'')$$;
@@ -108,6 +109,9 @@ try {
       (4,'${id(71)}','${id(200)}',NULL,'complete',ARRAY['sorrento','packaging'],true,'2026-10-17T20:00:00Z','externally_completed',NULL);
   `);
   await db.exec(await read('supabase/migrations/20261017202313_external_packaging_operational_metrics.sql'));
+  const originalHistoryHash=await value("SELECT md5(pg_get_functiondef('private.external_packaging_history_v1(uuid,uuid)'::regprocedure))");
+  const originalValidatorHash=await value("SELECT md5(pg_get_functiondef('public.validar_fluxo_da_peca(uuid,text)'::regprocedure))");
+  await db.exec(await read('supabase/migrations/20261018044057_external_packaging_group_history.sql'));
   const patchedDefinitions=(await db.query("SELECT p.oid::regprocedure::text signature,md5(pg_get_functiondef(p.oid)) definition_md5 FROM pg_proc p WHERE p.oid IN ('public.get_collection_route_stage_metrics(uuid,uuid,text)'::regprocedure,'public.validar_fluxo_da_peca(uuid,text)'::regprocedure) ORDER BY 1")).rows;
   console.log(JSON.stringify({patchedDefinitions}));
 
@@ -232,6 +236,96 @@ try {
     await assert.rejects(()=>value('SELECT public.get_external_packaging_history_v1($1,NULL)',[id(101)]),/Sem permissão/);
     await scope();
   });
+  await check('quantity-group conclusions retain aggregate context but do not claim unit or packaging proof', async () => {
+    await db.exec('RESET ROLE');
+    for (const n of [300,301,302]) {
+      await db.query("INSERT INTO public.production_pieces(id,sector_id,lot_id,production_order_id,route_steps,completed_steps,pcp_import_batch_id) VALUES($1,$2,$3,$4,$5,$6,$7)",
+        [id(n),id(1),id(20),id(30),['cut','sorrento','packaging'],n===301 ? [] : ['cut','sorrento','packaging'],id(10)]);
+    }
+    const group={aggregate_packaging_proven:true,unit_identity_proven:false,group_key:'full-spec-sha256',group_population:10,group_missing_requested:3,allocation_order:'root_piece_id',source_quantity:3,source_unit:1,specification:{material:'MDF',route_steps:['cut','sorrento','packaging']}};
+    for (const [decision,piece,action,method] of [[5,300,'complete','order_item_group'],[6,301,'missing','order_spec_group'],[7,302,'complete','order_item_group']]) {
+      await db.query("INSERT INTO private.external_packaging_decisions(id,import_id,piece_id,source_row,action,route_prefix,processed,processed_at,result,match_method,source_quantity,source_unit,match_context,apply_before_state) VALUES($1,$2,$3,8,$4,$5,true,now(),$6,$7,3,1,$8,$9)",
+        [decision,id(70),id(piece),action,['cut','sorrento','packaging'],action==='complete'?'externally_completed':'replacement_requested',method,JSON.stringify(group),JSON.stringify({completed_steps:piece===302?['cut','sorrento']:[]})]);
+      if(action==='complete') for(const step of ['cut','sorrento','packaging']) await db.query("INSERT INTO private.external_packaging_evidence(import_id,piece_id,step_code,proven) VALUES($1,$2,$3,false)",[id(70),id(piece),step]);
+    }
+    await db.query("INSERT INTO public.production_stage_readings VALUES($1,$2,$3,'approved','sorrento')",[id(81),id(1),id(302)]);
+    await scope();
+    const [event]=await value('SELECT public.get_external_packaging_history_v1($1,NULL)',[id(300)]);
+    assert.equal(event.event_label,'Conclusão por quantidade equivalente');
+    assert.match(event.notes,/identidade unitária não comprovada/);
+    assert.doesNotMatch(event.notes,/embalagem confirmada pela lista/);
+    assert.equal(event.quantity,0);
+    assert.equal(event.metadata.proven_stage,null);
+    assert.deepEqual(event.metadata.inferred_stages,['cut','sorrento','packaging']);
+    assert.equal(event.metadata.unit_identity_proven,false);
+    assert.equal(event.metadata.aggregate_packaging_proven,true);
+    assert.equal(event.metadata.group_population,10);
+    assert.equal(event.metadata.group_missing_requested,3);
+    assert.equal(event.metadata.source_quantity,3);
+    assert.equal(event.metadata.source_unit,1);
+    assert.deepEqual(event.metadata.match_context,group);
+    const [missingEvent]=await value('SELECT public.get_external_packaging_history_v1($1,NULL)',[id(301)]);
+    assert.equal(missingEvent.event_label,'Reposição por quantidade equivalente');
+    assert.equal(missingEvent.metadata.proven_stage,null);
+    assert.deepEqual(missingEvent.metadata.inferred_stages,[]);
+    assert.match(missingEvent.notes,/quantidade faltante alocada ao grupo/i);
+    assert.equal(await value('SELECT count(*) FROM public.production_entries'),0);
+  });
+  await check('later group duplicate requests explain logical identity while real approved readings retain priority', async () => {
+    const duplicate=await validate(300);
+    assert.equal(duplicate.status,'duplicated');
+    assert.equal(duplicate.message,'Conciliação por quantidade; identidade unitária não comprovada. Revise a associação antes de registrar nova coleta.');
+    const real=await validate(302);
+    assert.equal(real.status,'duplicated');
+    assert.match(real.message,/processada e aprovada/);
+    assert.doesNotMatch(real.message,/quantidade|conciliação/);
+    assert.equal(await value('SELECT count(*) FROM public.production_stage_readings'),2);
+  });
+  await check('group history preserves prior real stages and does not count an existing completion as a new conclusion', async () => {
+    const [event]=await value('SELECT public.get_external_packaging_history_v1($1,NULL)',[id(302)]);
+    assert.deepEqual(event.metadata.preserved_stages,['cut','sorrento']);
+    assert.deepEqual(event.metadata.inferred_stages,['packaging']);
+    await db.exec('RESET ROLE');
+    await db.query("UPDATE private.external_packaging_decisions SET result='already_completed' WHERE id=7");
+    await scope();
+    const [existing]=await value('SELECT public.get_external_packaging_history_v1($1,NULL)',[id(302)]);
+    assert.equal(existing.event_label,'Conferência por quantidade equivalente');
+    assert.deepEqual(existing.metadata.inferred_stages,[]);
+    assert.equal(existing.metadata.proven_stage,null);
+    assert.match(existing.notes,/Conclusão existente preservada/);
+  });
+  await check('group helper retains active-profile, selected-sector and anonymous ACL boundaries', async () => {
+    assert.equal(await value('SELECT private.has_external_packaging_group_evidence_v1($1,$2)',[id(300),'sorrento']),true);
+    await scope(2);
+    assert.equal(await value('SELECT private.has_external_packaging_group_evidence_v1($1,$2)',[id(300),'sorrento']),false);
+    assert.equal((await validate(300)).success,false);
+    await assert.rejects(()=>value('SELECT public.get_external_packaging_history_v1($1,NULL)',[id(300)]),/Peça não disponível/);
+    await scope(1,51);
+    assert.equal(await value('SELECT private.has_external_packaging_group_evidence_v1($1,$2)',[id(300),'sorrento']),false);
+    await scope(1,null);
+    assert.equal(await value('SELECT private.has_external_packaging_group_evidence_v1($1,$2)',[id(300),'sorrento']),false);
+    await db.exec('RESET ROLE;SET ROLE anon');
+    await expectDenied(()=>value('SELECT private.has_external_packaging_group_evidence_v1($1,$2)',[id(300),'sorrento']));
+    await scope();
+  });
+  await check('group migration refuses source drift and reports exact guarded rollback hashes', async () => {
+    await db.exec('RESET ROLE');
+    const groupMigration=await read('supabase/migrations/20261018044057_external_packaging_group_history.sql');
+    await assert.rejects(()=>db.exec(groupMigration),/SOURCE_DRIFT/);
+    await db.exec('ROLLBACK');
+    console.log(JSON.stringify({groupDefinitions:(await db.query("SELECT p.oid::regprocedure::text signature,md5(pg_get_functiondef(p.oid)) definition_md5 FROM pg_proc p WHERE p.oid IN ('private.external_packaging_history_v1(uuid,uuid)'::regprocedure,'public.validar_fluxo_da_peca(uuid,text)'::regprocedure) ORDER BY 1")).rows}));
+  });
+  await check('group rollback restores exact pre-group functions and keeps every decision and evidence row', async () => {
+    const evidenceCount=await value('SELECT count(*) FROM private.external_packaging_evidence');
+    const decisionCount=await value('SELECT count(*) FROM private.external_packaging_decisions');
+    await db.exec(await read('supabase/rollbacks/20261018044057_external_packaging_group_history.sql'));
+    assert.equal(await value("SELECT md5(pg_get_functiondef('private.external_packaging_history_v1(uuid,uuid)'::regprocedure))"),originalHistoryHash);
+    assert.equal(await value("SELECT md5(pg_get_functiondef('public.validar_fluxo_da_peca(uuid,text)'::regprocedure))"),originalValidatorHash);
+    assert.equal(await value('SELECT count(*) FROM private.external_packaging_evidence'),evidenceCount);
+    assert.equal(await value('SELECT count(*) FROM private.external_packaging_decisions'),decisionCount);
+    await scope();
+    await expectDenied(()=>value('SELECT private.has_external_packaging_group_evidence_v1($1,$2)',[id(300),'sorrento']));
+  });
   await check('reapplying migration with changed source fails closed', async () => {
     await db.exec('RESET ROLE');
     const migration=await read('supabase/migrations/20261017202313_external_packaging_operational_metrics.sql');
@@ -239,10 +333,11 @@ try {
   });
   await check('rollback restores captured source and revokes helper without removing evidence', async () => {
     await db.exec('RESET ROLE');
+    const evidenceCount=await value('SELECT count(*) FROM private.external_packaging_evidence');
     await db.exec(await read('tests/external-reconciliation/operational-metrics-rollback.sql'));
     assert.equal(await value("SELECT md5(pg_get_functiondef('public.validar_fluxo_da_peca(uuid,text)'::regprocedure))"),'5a218547f0b40506e5309c7acb068c8a');
     assert.equal(await value("SELECT md5(pg_get_functiondef('public.get_collection_route_stage_metrics(uuid,uuid,text)'::regprocedure))"),'f2ca6c1ee892b7dd2fa8b1f4fbb11f60');
-    assert.equal(await value('SELECT count(*) FROM private.external_packaging_evidence'),4);
+    assert.equal(await value('SELECT count(*) FROM private.external_packaging_evidence'),evidenceCount);
   });
   console.log(JSON.stringify({checks,businessRowsWrittenRemotely:0}));
 } finally { await db.close(); }
