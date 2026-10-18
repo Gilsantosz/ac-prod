@@ -29,7 +29,7 @@ function ImagePreview({ file, stored, name }) {
   return url ? <a href={url} target="_blank" rel="noopener noreferrer" aria-label={`Ampliar ${name}`}><img src={url} alt={name} loading="lazy" onError={() => setFailed(true)} className="h-28 w-full object-contain bg-white rounded-lg" /></a> : <span className="text-xs">Carregando imagem…</span>;
 }
 
-export default function PcpImagesPanel({ preview, images, setImages, busy, onBusyChange }) {
+export default function PcpImagesPanel({ preview, images, setImages, busy, onBusyChange, onImagesSaved = () => {} }) {
   const imageRef = useRef(null), folderRef = useRef(null), request = useRef(0), searchRequest = useRef(0);
   const [mode, setMode] = useState('current');
   const [lot, setLot] = useState('');
@@ -86,7 +86,9 @@ export default function PcpImagesPanel({ preview, images, setImages, busy, onBus
     setSaving(true); onBusyChange(true); setError(''); setResult(null);
     try {
       const report = await savePcpImages(batchId, rows, images, setProgress);
-      setResult(report); setSaved(await loadPcpImages(batchId));
+      setResult(report);
+      if (report.saved + report.unchanged > 0) void Promise.resolve(onImagesSaved(batchId)).catch(error => console.warn('Imagens salvas; atualização do histórico pendente.', error));
+      setSaved(await loadPcpImages(batchId));
       if (report.failures.length) toast.warning('Algumas imagens não foram salvas. Veja os detalhes e tente novamente.');
       else toast.success(`${report.saved} imagem(ns) salva(s); ${report.unchanged} já existente(s).`);
     } catch (e) { setError(e.message); }

@@ -1,0 +1,110 @@
+import { pcpImportPersistence } from './pcpImportPersistence';
+import { withPcpImportLock } from './pcpImportLock';
+const executeJob = async options => (await import('./pcpImportJob')).runPcpImportJob(options);
+
+const sessions = new Map();
+const emptyProgress = () => ({ currentFileIndex: 0, currentFileName: '', processed: 0, total: 0 });
+const initial = () => ({ files: [], images: [], fileItems: [], activeFileIndex: 0, loading: false, importing: false,
+  importProgress: emptyProgress(), status: 'idle', error: '', restored: false, restoring: true, jobId: null, knownJobId: null, checkpointRevision: 0 });
+const itemState = item => ({ id: item.id, preview: Object.fromEntries(Object.entries(item.preview || {}).filter(([key]) =>
+  ['import_batch_id', 'raw_xml_storage_path', 'retention_until', 'committed', 'processed_rows', 'import_error', 'batch_creation_uncertain', 'image_upload_result', 'image_upload_complete'].includes(key))) });
+
+/** A session owns its runner, not a mounted route. Durable payload is written
+ * once; acknowledgements persist only small checkpoints, never all CSV rows. */
+export function createPcpImportSession(key, { persistence = pcpImportPersistence, execute = executeJob, runExclusive = withPcpImportLock } = {}) {
+  let state = initial(), hydration, running, pauseRequested = false;
+  const listeners = new Set();
+  const update = patch => { state = { ...state, ...patch }; listeners.forEach(listener => listener()); };
+  const checkpoint = async () => {
+    const revision = state.checkpointRevision + 1;
+    await persistence.saveCheckpoint(key, { version: 1, jobId: state.jobId, revision, status: state.status, error: state.error,
+      importProgress: state.importProgress, items: state.fileItems.map(itemState) });
+    update({ checkpointRevision: revision });
+  };
+  const restore = saved => {
+    if (!saved) { update({ ...initial(), restoring: false, importing: state.importing }); return; }
+    if (saved.version !== 1) return;
+    const savedState = saved.checkpoint?.version === 1 && saved.jobId && saved.checkpoint.jobId === saved.jobId ? saved.checkpoint : null;
+    const byId = new Map((savedState?.items || []).map(item => [item.id, item.preview]));
+    update({ jobId: saved.jobId || null, knownJobId: saved.jobId || null, checkpointRevision: Number(savedState?.revision || 0), files: saved.files || [], images: saved.images || [],
+      fileItems: (saved.fileItems || []).map(item => ({ ...item, preview: item.preview && { ...item.preview, ...byId.get(item.id) } })),
+      importProgress: savedState?.importProgress || emptyProgress(),
+      status: savedState?.status === 'running' ? 'paused' : savedState?.status || 'paused',
+      error: savedState?.error || '', restored: true });
+  };
+  const assertLatest = async (expectedJobId, expectedRevision) => {
+    const latest = await persistence.load(key);
+    const revision = latest?.checkpoint?.jobId === latest?.jobId ? Number(latest?.checkpoint?.revision || 0) : 0;
+    if ((latest?.jobId || null) !== expectedJobId || revision !== expectedRevision) {
+      restore(latest);
+      throw Object.assign(new Error('A importação foi atualizada em outra aba. O progresso atual foi recuperado; confira os dados e retome novamente.'), { code: 'PCP_IMPORT_JOB_CHANGED' });
+    }
+  };
+  return {
+    getSnapshot: () => state,
+    subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
+    set(field, value) { update({ [field]: typeof value === 'function' ? value(state[field]) : value,
+      ...(field === 'fileItems' && !running ? { jobId: null, status: 'idle', error: '', restored: false } : {}) }); },
+    async hydrate() {
+      if (hydration) return hydration;
+      hydration = (async () => {
+        const saved = await persistence.load(key);
+        if (!saved || saved.version !== 1 || state.files.length || running) return;
+        restore(saved);
+      })().catch(error => { update({ error: error.message }); }).finally(() => update({ restoring: false }));
+      return hydration;
+    },
+    start(scope, callbacks = {}) {
+      if (running) return running;
+      pauseRequested = false;
+      const expectedJobId = state.knownJobId, expectedRevision = state.checkpointRevision;
+      const items = state.fileItems.filter(item => item.preview?.validRows?.length
+        && (!item.preview.committed || (state.images.length && !item.preview.image_upload_complete)));
+      if (!items.length) return Promise.resolve();
+      update({ importing: true, status: 'running', error: '', restored: false,
+        jobId: state.jobId || globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}` });
+      running = (async () => {
+        try {
+          await runExclusive(key, async () => {
+            let payloadSaved = false;
+            try {
+              await assertLatest(expectedJobId, expectedRevision);
+              await persistence.savePayload(key, { version: 1, jobId: state.jobId, files: state.files, images: state.images, fileItems: state.fileItems });
+              payloadSaved = true;
+              update({ knownJobId: state.jobId });
+              await checkpoint();
+              await execute({ items, images: state.images, scope, ...callbacks, shouldPause: () => pauseRequested,
+                onProgress: progress => update({ importProgress: progress }),
+                onCheckpoint: async progress => {
+                  update({ ...(progress ? { importProgress: progress } : {}), fileItems: [...state.fileItems] });
+                  await checkpoint();
+                } });
+              const pendingImages = state.images.length && items.some(item => !item.preview.image_upload_complete);
+              update({ status: pendingImages ? 'paused' : 'completed',
+                error: pendingImages ? 'Produção importada; há imagens pendentes. Retome para reenviar somente as imagens necessárias.' : '', fileItems: [...state.fileItems] });
+            } catch (error) {
+              update({ status: error.code === 'PCP_IMPORT_PAUSED' ? 'paused' : 'failed', error: error.message, fileItems: [...state.fileItems] });
+            } finally {
+              // Persist terminal state before releasing the browser-owned lock.
+              if (payloadSaved) try { await checkpoint(); } catch (error) { update({ status: 'failed', error: error.message }); }
+            }
+          });
+        } catch (error) {
+          // A tab without ownership must never overwrite another tab's checkpoint.
+          update({ status: 'failed', error: error.message });
+        } finally {
+          running = null;
+          update({ importing: false });
+        }
+      })();
+      return running;
+    },
+    pause() { if (running) { pauseRequested = true; update({ error: 'Pausa solicitada. Aguardando confirmação do bloco em andamento.' }); } },
+    async clear() { if (running) return false; return runExclusive(key, async () => { await assertLatest(state.knownJobId, state.checkpointRevision); await persistence.clear(key); update({ ...initial(), restoring: false }); return true; }); },
+  };
+}
+export function getPcpImportSession(accountId, sectorId) {
+  const key = JSON.stringify([accountId || '', sectorId || '']);
+  if (!sessions.has(key)) sessions.set(key, createPcpImportSession(key));
+  return sessions.get(key);
+}

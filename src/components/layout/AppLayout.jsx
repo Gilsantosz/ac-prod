@@ -10,6 +10,7 @@ import LeoLogo from '@/components/ui/LeoLogo';
 import NotificationCenter from '@/components/layout/NotificationCenter';
 import LeoAssistantChat from '@/components/assistant/LeoAssistantChat';
 import { SectorSwitcher } from '@/components/sectors/SectorWorkspace';
+import PcpImportStatus from '@/components/promob/PcpImportStatus';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -228,6 +229,7 @@ function AppShell() {
           )}
         </AnimatePresence>
 
+        <PcpImportStatus />
         <main className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain" data-app-scroll data-testid="app-content"><Outlet /></main>
       </div>
       {user && <LeoAssistantChat user={user} />}
