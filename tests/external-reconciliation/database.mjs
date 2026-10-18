@@ -774,6 +774,79 @@ try {
   same(secondPage.has_more, false, 'last missing-list page is explicit');
   largeFixture = { pieces: 2500, missing: 102, completed: 2398, chunks: 100, isolatedPreviewMs, isolatedApplyMs, refreshBoundary: 'test-only refresh recorder; these durations do not establish production performance' };
   }
+  {
+  // Current self-service migration is validated after the historical rollback
+  // contracts above, which intentionally verify their own frozen baselines.
+  const selfServiceMigration = 'supabase/migrations/20261018234500_external_packaging_self_service.sql';
+  await owner();
+  const selfServiceBaseline = await scalar("SELECT jsonb_agg(jsonb_build_object('identity',oid::regprocedure::text,'body',pg_get_functiondef(oid),'acl',proacl::text) ORDER BY oid::regprocedure::text) value FROM pg_proc WHERE oid=ANY(ARRAY['private.external_packaging_plan(uuid,bytea,jsonb)'::regprocedure,'private.external_packaging_preview(uuid,text,text,jsonb)'::regprocedure,'private.external_packaging_apply(uuid)'::regprocedure,'private.external_packaging_summary(uuid)'::regprocedure,'private.external_packaging_get(uuid,integer)'::regprocedure])");
+  await db.exec(await read(selfServiceMigration));
+  await db.exec(await read(selfServiceMigration.replace('/migrations/','/rollbacks/')));
+  same(await scalar("SELECT jsonb_agg(jsonb_build_object('identity',oid::regprocedure::text,'body',pg_get_functiondef(oid),'acl',proacl::text) ORDER BY oid::regprocedure::text) value FROM pg_proc WHERE oid=ANY(ARRAY['private.external_packaging_plan(uuid,bytea,jsonb)'::regprocedure,'private.external_packaging_preview(uuid,text,text,jsonb)'::regprocedure,'private.external_packaging_apply(uuid)'::regprocedure,'private.external_packaging_summary(uuid)'::regprocedure,'private.external_packaging_get(uuid,integer)'::regprocedure])"),selfServiceBaseline,'self-service rollback restores exact reviewed functions and ACLs');
+  await db.exec(await read(selfServiceMigration));
+  await assert.rejects(db.exec(await read(selfServiceMigration)),/SOURCE_DRIFT/); checks++;
+  await db.exec('ROLLBACK');
+  const perfMigration='supabase/migrations/20261018235500_external_packaging_request_indexes.sql';
+  const csvCases=['a;b;c\r\n1;2;3\r\n','a\tb\tc\n\n1\t2\t\n','a;b\rc;d\n', '\ufeffa;b\n ; \n', 'a;b\n"texto;com delimitador";"linha\nseguinte"\n','a;b\n"aspas "" escapadas";1\n'];
+  const parserBaseline=[];
+  for (const text of csvCases) parserBaseline.push((await db.query("SELECT * FROM private.external_packaging_csv_rows(convert_to($1,'UTF8'))",[text])).rows);
+  await db.exec(await read(perfMigration));
+  for (const [index,text] of csvCases.entries()) same((await db.query("SELECT * FROM private.external_packaging_csv_rows(convert_to($1,'UTF8'))",[text])).rows,parserBaseline[index],`fast parser case ${index}: same source rows, cells and numbering as frozen state machine`);
+  await assert.rejects(db.query("SELECT * FROM private.external_packaging_csv_rows(convert_to($1,'UTF8'))",['a;b\n'+'x'.repeat(16385)+';1']),/16.384/);checks++;
+  await db.exec(await read(perfMigration.replace('/migrations/','/rollbacks/')));
+  await db.exec(await read(perfMigration));
+  await db.exec(await read('supabase/migrations/20261018235900_external_packaging_bulk_resolution.sql'));
+  const assembled=await seedFamily(id(180),LSM,180,5,78000);
+  const srcMapping={lot:0,order:1,identifier:-1,machining:3,description:4,customer:2,quantity:5};
+  const assemblyText=(qty='1')=>[
+    'Lote\tPedido\tCliente\tItem\tDescrição\tQuantidade',
+    `${assembled.lotCode}\t${assembled.orderCode}\tCLIENTE TESTE\tACABADO-SEM-CODIGO-PCP\tPORTA MONTADA TESTE\t${qty}`,
+    `${assembled.lotCode}\t${assembled.orderCode}\tCLIENTE TESTE\tHARDWARE-SEM-CODIGO-PCP\tPUXADOR TESTE\t1`,
+  ].join('\r\n');
+  await owner();
+  await db.query("UPDATE public.production_orders SET customer_name='CLIENTE TESTE' WHERE id=$1",[assembled.order]);
+  await db.query("UPDATE public.production_pieces SET material='MDF TESTE 15MM',width=700,height=500,thickness=15 WHERE pcp_import_batch_id=$1",[assembled.batch]);
+  await actor();
+  const first=await preview(assembled.batch,[],'montagem.csv',{mapping:srcMapping,text:assemblyText()});
+  same(first.invalid_count,2,'unmatched products block completion until a responsible decision');
+  const recalculated=await rpc('refresh_external_packaging_preview_v1',[importId(first)]);
+  same(recalculated.invalid_count,2,'retained source file can be recalculated without uploading or applying it');
+  await actor(DENIED); await denied(rpc('refresh_external_packaging_preview_v1',[importId(first)])); await actor();
+
+  let view=await rpc('get_external_packaging_v1',[assembled.batch,0]);
+  same(view.pending_rows.length,2,'all resolvable source rows are exposed independently from detailed pagination');
+  const opts=await rpc('get_external_packaging_resolution_v1',[importId(first),2]);
+  same(opts.candidates.length,5,'composition choices are restricted to roots of the source order');
+  await actor(DENIED); await denied(rpc('get_external_packaging_resolution_v1',[importId(first),2]));
+  await actor(ALT_ACTOR); await denied(rpc('resolve_external_packaging_v1',[importId(first),2,'outside_pcp',[],'Item externo confirmado']));
+  await actor(OTHER,CS); await denied(rpc('get_external_packaging_resolution_v1',[importId(first),2]));
+  await actor();
+  await assert.rejects(rpc('resolve_external_packaging_v1',[importId(first),2,'components',[foreign.pieces[0].id],'Vínculo da composição conferido']),/fora do lote|outro pedido/);checks++;
+  await assert.rejects(rpc('resolve_external_packaging_v1',[importId(first),2,'outside_pcp',[],'sim']),/10 caracteres/);checks++;
+  await assert.rejects(rpc('resolve_external_packaging_many_v1',[importId(first),[2,2],'Itens externos confirmados']),/linhas distintas/);checks++;
+  const linked=await rpc('resolve_external_packaging_v1',[importId(first),2,'components',assembled.pieces.slice(0,2).map(x=>x.id),'Composição conferida pelo responsável do pedido']);
+  same(linked.missing_count,2,'one assembled missing item preserves two explicitly selected components');
+  same(linked.invalid_count,1,'other source rows remain blocked until reviewed');
+  const resolved=await rpc('resolve_external_packaging_many_v1',[importId(linked),[3],'Puxador fornecido fora do PCP de corte deste lote']);
+  same(resolved.can_apply,true,'all explicit decisions yield a valid reviewed complement');
+  same(resolved.external_missing_count,1,'external hardware remains counted as missing outside the physical PCP');
+  same(resolved.completion_count,3,'only unreserved physical components enter completion complement');
+  const facts=await noBusinessFacts();
+  await rpc('confirm_external_packaging_v1',[importId(resolved),assembled.lotCode]);
+  same((await finish(importId(resolved))).state,'completed','self-service composition and external-item decisions apply end to end');
+  same(await noBusinessFacts(),facts,'self-service does not fabricate physical scans or OEE');
+  same(await ownerScalar('SELECT count(*)::int value FROM public.replacement_orders WHERE lot_id=$1',[assembled.lot]),2,'only selected physical components create replacements');
+  same(await ownerScalar("SELECT count(*)::int value FROM private.external_packaging_evidence WHERE import_id=$1 AND step_code='packaging'",[importId(resolved)]),3,'outside-PCP item creates no fake physical evidence');
+  await actor();
+  const repeated=await preview(assembled.batch,[],'nova-consulta.csv',{mapping:srcMapping,text:assemblyText()+'\r\n'});
+  same(repeated.can_apply,true,'verified lot-specific resolutions are reused for a subsequent source file');
+  same(repeated.external_missing_count,1,'reused hardware resolution stays explicitly external');
+  const changedQty=await preview(assembled.batch,[],'quantidade-alterada.csv',{mapping:srcMapping,text:assemblyText('2')});
+  same(changedQty.can_apply,false,'changed quantity cannot reuse an earlier composition decision silently');
+  await owner();
+  await assert.rejects(db.exec(await read(selfServiceMigration.replace('/migrations/','/rollbacks/'))),/HISTORY_REQUIRES_FORWARD_FIX/);checks++;
+  await db.exec('ROLLBACK');
+  }
   const importedIds = [importId(p), importId(newer)];
   await owner();
   await db.query('DELETE FROM public.promob_import_batches WHERE id=$1', [BATCH]);

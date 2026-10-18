@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 const service = vi.hoisted(() => ({
   applyExternalPackagingChunk: vi.fn(), confirmExternalPackaging: vi.fn(), downloadExternalPackagingFile: vi.fn(),
   loadExternalPackaging: vi.fn(), previewExternalPackaging: vi.fn(), readExternalPackagingFile: vi.fn(),
-  stopExternalPackaging: vi.fn(),
+  stopExternalPackaging: vi.fn(), loadExternalPackagingResolution: vi.fn(), resolveExternalPackaging: vi.fn(), refreshExternalPackagingPreview: vi.fn(), resolveExternalPackagingMany: vi.fn(),
 }));
 vi.mock('@/lib/externalPackagingService', () => ({ ...service, EXTERNAL_PACKAGING_MAPPING_FIELDS: ['identifier', 'lot', 'order', 'quantity', 'machining', 'description', 'customer'] }));
 import { decodeExternalCompletionCsv } from '@/lib/externalCompletionCsv.mjs';
@@ -682,4 +682,62 @@ describe('painel de faltantes de embalagem por arquivo', () => {
     fireEvent.click(checkbox);
     expect(onChange).toHaveBeenCalledWith({ view_order_consultation: true, manage_external_packaging: true });
   });
+  it('resolves a persisted unmatched row without changing the CSV and requires a fresh explicit application', async () => {
+    const pending={source_row:18,source_machining:'ACABADO-1',source_description:'PORTA MONTADA',order_number:'146400'};
+    const invalid={...summary,invalid_count:1,can_apply:false};
+    service.loadExternalPackaging.mockResolvedValue({...base,latest:invalid,pending_rows:[pending]});
+    service.loadExternalPackagingResolution.mockResolvedValue({...pending,candidates:[{root_piece_id:'root-1',traceability_code:'10096201',machining_code:'COMP-1',piece_name:'PAINEL DA PORTA',material:'MDF TESTE'}]});
+    service.resolveExternalPackaging.mockResolvedValue({...summary,id:'resolved-1'});
+    render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" />);
+    await userEvent.click(await screen.findByRole('button',{name:'Revisar prévia'}));
+    fireEvent.change(screen.getByLabelText('Pendência para revisar'),{target:{value:'18'}});
+    await screen.findByRole('checkbox',{name:/10096201/});
+    expect(service.loadExternalPackagingResolution).toHaveBeenCalledWith('import-1',18,'sector-lsm',expect.any(AbortSignal));
+    const save=screen.getByRole('button',{name:'Salvar decisão e recalcular prévia'});
+    expect(save).toBeDisabled();
+    await userEvent.click(screen.getByRole('checkbox',{name:/10096201/}));
+    await userEvent.type(screen.getByLabelText('Justificativa da decisão'),'Composição conferida no pedido real');
+    service.loadExternalPackaging.mockResolvedValue({...base,latest:{...summary,id:'resolved-1'},pending_rows:[]});
+    await userEvent.click(save);
+    await waitFor(()=>expect(service.resolveExternalPackaging).toHaveBeenCalledWith({importId:'import-1',sourceRow:18,mode:'components',rootPieceIds:['root-1'],reason:'Composição conferida no pedido real'},'sector-lsm'));
+    expect(service.confirmExternalPackaging).not.toHaveBeenCalled();
+    expect(service.applyExternalPackagingChunk).not.toHaveBeenCalled();
+    expect(service.previewExternalPackaging).not.toHaveBeenCalled();
+    await waitFor(()=>expect(screen.queryByLabelText('Pendência para revisar')).not.toBeInTheDocument());
+  });
+
+  it('recalculates a saved preview with retained bytes and never applies it automatically', async () => {
+    service.loadExternalPackaging.mockResolvedValue({...base,latest:{...summary,invalid_count:1,can_apply:false}});
+    service.refreshExternalPackagingPreview.mockResolvedValue({...summary,id:'recalculated'});
+    render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" />);
+    await userEvent.click(await screen.findByRole('button',{name:'Revisar prévia'}));
+    await userEvent.click(screen.getByRole('button',{name:'Recalcular arquivo salvo'}));
+    await waitFor(()=>expect(service.refreshExternalPackagingPreview).toHaveBeenCalledWith('import-1','sector-lsm'));
+    expect(service.readExternalPackagingFile).not.toHaveBeenCalled();
+    expect(service.confirmExternalPackaging).not.toHaveBeenCalled();
+  });
+
+  it('submits selected external items together after an explicit justification', async () => {
+    const rows=[{source_row:18,order_number:'146400',source_machining:'EXTERNAL-1',source_description:'PUXADOR'}, {source_row:19,order_number:'146401',source_machining:'EXTERNAL-2',source_description:'TUBO'}];
+    service.loadExternalPackaging.mockResolvedValue({...base,latest:{...summary,invalid_count:2,can_apply:false},pending_rows:rows});
+    service.resolveExternalPackagingMany.mockResolvedValue({...summary,id:'bulk-result'});
+    render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" />);
+    await userEvent.click(await screen.findByRole('button',{name:'Revisar prévia'}));
+    await userEvent.click(screen.getByText('Revisar vários itens fora do PCP em conjunto'));
+    await userEvent.click(screen.getByRole('checkbox',{name:/Linha 18/}));
+    await userEvent.click(screen.getByRole('checkbox',{name:/Linha 19/}));
+    await userEvent.type(screen.getByLabelText('Justificativa dos itens selecionados'),'Ferragens fornecidas fora do PCP de corte');
+    await userEvent.click(screen.getByRole('button',{name:'Confirmar 2 linha(s) fora do PCP e recalcular'}));
+    await waitFor(()=>expect(service.resolveExternalPackagingMany).toHaveBeenCalledWith({importId:'import-1',sourceRows:[18,19],reason:'Ferragens fornecidas fora do PCP de corte'},'sector-lsm'));
+    expect(service.confirmExternalPackaging).not.toHaveBeenCalled();
+    expect(service.applyExternalPackagingChunk).not.toHaveBeenCalled();
+  });
+
+  it('shows external missing items as documented missing facts rather than completed PCP pieces', async () => {
+    service.loadExternalPackaging.mockResolvedValue({...base,active:{...summary,state:'completed',external_missing_count:2,manual_component_count:3},latest:{...summary,state:'completed'},rows:[]});
+    render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" />);
+    expect(await screen.findByText('2 faltante(s) fora do PCP')).toBeInTheDocument();
+    expect(screen.getByText(/3 componente\(s\) mantido\(s\) faltante\(s\)/)).toBeInTheDocument();
+  });
+
 });

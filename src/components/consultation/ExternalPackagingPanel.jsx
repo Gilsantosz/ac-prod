@@ -9,17 +9,24 @@ import {
   applyExternalPackagingChunk, confirmExternalPackaging, downloadExternalPackagingFile,
   EXTERNAL_PACKAGING_MAPPING_FIELDS, loadExternalPackaging, previewExternalPackaging, readExternalPackagingFile,
   stopExternalPackaging,
+  resolveExternalPackaging,
+  refreshExternalPackagingPreview,
+  resolveExternalPackagingMany,
 } from '@/lib/externalPackagingService';
+import ExternalPackagingResolution from './ExternalPackagingResolution';
 
 const number = value => Number(value || 0).toLocaleString('pt-BR');
 const COMPACT_ROWS = 3;
 const resultLabels = {
   missing: 'Faltante', conflict: 'Conflito', invalid: 'Não identificado',
   replacement_requested: 'Reposição solicitada', replacement_existing: 'Reposição já existente',
+  external: 'Faltante fora do PCP', external_missing: 'Faltante fora do PCP · documentado',
 };
 const stateLabels = { preview: 'Prévia', applying: 'Em processamento', completed: 'Concluída', stopped: 'Interrompida · efeitos aplicados preservados' };
 const isQuantityMatch = row => ['order_item_group', 'order_spec_group'].includes(row.match_method);
 const matchLabel = row => isQuantityMatch(row) ? 'Quantidade por equivalência'
+  : row.match_method === 'manual_components' ? 'Composição vinculada pelo responsável'
+  : row.match_method === 'outside_pcp' ? 'Faltante externo confirmado pelo responsável'
   : row.match_method === 'order_item' ? 'Lote + pedido + Item'
   : row.match_method === 'barcode' ? 'Código de barras exato' : 'Identificação pendente';
 
@@ -31,6 +38,8 @@ function Counts({ summary }) {
       <dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-1 text-lg font-bold">{number(value)}</dd>
     </div>)}
   </dl>
+    {Number(summary.external_missing_count) > 0 && <p className="text-sm text-amber-800"><strong>{number(summary.external_missing_count)} faltante(s) fora do PCP</strong>, documentados por decisão do responsável. Não receberam baixa nem reposição de componente pelo sistema.</p>}
+    {Number(summary.manual_component_count) > 0 && <p className="text-xs text-muted-foreground">{number(summary.manual_component_count)} componente(s) mantido(s) faltante(s) por vínculo de composição revisado.</p>}
     {(summary.source_row_count !== undefined || summary.declared_missing_quantity !== undefined) && <p className="text-xs text-muted-foreground">Arquivo: {summary.source_row_count !== undefined && <><strong>{number(summary.source_row_count)}</strong> {Number(summary.source_row_count) === 1 ? 'linha' : 'linhas'}</>}{summary.source_row_count !== undefined && summary.declared_missing_quantity !== undefined && ' · '}{summary.declared_missing_quantity !== undefined && <><strong>{number(summary.declared_missing_quantity)}</strong> peças faltantes declaradas</>}.</p>}
     {(summary.exact_match_count !== undefined || summary.compound_match_count !== undefined || summary.group_match_count !== undefined) && <p className="text-xs text-muted-foreground">Peças associadas: <strong>{number(summary.exact_match_count)}</strong> por código de barras · <strong>{number(summary.compound_match_count)}</strong> por Lote + pedido + Item{summary.group_match_count !== undefined && <> · <strong>{number(summary.group_match_count)}</strong> por equivalência de quantidade</>}.</p>}
   </div>;
@@ -237,6 +246,21 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
     finally { busy.current = false; if (operationScope === currentScope.current) setWorking(false); }
   };
 
+  const resolve = async resolution => {
+    if (busy.current || !canMutate || !preview || draftDirty) return;
+    const operationScope = scope;
+    busy.current = true; setWorking(true); setError('');
+    try {
+      if (resolution?.sourceRows) await resolveExternalPackagingMany({ importId: preview.id, ...resolution }, sectorId);
+      else if (resolution) await resolveExternalPackaging({ importId: preview.id, ...resolution }, sectorId);
+      else await refreshExternalPackagingPreview(preview.id, sectorId);
+      if (operationScope !== currentScope.current) return;
+      setProgress(null);
+      await reload(0);
+    } catch (failure) { if (operationScope === currentScope.current) setError(failure.message); }
+    finally { busy.current = false; if (operationScope === currentScope.current) setWorking(false); }
+  };
+
   if (!loading && !error && !canMutate && !data?.active && !data?.latest) return null;
   return <section className="space-y-4 rounded-2xl border border-border/60 bg-card p-4 shadow-sm sm:p-5" aria-label="Conciliação de embalagem por CSV">
     <div className="flex flex-wrap items-start justify-between gap-3">
@@ -291,7 +315,7 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
             {row.source_description && <p className="text-xs text-muted-foreground">Descrição no CSV: {row.source_description}</p>}
             {row.source_customer && <p className="text-xs text-muted-foreground">Cliente no CSV: {row.source_customer}</p>}
           </td><td className="p-3">{resultLabels[row.result] || row.result || 'Pendente'}</td>
-          <td className="p-3">{[row.replacement_code, row.reason].filter(Boolean).join(' · ') || '—'}</td>
+          <td className="p-3">{[row.replacement_code, row.reason, row.match_context?.reason].filter(Boolean).join(' · ') || '—'}</td>
         </tr>)}</tbody>
       </table></div>
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground"><span>Exibindo {number(visibleRows.length ? offset + 1 : 0)}–{number(offset + visibleRows.length)} unidades ou pendências da conciliação{!rowsExpanded && hasExpandableRows ? ' · há mais resultados' : ''}</span>
@@ -329,11 +353,12 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
             <Checkbox aria-label="Declaro que o CSV contém a lista completa de peças ainda não embaladas deste lote geral" disabled={working} checked={declared} onCheckedChange={checked => setDeclared(checked === true)} />
             <span>Declaro que o CSV é o relatório oficial com a lista completa de peças ainda não embaladas do lote geral {data?.lot_code}. Ao aplicar, autorizo a baixa externa até Embalagem somente das peças que não estiverem neste arquivo.</span>
           </label>
-          {preview && <div className="space-y-3 rounded-xl border border-border p-3"><h3 className="font-semibold">Prévia salva · {preview.file_name}</h3><Counts summary={preview} />
+          {preview && <div className="space-y-3 rounded-xl border border-border p-3"><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">Prévia salva · {preview.file_name}</h3><Button variant="outline" disabled={working || !canMutate} onClick={() => resolve(null)}>Recalcular arquivo salvo</Button></div><Counts summary={preview} />
             {preview.errors?.length > 0 && <div role="alert" className="space-y-1 text-sm text-destructive">{preview.errors.map((message, index) => <p key={index}>{message}</p>)}</div>}
-            {!preview.can_apply && <p className="flex gap-2 text-sm text-destructive"><AlertTriangle className="size-4 shrink-0" />Há conflitos ou linhas inválidas. Corrija o arquivo e gere uma nova prévia.</p>}
+            {!preview.can_apply && <p className="flex gap-2 text-sm text-destructive"><AlertTriangle className="size-4 shrink-0" />Há conflitos ou linhas inválidas. Revise as associações abaixo ou corrija os dados de origem e gere uma nova prévia.</p>}
             {preview.can_apply && <p className="text-sm">Ao clicar em <strong>Aplicar relatório oficial</strong>, o sistema confirma o lote {data?.lot_code} e processa as baixas do complemento e as reposições dos faltantes.</p>}
           </div>}
+          {preview && canMutate && <ExternalPackagingResolution importId={preview.id} sectorId={sectorId} rows={data?.pending_rows} disabled={working} onResolve={resolve} />}
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           {working && <p role="status" className="text-sm">{applying ? `Aplicando: ${number(applying.processed)} de ${number(applying.total)} peças…` : 'Processando…'}</p>}
         </div>

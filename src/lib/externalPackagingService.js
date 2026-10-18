@@ -85,6 +85,27 @@ export function stopExternalPackaging(importId, sectorId) {
   return request('stop_external_packaging_v1', { p_import_id: importId }, sectorId);
 }
 
+export function loadExternalPackagingResolution(importId, sourceRow, sectorId, signal) {
+  return request('get_external_packaging_resolution_v1', { p_import_id: importId, p_source_row: sourceRow }, sectorId, signal);
+}
+
+export function refreshExternalPackagingPreview(importId, sectorId) {
+  return request('refresh_external_packaging_preview_v1', { p_import_id: importId }, sectorId);
+}
+
+export function resolveExternalPackagingMany({ importId, sourceRows, reason }, sectorId) {
+  return request('resolve_external_packaging_many_v1', {
+    p_import_id: importId, p_source_rows: sourceRows, p_reason: reason.trim(),
+  }, sectorId);
+}
+
+export function resolveExternalPackaging({ importId, sourceRow, mode, rootPieceIds, reason }, sectorId) {
+  return request('resolve_external_packaging_v1', {
+    p_import_id: importId, p_source_row: sourceRow, p_mode: mode,
+    p_root_piece_ids: rootPieceIds || [], p_reason: reason.trim(),
+  }, sectorId);
+}
+
 export async function downloadExternalPackagingFile(importId, sectorId) {
   const result = await request('get_external_packaging_file_v1', { p_import_id: importId }, sectorId);
   if (typeof result.file_name !== 'string' || typeof result.file_base64 !== 'string' || !result.file_base64) {
