@@ -16,4 +16,7 @@ describe('dados reais e busca de reposição', () => {
   it('não apresenta o código de usinagem como rastreabilidade quando a peça não tem etiqueta', () => {
     expect(replacementDisplayPiece({ canonical_barcode: 'PAI01', original_piece: { piece_code: 'PAI01' } })).toMatchObject({ machining_code: 'PAI01', traceability_code: '' });
   });
+  it('usa a usinagem original mesmo quando piece_code da substituta contém sua etiqueta', () => {
+    expect(replacementDisplayPiece({ ...order, replacement_piece: { piece_code: '10093116', traceability_code: '10093116.REP.172EF82A' } })).toMatchObject({ machining_code: 'FUN01.000232339', traceability_code: '10093116' });
+  });
 });

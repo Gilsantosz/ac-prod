@@ -81,6 +81,8 @@ function detailBlocks(data) {
     pair(field('Medidas', `${measure(C)} × ${measure(L)} × ${measure(E)} mm`), field('Qtd.', data.QTD)),
     pair(field('Mód.', data.MODULO), field('ID PCP', data.ID_PCP)),
     field('Roteiro', data.ROTEIRO.join(' - ')),
+    ...(data.USINAGEM_LADO_A ? [field('Usinagem A', data.USINAGEM_LADO_A)] : []),
+    ...(data.USINAGEM_LADO_B ? [field('Usinagem B', data.USINAGEM_LADO_B)] : []),
     ...(edges || data.VEIO ? [pair(field('Bordas', edges || 'Não informadas'), field('Veio', data.VEIO || 'Não informado'))] : []),
     ...(data.OBS !== '—' ? [field('Obs.', data.OBS)] : []),
     ...(data.IDENTIFICACAO_INTERNA ? [field('ID interno', data.IDENTIFICACAO_INTERNA)] : []),
@@ -159,6 +161,9 @@ function drawPieceLabel(doc, d, plan) {
     }
   });
   drawDiagram(doc, d);
+  if (d.DESCRICAO_MEDIDAS_AMBIGUA) {
+    font(doc, 5); doc.text(['Descrição com múltiplas', 'medidas; usadas medidas', 'cadastradas da peça.'], DIAGRAM_CENTER, 78, { align: 'center' });
+  }
   // The original drawing uses the right column; both barcode quiet zones remain unchanged.
   barcode(doc, d.USINAGEM, 'Código de usinagem', 3, 54, DETAIL_WIDTH);
   barcode(doc, d.RASTREABILIDADE, 'Código de rastreabilidade', 3, 73, DETAIL_WIDTH);

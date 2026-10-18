@@ -1,21 +1,27 @@
+import { pieceProjectSpecification } from './pieceProjectSpecification.mjs';
 const value = (...values) => values.find(item => item != null && String(item).trim() !== '') ?? '';
 
 /** Keep the machining identifier separate from the barcode accepted by the station. */
 export function replacementDisplayPiece(order = {}) {
   const original = order.original_piece || {};
   const replacement = order.replacement_piece || {};
-  const machining = value(replacement.piece_code, original.piece_code, original.code);
+  // Replacements can store the physical label in piece_code; the original owns the PCP machining ID.
+  const machining = value(original.piece_code, original.code, replacement.machining_code);
   const candidate = value(order.canonical_barcode, order.replacement_barcode, order.barcode, replacement.traceability_code, replacement.piece_uid, original.traceability_code);
   const trace = candidate === machining && !value(order.replacement_barcode, order.barcode, replacement.traceability_code, original.traceability_code) ? '' : candidate;
+  const dimensions = pieceProjectSpecification({ piece_name: value(replacement.piece_name, replacement.name, original.piece_name, original.name),
+    length: value(replacement.length, original.length, order.dimensions?.length),
+    width: value(replacement.width, original.width, order.dimensions?.width),
+    thickness: value(replacement.thickness, original.thickness, order.thickness) });
   return {
     ...original, ...replacement,
     id: replacement.id || original.id,
     piece_name: value(replacement.piece_name, replacement.name, original.piece_name, original.name),
     traceability_code: trace,
     machining_code: machining,
-    length: value(replacement.length, original.length, order.dimensions?.length),
-    width: value(replacement.width, original.width, order.dimensions?.width),
-    thickness: value(replacement.thickness, original.thickness, order.thickness),
+    length: dimensions.length,
+    width: dimensions.width,
+    thickness: dimensions.thickness,
     material: value(replacement.material, original.material, order.material),
     color: value(replacement.color, original.color, order.color),
     general_lot_code: value(order.resolved_general_lot, order.general_lot_code, original.general_lot_code),

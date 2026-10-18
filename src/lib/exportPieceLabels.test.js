@@ -92,6 +92,13 @@ describe('Etiquetas PDF vetoriais', () => {
     expect(page).toContain('(Esquema pelas medidas.) Tj');
     expect(page).toContain('(Não substitui o desenho) Tj');
   });
+  it('imprime os programas dos dois lados sem trocar o código principal de usinagem', async () => {
+    const doc = await createPieceLabelsPdf([{ ...labels()[0], USINAGEM_LADO_A: 'FUN01023A', USINAGEM_LADO_B: 'FUN01023B', DESCRICAO_MEDIDAS_AMBIGUA: true }]);
+    const page = doc.internal.pages[1].join('\n');
+    expect(page).toContain('(FUN01023A) Tj'); expect(page).toContain('(FUN01023B) Tj');
+    expect(page).toContain('(SOR03.000019541) Tj');
+    expect(page).toContain('(cadastradas da peça.) Tj');
+  });
   it('prints distinct material facts once while preserving the original data and date/time', async () => {
     const data = { ...labels()[0], PECA: 'Frente Sorrento GIANDUIA TRAMA 560X169X18' };
     const original = structuredClone(data);

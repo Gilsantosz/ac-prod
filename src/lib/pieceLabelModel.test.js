@@ -52,4 +52,9 @@ describe('Modelo de etiquetas reais', () => {
     expect(label.CAVA).toBe('BRANCA'); expect(label.COR).toBe('CINZA FÓSSIL');
     expect(() => buildPieceLabelData(selectPieceLabels(input([p(1, { length: null })])))).toThrow(/dimensões|comprimento/);
   });
+  it('uses column L dimensions and keeps side A/P and side B/Q programs apart from column N', () => {
+    const cells = Array(33).fill(''); cells[11] = 'FUNDO 2500X986.5X6X986,5MM'; cells[15] = 'FUN01023A'; cells[16] = 'FUN01023B';
+    const [label] = buildPieceLabelData({ pieces: [p(1)], generatedAt: new Date(), start: 1, total: 1 }, [{ batch_id: 'batch', barcode_normalized: '00000001', raw_cells: cells }]);
+    expect(label).toMatchObject({ MEDIDAS_MM: { C: 2500, L: 986.5, E: 6 }, ORIGEM_MEDIDAS: 'description', USINAGEM_LADO_A: 'FUN01023A', USINAGEM_LADO_B: 'FUN01023B' });
+  });
 });
