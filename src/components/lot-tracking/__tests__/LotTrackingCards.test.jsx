@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import {
   ClientLotHierarchy,
+  ProductionRouteFlow,
   StageProgressGrid,
 } from '@/components/lot-tracking/LotTrackingCards';
 
@@ -85,5 +86,18 @@ describe('LotTrackingCards', () => {
     expect(screen.getByText('Furação')).toBeInTheDocument();
     expect(screen.getByText('4/10')).toBeInTheDocument();
     expect(screen.getByText('40.0%')).toBeInTheDocument();
+  });
+
+  it('identifica o total operacional como concluído sem atribuir baixas externas a coletas físicas', () => {
+    render(<ProductionRouteFlow stages={[
+      { stage_code: 'cut', stage_label: 'Corte', stage_order: 1, required_pieces: 2103, completed_pieces: 2096 },
+      { stage_code: 'edge', stage_label: 'Borda', stage_order: 2, required_pieces: 2103, completed_pieces: 273 },
+      { stage_code: 'joinery', stage_label: 'Marcenaria', stage_order: 3, required_pieces: 12, completed_pieces: 3, traceable_collection_required: false, manual_quantity: 3 },
+    ]} />);
+    expect(screen.getByText('2096/2103 concluídas')).toBeInTheDocument();
+    expect(screen.getByText('273/2103 concluídas')).toBeInTheDocument();
+    expect(screen.getByText(/coletas registradas, baixas externas confirmadas e volumes manuais permitidos/)).toBeInTheDocument();
+    expect(screen.getByText('3 pçs informadas')).toBeInTheDocument();
+    expect(screen.queryByText(/\d+\/\d+ coletadas/)).not.toBeInTheDocument();
   });
 });

@@ -7,6 +7,7 @@ Implementação e operação: `docs/external-packaging-reconciliation.md`.
 - `node tests/external-reconciliation/database.mjs`: definições canônicas reais em PGlite, autorização, composição completa, identidade exata ou lote/pedido/Item único, dados contraditórios, reposições, projeção canônica, retomada/interrupção, retenção e lote sintético de 2.500 peças com 102 faltantes.
 - `EXTERNAL_PACKAGING_SKIP_SCALE=1 node tests/external-reconciliation/database.mjs`: mesmos casos funcionais sem o lote maior.
 - `node tests/external-reconciliation/operational-metrics-database.mjs`: fallback de etapas especiais, coleta duplicada e origem no histórico.
+- `node tests/external-reconciliation/partial-progress-database.mjs`: reproduz o subdimensionamento de baixas em pedidos parciais e a perda do gargalo por união global; valida contagem por raiz/folha canônica, reposições abertas, crédito manual agregado, etapas especiais e expedição pendentes, metadados, recusa de divergência e rollback idempotente.
 - Vitest: parser, serviço, painel e histórico externo da peça/lote.
 
 As fixtures de funções foram capturadas de `uozuzdfvnufsjsonswag` e possuem hashes de baseline; não contêm registros reais de clientes. Esquema e fronteiras de autorização são isolados. O refresh PCP no ensaio de 2.500 peças é um gravador de chamadas; seus tempos não comprovam latência em produção ou capacidade de coleta.

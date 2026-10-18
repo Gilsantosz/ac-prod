@@ -46,6 +46,10 @@ describe('production realtime coverage and recovery', () => {
     assert.ok(keys('promob_import_batches').includes('lot-tracking-dashboard'));
     assert.ok(keys('alert_logs').includes('all-alerts-list'));
   });
+  it('refreshes consultation and integrity from batch progress without fabricating scan or productivity events', () => {
+    for (const root of ['order-consultation', 'order-consultation-ongoing-lots', 'lotIntegrityData', 'lotPiecesFull', 'problematicPieces', 'integrityAuditLogs']) assert.ok(keys('promob_import_batches').includes(root), root);
+    for (const root of ['operator-shift-kpis', 'oeeStats', 'gamification-production-teams', 'production']) assert.ok(!keys('promob_import_batches').includes(root), root);
+  });
   it('recovers every live-query family, including goals and quality, without duplicate roots', () => {
     assert.equal(recoveryKeys.length, new Set(recoveryKeys).size);
     assert.ok(Object.values(PRODUCTION_TABLE_QUERY_KEYS).flat().every(key => recoveryKeys.includes(key[0])));

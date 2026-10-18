@@ -89,6 +89,7 @@ describe('painel de faltantes de embalagem por arquivo', () => {
     const parsedWithoutBarcode = decodeExternalCompletionCsv(new TextEncoder().encode(original));
     const chosen = new File([original], 'faltantes-sem-barcode.csv', { type: 'text/csv' });
     service.readExternalPackagingFile.mockResolvedValue({ parsed: parsedWithoutBarcode, mapping: parsedWithoutBarcode.mapping });
+    service.loadExternalPackaging.mockResolvedValue({ ...base, lot_code: '15921' });
     render(<ExternalPackagingPanel batchId="batch-15921" sectorId="sector-lsm" />);
     await userEvent.click(await screen.findByRole('button', { name: 'Conciliar faltantes por CSV' }));
     await userEvent.upload(screen.getByLabelText('CSV de peças ainda não embaladas'), chosen);
@@ -98,7 +99,7 @@ describe('painel de faltantes de embalagem por arquivo', () => {
     expect(screen.getByRole('combobox', { name: 'Coluna: Descrição da peça na origem' })).toHaveValue('4');
     expect(screen.getByRole('combobox', { name: 'Coluna: Cliente na origem' })).toHaveValue('2');
     await userEvent.click(declaration());
-    const previewButton = screen.getByRole('button', { name: 'Gerar prévia do arquivo' });
+    const previewButton = screen.getByRole('button', { name: 'Gerar prévia sem aplicar' });
     expect(previewButton).toBeEnabled();
     await userEvent.click(previewButton);
     expect(service.previewExternalPackaging).toHaveBeenCalledWith({ batchId: 'batch-15921', file: chosen, mapping: parsedWithoutBarcode.mapping }, 'sector-lsm');
@@ -117,11 +118,9 @@ describe('painel de faltantes de embalagem por arquivo', () => {
     await userEvent.click(declaration());
     expect(screen.getByText(/grupo.csv · 1 registros/)).toHaveTextContent('3 peças faltantes declaradas');
     service.loadExternalPackaging.mockResolvedValue({ ...base, latest: group });
-    await userEvent.click(screen.getByRole('button', { name: 'Gerar prévia do arquivo' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Gerar prévia sem aplicar' }));
     await screen.findByText('Prévia salva · grupo.csv');
-    const confirm = screen.getByRole('button', { name: 'Confirmar baixas e reposições' });
-    expect(confirm).toBeDisabled();
-    await userEvent.type(screen.getByLabelText('Confirmação do lote geral'), '15924');
+    const confirm = screen.getByRole('button', { name: 'Aplicar relatório oficial' });
     expect(confirm).toBeEnabled();
     expect(service.confirmExternalPackaging).not.toHaveBeenCalled();
   });
@@ -137,7 +136,7 @@ describe('painel de faltantes de embalagem por arquivo', () => {
     expect(screen.getByRole('combobox', { name: 'Coluna: Código de barras na origem / rastreabilidade' })).toHaveValue('-1');
     expect(screen.getByRole('combobox', { name: 'Coluna: Item / código de usinagem' })).toHaveValue('-1');
     await userEvent.click(declaration());
-    const preview = screen.getByRole('button', { name: 'Gerar prévia do arquivo' });
+    const preview = screen.getByRole('button', { name: 'Gerar prévia sem aplicar' });
     expect(preview).toBeEnabled();
     await userEvent.click(preview);
     expect(service.previewExternalPackaging).toHaveBeenCalledWith({ batchId: 'batch-spec', file: chosen, mapping: parsedSpec.mapping }, 'sector-lsm');
@@ -151,7 +150,7 @@ describe('painel de faltantes de embalagem por arquivo', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Conciliar faltantes por CSV' }));
     await userEvent.upload(screen.getByLabelText('CSV de peças ainda não embaladas'), new File([original], 'incompleto.csv', { type: 'text/csv' }));
     await userEvent.click(declaration());
-    expect(screen.getByRole('button', { name: 'Gerar prévia do arquivo' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Gerar prévia sem aplicar' })).toBeDisabled();
     expect(screen.getByText(/Informe o código de barras, o Item/)).toBeInTheDocument();
     expect(service.previewExternalPackaging).not.toHaveBeenCalled();
   });
@@ -185,48 +184,186 @@ describe('painel de faltantes de embalagem por arquivo', () => {
     expect(within(dialog).getByText(/lote, pedido, cliente, descrição, medidas, material e roteiro correspondem/)).toBeInTheDocument();
     expect(within(dialog).getByText('Mais de uma peça corresponde ao mesmo lote, pedido e Item.')).toBeInTheDocument();
     expect(within(dialog).getByText('Item sem correspondência no lote selecionado.')).toBeInTheDocument();
-    expect(within(dialog).getByRole('button', { name: 'Confirmar baixas e reposições' })).toBeDisabled();
+    expect(within(dialog).getByRole('button', { name: 'Aplicar relatório oficial' })).toBeDisabled();
     expect(service.confirmExternalPackaging).not.toHaveBeenCalled();
   });
 
-  it('requires explicit full-lot declaration, server preview and exact lot confirmation before processing', async () => {
+  it('validates and applies an official complete missing list in one action after declaration', async () => {
     const onApplied = vi.fn();
+    const completed = { ...summary, state: 'completed', processed: 3 };
     render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" onApplied={onApplied} />);
     await userEvent.click(await screen.findByRole('button', { name: 'Conciliar faltantes por CSV' }));
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByText(/lote geral inteiro/)).toBeInTheDocument();
     expect(within(dialog).getByText(/Não gera leitura fictícia/)).toBeInTheDocument();
     await userEvent.upload(within(dialog).getByLabelText('CSV de peças ainda não embaladas'), selected);
-    const previewButton = within(dialog).getByRole('button', { name: 'Gerar prévia do arquivo' });
-    expect(previewButton).toBeDisabled();
+    const apply = within(dialog).getByRole('button', { name: 'Aplicar relatório oficial' });
+    expect(apply).toBeDisabled();
+    expect(service.previewExternalPackaging).not.toHaveBeenCalled();
     await userEvent.click(declaration());
-    service.loadExternalPackaging.mockResolvedValue({ ...base, latest: summary, rows: [missing] });
-    await userEvent.click(previewButton);
-    expect(await within(dialog).findByText('Prévia salva · faltantes.csv')).toBeInTheDocument();
-    expect(service.previewExternalPackaging).toHaveBeenCalledWith({ batchId: 'batch-1', file: selected, mapping: parsed.mapping }, 'sector-lsm');
-    expect(service.confirmExternalPackaging).not.toHaveBeenCalled();
-    const confirmButton = within(dialog).getByRole('button', { name: 'Confirmar baixas e reposições' });
-    expect(confirmButton).toBeDisabled();
-    await userEvent.type(within(dialog).getByLabelText('Confirmação do lote geral'), '1592');
-    expect(confirmButton).toBeDisabled();
-    await userEvent.type(within(dialog).getByLabelText('Confirmação do lote geral'), '4');
-    service.loadExternalPackaging.mockResolvedValue({ ...base, active: { ...summary, state: 'completed', processed: 3 }, latest: { ...summary, state: 'completed', processed: 3 }, rows: [missing] });
-    await userEvent.click(confirmButton);
+    service.loadExternalPackaging
+      .mockResolvedValueOnce({ ...base, latest: summary, rows: [missing] })
+      .mockResolvedValue({ ...base, active: completed, latest: completed, rows: [missing] });
+    expect(apply).toBeEnabled();
+    expect(screen.queryByLabelText('Confirmação do lote geral')).not.toBeInTheDocument();
+    await userEvent.click(apply);
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(service.confirmExternalPackaging).toHaveBeenCalledWith('import-1', '15924', 'sector-lsm');
-    expect(service.applyExternalPackagingChunk).toHaveBeenCalledWith('import-1', 'sector-lsm');
+    expect(service.previewExternalPackaging).toHaveBeenCalledWith({ batchId: 'batch-1', file: selected, mapping: parsed.mapping }, 'sector-lsm');
+    expect(service.confirmExternalPackaging).toHaveBeenCalledExactlyOnceWith('import-1', '15924', 'sector-lsm');
+    expect(service.applyExternalPackagingChunk).toHaveBeenCalledExactlyOnceWith('import-1', 'sector-lsm');
     expect(onApplied).toHaveBeenCalledOnce();
     expect(await screen.findByText('Arquivo vigente: faltantes.csv')).toBeInTheDocument();
+    expect(screen.getByText('Peças concluídas no complemento').closest('div')).toHaveTextContent('2');
+    expect(screen.getByRole('status')).toHaveTextContent('Relatório oficial aplicado: 2 peças do complemento concluídas até Embalagem. Os 1 faltantes do arquivo não receberam baixa');
+  });
+
+  it('applies a persisted valid preview with declaration and one click, without reupload or another preview', async () => {
+    const completed = { ...summary, state: 'completed', processed: 3 };
+    service.loadExternalPackaging.mockResolvedValue({ ...base, latest: summary });
+    render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Revisar prévia' }));
+    const apply = screen.getByRole('button', { name: 'Aplicar relatório oficial' });
+    expect(apply).toBeDisabled();
+    await userEvent.click(declaration());
+    service.loadExternalPackaging
+      .mockResolvedValueOnce({ ...base, latest: summary })
+      .mockResolvedValue({ ...base, latest: completed, active: completed });
+    await userEvent.click(apply);
+    expect(await screen.findByText('Arquivo vigente: faltantes.csv')).toBeInTheDocument();
+    expect(service.previewExternalPackaging).not.toHaveBeenCalled();
+    expect(service.confirmExternalPackaging).toHaveBeenCalledExactlyOnceWith('import-1', '15924', 'sector-lsm');
+    expect(service.applyExternalPackagingChunk).toHaveBeenCalledOnce();
+  });
+
+  it('prevents duplicate clicks and does not confirm a preview returned after the lot scope changes', async () => {
+    let finishPreview;
+    service.previewExternalPackaging.mockImplementation(() => new Promise(resolve => { finishPreview = resolve; }));
+    const onApplied = vi.fn();
+    const { rerender } = render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" onApplied={onApplied} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Conciliar faltantes por CSV' }));
+    await userEvent.upload(screen.getByLabelText('CSV de peças ainda não embaladas'), selected);
+    await userEvent.click(declaration());
+    await userEvent.dblClick(screen.getByRole('button', { name: 'Aplicar relatório oficial' }));
+    expect(service.previewExternalPackaging).toHaveBeenCalledOnce();
+    service.loadExternalPackaging.mockResolvedValue({ ...base, lot_code: '15925' });
+    rerender(<ExternalPackagingPanel batchId="batch-2" sectorId="sector-lsm" onApplied={onApplied} />);
+    await act(async () => { finishPreview(summary); });
+    expect(service.confirmExternalPackaging).not.toHaveBeenCalled();
+    expect(service.applyExternalPackagingChunk).not.toHaveBeenCalled();
+    expect(onApplied).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('recognizes an identical already accepted report without confirming or applying it again', async () => {
+    const completed = { ...summary, state: 'completed', processed: 3 };
+    const newer = { ...summary, id: 'different-preview', file_name: 'outro.csv' };
+    service.loadExternalPackaging.mockResolvedValue({ ...base, latest: newer, active: completed });
+    service.previewExternalPackaging.mockResolvedValue(completed);
+    const onApplied = vi.fn();
+    render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" onApplied={onApplied} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Conciliar faltantes por CSV' }));
+    await userEvent.upload(screen.getByLabelText('CSV de peças ainda não embaladas'), selected);
+    await userEvent.click(declaration());
+    await userEvent.click(screen.getByRole('button', { name: 'Aplicar relatório oficial' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(service.previewExternalPackaging).toHaveBeenCalledOnce();
+    expect(service.confirmExternalPackaging).not.toHaveBeenCalled();
+    expect(service.applyExternalPackagingChunk).not.toHaveBeenCalled();
+    expect(onApplied).toHaveBeenCalledOnce();
+    expect(screen.getByText('Arquivo vigente: faltantes.csv')).toBeInTheDocument();
+  });
+
+  it('blocks an official report mapped to another lot before any preview or operational effect', async () => {
+    const original = 'Lote;Pedido;Item;Quantidade\n15925;146389;TRA01.000538836;1';
+    const parsedWrongLot = decodeExternalCompletionCsv(new TextEncoder().encode(original));
+    service.readExternalPackagingFile.mockResolvedValue({ parsed: parsedWrongLot, mapping: parsedWrongLot.mapping });
+    render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Conciliar faltantes por CSV' }));
+    await userEvent.upload(screen.getByLabelText('CSV de peças ainda não embaladas'), new File([original], 'outro-lote.csv', { type: 'text/csv' }));
+    await userEvent.click(declaration());
+    await userEvent.click(screen.getByRole('button', { name: 'Aplicar relatório oficial' }));
+    expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent('O lote do arquivo deve ser 15924. Nenhuma baixa foi aplicada.');
+    expect(service.previewExternalPackaging).not.toHaveBeenCalled();
+    expect(service.confirmExternalPackaging).not.toHaveBeenCalled();
+    expect(service.applyExternalPackagingChunk).not.toHaveBeenCalled();
+  });
+
+  it('keeps a conflicting automatic server preview for review and never confirms or applies it', async () => {
+    const conflict = { ...summary, can_apply: false, conflict_count: 1, errors: ['Peça já embalada consta na lista de faltantes.'] };
+    service.previewExternalPackaging.mockResolvedValue(conflict);
+    render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Conciliar faltantes por CSV' }));
+    await userEvent.upload(screen.getByLabelText('CSV de peças ainda não embaladas'), selected);
+    await userEvent.click(declaration());
+    service.loadExternalPackaging.mockResolvedValue({ ...base, latest: conflict });
+    await userEvent.click(screen.getByRole('button', { name: 'Aplicar relatório oficial' }));
+    expect(await screen.findByText('Prévia salva · faltantes.csv')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Aplicar relatório oficial' })).toBeDisabled();
+    expect(screen.getAllByText(/O relatório contém conflitos ou linhas inválidas/)).not.toHaveLength(0);
+    expect(service.confirmExternalPackaging).not.toHaveBeenCalled();
+    expect(service.applyExternalPackagingChunk).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['permission revoked', { ...base, can_mutate: false, latest: summary }],
+    ['lot changed', { ...base, lot_code: '15925', latest: summary }],
+    ['preview replaced', { ...base, latest: { ...summary, id: 'new-preview' } }],
+  ])('does not apply a saved preview if the fresh server scope changes: %s', async (_description, fresh) => {
+    service.loadExternalPackaging.mockResolvedValue({ ...base, latest: summary });
+    render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Revisar prévia' }));
+    await userEvent.click(declaration());
+    service.loadExternalPackaging.mockResolvedValue(fresh);
+    await userEvent.click(screen.getByRole('button', { name: 'Aplicar relatório oficial' }));
+    await waitFor(() => expect(screen.getAllByText('A conciliação ou o acesso ao lote mudou. Atualize e revise o relatório antes de aplicar.')).not.toHaveLength(0));
+    expect(service.confirmExternalPackaging).not.toHaveBeenCalled();
+    expect(service.applyExternalPackagingChunk).not.toHaveBeenCalled();
+  });
+
+  it('honors conflicts returned by a fresh saved-preview read instead of trusting the earlier approval', async () => {
+    service.loadExternalPackaging.mockResolvedValue({ ...base, latest: summary });
+    render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Revisar prévia' }));
+    await userEvent.click(declaration());
+    service.loadExternalPackaging.mockResolvedValue({ ...base, latest: { ...summary, can_apply: false, conflict_count: 1 } });
+    await userEvent.click(screen.getByRole('button', { name: 'Aplicar relatório oficial' }));
+    await waitFor(() => expect(screen.getAllByText(/O relatório contém conflitos ou linhas inválidas/)).not.toHaveLength(0));
+    expect(service.confirmExternalPackaging).not.toHaveBeenCalled();
+    expect(service.applyExternalPackagingChunk).not.toHaveBeenCalled();
+  });
+
+  it('reuses the saved validated report after a confirmation failure and only applies after a successful retry', async () => {
+    const onApplied = vi.fn();
+    service.confirmExternalPackaging.mockRejectedValueOnce(new Error('Confirmação indisponível.'));
+    render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" onApplied={onApplied} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Conciliar faltantes por CSV' }));
+    await userEvent.upload(screen.getByLabelText('CSV de peças ainda não embaladas'), selected);
+    await userEvent.click(declaration());
+    service.loadExternalPackaging.mockResolvedValue({ ...base, latest: summary });
+    await userEvent.click(screen.getByRole('button', { name: 'Aplicar relatório oficial' }));
+    await waitFor(() => expect(screen.getAllByText('Confirmação indisponível.')).not.toHaveLength(0));
+    expect(service.applyExternalPackagingChunk).not.toHaveBeenCalled();
+    expect(onApplied).not.toHaveBeenCalled();
+    const completed = { ...summary, state: 'completed', processed: 3 };
+    service.loadExternalPackaging
+      .mockResolvedValueOnce({ ...base, latest: summary })
+      .mockResolvedValue({ ...base, latest: completed, active: completed });
+    await userEvent.click(screen.getByRole('button', { name: 'Aplicar relatório oficial' }));
+    await screen.findByText('Arquivo vigente: faltantes.csv');
+    expect(service.previewExternalPackaging).toHaveBeenCalledOnce();
+    expect(service.confirmExternalPackaging).toHaveBeenCalledTimes(2);
+    expect(service.applyExternalPackagingChunk).toHaveBeenCalledOnce();
+    expect(onApplied).toHaveBeenCalledOnce();
   });
 
   it('refuses confirmation of a saved preview after selecting a new local file or changing mapping', async () => {
     service.loadExternalPackaging.mockResolvedValue({ ...base, latest: summary });
     render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" />);
     await userEvent.click(await screen.findByRole('button', { name: 'Revisar prévia' }));
-    expect(screen.getByRole('button', { name: 'Confirmar baixas e reposições' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Aplicar relatório oficial' })).toBeInTheDocument();
     await userEvent.upload(screen.getByLabelText('CSV de peças ainda não embaladas'), selected);
     await screen.findByText(/faltantes.csv · 1 registros/);
-    expect(screen.queryByRole('button', { name: 'Confirmar baixas e reposições' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Aplicar relatório oficial' })).toBeDisabled();
     expect(service.confirmExternalPackaging).not.toHaveBeenCalled();
   });
 
@@ -238,7 +375,7 @@ describe('painel de faltantes de embalagem por arquivo', () => {
     await userEvent.upload(screen.getByLabelText('CSV de peças ainda não embaladas'), selected);
     await userEvent.click(declaration());
     expect(await screen.findByText('2 linha(s) precisam de correção. Nenhuma baixa será confirmada.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Gerar prévia do arquivo' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Gerar prévia sem aplicar' })).toBeDisabled();
     expect(service.previewExternalPackaging).not.toHaveBeenCalled();
   });
 
@@ -247,7 +384,7 @@ describe('painel de faltantes de embalagem por arquivo', () => {
     render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" />);
     await userEvent.click(await screen.findByRole('button', { name: 'Revisar prévia' }));
     expect(screen.getByText('Peça já embalada consta na lista de faltantes.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Confirmar baixas e reposições' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Aplicar relatório oficial' })).toBeDisabled();
   });
 
   it('resumes a saved partial operation and reports a failure without retrying or claiming completion', async () => {
@@ -356,7 +493,7 @@ describe('painel de faltantes de embalagem por arquivo', () => {
     expect(screen.getByText('PRODUTO 1')).toBeInTheDocument();
     expect(screen.queryByText('PRODUTO 4')).not.toBeInTheDocument();
     expect(screen.getByText('Peças faltantes no CSV').closest('div')).toHaveTextContent('7');
-    expect(screen.getByText('Baixas no complemento').closest('div')).toHaveTextContent('2.096');
+    expect(screen.getByText('Peças candidatas à baixa').closest('div')).toHaveTextContent('2.096');
     expect(screen.getByText('Exibindo 1–3 unidades ou pendências da conciliação · há mais resultados')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Próxima' })).not.toBeInTheDocument();
     await userEvent.click(expand);
@@ -444,7 +581,7 @@ describe('painel de faltantes de embalagem por arquivo', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Conciliar faltantes por CSV' }));
     await userEvent.upload(screen.getByLabelText('CSV de peças ainda não embaladas'), selected);
     await userEvent.click(declaration());
-    expect(screen.getByRole('button', { name: 'Gerar prévia do arquivo' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Gerar prévia sem aplicar' })).toBeEnabled();
     service.loadExternalPackaging.mockResolvedValue(updated);
     rerender(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" refreshToken={1} onDataLoaded={onDataLoaded} />);
     await waitFor(() => expect(onDataLoaded).toHaveBeenLastCalledWith(updated));
@@ -453,7 +590,7 @@ describe('painel de faltantes de embalagem por arquivo', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(declaration()).toBeChecked();
     expect(screen.getByText(/faltantes.csv · 1 registros/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Gerar prévia do arquivo' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Gerar prévia sem aplicar' })).toBeEnabled();
     rerender(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" refreshToken={1} onDataLoaded={onDataLoaded} />);
     expect(service.loadExternalPackaging).toHaveBeenCalledTimes(2);
     expect(service.previewExternalPackaging).not.toHaveBeenCalled();
@@ -513,7 +650,7 @@ describe('painel de faltantes de embalagem por arquivo', () => {
     await userEvent.upload(screen.getByLabelText('CSV de peças ainda não embaladas'), selected);
     await userEvent.click(declaration());
     service.loadExternalPackaging.mockResolvedValue({ ...base, latest: summary, rows: [missing] });
-    await userEvent.click(screen.getByRole('button', { name: 'Gerar prévia do arquivo' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Gerar prévia sem aplicar' }));
     await screen.findByText('Prévia salva · faltantes.csv');
     await userEvent.click(screen.getByRole('button', { name: 'Fechar', exact: true }));
     const newer = { ...summary, id: 'import-newer', file_name: 'faltantes-mais-recentes.csv', missing_count: 2, completion_count: 1 };
@@ -523,7 +660,7 @@ describe('painel de faltantes de embalagem por arquivo', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Revisar prévia' }));
     expect(screen.getByText('Prévia salva · faltantes-mais-recentes.csv')).toBeInTheDocument();
     expect(declaration()).not.toBeChecked();
-    expect(screen.getByLabelText('Confirmação do lote geral')).toHaveValue('');
+    expect(screen.queryByLabelText('Confirmação do lote geral')).not.toBeInTheDocument();
     expect(service.confirmExternalPackaging).not.toHaveBeenCalled();
   });
 
