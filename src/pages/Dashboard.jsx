@@ -289,7 +289,7 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
   const lowEff = useLowEfficiencyAlert(lowEffAlerts);
 
   const chartsRef = useRef(null);
-  const { order, hidden, sizes, reorder, toggleHidden, toggleSize, ready: layoutReady, saving: layoutSaving } = useDashboardLayout(PANEL_IDS);
+  const { order, hidden, sizes, grid, reorder, toggleHidden, toggleSize, commitGrid, resetSize, ready: layoutReady, saving: layoutSaving } = useDashboardLayout(PANEL_IDS);
 
   const panels = useMemo(() => {
     const result = [
@@ -425,7 +425,7 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
       <div className="dashboard-unit-switcher flex flex-wrap items-center gap-3 rounded-2xl border border-border/70 bg-card p-4">
         <span className="text-sm font-medium">Unidade dos indicadores e gráficos</span>
         {chartUnits.map((unit) => <button type="button" key={unit.key} aria-pressed={unit.key === chartUnit?.key} onClick={() => setSelectedUnit(unit.key)} className={`rounded-full border px-4 py-2 text-sm capitalize ${unit.key === chartUnit?.key ? 'bg-primary text-primary-foreground border-primary' : 'border-border text-muted-foreground'}`}>{unit.unitLabel}</button>)}
-        {!kiosk && <span className="text-xs text-muted-foreground">Arraste pelos cantos para reposicionar. Pelo teclado, use Tab e as setas. Ajuste tamanho e visibilidade em Layout.</span>}
+        {!kiosk && <span className="text-xs text-muted-foreground">Arraste as bordas ou os cantos para redimensionar; use a alça superior para mover. Pelo teclado, use Tab e as setas. O layout é salvo no seu perfil.</span>}
       </div>
 
       {kiosk && tvPages.length > 1 && <nav aria-label="Páginas do modo TV" className="flex flex-wrap items-center justify-between gap-3 text-sm">
@@ -433,7 +433,7 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
         <div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => { setTvCycling(false); setTvPage((currentTvPage - 1 + tvPages.length) % tvPages.length); }}>Anterior</Button><Button size="sm" variant="outline" aria-pressed={tvCycling} onClick={() => setTvCycling(!tvCycling)}>{tvCycling ? 'Pausar alternância' : 'Alternar a cada 20 s'}</Button><Button size="sm" variant="outline" onClick={() => { setTvCycling(false); setTvPage((currentTvPage + 1) % tvPages.length); }}>Próximo</Button></div>
       </nav>}
       <div key="sortable-panels">
-        <SortablePanels editable={layoutReady && !kiosk} panels={displayedPanels} order={order} sizes={sizes} onReorder={reorder} onToggleHide={toggleHidden} onToggleSize={toggleSize} />
+        <SortablePanels editable={layoutReady && !kiosk} panels={displayedPanels} order={order} sizes={sizes} grid={grid} onReorder={reorder} onToggleHide={toggleHidden} onToggleSize={toggleSize} onCommitGrid={commitGrid} onResetSize={resetSize} />
         {selectedPeriod.valid && !displayedPanels.length && <p className="rounded-xl border border-dashed border-border p-8 text-center text-muted-foreground">Nenhum gráfico visível. Selecione os painéis em Layout.</p>}
       </div>
     </div>

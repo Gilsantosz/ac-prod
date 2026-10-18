@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import { ChartPie } from 'lucide-react';
-import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts';
+import { Cell, Pie, PieChart, Tooltip } from 'recharts';
+import ResponsiveContainer from './PanelResponsiveContainer';
 import GlassChartCard from '@/components/ui/GlassChartCard';
 import useChartMotion from '@/hooks/useChartMotion';
 import { formatMetric } from '@/lib/operationalAnalysis';

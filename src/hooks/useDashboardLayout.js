@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { base44 } from '@/lib/localDb';
 import { toast } from 'sonner';
+import { buildPanelGrid, gridById, normalizePanelGrid } from '@/lib/dashboardPanelLayout';
 
 const OLD_CHARTS = ['hourly', 'cellChart', 'shiftChart'];
 const DEFAULT_HALF_PANELS = ['hourly', 'cellChart', 'shiftChart', 'weeklyTrend', 'productionMix'];
@@ -14,7 +15,7 @@ export function mergeDashboardLayout(saved, defaultIds) {
     ['full', 'half'].includes(source.sizes?.[id]) ? source.sizes[id]
       : (OLD_CHARTS.includes(id) && ['full', 'half'].includes(source.sizes?.charts)) ? source.sizes.charts
       : DEFAULT_HALF_PANELS.includes(id) ? 'half' : 'full']));
-  return { order, hidden, sizes };
+  return { order, hidden, sizes, grid: normalizePanelGrid(source.grid, defaultIds) };
 }
 
 export function useDashboardLayout(defaultIds) {
@@ -72,12 +73,32 @@ export function useDashboardLayout(defaultIds) {
   }, [ready, defaultIds, persist]);
   const reorder = useCallback((visible) => change((prev) => {
     const ids = new Set(visible); let index = 0;
-    return { ...prev, order: prev.order.map((id) => ids.has(id) ? visible[index++] : id) };
+    return { ...prev, order: prev.order.map((id) => ids.has(id) ? visible[index++] : id),
+      grid: { ...prev.grid, ...gridById(buildPanelGrid(visible, prev.sizes, prev.grid, true)) } };
   }), [change]);
   const toggleHidden = useCallback((id) => change((prev) => ({ ...prev,
     hidden: prev.hidden.includes(id) ? prev.hidden.filter((value) => value !== id) : [...prev.hidden, id] })), [change]);
-  const toggleSize = useCallback((id) => change((prev) => ({ ...prev,
-    sizes: { ...prev.sizes, [id]: prev.sizes[id] === 'half' ? 'full' : 'half' } })), [change]);
+  const toggleSize = useCallback((id) => change((prev) => {
+    const sizes = { ...prev.sizes, [id]: prev.sizes[id] === 'half' ? 'full' : 'half' };
+    const visible = prev.order.filter(value => !prev.hidden.includes(value));
+    const currentGrid = gridById(buildPanelGrid(visible, prev.sizes, prev.grid));
+    currentGrid[id] = { ...currentGrid[id], w: sizes[id] === 'half' ? 6 : 12 };
+    return { ...prev, sizes, grid: { ...prev.grid, ...gridById(buildPanelGrid(visible, sizes, currentGrid, true)) } };
+  }), [change]);
+  const commitGrid = useCallback((items) => change((prev) => {
+    const sanitized = normalizePanelGrid(gridById(items), prev.order.filter(id => !prev.hidden.includes(id)));
+    const visible = Object.keys(sanitized).sort((a, b) => sanitized[a].y - sanitized[b].y || sanitized[a].x - sanitized[b].x);
+    const grid = gridById(buildPanelGrid(visible, prev.sizes, sanitized));
+    const visibleIds = new Set(visible); let index = 0;
+    return { ...prev, grid: { ...prev.grid, ...grid },
+      order: prev.order.map(id => visibleIds.has(id) ? visible[index++] : id),
+      sizes: { ...prev.sizes, ...Object.fromEntries(visible.map(id => [id, grid[id].w <= 6 ? 'half' : 'full'])) } };
+  }), [change]);
+  const resetSize = useCallback((id) => change((prev) => {
+    const grid = { ...prev.grid }; delete grid[id];
+    const visible = prev.order.filter(value => !prev.hidden.includes(value));
+    return { ...prev, grid: { ...grid, ...gridById(buildPanelGrid(visible, prev.sizes, grid, true)) } };
+  }), [change]);
   return { order: layout.order.filter((id) => !layout.hidden.includes(id)), hidden: layout.hidden,
-    sizes: layout.sizes, reorder, toggleHidden, toggleSize, saving, ready };
+    sizes: layout.sizes, grid: layout.grid, reorder, toggleHidden, toggleSize, commitGrid, resetSize, saving, ready };
 }

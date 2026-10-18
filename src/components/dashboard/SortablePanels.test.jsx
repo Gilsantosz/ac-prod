@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import SortablePanels from './SortablePanels';
+vi.mock('react-grid-layout', async importOriginal => ({ ...await importOriginal(),
+  useContainerWidth: () => ({ width: 1200, mounted: true, containerRef: { current: null } }),
+}));
 
 const panels = [
   { id: 'production', title: 'Produção', node: <section><h2>Produção</h2><button type="button">Abrir detalhes</button></section> },
@@ -12,8 +15,8 @@ describe('reposicionamento discreto dos painéis', () => {
     const onReorder = vi.fn();
     render(<SortablePanels panels={panels} order={['production', 'quality']} onReorder={onReorder} />);
     const dragHandle = screen.getByRole('button', { name: /Reposicionar Produção/ });
-    expect(dragHandle).toHaveAttribute('tabindex', '0');
-    expect(dragHandle.querySelectorAll('.panel-drag-corner')).toHaveLength(4);
+    expect(dragHandle).toHaveClass('panel-move-handle');
+    expect(screen.getByRole('group', { name: 'Painel Produção' }).querySelectorAll('.panel-resize-handle')).toHaveLength(8);
     fireEvent.click(screen.getByRole('button', { name: 'Mover para baixo: Produção' }));
     expect(onReorder).toHaveBeenCalledWith(['quality', 'production']);
   });
@@ -22,7 +25,7 @@ describe('reposicionamento discreto dos painéis', () => {
     const onReorder = vi.fn();
     render(<SortablePanels panels={panels} order={['production', 'quality']} onReorder={onReorder} />);
     const details = screen.getByRole('button', { name: 'Abrir detalhes' });
-    expect(details.closest('[data-rfd-drag-handle-draggable-id]')).toBeNull();
+    expect(details.closest('.panel-move-handle, .panel-resize-handle')).toBeNull();
     fireEvent.click(details);
     expect(onReorder).not.toHaveBeenCalled();
   });
@@ -32,5 +35,27 @@ describe('reposicionamento discreto dos painéis', () => {
     expect(screen.queryByRole('button', { name: /Reposicionar/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('group', { name: /Controles de layout/ })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Abrir detalhes' })).toBeEnabled();
+    expect(document.querySelector('.panel-resize-handle')).toBeNull();
+  });
+
+  it('não grava ao montar e permite redimensionamento pelo teclado preservando os outros painéis', () => {
+    const onCommitGrid = vi.fn();
+    render(<SortablePanels panels={panels} order={['production', 'quality']} onReorder={vi.fn()} onCommitGrid={onCommitGrid} />);
+    expect(onCommitGrid).not.toHaveBeenCalled();
+    const panel = screen.getByRole('group', { name: 'Painel Produção' });
+    fireEvent.keyDown(panel.querySelector('.react-resizable-handle-e'), { key: 'ArrowLeft' });
+    expect(onCommitGrid).toHaveBeenCalledTimes(1);
+    expect(onCommitGrid.mock.lastCall[0].find(item => item.i === 'production')).toMatchObject({ w: 11, x: 0, h: 11 });
+    expect(onCommitGrid.mock.lastCall[0].find(item => item.i === 'quality')).toMatchObject({ w: 12, h: 11 });
+  });
+
+  it('reposiciona com espaço e setas sem transformar o conteúdo em alça', () => {
+    const onReorder = vi.fn();
+    render(<SortablePanels panels={panels} order={['production', 'quality']} onReorder={onReorder} />);
+    const handle = screen.getByRole('button', { name: /Reposicionar Produção/ });
+    fireEvent.keyDown(handle, { key: ' ' });
+    expect(handle).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.keyDown(handle, { key: 'ArrowDown' });
+    expect(onReorder).toHaveBeenCalledWith(['quality', 'production']);
   });
 });
