@@ -17,16 +17,21 @@ const resultLabels = {
   replacement_requested: 'Reposição solicitada', replacement_existing: 'Reposição já existente',
 };
 const stateLabels = { preview: 'Prévia', applying: 'Em processamento', completed: 'Concluída', stopped: 'Interrompida · efeitos aplicados preservados' };
+const isQuantityMatch = row => ['order_item_group', 'order_spec_group'].includes(row.match_method);
+const matchLabel = row => isQuantityMatch(row) ? 'Quantidade por equivalência'
+  : row.match_method === 'order_item' ? 'Lote + pedido + Item'
+  : row.match_method === 'barcode' ? 'Código de barras exato' : 'Identificação pendente';
 
 function Counts({ summary }) {
   return <div className="space-y-2"><dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-5">
-    {[[summary.total, 'Peças no lote'], [summary.missing_count, 'Faltantes no CSV'],
+    {[[summary.total, 'Peças no lote'], [summary.missing_count, 'Peças faltantes no CSV'],
       [summary.completion_count, 'Baixas no complemento'], [summary.conflict_count, 'Conflitos'],
       [summary.invalid_count, 'Linhas inválidas']].map(([value, label]) => <div key={label} className="rounded-xl border border-border bg-muted/30 p-3">
       <dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-1 text-lg font-bold">{number(value)}</dd>
     </div>)}
   </dl>
-    {(summary.exact_match_count !== undefined || summary.compound_match_count !== undefined) && <p className="text-xs text-muted-foreground">Correspondências do CSV: <strong>{number(summary.exact_match_count)}</strong> por código de barras · <strong>{number(summary.compound_match_count)}</strong> por Lote + pedido + Item.</p>}
+    {(summary.source_row_count !== undefined || summary.declared_missing_quantity !== undefined) && <p className="text-xs text-muted-foreground">Arquivo: {summary.source_row_count !== undefined && <><strong>{number(summary.source_row_count)}</strong> {Number(summary.source_row_count) === 1 ? 'linha' : 'linhas'}</>}{summary.source_row_count !== undefined && summary.declared_missing_quantity !== undefined && ' · '}{summary.declared_missing_quantity !== undefined && <><strong>{number(summary.declared_missing_quantity)}</strong> peças faltantes declaradas</>}.</p>}
+    {(summary.exact_match_count !== undefined || summary.compound_match_count !== undefined || summary.group_match_count !== undefined) && <p className="text-xs text-muted-foreground">Peças associadas: <strong>{number(summary.exact_match_count)}</strong> por código de barras · <strong>{number(summary.compound_match_count)}</strong> por Lote + pedido + Item{summary.group_match_count !== undefined && <> · <strong>{number(summary.group_match_count)}</strong> por equivalência de quantidade</>}.</p>}
   </div>;
 }
 
@@ -218,16 +223,23 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied })
         <thead className="bg-muted/50 text-xs text-muted-foreground"><tr><th className="p-3">Pedido / Rastreabilidade</th><th className="p-3">Peça</th><th className="p-3">Situação</th><th className="p-3">Reposição / Observação</th></tr></thead>
         <tbody>{data.rows.map((row, index) => <tr key={`${row.source_row}:${row.piece_id || index}`} className="border-t border-border align-top">
           <td className="space-y-1 p-3"><p className="font-bold">{row.order_number || 'Pedido no LeoFlow não identificado'}</p>
-            <p className="break-all text-xs">Rastreabilidade no LeoFlow: <span className="font-mono">{row.piece_id && row.traceability_code ? row.traceability_code : 'Não identificada'}</span></p>
-            {row.source_identifier && (!row.piece_id || row.match_method === 'order_item' || row.source_identifier !== row.traceability_code) && <p className="break-all text-xs">Código no CSV: <span className="font-mono">{row.source_identifier}</span></p>}
+            <p className="break-all text-xs">{isQuantityMatch(row) ? 'Peça vinculada ao grupo no LeoFlow: ' : 'Rastreabilidade no LeoFlow: '}<span className="font-mono">{row.piece_id && row.traceability_code ? row.traceability_code : 'Não identificada'}</span></p>
+            {isQuantityMatch(row) && <p className="text-xs text-muted-foreground">Sem identificação física individual pelo código de barras.</p>}
+            {row.source_identifier && (!row.piece_id || row.match_method === 'order_item' || isQuantityMatch(row) || row.source_identifier !== row.traceability_code) && <p className="break-all text-xs">Código no CSV: <span className="font-mono">{row.source_identifier}</span></p>}
             {row.source_machining && <p className="break-all text-xs">Item no CSV: <span className="font-mono">{row.source_machining || '—'}</span></p>}
-            <p className="text-xs text-muted-foreground">{row.match_method === 'order_item' ? 'Lote + pedido + Item' : row.match_method === 'barcode' ? 'Código de barras exato' : 'Identificação pendente'} · linha {row.source_row}</p>
+            {row.source_quantity !== undefined && row.source_quantity !== null && <p className="text-xs text-muted-foreground">Quantidade declarada na linha do CSV: {number(row.source_quantity)}</p>}
+            {isQuantityMatch(row) && row.source_unit && <p className="text-xs text-muted-foreground">Unidade alocada na linha: {number(row.source_unit)}/{number(row.source_quantity)}</p>}
+            {isQuantityMatch(row) && Number.isSafeInteger(row.match_context?.group_population) && Number.isSafeInteger(row.match_context?.group_missing_requested) && row.match_context.group_population >= row.match_context.group_missing_requested && <p className="text-xs text-muted-foreground">Grupo: {number(row.match_context.group_population)} peças · {number(row.match_context.group_missing_requested)} faltantes · {number(row.match_context.group_population - row.match_context.group_missing_requested)} no complemento.</p>}
+            <p className="text-xs text-muted-foreground">{matchLabel(row)} · linha {row.source_row}</p>
           </td>
-          <td className="p-3">{row.piece_name || '—'}</td><td className="p-3">{resultLabels[row.result] || row.result || 'Pendente'}</td>
+          <td className="space-y-1 p-3">{row.piece_name ? <p>{row.piece_name}</p> : !row.source_description && <p>—</p>}
+            {row.source_description && <p className="text-xs text-muted-foreground">Descrição no CSV: {row.source_description}</p>}
+            {row.source_customer && <p className="text-xs text-muted-foreground">Cliente no CSV: {row.source_customer}</p>}
+          </td><td className="p-3">{resultLabels[row.result] || row.result || 'Pendente'}</td>
           <td className="p-3">{[row.replacement_code, row.reason].filter(Boolean).join(' · ') || '—'}</td>
         </tr>)}</tbody>
       </table></div>
-      <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground"><span>Exibindo {number(offset + 1)}–{number(offset + data.rows.length)} registros do arquivo</span>
+      <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground"><span>Exibindo {number(offset + 1)}–{number(offset + data.rows.length)} unidades ou pendências da conciliação</span>
         <div className="flex gap-2"><Button variant="outline" size="sm" disabled={loading || working || offset === 0} onClick={() => reload(Math.max(0, offset - 100))}>Anterior</Button>
           <Button variant="outline" size="sm" disabled={loading || working || !data.has_more} onClick={() => reload(offset + 100)}>Próxima</Button></div></div>
     </div>}
@@ -244,12 +256,13 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied })
           <DialogDescription>A conciliação abrange o lote geral inteiro, independente dos filtros da consulta. A prévia mostra as baixas das peças ausentes do CSV e os faltantes que geram reposição.</DialogDescription></DialogHeader>
         <div className="space-y-4">
           <p className="rounded-xl border border-border bg-muted/30 p-3 text-sm">A conclusão é registrada como conciliação externa. Não gera leitura fictícia de coletor, produção de operador, pontuação ou OEE.</p>
-          <p className="text-sm text-muted-foreground">O sistema busca primeiro pelo código de barras. Quando o código da origem for diferente, aceita Lote + pedido + Item somente com uma correspondência única no lote selecionado. Combinações ambíguas ou sem correspondência bloqueiam a confirmação. O código original do CSV e a rastreabilidade atual ficam visíveis no histórico.</p>
+          <p className="text-sm text-muted-foreground">O código de barras é opcional nesta lista de faltantes. O sistema busca primeiro pelo código de barras, quando informado, e depois por Lote + pedido + Item. Sem código de barras e Item, informe descrição e cliente; os dois campos são obrigatórios nessa alternativa. Quando o Item estiver ausente ou não corresponder, o servidor confere descrição exata e cliente. Para grupos de peças repetidas equivalentes, a quantidade é conciliada somente quando lote, pedido, cliente, descrição, medidas, material e roteiro correspondem. Medidas isoladas ou aproximação do nome não identificam um grupo. Exemplo: de 10 peças equivalentes, 3 declaradas como faltantes geram 3 faltantes e 7 candidatas à baixa externa. Grupos incompatíveis, insuficientes ou sem correspondência bloqueiam a confirmação. Os dados originais do CSV e a rastreabilidade atual ficam visíveis no histórico.</p>
           <label className="block space-y-2 text-sm font-medium">CSV de peças ainda não embaladas (até 2 MB)
             <Input aria-label="CSV de peças ainda não embaladas" type="file" accept=".csv,.tsv,text/csv,text/tab-separated-values" disabled={working} onChange={chooseFile} /></label>
-          {parsed && <div className="space-y-3"><p className="text-sm">{file.name} · {number(parsed.rows.length)} registros · {parsed.encoding} · {parsed.delimiter}</p>
+          {parsed && <div className="space-y-3"><p className="text-sm">{file.name} · {number(parsed.rows.length)} registros · {parsed.encoding} · {parsed.delimiter} · {number(mappedRows.reduce((sum, row) => sum + (row.quantity || 0), 0))} peças faltantes declaradas</p>
+            <p className="text-xs text-muted-foreground">Quantidade por linha: inteiro positivo. Limite total do arquivo: 20.000 peças.</p>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{EXTERNAL_PACKAGING_MAPPING_FIELDS.map(field => <label key={field} className="space-y-1 text-sm">
-              <span>{EXTERNAL_CSV_FIELDS[field]}{field === 'machining' ? ' (opcional)' : ' *'}</span>
+              <span>{EXTERNAL_CSV_FIELDS[field]}{['identifier', 'machining'].includes(field) ? ' (opcional)' : ['description', 'customer'].includes(field) ? ' (obrigatório sem código de barras e Item)' : ' *'}</span>
               <select className="h-10 w-full rounded-xl border border-input bg-background px-2 text-sm" aria-label={`Coluna: ${EXTERNAL_CSV_FIELDS[field]}`} disabled={working} value={mapping?.[field] ?? -1}
                 onChange={event => { setMapping(previous => ({ ...previous, [field]: Number(event.target.value) })); setProgress(null); setDraftDirty(true); }}>
                 <option value={-1}>Não informada</option>{parsed.headers.map((header, index) => <option key={index} value={index}>{header}</option>)}

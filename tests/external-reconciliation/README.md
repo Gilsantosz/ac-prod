@@ -13,4 +13,6 @@ As fixtures de funções foram capturadas de `uozuzdfvnufsjsonswag` e possuem ha
 
 PGlite nesta versão apresenta limitação na conversão WIN1252. Essa conversão deve ser verificada adicionalmente no PostgreSQL real, por leitura do parser sobre os bytes da amostra, sem aplicar decisões. Nenhum teste conecta o harness a produção.
 
-A amostra real `comcodigo de barrasm.csv` tem 102 linhas do lote15924. Seus códigos externos de27dígitos mudam no Promob. O cruzamento alternativo autorizado encontrou90 associações únicas por lote/pedido/Item e12 ausências no PCP, mantidas como pendências. Arquivos reais não são versionados.
+A amostra recebida em 17/10/2026 sob o nome `comcodigo de barrasm.csv` tinha 102 linhas do lote15924. Seus códigos externos de27dígitos mudam no Promob. O cruzamento alternativo autorizado encontrou90 associações únicas por lote/pedido/Item e12 ausências no PCP, mantidas como pendências. Arquivos reais não são versionados.
+
+Em 18/10/2026, o arquivo de mesmo nome foi substituído por sete faltantes do lote 15921, sem coluna de barcode. Os sete Items completos têm correspondência única, confirmada por descrição/cliente. Os novos cenários isolados também cobrem quantidade inteira positiva e equivalência, multiplicidade, saldo insuficiente, especificações diferentes, evidência agregada e revisão explícita da coleta posterior. O arquivo real não é versionado.

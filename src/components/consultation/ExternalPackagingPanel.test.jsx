@@ -6,7 +6,7 @@ const service = vi.hoisted(() => ({
   loadExternalPackaging: vi.fn(), previewExternalPackaging: vi.fn(), readExternalPackagingFile: vi.fn(),
   stopExternalPackaging: vi.fn(),
 }));
-vi.mock('@/lib/externalPackagingService', () => ({ ...service, EXTERNAL_PACKAGING_MAPPING_FIELDS: ['identifier', 'lot', 'order', 'quantity', 'machining'] }));
+vi.mock('@/lib/externalPackagingService', () => ({ ...service, EXTERNAL_PACKAGING_MAPPING_FIELDS: ['identifier', 'lot', 'order', 'quantity', 'machining', 'description', 'customer'] }));
 import { decodeExternalCompletionCsv } from '@/lib/externalCompletionCsv.mjs';
 import ExternalPackagingPanel from './ExternalPackagingPanel';
 import ExternalPackagingPermissionPanel from '@/components/users/ExternalPackagingPermissionPanel';
@@ -56,8 +56,104 @@ describe('painel de faltantes de embalagem por arquivo', () => {
     expect(screen.getByText('BASE.TESTE')).toBeInTheDocument();
     expect(screen.getByText('Lote + pedido + Item · linha 2')).toBeInTheDocument();
     expect(screen.getByText('Código de barras exato · linha 3')).toBeInTheDocument();
-    expect(screen.getByText(/Correspondências do CSV/)).toHaveTextContent('1 por código de barras · 1 por Lote + pedido + Item');
+    expect(screen.getByText(/Peças associadas/)).toHaveTextContent('1 por código de barras · 1 por Lote + pedido + Item');
     expect(screen.getAllByText(/Código no CSV/)).toHaveLength(1);
+  });
+
+  it('shows source description and customer for a missing-list Item match without inventing a source barcode', async () => {
+    service.loadExternalPackaging.mockResolvedValue({ ...base, rows: [{ ...missing, source_identifier: '', source_machining: 'TRA01.000538836', source_description: 'CONTRA FRENTE GAVETA NA ORIGEM', source_customer: 'CLIENTE SINTÉTICO', match_method: 'order_item' }] });
+    render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" />);
+    expect(await screen.findByText('TRA01.000538836')).toBeInTheDocument();
+    expect(screen.getByText('Descrição no CSV: CONTRA FRENTE GAVETA NA ORIGEM')).toBeInTheDocument();
+    expect(screen.getByText('Cliente no CSV: CLIENTE SINTÉTICO')).toBeInTheDocument();
+    expect(screen.getByText('Lote + pedido + Item · linha 2')).toBeInTheDocument();
+    expect(screen.queryByText(/Código no CSV:/)).not.toBeInTheDocument();
+    expect(screen.getByText(missing.traceability_code)).toBeInTheDocument();
+  });
+  it.each(['order_item_group', 'order_spec_group'])('labels %s as quantity equivalence, separating source lines from missing pieces and physical identification', async matchMethod => {
+    service.loadExternalPackaging.mockResolvedValue({ ...base, active: { ...summary, state: 'completed', total: 10, source_row_count: 1, declared_missing_quantity: 3, missing_count: 3, completion_count: 7, exact_match_count: 0, compound_match_count: 0, group_match_count: 3 }, rows: [{ ...missing, source_identifier: '', source_machining: 'TRA01.000538836', source_quantity: 3, source_unit: 1, match_context: { group_population: 10, group_missing_requested: 3 }, match_method: matchMethod }] });
+    render(<ExternalPackagingPanel batchId="batch-group" sectorId="sector-lsm" />);
+    expect(await screen.findByText('Quantidade por equivalência · linha 2')).toBeInTheDocument();
+    expect(screen.getByText(/Peça vinculada ao grupo no LeoFlow:/)).toHaveTextContent(missing.traceability_code);
+    expect(screen.getByText('Sem identificação física individual pelo código de barras.')).toBeInTheDocument();
+    expect(screen.queryByText(/Rastreabilidade no LeoFlow:/)).not.toBeInTheDocument();
+    expect(screen.getByText('Quantidade declarada na linha do CSV: 3')).toBeInTheDocument();
+    expect(screen.getByText('Unidade alocada na linha: 1/3')).toBeInTheDocument();
+    expect(screen.getByText('Grupo: 10 peças · 3 faltantes · 7 no complemento.')).toBeInTheDocument();
+    expect(screen.getByText(/Arquivo:/)).toHaveTextContent('Arquivo: 1 linha · 3 peças faltantes declaradas.');
+    expect(screen.getByText(/Peças associadas:/)).toHaveTextContent('3 por equivalência de quantidade');
+  });
+
+  it('enables server preview for a declared missing-list file without barcode using mapped Item, description and customer', async () => {
+    const original = 'Lote (Número)\tPedido (Número)\tCliente - Razão social (Cliente)\tItem\tItem - Descrição (Item)\tQuantidade\n15921\t146389\tCLIENTE SINTÉTICO\tTRA01.000538836\tCONTRA FRENTE GAVETA\t1,0000';
+    const parsedWithoutBarcode = decodeExternalCompletionCsv(new TextEncoder().encode(original));
+    const chosen = new File([original], 'faltantes-sem-barcode.csv', { type: 'text/csv' });
+    service.readExternalPackagingFile.mockResolvedValue({ parsed: parsedWithoutBarcode, mapping: parsedWithoutBarcode.mapping });
+    render(<ExternalPackagingPanel batchId="batch-15921" sectorId="sector-lsm" />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Conciliar faltantes por CSV' }));
+    await userEvent.upload(screen.getByLabelText('CSV de peças ainda não embaladas'), chosen);
+    expect(await screen.findByText('Código de barras na origem / rastreabilidade (opcional)')).toBeInTheDocument();
+    expect(screen.getByText('Item / código de usinagem (opcional)')).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Coluna: Código de barras na origem / rastreabilidade' })).toHaveValue('-1');
+    expect(screen.getByRole('combobox', { name: 'Coluna: Descrição da peça na origem' })).toHaveValue('4');
+    expect(screen.getByRole('combobox', { name: 'Coluna: Cliente na origem' })).toHaveValue('2');
+    await userEvent.click(declaration());
+    const previewButton = screen.getByRole('button', { name: 'Gerar prévia do arquivo' });
+    expect(previewButton).toBeEnabled();
+    await userEvent.click(previewButton);
+    expect(service.previewExternalPackaging).toHaveBeenCalledWith({ batchId: 'batch-15921', file: chosen, mapping: parsedWithoutBarcode.mapping }, 'sector-lsm');
+    expect(service.confirmExternalPackaging).not.toHaveBeenCalled();
+  });
+  it('accepts three declared missing pieces in one row and permits confirmation only after the server approves the equivalent group', async () => {
+    const original = 'Lote;Pedido;Item;Quantidade;Descrição;Cliente\n15924;146389;TRA01.000538836;3,0000;PEÇA SINTÉTICA;CLIENTE SINTÉTICO';
+    const parsedGroup = decodeExternalCompletionCsv(new TextEncoder().encode(original));
+    const chosen = new File([original], 'grupo.csv', { type: 'text/csv' });
+    const group = { ...summary, file_name: 'grupo.csv', total: 10, missing_count: 3, completion_count: 7, source_row_count: 1, declared_missing_quantity: 3, group_match_count: 3 };
+    service.readExternalPackagingFile.mockResolvedValue({ parsed: parsedGroup, mapping: parsedGroup.mapping });
+    service.previewExternalPackaging.mockResolvedValue(group);
+    render(<ExternalPackagingPanel batchId="batch-group" sectorId="sector-lsm" />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Conciliar faltantes por CSV' }));
+    await userEvent.upload(screen.getByLabelText('CSV de peças ainda não embaladas'), chosen);
+    await userEvent.click(declaration());
+    expect(screen.getByText(/grupo.csv · 1 registros/)).toHaveTextContent('3 peças faltantes declaradas');
+    service.loadExternalPackaging.mockResolvedValue({ ...base, latest: group });
+    await userEvent.click(screen.getByRole('button', { name: 'Gerar prévia do arquivo' }));
+    await screen.findByText('Prévia salva · grupo.csv');
+    const confirm = screen.getByRole('button', { name: 'Confirmar baixas e reposições' });
+    expect(confirm).toBeDisabled();
+    await userEvent.type(screen.getByLabelText('Confirmação do lote geral'), '15924');
+    expect(confirm).toBeEnabled();
+    expect(service.confirmExternalPackaging).not.toHaveBeenCalled();
+  });
+  it('allows preview without barcode or Item when description and customer are mapped and populated', async () => {
+    const original = 'Lote;Pedido;Descrição;Cliente;Quantidade\n15924;146389;PEÇA SINTÉTICA;CLIENTE SINTÉTICO;3';
+    const parsedSpec = decodeExternalCompletionCsv(new TextEncoder().encode(original));
+    const chosen = new File([original], 'grupo-por-produto.csv', { type: 'text/csv' });
+    service.readExternalPackagingFile.mockResolvedValue({ parsed: parsedSpec, mapping: parsedSpec.mapping });
+    render(<ExternalPackagingPanel batchId="batch-spec" sectorId="sector-lsm" />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Conciliar faltantes por CSV' }));
+    await userEvent.upload(screen.getByLabelText('CSV de peças ainda não embaladas'), chosen);
+    expect(await screen.findByText('Descrição da peça na origem (obrigatório sem código de barras e Item)')).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Coluna: Código de barras na origem / rastreabilidade' })).toHaveValue('-1');
+    expect(screen.getByRole('combobox', { name: 'Coluna: Item / código de usinagem' })).toHaveValue('-1');
+    await userEvent.click(declaration());
+    const preview = screen.getByRole('button', { name: 'Gerar prévia do arquivo' });
+    expect(preview).toBeEnabled();
+    await userEvent.click(preview);
+    expect(service.previewExternalPackaging).toHaveBeenCalledWith({ batchId: 'batch-spec', file: chosen, mapping: parsedSpec.mapping }, 'sector-lsm');
+    expect(service.confirmExternalPackaging).not.toHaveBeenCalled();
+  });
+  it.each([['', 'CLIENTE'], ['PEÇA', '']])('blocks a code-free file if description or customer is blank: %s / %s', async (description, customer) => {
+    const original = `Lote;Pedido;Descrição;Cliente;Quantidade\n15924;146389;${description};${customer};3`;
+    const parsedSpec = decodeExternalCompletionCsv(new TextEncoder().encode(original));
+    service.readExternalPackagingFile.mockResolvedValue({ parsed: parsedSpec, mapping: parsedSpec.mapping });
+    render(<ExternalPackagingPanel batchId="batch-spec" sectorId="sector-lsm" />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Conciliar faltantes por CSV' }));
+    await userEvent.upload(screen.getByLabelText('CSV de peças ainda não embaladas'), new File([original], 'incompleto.csv', { type: 'text/csv' }));
+    await userEvent.click(declaration());
+    expect(screen.getByRole('button', { name: 'Gerar prévia do arquivo' })).toBeDisabled();
+    expect(screen.getByText(/Informe o código de barras, o Item/)).toBeInTheDocument();
+    expect(service.previewExternalPackaging).not.toHaveBeenCalled();
   });
 
   it('shows an unmatched source barcode only as CSV evidence when the backend repeats it in traceability_code', async () => {
@@ -86,7 +182,7 @@ describe('painel de faltantes de embalagem por arquivo', () => {
     render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" />);
     await userEvent.click(await screen.findByRole('button', { name: 'Revisar prévia' }));
     const dialog = screen.getByRole('dialog');
-    expect(within(dialog).getByText(/somente com uma correspondência única no lote selecionado/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/lote, pedido, cliente, descrição, medidas, material e roteiro correspondem/)).toBeInTheDocument();
     expect(within(dialog).getByText('Mais de uma peça corresponde ao mesmo lote, pedido e Item.')).toBeInTheDocument();
     expect(within(dialog).getByText('Item sem correspondência no lote selecionado.')).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Confirmar baixas e reposições' })).toBeDisabled();

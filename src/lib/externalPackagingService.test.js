@@ -35,22 +35,77 @@ describe('conciliação de embalagem por CSV', () => {
     expect(payload).toMatchObject({ p_batch_id: 'batch-1', p_file_name: 'faltantes.csv', p_mapping: { identifier: 2, lot: 0, order: 1, quantity: 3, machining: 4 } });
     expect(Object.keys(payload).sort()).toEqual(['p_batch_id', 'p_file_name', 'p_file_base64', 'p_mapping'].sort());
   });
-  it('keeps absent optional mappings explicit and requires every identity column and quantity', async () => {
+  it('keeps absent optional mappings explicit and requires lot, order and quantity', async () => {
     expect(externalPackagingMapping({ identifier: 1, lot: 2, order: 3, quantity: 4, stage: 8 })).toMatchObject({ machining: -1, stage: -1 });
     const { mapping } = await readExternalPackagingFile(file(csv));
     await expect(previewExternalPackaging({ batchId: 'batch-1', file: file(csv), mapping: { ...mapping, quantity: -1 } }, 'sector-lsm')).rejects.toThrow('Selecione as colunas');
+    expect(rpc).not.toHaveBeenCalled();
+  });
+  it('uploads the missing list without barcodes using Item and the real description/customer columns, retaining exact bytes', async () => {
+    const original = 'Lote (Número)\tPedido (Número)\tCliente - Razão social (Cliente)\tItem\tItem - Descrição (Item)\tQuantidade\r\n15921\t00146389\tCLIENTE SINTÉTICO\tTRA01.000538836\tCONTRA FRENTE GAVETA\t1,0000';
+    const selected = file(original);
+    const { mapping } = await readExternalPackagingFile(selected);
+    rpc.mockReturnValueOnce(answer({ id: 'import-2', state: 'preview' }));
+    await previewExternalPackaging({ batchId: 'batch-15921', file: selected, mapping }, 'sector-lsm');
+    const [name, payload] = rpc.mock.calls[0];
+    expect(name).toBe('preview_external_packaging_v1');
+    expect(payload.p_mapping).toEqual({ identifier: -1, lot: 0, order: 1, customer: 2, machining: 3, description: 4, quantity: 5 });
+    expect(new TextDecoder().decode(Uint8Array.from(atob(payload.p_file_base64), c => c.charCodeAt(0)))).toBe(original);
+    expect(payload).not.toHaveProperty('rows');
+    expect(payload).not.toHaveProperty('decisions');
+  });
+  it('requires a complete identity alternative when barcode and Item are absent', async () => {
+    for (const original of ['Lote;Pedido;Quantidade\n15921;146389;1', 'Lote;Pedido;Item;Quantidade\n15921;146389;;1']) {
+      const selected = file(original);
+      const { mapping } = await readExternalPackagingFile(selected);
+      await expect(previewExternalPackaging({ batchId: 'batch-1', file: selected, mapping }, 'sector-lsm')).rejects.toThrow(/código de barras.*Item/);
+    }
+    expect(rpc).not.toHaveBeenCalled();
+  });
+  it('uploads description/customer identity without barcode or Item and leaves specification matching to the server', async () => {
+    const original = 'Lote;Pedido;Descrição;Cliente;Quantidade\n15921;146389;PEÇA SINTÉTICA;CLIENTE SINTÉTICO;3,0000';
+    const selected = file(original);
+    const { mapping } = await readExternalPackagingFile(selected);
+    rpc.mockReturnValueOnce(answer({ id: 'import-spec', state: 'preview' }));
+    await previewExternalPackaging({ batchId: 'batch-spec', file: selected, mapping }, 'sector-lsm');
+    const payload = rpc.mock.calls[0][1];
+    expect(payload.p_mapping).toEqual({ identifier: -1, machining: -1, lot: 0, order: 1, description: 2, customer: 3, quantity: 4 });
+    expect(new TextDecoder().decode(Uint8Array.from(atob(payload.p_file_base64), c => c.charCodeAt(0)))).toBe(original);
+    expect(payload).not.toHaveProperty('decisions');
+  });
+  it.each(['Lote;Pedido;Descrição;Quantidade\n15921;146389;PEÇA;3', 'Lote;Pedido;Descrição;Cliente;Quantidade\n15921;146389;;CLIENTE;3', 'Lote;Pedido;Descrição;Cliente;Quantidade\n15921;146389;PEÇA;;3'])('blocks incomplete description/customer identity before any RPC: %s', async original => {
+    const selected = file(original); const { mapping } = await readExternalPackagingFile(selected);
+    await expect(previewExternalPackaging({ batchId: 'batch-spec', file: selected, mapping }, 'sector-lsm')).rejects.toThrow(/descrição.*cliente/);
     expect(rpc).not.toHaveBeenCalled();
   });
   it('blocks malformed, mixed-lot and repeated identifiers before any server mutation', async () => {
     for (const text of [
       csv + '\r\n15924\t009999\t000000000000750647100000002\t1,0000\tOUTRO',
       csv + '\r\n15925\t009999\t000000000000750647100000003\t1,0000\tOUTRO',
-      csv.replace('1,0000', '2,0000'),
+      csv.replace('1,0000', '0,0000'),
     ]) {
       const selected = file(text);
       const { mapping } = await readExternalPackagingFile(selected);
       await expect(previewExternalPackaging({ batchId: 'batch-1', file: selected, mapping }, 'sector-lsm')).rejects.toThrow('Corrija');
     }
+    expect(rpc).not.toHaveBeenCalled();
+  });
+  it('uploads grouped missing quantities unchanged for server equivalence matching without expanding decisions', async () => {
+    const original = 'Lote;Pedido;Item;Quantidade;Descrição;Cliente\n15921;146389;TRA01.000538836;3,0000;PEÇA SINTÉTICA;CLIENTE SINTÉTICO';
+    const selected = file(original);
+    const { mapping } = await readExternalPackagingFile(selected);
+    rpc.mockReturnValueOnce(answer({ id: 'import-group', state: 'preview', source_row_count: 1, declared_missing_quantity: 3, missing_count: 3, completion_count: 7, group_match_count: 1 }));
+    const preview = await previewExternalPackaging({ batchId: 'batch-group', file: selected, mapping }, 'sector-lsm');
+    expect(preview).toMatchObject({ source_row_count: 1, declared_missing_quantity: 3, missing_count: 3, completion_count: 7, group_match_count: 1 });
+    const payload = rpc.mock.calls[0][1];
+    expect(new TextDecoder().decode(Uint8Array.from(atob(payload.p_file_base64), c => c.charCodeAt(0)))).toBe(original);
+    expect(payload).not.toHaveProperty('rows');
+    expect(payload).not.toHaveProperty('decisions');
+  });
+  it.each(['0', '-1', '1,2', '1e2', '20001'])('refuses invalid or excessive missing quantity %s before any RPC', async quantity => {
+    const selected = file(`Lote;Pedido;Item;Quantidade\n15921;146389;TRA01.000538836;${quantity}`);
+    const { mapping } = await readExternalPackagingFile(selected);
+    await expect(previewExternalPackaging({ batchId: 'batch-group', file: selected, mapping }, 'sector-lsm')).rejects.toThrow('Corrija');
     expect(rpc).not.toHaveBeenCalled();
   });
   it('enforces the documented 2 MB upload limit and refuses header-only files', async () => {
@@ -64,7 +119,7 @@ describe('conciliação de embalagem por CSV', () => {
     await expect(loadExternalPackaging('batch-1', 'sector-lsm')).rejects.toThrow('O setor mudou');
   });
   it('preserves server matching provenance and distinct CSV and canonical codes without reinterpreting them', async () => {
-    const row = { source_identifier: '000000000000750647100000002', traceability_code: '10001234', source_machining: 'BASE.TESTE', match_method: 'order_item' };
+    const row = { source_identifier: '000000000000750647100000002', traceability_code: '10001234', source_machining: 'BASE.TESTE', source_description: 'BASE TESTE NA ORIGEM', source_customer: 'CLIENTE SINTÉTICO', match_method: 'order_item' };
     rpc.mockReturnValueOnce(answer({ active: { exact_match_count: 90, compound_match_count: 12 }, rows: [row] }));
     const result = await loadExternalPackaging('batch-1', 'sector-lsm');
     expect(result.active).toEqual({ exact_match_count: 90, compound_match_count: 12 });

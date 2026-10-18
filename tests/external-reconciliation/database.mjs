@@ -25,7 +25,7 @@ const actor = async (uid = ACTOR, sector = LSM) => {
 const rpc = (name, args = []) => scalar(`SELECT public.${name}(${args.map((_, i) => `$${i + 1}`).join(',')}) AS value`, args);
 const csv = (barcodes, lot = 'TEST-15924', order = 'TEST-146377') => [
   'Lote (Número)\tPedido (Número)\tCódigo de barras\tCliente\tItem\tDescrição\tEntrada\tQuantidade',
-  ...barcodes.map((code, i) => [lot, order, code, 'CLIENTE SINTETICO', `MOD-${i}`, 'PECA TESTE', '', '1,0000'].join('\t')),
+  ...barcodes.map(code => [lot, order, code, 'CLIENTE SINTETICO', '', 'PECA TESTE', '', '1,0000'].join('\t')),
 ].join('\r\n');
 const mapping = { lot: 0, order: 1, identifier: 2, machining: 4, quantity: 7 };
 const mappedCsv = (family, rows) => csv(rows.map(row => row.code), family.lotCode, family.orderCode).split('\r\n').map((line, i) => {
@@ -96,6 +96,9 @@ async function seedFamily(batch, sector, number, count, firstPiece) {
     FROM jsonb_to_recordset($1::jsonb) AS x(id uuid,barcode text,machining text)`, [JSON.stringify(pieces), lot, order, batch, lotCode, orderCode]);
   await db.query(`INSERT INTO private.ws_ownership(relation_name,resource_id,sector_id)
     SELECT 'production_pieces',x.id,$2 FROM jsonb_to_recordset($1::jsonb) AS x(id uuid) ON CONFLICT DO NOTHING`, [JSON.stringify(pieces), sector]);
+  await db.query(`INSERT INTO public.pcp_import_rows(batch_id,row_number,barcode_normalized,normalized_payload)
+    SELECT $2,x.ordinality::integer,x.item->>'barcode',jsonb_build_object('pieceCode',x.item->>'machining','pieceName','PECA SINTETICA')
+    FROM jsonb_array_elements($1::jsonb) WITH ORDINALITY AS x(item,ordinality)`, [JSON.stringify(pieces), batch]);
   return { batch, sector, order, lot, lotCode, orderCode, pieces };
 }
 
@@ -131,7 +134,14 @@ async function setup() {
   await db.exec(migration);
   const privacyMigrations = (await readdir(new URL('supabase/migrations/', repoRoot))).filter(name => name.endsWith('_external_packaging_draft_privacy.sql')).sort();
   for (const name of privacyMigrations) await db.exec(await read(`supabase/migrations/${name}`));
-  return { main, foreign, migrationPath, privacyMigrations };
+  const matchingMigrations = (await readdir(new URL('supabase/migrations/', repoRoot))).filter(name => name.endsWith('_external_packaging_optional_barcode.sql')).sort();
+  let oldPlannerPreview;
+  if (matchingMigrations.length > 0) {
+    await actor(); oldPlannerPreview = await preview(BATCH, [main.pieces[0].barcode], 'preview-before-matching-upgrade.csv');
+    await owner();
+  }
+  for (const name of matchingMigrations) await db.exec(await read(`supabase/migrations/${name}`));
+  return { main, foreign, migrationPath, privacyMigrations, matchingMigrations, oldPlannerPreview };
 }
 
 async function verifyCleanRollback(migrationPath) {
@@ -143,6 +153,26 @@ async function verifyCleanRollback(migrationPath) {
     const signatures = ['enforce_piece_route_state', 'sync_pcp_batch_progress_from_piece', 'request_piece_replacement_impl'];
     const sourcesBefore = (await clean.query('SELECT proname,pg_get_functiondef(oid) definition FROM pg_proc WHERE proname=ANY($1::text[]) ORDER BY proname', [signatures])).rows;
     await clean.exec(await read(migrationPath));
+    const plannerBefore = (await clean.query("SELECT pg_get_functiondef(oid) definition,proacl::text acl FROM pg_proc WHERE oid='private.external_packaging_plan(uuid,bytea,jsonb)'::regprocedure")).rows[0];
+    const matchingFunctionsBefore = (await clean.query("SELECT proname,pg_get_functiondef(oid) definition,proacl::text acl FROM pg_proc WHERE pronamespace='private'::regnamespace AND proname IN('external_packaging_plan','external_packaging_preview','external_packaging_get','external_packaging_apply') ORDER BY proname")).rows;
+    const matchingMigrations = (await readdir(new URL('supabase/migrations/', repoRoot))).filter(name => name.endsWith('_external_packaging_optional_barcode.sql')).sort();
+    for (const name of matchingMigrations) {
+      await clean.exec(await read(`supabase/migrations/${name}`));
+      const plannerAfter = (await clean.query("SELECT md5(pg_get_functiondef(oid)) hash,proacl::text acl FROM pg_proc WHERE oid='private.external_packaging_plan(uuid,bytea,jsonb)'::regprocedure")).rows[0];
+      same(plannerAfter.acl, plannerBefore.acl, 'optional-barcode planner replacement preserves the private ACL');
+      same(plannerAfter.hash, '13110fad7f6d8cbd942e87ba5f0c711c', 'optional-barcode planner has the exact reviewed replacement hash');
+      await assert.rejects(clean.exec(await read(`supabase/migrations/${name}`)), /BASELINE_CHANGED/); checks += 1;
+      await clean.exec('ROLLBACK');
+      await clean.exec(await read(`supabase/rollbacks/${name}`));
+      await clean.exec(await read(`supabase/rollbacks/${name}`));
+      same((await clean.query("SELECT pg_get_functiondef(oid) definition,proacl::text acl FROM pg_proc WHERE oid='private.external_packaging_plan(uuid,bytea,jsonb)'::regprocedure")).rows[0], plannerBefore,
+        'optional-barcode rollback restores exact planner and ACL, idempotently without audit deletion');
+      same((await clean.query("SELECT proname,pg_get_functiondef(oid) definition,proacl::text acl FROM pg_proc WHERE pronamespace='private'::regnamespace AND proname IN('external_packaging_plan','external_packaging_preview','external_packaging_get','external_packaging_apply') ORDER BY proname")).rows, matchingFunctionsBefore,
+        'optional-barcode rollback restores exact preview/get definitions and ACLs too');
+      same((await clean.query("SELECT count(*)::int value FROM information_schema.columns WHERE table_schema='private' AND table_name='external_packaging_decisions' AND column_name IN('source_description','source_customer')")).rows[0].value, 2,
+        'optional-barcode rollback retains both source consistency audit columns');
+      same((await clean.query('SELECT count(*)::int value FROM private.external_packaging_imports')).rows[0].value, 0, 'planner rollback retains CSV storage tables');
+    }
     const rollback = await read(migrationPath.replace('/migrations/', '/rollbacks/'));
     await clean.exec(rollback); await clean.exec(rollback);
     same((await clean.query('SELECT proname,pg_get_functiondef(oid) definition FROM pg_proc WHERE proname=ANY($1::text[]) ORDER BY proname', [signatures])).rows, sourcesBefore, 'guarded clean rollback restores exact three production function sources, idempotently');
@@ -152,8 +182,14 @@ async function verifyCleanRollback(migrationPath) {
 }
 
 try {
-  const { main, foreign, migrationPath, privacyMigrations } = await setup();
+  const { main, foreign, migrationPath, privacyMigrations, matchingMigrations, oldPlannerPreview } = await setup();
   await verifyCleanRollback(migrationPath);
+  if (oldPlannerPreview) {
+    await actor();
+    await assert.rejects(rpc('confirm_external_packaging_v1', [importId(oldPlannerPreview), main.lotCode]), /Gere uma nova prévia/); checks += 1;
+    same(await ownerScalar('SELECT count(*)::int AS value FROM private.external_packaging_evidence'), 0, 'preview created before matching upgrade cannot apply a changed plan fingerprint');
+    same(await ownerScalar('SELECT count(*)::int AS value FROM public.replacement_orders'), 0, 'rejecting a stale preview cannot create replacement requests');
+  }
   // PGlite 0.3.14 cannot load WIN1252 conversion (standalone convert_from also fails).
   // Verify that production-only boundary with the actual original bytes, read-only.
   const utf8Rows = (await db.query('SELECT row_number,cells FROM private.external_packaging_csv_rows($1)', [Buffer.from(csv(['000000012345678901234567890']), 'utf8')])).rows;
@@ -314,6 +350,226 @@ try {
   same(fallbackView.rows[0].traceability_code, changedBarcode.pieces[0].barcode, 'consultation returns actual LeoFlow physical traceability');
   ok(fallbackView.rows[0].match_method, 'audit exposes how the changed barcode was matched');
   await actor(); await owner();
+  // Promob's 12-column missing-list export can omit a physical barcode entirely.
+  // These shapes retain the real complete Item/description formats, with synthetic
+  // customers and batches; a repeated description deliberately cannot identify a unit.
+  const noBarcode = await seedFamily(id(115), LSM, 115, 8, 16001);
+  const noBarcodeDescriptions = [
+    'CONTRA FRENTE GAVETA 528X108.75X15X108,75MM BRANCO TX',
+    'TRAVESSA FRONTAL 870X120X15X120MM BRANCO TX',
+    'FUNDO GAVETA 831.6X425X6X425MM OFF WHITE SUAVE',
+    'FUNDO 2500X986.5X6X986,5MM OFF WHITE SUAVE',
+    'FUNDO 980X639X6X639MM OFF WHITE SUAVE',
+    'LATERAL DIREITA 2210X630X15X630MM BRANCO TX',
+    'TRAVESSA MARANELLO BORDO 1 LONGO 47.5X1312X18X1312MM CARV DIAN',
+  ];
+  const noBarcodeItems = ['TRA01.000538836', 'TRA01.000538862', 'FUN01.000232338', 'FUN01.000232339', 'FUN01.000232381', 'LAT01.000736792', 'MAR04.000001942'];
+  await db.query("UPDATE public.production_orders SET customer_name='CLIENTE ORIGEM SINTETICO' WHERE id=$1", [noBarcode.order]);
+  for (const [index, item] of noBarcodeItems.entries()) await db.query('UPDATE public.production_pieces SET piece_code=$1,piece_name=$2,customer_name=NULL WHERE id=$3', [item, noBarcodeDescriptions[index], noBarcode.pieces[index].id]);
+  await db.query('UPDATE public.production_pieces SET piece_name=$1 WHERE id=$2', [noBarcodeDescriptions[0], noBarcode.pieces[7].id]);
+  const noBarcodeHeader = ['Lote (Número)', 'Pedido (Número)', 'Cliente - Razão social (Cliente)', 'Item', 'Item - Descrição (Item)', 'Entrada (Flag)', 'Quantidade', 'Item - Grupo (Código)', 'Grupo de itens - Descrição (Grupo Item)', 'Item - Subgrupo (Código)', 'Subgrupo de itens - Descrição (Sub Grupo)', 'ETIQINT.STATUS_ETIQ'];
+  const noBarcodeMapping = { identifier: -1, lot: 0, order: 1, customer: 2, machining: 3, description: 4, quantity: 6 };
+  const noBarcodeRows = noBarcodeItems.map((item, index) => [noBarcode.lotCode, noBarcode.orderCode, 'CLIENTE ORIGEM SINTETICO', item, noBarcodeDescriptions[index], '', '1,0000', '180', 'PRODUTO EM PROCESSO', '801', 'PECAS', 'STATUS-NAO-E-BARCODE']);
+  const noBarcodeText = rows => [noBarcodeHeader, ...rows].map(row => row.join('\t')).join('\r\n');
+  const noBarcodeOptions = rows => ({ lot: noBarcode.lotCode, order: noBarcode.orderCode, text: noBarcodeText(rows), mapping: noBarcodeMapping });
+  await actor();
+  const noBarcodePreview = await preview(noBarcode.batch, [], 'missing-without-barcode.csv', noBarcodeOptions(noBarcodeRows));
+  same(summary(noBarcodePreview).can_apply, true, '7 unique lot/order/complete Item rows need no barcode column');
+  same(Number(summary(noBarcodePreview).missing_count), 7, 'blank optional barcodes do not become repeated barcode errors');
+  same(Number(summary(noBarcodePreview).compound_match_count), 7, 'every barcode-free row has an explicit order_item match');
+  same(Number(summary(noBarcodePreview).completion_count), 1, 'barcode-free complement still covers the whole physical lot');
+  same(await ownerScalar("SELECT count(*)::int AS value FROM private.external_packaging_decisions WHERE import_id=$1 AND source_row IS NOT NULL AND identifier IS NULL", [importId(noBarcodePreview)]), 7, 'identifier -1 never reads the final status column as a barcode');
+  same(await ownerScalar('SELECT count(*)::int AS value FROM public.production_pieces WHERE pcp_import_batch_id=$1 AND piece_name=$2', [noBarcode.batch, noBarcodeDescriptions[0]]), 2, 'repeated full description demonstrates physical ambiguity despite exact text');
+  await actor();
+  await assertUnsafeList(noBarcode.batch, [], 'description-cannot-bypass-missing-physical-specification', { ...noBarcodeOptions(noBarcodeRows), mapping: { ...noBarcodeMapping, machining: -1 } });
+  for (const [label, field, value] of [
+    ['wrong-description', 4, 'PECA DIFERENTE 528X108.75X15X108,75MM BRANCO TX'],
+    ['wrong-customer', 2, 'OUTRO CLIENTE'], ['blank-description', 4, ''], ['blank-customer', 2, ''],
+    ['missing-both-identities', 3, ''], ['wrong-order-with-same-item', 1, 'ANOTHER-ORDER'],
+    ['wrong-lot-with-same-item', 0, 'ANOTHER-LOT'], ['non-unit-quantity', 6, '2,0000'],
+  ]) {
+    const rows = noBarcodeRows.map(row => [...row]); rows[0][field] = value;
+    await assertUnsafeList(noBarcode.batch, [], label, noBarcodeOptions(rows));
+  }
+  await assertUnsafeList(noBarcode.batch, [], 'duplicate-barcode-free-item', noBarcodeOptions([noBarcodeRows[0], noBarcodeRows[0]]));
+  await owner();
+  await db.query('UPDATE public.production_pieces SET piece_code=$1 WHERE id=$2', [noBarcodeItems[0], noBarcode.pieces[7].id]);
+  await assertUnsafeList(noBarcode.batch, [], 'ambiguous-complete-item-despite-same-description', noBarcodeOptions([noBarcodeRows[0]]));
+  await owner(); await db.query("UPDATE public.production_pieces SET piece_code='MACHINING-7' WHERE id=$1", [noBarcode.pieces[7].id]);
+  for (const invalidMapping of [
+    { ...noBarcodeMapping, identifier: -2 }, { ...noBarcodeMapping, description: 12 },
+    { ...noBarcodeMapping, description: 3 }, { ...noBarcodeMapping, customer: 2.5 },
+    { ...noBarcodeMapping, lot: -1 }, { ...noBarcodeMapping, order: -1 }, { ...noBarcodeMapping, quantity: -1 },
+  ]) {
+    await actor();
+    await assert.rejects(preview(noBarcode.batch, [], 'bad-column-mapping.csv', { ...noBarcodeOptions(noBarcodeRows), mapping: invalidMapping })); checks += 1;
+  }
+  const spacedRows = noBarcodeRows.map(row => [...row]);
+  spacedRows[0][2] = '  cliente   origem sintetico  '; spacedRows[0][4] = `  ${noBarcodeDescriptions[0].toLowerCase().replaceAll(' ', '  ')}  `;
+  await actor();
+  same(summary(await preview(noBarcode.batch, [], 'case-whitespace.csv', noBarcodeOptions(spacedRows))).can_apply, true, 'customer/description equality only tolerates case and whitespace');
+  const misleadingPhysical = mappedCsv(noBarcode, [{ code: noBarcode.pieces[0].barcode, item: noBarcodeItems[1] }]);
+  await assertUnsafeList(noBarcode.batch, [], 'barcode-must-not-override-contradicting-item', { lot: noBarcode.lotCode, text: misleadingPhysical });
+  // Confirmation recomputes validation against the authoritative original order.
+  await owner(); await db.query("UPDATE public.production_orders SET customer_name='CLIENTE ALTERADO' WHERE id=$1", [noBarcode.order]);
+  await actor(); await assert.rejects(rpc('confirm_external_packaging_v1', [importId(noBarcodePreview), noBarcode.lotCode])); checks += 1;
+  await owner(); await db.query("UPDATE public.production_orders SET customer_name='CLIENTE ORIGEM SINTETICO' WHERE id=$1", [noBarcode.order]);
+  const noBarcodeFacts = await noBusinessFacts();
+  await actor(); await rpc('confirm_external_packaging_v1', [importId(noBarcodePreview), noBarcode.lotCode]);
+  for (const name of matchingMigrations) {
+    await owner();
+    await assert.rejects(db.exec(await read(`supabase/rollbacks/${name}`)), /ROLLBACK_RUNNING/); checks += 1;
+    await db.exec('ROLLBACK');
+  }
+  await finish(importId(noBarcodePreview));
+  same(await noBusinessFacts(), noBarcodeFacts, 'barcode-free application still creates no fabricated readings or productive entries');
+  same(await ownerScalar('SELECT count(*)::int AS value FROM public.replacement_orders WHERE lot_id=$1', [noBarcode.lot]), 7, 'barcode-free complete Items request one replacement each');
+  await actor(DENIED);
+  const noBarcodeView = await rpc('get_external_packaging_v1', [noBarcode.batch, 0]);
+  same(noBarcodeView.rows.map(row => row.traceability_code), noBarcode.pieces.slice(0, 7).map(piece => piece.barcode), 'barcode-free persistent consultation returns actual system traceability for every Item');
+  same(noBarcodeView.rows.every(row => row.source_identifier === null && row.match_method === 'order_item'), true, 'barcode-free original identities and matching provenance remain accurate');
+  same(noBarcodeView.rows.map(row => row.source_description), noBarcodeDescriptions, 'original source descriptions persist and return after consultation reload');
+  same(noBarcodeView.rows.map(row => row.source_customer), Array(7).fill('CLIENTE ORIGEM SINTETICO'), 'original source customer consistency evidence persists and returns after reload');
+  // Replacement descriptions/customers come from the original root and order,
+  // not from the mutable replacement leaf presentation fields.
+  await owner();
+  await db.query("UPDATE public.production_orders SET customer_name='CLIENTE ORIGEM SINTETICO' WHERE id=$1", [replacement.order]);
+  await db.query("UPDATE public.production_pieces SET piece_name='DESCRICAO ALTERADA DA REPOSICAO',customer_name='OUTRO CLIENTE' WHERE id=$1", [leaf]);
+  await actor();
+  const replacementNoCode = [[replacement.lotCode, replacement.orderCode, 'CLIENTE ORIGEM SINTETICO', 'MACHINING-0', 'PECA SINTETICA', '', '1,0000', '180', 'PRODUTO EM PROCESSO', '801', 'PECAS', '']];
+  const replacementNoCodePreview = await preview(replacement.batch, [], 'replacement-without-barcode.csv', { lot: replacement.lotCode, text: noBarcodeText(replacementNoCode), mapping: noBarcodeMapping });
+  same(summary(replacementNoCodePreview).can_apply, true, 'barcode-free replacement validates original root description and original order customer');
+  same(await ownerScalar("SELECT piece_id::text AS value FROM private.external_packaging_decisions WHERE import_id=$1 AND action='missing'", [importId(replacementNoCodePreview)]), leaf, 'original Item resolves the current replacement leaf without creating another physical root');
+  await owner();
+  const equivalent = await seedFamily(id(116), LSM, 116, 10, 17001);
+  const equivalentDescription = 'PAINEL COMPLETO 700X500X15MM BRANCO TX';
+  await db.query("UPDATE public.production_orders SET customer_name='CLIENTE GRUPO SINTETICO' WHERE id=$1", [equivalent.order]);
+  await db.query(`UPDATE public.production_pieces SET piece_name=$1,material='MDF BRANCO TX 15MM',color='BRANCO TX',width=700,height=500,thickness=15,
+    grain_direction='horizontal',module_name='PROGRAMA-IGUAL',edge_front='B1',edge_back='B1',edge_left='B0',edge_right='B0'
+    WHERE pcp_import_batch_id=$2`, [equivalentDescription, equivalent.batch]);
+  const groupRow = (quantity = '3,0000', item = 'MACHINING-0') => [equivalent.lotCode, equivalent.orderCode, 'CLIENTE GRUPO SINTETICO', item, equivalentDescription, '', quantity, '180', 'PRODUTO EM PROCESSO', '801', 'PECAS', ''];
+  const groupOptions = rows => ({ lot: equivalent.lotCode, order: equivalent.orderCode, text: noBarcodeText(rows), mapping: noBarcodeMapping });
+  await actor();
+  const groupPreview = await preview(equivalent.batch, [], '3-of-10-equivalent-units.csv', groupOptions([groupRow()]));
+  same(summary(groupPreview).can_apply, true, 'one known reference Item plus quantity three expands to genuinely equivalent Items');
+  same(Number(summary(groupPreview).missing_count), 3, 'group quantity three creates three missing physical accounting decisions');
+  same(Number(summary(groupPreview).completion_count), 7, 'group ten minus three produces seven logical completion decisions');
+  same(Number(summary(groupPreview).declared_missing_quantity), 3, 'declared source quantity is reported separately from CSV row count');
+  same(Number(summary(groupPreview).source_row_count), 1, 'one source record is retained despite allocation to three units');
+  same(Number(summary(groupPreview).group_match_count), 3, 'group match counter counts allocated units');
+  same(await ownerScalar("SELECT count(*)::int AS value FROM private.external_packaging_decisions WHERE import_id=$1 AND match_context->>'unit_identity_proven'='false'", [importId(groupPreview)]), 10, 'missing and complement alike declare logical group allocation');
+  same(await ownerScalar("SELECT array_agg(root_piece_id::text ORDER BY root_piece_id) AS value FROM private.external_packaging_decisions WHERE import_id=$1 AND action='missing'", [importId(groupPreview)]), equivalent.pieces.slice(0, 3).map(piece => piece.id), 'equivalent-unit allocation uses a deterministic auditable root order');
+  await actor();
+  const repeatedGroup = await preview(equivalent.batch, [], 'three-repeat-lines.csv', groupOptions([groupRow('1'), groupRow('1'), groupRow('1')]));
+  same(summary(repeatedGroup).can_apply, true, 'repeated reference Item rows aggregate before deciding unit exclusivity');
+  same(Number(summary(repeatedGroup).missing_count), 3, 'three repeated records count three missing units without double assignment');
+  same(await ownerScalar("SELECT count(distinct root_piece_id)::int AS value FROM private.external_packaging_decisions WHERE import_id=$1 AND action='missing'", [importId(repeatedGroup)]), 3, 'each grouped missing unit has a distinct physical accounting root');
+  await actor();
+  const specGroup = await preview(equivalent.batch, [], 'changed-item-same-full-spec.csv', groupOptions([groupRow('3', 'ITEM-NOVO-NA-ORIGEM')]));
+  same(summary(specGroup).can_apply, true, 'unknown Item resolves only through exact customer and full description with one complete PCP specification');
+  same(await ownerScalar("SELECT bool_and(match_method='order_spec_group') AS value FROM private.external_packaging_decisions WHERE import_id=$1 AND action='missing'", [importId(specGroup)]), true, 'description-based grouping is explicitly audited as order_spec_group');
+  await actor();
+  same(summary(await preview(equivalent.batch, [], 'no-item-or-barcode-columns.csv', { ...groupOptions([groupRow('3', '')]), mapping: { ...noBarcodeMapping, machining: -1 } })).can_apply, true,
+    'description and customer mappings can identify one compatible logical group without an Item column');
+  for (const quantity of ['11', '0', '-1', '1.5', '', '2,5000']) await assertUnsafeList(equivalent.batch, [], `invalid-group-quantity-${quantity}`, groupOptions([groupRow(quantity)]));
+  await actor();
+  await assert.rejects(preview(equivalent.batch, [], 'over-limit-before-expansion.csv', groupOptions([groupRow('20000'), groupRow('1') ])), /20.000 unidades/); checks += 1;
+  const noCustomerGroup = { ...noBarcodeMapping, customer: -1 };
+  await assertUnsafeList(equivalent.batch, [], 'group-customer-mapping-required', { ...groupOptions([groupRow()]), mapping: noCustomerGroup });
+  // Every available physical specification participates before state eligibility;
+  // no same-dimension shortcut may hide different material, program or route.
+  const variantFields = [
+    ['material', 'MDF OUTRA COR'], ['color', 'CINZA'], ['width', 701], ['height', 501], ['thickness', 18],
+    ['grain_direction', 'vertical'], ['edge_front', 'B2'], ['module_name', 'PROGRAMA-OUTRO'],
+  ];
+  for (const [field, value] of variantFields) {
+    await owner();
+    const previous = await scalar(`SELECT ${field} AS value FROM public.production_pieces WHERE id=$1`, [equivalent.pieces[9].id]);
+    await db.query(`UPDATE public.production_pieces SET ${field}=$1 WHERE id=$2`, [value, equivalent.pieces[9].id]);
+    await assertUnsafeList(equivalent.batch, [], `different-group-${field}`, groupOptions([groupRow('3', 'ITEM-NOVO-NA-ORIGEM')]));
+    await owner(); await db.query(`UPDATE public.production_pieces SET ${field}=$1 WHERE id=$2`, [previous, equivalent.pieces[9].id]);
+  }
+  await owner();
+  await db.query('UPDATE public.production_pieces SET height=NULL WHERE pcp_import_batch_id=$1', [equivalent.batch]);
+  await assertUnsafeList(equivalent.batch, [], 'missing-second-plane-dimension', groupOptions([groupRow('3', 'ITEM-NOVO-NA-ORIGEM')]));
+  await owner(); await db.query('UPDATE public.production_pieces SET height=500 WHERE pcp_import_batch_id=$1', [equivalent.batch]);
+  await db.query("UPDATE public.production_pieces SET route_steps=ARRAY['cut','custom-route-a','packaging','shipping'] WHERE pcp_import_batch_id=$1", [equivalent.batch]);
+  await db.query("UPDATE public.production_pieces SET route_steps=ARRAY['cut','custom-route-b','packaging','shipping'] WHERE id=$1", [equivalent.pieces[9].id]);
+  await assertUnsafeList(equivalent.batch, [], 'different-unknown-route-codes', groupOptions([groupRow('3', 'ITEM-NOVO-NA-ORIGEM')]));
+  await owner(); await db.query("UPDATE public.production_pieces SET route_steps=ARRAY['cut','edge','packaging','shipping'] WHERE pcp_import_batch_id=$1", [equivalent.batch]);
+  // A pinned exact unit overlapping a logical group is explicitly rejected;
+  // neither representation can be counted twice.
+  const overlapping = noBarcodeText([groupRow('3'), groupRow('1', 'MACHINING-1')]);
+  await assertUnsafeList(equivalent.batch, [], 'group-overlaps-exact-item', { ...groupOptions([]), text: overlapping });
+  await owner();
+  await db.query("UPDATE public.pcp_import_rows SET normalized_payload=normalized_payload||'{\"imageFileName\":\"DESENHO-A.BMP\"}'::jsonb WHERE batch_id=$1", [equivalent.batch]);
+  await db.query("UPDATE public.pcp_import_rows SET normalized_payload=normalized_payload||'{\"imageFileName\":\"DESENHO-B.BMP\"}'::jsonb WHERE batch_id=$1 AND barcode_normalized=$2", [equivalent.batch, equivalent.pieces[9].barcode]);
+  await assertUnsafeList(equivalent.batch, [], 'different-declared-drawings-without-known-assets', groupOptions([groupRow('3', 'ITEM-NOVO-NA-ORIGEM')]));
+  await owner();
+  await db.query("INSERT INTO public.pcp_piece_images(batch_id,file_key,sha256) VALUES($1,'DESENHO-A.BMP',$2),($1,'DESENHO-B.BMP',$2)", [equivalent.batch, 'a'.repeat(64)]);
+  await actor();
+  same(summary(await preview(equivalent.batch, [], 'same-image-hash-different-files.csv', groupOptions([groupRow('3', 'ITEM-NOVO-NA-ORIGEM')]))).can_apply, true,
+    'different drawing filenames with the same actual SHA256 share one specification');
+  await owner(); await db.query("UPDATE public.pcp_piece_images SET sha256=$1 WHERE batch_id=$2 AND file_key='DESENHO-B.BMP'", ['b'.repeat(64), equivalent.batch]);
+  await assertUnsafeList(equivalent.batch, [], 'different-actual-drawing-hashes', groupOptions([groupRow('3', 'ITEM-NOVO-NA-ORIGEM')]));
+  await owner();
+  await db.query("UPDATE public.pcp_import_rows SET normalized_payload=normalized_payload-'imageFileName' WHERE batch_id=$1", [equivalent.batch]);
+  await db.query('DELETE FROM public.pcp_piece_images WHERE batch_id=$1', [equivalent.batch]);
+  await db.query("INSERT INTO public.pcp_import_rows(batch_id,row_number,barcode_normalized,normalized_payload) VALUES($1,9999,$2,'{\"pieceCode\":\"CONFLICTING-ORIGIN\",\"pieceName\":\"OUTRA PECA\"}')", [equivalent.batch, equivalent.pieces[9].barcode]);
+  await assertUnsafeList(equivalent.batch, [], 'conflicting-original-pcp-rows', groupOptions([groupRow('3', 'ITEM-NOVO-NA-ORIGEM')]));
+  await owner(); await db.query('DELETE FROM public.pcp_import_rows WHERE batch_id=$1 AND row_number=9999', [equivalent.batch]);
+  // Already packaged units are never assigned to missing slots.
+  await owner();
+  await db.query("UPDATE public.production_pieces SET status='shipped',packaging_status='packed' WHERE id=$1", [equivalent.pieces[0].id]);
+  await actor();
+  const packedGroup = await preview(equivalent.batch, [], 'preserve-packed-unit.csv', groupOptions([groupRow('3')]));
+  same(summary(packedGroup).can_apply, true, 'equivalent allocation excludes already packaged units');
+  same(await ownerScalar("SELECT count(*)::int AS value FROM private.external_packaging_decisions WHERE import_id=$1 AND action='missing' AND piece_id=$2", [importId(packedGroup), equivalent.pieces[0].id]), 0, 'known packed physical ID can never become a logical missing unit');
+  await assertUnsafeList(equivalent.batch, [], 'quantity-exceeds-unpacked-equivalent-units', groupOptions([groupRow('10')]));
+  await actor();
+  await rpc('confirm_external_packaging_v1', [importId(packedGroup), equivalent.lotCode]);
+  const groupFacts = await noBusinessFacts();
+  await finish(importId(packedGroup));
+  same(await noBusinessFacts(), groupFacts, 'logical-group application fabricates no actual scans or productivity');
+  same(await ownerScalar("SELECT count(*)::int AS value FROM private.external_packaging_evidence WHERE import_id=$1 AND proven", [importId(packedGroup)]), 0, 'all allocated group evidence is inferred, including packaging');
+  same(await ownerScalar('SELECT status AS value FROM public.production_pieces WHERE id=$1', [equivalent.pieces[0].id]), 'shipped', 'real packaged/shipped unit remains unchanged by group allocation');
+  same(await ownerScalar('SELECT count(*)::int AS value FROM public.replacement_orders WHERE lot_id=$1', [equivalent.lot]), 3, 'group requested quantity produces exactly three canonical replacement requests');
+  await actor(DENIED);
+  const groupView = await rpc('get_external_packaging_v1', [equivalent.batch, 0]);
+  same(groupView.rows.length, 3, 'persistent group consultation exposes all three allocated missing units');
+  same(groupView.rows.map(row => row.source_unit), [1, 2, 3], 'allocated units retain their original source-record unit position');
+  same(groupView.rows.every(row => row.source_quantity === 3 && row.match_context.aggregate_packaging_proven === true && row.match_context.unit_identity_proven === false), true, 'reload exposes quantity proof without claiming a known missing barcode');
+  same(await ownerScalar("SELECT bool_and(reason LIKE '%alocação lógica%') AS value FROM public.replacement_orders WHERE lot_id=$1", [equivalent.lot]), true, 'canonical replacement reason declares logical demand without claiming observed physical loss');
+  await owner();
+  const groupLock = await seedFamily(id(117), LSM, 117, 2, 18001), groupLeaf = id(19500), groupReplacement = id(19501);
+  await db.query("UPDATE public.production_orders SET customer_name='CLIENTE GRUPO SINTETICO' WHERE id=$1", [groupLock.order]);
+  await db.query("UPDATE public.production_pieces SET piece_name=$1,material='MDF BRANCO TX 15MM',color='BRANCO TX',width=700,height=500,thickness=15,module_name='PROGRAMA-IGUAL' WHERE pcp_import_batch_id=$2", [equivalentDescription, groupLock.batch]);
+  await db.query(`INSERT INTO public.production_pieces(id,piece_uid,traceability_code,piece_code,piece_name,lot_id,production_order_id,pcp_import_batch_id,lot_code,order_number,route_steps,completed_steps,status,current_stage,is_active,is_replacement,original_piece_id,replacement_status)
+    SELECT $1,piece_uid||'.REP.GROUP',traceability_code||'.REP.GROUP',traceability_code,'DESCRICAO DA FOLHA SUBSTITUTA',lot_id,production_order_id,pcp_import_batch_id,lot_code,order_number,route_steps,'{}','in_progress','cut',true,true,id,'in_production' FROM public.production_pieces WHERE id=$2`, [groupLeaf, groupLock.pieces[0].id]);
+  await db.query(`INSERT INTO public.replacement_orders(id,original_piece_id,replacement_piece_id,reason,status,lot_id,production_order_id,replacement_code,route_steps)
+    VALUES($1,$2,$3,'Reposição existente','released',$4,$5,'REP-GROUP-EXISTING',ARRAY['cut','edge','packaging','shipping'])`, [groupReplacement, groupLock.pieces[0].id, groupLeaf, groupLock.lot, groupLock.order]);
+  const lockedGroupRow = groupRow('1', 'ITEM-NOVO-NA-ORIGEM'); lockedGroupRow[0] = groupLock.lotCode; lockedGroupRow[1] = groupLock.orderCode;
+  await actor();
+  const lockedGroupPreview = await preview(groupLock.batch, [], 'group-original-root-revalidation.csv', { lot: groupLock.lotCode, text: noBarcodeText([lockedGroupRow]), mapping: noBarcodeMapping });
+  same(summary(lockedGroupPreview).can_apply, true, 'logical equivalence uses the original specification when a replacement leaf has different display data');
+  await rpc('confirm_external_packaging_v1', [importId(lockedGroupPreview), groupLock.lotCode]);
+  await owner();
+  for (const name of matchingMigrations) {
+    await assert.rejects(db.exec(await read(`supabase/migrations/${name}`)), /UPGRADE_RUNNING/); checks += 1;
+    await db.exec('ROLLBACK');
+  }
+  await owner(); await db.query("UPDATE public.production_pieces SET material='MDF ALTERADO APOS CONFIRMAR' WHERE id=$1", [groupLock.pieces[0].id]);
+  await actor();
+  await assert.rejects(rpc('apply_external_packaging_chunk_v1', [importId(lockedGroupPreview)]), /especificação original do grupo mudou/); checks += 1;
+  same(await ownerScalar('SELECT count(*)::int AS value FROM private.external_packaging_decisions WHERE import_id=$1 AND processed', [importId(lockedGroupPreview)]), 0, 'a changed original root rolls back the entire chunk, including earlier unit changes');
+  await owner(); await db.query("UPDATE public.production_pieces SET material='MDF BRANCO TX 15MM' WHERE id=$1", [groupLock.pieces[0].id]);
+  await db.query("UPDATE public.pcp_import_rows SET normalized_payload=normalized_payload||'{\"imageFileName\":\"NEW-DRAWING.BMP\"}'::jsonb WHERE batch_id=$1 AND barcode_normalized=$2", [groupLock.batch, groupLock.pieces[0].barcode]);
+  await actor();
+  await assert.rejects(rpc('apply_external_packaging_chunk_v1', [importId(lockedGroupPreview)]), /especificação original do grupo mudou/); checks += 1;
+  await owner(); await db.query("UPDATE public.pcp_import_rows SET normalized_payload=normalized_payload-'imageFileName' WHERE batch_id=$1", [groupLock.batch]);
+  await finish(importId(lockedGroupPreview));
+  same(await ownerScalar('SELECT count(*)::int AS value FROM public.replacement_orders WHERE original_piece_id=$1', [groupLeaf]), 0, 'logical group referencing a replacement reuses its existing canonical request');
+  await actor(); await owner();
   const legacyOrder = await seedFamily(id(110), LSM, 110, 2, 14001);
   await db.query('UPDATE public.production_pieces SET order_number=NULL,production_order_id=NULL WHERE id=$1', [legacyOrder.pieces[0].id]);
   await actor();
@@ -422,7 +678,7 @@ try {
   await assert.rejects(db.exec(rollback), /EXTERNAL_PACKAGING_ROLLBACK_HAS_EFFECTS/); checks += 1;
   await db.exec('ROLLBACK');
   same(await scalar('SELECT count(*)::int AS value FROM private.external_packaging_imports WHERE state=\'completed\''), retainedBefore, 'refused rollback retains operational imports');
-  console.log(JSON.stringify({ passed: true, checks, migrationPath, privacyMigrations, exactProductionBaselines: true, isolatedPostgreSQL: true, productionMutations: 0,
+  console.log(JSON.stringify({ passed: true, checks, migrationPath, privacyMigrations, matchingMigrations, exactProductionBaselines: true, isolatedPostgreSQL: true, productionMutations: 0,
     largeFixture }));
 } catch (error) {
   await db.exec('ROLLBACK');

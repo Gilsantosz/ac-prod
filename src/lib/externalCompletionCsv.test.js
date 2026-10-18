@@ -9,6 +9,71 @@ describe('baixas externas por CSV', () => {
     expect(row).toMatchObject({ order: '001234', machining: 'LAT01.00001', external_date: '2026-10-16', external_time: '08:05' });
     expect(row.errors).toContain('Sem código de rastreabilidade. O código de usinagem não identifica a peça física.');
   });
+  it('accepts the missing-list Promob format without a barcode, retaining Item, description and customer separately', () => {
+    const p = parse('Lote (Número)\tPedido (Número)\tCliente - Razão social (Cliente)\tItem\tItem - Descrição (Item)\tEntrada (Flag)\tQuantidade\r\n15921\t00146389\tCLIENTE SINTÉTICO\tTRA01.000538836\tCONTRA FRENTE GAVETA\t\t1,0000\r\n15921\t00146389\tCLIENTE SINTÉTICO\tTRA01.000538837\tCONTRA FRENTE GAVETA\t\t1,0000');
+    expect(p.mapping).toMatchObject({ identifier: -1, lot: 0, order: 1, customer: 2, machining: 3, description: 4, quantity: 6 });
+    const rows = mapExternalCompletionRows(p, p.mapping, 'missing_packaging');
+    expect(rows[0]).toMatchObject({ identifier: '', lot: '15921', order: '00146389', machining: 'TRA01.000538836', description: 'CONTRA FRENTE GAVETA', customer: 'CLIENTE SINTÉTICO', quantity: 1, membership: 'missing', errors: [] });
+    expect(rows[1]).toMatchObject({ identifier: '', machining: 'TRA01.000538837', errors: [] });
+    expect(rows.every(row => row.identifier === '')).toBe(true);
+  });
+  it.each(['packaging', 'shipping'])('still requires a physical barcode for %s even when Item and scope are supplied', reportType => {
+    const p = parse('Lote;Pedido;Item;Quantidade\n15921;146389;TRA01.000538836;1');
+    expect(mapExternalCompletionRows(p, p.mapping, reportType)[0].errors).toContain('Sem código de rastreabilidade. O código de usinagem não identifica a peça física.');
+  });
+  it('requires Item, mapped lot/order/quantity and a valid quantity for missing rows without a barcode', () => {
+    const p = parse('Lote;Pedido;Item;Quantidade;Descrição\n15921;146389;;1;PEÇA TESTE\n15921;;TRA01.000538836;1;PEÇA TESTE\n15921;146389;TRA01.000538836;2,5000;PEÇA TESTE');
+    const rows = mapExternalCompletionRows(p, p.mapping, 'missing_packaging');
+    expect(rows[0].errors).toContain('Informe o código de barras, o Item / código de usinagem ou a descrição e o cliente para identificar o faltante.');
+    expect(rows[1].errors).toContain('Pedido não informado para a identificação do faltante.');
+    expect(rows[2].quantity).toBe(null);
+    expect(rows[2].errors.some(error => error.includes('quantidade inteira positiva'))).toBe(true);
+    for (const field of ['lot', 'order', 'quantity']) {
+      expect(mapExternalCompletionRows(p, { ...p.mapping, [field]: -1 }, 'missing_packaging')[1].errors).toContain('Sem código de barras, selecione as colunas de lote, pedido e quantidade.');
+    }
+  });
+  it('leaves Item uniqueness to the canonical server match instead of manufacturing barcodes or dropping rows', () => {
+    const p = parse('Lote;Pedido;Item;Quantidade\n15921;146389;TRA01.000538836;1\n15921;146389;TRA01.000538836;1');
+    const rows = mapExternalCompletionRows(p, p.mapping, 'missing_packaging');
+    expect(rows).toHaveLength(2);
+    expect(rows.every(row => row.identifier === '' && row.errors.length === 0)).toBe(true);
+  });
+  it('accepts missing quantities with no barcode or Item using mapped description and customer, without manufacturing codes', () => {
+    const p = parse('Lote;Pedido;Descrição;Cliente;Quantidade\n15921;146389;PEÇA SINTÉTICA;CLIENTE SINTÉTICO;3,0000');
+    expect(p.mapping).toMatchObject({ identifier: -1, machining: -1, description: 2, customer: 3 });
+    expect(mapExternalCompletionRows(p, p.mapping, 'missing_packaging')[0]).toMatchObject({ identifier: '', machining: '', description: 'PEÇA SINTÉTICA', customer: 'CLIENTE SINTÉTICO', quantity: 3, errors: [] });
+  });
+  it.each([['', 'CLIENTE'], ['PEÇA', ''], ['   ', 'CLIENTE'], ['PEÇA', '   ']])('requires nonempty description and customer when both codes are absent: %s / %s', (description, customer) => {
+    const p = parse(`Lote;Pedido;Descrição;Cliente;Quantidade\n15921;146389;${description};${customer};3`);
+    expect(mapExternalCompletionRows(p, p.mapping, 'missing_packaging')[0].errors.some(error => error.includes('descrição e o cliente'))).toBe(true);
+  });
+  it.each(['packaging', 'shipping'])('does not permit description/customer identity instead of a physical barcode for %s', reportType => {
+    const p = parse('Lote;Pedido;Descrição;Cliente;Quantidade\n15921;146389;PEÇA;CLIENTE;3');
+    const [row] = mapExternalCompletionRows(p, p.mapping, reportType);
+    expect(row.errors.some(error => error.includes('Sem código de rastreabilidade'))).toBe(true);
+    expect(row.errors.some(error => error.includes('quantidade 1'))).toBe(true);
+  });
+  it.each(['1', '2', '3', '1,0000', '002.0000', '20000'])('preserves a positive integer missing quantity %s without expanding or fabricating rows', quantity => {
+    const p = parse(`Lote;Pedido;Item;Quantidade\n15921;146389;TRA01.000538836;${quantity}`);
+    const rows = mapExternalCompletionRows(p, p.mapping, 'missing_packaging');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ identifier: '', quantity: Number(quantity.replace(',', '.')), errors: [] });
+    expect(rows[0].raw_cells[3]).toBe(quantity);
+  });
+  it.each(['', '0', '-1', '+1', '1.5', '1,5000', '1e3', 'NaN', 'Infinity', '0x10', '1,2,3', '1000000000000000000000000000'])('rejects invalid missing quantity %s', quantity => {
+    const p = parse(`Lote;Pedido;Item;Quantidade\n15921;146389;TRA01.000538836;${quantity}`);
+    const [row] = mapExternalCompletionRows(p, p.mapping, 'missing_packaging');
+    expect(row.quantity).toBe(null);
+    expect(row.errors.some(error => error.includes('quantidade inteira positiva'))).toBe(true);
+  });
+  it('limits total declared missing quantity to 20,000 and preserves the original source quantities', () => {
+    const p = parse('Lote;Pedido;Item;Quantidade\n15921;146389;TRA01.000538836;10000\n15921;146389;TRA01.000538837;10000');
+    expect(mapExternalCompletionRows(p, p.mapping, 'missing_packaging').every(row => row.errors.length === 0)).toBe(true);
+    const over = parse('Lote;Pedido;Item;Quantidade\n15921;146389;TRA01.000538836;10000\n15921;146389;TRA01.000538837;10001');
+    const rows = mapExternalCompletionRows(over, over.mapping, 'missing_packaging');
+    expect(rows.map(row => row.quantity)).toEqual([10000, 10001]);
+    expect(rows.every(row => row.errors.some(error => error.includes('20.000 peças')))).toBe(true);
+  });
   it('preserves leading zeroes, quoted separators and missing timestamps', () => {
     const p = parse('Rastreabilidade;Lote;Pedido;Descrição\n00001234;001;002;"Porta;\nfrente"');
     expect(mapExternalCompletionRows(p,p.mapping,'packaging')[0]).toMatchObject({ identifier: '00001234', lot: '001', order: '002', external_date: null, external_time: null, errors: [] });
@@ -61,14 +126,14 @@ describe('baixas externas por CSV', () => {
     const rows = mapExternalCompletionRows(p, p.mapping, 'missing_packaging');
     expect(rows.every(row => row.errors.some(error => error.includes('um único lote geral')))).toBe(true);
   });
-  it('requires one physical piece per identifier when a quantity column is selected', () => {
+  it.each(['packaging', 'shipping'])('keeps quantity one strict for %s', reportType => {
     const p = parse('Código de barras;Lote;Quantidade\n001;01;2\n002;01;\n003;01;0\n004;01;01.0000');
-    const rows = mapExternalCompletionRows(p, p.mapping, 'missing_packaging');
+    const rows = mapExternalCompletionRows(p, p.mapping, reportType);
     expect(rows.slice(0, 3).every(row => row.quantity === null && row.errors.some(error => error.includes('quantidade 1')))).toBe(true);
     expect(rows[3]).toMatchObject({ quantity: 1, errors: [] });
   });
   it('does not interpret a completed or ambiguous status as a missing piece', () => {
-    const p = parse('Código de barras;Lote;Status\n001;01;embalagem concluída\n002;01;baixado\n003;01;Não embalada');
+    const p = parse('Código de barras;Lote;Pedido;Quantidade;Status\n001;01;02;1;embalagem concluída\n002;01;02;1;baixado\n003;01;02;1;Não embalada');
     const rows = mapExternalCompletionRows(p, p.mapping, 'missing_packaging');
     expect(rows[0].errors.some(error => error.includes('Etapa externa'))).toBe(true);
     expect(rows[1].errors.some(error => error.includes('Etapa externa'))).toBe(true);

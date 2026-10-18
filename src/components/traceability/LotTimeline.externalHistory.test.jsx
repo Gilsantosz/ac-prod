@@ -49,6 +49,17 @@ describe('LotTimeline external evidence', () => {
     expect(screen.queryByText('Aprovada')).not.toBeInTheDocument();
     expect(screen.queryByText('1 pç')).not.toBeInTheDocument();
   });
+  it('describes group allocation as quantity equivalence without a collector approval or unit-production quantity', async () => {
+    state.external = [{ ...externalEvent, event_label: 'Conclusão por quantidade equivalente',
+      notes: 'Arquivo faltantes.csv: conciliação por quantidade de peças equivalentes; identidade unitária não comprovada.',
+      metadata: { aggregate_packaging_proven: true, unit_identity_proven: false, proven_stage: null, inferred_stages: ['cut', 'packaging'], source_quantity: 3 } }];
+    show();
+    expect(await screen.findByText('Conclusão por quantidade equivalente')).toBeInTheDocument();
+    expect(screen.getByText(/identidade unitária não comprovada/)).toBeInTheDocument();
+    expect(screen.queryByText('Aprovada')).not.toBeInTheDocument();
+    expect(screen.queryByText('3 pç')).not.toBeInTheDocument();
+    expect(screen.getByText('Nenhuma coleta registrada para este lote.')).toBeInTheDocument();
+  });
   it('displays an explicit incomplete-history error if external history fails', async () => {
     state.error = new Error('Falha de rede na conciliação externa.'); show();
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Histórico incompleto'));
