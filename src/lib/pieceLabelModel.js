@@ -3,6 +3,7 @@ import { filterConsultationRows, STAGE_LABELS } from './orderConsultationModel.m
 import { pieceMaterialAppearance } from './pieceMaterialAppearance.mjs';
 import { imageReference } from './pcpImageMatching.mjs';
 import { PIECE_LABEL_FORMAT } from './pieceLabelFormat.mjs';
+import { pieceProjectSpecification } from './pieceProjectSpecification.mjs';
 
 export const MAX_PIECE_LABELS = 200;
 const text = value => String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
@@ -36,7 +37,8 @@ export function buildPieceLabelData(selection, sources = []) {
     const imported = source?.normalized_payload || {};
     const cells = Array.isArray(source?.raw_cells) ? source.raw_cells : [];
     const appearance = pieceMaterialAppearance(p);
-    if (![p.length, p.width, p.thickness].every(positive)) throw new Error(`Peça ${p.traceability_code || p.id}: confira comprimento, largura e espessura reais antes de etiquetar.`);
+    const specification = pieceProjectSpecification(p, source);
+    if (![specification.length, specification.width, specification.thickness].every(positive)) throw new Error(`Peça ${p.traceability_code || p.id}: confira comprimento, largura e espessura reais antes de etiquetar.`);
     const trace = text(p.traceability_code);
     const physical = Boolean(trace) && !/^(MARCENARIA-|PCP-SEM-ETIQUETA-)/.test(trace);
     const steps = Array.isArray(p.route_steps) ? p.route_steps.map(s => STAGE_LABELS[s] || ({ canal: 'Rasgo', sorrento: 'Sorrento' })[s] || text(s)) : [];
@@ -47,7 +49,10 @@ export function buildPieceLabelData(selection, sources = []) {
       CLIENTE: absent(p.customer_name || imported.customer), AMBIENTE: absent(p.environment), PECA: absent(p.piece_name || p.description),
       MATERIAL: text(appearance.material).match(/^(M\.?D\.?[FP]\.?)\b/i)?.[1] || appearance.material,
       COR: appearance.color, ORIGEM_COR: appearance.colorSource || 'Não informada', CAVA: appearance.cavaColor || 'Não informada',
-      MEDIDAS_MM: { C: Number(p.length), L: Number(p.width), E: Number(p.thickness) },
+      MEDIDAS_MM: { C: Number(specification.length), L: Number(specification.width), E: Number(specification.thickness) },
+      ORIGEM_MEDIDAS: specification.dimensionSource,
+      DESCRICAO_MEDIDAS_AMBIGUA: specification.ambiguousDescription,
+      USINAGEM_LADO_A: specification.machiningSideA, USINAGEM_LADO_B: specification.machiningSideB,
       QTD: positive(p.quantity) ? Number(p.quantity) : 'Não informada',
       MODULO: absent(p.module_name || imported.moduleName), ID_PCP: absent(cells[31]),
       ROTEIRO: steps.length ? steps : ['Não informado'], USINAGEM: text(p.machining_code || p.piece_code),

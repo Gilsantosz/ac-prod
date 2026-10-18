@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 const mocks = vi.hoisted(() => ({ context: vi.fn(), drawing: vi.fn() }));
@@ -8,7 +8,7 @@ vi.mock('@/lib/replacementPieceDrawingService', () => ({ loadReplacementPieceDra
 vi.mock('@/components/replacement/ReplacementLabelPreviewModal', () => ({ default: () => <div>Impressão solicitada</div> }));
 import ReplacementQueueWorkspace from './ReplacementQueueWorkspace';
 const records = [0,1].map(n => ({ id: `o${n}`, replacement_order_id: `o${n}`, replacement_code: `REP-${n}`, canonical_barcode: `1009311${n+6}`, general_lot_code: '15921', order_number: '146390', status: 'released', current_step: 'edge', completed_steps: ['cut'], route_steps: ['cut','edge'], original_piece: { id: `p${n}`, traceability_code: `1009311${n+6}`, piece_code: 'FUN01.000232339', piece_name: `FUNDO ${n}`, length: 2500, width: 986.5, thickness: 6, material: 'MDF OFF WHITE 2750X1850X6MM' } }));
-beforeEach(() => { mocks.context.mockImplementation(async id => records.find(row => row.id === id)); mocks.drawing.mockResolvedValue({ label: null, warnings: [] }); });
+beforeEach(() => { cleanup(); mocks.context.mockImplementation(async id => records.find(row => row.id === id)); mocks.drawing.mockResolvedValue({ label: null, warnings: [] }); });
 describe('ficha de reposição na própria página', () => {
   it('mostra só a peça selecionada, avisa esquema não oficial e permite selecionar outra com a mesma usinagem', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -27,6 +27,18 @@ describe('ficha de reposição na própria página', () => {
     expect(screen.queryByRole('heading',{name:'FUNDO 0',exact:true})).not.toBeInTheDocument();
     await user.click(screen.getByRole('button',{name:'Imprimir etiqueta da peça'}));
     expect(screen.getByText('Impressão solicitada')).toBeInTheDocument();
+    client.clear();
+  });
+  it('apresenta dimensões da coluna L e os programas A/P e B/Q da origem exata', async () => {
+    const cells = Array(33).fill(''); cells[11] = 'FUNDO 2600X990X8X990MM'; cells[15] = 'FUN01023A'; cells[16] = 'FUN01023B';
+    mocks.drawing.mockResolvedValue({ label: null, warnings: [], source: { raw_cells: cells } });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><ReplacementQueueWorkspace queue={{ available: records }} /></QueryClientProvider>);
+    expect(await screen.findByText('FUN01023A')).toBeInTheDocument();
+    expect(screen.getByText('FUN01023B')).toBeInTheDocument();
+    expect(screen.getByText('8 mm')).toBeInTheDocument();
+    expect(screen.getByText(/Base: descrição do item/)).toBeInTheDocument();
+    expect(screen.queryByText('6 mm')).not.toBeInTheDocument();
     client.clear();
   });
 });

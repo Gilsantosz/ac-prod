@@ -43,9 +43,9 @@ export async function loadReplacementPieceDrawing(piece, sector, signal, orderId
   const matches = sources.filter(source => source.batch_id === piece.pcp_import_batch_id && source.barcode_normalized === piece.traceability_code);
   if (matches.length > 1) throw new Error('Origem PCP ambígua. Confira o desenho.');
   const source = matches[0];
-  if (!source || !imageReference(source)) return { label: null, warnings: [] };
+  if (!source || !imageReference(source)) return { label: null, source, warnings: [] };
   const label = { ORIGEM_DESENHO: { batch_id: source.batch_id, file_key: imageReference(source), raw_cells: source.raw_cells || [] } };
   const { warnings } = await loadPieceLabelDrawings([label], check);
   check();
-  return { label, warnings };
+  return { label, source, warnings };
 }
