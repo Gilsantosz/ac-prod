@@ -48,7 +48,7 @@ it('exports exactly the checked IDs across table pages and keeps zeroes', async 
   expect(mocks.pdf.mock.calls[0][0].snapshot.target.description).toContain('somente as peças selecionadas');
   await user.click(screen.getByRole('button', { name: 'Imprimir etiquetas selecionadas', exact: true }));
   expect(mocks.labels.mock.calls[0][0].snapshot.rows.map(row => row.id)).toEqual([piece(1).id, piece(52).id]);
-  expect(mocks.labels.mock.calls[0][1]).toEqual({ start: 1, end: 2, print: true });
+  expect(mocks.labels.mock.calls[0][1]).toEqual({ start: 1, end: 2, print: true, feedOrientation: 'wide' });
 });
 it('detail drawing and print actions belong only to the viewed piece, not the checked set', async () => {
   const user = userEvent.setup(); renderPage();
@@ -61,7 +61,7 @@ it('detail drawing and print actions belong only to the viewed piece, not the ch
   expect(modal.getByText('Roteiro e situação')).toBeInTheDocument();
   await user.click(modal.getByRole('button', { name: 'Imprimir etiqueta', exact: true }));
   expect(mocks.labels.mock.calls[0][0].snapshot.rows.map(row => row.id)).toEqual([piece(5).id]);
-  expect(mocks.labels.mock.calls[0][1]).toEqual({ start: 1, end: 1, print: true });
+  expect(mocks.labels.mock.calls[0][1]).toEqual({ start: 1, end: 1, print: true, feedOrientation: 'wide' });
   await user.click(modal.getByRole('button', { name: 'Relatório PDF da peça', exact: true }));
   expect(mocks.pdf.mock.calls[0][0].snapshot.rows.map(row => row.id)).toEqual([piece(5).id]);
 });

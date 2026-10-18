@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Upload, RefreshCw, FileDown, PackageCheck, AlertTriangle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -12,6 +12,7 @@ import {
 } from '@/lib/externalPackagingService';
 
 const number = value => Number(value || 0).toLocaleString('pt-BR');
+const COMPACT_ROWS = 3;
 const resultLabels = {
   missing: 'Faltante', conflict: 'Conflito', invalid: 'Não identificado',
   replacement_requested: 'Reposição solicitada', replacement_existing: 'Reposição já existente',
@@ -35,7 +36,7 @@ function Counts({ summary }) {
   </div>;
 }
 
-export default function ExternalPackagingPanel({ batchId, sectorId, onApplied }) {
+export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, onDataLoaded, refreshToken = 0 }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -50,10 +51,15 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied })
   const [working, setWorking] = useState(false);
   const [progress, setProgress] = useState(null);
   const [offset, setOffset] = useState(0);
+  const [rowsExpanded, setRowsExpanded] = useState(false);
+  const rowsId = useId();
   const busy = useRef(false);
   const pauseAtBoundary = useRef(false);
   const requestVersion = useRef(0);
   const fileVersion = useRef(0);
+  const onDataLoadedRef = useRef(onDataLoaded);
+  onDataLoadedRef.current = onDataLoaded;
+  const lastRefreshToken = useRef(refreshToken);
   const scope = `${sectorId}:${batchId}`;
   const currentScope = useRef(scope);
   currentScope.current = scope;
@@ -65,9 +71,14 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied })
       const result = await loadExternalPackaging(batchId, sectorId, signal, nextOffset);
       if (version !== requestVersion.current || signal?.aborted) return;
       setData(result); setOffset(nextOffset); setError('');
+      if (!busy.current) setProgress(null);
+      onDataLoadedRef.current?.(result);
       return result;
     } catch (failure) {
-      if (version === requestVersion.current && !signal?.aborted) setError(failure.message || 'Não foi possível carregar a conciliação.');
+      if (version === requestVersion.current && !signal?.aborted) {
+        setError(failure.message || 'Não foi possível carregar a conciliação.');
+        onDataLoadedRef.current?.(null);
+      }
     } finally {
       if (version === requestVersion.current && !signal?.aborted) setLoading(false);
     }
@@ -78,10 +89,19 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied })
     currentScope.current = `${sectorId}:${batchId}`;
     fileVersion.current += 1;
     setData(null); setOpen(false); setStopOpen(false); setFile(null); setParsed(null); setMapping(null); pauseAtBoundary.current = false;
-    setDeclared(false); setConfirmation(''); setProgress(null); setError(''); setDraftDirty(false); setWorking(false);
+    setDeclared(false); setConfirmation(''); setProgress(null); setError(''); setDraftDirty(false); setWorking(false); setRowsExpanded(false);
+    onDataLoadedRef.current?.(null);
     reload(0, controller.signal);
     return () => { controller.abort(); requestVersion.current += 1; fileVersion.current += 1; currentScope.current = null; };
   }, [reload, batchId, sectorId]);
+
+  useEffect(() => {
+    if (lastRefreshToken.current === refreshToken) return;
+    lastRefreshToken.current = refreshToken;
+    const controller = new AbortController();
+    reload(0, controller.signal);
+    return () => controller.abort();
+  }, [refreshToken, reload]);
 
   const mappedRows = useMemo(() => {
     if (!parsed || !mapping) return [];
@@ -93,6 +113,17 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied })
   const canMutate = data?.can_mutate === true;
   const preview = latest?.state === 'preview' && !draftDirty && (!progress || progress.id === data?.latest?.id) ? latest : null;
   const applying = latest?.state === 'applying' ? latest : null;
+  const visibleRows = rowsExpanded ? data?.rows || [] : (data?.rows || []).slice(0, COMPACT_ROWS);
+  const hasExpandableRows = offset > 0 || (data?.rows?.length || 0) > COMPACT_ROWS || data?.has_more;
+
+  useEffect(() => { setRowsExpanded(false); }, [data?.latest?.id, data?.active?.id]);
+
+  const toggleRows = () => {
+    if (rowsExpanded) {
+      setRowsExpanded(false);
+      if (offset > 0) reload(0);
+    } else setRowsExpanded(true);
+  };
 
   const chooseFile = async event => {
     const selected = event.target.files?.[0];
@@ -213,15 +244,19 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied })
       </div>
       <Counts summary={data.active} />
     </div> : !loading && <p className="text-sm text-muted-foreground">Nenhum arquivo de faltantes foi confirmado para este lote.</p>}
-    {preview && !open && <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border p-3 text-sm">
-      <span>Prévia salva: {preview.file_name}. Nenhuma baixa desta prévia foi aplicada.</span>
-      {canMutate && <Button variant="outline" onClick={() => { setOpen(true); setDeclared(false); }}>Revisar prévia</Button>}
+    {preview && !open && <div className="space-y-3 rounded-xl border border-border p-3 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2"><span>Prévia salva: {preview.file_name}. Nenhuma baixa desta prévia foi aplicada.</span>
+        {canMutate && <Button variant="outline" onClick={() => { setOpen(true); setDeclared(false); }}>Revisar prévia</Button>}
+      </div>
+      <Counts summary={preview} />
     </div>}
     {(data?.rows?.length > 0 || data?.has_more) && <div className="space-y-2">
-      <h3 className="text-sm font-semibold">{preview || applying ? 'Faltantes e pendências da conciliação em análise' : data?.latest?.state === 'stopped' ? `Faltantes da conciliação interrompida · ${data.latest.file_name}` : 'Faltantes do arquivo persistido'}</h3>
-      <div className="overflow-x-auto rounded-xl border border-border"><table className="w-full text-left text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-semibold">{preview || applying ? 'Faltantes e pendências da conciliação em análise' : data?.latest?.state === 'stopped' ? `Faltantes da conciliação interrompida · ${data.latest.file_name}` : 'Faltantes do arquivo persistido'}</h3>
+        {hasExpandableRows && <Button variant="outline" size="sm" disabled={loading || working} aria-expanded={rowsExpanded} aria-controls={rowsId} onClick={toggleRows}>{rowsExpanded ? 'Recolher faltantes' : 'Ver mais faltantes'}</Button>}
+      </div>
+      <div id={rowsId} aria-busy={loading} className="overflow-x-auto rounded-xl border border-border"><table className="w-full text-left text-sm">
         <thead className="bg-muted/50 text-xs text-muted-foreground"><tr><th className="p-3">Pedido / Rastreabilidade</th><th className="p-3">Peça</th><th className="p-3">Situação</th><th className="p-3">Reposição / Observação</th></tr></thead>
-        <tbody>{data.rows.map((row, index) => <tr key={`${row.source_row}:${row.piece_id || index}`} className="border-t border-border align-top">
+        <tbody>{visibleRows.map((row, index) => <tr key={`${row.source_row}:${row.piece_id || index}`} className="border-t border-border align-top">
           <td className="space-y-1 p-3"><p className="font-bold">{row.order_number || 'Pedido no LeoFlow não identificado'}</p>
             <p className="break-all text-xs">{isQuantityMatch(row) ? 'Peça vinculada ao grupo no LeoFlow: ' : 'Rastreabilidade no LeoFlow: '}<span className="font-mono">{row.piece_id && row.traceability_code ? row.traceability_code : 'Não identificada'}</span></p>
             {isQuantityMatch(row) && <p className="text-xs text-muted-foreground">Sem identificação física individual pelo código de barras.</p>}
@@ -239,9 +274,9 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied })
           <td className="p-3">{[row.replacement_code, row.reason].filter(Boolean).join(' · ') || '—'}</td>
         </tr>)}</tbody>
       </table></div>
-      <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground"><span>Exibindo {number(offset + 1)}–{number(offset + data.rows.length)} unidades ou pendências da conciliação</span>
-        <div className="flex gap-2"><Button variant="outline" size="sm" disabled={loading || working || offset === 0} onClick={() => reload(Math.max(0, offset - 100))}>Anterior</Button>
-          <Button variant="outline" size="sm" disabled={loading || working || !data.has_more} onClick={() => reload(offset + 100)}>Próxima</Button></div></div>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground"><span>Exibindo {number(visibleRows.length ? offset + 1 : 0)}–{number(offset + visibleRows.length)} unidades ou pendências da conciliação{!rowsExpanded && hasExpandableRows ? ' · há mais resultados' : ''}</span>
+        {rowsExpanded && <div className="flex gap-2"><Button variant="outline" size="sm" disabled={loading || working || offset === 0} onClick={() => reload(Math.max(0, offset - 100))}>Anterior</Button>
+          <Button variant="outline" size="sm" disabled={loading || working || !data.has_more} onClick={() => reload(offset + 100)}>Próxima</Button></div>}</div>
     </div>}
     {data?.history?.length > 0 && <details className="text-sm"><summary className="cursor-pointer font-medium">Histórico dos arquivos ({data.history.length})</summary>
       <ul className="mt-2 space-y-2">{data.history.map(item => <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border p-3">

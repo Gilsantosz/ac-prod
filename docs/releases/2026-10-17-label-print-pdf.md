@@ -1,3 +1,5 @@
+> Histórico: dimensões e duração da URL desta versão foram substituídas por [Etiquetas 105 × 90 mm e sentido do papel](2026-10-18-zebra-label-print-feed.md).
+
 # Imprimir etiquetas abre o PDF
 
 Na Consulta de Lotes e Pedidos, **Imprimir etiquetas** passa a abrir o PDF em nova aba. O usuário imprime pelo visualizador de PDF; a aplicação não chama mais o diálogo de impressão de uma página HTML/SVG. **Baixar etiquetas** mantém o download.

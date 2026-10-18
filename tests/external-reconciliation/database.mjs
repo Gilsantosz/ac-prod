@@ -141,7 +141,106 @@ async function setup() {
     await owner();
   }
   for (const name of matchingMigrations) await db.exec(await read(`supabase/migrations/${name}`));
-  return { main, foreign, migrationPath, privacyMigrations, matchingMigrations, oldPlannerPreview };
+  const selectionBaseline = (await db.query("SELECT pg_get_functiondef(oid) definition,proacl::text acl FROM pg_proc WHERE oid='private.external_packaging_get(uuid,integer)'::regprocedure")).rows[0];
+  const selectionMigrations = (await readdir(new URL('supabase/migrations/', repoRoot))).filter(name => name.endsWith('_external_packaging_missing_selection.sql')).sort();
+  for (const name of selectionMigrations) await db.exec(await read(`supabase/migrations/${name}`));
+  return { main, foreign, migrationPath, privacyMigrations, matchingMigrations, selectionMigrations, selectionBaseline, oldPlannerPreview };
+}
+
+async function verifyMissingSelection(selectionMigrations, baseline) {
+  if (!selectionMigrations.length) return;
+  const name = selectionMigrations.at(-1);
+  await owner();
+  const metadata = async () => (await db.query("SELECT pg_get_functiondef(oid) definition,proacl::text acl,md5(pg_get_functiondef(oid)) hash FROM pg_proc WHERE oid='private.external_packaging_get(uuid,integer)'::regprocedure")).rows[0];
+  const upgraded = await metadata();
+  same(upgraded.acl, baseline.acl, 'complete missing-selection read upgrade preserves the exact private ACL');
+  same(await scalar("SELECT has_function_privilege('anon','private.external_packaging_get(uuid,integer)','EXECUTE') value"), false, 'anonymous callers cannot execute the upgraded read function');
+  await assert.rejects(db.exec(await read(`supabase/migrations/${name}`)), /SOURCE_DRIFT/); checks += 1;
+  await db.exec('ROLLBACK');
+  same(await metadata(), upgraded, 'refused repeated migration preserves the reviewed function and its ACL');
+
+  // This fixture deliberately exceeds the RPC's 100-row detail page without
+  // running the separate 2,500-piece operational/throughput scenario.
+  const family = await seedFamily(id(130), LSM, 130, 160, 50000);
+  await actor();
+  same((await rpc('get_external_packaging_v1', [family.batch, 0])).selection, null, 'no import yields no printable missing selection');
+  const p = await preview(family.batch, family.pieces.slice(0, 155).map(piece => piece.barcode), '155-missing-read-only.csv', { lot: family.lotCode, order: family.orderCode });
+  const expectedIds = family.pieces.slice(0, 155).map(piece => piece.id).sort();
+  same(Number(summary(p).missing_count), 155, 'read contract fixture contains 155 genuine planned missing decisions');
+  await owner();
+  const retained = async () => scalar(`SELECT jsonb_build_object(
+    'imports',(SELECT jsonb_agg(to_jsonb(i) ORDER BY id) FROM private.external_packaging_imports i),
+    'decisions',(SELECT jsonb_agg(to_jsonb(d) ORDER BY id) FROM private.external_packaging_decisions d),
+    'evidence',(SELECT jsonb_agg(to_jsonb(e) ORDER BY import_id,piece_id,step_code) FROM private.external_packaging_evidence e),
+    'pieces',(SELECT jsonb_agg(to_jsonb(p) ORDER BY id) FROM public.production_pieces p),
+    'replacements',(SELECT jsonb_agg(to_jsonb(r) ORDER BY id) FROM public.replacement_orders r),
+    'readings',(SELECT count(*) FROM public.production_stage_readings),
+    'entries',(SELECT count(*) FROM public.production_entries)) value`);
+  const beforeReads = await retained();
+  await actor();
+  const first = await rpc('get_external_packaging_v1', [family.batch, 0]);
+  const second = await rpc('get_external_packaging_v1', [family.batch, 100]);
+  const beyond = await rpc('get_external_packaging_v1', [family.batch, 200]);
+  same(first.selection.import_id, importId(p), 'selection identifies the same private preview as latest');
+  same(first.selection.state, 'preview', 'preview selection is explicitly identified before any confirmation');
+  same(first.selection.missing_piece_ids, expectedIds, 'all 155 missing piece IDs are returned independently of detail pagination');
+  same(first.selection.missing_root_piece_ids, expectedIds, 'all 155 root IDs are preserved separately for document projection');
+  same(Number(first.selection.missing_count), 155, 'full selection retains the source summary count');
+  same(first.rows.length, 100, 'detailed missing rows remain bounded to 100');
+  same(first.has_more, true, 'first detailed page explicitly reports remaining rows');
+  same(second.rows.length, 55, 'second detail page contains exactly the remaining 55');
+  same(second.has_more, false, 'final detail page has no unreported remainder');
+  same(second.selection, first.selection, 'offset 100 does not change the complete printable selection');
+  same(beyond.rows, [], 'past-last detail page is empty');
+  same(beyond.selection, first.selection, 'empty detail page still carries the full verified selection');
+  await actor(ALT_ACTOR);
+  same((await rpc('get_external_packaging_v1', [family.batch, 0])).selection, null, 'another mutation-authorized user cannot see an unconfirmed private selection');
+  await actor(DENIED);
+  same((await rpc('get_external_packaging_v1', [family.batch, 0])).selection, null, 'view-only user cannot see an unconfirmed private selection');
+  await actor(OTHER, CS);
+  await denied(rpc('get_external_packaging_v1', [family.batch, 0]));
+  await actor(null);
+  await denied(rpc('get_external_packaging_v1', [family.batch, 0]));
+  await owner();
+  same(await retained(), beforeReads, 'reading all selection pages and denied scopes changes no CSV, decisions, evidence, pieces, replacements or production facts');
+
+  const rollbackPath = `supabase/rollbacks/${name}`;
+  await db.exec(await read(rollbackPath));
+  await db.exec(await read(rollbackPath));
+  same((await metadata()).definition, baseline.definition, 'selection rollback restores the exact original get definition and is idempotent');
+  same((await metadata()).acl, baseline.acl, 'selection rollback preserves the original private execution ACL');
+  same(await retained(), beforeReads, 'selection rollback retains original file bytes, every decision and all business/audit state');
+  await db.exec('REVOKE EXECUTE ON FUNCTION private.external_packaging_get(uuid,integer) FROM authenticated');
+  const driftedAcl = (await metadata()).acl;
+  await assert.rejects(db.exec(await read(`supabase/migrations/${name}`)), /ACL_DRIFT|ACL_CHANGED/); checks += 1;
+  await db.exec('ROLLBACK');
+  same((await metadata()).acl, driftedAcl, 'migration rejects ACL drift without silently changing permissions');
+  await db.exec('GRANT EXECUTE ON FUNCTION private.external_packaging_get(uuid,integer) TO authenticated');
+  await db.exec(await read(`supabase/migrations/${name}`));
+  same(await metadata(), upgraded, 'reapplying after guarded rollback restores the reviewed source and ACL');
+  await db.exec("COMMENT ON FUNCTION private.external_packaging_get(uuid,integer) IS 'Test metadata is not part of pg_get_functiondef'");
+  await db.exec("ALTER FUNCTION private.external_packaging_get(uuid,integer) SET statement_timeout TO '9s'");
+  const driftedDefinition = await metadata();
+  await assert.rejects(db.exec(await read(rollbackPath)), /SOURCE_DRIFT/); checks += 1;
+  await db.exec('ROLLBACK');
+  same(await metadata(), driftedDefinition, 'guarded rollback refuses to overwrite a subsequently changed read function');
+  await db.exec('ALTER FUNCTION private.external_packaging_get(uuid,integer) RESET statement_timeout');
+  same(await metadata(), upgraded, 'test-only source drift is removed without changing the reviewed definition');
+
+  // Reader-state fixture only: promote a retained preview header to represent an
+  // already accepted import, then add a newer private preview. No apply RPC runs.
+  await db.query("UPDATE private.external_packaging_imports SET state='completed',is_active=true,confirmed_at=now(),completed_at=now() WHERE id=$1", [importId(p)]);
+  await actor();
+  const newer = await preview(family.batch, family.pieces.slice(0, 3).map(piece => piece.barcode), 'new-private-3-missing.csv', { lot: family.lotCode, order: family.orderCode });
+  same((await rpc('get_external_packaging_v1', [family.batch, 0])).selection.import_id, importId(newer), 'uploader sees the newest private preview selection');
+  await actor(DENIED);
+  const accepted = await rpc('get_external_packaging_v1', [family.batch, 0]);
+  same(accepted.selection.import_id, importId(p), 'view-only reader sees the accepted file rather than the newer private preview');
+  same(accepted.selection.state, 'completed', 'accepted selection retains its explicit completed state');
+  same(accepted.selection.missing_piece_ids, expectedIds, 'accepted reader receives all missing IDs, not only the first detail page');
+  await actor(ALT_ACTOR);
+  same((await rpc('get_external_packaging_v1', [family.batch, 0])).selection.import_id, importId(p), 'another authorized uploader sees accepted selection without inheriting a private preview');
+  await actor();
 }
 
 async function verifyCleanRollback(migrationPath) {
@@ -182,7 +281,8 @@ async function verifyCleanRollback(migrationPath) {
 }
 
 try {
-  const { main, foreign, migrationPath, privacyMigrations, matchingMigrations, oldPlannerPreview } = await setup();
+  const { main, foreign, migrationPath, privacyMigrations, matchingMigrations, selectionMigrations, selectionBaseline, oldPlannerPreview } = await setup();
+  await verifyMissingSelection(selectionMigrations, selectionBaseline);
   await verifyCleanRollback(migrationPath);
   if (oldPlannerPreview) {
     await actor();
@@ -253,6 +353,7 @@ try {
   await denied(rpc('get_external_packaging_file_v1', [importId(p)]));
   const foreignDraftView = await rpc('get_external_packaging_v1', [BATCH, 0]);
   same(foreignDraftView.latest, null, 'another authorized actor does not inherit a private unconfirmed preview');
+  if (selectionMigrations.length) same(foreignDraftView.selection, null, 'full missing ID selection does not leak a private preview');
   await actor();
   const ownDraftDownload = await rpc('get_external_packaging_file_v1', [importId(p)]);
   same(Buffer.from(ownDraftDownload.file_base64, 'base64').toString('utf8'), csv([main.pieces[0].barcode]), 'uploader can recover own unconfirmed original');
@@ -296,6 +397,7 @@ try {
   same(view.active.id, importId(newer), 'consultation-only role can read the accepted persistent file');
   same(view.rows.length, 1, 'lot consultation lists the exact still-missing piece');
   same(view.rows[0].traceability_code, main.pieces[0].barcode, 'display preserves long physical barcode exactly');
+  if (selectionMigrations.length) same(view.selection.missing_piece_ids, [main.pieces[0].id], 'real completed reconciliation projects exactly its still-missing piece into consultation documents');
   const download = await rpc('get_external_packaging_file_v1', [importId(p)]);
   same(Buffer.from(download.file_base64, 'base64').toString('utf8'), csv([main.pieces[0].barcode]), 'prior accepted original can be recovered without changing it');
   await assertUnsafeList(BATCH, [main.pieces[1].barcode], 'cannot-reopen-externally-packaged');
@@ -312,6 +414,11 @@ try {
   const rp = await preview(replacement.batch, [replacement.pieces[0].barcode], 'replacement-list.csv', { lot: replacement.lotCode, order: replacement.orderCode });
   same(summary(rp).can_apply, true, 'original barcode and active replacement tag resolve to one root/leaf');
   same(Number(summary(rp).missing_count), 1, 'replacement chain is not counted twice');
+  if (selectionMigrations.length) {
+    const replacementSelection = (await rpc('get_external_packaging_v1', [replacement.batch, 0])).selection;
+    same(replacementSelection.missing_piece_ids, [leaf], 'printable selection carries current replacement leaf separately from the original root');
+    same(replacementSelection.missing_root_piece_ids, [replacement.pieces[0].id], 'root projection still locates the original lot record for a replacement leaf');
+  }
   await rpc('confirm_external_packaging_v1', [importId(rp), replacement.lotCode]);
   await finish(importId(rp));
   same(await ownerScalar('SELECT count(*)::int AS value FROM public.replacement_orders WHERE original_piece_id=$1', [leaf]), 0, 'incoming active replacement does not spawn a replacement of the replacement');
@@ -678,7 +785,7 @@ try {
   await assert.rejects(db.exec(rollback), /EXTERNAL_PACKAGING_ROLLBACK_HAS_EFFECTS/); checks += 1;
   await db.exec('ROLLBACK');
   same(await scalar('SELECT count(*)::int AS value FROM private.external_packaging_imports WHERE state=\'completed\''), retainedBefore, 'refused rollback retains operational imports');
-  console.log(JSON.stringify({ passed: true, checks, migrationPath, privacyMigrations, matchingMigrations, exactProductionBaselines: true, isolatedPostgreSQL: true, productionMutations: 0,
+  console.log(JSON.stringify({ passed: true, checks, migrationPath, privacyMigrations, matchingMigrations, selectionMigrations, exactProductionBaselines: true, isolatedPostgreSQL: true, productionMutations: 0,
     largeFixture }));
 } catch (error) {
   await db.exec('ROLLBACK');
