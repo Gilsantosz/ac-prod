@@ -9,8 +9,8 @@ import CustomTitleBar from '@/components/desktop/CustomTitleBar';
 import EnvironmentBanner from '@/components/layout/EnvironmentBanner';
 
 import PageNotFound from './lib/PageNotFound';
-import { AuthProvider, useAuth } from '@/lib/AuthContext';
-import UserNotRegisteredError from '@/components/UserNotRegisteredError';
+import { AuthProvider } from '@/lib/AuthContext';
+import AuthRouteBoundary from '@/components/auth/AuthRouteBoundary';
 import ScrollToTop from './components/ScrollToTop';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import { Toaster as SonnerToaster } from 'sonner';
@@ -96,30 +96,8 @@ const MissingSupabaseConfiguration = () => (
 
 
 const AuthenticatedApp = () => {
-  const { user, isLoadingAuth, authError, navigateToLogin } = useAuth();
-  // Show loading spinner while checking auth
-  if (isLoadingAuth) {
-    return (
-      <div className="fixed inset-0 flex items-center justify-center">
-        <div className="w-8 h-8 border-4 border-slate-200 border-t-slate-800 rounded-full animate-spin"></div>
-      </div>
-    );
-  }
-
-  // Handle authentication errors
-  if (authError) {
-    if (authError.type === 'user_not_registered') {
-      return <UserNotRegisteredError />;
-    } else if (authError.type === 'auth_required') {
-      // Redirect to login automatically
-      navigateToLogin();
-      return null;
-    }
-  }
-
-  // Render the main app
   return (
-    <Routes>
+    <AuthRouteBoundary><Routes>
       <Route path="/ac-prod/*" element={<AcProdRedirect />} />
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Navigate to="/login" replace />} />
@@ -213,7 +191,7 @@ const AuthenticatedApp = () => {
       </Route>
 
       <Route path="*" element={<PageNotFound />} />
-    </Routes>
+    </Routes></AuthRouteBoundary>
   );
 };
 

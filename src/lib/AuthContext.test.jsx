@@ -15,7 +15,7 @@ vi.mock('@/lib/supabaseClient', () => ({
       getSession: mocks.getSession, getUser: mocks.getUser,
       onAuthStateChange: (listener) => { mocks.authListener = listener; return { data: { subscription: { unsubscribe: vi.fn() } } }; },
     },
-    from: () => ({ select: () => ({ eq: () => ({ maybeSingle: mocks.profile }) }) }),
+    from: () => ({ select: () => ({ eq: () => ({ maybeSingle: () => ({ abortSignal: mocks.profile }) }) }) }),
   },
   clearPersistedAuthSession: mocks.clearPersisted, persistAuthSession: mocks.persist,
   restoreAuthSession: mocks.restore,
@@ -268,14 +268,100 @@ describe('AuthProvider inactivity', () => {
   });
 
   it('não autentica a partir do token local quando getUser não pode validar a sessão', async () => {
-    mocks.getUser.mockReturnValueOnce(new Promise(() => {}));
+    const pending = deferred();
+    mocks.getUser.mockReturnValueOnce(pending.promise);
     await start();
     await advance(3001);
     expect(context.isAuthenticated).toBe(false);
     expect(mocks.profile).not.toHaveBeenCalled();
     expect(mocks.signOut).not.toHaveBeenCalled();
+    await advance(3001);
+    expect(mocks.getUser).toHaveBeenCalledTimes(1);
+    await act(async () => { pending.resolve({ data: { user: authUser } }); });
     await advance(5001);
     expect(context.isAuthenticated).toBe(true);
+  });
+
+  it('cancela a leitura HTTP de perfil expirada antes da próxima tentativa', async () => {
+    const pending = deferred();
+    mocks.profile.mockReturnValueOnce(pending.promise);
+    await start();
+    const signal = mocks.profile.mock.calls[0][0];
+    expect(signal.aborted).toBe(false);
+    await advance(3001);
+    expect(signal.aborted).toBe(true);
+    expect(context.user).toBeNull();
+    await advance(5001);
+    expect(context.isAuthenticated).toBe(true);
+    await act(async () => { pending.resolve({ data: { ...profile, name: 'Resposta antiga' } }); });
+    expect(context.user.name).toBe('Gestor');
+  });
+
+  it('login com Auth válido e perfil 503 preserva sessão e coletas até validar o acesso', async () => {
+    await start();
+    await act(async () => { await context.logout(false); });
+    mocks.clearPersisted.mockClear(); mocks.signOut.mockClear();
+    localStorage.setItem('collection-login-fixture', 'pending');
+    mocks.profile.mockResolvedValueOnce({ data: null, error: { status: 503, code: 'PGRST000' } });
+    let error;
+    await act(async () => { await context.login(authUser.email, 'not-a-real-password').catch(value => { error = value; }); });
+    expect(error.status).toBe(503);
+    expect(context.isAuthenticated).toBe(false);
+    expect(context.authError.type).toBe('auth_unavailable');
+    expect(mocks.clearPersisted).not.toHaveBeenCalled();
+    expect(mocks.signOut).not.toHaveBeenCalled();
+    expect(mocks.lock).toBeNull();
+    expect(localStorage.getItem('collection-login-fixture')).toBe('pending');
+    await advance(5001);
+    expect(context.isAuthenticated).toBe(true);
+    expect(context.user.id).toBe(authUser.id);
+  });
+
+  it('não inicia revalidação de fundo nem outra credencial durante login explícito', async () => {
+    await start();
+    await act(async () => { await context.logout(false); });
+    const pending = deferred();
+    mocks.signIn.mockReturnValueOnce(pending.promise);
+    let loginTask;
+    act(() => { loginTask = context.login(authUser.email, 'not-a-real-password'); });
+    await advance(1);
+    const checks = mocks.getUser.mock.calls.length;
+    await act(async () => { await context.checkUserAuth(); });
+    await act(async () => { await expect(context.login(authUser.email, 'another-password')).rejects.toThrow(/já está em andamento/); });
+    expect(mocks.getUser).toHaveBeenCalledTimes(checks);
+    expect(mocks.signIn).toHaveBeenCalledTimes(1);
+    await act(async () => { pending.resolve({ data: { session, user: authUser } }); await loginTask; });
+    expect(context.isAuthenticated).toBe(true);
+  });
+
+  it('troca explícita de conta nunca conserva perfil nem operador da conta anterior', async () => {
+    mocks.operator = { id: 'old-operator' };
+    await start();
+    const other = { id: 'other-user', email: 'other@example.com' };
+    const otherSession = { ...session, user: other };
+    mocks.signIn.mockResolvedValueOnce({ data: { session: otherSession, user: other } });
+    mocks.profile.mockResolvedValueOnce({ data: { ...other, name: 'Outra conta', role: 'operator', active: true, permissions: { view_dashboards: false } } });
+    await act(async () => { await context.login(other.email, 'not-a-real-password'); });
+    expect(context.user.id).toBe(other.id);
+    expect(context.user.permissions.view_dashboards).toBe(false);
+    expect(mocks.operator).toBeNull();
+    expect(context.isAuthenticated).toBe(true);
+  });
+
+  it.each([
+    { error: { code: 'invalid_credentials', status: 400 }, profileError: null },
+    { error: null, profileError: { data: { ...profile, active: false } } },
+    { error: null, profileError: { data: null, error: { code: '42501', status: 403 } } },
+  ])('login recusado continua bloqueando: %j', async ({ error, profileError }) => {
+    await start();
+    await act(async () => { await context.logout(false); });
+    mocks.signOut.mockClear();
+    if (error) mocks.signIn.mockResolvedValueOnce({ data: {}, error });
+    if (profileError) mocks.profile.mockResolvedValueOnce(profileError);
+    await act(async () => { await context.login(authUser.email, 'not-a-real-password').catch(() => {}); });
+    expect(context.isAuthenticated).toBe(false);
+    expect(mocks.lock.reason).toBe('login_failed');
+    expect(mocks.signOut).toHaveBeenCalledTimes(1);
   });
 
   it.each([

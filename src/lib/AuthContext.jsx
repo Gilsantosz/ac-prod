@@ -22,8 +22,8 @@ import { isAuthAccessDeniedError, isInvalidAuthSessionError } from '@/lib/authEr
 const AuthContext = createContext();
 const AUTH_STEP_TIMEOUT_MS = 3000;
 const AUTH_INIT_TIMEOUT_MS = 12000;
-const withTimeout = (promise, timeoutMs, fallback) => new Promise((resolve, reject) => {
-  const timer = setTimeout(() => resolve(fallback), timeoutMs);
+const withTimeout = (promise, timeoutMs, fallback, onTimeout) => new Promise((resolve, reject) => {
+  const timer = setTimeout(() => { onTimeout?.(); resolve(fallback); }, timeoutMs);
   Promise.resolve(promise).then(resolve, reject).finally(() => clearTimeout(timer));
 });
 const profileAccessError = (code, message) => Object.assign(new Error(message), { code });
@@ -36,9 +36,11 @@ const inactivityError = (minutes) => ({
 const pendingProfiles = new Map();
 const readProfile = async (supabaseUser) => {
   if (!supabaseUser) return null;
+  const controller = new AbortController();
   const { data: profile, error } = await withTimeout(
-    supabase.from('profiles').select('*').eq('id', supabaseUser.id).maybeSingle(),
+    supabase.from('profiles').select('*').eq('id', supabaseUser.id).maybeSingle().abortSignal(controller.signal),
     AUTH_STEP_TIMEOUT_MS, { data: null, error: { code: 'TIMEOUT' } },
+    () => controller.abort(),
   );
   if (error?.code === 'TIMEOUT') throw profileAccessError('PROFILE_UNAVAILABLE', 'Não foi possível validar seu acesso agora. Tente novamente.');
   if (error) throw error;
@@ -69,9 +71,19 @@ const fetchProfile = (supabaseUser, generation) => {
   return pending;
 };
 
-const resolveSessionUser = async (session) => {
+const resolveSessionUser = async (session, pendingChecks, generation) => {
   if (!session?.user) return { user: null, shouldSignOut: false };
-  const result = await withTimeout(supabase.auth.getUser(), AUTH_STEP_TIMEOUT_MS,
+  // The SDK owns a session lock around getUser. A UI deadline must not enqueue
+  // another validation behind the same unfinished network operation.
+  const key = `${session.user.id}:${generation}`;
+  let pending = pendingChecks.get(key);
+  if (!pending) {
+    pending = Promise.resolve().then(() => supabase.auth.getUser());
+    pendingChecks.set(key, pending);
+    const release = () => { if (pendingChecks.get(key) === pending) pendingChecks.delete(key); };
+    void pending.then(release, release);
+  }
+  const result = await withTimeout(pending, AUTH_STEP_TIMEOUT_MS,
     { data: { user: null }, error: { code: 'TIMEOUT' } });
   if (result?.data?.user && !result.error) return { user: result.data.user, shouldSignOut: false };
   if (isInvalidAuthSessionError(result?.error) || isAccessDeniedError(result?.error)) {
@@ -101,6 +113,7 @@ export const AuthProvider = ({ children }) => {
   const loginPendingRef = useRef(false);
   const logoutTaskRef = useRef(null);
   const authCheckInFlightRef = useRef(false);
+  const pendingUserChecksRef = useRef(new Map());
   const checkInactivityRef = useRef(() => false);
   const policy = resolveSessionPolicy(settings, user, operatorSession);
   const policyRef = useRef(policy);
@@ -213,7 +226,7 @@ export const AuthProvider = ({ children }) => {
           if (getPersistedAuthAccessToken()) throw { code: 'AUTH_UNAVAILABLE' };
           return;
         }
-        const resolved = await resolveSessionUser(session);
+        const resolved = await resolveSessionUser(session, pendingUserChecksRef.current, generation);
         if (!isCurrent()) return;
         if (resolved.shouldSignOut) { await endSession('invalid_session', { redirect: false }); return; }
         if (resolved.user) {
@@ -397,7 +410,8 @@ export const AuthProvider = ({ children }) => {
 
   const checkUserAuth = useCallback(async () => {
     let generation = generationRef.current;
-    if (authCheckInFlightRef.current || isAuthSessionLocked() || checkInactivityRef.current()) return;
+    if (authCheckInFlightRef.current || loginPendingRef.current || initializingRef.current
+      || isAuthSessionLocked() || checkInactivityRef.current()) return;
     authCheckInFlightRef.current = true;
     // Background recovery must not unmount the active workstation/scanner.
     if (!userRef.current) setIsLoadingAuth(true);
@@ -410,7 +424,7 @@ export const AuthProvider = ({ children }) => {
       if (generation !== generationRef.current || isAuthSessionLocked()) return;
       if (!session?.user && getPersistedAuthAccessToken()) throw { code: 'AUTH_UNAVAILABLE' };
       generation = alignSessionIdentity(session);
-      const resolved = await resolveSessionUser(session);
+      const resolved = await resolveSessionUser(session, pendingUserChecksRef.current, generation);
       if (generation !== generationRef.current || isAuthSessionLocked()) return;
       if (resolved.shouldSignOut) await endSession('invalid_session');
       else if (resolved.user) {
@@ -468,24 +482,27 @@ export const AuthProvider = ({ children }) => {
   }, [authConnectionError?.type, checkUserAuth]);
 
   const login = async (email, password) => {
+    if (loginPendingRef.current) throw new Error('Uma tentativa de login já está em andamento. Aguarde a resposta.');
+    loginPendingRef.current = true;
+    let generation = ++generationRef.current;
     setIsLoadingAuth(true);
     setAuthError(null);
-    const ready = await withTimeout(Promise.all([
-      logoutTaskRef.current,
-      waitForPendingAuthOperations(),
-    ]).then(() => true), AUTH_STEP_TIMEOUT_MS, false);
-    if (!ready) {
-      setIsLoadingAuth(false);
-      throw new Error('A sessão anterior ainda está sendo encerrada. Aguarde alguns segundos e tente novamente.');
-    }
-    const generation = ++generationRef.current;
-    loginPendingRef.current = true;
-    unlockAuthSession();
     try {
+      const ready = await withTimeout(Promise.all([
+        logoutTaskRef.current,
+        waitForPendingAuthOperations(),
+      ]).then(() => true), AUTH_STEP_TIMEOUT_MS, false);
+      if (!ready) throw profileAccessError('AUTH_UNAVAILABLE', 'A sessão anterior ainda está sendo encerrada. Aguarde alguns segundos e tente novamente.');
+      if (generation !== generationRef.current) throw profileAccessError('AUTH_UNAVAILABLE', 'A tentativa de login foi encerrada. Tente novamente.');
+      unlockAuthSession();
       const result = await withTimeout(signInWithCredentials(email, password), 10000, null);
-      if (generation !== generationRef.current || isAuthSessionLocked()) throw new Error('A tentativa de login foi encerrada. Tente novamente.');
-      if (!result) throw new Error('O servidor demorou para responder. Tente novamente.');
-      if (result.error) throw new Error('E-mail ou senha incorretos.');
+      if (generation !== generationRef.current || isAuthSessionLocked()) throw profileAccessError('AUTH_UNAVAILABLE', 'A tentativa de login foi encerrada. Tente novamente.');
+      if (!result) throw profileAccessError('AUTH_UNAVAILABLE', 'O servidor demorou para responder. Tente novamente.');
+      if (result.error) {
+        if (isInvalidAuthSessionError(result.error)) throw Object.assign(new Error('E-mail ou senha incorretos.'), { code: result.error.code, status: result.error.status });
+        throw result.error;
+      }
+      generation = alignSessionIdentity(result.data.session);
       const profile = await fetchProfile(result.data.user, generation);
       const accepted = await commitSession(profile, result.data.session, generation, { freshLogin: true });
       if (!accepted) throw new Error('A tentativa de login foi encerrada. Tente novamente.');
@@ -493,14 +510,16 @@ export const AuthProvider = ({ children }) => {
       return accepted;
     } catch (error) {
       if (generation === generationRef.current) {
-        await endSession('login_failed', { redirect: false,
-          error: { type: isAccessDeniedError(error) ? 'user_not_registered' : 'invalid_credentials', message: error.message || 'Credenciais inválidas' },
-        });
+        if (isAccessDeniedError(error) || isInvalidAuthSessionError(error)) {
+          await endSession('login_failed', { redirect: false,
+            error: { type: isAccessDeniedError(error) ? 'user_not_registered' : 'invalid_credentials', message: error.message || 'Credenciais inválidas' },
+          });
+        } else await rejectUnauthorizedSession(error);
       }
       throw error;
     } finally {
       loginPendingRef.current = false;
-      if (mountedRef.current) setIsLoadingAuth(false);
+      if (mountedRef.current) { setIsLoadingAuth(false); setAuthChecked(true); }
     }
   };
 

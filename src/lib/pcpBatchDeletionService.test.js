@@ -184,7 +184,7 @@ describe('atomic PCP batch deletion', () => {
     const invalidateQueries = vi.fn().mockResolvedValue(undefined);
     expect(await refreshAfterPcpBatchDeletion({ invalidateQueries })).toBe(true);
     const filter = invalidateQueries.mock.calls[0][0];
-    for (const key of ['pcp-v3', 'pcp-history-images', 'order-consultation', 'pcp-batches', 'general-lot-tracking', 'lotIntegrityData', 'production-lots']) expect(filter.predicate({ queryKey: [key, 'LSM'] })).toBe(true);
+    for (const key of ['pcp-v3', 'pcp-history-images', 'order-consultation', 'pcp-batches', 'general-lot-tracking', 'lotIntegrityData', 'production-lots', 'dashboard-external-completion']) expect(filter.predicate({ queryKey: [key, 'LSM'] })).toBe(true);
     expect(filter.refetchType).toBe('active'); expect(filter.predicate({ queryKey: ['unrelated'] })).toBe(false);
   });
 });

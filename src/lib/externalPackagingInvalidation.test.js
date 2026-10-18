@@ -17,7 +17,7 @@ it('refreshes active operational snapshots after completion and marks inactive p
   client.setQueryDefaults(inactiveKey, { queryFn: inactiveLoad });
   client.setQueryData(inactiveKey, { completed: 0 });
   client.setQueryData(['dailyGoals', 'dashboard'], { target: 200 });
-  const csvKey = ['production', 'dashboard-external-completion', 'user:LSM'];
+  const csvKey = ['dashboard-external-completion', 'user:LSM'];
   client.setQueryData(csvKey, { entries: [] });
   for (const prefix of ['order-consultation', 'lotIntegrityData', 'production-lots', 'replacement-orders', 'packing-progress']) client.setQueryData([prefix, 'same-scope'], {});
   expect(await invalidateExternalPackagingQueries(client)).toBe(true);

@@ -62,6 +62,7 @@ import {
   fetchDashboardQualityContext,
 } from '@/lib/dashboardData';
 import { fetchDashboardExternalCompletionMetrics } from '@/lib/dashboardExternalCompletion';
+import { DASHBOARD_EXTERNAL_COMPLETION_QUERY_ROOT, dashboardExternalCompletionRefreshOptions } from '@/lib/dashboardExternalCompletionQuery';
 
 const PANEL_IDS = ['productivity', 'generalLotProgress', 'hourly', 'cellChart', 'productionMix', 'shiftChart', 'weeklyTrend', 'realtimeProgress', 'monthlyTracker', 'goalProgress'];
 
@@ -112,12 +113,10 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
 
   const { data: externalMetrics, isFetching: externalLoading, isError: externalError,
     dataUpdatedAt: externalUpdatedAt, refetch: refetchExternal } = useQuery({
-    queryKey: ['production', 'dashboard-external-completion', userId, scope.id, scope.cellNames, filters.date, filters.year, selectedPeriod.mode, selectedPeriod.from, selectedPeriod.to],
+    queryKey: [DASHBOARD_EXTERNAL_COMPLETION_QUERY_ROOT, userId, scope.id, scope.cellNames, filters.date, filters.year, selectedPeriod.mode, selectedPeriod.from, selectedPeriod.to],
     queryFn: ({ signal }) => fetchDashboardExternalCompletionMetrics(filters.date, filters.year, { ...periodOptions, signal }),
     enabled: selectedPeriod.valid,
-    staleTime: 10_000,
-    refetchOnMount: true,
-    refetchInterval: annualMode ? false : 60_000,
+    ...dashboardExternalCompletionRefreshOptions({ annualMode }),
   });
   const physicalEntries = useMemo(() => all.filter((entry) => entry.source !== 'official_missing_csv'), [all]);
   const volumeEntries = useMemo(() => [...physicalEntries, ...(externalMetrics?.entries || [])], [physicalEntries, externalMetrics]);

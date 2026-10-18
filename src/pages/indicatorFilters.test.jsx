@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, useLocation } from 'react-router-dom';
+import { invalidateExternalPackagingQueries } from '@/lib/externalPackagingInvalidation.mjs';
 
 const mocks = vi.hoisted(() => ({ production: vi.fn(), goals: vi.fn(), report: vi.fn(), quality: vi.fn(), external: vi.fn() }));
 vi.mock('@/lib/dashboardData', () => ({ fetchDashboardProductionEntries: mocks.production, fetchDashboardGoalContext: mocks.goals, fetchDashboardQualityContext: mocks.quality, fetchDashboardYearBounds: async () => ({ oldestDate: '2025-01-01', newestDate: '2026-12-31' }) }));
@@ -49,8 +50,7 @@ import OEE from './OEE';
 const row = (date, cell, produced, shift = '1º Turno', extra = {}) => ({ date, cell, produced, target: produced * 2, shift, hour: '08:00', scrap: 0, downtime: 0, lot_id: `${cell}-${date}-${shift}`, ...extra });
 const entries = [row('2026-08-01', 'Corte', 10), row('2026-08-01', 'Corte', 30, '2º Turno'), row('2026-08-01', 'Bordo', 200), row('2026-08-01', 'Embalagem', 50), row('2026-08-02', 'Corte', 90), row('2025-08-01', 'Corte', 7), row('2026-08-01', 'Corte', 999, '1º Turno', { approval_status: 'reversed' })];
 const data = (testId) => JSON.parse(screen.getByTestId(testId).textContent);
-function mount(Page, initialEntries = ['/']) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+function mount(Page, initialEntries = ['/'], client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })) {
   render(<QueryClientProvider client={client}><MemoryRouter initialEntries={initialEntries}><Page /></MemoryRouter></QueryClientProvider>);
   return userEvent.setup();
 }
@@ -83,7 +83,8 @@ describe('filtros conectados aos indicadores e gráficos', () => {
     const csv = { id: 'csv-cut', date: '2026-08-01', hour: '10:00', cell: 'Corte', shift: 'Não informado no arquivo', source: 'official_missing_csv',
       entry_mode: 'external_completion', metric_unit: 'pieces', produced: 2096, pieces_quantity: 2096, measurement_complete: true };
     mocks.external.mockResolvedValue({ version: 1, entries: [csv], cutting: [], coverage: {}, warnings: [] });
-    mount(Dashboard);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    mount(Dashboard, ['/'], client);
     fireEvent.change(screen.getByLabelText('Data do painel'), { target: { value: '2026-08-01' } });
     await selectRadix('Célula do painel', 'Corte');
     await waitFor(() => expect(data('dashboard-export').map((entry) => entry.produced)).toEqual([2096]));
@@ -95,6 +96,18 @@ describe('filtros conectados aos indicadores e gráficos', () => {
     expect(data('physical-analysis').some((entry) => entry.source === 'official_missing_csv')).toBe(false);
     expect(screen.getByTestId('executive-kpis').querySelector('[data-kpi="attainment"]')).toHaveTextContent('CSV sem turno informado');
     expect(screen.getByLabelText('Origem das conclusões por CSV')).toHaveTextContent('hora indicam o registro da conciliação');
+    const query = client.getQueryCache().findAll({ queryKey: ['dashboard-external-completion'], type: 'active' })[0];
+    expect(query.meta).toEqual({ manualRecoveryOnError: true, minRefreshIntervalMs: 60_000 });
+    const before = mocks.external.mock.calls.length;
+    await act(async () => {
+      for (let event = 0; event < 10; event++) await client.invalidateQueries({ queryKey: ['production'] });
+    });
+    expect(mocks.external.mock.calls).toHaveLength(before);
+    expect(screen.getByTestId('executive-kpis').querySelector('[data-kpi="produced"]')).toHaveTextContent('2.096');
+    mocks.external.mockResolvedValue({ version: 1, entries: [{ ...csv, produced: 2097, pieces_quantity: 2097 }], cutting: [], coverage: {}, warnings: [] });
+    await act(async () => { expect(await invalidateExternalPackagingQueries(client)).toBe(true); });
+    await waitFor(() => expect(screen.getByTestId('executive-kpis').querySelector('[data-kpi="produced"]')).toHaveTextContent('2.097'));
+    expect(mocks.external.mock.calls).toHaveLength(before + 1);
     await selectRadix('Turno do painel', '1º Turno');
     await waitFor(() => expect(data('dashboard-export').every((entry) => entry.source !== 'official_missing_csv')).toBe(true));
     expect(screen.getByLabelText('Origem das conclusões por CSV')).toHaveTextContent('O turno selecionado exclui');

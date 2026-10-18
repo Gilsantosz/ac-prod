@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { workspaceFetch, getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { runtimeEnvironment } from '@/lib/runtimeEnvironment';
 import { isAuthAccessDeniedError, isInvalidAuthSessionError } from '@/lib/authErrors';
+import { createAuthDeadlineFetch } from '@/lib/authDeadlineFetch';
 
 // ✅ SEGURO: Apenas a chave anon (pública) é usada no frontend.
 // A SERVICE_ROLE_KEY nunca é usada aqui — toda autorização é controlada por RLS no PostgreSQL.
@@ -170,7 +171,7 @@ if (typeof window !== 'undefined' && /\/reset-password\/?$/.test(window.location
 }
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
-  global: { fetch: workspaceFetch },
+  global: { fetch: createAuthDeadlineFetch(workspaceFetch) },
   auth: {
     autoRefreshToken: true,
     persistSession: true,
