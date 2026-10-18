@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 const service = vi.hoisted(() => ({
   applyExternalPackagingChunk: vi.fn(), confirmExternalPackaging: vi.fn(), downloadExternalPackagingFile: vi.fn(),
@@ -336,12 +336,195 @@ describe('painel de faltantes de embalagem por arquivo', () => {
   it('pages retained missing rows without omitting later rows', async () => {
     service.loadExternalPackaging.mockResolvedValue({ ...base, active: { ...summary, state: 'completed' }, rows: [missing], has_more: true });
     render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Ver mais faltantes' }));
     const next = await screen.findByRole('button', { name: 'Próxima' });
     service.loadExternalPackaging.mockResolvedValue({ ...base, active: { ...summary, state: 'completed' }, rows: [{ ...missing, source_row: 102, traceability_code: 'FINAL-001' }], has_more: false });
     await userEvent.click(next);
     expect(await screen.findByText(/FINAL-001/)).toBeInTheDocument();
     expect(service.loadExternalPackaging).toHaveBeenLastCalledWith('batch-1', 'sector-lsm', undefined, 100);
     expect(screen.getByRole('button', { name: 'Próxima' })).toBeDisabled();
+  });
+
+  it('keeps saved preview counts visible while initially showing only three missing pieces', async () => {
+    const rows = Array.from({ length: 7 }, (_, index) => ({ ...missing, piece_id: `piece-${index + 1}`, source_row: index + 2, piece_name: `PRODUTO ${index + 1}` }));
+    service.loadExternalPackaging.mockResolvedValue({ ...base, latest: { ...summary, total: 2103, missing_count: 7, completion_count: 2096 }, rows });
+    render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" />);
+    const expand = await screen.findByRole('button', { name: 'Ver mais faltantes' });
+    expect(expand).toHaveAttribute('aria-expanded', 'false');
+    expect(document.getElementById(expand.getAttribute('aria-controls'))).toContainElement(screen.getByRole('table'));
+    expect(screen.getAllByRole('row')).toHaveLength(4);
+    expect(screen.getByText('PRODUTO 1')).toBeInTheDocument();
+    expect(screen.queryByText('PRODUTO 4')).not.toBeInTheDocument();
+    expect(screen.getByText('Peças faltantes no CSV').closest('div')).toHaveTextContent('7');
+    expect(screen.getByText('Baixas no complemento').closest('div')).toHaveTextContent('2.096');
+    expect(screen.getByText('Exibindo 1–3 unidades ou pendências da conciliação · há mais resultados')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Próxima' })).not.toBeInTheDocument();
+    await userEvent.click(expand);
+    expect(screen.getByRole('button', { name: 'Recolher faltantes' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getAllByRole('row')).toHaveLength(8);
+    expect(screen.getByText('PRODUTO 7')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Recolher faltantes' }));
+    expect(screen.queryByText('PRODUTO 7')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('row')).toHaveLength(4);
+    expect(service.loadExternalPackaging).toHaveBeenCalledOnce();
+    expect(service.confirmExternalPackaging).not.toHaveBeenCalled();
+    expect(service.applyExternalPackagingChunk).not.toHaveBeenCalled();
+  });
+
+  it('loads later pages only on demand and returns to the first three pieces when collapsed', async () => {
+    const rows = Array.from({ length: 100 }, (_, index) => ({ ...missing, piece_id: `piece-${index + 1}`, source_row: index + 2, piece_name: `PRODUTO ${index + 1}` }));
+    const first = { ...base, active: { ...summary, state: 'completed', missing_count: 101 }, rows, has_more: true };
+    service.loadExternalPackaging.mockResolvedValue(first);
+    render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Ver mais faltantes' }));
+    expect(screen.getByText('PRODUTO 100')).toBeInTheDocument();
+    expect(service.loadExternalPackaging).toHaveBeenCalledOnce();
+    service.loadExternalPackaging.mockResolvedValue({ ...first, rows: [{ ...missing, source_row: 102, piece_name: 'PRODUTO 101' }], has_more: false });
+    await userEvent.click(screen.getByRole('button', { name: 'Próxima' }));
+    expect(await screen.findByText('PRODUTO 101')).toBeInTheDocument();
+    expect(screen.getByText('Exibindo 101–101 unidades ou pendências da conciliação')).toBeInTheDocument();
+    expect(service.loadExternalPackaging).toHaveBeenLastCalledWith('batch-1', 'sector-lsm', undefined, 100);
+    service.loadExternalPackaging.mockResolvedValue(first);
+    await userEvent.click(screen.getByRole('button', { name: 'Recolher faltantes' }));
+    expect(await screen.findByText('PRODUTO 1')).toBeInTheDocument();
+    expect(screen.queryByText('PRODUTO 4')).not.toBeInTheDocument();
+    expect(screen.queryByText('PRODUTO 101')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ver mais faltantes' })).toHaveAttribute('aria-expanded', 'false');
+    expect(service.loadExternalPackaging).toHaveBeenLastCalledWith('batch-1', 'sector-lsm', undefined, 0);
+  });
+
+  it('reloads persisted rows with a compact initial view and resets expansion when changing lots', async () => {
+    const rows = Array.from({ length: 7 }, (_, index) => ({ ...missing, piece_id: `piece-${index + 1}`, source_row: index + 2, piece_name: `PRODUTO ${index + 1}` }));
+    service.loadExternalPackaging.mockResolvedValue({ ...base, active: { ...summary, state: 'completed' }, rows });
+    const { rerender } = render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Ver mais faltantes' }));
+    expect(screen.getByText('PRODUTO 7')).toBeInTheDocument();
+    rerender(<ExternalPackagingPanel batchId="batch-2" sectorId="sector-lsm" />);
+    expect(await screen.findByRole('button', { name: 'Ver mais faltantes' })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('PRODUTO 7')).not.toBeInTheDocument();
+    expect(screen.getByText('PRODUTO 1')).toBeInTheDocument();
+    expect(service.readExternalPackagingFile).not.toHaveBeenCalled();
+  });
+
+  it('does not add expansion or pagination controls when the retained result fits in the compact view', async () => {
+    service.loadExternalPackaging.mockResolvedValue({ ...base, active: { ...summary, state: 'completed' }, rows: [missing] });
+    render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" />);
+    expect(await screen.findByRole('table')).toBeInTheDocument();
+    expect(screen.getByText('Exibindo 1–1 unidades ou pendências da conciliação')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Ver mais faltantes' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Próxima' })).not.toBeInTheDocument();
+  });
+
+  it('reports scoped persisted data to the parent and clears its selection after a failed refresh', async () => {
+    const selection = { import_id: 'import-1', missing_piece_ids: ['piece-1'], missing_count: 1 };
+    const result = { ...base, active: { ...summary, state: 'completed' }, rows: [missing], selection };
+    const onDataLoaded = vi.fn();
+    service.loadExternalPackaging.mockResolvedValue(result);
+    const { rerender } = render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" onDataLoaded={onDataLoaded} />);
+    await screen.findByRole('table');
+    expect(onDataLoaded).toHaveBeenNthCalledWith(1, null);
+    expect(onDataLoaded).toHaveBeenLastCalledWith(result);
+    const nextCallback = vi.fn();
+    rerender(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" onDataLoaded={nextCallback} />);
+    expect(service.loadExternalPackaging).toHaveBeenCalledOnce();
+    service.loadExternalPackaging.mockRejectedValue(new Error('Consulta indisponível.'));
+    await userEvent.click(screen.getByRole('button', { name: 'Atualizar conciliação de embalagem' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Consulta indisponível.');
+    expect(nextCallback).toHaveBeenLastCalledWith(null);
+    expect(onDataLoaded).toHaveBeenCalledTimes(2);
+    expect(service.confirmExternalPackaging).not.toHaveBeenCalled();
+  });
+
+  it('reloads persisted data for a new refresh token without resetting the upload draft or declaration', async () => {
+    const onDataLoaded = vi.fn();
+    const original = { ...base, batch_id: 'batch-1', active: { ...summary, state: 'completed' }, rows: [missing] };
+    const updated = { ...original, active: { ...original.active, id: 'import-2', file_name: 'faltantes-atualizados.csv' }, rows: [{ ...missing, traceability_code: 'ATUALIZADO-002' }] };
+    service.loadExternalPackaging.mockResolvedValue(original);
+    const { rerender } = render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" refreshToken={0} onDataLoaded={onDataLoaded} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Conciliar faltantes por CSV' }));
+    await userEvent.upload(screen.getByLabelText('CSV de peças ainda não embaladas'), selected);
+    await userEvent.click(declaration());
+    expect(screen.getByRole('button', { name: 'Gerar prévia do arquivo' })).toBeEnabled();
+    service.loadExternalPackaging.mockResolvedValue(updated);
+    rerender(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" refreshToken={1} onDataLoaded={onDataLoaded} />);
+    await waitFor(() => expect(onDataLoaded).toHaveBeenLastCalledWith(updated));
+    expect(service.loadExternalPackaging).toHaveBeenCalledTimes(2);
+    expect(service.loadExternalPackaging).toHaveBeenLastCalledWith('batch-1', 'sector-lsm', expect.any(AbortSignal), 0);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(declaration()).toBeChecked();
+    expect(screen.getByText(/faltantes.csv · 1 registros/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Gerar prévia do arquivo' })).toBeEnabled();
+    rerender(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" refreshToken={1} onDataLoaded={onDataLoaded} />);
+    expect(service.loadExternalPackaging).toHaveBeenCalledTimes(2);
+    expect(service.previewExternalPackaging).not.toHaveBeenCalled();
+    expect(service.confirmExternalPackaging).not.toHaveBeenCalled();
+  });
+
+  it('ignores a refresh response from the previous lot after the consultation scope changes', async () => {
+    const onDataLoaded = vi.fn();
+    const original = { ...base, batch_id: 'batch-1', active: { ...summary, state: 'completed' }, rows: [missing] };
+    const changed = { ...base, batch_id: 'batch-2', lot_code: '15925', active: { ...summary, id: 'import-2', state: 'completed', file_name: 'novo-lote.csv' }, rows: [{ ...missing, traceability_code: 'NOVO-LOTE-002' }] };
+    const stale = { ...original, rows: [{ ...missing, traceability_code: 'REFRESH-LOTE-ANTERIOR' }] };
+    let finishOldRefresh;
+    service.loadExternalPackaging.mockResolvedValue(original);
+    const { rerender } = render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" refreshToken={0} onDataLoaded={onDataLoaded} />);
+    await screen.findByText('Arquivo vigente: faltantes.csv');
+    service.loadExternalPackaging.mockImplementationOnce(() => new Promise(resolve => { finishOldRefresh = resolve; }));
+    rerender(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" refreshToken={1} onDataLoaded={onDataLoaded} />);
+    await waitFor(() => expect(service.loadExternalPackaging).toHaveBeenCalledTimes(2));
+    service.loadExternalPackaging.mockResolvedValue(changed);
+    rerender(<ExternalPackagingPanel batchId="batch-2" sectorId="sector-lsm" refreshToken={1} onDataLoaded={onDataLoaded} />);
+    expect(await screen.findByText('NOVO-LOTE-002')).toBeInTheDocument();
+    await act(async () => { finishOldRefresh(stale); });
+    expect(onDataLoaded).toHaveBeenLastCalledWith(changed);
+    expect(onDataLoaded).not.toHaveBeenCalledWith(stale);
+    expect(screen.queryByText('REFRESH-LOTE-ANTERIOR')).not.toBeInTheDocument();
+    expect(screen.getByText('Arquivo vigente: novo-lote.csv')).toBeInTheDocument();
+    expect(service.loadExternalPackaging).toHaveBeenCalledTimes(3);
+    expect(service.confirmExternalPackaging).not.toHaveBeenCalled();
+  });
+
+  it('keeps a confirmed chunk operation running when a controlled read refresh arrives', async () => {
+    const applying = { ...summary, state: 'applying', processed: 1 };
+    const finished = { ...summary, state: 'completed', processed: 3 };
+    const onApplied = vi.fn();
+    let finishChunk;
+    service.loadExternalPackaging.mockResolvedValue({ ...base, latest: applying });
+    service.applyExternalPackagingChunk
+      .mockImplementationOnce(() => new Promise(resolve => { finishChunk = resolve; }))
+      .mockResolvedValue(finished);
+    const { rerender } = render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" refreshToken={0} onApplied={onApplied} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Retomar processamento' }));
+    rerender(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" refreshToken={1} onApplied={onApplied} />);
+    await waitFor(() => expect(service.loadExternalPackaging).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole('button', { name: 'Retomar processamento' })).toBeDisabled();
+    expect(service.applyExternalPackagingChunk).toHaveBeenCalledTimes(1);
+    service.loadExternalPackaging.mockResolvedValue({ ...base, latest: finished, active: finished });
+    await act(async () => { finishChunk({ ...applying, processed: 2 }); });
+    expect(await screen.findByText('Arquivo vigente: faltantes.csv')).toBeInTheDocument();
+    expect(service.applyExternalPackagingChunk).toHaveBeenCalledTimes(2);
+    expect(onApplied).toHaveBeenCalledOnce();
+    expect(service.confirmExternalPackaging).not.toHaveBeenCalled();
+  });
+
+  it('replaces an earlier locally created preview summary with a newer persisted preview on refresh', async () => {
+    const { rerender } = render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" refreshToken={0} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Conciliar faltantes por CSV' }));
+    await userEvent.upload(screen.getByLabelText('CSV de peças ainda não embaladas'), selected);
+    await userEvent.click(declaration());
+    service.loadExternalPackaging.mockResolvedValue({ ...base, latest: summary, rows: [missing] });
+    await userEvent.click(screen.getByRole('button', { name: 'Gerar prévia do arquivo' }));
+    await screen.findByText('Prévia salva · faltantes.csv');
+    await userEvent.click(screen.getByRole('button', { name: 'Fechar', exact: true }));
+    const newer = { ...summary, id: 'import-newer', file_name: 'faltantes-mais-recentes.csv', missing_count: 2, completion_count: 1 };
+    service.loadExternalPackaging.mockResolvedValue({ ...base, latest: newer, rows: [missing] });
+    rerender(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" refreshToken={1} />);
+    expect(await screen.findByText('Prévia salva: faltantes-mais-recentes.csv. Nenhuma baixa desta prévia foi aplicada.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Revisar prévia' }));
+    expect(screen.getByText('Prévia salva · faltantes-mais-recentes.csv')).toBeInTheDocument();
+    expect(declaration()).not.toBeChecked();
+    expect(screen.getByLabelText('Confirmação do lote geral')).toHaveValue('');
+    expect(service.confirmExternalPackaging).not.toHaveBeenCalled();
   });
 
   it('does not retain a previous lot file or preview after switching lot scope', async () => {

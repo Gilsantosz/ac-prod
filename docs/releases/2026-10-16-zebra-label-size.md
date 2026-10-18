@@ -1,3 +1,5 @@
+> Histórico: dimensões e duração da URL desta versão foram substituídas por [Etiquetas 105 × 90 mm e sentido do papel](2026-10-18-zebra-label-print-feed.md).
+
 # Etiquetas Zebra: formato físico 100 × 80 mm
 
 ## Correção

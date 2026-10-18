@@ -60,7 +60,19 @@ export function createVectorLabelPage(documentRef, metrics, draw) {
   return svg;
 }
 
-/** Request the browser's printer dialog directly; never create a blob URL or download. */
+/** Keep the native PDF usable for a long print selection; release only when its tab closes.
+ * Revoking after an arbitrary timeout can invalidate a large label job before printing.
+ */
+export function retainPieceLabelPdf(viewer, url, urlApi = URL) {
+  const timer = setInterval(() => {
+    if (!viewer.closed) return;
+    clearInterval(timer);
+    urlApi.revokeObjectURL(url);
+  }, 1000);
+  timer?.unref?.();
+}
+
+/** Legacy SVG print surface retained for compatibility; production labels use the PDF viewer. */
 export async function openPieceLabelPrintDialog(viewer, pages, assertWorkspace) {
   if (viewer.closed) throw new Error('A janela de impressão foi fechada. Clique em Imprimir etiquetas novamente.');
   assertWorkspace();

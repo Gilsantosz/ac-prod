@@ -2,6 +2,7 @@ import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { createPieceLabelsPdf, exportPieceLabels } from './exportPieceLabels';
 import { buildPieceLabelData, selectPieceLabels } from './pieceLabelModel';
 import { decorateConsultationPieces } from './orderConsultationModel.mjs';
+import { retainPieceLabelPdf } from './pieceLabelPrint.mjs';
 import { sectorRuntime } from './sectorWorkspaceRuntime.mjs';
 const mocks = vi.hoisted(() => ({ sources: vi.fn(), docs: [], createUrl: vi.fn(), revokeUrl: vi.fn(), onCreate: null }));
 vi.mock('./pieceLabelDrawingService', () => ({ loadPieceLabelDrawings: async () => ({ warnings: [] }) }));
@@ -23,18 +24,53 @@ beforeEach(() => {
 });
 afterEach(() => { sectorRuntime.reset(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 describe('Etiquetas PDF vetoriais', () => {
-  it('makes one exact horizontal 100 × 80 mm vector page per piece with bold identifiers and no lot barcode', async () => {
+  it('makes one exact horizontal 105 × 90 mm vector page per piece with bold identifiers and no lot barcode', async () => {
     const data = labels(); const doc = await createPieceLabelsPdf([data[0], { ...data[0], ETIQUETA: '2/2' }]);
-    expect(doc.getNumberOfPages()).toBe(2); expect(doc.internal.pageSize.getWidth()).toBeCloseTo(100, 3); expect(doc.internal.pageSize.getHeight()).toBeCloseTo(80, 3);
+    expect(doc.getNumberOfPages()).toBe(2); expect(doc.internal.pageSize.getWidth()).toBeCloseTo(105, 3); expect(doc.internal.pageSize.getHeight()).toBeCloseTo(90, 3);
     for (let page=1;page<=2;page++) {
       doc.setPage(page);
-      expect(doc.internal.pageSize.getWidth()).toBeCloseTo(100,3);
-      expect(doc.internal.pageSize.getHeight()).toBeCloseTo(80,3);
+      expect(doc.internal.pageSize.getWidth()).toBeCloseTo(105,3);
+      expect(doc.internal.pageSize.getHeight()).toBeCloseTo(90,3);
     }
     const pdf = doc.output(); expect(pdf).toContain('/PrintScaling /None'); expect(pdf).toContain('/PickTrayByPDFSize true'); expect(pdf).not.toContain('/Subtype /Image');
     const page = doc.internal.pages[1].join('\n'); expect(page).toContain('(143364) Tj'); expect(page).toContain('(15587) Tj');
     expect(page).toMatch(/\/F2 17 Tf[\s\S]*?\(143364\) Tj/); expect(page).toMatch(/\/F2 15 Tf[\s\S]*?\(15587\) Tj/);
     expect(page).not.toContain('Código do lote'); expect(page).toContain('(SOR03.000019541) Tj');
+  });
+  it('matches a 90 mm printhead-width feed without scaling the horizontal artwork or rotating the PDF page', async () => {
+    const data = labels();
+    const doc = await createPieceLabelsPdf([data[0], { ...data[0], ETIQUETA: '2/2' }], { feedOrientation: 'tall' });
+    expect(doc.getNumberOfPages()).toBe(2);
+    for (let page = 1; page <= 2; page++) {
+      doc.setPage(page);
+      expect(doc.internal.pageSize.getWidth()).toBeCloseTo(90, 3);
+      expect(doc.internal.pageSize.getHeight()).toBeCloseTo(105, 3);
+      const stream = doc.internal.pages[page].join('\n');
+      expect(stream).toContain('0. -1. 1. 0. -42.51969 297.6378 cm');
+      expect(stream).toContain('(143364) Tj');
+    }
+    const pdf = doc.output();
+    expect(pdf).not.toContain('/Rotate');
+    expect(pdf).toContain('/Version /1.7');
+    expect(pdf).toContain('/PrintArea /MediaBox');
+    expect(pdf).toContain('/PrintClip /MediaBox');
+    expect(pdf).toContain('/Duplex /Simplex');
+    expect(pdf).toContain('/NumCopies 1');
+    await expect(createPieceLabelsPdf(data, { feedOrientation: 'guess' })).rejects.toThrow(/posição do papel/);
+  });
+  it('keeps PDF URLs alive while the viewer is open, even after a minute, and revokes when it closes', async () => {
+    vi.useFakeTimers();
+    try {
+      const viewer = { closed: false };
+      retainPieceLabelPdf(viewer, 'blob:labels');
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(mocks.revokeUrl).not.toHaveBeenCalled();
+      viewer.closed = true;
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(mocks.revokeUrl).toHaveBeenCalledExactlyOnceWith('blob:labels');
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(mocks.revokeUrl).toHaveBeenCalledOnce();
+    } finally { vi.useRealTimers(); }
   });
   it('traces the actual drawing as native vector rectangles with dimensions and B1 meters', async () => {
     const data = { ...labels()[0], DESENHO_VETOR: { width: 100, height: 60, rects: [[0,0,100,2],[0,58,100,2],[0,0,2,60],[98,0,2,60],[30,20,4,4]] },
@@ -89,11 +125,24 @@ describe('Etiquetas PDF vetoriais', () => {
     expect(mocks.createUrl.mock.calls[0][0].type).toBe('application/pdf');
     expect(viewer.location.replace).toHaveBeenCalledWith('blob:http://localhost/etiquetas');
     expect(preview.querySelector('svg,iframe,embed,object,script')).toBeNull();
-    expect(mocks.docs[0].internal.pageSize.getWidth()).toBeCloseTo(100,3);
-    expect(mocks.docs[0].internal.pageSize.getHeight()).toBeCloseTo(80,3);
+    expect(mocks.docs[0].internal.pageSize.getWidth()).toBeCloseTo(105,3);
+    expect(mocks.docs[0].internal.pageSize.getHeight()).toBeCloseTo(90,3);
     expect(mocks.docs[0].output()).toContain('/PrintScaling /None');
     const page = mocks.docs[0].internal.pages[1].join('\n');
     expect(page).toContain('(16/10/2026) Tj'); expect(page).toContain('(09:00:00) Tj');
+  });
+  it('exports the chosen feed profile in every page and the output filename', async () => {
+    const result = await exportPieceLabels(input(), { feedOrientation: 'tall' });
+    expect(result.pageFormat).toMatchObject({ width: 90, height: 105, orientation: 'portrait' });
+    expect(result.filename).toContain('etiquetas-90x105-');
+    expect(mocks.docs[0].save).toHaveBeenCalledWith(result.filename);
+    expect(mocks.docs[0].internal.pageSize.getWidth()).toBeCloseTo(90, 3);
+    expect(mocks.docs[0].internal.pageSize.getHeight()).toBeCloseTo(105, 3);
+  });
+  it('rejects an unknown feed profile before opening a tab or reading any piece source', async () => {
+    const open = vi.spyOn(window, 'open');
+    await expect(exportPieceLabels(input(), { print: true, feedOrientation: 'automatic' })).rejects.toThrow(/posição do papel/);
+    expect(open).not.toHaveBeenCalled(); expect(mocks.sources).not.toHaveBeenCalled();
   });
   it('does not turn a blocked print window into a download', async () => {
     vi.spyOn(window, 'open').mockReturnValue(null);
