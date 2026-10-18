@@ -32,7 +32,8 @@ import {
 import PcpPlanningTab from '@/components/promob/PcpPlanningTab';
 import PcpImportTab from '@/components/promob/PcpImportTab';
 import PcpHistoryImageStatus from '@/components/promob/PcpHistoryImageStatus';
-import { loadPcpImageHistory } from '@/lib/pcpImageHistory';
+import { pcpImageHistoryQueryOptions } from '@/lib/pcpImageHistoryQuery';
+import { loadPcpImportForResume, PCP_RESUMABLE_STATUSES } from '@/lib/pcpImportResume';
 import PcpRevisionLog from '@/components/promob/PcpRevisionLog';
 import ApiConfigTab from '@/components/promob/ApiConfigTab';
 import { getPcpV3Context } from '@/lib/pcpV3Service';
@@ -57,6 +58,8 @@ export default function PromobIntegration() {
   const activeTab = allowedTabs.includes(requestedTab) ? requestedTab : canEdit ? 'import' : 'orders';
   const [importMode, setImportMode] = useState('promob');
   const [preselectedPcpFile, setPreselectedPcpFile] = useState(null);
+  const [preselectedPcpImport, setPreselectedPcpImport] = useState(null);
+  const [preparingResume, setPreparingResume] = useState(null);
   
   // Estados para o Histórico de Importações
   const [batches, setBatches] = useState([]);
@@ -65,14 +68,9 @@ export default function PromobIntegration() {
   const [batchSearch, setBatchSearch] = useState('');
   const [batchStatusFilter, setBatchStatusFilter] = useState('');
   const [loadingBatches, setLoadingBatches] = useState(false);
-  const imageHistory = useQuery({
-    queryKey: ['pcp-history-images', workspace?.context?.id, user?.id, user?.permission_version,
-      batches.map(batch => `${batch.id}:${batch.status}:${batch.total_parts || 0}`).sort()],
-    queryFn: ({ signal }) => loadPcpImageHistory(batches.map(batch => batch.id), signal),
-    enabled: activeTab === 'history' && Boolean(workspace?.context?.id && user?.id && batches.length),
-    staleTime: 10000,
-    refetchInterval: query => query.state.data?.some(item => Number(item.missing_images) > 0) ? 15000 : false,
-  });
+  const imageHistory = useQuery(pcpImageHistoryQueryOptions({
+    active: activeTab === 'history', user, context: workspace?.context, batches,
+  }));
   const imagesByBatch = new Map((imageHistory.data || []).map(item => [item.batch_id, item]));
 
   // Estados para Exclusão de Lotes de Importação
@@ -263,6 +261,26 @@ export default function PromobIntegration() {
     setBatchToDelete(batch);
     setDeletePassword('');
     setIsDeleteModalOpen(true);
+  };
+
+  const prepareImportResume = async (batch) => {
+    if (!canEdit || preparingResume) return;
+    const identity = deleteIdentity;
+    const assertCurrent = () => {
+      if (!deleteMounted.current || currentDeleteIdentity.current !== identity) throw new Error('A conta ou o setor mudou. Selecione novamente a importação no Histórico.');
+    };
+    setPreparingResume(batch.id);
+    try {
+      const resumed = await loadPcpImportForResume(supabase, batch.id, {
+        accountId: user?.id, sectorId: workspace?.context?.id, generation: workspace?.context?.generation,
+      }, assertCurrent);
+      assertCurrent();
+      setPreselectedPcpImport(resumed.import);
+      setPreselectedPcpFile(resumed.file);
+      handleTabChange('import');
+    } catch (error) {
+      if (deleteMounted.current && currentDeleteIdentity.current === identity) toast.error(`Não foi possível preparar a retomada: ${error.message}`);
+    } finally { if (deleteMounted.current) setPreparingResume(null); }
   };
 
   const confirmBatchDelete = async (e) => {
@@ -608,7 +626,7 @@ export default function PromobIntegration() {
           : <PcpPlanningTab release={pcpRelease.data} onDownloadOriginal={downloadOriginalFile} />}</TabsContent>
         {/* ── 1. Entrada / Importação do PCP ─────────────────────────── */}
         <TabsContent value="import" className="space-y-6 outline-none">
-          {canEdit && <PcpImportTab preselectedFile={preselectedPcpFile} clearPreselected={() => setPreselectedPcpFile(null)} onPlanImport={pcpRelease.data?.enabled ? planImport : undefined} />}
+          {canEdit && <PcpImportTab preselectedFile={preselectedPcpFile} preselectedImport={preselectedPcpImport} clearPreselected={() => { setPreselectedPcpFile(null); setPreselectedPcpImport(null); }} onPlanImport={pcpRelease.data?.enabled ? planImport : undefined} />}
           <Card className="flex flex-wrap items-center justify-between gap-4 p-5">
             <div><h3 className="text-sm font-semibold">Já importou o arquivo?</h3><p className="mt-1 text-xs text-muted-foreground">Abra o Histórico para planejar a origem existente.</p></div>
             <Button variant="outline" onClick={() => handleTabChange('history')}><History className="mr-2 h-4 w-4" />Abrir Histórico</Button>
@@ -619,7 +637,7 @@ export default function PromobIntegration() {
         <TabsContent value="history" className="space-y-5 outline-none rounded-3xl border border-border bg-card p-4 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div><h2 className="text-lg font-bold">Histórico de importações</h2><p className="mt-1 text-xs text-muted-foreground">Consulte o original, a cobertura das imagens ou planeje uma importação já processada.</p></div>
-            <Button variant="outline" size="sm" disabled={loadingBatches || imageHistory.isFetching} onClick={() => { fetchBatches(); imageHistory.refetch(); }}><RefreshCw className="mr-2 h-4 w-4" />Atualizar histórico</Button>
+            <Button variant="outline" size="sm" disabled={loadingBatches || imageHistory.isFetching} onClick={() => { fetchBatches(); imageHistory.refetch({ cancelRefetch: false }); }}><RefreshCw className="mr-2 h-4 w-4" />Atualizar histórico</Button>
           </div>
           {imageHistory.error && <p role="alert" className="text-xs text-red-600">Não foi possível consultar as imagens dos lotes. Use Atualizar histórico para tentar novamente.</p>}
           {canEdit && ['admin', 'manager'].includes(user?.role) && visiblePendingCleanupIds.length > 0 && <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 space-y-3" aria-label="Limpezas de arquivos pendentes">
@@ -713,6 +731,10 @@ export default function PromobIntegration() {
                           {batch.retention_until ? new Date(batch.retention_until).toLocaleDateString('pt-BR') : '—'}
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap text-right space-x-1">
+                          {canEdit && PCP_RESUMABLE_STATUSES.has(batch.status) && batch.raw_xml_storage_path && (
+                            <Button size="sm" variant="outline" disabled={Boolean(preparingResume)} aria-label={`Retomar importação ${batch.general_lot_code || batch.file_name}`}
+                              onClick={() => prepareImportResume(batch)}><RefreshCw className={cn('mr-1.5 h-4 w-4', preparingResume === batch.id && 'animate-spin')} />{preparingResume === batch.id ? 'Preparando…' : 'Retomar'}</Button>
+                          )}
                           {pcpRelease.data?.enabled && ['imported','completed','processed'].includes(batch.status) && (
                             <Button size="sm" onClick={()=>planImport(batch.id)}><CalendarDays className="mr-1.5 h-4 w-4" />Planejar</Button>
                           )}

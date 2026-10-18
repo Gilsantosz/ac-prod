@@ -1,5 +1,7 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { toast } from 'sonner';
+import { useQueryClient } from '@tanstack/react-query';
+import { notifyPcpImagesSaved } from '@/lib/pcpImageHistoryQuery';
 import { supabase } from '@/lib/supabaseClient';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -10,20 +12,25 @@ import {
 import * as XLSX from 'xlsx';
 import { pcpRowIdentity, parsePcpDelimitedText } from '@/lib/pcpImportIdentity.mjs';
 import PcpImagesPanel from './PcpImagesPanel';
-import { savePcpImages } from '@/lib/pcpImageService';
 import { imageFileKey } from '@/lib/pcpImageMatching.mjs';
+import { usePcpImportSession } from '@/hooks/usePcpImportSession';
 import { sectorRuntime } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { assertSafeImportFile, assertWorksheetBounds } from '@/lib/spreadsheetSecurity';
 
-export default function PcpImportTab({ preselectedFile, clearPreselected, onPlanImport }) {
-  const [files, setFiles] = useState([]);
-  const [images, setImages] = useState([]);
+export default function PcpImportTab({ preselectedFile, preselectedImport, clearPreselected, onPlanImport }) {
+  const { session, state, scope } = usePcpImportSession();
+  const { files, images, fileItems, activeFileIndex, importing, importProgress } = state;
+  const queryClient = useQueryClient();
+  const loading = state.loading || state.restoring;
+  const lockedSelection = importing || (fileItems.length > 0 && ['paused', 'failed'].includes(state.status));
+  const setFiles = value => session.set('files', value);
+  const setImages = value => session.set('images', value);
+  const setFileItems = value => session.set('fileItems', value);
+  const setActiveFileIndex = value => session.set('activeFileIndex', value);
+  const setLoading = value => session.set('loading', value);
+  const hasPendingWork = fileItems.some(item => item.preview?.validRows?.length
+    && (!item.preview.committed || (images.length && !item.preview.image_upload_complete)));
   const [imageBusy, setImageBusy] = useState(false);
-  const [fileItems, setFileItems] = useState([]);
-  const [activeFileIndex, setActiveFileIndex] = useState(0);
-  const [loading, setLoading] = useState(false);
-  const [importing, setImporting] = useState(false);
-  const [importProgress, setImportProgress] = useState({ currentFileIndex: 0, currentFileName: '', processed: 0, total: 0 });
   const fileRef = useRef(null);
 
   const cleanCell = (val) => {
@@ -35,81 +42,19 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
     return s;
   };
 
-  const getFileExtension = (fileName = '') => {
-    const ext = String(fileName).split('.').pop()?.toLowerCase();
-    return ext && ext !== fileName ? ext : 'bin';
-  };
-
-  const getContentType = (file) => {
-    if (file?.type) return file.type;
-    const ext = getFileExtension(file?.name);
-    const contentTypes = {
-      csv: 'text/csv',
-      html: 'text/html',
-      htm: 'text/html',
-      txt: 'text/plain',
-      tsv: 'text/tab-separated-values',
-      xls: 'application/vnd.ms-excel',
-      xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      xml: 'application/xml',
-    };
-    return contentTypes[ext] || 'application/octet-stream';
-  };
-
-  const safeStorageSegment = (value, fallback = 'sem-identificacao') => {
-    const clean = String(value || '')
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .replace(/[^a-zA-Z0-9._-]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 80);
-    return clean || fallback;
-  };
-
-  const buildOriginalFileStoragePath = (file, preview) => {
-    const now = new Date();
-    const year = now.getFullYear();
-    const month = String(now.getMonth() + 1).padStart(2, '0');
-    const lotOrOrder = safeStorageSegment(
-      preview?.order_code || preview?.general_lot_code || file?.name,
-      'pcp'
-    );
-    const uniqueId = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    const fileName = safeStorageSegment(file?.name, `pcp-original.${getFileExtension(file?.name)}`);
-    return `${year}/${month}/${lotOrOrder}/${uniqueId}/${fileName}`;
-  };
-
-  const archiveOriginalFile = async (file, preview) => {
-    const storagePath = buildOriginalFileStoragePath(file, preview);
-    const { error } = await supabase.storage
-      .from('productive-backups')
-      .upload(storagePath, file, {
-        contentType: getContentType(file),
-        upsert: false,
-      });
-
-    if (error) {
-      throw new Error(`Falha ao salvar o arquivo original no Storage: ${error.message}`);
-    }
-
-    return {
-      storagePath,
-      retentionUntil: new Date(Date.now() + 4 * 365.25 * 24 * 60 * 60 * 1000).toISOString(),
-    };
-  };
-
-  const removeArchivedFile = async (storagePath) => {
-    if (!storagePath) return;
-    const { error } = await supabase.storage
-      .from('productive-backups')
-      .remove([storagePath]);
-    if (error) {
-      console.warn('Nao foi possivel remover arquivo original apos falha de importacao:', error);
-    }
-  };
-
   // Processa um único arquivo e retorna seu preview
-  const parseSingleFile = async (selectedFile) => {
+  const validateKnownImport = known => {
+    if (!known) return;
+    const current = sectorRuntime.snapshot();
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(known.batchId || '')
+      || !known.rawXmlStoragePath || known.accountId !== scope.accountId || known.sectorId !== scope.sectorId
+      || known.generation !== scope.generation || (known.sectorId !== 'legacy' && (!current.enabled || current.context?.id !== known.sectorId
+        || current.context?.accountId !== known.accountId || current.context?.generation !== known.generation))) {
+      throw new Error('A importação selecionada não pertence à sessão e ao setor atuais. Abra o Histórico novamente.');
+    }
+  };
+  const parseSingleFile = async (selectedFile, knownImport = null) => {
+    validateKnownImport(knownImport);
     const extension = assertSafeImportFile(
       selectedFile,
       ['xlsx', 'xls', 'csv', 'tsv', 'txt', 'html', 'htm', 'xml']
@@ -170,12 +115,12 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
         const chunk = fileBarcodes.slice(i, i + chunkSize);
         const { data: dbPieces, error: duplicateError } = await supabase
           .from("production_pieces")
-          .select("piece_uid")
+          .select("piece_uid,pcp_import_batch_id")
           .in("piece_uid", chunk);
         
         if (duplicateError) throw new Error(`Não foi possível conferir peças já importadas: ${duplicateError.message}`);
         if (dbPieces) {
-          dbPieces.forEach(p => dbBarcodes.add(p.piece_uid));
+          dbPieces.forEach(p => { if (!knownImport || p.pcp_import_batch_id !== knownImport.batchId) dbBarcodes.add(p.piece_uid); });
         }
       }
     }
@@ -318,6 +263,7 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
 
     const groups = [...groupMap.values()].sort((a, b) => b.pieces - a.pieces);
 
+    validateKnownImport(knownImport);
     return {
       file_name: selectedFile.name,
       file_size: selectedFile.size,
@@ -340,11 +286,13 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
       orders_count: new Set(normalizedRows.map(row => row.orderCode).filter(Boolean)).size,
       customers_count: new Set(normalizedRows.map(row => row.customer).filter(Boolean)).size,
       covers_count: validCustomers.size + emptyCustomerLots.size,
+      ...(knownImport ? { import_batch_id: knownImport.batchId, raw_xml_storage_path: knownImport.rawXmlStoragePath,
+        retention_until: knownImport.retentionUntil, processed_rows: 0 } : {}),
     };
   };
 
   // Atualiza e analisa a lista de arquivos selecionados
-  const processFileList = async (newFileList) => {
+  const processFileList = async (newFileList, knownImport = null) => {
     if (!newFileList || newFileList.length === 0) {
       setFiles([]);
       setFileItems([]);
@@ -367,7 +315,9 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
     const items = [];
     for (const f of uniqueFiles) {
       try {
-        const preview = await parseSingleFile(f);
+        const retained = !knownImport && fileItems.find(item => item.file === f && item.preview);
+        if (retained) { items.push(retained); continue; }
+        const preview = await parseSingleFile(f, knownImport);
         items.push({ id: f.name, file: f, preview, error: null });
       } catch (err) {
         items.push({ id: f.name, file: f, preview: null, error: err.message });
@@ -384,11 +334,12 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
 
   // Se houver um arquivo pré-selecionado (passado por auto-detecção da aba Promob)
   useEffect(() => {
-    if (preselectedFile) {
-      processFileList([preselectedFile]);
+    if (preselectedFile && !importing && !state.restoring) {
+      if (lockedSelection) { toast.warning('Retome ou limpe a importação preservada antes de selecionar outro arquivo.'); if (clearPreselected) clearPreselected(); return; }
+      processFileList([preselectedFile], preselectedImport);
       if (clearPreselected) clearPreselected();
     }
-  }, [preselectedFile]);
+  }, [preselectedFile, state.restoring]);
 
   const handleDragOver = useCallback((e) => {
     e.preventDefault();
@@ -396,33 +347,29 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
 
   const handleDrop = useCallback((e) => {
     e.preventDefault();
-    if (loading || importing || imageBusy) return;
+    if (loading || lockedSelection || imageBusy) return;
     const droppedFiles = Array.from(e.dataTransfer.files || []);
     if (droppedFiles.length > 0) {
       processFileList([...files, ...droppedFiles]);
     }
-  }, [files, loading, importing, imageBusy]);
+  }, [files, loading, lockedSelection, imageBusy]);
 
   const handleFileChange = useCallback((e) => {
-    if (loading || importing || imageBusy) return;
+    if (loading || lockedSelection || imageBusy) return;
     const selectedFiles = Array.from(e.target.files || []);
     if (selectedFiles.length > 0) {
       processFileList([...files, ...selectedFiles]);
     }
-  }, [files, loading, importing, imageBusy]);
+  }, [files, loading, lockedSelection, imageBusy]);
 
   const handleRemoveFile = (fileName) => {
     const updated = files.filter(f => f.name !== fileName);
     processFileList(updated);
   };
 
-  const handleClearAll = () => {
-    setFiles([]);
-    setImages([]);
-    setFileItems([]);
-    setActiveFileIndex(0);
-    setImportProgress({ currentFileIndex: 0, currentFileName: '', processed: 0, total: 0 });
-    if (fileRef.current) fileRef.current.value = '';
+  const handleClearAll = async () => {
+    try { await session.clear(); if (fileRef.current) fileRef.current.value = ''; }
+    catch (error) { toast.error(`Não foi possível limpar a retomada local: ${error.message}`); }
   };
 
   // Métricas agregadas combinadas de todos os arquivos lidos
@@ -437,185 +384,12 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
     generalLots: [...new Set(fileItems.map(item => item.preview?.general_lot_code).filter(Boolean))],
   };
 
-  // Salva e submete todos os arquivos selecionados para produção em lote
+  // The session owns the runner/checkpoints and survives this route unmounting.
   const handleImportCommitAll = async () => {
-    const validItems = fileItems.filter(item => item.preview && item.preview.validRows && item.preview.validRows.length > 0 && !item.preview.committed);
-    if (validItems.length === 0) {
-      toast.error('Nenhum arquivo válido disponível para importação.');
-      return;
-    }
-
-    let importGuard;
-    try { importGuard = sectorRuntime.beginLocalWrite(); } catch (error) { toast.error(error.message); return; }
-    setImporting(true);
-    try {
-    let totalPiecesCreatedAll = 0;
-    let successfulFiles = 0;
-    const failedFiles = [];
-    const userRes = await supabase.auth.getUser();
-    if (userRes.error || !userRes.data.user) throw new Error('Entre novamente para importar o arquivo.');
-
-    for (let fIdx = 0; fIdx < validItems.length; fIdx++) {
-      const item = validItems[fIdx];
-      const preview = item.preview;
-      const fileObj = item.file;
-
-      setImportProgress({
-        currentFileIndex: fIdx + 1,
-        totalFiles: validItems.length,
-        currentFileName: fileObj.name,
-        processed: 0,
-        total: preview.validRows.length,
-      });
-
-      let batchId = preview.import_batch_id || null;
-      let archivedPath = preview.raw_xml_storage_path || null;
-      let retentionUntil = preview.retention_until || null;
-      let archiveCreatedBeforeBatch = null;
-
-      try {
-        if (batchId) {
-          const { data: existingBatch, error: resetError } = await supabase
-            .from('promob_import_batches')
-            .update({ status: 'pending', error_message: null })
-            .eq('id', batchId)
-            .select('id, raw_xml_storage_path, retention_until')
-            .maybeSingle();
-
-          if (resetError) throw resetError;
-          if (!existingBatch) {
-            batchId = null;
-            item.preview.import_batch_id = null;
-            item.preview.raw_xml_storage_path = null;
-            item.preview.retention_until = null;
-          } else {
-            archivedPath = existingBatch.raw_xml_storage_path || archivedPath;
-            retentionUntil = existingBatch.retention_until || retentionUntil;
-          }
-        }
-
-        if (!archivedPath) {
-          const archived = await archiveOriginalFile(fileObj, preview);
-          archivedPath = archived.storagePath;
-          retentionUntil = archived.retentionUntil;
-          archiveCreatedBeforeBatch = archived.storagePath;
-        }
-
-        if (!batchId) {
-          const { data: batch, error: batchError } = await supabase.rpc('create_pcp_import_batch', { p_file: {
-            file_name: fileObj.name,
-            general_lot_code: preview.general_lot_code || fileObj.name.replace(/\.[^.]+$/, ''),
-            file_size: fileObj.size,
-            source_format: fileObj.name.split('.').pop()?.toLowerCase() || 'xlsx',
-            total_lines: preview.total_lines,
-            valid_lines: preview.valid_lines,
-            raw_xml_storage_path: archivedPath,
-          } });
-
-          if (batchError) throw batchError;
-          batchId = batch.id;
-          item.preview.import_batch_id = batchId;
-          item.preview.raw_xml_storage_path = archivedPath;
-          item.preview.retention_until = retentionUntil;
-          archiveCreatedBeforeBatch = null;
-        } else if (archivedPath && archivedPath !== preview.raw_xml_storage_path) {
-          const { error: archiveUpdateError } = await supabase
-            .from('promob_import_batches')
-            .update({
-              raw_xml_storage_path: archivedPath,
-              retention_until: retentionUntil,
-              backup_status: 'realizado',
-              file_size: fileObj.size,
-            })
-            .eq('id', batchId);
-
-          if (archiveUpdateError) throw archiveUpdateError;
-          item.preview.raw_xml_storage_path = archivedPath;
-          item.preview.retention_until = retentionUntil;
-        }
-
-        const chunkSize = 50;
-        const chunks = [];
-        for (let index = 0; index < preview.validRows.length; index += chunkSize) {
-          chunks.push(preview.validRows.slice(index, index + chunkSize));
-        }
-
-        let commitRes = null;
-        let processed = 0;
-        for (let index = 0; index < chunks.length; index += 1) {
-          const { data, error: commitError } = await supabase.rpc(
-            "commit_pcp_import",
-            {
-              p_batch_id: batchId,
-              p_order_code: preview.order_code || `PED-${Date.now()}`,
-              p_lot_code: preview.lot_code || `LOTE-${Date.now()}`,
-              p_customer: preview.customer || "Consumidor Final",
-              p_project_name: preview.project_name || "Projeto Manual",
-              p_mapping_profile: "pcp_promob_semicolon_v2",
-              p_mapping_version: 2,
-              p_rows: chunks[index],
-              p_finalize: index === chunks.length - 1,
-            }
-          );
-
-          if (commitError) throw commitError;
-          commitRes = data;
-          processed += chunks[index].length;
-          setImportProgress({
-            currentFileIndex: fIdx + 1,
-            totalFiles: validItems.length,
-            currentFileName: fileObj.name,
-            processed,
-            total: preview.validRows.length,
-          });
-        }
-
-        totalPiecesCreatedAll += Number(commitRes?.pieces_created || 0);
-        successfulFiles += 1;
-        item.preview.committed = true;
-        item.preview.import_batch_id = batchId;
-        item.preview.import_error = null;
-        // Optional uploads cannot mark an already committed production batch as failed.
-        if (images.length) {
-          try {
-            item.preview.image_upload_result = await savePcpImages(batchId, preview.validRows, images);
-            if (item.preview.image_upload_result.failures.length) toast.warning(`Lote ${preview.general_lot_code} importado. Algumas imagens precisam de novo envio.`);
-          } catch (imageError) {
-            item.preview.image_upload_result = { saved: 0, unchanged: 0, failures: [{ name: 'Imagens', message: imageError.message }] };
-            toast.warning('Produção importada; imagens pendentes. Use Salvar imagens neste lote para tentar novamente.');
-          }
-        }
-      } catch (err) {
-        if (!batchId && archiveCreatedBeforeBatch) {
-          await removeArchivedFile(archiveCreatedBeforeBatch);
-        }
-        if (batchId) {
-          await supabase
-            .from('promob_import_batches')
-            .update({ status: 'error', error_message: err.message })
-            .eq('id', batchId);
-        }
-        item.preview.import_error = err.message;
-        failedFiles.push({ fileName: fileObj.name, message: err.message });
-        toast.error(`Erro ao importar arquivo ${fileObj.name}: ${err.message}`);
-      }
-    }
-
-    setImporting(false);
-    if (failedFiles.length === 0) {
-      toast.success(`Importação concluída com sucesso! ${totalPiecesCreatedAll} peças criadas para produção.`);
-    } else if (successfulFiles > 0) {
-      toast.warning(
-        `Importação parcial: ${successfulFiles} arquivo(s) concluído(s) e ${failedFiles.length} com erro. ${totalPiecesCreatedAll} peças confirmadas.`
-      );
-    } else {
-      toast.error(
-        `Nenhum arquivo foi importado. Verifique o erro exibido e tente novamente.`
-      );
-    }
-    setFileItems([...fileItems]);
-    } catch (error) { toast.error(error.message); }
-    finally { setImporting(false); importGuard.finish(); }
+    await session.start(scope, { onImagesSaved: batchId => notifyPcpImagesSaved({ ...scope, batchId }, queryClient) });
+    const finished = session.getSnapshot();
+    if (finished.status === 'completed') toast.success('Importação concluída. Os blocos foram confirmados pelo servidor.');
+    else if (finished.status === 'failed') toast.error(finished.error);
   };
 
   const currentPreviewItem = fileItems[activeFileIndex] || fileItems[0];
@@ -638,7 +412,7 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
               variant="outline"
               size="sm"
               onClick={() => fileRef.current?.click()}
-              disabled={loading || importing || imageBusy}
+              disabled={loading || lockedSelection || imageBusy}
               className="text-xs gap-1.5"
             >
               <Plus className="w-3.5 h-3.5" /> Adicionar Arquivos
@@ -665,8 +439,11 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
         className="hidden"
       />
 
+      {state.error && <div role={state.status === 'failed' ? 'alert' : 'status'} className="rounded-xl border border-border p-3 text-sm">{state.error}</div>}
+      {!importing && ['paused', 'failed'].includes(state.status) && fileItems.length > 0 && <p className="text-sm text-muted-foreground">A importação foi preservada neste navegador. {importProgress.currentFileName} · {importProgress.processed} / {importProgress.total} peças confirmadas. Retome para continuar no mesmo lote.</p>}
       <PcpImagesPanel preview={activePreview} images={images} setImages={setImages}
-        busy={loading || importing || imageBusy} onBusyChange={setImageBusy} />
+        busy={loading || importing || imageBusy} onBusyChange={setImageBusy}
+        onImagesSaved={batchId => notifyPcpImagesSaved({ ...scope, batchId }, queryClient)} />
 
       {files.length === 0 ? (
         <div
@@ -740,7 +517,7 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
                       e.stopPropagation();
                       handleRemoveFile(item.file.name);
                     }}
-                    disabled={loading || importing || imageBusy}
+                    disabled={loading || lockedSelection || imageBusy}
                   >
                     <X className="w-3.5 h-3.5" />
                   </Button>
@@ -767,6 +544,9 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
                   {importProgress.processed} / {importProgress.total} peças
                 </span>
               </div>
+              {importProgress.phase === 'images' && <p role="status" className="text-xs">Salvando desenhos: {importProgress.imagesProcessed} / {importProgress.imagesTotal}</p>}
+              <p className="text-xs text-muted-foreground">Você pode navegar pelo sistema; esta importação continua em segundo plano nesta aba. Ao fechar a aba, retome nesta página.</p>
+              <Button variant="outline" size="sm" onClick={() => session.pause()}>Pausar após o bloco atual</Button>
               <div className="w-full h-2 rounded-full bg-secondary overflow-hidden">
                 <div
                   className="h-full bg-[#2d9c4a] transition-all duration-300"
@@ -826,7 +606,7 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
                 </div>
                 <Button
                   onClick={handleImportCommitAll}
-                  disabled={importing || loading || imageBusy || combinedMetrics.validPieces === 0}
+                  disabled={importing || loading || imageBusy || !hasPendingWork}
                   className="bg-[#2d9c4a] hover:bg-[#25823e] text-white font-bold text-sm px-6 h-auto min-h-11 py-3 whitespace-normal w-full sm:w-auto rounded-xl shadow-lg shadow-[#2d9c4a]/20"
                 >
                   {importing ? (
@@ -837,7 +617,7 @@ export default function PcpImportTab({ preselectedFile, clearPreselected, onPlan
                   ) : (
                     <>
                       <Upload className="w-4 h-4 mr-2" />
-                      Importar {combinedMetrics.totalFiles} Arquivo(s) ({combinedMetrics.validPieces} Peças) para Produção
+                      {['paused', 'failed'].includes(state.status) ? 'Retomar importação' : <>Importar {combinedMetrics.totalFiles} Arquivo(s) ({combinedMetrics.validPieces} Peças) para Produção</>}
                     </>
                   )}
                 </Button>

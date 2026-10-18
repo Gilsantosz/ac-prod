@@ -1,0 +1,182 @@
+import { supabase } from './supabaseClient';
+import { sectorRuntime } from './sectorWorkspaceRuntime.mjs';
+import { savePcpImages } from './pcpImageService';
+
+  const getFileExtension = (fileName = '') => {
+    const ext = String(fileName).split('.').pop()?.toLowerCase();
+    return ext && ext !== fileName ? ext : 'bin';
+  };
+
+  const getContentType = (file) => {
+    if (file?.type) return file.type;
+    const ext = getFileExtension(file?.name);
+    const contentTypes = {
+      csv: 'text/csv',
+      html: 'text/html',
+      htm: 'text/html',
+      txt: 'text/plain',
+      tsv: 'text/tab-separated-values',
+      xls: 'application/vnd.ms-excel',
+      xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      xml: 'application/xml',
+    };
+    return contentTypes[ext] || 'application/octet-stream';
+  };
+
+  const safeStorageSegment = (value, fallback = 'sem-identificacao') => {
+    const clean = String(value || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-zA-Z0-9._-]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 80);
+    return clean || fallback;
+  };
+
+  const buildOriginalFileStoragePath = (file, preview) => {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const lotOrOrder = safeStorageSegment(
+      preview?.order_code || preview?.general_lot_code || file?.name,
+      'pcp'
+    );
+    const uniqueId = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const fileName = safeStorageSegment(file?.name, `pcp-original.${getFileExtension(file?.name)}`);
+    return `${year}/${month}/${lotOrOrder}/${uniqueId}/${fileName}`;
+  };
+
+  const archiveOriginalFile = async (file, preview) => {
+    const storagePath = buildOriginalFileStoragePath(file, preview);
+    const { error } = await supabase.storage
+      .from('productive-backups')
+      .upload(storagePath, file, {
+        contentType: getContentType(file),
+        upsert: false,
+      });
+
+    if (error) {
+      throw new Error(`Falha ao salvar o arquivo original no Storage: ${error.message}`);
+    }
+
+    return {
+      storagePath,
+      retentionUntil: new Date(Date.now() + 4 * 365.25 * 24 * 60 * 60 * 1000).toISOString(),
+    };
+  };
+
+
+const stop = () => Object.assign(new Error('Importação pausada. Os blocos confirmados foram preservados; retome para continuar.'), { code: 'PCP_IMPORT_PAUSED' });
+function assertScope(scope) {
+  const current = sectorRuntime.snapshot();
+  if (scope.sectorId !== 'legacy' && (!current.enabled || !current.context || current.context.id !== scope.sectorId
+      || current.context.generation !== scope.generation || current.context.accountId !== scope.accountId)) {
+    throw Object.assign(new Error('A sessão ou o setor mudou. Valide o acesso e retome a importação; os blocos confirmados foram preservados.'), { code: 'SECTOR_CONTEXT_CHANGED' });
+  }
+}
+
+/** Sequential RPCs intentionally outlive the route. Replaying an unacknowledged
+ * block reuses the same batch/row/piece IDs supported by commit_pcp_import. */
+export async function runPcpImportJob({ items, images, scope, onCheckpoint, shouldPause, onImagesSaved = () => {}, onProgress = () => {} }) {
+  assertScope(scope);
+  const guard = sectorRuntime.beginLocalWrite();
+  try {
+    const userRes = await supabase.auth.getUser();
+    if (userRes.error || !userRes.data.user || userRes.data.user.id !== scope.accountId) throw new Error('Entre novamente na mesma conta para retomar a importação.');
+    for (let index = 0; index < items.length; index++) {
+      if (shouldPause()) throw stop();
+      assertScope(scope);
+      const item = items[index], preview = item.preview, file = item.file;
+      const progress = () => ({ currentFileIndex: index + 1, totalFiles: items.length, currentFileName: file.name,
+        processed: Number(preview.processed_rows || 0), total: preview.validRows.length });
+      await onCheckpoint(progress());
+      try {
+        let batchId = preview.import_batch_id;
+        if (!batchId && preview.batch_creation_uncertain && preview.raw_xml_storage_path) {
+          // A lost create response must never create a second batch. The path
+          // belongs to this account and this persisted original file only.
+          const found = await supabase.from('promob_import_batches').select('id,raw_xml_storage_path,status,total_parts')
+            .eq('raw_xml_storage_path', preview.raw_xml_storage_path).eq('imported_by', scope.accountId).limit(2);
+          if (found.error) throw found.error;
+          if (found.data?.length !== 1) throw new Error('A criação do lote ainda não foi confirmada. Confira o Histórico antes de tentar novamente; nenhum lote duplicado foi criado.');
+          batchId = found.data[0].id; preview.import_batch_id = batchId; preview.batch_creation_uncertain = false;
+          await onCheckpoint(progress());
+        }
+        if (batchId) {
+          const existing = await supabase.from('promob_import_batches').select('id,status,total_parts,raw_xml_storage_path,retention_until').eq('id', batchId).maybeSingle();
+          if (existing.error) throw existing.error;
+          if (!existing.data || existing.data.status === 'cancelled') throw new Error('A importação foi excluída, cancelada ou deixou de estar acessível. Ela não será recriada automaticamente.');
+          if (existing.data.raw_xml_storage_path !== preview.raw_xml_storage_path) throw new Error('O arquivo original deste lote diverge da retomada salva. Nenhuma peça adicional foi enviada.');
+          if (['imported', 'completed', 'processed'].includes(existing.data.status)) {
+            if (Number(existing.data.total_parts) !== preview.validRows.length) throw new Error('O total do lote concluído diverge do arquivo salvo. Confira o Histórico antes de retomar.');
+            preview.committed = true; preview.processed_rows = preview.validRows.length;
+            await onCheckpoint(progress());
+          }
+        }
+        if (!preview.committed) {
+          if (shouldPause()) throw stop();
+          assertScope(scope);
+          if (!preview.raw_xml_storage_path) {
+            const archived = await archiveOriginalFile(file, preview);
+            preview.raw_xml_storage_path = archived.storagePath; preview.retention_until = archived.retentionUntil;
+            await onCheckpoint(progress());
+          }
+          if (!batchId) {
+            preview.batch_creation_uncertain = true;
+            await onCheckpoint(progress());
+            assertScope(scope);
+            const created = await supabase.rpc('create_pcp_import_batch', { p_file: {
+              file_name: file.name, general_lot_code: preview.general_lot_code || file.name.replace(/\.[^.]+$/, ''),
+              file_size: file.size, source_format: file.name.split('.').pop()?.toLowerCase() || 'xlsx',
+              total_lines: preview.total_lines, valid_lines: preview.valid_lines, raw_xml_storage_path: preview.raw_xml_storage_path,
+            } });
+            if (created.error) throw created.error;
+            if (!created.data?.id) throw new Error('O servidor não confirmou a criação do lote. Confira o Histórico antes de retomar.');
+            batchId = created.data.id; preview.import_batch_id = batchId; preview.batch_creation_uncertain = false;
+            await onCheckpoint(progress());
+          }
+          const acknowledged = Number(preview.processed_rows || 0);
+          if (!Number.isInteger(acknowledged) || acknowledged < 0 || acknowledged > preview.validRows.length) throw new Error('O progresso salvo é inválido. Nenhum bloco foi enviado.');
+          // Keep the existing bounded sequential chunks; never finalize a partial file.
+          for (let offset = Number(preview.processed_rows || 0); offset < preview.validRows.length; offset += 50) {
+            if (shouldPause()) throw stop();
+            assertScope(scope);
+            const rows = preview.validRows.slice(offset, offset + 50);
+            const committed = await supabase.rpc('commit_pcp_import', {
+              p_batch_id: batchId, p_order_code: preview.order_code, p_lot_code: preview.lot_code,
+              p_customer: preview.customer, p_project_name: preview.project_name,
+              p_mapping_profile: 'pcp_promob_semicolon_v2', p_mapping_version: 2, p_rows: rows,
+              p_finalize: offset + rows.length === preview.validRows.length,
+            });
+            if (committed.error) throw committed.error;
+            if (committed.data?.success !== true || committed.data.batch_id !== batchId
+              || committed.data.finalized !== (offset + rows.length === preview.validRows.length)
+              || Number(committed.data.rows_imported) < offset + rows.length) throw new Error('O servidor não confirmou o bloco; a retomada reutilizará o mesmo lote e as mesmas linhas.');
+            preview.processed_rows = offset + rows.length;
+            if (preview.processed_rows === preview.validRows.length) preview.committed = true;
+            preview.import_error = null;
+            await onCheckpoint(progress());
+          }
+        }
+        if (images.length && !preview.image_upload_complete) {
+          assertScope(scope);
+          const imageProgress = counts => ({ ...progress(), phase: 'images', imagesProcessed: counts.completed, imagesTotal: counts.total });
+          await onCheckpoint(imageProgress({ completed: 0, total: images.length }));
+          try { preview.image_upload_result = await savePcpImages(batchId, preview.validRows, images, counts => onProgress(imageProgress(counts)), {
+            assertCurrent: () => { assertScope(scope); if (shouldPause()) throw stop(); },
+          }); }
+          catch (error) { preview.image_upload_result = { saved: 0, unchanged: 0, failures: [{ name: 'Imagens', message: error.message }] }; }
+          preview.image_upload_complete = preview.image_upload_result.failures.length === 0;
+          await onCheckpoint(progress());
+          if (preview.image_upload_result.saved + preview.image_upload_result.unchanged > 0) {
+            void Promise.resolve(onImagesSaved(batchId)).catch(error => console.warn('Imagens salvas; atualização do histórico pendente.', error));
+          }
+        }
+      } catch (error) {
+        preview.import_error = error.message;
+        await onCheckpoint(progress());
+        throw error;
+      }
+    }
+  } finally { guard.finish(); }
+}
