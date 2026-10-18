@@ -3,14 +3,14 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-const mocks = vi.hoisted(() => ({ requests: [], pages: [], persistedPieces: null }));
+const mocks = vi.hoisted(() => ({ requests: [], pages: [], persistedPieces: null, problematicPieces: [], integrity: null, clientLotPatch: {} }));
 vi.mock('@/lib/AuthContext', () => ({ useAuth: () => ({ user: { id: 'packing-user', role: 'user', active: true, permission_version: 1, permissions: { view_traceability: true } } }) }));
 vi.mock('@/components/sectors/SectorWorkspace', () => ({ useSectorWorkspace: () => ({ context: { id: 'sector-lsm' } }) }));
 vi.mock('@/lib/lotTrackingService', async original => ({ ...await original(),
   fetchLotTrackingPage: async () => ({ general_lots: [{ batch_id: 'batch-a', general_lot_code: '0015921', catalogOnly: true }], totalBatches: 1 }),
   findTrackingBatch: async () => 'batch-a',
   fetchGeneralLotTracking: async () => ({ general_lots: [{ batch_id: 'batch-a', general_lot_code: '0015921', stages: [], total_pieces: 2, client_lots_count: 1,
-    client_lots: [{ lot_id: 'authorized-child-lot', lot_code: '00146389', customer_name: 'Cliente sintético', total_pieces: 2, stages: [] }] }] }),
+    client_lots: [{ lot_id: 'authorized-child-lot', lot_code: '00146389', customer_name: 'Cliente sintético', total_pieces: 2, stages: [], ...mocks.clientLotPatch }] }] }),
 }));
 vi.mock('@/lib/supabaseClient', () => ({ supabase: { from: table => {
   const request = { table, filters: [] };
@@ -23,15 +23,15 @@ vi.mock('@/lib/supabaseClient', () => ({ supabase: { from: table => {
     order(key) { request.order = key; return query; },
     range(from, to) { request.range = [from, to]; return query; },
     abortSignal(signal) { request.signal = signal; return Promise.resolve(mocks.persistedPieces !== null
-      ? { data: request.select.startsWith('id, piece_uid') ? mocks.persistedPieces : [], error: null }
+      ? { data: request.select.startsWith('id, piece_uid') ? mocks.persistedPieces : request.or ? mocks.problematicPieces : [], error: null }
       : mocks.pages.shift() || { data: [], error: null }); },
   };
   return query;
-}, rpc: () => ({ abortSignal: () => Promise.resolve({ data: { total_pieces: 2, approved_pieces: 0, pending_pieces: 2 }, error: null }) }) } }));
+}, rpc: () => ({ abortSignal: () => Promise.resolve({ data: mocks.integrity || { total_pieces: 2, approved_pieces: 0, pending_pieces: 2 }, error: null }) }) } }));
 import LotIntegrity, { fetchLotIntegrityPieces } from './LotIntegrity';
 
 let queryClient;
-beforeEach(() => { mocks.requests.length = 0; mocks.pages.length = 0; mocks.persistedPieces = null; });
+beforeEach(() => { mocks.requests.length = 0; mocks.pages.length = 0; mocks.persistedPieces = null; mocks.problematicPieces = []; mocks.integrity = null; mocks.clientLotPatch = {}; });
 afterEach(() => { cleanup(); queryClient?.clear(); vi.restoreAllMocks(); });
 
 describe('consulta limitada ao pedido aberto para seus identificadores', () => {
@@ -90,5 +90,34 @@ describe('consulta limitada ao pedido aberto para seus identificadores', () => {
     const identifierRequests = mocks.requests.filter(request => request.select.startsWith('id, piece_uid'));
     expect(identifierRequests).toHaveLength(1);
     expect(identifierRequests[0].filters[0]).toEqual(['eq', 'lot_id', 'authorized-child-lot']);
+  });
+  it('keeps canonical 219 of 221 consistent with the two requested replacements in the anomaly table', async () => {
+    mocks.clientLotPatch = { total_pieces: 221, ready_for_separation_pieces: 219, stages: [
+      { stage_code: 'cut', stage_label: 'Corte', required_pieces: 221, completed_pieces: 219 },
+      { stage_code: 'cnc', stage_label: 'Usinagem', required_pieces: 161, completed_pieces: 159 },
+    ] };
+    mocks.integrity = { success: true, lot_id: 'authorized-child-lot', total_pieces: 221, approved_pieces: 219,
+      pending_pieces: 2, blocked_pieces: 0, rejected_pieces: 0, rework_pieces: 0, replacement_pieces: 2,
+      integrity_percent: 99.1, has_open_replacements: true, has_open_reworks: false, can_close: false };
+    mocks.persistedPieces = ['10093633', '10093687'].map((traceability_code, index) => ({
+      id: `synthetic-${index}`, traceability_code, piece_code: `MOD.${index}`, piece_name: 'Peça sintética',
+      status: 'replacement_requested', replacement_status: 'requested', rework_status: 'none', current_stage: 'cut',
+    }));
+    mocks.problematicPieces = mocks.persistedPieces;
+    queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={queryClient}><MemoryRouter initialEntries={['/integridade-lote?batchId=batch-a&generalLot=0015921']}><LotIntegrity /></MemoryRouter></QueryClientProvider>);
+    await userEvent.click((await screen.findByText('00146389', { exact: true })).closest('button'));
+    expect(await screen.findByText(/219 de 221 peças prontas\/concluídas \(99.1%\)/)).toBeInTheDocument();
+    const anomalies = (await screen.findByRole('heading', { name: 'Peças Pendentes ou com Anomalias (2)' })).parentElement;
+    expect(within(anomalies).getByText('10093633')).toBeInTheDocument();
+    expect(within(anomalies).getByText('10093687')).toBeInTheDocument();
+    expect(within(anomalies).getAllByText('Reposição: requested')).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Aguardando Resoluções' })).toBeDisabled();
+    expect(screen.queryByText(/Nenhuma peça deste lote/)).not.toBeInTheDocument();
+    const request = mocks.requests.find(request => request.or);
+    expect(request.filters[0]).toEqual(['eq', 'lot_id', 'authorized-child-lot']);
+    expect(request.or).toContain('replacement_requested');
+    expect(request.or).toContain('replacement_status.in.(requested,in_production)');
+    expect(request.or).toContain('rework,rework_pending,rework_in_progress,rework_approved');
   });
 });

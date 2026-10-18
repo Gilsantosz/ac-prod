@@ -143,16 +143,34 @@ class LotDetailErrorBoundary extends Component {
   }
 }
 
+const pieceCount = (value) => (typeof value === 'number' || typeof value === 'string' && /^\d+$/.test(value))
+  && Number.isSafeInteger(Number(value)) && Number(value) >= 0 ? Number(value) : null;
+const displayIntegrityCount = (value) => value == null ? 'A confirmar' : value;
+export const LOT_PROBLEMATIC_FILTER = 'is_blocked.eq.true,status.in.(rejected,rework,rework_pending,rework_in_progress,rework_approved,replacement_requested,replacement_in_production),rework_status.in.(pending,in_progress),replacement_status.in.(requested,in_production)';
+
+function confirmedCanonicalIntegrity(data, lotId) {
+  if (data?.success !== true || data.lot_id !== lotId || typeof data.can_close !== 'boolean'
+    || typeof data.has_open_replacements !== 'boolean' || typeof data.has_open_reworks !== 'boolean') return null;
+  const counts = Object.fromEntries(['total_pieces', 'approved_pieces', 'pending_pieces', 'blocked_pieces', 'rejected_pieces', 'rework_pieces', 'replacement_pieces']
+    .map((key) => [key, pieceCount(data[key])]));
+  if (Object.values(counts).some((value) => value === null)
+    || Object.entries(counts).some(([key, value]) => key !== 'total_pieces' && value > counts.total_pieces)
+    || counts.approved_pieces + counts.pending_pieces !== counts.total_pieces) return null;
+  const percent = typeof data.integrity_percent === 'number' || typeof data.integrity_percent === 'string' && /^\d+(\.\d+)?$/.test(data.integrity_percent)
+    ? Number(data.integrity_percent) : NaN;
+  const expected = counts.total_pieces ? counts.approved_pieces * 100 / counts.total_pieces : 100;
+  if (!Number.isFinite(percent) || percent < 0 || percent > 100 || Math.abs(percent - expected) > 0.02) return null;
+  if (data.can_close && (counts.pending_pieces || counts.blocked_pieces || counts.rejected_pieces
+    || counts.rework_pieces || counts.replacement_pieces || data.has_open_replacements || data.has_open_reworks)) return null;
+  return { ...data, ...counts, integrity_percent: percent };
+}
+
 export function buildEffectiveLotIntegrity({ clientLot, lotPieces = [], integrityData = null }) {
   if (!clientLot?.lot_id) return null;
 
   const originalPieces = lotPieces.filter((piece) => !piece.is_replacement);
-  const totalPieces = Number(
-    clientLot.total_pieces
-    || integrityData?.total_pieces
-    || originalPieces.length
-    || 0
-  );
+  const canonical = confirmedCanonicalIntegrity(integrityData, clientLot.lot_id);
+  const totalPieces = canonical?.total_pieces ?? pieceCount(clientLot.total_pieces) ?? originalPieces.length;
   const stages = clientLot.stages?.length
     ? [...clientLot.stages].sort((a, b) => Number(a.stage_order || 0) - Number(b.stage_order || 0))
     : FALLBACK_STAGE_CATALOG.map((stage) => ({
@@ -168,53 +186,18 @@ export function buildEffectiveLotIntegrity({ clientLot, lotPieces = [], integrit
     && stage.traceable_collection_required !== false
   );
 
-  let approvedPieces = 0;
-  if (activeStages.length > 0) {
-    approvedPieces = Math.max(0, Math.min(
-      ...activeStages.map((stage) => Number(stage.completed_pieces || 0))
-    ));
-  } else if (lotPieces.length > 0) {
-    approvedPieces = lotPieces.filter((piece) =>
-      piece.status === 'completed'
-      || piece.status === 'approved'
-      || piece.status === 'shipped'
-      || ['separation', 'packaging', 'shipping'].includes(piece.current_stage)
-    ).length;
-  }
-
-  const blockedPieces = integrityData?.blocked_pieces != null
-    ? Number(integrityData.blocked_pieces)
-    : originalPieces.filter((piece) => piece.is_blocked || piece.status === 'blocked').length;
-  const reworkPieces = integrityData?.rework_pieces != null
-    ? Number(integrityData.rework_pieces)
-    : originalPieces.filter((piece) =>
-        ['pending', 'in_progress'].includes(piece.rework_status)
-        || ['rework', 'rework_pending', 'rework_in_progress'].includes(piece.status)
-      ).length;
-  const replacementPieces = integrityData?.replacement_pieces != null
-    ? Number(integrityData.replacement_pieces)
-    : originalPieces.filter((piece) =>
-        ['requested', 'under_review', 'approved', 'released', 'in_production']
-          .includes(piece.replacement_status)
-      ).length;
-  const pendingPieces = integrityData?.pending_pieces != null
-    ? Number(integrityData.pending_pieces)
-    : Math.max(0, totalPieces - approvedPieces);
-
-  const sumRequired = activeStages.reduce(
-    (total, stage) => total + Number(stage.required_pieces || 0),
-    0
-  );
-  const sumCompleted = activeStages.reduce(
-    (total, stage) => total + Math.min(
-      Number(stage.completed_pieces || 0),
-      Number(stage.required_pieces || 0)
-    ),
-    0
-  );
-  const integrityPercent = sumRequired > 0
-    ? Math.round((sumCompleted / sumRequired) * 100)
-    : Math.round(Number(clientLot.progress_percent || integrityData?.integrity_percent || 0));
+  // The bundle counts completed logical roots. Stage totals describe different
+  // route populations and cannot establish how many individual pieces are ready.
+  const readyRoots = pieceCount(clientLot.ready_for_separation_pieces);
+  const approvedPieces = canonical?.approved_pieces
+    ?? (readyRoots !== null && readyRoots <= totalPieces ? readyRoots : null);
+  const pendingPieces = canonical?.pending_pieces ?? (approvedPieces === null ? null : totalPieces - approvedPieces);
+  const blockedPieces = canonical?.blocked_pieces ?? pieceCount(clientLot.blocked_pieces);
+  const reworkPieces = canonical?.rework_pieces ?? pieceCount(clientLot.rework_pieces);
+  const replacementPieces = canonical?.replacement_pieces
+    ?? pieceCount(clientLot.replacement_pending_pieces ?? clientLot.replacement_pieces);
+  const integrityPercent = canonical?.integrity_percent
+    ?? (approvedPieces === null ? null : totalPieces ? Math.round(approvedPieces * 10000 / totalPieces) / 100 : 100);
 
   const bottleneckStage = activeStages
     .map((stage) => ({
@@ -233,16 +216,12 @@ export function buildEffectiveLotIntegrity({ clientLot, lotPieces = [], integrit
     blocked_pieces: blockedPieces,
     rework_pieces: reworkPieces,
     replacement_pieces: replacementPieces,
-    integrity_percent: Math.min(100, Math.max(0, integrityPercent)),
-    bottleneck: bottleneckStage?.remaining > 0
+    integrity_percent: integrityPercent,
+    summary_confirmed: Boolean(canonical),
+    bottleneck: canonical?.bottleneck ?? (bottleneckStage?.remaining > 0
       ? `${bottleneckStage.stage_label} (${bottleneckStage.remaining} peças pendentes)`
-      : 'Nenhum',
-    can_close: totalPieces > 0
-      && approvedPieces === totalPieces
-      && blockedPieces === 0
-      && reworkPieces === 0
-      && replacementPieces === 0
-      && integrityData?.has_open_replacements !== true,
+      : clientLot.stages?.length ? 'Nenhum' : 'A confirmar'),
+    can_close: Boolean(canonical?.can_close && totalPieces > 0),
     stages,
   };
 }
@@ -289,7 +268,7 @@ function LotIntegrityPanelData({ lot, cacheScope, children }) {
           .from('production_pieces')
           .select('*')
           .eq('lot_id', lotId)
-          .or('is_blocked.eq.true,status.eq.rejected,status.eq.rework_pending,status.eq.rework_in_progress,status.eq.replacement_in_production')
+          .or(LOT_PROBLEMATIC_FILTER)
           .neq('status', 'cancelled')
           .neq('status', 'replaced'),
         'as peças com anomalias', signal
@@ -947,7 +926,7 @@ export default function LotIntegrity() {
                                   />
                                 </svg>
                                 <div className="absolute text-center">
-                                  <p className="text-3xl font-extrabold text-foreground">{effectiveIntegrity.integrity_percent}%</p>
+                                  <p className="text-3xl font-extrabold text-foreground">{effectiveIntegrity.integrity_percent == null ? '—' : `${effectiveIntegrity.integrity_percent}%`}</p>
                                   <p className="text-[10px] text-muted-foreground mt-0.5 uppercase tracking-wide">De Integridade</p>
                                 </div>
                               </div>
@@ -961,7 +940,7 @@ export default function LotIntegrity() {
                                 ) : (
                                   <div className="p-3 bg-amber-500/10 border border-amber-500/20 text-amber-600 rounded-xl flex items-center justify-center gap-2">
                                     <AlertTriangle className="w-5 h-5 shrink-0" />
-                                    <span className="text-xs font-bold uppercase tracking-wider">Lote não pode ser fechado</span>
+                                    <span className="text-xs font-bold uppercase tracking-wider">{effectiveIntegrity.summary_confirmed ? 'Lote não pode ser fechado' : 'Aguardando confirmação para fechamento'}</span>
                                   </div>
                                 )}
                                 <p className="text-[11px] text-muted-foreground">O fechamento exige 100% de peças aprovadas e nenhuma reposição/retrabalho aberto.</p>
@@ -997,23 +976,23 @@ export default function LotIntegrity() {
                                 </div>
                                 <div className="bg-card border border-border/60 rounded-2xl p-4">
                                   <span className="text-[10px] text-emerald-600 font-bold uppercase block">Aprovadas</span>
-                                  <p className="text-3xl font-extrabold text-emerald-600 mt-1">{effectiveIntegrity.approved_pieces}</p>
+                                  <p className="text-3xl font-extrabold text-emerald-600 mt-1">{displayIntegrityCount(effectiveIntegrity.approved_pieces)}</p>
                                 </div>
                                 <div className="bg-card border border-border/60 rounded-2xl p-4">
                                   <span className="text-[10px] text-amber-600 font-bold uppercase block">Pendentes de Etapa</span>
-                                  <p className="text-3xl font-extrabold text-amber-600 mt-1">{effectiveIntegrity.pending_pieces}</p>
+                                  <p className="text-3xl font-extrabold text-amber-600 mt-1">{displayIntegrityCount(effectiveIntegrity.pending_pieces)}</p>
                                 </div>
                                 <div className="bg-card border border-border/60 rounded-2xl p-4">
                                   <span className="text-[10px] text-rose-600 font-bold uppercase block">Bloqueadas</span>
-                                  <p className="text-3xl font-extrabold text-rose-600 mt-1">{effectiveIntegrity.blocked_pieces}</p>
+                                  <p className="text-3xl font-extrabold text-rose-600 mt-1">{displayIntegrityCount(effectiveIntegrity.blocked_pieces)}</p>
                                 </div>
                                 <div className="bg-card border border-border/60 rounded-2xl p-4">
                                   <span className="text-[10px] text-purple-600 font-bold uppercase block">Em Retrabalho</span>
-                                  <p className="text-3xl font-extrabold text-purple-600 mt-1">{effectiveIntegrity.rework_pieces}</p>
+                                  <p className="text-3xl font-extrabold text-purple-600 mt-1">{displayIntegrityCount(effectiveIntegrity.rework_pieces)}</p>
                                 </div>
                                 <div className="bg-card border border-border/60 rounded-2xl p-4">
                                   <span className="text-[10px] text-sky-600 font-bold uppercase block">Em Reposição</span>
-                                  <p className="text-3xl font-extrabold text-sky-600 mt-1">{effectiveIntegrity.replacement_pieces}</p>
+                                  <p className="text-3xl font-extrabold text-sky-600 mt-1">{displayIntegrityCount(effectiveIntegrity.replacement_pieces)}</p>
                                 </div>
                               </div>
 
@@ -1145,15 +1124,17 @@ export default function LotIntegrity() {
                                   Total Geral para Fechamento do Lote
                                 </p>
                                 <p className="text-muted-foreground">
-                                  {effectiveIntegrity.approved_pieces} de {effectiveIntegrity.total_pieces} peças prontas/concluídas ({effectiveIntegrity.integrity_percent}%).
-                                  {effectiveIntegrity.pending_pieces > 0 ? ` Faltam ${effectiveIntegrity.pending_pieces} peças para concluir o lote 100%.` : ' Lote 100% concluído!'}
+                                  {effectiveIntegrity.approved_pieces == null ? 'Conclusão por peça ainda não confirmada. Atualize a integridade.' : <>
+                                    {effectiveIntegrity.approved_pieces} de {effectiveIntegrity.total_pieces} peças prontas/concluídas ({effectiveIntegrity.integrity_percent}%).
+                                    {effectiveIntegrity.pending_pieces > 0 ? ` Faltam ${effectiveIntegrity.pending_pieces} peças para concluir o lote 100%.` : ' Todas as peças concluíram a rota; confira a liberação para fechamento.'}
+                                  </>}
                                 </p>
                               </div>
                               <Badge 
                                 variant="outline" 
                                 className={`text-xs font-bold shrink-0 px-3 py-1 ${effectiveIntegrity.can_close ? 'border-emerald-500/30 text-emerald-600 bg-emerald-500/10' : 'border-amber-500/30 text-amber-600 bg-amber-500/10'}`}
                               >
-                                {effectiveIntegrity.can_close ? 'Lote Concluído ✓' : `Faltam ${effectiveIntegrity.pending_pieces} peças`}
+                                {effectiveIntegrity.can_close ? 'Lote Concluído ✓' : effectiveIntegrity.pending_pieces > 0 ? `Faltam ${effectiveIntegrity.pending_pieces} peças` : 'Fechamento a confirmar'}
                               </Badge>
                             </div>
                           </Card>
