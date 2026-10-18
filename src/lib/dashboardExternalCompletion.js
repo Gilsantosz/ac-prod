@@ -1,0 +1,79 @@
+import { supabase } from '@/lib/supabaseClient';
+import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
+import { getDashboardPeriodRange } from '@/lib/dashboardPeriod';
+
+export const EXTERNAL_COMPLETION_SOURCE = 'official_missing_csv';
+export const EXTERNAL_COMPLETION_SHIFT = 'Não informado no arquivo';
+const empty = () => ({ version: 1, entries: [], cutting: [], coverage: {}, warnings: [] });
+const validDate = (value) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value || '')) return false;
+  const date = new Date(`${value}T12:00:00Z`);
+  return Number.isFinite(+date) && date.toISOString().slice(0, 10) === value;
+};
+const quantity = (value) => value !== null && value !== undefined && value !== ''
+  && Number.isFinite(Number(value)) && Number(value) >= 0;
+const snapshot = () => {
+  const current = getWorkspaceContext();
+  return { id: current?.id, generation: current?.generation };
+};
+function assertScope(before, signal) {
+  if (signal?.aborted) throw new DOMException('Consulta cancelada.', 'AbortError');
+  const after = snapshot();
+  if (before.id !== after.id || before.generation !== after.generation) {
+    throw new Error('O setor mudou durante a consulta dos registros por CSV.');
+  }
+}
+
+/** Read-only, server-deduplicated projection. These rows are operational
+ * confirmations; they never become collector readings or production_entries. */
+export function normalizeExternalCompletionMetrics(result, { cellNames } = {}) {
+  if (!result || result.version !== 1 || !Array.isArray(result.entries) || !Array.isArray(result.cutting)
+    || !result.coverage || typeof result.coverage !== 'object' || !Array.isArray(result.warnings)) {
+    throw new Error('O servidor não confirmou a base das conclusões por CSV.');
+  }
+  const names = cellNames && new Set(cellNames.map((name) => String(name).trim().replace(/\s+/g, ' ')));
+  const entries = result.entries.map((row, index) => {
+    const cell = String(row.cell || '').trim().replace(/\s+/g, ' ');
+    if (row.source !== EXTERNAL_COMPLETION_SOURCE || row.is_additive !== true || !validDate(row.date) || !cell
+      || !['pieces', 'meters'].includes(row.metric_unit) || !quantity(row.produced)
+      || !quantity(row.pieces_quantity) || !/^\d{2}:\d{2}$/.test(row.hour || '')
+      || Number(row.hour.slice(0, 2)) > 23 || Number(row.hour.slice(3)) > 59
+      || (row.metric_unit === 'meters' && (!quantity(row.edge_meters) || !quantity(row.unmeasured_pieces)
+        || typeof row.measurement_complete !== 'boolean'))) {
+      throw new Error('A base das conclusões por CSV contém uma medida ou identificação inválida.');
+    }
+    // Existing dashboard goals are already server-scoped, and their query does
+    // not expose sector_id. Keep provenance without creating a different goal
+    // context key exclusively for the new source.
+    const { sector_id: originSector, ...scoped } = row;
+    return { ...scoped, id: row.id || `official-csv:${index}:${row.date}:${row.hour}:${cell}:${row.metric_unit}`,
+      origin_sector_id: originSector, cell, shift: EXTERNAL_COMPLETION_SHIFT,
+      source_label: 'Conclusão por CSV oficial', entry_mode: 'external_completion',
+      produced: Number(row.produced), pieces_quantity: Number(row.pieces_quantity),
+      edge_meters: row.metric_unit === 'meters' ? Number(row.edge_meters) : 0,
+      unmeasured_pieces: Number(row.unmeasured_pieces || 0),
+      // Missing physical time and quality remain unknown. Volume analysis may
+      // normalize these for addition, but physical OEE never receives these rows.
+      target: 0, scrap: null, downtime: null, operator: null,
+      approval_status: 'valid', _externalCompletion: true };
+  }).filter((row) => !names || names.has(row.cell));
+  const cutting = result.cutting.filter((row) => !names || names.has(String(row.cell || row.cell_name || '').trim()));
+  return { ...result, entries, cutting };
+}
+
+export async function fetchDashboardExternalCompletionMetrics(referenceDate, year, options = {}) {
+  if (options.cellNames?.length === 0) return empty();
+  const before = snapshot();
+  assertScope(before, options.signal);
+  const { startDate, endDate } = getDashboardPeriodRange(referenceDate, year, options.period);
+  const inclusiveEnd = new Date(`${endDate}T12:00:00Z`);
+  inclusiveEnd.setUTCDate(inclusiveEnd.getUTCDate() - 1);
+  let request = supabase.rpc('get_dashboard_external_completion_metrics_v1', {
+    p_from: startDate, p_to: inclusiveEnd.toISOString().slice(0, 10),
+  });
+  if (options.signal) request = request.abortSignal(options.signal);
+  const { data, error } = await request;
+  assertScope(before, options.signal);
+  if (error) throw error;
+  return normalizeExternalCompletionMetrics(data, options);
+}

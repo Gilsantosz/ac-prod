@@ -16,8 +16,12 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import PeopleCoverageSummary from '@/components/people/PeopleCoverageSummary';
+import { useAuth } from '@/lib/AuthContext';
+import { canUserViewRoute } from '@/config/appRoutes';
 
 export default function LotKanban({ trace }) {
+  const { user } = useAuth();
+  const canReadOrderDetails = canUserViewRoute(user, '/integridade-lote');
   const [expandedStages, setExpandedStages] = useState(
     Object.fromEntries(KANBAN_STAGES.map((s) => [s.code, true])),
   );
@@ -509,6 +513,7 @@ export default function LotKanban({ trace }) {
                         <LotCard
                           key={item.data.id}
                           lot={item.data}
+                          canReadOrderDetails={canReadOrderDetails}
                           stage={stage}
                           onAdvance={() => {
                             const next = STAGE_NEXT[stage.code];

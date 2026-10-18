@@ -1,7 +1,7 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { invalidateAllMesQueries } from '@/config/queryKeys';
+import { deletePcpImportBatch, getPendingPcpCleanupBatchIds, refreshAfterPcpBatchDeletion, resumePcpBatchCleanup } from '@/lib/pcpBatchDeletionService';
 import { useAuth } from '@/lib/AuthContext';
 import { usePageAccess } from '@/hooks/usePageAccess';
 import { Tabs, TabsContent } from '@/components/ui/tabs';
@@ -80,6 +80,24 @@ export default function PromobIntegration() {
   const [batchToDelete, setBatchToDelete] = useState(null);
   const [deletePassword, setDeletePassword] = useState('');
   const [isDeletingBatch, setIsDeletingBatch] = useState(false);
+  const [pendingCleanupIds, setPendingCleanupIds] = useState([]);
+  const [cleanupBusy, setCleanupBusy] = useState(null);
+  const deleteLock = useRef(false);
+  const deleteMounted = useRef(true);
+  const deleteIdentity = `${user?.id}:${user?.permission_version}:${workspace?.context?.id}:${workspace?.context?.generation}`;
+  const pendingCleanupIdentity = useRef(deleteIdentity);
+  const visiblePendingCleanupIds = pendingCleanupIdentity.current === deleteIdentity ? pendingCleanupIds : [];
+  const currentDeleteIdentity = useRef(deleteIdentity);
+  currentDeleteIdentity.current = deleteIdentity;
+  useEffect(() => {
+    deleteMounted.current = true;
+    return () => { deleteMounted.current = false; };
+  }, []);
+  useEffect(() => {
+    pendingCleanupIdentity.current = deleteIdentity;
+    setPendingCleanupIds(canEdit && ['admin', 'manager'].includes(user?.role)
+      ? getPendingPcpCleanupBatchIds({ userId: user?.id, sectorId: workspace?.context?.id }) : []);
+  }, [canEdit, deleteIdentity, user?.id, user?.role, workspace?.context?.id]);
 
   // Estados para as Ordens de Produção Geradas
   const [orders, setOrders] = useState([]);
@@ -145,7 +163,7 @@ export default function PromobIntegration() {
   }, [activeTab]);
 
   // ─── 1. Histórico de Importações ────────────────────────────────
-  const fetchBatches = async () => {
+  const fetchBatches = async ({ strict = false } = {}) => {
     setLoadingBatches(true);
     try {
       let query = supabase
@@ -165,7 +183,11 @@ export default function PromobIntegration() {
       if (error) throw error;
       setBatches(data || []);
       setBatchesCount(count || 0);
+      const lastPage = Math.max(0, Math.ceil((count || 0) / PAGE_SIZE) - 1);
+      if (batchPage > lastPage) setBatchPage(lastPage);
+      return { rows: data || [], count: count || 0 };
     } catch (err) {
+      if (strict) throw err;
       toast.error(`Erro ao carregar histórico: ${err.message}`);
     } finally {
       setLoadingBatches(false);
@@ -232,6 +254,7 @@ export default function PromobIntegration() {
   };
 
   const requestBatchDelete = (batch) => {
+    if (deleteLock.current) return;
     const isAuthorized = canEdit && (user?.role === 'admin' || user?.role === 'manager');
     if (!isAuthorized) {
       toast.error('Apenas usuários com perfil de Administrador ou Gestor podem excluir importações.');
@@ -244,121 +267,68 @@ export default function PromobIntegration() {
 
   const confirmBatchDelete = async (e) => {
     e.preventDefault();
-    if (!canEdit) { toast.error('A edição do PCP não está autorizada.'); return; }
+    if (deleteLock.current) return;
+    if (!canEdit || !['admin', 'manager'].includes(user?.role)) {
+      toast.error('A exclusão do PCP não está autorizada.'); return;
+    }
     if (!batchToDelete) return;
     if (!deletePassword) {
-      toast.error('Por favor, digite sua senha para confirmar.');
-      return;
+      toast.error('Por favor, digite sua senha para confirmar.'); return;
     }
-
+    const identity = deleteIdentity;
+    const scope = { userId: user?.id, sectorId: workspace?.context?.id, sectorGeneration: workspace?.context?.generation };
+    deleteLock.current = true;
     setIsDeletingBatch(true);
     try {
-      // 1. Validar a senha do usuário logado reautenticando no Supabase Auth
-      const { error: authErr } = await supabase.auth.signInWithPassword({
-        email: user.email,
-        password: deletePassword,
+      const { data: authentication, error: authErr } = await supabase.auth.signInWithPassword({
+        email: user.email, password: deletePassword,
       });
-
-      if (authErr) {
-        throw new Error('Senha incorreta. Ação negada.');
-      }
-
-      // 2. Excluir o arquivo no storage
-      if (batchToDelete.raw_xml_storage_path) {
-        const { error: storageErr } = await supabase.storage
-          .from('productive-backups')
-          .remove([batchToDelete.raw_xml_storage_path]);
-
-        if (storageErr) {
-          console.warn('Erro ao remover arquivo físico do storage:', storageErr);
-        }
-      }
-
-      // 3. Tentar exclusão atômica backend via RPC delete_promob_import_batch
-      const { error: rpcErr } = await supabase.rpc('delete_promob_import_batch', {
-        p_batch_id: batchToDelete.id,
-      });
-
-      if (rpcErr) {
-        console.warn('RPC delete_promob_import_batch não disponível ou falhou, executando deleção em cascata:', rpcErr);
-
-        const opId = batchToDelete.generated_op_id;
-        const orderCode = batchToDelete.order_code;
-
-        // Coletar lotes
-        let lotIds = [];
-        const { data: lots } = await supabase
-          .from('production_lots')
-          .select('id')
-          .or(`pcp_import_batch_id.eq.${batchToDelete.id}${opId ? `,order_id.eq.${opId}` : ''}`);
-        if (lots && lots.length > 0) {
-          lotIds = lots.map((l) => l.id);
-        }
-
-        // Coletar peças
-        let pieceIds = [];
-        const { data: pieces } = await supabase
-          .from('production_pieces')
-          .select('id')
-          .or(`pcp_import_batch_id.eq.${batchToDelete.id}${lotIds.length > 0 ? `,lot_id.in.(${lotIds.join(',')})` : ''}${opId ? `,production_order_id.eq.${opId}` : ''}`);
-        if (pieces && pieces.length > 0) {
-          pieceIds = pieces.map((p) => p.id);
-        }
-
-        // Deletar leituras e eventos
-        if (pieceIds.length > 0) {
-          await supabase.from('production_stage_readings').delete().in('piece_id', pieceIds);
-          await supabase.from('collection_stage_facts').delete().in('piece_id', pieceIds);
-          await supabase.from('production_collection_events').delete().in('piece_id', pieceIds);
-          await supabase.from('production_events').delete().in('piece_id', pieceIds);
-        }
-        if (lotIds.length > 0) {
-          await supabase.from('production_stage_readings').delete().in('lot_id', lotIds);
-          await supabase.from('collection_stage_facts').delete().in('lot_id', lotIds);
-          await supabase.from('production_collection_events').delete().in('lot_id', lotIds);
-          await supabase.from('production_events').delete().in('lot_id', lotIds);
-        }
-        await supabase.from('production_collection_events').delete().eq('pcp_import_batch_id', batchToDelete.id);
-
-        // Deletar peças
-        if (pieceIds.length > 0) {
-          await supabase.from('production_pieces').delete().in('id', pieceIds);
-        }
-        await supabase.from('production_pieces').delete().eq('pcp_import_batch_id', batchToDelete.id);
-
-        // Deletar lotes
-        if (lotIds.length > 0) {
-          await supabase.from('production_lots').delete().in('id', lotIds);
-        }
-        await supabase.from('production_lots').delete().eq('pcp_import_batch_id', batchToDelete.id);
-
-        // Deletar OPs
-        if (opId) {
-          await supabase.from('production_orders').delete().eq('id', opId);
-        }
-        if (orderCode) {
-          await supabase.from('production_orders').delete().eq('order_code', orderCode);
-        }
-
-        // Deletar registros de importação e backups
-        await supabase.from('backup_files').delete().eq('import_batch_id', batchToDelete.id);
-        await supabase.from('promob_import_rows').delete().eq('import_batch_id', batchToDelete.id);
-        await supabase.from('pcp_import_logs').delete().eq('import_batch_id', batchToDelete.id);
-        await supabase.from('promob_import_batches').delete().eq('id', batchToDelete.id);
-      }
-
-      // 4. Invalidar todos os caches de MES para atualizar KPIs em tempo real em todas as páginas
-      invalidateAllMesQueries(queryClient);
-
-      toast.success('Importação e todos os seus dados associados foram excluídos e os KPIs atualizados!');
-      setIsDeleteModalOpen(false);
-      setBatchToDelete(null);
+      if (authErr || authentication?.user?.id !== user.id) throw new Error('Não foi possível confirmar sua senha e identidade. Ação negada.');
+      if (!deleteMounted.current || currentDeleteIdentity.current !== identity) return;
       setDeletePassword('');
-      fetchBatches();
+      const result = await deletePcpImportBatch(batchToDelete.id, scope);
+      if (!deleteMounted.current || currentDeleteIdentity.current !== identity) return;
+      setPendingCleanupIds(getPendingPcpCleanupBatchIds(scope));
+      setIsDeleteModalOpen(false); setBatchToDelete(null);
+      const indicatorsRefreshed = await refreshAfterPcpBatchDeletion(queryClient);
+      if (!deleteMounted.current || currentDeleteIdentity.current !== identity) return;
+      let historyRefreshed = true;
+      try { await fetchBatches({ strict: true }); }
+      catch { historyRefreshed = false; }
+      if (!deleteMounted.current || currentDeleteIdentity.current !== identity) return;
+      if (result.verified) {
+        toast.success(result.mode === 'cancelled_preserving_history'
+          ? 'Importação cancelada. As coletas, o histórico produtivo e os arquivos originais foram preservados.'
+          : 'Importação e dados vinculados sem produção foram excluídos.');
+      }
+      if (result.warnings.length) toast.warning(result.warnings.join(' '));
+      if (!indicatorsRefreshed || !historyRefreshed) toast.warning('A operação foi respondida pelo servidor, mas a tela não foi atualizada por completo. Use Atualizar histórico para conferir o estado salvo.');
     } catch (err) {
-      toast.error(`Falha ao excluir importação: ${err.message}`);
+      if (deleteMounted.current && currentDeleteIdentity.current === identity) toast.error(`Falha ao excluir/cancelar importação: ${err.message}`);
     } finally {
-      setIsDeletingBatch(false);
+      deleteLock.current = false;
+      if (deleteMounted.current) { setIsDeletingBatch(false); setDeletePassword(''); }
+    }
+  };
+
+  const resumeCleanup = async (batchId) => {
+    if (deleteLock.current || !canEdit || !['admin', 'manager'].includes(user?.role)) return;
+    const identity = deleteIdentity;
+    const scope = { userId: user?.id, sectorId: workspace?.context?.id, sectorGeneration: workspace?.context?.generation };
+    deleteLock.current = true;
+    setCleanupBusy(batchId);
+    try {
+      const result = await resumePcpBatchCleanup(batchId, scope);
+      if (!deleteMounted.current || currentDeleteIdentity.current !== identity) return;
+      setPendingCleanupIds(getPendingPcpCleanupBatchIds(scope));
+      if (result.verified && !result.storage.pending && !getPendingPcpCleanupBatchIds(scope).includes(batchId)) toast.success('Limpeza de arquivos da importação já excluída concluída.');
+      if (result.warnings.length) toast.warning(result.warnings.join(' '));
+      if (!result.verified) toast.warning('Não foi possível conferir o recibo da importação já excluída. Nenhum arquivo adicional foi removido.');
+    } catch (err) {
+      if (deleteMounted.current && currentDeleteIdentity.current === identity) toast.error(`Não foi possível concluir a limpeza: ${err.message}`);
+    } finally {
+      deleteLock.current = false;
+      if (deleteMounted.current) setCleanupBusy(null);
     }
   };
 
@@ -652,6 +622,11 @@ export default function PromobIntegration() {
             <Button variant="outline" size="sm" disabled={loadingBatches || imageHistory.isFetching} onClick={() => { fetchBatches(); imageHistory.refetch(); }}><RefreshCw className="mr-2 h-4 w-4" />Atualizar histórico</Button>
           </div>
           {imageHistory.error && <p role="alert" className="text-xs text-red-600">Não foi possível consultar as imagens dos lotes. Use Atualizar histórico para tentar novamente.</p>}
+          {canEdit && ['admin', 'manager'].includes(user?.role) && visiblePendingCleanupIds.length > 0 && <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 space-y-3" aria-label="Limpezas de arquivos pendentes">
+            <div><h3 className="text-sm font-semibold">Arquivos de importações já excluídas aguardam limpeza</h3><p className="mt-1 text-xs text-muted-foreground">A baixa no banco já foi concluída. Cada tentativa confere o recibo autorizado do servidor e remove somente os arquivos ainda pendentes. Não exclui uma importação ativa.</p></div>
+            {visiblePendingCleanupIds.slice(0, 10).map(batchId => <div key={batchId} className="flex flex-wrap items-center justify-between gap-2 text-xs"><span className="break-all font-mono">{batchId}</span><Button size="sm" variant="outline" disabled={Boolean(cleanupBusy) || isDeletingBatch} onClick={() => resumeCleanup(batchId)}>{cleanupBusy === batchId ? <><RefreshCw className="mr-2 h-3.5 w-3.5 animate-spin" />Concluindo limpeza…</> : 'Tentar concluir limpeza'}</Button></div>)}
+            {visiblePendingCleanupIds.length > 10 && <p className="text-xs text-muted-foreground">Exibindo 10 de {visiblePendingCleanupIds.length} pendências. As próximas aparecerão após concluir estas.</p>}
+          </div>}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="relative col-span-2">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
@@ -762,7 +737,8 @@ export default function PromobIntegration() {
                               id={`btn-delete-${batch.id}`}
                               className="h-8 w-8 p-0 text-red-500 hover:text-red-700 hover:bg-red-50/50 inline-flex items-center justify-center"
                               onClick={() => requestBatchDelete(batch)}
-                              title="Excluir importação e dados gerados"
+                              title="Excluir ou cancelar importação"
+                              aria-label={`Excluir ou cancelar importação ${batch.file_name || batch.general_lot_code || batch.id}`}
                             >
                               <Trash2 className="w-4 h-4" />
                             </Button>
@@ -1284,14 +1260,14 @@ export default function PromobIntegration() {
 
 
       {/* Dialog de Confirmação de Exclusão com Senha */}
-      <Dialog open={isDeleteModalOpen} onOpenChange={setIsDeleteModalOpen}>
+      <Dialog open={isDeleteModalOpen} onOpenChange={open => { if (!deleteLock.current) { setIsDeleteModalOpen(open); if (!open) setDeletePassword(''); } }}>
         <DialogContent className="sm:max-w-[425px]">
           <DialogHeader>
             <DialogTitle className="text-red-600 flex items-center gap-2">
               <Trash2 className="w-5 h-5" /> Excluir Importação PCP
             </DialogTitle>
             <DialogDescription>
-              Atenção: Esta ação é irreversível. Ela excluirá o arquivo original do storage e a Ordem de Produção (OP) com todos os seus lotes e roteiros gerados.
+              Sem produção registrada, o sistema exclui esta importação e seus dados vinculados. Se já houver produção ou histórico que precise ser preservado, a importação será cancelada e os registros e arquivos originais serão mantidos.
             </DialogDescription>
           </DialogHeader>
 

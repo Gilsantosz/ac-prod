@@ -12,8 +12,9 @@ export default function ExecutiveDashboard({ analysis }) {
   if (!analysis) return null;
   const linked = Boolean(analysis.goalCoverage);
   const unavailable = linked && analysis.status !== 'ready';
+  const hasExternal = analysis.entries?.some((entry) => entry.source === 'official_missing_csv');
   const cards = [
-    { label: 'Produção registrada', field: 'produced', note: linked ? 'Somente a unidade medida; sem conversões presumidas.' : 'Volume de operações por unidade.' },
+    { label: hasExternal ? 'Volume registrado' : 'Produção registrada', field: 'produced', note: hasExternal ? 'Apontamentos + conclusões por CSV. Operações por célula; a mesma peça pode concluir várias etapas.' : linked ? 'Somente a unidade medida; sem conversões presumidas.' : 'Volume de operações por unidade.' },
     { label: linked ? 'Meta vigente do período' : 'Meta do recorte', field: 'target', note: linked ? 'Uma meta por dia, célula e turno. Cadastro vigente.' : 'Soma das metas lançadas.' },
     { label: 'Atingimento da meta', field: 'attainment', note: 'Avanço sobre a meta integral do período. Não é OEE.' },
     { label: 'Paradas registradas', field: 'downtime', note: 'Minutos apontados; não é tempo de máquina disponível.' },
@@ -28,7 +29,7 @@ export default function ExecutiveDashboard({ analysis }) {
             <h2 className="executive-kpi-label text-xs sm:text-sm font-semibold leading-snug text-muted-foreground">{label}</h2>
             <span className={`rounded-xl p-2 shrink-0 ${tile} ${tone}`}><Icon aria-hidden="true" className="h-4 w-4 sm:h-5 sm:w-5" /></span>
           </div>
-          {field === 'downtime' ? <div><p className="executive-kpi-value text-3xl sm:text-4xl font-bold tracking-tight tabular-nums">{formatMetric(analysis.downtime)}<span className="ml-1 text-xs sm:text-sm font-medium text-muted-foreground">min</span></p><p className="mt-2 text-xs text-muted-foreground">{analysis.recordCount.toLocaleString('pt-BR')} apontamento(s) válidos</p></div>
+            {field === 'downtime' ? <div><p className="executive-kpi-value text-3xl sm:text-4xl font-bold tracking-tight tabular-nums">{formatMetric(analysis.downtime)}<span className="ml-1 text-xs sm:text-sm font-medium text-muted-foreground">min</span></p><p className="mt-2 text-xs text-muted-foreground">{hasExternal ? 'Somente as paradas dos apontamentos. CSV não informa paradas.' : `${analysis.recordCount.toLocaleString('pt-BR')} apontamento(s) válidos`}</p></div>
             : analysis.units.length ? <div className="space-y-3">{analysis.units.map((unit) => {
               const waiting = unavailable && field !== 'produced';
               const value = waiting ? null : unit[field];
@@ -44,7 +45,7 @@ export default function ExecutiveDashboard({ analysis }) {
                   </div>
                   <p className="mt-2 text-xs text-muted-foreground">{met ? `${formatMetric(Math.max(0, unit.produced - unit.target))} ${unit.unitLabel} acima da meta` : `Restam ${formatMetric(unit.gap)} ${unit.unitLabel}`}</p>
                 </>}
-                {field === 'attainment' && value == null && <p className="mt-2 text-xs text-muted-foreground">{unit.measurementPending ? 'Volume sem medição compatível' : !unit.count ? 'Aguardando apontamentos' : 'Confira o vínculo com as metas'}</p>}
+                {field === 'attainment' && value == null && <p className="mt-2 text-xs text-muted-foreground">{unit.measurementPending ? 'Medição parcial: falta conferir a base completa' : unit.unassignedShiftCount ? 'CSV sem turno informado: volume exibido, atingimento sem base' : !unit.count ? 'Aguardando apontamentos' : 'Confira o vínculo com as metas'}</p>}
               </div>;
             })}</div> : <p className="text-lg font-semibold text-muted-foreground">{unavailable ? analysis.status === 'loading' ? 'Carregando base' : 'Base indisponível' : 'Sem registros'}</p>}
           <p className="executive-kpi-note mt-4 border-t border-border/50 pt-3 text-[11px] sm:text-xs leading-relaxed text-muted-foreground">{note}</p>

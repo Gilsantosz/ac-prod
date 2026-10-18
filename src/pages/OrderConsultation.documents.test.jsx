@@ -59,11 +59,22 @@ it('detail drawing and print actions belong only to the viewed piece, not the ch
   expect(mocks.drawing.mock.calls[0][0].id).toBe(piece(5).id);
   expect(modal.getAllByText('560 mm').length).toBeGreaterThan(0);
   expect(modal.getByText('Roteiro e situação')).toBeInTheDocument();
+  const codes = within(modal.getByRole('region', { name: 'Códigos da peça' }));
+  expect(codes.getByRole('img', { name: 'Código de barras de rastreabilidade: 00000005' })).toBeInTheDocument();
+  expect(codes.getByRole('img', { name: 'Código de barras de usinagem: 590821160100' })).toBeInTheDocument();
+  expect(codes.queryByText('00000001')).not.toBeInTheDocument();
+  expect(codes.getAllByRole('img')).toHaveLength(2);
   await user.click(modal.getByRole('button', { name: 'Imprimir etiqueta', exact: true }));
   expect(mocks.labels.mock.calls[0][0].snapshot.rows.map(row => row.id)).toEqual([piece(5).id]);
   expect(mocks.labels.mock.calls[0][1]).toEqual({ start: 1, end: 1, print: true, feedOrientation: 'wide' });
   await user.click(modal.getByRole('button', { name: 'Relatório PDF da peça', exact: true }));
   expect(mocks.pdf.mock.calls[0][0].snapshot.rows.map(row => row.id)).toEqual([piece(5).id]);
+  await user.click(modal.getByRole('button', { name: 'Fechar detalhes', exact: true }));
+  await user.click(screen.getByRole('button', { name: 'Ver detalhes da peça 00000006', exact: true }));
+  const nextCodes = within(within(screen.getByRole('dialog')).getByRole('region', { name: 'Códigos da peça' }));
+  expect(nextCodes.getByRole('img', { name: 'Código de barras de rastreabilidade: 00000006' })).toBeInTheDocument();
+  expect(nextCodes.queryByText('00000005')).not.toBeInTheDocument();
+  expect(nextCodes.getAllByRole('img', { name: 'Código de barras de usinagem: 590821160100' })).toHaveLength(1);
 });
 it('clears selection on a changed filter instead of exporting a stale hidden item', async () => {
   const user = userEvent.setup(); renderPage();

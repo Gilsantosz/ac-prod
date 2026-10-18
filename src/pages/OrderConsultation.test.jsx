@@ -191,8 +191,8 @@ describe('Consulta de Lotes e Pedidos', () => {
     expect(within(dialog).getAllByText('0015921', { exact: true })).toHaveLength(1);
     expect(within(dialog).queryByText('PEDIDO-INTERNO-0042')).not.toBeInTheDocument();
     expect(within(dialog).getAllByText('001234', { exact: true }).length).toBeGreaterThan(0);
-    expect(within(dialog).getByText('00000001', { exact: true })).toBeInTheDocument();
-    expect(within(dialog).getByText('LAT01.000728481', { exact: true })).toBeInTheDocument();
+    expect(within(dialog).getAllByText('00000001', { exact: true })).toHaveLength(2);
+    expect(within(dialog).getAllByText('LAT01.000728481', { exact: true })).toHaveLength(2);
     expect(within(dialog).getByText('Painel Tamburato')).toBeInTheDocument();
     expect(within(dialog).getByRole('link', { name: 'Abrir na Rastreabilidade' })).toHaveAttribute('href', '/rastreabilidade?tab=search&q=00000001');
   });
@@ -210,7 +210,7 @@ describe('Consulta de Lotes e Pedidos', () => {
     expect(lot).not.toHaveTextContent('001234');
     expect(lot).not.toHaveTextContent('PEDIDO-INTERNO-0042');
     expect(within(dialog).getByText('001234', { exact: true })).toBeInTheDocument();
-    expect(within(dialog).getByText('00000001', { exact: true })).toBeInTheDocument();
+    expect(within(dialog).getAllByText('00000001', { exact: true })).toHaveLength(2);
   });
 
   it('shows the read failure without displaying composition totals', async () => {
