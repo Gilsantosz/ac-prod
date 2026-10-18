@@ -74,12 +74,13 @@ function detailBlocks(data) {
   const field = (label, value) => [{ text: `${label}: `, bold: false }, { text: String(value), bold: true }];
   const pair = (a, b) => [...a, { text: ' | ', bold: false }, ...b];
   const colorLabel = material.lines[0].startsWith(`Material: ${data.MATERIAL} | Cor / cava: `) ? 'Cor / cava' : 'Cor';
+  const repeatedProgram = [data.USINAGEM_LADO_A, data.USINAGEM_LADO_B].some(program => program && program === data.MODULO);
   return [
     field('Cliente', data.CLIENTE), field('Ambiente', data.AMBIENTE), field('Peça', pieceLabelDescription(data)),
     pair(field('Material', data.MATERIAL), field(colorLabel, data.COR)),
     ...(material.lines.length > 1 ? [field('Cor da cava', data.CAVA)] : []),
     pair(field('Medidas', `${measure(C)} × ${measure(L)} × ${measure(E)} mm`), field('Qtd.', data.QTD)),
-    pair(field('Mód.', data.MODULO), field('ID PCP', data.ID_PCP)),
+    repeatedProgram ? field('ID PCP', data.ID_PCP) : pair(field('Mód.', data.MODULO), field('ID PCP', data.ID_PCP)),
     field('Roteiro', data.ROTEIRO.join(' - ')),
     ...(data.USINAGEM_LADO_A ? [field('Usinagem A', data.USINAGEM_LADO_A)] : []),
     ...(data.USINAGEM_LADO_B ? [field('Usinagem B', data.USINAGEM_LADO_B)] : []),
