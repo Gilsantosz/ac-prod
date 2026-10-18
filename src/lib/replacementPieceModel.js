@@ -1,0 +1,43 @@
+const value = (...values) => values.find(item => item != null && String(item).trim() !== '') ?? '';
+
+/** Keep the machining identifier separate from the barcode accepted by the station. */
+export function replacementDisplayPiece(order = {}) {
+  const original = order.original_piece || {};
+  const replacement = order.replacement_piece || {};
+  const machining = value(replacement.piece_code, original.piece_code, original.code);
+  const candidate = value(order.canonical_barcode, order.replacement_barcode, order.barcode, replacement.traceability_code, replacement.piece_uid, original.traceability_code);
+  const trace = candidate === machining && !value(order.replacement_barcode, order.barcode, replacement.traceability_code, original.traceability_code) ? '' : candidate;
+  return {
+    ...original, ...replacement,
+    id: replacement.id || original.id,
+    piece_name: value(replacement.piece_name, replacement.name, original.piece_name, original.name),
+    traceability_code: trace,
+    machining_code: machining,
+    length: value(replacement.length, original.length, order.dimensions?.length),
+    width: value(replacement.width, original.width, order.dimensions?.width),
+    thickness: value(replacement.thickness, original.thickness, order.thickness),
+    material: value(replacement.material, original.material, order.material),
+    color: value(replacement.color, original.color, order.color),
+    general_lot_code: value(order.resolved_general_lot, order.general_lot_code, original.general_lot_code),
+    order_number: value(order.order_number, original.order_number, order.client_lot_code),
+    customer_name: value(order.customer_name, original.customer_name),
+    environment: value(order.environment_name, original.environment, original.environment_name),
+    route_steps: order.route_steps || order.route || replacement.route_steps || original.route_steps || [],
+    completed_steps: replacement.completed_steps || order.completed_steps || [],
+  };
+}
+
+export function matchesReplacementSearch(order, mode, search) {
+  const term = String(search || '').trim().toLocaleUpperCase('pt-BR');
+  if (!term) return true;
+  const piece = replacementDisplayPiece(order);
+  const fields = mode === 'lot' ? [piece.general_lot_code, order.client_lot_code, order.lot_code]
+    : mode === 'order' ? [piece.order_number]
+    : mode === 'barcode' ? [piece.traceability_code, order.original_piece?.traceability_code]
+    : mode === 'machining' ? [piece.machining_code]
+    : [piece.general_lot_code, piece.order_number, piece.traceability_code, piece.machining_code, piece.piece_name, piece.customer_name, order.replacement_code];
+  return fields.some(field => {
+    const candidate = String(field || '').toLocaleUpperCase('pt-BR');
+    return ['barcode', 'machining'].includes(mode) ? candidate === term : candidate.includes(term);
+  });
+}

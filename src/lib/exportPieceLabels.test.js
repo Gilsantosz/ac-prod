@@ -83,6 +83,14 @@ describe('Etiquetas PDF vetoriais', () => {
     expect(page).toContain('(B1: 0,42 m/peça) Tj');
     expect(page).toContain('(540 × 210 mm) Tj');
     expect(page).toContain('(SOR03.000019541) Tj');
+    expect(page).not.toContain('DESENHO NÃO OFICIAL');
+  });
+  it('prints a prominent non-official warning whenever the drawing is a generated schematic', async () => {
+    const doc = await createPieceLabelsPdf(labels());
+    const page = doc.internal.pages[1].join('\n');
+    expect(page).toContain('(DESENHO NÃO OFICIAL) Tj');
+    expect(page).toContain('(Esquema pelas medidas.) Tj');
+    expect(page).toContain('(Não substitui o desenho) Tj');
   });
   it('prints distinct material facts once while preserving the original data and date/time', async () => {
     const data = { ...labels()[0], PECA: 'Frente Sorrento GIANDUIA TRAMA 560X169X18' };

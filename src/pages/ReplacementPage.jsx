@@ -3,13 +3,14 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowRight, CheckCircle2, CheckSquare, Download, Factory, FileText,
-  Filter, History, LockKeyhole, Printer, RefreshCw, RotateCcw, Search,
+  Filter, History, LockKeyhole, Printer, RefreshCw, RotateCcw,
   Settings, ShieldCheck, Square, Users,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { invalidateAllMesQueries } from '@/config/queryKeys';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import ReplacementSearch from '@/components/replacement/ReplacementSearch';
+import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import {
@@ -50,6 +51,12 @@ export default function ReplacementPage() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [priorityFilter, setPriorityFilter] = useState('all');
   const [search, setSearch] = useState('');
+  const [searchDraft, setSearchDraft] = useState('');
+  const [searchMode, setSearchMode] = useState('all');
+  const [page, setPage] = useState(0);
+  const workspace = useSectorWorkspace();
+  useEffect(() => { const timer = setTimeout(() => { setSearch(searchDraft.trim()); setPage(0); }, 350); return () => clearTimeout(timer); }, [searchDraft]);
+  useEffect(() => { setPage(0); }, [activeTab, statusFilter, priorityFilter, searchMode, workspace?.context?.id]);
   const [approveOrderId, setApproveOrderId] = useState(null);
   const [labelModalOrder, setLabelModalOrder] = useState(null);
   const [showBatchModal, setShowBatchModal] = useState(false);
@@ -87,14 +94,17 @@ export default function ReplacementPage() {
     error: ordersError,
     refetch: refetchOrders,
   } = useQuery({
-    queryKey: ['replacement-orders', activeTab, statusFilter, priorityFilter, search],
-    queryFn: () => getCanonicalReplacementOrders({
+    queryKey: ['replacement-orders', workspace?.context?.id, workspace?.context?.generation, activeTab, statusFilter, priorityFilter, search, searchMode, page],
+    queryFn: ({ signal }) => getCanonicalReplacementOrders({
       status: statusFilter !== 'all' ? statusFilter : null,
       priority: priorityFilter !== 'all' ? priorityFilter : null,
       search: search.trim() || null,
-      limit: 100,
+      searchMode, signal,
+      statuses: activeTab === 'active' ? ACTIVE_STATUSES : CLOSED_STATUSES,
+      limit: 24, offset: page * 24,
     }),
-    refetchInterval: 10_000,
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: false,
   });
 
   const filteredOrders = useMemo(() => (ordersData.orders || []).filter((order) => {
@@ -174,7 +184,7 @@ export default function ReplacementPage() {
   };
 
   const loadReplacementReport = async () => {
-    const filters = { tab: activeTab, status: statusFilter, priority: priorityFilter, search };
+    const filters = { tab: activeTab, status: statusFilter, priority: priorityFilter, search, searchMode };
     const result = await fetchReplacementReportRows(filters);
     return createReplacementReportDefinition({
       ...result,
@@ -284,10 +294,7 @@ export default function ReplacementPage() {
               Histórico e concluídas ({kpis.completed || 0})
             </TabButton>
           </div>
-          <div className="relative w-full lg:max-w-sm">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar lote, pedido, cliente ou peça" className="h-10 rounded-xl pl-9" />
-          </div>
+          <div className="w-full lg:max-w-2xl"><ReplacementSearch mode={searchMode} onModeChange={setSearchMode} value={searchDraft} onChange={setSearchDraft} /></div>
         </div>
         <div className="flex flex-wrap items-center gap-3 border-t border-border/40 pt-3 text-xs">
           <Filter className="h-4 w-4 text-muted-foreground" />
@@ -362,8 +369,9 @@ export default function ReplacementPage() {
       )}
 
       {approveOrderId && <ReplacementApproveModal open onOpenChange={(open) => !open && setApproveOrderId(null)} orderId={approveOrderId} onApproved={handleRefresh} />}
-      {labelModalOrder && <ReplacementLabelPreviewModal open onOpenChange={(open) => !open && setLabelModalOrder(null)} order={labelModalOrder} userPermissions={userPermissions} onPrinted={handleRefresh} />}
-      {showBatchModal && <ReplacementBatchPrintModal open onOpenChange={setShowBatchModal} selectedOrders={selectedOrders.length ? selectedOrders : filteredOrders} userPermissions={userPermissions} onBatchComplete={handleRefresh} />}
+      {!isError && ordersData.count > 0 && <nav aria-label="Páginas de reposições" className="flex flex-wrap items-center justify-between gap-3 text-sm"><p className="text-muted-foreground">{page * 24 + 1}–{Math.min((page + 1) * 24, ordersData.count)} de {ordersData.count} reposições</p><div className="flex gap-2"><Button variant="outline" disabled={page === 0 || isLoading} onClick={() => setPage(value => value - 1)}>Anterior</Button><Button variant="outline" disabled={(page + 1) * 24 >= ordersData.count || isLoading} onClick={() => setPage(value => value + 1)}>Próxima</Button></div></nav>}
+      {labelModalOrder && <ReplacementLabelPreviewModal open onOpenChange={(open) => !open && setLabelModalOrder(null)} order={labelModalOrder} userPermissions={userPermissions} />}
+      {showBatchModal && <ReplacementBatchPrintModal open onOpenChange={setShowBatchModal} selectedOrders={selectedOrders.length ? selectedOrders : filteredOrders} userPermissions={userPermissions} />}
       {showHistoryModal && <ReplacementHistoryModal open onOpenChange={setShowHistoryModal} />}
       {showConfigModal && <LabelTemplateConfigModal open onOpenChange={setShowConfigModal} />}
       {forceCompleteOrder && <ReplacementForceCompleteModal order={forceCompleteOrder} open onOpenChange={(open) => !open && setForceCompleteOrder(null)} onSuccess={handleRefresh} />}

@@ -1,25 +1,26 @@
 import { useEffect, useMemo, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { loadConsultationPieceDrawing } from '@/lib/consultationDrawingService';
 import { pieceDrawingSchematic, pieceDrawingVector, positiveDrawingMeasure } from '@/lib/consultationDrawingModel.mjs';
+import { loadReplacementPieceDrawing } from '@/lib/replacementPieceDrawingService';
 
 const measure = value => {
   const number = positiveDrawingMeasure(value);
   return number === null ? 'Não informada' : `${number.toLocaleString('pt-BR', { maximumFractionDigits: 2 })} mm`;
 };
 
-export default function PieceDrawingPreview({ piece, sector }) {
+export default function PieceDrawingPreview({ piece, sector, replacementOrderId }) {
   const [state, setState] = useState({ result: null, error: '', loading: true });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
     setState({ result: null, error: '', loading: true });
-    loadConsultationPieceDrawing(piece, sector, controller.signal)
+    (replacementOrderId ? loadReplacementPieceDrawing(piece, sector, controller.signal, replacementOrderId) : loadConsultationPieceDrawing(piece, sector, controller.signal))
       .then(result => { if (!controller.signal.aborted) setState({ result, error: '', loading: false }); })
       .catch(error => { if (!controller.signal.aborted) setState({ result: null, error: error.message, loading: false }); });
     return () => controller.abort();
-  }, [piece, sector, attempt]);
+  }, [piece, sector, replacementOrderId, attempt]);
   const vector = useMemo(() => pieceDrawingVector(state.result?.label?.DESENHO_VETOR), [state.result]);
   const box = pieceDrawingSchematic(piece);
   const title = vector ? 'Desenho da peça' : 'Esquema dimensional';
@@ -29,6 +30,7 @@ export default function PieceDrawingPreview({ piece, sector }) {
       <span className="text-[11px] text-muted-foreground">{vector ? 'Origem: desenho importado no PCP' : 'Base: medidas cadastradas'} · Sem escala</span>
     </div>
     <figure className="mt-3">
+      {!vector && <div role="note" className="mb-2 flex items-start gap-2 rounded-lg border border-amber-500/35 bg-amber-500/10 p-2.5 text-xs text-amber-900 dark:text-amber-200"><AlertTriangle className="h-4 w-4 shrink-0" /><p><strong className="block">DESENHO NÃO OFICIAL</strong>Esquema gerado a partir das medidas cadastradas. Não substitui o desenho de fabricação.</p></div>}
       <div className="overflow-hidden rounded-lg border border-border/50 bg-white text-black">
         {vector ? <svg role="img" aria-label="Desenho real da peça importado no PCP" viewBox={`0 0 ${vector.width} ${vector.height}`} preserveAspectRatio="xMidYMid meet" className="h-64 w-full p-3">
           <path d={vector.path} fill="black" />

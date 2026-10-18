@@ -1,4 +1,8 @@
 import { supabase } from '@/lib/supabaseClient';
+import { beginWorkspaceExport } from './workspaceExportGuard';
+
+const literal = value => `"${String(value).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+const likeLiteral = value => literal(`%${String(value).replace(/[\\%_]/g, '\\$&')}%`);
 
 function mergeCanonicalContext(fallbackOrder, context) {
   if (!context?.order || !context?.original_piece) {
@@ -26,10 +30,11 @@ function mergeCanonicalContext(fallbackOrder, context) {
   };
 }
 
-async function fetchReplacementOrderContext(order) {
-  const { data, error } = await supabase.rpc('get_replacement_order_context', {
+async function fetchReplacementOrderContext(order, signal) {
+  const query = supabase.rpc('get_replacement_order_context', {
     p_order_id: order.id,
   });
+  const { data, error } = await (signal ? query.abortSignal(signal) : query);
 
   if (error) {
     throw new Error(
@@ -42,7 +47,44 @@ async function fetchReplacementOrderContext(order) {
 
 export async function getCanonicalReplacementOrder(orderId) {
   if (!orderId) throw new Error('ID da ordem de reposição é obrigatório.');
-  return fetchReplacementOrderContext({ id: orderId });
+  const assertWorkspace = beginWorkspaceExport();
+  const result = await fetchReplacementOrderContext({ id: orderId });
+  assertWorkspace();
+  return result;
+}
+
+export async function replacementSearchFilters({ search = null, searchMode = 'all' } = {}, signal) {
+  const assertWorkspace = beginWorkspaceExport();
+  if (!['all', 'lot', 'order', 'barcode', 'machining'].includes(searchMode)) throw new Error('Tipo de busca inválido.');
+  const term = String(search || '').trim();
+  if (term.length > 80) throw new Error('Use até 80 caracteres na busca.');
+  let pieceIds = [];
+  if (term && ['all', 'barcode', 'machining'].includes(searchMode)) {
+    const fields = searchMode === 'barcode' ? ['traceability_code', 'piece_uid'] : searchMode === 'machining' ? ['piece_code'] : ['traceability_code', 'piece_code'];
+    const matches = await Promise.all(fields.map(async field => {
+      let q = supabase.from('production_pieces').select('id');
+      q = field === 'piece_code' ? q.ilike(field, term.replace(/[\\%_]/g, '\\$&')) : q.eq(field, term);
+      q = q.limit(51);
+      if (signal) q = q.abortSignal(signal);
+      const { data, error } = await q;
+      assertWorkspace();
+      if (error) throw new Error('Não foi possível pesquisar os códigos da peça.');
+      if (data?.length > 50) throw new Error('Este código corresponde a muitas peças. Refine a busca por lote ou pedido.');
+      return data || [];
+    }));
+    pieceIds = [...new Set(matches.flat().map(p => p.id))];
+    if (pieceIds.length > 50) throw new Error('Este código corresponde a muitas peças. Refine a busca por lote ou pedido.');
+  }
+  if (term) {
+    const fields = searchMode === 'lot' ? ['general_lot_code','lot_code'] : searchMode === 'order' ? ['order_number']
+      : searchMode === 'all' ? ['replacement_code','reason','lot_code','general_lot_code','order_number','customer_name'] : [];
+    const filters = fields.map(field => `${field}.ilike.${likeLiteral(term)}`);
+    if (['all','barcode'].includes(searchMode)) filters.push(`replacement_barcode.eq.${literal(term)}`);
+    if (pieceIds.length) filters.push(`original_piece_id.in.(${pieceIds.join(',')})`, `replacement_piece_id.in.(${pieceIds.join(',')})`);
+    if (!filters.length) return null;
+    return filters.join(',');
+  }
+  return '';
 }
 
 export async function getCanonicalReplacementOrders({
@@ -54,38 +96,45 @@ export async function getCanonicalReplacementOrders({
   customerName = null,
   defectId = null,
   search = null,
+  searchMode = 'all',
+  statuses = null,
+  signal,
   limit = 50,
   offset = 0,
 } = {}) {
+  const assertWorkspace = beginWorkspaceExport();
+  const searchFilter = await replacementSearchFilters({ search, searchMode }, signal);
+  assertWorkspace();
   let query = supabase
     .from('replacement_orders')
     .select('*', { count: 'exact' });
 
   if (status && status !== 'all') query = query.eq('status', status);
+  else if (statuses?.length) query = query.in('status', statuses);
   if (priority && priority !== 'all') query = query.eq('priority', priority);
   if (cellId) query = query.eq('origin_cell_id', cellId);
   if (lotCode) query = query.ilike('lot_code', `%${lotCode}%`);
   if (orderNumber) query = query.ilike('order_number', `%${orderNumber}%`);
   if (customerName) query = query.ilike('customer_name', `%${customerName}%`);
   if (defectId) query = query.eq('defect_id', defectId);
-  if (search?.trim()) {
-    const term = search.trim();
-    query = query.or([
-      `replacement_code.ilike.%${term}%`,
-      `reason.ilike.%${term}%`,
-      `lot_code.ilike.%${term}%`,
-      `general_lot_code.ilike.%${term}%`,
-      `order_number.ilike.%${term}%`,
-      `customer_name.ilike.%${term}%`,
-    ].join(','));
-  }
+  if (searchFilter === null) return { orders: [], count: 0 };
+  if (searchFilter) query = query.or(searchFilter);
 
-  const { data, error, count } = await query
-    .order('created_at', { ascending: false })
-    .range(offset, offset + limit - 1);
+  query = query.order('created_at', { ascending: false }).range(offset, offset + limit - 1);
+  if (signal) query = query.abortSignal(signal);
+  const { data, error, count } = await query;
+  assertWorkspace();
 
   if (error) throw new Error(`Falha ao carregar ordens de reposição: ${error.message}`);
 
-  const orders = await Promise.all((data || []).map(fetchReplacementOrderContext));
+  const orders = new Array(data?.length || 0); let next = 0;
+  // Bounded hydration avoids launching a separate RPC for every card at once.
+  await Promise.all(Array.from({ length: Math.min(4, orders.length) }, async () => {
+    while (next < orders.length) {
+      const index = next++;
+      orders[index] = await fetchReplacementOrderContext(data[index], signal);
+      assertWorkspace();
+    }
+  }));
   return { orders, count: Number(count || 0) };
 }

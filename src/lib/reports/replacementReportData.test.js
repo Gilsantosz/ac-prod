@@ -1,0 +1,24 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+const mocks = vi.hoisted(() => ({ filters: vi.fn(), from: vi.fn() }));
+vi.mock('@/lib/supabaseClient', () => ({ supabase: { from: mocks.from } }));
+vi.mock('@/lib/replacementCanonicalService', () => ({ replacementSearchFilters: mocks.filters }));
+import { fetchReplacementReportRows } from './replacementReportData';
+beforeEach(() => vi.clearAllMocks());
+describe('filtros do relatório de reposições', () => {
+  it('exporta a mesma busca exata de usinagem e status exibida na página', async () => {
+    mocks.filters.mockResolvedValue('original_piece_id.in.(piece-1)');
+    const query = { select: vi.fn().mockReturnThis(), lte: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(), in: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), or: vi.fn().mockReturnThis(), range: vi.fn().mockResolvedValue({ data: [{ id: 'rep1' }] }) };
+    mocks.from.mockReturnValue(query);
+    const result = await fetchReplacementReportRows({ search: 'FUN01', searchMode: 'machining', status: 'released' });
+    expect(mocks.filters).toHaveBeenCalledWith({ search: 'FUN01', searchMode: 'machining' });
+    expect(query.or).toHaveBeenCalledWith('original_piece_id.in.(piece-1)');
+    expect(query.eq).toHaveBeenCalledWith('status', 'released');
+    expect(query.select.mock.calls[0][0]).not.toContain('deadline');
+    expect(result.rows).toEqual([{ id: 'rep1' }]);
+  });
+  it('não exporta outras reposições quando o código não existe', async () => {
+    mocks.filters.mockResolvedValue(null);
+    expect((await fetchReplacementReportRows({ search: 'ausente', searchMode: 'machining' })).rows).toEqual([]);
+    expect(mocks.from).not.toHaveBeenCalled();
+  });
+});

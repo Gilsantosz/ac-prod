@@ -1,0 +1,32 @@
+import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+const mocks = vi.hoisted(() => ({ context: vi.fn(), drawing: vi.fn() }));
+vi.mock('@/lib/replacementCanonicalService', () => ({ getCanonicalReplacementOrder: mocks.context }));
+vi.mock('@/lib/replacementPieceDrawingService', () => ({ loadReplacementPieceDrawing: mocks.drawing }));
+vi.mock('@/components/replacement/ReplacementLabelPreviewModal', () => ({ default: () => <div>Impressão solicitada</div> }));
+import ReplacementQueueWorkspace from './ReplacementQueueWorkspace';
+const records = [0,1].map(n => ({ id: `o${n}`, replacement_order_id: `o${n}`, replacement_code: `REP-${n}`, canonical_barcode: `1009311${n+6}`, general_lot_code: '15921', order_number: '146390', status: 'released', current_step: 'edge', completed_steps: ['cut'], route_steps: ['cut','edge'], original_piece: { id: `p${n}`, traceability_code: `1009311${n+6}`, piece_code: 'FUN01.000232339', piece_name: `FUNDO ${n}`, length: 2500, width: 986.5, thickness: 6, material: 'MDF OFF WHITE 2750X1850X6MM' } }));
+beforeEach(() => { mocks.context.mockImplementation(async id => records.find(row => row.id === id)); mocks.drawing.mockResolvedValue({ label: null, warnings: [] }); });
+describe('ficha de reposição na própria página', () => {
+  it('mostra só a peça selecionada, avisa esquema não oficial e permite selecionar outra com a mesma usinagem', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><ReplacementQueueWorkspace queue={{ available: records }} /></QueryClientProvider>);
+    const first = await screen.findByRole('heading', { name: 'FUNDO 0', exact: true });
+    expect(first).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(await screen.findByText('DESENHO NÃO OFICIAL')).toBeInTheDocument();
+    expect(screen.getByText('6 mm')).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.selectOptions(screen.getByLabelText('Pesquisar reposição por'),'machining');
+    await user.type(screen.getByLabelText('Busca de peças para reposição'),'FUN01.000232339');
+    expect(within(screen.getByRole('complementary')).getAllByRole('button')).toHaveLength(2);
+    await user.click(within(screen.getByRole('complementary')).getByRole('button', { name: /REP-1/ }));
+    expect(await screen.findByRole('heading',{name:'FUNDO 1',exact:true})).toBeInTheDocument();
+    expect(screen.queryByRole('heading',{name:'FUNDO 0',exact:true})).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button',{name:'Imprimir etiqueta da peça'}));
+    expect(screen.getByText('Impressão solicitada')).toBeInTheDocument();
+    client.clear();
+  });
+});

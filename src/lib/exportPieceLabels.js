@@ -64,6 +64,8 @@ function drawDiagram(doc, data) {
   const grain = data.VEIO.toLowerCase();
   if (['horizontal', 'longitudinal', 'x'].includes(grain)) arrow(doc, x + w * .25, y + h / 2, x + w * .75, y + h / 2);
   if (['vertical', 'transversal', 'y'].includes(grain)) arrow(doc, x + w / 2, y + h * .25, x + w / 2, y + h * .75);
+  font(doc, 5.5, true); doc.text('DESENHO NÃO OFICIAL', DIAGRAM_CENTER, 64, { align: 'center' });
+  font(doc, 5); doc.text(['Esquema pelas medidas.', 'Não substitui o desenho', 'de fabricação.'], DIAGRAM_CENTER, 68, { align: 'center' });
 }
 function detailBlocks(data) {
   const { C, L, E } = data.MEDIDAS_MM;
