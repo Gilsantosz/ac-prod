@@ -2,7 +2,8 @@ import useChartMotion from '@/hooks/useChartMotion';
 import { useId } from 'react';
 import BarGradientStops from '@/components/ui/BarGradientStops';
 import GlassChartCard from '@/components/ui/GlassChartCard';
-import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, Legend } from 'recharts';
+import { BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, Legend } from 'recharts';
+import ResponsiveContainer from './PanelResponsiveContainer';
 
 export default function ShiftCellPanel({ title, subtitle, grouped, unitLabel = '' }) {
   const id = useId().replace(/:/g, '');

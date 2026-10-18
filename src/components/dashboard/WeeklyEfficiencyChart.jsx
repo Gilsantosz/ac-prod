@@ -2,8 +2,9 @@ import useChartMotion from '@/hooks/useChartMotion';
 import { useId } from 'react';
 import GlassChartCard from '@/components/ui/GlassChartCard';
 import {
-  AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine,
+  AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine,
 } from 'recharts';
+import ResponsiveContainer from './PanelResponsiveContainer';
 import { TrendingUp } from 'lucide-react';
 
 export default function WeeklyEfficiencyChart({ data, cellLabel }) {

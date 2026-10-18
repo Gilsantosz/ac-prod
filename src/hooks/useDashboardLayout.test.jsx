@@ -54,4 +54,21 @@ describe('organização persistida dos gráficos', () => {
     expect(layout.order).toEqual(['shiftChart','hourly','insights','cellChart']);
     expect(layout.hidden).toEqual(['hourly']);
   });
+  it('persiste largura, altura e posição e recupera os mesmos valores após reabrir', async () => {
+    base44.auth.me.mockResolvedValue({ dashboard_layout: { order: ids, hidden: ['shiftChart'], grid: { shiftChart: { x: 0, y: 20, w: 12, h: 10 } } } });
+    base44.auth.updateMe.mockResolvedValue({});
+    const { result, unmount } = renderHook(() => useDashboardLayout(ids));
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    act(() => result.current.commitGrid([{ i: 'insights', x: 0, y: 0, w: 7, h: 14 }, { i: 'hourly', x: 7, y: 0, w: 5, h: 9 }, { i: 'cellChart', x: 0, y: 14, w: 12, h: 8 }]));
+    await waitFor(() => expect(result.current.saving).toBe(false));
+    const saved = base44.auth.updateMe.mock.lastCall[0].dashboard_layout;
+    expect(saved.grid.hourly).toEqual({ x: 7, y: 0, w: 5, h: 9 });
+    expect(saved.grid.shiftChart).toEqual({ x: 0, y: 20, w: 12, h: 10 });
+    expect(saved.hidden).toEqual(['shiftChart']);
+    unmount();
+    base44.auth.me.mockResolvedValue({ dashboard_layout: saved });
+    const reopened = renderHook(() => useDashboardLayout(ids));
+    await waitFor(() => expect(reopened.result.current.ready).toBe(true));
+    expect(reopened.result.current.grid).toEqual(saved.grid);
+  });
 });

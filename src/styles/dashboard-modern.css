@@ -30,20 +30,47 @@
 .dashboard-status { border-left: 2px solid hsl(var(--dashboard-accent)); padding-left: .8rem; }
 .dashboard-unit-switcher { background: hsl(var(--card) / .7); }
 
-/* A single DnD handle owns four transparent hit areas, with one keyboard stop. */
+/* Resize hit areas stay on the perimeter; only the separate top grip moves a panel. */
 .dashboard-sortable-panel { isolation: isolate; }
-.panel-corner-handle { position: absolute; inset: 0; z-index: 20; pointer-events: none; border-radius: 1rem; outline: none; }
-.panel-drag-corner { position: absolute; width: 30px; height: 30px; pointer-events: auto; cursor: grab; touch-action: none; border-radius: 8px; }
-.panel-drag-corner--top-left { top: 0; left: 0; }
-.panel-drag-corner--top-right { top: 0; right: 0; }
-.panel-drag-corner--bottom-left { bottom: 0; left: 0; }
-.panel-drag-corner--bottom-right { bottom: 0; right: 0; }
-.panel-corner-handle:focus-visible { outline: 2px solid hsl(var(--dashboard-accent, 192 86% 42%)); outline-offset: 4px; }
-.panel-corner-handle:focus-visible .panel-drag-corner { background: hsl(var(--dashboard-accent, 192 86% 42%) / .13); }
-.dashboard-sortable-panel.is-dragging { box-shadow: 0 24px 60px -10px #0005; border-radius: 1rem; }
-.dashboard-sortable-panel.is-dragging .panel-drag-corner { cursor: grabbing; }
-.panel-keyboard-controls { position: absolute; top: 8px; right: 38px; z-index: 25; display: flex; gap: 4px; padding: 4px; border: 1px solid hsl(var(--border)); border-radius: 10px; background: hsl(var(--card)); box-shadow: 0 6px 18px #0002; opacity: 0; pointer-events: none; }
-.panel-keyboard-controls:focus-within { opacity: 1; pointer-events: auto; }
+.dashboard-panel-content { height: 100%; overflow: auto; border-radius: 1rem; }
+.dashboard-panel-content > :first-child { min-height: 100%; }
+.dashboard-panel-content > .modern-chart-card { height: 100%; display: flex; flex-direction: column; }
+.dashboard-panel-content .modern-chart-header { flex-shrink: 0; }
+.dashboard-panel-content > .modern-chart-card > :last-child { flex: 1; min-height: 160px; }
+.dashboard-panel-content > .modern-chart-card > :last-child > .recharts-responsive-container,
+.dashboard-panel-content .modern-chart-card > :last-child > .overflow-y-auto > .recharts-responsive-container { height: 100% !important; min-height: 160px; }
+.dashboard-panel-content .production-mix-layout, .dashboard-panel-content .production-mix-visual { height: 100%; }
+.dashboard-panel-content .production-mix-visual > .recharts-responsive-container { height: 100% !important; min-height: 200px; }
+.dashboard-panel-content .modern-chart-card > :last-child > .overflow-y-auto { height: 100%; max-height: none; }
+.dashboard-panel-content > .general-lot-progress-panel { height: 100%; display: flex; flex-direction: column; }
+.dashboard-panel-content > .general-lot-progress-panel > * { flex-shrink: 0; }
+.dashboard-panel-content .general-lot-progress-list { flex: 1 1 160px; min-height: 160px; max-height: none; }
+.dashboard-sortable-panel.react-draggable-dragging, .dashboard-sortable-panel.resizing { z-index: 40; box-shadow: 0 24px 60px -10px #0005; border-radius: 1rem; }
+.panel-move-handle { position: absolute; top: -8px; left: 50%; transform: translateX(-50%); z-index: 30; display: grid; place-items: center; width: 48px; height: 24px; border: 1px solid hsl(var(--border)); border-radius: 8px; background: hsl(var(--card)); color: hsl(var(--muted-foreground)); cursor: grab; touch-action: none; }
+.react-draggable-dragging .panel-move-handle { cursor: grabbing; }
+.panel-move-handle:focus-visible, .panel-resize-handle:focus-visible { outline: 2px solid hsl(var(--dashboard-accent)); outline-offset: 2px; }
+.dashboard-resizable-grid .react-grid-item > .react-resizable-handle.panel-resize-handle { position: absolute; z-index: 25; padding: 0; margin: 0; background: none; transform: none; touch-action: none; display: grid; place-items: center; }
+.dashboard-resizable-grid .panel-resize-handle::after { display: none; }
+.dashboard-resizable-grid .react-grid-item > .panel-resize-handle.react-resizable-handle-n, .dashboard-resizable-grid .react-grid-item > .panel-resize-handle.react-resizable-handle-s { left: 24px; right: 24px; width: auto; height: 12px; cursor: ns-resize; }
+.dashboard-resizable-grid .react-grid-item > .panel-resize-handle.react-resizable-handle-n { top: -6px; }
+.dashboard-resizable-grid .react-grid-item > .panel-resize-handle.react-resizable-handle-s { bottom: -6px; }
+.dashboard-resizable-grid .react-grid-item > .panel-resize-handle.react-resizable-handle-e, .dashboard-resizable-grid .react-grid-item > .panel-resize-handle.react-resizable-handle-w { top: 24px; bottom: 24px; height: auto; width: 12px; cursor: ew-resize; }
+.dashboard-resizable-grid .react-grid-item > .panel-resize-handle.react-resizable-handle-e { right: -6px; }
+.dashboard-resizable-grid .react-grid-item > .panel-resize-handle.react-resizable-handle-w { left: -6px; }
+.dashboard-resizable-grid .react-grid-item > .panel-resize-handle.react-resizable-handle-ne, .dashboard-resizable-grid .react-grid-item > .panel-resize-handle.react-resizable-handle-nw, .dashboard-resizable-grid .react-grid-item > .panel-resize-handle.react-resizable-handle-se, .dashboard-resizable-grid .react-grid-item > .panel-resize-handle.react-resizable-handle-sw { width: 24px; height: 24px; }
+.dashboard-resizable-grid .react-grid-item > .panel-resize-handle.react-resizable-handle-ne, .dashboard-resizable-grid .react-grid-item > .panel-resize-handle.react-resizable-handle-nw { top: -4px; }
+.dashboard-resizable-grid .react-grid-item > .panel-resize-handle.react-resizable-handle-se, .dashboard-resizable-grid .react-grid-item > .panel-resize-handle.react-resizable-handle-sw { bottom: -4px; }
+.dashboard-resizable-grid .react-grid-item > .panel-resize-handle.react-resizable-handle-ne, .dashboard-resizable-grid .react-grid-item > .panel-resize-handle.react-resizable-handle-se { right: -4px; }
+.dashboard-resizable-grid .react-grid-item > .panel-resize-handle.react-resizable-handle-nw, .dashboard-resizable-grid .react-grid-item > .panel-resize-handle.react-resizable-handle-sw { left: -4px; }
+.dashboard-resizable-grid .react-grid-item > .panel-resize-handle.react-resizable-handle-ne, .dashboard-resizable-grid .react-grid-item > .panel-resize-handle.react-resizable-handle-sw { cursor: nesw-resize; }
+.dashboard-resizable-grid .react-grid-item > .panel-resize-handle.react-resizable-handle-nw, .dashboard-resizable-grid .react-grid-item > .panel-resize-handle.react-resizable-handle-se { cursor: nwse-resize; }
+.panel-resize-arrow { opacity: 0; pointer-events: none; font-size: 18px; line-height: 1; color: hsl(var(--dashboard-accent)); background: hsl(var(--card)); border-radius: 4px; }
+.panel-resize-handle:hover .panel-resize-arrow, .panel-resize-handle:focus-visible .panel-resize-arrow { opacity: 1; }
+.react-resizable-handle-n .panel-resize-arrow, .react-resizable-handle-s .panel-resize-arrow { transform: rotate(90deg); }
+.react-resizable-handle-nw .panel-resize-arrow, .react-resizable-handle-se .panel-resize-arrow { transform: rotate(45deg); }
+.react-resizable-handle-ne .panel-resize-arrow, .react-resizable-handle-sw .panel-resize-arrow { transform: rotate(-45deg); }
+.panel-keyboard-controls { position: absolute; top: 8px; right: 28px; z-index: 30; display: flex; gap: 4px; padding: 4px; border: 1px solid hsl(var(--border)); border-radius: 10px; background: hsl(var(--card)); box-shadow: 0 6px 18px #0002; opacity: 0; pointer-events: none; }
+.dashboard-sortable-panel:hover > .panel-keyboard-controls, .dashboard-sortable-panel:focus-within > .panel-keyboard-controls { opacity: 1; pointer-events: auto; }
 .panel-keyboard-controls button { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 6px; color: hsl(var(--foreground)); }
 .panel-keyboard-controls button:focus-visible { outline: 2px solid hsl(var(--dashboard-accent, 192 86% 42%)); outline-offset: 0; }
 .panel-keyboard-controls button:disabled { opacity: .3; }

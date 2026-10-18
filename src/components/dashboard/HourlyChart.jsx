@@ -2,7 +2,8 @@ import useChartMotion from '@/hooks/useChartMotion';
 import { useId } from 'react';
 import BarGradientStops from '@/components/ui/BarGradientStops';
 import GlassChartCard from '@/components/ui/GlassChartCard';
-import { ResponsiveContainer, Bar, XAxis, YAxis, Tooltip, Line, ComposedChart, CartesianGrid, Legend } from 'recharts';
+import { Bar, XAxis, YAxis, Tooltip, Line, ComposedChart, CartesianGrid, Legend } from 'recharts';
+import ResponsiveContainer from './PanelResponsiveContainer';
 import { sortByHour } from '@/lib/productionMetrics';
 
 export default function HourlyChart({ grouped, unitLabel = '', subtitle, title = 'Produtividade por Hora' }) {
