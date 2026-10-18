@@ -8,6 +8,7 @@ Implementação e operação: `docs/external-packaging-reconciliation.md`.
 - `EXTERNAL_PACKAGING_SKIP_SCALE=1 node tests/external-reconciliation/database.mjs`: mesmos casos funcionais sem o lote maior.
 - `node tests/external-reconciliation/operational-metrics-database.mjs`: fallback de etapas especiais, coleta duplicada e origem no histórico.
 - `node tests/external-reconciliation/partial-progress-database.mjs`: reproduz o subdimensionamento de baixas em pedidos parciais e a perda do gargalo por união global; valida contagem por raiz/folha canônica, reposições abertas, crédito manual agregado, etapas especiais e expedição pendentes, metadados, recusa de divergência e rollback idempotente.
+- `node tests/lot-loading/official-completed-access-database.mjs`: executa a definição real de leitura autorizada antes/depois da migração, comprova a retenção do pedido concluído por relatório oficial e nega acesso sem página, setor, célula ou evidência coerente; uma etapa futura de Expedição não concede acesso. Valida contratos selados, ACL e rollback idempotente sem remover registros.
 - Vitest: parser, serviço, painel e histórico externo da peça/lote.
 
 As fixtures de funções foram capturadas de `uozuzdfvnufsjsonswag` e possuem hashes de baseline; não contêm registros reais de clientes. Esquema e fronteiras de autorização são isolados. O refresh PCP no ensaio de 2.500 peças é um gravador de chamadas; seus tempos não comprovam latência em produção ou capacidade de coleta.

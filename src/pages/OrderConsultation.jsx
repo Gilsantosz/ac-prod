@@ -408,14 +408,14 @@ export default function OrderConsultation() {
         {selectedPiece && <>
           <div className="min-h-0 space-y-3 overflow-y-auto overscroll-contain pr-1" data-testid="piece-details-content">
             <div className="space-y-3 rounded-xl border border-border/60 bg-secondary/20 p-3">
-              <PieceIdentity piece={selectedPiece} horizontal />
+              <PieceIdentity piece={selectedPiece} horizontal showLot />
               <div className="flex flex-wrap items-start justify-between gap-2"><h3 className="min-w-0 flex-1 basis-72 break-words text-sm font-semibold">{selectedPiece.piece_name}</h3><PieceTags piece={selectedPiece} /></div>
             </div>
             <div className="grid gap-3 md:grid-cols-2">
               <div className="min-w-0 space-y-3">
                 <PieceDrawingPreview key={`${sector?.id}:${sector?.generation}:${selectedPiece.id}:${selectedPiece.pcp_import_batch_id}:${selectedPiece.traceability_code}`} piece={selectedPiece} sector={sector} />
                 <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-xl border border-border/60 p-3 text-sm sm:grid-cols-3">{[
-                  ['Lote geral',selectedPiece.general_lot_code],['Quantidade',selectedPiece.quantity],['Tipo',selectedPiece.is_replacement ? 'Reposição' : 'Original'],
+                  ['Quantidade',selectedPiece.quantity],['Tipo',selectedPiece.is_replacement ? 'Reposição' : 'Original'],
                   ['Comprimento',`${formatConsultationMeasure(selectedPiece.length)} mm`],['Largura',`${formatConsultationMeasure(selectedPiece.width)} mm`],['Espessura',`${formatConsultationMeasure(selectedPiece.thickness)} mm`],
                   ['Ambiente',selectedPiece.environment],
                 ].map(([label,value]) => <div key={label} className={label==='Ambiente' ? 'col-span-2 sm:col-span-3' : 'min-w-0'}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-0.5 break-words font-medium">{value ?? '—'}</dd></div>)}</dl>
@@ -458,8 +458,12 @@ function PieceTags({piece}) {
   return <div className="flex flex-wrap gap-1.5">{piece.classification.categories.map(tag => <Badge key={tag} variant="outline" className="gap-1 border-primary/30 bg-primary/10 text-[10px] text-primary"><VisualIcon kind={tag} category="product" className="size-5 rounded-md" iconClassName="size-3" />{CATEGORY_LABELS[tag] || tag}</Badge>)}{piece.classification.packaging && <Badge variant="outline" className="max-w-full items-start gap-1 whitespace-normal text-[10px]"><VisualIcon kind={piece.classification.packaging.code} category="product" className="size-5 rounded-md" iconClassName="size-3" /><span className="min-w-0">{piece.classification.packaging.label}</span></Badge>}{piece.needs_review && <Badge variant="outline" className="border-amber-500/30 text-[10px] text-amber-700 dark:text-amber-300">A revisar</Badge>}{piece.is_rework && <Badge variant="outline" className="text-[10px]">Retrabalho</Badge>}{!piece.classification.categories.length && !piece.needs_review && <span className="text-xs text-muted-foreground">Sem destaque especial</span>}</div>;
 }
 
-function PieceIdentity({ piece, horizontal=false }) {
-  return <div className={horizontal ? 'grid items-center gap-3 sm:grid-cols-[auto_1fr_1fr]' : 'space-y-2'}>
+function PieceIdentity({ piece, horizontal=false, showLot=false }) {
+  return <div className={horizontal ? cn('grid items-center gap-3', showLot ? 'sm:grid-cols-2 lg:grid-cols-[auto_auto_1fr_1fr]' : 'sm:grid-cols-[auto_1fr_1fr]') : 'space-y-2'}>
+    {showLot && <div role="group" aria-label="Lote geral da peça" className="inline-flex max-w-full flex-wrap items-baseline gap-x-2 rounded-lg border border-emerald-700/20 bg-emerald-500/10 px-2.5 py-1.5 text-emerald-950 dark:border-emerald-400/25 dark:text-emerald-200">
+      <span className="text-[10px] font-bold uppercase tracking-wide">Lote geral</span>
+      <strong className="max-w-full break-all font-mono text-xl font-extrabold leading-tight tabular-nums sm:text-2xl">{piece.general_lot_code || 'Não informado'}</strong>
+    </div>}
     <div className="inline-flex max-w-full flex-wrap items-baseline gap-x-2 rounded-lg border border-emerald-700/20 bg-emerald-500/10 px-2.5 py-1.5 text-emerald-950 dark:border-emerald-400/25 dark:text-emerald-200">
       <span className="text-[10px] font-bold uppercase tracking-wide">Pedido</span>
       <strong className="max-w-full break-all font-mono text-xl font-extrabold leading-tight tabular-nums sm:text-2xl">{piece.order_number || 'Não informado'}</strong>
