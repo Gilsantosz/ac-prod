@@ -12,7 +12,9 @@ O CSV oficial pode conter produtos acabados, ferragens e componentes que não co
 6. Recalcular arquivo salvo usa o CSV persistido e as regras atuais. Não confirma nem aplica as baixas automaticamente. As prévias anteriores à nova regra precisam ser recalculadas.
 7. Aplicar relatório oficial mantém a confirmação expressa, a revalidação do estado atual e os blocos retomáveis. Lote divergente, pedido inexistente, quantidade inválida, referências físicas duplicadas/incompatíveis, bloqueios de qualidade, expedição, reposições abertas e mudanças posteriores continuam exigindo correção.
 
-Todos os novos endpoints exigem a autorização específica de conciliação, o setor correto, acesso integral ao lote e uma prévia do próprio responsável. Nenhuma leitura de coletor, produção individual, pontuação ou OEE é fabricada.
+Perfis operacionais ativos (`operator`, `supervisor`, `quality_manager`, `manager` e `admin`) podem carregar, revisar e aplicar o CSV automaticamente, mesmo quando a antiga permissão individual está ausente ou falsa. É uma operação do lote inteiro dentro do setor autorizado, independentemente da célula do operador. O cadastro de usuário informa essa disponibilidade automática. Visualizadores/auditores continuam com a opção de autorização individual.
+
+Os endpoints mantêm autenticação, conta ativa, acesso à consulta, setor autorizado, pertencimento de todo o lote ao setor, validações do arquivo e uma prévia do próprio responsável. Nenhuma leitura de coletor, produção individual, pontuação ou OEE é fabricada. Essa regra não concede permissões de administração de usuários, exclusão de lotes ou alteração de cadastros.
 
 ## Consultas e desempenho
 

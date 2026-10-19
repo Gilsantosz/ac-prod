@@ -712,6 +712,15 @@ describe('painel de faltantes de embalagem por arquivo', () => {
     fireEvent.click(checkbox);
     expect(onChange).toHaveBeenCalledWith({ view_order_consultation: true, manage_external_packaging: true });
   });
+  it.each(['operator', 'supervisor', 'quality_manager', 'manager', 'admin'])('shows CSV access as automatic for %s despite an old false flag', role => {
+    const onChange = vi.fn();
+    render(<ExternalPackagingPermissionPanel role={role} permissions={{ manage_external_packaging: false }} onChange={onChange} />);
+    const checkbox = screen.getByRole('checkbox', { name: /Conciliar faltantes, confirmar baixas externas/ });
+    expect(checkbox).toBeChecked();
+    expect(checkbox).toBeDisabled();
+    expect(screen.getByText(/Disponível automaticamente para este perfil operacional/)).toBeInTheDocument();
+    expect(onChange).not.toHaveBeenCalled();
+  });
   it('resolves a persisted unmatched row without changing the CSV and requires a fresh explicit application', async () => {
     const pending={source_row:18,source_machining:'ACABADO-1',source_description:'PORTA MONTADA',order_number:'146400'};
     const invalid={...summary,invalid_count:1,can_apply:false};

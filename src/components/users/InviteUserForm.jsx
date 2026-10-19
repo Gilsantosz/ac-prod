@@ -147,7 +147,7 @@ export default function InviteUserForm({ onInvite, saving }) {
 
         <PageAccessMatrix role={role} permissions={permissions} onChange={setPermissions} disabled={role === 'admin'} />
         <PeoplePermissionPanel permissions={permissions} onChange={setPermissions} />
-        <ExternalPackagingPermissionPanel permissions={permissions} onChange={setPermissions} />
+        <ExternalPackagingPermissionPanel role={role} permissions={permissions} onChange={setPermissions} />
 
         <div className="flex justify-end border-t border-border/40 pt-2">
           <Button type="submit" disabled={saving} className="gap-2 px-6">

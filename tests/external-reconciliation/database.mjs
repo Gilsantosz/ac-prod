@@ -906,6 +906,46 @@ try {
     await assert.rejects(rpc('confirm_external_packaging_v1',[importId(invalid),orderFamily.lotCode]));checks++;
   }
   await actor(DENIED);await denied(preview(orderFamily.batch,[],'no-grant.csv',{mapping:scopeMapping,text:scopeText()}));await actor();
+  // Operational CSV access is explicitly enabled by role, including accounts
+  // whose old per-user CSV flag is false or missing. Sector/active/page checks
+  // still authorize the whole-lot operation on the server.
+  await owner();
+  const operationalMigration='supabase/migrations/20261019041000_external_packaging_operational_access.sql';
+  const accessMetadata=await scalar("SELECT jsonb_agg(jsonb_build_object('id',oid::text,'acl',proacl::text,'owner',proowner,'config',proconfig,'definer',prosecdef) ORDER BY oid) value FROM pg_proc WHERE oid IN('private.external_packaging_authorize(uuid,boolean)'::regprocedure,'private.external_packaging_get(uuid,integer)'::regprocedure)");
+  await db.exec(await read(operationalMigration));
+  same(await scalar("SELECT jsonb_agg(jsonb_build_object('id',oid::text,'acl',proacl::text,'owner',proowner,'config',proconfig,'definer',prosecdef) ORDER BY oid) value FROM pg_proc WHERE oid IN('private.external_packaging_authorize(uuid,boolean)'::regprocedure,'private.external_packaging_get(uuid,integer)'::regprocedure)"),accessMetadata,'operational access preserves existing function owner, ACL, definer and search path');
+  same(await scalar("SELECT proacl::text value FROM pg_proc WHERE oid='private.external_packaging_can_manage()'::regprocedure"),'{postgres=X/postgres}','operational role helper is private to postgres');
+  await assert.rejects(db.exec(await read(operationalMigration)),/OPERATIONAL_CSV_SOURCE_DRIFT/);checks++;
+  await db.exec('ROLLBACK');
+  const operational=await seedFamily(id(182),LSM,182,2,80000);
+  await db.query("UPDATE public.production_orders SET customer_name='CLIENTE TESTE' WHERE id=$1",[operational.order]);
+  await db.query('INSERT INTO private.test_hidden_lots(profile_id,lot_id) VALUES($1,$2)',[DENIED,operational.lot]);
+  const operationalText=[
+    'Lote\tPedido\tCliente\tItem\tDescrição\tQuantidade',
+    `${operational.lotCode}\t${operational.orderCode}\tCLIENTE TESTE\tMACHINING-0\tPECA SINTETICA\t1`,
+    `${operational.lotCode}\t${operational.orderCode}\tCLIENTE TESTE\tACABADO-1\tPORTA MONTADA\t1`,
+  ].join('\r\n');
+  for(const role of ['operator','supervisor','quality_manager','manager']) {
+    await owner();await db.query("UPDATE public.profiles SET role=$1,permissions=jsonb_build_object('view_order_consultation',true,'manage_external_packaging',false) WHERE id=$2",[role,DENIED]);
+    await actor(DENIED);
+    same((await rpc('get_external_packaging_v1',[operational.batch,0])).can_mutate,true,`${role} can load and apply CSV without an individual permission even across cells in the authorized sector`);
+  }
+  await owner();await db.query("UPDATE public.profiles SET role='operator' WHERE id=$1",[DENIED]);await actor(DENIED);
+  const operationalPreview=await preview(operational.batch,[],'operador.csv',{mapping:scopeMapping,text:operationalText});
+  same(operationalPreview.can_apply,true,'operator uploads an official missing CSV through the same public RPC');
+  same((await rpc('get_external_packaging_v1',[operational.batch,0])).latest.id,importId(operationalPreview),'operator can review its own persisted preview');
+  await rpc('confirm_external_packaging_v1',[importId(operationalPreview),operational.lotCode]);
+  const opResult=await rpc('apply_external_packaging_chunk_v1',[importId(operationalPreview)]);
+  same(opResult.state,'completed','operator confirms and executes the official completion end to end');
+  await denied(rpc('get_external_packaging_v1',[OTHER_BATCH,0]));
+  await owner();await db.query('DELETE FROM private.test_hidden_lots WHERE profile_id=$1',[DENIED]);
+  await db.query("UPDATE public.profiles SET role='viewer' WHERE id=$1",[DENIED]);await actor(DENIED);
+  same((await rpc('get_external_packaging_v1',[operational.batch,0])).can_mutate,false,'viewer remains read-only unless explicitly granted CSV access');
+  await denied(preview(operational.batch,[],'viewer.csv',{mapping:scopeMapping,text:operationalText}));
+  await owner();await db.query("UPDATE public.profiles SET role='operator',active=false WHERE id=$1",[DENIED]);await actor(DENIED);
+  await denied(rpc('get_external_packaging_v1',[operational.batch,0]));
+  await owner();await db.query("UPDATE public.profiles SET active=true WHERE id=$1",[DENIED]);
+  await actor(null);await denied(rpc('get_external_packaging_v1',[operational.batch,0]));
   const importedIds = [importId(p), importId(newer)];
   await owner();
   await db.query('DELETE FROM public.promob_import_batches WHERE id=$1', [BATCH]);

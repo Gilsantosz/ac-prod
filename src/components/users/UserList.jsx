@@ -319,7 +319,7 @@ function UserCard({
 
           <PageAccessMatrix role={editRole} permissions={editPermissions} onChange={setEditPermissions} disabled={editRole === 'admin'} />
           <PeoplePermissionPanel permissions={editPermissions} onChange={setEditPermissions} />
-          <ExternalPackagingPermissionPanel permissions={editPermissions} onChange={setEditPermissions} />
+          <ExternalPackagingPermissionPanel role={editRole} permissions={editPermissions} onChange={setEditPermissions} />
         </div>
       ) : (
         <div className="space-y-3">
