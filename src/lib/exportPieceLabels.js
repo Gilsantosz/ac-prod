@@ -8,6 +8,7 @@ import { createVectorLabelPage, retainPieceLabelPdf } from './pieceLabelPrint.mj
 import { loadPieceLabelDrawings } from './pieceLabelDrawingService';
 import { rowDimensions } from './pcpDiagram.mjs';
 import { PIECE_LABEL_FORMAT, pieceLabelPageFormat } from './pieceLabelFormat.mjs';
+import { registerPieceLabelFont, PIECE_LABEL_FONT } from './pieceLabelFont.mjs';
 
 const measure = n => Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
 const BLACK = [0, 0, 0];
@@ -15,12 +16,23 @@ const DETAIL_WIDTH = 65;
 const DETAIL_X = 5;
 const DIAGRAM_CENTER = 88;
 
-function font(doc, size, bold = false) { doc.setFont('helvetica', bold ? 'bold' : 'normal'); doc.setFontSize(size); doc.setTextColor(...BLACK); }
+function font(doc, size) { doc.setFont(PIECE_LABEL_FONT, 'bold'); doc.setFontSize(size); doc.setTextColor(...BLACK); }
 function fitText(doc, value, x, y, width, size = 8, bold = false) {
   font(doc, size, bold);
   while (doc.getTextWidth(value) > width && size > 6) { size -= .25; font(doc, size, bold); }
-  if (doc.getTextWidth(value) > width) throw new Error(`Um identificador não cabe na etiqueta de ${PIECE_LABEL_FORMAT.label}. Confira o cadastro.`);
+  if (doc.getTextWidth(value) > width) {
+    font(doc, 7);
+    const rows = /\s/.test(value) ? doc.splitTextToSize(value, width) : [];
+    if (rows.length === 2) { doc.text(rows, x, y - 2.5, { lineHeightFactor: 1 }); return; }
+    throw new Error(`Um identificador não cabe na etiqueta de ${PIECE_LABEL_FORMAT.label}. Confira o cadastro.`);
+  }
   doc.text(value, x, y);
+}
+function fitTextCentered(doc, value, x, y, width, size) {
+  font(doc, size);
+  while (doc.getTextWidth(value) > width && size > 6.5) { size -= .25; font(doc, size); }
+  if (doc.getTextWidth(value) > width) throw new Error(`Uma medida ou código não cabe na etiqueta de ${PIECE_LABEL_FORMAT.label}. Confira o cadastro.`);
+  doc.text(value, x, y, { align: 'center' });
 }
 function arrow(doc, x1, y1, x2, y2) {
   doc.line(x1, y1, x2, y2);
@@ -37,43 +49,34 @@ function drawDiagram(doc, data) {
   if (data.DESENHO_VETOR) {
     const vector = data.DESENHO_VETOR, scale = Math.min(27 / vector.width, 40 / vector.height);
     const x = 74.5 + (27 - vector.width * scale) / 2, y = 20 + (40 - vector.height * scale) / 2;
-    font(doc, 6.5); doc.text('Desenho da peça', DIAGRAM_CENTER, 16, { align: 'center' });
     doc.setFillColor(...BLACK);
     for (const [rx, ry, w, h] of vector.rects) doc.rect(x + rx * scale, y + ry * scale, w * scale, h * scale, 'F');
     const dims = rowDimensions(data.ORIGEM_DESENHO), axis = data.ORIENTACAO_DESENHO;
     const measurements = [0, 1].includes(axis) && dims.every(n => n > 0)
       ? `${measure(dims[axis])} × ${measure(dims[1-axis])} mm`
       : `${measure(data.MEDIDAS_MM.C)} × ${measure(data.MEDIDAS_MM.L)} mm`;
-    font(doc, 6.5, true); doc.text(measurements, DIAGRAM_CENTER, 64, { align: 'center' });
-    font(doc, 6);
-    const edge = data.BORDO_DESENHO;
-    doc.text(['detected', 'reviewed'].includes(edge?.status)
-      ? `B1: ${Number(edge.meters_per_piece).toLocaleString('pt-BR', { maximumFractionDigits: 5 })} m/peça`
-      : 'Bordo: conferir desenho', DIAGRAM_CENTER, 68, { align: 'center' });
-    font(doc, 5); doc.text('Desenho sem escala', DIAGRAM_CENTER, 72, { align: 'center' });
+    fitTextCentered(doc, measurements, DIAGRAM_CENTER, 64, 27, 8);
     return;
   }
   const { C, L } = data.MEDIDAS_MM;
   // Generated from the canonical piece dimensions, not from a PCP image path.
-  const scale = Math.min(26 / C, 34 / L), w = C * scale, h = L * scale;
-  const x = 75 + (26 - w) / 2, y = 23 + (34 - h) / 2;
+  const scale = Math.min(22.5 / C, 34 / L), w = C * scale, h = L * scale;
+  const x = 78.5 + (22.5 - w) / 2, y = 23 + (34 - h) / 2;
   doc.setDrawColor(...BLACK); doc.setLineWidth(.18); doc.rect(x, y, w, h);
-  font(doc, 6.5); doc.text(data.DESENHO, DIAGRAM_CENTER, 16, { align: 'center' });
+  font(doc, 8);
   arrow(doc, x, y - 1, x + w, y - 1); doc.text(measure(C), x + w / 2, y - 1.7, { align: 'center' });
   arrow(doc, x - 1, y, x - 1, y + h); doc.text(measure(L), x - 1.7, y + h / 2, { angle: 90, align: 'center' });
-  font(doc, 5);
   const grain = data.VEIO.toLowerCase();
   if (['horizontal', 'longitudinal', 'x'].includes(grain)) arrow(doc, x + w * .25, y + h / 2, x + w * .75, y + h / 2);
   if (['vertical', 'transversal', 'y'].includes(grain)) arrow(doc, x + w / 2, y + h * .25, x + w / 2, y + h * .75);
-  font(doc, 5.5, true); doc.text('DESENHO NÃO OFICIAL', DIAGRAM_CENTER, 64, { align: 'center' });
-  font(doc, 5); doc.text(['Esquema pelas medidas.', 'Não substitui o desenho', 'de fabricação.'], DIAGRAM_CENTER, 68, { align: 'center' });
+  fitTextCentered(doc, `${measure(C)} × ${measure(L)} mm`, DIAGRAM_CENTER, 64, 27, 8);
 }
 function detailBlocks(data) {
   const { C, L, E } = data.MEDIDAS_MM;
   const edges = Object.entries(data.BORDAS).filter(([, v]) => v).map(([k, v]) => `${k}:${v}`).join(' ');
   const material = pieceLabelMaterialLines(data);
-  const field = (label, value, presentation = {}) => Object.assign([{ text: `${label}: `, bold: false }, { text: String(value), bold: true }], presentation);
-  const pair = (a, b) => [...a, { text: ' | ', bold: false }, ...b];
+  const field = (label, value) => [{ text: `${label}: `, bold: true }, { text: String(value), bold: true }];
+  const pair = (a, b) => [...a, { text: ' | ', bold: true }, ...b];
   const colorLabel = material.lines[0].startsWith(`Material: ${data.MATERIAL} | Cor / cava: `) ? 'Cor / cava' : 'Cor';
   const repeatedProgram = [data.USINAGEM_LADO_A, data.USINAGEM_LADO_B].some(program => program && program === data.MODULO);
   return [
@@ -82,9 +85,9 @@ function detailBlocks(data) {
     ...(material.lines.length > 1 ? [field('Cor da cava', data.CAVA)] : []),
     pair(field('Medidas', `${measure(C)} × ${measure(L)} × ${measure(E)} mm`), field('Qtd.', data.QTD)),
     repeatedProgram ? field('ID PCP', data.ID_PCP) : pair(field('Mód.', data.MODULO), field('ID PCP', data.ID_PCP)),
-    field('Roteiro', data.ROTEIRO.join(' - '), { routeSteps: data.ROTEIRO }),
-    ...(data.USINAGEM_LADO_A ? [field('Usinagem A', data.USINAGEM_LADO_A, { machiningSide: 'A', program: data.USINAGEM_LADO_A })] : []),
-    ...(data.USINAGEM_LADO_B ? [field('Usinagem B', data.USINAGEM_LADO_B, { machiningSide: 'B', program: data.USINAGEM_LADO_B })] : []),
+    field('Roteiro', data.ROTEIRO.join(' - ')),
+    ...(data.USINAGEM_LADO_A ? [field('Usinagem A', data.USINAGEM_LADO_A)] : []),
+    ...(data.USINAGEM_LADO_B ? [field('Usinagem B', data.USINAGEM_LADO_B)] : []),
     ...(edges || data.VEIO ? [pair(field('Bordas', edges || 'Não informadas'), field('Veio', data.VEIO || 'Não informado'))] : []),
     ...(data.OBS !== '—' ? [field('Obs.', data.OBS)] : []),
     ...(data.IDENTIFICACAO_INTERNA ? [field('ID interno', data.IDENTIFICACAO_INTERNA)] : []),
@@ -112,76 +115,20 @@ function wrapDetailBlock(doc, runs, size) {
 }
 function detailLayout(doc, data) {
   const blocks = detailBlocks(data);
-  for (let size = 8; size >= 6; size -= .25) {
+  for (let size = 9; size >= 6.5; size -= .25) {
     const lines = blocks.flatMap(runs => wrapDetailBlock(doc, runs, size));
-    const step = size * .352778 * 1.08;
-    if (lines.length * step <= 32) {
-      // Keep the existing font, line budget and every following field position.
-      // Only replace the route when the numbered steps fit its original space.
-      const presented = blocks.flatMap(runs => {
-        const original = wrapDetailBlock(doc, runs, size);
-        let route = runs.routeSteps && routeLayout(doc, runs.routeSteps, size);
-        if (route && route.length > original.length) route = routeLayout(doc, runs.routeSteps, size, { compact: true });
-        if (route && route.length <= original.length) return original.map((line, index) => ({ ...line, routeLine: route[index] || { chips: [] } }));
-        if (runs.machiningSide && original.length === 1) return [{ ...original[0], machining: { side: runs.machiningSide, program: runs.program } }];
-        return original;
-      });
-      return { lines: presented, step, size };
-    }
+    const step = size * .352778 * 1.03;
+    if (lines.length * step <= 32) return { lines, step, size };
   }
   throw new Error(`Peça ${data.RASTREABILIDADE || data.ID_PCP}: o texto excede a etiqueta de ${PIECE_LABEL_FORMAT.label}. Confira descrições e observações; nenhum dado foi cortado.`);
 }
-function routeLayout(doc, steps, size, { compact = false } = {}) {
-  if (!steps.length || steps.some(value => /^(?:não informad[oa]|—)$/i.test(String(value).trim()))) return null;
-  font(doc, size);
-  const rows = [{ header: !compact, chips: [] }];
-  let x = compact ? DETAIL_X : DETAIL_X + doc.getTextWidth('Roteiro: ') + .6;
-  for (const [index, value] of steps.entries()) {
-    const label = String(value);
-    font(doc, size, true);
-    const numberWidth = Math.max(2.5, doc.getTextWidth(String(index + 1)) + 1);
-    const width = numberWidth + doc.getTextWidth(label) + (compact ? .8 : 1.2);
-    if (width > DETAIL_WIDTH) return null;
-    let row = rows[rows.length - 1];
-    if (x + width > DETAIL_X + DETAIL_WIDTH) { row = { chips: [] }; rows.push(row); x = DETAIL_X; }
-    row.chips.push({ x, width, numberWidth, number: String(index + 1), label });
-    x += width + (compact ? 1.5 : 2);
-  }
-  return rows;
-}
-function drawRouteLine(doc, line, y, size, step) {
-  const height = step * .88, top = y - step * .72;
-  if (line.header) { font(doc, size); doc.text('Roteiro: ', DETAIL_X, y); }
-  for (const [index, chip] of line.chips.entries()) {
-    doc.setDrawColor(...BLACK); doc.setLineWidth(.16); doc.setFillColor(...BLACK);
-    doc.roundedRect(chip.x, top, chip.width, height, .35, .35);
-    doc.roundedRect(chip.x, top, chip.numberWidth, height, .35, .35, 'F');
-    font(doc, size, true); doc.setTextColor(255, 255, 255);
-    doc.text(chip.number, chip.x + chip.numberWidth / 2, y, { align: 'center' });
-    font(doc, size, true); doc.text(chip.label, chip.x + chip.numberWidth + .6, y);
-    if (index < line.chips.length - 1) {
-      const gap = line.chips[index + 1].x - chip.x - chip.width;
-      const tip = chip.x + chip.width + gap * .75, mid = top + height / 2;
-      doc.line(tip - .65, mid - .4, tip, mid); doc.line(tip, mid, tip - .65, mid + .4);
-    }
-  }
-}
-function drawMachiningLine(doc, operation, y, size, step) {
-  font(doc, size); const valueX = DETAIL_X + doc.getTextWidth(`Usinagem ${operation.side}: `);
-  const sideX = DETAIL_X + doc.getTextWidth('Usinagem '), width = Math.max(2.5, valueX - sideX - .5);
-  doc.text('Usinagem ', DETAIL_X, y);
-  doc.setFillColor(...BLACK); doc.roundedRect(sideX, y - step * .72, width, step * .88, .35, .35, 'F');
-  font(doc, size, true); doc.setTextColor(255, 255, 255); doc.text(operation.side, sideX + width / 2, y, { align: 'center' });
-  font(doc, Math.min(size + .5, 9), true);
-  if (doc.getTextWidth(operation.program) > DETAIL_X + DETAIL_WIDTH - valueX) font(doc, size, true);
-  doc.text(operation.program, valueX, y);
-}
 function barcode(doc, code, label, x, y, width, height = 12) {
-  font(doc, 6.5, true); doc.text(label, x, y - .9);
-  if (!code) { font(doc, 6); doc.text(label.includes('rastreabilidade') ? 'Sem etiqueta de rastreio' : 'Não informado', x + width / 2, y + 6, { align: 'center' }); return; }
+  font(doc, 7.25, true); doc.text(label, x, y - .9);
+  if (!code) { font(doc, 7); doc.text(label.includes('rastreabilidade') ? 'Sem etiqueta de rastreio' : 'Não informado', x + width / 2, y + 6, { align: 'center' }); return; }
   drawCode128Pdf(doc, code, { x, y, width, height });
-  font(doc, 7, true); doc.text(code, x + width / 2, y + height + 2.4, { align: 'center' });
+  fitTextCentered(doc, code, x + width / 2, y + height + 2.4, width, 8);
 }
+
 async function preparePieceLabels(labels, { feedOrientation = 'wide' } = {}) {
   if (!labels.length || labels.length > 200) throw new Error('Selecione entre 1 e 200 etiquetas.');
   const { jsPDF } = await import('jspdf');
@@ -189,6 +136,7 @@ async function preparePieceLabels(labels, { feedOrientation = 'wide' } = {}) {
   const { width, height, orientation } = pageFormat;
   const { label } = PIECE_LABEL_FORMAT;
   const doc = new jsPDF({ orientation, unit: 'mm', format: [width, height], compress: true, precision: 5 });
+  registerPieceLabelFont(doc);
   // Preferences such as PickTrayByPDFSize are defined in PDF 1.7. jsPDF's
   // header defaults to 1.3, so declare the catalog version explicitly.
   doc.internal.events.subscribe('putCatalog', () => doc.internal.write('/Version /1.7'));
@@ -208,25 +156,19 @@ function drawPieceLabel(doc, d, plan) {
   // barcode modules or rely on the driver to shrink the PDF to its printhead.
   doc.setDrawColor(140, 145, 150); doc.setLineWidth(.15); doc.roundedRect(4.5, 3, 97, 82, 1.5, 1.5);
   doc.line(5, 12.8, 101, 12.8); doc.line(72, 14, 72, 84.5);
-  font(doc, 7); doc.text('Pedido', DETAIL_X, 5.5); doc.text('Seq. PCP', 29, 5.5); doc.text('Lote', 46, 5.5);
-  fitText(doc, d.PEDIDO, DETAIL_X, 10.5, 22, 17, true); fitText(doc, d.SEQ_PCP, 29, 10.5, 15, 11, true); fitText(doc, d.LOTE, 46, 10.5, 22, 15, true);
+  font(doc, 7.5); doc.text('Pedido', DETAIL_X, 5.5); doc.text('Seq. PCP', 31, 5.5); doc.text('Lote', 47, 5.5);
+  fitText(doc, d.PEDIDO, DETAIL_X, 10.5, 25, 17.5, true); fitText(doc, d.SEQ_PCP, 31, 10.5, 14, 11.5, true); fitText(doc, d.LOTE, 47, 10.5, 23, 15.5, true);
   const [date, time] = d.EMITIDA_EM.split(', ');
-  font(doc, 6); doc.text(date, 76, 5.5); doc.text(time || '', 76, 8); doc.text(`Etiqueta ${d.ETIQUETA}`, 76, 10.5);
+  fitText(doc, date, 76, 5.5, 25, 6.5); fitText(doc, time || '', 76, 8, 25, 6.5); fitText(doc, `Etiqueta ${d.ETIQUETA}`, 76, 10.5, 25, 6.5);
   plan.details.lines.forEach((line, n) => {
-    const y = 15.5 + n * plan.details.step;
-    if (line.routeLine) { drawRouteLine(doc, line.routeLine, y, plan.details.size, plan.details.step); return; }
-    if (line.machining) { drawMachiningLine(doc, line.machining, y, plan.details.size, plan.details.step); return; }
     let x = DETAIL_X;
     for (const run of line.runs) {
       font(doc, plan.details.size, run.bold);
-      doc.text(run.text, x, y);
+      doc.text(run.text, x, 15.5 + n * plan.details.step);
       x += doc.getTextWidth(run.text);
     }
   });
   drawDiagram(doc, d);
-  if (d.DESCRICAO_MEDIDAS_AMBIGUA) {
-    font(doc, 5); doc.text(['Descrição com múltiplas', 'medidas; usadas medidas', 'cadastradas da peça.'], DIAGRAM_CENTER, 78, { align: 'center' });
-  }
   // The original drawing uses the right column; both barcode quiet zones remain unchanged.
   barcode(doc, d.USINAGEM, 'Código de usinagem', DETAIL_X, 51, DETAIL_WIDTH);
   barcode(doc, d.RASTREABILIDADE, 'Código de rastreabilidade', DETAIL_X, 69, DETAIL_WIDTH);

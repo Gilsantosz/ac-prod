@@ -17,6 +17,15 @@ const piece = { id: 'piece', is_active: true, traceability_code: '09907876', mac
   quantity: 1, customer_name: 'Cliente Árvore', general_lot_code: '15587', order_number: '143364', route_steps: ['cut', 'edge', 'cnc'], completed_steps: [] };
 const input = () => ({ sector, generatedAt: '2026-10-16T12:00:00Z', filters: {}, snapshot: { found: true, sector_id: sector.id, target: { kind: 'order', code: '143364' }, as_of: '2026-10-16T11:59:00Z', rows: decorateConsultationPieces([piece]) } });
 const labels = () => buildPieceLabelData(selectPieceLabels(input()));
+// Embedded TrueType text is encoded as glyph IDs in PDF streams. Decode it
+// through the document's Unicode map so assertions still inspect actual output.
+function pdfPage(doc, index = 1) {
+  const unicode = doc.getFont('ArialBlack', 'bold').metadata.toUnicode;
+  return doc.internal.pages[index].join('\n').replace(/<([0-9a-f]+)> Tj/gi, (_, hex) => {
+    const text = hex.match(/.{4}/g).map(id => String.fromCodePoint(unicode[parseInt(id, 16)])).join('');
+    return `(${text.replace(/[()\\]/g, '\\$&')}) Tj`;
+  });
+}
 beforeEach(() => {
   mocks.docs.length = 0; mocks.onCreate = null; mocks.sources.mockReset().mockResolvedValue([]); sectorRuntime.reset();
   mocks.createUrl.mockReset().mockReturnValue('blob:http://localhost/etiquetas'); mocks.revokeUrl.mockReset();
@@ -27,19 +36,24 @@ describe('Etiquetas PDF vetoriais', () => {
   it.each([
     ['Corte', 'Borda', 'Furação', 'Separação', 'Embalagem'],
     ['Corte', 'Borda', 'Usinagem CNC', 'Furação', 'Marcenaria', 'Separação', 'Embalagem'],
-  ])('mostra o roteiro na ordem original com etapas numeradas e destaca o lado sem alterar o programa: %j', async (...route) => {
+  ])('imprime roteiro e usinagem em texto simples, na ordem original e todo em Arial Black: %j', async (...route) => {
     const data = { ...labels()[0], ROTEIRO: route, USINAGEM_LADO_A: 'BAS00270528A' };
     const original = structuredClone(data);
     const [page] = await createPieceLabelPrintPages([data], document);
     const texts = [...page.querySelectorAll('text')];
-    const stages = texts.filter(node => data.ROTEIRO.includes(node.textContent));
-    expect(stages.map(node => node.textContent)).toEqual(data.ROTEIRO);
-    expect(texts.filter(node => /^[1-7]$/.test(node.textContent) && node.getAttribute('fill') === 'rgb(255,255,255)').map(node => node.textContent)).toEqual(route.map((_, index) => String(index + 1)));
-    expect(texts.find(node => node.textContent === 'A').getAttribute('fill')).toBe('rgb(255,255,255)');
-    const program = texts.find(node => node.textContent === 'BAS00270528A');
-    expect(program.getAttribute('font-weight')).toBe('bold');
+    const printed = texts.map(node => node.textContent).join('').replace(/\s/g, '');
+    expect(printed).toContain(`Roteiro:${route.join(' - ')}`.replace(/\s/g, ''));
+    expect(printed).toContain('UsinagemA:BAS00270528A');
+    expect(page.querySelectorAll('text[fill="rgb(255,255,255)"]')).toHaveLength(0);
+    expect(page.querySelector('style').textContent).toContain('data:font/ttf;base64,');
+    for (const node of texts) {
+      expect(node.getAttribute('font-family')).toContain('Arial Black');
+      expect(node.getAttribute('font-weight')).toBe('900');
+      if (Number(node.getAttribute('x')) === 5) {
+        expect(Number(node.getAttribute('x')) + Number(node.getAttribute('textLength'))).toBeLessThanOrEqual(70.001);
+      }
+    }
     expect(data).toEqual(original);
-    expect(Number(program.getAttribute('x')) + Number(program.getAttribute('textLength'))).toBeLessThanOrEqual(70);
   });
   it('não cria uma etapa numerada para roteiro desconhecido nem corta etapas extensas', async () => {
     for (const route of [['Não informado'], ['Operação especial com uma descrição longa '.repeat(2), 'Embalagem']]) {
@@ -58,8 +72,9 @@ describe('Etiquetas PDF vetoriais', () => {
       expect(doc.internal.pageSize.getHeight()).toBeCloseTo(90,3);
     }
     const pdf = doc.output(); expect(pdf).toContain('/PrintScaling /None'); expect(pdf).toContain('/PickTrayByPDFSize true'); expect(pdf).not.toContain('/Subtype /Image');
-    const page = doc.internal.pages[1].join('\n'); expect(page).toContain('(143364) Tj'); expect(page).toContain('(15587) Tj');
-    expect(page).toMatch(/\/F2 17 Tf[\s\S]*?\(143364\) Tj/); expect(page).toMatch(/\/F2 15 Tf[\s\S]*?\(15587\) Tj/);
+    expect(pdf).toContain('/FontFile2'); expect(pdf).toContain('/ArialBlack');
+    const page = pdfPage(doc); expect(page).toContain('(143364) Tj'); expect(page).toContain('(15587) Tj');
+    expect(page).toMatch(/\/F15 17.5 Tf[\s\S]*?\(143364\) Tj/); expect(page).toMatch(/\/F15 15.5 Tf[\s\S]*?\(15587\) Tj/);
     expect(page).not.toContain('Código do lote'); expect(page).toContain('(SOR03.000019541) Tj');
   });
   it('keeps all label ink away from the left and bottom cut edges without scaling barcode modules', async () => {
@@ -88,7 +103,7 @@ describe('Etiquetas PDF vetoriais', () => {
       doc.setPage(page);
       expect(doc.internal.pageSize.getWidth()).toBeCloseTo(90, 3);
       expect(doc.internal.pageSize.getHeight()).toBeCloseTo(105, 3);
-      const stream = doc.internal.pages[page].join('\n');
+      const stream = pdfPage(doc, page);
       expect(stream).toContain('0. -1. 1. 0. -42.51969 297.6378 cm');
       expect(stream).toContain('(143364) Tj');
     }
@@ -115,49 +130,50 @@ describe('Etiquetas PDF vetoriais', () => {
       expect(mocks.revokeUrl).toHaveBeenCalledOnce();
     } finally { vi.useRealTimers(); }
   });
-  it('traces the actual drawing as native vector rectangles with dimensions and B1 meters', async () => {
+  it('mantém o desenho vetorial e apenas as medidas na legenda', async () => {
     const data = { ...labels()[0], DESENHO_VETOR: { width: 100, height: 60, rects: [[0,0,100,2],[0,58,100,2],[0,0,2,60],[98,0,2,60],[30,20,4,4]] },
       ORIGEM_DESENHO: { width: 540, height: 210 }, ORIENTACAO_DESENHO: 0,
       BORDO_DESENHO: { status: 'detected', meters_per_piece: .42 } };
     const doc = await createPieceLabelsPdf([data]);
     expect(doc.output()).not.toContain('/Subtype /Image');
-    const page = doc.internal.pages[1].join('\n');
-    expect(page).toContain('(Desenho da peça) Tj');
-    expect(page).toContain('(B1: 0,42 m/peça) Tj');
+    const page = pdfPage(doc);
+    expect(page).not.toContain('Desenho da peça');
+    expect(page).not.toContain('B1:');
+    expect(page).not.toContain('Desenho sem escala');
     expect(page).toContain('(540 × 210 mm) Tj');
     expect(page).toContain('(SOR03.000019541) Tj');
     expect(page).not.toContain('DESENHO NÃO OFICIAL');
   });
-  it('prints a prominent non-official warning whenever the drawing is a generated schematic', async () => {
+  it('mostra apenas as medidas no esquema dimensional, sem legendas adicionais', async () => {
     const doc = await createPieceLabelsPdf(labels());
-    const page = doc.internal.pages[1].join('\n');
-    expect(page).toContain('(DESENHO NÃO OFICIAL) Tj');
-    expect(page).toContain('(Esquema pelas medidas.) Tj');
-    expect(page).toContain('(Não substitui o desenho) Tj');
+    const page = pdfPage(doc);
+    expect(page).toContain('(560 × 169 mm) Tj');
+    expect(page).not.toMatch(/Desenho sem escala|DESENHO NÃO OFICIAL|Esquema pelas medidas|Não substitui/);
   });
   it('imprime os programas dos dois lados sem trocar o código principal de usinagem', async () => {
     const doc = await createPieceLabelsPdf([{ ...labels()[0], USINAGEM_LADO_A: 'FUN01023A', USINAGEM_LADO_B: 'FUN01023B', DESCRICAO_MEDIDAS_AMBIGUA: true }]);
-    const page = doc.internal.pages[1].join('\n');
-    expect(page).toContain('(FUN01023A) Tj'); expect(page).toContain('(FUN01023B) Tj');
+    const page = pdfPage(doc);
+    expect(page).toContain('Usinagem A: FUN01023A'); expect(page).toContain('Usinagem B: FUN01023B');
     expect(page).toContain('(SOR03.000019541) Tj');
-    expect(page).toContain('(cadastradas da peça.) Tj');
+    expect(page).toContain('Medidas: 560 × 169 × 18 mm');
   });
   it('não repete um programa de usinagem no campo Mód. e mantém módulos distintos', async () => {
     const data = { ...labels()[0], MODULO: 'GAV00346432A', USINAGEM_LADO_A: 'GAV00346432A' };
     const doc = await createPieceLabelsPdf([data]);
-    const page = doc.internal.pages[1].join('\n');
-    expect(page).not.toContain('(Mód.: ) Tj');
-    expect(page).toContain('(ID PCP: ) Tj');
-    expect(page.match(/\(GAV00346432A\) Tj/g)).toHaveLength(1);
+    const page = pdfPage(doc);
+    expect(page).not.toContain('Mód.:');
+    expect(page).toContain('ID PCP:');
+    expect(page.match(/GAV00346432A/g)).toHaveLength(1);
     const distinct = await createPieceLabelsPdf([{ ...data, MODULO: 'MOD-REAL' }]);
-    expect(distinct.internal.pages[1].join('\n')).toContain('(MOD-REAL) Tj');
+    expect(pdfPage(distinct)).toContain('Mód.: MOD-REAL');
   });
   it('prints distinct material facts once while preserving the original data and date/time', async () => {
     const data = { ...labels()[0], PECA: 'Frente Sorrento GIANDUIA TRAMA 560X169X18' };
     const original = structuredClone(data);
     const doc = await createPieceLabelsPdf([data]);
-    const page = doc.internal.pages[1].join('\n');
-    for (const value of ['Peça: ', 'Frente Sorrento', 'Material: ', 'MDF', ' | Cor / cava: ', 'GIANDUIA TRAMA']) expect(page).toContain(`(${value}) Tj`);
+    const page = pdfPage(doc);
+    const text = [...page.matchAll(/\((.*?)\) Tj/g)].map(match => match[1]).join(' ');
+    for (const value of ['Peça: ', 'Frente Sorrento', 'Material: ', 'MDF', ' | Cor / cava: ', 'GIANDUIA TRAMA']) expect(text).toContain(value);
     expect(page).not.toContain('Chapa:');
     expect(page).toContain('(16/10/2026) Tj'); expect(page).toContain('(09:00:00) Tj');
     expect(page).not.toContain('Matéria-prima:'); expect(page).not.toContain('Cor da cava:');
@@ -196,7 +212,7 @@ describe('Etiquetas PDF vetoriais', () => {
     expect(mocks.docs[0].internal.pageSize.getWidth()).toBeCloseTo(105,3);
     expect(mocks.docs[0].internal.pageSize.getHeight()).toBeCloseTo(90,3);
     expect(mocks.docs[0].output()).toContain('/PrintScaling /None');
-    const page = mocks.docs[0].internal.pages[1].join('\n');
+    const page = pdfPage(mocks.docs[0]);
     expect(page).toContain('(16/10/2026) Tj'); expect(page).toContain('(09:00:00) Tj');
   });
   it('exports the chosen feed profile in every page and the output filename', async () => {
@@ -232,7 +248,7 @@ describe('Etiquetas PDF vetoriais', () => {
     await exportPieceLabels(request, { print: true });
     expect(preview.querySelector('img,script')).toBeNull();
     expect(preview.body.textContent).not.toContain('<img');
-    expect(mocks.docs[0].internal.pages[1].join('\n')).toContain('(<img src=x onerror=alert\\(1\\)>) Tj');
+    expect(pdfPage(mocks.docs[0])).toContain('<img src=x onerror=alert\\(1\\)>');
   });
   it('refuses to open the PDF if the sector changes while it is generated', async () => {
     sectorRuntime.enable(); const context = sectorRuntime.activate(sector);

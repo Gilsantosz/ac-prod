@@ -6,6 +6,7 @@ const rgb = values => `rgb(${values.join(',')})`;
 export function createVectorLabelPage(documentRef, metrics, draw) {
   const svg = documentRef.createElementNS(SVG_NS, 'svg');
   svg.setAttributeNS('http://www.w3.org/2000/xmlns/', 'xmlns', SVG_NS);
+  appendPieceLabelFont(documentRef, svg);
   const { width, height } = PIECE_LABEL_FORMAT;
   for (const [key, value] of Object.entries({ viewBox: `0 0 ${width} ${height}`, width: `${width}mm`, height: `${height}mm` })) svg.setAttribute(key, value);
   let size = 8, weight = 'normal', ink = 'rgb(0,0,0)', fill = 'rgb(0,0,0)', stroke = 'rgb(0,0,0)', lineWidth = .2;
@@ -26,9 +27,10 @@ export function createVectorLabelPage(documentRef, metrics, draw) {
   const shape = style => ({ fill: style?.includes('F') ? fill : 'none', stroke: style === 'F' ? 'none' : stroke, 'stroke-width': lineWidth });
   add('rect', { x: 0, y: 0, width, height, fill: 'white' });
   const surface = {
-    setFont(name, style) { metrics.setFont(name, style); weight = style === 'bold' ? 'bold' : 'normal'; },
+    setFont(name, style) { metrics.setFont(name, style); weight = '900'; },
     setFontSize(value) { metrics.setFontSize(value); size = value; },
     getTextWidth(value) { return metrics.getTextWidth(value); },
+    splitTextToSize(value, width) { return metrics.splitTextToSize(value, width); },
     setTextColor(...values) { ink = rgb(values); },
     setFillColor(...values) { fill = rgb(values); },
     setDrawColor(...values) { stroke = rgb(values); },
@@ -44,8 +46,8 @@ export function createVectorLabelPage(documentRef, metrics, draw) {
     text(value, x, y, options = {}) {
       const rows = Array.isArray(value) ? value : [value];
       rows.forEach((row, index) => {
-        const baseline = y + index * size * mmPerPoint * 1.15;
-        const node = add('text', { x, y: baseline, fill: ink, 'font-family': 'Arial, Helvetica, sans-serif', 'xml:space': 'preserve',
+        const baseline = y + index * size * mmPerPoint * (options.lineHeightFactor ?? 1.15);
+        const node = add('text', { x, y: baseline, fill: ink, 'font-family': PIECE_LABEL_FONT_CSS, 'xml:space': 'preserve',
           'font-size': size * mmPerPoint, 'font-weight': weight,
           'text-anchor': options.align === 'center' ? 'middle' : options.align === 'right' ? 'end' : 'start' });
         const width = metrics.getTextWidth(String(row));
@@ -110,4 +112,6 @@ export async function openPieceLabelPrintDialog(viewer, pages, assertWorkspace) 
   requestPrint();
 }
 import { PIECE_LABEL_FORMAT } from './pieceLabelFormat.mjs';
+import { appendPieceLabelFont, PIECE_LABEL_FONT_CSS } from './pieceLabelFont.mjs';
+
 
