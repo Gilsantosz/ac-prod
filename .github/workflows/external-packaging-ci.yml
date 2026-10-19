@@ -20,4 +20,4 @@ jobs:
       - run: node tests/external-reconciliation/operational-metrics-database.mjs
       - run: node tests/external-reconciliation/partial-progress-database.mjs
       - run: node tests/lot-loading/official-completed-access-database.mjs
-      - run: npx vitest run src/lib/externalCompletionCsv.test.js src/lib/externalPackagingService.test.js src/components/consultation/ExternalPackagingPanel.test.jsx src/lib/productionPieceService.externalHistory.test.js src/components/traceability/LotTimeline.externalHistory.test.jsx
+      - run: npx vitest run src/lib/externalCompletionCsv.test.js src/lib/externalPackagingService.test.js src/lib/externalPackagingRetry.test.js src/components/consultation/ExternalPackagingPanel.test.jsx src/lib/productionPieceService.externalHistory.test.js src/components/traceability/LotTimeline.externalHistory.test.jsx

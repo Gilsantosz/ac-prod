@@ -108,9 +108,9 @@ describe('conciliação de embalagem por CSV', () => {
     await expect(previewExternalPackaging({ batchId: 'batch-group', file: selected, mapping }, 'sector-lsm')).rejects.toThrow('Corrija');
     expect(rpc).not.toHaveBeenCalled();
   });
-  it('enforces the documented 2 MB upload limit and refuses header-only files', async () => {
+  it('enforces the 2 MB upload limit and reads a header-only official list as zero missing pieces', async () => {
     await expect(readExternalPackagingFile({ size: EXTERNAL_PACKAGING_MAX_BYTES + 1 })).rejects.toThrow('2 MB');
-    await expect(readExternalPackagingFile(file('Código de barras;Lote;Pedido;Quantidade'))).rejects.toThrow('pelo menos uma linha');
+    await expect(readExternalPackagingFile(file('Código de barras;Lote;Pedido;Quantidade'))).resolves.toMatchObject({ parsed: { rows: [] } });
   });
   it('fails closed before and after reads when the active sector or session generation changes', async () => {
     await expect(loadExternalPackaging('batch-1', 'sector-cs')).rejects.toThrow('O setor mudou');

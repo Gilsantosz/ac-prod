@@ -1,6 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { decodeExternalCompletionCsv, mapExternalCompletionRows, suggestExternalCsvMapping, externalCompletionPendingCsv } from './externalCompletionCsv.mjs';
 const parse = text => decodeExternalCompletionCsv(new TextEncoder().encode(text));
+it('aceita relatório sem faltantes somente quando esse formato é explicitamente habilitado', () => {
+  const bytes = new TextEncoder().encode('Lote;Pedido;Código de barras;Quantidade\n');
+  expect(() => decodeExternalCompletionCsv(bytes)).toThrow('linha de dados');
+  expect(decodeExternalCompletionCsv(bytes, { allowEmpty: true }).rows).toEqual([]);
+});
 describe('baixas externas por CSV', () => {
   it('keeps Promob Item separate from the original physical barcode for server matching', () => {
     const p = parse('Lote (Número)\tPedido (Número)\tItem\tQuantidade\tData entrada\tHora entrada\tMin entrada\r\n15924\t001234\tLAT01.00001\t1,0000\t16/10/2026\t8\t5');
