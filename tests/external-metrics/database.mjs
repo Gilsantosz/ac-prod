@@ -49,6 +49,12 @@ const migrations = await readdir(new URL('../../supabase/migrations/',import.met
 const migrationName=migrations.find(name=>name.endsWith('_dashboard_external_completion_metrics.sql'));
 const migration=await readFile(new URL(`../../supabase/migrations/${migrationName}`,import.meta.url),'utf8');
 await db.exec(migration);
+const boundedName='20261019011500_dashboard_external_completion_metrics_bounded.sql';
+const bounded=await readFile(new URL(`../../supabase/migrations/${boundedName}`,import.meta.url),'utf8');
+const boundedRollback=await readFile(new URL(`../../supabase/rollbacks/${boundedName}`,import.meta.url),'utf8');
+await transaction(async()=>{await db.exec('grant execute on function private.dashboard_external_completion_metrics_v1(date,date) to anon');await assert.rejects(db.exec(bounded),e=>e.message.includes('EXTERNAL_METRICS_OPTIMIZE_SOURCE_CHANGED'));checks++;});
+await transaction(async()=>{await db.exec('grant execute on function public.get_dashboard_external_completion_metrics_v1(date,date) to anon');await assert.rejects(db.exec(bounded),e=>e.message.includes('EXTERNAL_METRICS_OPTIMIZE_WRAPPER_CHANGED'));checks++;});
+await db.exec(bounded);
 await db.query('insert into public.profiles values($1,\'admin\',true,\'{}\'),($2,\'user\',true,\'{"view_dashboards":true}\'),($3,\'user\',true,\'{"view_dashboards":false}\'),($4,\'user\',false,\'{"view_dashboards":true}\'),($5,\'user\',true,\'{"view_dashboards":true}\'),($6,\'user\',true,\'{"view_dashboards":true}\')',[ROOT,PACK,DENIED,INACTIVE,FOREIGN,CUT_ONLY]);
 await db.query('insert into public.cells values($1,\'Corte\'),($2,\'Bordo\'),($3,\'Embalagem\')',[id(100),id(101),id(102)]);
 await db.query('insert into public.routing_steps values(\'cut\',$1,true),(\'edge\',$2,true),(\'packaging\',$3,true)',[id(100),id(101),id(102)]);
@@ -94,6 +100,7 @@ await transaction(async()=>{await db.exec("update private.external_packaging_imp
 await transaction(async()=>{await db.exec("update private.external_packaging_decisions set action='missing',result='replacement_requested'");await actor();same((await rpc()).entries.length,0,'missing pieces never completed by metric projection');});
 await transaction(async()=>{await db.exec("update private.external_packaging_decisions set apply_before_state=jsonb_set(apply_before_state,'{material}','\"MDF AZUL 2000X1000X15MM\"')");await actor();result=await rpc();same(result.cutting[0].sheet_equivalents,null,'stock thickness disagreement suppresses sheet equivalence');same(result.cutting[0].area_m2,1,'structured piece area remains independently known');});
 await transaction(async()=>{await db.exec("update private.ownership set sector_id='00000000-0000-4000-8000-000000000011' where relation='production_pieces'");await actor();same((await rpc()).entries.length,0,'cross-sector physical piece excluded despite import sector');});
+await transaction(async()=>{const root=id(999);await db.query('insert into public.production_pieces values($1,$2,$3,null,\'OTHER-ROOT\')',[root,BATCH,LOT]);await ownResource('production_pieces',root,OTHER);await db.query('update private.external_packaging_decisions set root_piece_id=$1 where piece_id=$2',[root,id(301)]);await actor();same((await rpc()).coverage.additive_piece_stage_operations,5,'authorized replacement cannot lend evidence from a root owned by another sector');});
 
 await transaction(async()=>{await db.query("update public.profiles set permissions='{\"view_dashboards\":false}' where id=$1",[ROOT]);await actor();await denied(rpc());});
 await transaction(async()=>{await db.query('delete from private.grants where profile_id=$1 and sector_id=$2',[PACK,SECTOR]);await actor(PACK);await denied(rpc());});
@@ -134,6 +141,10 @@ await own();same(await scalar("select prosecdef value from pg_proc where oid='pu
 same(await scalar("select has_function_privilege('anon','public.get_dashboard_external_completion_metrics_v1(date,date)','EXECUTE') value"),false,'anon denied wrapper');same(await scalar("select has_function_privilege('service_role','private.dashboard_external_completion_metrics_v1(date,date)','EXECUTE') value"),false,'service role not granted private bypass');
 same(await scalar("select has_function_privilege('authenticated','private.external_completion_metric_number_v1(text)','EXECUTE') value"),false,'numeric helper owner-only');
 
+await transaction(async()=>{await db.exec('grant execute on function private.dashboard_external_completion_metrics_v1(date,date) to anon');await assert.rejects(db.exec(boundedRollback),e=>e.message.includes('EXTERNAL_METRICS_BOUNDED_ROLLBACK_SOURCE_CHANGED'));checks++;});
+await own();const optimizedCounts=await counts();await db.exec(boundedRollback);
+same(await scalar("select md5(prosrc) value from pg_proc where oid='private.dashboard_external_completion_metrics_v1(date,date)'::regprocedure"),'14a07217406bd5091e2cfd8766835814','optimization rollback restores the exact previous body');
+same(await counts(),optimizedCounts,'optimization rollback keeps business and audit records');
 const rollback=await readFile(new URL(`../../supabase/rollbacks/${migrationName}`,import.meta.url),'utf8');
 await transaction(async()=>{await db.exec("create or replace function public.get_dashboard_external_completion_metrics_v1(p_from date,p_to date) returns jsonb language sql stable security invoker set search_path=pg_catalog as $$select '{}'::jsonb$$");await assert.rejects(db.exec(rollback),e=>e.message.includes('EXTERNAL_METRICS_ROLLBACK_SOURCE_CHANGED'));checks++;});
 await transaction(async()=>{await db.exec('grant execute on function public.get_dashboard_external_completion_metrics_v1(date,date) to anon');await assert.rejects(db.exec(rollback),e=>e.message.includes('EXTERNAL_METRICS_ROLLBACK_GRANTS_CHANGED'));checks++;});

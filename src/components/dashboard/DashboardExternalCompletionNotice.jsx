@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from 'react';
-import { FileCheck2 } from 'lucide-react';
+import { ChevronDown, FileCheck2 } from 'lucide-react';
 import { formatMetric } from '@/lib/operationalAnalysis';
 
 const cellName = (value) => String(value || '').trim().replace(/\s+/g, ' ');
@@ -31,8 +31,10 @@ export default function DashboardExternalCompletionNotice({ metrics, period, fil
   const measuredB1 = edgePieces.length ? edgePieces.reduce((sum, row) => sum + Number(row.edge_known_pieces || 0), 0)
     : expectedB1 - meters.reduce((sum, row) => sum + Number(row.unmeasured_pieces || 0), 0);
   const unmeasuredB1 = Math.max(0, expectedB1 - measuredB1);
-  return <section aria-label="Origem das conclusões por CSV" className="rounded-2xl border border-sky-500/30 bg-sky-500/5 p-4 space-y-2 text-sm">
-    <p className="flex items-center gap-2 font-semibold"><FileCheck2 className="h-4 w-4 text-sky-700" />Apontamentos e conclusões por arquivo oficial</p>
+  return <section aria-label="Origem das conclusões por CSV" className="rounded-xl border border-border/60 bg-card/40 text-xs text-muted-foreground">
+    <details className="group/csv">
+      <summary className="flex cursor-pointer list-none items-center gap-2 rounded-xl px-3 py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden"><FileCheck2 className="h-3.5 w-3.5 shrink-0" /><span>Informações das baixas por CSV</span><ChevronDown aria-hidden="true" className="ml-auto h-3.5 w-3.5 shrink-0 transition-transform group-open/csv:rotate-180" /></summary>
+      <div className="space-y-2 border-t border-border/60 p-3">
     <p>Os cards e gráficos somam os apontamentos às conclusões auditadas por CSV, sem repetir a mesma peça e etapa. Uma peça pode aparecer em várias células; o total entre células representa operações concluídas.</p>
     <p className="text-muted-foreground">No CSV, data e hora indicam o registro da conciliação, no fuso de São Paulo. O arquivo não informa quando a fabricação ocorreu, operador, turno, paradas ou refugo. OEE, qualidade e alertas de produtividade usam apenas os apontamentos.</p>
     {!allShifts && <p className="font-medium">O turno selecionado exclui as conclusões por CSV, pois o arquivo não informa o turno.</p>}
@@ -49,5 +51,7 @@ export default function DashboardExternalCompletionNotice({ metrics, period, fil
       </tr>)}</tbody></table></div>
     </details>}
     {metrics?.warnings?.length > 0 && <details className="border-t border-sky-500/20 pt-2"><summary className="cursor-pointer font-medium">Ressalvas da base auditada</summary><ul className="list-disc pl-5 mt-2 space-y-1">{metrics.warnings.map((warning, index) => <li key={index}>{typeof warning === 'string' ? warning : warning.message || warning.code || 'Parcela não somada por falta de associação inequívoca.'}</li>)}</ul></details>}
+      </div>
+    </details>
   </section>;
 }

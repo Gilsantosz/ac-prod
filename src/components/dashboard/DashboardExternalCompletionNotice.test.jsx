@@ -10,8 +10,22 @@ const metrics = {
     pieces_quantity: 2096, area_m2: 206.75, area_known_pieces: 2096, sheet_equivalents: 40.63882, sheet_known_pieces: 2096 }],
 };
 describe('origem e medição das conclusões por CSV no painel', () => {
+  it('começa compacto e permite expandir e recolher os detalhes', () => {
+    render(<DashboardExternalCompletionNotice metrics={metrics} period={period} />);
+    const summary = screen.getByText('Informações das baixas por CSV');
+    const disclosure = summary.closest('details');
+    const explanation = screen.getByText(/Os cards e gráficos somam/);
+    expect(disclosure).not.toHaveAttribute('open');
+    expect(explanation).not.toBeVisible();
+    fireEvent.click(summary);
+    expect(disclosure).toHaveAttribute('open');
+    expect(explanation).toBeVisible();
+    fireEvent.click(summary);
+    expect(disclosure).not.toHaveAttribute('open');
+  });
   it('informa a cobertura B1 e não chama equivalentes de consumo físico de chapas', () => {
     render(<DashboardExternalCompletionNotice metrics={metrics} period={period} filters={{ cell: 'all', shift: 'all' }} />);
+    fireEvent.click(screen.getByText('Informações das baixas por CSV'));
     expect(screen.getByText(/905 de 1.797 peças com desenho medido/)).toBeInTheDocument();
     expect(screen.getByText(/892 peças aguardam conferência/)).toBeInTheDocument();
     fireEvent.click(screen.getByText(/Corte: área das peças/));

@@ -61,7 +61,7 @@ export function buildPieceLabelData(selection, sources = []) {
       BORDAS: { F: text(p.edge_front), T: text(p.edge_back), E: text(p.edge_left), D: text(p.edge_right) },
       ORIGEM_DESENHO: { batch_id: p.pcp_import_batch_id, file_key: imageReference(source), raw_cells: cells },
       VEIO: text(p.grain_direction), DESENHO: 'Esquema dimensional',
-      OBS: p.is_blocked ? `BLOQUEADA: ${absent(p.block_reason)}` : p.is_replacement ? 'REPOSIÇÃO' : '—',
+      OBS: p.is_blocked ? `BLOQUEADA: ${absent(p.block_reason)}` : '—',
     };
   });
 }

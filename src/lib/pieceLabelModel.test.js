@@ -10,6 +10,10 @@ const input = rows => ({ sector: { id: 'LSM' }, generatedAt: '2026-10-16T12:00:0
   found: true, sector_id: 'LSM', target: { kind: 'order', code: '00143364' }, as_of: '2026-10-16T11:00:00Z', rows: decorateConsultationPieces(rows),
 } });
 describe('Modelo de etiquetas reais', () => {
+  it('não identifica reposição nas observações e mantém os avisos de bloqueio', () => {
+    const data = buildPieceLabelData({ pieces: [p(1, { is_replacement: true }), p(2, { is_replacement: true, is_blocked: true, block_reason: 'Conferir medida' })], generatedAt: new Date(), start: 1, total: 2 });
+    expect(data.map(label => label.OBS)).toEqual(['—', 'BLOQUEADA: Conferir medida']);
+  });
   it('selects a bounded range across all filtered rows and captures an immutable snapshot', () => {
     const source = input(Array.from({ length: 260 }, (_, i) => p(i + 1)));
     const selection = selectPieceLabels(source, { start: 201, end: 260 });
