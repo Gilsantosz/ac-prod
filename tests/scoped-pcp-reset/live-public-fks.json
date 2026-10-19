@@ -1,0 +1,818 @@
+[
+  {
+    "relation": "backup_files",
+    "target": "production_lots",
+    "conname": "backup_files_lot_id_fkey",
+    "definition": "FOREIGN KEY (lot_id) REFERENCES production_lots(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "backup_files",
+    "target": "production_orders",
+    "conname": "backup_files_order_id_fkey",
+    "definition": "FOREIGN KEY (order_id) REFERENCES production_orders(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "backup_files",
+    "target": "promob_import_batches",
+    "conname": "backup_files_import_batch_id_fkey",
+    "definition": "FOREIGN KEY (import_batch_id) REFERENCES promob_import_batches(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "collection_projection_applied",
+    "target": "collection_projection_outbox",
+    "conname": "collection_projection_applied_outbox_id_fkey",
+    "definition": "FOREIGN KEY (outbox_id) REFERENCES collection_projection_outbox(id) ON DELETE RESTRICT"
+  },
+  {
+    "relation": "collection_projection_outbox",
+    "target": "production_lots",
+    "conname": "collection_projection_outbox_lot_id_fkey",
+    "definition": "FOREIGN KEY (lot_id) REFERENCES production_lots(id) ON DELETE RESTRICT"
+  },
+  {
+    "relation": "collection_projection_outbox",
+    "target": "production_pieces",
+    "conname": "collection_projection_outbox_piece_id_fkey",
+    "definition": "FOREIGN KEY (piece_id) REFERENCES production_pieces(id) ON DELETE RESTRICT"
+  },
+  {
+    "relation": "collection_projection_outbox",
+    "target": "production_stage_readings",
+    "conname": "collection_projection_outbox_reading_id_fkey",
+    "definition": "FOREIGN KEY (reading_id) REFERENCES production_stage_readings(id) ON DELETE RESTRICT"
+  },
+  {
+    "relation": "customer_cover_events",
+    "target": "customer_covers",
+    "conname": "customer_cover_events_cover_id_fkey",
+    "definition": "FOREIGN KEY (cover_id) REFERENCES customer_covers(id) ON DELETE CASCADE"
+  },
+  {
+    "relation": "customer_cover_events",
+    "target": "packing_volumes",
+    "conname": "customer_cover_events_volume_id_fkey",
+    "definition": "FOREIGN KEY (volume_id) REFERENCES packing_volumes(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "customer_cover_events",
+    "target": "production_lots",
+    "conname": "customer_cover_events_lot_id_fkey",
+    "definition": "FOREIGN KEY (lot_id) REFERENCES production_lots(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "customer_cover_events",
+    "target": "production_pieces",
+    "conname": "customer_cover_events_piece_id_fkey",
+    "definition": "FOREIGN KEY (piece_id) REFERENCES production_pieces(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "customer_cover_events",
+    "target": "shipments",
+    "conname": "customer_cover_events_shipment_id_fkey",
+    "definition": "FOREIGN KEY (shipment_id) REFERENCES shipments(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "customer_covers",
+    "target": "promob_import_batches",
+    "conname": "customer_covers_pcp_import_batch_id_fkey",
+    "definition": "FOREIGN KEY (pcp_import_batch_id) REFERENCES promob_import_batches(id) ON DELETE CASCADE"
+  },
+  {
+    "relation": "flow_exceptions",
+    "target": "production_pieces",
+    "conname": "flow_exceptions_piece_id_fkey",
+    "definition": "FOREIGN KEY (piece_id) REFERENCES production_pieces(id) ON DELETE CASCADE"
+  },
+  {
+    "relation": "lot_items",
+    "target": "production_lots",
+    "conname": "lot_items_lot_id_fkey",
+    "definition": "FOREIGN KEY (lot_id) REFERENCES production_lots(id) ON DELETE CASCADE"
+  },
+  {
+    "relation": "lot_step_events",
+    "target": "lot_items",
+    "conname": "lot_step_events_lot_item_id_fkey",
+    "definition": "FOREIGN KEY (lot_item_id) REFERENCES lot_items(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "lot_step_events",
+    "target": "piece_instances",
+    "conname": "lot_step_events_piece_instance_id_fkey",
+    "definition": "FOREIGN KEY (piece_instance_id) REFERENCES piece_instances(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "lot_step_events",
+    "target": "production_lots",
+    "conname": "lot_step_events_lot_id_fkey",
+    "definition": "FOREIGN KEY (lot_id) REFERENCES production_lots(id) ON DELETE CASCADE"
+  },
+  {
+    "relation": "manual_production_records",
+    "target": "production_entries",
+    "conname": "manual_production_records_production_entry_id_fkey",
+    "definition": "FOREIGN KEY (production_entry_id) REFERENCES production_entries(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "manual_production_records",
+    "target": "promob_import_batches",
+    "conname": "manual_production_records_pcp_import_batch_id_fkey",
+    "definition": "FOREIGN KEY (pcp_import_batch_id) REFERENCES promob_import_batches(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "occurrences",
+    "target": "production_collection_events",
+    "conname": "occurrences_collection_event_id_fkey",
+    "definition": "FOREIGN KEY (collection_event_id) REFERENCES production_collection_events(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "occurrences",
+    "target": "production_order_items",
+    "conname": "occurrences_order_item_id_fkey",
+    "definition": "FOREIGN KEY (order_item_id) REFERENCES production_order_items(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "occurrences",
+    "target": "production_orders",
+    "conname": "occurrences_production_order_id_fkey",
+    "definition": "FOREIGN KEY (production_order_id) REFERENCES production_orders(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "occurrences",
+    "target": "production_pieces",
+    "conname": "occurrences_piece_id_fkey",
+    "definition": "FOREIGN KEY (piece_id) REFERENCES production_pieces(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "occurrences",
+    "target": "production_stage_readings",
+    "conname": "occurrences_stage_reading_id_fkey",
+    "definition": "FOREIGN KEY (stage_reading_id) REFERENCES production_stage_readings(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "package_items",
+    "target": "lot_items",
+    "conname": "package_items_lot_item_id_fkey",
+    "definition": "FOREIGN KEY (lot_item_id) REFERENCES lot_items(id) ON DELETE CASCADE"
+  },
+  {
+    "relation": "package_items",
+    "target": "packages",
+    "conname": "package_items_package_id_fkey",
+    "definition": "FOREIGN KEY (package_id) REFERENCES packages(id) ON DELETE CASCADE"
+  },
+  {
+    "relation": "package_items",
+    "target": "piece_instances",
+    "conname": "package_items_piece_instance_id_fkey",
+    "definition": "FOREIGN KEY (piece_instance_id) REFERENCES piece_instances(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "packages",
+    "target": "production_lots",
+    "conname": "packages_lot_id_fkey",
+    "definition": "FOREIGN KEY (lot_id) REFERENCES production_lots(id) ON DELETE CASCADE"
+  },
+  {
+    "relation": "packages",
+    "target": "production_orders",
+    "conname": "packages_order_id_fkey",
+    "definition": "FOREIGN KEY (order_id) REFERENCES production_orders(id) ON DELETE CASCADE"
+  },
+  {
+    "relation": "packing_scans",
+    "target": "packing_volumes",
+    "conname": "packing_scans_volume_id_fkey",
+    "definition": "FOREIGN KEY (volume_id) REFERENCES packing_volumes(id) ON DELETE CASCADE"
+  },
+  {
+    "relation": "packing_scans",
+    "target": "production_pieces",
+    "conname": "packing_scans_piece_id_fkey",
+    "definition": "FOREIGN KEY (piece_id) REFERENCES production_pieces(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "packing_volume_items",
+    "target": "packing_volumes",
+    "conname": "packing_volume_items_volume_id_fkey",
+    "definition": "FOREIGN KEY (volume_id) REFERENCES packing_volumes(id) ON DELETE CASCADE"
+  },
+  {
+    "relation": "packing_volume_items",
+    "target": "production_pieces",
+    "conname": "packing_volume_items_piece_id_fkey",
+    "definition": "FOREIGN KEY (piece_id) REFERENCES production_pieces(id) ON DELETE CASCADE"
+  },
+  {
+    "relation": "packing_volumes",
+    "target": "customer_covers",
+    "conname": "packing_volumes_customer_cover_id_fkey",
+    "definition": "FOREIGN KEY (customer_cover_id) REFERENCES customer_covers(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "packing_volumes",
+    "target": "production_lots",
+    "conname": "packing_volumes_lot_id_fkey",
+    "definition": "FOREIGN KEY (lot_id) REFERENCES production_lots(id) ON DELETE CASCADE"
+  },
+  {
+    "relation": "packing_volumes",
+    "target": "production_orders",
+    "conname": "packing_volumes_production_order_id_fkey",
+    "definition": "FOREIGN KEY (production_order_id) REFERENCES production_orders(id) ON DELETE CASCADE"
+  },
+  {
+    "relation": "pcp_import_chunks",
+    "target": "promob_import_batches",
+    "conname": "pcp_import_chunks_batch_id_fkey",
+    "definition": "FOREIGN KEY (batch_id) REFERENCES promob_import_batches(id) ON DELETE CASCADE"
+  },
+  {
+    "relation": "pcp_import_logs",
+    "target": "promob_import_batches",
+    "conname": "pcp_import_logs_import_file_id_fkey",
+    "definition": "FOREIGN KEY (import_file_id) REFERENCES promob_import_batches(id) ON DELETE CASCADE"
+  },
+  {
+    "relation": "pcp_import_manifests",
+    "target": "promob_import_batches",
+    "conname": "pcp_import_manifests_batch_id_fkey",
+    "definition": "FOREIGN KEY (batch_id) REFERENCES promob_import_batches(id) ON DELETE CASCADE"
+  },
+  {
+    "relation": "pcp_import_rows",
+    "target": "promob_import_batches",
+    "conname": "pcp_import_rows_batch_id_fkey",
+    "definition": "FOREIGN KEY (batch_id) REFERENCES promob_import_batches(id) ON DELETE CASCADE"
+  },
+  {
+    "relation": "pcp_piece_images",
+    "target": "promob_import_batches",
+    "conname": "pcp_piece_images_batch_id_fkey",
+    "definition": "FOREIGN KEY (batch_id) REFERENCES promob_import_batches(id) ON DELETE CASCADE"
+  },
+  {
+    "relation": "piece_instances",
+    "target": "lot_items",
+    "conname": "piece_instances_lot_item_id_fkey",
+    "definition": "FOREIGN KEY (lot_item_id) REFERENCES lot_items(id) ON DELETE CASCADE"
+  },
+  {
+    "relation": "piece_instances",
+    "target": "production_lots",
+    "conname": "piece_instances_lot_id_fkey",
+    "definition": "FOREIGN KEY (lot_id) REFERENCES production_lots(id) ON DELETE CASCADE"
+  },
+  {
+    "relation": "production_archive_jobs",
+    "target": "production_lots",
+    "conname": "production_archive_jobs_lot_id_fkey",
+    "definition": "FOREIGN KEY (lot_id) REFERENCES production_lots(id) ON DELETE CASCADE"
+  },
+  {
+    "relation": "production_archive_manifests",
+    "target": "production_archive_jobs",
+    "conname": "production_archive_manifests_job_id_fkey",
+    "definition": "FOREIGN KEY (job_id) REFERENCES production_archive_jobs(id) ON DELETE RESTRICT"
+  },
+  {
+    "relation": "production_archive_manifests",
+    "target": "production_lots",
+    "conname": "production_archive_manifests_lot_id_fkey",
+    "definition": "FOREIGN KEY (lot_id) REFERENCES production_lots(id) ON DELETE RESTRICT"
+  },
+  {
+    "relation": "production_cell_active_contexts",
+    "target": "production_lots",
+    "conname": "production_cell_active_contexts_active_lot_id_fkey",
+    "definition": "FOREIGN KEY (active_lot_id) REFERENCES production_lots(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "production_cell_active_contexts",
+    "target": "promob_import_batches",
+    "conname": "production_cell_active_contexts_active_pcp_import_batch_id_fkey",
+    "definition": "FOREIGN KEY (active_pcp_import_batch_id) REFERENCES promob_import_batches(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "production_cell_lot_states",
+    "target": "production_lots",
+    "conname": "production_cell_lot_states_lot_id_fkey",
+    "definition": "FOREIGN KEY (lot_id) REFERENCES production_lots(id) ON DELETE CASCADE"
+  },
+  {
+    "relation": "production_cell_lot_states",
+    "target": "promob_import_batches",
+    "conname": "production_cell_lot_states_pcp_import_batch_id_fkey",
+    "definition": "FOREIGN KEY (pcp_import_batch_id) REFERENCES promob_import_batches(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "production_collection_events",
+    "target": "production_entries",
+    "conname": "production_collection_events_production_entry_id_fkey",
+    "definition": "FOREIGN KEY (production_entry_id) REFERENCES production_entries(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "production_collection_events",
+    "target": "production_lots",
+    "conname": "production_collection_events_lot_id_fkey",
+    "definition": "FOREIGN KEY (lot_id) REFERENCES production_lots(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "production_collection_events",
+    "target": "production_order_items",
+    "conname": "production_collection_events_order_item_id_fkey",
+    "definition": "FOREIGN KEY (order_item_id) REFERENCES production_order_items(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "production_collection_events",
+    "target": "production_orders",
+    "conname": "production_collection_events_production_order_id_fkey",
+    "definition": "FOREIGN KEY (production_order_id) REFERENCES production_orders(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "production_collection_events",
+    "target": "production_pieces",
+    "conname": "production_collection_events_piece_id_fkey",
+    "definition": "FOREIGN KEY (piece_id) REFERENCES production_pieces(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "production_collection_events",
+    "target": "production_stage_readings",
+    "conname": "production_collection_events_reading_id_fkey",
+    "definition": "FOREIGN KEY (reading_id) REFERENCES production_stage_readings(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "production_collection_events",
+    "target": "promob_import_batches",
+    "conname": "production_collection_events_pcp_import_batch_id_fkey",
+    "definition": "FOREIGN KEY (pcp_import_batch_id) REFERENCES promob_import_batches(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "production_entries",
+    "target": "lot_items",
+    "conname": "production_entries_lot_item_id_fkey",
+    "definition": "FOREIGN KEY (lot_item_id) REFERENCES lot_items(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "production_entries",
+    "target": "occurrences",
+    "conname": "production_entries_occurrence_id_fkey",
+    "definition": "FOREIGN KEY (occurrence_id) REFERENCES occurrences(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "production_entries",
+    "target": "production_entries",
+    "conname": "production_entries_correction_of_fkey",
+    "definition": "FOREIGN KEY (correction_of) REFERENCES production_entries(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "production_entries",
+    "target": "production_lots",
+    "conname": "production_entries_lot_id_fkey",
+    "definition": "FOREIGN KEY (lot_id) REFERENCES production_lots(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "production_entries",
+    "target": "production_order_items",
+    "conname": "production_entries_order_item_id_fkey",
+    "definition": "FOREIGN KEY (order_item_id) REFERENCES production_order_items(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "production_entries",
+    "target": "production_orders",
+    "conname": "production_entries_production_order_id_fkey",
+    "definition": "FOREIGN KEY (production_order_id) REFERENCES production_orders(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "production_entries",
+    "target": "production_orders",
+    "conname": "production_entries_order_id_fkey",
+    "definition": "FOREIGN KEY (order_id) REFERENCES production_orders(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "production_entries",
+    "target": "production_stage_readings",
+    "conname": "production_entries_rework_of_reading_id_fkey",
+    "definition": "FOREIGN KEY (rework_of_reading_id) REFERENCES production_stage_readings(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "production_entries",
+    "target": "promob_import_batches",
+    "conname": "production_entries_pcp_import_batch_id_fkey",
+    "definition": "FOREIGN KEY (pcp_import_batch_id) REFERENCES promob_import_batches(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "production_events",
+    "target": "production_lots",
+    "conname": "production_events_lot_id_fkey",
+    "definition": "FOREIGN KEY (lot_id) REFERENCES production_lots(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "production_events",
+    "target": "production_orders",
+    "conname": "production_events_production_order_id_fkey",
+    "definition": "FOREIGN KEY (production_order_id) REFERENCES production_orders(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "production_events",
+    "target": "production_pieces",
+    "conname": "production_events_piece_id_fkey",
+    "definition": "FOREIGN KEY (piece_id) REFERENCES production_pieces(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "production_events",
+    "target": "production_stage_readings",
+    "conname": "production_events_legacy_stage_reading_id_fkey",
+    "definition": "FOREIGN KEY (legacy_stage_reading_id) REFERENCES production_stage_readings(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "production_lot_items",
+    "target": "lot_items",
+    "conname": "production_lot_items_source_lot_item_id_fkey",
+    "definition": "FOREIGN KEY (source_lot_item_id) REFERENCES lot_items(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "production_lot_items",
+    "target": "production_lots",
+    "conname": "production_lot_items_lot_id_fkey",
+    "definition": "FOREIGN KEY (lot_id) REFERENCES production_lots(id) ON DELETE CASCADE"
+  },
+  {
+    "relation": "production_lot_items",
+    "target": "production_stage_readings",
+    "conname": "production_lot_items_last_rejection_reading_id_fkey",
+    "definition": "FOREIGN KEY (last_rejection_reading_id) REFERENCES production_stage_readings(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "production_lot_stage_aggregates",
+    "target": "production_lots",
+    "conname": "production_lot_stage_aggregates_lot_id_fkey",
+    "definition": "FOREIGN KEY (lot_id) REFERENCES production_lots(id) ON DELETE CASCADE"
+  },
+  {
+    "relation": "production_lot_stage_aggregates",
+    "target": "production_stage_readings",
+    "conname": "production_lot_stage_aggregates_last_reading_id_fkey",
+    "definition": "FOREIGN KEY (last_reading_id) REFERENCES production_stage_readings(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "production_lot_stage_counter_shards",
+    "target": "production_lots",
+    "conname": "production_lot_stage_counter_shards_lot_id_fkey",
+    "definition": "FOREIGN KEY (lot_id) REFERENCES production_lots(id) ON DELETE RESTRICT"
+  },
+  {
+    "relation": "production_lots",
+    "target": "customer_covers",
+    "conname": "production_lots_customer_cover_id_fkey",
+    "definition": "FOREIGN KEY (customer_cover_id) REFERENCES customer_covers(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "production_lots",
+    "target": "production_orders",
+    "conname": "production_lots_order_id_fkey",
+    "definition": "FOREIGN KEY (order_id) REFERENCES production_orders(id) ON DELETE CASCADE"
+  },
+  {
+    "relation": "production_lots",
+    "target": "production_orders",
+    "conname": "production_lots_production_order_id_fkey",
+    "definition": "FOREIGN KEY (production_order_id) REFERENCES production_orders(id) ON DELETE CASCADE"
+  },
+  {
+    "relation": "production_lots",
+    "target": "promob_import_batches",
+    "conname": "production_lots_pcp_import_batch_id_fkey",
+    "definition": "FOREIGN KEY (pcp_import_batch_id) REFERENCES promob_import_batches(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "production_order_items",
+    "target": "production_lots",
+    "conname": "production_order_items_lot_id_fkey",
+    "definition": "FOREIGN KEY (lot_id) REFERENCES production_lots(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "production_order_items",
+    "target": "production_orders",
+    "conname": "production_order_items_production_order_id_fkey",
+    "definition": "FOREIGN KEY (production_order_id) REFERENCES production_orders(id) ON DELETE CASCADE"
+  },
+  {
+    "relation": "production_pieces",
+    "target": "lot_items",
+    "conname": "production_pieces_legacy_lot_item_id_fkey",
+    "definition": "FOREIGN KEY (legacy_lot_item_id) REFERENCES lot_items(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "production_pieces",
+    "target": "packing_volumes",
+    "conname": "production_pieces_volume_id_fkey",
+    "definition": "FOREIGN KEY (volume_id) REFERENCES packing_volumes(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "production_pieces",
+    "target": "production_lot_items",
+    "conname": "production_pieces_legacy_production_lot_item_id_fkey",
+    "definition": "FOREIGN KEY (legacy_production_lot_item_id) REFERENCES production_lot_items(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "production_pieces",
+    "target": "production_lots",
+    "conname": "production_pieces_lot_id_fkey",
+    "definition": "FOREIGN KEY (lot_id) REFERENCES production_lots(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "production_pieces",
+    "target": "production_orders",
+    "conname": "production_pieces_production_order_id_fkey",
+    "definition": "FOREIGN KEY (production_order_id) REFERENCES production_orders(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "production_pieces",
+    "target": "production_pieces",
+    "conname": "production_pieces_original_piece_id_fkey",
+    "definition": "FOREIGN KEY (original_piece_id) REFERENCES production_pieces(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "production_pieces",
+    "target": "promob_import_batches",
+    "conname": "production_pieces_pcp_import_batch_id_fkey",
+    "definition": "FOREIGN KEY (pcp_import_batch_id) REFERENCES promob_import_batches(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "production_realtime_counters",
+    "target": "production_lots",
+    "conname": "production_realtime_counters_lot_id_fkey",
+    "definition": "FOREIGN KEY (lot_id) REFERENCES production_lots(id) ON DELETE CASCADE"
+  },
+  {
+    "relation": "production_routes",
+    "target": "production_lots",
+    "conname": "production_routes_lot_id_fkey",
+    "definition": "FOREIGN KEY (lot_id) REFERENCES production_lots(id) ON DELETE CASCADE"
+  },
+  {
+    "relation": "production_routes",
+    "target": "production_order_items",
+    "conname": "production_routes_order_item_id_fkey",
+    "definition": "FOREIGN KEY (order_item_id) REFERENCES production_order_items(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "production_stage_readings",
+    "target": "occurrences",
+    "conname": "production_stage_readings_occurrence_id_fkey",
+    "definition": "FOREIGN KEY (occurrence_id) REFERENCES occurrences(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "production_stage_readings",
+    "target": "production_entries",
+    "conname": "production_stage_readings_production_entry_id_fkey",
+    "definition": "FOREIGN KEY (production_entry_id) REFERENCES production_entries(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "production_stage_readings",
+    "target": "production_lot_items",
+    "conname": "production_stage_readings_item_id_fkey",
+    "definition": "FOREIGN KEY (item_id) REFERENCES production_lot_items(id) ON DELETE RESTRICT"
+  },
+  {
+    "relation": "production_stage_readings",
+    "target": "production_lots",
+    "conname": "production_stage_readings_lot_id_fkey",
+    "definition": "FOREIGN KEY (lot_id) REFERENCES production_lots(id) ON DELETE RESTRICT"
+  },
+  {
+    "relation": "production_stage_readings",
+    "target": "production_order_items",
+    "conname": "production_stage_readings_order_item_id_fkey",
+    "definition": "FOREIGN KEY (order_item_id) REFERENCES production_order_items(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "production_stage_readings",
+    "target": "production_orders",
+    "conname": "production_stage_readings_production_order_id_fkey",
+    "definition": "FOREIGN KEY (production_order_id) REFERENCES production_orders(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "production_stage_readings",
+    "target": "production_pieces",
+    "conname": "production_stage_readings_piece_id_fkey",
+    "definition": "FOREIGN KEY (piece_id) REFERENCES production_pieces(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "production_stage_readings",
+    "target": "production_stage_readings",
+    "conname": "production_stage_readings_rework_of_reading_id_fkey",
+    "definition": "FOREIGN KEY (rework_of_reading_id) REFERENCES production_stage_readings(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "production_stage_readings",
+    "target": "production_tags",
+    "conname": "production_stage_readings_tag_id_fkey",
+    "definition": "FOREIGN KEY (tag_id) REFERENCES production_tags(id) ON DELETE RESTRICT"
+  },
+  {
+    "relation": "production_tags",
+    "target": "production_lot_items",
+    "conname": "production_tags_item_id_fkey",
+    "definition": "FOREIGN KEY (item_id) REFERENCES production_lot_items(id) ON DELETE CASCADE"
+  },
+  {
+    "relation": "production_tags",
+    "target": "production_lots",
+    "conname": "production_tags_lot_id_fkey",
+    "definition": "FOREIGN KEY (lot_id) REFERENCES production_lots(id) ON DELETE CASCADE"
+  },
+  {
+    "relation": "production_tags",
+    "target": "production_pieces",
+    "conname": "production_tags_piece_id_fkey",
+    "definition": "FOREIGN KEY (piece_id) REFERENCES production_pieces(id) ON DELETE CASCADE"
+  },
+  {
+    "relation": "promob_import_batches",
+    "target": "production_orders",
+    "conname": "promob_import_batches_generated_op_id_fkey",
+    "definition": "FOREIGN KEY (generated_op_id) REFERENCES production_orders(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "quality_nonconformities",
+    "target": "production_pieces",
+    "conname": "quality_nonconformities_piece_id_fkey",
+    "definition": "FOREIGN KEY (piece_id) REFERENCES production_pieces(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "quality_nonconformities",
+    "target": "rework_orders",
+    "conname": "quality_nonconformities_related_rework_id_fkey",
+    "definition": "FOREIGN KEY (related_rework_id) REFERENCES rework_orders(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "rastreabilidade_pecas",
+    "target": "production_orders",
+    "conname": "rastreabilidade_pecas_ordem_producao_id_fkey",
+    "definition": "FOREIGN KEY (ordem_producao_id) REFERENCES production_orders(id) ON DELETE RESTRICT"
+  },
+  {
+    "relation": "replacement_action_audit_logs",
+    "target": "production_pieces",
+    "conname": "replacement_action_audit_logs_replacement_piece_id_fkey",
+    "definition": "FOREIGN KEY (replacement_piece_id) REFERENCES production_pieces(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "replacement_action_audit_logs",
+    "target": "production_pieces",
+    "conname": "replacement_action_audit_logs_original_piece_id_fkey",
+    "definition": "FOREIGN KEY (original_piece_id) REFERENCES production_pieces(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "replacement_action_audit_logs",
+    "target": "replacement_orders",
+    "conname": "replacement_action_audit_logs_replacement_order_id_fkey",
+    "definition": "FOREIGN KEY (replacement_order_id) REFERENCES replacement_orders(id) ON DELETE CASCADE"
+  },
+  {
+    "relation": "replacement_label_prints",
+    "target": "production_pieces",
+    "conname": "replacement_label_prints_replacement_piece_id_fkey",
+    "definition": "FOREIGN KEY (replacement_piece_id) REFERENCES production_pieces(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "replacement_label_prints",
+    "target": "replacement_labels",
+    "conname": "replacement_label_prints_label_id_fkey",
+    "definition": "FOREIGN KEY (label_id) REFERENCES replacement_labels(id) ON DELETE CASCADE"
+  },
+  {
+    "relation": "replacement_label_prints",
+    "target": "replacement_orders",
+    "conname": "replacement_label_prints_replacement_request_id_fkey",
+    "definition": "FOREIGN KEY (replacement_request_id) REFERENCES replacement_orders(id) ON DELETE CASCADE"
+  },
+  {
+    "relation": "replacement_labels",
+    "target": "production_pieces",
+    "conname": "replacement_labels_original_piece_id_fkey",
+    "definition": "FOREIGN KEY (original_piece_id) REFERENCES production_pieces(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "replacement_labels",
+    "target": "production_pieces",
+    "conname": "replacement_labels_replacement_piece_id_fkey",
+    "definition": "FOREIGN KEY (replacement_piece_id) REFERENCES production_pieces(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "replacement_labels",
+    "target": "replacement_orders",
+    "conname": "replacement_labels_replacement_request_id_fkey",
+    "definition": "FOREIGN KEY (replacement_request_id) REFERENCES replacement_orders(id) ON DELETE CASCADE"
+  },
+  {
+    "relation": "replacement_orders",
+    "target": "production_lots",
+    "conname": "replacement_orders_lot_id_fkey",
+    "definition": "FOREIGN KEY (lot_id) REFERENCES production_lots(id) ON DELETE CASCADE"
+  },
+  {
+    "relation": "replacement_orders",
+    "target": "production_orders",
+    "conname": "replacement_orders_production_order_id_fkey",
+    "definition": "FOREIGN KEY (production_order_id) REFERENCES production_orders(id) ON DELETE CASCADE"
+  },
+  {
+    "relation": "replacement_orders",
+    "target": "production_pieces",
+    "conname": "replacement_orders_replacement_piece_id_fkey",
+    "definition": "FOREIGN KEY (replacement_piece_id) REFERENCES production_pieces(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "replacement_orders",
+    "target": "production_pieces",
+    "conname": "replacement_orders_original_piece_id_fkey",
+    "definition": "FOREIGN KEY (original_piece_id) REFERENCES production_pieces(id) ON DELETE CASCADE"
+  },
+  {
+    "relation": "rework_orders",
+    "target": "production_pieces",
+    "conname": "rework_orders_replacement_piece_id_fkey",
+    "definition": "FOREIGN KEY (replacement_piece_id) REFERENCES production_pieces(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "rework_orders",
+    "target": "production_pieces",
+    "conname": "rework_orders_original_piece_id_fkey",
+    "definition": "FOREIGN KEY (original_piece_id) REFERENCES production_pieces(id) ON DELETE CASCADE"
+  },
+  {
+    "relation": "shipment_exceptions",
+    "target": "packing_volumes",
+    "conname": "shipment_exceptions_volume_id_fkey",
+    "definition": "FOREIGN KEY (volume_id) REFERENCES packing_volumes(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "shipment_exceptions",
+    "target": "production_pieces",
+    "conname": "shipment_exceptions_piece_id_fkey",
+    "definition": "FOREIGN KEY (piece_id) REFERENCES production_pieces(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "shipment_exceptions",
+    "target": "shipments",
+    "conname": "shipment_exceptions_shipment_id_fkey",
+    "definition": "FOREIGN KEY (shipment_id) REFERENCES shipments(id) ON DELETE CASCADE"
+  },
+  {
+    "relation": "shipment_items",
+    "target": "packing_volumes",
+    "conname": "shipment_items_volume_id_fkey",
+    "definition": "FOREIGN KEY (volume_id) REFERENCES packing_volumes(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "shipment_items",
+    "target": "production_pieces",
+    "conname": "shipment_items_piece_id_fkey",
+    "definition": "FOREIGN KEY (piece_id) REFERENCES production_pieces(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "shipment_items",
+    "target": "shipments",
+    "conname": "shipment_items_shipment_id_fkey",
+    "definition": "FOREIGN KEY (shipment_id) REFERENCES shipments(id) ON DELETE CASCADE"
+  },
+  {
+    "relation": "shipment_scans",
+    "target": "packing_volumes",
+    "conname": "shipment_scans_volume_id_fkey",
+    "definition": "FOREIGN KEY (volume_id) REFERENCES packing_volumes(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "shipment_scans",
+    "target": "production_pieces",
+    "conname": "shipment_scans_piece_id_fkey",
+    "definition": "FOREIGN KEY (piece_id) REFERENCES production_pieces(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "shipment_scans",
+    "target": "shipments",
+    "conname": "shipment_scans_shipment_id_fkey",
+    "definition": "FOREIGN KEY (shipment_id) REFERENCES shipments(id) ON DELETE CASCADE"
+  },
+  {
+    "relation": "shipments",
+    "target": "customer_covers",
+    "conname": "shipments_customer_cover_id_fkey",
+    "definition": "FOREIGN KEY (customer_cover_id) REFERENCES customer_covers(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "shipments",
+    "target": "production_lots",
+    "conname": "shipments_lot_id_fkey",
+    "definition": "FOREIGN KEY (lot_id) REFERENCES production_lots(id) ON DELETE SET NULL"
+  },
+  {
+    "relation": "shipments",
+    "target": "production_orders",
+    "conname": "shipments_order_id_fkey",
+    "definition": "FOREIGN KEY (order_id) REFERENCES production_orders(id) ON DELETE CASCADE"
+  }
+]

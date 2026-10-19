@@ -1,5 +1,5 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
-import { createPieceLabelsPdf, exportPieceLabels } from './exportPieceLabels';
+import { createPieceLabelsPdf, createPieceLabelPrintPages, exportPieceLabels } from './exportPieceLabels';
 import { buildPieceLabelData, selectPieceLabels } from './pieceLabelModel';
 import { decorateConsultationPieces } from './orderConsultationModel.mjs';
 import { retainPieceLabelPdf } from './pieceLabelPrint.mjs';
@@ -36,6 +36,24 @@ describe('Etiquetas PDF vetoriais', () => {
     const page = doc.internal.pages[1].join('\n'); expect(page).toContain('(143364) Tj'); expect(page).toContain('(15587) Tj');
     expect(page).toMatch(/\/F2 17 Tf[\s\S]*?\(143364\) Tj/); expect(page).toMatch(/\/F2 15 Tf[\s\S]*?\(15587\) Tj/);
     expect(page).not.toContain('Código do lote'); expect(page).toContain('(SOR03.000019541) Tj');
+  });
+  it('keeps all label ink away from the left and bottom cut edges without scaling barcode modules', async () => {
+    const data = { ...labels()[0], USINAGEM_LADO_A: 'GAV00346432A', USINAGEM_LADO_B: 'GAV00346432B' };
+    const [page] = await createPieceLabelPrintPages([data], document);
+    const frame = page.querySelector('rect[rx]');
+    expect(Number(frame.getAttribute('x'))).toBe(4.5);
+    expect(Number(frame.getAttribute('y')) + Number(frame.getAttribute('height'))).toBe(85);
+    const texts = [...page.querySelectorAll('text')];
+    const tracking = texts.find(node => node.textContent === data.RASTREABILIDADE);
+    expect(Number(tracking.getAttribute('y'))).toBeCloseTo(83.4);
+    for (const node of texts.filter(node => !node.hasAttribute('transform'))) {
+      expect(Number(node.getAttribute('x'))).toBeGreaterThanOrEqual(5);
+      expect(Number(node.getAttribute('y'))).toBeLessThanOrEqual(83.4);
+    }
+    const bars = [...page.querySelectorAll('path[fill="rgb(0,0,0)"]')].flatMap(node => [...node.getAttribute('d').matchAll(/M([\d.]+) ([\d.]+)h([\d.]+)v([\d.]+)/g)]).map(match => ({ x:Number(match[1]), y:Number(match[2]), width:Number(match[3]), height:Number(match[4]) }));
+    expect(bars.length).toBeGreaterThan(30);
+    expect(Math.min(...bars.map(bar => bar.width))).toBeCloseTo(.254);
+    for (const bar of bars) { expect(bar.x).toBeGreaterThan(5 + 2.54); expect(bar.y + bar.height).toBeLessThanOrEqual(81); expect(bar.height).toBe(12); }
   });
   it('matches a 90 mm printhead-width feed without scaling the horizontal artwork or rotating the PDF page', async () => {
     const data = labels();

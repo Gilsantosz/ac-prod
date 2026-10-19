@@ -14,12 +14,7 @@ import PageHeader from '@/components/ui/PageHeader';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import {
-  Dialog, DialogContent, DialogDescription, DialogFooter,
-  DialogHeader, DialogTitle
-} from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import ScopedPcpResetDialog from '@/components/backups/ScopedPcpResetDialog';
 import {
   HardDrive, Download, RefreshCw, FileText, FileJson, Archive,
   Shield, CheckCircle, Database, Cloud, CloudUpload,
@@ -51,56 +46,7 @@ export default function DownloadsBackups() {
   const activeTab = ['files', 'policies', 'drive'].includes(requestedTab) ? requestedTab : 'files';
   const isAdmin = user?.role === 'admin';
 
-  // Estados para zerar o sistema
   const [resetDialogOpen, setResetDialogOpen] = useState(false);
-  const [confirmText, setConfirmText] = useState('');
-  const [resetting, setResetting] = useState(false);
-
-  const handleResetSystemData = async () => {
-    if (confirmText !== 'ZERAR') {
-      toast.error('Digite ZERAR para confirmar a exclusão.');
-      return;
-    }
-    setResetting(true);
-    try {
-      // 1. Opcional: tentar remover arquivos físicos de backup do Storage sem travar
-      try {
-        const { data: filesToDelete } = await supabase
-          .from('backup_files')
-          .select('storage_path');
-
-        if (filesToDelete && filesToDelete.length > 0) {
-          const paths = filesToDelete.map(f => f.storage_path).filter(Boolean);
-          if (paths.length > 0) {
-            const chunkSize = 50;
-            for (let i = 0; i < paths.length; i += chunkSize) {
-              const chunk = paths.slice(i, i + chunkSize);
-              await supabase.storage.from('productive-backups').remove(chunk);
-            }
-          }
-        }
-      } catch (errStorage) {
-        console.warn('Erro secundário ao limpar bucket de storage:', errStorage);
-      }
-
-      // 2. Chamar a RPC com TRUNCATE em lote para reinicialização ultra-rápida do banco
-      const { data, error } = await supabase.rpc('reset_production_data');
-      if (error) throw error;
-      if (data?.success) {
-        toast.success(data.message || 'Dados de Lotes e produção do PCP zerados com sucesso.');
-        setResetDialogOpen(false);
-        setConfirmText('');
-        refetch();
-        refetchDriveStatus();
-      } else {
-        throw new Error(data?.error || 'Falha ao zerar dados de produção.');
-      }
-    } catch (e) {
-      toast.error(`Erro ao zerar: ${e.message}`);
-    } finally {
-      setResetting(false);
-    }
-  };
 
   const { data: backupFiles = [], isLoading, refetch } = useQuery({
     queryKey: ['backup-files', search, typeFilter],
@@ -619,10 +565,9 @@ export default function DownloadsBackups() {
           </h3>
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="max-w-2xl">
-              <p className="text-sm font-semibold text-foreground">Zerar registro de peças e lotes do PCP retaguarda</p>
+              <p className="text-sm font-semibold text-foreground">Excluir registros de lotes selecionados do PCP</p>
               <p className="text-xs text-muted-foreground mt-1">
-                Apaga apenas os dados referentes aos Lotes enviados e importados para o PCP retaguarda (OPs, Lotes, Itens de Lote, Peças, Tags, Histórico de Leituras/Coletas, Ocorrências, Alertas e Backups relacionados). 
-                Os cadastros de <strong>usuários, operadores, células, máquinas e catálogos mestres</strong> serão **preservados intactos**. Esta ação não pode ser desfeita.
+                Escolha um ou mais lotes e confira as peças, leituras, apontamentos, reposições e relatórios vinculados antes da exclusão definitiva. Os demais lotes e os cadastros do sistema são preservados.
               </p>
             </div>
             <Button
@@ -630,65 +575,13 @@ export default function DownloadsBackups() {
               className="shrink-0 gap-2 font-semibold"
               onClick={() => setResetDialogOpen(true)}
             >
-              Zerar Registro de Peças
+              Selecionar lotes para exclusão
             </Button>
           </div>
         </div>
       )}
 
-      {/* Dialog de Confirmação de Reset */}
-      <Dialog open={resetDialogOpen} onOpenChange={(open) => { if (!open) setConfirmText(''); setResetDialogOpen(open); }}>
-        <DialogContent className="sm:max-w-[480px] rounded-2xl">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-base font-bold text-red-600">
-              <AlertOctagon className="w-5 h-5" /> Confirmar reinicialização de dados?
-            </DialogTitle>
-            <DialogDescription className="text-xs">
-              Esta ação removerá de forma imutável e irreversível apenas os dados referentes aos Lotes e OPs importados do PCP retaguarda (peças, leituras, ocorrências e recontagens). Os cadastros de usuários, operadores, células e máquinas não serão afetados.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="space-y-4 py-2">
-            <div className="space-y-2">
-              <Label htmlFor="confirm-reset-text" className="text-xs font-bold text-muted-foreground">
-                Para prosseguir, digite <span className="font-mono text-red-600 select-all font-bold">ZERAR</span> no campo abaixo:
-              </Label>
-              <Input
-                id="confirm-reset-text"
-                value={confirmText}
-                onChange={(e) => setConfirmText(e.target.value)}
-                placeholder="Digite ZERAR"
-                autoComplete="off"
-                className="h-11 rounded-xl text-center font-bold tracking-widest"
-              />
-            </div>
-          </div>
-
-          <DialogFooter className="gap-2 sm:gap-0 pt-2">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setResetDialogOpen(false)}
-              disabled={resetting}
-              className="text-xs"
-            >
-              Cancelar
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              size="sm"
-              onClick={handleResetSystemData}
-              disabled={resetting || confirmText !== 'ZERAR'}
-              className="text-xs font-semibold gap-1.5"
-            >
-              {resetting ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : null}
-              {resetting ? 'Limpando dados...' : 'Sim, Apagar Tudo'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {resetDialogOpen && <ScopedPcpResetDialog open onOpenChange={setResetDialogOpen} />}
     </div>
   );
 }
