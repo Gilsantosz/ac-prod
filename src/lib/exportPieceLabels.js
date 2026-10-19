@@ -72,7 +72,7 @@ function detailBlocks(data) {
   const { C, L, E } = data.MEDIDAS_MM;
   const edges = Object.entries(data.BORDAS).filter(([, v]) => v).map(([k, v]) => `${k}:${v}`).join(' ');
   const material = pieceLabelMaterialLines(data);
-  const field = (label, value) => [{ text: `${label}: `, bold: false }, { text: String(value), bold: true }];
+  const field = (label, value, presentation = {}) => Object.assign([{ text: `${label}: `, bold: false }, { text: String(value), bold: true }], presentation);
   const pair = (a, b) => [...a, { text: ' | ', bold: false }, ...b];
   const colorLabel = material.lines[0].startsWith(`Material: ${data.MATERIAL} | Cor / cava: `) ? 'Cor / cava' : 'Cor';
   const repeatedProgram = [data.USINAGEM_LADO_A, data.USINAGEM_LADO_B].some(program => program && program === data.MODULO);
@@ -82,9 +82,9 @@ function detailBlocks(data) {
     ...(material.lines.length > 1 ? [field('Cor da cava', data.CAVA)] : []),
     pair(field('Medidas', `${measure(C)} × ${measure(L)} × ${measure(E)} mm`), field('Qtd.', data.QTD)),
     repeatedProgram ? field('ID PCP', data.ID_PCP) : pair(field('Mód.', data.MODULO), field('ID PCP', data.ID_PCP)),
-    field('Roteiro', data.ROTEIRO.join(' - ')),
-    ...(data.USINAGEM_LADO_A ? [field('Usinagem A', data.USINAGEM_LADO_A)] : []),
-    ...(data.USINAGEM_LADO_B ? [field('Usinagem B', data.USINAGEM_LADO_B)] : []),
+    field('Roteiro', data.ROTEIRO.join(' - '), { routeSteps: data.ROTEIRO }),
+    ...(data.USINAGEM_LADO_A ? [field('Usinagem A', data.USINAGEM_LADO_A, { machiningSide: 'A', program: data.USINAGEM_LADO_A })] : []),
+    ...(data.USINAGEM_LADO_B ? [field('Usinagem B', data.USINAGEM_LADO_B, { machiningSide: 'B', program: data.USINAGEM_LADO_B })] : []),
     ...(edges || data.VEIO ? [pair(field('Bordas', edges || 'Não informadas'), field('Veio', data.VEIO || 'Não informado'))] : []),
     ...(data.OBS !== '—' ? [field('Obs.', data.OBS)] : []),
     ...(data.IDENTIFICACAO_INTERNA ? [field('ID interno', data.IDENTIFICACAO_INTERNA)] : []),
@@ -115,9 +115,66 @@ function detailLayout(doc, data) {
   for (let size = 8; size >= 6; size -= .25) {
     const lines = blocks.flatMap(runs => wrapDetailBlock(doc, runs, size));
     const step = size * .352778 * 1.08;
-    if (lines.length * step <= 32) return { lines, step, size };
+    if (lines.length * step <= 32) {
+      // Keep the existing font, line budget and every following field position.
+      // Only replace the route when the numbered steps fit its original space.
+      const presented = blocks.flatMap(runs => {
+        const original = wrapDetailBlock(doc, runs, size);
+        let route = runs.routeSteps && routeLayout(doc, runs.routeSteps, size);
+        if (route && route.length > original.length) route = routeLayout(doc, runs.routeSteps, size, { compact: true });
+        if (route && route.length <= original.length) return original.map((line, index) => ({ ...line, routeLine: route[index] || { chips: [] } }));
+        if (runs.machiningSide && original.length === 1) return [{ ...original[0], machining: { side: runs.machiningSide, program: runs.program } }];
+        return original;
+      });
+      return { lines: presented, step, size };
+    }
   }
   throw new Error(`Peça ${data.RASTREABILIDADE || data.ID_PCP}: o texto excede a etiqueta de ${PIECE_LABEL_FORMAT.label}. Confira descrições e observações; nenhum dado foi cortado.`);
+}
+function routeLayout(doc, steps, size, { compact = false } = {}) {
+  if (!steps.length || steps.some(value => /^(?:não informad[oa]|—)$/i.test(String(value).trim()))) return null;
+  font(doc, size);
+  const rows = [{ header: !compact, chips: [] }];
+  let x = compact ? DETAIL_X : DETAIL_X + doc.getTextWidth('Roteiro: ') + .6;
+  for (const [index, value] of steps.entries()) {
+    const label = String(value);
+    font(doc, size, true);
+    const numberWidth = Math.max(2.5, doc.getTextWidth(String(index + 1)) + 1);
+    const width = numberWidth + doc.getTextWidth(label) + (compact ? .8 : 1.2);
+    if (width > DETAIL_WIDTH) return null;
+    let row = rows[rows.length - 1];
+    if (x + width > DETAIL_X + DETAIL_WIDTH) { row = { chips: [] }; rows.push(row); x = DETAIL_X; }
+    row.chips.push({ x, width, numberWidth, number: String(index + 1), label });
+    x += width + (compact ? 1.5 : 2);
+  }
+  return rows;
+}
+function drawRouteLine(doc, line, y, size, step) {
+  const height = step * .88, top = y - step * .72;
+  if (line.header) { font(doc, size); doc.text('Roteiro: ', DETAIL_X, y); }
+  for (const [index, chip] of line.chips.entries()) {
+    doc.setDrawColor(...BLACK); doc.setLineWidth(.16); doc.setFillColor(...BLACK);
+    doc.roundedRect(chip.x, top, chip.width, height, .35, .35);
+    doc.roundedRect(chip.x, top, chip.numberWidth, height, .35, .35, 'F');
+    font(doc, size, true); doc.setTextColor(255, 255, 255);
+    doc.text(chip.number, chip.x + chip.numberWidth / 2, y, { align: 'center' });
+    font(doc, size, true); doc.text(chip.label, chip.x + chip.numberWidth + .6, y);
+    if (index < line.chips.length - 1) {
+      const gap = line.chips[index + 1].x - chip.x - chip.width;
+      const tip = chip.x + chip.width + gap * .75, mid = top + height / 2;
+      doc.line(tip - .65, mid - .4, tip, mid); doc.line(tip, mid, tip - .65, mid + .4);
+    }
+  }
+}
+function drawMachiningLine(doc, operation, y, size, step) {
+  font(doc, size); const valueX = DETAIL_X + doc.getTextWidth(`Usinagem ${operation.side}: `);
+  const sideX = DETAIL_X + doc.getTextWidth('Usinagem '), width = Math.max(2.5, valueX - sideX - .5);
+  doc.text('Usinagem ', DETAIL_X, y);
+  doc.setFillColor(...BLACK); doc.roundedRect(sideX, y - step * .72, width, step * .88, .35, .35, 'F');
+  font(doc, size, true); doc.setTextColor(255, 255, 255); doc.text(operation.side, sideX + width / 2, y, { align: 'center' });
+  font(doc, Math.min(size + .5, 9), true);
+  if (doc.getTextWidth(operation.program) > DETAIL_X + DETAIL_WIDTH - valueX) font(doc, size, true);
+  doc.text(operation.program, valueX, y);
 }
 function barcode(doc, code, label, x, y, width, height = 12) {
   font(doc, 6.5, true); doc.text(label, x, y - .9);
@@ -156,10 +213,13 @@ function drawPieceLabel(doc, d, plan) {
   const [date, time] = d.EMITIDA_EM.split(', ');
   font(doc, 6); doc.text(date, 76, 5.5); doc.text(time || '', 76, 8); doc.text(`Etiqueta ${d.ETIQUETA}`, 76, 10.5);
   plan.details.lines.forEach((line, n) => {
+    const y = 15.5 + n * plan.details.step;
+    if (line.routeLine) { drawRouteLine(doc, line.routeLine, y, plan.details.size, plan.details.step); return; }
+    if (line.machining) { drawMachiningLine(doc, line.machining, y, plan.details.size, plan.details.step); return; }
     let x = DETAIL_X;
     for (const run of line.runs) {
       font(doc, plan.details.size, run.bold);
-      doc.text(run.text, x, 15.5 + n * plan.details.step);
+      doc.text(run.text, x, y);
       x += doc.getTextWidth(run.text);
     }
   });
@@ -230,4 +290,5 @@ export async function exportPieceLabels(input, { start = 1, end, print = false, 
     return { records: labels.length, warnings, printed: false, filename, pageFormat };
   } catch (error) { if (viewer && !viewer.closed) viewer.close(); throw error; }
 }
+
 

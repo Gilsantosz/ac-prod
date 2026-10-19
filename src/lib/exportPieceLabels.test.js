@@ -24,6 +24,31 @@ beforeEach(() => {
 });
 afterEach(() => { sectorRuntime.reset(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 describe('Etiquetas PDF vetoriais', () => {
+  it.each([
+    ['Corte', 'Borda', 'Furação', 'Separação', 'Embalagem'],
+    ['Corte', 'Borda', 'Usinagem CNC', 'Furação', 'Marcenaria', 'Separação', 'Embalagem'],
+  ])('mostra o roteiro na ordem original com etapas numeradas e destaca o lado sem alterar o programa: %j', async (...route) => {
+    const data = { ...labels()[0], ROTEIRO: route, USINAGEM_LADO_A: 'BAS00270528A' };
+    const original = structuredClone(data);
+    const [page] = await createPieceLabelPrintPages([data], document);
+    const texts = [...page.querySelectorAll('text')];
+    const stages = texts.filter(node => data.ROTEIRO.includes(node.textContent));
+    expect(stages.map(node => node.textContent)).toEqual(data.ROTEIRO);
+    expect(texts.filter(node => /^[1-7]$/.test(node.textContent) && node.getAttribute('fill') === 'rgb(255,255,255)').map(node => node.textContent)).toEqual(route.map((_, index) => String(index + 1)));
+    expect(texts.find(node => node.textContent === 'A').getAttribute('fill')).toBe('rgb(255,255,255)');
+    const program = texts.find(node => node.textContent === 'BAS00270528A');
+    expect(program.getAttribute('font-weight')).toBe('bold');
+    expect(data).toEqual(original);
+    expect(Number(program.getAttribute('x')) + Number(program.getAttribute('textLength'))).toBeLessThanOrEqual(70);
+  });
+  it('não cria uma etapa numerada para roteiro desconhecido nem corta etapas extensas', async () => {
+    for (const route of [['Não informado'], ['Operação especial com uma descrição longa '.repeat(2), 'Embalagem']]) {
+      const [page] = await createPieceLabelPrintPages([{ ...labels()[0], ROTEIRO: route }], document);
+      const text = page.textContent.replace(/\s/g, '');
+      for (const stage of route) expect(text).toContain(stage.replace(/\s/g, ''));
+      expect(page.querySelectorAll('text[fill="rgb(255,255,255)"]')).toHaveLength(0);
+    }
+  });
   it('makes one exact horizontal 105 × 90 mm vector page per piece with bold identifiers and no lot barcode', async () => {
     const data = labels(); const doc = await createPieceLabelsPdf([data[0], { ...data[0], ETIQUETA: '2/2' }]);
     expect(doc.getNumberOfPages()).toBe(2); expect(doc.internal.pageSize.getWidth()).toBeCloseTo(105, 3); expect(doc.internal.pageSize.getHeight()).toBeCloseTo(90, 3);
@@ -248,4 +273,5 @@ describe('Etiquetas PDF vetoriais', () => {
     expect(viewer.close).toHaveBeenCalledOnce(); expect(viewer.location.replace).not.toHaveBeenCalled(); expect(mocks.docs).toHaveLength(0);
   });
 });
+
 
