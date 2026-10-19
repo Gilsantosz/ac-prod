@@ -913,6 +913,7 @@ try {
   const operationalMigration='supabase/migrations/20261019041000_external_packaging_operational_access.sql';
   const accessMetadata=await scalar("SELECT jsonb_agg(jsonb_build_object('id',oid::text,'acl',proacl::text,'owner',proowner,'config',proconfig,'definer',prosecdef) ORDER BY oid) value FROM pg_proc WHERE oid IN('private.external_packaging_authorize(uuid,boolean)'::regprocedure,'private.external_packaging_get(uuid,integer)'::regprocedure)");
   await db.exec(await read(operationalMigration));
+  await db.exec(await read('supabase/migrations/20261019042000_external_packaging_operational_scope.sql'));
   same(await scalar("SELECT jsonb_agg(jsonb_build_object('id',oid::text,'acl',proacl::text,'owner',proowner,'config',proconfig,'definer',prosecdef) ORDER BY oid) value FROM pg_proc WHERE oid IN('private.external_packaging_authorize(uuid,boolean)'::regprocedure,'private.external_packaging_get(uuid,integer)'::regprocedure)"),accessMetadata,'operational access preserves existing function owner, ACL, definer and search path');
   same(await scalar("SELECT proacl::text value FROM pg_proc WHERE oid='private.external_packaging_can_manage()'::regprocedure"),'{postgres=X/postgres}','operational role helper is private to postgres');
   await assert.rejects(db.exec(await read(operationalMigration)),/OPERATIONAL_CSV_SOURCE_DRIFT/);checks++;
@@ -938,8 +939,10 @@ try {
   const opResult=await rpc('apply_external_packaging_chunk_v1',[importId(operationalPreview)]);
   same(opResult.state,'completed','operator confirms and executes the official completion end to end');
   await denied(rpc('get_external_packaging_v1',[OTHER_BATCH,0]));
+  await owner();await db.query("UPDATE public.profiles SET role='viewer',permissions=jsonb_build_object('view_order_consultation',true,'manage_external_packaging',true) WHERE id=$1",[DENIED]);await actor(DENIED);
+  await denied(rpc('get_external_packaging_v1',[operational.batch,0]));
   await owner();await db.query('DELETE FROM private.test_hidden_lots WHERE profile_id=$1',[DENIED]);
-  await db.query("UPDATE public.profiles SET role='viewer' WHERE id=$1",[DENIED]);await actor(DENIED);
+  await db.query("UPDATE public.profiles SET permissions=jsonb_build_object('view_order_consultation',true,'manage_external_packaging',false) WHERE id=$1",[DENIED]);await actor(DENIED);
   same((await rpc('get_external_packaging_v1',[operational.batch,0])).can_mutate,false,'viewer remains read-only unless explicitly granted CSV access');
   await denied(preview(operational.batch,[],'viewer.csv',{mapping:scopeMapping,text:operationalText}));
   await owner();await db.query("UPDATE public.profiles SET role='operator',active=false WHERE id=$1",[DENIED]);await actor(DENIED);
