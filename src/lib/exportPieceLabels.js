@@ -11,7 +11,8 @@ import { PIECE_LABEL_FORMAT, pieceLabelPageFormat } from './pieceLabelFormat.mjs
 
 const measure = n => Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
 const BLACK = [0, 0, 0];
-const DETAIL_WIDTH = 67;
+const DETAIL_WIDTH = 65;
+const DETAIL_X = 5;
 const DIAGRAM_CENTER = 88;
 
 function font(doc, size, bold = false) { doc.setFont('helvetica', bold ? 'bold' : 'normal'); doc.setFontSize(size); doc.setTextColor(...BLACK); }
@@ -114,7 +115,7 @@ function detailLayout(doc, data) {
   for (let size = 8; size >= 6; size -= .25) {
     const lines = blocks.flatMap(runs => wrapDetailBlock(doc, runs, size));
     const step = size * .352778 * 1.08;
-    if (lines.length * step <= 36) return { lines, step, size };
+    if (lines.length * step <= 32) return { lines, step, size };
   }
   throw new Error(`Peça ${data.RASTREABILIDADE || data.ID_PCP}: o texto excede a etiqueta de ${PIECE_LABEL_FORMAT.label}. Confira descrições e observações; nenhum dado foi cortado.`);
 }
@@ -146,18 +147,19 @@ async function preparePieceLabels(labels, { feedOrientation = 'wide' } = {}) {
   return { doc, plans, pageFormat, feedOrientation };
 }
 function drawPieceLabel(doc, d, plan) {
-  // All ink stays inside 2–103 mm: safe for 104 mm printheads on 105 mm stock.
-  doc.setDrawColor(140, 145, 150); doc.setLineWidth(.15); doc.roundedRect(2, 2, 101, 86, 1.5, 1.5);
-  doc.line(2.5, 12, 102.5, 12); doc.line(72, 13, 72, 87.5);
-  font(doc, 7); doc.text('Pedido', 3, 4.5); doc.text('Seq. PCP', 29, 4.5); doc.text('Lote', 46, 4.5);
-  fitText(doc, d.PEDIDO, 3, 10, 24, 17, true); fitText(doc, d.SEQ_PCP, 29, 10, 15, 11, true); fitText(doc, d.LOTE, 46, 10, 22, 15, true);
+  // Keep a real blank border for the Zebra feed/cut tolerance. Do not scale
+  // barcode modules or rely on the driver to shrink the PDF to its printhead.
+  doc.setDrawColor(140, 145, 150); doc.setLineWidth(.15); doc.roundedRect(4.5, 3, 97, 82, 1.5, 1.5);
+  doc.line(5, 12.8, 101, 12.8); doc.line(72, 14, 72, 84.5);
+  font(doc, 7); doc.text('Pedido', DETAIL_X, 5.5); doc.text('Seq. PCP', 29, 5.5); doc.text('Lote', 46, 5.5);
+  fitText(doc, d.PEDIDO, DETAIL_X, 10.5, 22, 17, true); fitText(doc, d.SEQ_PCP, 29, 10.5, 15, 11, true); fitText(doc, d.LOTE, 46, 10.5, 22, 15, true);
   const [date, time] = d.EMITIDA_EM.split(', ');
-  font(doc, 6); doc.text(date, 76, 4.5); doc.text(time || '', 76, 7.5); doc.text(`Etiqueta ${d.ETIQUETA}`, 76, 10.5);
+  font(doc, 6); doc.text(date, 76, 5.5); doc.text(time || '', 76, 8); doc.text(`Etiqueta ${d.ETIQUETA}`, 76, 10.5);
   plan.details.lines.forEach((line, n) => {
-    let x = 3;
+    let x = DETAIL_X;
     for (const run of line.runs) {
       font(doc, plan.details.size, run.bold);
-      doc.text(run.text, x, 14.5 + n * plan.details.step);
+      doc.text(run.text, x, 15.5 + n * plan.details.step);
       x += doc.getTextWidth(run.text);
     }
   });
@@ -166,8 +168,8 @@ function drawPieceLabel(doc, d, plan) {
     font(doc, 5); doc.text(['Descrição com múltiplas', 'medidas; usadas medidas', 'cadastradas da peça.'], DIAGRAM_CENTER, 78, { align: 'center' });
   }
   // The original drawing uses the right column; both barcode quiet zones remain unchanged.
-  barcode(doc, d.USINAGEM, 'Código de usinagem', 3, 54, DETAIL_WIDTH);
-  barcode(doc, d.RASTREABILIDADE, 'Código de rastreabilidade', 3, 73, DETAIL_WIDTH);
+  barcode(doc, d.USINAGEM, 'Código de usinagem', DETAIL_X, 51, DETAIL_WIDTH);
+  barcode(doc, d.RASTREABILIDADE, 'Código de rastreabilidade', DETAIL_X, 69, DETAIL_WIDTH);
 }
 export async function createPieceLabelsPdf(labels, options = {}) {
   const { doc, plans, pageFormat, feedOrientation } = await preparePieceLabels(labels, options);

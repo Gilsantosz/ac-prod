@@ -3,8 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowRight, CheckCircle2, CheckSquare, Download, Factory, FileText,
-  Filter, History, LockKeyhole, Printer, RefreshCw, RotateCcw,
-  Settings, ShieldCheck, Square, Users,
+  History, LockKeyhole, Printer, RefreshCw, RotateCcw,
+  Settings, ShieldCheck, Square, Users, Clock3, ClipboardList, CircleHelp, AlertTriangle, List,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { invalidateAllMesQueries } from '@/config/queryKeys';
@@ -32,7 +32,7 @@ import { fetchReplacementReportRows } from '@/lib/reports/replacementReportData'
 import { createReplacementReportDefinition } from '@/lib/reports/replacementReportDefinition';
 import { useAuth } from '@/lib/AuthContext';
 import { hasUserPermission } from '@/config/appRoutes';
-import ReplacementOrderCard from '@/components/replacement/ReplacementOrderCard';
+import ReplacementOrderTable from '@/components/replacement/ReplacementOrderTable';
 import ReplacementApproveModal from '@/components/replacement/ReplacementApproveModal';
 import ReplacementLabelPreviewModal from '@/components/replacement/ReplacementLabelPreviewModal';
 import ReplacementBatchPrintModal from '@/components/replacement/ReplacementBatchPrintModal';
@@ -199,17 +199,17 @@ export default function ReplacementPage() {
         <div>
           <h1 className="flex items-center gap-2 text-balance text-2xl font-black text-foreground">
             <RotateCcw className="h-7 w-7 text-amber-500" />
-            Módulo de Reposição MES
+            Reposição MES
           </h1>
           <p className="mt-1 max-w-3xl text-pretty text-sm text-muted-foreground">
-            Gestão transacional de peças reprovadas, aprovação, fabricação, etiquetas, rastreabilidade e relatórios.
+            Acompanhe solicitações, aprovações e produção de peças.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <ExportReportMenu getReport={loadReplacementReport} formats={['xlsx', 'csv']} className="h-10 rounded-xl font-bold" />
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button className="h-10 rounded-xl bg-amber-500 font-bold text-white hover:bg-amber-600">
+              <Button variant="outline" className="h-10 rounded-xl font-bold">
                 <Printer className="mr-2 h-4 w-4" /> PDF / Etiquetas
               </Button>
             </DropdownMenuTrigger>
@@ -247,57 +247,60 @@ export default function ReplacementPage() {
             <div className="rounded-2xl bg-amber-500/10 p-3 text-amber-600"><Factory className="h-7 w-7" /></div>
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-balance text-lg font-black">Posto de Baixa Produtiva de Reposição</h2>
+                <h2 className="text-balance text-lg font-black">Posto de reposição</h2>
                 <span className="rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
-                  {activeOperators.length} operador(es) online
+                  {activeOperators.length ? `${activeOperators.length} operador(es) online` : 'Nenhum operador online'}
                 </span>
               </div>
               <p className="mt-1 max-w-3xl text-pretty text-sm text-muted-foreground">
-                A bipagem por célula funciona em uma página operacional separada. O login só é liberado para colaboradores com permissão de reposição ativa.
+                Acesso por colaborador e célula autorizados.
               </p>
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
             {userPermissions.admin && (
               <Button variant="outline" className="rounded-xl" onClick={() => navigate('/operadores')}>
-                <Users className="mr-2 h-4 w-4" /> Liberar colaboradores
+                <Users className="mr-2 h-4 w-4" /> Gerenciar acessos
               </Button>
             )}
             <Button className="rounded-xl bg-amber-500 font-bold text-white hover:bg-amber-600" onClick={() => navigate('/reposicao/posto')}>
-              Abrir Posto de Reposição <ArrowRight className="ml-2 h-4 w-4" />
+              Abrir posto <ArrowRight className="ml-2 h-4 w-4" />
             </Button>
           </div>
         </div>
-        <div className="grid border-t border-border/60 bg-secondary/15 sm:grid-cols-3">
+        <details className="border-t border-border/40 px-5 py-2 text-xs"><summary className="flex w-fit cursor-pointer items-center gap-1.5 font-semibold text-amber-700 dark:text-amber-400"><CircleHelp className="h-3.5 w-3.5" />Como funciona</summary><div className="grid pt-2 sm:grid-cols-3">
           <StationDetail icon={LockKeyhole} title="Login restrito" text="Matrícula, usuário autenticado e liberação de reposição." />
           <StationDetail icon={ShieldCheck} title="Célula autorizada" text="Somente células e máquinas vinculadas ao colaborador." />
           <StationDetail icon={RefreshCw} title="Fila e sincronização" text="Sequência produtiva, Realtime e reconciliação offline." />
-        </div>
+        </div></details>
       </section>
 
-      <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
-        <Kpi label="Solicitadas" value={kpis.requested} caption="Aguardando análise" tone="text-amber-600" />
-        <Kpi label="Aprovadas" value={kpis.approved} caption="Prontas para liberar" tone="text-blue-600" />
-        <Kpi label="Em produção" value={kpis.inProduction} caption="No chão de fábrica" tone="text-cyan-600" />
-        <Kpi label="Concluídas" value={kpis.completed} caption="Peças finalizadas" tone="text-emerald-600" />
-        <Kpi label="Atrasadas" value={kpis.delayed} caption="Mais de 24h abertas" tone="text-rose-600" />
-        <Kpi label="Tempo médio" value={`${kpis.avgHours || 0}h`} caption="Solicitação até fim" />
+      <section aria-label="Visão geral das reposições" className="space-y-3">
+        <h2 className="text-lg font-bold">Visão geral</h2>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+        <Kpi icon={ClipboardList} label="Solicitadas" value={kpis.requested} caption="Aguardando análise" tone="text-amber-600" />
+        <Kpi icon={CheckCircle2} label="Aprovadas" value={kpis.approved} caption="Prontas para liberar" tone="text-blue-600" />
+        <Kpi icon={Settings} label="Em produção" value={kpis.inProduction} caption="No chão de fábrica" tone="text-cyan-600" />
+        <Kpi icon={CheckCircle2} label="Concluídas" value={kpis.completed} caption="Peças finalizadas" tone="text-emerald-600" />
+        <Kpi icon={AlertTriangle} alert={kpis.delayed > 0} label="Atrasadas" value={kpis.delayed} caption="Mais de 24h abertas" tone="text-rose-600" />
+        <Kpi icon={Clock3} label="Tempo médio" value={formatAverageTime(kpis.avgHours)} caption={`${Math.round(kpis.avgHours || 0)} h · solicitação até conclusão`} />
+        </div>
       </section>
 
       <section className="space-y-4 rounded-2xl border border-border/60 bg-card p-4 shadow-sm">
         <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
-          <div className="flex w-fit rounded-xl border border-border/40 bg-secondary/50 p-1 text-xs font-bold">
-            <TabButton active={activeTab === 'active'} onClick={() => { setActiveTab('active'); setStatusFilter('all'); }} icon={RotateCcw}>
+          <div className="flex flex-wrap text-sm font-bold">
+            <TabButton active={activeTab === 'active'} onClick={() => { setActiveTab('active'); setStatusFilter('all'); }} icon={List}>
               Fila ativa ({activeTotal})
             </TabButton>
             <TabButton active={activeTab === 'completed'} onClick={() => { setActiveTab('completed'); setStatusFilter('all'); }} icon={CheckCircle2} completed>
               Histórico e concluídas ({kpis.completed || 0})
             </TabButton>
           </div>
-          <div className="w-full lg:max-w-2xl"><ReplacementSearch mode={searchMode} onModeChange={setSearchMode} value={searchDraft} onChange={setSearchDraft} /></div>
+          {kpis.delayed > 0 && <span className="inline-flex w-fit items-center gap-2 rounded-lg bg-rose-500/10 px-3 py-1.5 text-xs font-bold text-rose-600"><AlertTriangle className="h-4 w-4" />{kpis.delayed} atrasadas</span>}
         </div>
         <div className="flex flex-wrap items-center gap-3 border-t border-border/40 pt-3 text-xs">
-          <Filter className="h-4 w-4 text-muted-foreground" />
+          <div className="w-full xl:max-w-xl"><ReplacementSearch mode={searchMode} onModeChange={setSearchMode} value={searchDraft} onChange={setSearchDraft} /></div>
           <label className="flex items-center gap-2 font-semibold text-muted-foreground">
             Status
             <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="h-9 rounded-lg border border-input bg-background px-2 text-xs font-medium text-foreground">
@@ -312,10 +315,10 @@ export default function ReplacementPage() {
               <option value="all">Todas</option><option value="normal">Normal</option><option value="high">Alta</option><option value="critical">Crítica</option>
             </select>
           </label>
+          <Button variant="link" size="sm" className="text-muted-foreground" onClick={() => { setSearchDraft(''); setSearch(''); setSearchMode('all'); setStatusFilter('all'); setPriorityFilter('all'); setPage(0); }}>Limpar filtros</Button>
         </div>
-      </section>
 
-      <section className="flex flex-col justify-between gap-3 rounded-2xl border border-border/60 bg-secondary/35 p-3.5 text-xs sm:flex-row sm:items-center">
+      <div className="flex flex-col justify-between gap-3 border-t border-border/40 pt-3 text-xs sm:flex-row sm:items-center">
         <div className="flex flex-wrap items-center gap-3">
           <Button variant="ghost" size="sm" onClick={toggleAll} className="h-8 font-bold">
             {selectedIds.length === filteredOrders.length && filteredOrders.length
@@ -331,7 +334,7 @@ export default function ReplacementPage() {
             <Button size="sm" className="rounded-xl bg-amber-500 font-bold text-white hover:bg-amber-600" onClick={() => setShowBatchModal(true)}><Printer className="mr-2 h-4 w-4" /> Etiquetas ({printableSelected.length})</Button>
           </div>
         )}
-      </section>
+      </div>
 
       {isLoading ? (
         <div className="space-y-4" aria-label="Carregando ordens de reposição"><OrderSkeleton /><OrderSkeleton /></div>
@@ -348,25 +351,18 @@ export default function ReplacementPage() {
           <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">Não há ordens registradas para os filtros selecionados nesta aba.</p>
         </div>
       ) : (
-        <div className="space-y-4">
-          {filteredOrders.map((order) => (
-            <ReplacementOrderCard
-              key={order.id}
-              order={order}
-              onApprove={() => setApproveOrderId(order.id)}
-              onRelease={handleRelease}
-              onComplete={() => setForceCompleteOrder(order)}
-              onCancel={() => { setCancelOrder(order); setCancelReason(''); }}
-              userPermissions={userPermissions}
-              isSelected={selectedIds.includes(order.id)}
-              onToggleSelect={() => toggleOne(order.id)}
-              onOpenLabelModal={setLabelModalOrder}
-              onOpenPdfReport={(singleOrder) => exportPdf({ singleOrder, reportType: 'individual' })}
-              onOpenHistoryModal={() => setShowHistoryModal(true)}
-            />
-          ))}
-        </div>
+        <ReplacementOrderTable
+          orders={filteredOrders} selectedIds={selectedIds} onToggleSelect={toggleOne}
+          userPermissions={userPermissions}
+          onApprove={(order) => setApproveOrderId(order.id)} onRelease={handleRelease}
+          onComplete={setForceCompleteOrder}
+          onCancel={(order) => { setCancelOrder(order); setCancelReason(''); }}
+          onPrint={setLabelModalOrder}
+          onReport={(singleOrder) => exportPdf({ singleOrder, reportType: 'individual' })}
+          onHistory={() => setShowHistoryModal(true)}
+        />
       )}
+      </section>
 
       {approveOrderId && <ReplacementApproveModal open onOpenChange={(open) => !open && setApproveOrderId(null)} orderId={approveOrderId} onApproved={handleRefresh} />}
       {!isError && ordersData.count > 0 && <nav aria-label="Páginas de reposições" className="flex flex-wrap items-center justify-between gap-3 text-sm"><p className="text-muted-foreground">{page * 24 + 1}–{Math.min((page + 1) * 24, ordersData.count)} de {ordersData.count} reposições</p><div className="flex gap-2"><Button variant="outline" disabled={page === 0 || isLoading} onClick={() => setPage(value => value - 1)}>Anterior</Button><Button variant="outline" disabled={(page + 1) * 24 >= ordersData.count || isLoading} onClick={() => setPage(value => value + 1)}>Próxima</Button></div></nav>}
@@ -399,12 +395,17 @@ function StationDetail({ icon: Icon, title, text }) {
   return <div className="flex gap-3 border-border/60 p-4 sm:border-r sm:last:border-r-0"><Icon className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" /><div><p className="text-xs font-bold">{title}</p><p className="mt-0.5 text-xs text-muted-foreground">{text}</p></div></div>;
 }
 
-function Kpi({ label, value = 0, caption, tone = 'text-foreground' }) {
-  return <div className="rounded-2xl border border-border/60 bg-card p-4 shadow-sm"><p className="text-[11px] font-bold uppercase text-muted-foreground">{label}</p><p className={`mt-1 text-2xl font-black tabular-nums ${tone}`}>{value ?? 0}</p><p className="mt-1 text-[10px] text-muted-foreground">{caption}</p></div>;
+export function formatAverageTime(hours = 0) {
+  const value = Math.max(0, Math.round(Number(hours) || 0));
+  return value >= 24 ? `${Math.floor(value / 24)} d ${value % 24} h` : `${value} h`;
 }
 
-function TabButton({ active, onClick, icon: Icon, children, completed = false }) {
-  return <button type="button" onClick={onClick} className={`flex items-center gap-1.5 rounded-lg px-3 py-2 ${active ? `bg-background shadow-sm ${completed ? 'text-emerald-600' : 'text-amber-600'}` : 'text-muted-foreground hover:bg-background/50'}`}><Icon className="h-3.5 w-3.5" />{children}</button>;
+function Kpi({ icon: Icon, label, value = 0, caption, tone = 'text-foreground', alert = false }) {
+  return <div className={`rounded-2xl border bg-card p-4 shadow-sm ${alert ? 'border-rose-400 bg-rose-500/5' : 'border-border/60'}`}><p className="flex items-center gap-3 text-sm font-semibold"><Icon className={`h-5 w-5 shrink-0 ${tone}`} />{label}</p><p className={`mt-3 text-3xl font-black tabular-nums ${tone}`}>{value ?? 0}</p><p className="mt-2 text-xs text-muted-foreground">{caption}</p></div>;
+}
+
+function TabButton({ active, onClick, icon: Icon, children }) {
+  return <button type="button" aria-pressed={active} onClick={onClick} className={`flex items-center gap-2 border-b-2 px-3 py-3 ${active ? 'border-amber-500 text-amber-600' : 'border-transparent text-muted-foreground hover:text-foreground'}`}><Icon className="h-4 w-4" />{children}</button>;
 }
 
 function OrderSkeleton() {

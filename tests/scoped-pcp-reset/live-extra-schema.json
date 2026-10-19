@@ -1,0 +1,651 @@
+{
+  "tables": [
+    {
+      "schema": "public",
+      "relname": "collection_projection_applied",
+      "columns": "outbox_id uuid,\nprojection_type text,\napplied_at timestamp with time zone,\npayload_checksum text"
+    },
+    {
+      "schema": "public",
+      "relname": "collection_projection_outbox",
+      "columns": "id uuid,\nclient_event_id text,\nprojection_revision integer,\nprojection_kind text,\nprevious_decision text,\nreading_id uuid,\npiece_id uuid,\nlot_id uuid,\ncell_id uuid,\nmachine_id uuid,\noperator_id uuid,\nshift_id uuid,\nshift_snapshot text,\nstep_code text,\ndecision text,\nquantity integer,\npayload jsonb,\ncreated_at timestamp with time zone,\navailable_at timestamp with time zone,\nattempt_count integer,\nprojected_at timestamp with time zone,\nprojection_lag_ms numeric(14,3),\nqueue_message_id bigint,\nlast_error_code text,\ndead_lettered_at timestamp with time zone,\nui_notified_at timestamp with time zone"
+    },
+    {
+      "schema": "public",
+      "relname": "customer_cover_events",
+      "columns": "id uuid,\ncover_id uuid,\nevent_type text,\nlot_id uuid,\npiece_id uuid,\nvolume_id uuid,\nshipment_id uuid,\noperator_id uuid,\ncreated_at timestamp with time zone,\nmetadata jsonb"
+    },
+    {
+      "schema": "public",
+      "relname": "customer_covers",
+      "columns": "id uuid,\npcp_import_batch_id uuid,\ngeneral_lot_code text,\ncustomer_name_exact text,\ncover_code text,\nstatus text,\nnotes text,\ncreated_at timestamp with time zone,\nupdated_at timestamp with time zone,\ncreated_by uuid,\nclosed_by uuid,\nshipped_by uuid,\nclosed_at timestamp with time zone,\nshipped_at timestamp with time zone"
+    },
+    {
+      "schema": "public",
+      "relname": "flow_exceptions",
+      "columns": "id uuid,\npiece_id uuid,\nskipped_stage text,\nreason text,\njustification text,\nimpact text,\nauthorized_by uuid,\ncreated_at timestamp with time zone"
+    },
+    {
+      "schema": "public",
+      "relname": "lot_items",
+      "columns": "id uuid,\nlot_id uuid,\npromob_item_id text,\npromob_module_id text,\npromob_parent_id text,\nenvironment_name text,\nmodule_name text,\npiece_code text,\npiece_name text,\nmaterial text,\ncolor text,\nthickness numeric(8,2),\nwidth numeric(8,2),\nheight numeric(8,2),\ndepth numeric(8,2),\nquantity integer,\nedge_front text,\nedge_back text,\nedge_left text,\nedge_right text,\nrequires_cut boolean,\nrequires_edge boolean,\nrequires_cnc boolean,\nrequires_joinery boolean,\nrequires_separation boolean,\nrequires_packaging boolean,\nrequires_shipping boolean,\nroute_template_id uuid,\nunique_hash text,\nstatus text,\ncreated_at timestamp with time zone,\nupdated_at timestamp with time zone,\nload_number text,\norder_number text,\ncustomer_name text,\nsheet_count numeric,\nedge_meters numeric,\npieces_quantity numeric,\ncovers_quantity numeric"
+    },
+    {
+      "schema": "public",
+      "relname": "lot_step_events",
+      "columns": "id uuid,\nlot_id uuid,\nlot_item_id uuid,\npiece_instance_id uuid,\nstep_code text,\nevent_type text,\nquantity integer,\noperator_id uuid,\nuser_id uuid,\ncell text,\nreason_code text,\nnotes text,\ndevice_id text,\noffline_id text,\ncreated_at timestamp with time zone,\nsynced_at timestamp with time zone"
+    },
+    {
+      "schema": "public",
+      "relname": "package_items",
+      "columns": "id uuid,\npackage_id uuid,\nlot_item_id uuid,\npiece_instance_id uuid,\nquantity integer,\nchecked_by uuid,\nchecked_at timestamp with time zone,\ncreated_at timestamp with time zone"
+    },
+    {
+      "schema": "public",
+      "relname": "packages",
+      "columns": "id uuid,\nlot_id uuid,\norder_id uuid,\npackage_code text,\nvolume_number integer,\nstatus text,\ntotal_items integer,\nclosed_by uuid,\nclosed_at timestamp with time zone,\ncreated_at timestamp with time zone,\nupdated_at timestamp with time zone"
+    },
+    {
+      "schema": "public",
+      "relname": "packing_scans",
+      "columns": "id uuid,\nvolume_id uuid,\npiece_id uuid,\nscan_result text,\nerror_reason text,\noperator_id uuid,\ndevice_id text,\ncreated_at timestamp with time zone,\noperator_name_snapshot text"
+    },
+    {
+      "schema": "public",
+      "relname": "packing_volumes",
+      "columns": "id uuid,\nvolume_code text,\nproduction_order_id uuid,\nlot_id uuid,\nstatus text,\ncreated_by uuid,\nclosed_by uuid,\ncreated_at timestamp with time zone,\nclosed_at timestamp with time zone,\ncustomer_cover_id uuid"
+    },
+    {
+      "schema": "public",
+      "relname": "piece_instances",
+      "columns": "id uuid,\nlot_item_id uuid,\nlot_id uuid,\nserial_code text,\nqr_code text,\ncurrent_stage text,\nstatus text,\npackage_id uuid,\nnotes text,\ncreated_at timestamp with time zone,\nupdated_at timestamp with time zone"
+    },
+    {
+      "schema": "public",
+      "relname": "production_archive_jobs",
+      "columns": "id uuid,\nlot_id uuid,\nstatus text,\nattempt_count integer,\navailable_at timestamp with time zone,\nlocked_at timestamp with time zone,\nlock_token uuid,\nstarted_at timestamp with time zone,\nfinished_at timestamp with time zone,\nlast_error text,\ncreated_at timestamp with time zone,\nupdated_at timestamp with time zone"
+    },
+    {
+      "schema": "public",
+      "relname": "production_archive_manifests",
+      "columns": "id uuid,\njob_id uuid,\nlot_id uuid,\nstorage_bucket text,\nstorage_path text,\ncontent_type text,\nschema_version integer,\nsha256 text,\nobject_size_bytes bigint,\nrow_counts jsonb,\narchived_at timestamp with time zone,\nverified_at timestamp with time zone,\npurged_at timestamp with time zone,\nretention_until timestamp with time zone,\ndeleted_at timestamp with time zone,\ndeletion_tombstone jsonb,\nstatus text,\nlegal_hold boolean,\ncreated_at timestamp with time zone,\nupdated_at timestamp with time zone"
+    },
+    {
+      "schema": "public",
+      "relname": "production_cell_active_contexts",
+      "columns": "id uuid,\ncell_id uuid,\ncell_name text,\nstep_code text,\nmachine_id uuid,\nactive_lot_id uuid,\nactive_lot_code text,\nactive_pcp_import_batch_id uuid,\nactive_general_lot_code text,\nsource_client_event_id text,\nactivated_at timestamp with time zone,\nlast_event_occurred_at timestamp with time zone,\nstate_version bigint,\ncreated_at timestamp with time zone,\nupdated_at timestamp with time zone"
+    },
+    {
+      "schema": "public",
+      "relname": "production_cell_lot_states",
+      "columns": "id uuid,\npcp_import_batch_id uuid,\ngeneral_lot_code text,\nlot_id uuid,\nlot_code text,\ncell_id uuid,\ncell_name text,\nstep_code text,\nmachine_id uuid,\nstatus text,\nexpected_count bigint,\napproved_count bigint,\nrejected_count bigint,\npending_count bigint,\nrework_count bigint,\nreplacement_count bigint,\nstarted_at timestamp with time zone,\nactivated_at timestamp with time zone,\npaused_at timestamp with time zone,\nclosed_at timestamp with time zone,\nlast_event_occurred_at timestamp with time zone,\nclosed_by_operator_id uuid,\nclose_reason text,\nstate_version bigint,\nmetadata jsonb,\ncreated_at timestamp with time zone,\nupdated_at timestamp with time zone"
+    },
+    {
+      "schema": "public",
+      "relname": "production_lot_stage_aggregates",
+      "columns": "lot_id uuid,\nstep_code text,\napproved_count bigint,\nlast_reading_id uuid,\nlast_event_at timestamp with time zone,\nupdated_at timestamp with time zone"
+    },
+    {
+      "schema": "public",
+      "relname": "production_order_items",
+      "columns": "id uuid,\nproduction_order_id uuid,\nlot_id uuid,\nproduct_code text,\nproduct_name text,\nproduct_description text,\nquantity numeric,\nmirror_quantity numeric,\npallet_number text,\nroute_code text,\nroute_name text,\nstatus text,\ncreated_at timestamp with time zone,\nupdated_at timestamp with time zone,\nsheet_count numeric,\nedge_meters numeric,\npieces_quantity numeric,\ncovers_quantity numeric"
+    },
+    {
+      "schema": "public",
+      "relname": "replacement_action_audit_logs",
+      "columns": "id uuid,\nreplacement_order_id uuid,\nreplacement_code text,\naction text,\nperformed_by uuid,\nperformed_by_name text,\nperformed_by_role text,\nreason text,\nstatus_before text,\nstatus_after text,\noriginal_piece_id uuid,\nreplacement_piece_id uuid,\ncurrent_stage_before text,\ncurrent_stage_after text,\nmetadata jsonb,\ncreated_at timestamp with time zone"
+    },
+    {
+      "schema": "public",
+      "relname": "replacement_label_prints",
+      "columns": "id uuid,\nlabel_id uuid,\nreplacement_request_id uuid,\nreplacement_piece_id uuid,\nprint_sequence integer,\ncopy_number integer,\nis_reprint boolean,\nreprint_reason text,\nreprint_reason_details text,\nprinter_name text,\nprinted_by uuid,\nprinted_by_name text,\nprinted_at timestamp with time zone,\ndevice_information text,\nclient_event_id uuid,\nmetadata jsonb,\ncreated_at timestamp with time zone"
+    },
+    {
+      "schema": "public",
+      "relname": "replacement_labels",
+      "columns": "id uuid,\nreplacement_request_id uuid,\nreplacement_piece_id uuid,\noriginal_piece_id uuid,\npromob_original_code text,\nreplacement_trace_code text,\ntemplate_id uuid,\nprint_status text,\ncopies integer,\ncurrent_copy_number integer,\nlast_printed_at timestamp with time zone,\ncreated_at timestamp with time zone,\nupdated_at timestamp with time zone"
+    },
+    {
+      "schema": "public",
+      "relname": "shipment_exceptions",
+      "columns": "id uuid,\nshipment_id uuid,\npiece_id uuid,\nvolume_id uuid,\nreason text,\napproved_by uuid,\ncreated_by uuid,\ncreated_at timestamp with time zone"
+    },
+    {
+      "schema": "public",
+      "relname": "shipment_scans",
+      "columns": "id uuid,\nshipment_id uuid,\npiece_id uuid,\nvolume_id uuid,\nbarcode_raw_value text,\nscan_result text,\nerror_reason text,\noperator_id uuid,\ndevice_id text,\ncreated_at timestamp with time zone,\noperator_name_snapshot text"
+    },
+    {
+      "schema": "public",
+      "relname": "shipments",
+      "columns": "id uuid,\norder_id uuid,\nlot_id uuid,\nshipment_code text,\ncarrier text,\nvehicle text,\ndriver text,\ntracking_code text,\nshipped_at timestamp with time zone,\nshipped_by uuid,\nstatus text,\nnotes text,\ncreated_at timestamp with time zone,\nupdated_at timestamp with time zone,\ncustomer_cover_id uuid"
+    },
+    {
+      "schema": "public",
+      "relname": "system_audit_logs",
+      "columns": "id uuid,\nuser_id uuid,\nuser_name text,\nuser_email text,\nuser_role text,\naction text,\nentity text,\nentity_id text,\nentity_label text,\npage text,\nroute text,\nmethod text,\nold_value jsonb,\nnew_value jsonb,\nmetadata jsonb,\nip_address text,\nuser_agent text,\ndevice_id text,\nsession_id text,\nsuccess boolean,\nerror_message text,\ncreated_at timestamp with time zone"
+    },
+    {
+      "schema": "public",
+      "relname": "pcp_import_chunks",
+      "columns": "id uuid,\nbatch_id uuid,\nchunk_number integer,\ntotal_chunks integer,\nsource_line integer,\nlast_source_line integer,\nrow_count integer,\nrow_hash text,\nnormalized_storage_path text,\nstatus text,\nretry_count integer,\nerror_message text,\nverified_at timestamp with time zone,\nprocessed_at timestamp with time zone,\ncreated_by uuid,\ncreated_at timestamp with time zone,\nupdated_at timestamp with time zone"
+    },
+    {
+      "schema": "public",
+      "relname": "pcp_import_manifests",
+      "columns": "id uuid,\nbatch_id uuid,\noriginal_storage_path text,\nnormalized_storage_prefix text,\nmanifest_storage_path text,\noriginal_sha256 text,\nnormalized_sha256 text,\nmanifest_sha256 text,\nsource_size bigint,\nrows_count integer,\nchunks_count integer,\nparser_version text,\nstatus text,\nverified_at timestamp with time zone,\nretention_until timestamp with time zone,\ncreated_by uuid,\ncreated_at timestamp with time zone,\nupdated_at timestamp with time zone"
+    }
+  ],
+  "constraints": [
+    {
+      "relation": "collection_projection_applied",
+      "conname": "collection_projection_applied_pkey",
+      "definition": "PRIMARY KEY (outbox_id, projection_type)"
+    },
+    {
+      "relation": "collection_projection_outbox",
+      "conname": "collection_projection_outbox_pkey",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "relation": "customer_cover_events",
+      "conname": "customer_cover_events_pkey",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "relation": "customer_covers",
+      "conname": "customer_covers_pkey",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "relation": "flow_exceptions",
+      "conname": "flow_exceptions_pkey",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "relation": "lot_items",
+      "conname": "lot_items_pkey",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "relation": "lot_step_events",
+      "conname": "lot_step_events_pkey",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "relation": "package_items",
+      "conname": "package_items_pkey",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "relation": "packages",
+      "conname": "packages_pkey",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "relation": "packing_scans",
+      "conname": "packing_scans_pkey",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "relation": "packing_volumes",
+      "conname": "packing_volumes_pkey",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "relation": "piece_instances",
+      "conname": "piece_instances_pkey",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "relation": "production_archive_jobs",
+      "conname": "production_archive_jobs_pkey",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "relation": "production_archive_manifests",
+      "conname": "production_archive_manifests_pkey",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "relation": "production_cell_active_contexts",
+      "conname": "production_cell_active_contexts_pkey",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "relation": "production_cell_lot_states",
+      "conname": "production_cell_lot_states_pkey",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "relation": "production_lot_stage_aggregates",
+      "conname": "production_lot_stage_aggregates_pkey",
+      "definition": "PRIMARY KEY (lot_id, step_code)"
+    },
+    {
+      "relation": "production_order_items",
+      "conname": "production_order_items_pkey",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "relation": "replacement_action_audit_logs",
+      "conname": "replacement_action_audit_logs_pkey",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "relation": "replacement_label_prints",
+      "conname": "replacement_label_prints_pkey",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "relation": "replacement_labels",
+      "conname": "replacement_labels_pkey",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "relation": "shipment_exceptions",
+      "conname": "shipment_exceptions_pkey",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "relation": "shipment_scans",
+      "conname": "shipment_scans_pkey",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "relation": "shipments",
+      "conname": "shipments_pkey",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "relation": "system_audit_logs",
+      "conname": "system_audit_logs_pkey",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "relation": "collection_projection_applied",
+      "conname": "collection_projection_applied_outbox_id_fkey",
+      "definition": "FOREIGN KEY (outbox_id) REFERENCES collection_projection_outbox(id) ON DELETE RESTRICT"
+    },
+    {
+      "relation": "collection_projection_outbox",
+      "conname": "collection_projection_outbox_cell_id_fkey",
+      "definition": "FOREIGN KEY (cell_id) REFERENCES cells(id) ON DELETE SET NULL"
+    },
+    {
+      "relation": "collection_projection_outbox",
+      "conname": "collection_projection_outbox_lot_id_fkey",
+      "definition": "FOREIGN KEY (lot_id) REFERENCES production_lots(id) ON DELETE RESTRICT"
+    },
+    {
+      "relation": "collection_projection_outbox",
+      "conname": "collection_projection_outbox_machine_id_fkey",
+      "definition": "FOREIGN KEY (machine_id) REFERENCES production_machines(id) ON DELETE SET NULL"
+    },
+    {
+      "relation": "collection_projection_outbox",
+      "conname": "collection_projection_outbox_operator_id_fkey",
+      "definition": "FOREIGN KEY (operator_id) REFERENCES operators(id) ON DELETE SET NULL"
+    },
+    {
+      "relation": "collection_projection_outbox",
+      "conname": "collection_projection_outbox_piece_id_fkey",
+      "definition": "FOREIGN KEY (piece_id) REFERENCES production_pieces(id) ON DELETE RESTRICT"
+    },
+    {
+      "relation": "collection_projection_outbox",
+      "conname": "collection_projection_outbox_reading_id_fkey",
+      "definition": "FOREIGN KEY (reading_id) REFERENCES production_stage_readings(id) ON DELETE RESTRICT"
+    },
+    {
+      "relation": "customer_cover_events",
+      "conname": "customer_cover_events_cover_id_fkey",
+      "definition": "FOREIGN KEY (cover_id) REFERENCES customer_covers(id) ON DELETE CASCADE"
+    },
+    {
+      "relation": "customer_cover_events",
+      "conname": "customer_cover_events_lot_id_fkey",
+      "definition": "FOREIGN KEY (lot_id) REFERENCES production_lots(id) ON DELETE SET NULL"
+    },
+    {
+      "relation": "customer_cover_events",
+      "conname": "customer_cover_events_piece_id_fkey",
+      "definition": "FOREIGN KEY (piece_id) REFERENCES production_pieces(id) ON DELETE SET NULL"
+    },
+    {
+      "relation": "customer_cover_events",
+      "conname": "customer_cover_events_shipment_id_fkey",
+      "definition": "FOREIGN KEY (shipment_id) REFERENCES shipments(id) ON DELETE SET NULL"
+    },
+    {
+      "relation": "customer_cover_events",
+      "conname": "customer_cover_events_volume_id_fkey",
+      "definition": "FOREIGN KEY (volume_id) REFERENCES packing_volumes(id) ON DELETE SET NULL"
+    },
+    {
+      "relation": "customer_covers",
+      "conname": "customer_covers_pcp_import_batch_id_fkey",
+      "definition": "FOREIGN KEY (pcp_import_batch_id) REFERENCES promob_import_batches(id) ON DELETE CASCADE"
+    },
+    {
+      "relation": "flow_exceptions",
+      "conname": "flow_exceptions_authorized_by_fkey",
+      "definition": "FOREIGN KEY (authorized_by) REFERENCES auth.users(id) ON DELETE SET NULL"
+    },
+    {
+      "relation": "flow_exceptions",
+      "conname": "flow_exceptions_piece_id_fkey",
+      "definition": "FOREIGN KEY (piece_id) REFERENCES production_pieces(id) ON DELETE CASCADE"
+    },
+    {
+      "relation": "lot_items",
+      "conname": "lot_items_lot_id_fkey",
+      "definition": "FOREIGN KEY (lot_id) REFERENCES production_lots(id) ON DELETE CASCADE"
+    },
+    {
+      "relation": "lot_step_events",
+      "conname": "lot_step_events_lot_id_fkey",
+      "definition": "FOREIGN KEY (lot_id) REFERENCES production_lots(id) ON DELETE CASCADE"
+    },
+    {
+      "relation": "lot_step_events",
+      "conname": "lot_step_events_lot_item_id_fkey",
+      "definition": "FOREIGN KEY (lot_item_id) REFERENCES lot_items(id) ON DELETE SET NULL"
+    },
+    {
+      "relation": "lot_step_events",
+      "conname": "lot_step_events_piece_instance_id_fkey",
+      "definition": "FOREIGN KEY (piece_instance_id) REFERENCES piece_instances(id) ON DELETE SET NULL"
+    },
+    {
+      "relation": "lot_step_events",
+      "conname": "lot_step_events_user_id_fkey",
+      "definition": "FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE SET NULL"
+    },
+    {
+      "relation": "package_items",
+      "conname": "package_items_checked_by_fkey",
+      "definition": "FOREIGN KEY (checked_by) REFERENCES auth.users(id) ON DELETE SET NULL"
+    },
+    {
+      "relation": "package_items",
+      "conname": "package_items_lot_item_id_fkey",
+      "definition": "FOREIGN KEY (lot_item_id) REFERENCES lot_items(id) ON DELETE CASCADE"
+    },
+    {
+      "relation": "package_items",
+      "conname": "package_items_package_id_fkey",
+      "definition": "FOREIGN KEY (package_id) REFERENCES packages(id) ON DELETE CASCADE"
+    },
+    {
+      "relation": "package_items",
+      "conname": "package_items_piece_instance_id_fkey",
+      "definition": "FOREIGN KEY (piece_instance_id) REFERENCES piece_instances(id) ON DELETE SET NULL"
+    },
+    {
+      "relation": "packages",
+      "conname": "packages_closed_by_fkey",
+      "definition": "FOREIGN KEY (closed_by) REFERENCES auth.users(id) ON DELETE SET NULL"
+    },
+    {
+      "relation": "packages",
+      "conname": "packages_lot_id_fkey",
+      "definition": "FOREIGN KEY (lot_id) REFERENCES production_lots(id) ON DELETE CASCADE"
+    },
+    {
+      "relation": "packages",
+      "conname": "packages_order_id_fkey",
+      "definition": "FOREIGN KEY (order_id) REFERENCES production_orders(id) ON DELETE CASCADE"
+    },
+    {
+      "relation": "packing_scans",
+      "conname": "packing_scans_operator_id_fkey",
+      "definition": "FOREIGN KEY (operator_id) REFERENCES operators(id) ON DELETE SET NULL"
+    },
+    {
+      "relation": "packing_scans",
+      "conname": "packing_scans_piece_id_fkey",
+      "definition": "FOREIGN KEY (piece_id) REFERENCES production_pieces(id) ON DELETE SET NULL"
+    },
+    {
+      "relation": "packing_scans",
+      "conname": "packing_scans_volume_id_fkey",
+      "definition": "FOREIGN KEY (volume_id) REFERENCES packing_volumes(id) ON DELETE CASCADE"
+    },
+    {
+      "relation": "packing_volumes",
+      "conname": "packing_volumes_closed_by_fkey",
+      "definition": "FOREIGN KEY (closed_by) REFERENCES auth.users(id) ON DELETE SET NULL"
+    },
+    {
+      "relation": "packing_volumes",
+      "conname": "packing_volumes_created_by_fkey",
+      "definition": "FOREIGN KEY (created_by) REFERENCES auth.users(id) ON DELETE SET NULL"
+    },
+    {
+      "relation": "packing_volumes",
+      "conname": "packing_volumes_customer_cover_id_fkey",
+      "definition": "FOREIGN KEY (customer_cover_id) REFERENCES customer_covers(id) ON DELETE SET NULL"
+    },
+    {
+      "relation": "packing_volumes",
+      "conname": "packing_volumes_lot_id_fkey",
+      "definition": "FOREIGN KEY (lot_id) REFERENCES production_lots(id) ON DELETE CASCADE"
+    },
+    {
+      "relation": "packing_volumes",
+      "conname": "packing_volumes_production_order_id_fkey",
+      "definition": "FOREIGN KEY (production_order_id) REFERENCES production_orders(id) ON DELETE CASCADE"
+    },
+    {
+      "relation": "piece_instances",
+      "conname": "piece_instances_lot_id_fkey",
+      "definition": "FOREIGN KEY (lot_id) REFERENCES production_lots(id) ON DELETE CASCADE"
+    },
+    {
+      "relation": "piece_instances",
+      "conname": "piece_instances_lot_item_id_fkey",
+      "definition": "FOREIGN KEY (lot_item_id) REFERENCES lot_items(id) ON DELETE CASCADE"
+    },
+    {
+      "relation": "production_archive_jobs",
+      "conname": "production_archive_jobs_lot_id_fkey",
+      "definition": "FOREIGN KEY (lot_id) REFERENCES production_lots(id) ON DELETE CASCADE"
+    },
+    {
+      "relation": "production_archive_manifests",
+      "conname": "production_archive_manifests_job_id_fkey",
+      "definition": "FOREIGN KEY (job_id) REFERENCES production_archive_jobs(id) ON DELETE RESTRICT"
+    },
+    {
+      "relation": "production_archive_manifests",
+      "conname": "production_archive_manifests_lot_id_fkey",
+      "definition": "FOREIGN KEY (lot_id) REFERENCES production_lots(id) ON DELETE RESTRICT"
+    },
+    {
+      "relation": "production_cell_active_contexts",
+      "conname": "production_cell_active_contexts_active_lot_id_fkey",
+      "definition": "FOREIGN KEY (active_lot_id) REFERENCES production_lots(id) ON DELETE SET NULL"
+    },
+    {
+      "relation": "production_cell_active_contexts",
+      "conname": "production_cell_active_contexts_active_pcp_import_batch_id_fkey",
+      "definition": "FOREIGN KEY (active_pcp_import_batch_id) REFERENCES promob_import_batches(id) ON DELETE SET NULL"
+    },
+    {
+      "relation": "production_cell_active_contexts",
+      "conname": "production_cell_active_contexts_cell_id_fkey",
+      "definition": "FOREIGN KEY (cell_id) REFERENCES cells(id) ON DELETE SET NULL"
+    },
+    {
+      "relation": "production_cell_active_contexts",
+      "conname": "production_cell_active_contexts_machine_id_fkey",
+      "definition": "FOREIGN KEY (machine_id) REFERENCES production_machines(id) ON DELETE SET NULL"
+    },
+    {
+      "relation": "production_cell_lot_states",
+      "conname": "production_cell_lot_states_cell_id_fkey",
+      "definition": "FOREIGN KEY (cell_id) REFERENCES cells(id) ON DELETE SET NULL"
+    },
+    {
+      "relation": "production_cell_lot_states",
+      "conname": "production_cell_lot_states_closed_by_operator_id_fkey",
+      "definition": "FOREIGN KEY (closed_by_operator_id) REFERENCES operators(id) ON DELETE SET NULL"
+    },
+    {
+      "relation": "production_cell_lot_states",
+      "conname": "production_cell_lot_states_lot_id_fkey",
+      "definition": "FOREIGN KEY (lot_id) REFERENCES production_lots(id) ON DELETE CASCADE"
+    },
+    {
+      "relation": "production_cell_lot_states",
+      "conname": "production_cell_lot_states_machine_id_fkey",
+      "definition": "FOREIGN KEY (machine_id) REFERENCES production_machines(id) ON DELETE SET NULL"
+    },
+    {
+      "relation": "production_cell_lot_states",
+      "conname": "production_cell_lot_states_pcp_import_batch_id_fkey",
+      "definition": "FOREIGN KEY (pcp_import_batch_id) REFERENCES promob_import_batches(id) ON DELETE SET NULL"
+    },
+    {
+      "relation": "production_lot_stage_aggregates",
+      "conname": "production_lot_stage_aggregates_last_reading_id_fkey",
+      "definition": "FOREIGN KEY (last_reading_id) REFERENCES production_stage_readings(id) ON DELETE SET NULL"
+    },
+    {
+      "relation": "production_lot_stage_aggregates",
+      "conname": "production_lot_stage_aggregates_lot_id_fkey",
+      "definition": "FOREIGN KEY (lot_id) REFERENCES production_lots(id) ON DELETE CASCADE"
+    },
+    {
+      "relation": "production_order_items",
+      "conname": "production_order_items_lot_id_fkey",
+      "definition": "FOREIGN KEY (lot_id) REFERENCES production_lots(id) ON DELETE SET NULL"
+    },
+    {
+      "relation": "production_order_items",
+      "conname": "production_order_items_production_order_id_fkey",
+      "definition": "FOREIGN KEY (production_order_id) REFERENCES production_orders(id) ON DELETE CASCADE"
+    },
+    {
+      "relation": "replacement_action_audit_logs",
+      "conname": "replacement_action_audit_logs_original_piece_id_fkey",
+      "definition": "FOREIGN KEY (original_piece_id) REFERENCES production_pieces(id) ON DELETE SET NULL"
+    },
+    {
+      "relation": "replacement_action_audit_logs",
+      "conname": "replacement_action_audit_logs_replacement_order_id_fkey",
+      "definition": "FOREIGN KEY (replacement_order_id) REFERENCES replacement_orders(id) ON DELETE CASCADE"
+    },
+    {
+      "relation": "replacement_action_audit_logs",
+      "conname": "replacement_action_audit_logs_replacement_piece_id_fkey",
+      "definition": "FOREIGN KEY (replacement_piece_id) REFERENCES production_pieces(id) ON DELETE SET NULL"
+    },
+    {
+      "relation": "replacement_label_prints",
+      "conname": "replacement_label_prints_label_id_fkey",
+      "definition": "FOREIGN KEY (label_id) REFERENCES replacement_labels(id) ON DELETE CASCADE"
+    },
+    {
+      "relation": "replacement_label_prints",
+      "conname": "replacement_label_prints_replacement_piece_id_fkey",
+      "definition": "FOREIGN KEY (replacement_piece_id) REFERENCES production_pieces(id) ON DELETE SET NULL"
+    },
+    {
+      "relation": "replacement_label_prints",
+      "conname": "replacement_label_prints_replacement_request_id_fkey",
+      "definition": "FOREIGN KEY (replacement_request_id) REFERENCES replacement_orders(id) ON DELETE CASCADE"
+    },
+    {
+      "relation": "replacement_labels",
+      "conname": "replacement_labels_original_piece_id_fkey",
+      "definition": "FOREIGN KEY (original_piece_id) REFERENCES production_pieces(id) ON DELETE SET NULL"
+    },
+    {
+      "relation": "replacement_labels",
+      "conname": "replacement_labels_replacement_piece_id_fkey",
+      "definition": "FOREIGN KEY (replacement_piece_id) REFERENCES production_pieces(id) ON DELETE SET NULL"
+    },
+    {
+      "relation": "replacement_labels",
+      "conname": "replacement_labels_replacement_request_id_fkey",
+      "definition": "FOREIGN KEY (replacement_request_id) REFERENCES replacement_orders(id) ON DELETE CASCADE"
+    },
+    {
+      "relation": "replacement_labels",
+      "conname": "replacement_labels_template_id_fkey",
+      "definition": "FOREIGN KEY (template_id) REFERENCES label_templates(id) ON DELETE SET NULL"
+    },
+    {
+      "relation": "shipment_exceptions",
+      "conname": "shipment_exceptions_approved_by_fkey",
+      "definition": "FOREIGN KEY (approved_by) REFERENCES auth.users(id) ON DELETE SET NULL"
+    },
+    {
+      "relation": "shipment_exceptions",
+      "conname": "shipment_exceptions_created_by_fkey",
+      "definition": "FOREIGN KEY (created_by) REFERENCES auth.users(id) ON DELETE SET NULL"
+    },
+    {
+      "relation": "shipment_exceptions",
+      "conname": "shipment_exceptions_piece_id_fkey",
+      "definition": "FOREIGN KEY (piece_id) REFERENCES production_pieces(id) ON DELETE SET NULL"
+    },
+    {
+      "relation": "shipment_exceptions",
+      "conname": "shipment_exceptions_shipment_id_fkey",
+      "definition": "FOREIGN KEY (shipment_id) REFERENCES shipments(id) ON DELETE CASCADE"
+    },
+    {
+      "relation": "shipment_exceptions",
+      "conname": "shipment_exceptions_volume_id_fkey",
+      "definition": "FOREIGN KEY (volume_id) REFERENCES packing_volumes(id) ON DELETE SET NULL"
+    },
+    {
+      "relation": "shipment_scans",
+      "conname": "shipment_scans_operator_id_fkey",
+      "definition": "FOREIGN KEY (operator_id) REFERENCES operators(id) ON DELETE SET NULL"
+    },
+    {
+      "relation": "shipment_scans",
+      "conname": "shipment_scans_piece_id_fkey",
+      "definition": "FOREIGN KEY (piece_id) REFERENCES production_pieces(id) ON DELETE SET NULL"
+    },
+    {
+      "relation": "shipment_scans",
+      "conname": "shipment_scans_shipment_id_fkey",
+      "definition": "FOREIGN KEY (shipment_id) REFERENCES shipments(id) ON DELETE CASCADE"
+    },
+    {
+      "relation": "shipment_scans",
+      "conname": "shipment_scans_volume_id_fkey",
+      "definition": "FOREIGN KEY (volume_id) REFERENCES packing_volumes(id) ON DELETE SET NULL"
+    },
+    {
+      "relation": "shipments",
+      "conname": "shipments_customer_cover_id_fkey",
+      "definition": "FOREIGN KEY (customer_cover_id) REFERENCES customer_covers(id) ON DELETE SET NULL"
+    },
+    {
+      "relation": "shipments",
+      "conname": "shipments_lot_id_fkey",
+      "definition": "FOREIGN KEY (lot_id) REFERENCES production_lots(id) ON DELETE SET NULL"
+    },
+    {
+      "relation": "shipments",
+      "conname": "shipments_order_id_fkey",
+      "definition": "FOREIGN KEY (order_id) REFERENCES production_orders(id) ON DELETE CASCADE"
+    },
+    {
+      "relation": "shipments",
+      "conname": "shipments_shipped_by_fkey",
+      "definition": "FOREIGN KEY (shipped_by) REFERENCES auth.users(id) ON DELETE SET NULL"
+    },
+    {
+      "relation": "system_audit_logs",
+      "conname": "system_audit_logs_user_id_fkey",
+      "definition": "FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE SET NULL"
+    }
+  ]
+}

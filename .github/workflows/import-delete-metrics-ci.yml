@@ -2,7 +2,7 @@ name: PCP deletion and official completion metrics
 on:
   pull_request:
     branches: [main]
-    paths: ['src/lib/pcpBatchDeletionService*', 'src/pages/PromobIntegration*', 'src/pages/OrderConsultation*', 'src/pages/LotIntegrity*', 'src/components/consultation/PieceIdentificationCodes*', 'src/lib/dashboardExternalCompletion*', 'src/components/dashboard/DashboardExternalCompletionNotice*', 'supabase/migrations/*pcp_import_deletion_indexed_atomic*', 'supabase/migrations/*dashboard_external_completion_metrics*', 'supabase/rollbacks/*pcp_import_deletion_indexed_atomic*', 'supabase/rollbacks/*dashboard_external_completion_metrics*', 'tests/import-deletion/**', 'tests/external-metrics/**', '.github/workflows/import-delete-metrics-ci.yml']
+    paths: ['src/lib/scopedPcpResetService*', 'src/components/backups/ScopedPcpResetDialog*', 'src/pages/DownloadsBackups*', 'supabase/migrations/*scoped_pcp_reset*', 'tests/scoped-pcp-reset/**', 'src/lib/pcpBatchDeletionService*', 'src/pages/PromobIntegration*', 'src/pages/OrderConsultation*', 'src/pages/LotIntegrity*', 'src/components/consultation/PieceIdentificationCodes*', 'src/lib/dashboardExternalCompletion*', 'src/components/dashboard/DashboardExternalCompletionNotice*', 'supabase/migrations/*pcp_import_deletion_indexed_atomic*', 'supabase/migrations/*dashboard_external_completion_metrics*', 'supabase/rollbacks/*pcp_import_deletion_indexed_atomic*', 'supabase/rollbacks/*dashboard_external_completion_metrics*', 'tests/import-deletion/**', 'tests/external-metrics/**', '.github/workflows/import-delete-metrics-ci.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,7 +18,9 @@ jobs:
       - run: npm ci
       - name: Atomic deletion, storage receipts, access boundaries and rollback
         run: node tests/import-deletion/database.mjs
+      - name: Selected-lot reset, multi-selection, cross-sector and atomic rollback
+        run: node tests/scoped-pcp-reset/database.mjs
       - name: Audited volume, de-duplication, B1 coverage and rollback
         run: node tests/external-metrics/database.mjs
       - name: User interface and scoped service regressions
-        run: npx vitest run src/lib/pcpBatchDeletionService.test.js src/pages/PromobIntegration.deletion.test.jsx src/lib/dashboardExternalCompletion.test.js src/components/dashboard/DashboardExternalCompletionNotice.test.jsx src/components/consultation/PieceIdentificationCodes.test.jsx src/pages/OrderConsultation.documents.test.jsx src/pages/OrderConsultation.test.jsx src/pages/LotIntegrity.test.jsx src/pages/LotIntegrity.identifiers.test.jsx --maxWorkers=2
+        run: npx vitest run src/lib/scopedPcpResetService.test.js src/components/backups/ScopedPcpResetDialog.test.jsx src/lib/pcpBatchDeletionService.test.js src/pages/PromobIntegration.deletion.test.jsx src/lib/dashboardExternalCompletion.test.js src/components/dashboard/DashboardExternalCompletionNotice.test.jsx src/components/consultation/PieceIdentificationCodes.test.jsx src/pages/OrderConsultation.documents.test.jsx src/pages/OrderConsultation.test.jsx src/pages/LotIntegrity.test.jsx src/pages/LotIntegrity.identifiers.test.jsx --maxWorkers=2
