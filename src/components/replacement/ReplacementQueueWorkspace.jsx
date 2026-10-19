@@ -11,13 +11,14 @@ import ReplacementLabelPreviewModal from './ReplacementLabelPreviewModal';
 
 export default function ReplacementQueueWorkspace({ queue, loading }) {
   const workspace = useSectorWorkspace();
-  const [group, setGroup] = useState('available');
+  const [group, setGroup] = useState(null);
   const [mode, setMode] = useState('all');
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState(null);
   const [printOrder, setPrintOrder] = useState(null);
-  const groups = [['available','Disponíveis agora'],['on_way','A caminho'],['completed','Últimas baixas do turno']];
-  const items = queue[group] || [];
+  const groups = [['available','Disponíveis agora'],['awaiting_release','Solicitadas · aguardando liberação'],['on_way','A caminho'],['completed','Últimas baixas do turno']];
+  const activeGroup = group || (!queue.available?.length && queue.awaiting_release?.length ? 'awaiting_release' : 'available');
+  const items = queue[activeGroup] || [];
   const matches = useMemo(() => items.filter(item => matchesReplacementSearch(item, mode, search)), [items, mode, search]);
   const selected = matches.find(item => item.replacement_order_id === selectedId) || matches[0];
   const detail = useQuery({
@@ -31,9 +32,10 @@ export default function ReplacementQueueWorkspace({ queue, loading }) {
   } : null, [detail.data, selected]);
   return <section className="space-y-4" aria-label="Peças para reposição">
     <div className="space-y-4 rounded-2xl border border-border/60 bg-card p-4">
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Grupos da fila de reposição">{groups.map(([key,label]) => <Button key={key} variant={group === key ? 'default' : 'outline'} aria-pressed={group === key} onClick={() => setGroup(key)}>{label} <span className="ml-2 rounded-full bg-background/20 px-2 tabular-nums">{queue[key]?.length || 0}</span></Button>)}</div>
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Grupos da fila de reposição">{groups.map(([key,label]) => <Button key={key} variant={activeGroup === key ? 'default' : 'outline'} aria-pressed={activeGroup === key} onClick={() => setGroup(key)}>{label} <span className="ml-2 rounded-full bg-background/20 px-2 tabular-nums">{queue[key]?.length || 0}</span></Button>)}</div>
       <ReplacementSearch mode={mode} onModeChange={setMode} value={search} onChange={setSearch} />
       <p className="text-xs text-muted-foreground">A pesquisa filtra a fila autorizada desta célula. Selecionar uma peça não registra baixa nem libera etapas anteriores.</p>
+      {activeGroup === 'awaiting_release' && <p role="status" className="text-sm text-amber-800">Estas peças já têm solicitação de reposição e aguardam aprovação/liberação para produzir. {Number(queue.summary?.awaiting_release) > items.length && <>Exibindo {items.length} de {queue.summary.awaiting_release} solicitações; consulte a página Reposição para ver todas.</>}</p>}
     </div>
     {loading && !items.length ? <p role="status" className="flex gap-2 p-5"><RefreshCw className="h-4 w-4 animate-spin" />Carregando peças…</p> : !matches.length ? <div className="rounded-2xl border border-dashed border-border bg-card p-8 text-center"><PackageCheck className="mx-auto mb-2 h-6 w-6 text-muted-foreground" /><p>Nenhuma peça corresponde à busca neste grupo.</p></div> : <div className="grid items-start gap-4 xl:grid-cols-[300px_minmax(0,1fr)]">
       <aside aria-label="Selecionar peça da fila" className="max-h-[70vh] space-y-2 overflow-y-auto rounded-2xl border border-border/60 bg-card p-2">
@@ -44,7 +46,7 @@ export default function ReplacementQueueWorkspace({ queue, loading }) {
         </button>; })}
       </aside>
       <div className="min-w-0 rounded-2xl border border-border/60 bg-card p-4 sm:p-5" key={selected.replacement_order_id}>
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2"><p className="font-mono text-sm font-semibold">{selected.replacement_code}</p><span className="rounded-full bg-secondary px-3 py-1 text-xs font-semibold">{groups.find(([key]) => key === group)?.[1]}</span></div>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2"><p className="font-mono text-sm font-semibold">{selected.replacement_code}</p><span className="rounded-full bg-secondary px-3 py-1 text-xs font-semibold">{groups.find(([key]) => key === activeGroup)?.[1]}</span></div>
         {detail.isPending ? <p role="status">Carregando dados da peça…</p> : detail.isError ? <div role="alert"><p>Não foi possível confirmar os detalhes desta reposição.</p><Button variant="outline" className="mt-3" onClick={() => detail.refetch()}>Tentar novamente</Button></div> : <ReplacementPieceDetails order={currentOrder} currentStep={selected.current_step} completed={currentOrder.status === 'completed'} onPrint={setPrintOrder} />}
       </div>
     </div>}
