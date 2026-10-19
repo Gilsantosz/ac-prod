@@ -203,6 +203,16 @@ describe('filtros conectados aos indicadores e gráficos', () => {
     expect(screen.getByTestId('executive-kpis').querySelector('[data-kpi="produced"] .executive-kpi-value')).toHaveTextContent(/^40$/);
     expect(data('lot-scope')).toEqual({ operational: true, scopeKey: 'filter-test-admin:all' });
   });
+  it('modo TV mantém as baixas nos cards e gráficos sem mostrar o aviso de CSV', async () => {
+    const today = new Date().toLocaleDateString('en-CA');
+    mocks.production.mockResolvedValue([row(today, 'Corte', 40, '1º Turno', { metric_unit: 'pieces', pieces_quantity: 40, source: 'collection_fabric_v3' })]);
+    mocks.external.mockResolvedValue({ version: 1, entries: [{ id: 'csv-tv', date: today, hour: '10:00', cell: 'Corte', shift: 'Não informado no arquivo', source: 'official_missing_csv', entry_mode: 'external_completion', produced: 100, pieces_quantity: 100, metric_unit: 'pieces', is_additive: true, _externalCompletion: true }], cutting: [], coverage: {}, warnings: ['Data da conciliação'] });
+    mount(() => <Dashboard kioskModeOverride />);
+    await waitFor(() => expect(screen.getByTestId('executive-kpis').querySelector('[data-kpi="produced"] .executive-kpi-value')).toHaveTextContent(/^140$/));
+    expect(screen.queryByLabelText('Origem das conclusões por CSV')).not.toBeInTheDocument();
+    expect(screen.queryByText('Informações das baixas por CSV')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Os cards e gráficos somam/)).not.toBeInTheDocument();
+  });
 
   it('trocar setor recupera uma unidade com produção quando a unidade anterior não existe no novo recorte', async () => {
     const user = mount(Dashboard);

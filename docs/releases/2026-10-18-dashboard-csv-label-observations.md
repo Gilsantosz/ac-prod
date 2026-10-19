@@ -10,6 +10,8 @@ O lote 15921 tem 2.096 peças finalizadas e 7 faltantes. As 9.480 operações ad
 
 As etiquetas de reposição usam o mesmo PDF vetorial de 105 × 90 mm da consulta. A prévia e a impressão deixam de acrescentar `REPOSIÇÃO`, o identificador REP e a via às observações. Os recibos de impressão e motivos de reimpressão continuam no histórico interno. Avisos reais de bloqueio, códigos, data/hora e advertência de desenho não oficial permanecem.
 
+O aviso de origem dos dados fica em uma linha neutra, “Informações das baixas por CSV”, com explicações, cobertura B1 e área de corte recolhidas. O usuário pode abrir e fechar os detalhes. O aviso inteiro, inclusive seus estados de carregamento e erro, não é renderizado no modo TV; os dados de baixas continuam alimentando os cards e gráficos.
+
 Validação: regressões SQL da projeção e rollback; cenários de permissões e raiz de outro setor; testes do modelo, prévia, PDF real e auditoria da impressão; regressões operacionais e de progresso parcial; lint, tipos e build. A migração verifica o corpo, dono, configuração e ACL existentes e inclui rollback protegido que restaura a função anterior sem excluir dados.
 
 Produção: projeto `ac-prod` / `uozuzdfvnufsjsonswag`, migração registrada `20261019004355`, função otimizada com MD5 do corpo `85632dd452e4f318db944d762b76b862`. O wrapper público e os grants continuam idênticos. A tela em produção foi atualizada e voltou a mostrar as operações por célula e a cobertura B1.
