@@ -283,8 +283,8 @@ export default function OrderConsultation() {
     {validTarget && detail.isPending && <p role="status" className="text-sm text-muted-foreground">Conferindo peças e classificações…</p>}
     {data?.found === false && <div role="status" className="rounded-xl border border-border p-6 text-sm">Registro não disponível no setor atual. Faça uma nova busca ou selecione o setor autorizado correspondente.</div>}
 
+    {validTarget && kind==='general_lot' && sector?.id && detail.data?.found !== false && <ExternalPackagingPanel key={`${sector.id}:${sector.generation}:${id}`} batchId={id} sectorId={sector.id} onApplied={onReconciliationApplied} onDataLoaded={onReconciliationLoaded} refreshToken={`${reconciliationRefresh}:${detail.dataUpdatedAt}`} />}
     {data?.found && summary && <>
-      {kind==='general_lot' && <ExternalPackagingPanel key={`${sector?.id}:${sector?.generation}:${id}`} batchId={id} sectorId={sector?.id} onApplied={onReconciliationApplied} onDataLoaded={onReconciliationLoaded} refreshToken={`${reconciliationRefresh}:${detail.dataUpdatedAt}`} />}
       {kind==='general_lot' && <section className="space-y-3 rounded-2xl border border-primary/25 bg-primary/5 p-4" aria-label="Visualização da consulta">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div><h3 className="text-sm font-semibold">{missingOnly ? 'Consulta das peças faltantes' : 'Consulta do lote completo'}</h3>

@@ -261,7 +261,6 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
     finally { busy.current = false; if (operationScope === currentScope.current) setWorking(false); }
   };
 
-  if (!loading && !error && !canMutate && !data?.active && !data?.latest) return null;
   return <section className="space-y-4 rounded-2xl border border-border/60 bg-card p-4 shadow-sm sm:p-5" aria-label="Conciliação de embalagem por CSV">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div><h2 className="flex items-center gap-2 font-semibold"><PackageCheck className="size-5" />Faltantes de embalagem por CSV</h2>
@@ -272,6 +271,7 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
       </div>
     </div>
     {loading && <p role="status" className="text-sm text-muted-foreground">Carregando conciliação…</p>}
+    {!loading && data?.can_mutate === false && <p role="status" className="text-sm text-muted-foreground">Seu perfil tem acesso de consulta. Para enviar ou aplicar um CSV, é necessária a permissão “Conciliar faltantes por CSV”.</p>}
     {error && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
     {applying && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
       <p role="status">Conciliação em processamento: {number(applying.processed)} de {number(applying.total)} peças. O arquivo vigente anterior é preservado até a conclusão.</p>

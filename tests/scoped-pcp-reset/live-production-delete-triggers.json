@@ -1,0 +1,213 @@
+{
+  "project_ref": "uozuzdfvnufsjsonswag",
+  "captured_on": "2026-10-18",
+  "functions": [
+    {
+      "signature": "sync_realtime_counter_from_production_entry()",
+      "source": "CREATE OR REPLACE FUNCTION public.sync_realtime_counter_from_production_entry()\n RETURNS trigger\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\nDECLARE\n  v_qty numeric;\nBEGIN\n  IF TG_OP IN ('UPDATE', 'DELETE') AND COALESCE(OLD.approval_status, 'valid') = 'valid' THEN\n    v_qty := COALESCE(NULLIF(OLD.realized_quantity, 0), OLD.produced, 0);\n    PERFORM public.adjust_production_realtime_counter(\n      OLD.date, OLD.lot_id, OLD.lot_code, OLD.load_number, OLD.order_number,\n      COALESCE(OLD.customer_name, OLD.customer_legal_name), OLD.environment_name,\n      OLD.cell, OLD.machine_id, OLD.machine_name, OLD.metric_unit, OLD.metric_unit_label,\n      0, -v_qty, 0, 0, 0\n    );\n  END IF;\n\n  IF TG_OP IN ('INSERT', 'UPDATE') AND COALESCE(NEW.approval_status, 'valid') = 'valid' THEN\n    v_qty := COALESCE(NULLIF(NEW.realized_quantity, 0), NEW.produced, 0);\n    PERFORM public.adjust_production_realtime_counter(\n      NEW.date, NEW.lot_id, NEW.lot_code, NEW.load_number, NEW.order_number,\n      COALESCE(NEW.customer_name, NEW.customer_legal_name), NEW.environment_name,\n      NEW.cell, NEW.machine_id, NEW.machine_name, NEW.metric_unit, NEW.metric_unit_label,\n      0, v_qty, 0, 0, 0\n    );\n  END IF;\n\n  IF TG_OP = 'DELETE' THEN\n    RETURN OLD;\n  END IF;\n  RETURN NEW;\nEND;\n$function$\n"
+    },
+    {
+      "signature": "sync_production_lot_stage_aggregate()",
+      "source": "CREATE OR REPLACE FUNCTION public.sync_production_lot_stage_aggregate()\n RETURNS trigger\n LANGUAGE plpgsql\n SET search_path TO 'pg_catalog', 'public'\nAS $function$\nDECLARE\n  v_old_is_approved boolean := false;\n  v_new_is_approved boolean := false;\n  v_same_fact boolean := false;\nBEGIN\n  IF TG_OP IN ('UPDATE', 'DELETE') THEN\n    v_old_is_approved :=\n      OLD.status = 'approved'\n      AND OLD.lot_id IS NOT NULL\n      AND NULLIF(btrim(OLD.step_name), '') IS NOT NULL;\n  END IF;\n\n  IF TG_OP IN ('INSERT', 'UPDATE') THEN\n    v_new_is_approved :=\n      NEW.status = 'approved'\n      AND NEW.lot_id IS NOT NULL\n      AND NULLIF(btrim(NEW.step_name), '') IS NOT NULL;\n  END IF;\n\n  IF TG_OP = 'UPDATE' AND v_old_is_approved AND v_new_is_approved THEN\n    v_same_fact :=\n      OLD.lot_id = NEW.lot_id\n      AND lower(btrim(OLD.step_name)) = lower(btrim(NEW.step_name))\n      AND OLD.quantity = NEW.quantity;\n  END IF;\n\n  IF v_old_is_approved AND NOT v_same_fact THEN\n    UPDATE public.production_lot_stage_aggregates\n    SET approved_count = GREATEST(approved_count - GREATEST(OLD.quantity, 1), 0),\n        updated_at = now()\n    WHERE lot_id = OLD.lot_id\n      AND step_code = lower(btrim(OLD.step_name));\n  END IF;\n\n  IF v_new_is_approved AND NOT v_same_fact THEN\n    INSERT INTO public.production_lot_stage_aggregates (\n      lot_id,\n      step_code,\n      approved_count,\n      last_reading_id,\n      last_event_at,\n      updated_at\n    )\n    VALUES (\n      NEW.lot_id,\n      lower(btrim(NEW.step_name)),\n      GREATEST(NEW.quantity, 1),\n      NEW.id,\n      NEW.created_at,\n      now()\n    )\n    ON CONFLICT (lot_id, step_code) DO UPDATE\n    SET approved_count =\n          public.production_lot_stage_aggregates.approved_count\n          + EXCLUDED.approved_count,\n        last_reading_id = EXCLUDED.last_reading_id,\n        last_event_at = EXCLUDED.last_event_at,\n        updated_at = now();\n  END IF;\n\n  RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;\nEND;\n$function$\n"
+    },
+    {
+      "signature": "sync_realtime_counter_from_stage_reading()",
+      "source": "CREATE OR REPLACE FUNCTION public.sync_realtime_counter_from_stage_reading()\n RETURNS trigger\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\nDECLARE\n  v_unit text;\n  v_label text;\n  v_rejected numeric := 0;\n  v_blocked numeric := 0;\n  v_pending numeric := 0;\n  v_qty numeric;\nBEGIN\n  IF TG_OP IN ('UPDATE', 'DELETE') AND OLD.status <> 'approved' THEN\n    v_qty := GREATEST(COALESCE(OLD.quantity, 1), 1);\n    v_unit := public.production_metric_unit_for_cell(OLD.cell_name, OLD.step_name, OLD.operation_name);\n    v_label := public.production_metric_unit_label(v_unit);\n    v_rejected := CASE WHEN OLD.status = 'rejected' THEN -v_qty ELSE 0 END;\n    v_blocked := CASE WHEN OLD.status IN ('blocked', 'duplicated') THEN -v_qty ELSE 0 END;\n    v_pending := CASE WHEN OLD.status = 'pending_review' THEN -v_qty ELSE 0 END;\n\n    PERFORM public.adjust_production_realtime_counter(\n      OLD.date, OLD.lot_id, OLD.lot_code, OLD.load_number, OLD.order_number,\n      OLD.customer_name, OLD.environment_name, OLD.cell_name, OLD.machine_id, OLD.machine_name,\n      v_unit, v_label, 0, 0, v_rejected, v_blocked, v_pending\n    );\n  END IF;\n\n  IF TG_OP IN ('INSERT', 'UPDATE') AND NEW.status <> 'approved' THEN\n    v_qty := GREATEST(COALESCE(NEW.quantity, 1), 1);\n    v_unit := public.production_metric_unit_for_cell(NEW.cell_name, NEW.step_name, NEW.operation_name);\n    v_label := public.production_metric_unit_label(v_unit);\n    v_rejected := CASE WHEN NEW.status = 'rejected' THEN v_qty ELSE 0 END;\n    v_blocked := CASE WHEN NEW.status IN ('blocked', 'duplicated') THEN v_qty ELSE 0 END;\n    v_pending := CASE WHEN NEW.status = 'pending_review' THEN v_qty ELSE 0 END;\n\n    PERFORM public.adjust_production_realtime_counter(\n      NEW.date, NEW.lot_id, NEW.lot_code, NEW.load_number, NEW.order_number,\n      NEW.customer_name, NEW.environment_name, NEW.cell_name, NEW.machine_id, NEW.machine_name,\n      v_unit, v_label, 0, 0, v_rejected, v_blocked, v_pending\n    );\n  END IF;\n\n  IF TG_OP = 'DELETE' THEN\n    RETURN OLD;\n  END IF;\n  RETURN NEW;\nEND;\n$function$\n"
+    },
+    {
+      "signature": "sync_replacement_trail_from_reading()",
+      "source": "CREATE OR REPLACE FUNCTION public.sync_replacement_trail_from_reading()\n RETURNS trigger\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public', 'pg_temp'\nAS $function$\nbegin\n  if tg_op = 'UPDATE' and\n    row(old.piece_id, old.step_name, old.status) is not distinct from\n    row(new.piece_id, new.step_name, new.status) then\n    return null;\n  end if;\n  if tg_op = 'UPDATE' and old.piece_id is distinct from new.piece_id then\n    perform public.reconcile_replacement_piece_trail(old.piece_id);\n  end if;\n\n  perform public.reconcile_replacement_piece_trail(\n    case when tg_op = 'DELETE' then old.piece_id else new.piece_id end\n  );\n  return null;\nend;\n$function$\n"
+    },
+    {
+      "signature": "adjust_production_realtime_counter(date,uuid,text,text,text,text,text,text,uuid,text,text,text,numeric,numeric,numeric,numeric,numeric)",
+      "source": "CREATE OR REPLACE FUNCTION public.adjust_production_realtime_counter(p_date date, p_lot_id uuid, p_lot_code text, p_load_number text, p_order_number text, p_customer_name text, p_environment_name text, p_cell_name text, p_machine_id uuid, p_machine_name text, p_metric_unit text, p_metric_unit_label text, p_planned_delta numeric DEFAULT 0, p_approved_delta numeric DEFAULT 0, p_rejected_delta numeric DEFAULT 0, p_blocked_delta numeric DEFAULT 0, p_pending_delta numeric DEFAULT 0)\n RETURNS void\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\nDECLARE\n  v_zero uuid := '00000000-0000-0000-0000-000000000000'::uuid;\n  v_cell text := NULLIF(TRIM(p_cell_name), '');\n  v_unit text := COALESCE(NULLIF(p_metric_unit, ''), public.production_metric_unit_for_cell(p_cell_name, NULL, NULL), 'pieces');\n  v_label text := COALESCE(NULLIF(p_metric_unit_label, ''), public.production_metric_unit_label(v_unit));\nBEGIN\n  IF p_date IS NULL OR v_cell IS NULL THEN\n    RETURN;\n  END IF;\n\n  IF COALESCE(p_planned_delta, 0) = 0\n     AND COALESCE(p_approved_delta, 0) = 0\n     AND COALESCE(p_rejected_delta, 0) = 0\n     AND COALESCE(p_blocked_delta, 0) = 0\n     AND COALESCE(p_pending_delta, 0) = 0 THEN\n    RETURN;\n  END IF;\n\n  INSERT INTO public.production_realtime_counters (\n    date, lot_id, lot_code, load_number, order_number, customer_name, environment_name,\n    cell_name, machine_id, machine_name, metric_unit, metric_unit_label,\n    planned_quantity, approved_quantity, rejected_quantity, blocked_quantity, pending_quantity,\n    updated_at\n  ) VALUES (\n    p_date, p_lot_id, p_lot_code, p_load_number, p_order_number, p_customer_name, p_environment_name,\n    v_cell, p_machine_id, p_machine_name, v_unit, v_label,\n    COALESCE(p_planned_delta, 0),\n    COALESCE(p_approved_delta, 0),\n    COALESCE(p_rejected_delta, 0),\n    COALESCE(p_blocked_delta, 0),\n    COALESCE(p_pending_delta, 0),\n    now()\n  )\n  ON CONFLICT (\n    date,\n    (COALESCE(lot_id, '00000000-0000-0000-0000-000000000000'::uuid)),\n    (COALESCE(load_number, '')),\n    (COALESCE(order_number, '')),\n    (COALESCE(environment_name, '')),\n    cell_name,\n    (COALESCE(machine_id, '00000000-0000-0000-0000-000000000000'::uuid))\n  )\n  DO UPDATE SET\n    lot_code = COALESCE(EXCLUDED.lot_code, public.production_realtime_counters.lot_code),\n    customer_name = COALESCE(EXCLUDED.customer_name, public.production_realtime_counters.customer_name),\n    machine_name = COALESCE(EXCLUDED.machine_name, public.production_realtime_counters.machine_name),\n    metric_unit = COALESCE(EXCLUDED.metric_unit, public.production_realtime_counters.metric_unit),\n    metric_unit_label = COALESCE(EXCLUDED.metric_unit_label, public.production_realtime_counters.metric_unit_label),\n    planned_quantity = GREATEST(public.production_realtime_counters.planned_quantity + EXCLUDED.planned_quantity, 0),\n    approved_quantity = GREATEST(public.production_realtime_counters.approved_quantity + EXCLUDED.approved_quantity, 0),\n    rejected_quantity = GREATEST(public.production_realtime_counters.rejected_quantity + EXCLUDED.rejected_quantity, 0),\n    blocked_quantity = GREATEST(public.production_realtime_counters.blocked_quantity + EXCLUDED.blocked_quantity, 0),\n    pending_quantity = GREATEST(public.production_realtime_counters.pending_quantity + EXCLUDED.pending_quantity, 0),\n    updated_at = now();\n\n  DELETE FROM public.production_realtime_counters\n  WHERE date = p_date\n    AND COALESCE(lot_id, v_zero) = COALESCE(p_lot_id, v_zero)\n    AND COALESCE(load_number, '') = COALESCE(p_load_number, '')\n    AND COALESCE(order_number, '') = COALESCE(p_order_number, '')\n    AND COALESCE(environment_name, '') = COALESCE(p_environment_name, '')\n    AND cell_name = v_cell\n    AND COALESCE(machine_id, v_zero) = COALESCE(p_machine_id, v_zero)\n    AND COALESCE(planned_quantity, 0) <= 0\n    AND COALESCE(approved_quantity, 0) <= 0\n    AND COALESCE(rejected_quantity, 0) <= 0\n    AND COALESCE(blocked_quantity, 0) <= 0\n    AND COALESCE(pending_quantity, 0) <= 0;\nEND;\n$function$\n",
+      "hash": "848a872a90d8acee798e7747c0194b80"
+    },
+    {
+      "signature": "normalize_production_name(text)",
+      "source": "CREATE OR REPLACE FUNCTION public.normalize_production_name(p_value text)\n RETURNS text\n LANGUAGE sql\n IMMUTABLE PARALLEL SAFE\n SET search_path TO ''\nAS $function$\n  select regexp_replace(\n    translate(\n      lower(trim(coalesce(p_value, ''))),\n      'áàâãäéèêëíìîïóòôõöúùûüç',\n      'aaaaaeeeeiiiiooooouuuuc'\n    ),\n    '[^a-z0-9]+',\n    '',\n    'g'\n  );\n$function$\n",
+      "hash": "a224a5075cc82844f4f357351788bcf9"
+    },
+    {
+      "signature": "production_metric_unit_for_cell(text,text,text)",
+      "source": "CREATE OR REPLACE FUNCTION public.production_metric_unit_for_cell(p_cell text DEFAULT NULL::text, p_step text DEFAULT NULL::text, p_operation text DEFAULT NULL::text)\n RETURNS text\n LANGUAGE plpgsql\n IMMUTABLE\n SET search_path TO 'pg_catalog', 'public', 'extensions'\nAS $function$\nDECLARE\n  v_text text := lower(concat_ws(' ', p_cell, p_step, p_operation));\nBEGIN\n  IF v_text ILIKE '%corte%' OR v_text ILIKE '%seccion%' THEN\n    RETURN 'sheets';\n  END IF;\n  IF v_text ILIKE '%bord%' OR v_text ILIKE '%coladeira%' THEN\n    RETURN 'meters';\n  END IF;\n  IF v_text ILIKE '%usin%' OR v_text ILIKE '%fura%' OR v_text ILIKE '%cnc%' THEN\n    RETURN 'pieces';\n  END IF;\n  IF v_text ILIKE '%marcen%' OR v_text ILIKE '%embalag%' OR v_text ILIKE '%expedi%' THEN\n    RETURN 'pieces';\n  END IF;\n  RETURN 'pieces';\nEND;\n$function$\n",
+      "hash": "966740b2cf0546ef923b4b2145d5bc9a"
+    },
+    {
+      "signature": "production_metric_unit_label(text)",
+      "source": "CREATE OR REPLACE FUNCTION public.production_metric_unit_label(p_unit text)\n RETURNS text\n LANGUAGE sql\n IMMUTABLE\n SET search_path TO 'pg_catalog', 'public', 'extensions'\nAS $function$\n  SELECT CASE p_unit\n    WHEN 'sheets' THEN 'chapas'\n    WHEN 'meters' THEN 'metros'\n    WHEN 'covers' THEN 'capas'\n    ELSE 'peças'\n  END\n$function$\n",
+      "hash": "d156671c566237c6ee06a04ddf23e738"
+    },
+    {
+      "signature": "reconcile_replacement_piece_trail(uuid)",
+      "source": "CREATE OR REPLACE FUNCTION public.reconcile_replacement_piece_trail(p_piece_id uuid)\n RETURNS void\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public', 'pg_temp'\nAS $function$\ndeclare\n  v_piece public.production_pieces%rowtype;\n  v_route text[] := '{}'::text[];\n  v_completed text[] := '{}'::text[];\n  v_next_step text;\n  v_is_complete boolean := false;\nbegin\n  if p_piece_id is null then return; end if;\n\n  select * into v_piece from sector_workspace.production_pieces where id = p_piece_id and is_replacement is true for no key update;\n  if v_piece.id is null or coalesce(v_piece.is_replacement, false) is false then return; end if;\n\n  select coalesce(array_agg(route.step_code order by route.first_position), '{}'::text[])\n    into v_route\n  from (\n    select normalized.step_code, min(normalized.position) as first_position\n    from (\n      select public.normalize_replacement_step_code(source.raw_step) as step_code, source.position\n      from unnest(coalesce(v_piece.route_steps, '{}'::text[])) with ordinality as source(raw_step, position)\n    ) normalized\n    where normalized.step_code is not null\n    group by normalized.step_code\n  ) route;\n\n  if cardinality(v_route) = 0 then return; end if;\n\n  select coalesce(array_agg(route.step_code order by route.position), '{}'::text[])\n    into v_completed\n  from unnest(v_route) with ordinality as route(step_code, position)\n  where exists (\n    select 1 from sector_workspace.production_stage_readings reading\n    where reading.piece_id = v_piece.id and reading.status = 'approved'\n      and public.normalize_replacement_step_code(reading.step_name) = route.step_code\n  );\n\n  select route.step_code into v_next_step\n  from unnest(v_route) with ordinality as route(step_code, position)\n  where not (route.step_code = any(v_completed))\n  order by route.position limit 1;\n\n  v_is_complete := v_next_step is null;\n\n  update public.production_pieces\n  set completed_steps = v_completed, current_stage = coalesce(v_next_step, 'Concluída'),\n      status = case when v_is_complete then 'completed' else 'in_progress' end,\n      production_status = case when v_is_complete then 'completed' else 'approved' end,\n      replacement_status = case when v_is_complete then 'replaced' else 'in_production' end,\n      updated_at = now()\n  where id = v_piece.id;\n\n  update public.replacement_orders\n  set status = case when v_is_complete then 'completed' else 'in_production' end,\n      completed_at = case when v_is_complete then coalesce(completed_at, now()) else null end,\n      updated_at = now()\n  where replacement_piece_id = v_piece.id and status <> 'cancelled';\n\n  update public.production_pieces original\n  set replacement_status = case when v_is_complete then 'replaced' else 'in_production' end,\n      status = case when v_is_complete then 'replaced' else original.status end,\n      updated_at = now()\n  where original.id = v_piece.original_piece_id;\n\n  perform public.reconcile_general_lot_completion(v_piece.pcp_import_batch_id);\nend;\n$function$\n",
+      "hash": "5807053c83daaff2bd67b91f9bb566d1"
+    },
+    {
+      "signature": "sync_realtime_counter_from_production_entry()",
+      "source": "CREATE OR REPLACE FUNCTION public.sync_realtime_counter_from_production_entry()\n RETURNS trigger\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\nDECLARE\n  v_qty numeric;\nBEGIN\n  IF TG_OP IN ('UPDATE', 'DELETE') AND COALESCE(OLD.approval_status, 'valid') = 'valid' THEN\n    v_qty := COALESCE(NULLIF(OLD.realized_quantity, 0), OLD.produced, 0);\n    PERFORM public.adjust_production_realtime_counter(\n      OLD.date, OLD.lot_id, OLD.lot_code, OLD.load_number, OLD.order_number,\n      COALESCE(OLD.customer_name, OLD.customer_legal_name), OLD.environment_name,\n      OLD.cell, OLD.machine_id, OLD.machine_name, OLD.metric_unit, OLD.metric_unit_label,\n      0, -v_qty, 0, 0, 0\n    );\n  END IF;\n\n  IF TG_OP IN ('INSERT', 'UPDATE') AND COALESCE(NEW.approval_status, 'valid') = 'valid' THEN\n    v_qty := COALESCE(NULLIF(NEW.realized_quantity, 0), NEW.produced, 0);\n    PERFORM public.adjust_production_realtime_counter(\n      NEW.date, NEW.lot_id, NEW.lot_code, NEW.load_number, NEW.order_number,\n      COALESCE(NEW.customer_name, NEW.customer_legal_name), NEW.environment_name,\n      NEW.cell, NEW.machine_id, NEW.machine_name, NEW.metric_unit, NEW.metric_unit_label,\n      0, v_qty, 0, 0, 0\n    );\n  END IF;\n\n  IF TG_OP = 'DELETE' THEN\n    RETURN OLD;\n  END IF;\n  RETURN NEW;\nEND;\n$function$\n",
+      "hash": "6bb67df02741a9181d9e2e06a572b840"
+    },
+    {
+      "source": "CREATE OR REPLACE FUNCTION private.sector_is_admin()\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\n  SELECT coalesce((SELECT p.active IS TRUE AND p.role='admin'\n    FROM public.profiles p WHERE p.id=(SELECT auth.uid())),false);\n$function$\n",
+      "signature": "private.sector_is_admin()"
+    },
+    {
+      "source": "CREATE OR REPLACE FUNCTION private.ws_candidate_sectors(p_relation text, p_row jsonb)\n RETURNS uuid[]\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\nDECLARE choices uuid[]:='{}'; candidate uuid; edge record; label text; field text; primary_id text;\nBEGIN\nprimary_id:=p_row->>'id'; SELECT id INTO candidate FROM public.sectors WHERE id::text=p_row->>'sector_id'; IF candidate IS NOT NULL THEN choices:=array_append(choices,candidate); END IF;\nIF p_relation='cells' THEN SELECT sector_id INTO candidate FROM public.sector_cells WHERE cell_id::text=primary_id; RETURN array_remove(ARRAY[candidate],NULL);\nELSIF p_relation='operators' THEN SELECT CASE WHEN count(DISTINCT sector_id)=1 THEN min(sector_id::text)::uuid END INTO candidate FROM public.sector_operators WHERE operator_id::text=primary_id; RETURN array_remove(ARRAY[candidate],NULL); END IF;\nFOREACH field IN ARRAY ARRAY['cell_name','cell','origin_cell_name','cell_name_snapshot','current_cell'] LOOP\nlabel:=nullif(btrim(p_row->>field),''); IF label IS NOT NULL THEN choices:=choices || ARRAY(SELECT DISTINCT sc.sector_id FROM public.sector_cells sc JOIN public.cells c ON c.id=sc.cell_id WHERE lower(regexp_replace(btrim(c.name),'\\s+',' ','g'))=lower(regexp_replace(label,'\\s+',' ','g'))); END IF; END LOOP;\nFOREACH field IN ARRAY ARRAY['cell_id','origin_cell_id','primary_cell_id'] LOOP SELECT sector_id INTO candidate FROM public.sector_cells WHERE cell_id::text=p_row->>field; IF candidate IS NOT NULL THEN choices:=array_append(choices,candidate); END IF; END LOOP;\nFOR edge IN SELECT * FROM private.ws_edges WHERE relation_name=p_relation LOOP\nIF nullif(p_row->>edge.column_name,'') IS NOT NULL THEN SELECT sector_id INTO candidate FROM private.ws_ownership WHERE relation_name=edge.parent_relation AND resource_id=p_row->>edge.column_name; IF candidate IS NOT NULL THEN choices:=array_append(choices,candidate); END IF; END IF; END LOOP;\nRETURN ARRAY(SELECT DISTINCT x FROM unnest(choices) x WHERE x IS NOT NULL); END; $function$\n",
+      "signature": "private.ws_candidate_sectors(text,jsonb)"
+    },
+    {
+      "source": "CREATE OR REPLACE FUNCTION private.ws_infer_sector(p_relation text, p_row jsonb)\n RETURNS uuid\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$ SELECT CASE WHEN cardinality(choices)=1 THEN choices[1] END FROM (SELECT private.ws_candidate_sectors(p_relation,p_row) choices) v; $function$\n",
+      "signature": "private.ws_infer_sector(text,jsonb)"
+    },
+    {
+      "source": "CREATE OR REPLACE FUNCTION private.ws_matches(p_relation text, p_row jsonb)\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$ SELECT private.ws_matches_in_sector(private.ws_requested_sector(),p_relation,p_row); $function$\n",
+      "signature": "private.ws_matches(text,jsonb)"
+    },
+    {
+      "source": "CREATE OR REPLACE FUNCTION private.ws_matches_in_sector(selected uuid, p_relation text, p_row jsonb)\n RETURNS boolean\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\nDECLARE assigned uuid;\nBEGIN\n -- Selection is an additional restriction, never the authorization boundary.\n -- Headerless trusted maintenance retains its established service contract.\n IF selected IS NULL AND (auth.role()='service_role' OR auth.role() IS NULL AND auth.uid() IS NULL) THEN RETURN true; END IF;\n IF auth.role() IS DISTINCT FROM 'service_role' THEN\n   IF auth.uid() IS NULL OR NOT EXISTS(SELECT 1 FROM public.profiles WHERE id=auth.uid() AND active IS TRUE) THEN RETURN false; END IF;\n   IF selected IS NULL AND private.sector_is_admin() THEN RETURN true; END IF;\n END IF;\n IF p_relation='profiles' THEN\n   RETURN p_row->>'id'=auth.uid()::text OR p_row->>'role'='admin' OR EXISTS(\n     SELECT 1 FROM public.sector_profiles WHERE profile_id::text=p_row->>'id'\n       AND (selected IS NULL OR sector_id=selected) AND (auth.role()='service_role' OR private.sector_can_read(sector_id)));\n ELSIF p_relation='cells' THEN\n   RETURN EXISTS(SELECT 1 FROM public.sector_cells WHERE cell_id::text=p_row->>'id'\n     AND (selected IS NULL OR sector_id=selected) AND (auth.role()='service_role' OR private.sector_can_read(sector_id)));\n ELSIF p_relation='operators' THEN\n   RETURN EXISTS(SELECT 1 FROM public.sector_operators WHERE operator_id::text=p_row->>'id'\n     AND (selected IS NULL OR sector_id=selected) AND (auth.role()='service_role' OR private.sector_can_read(sector_id)));\n END IF;\n SELECT sector_id INTO assigned FROM private.ws_ownership WHERE relation_name=p_relation AND resource_id=p_row->>'id';\n -- Scan enrollment assigns only complete, nonconflicting parent lineage.\n -- Never infer a partially assigned scan into an authorized sector.\n IF p_relation='shipment_scans' AND assigned IS NULL THEN RETURN false; END IF;\n -- Company-wide holidays have an explicit shared-calendar contract in the\n -- existing RLS boundary; they must remain available to OEE in each sector.\n IF p_relation='workday_calendar' AND assigned IS NULL AND nullif(btrim(p_row->>'cell'),'') IS NULL\n    AND nullif(p_row->>'sector_id','') IS NULL THEN\n   RETURN auth.role()='service_role' OR EXISTS(SELECT 1 FROM public.sectors s WHERE private.sector_can_read(s.id));\n END IF;\n assigned:=coalesce(assigned,private.ws_infer_sector(p_relation,p_row));\n RETURN assigned IS NOT NULL AND (selected IS NULL OR assigned=selected)\n   AND (auth.role()='service_role' OR private.sector_can_read(assigned));\nEND; $function$\n"
+    },
+    {
+      "source": "CREATE OR REPLACE FUNCTION private.ws_guard_write()\n RETURNS trigger\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\nDECLARE selected uuid:=private.ws_requested_sector(); body jsonb; assigned uuid; inferred uuid; edge record; parent_sector uuid; candidate_sectors uuid[];\nBEGIN\n IF TG_TABLE_NAME='profiles' THEN RETURN CASE WHEN TG_OP='DELETE' THEN OLD ELSE NEW END; END IF;\n body:=CASE WHEN TG_OP='DELETE' THEN to_jsonb(OLD) ELSE to_jsonb(NEW) END;\n SELECT sector_id INTO assigned FROM private.ws_ownership WHERE relation_name=(TG_TABLE_NAME::text COLLATE pg_catalog.\"default\") AND resource_id=body->>'id';\n IF TG_OP='DELETE' THEN\n   IF NOT private.ws_matches((TG_TABLE_NAME::text COLLATE pg_catalog.\"default\"),body) THEN RAISE EXCEPTION 'WORKSPACE_WRITE_DENIED' USING errcode='42501'; END IF;\n   -- Root metadata is retained for audit/history instead of cascading industrial facts.\n   RETURN OLD;\n END IF;\n candidate_sectors:=private.ws_candidate_sectors((TG_TABLE_NAME::text COLLATE pg_catalog.\"default\"),body);\n inferred:=CASE WHEN cardinality(candidate_sectors)=1 THEN candidate_sectors[1] END;\n IF auth.role()='authenticated' THEN\n   IF NOT EXISTS(SELECT 1 FROM public.profiles WHERE id=auth.uid() AND active IS TRUE)\n      OR NOT (selected IS NULL AND private.sector_is_admin()\n        OR selected IS NULL AND TG_TABLE_NAME IN('cells','operators') AND private.ws_matches((TG_TABLE_NAME::text COLLATE pg_catalog.\"default\"),body)\n        OR TG_TABLE_NAME='workday_calendar' AND assigned IS NULL AND nullif(btrim(body->>'cell'),'') IS NULL AND private.ws_matches((TG_TABLE_NAME::text COLLATE pg_catalog.\"default\"),body)\n        OR coalesce(assigned,inferred,selected) IS NOT NULL AND private.sector_can_read(coalesce(assigned,inferred,selected))) THEN\n     RAISE EXCEPTION 'WORKSPACE_WRITE_DENIED' USING errcode='42501';\n   END IF;\n   IF TG_OP='UPDATE' AND NOT private.ws_matches((TG_TABLE_NAME::text COLLATE pg_catalog.\"default\"),to_jsonb(OLD)) THEN\n     RAISE EXCEPTION 'WORKSPACE_WRITE_DENIED' USING errcode='42501';\n   END IF;\n   IF EXISTS(SELECT 1 FROM unnest(candidate_sectors) x WHERE NOT private.sector_can_read(x)) THEN\n     RAISE EXCEPTION 'WORKSPACE_PARENT_DENIED' USING errcode='42501';\n   END IF;\n   IF cardinality(candidate_sectors)>1\n      OR assigned IS NOT NULL AND EXISTS(SELECT 1 FROM unnest(candidate_sectors) x WHERE x<>assigned) THEN\n     RAISE EXCEPTION 'WORKSPACE_CONFLICTING_LINEAGE' USING errcode='42501';\n   END IF;\n   IF selected IS NULL AND NOT private.sector_is_admin() THEN\n     FOR edge IN SELECT * FROM private.ws_edges WHERE relation_name=(TG_TABLE_NAME::text COLLATE pg_catalog.\"default\") LOOP\n       SELECT sector_id INTO parent_sector FROM private.ws_ownership\n         WHERE relation_name=edge.parent_relation AND resource_id=body->>edge.column_name;\n       IF parent_sector IS NULL AND nullif(body->>edge.column_name,'') IS NOT NULL AND edge.parent_relation NOT IN('cells','production_machines') THEN\n         RAISE EXCEPTION 'WORKSPACE_PARENT_UNASSIGNED' USING errcode='42501';\n       END IF;\n     END LOOP;\n   END IF;\n END IF;\n IF selected IS NOT NULL THEN\n   IF EXISTS(SELECT 1 FROM unnest(candidate_sectors) x WHERE x<>selected) THEN\n     RAISE EXCEPTION 'WORKSPACE_CONFLICTING_LINEAGE' USING errcode='42501';\n   END IF;\n   IF assigned IS NOT NULL AND assigned<>selected OR inferred IS NOT NULL AND inferred<>selected THEN\n     RAISE EXCEPTION 'WORKSPACE_WRITE_DENIED' USING errcode='42501';\n   END IF;\n   -- Check each known parent individually; conflicting parents cannot collapse to NULL then pass.\n   FOR edge IN SELECT * FROM private.ws_edges WHERE relation_name=(TG_TABLE_NAME::text COLLATE pg_catalog.\"default\") LOOP\n     SELECT sector_id INTO parent_sector FROM private.ws_ownership\n       WHERE relation_name=edge.parent_relation AND resource_id=body->>edge.column_name;\n     IF parent_sector IS NOT NULL AND parent_sector<>selected THEN RAISE EXCEPTION 'WORKSPACE_PARENT_DENIED' USING errcode='42501'; END IF;\n     IF parent_sector IS NULL AND nullif(body->>edge.column_name,'') IS NOT NULL AND edge.parent_relation NOT IN('cells','production_machines') THEN\n       RAISE EXCEPTION 'WORKSPACE_PARENT_UNASSIGNED' USING errcode='42501';\n     END IF;\n   END LOOP;\n   IF TG_OP='UPDATE' AND NOT private.ws_matches((TG_TABLE_NAME::text COLLATE pg_catalog.\"default\"),to_jsonb(OLD)) THEN\n     RAISE EXCEPTION 'WORKSPACE_WRITE_DENIED' USING errcode='42501';\n   END IF;\n END IF;\n IF TG_TABLE_NAME='production_stage_readings' AND auth.uid() IS NOT NULL AND auth.role()<>'service_role'\n     AND (inferred IS NULL OR NOT private.sector_can_read(inferred)) THEN\n   RAISE EXCEPTION 'WORKSPACE_READING_SCOPE_REQUIRED' USING errcode='42501';\n END IF;\n IF body->>'id' IS NOT NULL AND coalesce(assigned,inferred,selected) IS NOT NULL AND TG_TABLE_NAME NOT IN('cells','operators')\n    AND NOT (TG_TABLE_NAME='workday_calendar' AND assigned IS NULL AND nullif(btrim(body->>'cell'),'') IS NULL AND nullif(body->>'sector_id','') IS NULL) THEN\n   INSERT INTO private.ws_ownership(relation_name,resource_id,sector_id,source)\n   VALUES(TG_TABLE_NAME,body->>'id',coalesce(assigned,inferred,selected),CASE WHEN selected IS NULL THEN 'linked' ELSE 'request' END)\n   ON CONFLICT DO NOTHING;\n END IF;\n RETURN NEW;\nEND; $function$\n"
+    }
+  ],
+  "triggers": [
+    "CREATE TRIGGER trg_sync_realtime_counter_entries AFTER INSERT OR DELETE OR UPDATE ON public.production_entries FOR EACH ROW EXECUTE FUNCTION sync_realtime_counter_from_production_entry()",
+    "CREATE TRIGGER trg_sync_production_lot_stage_aggregate AFTER INSERT ON public.production_stage_readings FOR EACH ROW WHEN ((COALESCE((new.pipeline_version)::integer, 2) <> 3)) EXECUTE FUNCTION sync_production_lot_stage_aggregate()",
+    "CREATE TRIGGER trg_sync_production_lot_stage_aggregate__v3_delete_guard AFTER DELETE ON public.production_stage_readings FOR EACH ROW WHEN ((COALESCE((old.pipeline_version)::integer, 2) <> 3)) EXECUTE FUNCTION sync_production_lot_stage_aggregate()",
+    "CREATE TRIGGER trg_sync_production_lot_stage_aggregate__v3_update_guard AFTER UPDATE OF status, lot_id, step_name, quantity ON public.production_stage_readings FOR EACH ROW WHEN ((COALESCE((new.pipeline_version)::integer, (old.pipeline_version)::integer, 2) <> 3)) EXECUTE FUNCTION sync_production_lot_stage_aggregate()",
+    "CREATE TRIGGER trg_sync_realtime_counter_stage_readings AFTER INSERT ON public.production_stage_readings FOR EACH ROW WHEN ((COALESCE((new.pipeline_version)::integer, 2) <> 3)) EXECUTE FUNCTION sync_realtime_counter_from_stage_reading()",
+    "CREATE TRIGGER trg_sync_realtime_counter_stage_readings__v3_delete_guard AFTER DELETE ON public.production_stage_readings FOR EACH ROW WHEN ((COALESCE((old.pipeline_version)::integer, 2) <> 3)) EXECUTE FUNCTION sync_realtime_counter_from_stage_reading()",
+    "CREATE TRIGGER trg_sync_realtime_counter_stage_readings__v3_update_guard AFTER UPDATE ON public.production_stage_readings FOR EACH ROW WHEN ((COALESCE((new.pipeline_version)::integer, (old.pipeline_version)::integer, 2) <> 3)) EXECUTE FUNCTION sync_realtime_counter_from_stage_reading()",
+    "CREATE CONSTRAINT TRIGGER trg_sync_replacement_trail_from_reading AFTER INSERT OR DELETE OR UPDATE ON public.production_stage_readings DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION sync_replacement_trail_from_reading()",
+    "CREATE TRIGGER ws_sector_write_guard BEFORE INSERT OR UPDATE OR DELETE ON public.production_lot_stage_aggregates FOR EACH ROW EXECUTE FUNCTION private.ws_guard_write()",
+    "CREATE TRIGGER ws_sector_write_guard BEFORE INSERT OR UPDATE OR DELETE ON public.production_realtime_counters FOR EACH ROW EXECUTE FUNCTION private.ws_guard_write()",
+    "CREATE TRIGGER ws_sector_write_guard BEFORE INSERT OR UPDATE OR DELETE ON public.production_entries FOR EACH ROW EXECUTE FUNCTION private.ws_guard_write()",
+    "CREATE TRIGGER ws_sector_write_guard BEFORE INSERT OR UPDATE OR DELETE ON public.production_stage_readings FOR EACH ROW EXECUTE FUNCTION private.ws_guard_write()"
+  ],
+  "indexes": [
+    "CREATE UNIQUE INDEX uq_production_realtime_counters ON public.production_realtime_counters USING btree (date, COALESCE(lot_id, '00000000-0000-0000-0000-000000000000'::uuid), COALESCE(load_number, ''::text), COALESCE(order_number, ''::text), COALESCE(environment_name, ''::text), cell_name, COALESCE(machine_id, '00000000-0000-0000-0000-000000000000'::uuid))"
+  ],
+  "workspace_edges": [
+    {
+      "column_name": "lot_item_id",
+      "relation_name": "production_entries",
+      "parent_relation": "lot_items"
+    },
+    {
+      "column_name": "occurrence_id",
+      "relation_name": "production_stage_readings",
+      "parent_relation": "occurrences"
+    },
+    {
+      "column_name": "occurrence_id",
+      "relation_name": "production_entries",
+      "parent_relation": "occurrences"
+    },
+    {
+      "column_name": "production_entry_id",
+      "relation_name": "production_stage_readings",
+      "parent_relation": "production_entries"
+    },
+    {
+      "column_name": "correction_of",
+      "relation_name": "production_entries",
+      "parent_relation": "production_entries"
+    },
+    {
+      "column_name": "item_id",
+      "relation_name": "production_stage_readings",
+      "parent_relation": "production_lot_items"
+    },
+    {
+      "column_name": "lot_id",
+      "relation_name": "production_stage_readings",
+      "parent_relation": "production_lots"
+    },
+    {
+      "column_name": "lot_id",
+      "relation_name": "production_realtime_counters",
+      "parent_relation": "production_lots"
+    },
+    {
+      "column_name": "lot_id",
+      "relation_name": "production_lot_stage_aggregates",
+      "parent_relation": "production_lots"
+    },
+    {
+      "column_name": "lot_id",
+      "relation_name": "production_entries",
+      "parent_relation": "production_lots"
+    },
+    {
+      "column_name": "machine_id",
+      "relation_name": "production_stage_readings",
+      "parent_relation": "production_machines"
+    },
+    {
+      "column_name": "machine_id",
+      "relation_name": "production_realtime_counters",
+      "parent_relation": "production_machines"
+    },
+    {
+      "column_name": "machine_id",
+      "relation_name": "production_entries",
+      "parent_relation": "production_machines"
+    },
+    {
+      "column_name": "order_item_id",
+      "relation_name": "production_stage_readings",
+      "parent_relation": "production_order_items"
+    },
+    {
+      "column_name": "order_item_id",
+      "relation_name": "production_entries",
+      "parent_relation": "production_order_items"
+    },
+    {
+      "column_name": "production_order_id",
+      "relation_name": "production_stage_readings",
+      "parent_relation": "production_orders"
+    },
+    {
+      "column_name": "order_id",
+      "relation_name": "production_entries",
+      "parent_relation": "production_orders"
+    },
+    {
+      "column_name": "production_order_id",
+      "relation_name": "production_entries",
+      "parent_relation": "production_orders"
+    },
+    {
+      "column_name": "piece_id",
+      "relation_name": "production_stage_readings",
+      "parent_relation": "production_pieces"
+    },
+    {
+      "column_name": "rework_of_reading_id",
+      "relation_name": "production_stage_readings",
+      "parent_relation": "production_stage_readings"
+    },
+    {
+      "column_name": "last_reading_id",
+      "relation_name": "production_lot_stage_aggregates",
+      "parent_relation": "production_stage_readings"
+    },
+    {
+      "column_name": "rework_of_reading_id",
+      "relation_name": "production_entries",
+      "parent_relation": "production_stage_readings"
+    },
+    {
+      "column_name": "tag_id",
+      "relation_name": "production_stage_readings",
+      "parent_relation": "production_tags"
+    },
+    {
+      "column_name": "pcp_import_batch_id",
+      "relation_name": "production_entries",
+      "parent_relation": "promob_import_batches"
+    }
+  ]
+}

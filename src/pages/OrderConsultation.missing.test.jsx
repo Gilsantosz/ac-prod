@@ -40,6 +40,25 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); client?.clear(); });
 
+it('mounts the CSV panel while lot details load and keeps the same instance when they arrive', async () => {
+  let finishLoad;
+  mocks.load.mockImplementationOnce(()=>new Promise(resolve=>{finishLoad=resolve;}));
+  renderPage();
+  const panel=screen.getByRole('region',{name:'Painel de conciliação de teste'});
+  await act(async()=>{finishLoad(snapshot(20));});
+  expect(await screen.findByRole('button',{name:/Peças faltantes do CSV 7/})).toBeInTheDocument();
+  expect(screen.getByRole('region',{name:'Painel de conciliação de teste'})).toBe(panel);
+});
+
+it('preserves the CSV panel instance when a background lot-detail refresh fails', async () => {
+  renderPage();await screen.findByRole('button',{name:/Peças faltantes do CSV 7/});
+  const panel=screen.getByRole('region',{name:'Painel de conciliação de teste'});
+  mocks.load.mockRejectedValueOnce(new Error('Falha temporária nos detalhes do lote'));
+  await userEvent.click(screen.getByRole('button',{name:'Atualizar',exact:true}));
+  expect(await screen.findByText('Falha temporária nos detalhes do lote')).toBeInTheDocument();
+  expect(screen.getByRole('region',{name:'Painel de conciliação de teste'})).toBe(panel);
+});
+
 it('updates cards from the whole missing set, starts compact and prints all selected hidden missing rows only', async () => {
   const user = userEvent.setup(); renderPage();
   await screen.findByRole('button', { name: /Peças faltantes do CSV 7/ });
