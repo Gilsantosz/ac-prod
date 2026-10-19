@@ -3,6 +3,7 @@ const mocks = vi.hoisted(() => ({ canonical: vi.fn(), sources: vi.fn(), draw: vi
 vi.mock('./replacementCanonicalService', () => ({ getCanonicalReplacementOrder: mocks.canonical }));
 vi.mock('./replacementPieceDrawingService', () => ({ loadReplacementLabelSources: mocks.sources }));
 vi.mock('./pieceLabelDrawingService', () => ({ loadPieceLabelDrawings: mocks.draw }));
+vi.mock('./orderConsultationService', () => ({ loadPieceLabelSources: vi.fn() }));
 vi.mock('./exportPieceLabels', () => ({ createPieceLabelsPdf: mocks.pdf }));
 vi.mock('./replacementLabelService', () => ({ recordReplacementLabelPrint: mocks.record }));
 vi.mock('./pieceLabelPrint.mjs', () => ({ retainPieceLabelPdf: mocks.retain }));
@@ -30,6 +31,25 @@ describe('PDF auditado de reposição', () => {
     const internal = await prepareReplacementLabels([order]);
     expect(internal.labels[0]).toMatchObject({ RASTREABILIDADE: '', IDENTIFICACAO_INTERNA: 'PCP-SEM-ETIQUETA-1' });
   });
+  it('omite a observação de reposição na prévia e no PDF real, mantendo códigos e data', async () => {
+    const { labels } = await prepareReplacementLabels([order], { generatedAt: new Date('2026-10-18T12:00:00Z') });
+    expect(labels[0].OBS).toBe('—');
+    const { createPieceLabelsPdf } = await vi.importActual('./exportPieceLabels');
+    const doc = await createPieceLabelsPdf(labels);
+    const page = doc.internal.pages[1].join('\n');
+    expect(page).not.toMatch(/REPOSI|REP-1|Obs\./i);
+    expect(page).toContain('(10093116) Tj');
+    expect(page).toContain('(FUN01.000232339) Tj');
+    expect(page).toContain('(18/10/2026) Tj');
+    expect(page).toContain('(09:00:00) Tj');
+    expect(doc.internal.pageSize.getWidth()).toBeCloseTo(105, 3);
+    expect(doc.internal.pageSize.getHeight()).toBeCloseTo(90, 3);
+  });
+  it('preserva o aviso real de bloqueio sem substituí-lo por identificação de reposição', async () => {
+    mocks.canonical.mockResolvedValue({ ...order, original_piece: { ...order.original_piece, is_blocked: true, block_reason: 'Conferir material' } });
+    const prepared = await prepareReplacementLabels([order]);
+    expect(prepared.labels[0].OBS).toBe('BLOQUEADA: Conferir material');
+  });
   it('valida o PDF antes de registrar a via e abre o arquivo sem download intermediário', async () => {
     const sequence = [];
     mocks.pdf.mockImplementation(async () => { sequence.push('pdf'); return { output: () => new Blob(['PDF']) }; });
@@ -38,7 +58,8 @@ describe('PDF auditado de reposição', () => {
     expect(sequence).toEqual(['pdf','record','pdf']);
     expect(mocks.record).toHaveBeenCalledWith(expect.objectContaining({ replacementOrderId: 'o1', reprintReason: 'Etiqueta danificada' }));
     expect(viewer.location.replace).toHaveBeenCalledWith('blob:label');
-    expect(mocks.pdf.mock.lastCall[0][0].OBS).toContain('2ª via');
+    expect(mocks.pdf.mock.lastCall[0][0].OBS).toBe('—');
+    expect(mocks.pdf.mock.lastCall[0][0].OBS).not.toMatch(/reposi|REP-1|via/i);
   });
   it('não registra vias se o PDF não couber ou se a ordem estiver cancelada', async () => {
     mocks.pdf.mockRejectedValueOnce(new Error('Código não cabe'));

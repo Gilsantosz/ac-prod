@@ -38,7 +38,6 @@ export async function prepareReplacementLabels(orders, { generatedAt = new Date(
     const physical = Boolean(trace) && !/^(MARCENARIA-|PCP-SEM-ETIQUETA-)/.test(trace);
     label.RASTREABILIDADE = physical ? trace : '';
     label.IDENTIFICACAO_INTERNA = physical ? '' : trace;
-    label.OBS = `REPOSIÇÃO ${canonical[index].replacement_code}`;
   });
   const drawings = await loadPieceLabelDrawings(labels, assertWorkspace);
   assertWorkspace();
@@ -56,8 +55,7 @@ export async function exportReplacementLabels(orders, { feedOrientation = 'wide'
   let registered = 0;
   try {
     const prepared = await prepareReplacementLabels(orders);
-    // Reserve space for the via text and preflight every barcode/page before writing the ledger.
-    prepared.labels.forEach((label,index) => { label.OBS = `REPOSIÇÃO ${prepared.orders[index].replacement_code} · 999999ª via`; });
+    // Preflight every barcode/page before writing the internal print ledger.
     await createPieceLabelsPdf(prepared.labels, { feedOrientation });
     assertWorkspace();
     if (viewer.closed) throw new Error('A aba do PDF foi fechada. Nenhuma via foi registrada.');
@@ -68,7 +66,6 @@ export async function exportReplacementLabels(orders, { feedOrientation = 'wide'
         reprintReason, reprintReasonDetails, printerName: 'PDF 105 × 90 mm / seleção no visualizador' });
       registered++;
       receipts.push(receipt);
-      prepared.labels[index].OBS = `REPOSIÇÃO ${prepared.orders[index].replacement_code} · ${receipt.copy_number}ª via`;
     }
     const doc = await createPieceLabelsPdf(prepared.labels, { feedOrientation });
     assertWorkspace();
