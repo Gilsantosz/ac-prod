@@ -55,9 +55,12 @@ export async function getCanonicalReplacementOrder(orderId) {
 
 export async function replacementSearchFilters({ search = null, searchMode = 'all' } = {}, signal) {
   const assertWorkspace = beginWorkspaceExport();
-  if (!['all', 'lot', 'order', 'barcode', 'machining'].includes(searchMode)) throw new Error('Tipo de busca inválido.');
+  if (!['all', 'name', 'lot', 'order', 'barcode', 'machining'].includes(searchMode)) throw new Error('Tipo de busca inválido.');
   const term = String(search || '').trim();
   if (term.length > 80) throw new Error('Use até 80 caracteres na busca.');
+  // Names and broad searches are filtered beside the orders before pagination.
+  // A list of matching piece IDs would truncate common names or create huge URLs.
+  if (term && ['name', 'all'].includes(searchMode)) return '';
   let pieceIds = [];
   if (term && ['all', 'barcode', 'machining'].includes(searchMode)) {
     const fields = searchMode === 'barcode' ? ['traceability_code', 'piece_uid'] : searchMode === 'machining' ? ['piece_code'] : ['traceability_code', 'piece_code'];
@@ -105,9 +108,12 @@ export async function getCanonicalReplacementOrders({
   const assertWorkspace = beginWorkspaceExport();
   const searchFilter = await replacementSearchFilters({ search, searchMode }, signal);
   assertWorkspace();
-  let query = supabase
-    .from('replacement_orders')
-    .select('*', { count: 'exact' });
+  const term = String(search || '').trim();
+  let query = term && ['name', 'all'].includes(searchMode)
+    ? supabase.rpc('search_replacement_orders_by_name_v1', {
+      p_search: term, p_include_other_fields: searchMode === 'all',
+    }, { count: 'exact' })
+    : supabase.from('replacement_orders').select('*', { count: 'exact' });
 
   if (status && status !== 'all') query = query.eq('status', status);
   else if (statuses?.length) query = query.in('status', statuses);

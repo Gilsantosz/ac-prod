@@ -10,6 +10,19 @@ import ReplacementQueueWorkspace from './ReplacementQueueWorkspace';
 const records = [0,1].map(n => ({ id: `o${n}`, replacement_order_id: `o${n}`, replacement_code: `REP-${n}`, canonical_barcode: `1009311${n+6}`, general_lot_code: '15921', order_number: '146390', status: 'released', current_step: 'edge', completed_steps: ['cut'], route_steps: ['cut','edge'], original_piece: { id: `p${n}`, traceability_code: `1009311${n+6}`, piece_code: 'FUN01.000232339', piece_name: `FUNDO ${n}`, length: 2500, width: 986.5, thickness: 6, material: 'MDF OFF WHITE 2750X1850X6MM' } }));
 beforeEach(() => { cleanup(); mocks.context.mockImplementation(async id => records.find(row => row.id === id)); mocks.drawing.mockResolvedValue({ label: null, warnings: [] }); });
 describe('ficha de reposição na própria página', () => {
+  it('filtra pelo nome parcial sem acentos usando o seletor Nome da peça', async () => {
+    const named = records.map((row,i) => ({ ...row, original_piece: { ...row.original_piece, piece_name: i === 0 ? 'RÉGUA DE ACABAMENTO' : 'PORTA' } }));
+    mocks.context.mockImplementation(async id => named.find(row => row.id === id));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><ReplacementQueueWorkspace queue={{ available: named }} /></QueryClientProvider>);
+    const user = userEvent.setup();
+    await user.selectOptions(screen.getByLabelText('Pesquisar reposição por'),'name');
+    await user.type(screen.getByLabelText('Busca de peças para reposição'),'regua');
+    expect(within(screen.getByRole('complementary')).getAllByRole('button')).toHaveLength(1);
+    expect(await screen.findByRole('heading',{name:'RÉGUA DE ACABAMENTO',exact:true})).toBeInTheDocument();
+    expect(within(screen.getByRole('complementary')).queryByText('PORTA')).not.toBeInTheDocument();
+    client.clear();
+  });
   it('mostra solicitações pendentes automaticamente quando ainda não há peças liberadas', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<QueryClientProvider client={client}><ReplacementQueueWorkspace queue={{ available: [], awaiting_release: [{ ...records[0], status: 'requested' }], summary: { awaiting_release: 250 } }} /></QueryClientProvider>);

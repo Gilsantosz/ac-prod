@@ -13,9 +13,12 @@ export async function fetchReplacementReportRows({ tab = 'active', status = 'all
   const searchFilter = await replacementSearchFilters({ search, searchMode });
   if (searchFilter === null) return { rows: [], snapshotAt };
   const createQuery = () => {
-    let query = supabase
-      .from('replacement_orders')
-      .select('id, replacement_code, reason, defect_name, priority, status, lot_code, general_lot_code, order_number, customer_name, environment_name, origin_cell_name, rejection_stage, operator_name, approved_at, released_at, completed_at, cancelled_at, notes, created_at, updated_at')
+    const term = String(search || '').trim();
+    const base = term && ['name', 'all'].includes(searchMode)
+      ? supabase.rpc('search_replacement_orders_by_name_v1', {
+        p_search: term, p_include_other_fields: searchMode === 'all',
+      }) : supabase.from('replacement_orders');
+    let query = base.select('id, replacement_code, reason, defect_name, priority, status, lot_code, general_lot_code, order_number, customer_name, environment_name, origin_cell_name, rejection_stage, operator_name, approved_at, released_at, completed_at, cancelled_at, notes, created_at, updated_at')
       .lte('created_at', snapshotAt)
       .order('created_at', { ascending: false });
     if (status !== 'all') query = query.eq('status', status);

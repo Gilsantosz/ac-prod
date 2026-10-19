@@ -45,7 +45,8 @@ export function createSectorRuntime() {
       const ownProfile = url.pathname.endsWith('/profiles') && url.searchParams.get('id') === `eq.${captured.context?.accountId}`;
       if (captured.context && !CONTROL_RPCS.has(rpc) && !ownProfile) headers.set('x-client-info', `${WORKSPACE_HEADER_PREFIX}${captured.context.id}`);
       const method = String(init.method || (typeof input !== 'string' && input.method) || 'GET').toUpperCase();
-      const isRead = ['GET', 'HEAD'].includes(method) || (rpc && /^(get_|list_|has_|can_|current_|resolve_production_context$)/.test(rpc));
+      const isRead = ['GET', 'HEAD'].includes(method) || rpc === 'search_replacement_orders_by_name_v1'
+        || (rpc && /^(get_|list_|has_|can_|current_|resolve_production_context$)/.test(rpc));
       const controller = new AbortController();
       const originalSignal = init.signal || (typeof input !== 'string' ? input.signal : undefined);
       const onAbort = () => controller.abort();

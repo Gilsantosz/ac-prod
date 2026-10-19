@@ -38,3 +38,6 @@ jobs:
 
       - name: Unit tests
         run: npm run test:unit
+
+      - name: Piece-name search, RLS, pagination and rollback
+        run: node tests/quality/replacement-name-search.test.mjs

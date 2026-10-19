@@ -93,4 +93,27 @@ describe('replacementCanonicalService', () => {
     expect(filters[0]).toContain('general_lot_code.ilike."%15921),status.eq.completed%"');
     expect(filters[0]).toContain('lot_code.ilike."%15921),status.eq.completed%"');
   });
+  it.each(['name', 'all'])('busca nomes em %s no servidor antes da paginação e hidrata só a página', async searchMode => {
+    const query = { eq: vi.fn().mockReturnThis(), in: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(),
+      range: vi.fn().mockResolvedValue({ data: [{ id: 'order-1' }], count: 123 }) };
+    const from = vi.spyOn(supabase, 'from');
+    const rpc = vi.spyOn(supabase, 'rpc').mockImplementation(name => name === 'search_replacement_orders_by_name_v1'
+      ? query : Promise.resolve({ data: context }));
+    const result = await getCanonicalReplacementOrders({ search: 'regua', searchMode, priority: 'high', statuses: ['released'], limit: 24, offset: 48 });
+    expect(rpc).toHaveBeenCalledWith('search_replacement_orders_by_name_v1', {
+      p_search: 'regua', p_include_other_fields: searchMode === 'all',
+    }, { count: 'exact' });
+    expect(from).not.toHaveBeenCalled();
+    expect(query.range).toHaveBeenCalledWith(48, 71);
+    expect(query.in).toHaveBeenCalledWith('status', ['released']);
+    expect(query.eq).toHaveBeenCalledWith('priority', 'high');
+    expect(result.count).toBe(123);
+    expect(result.orders).toHaveLength(1);
+  });
+  it('valida modo e tamanho antes de consultar o servidor', async () => {
+    const rpc = vi.spyOn(supabase, 'rpc');
+    await expect(getCanonicalReplacementOrders({ searchMode: 'invalido', search: 'regua' })).rejects.toThrow('Tipo de busca inválido');
+    await expect(getCanonicalReplacementOrders({ searchMode: 'name', search: 'x'.repeat(81) })).rejects.toThrow('80 caracteres');
+    expect(rpc).not.toHaveBeenCalled();
+  });
 });

@@ -37,13 +37,17 @@ export function matchesReplacementSearch(order, mode, search) {
   const term = String(search || '').trim().toLocaleUpperCase('pt-BR');
   if (!term) return true;
   const piece = replacementDisplayPiece(order);
-  const fields = mode === 'lot' ? [piece.general_lot_code, order.client_lot_code, order.lot_code]
+  const names = [piece.piece_name, order.original_piece?.piece_name, order.replacement_piece?.piece_name];
+  const fields = mode === 'name' ? names
+    : mode === 'lot' ? [piece.general_lot_code, order.client_lot_code, order.lot_code]
     : mode === 'order' ? [piece.order_number]
     : mode === 'barcode' ? [piece.traceability_code, order.original_piece?.traceability_code]
     : mode === 'machining' ? [piece.machining_code]
-    : [piece.general_lot_code, piece.order_number, piece.traceability_code, piece.machining_code, piece.piece_name, piece.customer_name, order.replacement_code];
+    : [piece.general_lot_code, piece.order_number, piece.traceability_code, piece.machining_code, ...names, piece.customer_name, order.replacement_code];
   return fields.some(field => {
     const candidate = String(field || '').toLocaleUpperCase('pt-BR');
-    return ['barcode', 'machining'].includes(mode) ? candidate === term : candidate.includes(term);
+    if (['barcode', 'machining'].includes(mode)) return candidate === term;
+    const withoutAccents = text => text.normalize('NFD').replace(/\p{M}/gu, '');
+    return ['name', 'all'].includes(mode) ? withoutAccents(candidate).includes(withoutAccents(term)) : candidate.includes(term);
   });
 }

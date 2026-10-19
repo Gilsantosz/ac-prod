@@ -1,10 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-const mocks = vi.hoisted(() => ({ filters: vi.fn(), from: vi.fn() }));
-vi.mock('@/lib/supabaseClient', () => ({ supabase: { from: mocks.from } }));
+const mocks = vi.hoisted(() => ({ filters: vi.fn(), from: vi.fn(), rpc: vi.fn() }));
+vi.mock('@/lib/supabaseClient', () => ({ supabase: { from: mocks.from, rpc: mocks.rpc } }));
 vi.mock('@/lib/replacementCanonicalService', () => ({ replacementSearchFilters: mocks.filters }));
 import { fetchReplacementReportRows } from './replacementReportData';
 beforeEach(() => vi.clearAllMocks());
 describe('filtros do relatório de reposições', () => {
+  it.each(['name','all'])('exporta apenas os nomes filtrados em %s, mantendo status e prioridade', async searchMode => {
+    mocks.filters.mockResolvedValue('');
+    const query = { select: vi.fn().mockReturnThis(), lte: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(), in: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), range: vi.fn().mockResolvedValue({ data: [{ id: 'regua' }] }) };
+    mocks.rpc.mockReturnValue(query);
+    const result = await fetchReplacementReportRows({ search: 'regua', searchMode, priority: 'high' });
+    expect(mocks.rpc).toHaveBeenCalledWith('search_replacement_orders_by_name_v1', { p_search: 'regua', p_include_other_fields: searchMode === 'all' });
+    expect(mocks.from).not.toHaveBeenCalled();
+    expect(query.in).toHaveBeenCalledWith('status', expect.arrayContaining(['requested','released']));
+    expect(query.eq).toHaveBeenCalledWith('priority','high');
+    expect(result.rows).toEqual([{ id: 'regua' }]);
+  });
   it('exporta a mesma busca exata de usinagem e status exibida na página', async () => {
     mocks.filters.mockResolvedValue('original_piece_id.in.(piece-1)');
     const query = { select: vi.fn().mockReturnThis(), lte: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(), in: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), or: vi.fn().mockReturnThis(), range: vi.fn().mockResolvedValue({ data: [{ id: 'rep1' }] }) };
