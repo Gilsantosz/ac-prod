@@ -32,6 +32,18 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('painel de faltantes de embalagem por arquivo', () => {
+  it('keeps the empty panel visible after the server confirms read-only access', async () => {
+    let finishLoad;
+    service.loadExternalPackaging.mockImplementationOnce(() => new Promise(resolve => { finishLoad = resolve; }));
+    render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" />);
+    const panel=screen.getByRole('region',{name:'Conciliação de embalagem por CSV'});
+    await act(async()=>{finishLoad({...base,can_mutate:false});});
+    expect(screen.getByRole('region',{name:'Conciliação de embalagem por CSV'})).toBe(panel);
+    expect(screen.getByText(/Seu perfil tem acesso de consulta/)).toBeInTheDocument();
+    expect(screen.getByText('Nenhum arquivo de faltantes foi confirmado para este lote.')).toBeInTheDocument();
+    expect(screen.queryByRole('button',{name:'Conciliar faltantes por CSV'})).not.toBeInTheDocument();
+    expect(service.confirmExternalPackaging).not.toHaveBeenCalled();
+  });
   it('shows persisted missing pieces and original file to viewers without granting mutation controls', async () => {
     service.loadExternalPackaging.mockResolvedValue({ ...base, can_mutate: false, active: { ...summary, state: 'completed' }, rows: [missing] });
     render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" />);

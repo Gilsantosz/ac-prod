@@ -13,15 +13,26 @@ const apply=(plan,ids=plan.batch_ids)=>val('SELECT public.apply_pcp_lot_reset_v1
 async function scope(user=actor,s=sector){await db.exec('RESET ROLE');await db.query("SELECT set_config('request.jwt.claim.sub',$1,false),set_config('test.sector',$2,false)",[user||'',s||'']);await db.exec('SET ROLE authenticated');}
 async function seed(){
  await db.exec('RESET ROLE');
- const tables=(await db.query("SELECT n.nspname||'.'||c.relname name FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE c.relkind='r' AND n.nspname IN('public','private','storage')")).rows;
+ const tables=(await db.query("SELECT n.nspname||'.'||c.relname name FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE c.relkind='r' AND n.nspname IN('public','private','storage') AND c.relname<>'ws_edges'")).rows;
  await db.exec('TRUNCATE '+tables.map(x=>x.name).join(',')+' CASCADE');
  await db.query("INSERT INTO public.profiles(id,role,active,permissions)VALUES($1,'admin',true,'{}')",[actor]);
+ await scope();await db.exec('RESET ROLE');
  for(const [b,l,o,p,code]of[[b1,l1,o1,p1,'SYN-SELECTED'],[b2,l2,o2,p2,'SYN-PRESERVED']]){
   await db.query("INSERT INTO public.production_orders(id,status)VALUES($1,'planned')",[o]);
   await db.query("INSERT INTO public.promob_import_batches(id,status,imported_by,general_lot_code,file_name)VALUES($1,'processed',$2,$3,'SYNTHETIC.csv')",[b,actor,code]);
   await db.query("INSERT INTO public.production_lots(id,pcp_import_batch_id,production_order_id,order_id,status,current_status)VALUES($1,$2,$3,$3,'planned','planned')",[l,b,o]);
   await db.query("INSERT INTO public.production_pieces(id,piece_uid,piece_name,lot_id,pcp_import_batch_id,production_order_id,status,is_active)VALUES($1,$2,'SYNTHETIC PIECE',$3,$4,$5,'planned',true)",[p,code,l,b,o]);
   for(const[t,key]of[['promob_import_batches',b],['production_lots',l],['production_orders',o],['production_pieces',p]])await db.query('INSERT INTO private.ws_ownership(relation_name,resource_id,sector_id)VALUES($1,$2,$3)',[t,key,sector]);
+ }
+ await scope();
+}
+async function seedProduction(){
+ await seed();await db.exec('RESET ROLE');
+ for(const [lot,piece,batch,offset]of[[l1,p1,b1,300],[l2,p2,b2,400]]){
+  await db.query("INSERT INTO public.production_entries(id,lot_id,pcp_import_batch_id,date,cell,produced,approval_status)VALUES($1,$2,$3,'2026-10-18','Corte',3,'valid')",[id(offset),lot,batch]);
+  for(const [n,status,version]of[[1,'approved',2],[2,'approved',2],[3,'rejected',2],[4,'approved',3]]){
+   await db.query("INSERT INTO public.production_stage_readings(id,lot_id,piece_id,production_entry_id,status,step_name,quantity,pipeline_version,date,cell_name,created_at)VALUES($1,$2,$3,$4,$5,'Corte',1,$6,'2026-10-18','Corte','2026-10-18 12:00:00Z')",[id(offset+n),lot,piece,id(offset),status,version]);
+  }
  }
  await scope();
 }
@@ -42,7 +53,7 @@ try{
  for(const c of fks){if(await val('SELECT to_regclass($1)IS NOT NULL AND to_regclass($2)IS NOT NULL',[c.relation,c.target])&&!await val('SELECT EXISTS(SELECT 1 FROM pg_constraint WHERE conname=$1)',[c.conname]))await db.exec(`ALTER TABLE ${c.relation} ADD CONSTRAINT "${c.conname}" ${c.definition}`);}
  await db.exec(`CREATE FUNCTION private.ws_requested_sector()RETURNS uuid LANGUAGE sql STABLE AS $$SELECT nullif(current_setting('test.sector',true),'')::uuid$$;
  CREATE FUNCTION private.sector_can_read(s uuid)RETURNS boolean LANGUAGE sql STABLE AS $$SELECT s IN('${sector}','${foreignSector}')$$;
- CREATE FUNCTION private.ws_matches_in_sector(s uuid,t text,b jsonb)RETURNS boolean LANGUAGE sql STABLE AS $$SELECT EXISTS(SELECT 1 FROM private.ws_ownership WHERE sector_id=s AND relation_name=t AND resource_id=b->>'id')$$;
+ CREATE FUNCTION private.ws_matches_in_sector(selected uuid,p_relation text,p_row jsonb)RETURNS boolean LANGUAGE sql STABLE AS $$SELECT EXISTS(SELECT 1 FROM private.ws_ownership WHERE sector_id=selected AND relation_name=p_relation AND resource_id=p_row->>'id')$$;
  CREATE FUNCTION public.reset_production_data()RETURNS jsonb LANGUAGE sql AS $$SELECT '{}'::jsonb$$;
  GRANT EXECUTE ON FUNCTION public.reset_production_data() TO authenticated;
  GRANT USAGE ON SCHEMA private,auth,storage TO authenticated;
@@ -51,6 +62,57 @@ try{
  const migration=await read('supabase/migrations/20261019021000_scoped_pcp_reset.sql');
  const baselineHash=await val("SELECT md5(pg_get_functiondef('public.reset_production_data()'::regprocedure))");
  await db.exec(migration.replace('930b10de0683848696a87a3346ffcce3',baselineHash));
+ // Exercise the actual production triggers, not a test-only deletion model.
+ const live=JSON.parse(await read('tests/scoped-pcp-reset/live-production-delete-triggers.json'));
+ await db.exec('CREATE TABLE private.ws_edges(relation_name text,column_name text,parent_relation text);CREATE TABLE public.sectors(id uuid);CREATE TABLE public.cells(id uuid,name text);CREATE TABLE public.sector_cells(sector_id uuid,cell_id uuid);CREATE TABLE public.sector_operators(sector_id uuid,operator_id uuid);CREATE TABLE public.sector_profiles(sector_id uuid,profile_id uuid);');
+ for(const edge of live.workspace_edges)await db.query('INSERT INTO private.ws_edges VALUES($1,$2,$3)',[edge.relation_name,edge.column_name,edge.parent_relation]);
+ await db.exec('CREATE SCHEMA sector_workspace;CREATE VIEW sector_workspace.production_pieces AS SELECT * FROM public.production_pieces;CREATE VIEW sector_workspace.production_stage_readings AS SELECT * FROM public.production_stage_readings;ALTER TABLE public.production_realtime_counters ALTER COLUMN id SET DEFAULT gen_random_uuid();');
+ for(const index of live.indexes)await db.exec(index);
+ for(const fn of live.functions)await db.exec(fn.source);
+ for(const trigger of live.triggers)await db.exec(trigger);
+ // Observe the deletion boundary without replacing any production trigger.
+ // PostgreSQL RI trigger scheduling differs between the WASM harness and the
+ // live server: the production log proves 23503; this probe proves its ordering.
+ await db.exec("CREATE TABLE public.synthetic_reset_delete_order(lot_id uuid,summaries bigint);CREATE FUNCTION public.observe_reset_delete_order()RETURNS trigger LANGUAGE plpgsql AS $$BEGIN INSERT INTO public.synthetic_reset_delete_order SELECT OLD.lot_id,count(*)FROM public.production_lot_stage_aggregates WHERE lot_id=OLD.lot_id;RETURN OLD;END$$;CREATE TRIGGER aaa_observe_reset_delete_order BEFORE DELETE ON public.production_stage_readings FOR EACH ROW EXECUTE FUNCTION public.observe_reset_delete_order();");
+ await seedProduction();
+ await check('the shipped reset reaches reading deletion with a live summary pointing at its source',async()=>{
+  const plan=await preview();
+  await apply(plan);await db.exec('RESET ROLE');assert.equal(Number(await val('SELECT max(summaries)FROM public.synthetic_reset_delete_order')),1);
+ });
+ const attributes=await val("SELECT jsonb_build_object('acl',proacl::text,'owner',proowner,'settings',proconfig,'security_definer',prosecdef)FROM pg_proc WHERE oid='public.apply_pcp_lot_reset_v1(uuid[],text,uuid)'::regprocedure");
+ const orderingMigration=await read('supabase/migrations/20261019025000_scoped_pcp_reset_aggregate_order.sql');
+ await db.exec(orderingMigration);
+ await check('forward correction preserves the exact function owner, ACL and execution settings',async()=>assert.deepEqual(await val("SELECT jsonb_build_object('acl',proacl::text,'owner',proowner,'settings',proconfig,'security_definer',prosecdef)FROM pg_proc WHERE oid='public.apply_pcp_lot_reset_v1(uuid[],text,uuid)'::regprocedure"),attributes));
+ await check('a changed baseline cannot be overwritten or patched twice',async()=>assert.rejects(db.exec(orderingMigration),/SCOPED_PCP_RESET_BASELINE_CHANGED/));
+ const search=JSON.parse(await read('tests/scoped-pcp-reset/live-search-refresh-trigger.json'));
+ await db.exec('CREATE VIEW sector_workspace.production_orders AS SELECT * FROM public.production_orders;CREATE VIEW sector_workspace.production_lots AS SELECT * FROM public.production_lots;CREATE VIEW sector_workspace.production_order_items AS SELECT * FROM public.production_order_items;ALTER TABLE public.production_search_index ALTER COLUMN id SET DEFAULT gen_random_uuid();CREATE UNIQUE INDEX production_search_index_entity_type_entity_id_key ON public.production_search_index(entity_type,entity_id);');
+ await db.exec(search.function);for(const trigger of search.triggers)await db.exec(trigger);
+ async function coverWithLegacyIndex(){
+  await seedProduction();await db.exec('RESET ROLE');
+  await db.query('INSERT INTO public.customer_covers(id,pcp_import_batch_id)VALUES($1,$2)',[id(600),b1]);
+  await db.query('UPDATE public.production_lots SET customer_cover_id=$1 WHERE id=$2',[id(600),l1]);
+  await db.query("DELETE FROM private.ws_ownership WHERE relation_name='production_search_index' AND resource_id IN(SELECT id::text FROM public.production_search_index WHERE entity_id=$1)",[o1]);await scope();
+ }
+ await coverWithLegacyIndex();await check('legacy search index ownership reproduces the second production blocker',async()=>{const plan=await preview();await assert.rejects(apply(plan),/WORKSPACE_WRITE_DENIED/);await db.exec('RESET ROLE');assert.equal(await val('SELECT count(*)FROM public.production_stage_readings'),8);assert.equal(await val('SELECT count(*)FROM private.pcp_reset_receipts'),0);});
+ const searchAttributes=await val("SELECT jsonb_build_object('acl',proacl::text,'owner',proowner,'settings',proconfig,'security_definer',prosecdef)FROM pg_proc WHERE oid='private.ws_candidate_sectors(text,jsonb)'::regprocedure");
+ const searchMigration=await read('supabase/migrations/20261019030000_scoped_pcp_reset_search_lineage.sql');await db.exec(searchMigration);
+ await check('search correction preserves helper owner, privileges and settings',async()=>assert.deepEqual(await val("SELECT jsonb_build_object('acl',proacl::text,'owner',proowner,'settings',proconfig,'security_definer',prosecdef)FROM pg_proc WHERE oid='private.ws_candidate_sectors(text,jsonb)'::regprocedure"),searchAttributes));
+ await check('search correction refuses a changed baseline or a second application',async()=>assert.rejects(db.exec(searchMigration),/SCOPED_PCP_RESET_SEARCH_LINEAGE_BASELINE_CHANGED/));
+ await coverWithLegacyIndex();await check('cover unlink, legacy search refresh and productive reset succeed with real workspace guards',async()=>{const plan=await preview();await apply(plan);await db.exec('RESET ROLE');assert.equal(await val('SELECT count(*)FROM public.customer_covers WHERE id=$1',[id(600)]),0);assert.equal(await val('SELECT count(*)FROM public.production_search_index WHERE entity_id=$1',[o1]),0);assert.equal(await val('SELECT count(*)FROM public.production_stage_readings WHERE lot_id=$1',[l1]),0);assert.equal(await val('SELECT count(*)FROM public.production_stage_readings WHERE lot_id=$1',[l2]),4);assert.equal(await val('SELECT count(*)FROM public.production_search_index WHERE entity_id=$1',[o2]),1);});
+ await seed();await check('derived search lineage requires a live owned root of the exact supported type',async()=>{await db.exec('RESET ROLE');for(const[type,root]of[['production_order',o1],['production_lot',l1],['production_piece',p1]])assert.deepEqual(await val('SELECT private.ws_candidate_sectors($1,$2)', ['production_search_index',{entity_type:type,entity_id:root}]),[sector]);for(const[type,root]of[['other',o1],['production_lot',o1],['production_order',id(999)]])assert.deepEqual(await val('SELECT private.ws_candidate_sectors($1,$2)', ['production_search_index',{entity_type:type,entity_id:root}]),[]);await scope(actor,foreignSector);assert.equal(await val("SELECT private.ws_matches('production_search_index',$1)",[{entity_type:'production_order',entity_id:o1}]),false);});
+ await seed();await check('stale root metadata and conflicting cache ownership do not authorize writes',async()=>{await db.exec('RESET ROLE');await db.query("INSERT INTO private.ws_ownership(relation_name,resource_id,sector_id)VALUES('production_orders',$1,$2)",[id(999),sector]);assert.deepEqual(await val("SELECT private.ws_candidate_sectors('production_search_index',$1)",[{entity_type:'production_order',entity_id:id(999)}]),[]);await db.query("UPDATE private.ws_ownership SET sector_id=$1 WHERE relation_name='production_search_index' AND resource_id IN(SELECT id::text FROM public.production_search_index WHERE entity_id=$2)",[foreignSector,o1]);await assert.rejects(db.query("UPDATE public.production_search_index SET search_text='DENIED' WHERE entity_id=$1",[o1]),/WORKSPACE_WRITE_DENIED|WORKSPACE_CONFLICTING_LINEAGE/);});
+ await seedProduction();
+ await db.exec('RESET ROLE');await db.exec(await read('supabase/migrations/20261019031000_scoped_pcp_reset_reading_fk_indexes.sql'));await scope();
+ await check('selected production history is fully removed with legacy, v3 and counter triggers enabled',async()=>{
+  await db.exec('RESET ROLE');const preserved=await val('SELECT jsonb_agg(to_jsonb(a))FROM public.production_lot_stage_aggregates a WHERE lot_id=$1',[l2]);const counters=await val('SELECT jsonb_agg(to_jsonb(a))FROM public.production_realtime_counters a WHERE lot_id=$1',[l2]);
+  await scope();const plan=await preview();assert.equal(plan.counts.readings,4);assert.equal(plan.counts.entries,1);await apply(plan);
+  await db.exec('RESET ROLE');assert.equal(Number(await val('SELECT max(summaries)FROM public.synthetic_reset_delete_order')),0);for(const t of ['production_stage_readings','production_entries','production_lot_stage_aggregates','production_realtime_counters'])assert.equal(await val('SELECT count(*)FROM public.'+t+' WHERE lot_id=$1',[l1]),0,t);
+  assert.deepEqual(await val('SELECT jsonb_agg(to_jsonb(a))FROM public.production_lot_stage_aggregates a WHERE lot_id=$1',[l2]),preserved);assert.deepEqual(await val('SELECT jsonb_agg(to_jsonb(a))FROM public.production_realtime_counters a WHERE lot_id=$1',[l2]),counters);assert.equal(await val('SELECT count(*)FROM public.production_stage_readings WHERE lot_id=$1',[l2]),4);
+ });
+ await seedProduction();await check('multiple productive lots are purged atomically and retry returns the committed receipt',async()=>{const plan=await preview([b1,b2]);assert.equal(plan.counts.readings,8);await apply(plan);await scope();assert.equal((await apply(plan)).idempotent,true);await db.exec('RESET ROLE');for(const t of ['production_stage_readings','production_entries','production_lot_stage_aggregates','production_realtime_counters','promob_import_batches'])assert.equal(await val('SELECT count(*)FROM public.'+t),0,t);});
+ await seedProduction();await check('ordinary reading deletion still updates production aggregates and rejected counters',async()=>{await db.exec('RESET ROLE');await db.query('DELETE FROM public.production_stage_readings WHERE id=ANY($1)',[[id(301),id(303)]]);assert.equal(await val('SELECT approved_count FROM public.production_lot_stage_aggregates WHERE lot_id=$1',[l1]),1);assert.equal(await val('SELECT last_reading_id FROM public.production_lot_stage_aggregates WHERE lot_id=$1',[l1]),id(302));assert.equal(Number(await val('SELECT rejected_quantity FROM public.production_realtime_counters WHERE lot_id=$1',[l1])),0);});
+ await seedProduction();await db.exec('RESET ROLE');await db.exec("CREATE FUNCTION public.synthetic_productive_fail()RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RAISE EXCEPTION 'PRODUCTIVE_ROLLBACK';END$$;CREATE TRIGGER synthetic_productive_failure BEFORE DELETE ON public.production_lots FOR EACH ROW EXECUTE FUNCTION public.synthetic_productive_fail();");await scope();
+ await check('late failure restores deleted summaries, readings, counters and both lots',async()=>{const plan=await preview([b1,b2]);await assert.rejects(apply(plan),/PRODUCTIVE_ROLLBACK/);await db.exec('RESET ROLE');assert.equal(await val('SELECT count(*)FROM public.production_lot_stage_aggregates'),2);assert.equal(await val('SELECT count(*)FROM public.production_stage_readings'),8);assert.equal(await val('SELECT count(*)FROM public.production_entries'),2);assert.equal(await val('SELECT count(*)FROM public.production_realtime_counters'),2);assert.equal(await val('SELECT count(*)FROM private.pcp_reset_receipts'),0);});await db.exec('DROP TRIGGER synthetic_productive_failure ON public.production_lots');
  await seed();
  await check('preview lists exactly the selected lot and does not delete anything',async()=>{const plan=await preview();assert.equal(plan.counts.pieces,1);assert.equal(plan.lots[0].lot,'SYN-SELECTED');assert.equal(plan.can_apply,true);await db.exec('RESET ROLE');assert.equal(await val('SELECT count(*) FROM public.production_pieces'),2);});
  await scope();const first=await preview();await apply(first);
