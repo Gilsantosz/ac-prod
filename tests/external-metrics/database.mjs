@@ -23,7 +23,7 @@ CREATE TABLE private.grants(profile_id uuid,sector_id uuid,lot_id uuid,cell_name
 CREATE TABLE private.ownership(relation text,id uuid,sector_id uuid);
 CREATE FUNCTION private.ws_requested_sector() RETURNS uuid LANGUAGE sql STABLE AS $$select nullif(current_setting('test.sector',true),'')::uuid$$;
 CREATE FUNCTION private.sector_can_read(selected uuid) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$select exists(select 1 from private.grants where profile_id=auth.uid() and sector_id=selected)$$;
-CREATE FUNCTION private.ws_matches_in_sector(selected uuid,relation text,p_row jsonb) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$select exists(select 1 from private.ownership own where own.id=(p_row->>'id')::uuid and own.relation=$2 and own.sector_id=$1)$$;
+CREATE FUNCTION private.ws_matches_in_sector(selected uuid,p_relation text,p_row jsonb) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$select exists(select 1 from private.ownership own where own.id=(p_row->>'id')::uuid and own.relation=$2 and own.sector_id=$1)$$;
 CREATE FUNCTION public.has_permission(key text) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$select coalesce((select role='admin' or permissions->key='true'::jsonb from public.profiles where id=auth.uid() and active),false)$$;
 CREATE FUNCTION public.current_profile_readable_lot_ids() RETURNS setof uuid LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$select distinct lot_id from private.grants where profile_id=auth.uid() and sector_id=private.ws_requested_sector() and lot_id is not null$$;
 CREATE FUNCTION public.profile_can_access_cell(cell text) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$select exists(select 1 from private.grants where profile_id=auth.uid() and sector_id=private.ws_requested_sector() and cell_name=cell)$$;
@@ -55,6 +55,25 @@ const boundedRollback=await readFile(new URL(`../../supabase/rollbacks/${bounded
 await transaction(async()=>{await db.exec('grant execute on function private.dashboard_external_completion_metrics_v1(date,date) to anon');await assert.rejects(db.exec(bounded),e=>e.message.includes('EXTERNAL_METRICS_OPTIMIZE_SOURCE_CHANGED'));checks++;});
 await transaction(async()=>{await db.exec('grant execute on function public.get_dashboard_external_completion_metrics_v1(date,date) to anon');await assert.rejects(db.exec(bounded),e=>e.message.includes('EXTERNAL_METRICS_OPTIMIZE_WRAPPER_CHANGED'));checks++;});
 await db.exec(bounded);
+const periodName='20261019032333_dashboard_csv_period_scope.sql';
+const period=await readFile(new URL(`../../supabase/migrations/${periodName}`,import.meta.url),'utf8');
+const periodRollback=await readFile(new URL(`../../supabase/rollbacks/${periodName}`,import.meta.url),'utf8');
+await transaction(async()=>{await db.exec('grant execute on function private.dashboard_external_completion_metrics_v1(date,date) to anon');await assert.rejects(db.exec(period),e=>e.message.includes('EXTERNAL_METRICS_PERIOD_SOURCE_CHANGED'));checks++;});
+await db.exec(period);
+const ownershipName='20261019033249_dashboard_csv_piece_ownership.sql';
+const ownership=await readFile(new URL(`../../supabase/migrations/${ownershipName}`,import.meta.url),'utf8');
+const ownershipRollback=await readFile(new URL(`../../supabase/rollbacks/${ownershipName}`,import.meta.url),'utf8');
+await transaction(async()=>{await assert.rejects(db.exec(ownership),e=>e.message.includes('EXTERNAL_METRICS_OWNERSHIP_AUTH_CHANGED'));checks++;});
+await db.exec(`CREATE VIEW private.ws_ownership AS SELECT relation relation_name,id::text resource_id,sector_id FROM private.ownership;
+ CREATE TABLE private.inferred_ownership(relation text,id uuid,sector_id uuid);
+ CREATE FUNCTION private.sector_is_admin() RETURNS boolean LANGUAGE sql STABLE AS $$select exists(select 1 from public.profiles where id=auth.uid() and role='admin')$$;
+ CREATE FUNCTION private.ws_infer_sector(p_relation text,p_row jsonb) RETURNS uuid LANGUAGE sql STABLE AS $$select sector_id from private.inferred_ownership where relation=p_relation and id::text=p_row->>'id'$$;`);
+await db.exec(await readFile(new URL('./ws_matches_in_sector.sql',import.meta.url),'utf8'));
+await db.exec(ownership);
+const narrowName='20261019033733_dashboard_csv_narrow_ranking.sql';
+const narrow=await readFile(new URL(`../../supabase/migrations/${narrowName}`,import.meta.url),'utf8');
+const narrowRollback=await readFile(new URL(`../../supabase/rollbacks/${narrowName}`,import.meta.url),'utf8');
+await db.exec(narrow);
 await db.query('insert into public.profiles values($1,\'admin\',true,\'{}\'),($2,\'user\',true,\'{"view_dashboards":true}\'),($3,\'user\',true,\'{"view_dashboards":false}\'),($4,\'user\',false,\'{"view_dashboards":true}\'),($5,\'user\',true,\'{"view_dashboards":true}\'),($6,\'user\',true,\'{"view_dashboards":true}\')',[ROOT,PACK,DENIED,INACTIVE,FOREIGN,CUT_ONLY]);
 await db.query('insert into public.cells values($1,\'Corte\'),($2,\'Bordo\'),($3,\'Embalagem\')',[id(100),id(101),id(102)]);
 await db.query('insert into public.routing_steps values(\'cut\',$1,true),(\'edge\',$2,true),(\'packaging\',$3,true)',[id(100),id(101),id(102)]);
@@ -77,6 +96,7 @@ for(let n=1;n<=3;n++){
  await db.query('insert into public.pcp_piece_images values($1,$2,$3)',[BATCH,`TEST${n}.BMP`,JSON.stringify({status,sides,horizontal_axis:0,horizontal_mm:1000,vertical_mm:500,meters_per_piece:meters})]);
 }
 await actor();let result=await rpc();
+await transaction(async()=>{await db.exec("insert into private.inferred_ownership select * from private.ownership where relation='production_pieces';delete from private.ownership where relation='production_pieces'");await actor();same((await rpc()).coverage.additive_piece_stage_operations,8,'legacy ownership still uses the existing inference helper');});
 same(result.version,1,'versioned response');same(result.entries.filter(e=>e.metric_unit==='pieces').reduce((n,e)=>n+e.produced,0),8,'eight newly completed piece-stage operations');
 same(result.entries.find(e=>e.process_step==='cut'&&e.metric_unit==='pieces').produced,2,'baseline-completed cut excluded');
 const edge=result.entries.find(e=>e.metric_unit==='meters');same(edge.produced,1.5,'only confirmed B1 length');same(edge.pieces_quantity,3,'meters coverage retains all edge pieces');same(edge.unmeasured_pieces,1,'pending B1 remains unknown');same(edge.measurement_complete,false,'partial B1 cannot claim complete measurement');
@@ -141,6 +161,16 @@ await own();same(await scalar("select prosecdef value from pg_proc where oid='pu
 same(await scalar("select has_function_privilege('anon','public.get_dashboard_external_completion_metrics_v1(date,date)','EXECUTE') value"),false,'anon denied wrapper');same(await scalar("select has_function_privilege('service_role','private.dashboard_external_completion_metrics_v1(date,date)','EXECUTE') value"),false,'service role not granted private bypass');
 same(await scalar("select has_function_privilege('authenticated','private.external_completion_metric_number_v1(text)','EXECUTE') value"),false,'numeric helper owner-only');
 
+await transaction(async()=>{await actor();const before=await rpc();await own();await db.exec("update private.external_packaging_decisions set apply_before_state=apply_before_state||jsonb_build_object('irrelevant_large_audit_field',repeat('x',20000))");await actor();same(await rpc(),before,'irrelevant full-row audit fields never change projected metrics');});
+await actor();const narrowResults=await Promise.all([rpc(),rpc('2026-10-18'),rpc('2026-10-17','2026-10-18')]);
+await own();await db.exec(narrowRollback);await actor();
+same(await Promise.all([rpc(),rpc('2026-10-18'),rpc('2026-10-17','2026-10-18')]),narrowResults,'narrow snapshots preserve the entire response across dates and periods');
+await transaction(async()=>{await db.exec('grant execute on function private.dashboard_external_completion_metrics_v1(date,date) to anon');await assert.rejects(db.exec(ownershipRollback),e=>e.message.includes('EXTERNAL_METRICS_OWNERSHIP_ROLLBACK_SOURCE_CHANGED'));checks++;});
+await own();await db.exec(ownershipRollback);
+same(await scalar("select md5(prosrc) value from pg_proc where oid='private.dashboard_external_completion_metrics_v1(date,date)'::regprocedure"),'d938296fc223dbc04b86b51dc709be00','ownership rollback restores period optimization');
+await transaction(async()=>{await db.exec('grant execute on function private.dashboard_external_completion_metrics_v1(date,date) to anon');await assert.rejects(db.exec(periodRollback),e=>e.message.includes('EXTERNAL_METRICS_PERIOD_ROLLBACK_SOURCE_CHANGED'));checks++;});
+await own();await db.exec(periodRollback);
+same(await scalar("select md5(prosrc) value from pg_proc where oid='private.dashboard_external_completion_metrics_v1(date,date)'::regprocedure"),'85632dd452e4f318db944d762b76b862','period rollback restores preceding bounded source');
 await transaction(async()=>{await db.exec('grant execute on function private.dashboard_external_completion_metrics_v1(date,date) to anon');await assert.rejects(db.exec(boundedRollback),e=>e.message.includes('EXTERNAL_METRICS_BOUNDED_ROLLBACK_SOURCE_CHANGED'));checks++;});
 await own();const optimizedCounts=await counts();await db.exec(boundedRollback);
 same(await scalar("select md5(prosrc) value from pg_proc where oid='private.dashboard_external_completion_metrics_v1(date,date)'::regprocedure"),'14a07217406bd5091e2cfd8766835814','optimization rollback restores the exact previous body');

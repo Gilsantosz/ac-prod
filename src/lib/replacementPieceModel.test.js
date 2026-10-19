@@ -2,6 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { replacementDisplayPiece, matchesReplacementSearch } from './replacementPieceModel';
 const order = { general_lot_code: '15921', order_number: '146390', canonical_barcode: '10093116', original_piece: { traceability_code: '10093116', piece_code: 'FUN01.000232339', length: 2500, width: 986.5, thickness: 6, height: 986.5 }, replacement_piece: { id: 'new' } };
 describe('dados reais e busca de reposição', () => {
+  it('encontra nomes parciais sem acentos no posto e mantém o filtro só de nomes', () => {
+    const named = { ...order, original_piece: { ...order.original_piece, piece_name: 'RÉGUA DE ACABAMENTO 500X80X18MM' } };
+    expect(matchesReplacementSearch(named, 'name', 'regua')).toBe(true);
+    expect(matchesReplacementSearch(named, 'name', ' régua de ')).toBe(true);
+    expect(matchesReplacementSearch(named, 'all', 'regua')).toBe(true);
+    expect(matchesReplacementSearch(named, 'name', '15921')).toBe(false);
+    expect(matchesReplacementSearch(named, 'name', 'porta')).toBe(false);
+  });
   it('separa usinagem e rastreabilidade e não confunde altura de chapa com espessura', () => {
     expect(replacementDisplayPiece(order)).toMatchObject({ traceability_code: '10093116', machining_code: 'FUN01.000232339', length: 2500, width: 986.5, thickness: 6 });
   });
