@@ -32,6 +32,36 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('painel de faltantes de embalagem por arquivo', () => {
+  it('mostra quantas reposições saíram da fila por conclusão no relatório oficial', async () => {
+    service.loadExternalPackaging.mockResolvedValue({ ...base, active: { ...summary, state: 'completed', replacement_completion_count: 2 } });
+    render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" />);
+    expect(await screen.findByText(/concluída\(s\) pelo relatório oficial e retirada\(s\) da fila ativa/)).toHaveTextContent('2 reposição(ões)');
+  });
+
+  it('confere o progresso salvo após timeout e retoma o mesmo arquivo sem repetir a confirmação', async () => {
+    const running = { ...summary, state: 'applying', processed: 1 };
+    service.loadExternalPackaging.mockResolvedValue({ ...base, latest: running });
+    service.applyExternalPackagingChunk.mockRejectedValueOnce(Object.assign(new Error('canceling statement due to statement timeout'), { code: '57014' }))
+      .mockResolvedValueOnce({ ...running, state: 'completed', processed: 3 });
+    render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Retomar processamento' }));
+    await waitFor(() => expect(service.applyExternalPackagingChunk).toHaveBeenCalledTimes(2), { timeout: 2000 });
+    expect(service.confirmExternalPackaging).not.toHaveBeenCalled();
+    expect(service.previewExternalPackaging).not.toHaveBeenCalled();
+    expect(service.applyExternalPackagingChunk.mock.calls.every(([id]) => id === running.id)).toBe(true);
+  });
+
+  it('reconhece bloco confirmado quando a resposta se perdeu e evita uma nova aplicação', async () => {
+    const running = { ...summary, state: 'applying', processed: 1 };
+    const done = { ...summary, state: 'completed', processed: 3 };
+    service.loadExternalPackaging.mockResolvedValueOnce({ ...base, latest: running }).mockResolvedValue({ ...base, latest: done, active: done });
+    service.applyExternalPackagingChunk.mockRejectedValueOnce(new Error('Failed to fetch'));
+    render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Retomar processamento' }));
+    await screen.findByText(/Relatório oficial aplicado:/);
+    expect(service.applyExternalPackagingChunk).toHaveBeenCalledOnce();
+    expect(service.confirmExternalPackaging).not.toHaveBeenCalled();
+  });
   it('shows lot/order products as pending with source quantities and keeps physical identities separate', async () => {
     service.loadExternalPackaging.mockResolvedValue({ ...base, can_mutate: false,
       active: { ...summary, state: 'completed', declared_missing_quantity: 4, missing_count: 1, order_scope_missing_count: 3, external_missing_count: 3, outside_pcp_missing_count: 0 },

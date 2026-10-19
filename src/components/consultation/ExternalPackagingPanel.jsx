@@ -14,6 +14,7 @@ import {
   resolveExternalPackagingMany,
 } from '@/lib/externalPackagingService';
 import ExternalPackagingResolution from './ExternalPackagingResolution';
+import { isExternalPackagingTransientFailure } from '@/lib/externalPackagingRetry.mjs';
 
 const number = value => Number(value || 0).toLocaleString('pt-BR');
 const COMPACT_ROWS = 3;
@@ -41,6 +42,7 @@ function Counts({ summary }) {
       <dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-1 text-lg font-bold">{number(value)}</dd>
     </div>)}
   </dl>
+    {Number(summary.replacement_completion_count) > 0 && <p className="text-sm text-emerald-800"><strong>{number(summary.replacement_completion_count)} reposição(ões)</strong> {summary.state === 'completed' ? 'concluída(s) pelo relatório oficial e retirada(s) da fila ativa.' : 'será(ão) concluída(s) pelo relatório oficial, pois a peça não aparece mais como faltante.'} O histórico mantém o vínculo com o arquivo.</p>}
     {orderMissing > 0 && <p className="text-sm text-amber-800"><strong>{number(orderMissing)} faltante(s) associados por lote + pedido</strong>. Os produtos informados no CSV continuam pendentes no pedido, com seus dados originais. Não há vínculo físico de componente no PCP; as baixas abrangem somente o complemento das peças do PCP.</p>}
     {outsideMissing > 0 && <p className="text-sm text-amber-800"><strong>{number(outsideMissing)} faltante(s) fora do PCP</strong>, documentados por decisão do responsável. Não receberam baixa nem reposição de componente pelo sistema.</p>}
     {Number(summary.external_missing_count) > 0 && <p className="text-xs text-muted-foreground">Peças físicas do PCP mantidas faltantes: {number(summary.missing_count)}. Produtos do pedido sem vínculo físico aparecem na relação do arquivo, com descrição, cliente e quantidade; suas etiquetas e reposições de componentes dependem de um vínculo físico.</p>}
@@ -63,6 +65,7 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
   const [declared, setDeclared] = useState(false);
   const [working, setWorking] = useState(false);
   const [progress, setProgress] = useState(null);
+  const [retryMessage, setRetryMessage] = useState('');
   const [offset, setOffset] = useState(0);
   const [rowsExpanded, setRowsExpanded] = useState(false);
   const rowsId = useId();
@@ -102,7 +105,7 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
     currentScope.current = `${sectorId}:${batchId}`;
     fileVersion.current += 1;
     setData(null); setOpen(false); setStopOpen(false); setFile(null); setParsed(null); setMapping(null); pauseAtBoundary.current = false;
-    setDeclared(false); setProgress(null); setError(''); setDraftDirty(false); setWorking(false); setRowsExpanded(false);
+    setDeclared(false); setProgress(null); setRetryMessage(''); setError(''); setDraftDirty(false); setWorking(false); setRowsExpanded(false);
     onDataLoadedRef.current?.(null);
     reload(0, controller.signal);
     return () => { controller.abort(); requestVersion.current += 1; fileVersion.current += 1; currentScope.current = null; };
@@ -197,9 +200,25 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
       started = true;
       if (operationScope !== currentScope.current) return;
       setProgress(summary);
+      let transientFailures = 0;
       while (summary.state === 'applying') {
         const previous = Number(summary.processed || 0);
-        summary = await applyExternalPackagingChunk(summary.id, sectorId);
+        try {
+          summary = await applyExternalPackagingChunk(summary.id, sectorId);
+          setRetryMessage('');
+        } catch (failure) {
+          if (!isExternalPackagingTransientFailure(failure) || transientFailures >= 2 || operationScope !== currentScope.current) throw failure;
+          transientFailures += 1;
+          setRetryMessage(`O servidor demorou a responder. Conferindo os blocos salvos e retomando (${transientFailures}/2)…`);
+          const saved = await reload(0);
+          if (operationScope !== currentScope.current) return;
+          if (!saved?.can_mutate || saved.latest?.id !== summary.id || !['applying', 'completed'].includes(saved.latest.state)) throw failure;
+          summary = saved.latest;
+          setProgress(summary);
+          if (pauseAtBoundary.current && summary.state === 'applying') return;
+          await new Promise(resolve => setTimeout(resolve, transientFailures * 500));
+          continue;
+        }
         if (operationScope !== currentScope.current) return;
         setProgress(summary);
         if (pauseAtBoundary.current && summary.state === 'applying') return;
@@ -220,6 +239,7 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
       busy.current = false;
       if (operationScope === currentScope.current) {
         setWorking(false);
+        setRetryMessage('');
         if (started) onApplied?.();
       }
     }
@@ -280,6 +300,7 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
     {error && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
     {applying && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
       <p role="status">Conciliação em processamento: {number(applying.processed)} de {number(applying.total)} peças. O arquivo vigente anterior é preservado até a conclusão.</p>
+      {retryMessage && <p role="status" className="text-sm text-amber-800">{retryMessage}</p>}
       {canMutate && <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={working} onClick={() => reconcile({ resume: true })}>Retomar processamento</Button>
         <Button variant="outline" onClick={() => { pauseAtBoundary.current = true; setStopOpen(true); }}>Interromper restante</Button></div>}
     </div>}
@@ -345,6 +366,7 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
             <Input aria-label="CSV de peças ainda não embaladas" type="file" accept=".csv,.tsv,text/csv,text/tab-separated-values" disabled={working} onChange={chooseFile} /></label>
           {parsed && <div className="space-y-3"><p className="text-sm">{file.name} · {number(parsed.rows.length)} registros · {parsed.encoding} · {parsed.delimiter} · {number(mappedRows.reduce((sum, row) => sum + (row.quantity || 0), 0))} peças faltantes declaradas</p>
             <p className="text-xs text-muted-foreground">Quantidade por linha: inteiro positivo. Limite total do arquivo: 20.000 peças.</p>
+            {parsed.rows.length === 0 && <p className="text-sm font-medium text-amber-800">Este arquivo contém somente o cabeçalho: declara zero peças faltantes. Ao aplicar o relatório oficial, todas as peças deste lote serão consideradas no complemento para baixa até Embalagem.</p>}
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{EXTERNAL_PACKAGING_MAPPING_FIELDS.map(field => <label key={field} className="space-y-1 text-sm">
               <span>{EXTERNAL_CSV_FIELDS[field]}{['identifier', 'machining'].includes(field) ? ' (opcional)' : ['description', 'customer'].includes(field) ? ' (obrigatório sem código de barras e Item)' : ' *'}</span>
               <select className="h-10 w-full rounded-xl border border-input bg-background px-2 text-sm" aria-label={`Coluna: ${EXTERNAL_CSV_FIELDS[field]}`} disabled={working} value={mapping?.[field] ?? -1}

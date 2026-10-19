@@ -21,7 +21,7 @@ async function request(name, payload, sectorId, signal) {
   if (signal) call = call.abortSignal(signal);
   const { data, error } = await call;
   assertScope(sectorId, generation, signal);
-  if (error) throw new Error(error.message || 'Não foi possível concluir a conciliação. Tente novamente.');
+  if (error) throw Object.assign(new Error(error.message || 'Não foi possível concluir a conciliação. Tente novamente.'), { code: error.code });
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('O servidor não confirmou o resultado. Atualize antes de continuar.');
   return data;
 }
@@ -35,7 +35,7 @@ export async function readExternalPackagingFile(file) {
   if (!file || !file.size || file.size > EXTERNAL_PACKAGING_MAX_BYTES) throw new Error('Selecione um CSV não vazio de até 2 MB.');
   const buffer = await file.arrayBuffer();
   if (!buffer.byteLength || buffer.byteLength > EXTERNAL_PACKAGING_MAX_BYTES) throw new Error('Selecione um CSV não vazio de até 2 MB.');
-  const parsed = decodeExternalCompletionCsv(buffer);
+  const parsed = decodeExternalCompletionCsv(buffer, { allowEmpty: true });
   return { buffer, parsed, mapping: externalPackagingMapping(parsed.mapping) };
 }
 

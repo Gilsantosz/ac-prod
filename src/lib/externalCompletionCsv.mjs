@@ -24,13 +24,13 @@ const aliases = {
 export function suggestExternalCsvMapping(headers) {
   return Object.fromEntries(Object.keys(EXTERNAL_CSV_FIELDS).map(field => [field, headers.findIndex(h => aliases[field].includes(key(h)))]));
 }
-export function decodeExternalCompletionCsv(buffer) {
+export function decodeExternalCompletionCsv(buffer, { allowEmpty = false } = {}) {
   if (!buffer?.byteLength || buffer.byteLength > EXTERNAL_CSV_MAX_BYTES) throw new Error('Selecione um CSV de até 10 MB.');
   let text, encoding;
   try { text = new TextDecoder('utf-8', { fatal: true }).decode(buffer); encoding = 'UTF-8'; }
   catch { text = new TextDecoder('iso-8859-1').decode(buffer); encoding = 'Windows-1252'; }
   const parsed = parsePcpDelimitedText(text);
-  if (parsed.length < 2) throw new Error('O arquivo precisa de cabeçalho e pelo menos uma linha de dados.');
+  if (parsed.length < (allowEmpty ? 1 : 2)) throw new Error('O arquivo precisa de cabeçalho e pelo menos uma linha de dados.');
   if (parsed.length - 1 > EXTERNAL_CSV_MAX_ROWS) throw new Error('O arquivo excede 50.000 linhas. Divida-o por lote.');
   const headers = parsed[0].map(value => value.trim());
   if (!headers.length || new Set(headers.map(key)).size !== headers.length || headers.some(h => !h)) throw new Error('Há títulos de coluna vazios ou repetidos. Confira o cabeçalho.');
