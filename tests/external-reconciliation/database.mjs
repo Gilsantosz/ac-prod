@@ -853,6 +853,59 @@ try {
   await assert.rejects(db.exec(await read(selfServiceMigration.replace('/migrations/','/rollbacks/'))),/HISTORY_REQUIRES_FORWARD_FIX/);checks++;
   await db.exec('ROLLBACK');
   }
+  // The official lot/order fallback is a forward behavior change. Keep the
+  // frozen historical contracts above, then exercise the new rule end to end.
+  await owner();
+  const orderScopeMigration='supabase/migrations/20261019040000_external_packaging_order_scope.sql';
+  const planBeforeOrderScope=await scalar("SELECT jsonb_build_object('definition',pg_get_functiondef(oid),'acl',proacl::text,'owner',proowner,'config',proconfig,'definer',prosecdef) value FROM pg_proc WHERE oid='private.external_packaging_plan(uuid,bytea,jsonb)'::regprocedure");
+  await db.exec(await read(orderScopeMigration));
+  same(await scalar("SELECT jsonb_build_object('acl',proacl::text,'owner',proowner,'config',proconfig,'definer',prosecdef) value FROM pg_proc WHERE oid='private.external_packaging_plan(uuid,bytea,jsonb)'::regprocedure"),
+    Object.fromEntries(Object.entries(planBeforeOrderScope).filter(([key])=>key!=='definition')),'order fallback preserves private ACL, owner, definer and fixed search path');
+  await assert.rejects(db.exec(await read(orderScopeMigration)),/ORDER_SCOPE_SOURCE_DRIFT/);checks++;
+  await db.exec('ROLLBACK');
+  const orderFamily=await seedFamily(id(181),LSM,181,4,79000);
+  await db.query("UPDATE public.production_orders SET customer_name='CLIENTE TESTE' WHERE id=$1",[orderFamily.order]);
+  const scopeMapping={lot:0,order:1,identifier:-1,machining:3,description:4,customer:2,quantity:5};
+  const scopeText=(lot=orderFamily.lotCode,order=orderFamily.orderCode,qty='2')=>[
+    'Lote\tPedido\tCliente\tItem\tDescrição\tQuantidade',
+    `${lot}\t${order}\tCLIENTE TESTE\tMACHINING-0\tPECA SINTETICA\t1`,
+    `${lot}\t${order}\tCLIENTE COM DESCRICAO DIFERENTE\tSORPIVO.0001107\tPAINEL PORTA PIVOTANTE 2167X710X30MM\t1`,
+    `${lot}\t${order}\tCLIENTE COM DESCRICAO DIFERENTE\tGALZ.0000012096\tPORTA GALLARDO 816X450X21MM\t${qty}`,
+  ].join('\r\n');
+  await actor();
+  const auto=await preview(orderFamily.batch,[],'especial.csv',{mapping:scopeMapping,text:scopeText()});
+  same(auto.can_apply,true,'existing lot and order accept unknown finished products despite differing Item, client, dimensions and description');
+  same([auto.declared_missing_quantity,auto.missing_count,auto.order_scope_missing_count,auto.completion_count],[4,1,3,3],
+    'declared finished-product quantities stay separate from physical PCP units and its complement');
+  same([auto.invalid_count,auto.conflict_count,auto.compound_match_count],[0,0,1],'strong Item match keeps precedence and special rows no longer block');
+  same(auto.matching_rule_version,'official_lot_order_v1','preview exposes the applied matching rule version');
+  const autoRows=(await rpc('get_external_packaging_v1',[orderFamily.batch,0])).rows;
+  const weakRows=autoRows.filter(row=>row.match_method==='order_scope');
+  same(weakRows.length,2,'source rows remain visible once per product row including repeated quantity');
+  same(weakRows.every(row=>!row.piece_id && row.order_number===orderFamily.orderCode && row.match_context.unit_identity_proven===false),true,
+    'lot/order association never claims an observed barcode or a physical component identity');
+  same(weakRows.map(row=>row.source_quantity),[1,2],'all source quantities remain visible');
+  same(weakRows[0].source_machining,'SORPIVO.0001107','original machining and description remain auditable');
+  const factsBeforeOrder=await noBusinessFacts();
+  await rpc('confirm_external_packaging_v1',[importId(auto),orderFamily.lotCode]);
+  same((await finish(importId(auto))).state,'completed','official file with order-level missing products applies its physical complement');
+  same(await noBusinessFacts(),factsBeforeOrder,'new fallback creates no scans or operator/OEE production facts');
+  same(await ownerScalar("SELECT count(*)::int value FROM private.external_packaging_evidence WHERE import_id=$1 AND step_code='packaging'",[importId(auto)]),3,
+    'only the three absent physical pieces receive packaging completion evidence');
+  same(await ownerScalar('SELECT count(*)::int value FROM public.replacement_orders WHERE lot_id=$1',[orderFamily.lot]),1,
+    'only the strongly identified physical missing piece creates a component replacement');
+  await actor();
+  const afterAuto=await rpc('get_external_packaging_v1',[orderFamily.batch,0]);
+  same(afterAuto.rows.filter(row=>row.match_method==='order_scope').every(row=>row.result==='external_missing'),true,
+    'applied order-level source products stay missing with provenance in the persisted report');
+  same((await finish(importId(auto))).state,'completed','replaying completed application remains idempotent');
+  await actor();
+  for (const [name,text] of [['wrong-lot',scopeText('OTHER-LOT')],['unknown-order',scopeText(undefined,'OTHER-ORDER')],['invalid-quantity',scopeText(undefined,undefined,'1.5')]]) {
+    const invalid=await preview(orderFamily.batch,[],`${name}.csv`,{mapping:scopeMapping,text});
+    same(invalid.can_apply,false,`${name} cannot be accepted by lot/order fallback`);
+    await assert.rejects(rpc('confirm_external_packaging_v1',[importId(invalid),orderFamily.lotCode]));checks++;
+  }
+  await actor(DENIED);await denied(preview(orderFamily.batch,[],'no-grant.csv',{mapping:scopeMapping,text:scopeText()}));await actor();
   const importedIds = [importId(p), importId(newer)];
   await owner();
   await db.query('DELETE FROM public.promob_import_batches WHERE id=$1', [BATCH]);

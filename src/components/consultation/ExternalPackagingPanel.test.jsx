@@ -32,6 +32,24 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('painel de faltantes de embalagem por arquivo', () => {
+  it('shows lot/order products as pending with source quantities and keeps physical identities separate', async () => {
+    service.loadExternalPackaging.mockResolvedValue({ ...base, can_mutate: false,
+      active: { ...summary, state: 'completed', declared_missing_quantity: 4, missing_count: 1, order_scope_missing_count: 3, external_missing_count: 3, outside_pcp_missing_count: 0 },
+      rows: [{ piece_id: null, order_number: '146482', source_row: 48, source_machining: 'SORPIVO.0001107', source_description: 'PORTA PIVOTANTE 2167X710X30MM', source_customer: 'CLIENTE DO CSV', source_quantity: 3, match_method: 'order_scope', result: 'external_missing' }],
+    });
+    render(<ExternalPackagingPanel batchId="batch-15926" sectorId="sector-lsm" />);
+    expect(await screen.findByText('Arquivo vigente: faltantes.csv')).toBeInTheDocument();
+    expect(screen.getByText('3 faltante(s) associados por lote + pedido')).toBeInTheDocument();
+    expect(screen.getByText('Faltante do pedido · associado por lote + pedido')).toBeInTheDocument();
+    expect(screen.getByText('Lote + pedido · vínculo do produto informado no CSV · linha 48')).toBeInTheDocument();
+    expect(screen.getByText('Descrição no CSV: PORTA PIVOTANTE 2167X710X30MM')).toBeInTheDocument();
+    expect(screen.getByText('Quantidade declarada na linha do CSV: 3')).toBeInTheDocument();
+    expect(screen.getByText(/Os 4 faltantes declarados no arquivo/)).toBeInTheDocument();
+    expect(screen.queryByText('Faltante fora do PCP · documentado')).not.toBeInTheDocument();
+    expect(screen.getByText(/Rastreabilidade no LeoFlow:/)).toHaveTextContent('Não identificada');
+    expect(service.confirmExternalPackaging).not.toHaveBeenCalled();
+  });
+
   it('keeps the empty panel visible after the server confirms read-only access', async () => {
     let finishLoad;
     service.loadExternalPackaging.mockImplementationOnce(() => new Promise(resolve => { finishLoad = resolve; }));
@@ -193,7 +211,7 @@ describe('painel de faltantes de embalagem por arquivo', () => {
     render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" />);
     await userEvent.click(await screen.findByRole('button', { name: 'Revisar prévia' }));
     const dialog = screen.getByRole('dialog');
-    expect(within(dialog).getByText(/lote, pedido, cliente, descrição, medidas, material e roteiro correspondem/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/lote \+ pedido existentes bastam para aceitar a linha/)).toBeInTheDocument();
     expect(within(dialog).getByText('Mais de uma peça corresponde ao mesmo lote, pedido e Item.')).toBeInTheDocument();
     expect(within(dialog).getByText('Item sem correspondência no lote selecionado.')).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Aplicar relatório oficial' })).toBeDisabled();
@@ -226,7 +244,7 @@ describe('painel de faltantes de embalagem por arquivo', () => {
     expect(onApplied).toHaveBeenCalledOnce();
     expect(await screen.findByText('Arquivo vigente: faltantes.csv')).toBeInTheDocument();
     expect(screen.getByText('Peças concluídas no complemento').closest('div')).toHaveTextContent('2');
-    expect(screen.getByRole('status')).toHaveTextContent('Relatório oficial aplicado: 2 peças do complemento concluídas até Embalagem. Os 1 faltantes do arquivo não receberam baixa');
+    expect(screen.getByRole('status')).toHaveTextContent('Relatório oficial aplicado: 2 peças do complemento concluídas até Embalagem. Os 1 faltantes declarados no arquivo não receberam baixa');
   });
 
   it('applies a persisted valid preview with declaration and one click, without reupload or another preview', async () => {

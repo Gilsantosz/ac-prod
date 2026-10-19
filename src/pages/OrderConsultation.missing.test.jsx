@@ -130,6 +130,17 @@ it('keeps zero missing as zero, rather than falling back to the full lot', async
   expect(screen.queryByRole('checkbox', { name: 'Selecionar peça 00000001' })).not.toBeInTheDocument();
 });
 
+it('keeps order-level products visible without adding arbitrary physical pieces to label selection', async () => {
+  mocks.reconciliation = missing([id(1)]);
+  mocks.reconciliation.selection.order_scope_missing_count = 23;
+  renderPage();
+  await screen.findByRole('button', { name: /Peças faltantes do CSV 1 / });
+  expect(screen.getByText(/Além das peças físicas abaixo/)).toHaveTextContent('23 produto(s) faltante(s) associado(s) por lote + pedido');
+  await userEvent.click(screen.getByRole('button', { name: 'Selecionar todos do filtro', exact: true }));
+  await userEvent.click(screen.getByRole('button', { name: 'Imprimir etiquetas selecionadas', exact: true }));
+  expect(mocks.labels.mock.calls[0][0].snapshot.rows.map(piece => piece.id)).toEqual([id(1)]);
+});
+
 it('refreshes the persisted CSV selection together with the lot instead of printing a previous file', async () => {
   const user = userEvent.setup(); renderPage();
   await screen.findByRole('button', { name: /Peças faltantes do CSV 7/ });
