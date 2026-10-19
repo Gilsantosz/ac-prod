@@ -1,0 +1,22 @@
+name: Carregamento do Painel
+on:
+  pull_request:
+    paths: ['src/pages/Dashboard.jsx', 'src/lib/dashboardExternalCompletion*', 'supabase/migrations/*dashboard_csv*', 'supabase/rollbacks/*dashboard_csv*', 'tests/external-metrics/**', '.github/workflows/dashboard-loading-ci.yml']
+  push:
+    branches: [main, 'fix/dashboard-loading-*']
+    paths: ['src/pages/Dashboard.jsx', 'src/lib/dashboardExternalCompletion*', 'supabase/migrations/*dashboard_csv*', 'supabase/rollbacks/*dashboard_csv*', 'tests/external-metrics/**', '.github/workflows/dashboard-loading-ci.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  dashboard-loading:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v6
+        with: {node-version: 22, cache: npm}
+      - run: npm ci
+      - run: npx vitest run src/lib/dashboardExternalCompletion.test.js src/lib/dashboardExternalCompletionRanges.test.js src/lib/dashboardExternalCompletionQuery.test.js
+      - run: node tests/external-metrics/database.mjs

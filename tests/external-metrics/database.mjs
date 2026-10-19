@@ -74,6 +74,9 @@ const narrowName='20261019033733_dashboard_csv_narrow_ranking.sql';
 const narrow=await readFile(new URL(`../../supabase/migrations/${narrowName}`,import.meta.url),'utf8');
 const narrowRollback=await readFile(new URL(`../../supabase/rollbacks/${narrowName}`,import.meta.url),'utf8');
 await db.exec(narrow);
+const fast=await readFile(new URL('../../supabase/migrations/20261019223327_dashboard_csv_priority_loading.sql',import.meta.url),'utf8');
+const fastRollback=await readFile(new URL('../../supabase/rollbacks/20261019223327_dashboard_csv_priority_loading.sql',import.meta.url),'utf8');
+await db.exec(fast);
 await db.query('insert into public.profiles values($1,\'admin\',true,\'{}\'),($2,\'user\',true,\'{"view_dashboards":true}\'),($3,\'user\',true,\'{"view_dashboards":false}\'),($4,\'user\',false,\'{"view_dashboards":true}\'),($5,\'user\',true,\'{"view_dashboards":true}\'),($6,\'user\',true,\'{"view_dashboards":true}\')',[ROOT,PACK,DENIED,INACTIVE,FOREIGN,CUT_ONLY]);
 await db.query('insert into public.cells values($1,\'Corte\'),($2,\'Bordo\'),($3,\'Embalagem\')',[id(100),id(101),id(102)]);
 await db.query('insert into public.routing_steps values(\'cut\',$1,true),(\'edge\',$2,true),(\'packaging\',$3,true)',[id(100),id(101),id(102)]);
@@ -163,6 +166,8 @@ same(await scalar("select has_function_privilege('authenticated','private.extern
 
 await transaction(async()=>{await actor();const before=await rpc();await own();await db.exec("update private.external_packaging_decisions set apply_before_state=apply_before_state||jsonb_build_object('irrelevant_large_audit_field',repeat('x',20000))");await actor();same(await rpc(),before,'irrelevant full-row audit fields never change projected metrics');});
 await actor();const narrowResults=await Promise.all([rpc(),rpc('2026-10-18'),rpc('2026-10-17','2026-10-18')]);
+await own();await db.exec(fastRollback);await actor();
+same(await Promise.all([rpc(),rpc('2026-10-18'),rpc('2026-10-17','2026-10-18')]),narrowResults,'fast projection preserves the entire response across dates and periods');
 await own();await db.exec(narrowRollback);await actor();
 same(await Promise.all([rpc(),rpc('2026-10-18'),rpc('2026-10-17','2026-10-18')]),narrowResults,'narrow snapshots preserve the entire response across dates and periods');
 await transaction(async()=>{await db.exec('grant execute on function private.dashboard_external_completion_metrics_v1(date,date) to anon');await assert.rejects(db.exec(ownershipRollback),e=>e.message.includes('EXTERNAL_METRICS_OWNERSHIP_ROLLBACK_SOURCE_CHANGED'));checks++;});
@@ -187,3 +192,4 @@ same(await scalar("select to_regclass('private.external_packaging_completed_metr
 await db.exec(migration);await actor();same((await rpc()).coverage.additive_piece_stage_operations,8,'migration reapplies after rollback without business changes');
 console.log(JSON.stringify({passed:true,checks,read_only_projection:true,synthetic:true,capacity_claim:false}));
 await db.close();
+

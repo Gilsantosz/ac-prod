@@ -55,6 +55,14 @@ describe('projeção de conclusões oficiais do painel', () => {
     mocks.rpc.mockResolvedValue({ data: null, error: new Error('timeout') });
     await expect(fetchDashboardExternalCompletionMetrics('2026-10-18', 'disabled')).rejects.toThrow('timeout');
   });
+  it('consulta somente o dia prioritário antes do histórico mensal', async () => {
+    await fetchDashboardExternalCompletionMetrics('2026-10-19', 'disabled', { dateRange: { from: '2026-10-19', to: '2026-10-19' } });
+    expect(mocks.rpc).toHaveBeenCalledWith('get_dashboard_external_completion_metrics_v1', { p_from: '2026-10-19', p_to: '2026-10-19' });
+  });
+  it.each([{ from: '2026-02-30', to: '2026-03-01' }, { from: '2026-10-19', to: '2026-10-18' }])('rejeita recorte explícito inválido antes da RPC: %j', async dateRange => {
+    await expect(fetchDashboardExternalCompletionMetrics('2026-10-19', 'disabled', { dateRange })).rejects.toThrow('Período inválido');
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
   it('descarta resposta quando o setor muda durante a leitura', async () => {
     mocks.workspace.mockReturnValueOnce({ id: 'LSM', generation: 1 }).mockReturnValueOnce({ id: 'LSM', generation: 1 }).mockReturnValue({ id: 'CS', generation: 2 });
     await expect(fetchDashboardExternalCompletionMetrics('2026-10-18', 'disabled')).rejects.toThrow('O setor mudou');
@@ -65,3 +73,4 @@ describe('projeção de conclusões oficiais do painel', () => {
     expect(() => normalizeExternalCompletionMetrics({ entries: [] })).toThrow();
   });
 });
+

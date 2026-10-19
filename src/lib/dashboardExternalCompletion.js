@@ -68,8 +68,10 @@ export async function fetchDashboardExternalCompletionMetrics(referenceDate, yea
   const { startDate, endDate } = getDashboardPeriodRange(referenceDate, year, options.period);
   const inclusiveEnd = new Date(`${endDate}T12:00:00Z`);
   inclusiveEnd.setUTCDate(inclusiveEnd.getUTCDate() - 1);
+  const range = options.dateRange || { from: startDate, to: inclusiveEnd.toISOString().slice(0, 10) };
+  if (!validDate(range.from) || !validDate(range.to) || range.to < range.from) throw new Error('Período inválido para as conclusões por CSV.');
   let request = supabase.rpc('get_dashboard_external_completion_metrics_v1', {
-    p_from: startDate, p_to: inclusiveEnd.toISOString().slice(0, 10),
+    p_from: range.from, p_to: range.to,
   });
   if (options.signal) request = request.abortSignal(options.signal);
   const { data, error } = await request;
@@ -77,3 +79,4 @@ export async function fetchDashboardExternalCompletionMetrics(referenceDate, yea
   if (error) throw error;
   return normalizeExternalCompletionMetrics(data, options);
 }
+
