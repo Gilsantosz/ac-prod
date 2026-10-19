@@ -3,7 +3,7 @@ const { rpc, context } = vi.hoisted(() => ({ rpc: vi.fn(), context: { current: {
 vi.mock('@/lib/supabaseClient', () => ({ supabase: { rpc } }));
 vi.mock('@/lib/sectorWorkspaceRuntime.mjs', () => ({ getWorkspaceContext: () => context.current }));
 import {
-  applyExternalPackagingChunk, confirmExternalPackaging, downloadExternalPackagingFile, EXTERNAL_PACKAGING_MAX_BYTES,
+  loadExternalPackagingResolution, resolveExternalPackaging, applyExternalPackagingChunk, confirmExternalPackaging, downloadExternalPackagingFile, EXTERNAL_PACKAGING_MAX_BYTES,
   externalPackagingMapping, loadExternalPackaging, previewExternalPackaging, readExternalPackagingFile,
   stopExternalPackaging,
 } from './externalPackagingService';
@@ -166,4 +166,13 @@ describe('conciliação de embalagem por CSV', () => {
     expect(document.querySelector('a')).toBeNull();
     vi.runAllTimers(); expect(revokeObjectURL).toHaveBeenCalledWith('blob:original-file');
   });
+  it('loads only the chosen source-row resolution and submits a scoped explicit decision', async () => {
+    rpc.mockReturnValueOnce(answer({source_row:18,candidates:[]}));
+    await loadExternalPackagingResolution('preview-1',18,'sector-lsm');
+    expect(rpc).toHaveBeenLastCalledWith('get_external_packaging_resolution_v1',{p_import_id:'preview-1',p_source_row:18});
+    rpc.mockReturnValueOnce(answer({id:'preview-2',state:'preview'}));
+    await resolveExternalPackaging({importId:'preview-1',sourceRow:18,mode:'outside_pcp',rootPieceIds:[],reason:'  Item fora do PCP de corte  '},'sector-lsm');
+    expect(rpc).toHaveBeenLastCalledWith('resolve_external_packaging_v1',{p_import_id:'preview-1',p_source_row:18,p_mode:'outside_pcp',p_root_piece_ids:[],p_reason:'Item fora do PCP de corte'});
+  });
+
 });
