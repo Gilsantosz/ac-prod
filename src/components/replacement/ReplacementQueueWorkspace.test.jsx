@@ -10,6 +10,16 @@ import ReplacementQueueWorkspace from './ReplacementQueueWorkspace';
 const records = [0,1].map(n => ({ id: `o${n}`, replacement_order_id: `o${n}`, replacement_code: `REP-${n}`, canonical_barcode: `1009311${n+6}`, general_lot_code: '15921', order_number: '146390', status: 'released', current_step: 'edge', completed_steps: ['cut'], route_steps: ['cut','edge'], original_piece: { id: `p${n}`, traceability_code: `1009311${n+6}`, piece_code: 'FUN01.000232339', piece_name: `FUNDO ${n}`, length: 2500, width: 986.5, thickness: 6, material: 'MDF OFF WHITE 2750X1850X6MM' } }));
 beforeEach(() => { cleanup(); mocks.context.mockImplementation(async id => records.find(row => row.id === id)); mocks.drawing.mockResolvedValue({ label: null, warnings: [] }); });
 describe('ficha de reposição na própria página', () => {
+  it('mostra solicitações pendentes automaticamente quando ainda não há peças liberadas', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><ReplacementQueueWorkspace queue={{ available: [], awaiting_release: [{ ...records[0], status: 'requested' }], summary: { awaiting_release: 250 } }} /></QueryClientProvider>);
+    expect(await screen.findByRole('heading', { name: 'FUNDO 0', exact: true })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Solicitadas · aguardando liberação 1/ })).toHaveAttribute('aria-pressed','true');
+    expect(screen.getByRole('status')).toHaveTextContent('aguardam aprovação/liberação para produzir');
+    expect(screen.getByRole('status')).toHaveTextContent('Exibindo 1 de 250 solicitações');
+    expect(screen.queryByRole('button', { name: /Aprovar|Liberar|Dar baixa/ })).not.toBeInTheDocument();
+    client.clear();
+  });
   it('mostra só a peça selecionada, avisa esquema não oficial e permite selecionar outra com a mesma usinagem', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<QueryClientProvider client={client}><ReplacementQueueWorkspace queue={{ available: records }} /></QueryClientProvider>);
