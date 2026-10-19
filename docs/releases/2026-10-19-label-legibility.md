@@ -6,6 +6,8 @@ datas, medidas e códigos legíveis. O PDF não depende das fontes instaladas na
 estação de impressão. O corpo começa em 9 pt (antes, 8 pt) e ajusta o tamanho
 conforme o conteúdo, sem truncar campos. No exemplo da foto, passou de 7,75 para
 8 pt; pedido, lote e legendas também tiveram seus tamanhos aumentados.
+A fonte é carregada somente ao gerar etiquetas e não aumenta o pacote inicial
+do painel.
 
 Roteiro e usinagem voltam a campos simples. Foram removidos números em fundo
 preto, setas e identificadores A/B destacados. A sequência e os programas dos

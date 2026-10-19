@@ -136,7 +136,7 @@ async function preparePieceLabels(labels, { feedOrientation = 'wide' } = {}) {
   const { width, height, orientation } = pageFormat;
   const { label } = PIECE_LABEL_FORMAT;
   const doc = new jsPDF({ orientation, unit: 'mm', format: [width, height], compress: true, precision: 5 });
-  registerPieceLabelFont(doc);
+  await registerPieceLabelFont(doc);
   // Preferences such as PickTrayByPDFSize are defined in PDF 1.7. jsPDF's
   // header defaults to 1.3, so declare the catalog version explicitly.
   doc.internal.events.subscribe('putCatalog', () => doc.internal.write('/Version /1.7'));

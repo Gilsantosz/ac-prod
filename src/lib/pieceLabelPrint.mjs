@@ -6,7 +6,7 @@ const rgb = values => `rgb(${values.join(',')})`;
 export function createVectorLabelPage(documentRef, metrics, draw) {
   const svg = documentRef.createElementNS(SVG_NS, 'svg');
   svg.setAttributeNS('http://www.w3.org/2000/xmlns/', 'xmlns', SVG_NS);
-  appendPieceLabelFont(documentRef, svg);
+  appendPieceLabelFont(documentRef, svg, metrics);
   const { width, height } = PIECE_LABEL_FORMAT;
   for (const [key, value] of Object.entries({ viewBox: `0 0 ${width} ${height}`, width: `${width}mm`, height: `${height}mm` })) svg.setAttribute(key, value);
   let size = 8, weight = 'normal', ink = 'rgb(0,0,0)', fill = 'rgb(0,0,0)', stroke = 'rgb(0,0,0)', lineWidth = .2;
