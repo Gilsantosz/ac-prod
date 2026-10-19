@@ -25,20 +25,25 @@ const resultLabels = {
 const stateLabels = { preview: 'Prévia', applying: 'Em processamento', completed: 'Concluída', stopped: 'Interrompida · efeitos aplicados preservados' };
 const isQuantityMatch = row => ['order_item_group', 'order_spec_group'].includes(row.match_method);
 const matchLabel = row => isQuantityMatch(row) ? 'Quantidade por equivalência'
+  : row.match_method === 'order_scope' ? 'Lote + pedido · vínculo do produto informado no CSV'
   : row.match_method === 'manual_components' ? 'Composição vinculada pelo responsável'
   : row.match_method === 'outside_pcp' ? 'Faltante externo confirmado pelo responsável'
   : row.match_method === 'order_item' ? 'Lote + pedido + Item'
   : row.match_method === 'barcode' ? 'Código de barras exato' : 'Identificação pendente';
 
 function Counts({ summary }) {
+  const orderMissing = Number(summary.order_scope_missing_count || 0);
+  const outsideMissing = Number(summary.outside_pcp_missing_count ?? (Number(summary.external_missing_count || 0) - orderMissing));
   return <div className="space-y-2"><dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-5">
-    {[[summary.total, 'Peças no lote'], [summary.missing_count, 'Peças faltantes no CSV'],
+    {[[summary.total, 'Peças no lote'], [summary.declared_missing_quantity ?? summary.missing_count, 'Peças faltantes no CSV'],
       [summary.completion_count, summary.state === 'completed' ? 'Peças concluídas no complemento' : 'Peças candidatas à baixa'], [summary.conflict_count, 'Conflitos'],
       [summary.invalid_count, 'Linhas inválidas']].map(([value, label]) => <div key={label} className="rounded-xl border border-border bg-muted/30 p-3">
       <dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-1 text-lg font-bold">{number(value)}</dd>
     </div>)}
   </dl>
-    {Number(summary.external_missing_count) > 0 && <p className="text-sm text-amber-800"><strong>{number(summary.external_missing_count)} faltante(s) fora do PCP</strong>, documentados por decisão do responsável. Não receberam baixa nem reposição de componente pelo sistema.</p>}
+    {orderMissing > 0 && <p className="text-sm text-amber-800"><strong>{number(orderMissing)} faltante(s) associados por lote + pedido</strong>. Os produtos informados no CSV continuam pendentes no pedido, com seus dados originais. Não há vínculo físico de componente no PCP; as baixas abrangem somente o complemento das peças do PCP.</p>}
+    {outsideMissing > 0 && <p className="text-sm text-amber-800"><strong>{number(outsideMissing)} faltante(s) fora do PCP</strong>, documentados por decisão do responsável. Não receberam baixa nem reposição de componente pelo sistema.</p>}
+    {Number(summary.external_missing_count) > 0 && <p className="text-xs text-muted-foreground">Peças físicas do PCP mantidas faltantes: {number(summary.missing_count)}. Produtos do pedido sem vínculo físico aparecem na relação do arquivo, com descrição, cliente e quantidade; suas etiquetas e reposições de componentes dependem de um vínculo físico.</p>}
     {Number(summary.manual_component_count) > 0 && <p className="text-xs text-muted-foreground">{number(summary.manual_component_count)} componente(s) mantido(s) faltante(s) por vínculo de composição revisado.</p>}
     {(summary.source_row_count !== undefined || summary.declared_missing_quantity !== undefined) && <p className="text-xs text-muted-foreground">Arquivo: {summary.source_row_count !== undefined && <><strong>{number(summary.source_row_count)}</strong> {Number(summary.source_row_count) === 1 ? 'linha' : 'linhas'}</>}{summary.source_row_count !== undefined && summary.declared_missing_quantity !== undefined && ' · '}{summary.declared_missing_quantity !== undefined && <><strong>{number(summary.declared_missing_quantity)}</strong> peças faltantes declaradas</>}.</p>}
     {(summary.exact_match_count !== undefined || summary.compound_match_count !== undefined || summary.group_match_count !== undefined) && <p className="text-xs text-muted-foreground">Peças associadas: <strong>{number(summary.exact_match_count)}</strong> por código de barras · <strong>{number(summary.compound_match_count)}</strong> por Lote + pedido + Item{summary.group_match_count !== undefined && <> · <strong>{number(summary.group_match_count)}</strong> por equivalência de quantidade</>}.</p>}
@@ -285,7 +290,7 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
           <p className="text-xs text-muted-foreground">Carregado em {new Date(data.active.created_at).toLocaleString('pt-BR')} · mantido até nova conciliação; remoção somente com a exclusão do lote.</p></div>
         <Button variant="outline" size="sm" disabled={working} onClick={() => download(data.active.id)}><FileDown className="mr-2 size-4" />Baixar CSV original</Button>
       </div>
-      <p role="status" className="rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-950">Relatório oficial aplicado: {number(data.active.completion_count)} peças do complemento concluídas até Embalagem. Os {number(data.active.missing_count)} faltantes do arquivo não receberam baixa por esta conciliação.</p>
+      <p role="status" className="rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-950">Relatório oficial aplicado: {number(data.active.completion_count)} peças do complemento concluídas até Embalagem. Os {number(data.active.declared_missing_quantity ?? data.active.missing_count)} faltantes declarados no arquivo não receberam baixa por esta conciliação.</p>
       <Counts summary={data.active} />
     </div> : !loading && <p className="text-sm text-muted-foreground">Nenhum arquivo de faltantes foi confirmado para este lote.</p>}
     {preview && !open && <div className="space-y-3 rounded-xl border border-border p-3 text-sm">
@@ -314,7 +319,7 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
           <td className="space-y-1 p-3">{row.piece_name ? <p>{row.piece_name}</p> : !row.source_description && <p>—</p>}
             {row.source_description && <p className="text-xs text-muted-foreground">Descrição no CSV: {row.source_description}</p>}
             {row.source_customer && <p className="text-xs text-muted-foreground">Cliente no CSV: {row.source_customer}</p>}
-          </td><td className="p-3">{resultLabels[row.result] || row.result || 'Pendente'}</td>
+          </td><td className="p-3">{row.match_method === 'order_scope' ? 'Faltante do pedido · associado por lote + pedido' : resultLabels[row.result] || row.result || 'Pendente'}</td>
           <td className="p-3">{[row.replacement_code, row.reason, row.match_context?.reason].filter(Boolean).join(' · ') || '—'}</td>
         </tr>)}</tbody>
       </table></div>
@@ -335,7 +340,7 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
           <DialogDescription>A aplicação abrange o lote geral inteiro, independente dos filtros da consulta. O sistema valida o relatório e dá baixa somente nas peças ausentes do CSV, até Embalagem. As peças listadas continuam faltantes.</DialogDescription></DialogHeader>
         <div className="space-y-4">
           <p className="rounded-xl border border-border bg-muted/30 p-3 text-sm">A conclusão é registrada como conciliação externa. Não gera leitura fictícia de coletor, produção de operador, pontuação ou OEE.</p>
-          <p className="text-sm text-muted-foreground">O código de barras é opcional nesta lista de faltantes. O sistema busca primeiro pelo código de barras, quando informado, e depois por Lote + pedido + Item. Sem código de barras e Item, informe descrição e cliente; os dois campos são obrigatórios nessa alternativa. Quando o Item estiver ausente ou não corresponder, o servidor confere descrição exata e cliente. Para grupos de peças repetidas equivalentes, a quantidade é conciliada somente quando lote, pedido, cliente, descrição, medidas, material e roteiro correspondem. Medidas isoladas ou aproximação do nome não identificam um grupo. Exemplo: de 10 peças equivalentes, 3 declaradas como faltantes geram 3 faltantes e 7 candidatas à baixa externa. Grupos incompatíveis, insuficientes ou sem correspondência bloqueiam a confirmação. Os dados originais do CSV e a rastreabilidade atual ficam visíveis no histórico.</p>
+          <p className="text-sm text-muted-foreground">O código de barras é opcional. O sistema busca código de barras, Lote + pedido + Item e grupos com cliente, descrição e especificações correspondentes. Peças repetidas são conciliadas por quantidade. Quando o produto não tem um Item correspondente no PCP, lote + pedido existentes bastam para aceitar a linha do relatório oficial, mesmo com diferenças na descrição, cliente ou medidas. O produto continua faltante no pedido com os dados do CSV, sem atribuir um código físico de componente. As demais peças do PCP recebem baixa pelo complemento. Lote diferente, pedido inexistente, quantidade inválida e conflitos de peças físicas continuam exigindo correção.</p>
           <label className="block space-y-2 text-sm font-medium">CSV de peças ainda não embaladas (até 2 MB)
             <Input aria-label="CSV de peças ainda não embaladas" type="file" accept=".csv,.tsv,text/csv,text/tab-separated-values" disabled={working} onChange={chooseFile} /></label>
           {parsed && <div className="space-y-3"><p className="text-sm">{file.name} · {number(parsed.rows.length)} registros · {parsed.encoding} · {parsed.delimiter} · {number(mappedRows.reduce((sum, row) => sum + (row.quantity || 0), 0))} peças faltantes declaradas</p>

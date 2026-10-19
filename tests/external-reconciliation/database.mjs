@@ -853,6 +853,102 @@ try {
   await assert.rejects(db.exec(await read(selfServiceMigration.replace('/migrations/','/rollbacks/'))),/HISTORY_REQUIRES_FORWARD_FIX/);checks++;
   await db.exec('ROLLBACK');
   }
+  // The official lot/order fallback is a forward behavior change. Keep the
+  // frozen historical contracts above, then exercise the new rule end to end.
+  await owner();
+  const orderScopeMigration='supabase/migrations/20261019040000_external_packaging_order_scope.sql';
+  const planBeforeOrderScope=await scalar("SELECT jsonb_build_object('definition',pg_get_functiondef(oid),'acl',proacl::text,'owner',proowner,'config',proconfig,'definer',prosecdef) value FROM pg_proc WHERE oid='private.external_packaging_plan(uuid,bytea,jsonb)'::regprocedure");
+  await db.exec(await read(orderScopeMigration));
+  same(await scalar("SELECT jsonb_build_object('acl',proacl::text,'owner',proowner,'config',proconfig,'definer',prosecdef) value FROM pg_proc WHERE oid='private.external_packaging_plan(uuid,bytea,jsonb)'::regprocedure"),
+    Object.fromEntries(Object.entries(planBeforeOrderScope).filter(([key])=>key!=='definition')),'order fallback preserves private ACL, owner, definer and fixed search path');
+  await assert.rejects(db.exec(await read(orderScopeMigration)),/ORDER_SCOPE_SOURCE_DRIFT/);checks++;
+  await db.exec('ROLLBACK');
+  const orderFamily=await seedFamily(id(181),LSM,181,4,79000);
+  await db.query("UPDATE public.production_orders SET customer_name='CLIENTE TESTE' WHERE id=$1",[orderFamily.order]);
+  const scopeMapping={lot:0,order:1,identifier:-1,machining:3,description:4,customer:2,quantity:5};
+  const scopeText=(lot=orderFamily.lotCode,order=orderFamily.orderCode,qty='2')=>[
+    'Lote\tPedido\tCliente\tItem\tDescrição\tQuantidade',
+    `${lot}\t${order}\tCLIENTE TESTE\tMACHINING-0\tPECA SINTETICA\t1`,
+    `${lot}\t${order}\tCLIENTE COM DESCRICAO DIFERENTE\tSORPIVO.0001107\tPAINEL PORTA PIVOTANTE 2167X710X30MM\t1`,
+    `${lot}\t${order}\tCLIENTE COM DESCRICAO DIFERENTE\tGALZ.0000012096\tPORTA GALLARDO 816X450X21MM\t${qty}`,
+  ].join('\r\n');
+  await actor();
+  const auto=await preview(orderFamily.batch,[],'especial.csv',{mapping:scopeMapping,text:scopeText()});
+  same(auto.can_apply,true,'existing lot and order accept unknown finished products despite differing Item, client, dimensions and description');
+  same([auto.declared_missing_quantity,auto.missing_count,auto.order_scope_missing_count,auto.completion_count],[4,1,3,3],
+    'declared finished-product quantities stay separate from physical PCP units and its complement');
+  same([auto.invalid_count,auto.conflict_count,auto.compound_match_count],[0,0,1],'strong Item match keeps precedence and special rows no longer block');
+  same(auto.matching_rule_version,'official_lot_order_v1','preview exposes the applied matching rule version');
+  const autoRows=(await rpc('get_external_packaging_v1',[orderFamily.batch,0])).rows;
+  const weakRows=autoRows.filter(row=>row.match_method==='order_scope');
+  same(weakRows.length,2,'source rows remain visible once per product row including repeated quantity');
+  same(weakRows.every(row=>!row.piece_id && row.order_number===orderFamily.orderCode && row.match_context.unit_identity_proven===false),true,
+    'lot/order association never claims an observed barcode or a physical component identity');
+  same(weakRows.map(row=>row.source_quantity),[1,2],'all source quantities remain visible');
+  same(weakRows[0].source_machining,'SORPIVO.0001107','original machining and description remain auditable');
+  const factsBeforeOrder=await noBusinessFacts();
+  await rpc('confirm_external_packaging_v1',[importId(auto),orderFamily.lotCode]);
+  same((await finish(importId(auto))).state,'completed','official file with order-level missing products applies its physical complement');
+  same(await noBusinessFacts(),factsBeforeOrder,'new fallback creates no scans or operator/OEE production facts');
+  same(await ownerScalar("SELECT count(*)::int value FROM private.external_packaging_evidence WHERE import_id=$1 AND step_code='packaging'",[importId(auto)]),3,
+    'only the three absent physical pieces receive packaging completion evidence');
+  same(await ownerScalar('SELECT count(*)::int value FROM public.replacement_orders WHERE lot_id=$1',[orderFamily.lot]),1,
+    'only the strongly identified physical missing piece creates a component replacement');
+  await actor();
+  const afterAuto=await rpc('get_external_packaging_v1',[orderFamily.batch,0]);
+  same(afterAuto.rows.filter(row=>row.match_method==='order_scope').every(row=>row.result==='external_missing'),true,
+    'applied order-level source products stay missing with provenance in the persisted report');
+  same((await finish(importId(auto))).state,'completed','replaying completed application remains idempotent');
+  await actor();
+  for (const [name,text] of [['wrong-lot',scopeText('OTHER-LOT')],['unknown-order',scopeText(undefined,'OTHER-ORDER')],['invalid-quantity',scopeText(undefined,undefined,'1.5')]]) {
+    const invalid=await preview(orderFamily.batch,[],`${name}.csv`,{mapping:scopeMapping,text});
+    same(invalid.can_apply,false,`${name} cannot be accepted by lot/order fallback`);
+    await assert.rejects(rpc('confirm_external_packaging_v1',[importId(invalid),orderFamily.lotCode]));checks++;
+  }
+  await actor(DENIED);await denied(preview(orderFamily.batch,[],'no-grant.csv',{mapping:scopeMapping,text:scopeText()}));await actor();
+  // Operational CSV access is explicitly enabled by role, including accounts
+  // whose old per-user CSV flag is false or missing. Sector/active/page checks
+  // still authorize the whole-lot operation on the server.
+  await owner();
+  const operationalMigration='supabase/migrations/20261019041000_external_packaging_operational_access.sql';
+  const accessMetadata=await scalar("SELECT jsonb_agg(jsonb_build_object('id',oid::text,'acl',proacl::text,'owner',proowner,'config',proconfig,'definer',prosecdef) ORDER BY oid) value FROM pg_proc WHERE oid IN('private.external_packaging_authorize(uuid,boolean)'::regprocedure,'private.external_packaging_get(uuid,integer)'::regprocedure)");
+  await db.exec(await read(operationalMigration));
+  await db.exec(await read('supabase/migrations/20261019042000_external_packaging_operational_scope.sql'));
+  same(await scalar("SELECT jsonb_agg(jsonb_build_object('id',oid::text,'acl',proacl::text,'owner',proowner,'config',proconfig,'definer',prosecdef) ORDER BY oid) value FROM pg_proc WHERE oid IN('private.external_packaging_authorize(uuid,boolean)'::regprocedure,'private.external_packaging_get(uuid,integer)'::regprocedure)"),accessMetadata,'operational access preserves existing function owner, ACL, definer and search path');
+  same(await scalar("SELECT proacl::text value FROM pg_proc WHERE oid='private.external_packaging_can_manage()'::regprocedure"),'{postgres=X/postgres}','operational role helper is private to postgres');
+  await assert.rejects(db.exec(await read(operationalMigration)),/OPERATIONAL_CSV_SOURCE_DRIFT/);checks++;
+  await db.exec('ROLLBACK');
+  const operational=await seedFamily(id(182),LSM,182,2,80000);
+  await db.query("UPDATE public.production_orders SET customer_name='CLIENTE TESTE' WHERE id=$1",[operational.order]);
+  await db.query('INSERT INTO private.test_hidden_lots(profile_id,lot_id) VALUES($1,$2)',[DENIED,operational.lot]);
+  const operationalText=[
+    'Lote\tPedido\tCliente\tItem\tDescrição\tQuantidade',
+    `${operational.lotCode}\t${operational.orderCode}\tCLIENTE TESTE\tMACHINING-0\tPECA SINTETICA\t1`,
+    `${operational.lotCode}\t${operational.orderCode}\tCLIENTE TESTE\tACABADO-1\tPORTA MONTADA\t1`,
+  ].join('\r\n');
+  for(const role of ['operator','supervisor','quality_manager','manager']) {
+    await owner();await db.query("UPDATE public.profiles SET role=$1,permissions=jsonb_build_object('view_order_consultation',true,'manage_external_packaging',false) WHERE id=$2",[role,DENIED]);
+    await actor(DENIED);
+    same((await rpc('get_external_packaging_v1',[operational.batch,0])).can_mutate,true,`${role} can load and apply CSV without an individual permission even across cells in the authorized sector`);
+  }
+  await owner();await db.query("UPDATE public.profiles SET role='operator' WHERE id=$1",[DENIED]);await actor(DENIED);
+  const operationalPreview=await preview(operational.batch,[],'operador.csv',{mapping:scopeMapping,text:operationalText});
+  same(operationalPreview.can_apply,true,'operator uploads an official missing CSV through the same public RPC');
+  same((await rpc('get_external_packaging_v1',[operational.batch,0])).latest.id,importId(operationalPreview),'operator can review its own persisted preview');
+  await rpc('confirm_external_packaging_v1',[importId(operationalPreview),operational.lotCode]);
+  const opResult=await rpc('apply_external_packaging_chunk_v1',[importId(operationalPreview)]);
+  same(opResult.state,'completed','operator confirms and executes the official completion end to end');
+  await denied(rpc('get_external_packaging_v1',[OTHER_BATCH,0]));
+  await owner();await db.query("UPDATE public.profiles SET role='viewer',permissions=jsonb_build_object('view_order_consultation',true,'manage_external_packaging',true) WHERE id=$1",[DENIED]);await actor(DENIED);
+  await denied(rpc('get_external_packaging_v1',[operational.batch,0]));
+  await owner();await db.query('DELETE FROM private.test_hidden_lots WHERE profile_id=$1',[DENIED]);
+  await db.query("UPDATE public.profiles SET permissions=jsonb_build_object('view_order_consultation',true,'manage_external_packaging',false) WHERE id=$1",[DENIED]);await actor(DENIED);
+  same((await rpc('get_external_packaging_v1',[operational.batch,0])).can_mutate,false,'viewer remains read-only unless explicitly granted CSV access');
+  await denied(preview(operational.batch,[],'viewer.csv',{mapping:scopeMapping,text:operationalText}));
+  await owner();await db.query("UPDATE public.profiles SET role='operator',active=false WHERE id=$1",[DENIED]);await actor(DENIED);
+  await denied(rpc('get_external_packaging_v1',[operational.batch,0]));
+  await owner();await db.query("UPDATE public.profiles SET active=true WHERE id=$1",[DENIED]);
+  await actor(null);await denied(rpc('get_external_packaging_v1',[operational.batch,0]));
   const importedIds = [importId(p), importId(newer)];
   await owner();
   await db.query('DELETE FROM public.promob_import_batches WHERE id=$1', [BATCH]);

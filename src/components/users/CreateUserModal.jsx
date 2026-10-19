@@ -296,7 +296,7 @@ export default function CreateUserModal({ open, onOpenChange, onInvite, saving, 
           </div>
 
           <PeoplePermissionPanel permissions={permissions} onChange={setPermissions} disabled={normalizeSystemRole(creator?.role) !== 'admin'} />
-          <ExternalPackagingPermissionPanel permissions={permissions} onChange={setPermissions} disabled={normalizeSystemRole(creator?.role) !== 'admin'} />
+          <ExternalPackagingPermissionPanel role={role} permissions={permissions} onChange={setPermissions} disabled={normalizeSystemRole(creator?.role) !== 'admin'} />
           <div className="flex items-center justify-end gap-3 border-t border-border/40 pt-4">
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={saving} className="text-xs">Cancelar</Button>
             <Button type="submit" disabled={saving} className="gap-2 bg-primary px-6 text-xs font-bold text-primary-foreground shadow-md">
