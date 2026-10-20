@@ -9,6 +9,11 @@ export function descriptionDimensions(description) {
   if (matches.length !== 1) return null;
   const [length, width, thickness] = matches[0].slice(1, 4).map(number);
   if (![length, width, thickness].every(n => Number.isFinite(n) && n > 0)) return null;
+  // Promob can append a repeated axis, e.g. 2500x986.5x6x986.5.
+  // A different fourth value is ambiguous (381.5x6x6x692): ignoring it
+  // would turn a 692x381.5 board into a 381.5x6 strip. Do not guess axes.
+  const extra = matches[0][0].split(/[x×]/i).slice(3).map(number);
+  if (extra.some(value => ![length, width, thickness].includes(value))) return null;
   return { length, width, thickness };
 }
 
@@ -21,7 +26,7 @@ export function pieceProjectSpecification(piece = {}, source) {
     width: described?.width ?? piece.width,
     thickness: described?.thickness ?? piece.thickness,
     dimensionSource: described ? 'description' : 'registered',
-    ambiguousDescription: dimensionMatches(description).length > 1,
+    ambiguousDescription: dimensionMatches(description).length > 0 && !described,
     description,
     ...pieceMachining(piece, source),
   };

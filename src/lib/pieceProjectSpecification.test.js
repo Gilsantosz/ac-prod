@@ -17,4 +17,19 @@ describe('especificação da peça do PCP', () => {
     expect(descriptionDimensions('0X500X15')).toBeNull();
     expect(descriptionDimensions('MÓD. LAT01.000736792')).toBeNull();
   });
+  it('não descarta uma quarta medida diferente nas descrições reais de fundo e base', () => {
+    for (const [description, length, width, thickness] of [
+      ['CN- FUNDO 381.5X6X6X692MM AMENDOLA RUSTICA', 692, 381.5, 6],
+      ['CN- BASE 680X15X15X335MM AMENDOLA RUSTICA', 335, 680, 15],
+    ]) {
+      expect(descriptionDimensions(description)).toBeNull();
+      expect(pieceProjectSpecification({ piece_name: description, length, width, thickness }))
+        .toMatchObject({ length, width, thickness, dimensionSource: 'registered', ambiguousDescription: true });
+    }
+  });
+  it('aceita somente repetições de eixos conhecidos após as três medidas da descrição', () => {
+    expect(descriptionDimensions('PEÇA 700X500X15X500X700MM')).toEqual({ length: 700, width: 500, thickness: 15 });
+    expect(descriptionDimensions('PEÇA 700X500X15X500X900MM')).toBeNull();
+    expect(descriptionDimensions('PEÇA 700X500X15X0MM')).toBeNull();
+  });
 });
