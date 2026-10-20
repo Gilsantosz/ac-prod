@@ -1,0 +1,8 @@
+{
+  "before_body_md5": "f737d3d37ec85c669c3bbd7cb81c773f",
+  "after_body_md5": "ac5b9d4ae7a9f091f53c9b6328fce87a",
+  "migration": "20261020225321_pcp_progress_point_scope.sql",
+  "change": "Only effective-piece LEFT JOIN becomes key-bounded LATERAL with OFFSET 0. No root-reuse CASE.",
+  "migrations_sha256": "67d415ddde338d66f437b6347470164545065f3fe33c1663377f23ebf52d8c9b",
+  "rollbacks_sha256": "14715498252aff29a89176a3198df346280234364b139c10d1f1e1bcb1725462"
+}

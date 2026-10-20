@@ -1,0 +1,148 @@
+{
+  "scope": "Read-only EXPLAIN ANALYZE of all accounted_roots columns, same REPEATABLE READ snapshot, authenticated claims of the importing account (domain role quality_manager), as inside the existing SECURITY DEFINER refresh. Both result sets contain 1650 roots.",
+  "original": {
+    "execution_ms": 3475.762,
+    "planning_ms": 27.477,
+    "rows": 1650,
+    "shared_hit_blocks": 209303,
+    "selected_nodes": [
+      {
+        "Node Type": "CTE Scan",
+        "Alias": "accounted_roots",
+        "Actual Rows": 1650,
+        "Actual Loops": 1,
+        "Actual Total Time": 3466.95,
+        "Plan Rows": 110144,
+        "Shared Hit Blocks": 209303
+      },
+      {
+        "Node Type": "Hash Join",
+        "Join Type": "Right",
+        "Actual Rows": 1650,
+        "Actual Loops": 1,
+        "Actual Total Time": 3463.554,
+        "Plan Rows": 110144,
+        "Shared Hit Blocks": 209303
+      },
+      {
+        "Node Type": "Seq Scan",
+        "Relation Name": "production_pieces",
+        "Alias": "r_2",
+        "Actual Rows": 13240,
+        "Actual Loops": 1,
+        "Actual Total Time": 3329.761,
+        "Plan Rows": 9374,
+        "Shared Hit Blocks": 164216
+      },
+      {
+        "Node Type": "Seq Scan",
+        "Relation Name": "production_pieces",
+        "Alias": "r_1",
+        "Actual Rows": 0,
+        "Actual Loops": 1,
+        "Actual Total Time": 3255.823,
+        "Plan Rows": 9374,
+        "Shared Hit Blocks": 141800
+      },
+      {
+        "Node Type": "Index Scan",
+        "Relation Name": "production_pieces",
+        "Alias": "r_3",
+        "Index Name": "idx_production_pieces_batch_lot",
+        "Index Cond": "(pcp_import_batch_id = '12bd7911-7ca0-4caa-ae6c-f5c829f96a9f'::uuid)",
+        "Actual Rows": 1650,
+        "Actual Loops": 1,
+        "Actual Total Time": 76.691,
+        "Plan Rows": 475,
+        "Shared Hit Blocks": 20943
+      },
+      {
+        "Node Type": "Index Scan",
+        "Relation Name": "production_pieces",
+        "Alias": "r",
+        "Index Name": "production_pieces_pkey",
+        "Index Cond": "(id = r_3.id)",
+        "Actual Rows": 0,
+        "Actual Loops": 0,
+        "Actual Total Time": 0,
+        "Plan Rows": 1,
+        "Shared Hit Blocks": 0
+      }
+    ]
+  },
+  "candidate": {
+    "execution_ms": 203.782,
+    "planning_ms": 7.308,
+    "rows": 1650,
+    "shared_hit_blocks": 57448,
+    "selected_nodes": [
+      {
+        "Node Type": "CTE Scan",
+        "Alias": "accounted_roots",
+        "Actual Rows": 1650,
+        "Actual Loops": 1,
+        "Actual Total Time": 199.716,
+        "Plan Rows": 2350,
+        "Shared Hit Blocks": 57448
+      },
+      {
+        "Node Type": "Nested Loop",
+        "Join Type": "Left",
+        "Actual Rows": 1650,
+        "Actual Loops": 1,
+        "Actual Total Time": 195.414,
+        "Plan Rows": 2350,
+        "Shared Hit Blocks": 57448
+      },
+      {
+        "Node Type": "Index Scan",
+        "Relation Name": "production_pieces",
+        "Alias": "r_2",
+        "Index Name": "idx_production_pieces_batch_lot",
+        "Index Cond": "(pcp_import_batch_id = '12bd7911-7ca0-4caa-ae6c-f5c829f96a9f'::uuid)",
+        "Actual Rows": 1650,
+        "Actual Loops": 1,
+        "Actual Total Time": 59.029,
+        "Plan Rows": 475,
+        "Shared Hit Blocks": 20485
+      },
+      {
+        "Node Type": "Index Scan",
+        "Relation Name": "production_pieces",
+        "Alias": "r",
+        "Index Name": "production_pieces_pkey",
+        "Index Cond": "(id = r_2.id)",
+        "Actual Rows": 0,
+        "Actual Loops": 0,
+        "Actual Total Time": 0,
+        "Plan Rows": 1,
+        "Shared Hit Blocks": 0
+      },
+      {
+        "Node Type": "Index Scan",
+        "Relation Name": "production_pieces",
+        "Alias": "r_3",
+        "Index Name": "production_pieces_pkey",
+        "Index Cond": "(id = accounting.effective_piece_id)",
+        "Actual Rows": 1,
+        "Actual Loops": 1650,
+        "Actual Total Time": 0.037,
+        "Plan Rows": 1,
+        "Shared Hit Blocks": 13164
+      },
+      {
+        "Node Type": "Index Scan",
+        "Relation Name": "production_pieces",
+        "Alias": "r_1",
+        "Index Name": "production_pieces_pkey",
+        "Index Cond": "(id = r_3.id)",
+        "Actual Rows": 0,
+        "Actual Loops": 0,
+        "Actual Total Time": 0,
+        "Plan Rows": 1,
+        "Shared Hit Blocks": 0
+      }
+    ]
+  },
+  "change": "Only the effective-piece LEFT JOIN becomes a keyed LATERAL SELECT completed_steps with OFFSET 0, using the same sector view. Full refresh mutation not invoked."
+}
