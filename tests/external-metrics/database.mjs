@@ -77,6 +77,11 @@ await db.exec(narrow);
 const fast=await readFile(new URL('../../supabase/migrations/20261019223327_dashboard_csv_priority_loading.sql',import.meta.url),'utf8');
 const fastRollback=await readFile(new URL('../../supabase/rollbacks/20261019223327_dashboard_csv_priority_loading.sql',import.meta.url),'utf8');
 await db.exec(fast);
+const snapshotName='20261020162249_dashboard_history_snapshot_decode.sql';
+const snapshot=await readFile(new URL(`../../supabase/migrations/${snapshotName}`,import.meta.url),'utf8');
+const snapshotRollback=await readFile(new URL(`../../supabase/rollbacks/${snapshotName}`,import.meta.url),'utf8');
+await transaction(async()=>{await db.exec('grant execute on function private.dashboard_external_completion_metrics_v1(date,date) to anon');await assert.rejects(db.exec(snapshot),e=>e.message.includes('EXTERNAL_METRICS_SNAPSHOT_SOURCE_CHANGED'));checks++;});
+await db.exec(snapshot);
 await db.query('insert into public.profiles values($1,\'admin\',true,\'{}\'),($2,\'user\',true,\'{"view_dashboards":true}\'),($3,\'user\',true,\'{"view_dashboards":false}\'),($4,\'user\',false,\'{"view_dashboards":true}\'),($5,\'user\',true,\'{"view_dashboards":true}\'),($6,\'user\',true,\'{"view_dashboards":true}\')',[ROOT,PACK,DENIED,INACTIVE,FOREIGN,CUT_ONLY]);
 await db.query('insert into public.cells values($1,\'Corte\'),($2,\'Bordo\'),($3,\'Embalagem\')',[id(100),id(101),id(102)]);
 await db.query('insert into public.routing_steps values(\'cut\',$1,true),(\'edge\',$2,true),(\'packaging\',$3,true)',[id(100),id(101),id(102)]);
@@ -159,13 +164,20 @@ await actor(ROOT);for(const [from,to] of [[null,'2026-10-17'],['2026-10-17',null
 const counts=async()=>{await own();return scalar("select jsonb_build_object('imports',(select count(*) from private.external_packaging_imports),'decisions',(select count(*) from private.external_packaging_decisions),'evidence',(select count(*) from private.external_packaging_evidence),'entries',(select count(*) from public.production_entries),'readings',(select count(*) from public.production_stage_readings)) value");};
 const beforeCounts=await counts();await actor(ROOT);await rpc();same(await counts(),beforeCounts,'metrics perform no business or ledger writes');
 
+for(const malformed of [null,'null','[]','[1,2]','"invalid"','42','true','{}']) {
+ await transaction(async()=>{await db.query('update private.external_packaging_decisions set apply_before_state=$1::jsonb,after_state=$1::jsonb',[malformed]);await actor();same((await rpc()).entries.length,0,`malformed audit snapshots remain excluded without crashing: ${malformed}`);});
+}
+
 await transaction(async()=>{await db.exec("update public.pcp_piece_images set diagram_analysis=diagram_analysis||'{\"meters_per_piece\":1.5000000000000000000000000000}'::jsonb where file_key='TEST1.BMP'");await actor();same((await rpc()).coverage.edge_known_pieces,2,'legacy JSON numeric scale retains proven B1');same((await rpc()).coverage.edge_meters,1.5,'legacy trailing zero scale does not lose meters');});
 await own();same(await scalar("select prosecdef value from pg_proc where oid='public.get_dashboard_external_completion_metrics_v1(date,date)'::regprocedure"),false,'public wrapper invoker');
 same(await scalar("select has_function_privilege('anon','public.get_dashboard_external_completion_metrics_v1(date,date)','EXECUTE') value"),false,'anon denied wrapper');same(await scalar("select has_function_privilege('service_role','private.dashboard_external_completion_metrics_v1(date,date)','EXECUTE') value"),false,'service role not granted private bypass');
 same(await scalar("select has_function_privilege('authenticated','private.external_completion_metric_number_v1(text)','EXECUTE') value"),false,'numeric helper owner-only');
 
-await transaction(async()=>{await actor();const before=await rpc();await own();await db.exec("update private.external_packaging_decisions set apply_before_state=apply_before_state||jsonb_build_object('irrelevant_large_audit_field',repeat('x',20000))");await actor();same(await rpc(),before,'irrelevant full-row audit fields never change projected metrics');});
+await transaction(async()=>{await actor();const before=await rpc();await own();await db.exec("update private.external_packaging_decisions set apply_before_state=apply_before_state||jsonb_build_object('irrelevant_large_audit_field',repeat('x',100000)),after_state=after_state||jsonb_build_object('irrelevant_large_audit_field',repeat('y',100000))");await actor();same(await rpc(),before,'irrelevant full-row audit fields never change projected metrics');});
 await actor();const narrowResults=await Promise.all([rpc(),rpc('2026-10-18'),rpc('2026-10-17','2026-10-18')]);
+await transaction(async()=>{await db.exec('grant execute on function private.dashboard_external_completion_metrics_v1(date,date) to anon');await assert.rejects(db.exec(snapshotRollback),e=>e.message.includes('EXTERNAL_METRICS_SNAPSHOT_ROLLBACK_SOURCE_CHANGED'));checks++;});
+await own();await db.exec(snapshotRollback);await actor();
+same(await Promise.all([rpc(),rpc('2026-10-18'),rpc('2026-10-17','2026-10-18')]),narrowResults,'single snapshot decoding preserves the entire response across dates and periods');
 await own();await db.exec(fastRollback);await actor();
 same(await Promise.all([rpc(),rpc('2026-10-18'),rpc('2026-10-17','2026-10-18')]),narrowResults,'fast projection preserves the entire response across dates and periods');
 await own();await db.exec(narrowRollback);await actor();

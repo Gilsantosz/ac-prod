@@ -32,6 +32,12 @@ Os arquivos de evidência, PDFs de produção e screenshots ficam fora do Git em
 
 ## Publicação
 
-As migrações de banco devem preceder a publicação do frontend que usa o agregado e o filtro contextual. Após publicação, conferir o SHA em `https://leoflow.net/build-info.json` e reproduzir o pedido 146390 do lote 15921: somente as peças pendentes 10093116 e 10094237 devem aparecer nos detalhes da retenção desse pedido.
+As três migrações de banco foram aplicadas antes do frontend. A PR #238 foi integrada em `9a2f7c0453c695065ecde1774ce74a95003678ff`; o build principal Cloudflare `fd2ca550-d8bd-46b9-9805-eb8076a7fb33` concluiu com sucesso e `https://leoflow.net/build-info.json` confirmou esse mesmo commit.
+
+Na interface publicada, sob o perfil operacional Embalagem/LSM, o histórico mostrou 380 concluídas e a pesquisa do lote 15937 retornou suas reposições concluídas, embora o lote ainda tivesse peças pendentes. A abertura real do Alerta de Fluxo do pedido 146390 / lote 15921 levou a um único alerta com duas peças; os detalhes mostraram somente 10093116 e 10094237. O retorno reabriu a identidade exata desse pedido (`34969825-4589-4e66-8f1f-b44251579c12`).
+
+Na aba Buscar do Kanban, a pesquisa exata por 10093116 mostrou a própria peça, pedido 146390 e suas etapas pendentes. A pesquisa pelo programa A `FUN00095075A` mostrou a peça 10095420 do pedido 146377 / lote 15924, com o código de rastreio e o programa identificados separadamente. Nenhuma coleta ou aprovação foi enviada nessas verificações.
+
+O histórico mensal do Painel apresentou timeout na conferência publicada, mesmo com o período diário respondendo. A migração `20261020162249_dashboard_history_snapshot_decode.sql` corrigiu a projeção; o RPC público autenticado confirmou o mesmo JSON do candidato e a interface passou a mostrar o acumulado de 40.364 operações em peças no mês, sem a mensagem de falha do histórico. A medição, os limites e a reversão estão em `docs/dashboard-monthly-history-validation.md`.
 
 Os resultados finais do conjunto geral de testes, a versão publicada e o postflight contextual são registrados na entrega; não inferir publicação apenas a partir de testes locais. O CI hospedado do GitHub já havia sido impedido pela restrição de cobrança da conta; isso é distinto dos testes locais e da implantação Cloudflare.
