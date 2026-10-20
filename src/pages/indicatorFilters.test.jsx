@@ -171,7 +171,7 @@ describe('filtros conectados aos indicadores e gráficos', () => {
     await waitFor(() => expect(data('dashboard-export').map(e => e.produced)).toEqual([7]));
     const annual = JSON.parse(screen.getByTestId('monthlyTracker').querySelector('output').textContent);
     expect(annual.find(m => m.label === 'Ago').produced).toBe(7);
-    expect(mocks.goals).toHaveBeenCalledWith('2026-08-02', '2025', { cellNames: undefined });
+    expect(mocks.goals).toHaveBeenCalledWith('2026-08-02', '2025', expect.objectContaining({ cellNames: undefined }));
   });
 
   it('Painel aplica mês e período personalizado aos resultados sem incluir dias externos', async () => {
@@ -230,8 +230,8 @@ describe('filtros conectados aos indicadores e gráficos', () => {
     await waitFor(() => expect(data('dashboard-export').map(e => e.produced)).toEqual([50]));
     expect(screen.getByRole('button', { name: 'peças', exact: true })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.queryByRole('button', { name: 'metros', exact: true })).not.toBeInTheDocument();
-    expect(mocks.production).toHaveBeenCalledWith('2026-08-01', 'disabled', { cellNames: ['Embalagem'] });
-    expect(mocks.quality).toHaveBeenCalledWith('2026-08-01', 'disabled', { cellNames: ['Embalagem'] });
+    expect(mocks.production).toHaveBeenCalledWith('2026-08-01', 'disabled', expect.objectContaining({ cellNames: ['Embalagem'] }));
+    expect(mocks.quality).toHaveBeenCalledWith('2026-08-01', 'disabled', expect.objectContaining({ cellNames: ['Embalagem'] }));
     expect(data('lot-scope')).toEqual({ operational: true, scopeKey: 'filter-test-admin:packing' });
   });
 

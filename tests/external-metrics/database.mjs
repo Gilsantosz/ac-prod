@@ -13,8 +13,15 @@ const actor=async(uid=ROOT,sector=SECTOR,role='authenticated')=>{await own();awa
 const rpc=(from='2026-10-17',to=from)=>scalar('select public.get_dashboard_external_completion_metrics_v1($1::date,$2::date) value',[from,to]);
 const transaction=async fn=>{await own();await db.exec('BEGIN');try{await fn();}finally{await db.exec('ROLLBACK');await own();}};
 const denied=async promise=>{await assert.rejects(promise,error=>error.code==='42501'||/permission denied/i.test(error.message));checks++;};
+const rejectProjectionRelationDrift=async source=>{
+ for(const mutation of [
+  'alter table private.external_packaging_decisions disable trigger external_completion_decision_projection_refresh',
+  "create function private.test_projection_rebound_guard() returns trigger language plpgsql as $$begin return new;end$$;drop trigger external_completion_decision_projection_refresh on private.external_packaging_decisions;create trigger external_completion_decision_projection_refresh after insert or update on private.external_packaging_decisions for each row execute function private.test_projection_rebound_guard()",
+  'alter table private.external_completion_decision_projections drop constraint external_completion_decision_projections_decision_id_fkey',
+ ]) await transaction(async()=>{await db.exec(mutation);await assert.rejects(db.exec(source),e=>e.message.includes('EXTERNAL_METRICS_METADATA_RELATION_CHANGED'));checks++;});
+};
 await db.exec(`
-CREATE ROLE authenticated;CREATE ROLE anon;CREATE ROLE service_role BYPASSRLS;
+CREATE ROLE authenticated;CREATE ROLE anon;CREATE ROLE service_role BYPASSRLS;CREATE ROLE unexpected_projection_reader;
 CREATE SCHEMA auth;CREATE SCHEMA private;
 CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
 CREATE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE AS $$select current_setting('request.jwt.claim.role',true)$$;
@@ -41,7 +48,7 @@ CREATE TABLE public.production_entries(lot_id uuid,production_order_id uuid,pcp_
 CREATE TABLE public.pcp_import_rows(batch_id uuid,barcode_normalized text,row_number int,normalized_payload jsonb);
 CREATE TABLE public.pcp_piece_images(batch_id uuid,file_key text,diagram_analysis jsonb);
 CREATE TABLE private.external_packaging_imports(id uuid primary key,batch_id uuid,sector_id uuid,state text,completed_at timestamptz);
-CREATE TABLE private.external_packaging_decisions(id int generated always as identity,import_id uuid,piece_id uuid,root_piece_id uuid,processed boolean,action text,result text,apply_before_state jsonb,after_state jsonb,route_prefix text[],match_context jsonb default '{}');
+CREATE TABLE private.external_packaging_decisions(id bigint generated always as identity primary key,import_id uuid,piece_id uuid,root_piece_id uuid,processed boolean,action text,result text,apply_before_state jsonb,after_state jsonb,route_prefix text[],match_context jsonb default '{}',identifier text);
 CREATE TABLE private.external_packaging_evidence(import_id uuid,piece_id uuid,step_code text,proven boolean not null default false);
 GRANT USAGE ON SCHEMA public,auth,private TO authenticated,anon,service_role;
 `);
@@ -82,6 +89,28 @@ const snapshot=await readFile(new URL(`../../supabase/migrations/${snapshotName}
 const snapshotRollback=await readFile(new URL(`../../supabase/rollbacks/${snapshotName}`,import.meta.url),'utf8');
 await transaction(async()=>{await db.exec('grant execute on function private.dashboard_external_completion_metrics_v1(date,date) to anon');await assert.rejects(db.exec(snapshot),e=>e.message.includes('EXTERNAL_METRICS_SNAPSHOT_SOURCE_CHANGED'));checks++;});
 await db.exec(snapshot);
+const arraysName='20261020164556_dashboard_history_early_arrays.sql';
+const arrays=await readFile(new URL(`../../supabase/migrations/${arraysName}`,import.meta.url),'utf8');
+const arraysRollback=await readFile(new URL(`../../supabase/rollbacks/${arraysName}`,import.meta.url),'utf8');
+const projectionName='20261020165645_dashboard_decision_projection_cache.sql';
+const projection=await readFile(new URL(`../../supabase/migrations/${projectionName}`,import.meta.url),'utf8');
+const projectionRollback=await readFile(new URL(`../../supabase/rollbacks/${projectionName}`,import.meta.url),'utf8');
+const projectionBackfill=await readFile(new URL('../../supabase/maintenance/backfill_dashboard_decision_projections.sql',import.meta.url),'utf8');
+const metadataName='20261020172130_dashboard_projection_metadata.sql';
+const metadata=await readFile(new URL(`../../supabase/migrations/${metadataName}`,import.meta.url),'utf8');
+const metadataRollback=await readFile(new URL(`../../supabase/rollbacks/${metadataName}`,import.meta.url),'utf8');
+const metadataBackfill=await readFile(new URL('../../supabase/maintenance/backfill_dashboard_projection_metadata.sql',import.meta.url),'utf8');
+const optimizedName='20261020172417_dashboard_covering_decisions.sql';
+const optimized=await readFile(new URL(`../../supabase/migrations/${optimizedName}`,import.meta.url),'utf8');
+const optimizedRollback=await readFile(new URL(`../../supabase/rollbacks/${optimizedName}`,import.meta.url),'utf8');
+const optimizedPreviousFunction=optimizedRollback.slice(optimizedRollback.indexOf('CREATE OR REPLACE FUNCTION private.dashboard_external_completion_metrics_v1'),optimizedRollback.indexOf('NOTIFY pgrst'));
+const genericName='20261020173050_dashboard_generic_plan_scope.sql';
+const generic=await readFile(new URL(`../../supabase/migrations/${genericName}`,import.meta.url),'utf8');
+const genericRollback=await readFile(new URL(`../../supabase/rollbacks/${genericName}`,import.meta.url),'utf8');
+await transaction(async()=>{await db.exec('grant execute on function private.dashboard_external_completion_metrics_v1(date,date) to anon');await assert.rejects(db.exec(arrays),e=>e.message.includes('EXTERNAL_METRICS_ARRAYS_SOURCE_CHANGED'));checks++;});
+await transaction(async()=>{await db.exec('create index external_packaging_decision_completed_dashboard on private.external_packaging_decisions(import_id)');await assert.rejects(db.exec(arrays),e=>e.message.includes('EXTERNAL_METRICS_ARRAYS_INDEX_EXISTS'));checks++;});
+await db.exec(arrays);
+same(await scalar("select pg_get_indexdef('private.external_packaging_decision_completed_dashboard'::regclass) value"),"CREATE INDEX external_packaging_decision_completed_dashboard ON private.external_packaging_decisions USING btree (import_id, piece_id, id) WHERE (processed AND (action = 'complete'::text) AND (result = 'externally_completed'::text))",'completed decision index contains only identity columns with the exact result predicate');
 await db.query('insert into public.profiles values($1,\'admin\',true,\'{}\'),($2,\'user\',true,\'{"view_dashboards":true}\'),($3,\'user\',true,\'{"view_dashboards":false}\'),($4,\'user\',false,\'{"view_dashboards":true}\'),($5,\'user\',true,\'{"view_dashboards":true}\'),($6,\'user\',true,\'{"view_dashboards":true}\')',[ROOT,PACK,DENIED,INACTIVE,FOREIGN,CUT_ONLY]);
 await db.query('insert into public.cells values($1,\'Corte\'),($2,\'Bordo\'),($3,\'Embalagem\')',[id(100),id(101),id(102)]);
 await db.query('insert into public.routing_steps values(\'cut\',$1,true),(\'edge\',$2,true),(\'packaging\',$3,true)',[id(100),id(101),id(102)]);
@@ -103,6 +132,115 @@ for(let n=1;n<=3;n++){
  await db.query('insert into public.pcp_import_rows values($1,$2,$3,$4)',[BATCH,barcode,n,JSON.stringify({width:'1000',height:'500',thickness:'18',imageFileName:`TEST${n}.BMP`})]);
  await db.query('insert into public.pcp_piece_images values($1,$2,$3)',[BATCH,`TEST${n}.BMP`,JSON.stringify({status,sides,horizontal_axis:0,horizontal_mm:1000,vertical_mm:500,meters_per_piece:meters})]);
 }
+await transaction(async()=>{await db.exec('grant execute on function private.dashboard_external_completion_metrics_v1(date,date) to anon');await assert.rejects(db.exec(projection),e=>e.message.includes('EXTERNAL_METRICS_PROJECTION_SOURCE_CHANGED'));checks++;});
+await transaction(async()=>{await db.exec('create table private.external_completion_decision_projections(decision_id bigint)');await assert.rejects(db.exec(projection),e=>e.message.includes('EXTERNAL_METRICS_PROJECTION_OBJECT_EXISTS'));checks++;});
+await transaction(async()=>{await db.exec('alter default privileges in schema private grant select on tables to unexpected_projection_reader');await assert.rejects(db.exec(projection),e=>e.message.includes('EXTERNAL_METRICS_PROJECTION_PRIVACY_CHANGED'));checks++;});
+await transaction(async()=>{await db.exec('alter default privileges in schema private grant execute on functions to unexpected_projection_reader');await assert.rejects(db.exec(projection),e=>e.message.includes('EXTERNAL_METRICS_PROJECTION_PRIVACY_CHANGED'));checks++;});
+await actor();const uncachedBaseline=await rpc();await own();
+await db.exec(projection);
+same(await scalar('select count(*)::int value from private.external_completion_decision_projections'),0,'migration never backfills existing decisions');
+await actor();same(await rpc(),uncachedBaseline,'empty derived cache retains the exact original source fallback');await own();
+await db.exec(projectionBackfill);
+same(await scalar('select count(*)::int value from private.external_completion_decision_projections'),3,'bounded locked backfill derives the existing eligible decisions');
+await db.exec(projectionBackfill);
+same(await scalar('select count(*)::int value from private.external_completion_decision_projections'),3,'replayed bounded backfill preserves existing projections');
+await transaction(async()=>{await db.exec('grant execute on function private.dashboard_external_completion_metrics_v1(date,date) to anon');await assert.rejects(db.exec(metadata),e=>e.message.includes('EXTERNAL_METRICS_METADATA_RPC_CHANGED'));checks++;});
+await transaction(async()=>{await db.exec('alter table private.external_completion_decision_projections add column metadata_ready boolean');await assert.rejects(db.exec(metadata),e=>e.message.includes('EXTERNAL_METRICS_METADATA_OBJECT_EXISTS'));checks++;});
+await rejectProjectionRelationDrift(metadata);
+await db.exec(metadata);
+same(await scalar("select md5(prosrc) value from pg_proc where oid='private.dashboard_external_completion_metrics_v1(date,date)'::regprocedure"),'0d1c227479c3fc687445ae65c50eda97','metadata-only stage leaves the live RPC unchanged');
+same(await scalar('select count(*)::int value from private.external_completion_decision_projections where metadata_ready'),0,'metadata stage does not backfill existing derived rows');
+await transaction(async()=>{await db.exec('grant execute on function private.dashboard_external_completion_metrics_v1(date,date) to anon');await assert.rejects(db.exec(optimized),e=>e.message.includes('EXTERNAL_METRICS_METADATA_RPC_CHANGED'));checks++;});
+await rejectProjectionRelationDrift(optimized);
+await db.exec(optimized);
+await transaction(async()=>{await db.exec('grant execute on function private.dashboard_external_completion_metrics_v1(date,date) to anon');await assert.rejects(db.exec(generic),e=>e.message.includes('EXTERNAL_METRICS_GENERIC_PLAN_SOURCE_CHANGED'));checks++;});
+await transaction(async()=>{await db.exec("alter function private.dashboard_external_completion_metrics_v1(date,date) set statement_timeout='19s'");await assert.rejects(db.exec(generic),e=>e.message.includes('EXTERNAL_METRICS_GENERIC_PLAN_SOURCE_CHANGED'));checks++;});
+const roleConfiguration=await scalar("select coalesce(jsonb_agg(jsonb_build_object('role',rolname,'config',rolconfig) order by rolname),'[]'::jsonb) value from pg_roles where rolname in('authenticated','anon','service_role')");
+const databaseConfiguration=await scalar("select coalesce(jsonb_agg(to_jsonb(setting) order by setdatabase,setrole),'[]'::jsonb) value from pg_db_role_setting setting");
+await db.exec(generic);
+same(await scalar("select proconfig value from pg_proc where oid='private.dashboard_external_completion_metrics_v1(date,date)'::regprocedure"),['search_path=pg_catalog','statement_timeout=20s','plan_cache_mode=force_generic_plan'],'generic plan setting is attached only to the private function');
+same(await scalar("select md5(prosrc) value from pg_proc where oid='private.dashboard_external_completion_metrics_v1(date,date)'::regprocedure"),'142b4f07c0b23767a31b42dd2cce853f','generic plan setting leaves the complete function body unchanged');
+same(await scalar("select coalesce(jsonb_agg(jsonb_build_object('role',rolname,'config',rolconfig) order by rolname),'[]'::jsonb) value from pg_roles where rolname in('authenticated','anon','service_role')"),roleConfiguration,'no role configuration changes');
+same(await scalar("select coalesce(jsonb_agg(to_jsonb(setting) order by setdatabase,setrole),'[]'::jsonb) value from pg_db_role_setting setting"),databaseConfiguration,'no database configuration changes');
+const callerPlanMode=await scalar("select current_setting('plan_cache_mode') value");
+await db.exec("set plan_cache_mode='force_custom_plan'");
+await transaction(async()=>{
+ await db.exec("create or replace function public.normalize_route_step_code(step text) returns text language plpgsql stable as $$begin if current_setting('plan_cache_mode')<>'force_generic_plan' then raise exception 'EXPECTED_FUNCTION_GENERIC_PLAN';end if;return case lower(btrim(step)) when 'corte' then 'cut' when 'bordo' then 'edge' when 'borda' then 'edge' else lower(btrim(step)) end;end$$");
+ await actor();same((await rpc()).coverage.additive_piece_stage_operations,8,'nested helper sees generic mode inside the private metrics function');
+ same(await scalar("select current_setting('plan_cache_mode') value"),'force_custom_plan','successful RPC restores the caller plan mode');
+});
+await actor(DENIED);await denied(rpc());
+same(await scalar("select current_setting('plan_cache_mode') value"),'force_custom_plan','authorization exception restores the caller plan mode');
+await actor(ROOT);await assert.rejects(rpc('2026-10-18','2026-10-17'),e=>e.code==='22023');checks++;
+same(await scalar("select current_setting('plan_cache_mode') value"),'force_custom_plan','invalid-range exception restores the caller plan mode');
+await own();await db.query("select set_config('plan_cache_mode',$1,false)",[callerPlanMode]);
+await actor();same(await rpc(),uncachedBaseline,'unready metadata retains exact source header fallback');await own();
+await db.exec(metadataBackfill);
+same(await scalar('select count(*)::int value from private.external_completion_decision_projections where metadata_ready'),3,'bounded locked metadata backfill upgrades all pending derived rows');
+await db.exec(metadataBackfill);
+same(await scalar('select count(*)::int value from private.external_completion_decision_projections where metadata_ready'),3,'metadata backfill is idempotent');
+same(await scalar("select bool_and(jsonb_build_object('import_id',cached.import_id,'piece_id',cached.piece_id,'root_piece_id',cached.root_piece_id,'route_prefix',cached.route_prefix,'match_context',cached.match_context)=jsonb_build_object('import_id',decision.import_id,'piece_id',decision.piece_id,'root_piece_id',decision.root_piece_id,'route_prefix',decision.route_prefix,'match_context',decision.match_context)) value from private.external_completion_decision_projections cached join private.external_packaging_decisions decision on decision.id=cached.decision_id"),true,'derived metadata exactly matches the authoritative source');
+await transaction(async()=>{
+ const target=await scalar('select min(id) value from private.external_packaging_decisions');
+ await db.query('insert into private.external_packaging_imports values($1,$2,$3,\'preview\',null)',[id(49),BATCH,SECTOR]);
+ for(const [field,value] of [['import_id',id(49)],['piece_id',id(302)],['root_piece_id',null],['route_prefix',['cut','packaging']],['match_context',JSON.stringify({unit_identity_proven:false})]]){
+  await db.query(`update private.external_packaging_decisions set ${field}=$1 where id=$2`,[value,target]);
+  same(await scalar(`select cached.metadata_ready and to_jsonb(cached.${field}) is not distinct from to_jsonb(decision.${field}) value from private.external_completion_decision_projections cached join private.external_packaging_decisions decision on decision.id=cached.decision_id where decision.id=$1`,[target]),true,`metadata change refreshes ${field} atomically, including legitimate NULL`);
+ }
+});
+same(await scalar('select max((select count(*)::int from jsonb_object_keys(before_projection))) value from private.external_completion_decision_projections'),10,'before projection has exactly the ten original fields');
+same(await scalar('select max((select count(*)::int from jsonb_object_keys(after_projection))) value from private.external_completion_decision_projections'),5,'after projection has exactly the five original fields');
+await actor();same(await rpc(),uncachedBaseline,'derived cached snapshots preserve the entire RPC response');await own();
+for(const role of ['anon','authenticated','service_role']){
+ same(await scalar("select has_table_privilege($1,'private.external_completion_decision_projections','SELECT,INSERT,UPDATE,DELETE') value",[role]),false,`${role} has no derived-table grants`);
+ same(await scalar("select has_function_privilege($1,'private.external_completion_snapshot_projection_v1(jsonb,boolean)','EXECUTE') value",[role]),false,`${role} cannot call the pure snapshot helper`);
+ same(await scalar("select has_function_privilege($1,'private.refresh_external_completion_decision_projection_v1()','EXECUTE') value",[role]),false,`${role} cannot call the maintenance trigger function`);
+}
+for(const state of [null,'null','[]','[1,2]','"text"','42','false','{}','{"id":null,"completed_steps":["cut",null,"cut"]}','{"width":"123,5","material":"MDF","route_steps":{},"height":18}']){
+ for(const dimensions of [false,true]){
+  same(await scalar(`select private.external_completion_snapshot_projection_v1($1::jsonb,$2)=
+   (jsonb_build_object('id',state->'id','lot_id',state->'lot_id','pcp_import_batch_id',state->'pcp_import_batch_id',
+    'route_steps',state->'route_steps','completed_steps',state->'completed_steps') || case when $2 then
+     jsonb_build_object('material',state->'material','width',state->'width','length',state->'length','height',state->'height','thickness',state->'thickness')
+    else '{}'::jsonb end) value from (select $1::jsonb state) original`,[state,dimensions]),true,`derived helper preserves original named fields (${state}, dimensions=${dimensions})`);
+ }
+}
+await transaction(async()=>{
+ const inserted=await scalar("insert into private.external_packaging_decisions(import_id,piece_id,processed,action,result,apply_before_state,after_state) values($1,$2,false,'complete','externally_completed','{}','{}') returning id value",[IMPORT,id(301)]);
+ same(await scalar('select count(*)::int value from private.external_completion_decision_projections where decision_id=$1',[inserted]),0,'ineligible insert has no derived projection');
+ await db.query('update private.external_packaging_decisions set processed=true where id=$1',[inserted]);
+ same(await scalar('select count(*)::int value from private.external_completion_decision_projections where decision_id=$1',[inserted]),1,'eligibility update atomically inserts the projection');
+ await db.query("update private.external_packaging_decisions set apply_before_state='{\"material\":\"UPDATED\",\"width\":123}',after_state='{\"completed_steps\":[\"cut\"]}' where id=$1",[inserted]);
+ same(await scalar("select before_projection->>'material' value from private.external_completion_decision_projections where decision_id=$1",[inserted]),'UPDATED','snapshot update replaces before projection atomically');
+ same(await scalar("select after_projection->'completed_steps' value from private.external_completion_decision_projections where decision_id=$1",[inserted]),['cut'],'snapshot update replaces after projection atomically');
+ for(const [clear,restore] of [["processed=false","processed=true"],["action='missing'","action='complete'"],["result='other'","result='externally_completed'"]]){
+  await db.query(`update private.external_packaging_decisions set ${clear} where id=$1`,[inserted]);
+  same(await scalar('select count(*)::int value from private.external_completion_decision_projections where decision_id=$1',[inserted]),0,`${clear} invalidates the derived projection`);
+  await db.query(`update private.external_packaging_decisions set ${restore} where id=$1`,[inserted]);
+  same(await scalar('select count(*)::int value from private.external_completion_decision_projections where decision_id=$1',[inserted]),1,`${restore} restores the current projection`);
+ }
+ await db.query('delete from private.external_packaging_decisions where id=$1',[inserted]);
+ same(await scalar('select count(*)::int value from private.external_completion_decision_projections where decision_id=$1',[inserted]),0,'source deletion cascades only to its derived row');
+});
+await transaction(async()=>{
+ const inserted=await scalar("insert into private.external_packaging_decisions(import_id,piece_id,processed,action,result,apply_before_state,after_state) values($1,$2,true,'complete','externally_completed',null,'[]') returning id value",[IMPORT,id(301)]);
+ same(await scalar('select before_projection value from private.external_completion_decision_projections where decision_id=$1',[inserted]),{id:null,lot_id:null,pcp_import_batch_id:null,route_steps:null,completed_steps:null,material:null,width:null,length:null,height:null,thickness:null},'eligible INSERT derives SQL NULL snapshots as an object of null fields');
+ same(await scalar('select after_projection value from private.external_completion_decision_projections where decision_id=$1',[inserted]),{id:null,lot_id:null,pcp_import_batch_id:null,route_steps:null,completed_steps:null},'array snapshot derives the same null named fields');
+});
+await transaction(async()=>{
+ await db.exec("create function private.test_projection_before_update() returns trigger language plpgsql as $$begin new.apply_before_state=new.apply_before_state||'{\"material\":\"BEFORE TRIGGER\"}'::jsonb;return new;end$$;create trigger test_projection_before_update before update of identifier on private.external_packaging_decisions for each row execute function private.test_projection_before_update()");
+ await db.exec("update private.external_packaging_decisions set identifier='irrelevant'");
+ same(await scalar("select bool_and(before_projection->>'material'='BEFORE TRIGGER') value from private.external_completion_decision_projections"),true,'AFTER all-column update detects snapshots modified by another BEFORE trigger');
+});
+await transaction(async()=>{
+ await db.exec("create function private.test_projection_no_rewrite() returns trigger language plpgsql as $$begin raise exception 'UNEXPECTED_DERIVED_REWRITE';end$$;create trigger test_projection_no_rewrite before update on private.external_completion_decision_projections for each row execute function private.test_projection_no_rewrite()");
+ await db.exec("update private.external_packaging_decisions set identifier='irrelevant'");
+ same(await scalar('select count(*)::int value from private.external_completion_decision_projections'),3,'irrelevant updates return before rewriting an unchanged projection');
+});
+await transaction(async()=>{
+ await db.exec('create table private.invalid_projection_source(id bigint,processed boolean,action text,result text,apply_before_state jsonb,after_state jsonb);create trigger invalid_projection_source after insert on private.invalid_projection_source for each row execute function private.refresh_external_completion_decision_projection_v1()');
+ await denied(db.exec("insert into private.invalid_projection_source values(1,true,'complete','externally_completed','{}','{}')"));
+});
 await actor();let result=await rpc();
 await transaction(async()=>{await db.exec("insert into private.inferred_ownership select * from private.ownership where relation='production_pieces';delete from private.ownership where relation='production_pieces'");await actor();same((await rpc()).coverage.additive_piece_stage_operations,8,'legacy ownership still uses the existing inference helper');});
 same(result.version,1,'versioned response');same(result.entries.filter(e=>e.metric_unit==='pieces').reduce((n,e)=>n+e.produced,0),8,'eight newly completed piece-stage operations');
@@ -174,14 +312,87 @@ same(await scalar("select has_function_privilege('anon','public.get_dashboard_ex
 same(await scalar("select has_function_privilege('authenticated','private.external_completion_metric_number_v1(text)','EXECUTE') value"),false,'numeric helper owner-only');
 
 await transaction(async()=>{await actor();const before=await rpc();await own();await db.exec("update private.external_packaging_decisions set apply_before_state=apply_before_state||jsonb_build_object('irrelevant_large_audit_field',repeat('x',100000)),after_state=after_state||jsonb_build_object('irrelevant_large_audit_field',repeat('y',100000))");await actor();same(await rpc(),before,'irrelevant full-row audit fields never change projected metrics');});
-await actor();const narrowResults=await Promise.all([rpc(),rpc('2026-10-18'),rpc('2026-10-17','2026-10-18')]);
+const periods=[['2026-10-17','2026-10-17'],['2026-10-18','2026-10-18'],['2026-10-17','2026-10-18'],['2026-09-24','2026-10-19'],['2026-10-01','2026-10-31'],['2026-10-20','2026-10-20']];
+const allPeriods=()=>Promise.all(periods.map(([from,to])=>rpc(from,to)));
+await actor();const narrowResults=await allPeriods();
+const compareOptimizedWithPrevious=async note=>{await actor();const current=await allPeriods();await own();await db.exec(optimizedPreviousFunction);await actor();same(await allPeriods(),current,note);};
+const rawFallback=Array(24).fill(null);rawFallback[23]='folder\\nested\\TEST1.BMP';
+await transaction(async()=>{
+ await db.query("insert into private.external_packaging_evidence values($1,$2,'corte',false)",[IMPORT,id(301)]);
+ await actor();same((await rpc()).coverage.additive_piece_stage_operations,8,'duplicate canonical evidence keeps the same deduplicated operational volume');
+ await compareOptimizedWithPrevious('duplicate canonical evidence preserves complete JSON in all six periods');
+});
+await transaction(async()=>{
+ await db.exec("create or replace function public.normalize_route_step_code(step text) returns text language sql immutable as $$select case lower(btrim(step)) when 'null-code' then null when 'corte' then 'cut' when 'bordo' then 'edge' when 'borda' then 'edge' else lower(btrim(step)) end$$");
+ await db.query("insert into private.external_packaging_evidence values($1,$2,'null-code',false)",[IMPORT,id(301)]);
+ await actor();same((await rpc()).coverage.additive_piece_stage_operations,8,'NULL canonical code does not invent an operational volume');
+ await compareOptimizedWithPrevious('NULL canonical code preserves complete JSON in all six periods');
+});
+await transaction(async()=>{
+ await db.exec('delete from private.external_packaging_evidence');await actor();const empty=await rpc();
+ same(empty.coverage.additive_piece_stage_operations,0,'empty quantities retain zero operations');
+ same(empty.coverage.edge_pieces,0,'empty quantities retain zero edge pieces');
+ same(empty.coverage.edge_meters,null,'empty quantities retain unknown edge meters as NULL');
+ await compareOptimizedWithPrevious('absent evidence preserves complete JSON in all six periods');
+});
+await transaction(async()=>{
+ await db.exec("update public.pcp_piece_images set diagram_analysis='{\"status\":\"pending\"}'");await actor();const unknown=await rpc();
+ same(unknown.coverage.edge_known_pieces,0,'all unknown B1 retains zero known pieces');
+ same(unknown.coverage.edge_unmeasured_pieces,3,'all unknown B1 retains every unmeasured edge piece');
+ same(unknown.coverage.edge_meters,null,'all unknown B1 retains NULL sum instead of zero');
+ await compareOptimizedWithPrevious('unknown B1 preserves complete JSON in all six periods');
+});
+await transaction(async()=>{
+ await db.query("update public.pcp_import_rows set normalized_payload=(normalized_payload-'imageFileName')||jsonb_build_object('raw_cells',$1::jsonb) where row_number=1",[JSON.stringify(rawFallback)]);
+ await compareOptimizedWithPrevious('raw cell 23 filename fallback preserves complete JSON in all six periods');
+});
+await transaction(async()=>{
+ await db.query("insert into public.pcp_import_rows select batch_id,barcode_normalized,99,normalized_payload||'{\"imageFileName\":\"OTHER.BMP\"}'::jsonb from public.pcp_import_rows where row_number=1");
+ await compareOptimizedWithPrevious('multiple ordered origins preserve count, selection and complete JSON in all six periods');
+});
+await transaction(async()=>{await db.exec('grant execute on function private.dashboard_external_completion_metrics_v1(date,date) to anon');await assert.rejects(db.exec(genericRollback),e=>e.message.includes('EXTERNAL_METRICS_GENERIC_PLAN_ROLLBACK_SOURCE_CHANGED'));checks++;});
+await own();await db.exec(genericRollback);await actor();
+same(await allPeriods(),narrowResults,'function-local generic mode preserves complete JSON in all six periods');
+await own();same(await scalar("select proconfig value from pg_proc where oid='private.dashboard_external_completion_metrics_v1(date,date)'::regprocedure"),['search_path=pg_catalog','statement_timeout=20s'],'generic rollback restores the exact preceding function configuration');
+same(await scalar("select current_setting('plan_cache_mode') value"),callerPlanMode,'generic migration and rollback never change the caller plan policy');
+await transaction(async()=>{await db.exec('grant execute on function private.dashboard_external_completion_metrics_v1(date,date) to anon');await assert.rejects(db.exec(optimizedRollback),e=>e.message.includes('EXTERNAL_METRICS_COVERING_ROLLBACK_RPC_CHANGED'));checks++;});
+await transaction(async()=>{await db.exec('delete from private.external_completion_decision_projections');await compareOptimizedWithPrevious('covering RPC missing-cache fallback preserves complete JSON across all six periods');});
+await transaction(async()=>{await db.exec('update private.external_completion_decision_projections set metadata_ready=false,import_id=null,piece_id=null,root_piece_id=null,route_prefix=null,match_context=null');await compareOptimizedWithPrevious('covering RPC unready-metadata fallback preserves complete JSON across all six periods');});
+for(const field of ['piece_id','root_piece_id','route_prefix','match_context']) await transaction(async()=>{
+ await db.exec(`update private.external_packaging_decisions set ${field}=null`);
+ same(await scalar(`select bool_and(metadata_ready and ${field} is null) value from private.external_completion_decision_projections`),true,`ready metadata preserves the source NULL for ${field}`);
+ await compareOptimizedWithPrevious(`source NULL ${field} preserves complete JSON across all six periods`);
+});
+await transaction(async()=>{await assert.rejects(db.exec(metadataRollback),e=>e.message.includes('EXTERNAL_METRICS_METADATA_RPC_CHANGED'));checks++;});
+await rejectProjectionRelationDrift(optimizedRollback);
+await own();const optimizedBusinessCounts=await counts();await db.exec(optimizedRollback);await actor();
+same(await allPeriods(),narrowResults,'covering RPC rollback preserves complete JSON in all six periods');
+await own();same(await counts(),optimizedBusinessCounts,'covering RPC rollback never changes business, evidence or derived rows');
+await transaction(async()=>{await db.exec('grant select on private.external_completion_decision_projections to anon');await assert.rejects(db.exec(metadataRollback),e=>e.message.includes('EXTERNAL_METRICS_METADATA_PRIVACY_CHANGED'));checks++;});
+await rejectProjectionRelationDrift(metadataRollback);
+await db.exec(metadataRollback);
+same(await scalar("select count(*)::int value from pg_attribute where attrelid='private.external_completion_decision_projections'::regclass and attname='metadata_ready' and not attisdropped"),0,'metadata rollback removes only the staged metadata columns');
+same(await scalar('select count(*)::int value from private.external_completion_decision_projections'),3,'metadata rollback preserves existing narrow snapshot rows');
+await transaction(async()=>{await db.exec('delete from private.external_completion_decision_projections');await actor();same(await allPeriods(),narrowResults,'missing derived rows preserve complete JSON across all six periods');});
+await transaction(async()=>{await db.exec('grant execute on function private.dashboard_external_completion_metrics_v1(date,date) to anon');await assert.rejects(db.exec(projectionRollback),e=>e.message.includes('EXTERNAL_METRICS_PROJECTION_ROLLBACK_SOURCE_CHANGED'));checks++;});
+await transaction(async()=>{await db.exec('grant select on private.external_completion_decision_projections to anon');await assert.rejects(db.exec(projectionRollback),e=>e.message.includes('EXTERNAL_METRICS_PROJECTION_ROLLBACK_OBJECT_CHANGED'));checks++;});
+await transaction(async()=>{await db.exec('alter table private.external_packaging_decisions disable trigger external_completion_decision_projection_refresh');await assert.rejects(db.exec(projectionRollback),e=>e.message.includes('EXTERNAL_METRICS_PROJECTION_ROLLBACK_OBJECT_CHANGED'));checks++;});
+await own();const derivedBusinessCounts=await counts();await db.exec(projectionRollback);await actor();
+same(await allPeriods(),narrowResults,'derived projection rollback preserves complete JSON across all six periods');
+await own();same(await scalar("select to_regclass('private.external_completion_decision_projections')::text value"),null,'rollback removes only the derived table');
+same(await counts(),derivedBusinessCounts,'derived rollback never changes business or audit rows');
+await transaction(async()=>{await db.exec('grant execute on function private.dashboard_external_completion_metrics_v1(date,date) to anon');await assert.rejects(db.exec(arraysRollback),e=>e.message.includes('EXTERNAL_METRICS_ARRAYS_ROLLBACK_SOURCE_CHANGED'));checks++;});
+await transaction(async()=>{await db.exec('drop index private.external_packaging_decision_completed_dashboard;create index external_packaging_decision_completed_dashboard on private.external_packaging_decisions(import_id)');await assert.rejects(db.exec(arraysRollback),e=>e.message.includes('EXTERNAL_METRICS_ARRAYS_ROLLBACK_INDEX_CHANGED'));checks++;});
+await own();await db.exec(arraysRollback);await actor();
+same(await allPeriods(),narrowResults,'early stage arrays preserve complete JSON across day, empty day, history and calendar month');
+await own();same(await scalar("select to_regclass('private.external_packaging_decision_completed_dashboard')::text value"),null,'rollback removes only the added completed decision index');
 await transaction(async()=>{await db.exec('grant execute on function private.dashboard_external_completion_metrics_v1(date,date) to anon');await assert.rejects(db.exec(snapshotRollback),e=>e.message.includes('EXTERNAL_METRICS_SNAPSHOT_ROLLBACK_SOURCE_CHANGED'));checks++;});
 await own();await db.exec(snapshotRollback);await actor();
-same(await Promise.all([rpc(),rpc('2026-10-18'),rpc('2026-10-17','2026-10-18')]),narrowResults,'single snapshot decoding preserves the entire response across dates and periods');
+same(await allPeriods(),narrowResults,'single snapshot decoding preserves the entire response across dates and periods');
 await own();await db.exec(fastRollback);await actor();
-same(await Promise.all([rpc(),rpc('2026-10-18'),rpc('2026-10-17','2026-10-18')]),narrowResults,'fast projection preserves the entire response across dates and periods');
+same(await allPeriods(),narrowResults,'fast projection preserves the entire response across dates and periods');
 await own();await db.exec(narrowRollback);await actor();
-same(await Promise.all([rpc(),rpc('2026-10-18'),rpc('2026-10-17','2026-10-18')]),narrowResults,'narrow snapshots preserve the entire response across dates and periods');
+same(await allPeriods(),narrowResults,'narrow snapshots preserve the entire response across dates and periods');
 await transaction(async()=>{await db.exec('grant execute on function private.dashboard_external_completion_metrics_v1(date,date) to anon');await assert.rejects(db.exec(ownershipRollback),e=>e.message.includes('EXTERNAL_METRICS_OWNERSHIP_ROLLBACK_SOURCE_CHANGED'));checks++;});
 await own();await db.exec(ownershipRollback);
 same(await scalar("select md5(prosrc) value from pg_proc where oid='private.dashboard_external_completion_metrics_v1(date,date)'::regprocedure"),'d938296fc223dbc04b86b51dc709be00','ownership rollback restores period optimization');

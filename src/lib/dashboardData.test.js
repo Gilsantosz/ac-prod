@@ -25,6 +25,7 @@ function productionQuery(page) {
     in: vi.fn(),
     or: vi.fn(),
     not: vi.fn(),
+    abortSignal: vi.fn(),
     limit: vi.fn().mockResolvedValue({ data: page, error: null }),
     range: vi.fn().mockResolvedValue({ data: page, error: null }),
   };
@@ -36,6 +37,7 @@ function productionQuery(page) {
   query.in.mockReturnValue(query);
   query.or.mockReturnValue(query);
   query.not.mockReturnValue(query);
+  query.abortSignal.mockReturnValue(query);
   return query;
 }
 
@@ -230,4 +232,52 @@ function productionQuery(page) {
     expect(fromMock).not.toHaveBeenCalled();
   });
 
+});
+
+
+describe('barreira do escopo entre páginas do painel', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it.each([
+    ['produção', fetchDashboardProductionEntries],
+    ['metas', fetchDashboardDailyGoals],
+    ['qualidade', fetchDashboardQualityContext],
+  ])('interrompe %s antes da segunda página e repassa o AbortSignal', async (_name, fetchRows) => {
+    const signal = new AbortController().signal;
+    let current = true;
+    const query = productionQuery([]);
+    query.range.mockImplementation(async () => {
+      current = false;
+      return { data: Array.from({ length: 1000 }, (_, id) => ({ id })), error: null };
+    });
+    fromMock.mockReturnValue(query);
+    await expect(fetchRows('2026-10-20', 'disabled', {
+      signal, assertScope: () => { if (!current) throw new Error('scope changed'); },
+    })).rejects.toThrow('scope changed');
+    expect(query.abortSignal).toHaveBeenCalledWith(signal);
+    expect(query.range).toHaveBeenCalledTimes(1);
+    expect(fromMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('não inicia calendário nem limites seguintes após mudar a identidade da leitura anterior', async () => {
+    for (const fetchRows of [
+      options => fetchDashboardGoalContext('2026-10-20', 'disabled', options),
+      options => fetchDashboardYearBounds(options),
+    ]) {
+      fromMock.mockClear();
+      let current = true;
+      const query = productionQuery([]);
+      const changed = async () => { current = false; return { data: [], error: null }; };
+      query.range.mockImplementation(changed); query.limit.mockImplementation(changed);
+      fromMock.mockReturnValue(query);
+      await expect(fetchRows({ assertScope: () => { if (!current) throw new Error('scope changed'); } })).rejects.toThrow('scope changed');
+      expect(fromMock).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('rejeita sinal cancelado antes de enviar qualquer requisição', async () => {
+    const controller = new AbortController(); controller.abort();
+    await expect(fetchDashboardProductionEntries('2026-10-20', 'disabled', { signal: controller.signal })).rejects.toThrow();
+    expect(fromMock).not.toHaveBeenCalled();
+  });
 });

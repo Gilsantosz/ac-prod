@@ -1,0 +1,337 @@
+-- Restore the exact PR239 projection without changing any business or audit rows.
+BEGIN;
+SET LOCAL lock_timeout='3s';
+SET LOCAL statement_timeout='20s';
+DO $guard$
+BEGIN
+ IF NOT EXISTS(SELECT 1 FROM pg_proc WHERE oid=to_regprocedure('private.dashboard_external_completion_metrics_v1(date,date)')
+  AND md5(prosrc)='bdd9cb1e7d70f3c1365ff359df8dcaaa' AND prosecdef AND provolatile='s'
+  AND pg_get_userbyid(proowner)='postgres' AND proconfig=ARRAY['search_path=pg_catalog','statement_timeout=20s']::text[]
+  AND proacl::text='{postgres=X/postgres,authenticated=X/postgres}')
+ THEN RAISE EXCEPTION 'EXTERNAL_METRICS_ARRAYS_ROLLBACK_SOURCE_CHANGED'; END IF;
+ IF pg_get_indexdef(to_regclass('private.external_packaging_decision_completed_dashboard')) IS DISTINCT FROM
+  'CREATE INDEX external_packaging_decision_completed_dashboard ON private.external_packaging_decisions USING btree (import_id, piece_id, id) WHERE (processed AND (action = ''complete''::text) AND (result = ''externally_completed''::text))' THEN
+  RAISE EXCEPTION 'EXTERNAL_METRICS_ARRAYS_ROLLBACK_INDEX_CHANGED'; END IF;
+END $guard$;
+DROP INDEX private.external_packaging_decision_completed_dashboard;
+CREATE OR REPLACE FUNCTION private.dashboard_external_completion_metrics_v1(p_from date, p_to date)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'pg_catalog'
+ SET statement_timeout TO '20s'
+AS $function$
+-- external_completion_metrics_v1: read-only audited operational volume, never operator productivity.
+DECLARE selected uuid; result jsonb; actor public.profiles;
+BEGIN
+ SELECT * INTO actor FROM public.profiles WHERE id=auth.uid() AND active IS TRUE;
+ IF actor.id IS NULL OR auth.role() IS DISTINCT FROM 'authenticated' THEN
+  RAISE EXCEPTION 'Sem permissão para consultar os indicadores do painel.' USING errcode='42501'; END IF;
+ IF actor.permissions ? 'view_dashboards' AND actor.permissions->'view_dashboards' IS DISTINCT FROM 'true'::jsonb THEN
+  RAISE EXCEPTION 'A página Painel está desautorizada para este perfil.' USING errcode='42501'; END IF;
+ IF NOT coalesce(public.has_permission('view_dashboards'),false) THEN
+  RAISE EXCEPTION 'Sem permissão para consultar os indicadores do painel.' USING errcode='42501'; END IF;
+ selected:=private.ws_requested_sector();
+ IF selected IS NULL OR NOT coalesce(private.sector_can_read(selected),false) THEN
+  RAISE EXCEPTION 'Setor inválido ou sem autorização.' USING errcode='42501'; END IF;
+ IF p_from IS NULL OR p_to IS NULL OR p_to<p_from OR p_to-p_from>3660 THEN
+  RAISE EXCEPTION 'Informe um período válido de até dez anos.' USING errcode='22023'; END IF;
+ WITH readable_lots AS MATERIALIZED (
+  SELECT public.current_profile_readable_lot_ids() id
+ ), actor_scope AS MATERIALIZED (
+  SELECT public.current_profile_has_global_cell_access() global_cells
+ ), cell_map AS MATERIALIZED (
+  SELECT public.normalize_route_step_code(route.code) step_code,
+    CASE WHEN count(DISTINCT cell.name)=1 THEN min(cell.name) END cell_name
+  FROM public.routing_steps route JOIN public.cells cell ON cell.id=route.cell_id
+  WHERE route.active IS TRUE AND public.profile_can_access_cell(cell.name)
+  GROUP BY public.normalize_route_step_code(route.code)
+ ), period_batches AS MATERIALIZED (
+  -- Prune batches without completions in this period, but keep earlier imports
+  -- of the selected batches below: first-completion deduplication needs them.
+  SELECT DISTINCT batch_id FROM private.external_packaging_imports
+  WHERE state='completed' AND sector_id=selected
+   AND completed_at >= (p_from::timestamp AT TIME ZONE 'America/Sao_Paulo')
+   AND completed_at < ((p_to+1)::timestamp AT TIME ZONE 'America/Sao_Paulo')
+ ), scoped_imports AS MATERIALIZED (
+  SELECT imported.id import_id,imported.batch_id,imported.completed_at,imported.sector_id,batch.general_lot_code
+  FROM private.external_packaging_imports imported JOIN period_batches period ON period.batch_id=imported.batch_id
+  JOIN public.promob_import_batches batch ON batch.id=imported.batch_id
+  WHERE imported.state='completed' AND imported.completed_at IS NOT NULL AND imported.sector_id=selected
+   AND imported.completed_at < ((p_to+1)::timestamp AT TIME ZONE 'America/Sao_Paulo')
+   AND private.ws_matches_in_sector(selected,'promob_import_batches',to_jsonb(batch))
+ ), scoped_lots AS MATERIALIZED (
+  SELECT lot.id,lot.pcp_import_batch_id,lot.order_number,lot.production_order_id,lot.order_id
+  FROM public.production_lots lot JOIN readable_lots readable ON readable.id=lot.id
+  WHERE EXISTS(SELECT 1 FROM scoped_imports imported WHERE imported.batch_id=lot.pcp_import_batch_id)
+   AND private.ws_matches_in_sector(selected,'production_lots',to_jsonb(lot))
+ ), scoped_pieces AS MATERIALIZED (
+  -- Resolve workspace ownership once per piece, before joining decisions and roots.
+  -- Both aliases retain the same lot, batch, and sector authorization boundary.
+  SELECT piece.id,piece.lot_id,piece.pcp_import_batch_id,piece.legacy_production_lot_item_id,piece.traceability_code
+  FROM public.production_pieces piece
+  JOIN scoped_lots lot ON lot.id=piece.lot_id AND lot.pcp_import_batch_id=piece.pcp_import_batch_id
+  -- Actor activity, selected sector and sector grant were already checked above.
+  -- Canonical assigned ownership uses the same decision as ws_matches_in_sector;
+  -- legacy pieces without an assignment still use its lineage inference.
+  LEFT JOIN private.ws_ownership owner ON owner.relation_name='production_pieces' AND owner.resource_id=piece.id::text
+  WHERE CASE WHEN owner.sector_id IS NOT NULL THEN owner.sector_id=selected
+    ELSE private.ws_matches_in_sector(selected,'production_pieces',to_jsonb(piece)) END
+ ), scoped_decisions AS MATERIALIZED (
+  -- Audit snapshots contain full production rows. Keep only the fields read
+  -- by this projection before materializing and sorting the audited stages.
+  SELECT decision.id decision_id,decision.import_id,decision.piece_id,decision.root_piece_id,decision.route_prefix,decision.match_context,
+   jsonb_build_object('id',snapshot_before.value->'id','lot_id',snapshot_before.value->'lot_id',
+    'pcp_import_batch_id',snapshot_before.value->'pcp_import_batch_id',
+    'route_steps',snapshot_before.value->'route_steps','completed_steps',snapshot_before.value->'completed_steps',
+    'material',snapshot_before.value->'material','width',snapshot_before.value->'width',
+    'length',snapshot_before.value->'length','height',snapshot_before.value->'height',
+    'thickness',snapshot_before.value->'thickness') apply_before_state,
+   jsonb_build_object('id',snapshot_after.value->'id','lot_id',snapshot_after.value->'lot_id',
+    'pcp_import_batch_id',snapshot_after.value->'pcp_import_batch_id',
+    'route_steps',snapshot_after.value->'route_steps','completed_steps',snapshot_after.value->'completed_steps') after_state
+  FROM private.external_packaging_decisions decision
+  JOIN scoped_imports imported ON imported.import_id=decision.import_id
+  -- Evaluate each full audit snapshot once per decision before projecting the same narrow keys.
+  CROSS JOIN LATERAL (SELECT CASE WHEN jsonb_typeof(decision.apply_before_state)='object'
+    THEN decision.apply_before_state || '{}'::jsonb ELSE '{}'::jsonb END value OFFSET 0) snapshot_before
+  CROSS JOIN LATERAL (SELECT CASE WHEN jsonb_typeof(decision.after_state)='object'
+    THEN decision.after_state || '{}'::jsonb ELSE '{}'::jsonb END value OFFSET 0) snapshot_after
+  WHERE decision.processed AND decision.action='complete' AND decision.result='externally_completed'
+ ), decision_bindings AS MATERIALIZED (
+  -- Authorize and validate one physical decision before expanding its stage evidence.
+  SELECT imported.*,piece.id piece_id,piece.lot_id,lot.order_number,lot.production_order_id,lot.order_id,
+   piece.legacy_production_lot_item_id,decision.decision_id,decision.root_piece_id,
+   decision.apply_before_state snapshot,decision.after_state,decision.route_prefix,decision.match_context
+  FROM scoped_imports imported
+  JOIN scoped_decisions decision ON decision.import_id=imported.import_id
+  JOIN scoped_pieces piece ON piece.id=decision.piece_id AND piece.pcp_import_batch_id=imported.batch_id
+  JOIN scoped_lots lot ON lot.id=piece.lot_id AND lot.pcp_import_batch_id=imported.batch_id
+ ), decision_pieces AS MATERIALIZED (
+  SELECT bound.* FROM decision_bindings bound
+  WHERE jsonb_typeof(bound.snapshot->'completed_steps')='array'
+   AND jsonb_typeof(bound.after_state->'completed_steps')='array'
+   AND bound.snapshot->>'id'=bound.piece_id::text AND bound.after_state->>'id'=bound.piece_id::text
+   AND bound.snapshot->>'lot_id'=bound.lot_id::text AND bound.after_state->>'lot_id'=bound.lot_id::text
+   AND bound.snapshot->>'pcp_import_batch_id'=bound.batch_id::text AND bound.after_state->>'pcp_import_batch_id'=bound.batch_id::text
+   AND jsonb_typeof(bound.snapshot->'route_steps')='array'
+   AND bound.snapshot->'route_steps'=bound.after_state->'route_steps'
+   AND cardinality(bound.route_prefix)>0
+   AND bound.route_prefix=ARRAY(SELECT step FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(bound.snapshot->'route_steps')='array' THEN bound.snapshot->'route_steps' ELSE '[]'::jsonb END) WITH ORDINALITY route(step,ord) WHERE ord<=cardinality(bound.route_prefix) ORDER BY ord)
+ ), candidates AS MATERIALIZED (
+  -- Bind the decision to its physical piece before resolving the original root.
+  -- This prevents a lot-wide root cross join and repeated JSON validation.
+  SELECT candidate.*,root.traceability_code root_barcode FROM decision_pieces candidate
+  JOIN scoped_pieces root ON root.id=candidate.root_piece_id
+   AND root.pcp_import_batch_id=candidate.batch_id AND root.lot_id=candidate.lot_id
+ ), evidence_rows AS MATERIALIZED (
+  SELECT evidence.import_id,evidence.piece_id,evidence.step_code,evidence.proven
+  FROM private.external_packaging_evidence evidence
+  WHERE EXISTS(SELECT 1 FROM candidates candidate WHERE candidate.import_id=evidence.import_id AND candidate.piece_id=evidence.piece_id)
+ ), actual_readings AS MATERIALIZED (
+  SELECT DISTINCT reading.piece_id,reading.step_name FROM public.production_stage_readings reading
+  WHERE reading.status='approved' AND EXISTS(SELECT 1 FROM candidates candidate WHERE candidate.piece_id=reading.piece_id)
+ ), manual_lot_events AS MATERIALIZED (
+  SELECT DISTINCT manual.lot_id,manual.step_code FROM public.lot_step_events manual
+  WHERE manual.event_type='finish' AND manual.quantity>0 AND EXISTS(SELECT 1 FROM candidates candidate WHERE candidate.lot_id=manual.lot_id)
+ ), manual_entries AS MATERIALIZED (
+  SELECT DISTINCT manual.lot_id,manual.production_order_id,manual.pcp_import_batch_id,
+    coalesce(nullif(manual.step_code,''),nullif(manual.process_step,''),manual.cell) step_value
+  FROM public.production_entries manual
+  WHERE coalesce(manual.approval_status,'valid') IN('valid','approved')
+   AND (coalesce(manual.is_manual,false) OR coalesce(manual.entry_mode,'manual') IN('manual','manual_entry','aggregate','manual_lot')
+     OR manual.source IN('manual','manual_entry'))
+   AND greatest(coalesce(manual.produced,0),coalesce(manual.realized_quantity,0),coalesce(manual.edge_meters,0),coalesce(manual.sheet_count,0))>0
+   AND EXISTS(SELECT 1 FROM candidates candidate WHERE manual.lot_id=candidate.lot_id
+     OR manual.production_order_id=coalesce(candidate.production_order_id,candidate.order_id)
+     OR (manual.pcp_import_batch_id=candidate.batch_id AND manual.lot_id IS NULL AND manual.production_order_id IS NULL))
+ ), stage_values AS MATERIALIZED (
+  SELECT step_code value FROM evidence_rows
+  UNION SELECT unnest(route_prefix) FROM candidates
+  UNION SELECT completed.value FROM candidates CROSS JOIN LATERAL jsonb_array_elements_text(snapshot->'completed_steps') completed(value)
+  UNION SELECT completed.value FROM candidates CROSS JOIN LATERAL jsonb_array_elements_text(after_state->'completed_steps') completed(value)
+  UNION SELECT step_name FROM actual_readings
+  UNION SELECT step_code FROM manual_lot_events
+  UNION SELECT step_value FROM manual_entries
+ ), stage_map AS MATERIALIZED (
+  -- normalize_route_step_code reads the routing catalog; evaluate once per distinct input.
+  SELECT value,public.normalize_route_step_code(value) code FROM stage_values
+ ), canonical_decisions AS MATERIALIZED (
+  -- Snapshot objects are no longer needed after the canonical arrays below.
+  SELECT candidate.import_id,candidate.batch_id,candidate.completed_at,candidate.sector_id,candidate.general_lot_code,
+   candidate.piece_id,candidate.lot_id,candidate.order_number,candidate.production_order_id,candidate.order_id,
+   candidate.legacy_production_lot_item_id,candidate.root_barcode,candidate.decision_id,candidate.match_context,
+   ARRAY(SELECT mapped.code FROM unnest(candidate.route_prefix) WITH ORDINALITY item(value,ord)
+     LEFT JOIN stage_map mapped ON mapped.value=item.value ORDER BY ord) prefix_codes,
+   ARRAY(SELECT mapped.code FROM jsonb_array_elements_text(candidate.snapshot->'completed_steps') item(value)
+     JOIN stage_map mapped ON mapped.value=item.value) before_codes,
+   ARRAY(SELECT mapped.code FROM jsonb_array_elements_text(candidate.after_state->'completed_steps') item(value)
+     JOIN stage_map mapped ON mapped.value=item.value) after_codes,
+   ARRAY(SELECT mapped.code FROM private.external_packaging_evidence item JOIN stage_map mapped ON mapped.value=item.step_code
+     WHERE item.import_id=candidate.import_id AND item.piece_id=candidate.piece_id) evidence_codes
+  FROM candidates candidate
+ ), audit AS MATERIALIZED (
+  SELECT candidate.import_id,candidate.batch_id,candidate.completed_at,candidate.sector_id,candidate.general_lot_code,
+   candidate.piece_id,candidate.lot_id,candidate.order_number,candidate.production_order_id,candidate.order_id,
+   candidate.legacy_production_lot_item_id,candidate.root_barcode,candidate.decision_id,evidence.proven,mapped.code stage_code,cells.cell_name,
+   coalesce(mapped.code=ANY(candidate.before_codes),false) baseline_overlap,
+   EXISTS(SELECT 1 FROM actual_readings reading JOIN stage_map actual ON actual.value=reading.step_name
+     WHERE reading.piece_id=candidate.piece_id AND actual.code=mapped.code) real_overlap
+  FROM canonical_decisions candidate JOIN private.external_packaging_evidence evidence ON evidence.import_id=candidate.import_id AND evidence.piece_id=candidate.piece_id
+  JOIN stage_map mapped ON mapped.value=evidence.step_code
+  LEFT JOIN cell_map cells ON cells.step_code=mapped.code CROSS JOIN actor_scope scope_ctx
+  WHERE (cells.cell_name IS NOT NULL OR scope_ctx.global_cells)
+   AND candidate.prefix_codes[cardinality(candidate.prefix_codes)]='packaging'
+   AND NOT ('shipping'=ANY(candidate.prefix_codes)) AND array_position(candidate.prefix_codes,NULL) IS NULL
+   AND candidate.prefix_codes <@ candidate.after_codes AND candidate.prefix_codes <@ candidate.evidence_codes
+   AND evidence.proven=(mapped.code='packaging' AND coalesce(candidate.match_context->>'unit_identity_proven','true')<>'false')
+   AND mapped.code<>'shipping' AND mapped.code=ANY(candidate.prefix_codes) AND mapped.code=ANY(candidate.after_codes)
+ ), classified AS MATERIALIZED (
+  SELECT audit.*,
+   EXISTS(SELECT 1 FROM manual_lot_events manual JOIN stage_map mapped ON mapped.value=manual.step_code
+      WHERE manual.lot_id=audit.lot_id AND mapped.code=audit.stage_code)
+   OR EXISTS(SELECT 1 FROM manual_entries manual JOIN stage_map mapped ON mapped.value=manual.step_value
+      WHERE (manual.lot_id=audit.lot_id OR manual.production_order_id=coalesce(audit.production_order_id,audit.order_id)
+         OR (manual.pcp_import_batch_id=audit.batch_id AND manual.lot_id IS NULL AND manual.production_order_id IS NULL))
+       AND mapped.code=audit.stage_code) manual_overlap
+  FROM audit
+ ), ranked AS MATERIALIZED (
+  SELECT classified.import_id,classified.batch_id,classified.completed_at,classified.sector_id,classified.general_lot_code,classified.piece_id,classified.lot_id,classified.order_number,classified.legacy_production_lot_item_id,classified.root_barcode,classified.decision_id,classified.proven,classified.stage_code,classified.cell_name,
+   row_number() OVER(PARTITION BY piece_id,stage_code ORDER BY completed_at,import_id) occurrence
+  FROM classified WHERE NOT baseline_overlap AND NOT real_overlap AND NOT manual_overlap AND cell_name IS NOT NULL
+ ), selected_events AS MATERIALIZED (
+  SELECT * FROM ranked WHERE occurrence=1 AND completed_at >= (p_from::timestamp AT TIME ZONE 'America/Sao_Paulo')
+ ), measured AS MATERIALIZED (
+  SELECT event.import_id,event.batch_id,event.sector_id,event.completed_at,event.general_lot_code,event.piece_id,event.lot_id,event.order_number,
+   event.stage_evidence,(event.completed_at AT TIME ZONE 'America/Sao_Paulo')::date metric_day,
+   to_char(event.completed_at AT TIME ZONE 'America/Sao_Paulo','HH24:00') metric_hour,
+   nullif(btrim(physical_snapshot.value->>'material'),'') material,
+   (CASE WHEN btrim(physical_snapshot.value->>'width') ~ '^[0-9]{1,8}([.,][0-9]{1,30})?$' THEN replace(btrim(physical_snapshot.value->>'width'),',','.')::numeric ELSE NULL END) width_mm,
+   coalesce(nullif((CASE WHEN btrim(physical_snapshot.value->>'length') ~ '^[0-9]{1,8}([.,][0-9]{1,30})?$' THEN replace(btrim(physical_snapshot.value->>'length'),',','.')::numeric ELSE NULL END),0),
+    (CASE WHEN btrim(physical_snapshot.value->>'height') ~ '^[0-9]{1,8}([.,][0-9]{1,30})?$' THEN replace(btrim(physical_snapshot.value->>'height'),',','.')::numeric ELSE NULL END)) height_mm,
+   (CASE WHEN btrim(physical_snapshot.value->>'thickness') ~ '^[0-9]{1,8}([.,][0-9]{1,30})?$' THEN replace(btrim(physical_snapshot.value->>'thickness'),',','.')::numeric ELSE NULL END) thickness_mm,
+   origin.origin_count,asset.diagram_analysis analysis,item.edge_meters,
+   (CASE WHEN btrim(origin.payload->>'thickness') ~ '^[0-9]{1,8}([.,][0-9]{1,30})?$' THEN replace(btrim(origin.payload->>'thickness'),',','.')::numeric ELSE NULL END) raw_thickness,
+   (CASE WHEN btrim(origin.payload->>'width') ~ '^[0-9]{1,8}([.,][0-9]{1,30})?$' THEN replace(btrim(origin.payload->>'width'),',','.')::numeric ELSE NULL END) raw_width,
+   (CASE WHEN btrim(origin.payload->>'height') ~ '^[0-9]{1,8}([.,][0-9]{1,30})?$' THEN replace(btrim(origin.payload->>'height'),',','.')::numeric ELSE NULL END) raw_height
+  FROM (SELECT DISTINCT ON(piece_id,import_id) selected_events.import_id,selected_events.batch_id,selected_events.completed_at,selected_events.sector_id,selected_events.general_lot_code,selected_events.piece_id,selected_events.lot_id,selected_events.order_number,selected_events.legacy_production_lot_item_id,selected_events.root_barcode,selected_events.decision_id,
+    jsonb_agg(jsonb_build_object('stage_code',stage_code,'cell_name',cell_name,'proven',proven))
+      OVER(PARTITION BY piece_id,import_id) stage_evidence
+    FROM selected_events ORDER BY piece_id,import_id) event
+  JOIN private.external_packaging_decisions physical ON physical.id=event.decision_id
+  CROSS JOIN LATERAL (SELECT CASE WHEN jsonb_typeof(physical.apply_before_state)='object'
+    THEN physical.apply_before_state || '{}'::jsonb ELSE '{}'::jsonb END value OFFSET 0) physical_snapshot
+  LEFT JOIN public.production_lot_items item ON item.id=event.legacy_production_lot_item_id AND item.lot_id=event.lot_id
+  LEFT JOIN LATERAL (
+   SELECT count(*) origin_count,(jsonb_agg(origin_row.normalized_payload ORDER BY origin_row.row_number)->0) payload
+   FROM public.pcp_import_rows origin_row WHERE origin_row.batch_id=event.batch_id
+    AND origin_row.barcode_normalized=event.root_barcode AND nullif(event.root_barcode,'') IS NOT NULL
+  ) origin ON true
+  LEFT JOIN public.pcp_piece_images asset ON asset.batch_id=event.batch_id AND asset.file_key=
+   upper(btrim(regexp_replace(replace(coalesce(origin.payload->>'imageFileName',origin.payload->'raw_cells'->>23,''),chr(92),'/'),'^.*/','')))
+ ), dimensions AS MATERIALIZED (
+  SELECT measured.*,
+   CASE WHEN width_mm>0 AND width_mm<=100000 AND height_mm>0 AND height_mm<=100000 AND thickness_mm>0 AND material IS NOT NULL
+     THEN width_mm*height_mm/1000000 END area_m2,
+   CASE WHEN analysis->>'horizontal_axis'='0' THEN raw_width WHEN analysis->>'horizontal_axis'='1' THEN raw_height END expected_horizontal,
+   CASE WHEN analysis->>'horizontal_axis'='0' THEN raw_height WHEN analysis->>'horizontal_axis'='1' THEN raw_width END expected_vertical,
+   regexp_match(upper(material),'([0-9]+(?:[.,][0-9]+)?)[[:space:]]*[X×][[:space:]]*([0-9]+(?:[.,][0-9]+)?)[[:space:]]*[X×][[:space:]]*([0-9]+(?:[.,][0-9]+)?)[[:space:]]*MM') stock
+  FROM measured
+ ), validated AS MATERIALIZED (
+  SELECT dimensions.*,
+   CASE WHEN expected_horizontal>0 AND expected_vertical>0 THEN
+     (CASE WHEN analysis->'sides' ? 'top' THEN expected_horizontal ELSE 0 END
+     +CASE WHEN analysis->'sides' ? 'bottom' THEN expected_horizontal ELSE 0 END
+     +CASE WHEN analysis->'sides' ? 'left' THEN expected_vertical ELSE 0 END
+     +CASE WHEN analysis->'sides' ? 'right' THEN expected_vertical ELSE 0 END)/1000 END expected_meters,
+   (CASE WHEN btrim(stock[1]) ~ '^[0-9]{1,8}([.,][0-9]{1,30})?$' THEN replace(btrim(stock[1]),',','.')::numeric ELSE NULL END) sheet_width_mm,
+   (CASE WHEN btrim(stock[2]) ~ '^[0-9]{1,8}([.,][0-9]{1,30})?$' THEN replace(btrim(stock[2]),',','.')::numeric ELSE NULL END) sheet_height_mm,
+   (CASE WHEN btrim(stock[3]) ~ '^[0-9]{1,8}([.,][0-9]{1,30})?$' THEN replace(btrim(stock[3]),',','.')::numeric ELSE NULL END) sheet_thickness_mm
+  FROM dimensions
+ ), piece_quantities AS MATERIALIZED (
+  SELECT validated.*,
+   CASE WHEN origin_count=1 AND analysis->>'status' IN('detected','reviewed') AND jsonb_typeof(analysis->'sides')='array'
+    AND analysis->'sides' <@ '["top","bottom","left","right"]'::jsonb
+    AND (analysis->>'status'='reviewed' OR jsonb_array_length(CASE WHEN jsonb_typeof(analysis->'sides')='array' THEN analysis->'sides' ELSE '[]'::jsonb END)>0)
+    AND raw_width=width_mm AND raw_height=height_mm
+    AND raw_thickness=thickness_mm
+    AND (CASE WHEN btrim(analysis->>'horizontal_mm') ~ '^[0-9]{1,8}([.,][0-9]{1,30})?$' THEN replace(btrim(analysis->>'horizontal_mm'),',','.')::numeric ELSE NULL END)=expected_horizontal
+    AND (CASE WHEN btrim(analysis->>'vertical_mm') ~ '^[0-9]{1,8}([.,][0-9]{1,30})?$' THEN replace(btrim(analysis->>'vertical_mm'),',','.')::numeric ELSE NULL END)=expected_vertical
+    AND abs((CASE WHEN btrim(analysis->>'meters_per_piece') ~ '^[0-9]{1,8}([.,][0-9]{1,30})?$' THEN replace(btrim(analysis->>'meters_per_piece'),',','.')::numeric ELSE NULL END)-expected_meters)<0.00001
+    AND edge_meters>=0 AND abs(edge_meters-expected_meters)<0.00001 THEN edge_meters END known_edge_meters,
+   CASE WHEN area_m2 IS NOT NULL AND sheet_width_mm>0 AND sheet_height_mm>0 AND sheet_width_mm<=100000 AND sheet_height_mm<=100000
+    AND abs(sheet_thickness_mm-thickness_mm)<0.02
+    AND ((width_mm<=sheet_width_mm AND height_mm<=sheet_height_mm) OR (height_mm<=sheet_width_mm AND width_mm<=sheet_height_mm))
+    AND (SELECT count(*) FROM regexp_matches(upper(material),'[0-9]+(?:[.,][0-9]+)?[[:space:]]*[X×][[:space:]]*[0-9]+(?:[.,][0-9]+)?[[:space:]]*[X×][[:space:]]*[0-9]+(?:[.,][0-9]+)?[[:space:]]*MM','g'))=1
+    THEN area_m2/(sheet_width_mm*sheet_height_mm/1000000) END sheet_equivalents
+  FROM validated
+ ), quantities AS MATERIALIZED (
+  SELECT measurement.import_id,measurement.batch_id,measurement.sector_id,measurement.completed_at,
+   measurement.general_lot_code,measurement.piece_id,measurement.lot_id,measurement.order_number,
+   measurement.metric_day,measurement.metric_hour,measurement.known_edge_meters,measurement.material,
+   measurement.thickness_mm,measurement.sheet_width_mm,measurement.sheet_height_mm,measurement.area_m2,
+   measurement.sheet_equivalents,stage.stage_code,stage.cell_name,stage.proven
+  FROM piece_quantities measurement
+  CROSS JOIN LATERAL jsonb_to_recordset(measurement.stage_evidence) stage(stage_code text,cell_name text,proven boolean)
+ ), grouped AS MATERIALIZED (
+  SELECT sector_id,batch_id,general_lot_code,lot_id,order_number,metric_day,metric_hour,stage_code,cell_name,
+    min(completed_at) recorded_at,count(*) pieces_quantity,count(DISTINCT import_id) source_import_count,
+    sum(known_edge_meters) edge_meters,count(known_edge_meters) edge_known_pieces,
+    material,thickness_mm,sheet_width_mm,sheet_height_mm,sum(area_m2) area_m2,count(area_m2) area_known_pieces,
+    sum(sheet_equivalents) sheet_equivalents,count(sheet_equivalents) sheet_known_pieces
+  FROM quantities GROUP BY sector_id,batch_id,general_lot_code,lot_id,order_number,metric_day,metric_hour,stage_code,cell_name,material,thickness_mm,sheet_width_mm,sheet_height_mm
+ ), entries AS (
+  SELECT jsonb_build_object('id','external/'||md5(concat_ws('/',batch_id,lot_id,metric_day,metric_hour,stage_code,material,thickness_mm,sheet_width_mm,sheet_height_mm))||'/pieces',
+   'sector_id',sector_id,'batch_id',batch_id,'general_lot_code',general_lot_code,'lot_id',lot_id,'order_number',order_number,
+   'date',metric_day,'hour',metric_hour,'cell',cell_name,'process_step',stage_code,'source','official_missing_csv','entry_mode','external_completion',
+   'shift',NULL,'recorded_at',recorded_at,'metric_unit','pieces','produced',pieces_quantity,'pieces_quantity',pieces_quantity,
+   'edge_meters',CASE WHEN stage_code='edge' THEN edge_meters END,'edge_known_pieces',edge_known_pieces,
+   'measurement_complete',true,'unmeasured_pieces',0,'source_import_count',source_import_count,'is_additive',true) entry FROM grouped
+  UNION ALL
+  SELECT jsonb_build_object('id','external/'||md5(concat_ws('/',batch_id,lot_id,metric_day,metric_hour,stage_code,material,thickness_mm,sheet_width_mm,sheet_height_mm))||'/meters',
+   'sector_id',sector_id,'batch_id',batch_id,'general_lot_code',general_lot_code,'lot_id',lot_id,'order_number',order_number,
+   'date',metric_day,'hour',metric_hour,'cell',cell_name,'process_step',stage_code,'source','official_missing_csv','entry_mode','external_completion',
+   'shift',NULL,'recorded_at',recorded_at,'metric_unit','meters','produced',edge_meters,'pieces_quantity',pieces_quantity,'edge_meters',edge_meters,
+   'edge_known_pieces',edge_known_pieces,'measurement_complete',edge_known_pieces=pieces_quantity,
+   'unmeasured_pieces',pieces_quantity-edge_known_pieces,'source_import_count',source_import_count,'is_additive',true)
+  FROM grouped WHERE stage_code='edge' AND edge_known_pieces>0
+ ), coverage AS (
+  SELECT jsonb_build_object('additive_piece_stage_operations',(SELECT count(*) FROM quantities),
+   'distinct_physical_pieces',(SELECT count(DISTINCT piece_id) FROM quantities),
+   'inferred_piece_stage_operations',(SELECT count(*) FROM quantities WHERE NOT proven),
+   'proven_piece_stage_operations',(SELECT count(*) FROM quantities WHERE proven),
+   'source_import_count',(SELECT count(DISTINCT import_id) FROM quantities),
+   'excluded_overlap_pieces',count(*) FILTER(WHERE baseline_overlap OR real_overlap),
+   'ambiguous_manual_pieces',count(*) FILTER(WHERE NOT baseline_overlap AND NOT real_overlap AND manual_overlap),
+   'unmapped_stage_operations',count(*) FILTER(WHERE cell_name IS NULL),
+   'edge_pieces',(SELECT count(*) FROM quantities WHERE stage_code='edge'),
+   'edge_known_pieces',(SELECT count(known_edge_meters) FROM quantities WHERE stage_code='edge'),
+   'edge_unmeasured_pieces',(SELECT count(*)-count(known_edge_meters) FROM quantities WHERE stage_code='edge'),
+   'edge_meters',(SELECT sum(known_edge_meters) FROM quantities WHERE stage_code='edge'),
+   'cut_pieces',(SELECT count(*) FROM quantities WHERE stage_code='cut'),
+   'area_known_pieces',(SELECT count(area_m2) FROM quantities WHERE stage_code='cut'),
+   'sheet_known_pieces',(SELECT count(sheet_equivalents) FROM quantities WHERE stage_code='cut'),
+   'actual_sheet_count',NULL) value
+  FROM classified WHERE completed_at >= (p_from::timestamp AT TIME ZONE 'America/Sao_Paulo')
+ )
+ SELECT jsonb_build_object('version',1,'source','official_missing_csv','date_basis','reconciliation_completed_at',
+  'timezone','America/Sao_Paulo','shift_basis','not_in_source','from',p_from,'to',p_to,
+  'entries',coalesce((SELECT jsonb_agg(entry ORDER BY entry->>'date',entry->>'hour',entry->>'id') FROM entries),'[]'::jsonb),
+  'cutting',coalesce((SELECT jsonb_agg(jsonb_build_object('date',metric_day,'hour',metric_hour,'cell',cell_name,'batch_id',batch_id,'general_lot_code',general_lot_code,
+    'lot_id',lot_id,'order_number',order_number,'material',material,'thickness_mm',thickness_mm,'sheet_width_mm',sheet_width_mm,'sheet_height_mm',sheet_height_mm,
+    'pieces_quantity',pieces_quantity,'area_m2',area_m2,'area_known_pieces',area_known_pieces,'sheet_equivalents',sheet_equivalents,'sheet_known_pieces',sheet_known_pieces,
+    'unmeasured_pieces',pieces_quantity-area_known_pieces,'sheet_unmeasured_pieces',pieces_quantity-sheet_known_pieces,'actual_sheet_count',NULL,
+    'source','official_missing_csv','measurement_complete',area_known_pieces=pieces_quantity,'sheet_measurement_complete',sheet_known_pieces=pieces_quantity)
+    ORDER BY metric_day,metric_hour,batch_id,lot_id,material,thickness_mm,sheet_width_mm,sheet_height_mm) FROM grouped WHERE stage_code='cut'),'[]'::jsonb),
+  'coverage',coverage.value,'warnings',to_jsonb(array_remove(ARRAY[
+    'Data e hora representam a conclusão da conciliação; o arquivo não informa turno nem duração produtiva.',
+    'Chapas equivalentes representam área líquida/formato; consumo real, perdas e otimização de corte não são conhecidos.',
+    CASE WHEN (coverage.value->>'edge_unmeasured_pieces')::bigint>0 THEN 'Há peças de Bordo sem B1 comprovado; sua metragem permanece desconhecida.' END,
+    CASE WHEN (coverage.value->>'ambiguous_manual_pieces')::bigint>0 THEN 'Volumes manuais possivelmente sobrepostos foram excluídos da soma aditiva.' END,
+    CASE WHEN (coverage.value->>'unmapped_stage_operations')::bigint>0 THEN 'Etapas sem célula inequívoca foram excluídas da soma aditiva.' END
+   ],NULL))) INTO result FROM coverage;
+ RETURN result;
+END
+$function$;
+NOTIFY pgrst,'reload schema';
+COMMIT;
