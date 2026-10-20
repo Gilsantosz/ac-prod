@@ -62,7 +62,7 @@ export async function previewExternalPackaging({ batchId, file, mapping }, secto
     throw new Error('Selecione as colunas de lote, pedido e quantidade.');
   }
   if (selected.identifier < 0 && selected.machining < 0 && (selected.description < 0 || selected.customer < 0)) {
-    throw new Error('Selecione código de barras, Item / código de usinagem ou as duas colunas de descrição e cliente.');
+    throw new Error('Selecione código de barras, Item / código da peça ou as duas colunas de descrição e cliente.');
   }
   const rows = mapExternalCompletionRows(parsed, selected, 'missing_packaging');
   const invalid = rows.filter(row => row.errors.length);

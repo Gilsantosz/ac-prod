@@ -3,12 +3,12 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import OrderPieceIdentifiers from '../OrderPieceIdentifiers';
 
-const piece = (number, overrides = {}) => ({ id: `piece-${number}`, piece_name: `Peça ${number}`, traceability_code: `00000${number}`, piece_code: `MOD.000${number}`, ...overrides });
+const piece = (number, overrides = {}) => ({ id: `piece-${number}`, piece_name: `Peça ${number}`, traceability_code: `00000${number}`, piece_code: `ITEM-N-${number}`, machining_code: `MOD.000${number}`, ...overrides });
 afterEach(cleanup);
 
 describe('identificadores individuais no detalhe do pedido', () => {
   it('keeps matching traceability and machining codes on each piece, including repeated machining programs', () => {
-    render(<OrderPieceIdentifiers pieces={[piece(1, { piece_code: 'MOD.0001' }), piece(2, { piece_code: 'MOD.0001' }), piece(3, { pcp_item: { product_code: 'FALLBACK.0003' }, piece_code: null })]} />);
+    render(<OrderPieceIdentifiers pieces={[piece(1, { piece_code: 'ITEM-N-1', machining_code: 'MOD.0001' }), piece(2, { piece_code: 'ITEM-N-2', machining_code: 'MOD.0001' }), piece(3, { pcp_item: { product_code: 'WRONG-N' }, machining_code: 'PROGRAM3', machining_side_a: 'PROGRAM3', machining_side_b: null })]} />);
     const rows = screen.getAllByRole('row');
     expect(within(rows[1]).getByText('Peça 1')).toBeInTheDocument();
     expect(within(rows[1]).getByText('000001')).toBeInTheDocument();
@@ -16,12 +16,12 @@ describe('identificadores individuais no detalhe do pedido', () => {
     expect(within(rows[1]).queryByText('000002')).not.toBeInTheDocument();
     expect(within(rows[2]).getByText('000002')).toBeInTheDocument();
     expect(within(rows[2]).getByText('MOD.0001')).toBeInTheDocument();
-    expect(within(rows[3]).getByText('FALLBACK.0003')).toBeInTheDocument();
+    expect(within(rows[3]).getByText('A: PROGRAM3')).toBeInTheDocument();
     expect(within(rows[3]).getByText('000003')).toBeInTheDocument();
   });
 
   it('does not invent missing codes from internal IDs or another piece', () => {
-    render(<OrderPieceIdentifiers pieces={[piece(1, { id: 'INTERNAL-UUID', piece_uid: 'UID-ONLY', piece_code: null, traceability_code: null }), piece(2)]} />);
+    render(<OrderPieceIdentifiers pieces={[piece(1, { id: 'INTERNAL-UUID', piece_uid: 'UID-ONLY', piece_code: null, traceability_code: null, machining_code: null }), piece(2)]} />);
     const first = screen.getAllByRole('row')[1];
     expect(within(first).getAllByText('Não informado')).toHaveLength(2);
     expect(first).not.toHaveTextContent('INTERNAL-UUID');

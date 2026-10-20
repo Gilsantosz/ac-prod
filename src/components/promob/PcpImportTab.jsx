@@ -135,7 +135,7 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
       const rowNum = i + 1;
       const colsClean = cols.map(cleanCell);
       const identity = pcpRowIdentity(colsClean, rowNum);
-      const { physicalBarcode, machiningCode, manualJoinery, traceabilityCode, routedWithoutLabel } = identity;
+      const { physicalBarcode, pieceCode, machiningCode, machiningSideA, machiningSideB, manualJoinery, traceabilityCode, routedWithoutLabel } = identity;
       const checkBarcode = colsClean[24] || "";
       const route = colsClean[26] || "";
       const rowGeneralLotCode = colsClean[25] || "";
@@ -156,8 +156,11 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
         projectName: colsClean[1] || "",
         environmentName: colsClean[1] || "",
         moduleName: colsClean[15] || colsClean[16] || "",
-        pieceCode: machiningCode || traceabilityCode,
+        pieceCode: pieceCode || traceabilityCode,
         machiningCode,
+        machiningSideA,
+        machiningSideB,
+        machiningSource: 'pcp:P/Q',
         imageFileName: imageFileKey(colsClean[23]),
         noPhysicalBarcode: !physicalBarcode,
         routedWithoutLabel,
@@ -601,7 +604,7 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
                 <div>
                   <p className="font-bold text-sm text-foreground">Pronto para Enviar à Produção</p>
                   <p className="text-xs text-muted-foreground">
-                    Confirme para criar os lotes, ordens de produção e peças no banco de dados. PaiLeo, painéis e suas réguas sem etiqueta mantêm o código de usinagem (N) e o roteiro do arquivo (AA).
+                    Confirme para criar os lotes, ordens de produção e peças no banco de dados. A coluna N identifica a peça; P e Q contêm os programas de usinagem A e B. PaiLeo, painéis e réguas sem etiqueta mantêm sua identificação e o roteiro do arquivo (AA).
                   </p>
                 </div>
                 <Button
@@ -665,7 +668,7 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
                       </div>
                     ))}
                   </div>
-                  {activePreview.unlabelled_routed_lines > 0 && <p className="text-xs text-muted-foreground">{activePreview.unlabelled_routed_lines} peça(s) sem etiqueta física: código de usinagem preservado e produção conforme o roteiro do arquivo.</p>}
+                  {activePreview.unlabelled_routed_lines > 0 && <p className="text-xs text-muted-foreground">{activePreview.unlabelled_routed_lines} peça(s) sem etiqueta física: identificação da peça preservada e produção conforme o roteiro do arquivo.</p>}
                   {activePreview.errors?.length > 0 && <div role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/5 p-3 text-xs">
                     <p className="font-semibold">Confira as {activePreview.errors.length} linha(s) com erro. Somente peças aptas serão importadas.</p>
                     <ul className="mt-2 space-y-1">{activePreview.errors.slice(0, 20).map(row => <li key={row.row_number}>Linha {row.row_number}: {row.errors.join(' ')}</li>)}</ul>

@@ -153,9 +153,9 @@ describe('PDF da consulta com os filtros da página', () => {
 });
 
 it('mantém código de usinagem separado e não imprime identificação interna como etiqueta física',()=>{
- const report=buildOrderConsultationReport(input([piece(1,{machining_code:'000123.USI'}),piece(2,{traceability_code:'PCP-SEM-ETIQUETA-15587-143364-000123-2',piece_code:'000123.USI'}),piece(3)]));
+ const report=buildOrderConsultationReport(input([piece(1,{machining_code:'000123.USI'}),piece(2,{traceability_code:'PCP-SEM-ETIQUETA-15587-143364-000123-2',piece_code:'ITEM-N',machining_side_a:'000123A',machining_side_b:'000123B'}),piece(3)]));
  expect(report.rows.find(row=>row.traceability==='000000000001')).toMatchObject({machining:'000123.USI',physicalBarcode:true});
- expect(report.rows.find(row=>row.traceability.startsWith('PCP-SEM-ETIQUETA'))).toMatchObject({machining:'000123.USI',physicalBarcode:false});
+ expect(report.rows.find(row=>row.traceability.startsWith('PCP-SEM-ETIQUETA'))).toMatchObject({machining:'000123A',machiningA:'000123A',machiningB:'000123B',physicalBarcode:false});
  expect(report.rows.find(row=>row.traceability==='000000000003').machining).toBe('');
 });
 

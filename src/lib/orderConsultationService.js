@@ -1,11 +1,12 @@
 import { supabase } from '@/lib/supabaseClient';
 import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { CONSULTATION_EXCLUDED_STATUSES, decorateConsultationPieces, isConsultationTarget } from './orderConsultationModel.mjs';
+import { pieceMachining, pieceMachiningText } from './pieceMachining.mjs';
 
 const LOT='id,lot_code,order_number,production_order_id,order_id,pcp_import_batch_id,general_lot_code,customer_name,created_at,detail_archived_at';
 const ORDER='id,order_code,order_number,customer_order_number,system_order_number,customer_name,created_at';
 const BATCH='id,general_lot_code,file_name,created_at';
-const PIECE='id,traceability_code,piece_code,piece_name,description,material,color,length,width,thickness,height,quantity,lot_id,production_order_id,pcp_import_batch_id,is_active,is_rework,is_replacement,is_blocked,block_reason,status,current_stage,updated_at,route_steps,completed_steps,manual_joinery,manual_joinery_reason,requires_joinery,environment,environment_name,order_number,lot_code,general_lot_code,customer_name,module_name,grain_direction,edge_front,edge_back,edge_left,edge_right,sequence_number,total_in_lot,pcp_item:production_lot_items!production_pieces_legacy_production_lot_item_id_fkey(product_code)';
+const PIECE='id,traceability_code,piece_code,machining_code,machining_side_a,machining_side_b,machining_source,piece_name,description,material,color,length,width,thickness,height,quantity,lot_id,production_order_id,pcp_import_batch_id,is_active,is_rework,is_replacement,is_blocked,block_reason,status,current_stage,updated_at,route_steps,completed_steps,manual_joinery,manual_joinery_reason,requires_joinery,environment,environment_name,order_number,lot_code,general_lot_code,customer_name,module_name,grain_direction,edge_front,edge_back,edge_left,edge_right,sequence_number,total_in_lot,pcp_item:production_lot_items!production_pieces_legacy_production_lot_item_id_fkey(product_code)';
 const MAX_ROWS=50000;
 const escapeLike=value=>String(value).replace(/[\\%_]/g,'\\$&');
 function guard(sectorId,signal) {
@@ -108,17 +109,16 @@ export async function searchOrderConsultation({mode,text,after},sectorId,signal)
     const results=await Promise.all(['order_code','order_number','customer_order_number','system_order_number'].map(field=>query('production_orders',ORDER,field)));
     options=unique(results.flat()).map(o=>({kind:'order',id:o.id,code:o.order_number||o.order_code,label:'Pedido',context:o.customer_name,created_at:o.created_at}));
   } else {
-    const exact=async(field,legacy=false)=>{
-      // !inner is required: a filter on a left embed does not restrict the pieces.
-      let q=supabase.from('production_pieces').select(legacy ? PIECE.replace('(product_code)','!inner(product_code)') : PIECE)
-        .eq('is_active',true).eq(field,term)
+    const exact=async(field)=>{
+      let q=supabase.from('production_pieces').select(PIECE)
+        .eq('is_active',true)
         .or(`status.is.null,status.not.in.(${CONSULTATION_EXCLUDED_STATUSES.join(',')})`);
-      if(legacy) q=q.or('piece_code.is.null,piece_code.eq.""');
+      q = field.startsWith('machining_') ? q.ilike(field,escapeLike(term)) : q.eq(field,term);
       if(after) q=q.gt('id',after);
       const {data}=await read(q.order('id',{ascending:true}).limit(31),sectorId,signal);
       return data || [];
     };
-    const matches=unique((await Promise.all([exact('traceability_code'),exact('piece_code'),exact('pcp_item.product_code',true)])).flat());
+    const matches=unique((await Promise.all([exact('traceability_code'),exact('machining_side_a'),exact('machining_side_b'),exact('piece_code')])).flat());
     const pieces=decorateConsultationPieces(matches).sort((a,b)=>a.id.localeCompare(b.id)).slice(0,31);
     const lots=await readIds('production_lots',LOT,pieces.filter(p=>!p.production_order_id && !p.order_number).map(p=>p.lot_id),sectorId,signal);
     const lotMap=new Map(lots.map(l=>[l.id,l]));
@@ -126,7 +126,7 @@ export async function searchOrderConsultation({mode,text,after},sectorId,signal)
     const orderMap=new Map(orders.map(o=>[o.id,o]));
     options=pieces.map(p=>{
       const lot=lotMap.get(p.lot_id),order=orderMap.get(p.production_order_id||lot?.production_order_id||lot?.order_id);
-      const machining=p.piece_code||p.pcp_item?.product_code;
+      const machining=pieceMachiningText(p);
       const orderNumber=p.order_number||order?.order_number||order?.order_code||lot?.order_number;
       return {kind:'piece',id:p.id,code:p.traceability_code||machining,label:'Peça',
         context:[p.piece_name,orderNumber && `Pedido ${orderNumber}`,machining && `Usinagem ${machining}`,p.is_replacement && 'Reposição'].filter(Boolean).join(' · '),
@@ -165,7 +165,7 @@ export async function loadOrderConsultation({kind,id},sectorId,signal) {
   const orderMap=new Map(orders.map(o=>[o.id,o])),batchMap=new Map(batches.map(b=>[b.id,b]));
   const decorated=decorateConsultationPieces(pieces.map(p=>{
     const lot=lotMap.get(p.lot_id),order=orderMap.get(p.production_order_id||lot?.production_order_id||lot?.order_id),batch=batchMap.get(p.pcp_import_batch_id||lot?.pcp_import_batch_id);
-    return {...p,machining_code:p.piece_code||p.pcp_item?.product_code||null,environment:p.environment_name||p.environment,order_number:p.order_number||order?.order_number||order?.order_code||lot?.order_number,
+    return {...p,machining_code:pieceMachining(p).machiningCode||null,environment:p.environment_name||p.environment,order_number:p.order_number||order?.order_number||order?.order_code||lot?.order_number,
       lot_code:p.lot_code||lot?.lot_code,general_lot_code:p.general_lot_code||lot?.general_lot_code||batch?.general_lot_code,
       customer_name:p.customer_name||order?.customer_name||lot?.customer_name,
       pcp_import_batch_id:p.pcp_import_batch_id||lot?.pcp_import_batch_id};

@@ -1,3 +1,4 @@
+import { pieceMachining } from './pieceMachining.mjs';
 import {
   CATEGORY_LABELS, KIND_LABELS, STATE_LABELS, CONSULTATION_CATEGORIES,
   filterConsultationRows, formatConsultationMeasure,
@@ -30,7 +31,9 @@ export function buildOrderConsultationReport({ snapshot, sector, filters = {}, g
   const rows = selected.map(piece => ({
     order: text(piece.order_number) || 'Não informado',
     traceability: text(piece.traceability_code) || 'Sem código',
-    machining: text(piece.machining_code || piece.piece_code),
+    machining: pieceMachining(piece).machiningCode,
+    machiningA: pieceMachining(piece).machiningSideA,
+    machiningB: pieceMachining(piece).machiningSideB,
     physicalBarcode: Boolean(piece.traceability_code) && !/^(MARCENARIA-|PCP-SEM-ETIQUETA-)/.test(piece.traceability_code),
     name: text(piece.piece_name || piece.description) || 'Sem descrição',
     environment: text(piece.environment) || 'Ambiente não informado',
@@ -58,7 +61,7 @@ export function buildOrderConsultationReport({ snapshot, sector, filters = {}, g
 
 export async function createOrderConsultationPdf(report, { logoDataUrl } = {}) {
   for (const row of report.rows) {
-    for (const code of [row.machining, row.physicalBarcode && row.traceability].filter(Boolean)) {
+    for (const code of [row.machiningA, row.machiningB, row.machining, row.physicalBarcode && row.traceability].filter(Boolean)) {
       if (code128PrintGeometry(code).width > 174) throw new Error(`O código ${code.slice(0, 40)} é longo demais para barras legíveis em A4. Confira o cadastro.`);
     }
   }
@@ -123,13 +126,16 @@ export async function createOrderConsultationPdf(report, { logoDataUrl } = {}) {
       return doc.splitTextToSize(block.value, columns[i].width - 4).map(value => ({ ...block, value }));
     }));
     const barcodeCards = [
-      { label: 'Código de usinagem', value: row.machining, color: [0, 109, 220], absent: 'Não informado no PCP' },
+      ...(row.machiningA || row.machiningB ? [
+        ...(row.machiningA ? [{ label: 'Usinagem lado A', value: row.machiningA, color: [0, 109, 220] }] : []),
+        ...(row.machiningB ? [{ label: 'Usinagem lado B', value: row.machiningB, color: [0, 109, 220] }] : []),
+      ] : [{ label: 'Código de usinagem', value: row.machining, color: [0, 109, 220], absent: 'Não informado no PCP' }]),
       { label: 'Código de rastreabilidade', value: row.physicalBarcode ? row.traceability : '', color: REPORT_BRAND.primary, absent: 'Sem etiqueta de rastreio' },
     ];
     const geometry = card => { try { return card.value ? code128PrintGeometry(card.value) : null; } catch { return null; } };
     // Long identifiers receive a full-width band. Never squeeze the barcode.
     const extended = barcodeCards.some(card => geometry(card)?.width > columns[3].width - 8);
-    const codeHeight = 52;
+    const codeHeight = barcodeCards.length * 25 + 2;
     const drawCard = (card, x, top, cardWidth) => {
       doc.setDrawColor(...card.color); doc.setLineWidth(0.2); doc.setFillColor(255, 255, 255);
       doc.roundedRect(x, top, cardWidth, 24, 1, 1, 'FD');

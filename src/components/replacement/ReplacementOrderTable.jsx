@@ -1,3 +1,4 @@
+import { pieceMachiningText } from '@/lib/pieceMachining.mjs';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Clock3, FileSearch, MoreHorizontal, Printer, FileText, History, Layers, Flag } from 'lucide-react';
@@ -42,7 +43,7 @@ function OrderRow({ order, selected, onToggleSelect, userPermissions, onApprove,
   return <>
     <tr className={`border-b border-border/40 align-top transition-colors hover:bg-secondary/25 ${selected ? 'bg-amber-500/5' : 'even:bg-secondary/20'}`}>
       <td className="px-3 py-3"><div className="flex items-start gap-2.5"><Checkbox aria-label={`Selecionar ${order.replacement_code}`} checked={selected} onCheckedChange={() => onToggleSelect(order.id)} className="mt-1" /><div><p className="font-bold tabular-nums">{piece.general_lot_code || 'Sem lote'}</p><p className="mt-0.5 text-xs text-muted-foreground">Pedido <strong className="font-semibold">{piece.order_number || 'Não informado'}</strong></p><p className="mt-1 font-mono text-[10px] text-muted-foreground">{order.replacement_code}</p></div></div></td>
-      <td className="max-w-sm px-3 py-3"><p className="font-semibold leading-snug">{piece.piece_name || 'Peça não informada'}</p><p className="mt-0.5 text-xs text-muted-foreground"><span className="font-mono">{piece.traceability_code || 'Sem rastreio físico'}</span> · {dimensions}</p><p className="text-xs text-muted-foreground">{material.material} · {material.color}</p><p className="mt-1 break-all font-mono text-[10px] text-muted-foreground">Usinagem: {piece.machining_code || 'Não informada'}</p></td>
+      <td className="max-w-sm px-3 py-3"><p className="font-semibold leading-snug">{piece.piece_name || 'Peça não informada'}</p><p className="mt-0.5 text-xs text-muted-foreground"><span className="font-mono">{piece.traceability_code || 'Sem rastreio físico'}</span> · {dimensions}</p><p className="text-xs text-muted-foreground">{material.material} · {material.color}</p><p className="mt-1 break-all font-mono text-[10px] text-muted-foreground">Usinagem: {pieceMachiningText(piece) || 'Não informada'}</p></td>
       <td className="max-w-52 px-3 py-3 text-xs leading-relaxed">{order.reason || order.rejection_reason || 'Não informado'}</td>
       <td className="px-3 py-3"><Badge variant="outline" className={`whitespace-nowrap ${status.color || ''}`}>{status.label}</Badge></td>
       <td className="px-3 py-3"><p className={`flex items-center gap-1.5 whitespace-nowrap font-semibold tabular-nums ${time.delayed ? 'text-rose-600 dark:text-rose-400' : 'text-muted-foreground'}`}><Clock3 className="h-4 w-4" />{time.text}</p>{time.delayed && <p className="mt-0.5 text-xs text-muted-foreground">Atrasada</p>}</td>

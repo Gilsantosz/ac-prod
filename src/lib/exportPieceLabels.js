@@ -46,22 +46,26 @@ function arrow(doc, x1, y1, x2, y2) {
   }
 }
 function drawDiagram(doc, data) {
+  const dual = Boolean(data.USINAGEM_LADO_A && data.USINAGEM_LADO_B);
+  const measurementY = dual ? 46 : 64;
   if (data.DESENHO_VETOR) {
-    const vector = data.DESENHO_VETOR, scale = Math.min(27 / vector.width, 40 / vector.height);
-    const x = 74.5 + (27 - vector.width * scale) / 2, y = 20 + (40 - vector.height * scale) / 2;
+    const availableHeight = dual ? 24 : 40, top = dual ? 18 : 20;
+    const vector = data.DESENHO_VETOR, scale = Math.min(27 / vector.width, availableHeight / vector.height);
+    const x = 74.5 + (27 - vector.width * scale) / 2, y = top + (availableHeight - vector.height * scale) / 2;
     doc.setFillColor(...BLACK);
     for (const [rx, ry, w, h] of vector.rects) doc.rect(x + rx * scale, y + ry * scale, w * scale, h * scale, 'F');
     const dims = rowDimensions(data.ORIGEM_DESENHO), axis = data.ORIENTACAO_DESENHO;
     const measurements = [0, 1].includes(axis) && dims.every(n => n > 0)
       ? `${measure(dims[axis])} × ${measure(dims[1-axis])} mm`
       : `${measure(data.MEDIDAS_MM.C)} × ${measure(data.MEDIDAS_MM.L)} mm`;
-    fitTextCentered(doc, measurements, DIAGRAM_CENTER, 64, 27, 8);
+    fitTextCentered(doc, measurements, DIAGRAM_CENTER, measurementY, 27, 8);
     return;
   }
   const { C, L } = data.MEDIDAS_MM;
   // Generated from the canonical piece dimensions, not from a PCP image path.
-  const scale = Math.min(22.5 / C, 34 / L), w = C * scale, h = L * scale;
-  const x = 78.5 + (22.5 - w) / 2, y = 23 + (34 - h) / 2;
+  const availableHeight = dual ? 22 : 34, top = dual ? 20 : 23;
+  const scale = Math.min(22.5 / C, availableHeight / L), w = C * scale, h = L * scale;
+  const x = 78.5 + (22.5 - w) / 2, y = top + (availableHeight - h) / 2;
   doc.setDrawColor(...BLACK); doc.setLineWidth(.18); doc.rect(x, y, w, h);
   font(doc, 8);
   arrow(doc, x, y - 1, x + w, y - 1); doc.text(measure(C), x + w / 2, y - 1.7, { align: 'center' });
@@ -69,7 +73,15 @@ function drawDiagram(doc, data) {
   const grain = data.VEIO.toLowerCase();
   if (['horizontal', 'longitudinal', 'x'].includes(grain)) arrow(doc, x + w * .25, y + h / 2, x + w * .75, y + h / 2);
   if (['vertical', 'transversal', 'y'].includes(grain)) arrow(doc, x + w / 2, y + h * .25, x + w / 2, y + h * .75);
-  fitTextCentered(doc, `${measure(C)} × ${measure(L)} mm`, DIAGRAM_CENTER, 64, 27, 8);
+  fitTextCentered(doc, `${measure(C)} × ${measure(L)} mm`, DIAGRAM_CENTER, measurementY, 27, 8);
+}
+function machiningBarcodes(data) {
+  const a = data.USINAGEM_LADO_A, b = data.USINAGEM_LADO_B;
+  if (a && b) return [
+    { code: a, label: 'Código de usinagem A', x: 5, width: 47.5 },
+    { code: b, label: 'Código de usinagem B', x: 54, width: 47.5 },
+  ];
+  return [{ code: a || b || data.USINAGEM, label: `Código de usinagem${a ? ' A' : b ? ' B' : ''}`, x: DETAIL_X, width: DETAIL_WIDTH }];
 }
 function detailBlocks(data) {
   const { C, L, E } = data.MEDIDAS_MM;
@@ -144,7 +156,7 @@ async function preparePieceLabels(labels, { feedOrientation = 'wide' } = {}) {
   doc.setProperties({ title: `Leo Flow - Etiquetas ${label}`, author: 'Leo Flow', subject: 'Uma etiqueta por página, em tamanho real e sem rotação adicional' });
   // Preflight every page before allowing any download or print; never partially export.
   const plans = labels.map(data => {
-    for (const [code, max] of [[data.USINAGEM, DETAIL_WIDTH], [data.RASTREABILIDADE, DETAIL_WIDTH]]) {
+    for (const [code, max] of [...machiningBarcodes(data).map(item => [item.code, item.width]), [data.RASTREABILIDADE, DETAIL_WIDTH]]) {
       if (code && code128PrintGeometry(code).width > max) throw new Error(`O código ${code} excede o espaço de barras legíveis na etiqueta de ${label}.`);
     }
     return { details: detailLayout(doc, data) };
@@ -155,7 +167,9 @@ function drawPieceLabel(doc, d, plan) {
   // Keep a real blank border for the Zebra feed/cut tolerance. Do not scale
   // barcode modules or rely on the driver to shrink the PDF to its printhead.
   doc.setDrawColor(140, 145, 150); doc.setLineWidth(.15); doc.roundedRect(4.5, 3, 97, 82, 1.5, 1.5);
-  doc.line(5, 12.8, 101, 12.8); doc.line(72, 14, 72, 84.5);
+  doc.line(5, 12.8, 101, 12.8);
+  if (d.USINAGEM_LADO_A && d.USINAGEM_LADO_B) { doc.line(72, 14, 72, 47); doc.line(72, 67, 72, 84.5); }
+  else doc.line(72, 14, 72, 84.5);
   font(doc, 7.5); doc.text('Pedido', DETAIL_X, 5.5); doc.text('Seq. PCP', 31, 5.5); doc.text('Lote', 47, 5.5);
   fitText(doc, d.PEDIDO, DETAIL_X, 10.5, 25, 17.5, true); fitText(doc, d.SEQ_PCP, 31, 10.5, 14, 11.5, true); fitText(doc, d.LOTE, 47, 10.5, 23, 15.5, true);
   const [date, time] = d.EMITIDA_EM.split(', ');
@@ -169,8 +183,8 @@ function drawPieceLabel(doc, d, plan) {
     }
   });
   drawDiagram(doc, d);
-  // The original drawing uses the right column; both barcode quiet zones remain unchanged.
-  barcode(doc, d.USINAGEM, 'Código de usinagem', DETAIL_X, 51, DETAIL_WIDTH);
+  // Each program has its own symbol; preserve module width, height and quiet zones.
+  for (const item of machiningBarcodes(d)) barcode(doc, item.code, item.label, item.x, 51, item.width);
   barcode(doc, d.RASTREABILIDADE, 'Código de rastreabilidade', DETAIL_X, 69, DETAIL_WIDTH);
 }
 export async function createPieceLabelsPdf(labels, options = {}) {

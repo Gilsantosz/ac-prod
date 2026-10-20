@@ -55,7 +55,7 @@ export function buildPieceLabelData(selection, sources = []) {
       USINAGEM_LADO_A: specification.machiningSideA, USINAGEM_LADO_B: specification.machiningSideB,
       QTD: positive(p.quantity) ? Number(p.quantity) : 'Não informada',
       MODULO: absent(p.module_name || imported.moduleName), ID_PCP: absent(cells[31]),
-      ROTEIRO: steps.length ? steps : ['Não informado'], USINAGEM: text(p.machining_code || p.piece_code),
+      ROTEIRO: steps.length ? steps : ['Não informado'], USINAGEM: specification.machiningCode,
       RASTREABILIDADE: physical ? trace : '', IDENTIFICACAO_INTERNA: physical ? '' : trace,
       MATERIA_PRIMA: appearance.material,
       BORDAS: { F: text(p.edge_front), T: text(p.edge_back), E: text(p.edge_left), D: text(p.edge_right) },

@@ -1,3 +1,4 @@
+import { pieceMachiningText } from '@/lib/pieceMachining.mjs';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronDown, ChevronUp, Printer, Layers, History, FileText } from 'lucide-react';
@@ -30,7 +31,7 @@ export default function ReplacementOrderCard({ order, onApprove, onRelease, onCo
       <Button variant="outline" size="sm" aria-expanded={expanded} onClick={() => setExpanded(value => !value)} className="gap-2 rounded-xl">{expanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}{expanded ? 'Ocultar detalhes' : 'Exibir detalhes'}</Button>
     </header>
     {expanded ? <ReplacementPieceDetails order={order} completed={order.status === 'completed'} onPrint={onOpenLabelModal} /> : <div className="grid gap-3 rounded-2xl bg-secondary/20 p-3 text-sm sm:grid-cols-2 xl:grid-cols-4">
-      {[['Lote geral',piece.general_lot_code],['Pedido',piece.order_number],['Rastreabilidade',piece.traceability_code],['Usinagem',piece.machining_code]].map(([label,value]) => <div key={label} className="min-w-0"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 break-all font-mono font-bold">{value || 'Não informado'}</p></div>)}
+      {[['Lote geral',piece.general_lot_code],['Pedido',piece.order_number],['Rastreabilidade',piece.traceability_code],['Usinagem',pieceMachiningText(piece)]].map(([label,value]) => <div key={label} className="min-w-0"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 break-all font-mono font-bold">{value || 'Não informado'}</p></div>)}
       <p className="break-words text-xs text-muted-foreground sm:col-span-2 xl:col-span-4">{piece.customer_name} · {piece.environment} · {order.reason || 'Motivo não informado'}</p>
     </div>}
     <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-border/50 pt-3">

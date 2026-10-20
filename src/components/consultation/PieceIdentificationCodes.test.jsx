@@ -5,6 +5,13 @@ import PieceIdentificationCodes from './PieceIdentificationCodes';
 afterEach(cleanup);
 
 describe('identificadores da peça aberta', () => {
+  it('gera símbolos separados para A e B sem imprimir o Item N como usinagem', () => {
+    render(<PieceIdentificationCodes piece={{ traceability_code:'00000888',piece_code:'ITEM-N',machining_code:'STALE-N',machining_side_a:'BAS00270736A',machining_side_b:'BAS00270736B' }} />);
+    expect(screen.getByRole('img',{name:'Código de barras de usinagem A: BAS00270736A'})).toBeInTheDocument();
+    expect(screen.getByRole('img',{name:'Código de barras de usinagem B: BAS00270736B'})).toBeInTheDocument();
+    expect(screen.getByRole('img',{name:'Código de barras de rastreabilidade: 00000888'})).toBeInTheDocument();
+    expect(screen.queryByText('ITEM-N')).toBeNull(); expect(screen.queryByText('STALE-N')).toBeNull();
+  });
   it('preserva zeros e apresenta Code 128 vetorial separado para rastreio e usinagem', () => {
     render(<PieceIdentificationCodes piece={{ traceability_code: '00093116', machining_code: 'FUN01.000232339' }} />);
     const section = within(screen.getByRole('region', { name: 'Códigos da peça' }));

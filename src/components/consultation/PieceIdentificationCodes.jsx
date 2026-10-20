@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { generateCode128Svg } from '@/lib/barcodeGenerator';
+import { pieceMachining } from '@/lib/pieceMachining.mjs';
 
 function IdentificationCode({ label, barcodeLabel, value }) {
   const code = typeof value === 'string' || typeof value === 'number' ? String(value).trim() : '';
@@ -18,11 +19,15 @@ function IdentificationCode({ label, barcodeLabel, value }) {
 }
 
 export default function PieceIdentificationCodes({ piece }) {
+  const { machiningSideA: a, machiningSideB: b, machiningCode } = pieceMachining(piece);
   return <section aria-label="Códigos da peça" className="rounded-xl border border-border/60 p-3">
     <h4 className="text-sm font-semibold">Códigos da peça</h4>
     <div className="mt-2 grid gap-2">
       <IdentificationCode label="Código de rastreabilidade" barcodeLabel="Código de barras de rastreabilidade" value={piece.traceability_code} />
-      <IdentificationCode label="Código de usinagem" barcodeLabel="Código de barras de usinagem" value={piece.machining_code} />
+      {a || b ? <>
+        <IdentificationCode label="Usinagem lado A" barcodeLabel="Código de barras de usinagem A" value={a} />
+        <IdentificationCode label="Usinagem lado B" barcodeLabel="Código de barras de usinagem B" value={b} />
+      </> : <IdentificationCode label="Código de usinagem" barcodeLabel="Código de barras de usinagem" value={machiningCode} />}
     </div>
   </section>;
 }

@@ -8,7 +8,7 @@ vi.mock('./exportPieceLabels', () => ({ createPieceLabelsPdf: mocks.pdf }));
 vi.mock('./replacementLabelService', () => ({ recordReplacementLabelPrint: mocks.record }));
 vi.mock('./pieceLabelPrint.mjs', () => ({ retainPieceLabelPdf: mocks.retain }));
 import { prepareReplacementLabels, exportReplacementLabels } from './exportReplacementLabels';
-const order = { id: 'o1', replacement_code: 'REP-1', status: 'released', canonical_barcode: '10093116', general_lot_code: '15921', order_number: '146390', route_steps: ['cut','separation'], original_piece: { id: 'p1', traceability_code: '10093116', piece_code: 'FUN01.000232339', piece_name: 'FUNDO', length: 2500, width: 986.5, thickness: 6, quantity: 1, material: 'MDF OFF WHITE 2750X1850X6MM', pcp_import_batch_id: 'batch1' } };
+const order = { id: 'o1', replacement_code: 'REP-1', status: 'released', canonical_barcode: '10093116', general_lot_code: '15921', order_number: '146390', route_steps: ['cut','separation'], original_piece: { id: 'p1', traceability_code: '10093116', piece_code: 'ITEM-N', machining_code: 'FUN01023A', machining_side_a: 'FUN01023A', machining_side_b: 'FUN01023B', piece_name: 'FUNDO', length: 2500, width: 986.5, thickness: 6, quantity: 1, material: 'MDF OFF WHITE 2750X1850X6MM', pcp_import_batch_id: 'batch1' } };
 let viewer;
 beforeEach(() => {
   mocks.canonical.mockResolvedValue(order); mocks.sources.mockResolvedValue([]); mocks.draw.mockResolvedValue({ warnings: [] });
@@ -20,11 +20,11 @@ beforeEach(() => {
 describe('PDF auditado de reposição', () => {
   it('usa o barcode aceito no posto e mantém o código de usinagem, lote e dados dimensionais', async () => {
     const result = await prepareReplacementLabels([order]);
-    expect(result.labels[0]).toMatchObject({ RASTREABILIDADE: '10093116', USINAGEM: 'FUN01.000232339', LOTE: '15921', PEDIDO: '146390', MEDIDAS_MM: { C: 2500, L: 986.5, E: 6 } });
+    expect(result.labels[0]).toMatchObject({ RASTREABILIDADE: '10093116', USINAGEM: 'FUN01023A', LOTE: '15921', PEDIDO: '146390', MEDIDAS_MM: { C: 2500, L: 986.5, E: 6 } });
     expect(mocks.record).not.toHaveBeenCalled();
   });
   it('preserva peças só com usinagem sem inventar código físico para rastreio', async () => {
-    mocks.canonical.mockResolvedValue({ ...order, canonical_barcode: 'PAI01', original_piece: { ...order.original_piece, traceability_code: null, piece_code: 'PAI01' } });
+    mocks.canonical.mockResolvedValue({ ...order, canonical_barcode: 'PAI01', original_piece: { ...order.original_piece, traceability_code: null, piece_code: 'ITEM-N', machining_code: 'PAI01', machining_side_a: 'PAI01', machining_side_b: null } });
     const result = await prepareReplacementLabels([order]);
     expect(result.labels[0]).toMatchObject({ RASTREABILIDADE: '', USINAGEM: 'PAI01' });
     mocks.canonical.mockResolvedValue({ ...order, canonical_barcode: 'PCP-SEM-ETIQUETA-1' });
@@ -36,10 +36,11 @@ describe('PDF auditado de reposição', () => {
     expect(labels[0].OBS).toBe('—');
     const { createPieceLabelsPdf } = await vi.importActual('./exportPieceLabels');
     const doc = await createPieceLabelsPdf(labels);
-    const page = doc.internal.pages[1].join('\n');
+    const unicode = doc.getFont('ArialBlack','bold').metadata.toUnicode;
+    const page = doc.internal.pages[1].join('\n').replace(/<([0-9a-f]+)> Tj/gi,(_,hex)=>`(${hex.match(/.{4}/g).map(id=>String.fromCodePoint(unicode[parseInt(id,16)])).join('')}) Tj`);
     expect(page).not.toMatch(/REPOSI|REP-1|Obs\./i);
     expect(page).toContain('(10093116) Tj');
-    expect(page).toContain('(FUN01.000232339) Tj');
+    expect(page).toContain('(FUN01023A) Tj');
     expect(page).toContain('(18/10/2026) Tj');
     expect(page).toContain('(09:00:00) Tj');
     expect(doc.internal.pageSize.getWidth()).toBeCloseTo(105, 3);

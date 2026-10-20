@@ -1,3 +1,4 @@
+import { pieceMachiningText } from '@/lib/pieceMachining.mjs';
 import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -26,7 +27,7 @@ export default function ExternalPackagingResolution({ importId, sectorId, rows, 
   }, [importId, sectorId, selectedRow]);
   const candidates = useMemo(() => {
     const key = search.trim().toLocaleUpperCase('pt-BR');
-    return (detail?.candidates || []).filter(item => !key || [item.traceability_code, item.machining_code, item.piece_name, item.material].some(value => String(value || '').toLocaleUpperCase('pt-BR').includes(key)));
+    return (detail?.candidates || []).filter(item => !key || [item.traceability_code, item.item_code, item.machining_side_a, item.machining_side_b, item.machining_code, item.piece_name, item.material].some(value => String(value || '').toLocaleUpperCase('pt-BR').includes(key)));
   }, [detail, search]);
   if (!rows?.length) return null;
   return <section aria-label="Resolver pendências do CSV" className="space-y-3 rounded-xl border border-amber-300 bg-amber-50/50 p-3">
@@ -60,7 +61,7 @@ export default function ExternalPackagingResolution({ importId, sectorId, rows, 
         <div className="max-h-64 space-y-1 overflow-y-auto rounded-xl border border-border bg-background p-2">
           {candidates.map(item => <label key={item.root_piece_id} className="flex cursor-pointer items-start gap-2 rounded-lg border border-border/50 p-2">
             <input type="checkbox" disabled={disabled} checked={rootPieceIds.includes(item.root_piece_id)} onChange={event => setRootPieceIds(previous => event.target.checked ? [...previous, item.root_piece_id] : previous.filter(id => id !== item.root_piece_id))} />
-            <span><strong>{item.traceability_code}</strong> · {item.machining_code}<br />{item.piece_name}<br /><span className="text-xs text-muted-foreground">{item.material}</span></span>
+            <span><strong>{item.traceability_code}</strong> · Item {item.item_code || '—'} · Usinagem {pieceMachiningText(item) || 'Não informada'}<br />{item.piece_name}<br /><span className="text-xs text-muted-foreground">{item.material}</span></span>
           </label>)}
           {!candidates.length && <p>Nenhum componente encontrado neste pedido.</p>}
         </div>

@@ -1,3 +1,4 @@
+import { pieceMachiningText } from '@/lib/pieceMachining.mjs';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -311,7 +312,7 @@ export default function OrderConsultation() {
           <Button variant="outline" size="sm" disabled={detail.isFetching || exporting} onClick={refreshConsultation} className="gap-2 rounded-xl"><RefreshCw className={cn('h-4 w-4', detail.isFetching && 'animate-spin')} />Atualizar</Button></div>
       </section>
       {kind==='piece' && <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/5 p-4 text-sm">
-        <p>Consulta restrita à peça localizada. Pedido <strong>{detail.data.rows[0]?.order_number || 'Não informado'}</strong> · Usinagem <strong className="font-mono">{detail.data.rows[0]?.machining_code || 'Não informada'}</strong>.</p>
+        <p>Consulta restrita à peça localizada. Pedido <strong>{detail.data.rows[0]?.order_number || 'Não informado'}</strong> · Usinagem <strong className="font-mono">{pieceMachiningText(detail.data.rows[0]) || 'Não informada'}</strong>.</p>
         {isConsultationTarget('order',data.target.order_id) && <Link className="font-semibold text-primary underline" to={`?kind=order&id=${data.target.order_id}`}>Ver pedido completo</Link>}
       </div>}
       {exporting && <p role="status" className="text-xs text-muted-foreground">Gerando documento com as peças solicitadas…</p>}
@@ -475,7 +476,7 @@ function PieceIdentity({ piece, horizontal=false, showLot=false }) {
       <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Rastreabilidade</p>
       <p className="break-all font-mono text-sm font-semibold tabular-nums sm:text-base">{piece.traceability_code || 'Sem código'}</p>
     </div>
-    {piece.machining_code && <div><p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Usinagem</p><p className="break-all font-mono text-xs font-semibold">{piece.machining_code}</p></div>}
+    {pieceMachiningText(piece) && <div><p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Usinagem</p><p className="break-all font-mono text-xs font-semibold">{pieceMachiningText(piece)}</p></div>}
   </div>;
 }
 

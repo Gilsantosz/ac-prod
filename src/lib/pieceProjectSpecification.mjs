@@ -1,3 +1,4 @@
+import { pieceMachining } from './pieceMachining.mjs';
 const clean = value => String(value ?? '').trim();
 const number = value => Number(String(value).replace(',', '.'));
 
@@ -22,7 +23,6 @@ export function pieceProjectSpecification(piece = {}, source) {
     dimensionSource: described ? 'description' : 'registered',
     ambiguousDescription: dimensionMatches(description).length > 1,
     description,
-    machiningSideA: clean(cells[15]),
-    machiningSideB: clean(cells[16]),
+    ...pieceMachining(piece, source),
   };
 }

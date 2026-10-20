@@ -63,10 +63,10 @@ export async function replacementSearchFilters({ search = null, searchMode = 'al
   if (term && ['name', 'all'].includes(searchMode)) return '';
   let pieceIds = [];
   if (term && ['all', 'barcode', 'machining'].includes(searchMode)) {
-    const fields = searchMode === 'barcode' ? ['traceability_code', 'piece_uid'] : searchMode === 'machining' ? ['piece_code'] : ['traceability_code', 'piece_code'];
+    const fields = searchMode === 'barcode' ? ['traceability_code', 'piece_uid'] : searchMode === 'machining' ? ['machining_side_a', 'machining_side_b'] : ['traceability_code', 'machining_side_a', 'machining_side_b'];
     const matches = await Promise.all(fields.map(async field => {
       let q = supabase.from('production_pieces').select('id');
-      q = field === 'piece_code' ? q.ilike(field, term.replace(/[\\%_]/g, '\\$&')) : q.eq(field, term);
+      q = field.startsWith('machining_') ? q.ilike(field, term.replace(/[\\%_]/g, '\\$&')) : q.eq(field, term);
       q = q.limit(51);
       if (signal) q = q.abortSignal(signal);
       const { data, error } = await q;

@@ -7,7 +7,7 @@ export const EXTERNAL_CSV_REPORT_TYPES = ['missing_packaging', 'packaging', 'shi
 const key = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
 export const EXTERNAL_CSV_FIELDS = {
   identifier: 'Código de barras na origem / rastreabilidade', lot: 'Lote geral', order: 'Pedido',
-  machining: 'Item / código de usinagem', quantity: 'Quantidade',
+  machining: 'Item / código da peça na origem', quantity: 'Quantidade',
   description: 'Descrição da peça na origem', customer: 'Cliente na origem',
   sourceRecord: 'Identificador do registro na origem', date: 'Data da baixa na origem',
   hour: 'Hora na origem', minute: 'Minuto na origem', stage: 'Etapa / situação na origem',
@@ -81,9 +81,9 @@ export function mapExternalCompletionRows(parsed, mapping, reportType) {
     const identifier = read(raw, 'identifier'), lot = read(raw, 'lot'), order = read(raw, 'order');
     const machining = read(raw, 'machining');
     if (!identifier) {
-      if (reportType !== 'missing_packaging') errors.push('Sem código de rastreabilidade. O código de usinagem não identifica a peça física.');
+      if (reportType !== 'missing_packaging') errors.push('Sem código de rastreabilidade. O Item e os programas de usinagem não identificam uma peça física de forma única.');
       else {
-        if (!machining && !(read(raw, 'description') && read(raw, 'customer'))) errors.push('Informe o código de barras, o Item / código de usinagem ou a descrição e o cliente para identificar o faltante.');
+        if (!machining && !(read(raw, 'description') && read(raw, 'customer'))) errors.push('Informe o código de barras, o Item / código da peça ou a descrição e o cliente para identificar o faltante.');
         if (['lot', 'order', 'quantity'].some(field => mapping[field] < 0)) errors.push('Sem código de barras, selecione as colunas de lote, pedido e quantidade.');
         if (!order) errors.push('Pedido não informado para a identificação do faltante.');
       }

@@ -74,12 +74,13 @@ describe('replacementCanonicalService', () => {
   });
   it('localiza a peça pelo código exato de usinagem e busca as reposições dos dois vínculos', async () => {
     const filters = [];
-    const pieceQuery = { ilike: vi.fn().mockReturnThis(), limit: vi.fn().mockResolvedValue({ data: [{ id: 'piece-1' }], error: null }) };
+    const pieceQuery = { eq: vi.fn().mockReturnThis(), ilike: vi.fn().mockReturnThis(), limit: vi.fn().mockResolvedValue({ data: [{ id: 'piece-1' }], error: null }) };
     const orderQuery = { in: vi.fn().mockReturnThis(), or: vi.fn(filter => { filters.push(filter); return orderQuery; }), order: vi.fn().mockReturnThis(), range: vi.fn().mockResolvedValue({ data: [{ id: 'order-1' }], count: 1 }) };
     vi.spyOn(supabase,'from').mockImplementation(table => ({ select: () => table === 'production_pieces' ? pieceQuery : orderQuery }));
     vi.spyOn(supabase,'rpc').mockResolvedValue({ data: context });
     const result = await getCanonicalReplacementOrders({ search: 'FUN01.000232339', searchMode: 'machining', statuses: ['released'] });
-    expect(pieceQuery.ilike).toHaveBeenCalledWith('piece_code','FUN01.000232339');
+    expect(pieceQuery.ilike).toHaveBeenCalledWith('machining_side_a','FUN01.000232339');
+    expect(pieceQuery.ilike).toHaveBeenCalledWith('machining_side_b','FUN01.000232339');
     expect(filters[0]).toContain('original_piece_id.in.(piece-1)');
     expect(filters[0]).toContain('replacement_piece_id.in.(piece-1)');
     expect(orderQuery.in).toHaveBeenCalledWith('status',['released']);

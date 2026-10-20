@@ -30,7 +30,7 @@ export async function prepareReplacementLabels(orders, { generatedAt = new Date(
   const pieces = canonical.map(order => {
     const p = replacementDisplayPiece(order);
     return { ...p, id: order.original_piece.id, pcp_import_batch_id: order.original_piece.pcp_import_batch_id,
-      traceability_code: order.original_piece.traceability_code, piece_code: p.machining_code, is_replacement: true };
+      traceability_code: order.original_piece.traceability_code, is_replacement: true };
   });
   const labels = buildPieceLabelData({ pieces, generatedAt, start: 1, total: pieces.length }, sources);
   labels.forEach((label,index) => {

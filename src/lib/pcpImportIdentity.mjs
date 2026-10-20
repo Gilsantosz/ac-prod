@@ -1,4 +1,4 @@
-// Fixed PCP layout: N = machining/product code, O/Y = physical traceability,
+// Fixed PCP layout: N = product/item code, P/Q = programs A/B, O/Y = physical traceability,
 // AA = production route. These identifiers have different purposes.
 const normalize = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
 export function routedUnlabelledKind(name) {
@@ -16,15 +16,18 @@ export function buildPcpInternalUid(cols, rowNumber, routed = false) {
 }
 export function pcpRowIdentity(cols, rowNumber) {
   const physicalBarcode = String(cols[14] || '').trim();
-  const machiningCode = String(cols[13] || '').trim();
+  const pieceCode = String(cols[13] || '').trim();
+  const machiningSideA = String(cols[15] || '').trim();
+  const machiningSideB = String(cols[16] || '').trim();
+  const machiningCode = machiningSideA || machiningSideB;
   const kind = routedUnlabelledKind(cols[11]);
   const routedWithoutLabel = !physicalBarcode && Boolean(kind);
   const errors = [];
   if (!physicalBarcode && cols[24]) errors.push('Código de conferência Y preenchido, mas código físico O ausente. Confira o arquivo.');
-  if (routedWithoutLabel && !machiningCode) errors.push('Peça sem etiqueta exige código de usinagem na coluna N.');
+  if (routedWithoutLabel && !pieceCode) errors.push('Peça sem etiqueta exige código da peça na coluna N.');
   if (routedWithoutLabel && !/(^|[\s,;/+-])(CORTAR|CORTE|BORDEAR|BORDO|BORDA|EDGE|FURAR|FURAÇÃO|DRILL|USINAGEM|USINAR|CNC|CANAL|RASGO|MARANELLO|SORRENTO|MARCENARIA|JOINERY|USI ESPECIAL|PORTA JOIAS)([\s,;/+-]|$)/i.test(String(cols[26] || '').trim())) errors.push('Peça sem etiqueta exige roteiro de produção explícito na coluna AA.');
-  const manualJoinery = !physicalBarcode && !routedWithoutLabel && Boolean(machiningCode);
-  return { physicalBarcode, machiningCode, routedWithoutLabel, manualJoinery, errors,
+  const manualJoinery = !physicalBarcode && !routedWithoutLabel && Boolean(pieceCode);
+  return { physicalBarcode, pieceCode, machiningCode, machiningSideA, machiningSideB, routedWithoutLabel, manualJoinery, errors,
     traceabilityCode: physicalBarcode || buildPcpInternalUid(cols, rowNumber, routedWithoutLabel),
     legacyTraceabilityCode: routedWithoutLabel ? buildPcpInternalUid(cols, rowNumber, false) : null };
 }

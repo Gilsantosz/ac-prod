@@ -85,7 +85,7 @@ export async function fetchLotIntegrityPieces(lotId, signal) {
   for (let offset = 0; offset <= 20000; offset += pageSize) {
     if (signal?.aborted) throw new DOMException('Consulta cancelada.', 'AbortError');
     const { data, error } = await runLotDetailQuery(supabase.from('production_pieces')
-      .select('id, piece_uid, piece_name, traceability_code, piece_code, pcp_item:production_lot_items!production_pieces_legacy_production_lot_item_id_fkey(product_code), status, current_stage, is_blocked, rework_status, replacement_status, is_replacement, original_piece_id')
+      .select('id, piece_uid, piece_name, traceability_code, piece_code, machining_code, machining_side_a, machining_side_b, machining_source, status, current_stage, is_blocked, rework_status, replacement_status, is_replacement, original_piece_id')
       .eq('lot_id', lotId).neq('status', 'cancelled').order('id').range(offset, offset + pageSize - 1), 'as peças', signal);
     if (error) throw error;
     if (signal?.aborted) throw new DOMException('Consulta cancelada.', 'AbortError');
