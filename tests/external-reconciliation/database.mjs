@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import { verifyReplacementClosures } from './replacement-closure-cases.mjs';
+import { verifyConsultationReplacements } from './consultation-replacement-cases.mjs';
 
 // Isolated PostgreSQL execution; no production connection, credentials or business data.
 const db = new PGlite();
@@ -951,6 +952,7 @@ try {
   await owner();await db.query("UPDATE public.profiles SET active=true WHERE id=$1",[DENIED]);
   await actor(null);await denied(rpc('get_external_packaging_v1',[operational.batch,0]));
   await verifyReplacementClosures({ db, id, read, fixture, owner, actor, seedFamily, own, preview, rpc, finish, same, denied, ownerScalar, noBusinessFacts });
+  await verifyConsultationReplacements({ db, id, read, fixture, owner, actor, seedFamily, own, preview, rpc, finish, same, denied, ownerScalar, noBusinessFacts });
   const importedIds = [importId(p), importId(newer)];
   await owner();
   await db.query('DELETE FROM public.promob_import_batches WHERE id=$1', [BATCH]);
@@ -969,3 +971,4 @@ try {
   console.error(JSON.stringify({ passed: false, checks, error: error.message, code: error.code, where: error.where, detail: error.detail, query: error.query?.slice(0, 500) }));
   process.exitCode = 1;
 } finally { await owner(); await db.close(); }
+

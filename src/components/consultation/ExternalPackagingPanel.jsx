@@ -289,7 +289,7 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
   return <section className="space-y-4 rounded-2xl border border-border/60 bg-card p-4 shadow-sm sm:p-5" aria-label="Conciliação de embalagem por CSV">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div><h2 className="flex items-center gap-2 font-semibold"><PackageCheck className="size-5" />Faltantes de embalagem por CSV</h2>
-        <p className="mt-1 max-w-3xl text-sm text-muted-foreground">O relatório oficial lista somente as peças ainda não embaladas do lote geral completo. Ao aplicar, as demais recebem baixa externa até Embalagem; os faltantes permanecem pendentes e geram reposição sem duplicar solicitações existentes.</p></div>
+        <p className="mt-1 max-w-3xl text-sm text-muted-foreground">O relatório oficial lista somente as peças ainda não embaladas do lote geral completo. Ao aplicar um novo arquivo, as peças que continuam nele permanecem em reposição; as ausentes são concluídas e saem da fila ativa, inclusive as enviadas pela consulta. As demais recebem baixa externa até Embalagem. O histórico é preservado, sem duplicar solicitações existentes.</p></div>
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" disabled={loading || working} onClick={() => reload(offset)} aria-label="Atualizar conciliação de embalagem"><RefreshCw className="mr-2 size-4" />Atualizar</Button>
         {canMutate && <Button disabled={loading || working || Boolean(applying)} onClick={() => { setOpen(true); setError(''); }}><Upload className="mr-2 size-4" />Conciliar faltantes por CSV</Button>}

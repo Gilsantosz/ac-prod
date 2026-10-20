@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 import * as model from '../../src/lib/orderConsultationModel.mjs';
+import * as machining from '../../src/lib/pieceMachining.mjs';
 
 let passed=0;
 const check=async(name,fn)=>{ await fn();passed++;console.log(`PASS ${name}`); };
@@ -169,6 +170,7 @@ await service.link(async spec=>{
   if(spec==='@/lib/supabaseClient') exports={supabase:client};
   else if(spec==='@/lib/sectorWorkspaceRuntime.mjs') exports={getWorkspaceContext:()=>({id:currentSector})};
   else if(spec==='./orderConsultationModel.mjs') exports=model;
+  else if(spec==='./pieceMachining.mjs') exports=machining;
   else throw new Error(`Unexpected import ${spec}`);
   return new vm.SyntheticModule(Object.keys(exports),function(){for(const [key,value] of Object.entries(exports))this.setExport(key,value);},{context});
 });
@@ -194,10 +196,10 @@ await check('service follows lot fallback when direct order link is missing',asy
 await check('general lot includes all linked orders without duplicating fallback pieces',async()=>{
   setup();tables.production_pieces[0].pcp_import_batch_id=null;const s=await api.loadOrderConsultation({kind:'general_lot',id:id(802)},id(900));assert.equal(s.rows.length,2);assert.equal(s.rows[0].general_lot_code,'15855');
 });
-await check('machining code uses canonical field or legacy imported product code within the same scope',async()=>{
-  setup();tables.production_pieces[0].piece_code='000123.USI';tables.production_pieces[1].pcp_item={product_code:'SOR03.000019541'};
+await check('machining code uses P/Q programs and never invents a program from the imported Item',async()=>{
+  setup();Object.assign(tables.production_pieces[0],{piece_code:'ITEM-N',machining_side_a:'000123.USI'});tables.production_pieces[1].pcp_item={product_code:'SOR03.000019541'};
   const s=await api.loadOrderConsultation({kind:'order',id:id(800)},id(900));
-  assert.equal(s.rows[0].machining_code,'000123.USI');assert.equal(s.rows[1].machining_code,'SOR03.000019541');
+  assert.equal(s.rows[0].machining_code,'000123.USI');assert.equal(s.rows[1].machining_code,null);
 });
 await check('service selects registered material and color without extra requests',async()=>{
   setup();Object.assign(tables.production_pieces[0],{material:'MDF GIANDUIA TRAMA',color:'COR CAVA TITANIO TRAMA'});
@@ -223,17 +225,17 @@ await check('barcode search uses full string, including leading zeros',async()=>
   const exact=await api.loadOrderConsultation(s.options[0],id(900));assert.deepEqual(Array.from(exact.rows,p=>p.id),[id(1)]);assert.equal(exact.target.kind,'piece');assert.equal(exact.target.order_id,id(800));assert.equal(exact.rows[0].order_number,'143364');
   const absent=await api.searchOrderConsultation({mode:'barcode',text:'1'},id(900));assert.equal(absent.options.length,0);
 });
-await check('exact machining searches use canonical and legacy fields, with no partial matches or duplicate pieces',async()=>{
+await check('exact machining searches use sides A and B and preserve Item lookup without guessing programs',async()=>{
   setup(4);Object.assign(tables.production_pieces[0],{piece_code:'MOD.001',pcp_item:{product_code:'MOD.001'}});
-  tables.production_pieces[1].pcp_item={product_code:'MOD.001'};
+  Object.assign(tables.production_pieces[1],{machining_side_a:'MOD.001'});
   Object.assign(tables.production_pieces[2],{piece_code:'OTHER',pcp_item:{product_code:'MOD.001'}});
-  Object.assign(tables.production_pieces[3],{piece_code:'',pcp_item:{product_code:'MOD.001'}});
+  Object.assign(tables.production_pieces[3],{piece_code:'',machining_side_b:'MOD.001'});
   const result=await api.searchOrderConsultation({mode:'barcode',text:'MOD.001'},id(900));assert.deepEqual(Array.from(result.options,p=>p.id),[id(1),id(2),id(4)]);
   for(const option of result.options){assert.equal(option.kind,'piece');assert.match(option.context,/Pedido 143364/);}
   for(const text of ['MOD','%','_','*','MOD.0010']) assert.equal((await api.searchOrderConsultation({mode:'barcode',text},id(900))).options.length,0);
 });
 await check('shared machining codes paginate without skipping, duplicating or selecting an arbitrary piece',async()=>{
-  setup(61);for(const p of tables.production_pieces)p.pcp_item={product_code:'SHARED.01'};
+  setup(61);for(const p of tables.production_pieces)p.machining_side_b='SHARED.01';
   const first=await api.searchOrderConsultation({mode:'barcode',text:'SHARED.01'},id(900));assert.equal(first.options.length,30);assert.equal(first.has_more,true);
   const second=await api.searchOrderConsultation({mode:'barcode',text:'SHARED.01',after:first.next_after},id(900));assert.equal(second.options.length,30);assert.equal(second.has_more,true);
   const third=await api.searchOrderConsultation({mode:'barcode',text:'SHARED.01',after:second.next_after},id(900));assert.equal(third.options.length,1);assert.equal(third.has_more,false);
@@ -247,7 +249,7 @@ await check('piece queries preserve active-state, workspace and permission bound
   setup();pageAccess=false;await assert.rejects(api.loadOrderConsultation({kind:'piece',id:id(1)},id(900)),/Acesso não autorizado/);assert.equal(calls,0);
 });
 await check('cancelled records do not hide a valid exact code beyond the first search page',async()=>{
-  setup(61);for(const p of tables.production_pieces){p.pcp_item={product_code:'VALID.01'};p.status='cancelled';}tables.production_pieces[60].status='planned';
+  setup(61);for(const p of tables.production_pieces){p.machining_side_a='VALID.01';p.status='cancelled';}tables.production_pieces[60].status='planned';
   const result=await api.searchOrderConsultation({mode:'barcode',text:'VALID.01'},id(900));assert.deepEqual(Array.from(result.options,p=>p.id),[id(61)]);assert.equal(result.has_more,false);
 });
 await check('replacement and unlinked pieces load only themselves without opening an entire order',async()=>{
