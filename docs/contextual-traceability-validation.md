@@ -43,3 +43,13 @@ O histórico mensal do Painel apresentou timeout na conferência publicada, mesm
 Os resultados finais do conjunto geral de testes, a versão publicada e o postflight contextual são registrados na entrega; não inferir publicação apenas a partir de testes locais. O CI hospedado do GitHub já havia sido impedido pela restrição de cobrança da conta; isso é distinto dos testes locais e da implantação Cloudflare.
 
 A conferência final ampliou a correção do Painel ao filtro Mês e ao histórico do modo Dia. A leitura privada derivada, o preenchimento em blocos e a política de plano restrita à função preservaram integralmente os resultados. O último par de chamadas públicas autenticadas executou em 5,320219 s (Mês) e 4,318465 s (histórico diário), ambas sob limite de oito segundos. Os dois modos foram conferidos na página real; o documento de métricas registra também a primeira medição que excedeu o limite e os limites dessas observações. A regressão SQL final passou em 263 verificações isoladas e revisão independente.
+
+## Continuação da confiabilidade do Painel
+
+A agenda de consultas publicada pela PR 240 serializa fontes, invalidações e atualização manual. O conjunto congelado de frontend passou em 352 arquivos / 2.764 testes e 18 E2Es conjuntos, com rerun dos dois novos cenários de agendamento. A primeira carga histórica real ainda ultrapassou oito segundos, portanto aqueles testes e medições pontuais não encerraram o diagnóstico.
+
+As migrações reais `20261020184512` e `20261020184812` acrescentam derivação imutável de snapshots na projeção privada existente e fazem a leitura consumir esses campos tipados. Autorização, ownership, pais vivos, catálogo, evidências, leituras, sobreposições, B1 e origem continuam dinâmicos. A preparação e seus dez blocos confirmaram 9.309 projeções prontas, sem pendências e sem alteração de registros de negócio.
+
+O RPC público autenticado, limitado a oito segundos, preservou integralmente os JSONs e executou em 3,866176 s (Mês) e 3,718662 s (histórico diário). A regressão dos arquivos SQL oficiais passou em 381 checks. A matriz independente de 648 combinações preserva exatamente a lógica de três valores do predicado normalizado anterior. As duas fases possuem reversão protegida por hashes, ACLs e vínculos reais.
+
+O navegador real confirmou o primeiro histórico diário e duas atualizações automáticas, todas HTTP 200 e sem o banner de erro. A observação mensal, a publicação e os limites do teste ficam registrados em `docs/dashboard-monthly-history-validation.md` e na pasta externa de evidências. Estes resultados não constituem teste sustentado de carga ou garantia global de latência.
