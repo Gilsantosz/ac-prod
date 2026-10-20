@@ -154,7 +154,7 @@ describe('painel de faltantes de embalagem por arquivo', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Conciliar faltantes por CSV' }));
     await userEvent.upload(screen.getByLabelText('CSV de peças ainda não embaladas'), chosen);
     expect(await screen.findByText('Código de barras na origem / rastreabilidade (opcional)')).toBeInTheDocument();
-    expect(screen.getByText('Item / código de usinagem (opcional)')).toBeInTheDocument();
+    expect(screen.getByText('Item / código da peça na origem (opcional)')).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Coluna: Código de barras na origem / rastreabilidade' })).toHaveValue('-1');
     expect(screen.getByRole('combobox', { name: 'Coluna: Descrição da peça na origem' })).toHaveValue('4');
     expect(screen.getByRole('combobox', { name: 'Coluna: Cliente na origem' })).toHaveValue('2');
@@ -194,7 +194,7 @@ describe('painel de faltantes de embalagem por arquivo', () => {
     await userEvent.upload(screen.getByLabelText('CSV de peças ainda não embaladas'), chosen);
     expect(await screen.findByText('Descrição da peça na origem (obrigatório sem código de barras e Item)')).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Coluna: Código de barras na origem / rastreabilidade' })).toHaveValue('-1');
-    expect(screen.getByRole('combobox', { name: 'Coluna: Item / código de usinagem' })).toHaveValue('-1');
+    expect(screen.getByRole('combobox', { name: 'Coluna: Item / código da peça na origem' })).toHaveValue('-1');
     await userEvent.click(declaration());
     const preview = screen.getByRole('button', { name: 'Gerar prévia sem aplicar' });
     expect(preview).toBeEnabled();

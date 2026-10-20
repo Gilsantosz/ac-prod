@@ -1,0 +1,108 @@
+import { expect } from 'playwright/test';
+import { choosePcpSector, LSM, pcpFixture } from './pcp-fixture';
+
+// Empty, valid datasets exercise the real pages, providers, routing, lazy chunks
+// and shared controls. Rich piece/printing/import semantics remain in their
+// dedicated component and database suites; this fixture does not simulate them.
+export const PAGE_ROUTES = [
+  ['/', 'Painéis de Produtividade'], ['/quiosque', /Leo Madeiras/],
+  ['/resumo-diario', 'Resumo Diário'], ['/oee', /OEE/], ['/entrada', 'Coleta / Bipagem'],
+  ['/ocorrencias', /Ocorrências/], ['/celulas-metas', 'Células, Máquinas e Metas'],
+  ['/setores', 'Setores'], ['/gamificacao', 'Gamificação'], ['/operadores', 'Gestão de Operadores'],
+  ['/pessoas-capacidade', 'Pessoas e capacidade'], ['/ferias', 'Férias e planejamento'],
+  ['/calendario-pessoas', 'Calendário de pessoas'], ['/ausencias', 'Ausências'],
+  ['/capacidade-pessoas', 'Capacidade e cobertura'], ['/usuarios', 'Controle Operacional & Acessos'],
+  ['/envio-relatorios', 'Envio de relatórios'], ['/relatorios', 'Relatórios Analíticos'],
+  ['/ia-operacional', 'Leo Flow Copilot Industrial'], ['/rastreabilidade', 'Kanban'],
+  ['/consulta-pedidos', 'Consulta de Lotes e Pedidos'], ['/pcp', 'PCP / Retaguarda'],
+  ['/coleta', 'Coleta / Bipagem'], ['/alertas-mes', 'Alertas MES Chão de Fábrica'],
+  ['/alertas-mes/dashboard', 'Dashboard de Alertas MES'], ['/reposicao', 'Reposição MES'],
+  ['/reposicao/posto', 'Posto de Reposição'], ['/qualidade', /Qualidade/],
+  ['/rotas-produtivas', 'Rotas Produtivas MES'], ['/marcenaria', 'Marcenaria'],
+  ['/integridade-lote', 'Painel de Integridade de Lote'],
+  ['/acompanhamento-lotes', 'Acompanhamento e Previsão de Lotes'],
+  ['/logs-integridade', 'Logs de Integridade e Rastreabilidade'],
+  ['/logs-sistema', 'Logs do Sistema'], ['/configuracoes', 'Configurações'],
+  ['/downloads-backups', 'Downloads & Backups'],
+];
+export const PUBLIC_ROUTES = ['/login', '/forgot-password', '/reset-password'];
+export const STANDBY_ROUTES = ['/baixa-manual', '/embalagem', '/expedicao'];
+export const REDIRECT_ROUTES = [
+  ['/register','/login'],['/painel','/'],['/coleta-rastreabilidade','/entrada?modo=coleta'],
+  ['/analise-paradas','/ocorrencias'],['/analise-tendencia','/relatorios?tab=trend'],
+  ['/automacoes','/configuracoes?tab=alerts'],['/metas','/celulas-metas'],['/celulas','/celulas-metas'],
+  ['/rastreabilidade/kanban','/rastreabilidade?tab=kanban'],['/rastreabilidade/buscar','/rastreabilidade?tab=search'],
+  ['/rastreabilidade/historico','/rastreabilidade?tab=timeline'],['/rastreabilidade/marcenaria','/marcenaria'],
+  ['/rastreabilidade/embalagem','/embalagem'],['/rastreabilidade/expedicao','/expedicao'],
+  ['/rastreabilidade/alertas','/alertas-mes'],['/pcp/importar','/pcp?tab=import'],
+  ['/pcp/historico','/pcp?tab=history'],['/pcp/ordens','/pcp?tab=orders'],['/pcp/logs','/pcp?tab=logs'],
+  ['/pcp/backups','/pcp?tab=backup'],['/pcp/configuracoes','/pcp?tab=settings'],['/mes','/'],
+  ['/integracoes/promob','/pcp'],['/backups','/downloads-backups'],['/ordens-producao','/pcp?tab=orders'],
+  ['/coleta-codigo-rfid','/coleta'],['/entrada-manual','/baixa-manual'],
+  ['/lancamento-manual','/baixa-manual'],['/pcp/manual','/baixa-manual'],
+];
+
+const arrays = ['employees','employments','employers','calendars','allocations','schedules','skills',
+  'employee_skills','vacation_periods','vacations','absences','capacity_models','scenarios'];
+const json = (route, value, status = 200) => route.fulfill({ status, contentType: 'application/json',
+  headers: { 'content-range': Array.isArray(value) ? (value.length ? `0-${value.length - 1}/${value.length}` : '*/0') : '0-0/1',
+    'access-control-expose-headers': 'content-range' }, body: JSON.stringify(value) });
+
+export async function localNetworkFence(page, baseURL) {
+  const origin = new URL(baseURL);
+  expect(['localhost','127.0.0.1','[::1]']).toContain(origin.hostname);
+  const blocked = [];
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (url.origin === origin.origin) return route.continue();
+    // Supabase is handled by the later registered fixture, never by the network.
+    blocked.push({ origin: url.origin, pathname: url.pathname });
+    return route.abort();
+  });
+  await page.routeWebSocket('**/*', socket => socket.close());
+  return { blocked };
+}
+
+export async function pageInteractivityFixture(page, baseURL) {
+  const fence = await localNetworkFence(page, baseURL);
+  const state = await pcpFixture(page);
+  const businessWrites = [];
+  const extraReads = [];
+  await page.route('**://*.supabase.co/**', async route => {
+    const request = route.request(), url = new URL(request.url());
+    const name = url.pathname.split('/').pop();
+    const isRpc = url.pathname.includes('/rpc/');
+    const args = request.method() === 'POST' ? request.postDataJSON() : {};
+    if (url.pathname.includes('/functions/v1/')) {
+      if (name === 'telegram-reports' && args.action === 'state') return json(route,{
+        success:true,sector:{id:LSM,name:'LSM'},configured:false,tokenVersion:0,capacityConfirmed:false,
+        canConfigureBot:false,recipients:[],contacts:[],groups:[],destinations:[],schedules:[],runs:[],
+      });
+      businessWrites.push({name,method:request.method(),action:args?.action});
+      return json(route,{code:'SMOKE_MUTATION_DENIED',message:'Function mutation forbidden in route smoke.'},403);
+    }
+    if (isRpc) {
+      extraReads.push(name);
+      if (['can_view_order_consultation','current_profile_has_global_cell_access'].includes(name)) return json(route,true);
+      if (name === 'get_dashboard_external_completion_metrics_v1') return json(route,{ version:1, entries:[],cutting:[],coverage:{},warnings:[] });
+      if (name === 'get_mes_dashboard_summary_v1') return json(route,{ complete:true,groups:[] });
+      if (name === 'get_hr_workspace_v1') return json(route,{
+        sector_id: LSM, from:args.p_from, to:args.p_to, complete:true,timezone:'America/Sao_Paulo',
+        updated_at:'2026-10-20T12:00:00Z',config:{pilot_enabled:true,official_approvals_enabled:false},
+        permissions:{view_capacity:true,manage_hr_records:false,manage_schedules:false,approve_vacations:false,export_capacity:true},
+        cells:[], ...Object.fromEntries(arrays.map(key => [key,[]])),
+      });
+      if (name === 'get_people_lsm_source_v1') return json(route,{complete:true,rows:[],state:'empty'});
+      if (!/^(get_|list_|can_|has_|current_|resolve_|search_)/.test(name)) {
+        businessWrites.push({ name, method:request.method() });
+        return json(route,{code:'SMOKE_MUTATION_DENIED',message:'Business mutation forbidden in route smoke.'},403);
+      }
+    } else if (url.pathname.includes('/rest/v1/') && !['GET','HEAD'].includes(request.method())) {
+      businessWrites.push({ name, method:request.method() });
+      return json(route,{code:'SMOKE_MUTATION_DENIED',message:'Business mutation forbidden in route smoke.'},403);
+    }
+    return route.fallback();
+  });
+  await choosePcpSector(page,LSM);
+  return { ...state, ...fence, businessWrites, extraReads };
+}

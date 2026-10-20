@@ -98,6 +98,10 @@ describe('filtros conectados aos indicadores e gráficos', () => {
     expect(screen.getByLabelText('Origem das conclusões por CSV')).toHaveTextContent('hora indicam o registro da conciliação');
     const query = client.getQueryCache().findAll({ queryKey: ['dashboard-external-completion'], type: 'active' })[0];
     expect(query.meta).toEqual({ manualRecoveryOnError: true, minRefreshIntervalMs: 60_000 });
+    // The selected day and the earlier history are separate active projections.
+    const activeCsvQueries = client.getQueryCache().findAll({ queryKey: ['dashboard-external-completion'], type: 'active' });
+    expect(activeCsvQueries.map(active => active.queryKey[1]).sort()).toEqual(['history', 'selected-period']);
+    await waitFor(() => expect(activeCsvQueries.every(active => active.state.fetchStatus === 'idle')).toBe(true));
     const before = mocks.external.mock.calls.length;
     await act(async () => {
       for (let event = 0; event < 10; event++) await client.invalidateQueries({ queryKey: ['production'] });
@@ -107,7 +111,9 @@ describe('filtros conectados aos indicadores e gráficos', () => {
     mocks.external.mockResolvedValue({ version: 1, entries: [{ ...csv, produced: 2097, pieces_quantity: 2097 }], cutting: [], coverage: {}, warnings: [] });
     await act(async () => { expect(await invalidateExternalPackagingQueries(client)).toBe(true); });
     await waitFor(() => expect(screen.getByTestId('executive-kpis').querySelector('[data-kpi="produced"]')).toHaveTextContent('2.097'));
-    expect(mocks.external.mock.calls).toHaveLength(before + 1);
+    expect(mocks.external.mock.calls).toHaveLength(before + activeCsvQueries.length);
+    expect(mocks.external.mock.calls.slice(before).map(([, , options]) => options.dateRange))
+      .toEqual(expect.arrayContaining(activeCsvQueries.map(active => active.queryKey.at(-1))));
     await selectRadix('Turno do painel', '1º Turno');
     await waitFor(() => expect(data('dashboard-export').every((entry) => entry.source !== 'official_missing_csv')).toBe(true));
     expect(screen.getByLabelText('Origem das conclusões por CSV')).toHaveTextContent('O turno selecionado exclui');

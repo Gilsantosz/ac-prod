@@ -1,5 +1,7 @@
-import { describe, it } from 'vitest';
+import { describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
+import { QueryClient, QueryObserver } from '@tanstack/react-query';
+import { createCollectionQueryInvalidator } from '@/hooks/collectionQueryInvalidation';
 import {
   PRODUCTION_TABLE_QUERY_KEYS, PRODUCTION_REALTIME_TABLES,
   PRODUCTION_RECOVERY_QUERY_KEYS, startProductionRealtimeRecovery,
@@ -63,10 +65,11 @@ describe('production realtime coverage and recovery', () => {
     const env = fakeEnvironment(); let calls = 0;
     const recovery = startProductionRealtimeRecovery(() => calls++, env);
     recovery.onStatus('SUBSCRIBED');
-    assert.equal(calls, 1);
+    assert.equal(calls, 0);
     const originalTimer = [...env.timers.keys()][0];
-    env.tick(); assert.equal(calls, 2);
+    env.tick(); assert.equal(calls, 1);
     recovery.onStatus('SUBSCRIBED');
+    assert.equal(calls, 1);
     assert.equal(env.timers.size, 1);
     assert.equal([...env.timers.keys()][0], originalTimer);
     assert.equal([...env.timers.values()][0].milliseconds, 30000);
@@ -80,10 +83,73 @@ describe('production realtime coverage and recovery', () => {
       assert.equal(env.timers.size, 1);
       assert.equal([...env.timers.values()][0].milliseconds, 15000);
     }
-    assert.equal(calls, 3);
+    assert.equal(calls, 1);
     recovery.onStatus('SUBSCRIBED');
+    assert.equal(calls, 2);
     assert.equal([...env.timers.values()][0].milliseconds, 30000);
     recovery.stop();
+  });
+  it('recovers an initial failed connection even before its first successful join', () => {
+    const env = fakeEnvironment(); let calls = 0;
+    const recovery = startProductionRealtimeRecovery(() => calls++, env);
+    recovery.onStatus('CHANNEL_ERROR'); assert.equal(calls, 1);
+    recovery.onStatus('SUBSCRIBED'); assert.equal(calls, 2);
+    recovery.onStatus('SUBSCRIBED'); assert.equal(calls, 2);
+    recovery.onStatus('CLOSED'); assert.equal(calls, 3);
+    recovery.onStatus('SUBSCRIBED'); assert.equal(calls, 4);
+    env.tick(); assert.equal(calls, 5);
+    recovery.stop();
+  });
+  it('does not refetch an already loaded page when its first subscription joins', async () => {
+    vi.useFakeTimers();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+    const queryKey = ['production-lots', 'test-sector'];
+    const read = vi.fn(async () => [{ id: 'lot-1' }]);
+    const observer = new QueryObserver(client, { queryKey, queryFn: read, staleTime: Infinity });
+    const invalidator = createCollectionQueryInvalidator(client);
+    const recovery = startProductionRealtimeRecovery(() => invalidator.enqueue({ queryKey }), fakeEnvironment());
+    const unsubscribe = observer.subscribe(() => {});
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      assert.equal(read.mock.calls.length, 1);
+      assert.equal(observer.getCurrentResult().isFetching, false);
+      recovery.onStatus('SUBSCRIBED');
+      await vi.advanceTimersByTimeAsync(751);
+      assert.equal(read.mock.calls.length, 1, 'initial realtime join must not start another page read');
+      assert.equal(observer.getCurrentResult().isFetching, false);
+      recovery.onStatus('SUBSCRIBED');
+      await vi.advanceTimersByTimeAsync(751);
+      assert.equal(read.mock.calls.length, 1, 'transport upgrade without loss is still the same connection');
+    } finally {
+      recovery.stop(); invalidator.stop(); unsubscribe(); client.clear(); vi.useRealTimers();
+    }
+  });
+  it('coalesces a disconnection/reconnection burst into one read while preserving watchdog recovery', async () => {
+    vi.useFakeTimers();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+    const queryKey = ['production-lots', 'test-sector'];
+    const read = vi.fn(async () => [{ id: 'lot-1' }]);
+    const observer = new QueryObserver(client, { queryKey, queryFn: read, staleTime: Infinity });
+    const env = fakeEnvironment();
+    const invalidator = createCollectionQueryInvalidator(client);
+    const recovery = startProductionRealtimeRecovery(() => invalidator.enqueue({ queryKey }), env);
+    const unsubscribe = observer.subscribe(() => {});
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      recovery.onStatus('SUBSCRIBED');
+      recovery.onStatus('CLOSED'); recovery.onStatus('CHANNEL_ERROR'); recovery.onStatus('TIMED_OUT');
+      recovery.onStatus('SUBSCRIBED');
+      env.window.dispatchEvent(new Event('online'));
+      env.document.dispatchEvent(new Event('visibilitychange'));
+      env.window.dispatchEvent(new Event('focus'));
+      await vi.advanceTimersByTimeAsync(751);
+      assert.equal(read.mock.calls.length, 2, 'connection loss, restore and focus share one authoritative reread');
+      assert.equal([...env.timers.values()][0].milliseconds, 30000);
+      env.tick(); await vi.advanceTimersByTimeAsync(751);
+      assert.equal(read.mock.calls.length, 3, 'silent missing events still recover on the watchdog');
+    } finally {
+      recovery.stop(); invalidator.stop(); unsubscribe(); client.clear(); vi.useRealTimers();
+    }
   });
   it('pauses hidden/offline recovery and refreshes when the user returns', () => {
     const env = fakeEnvironment(); let calls = 0;

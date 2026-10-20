@@ -19,7 +19,7 @@ for(const width of [1600,390]){
   await expect(nav.getByRole('button')).toHaveCount(7);
   await expect(page.getByRole('button',{name:'Selecionar arquivos',exact:true})).toBeVisible();
   await screenshot(page,`after-import-${width}`);
-  await page.locator('input[type=file]').setInputFiles([1,2].map(i=>({name:`Plano_DEMO_${i}.tsv`,mimeType:'text/tab-separated-values',buffer:Buffer.from(pcpTsv(i))})));
+  await page.locator('input[type=file][accept^=".xlsx"]').setInputFiles([1,2].map(i=>({name:`Plano_DEMO_${i}.tsv`,mimeType:'text/tab-separated-values',buffer:Buffer.from(pcpTsv(i))})));
   await expect(page.getByText('Arquivos Lidos',{exact:true})).toBeVisible();
   await expect(page.getByText('Peças Aptas Totais',{exact:true})).toBeVisible();
   await expect(page.getByText('Marcenaria Manual',{exact:true})).toBeVisible();

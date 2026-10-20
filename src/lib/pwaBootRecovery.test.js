@@ -70,6 +70,64 @@ describe('independent PWA startup recovery', () => {
     expect(app.storage.get('auth-fixture')).toBe('preserved');
   });
 
+  it('leaves an available update waiting during a healthy first startup', async () => {
+    const app = surface();
+    const waiting = { scriptURL: app.registration.active.scriptURL, postMessage: vi.fn() };
+    app.registration.waiting = waiting;
+    app.run(); await flush(); app.mount();
+    app.emit('worker:', 'controllerchange'); await flush();
+    expect(waiting.postMessage).not.toHaveBeenCalled();
+    expect(app.location.reload).not.toHaveBeenCalled();
+  });
+
+  it('does not force an update that finishes after the failed startup has mounted', async () => {
+    const app = surface();
+    let resolveUpdate;
+    app.registration.update.mockImplementation(() => new Promise(resolve => { resolveUpdate = resolve; }));
+    app.run(); await flush();
+    app.emit('window:', 'error', { message: 'entry was delayed' });
+    app.mount();
+    const waiting = { scriptURL: app.registration.active.scriptURL, postMessage: vi.fn() };
+    app.registration.waiting = waiting;
+    resolveUpdate(); await flush();
+    app.emit('worker:', 'controllerchange'); await flush();
+    expect(waiting.postMessage).not.toHaveBeenCalled();
+    expect(app.location.reload).not.toHaveBeenCalled();
+  });
+
+  it('requests takeover only for an empty failed startup and reloads once the replacement controls it', async () => {
+    const app = surface();
+    const waiting = { scriptURL: app.registration.active.scriptURL, postMessage: vi.fn() };
+    app.registration.waiting = waiting;
+    app.run(); await flush();
+    expect(waiting.postMessage).not.toHaveBeenCalled();
+    app.emit('window:', 'error', { target: { tagName: 'SCRIPT' } }); await flush();
+    expect(waiting.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING', reason: 'empty-app-startup' });
+    expect(app.location.reload).not.toHaveBeenCalled();
+    app.registration.active = waiting;
+    app.registration.waiting = null;
+    app.workers.controller = waiting;
+    app.emit('worker:', 'controllerchange'); await flush();
+    expect(app.location.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([false, true])('handles installation finishing after update() resolves (mounted before install: %s)', async mountBeforeInstall => {
+    const app = surface();
+    const installation = new Map();
+    const installing = { scriptURL: app.registration.active.scriptURL, state: 'installing', postMessage: vi.fn(), addEventListener: (event, callback) => installation.set(event, callback) };
+    app.registration.update.mockImplementation(async () => { app.registration.installing = installing; });
+    app.run(); await flush();
+    app.emit('window:', 'error', { target: { tagName: 'SCRIPT' } }); await flush();
+    expect(installing.postMessage).not.toHaveBeenCalled();
+    if (mountBeforeInstall) app.mount();
+    app.registration.installing = null;
+    app.registration.waiting = installing;
+    installing.state = 'installed';
+    installation.get('statechange')(); await flush();
+    expect(installing.postMessage).toHaveBeenCalledTimes(mountBeforeInstall ? 0 : 1);
+    expect(app.location.reload).not.toHaveBeenCalled();
+  });
+
   it.each([{ online: false }, { mode: 'development' }])('does not attempt recovery when disabled: %o', async options => {
     const app = surface(options); app.run(); await flush();
     app.emit('window:', 'error', { message: 'entry failed' }); await flush();
@@ -106,18 +164,39 @@ describe('independent PWA startup recovery', () => {
 });
 
 describe('mounted application update policy', () => {
-  it.each(['/coleta', '/coleta-rastreabilidade', '/coleta-codigo-rfid', '/entrada', '/baixa-manual', '/entrada-manual', '/reposicao/posto', '/marcenaria', '/embalagem', '/expedicao', '/ac-prod/coleta'])('keeps the operator form on %s through controller changes', async pathname => {
-    const app = surface({ pathname, mounted: true }); app.start(); await flush();
+  it.each(['/coleta', '/coleta-rastreabilidade', '/coleta-codigo-rfid', '/entrada', '/baixa-manual', '/entrada-manual', '/reposicao/posto', '/marcenaria', '/embalagem', '/expedicao', '/ac-prod/coleta', '/consulta-pedidos', '/pcp', '/reposicao', '/operadores', '/configuracoes', '/relatorios', '/', '/ac-prod/consulta-pedidos'])('keeps page state and lazy chunks on %s through updates', async pathname => {
+    const app = surface({ pathname, mounted: true });
+    const waiting = { scriptURL: app.registration.active.scriptURL, postMessage: vi.fn() };
+    app.registration.waiting = waiting;
+    app.start(); await flush();
     app.emit('worker:', 'controllerchange');
+    app.emit('window:', 'focus'); await flush();
+    expect(app.registration.update).toHaveBeenCalledTimes(2);
+    expect(waiting.postMessage).not.toHaveBeenCalled();
     expect(app.location.reload).not.toHaveBeenCalled();
   });
 
-  it('keeps automatic reload outside operational routes and removes listeners on cleanup', async () => {
+  it('removes update listeners on cleanup without reloading a mounted page', async () => {
     const app = surface({ mounted: true }); app.start(); await flush();
     app.emit('worker:', 'controllerchange'); app.emit('worker:', 'controllerchange');
-    expect(app.location.reload).toHaveBeenCalledTimes(1);
+    expect(app.location.reload).not.toHaveBeenCalled();
     app.context.window.stop();
-    app.emit('worker:', 'controllerchange');
-    expect(app.location.reload).toHaveBeenCalledTimes(1);
+    app.emit('worker:', 'controllerchange'); app.emit('window:', 'focus');
+    app.emit('window:', 'online'); app.emit('document:', 'visibilitychange'); await flush();
+    expect(app.location.reload).not.toHaveBeenCalled();
+    expect(app.registration.update).toHaveBeenCalledTimes(1);
+    expect(app.context.window.clearInterval).toHaveBeenCalledWith(1);
+  });
+
+  it('does not force activation when the mounted updater finishes its in-flight check', async () => {
+    const app = surface({ mounted: true });
+    let resolveUpdate;
+    app.registration.update.mockImplementation(() => new Promise(resolve => { resolveUpdate = resolve; }));
+    app.start(); await flush();
+    const waiting = { scriptURL: app.registration.active.scriptURL, postMessage: vi.fn() };
+    app.registration.waiting = waiting;
+    resolveUpdate(); await flush();
+    expect(waiting.postMessage).not.toHaveBeenCalled();
+    expect(app.location.reload).not.toHaveBeenCalled();
   });
 });

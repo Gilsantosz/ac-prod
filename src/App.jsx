@@ -7,6 +7,7 @@ import { queryClientInstance } from '@/lib/query-client'
 import { BrowserRouter as Router, HashRouter, Route, Routes, useLocation, Navigate } from 'react-router-dom';
 import CustomTitleBar from '@/components/desktop/CustomTitleBar';
 import EnvironmentBanner from '@/components/layout/EnvironmentBanner';
+import RoutePageBoundary from '@/components/layout/RoutePageBoundary';
 
 import PageNotFound from './lib/PageNotFound';
 import { AuthProvider } from '@/lib/AuthContext';
@@ -14,54 +15,62 @@ import AuthRouteBoundary from '@/components/auth/AuthRouteBoundary';
 import ScrollToTop from './components/ScrollToTop';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import { Toaster as SonnerToaster } from 'sonner';
-import Login from '@/pages/Login';
-import ForgotPassword from '@/pages/ForgotPassword';
-import ResetPassword from '@/pages/ResetPassword';
 import AppLayout from '@/components/layout/AppLayout';
 import KioskLayout from '@/components/layout/KioskLayout';
-import KioskDashboard from '@/pages/KioskDashboard';
-import Dashboard from '@/pages/Dashboard';
-import DailySummary from '@/pages/DailySummary';
-import OEE from '@/pages/OEE';
-import Entry from '@/pages/Entry';
-import Occurrences from '@/pages/Occurrences';
-import CellsAndGoals from '@/pages/CellsAndGoals';
-import Sectors from '@/pages/Sectors';
-import Gamification from '@/pages/Gamification';
-import Reports from '@/pages/Reports';
-import Users from '@/pages/Users';
-import Operators from '@/pages/Operators';
-import PeopleOverview from '@/pages/people/PeopleOverview';
-import VacationPlanning from '@/pages/people/VacationPlanning';
-import PeopleCalendar from '@/pages/people/PeopleCalendar';
-import Absences from '@/pages/people/Absences';
-import PeopleCapacity from '@/pages/people/PeopleCapacity';
-import PromobIntegration from '@/pages/PromobIntegration';
-import SystemLogs from '@/pages/SystemLogs';
-import SystemSettings from '@/pages/SystemSettings';
-import DownloadsBackups from '@/pages/DownloadsBackups';
-import AiOperations from '@/pages/AiOperations';
-import ProductionRoutes from '@/pages/ProductionRoutes';
-import CollectionPage from '@/pages/CollectionPage';
-import PackagingPage from '@/pages/PackagingPage';
-import ShippingPage from '@/pages/ShippingPage';
-import MesAlertsPage from '@/pages/MesAlertsPage';
-import MesAlertsDashboardPage from '@/pages/MesAlertsDashboardPage';
-import LotIntegrity from '@/pages/LotIntegrity';
-import LotTrackingDashboard from '@/pages/LotTrackingDashboard';
-import IntegrityLogs from '@/pages/IntegrityLogs';
-import JoineryPage from '@/pages/JoineryPage';
-import ManualProductionEntryPage from '@/pages/ManualProductionEntryPage';
-import ReplacementPage from '@/pages/ReplacementPage';
-import ReplacementStationPage from '@/pages/ReplacementStationPage';
-import QualityPage from '@/pages/QualityPage';
-import Traceability from '@/pages/Traceability';
 import { SectorWorkspaceProvider, SectorWorkspaceRoute } from '@/components/sectors/SectorWorkspace';
 import { isSupabaseConfigured } from '@/lib/supabaseClient';
 
 
-// LeoFlow order consultation v1
-const OrderConsultation = React.lazy(() => import('@/pages/OrderConsultation'));
+// Route components are stable module-level declarations. Large page/report
+// dependencies are downloaded only for the page being opened.
+function lazyPage(load) {
+  const Page = React.lazy(load);
+  return function DeferredPage(props) {
+    return <RoutePageBoundary><Page {...props} /></RoutePageBoundary>;
+  };
+}
+
+const Login = lazyPage(() => import('@/pages/Login'));
+const ForgotPassword = lazyPage(() => import('@/pages/ForgotPassword'));
+const ResetPassword = lazyPage(() => import('@/pages/ResetPassword'));
+const KioskDashboard = lazyPage(() => import('@/pages/KioskDashboard'));
+const Dashboard = lazyPage(() => import('@/pages/Dashboard'));
+const DailySummary = lazyPage(() => import('@/pages/DailySummary'));
+const OEE = lazyPage(() => import('@/pages/OEE'));
+const Entry = lazyPage(() => import('@/pages/Entry'));
+const Occurrences = lazyPage(() => import('@/pages/Occurrences'));
+const CellsAndGoals = lazyPage(() => import('@/pages/CellsAndGoals'));
+const Sectors = lazyPage(() => import('@/pages/Sectors'));
+const Gamification = lazyPage(() => import('@/pages/Gamification'));
+const Reports = lazyPage(() => import('@/pages/Reports'));
+const Users = lazyPage(() => import('@/pages/Users'));
+const Operators = lazyPage(() => import('@/pages/Operators'));
+const PeopleOverview = lazyPage(() => import('@/pages/people/PeopleOverview'));
+const VacationPlanning = lazyPage(() => import('@/pages/people/VacationPlanning'));
+const PeopleCalendar = lazyPage(() => import('@/pages/people/PeopleCalendar'));
+const Absences = lazyPage(() => import('@/pages/people/Absences'));
+const PeopleCapacity = lazyPage(() => import('@/pages/people/PeopleCapacity'));
+const PromobIntegration = lazyPage(() => import('@/pages/PromobIntegration'));
+const SystemLogs = lazyPage(() => import('@/pages/SystemLogs'));
+const SystemSettings = lazyPage(() => import('@/pages/SystemSettings'));
+const DownloadsBackups = lazyPage(() => import('@/pages/DownloadsBackups'));
+const AiOperations = lazyPage(() => import('@/pages/AiOperations'));
+const ProductionRoutes = lazyPage(() => import('@/pages/ProductionRoutes'));
+const CollectionPage = lazyPage(() => import('@/pages/CollectionPage'));
+const PackagingPage = lazyPage(() => import('@/pages/PackagingPage'));
+const ShippingPage = lazyPage(() => import('@/pages/ShippingPage'));
+const MesAlertsPage = lazyPage(() => import('@/pages/MesAlertsPage'));
+const MesAlertsDashboardPage = lazyPage(() => import('@/pages/MesAlertsDashboardPage'));
+const LotIntegrity = lazyPage(() => import('@/pages/LotIntegrity'));
+const LotTrackingDashboard = lazyPage(() => import('@/pages/LotTrackingDashboard'));
+const IntegrityLogs = lazyPage(() => import('@/pages/IntegrityLogs'));
+const JoineryPage = lazyPage(() => import('@/pages/JoineryPage'));
+const ManualProductionEntryPage = lazyPage(() => import('@/pages/ManualProductionEntryPage'));
+const ReplacementPage = lazyPage(() => import('@/pages/ReplacementPage'));
+const ReplacementStationPage = lazyPage(() => import('@/pages/ReplacementStationPage'));
+const QualityPage = lazyPage(() => import('@/pages/QualityPage'));
+const Traceability = lazyPage(() => import('@/pages/Traceability'));
+const OrderConsultation = lazyPage(() => import('@/pages/OrderConsultation'));
 
 const AcProdRedirect = () => {
   const location = useLocation();
@@ -138,11 +147,7 @@ const AuthenticatedApp = () => {
           <Route path="/ia-operacional" element={<AiOperations />} />
           {/* ── Rotas Rastreabilidade Geral ── */}
           <Route path="/rastreabilidade" element={<Traceability />} />
-          <Route path="/consulta-pedidos" element={
-            <React.Suspense fallback={<div className="p-6 text-sm text-muted-foreground">Carregando consulta…</div>}>
-              <OrderConsultation />
-            </React.Suspense>
-          } />
+          <Route path="/consulta-pedidos" element={<OrderConsultation />} />
           <Route path="/rastreabilidade/kanban" element={<Navigate to="/rastreabilidade?tab=kanban" replace />} />
           <Route path="/rastreabilidade/buscar" element={<Navigate to="/rastreabilidade?tab=search" replace />} />
           <Route path="/rastreabilidade/historico" element={<Navigate to="/rastreabilidade?tab=timeline" replace />} />

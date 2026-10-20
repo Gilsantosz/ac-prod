@@ -122,6 +122,8 @@ export default defineConfig(() => {
       }),
     ],
     resolve: { alias: { '@': path.resolve(__dirname, './src') } },
+    // The spreadsheet parser loads XLSX on demand inside its module worker.
+    worker: { format: 'es' },
     build: {
       rollupOptions: {
         output: {

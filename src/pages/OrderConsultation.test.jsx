@@ -16,6 +16,7 @@ vi.mock('@/components/sectors/SectorWorkspace', () => ({ useSectorWorkspace: () 
 vi.mock('@/lib/orderConsultationService', () => ({ searchOrderConsultation: mocks.search, loadOrderConsultation: mocks.load, listOngoingConsultationLots: mocks.ongoing }));
 vi.mock('@/lib/exportOrderConsultation', () => ({ exportOrderConsultationPdf: mocks.pdf }));
 vi.mock('@/lib/exportPieceLabels', () => ({ exportPieceLabels: mocks.labels }));
+vi.mock('@/lib/consultationReplacementService', () => ({ canRequestConsultationReplacements: () => Promise.resolve(false), requestConsultationReplacements: vi.fn(), MAX_CONSULTATION_REPLACEMENTS: 200 }));
 
 const sectorId = '00000000-0000-4000-8000-000000000900';
 const orderId = '00000000-0000-4000-8000-000000000100';

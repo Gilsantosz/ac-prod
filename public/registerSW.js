@@ -14,6 +14,8 @@
   let updateReady = false;
   let registration;
   let mounted = false;
+  const watchedRegistrations = new WeakSet();
+  const watchedInstallations = new WeakSet();
   const isAppRegistration = candidate => {
     const worker = candidate.active || candidate.waiting || candidate.installing;
     if (!worker) return false;
@@ -30,6 +32,22 @@
   };
   const observer = new MutationObserver(rememberHealthyStart);
   observer.observe(document.documentElement, { childList: true, subtree: true });
+
+  const requestWaitingRecovery = candidate => {
+    // The update can finish after React has committed. Only a failed,
+    // still-empty startup may ask the waiting worker to take over.
+    if (failed && !hasApp()) candidate.waiting?.postMessage({
+      type: 'SKIP_WAITING', reason: 'empty-app-startup',
+    });
+  };
+  const watchInstallation = candidate => {
+    const installing = candidate.installing;
+    if (!installing || watchedInstallations.has(installing)) return;
+    watchedInstallations.add(installing);
+    installing.addEventListener?.('statechange', () => {
+      if (installing.state === 'installed') requestWaitingRecovery(candidate);
+    });
+  };
 
   const recover = () => {
     if (!failed || checking || !updateReady || hasApp() || navigator.onLine === false || !registration?.active
@@ -54,8 +72,14 @@
       const registrations = await workers.getRegistrations();
       const candidates = registrations.filter(isAppRegistration);
       const results = await Promise.allSettled(candidates.map(async candidate => {
+        if (!watchedRegistrations.has(candidate)) {
+          watchedRegistrations.add(candidate);
+          candidate.addEventListener?.('updatefound', () => watchInstallation(candidate));
+        }
         await candidate.update();
-        candidate.waiting?.postMessage({ type: 'SKIP_WAITING' });
+        // update() can resolve before its new worker finishes installing.
+        watchInstallation(candidate);
+        requestWaitingRecovery(candidate);
       }));
       registration = candidates.find(candidate => candidate.active === workers.controller) || registration;
       updateReady = candidates.some((candidate, index) => candidate.scope === registration.scope
