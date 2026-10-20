@@ -50,7 +50,7 @@ export default function PieceDrawingPreview({ piece, sector, replacementOrderId 
       <figcaption className="mt-2 grid grid-cols-3 gap-2 text-xs">
         {[['Comprimento',specification.length],['Largura',specification.width],['Espessura',specification.thickness]].map(([label,value]) => <div key={label}><span className="text-muted-foreground">{label}</span><strong className="mt-1 block">{measure(value)}</strong></div>)}
       </figcaption>
-      {specification.ambiguousDescription && <p role="note" className="mt-2 text-xs text-amber-800 dark:text-amber-200">A descrição contém mais de um conjunto de medidas. Exibindo as medidas individuais cadastradas da peça; confira o projeto.</p>}
+      {specification.ambiguousDescription && <p role="note" className="mt-2 text-xs text-amber-800 dark:text-amber-200">A descrição contém medidas ambíguas ou inválidas. Exibindo as medidas individuais cadastradas da peça; confira o projeto.</p>}
       {(specification.machiningSideA || specification.machiningSideB) && <dl className="mt-3 grid grid-cols-2 gap-3 text-xs">{[['Usinagem lado A · coluna P',specification.machiningSideA],['Usinagem lado B · coluna Q',specification.machiningSideB]].map(([label,code]) => <div key={label}><dt className="text-muted-foreground">{label}</dt><dd className="mt-1 break-all font-mono font-bold">{code || 'Não informado'}</dd></div>)}</dl>}
     </figure>
     {state.loading ? <p role="status" className="mt-2 flex items-center gap-2 text-xs text-muted-foreground"><RefreshCw className="h-3.5 w-3.5 animate-spin" />Carregando desenho vinculado à peça…</p>
