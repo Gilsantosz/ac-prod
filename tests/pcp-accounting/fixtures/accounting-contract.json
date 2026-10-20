@@ -1,0 +1,8 @@
+{
+  "before_body_md5": "8b21ea0517019f9df56ae02ea75bb3cf",
+  "after_body_md5": "121f2a7a61c61132af22dd880a825ae2",
+  "migration": "20261020223335_pcp_accounting_point_replacement_scope.sql",
+  "change": "OFFSET 0 only within scoped roots_with_orders EXISTS; unchanged original SQL if both args NULL",
+  "migrations_sha256": "120e2188f8c014b755e0fe48360a42eeda24c28eff7d27100d1aa6563eb811ca",
+  "rollbacks_sha256": "987611107a26fb2caad43af24ce72c6b2501317c6bacee2b9c81c6eabd4ae700"
+}
