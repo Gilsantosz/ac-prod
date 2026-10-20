@@ -306,3 +306,128 @@ PCP com Worker real e 30.000 linhas e gestão produtiva. O rerun dos dois
 cenários novos passou em 25,5 segundos; seu JSON persistido registra 64 HTTPs
 sintéticos e máximo de uma requisição pesada ativa. ESLint, typecheck,
 build com manifesto, limite de carregamento inicial e Secretlint passaram.
+
+## Conferência publicada após a agenda de consultas
+
+A PR 240 foi publicada no commit
+`c88ade4069d6b50e221ad4f5566cc3ee608955f2`, confirmado em
+`https://leoflow.net/build-info.json`. A regressão completa da fonte congelada
+passou em **352 arquivos e 2.764 testes**. A primeira execução completa havia
+começado antes do último ajuste de desmontagem e falhou em um teste novo; ela
+foi preservada como falha e substituída, para a conclusão de validação, pelo
+rerun integral posterior. Os 18 testes de navegador e o rerun dos dois cenários
+de agendamento também passaram. A execução hospedada do GitHub não chegou a
+iniciar por restrição de faturamento da conta; não é registrada como CI verde.
+
+O primeiro carregamento diário real da versão publicada ainda falhou na
+consulta histórica: o log de borda registrou HTTP 500 em aproximadamente
+8.095 ms, com 8.054 ms no upstream. A consulta mensal seguinte retornou HTTP
+200 em aproximadamente 7.908 ms, com 7.836 ms no upstream, próxima do limite de
+oito segundos. Outra aba do usuário ainda executava o aplicativo anterior;
+ela foi atualizada apenas depois de preservar as abas de consulta e suas
+seleções. Mesmo com um único Painel aberto e a agenda nova, o primeiro
+histórico diário voltou a falhar. Portanto, a existência de outra aba não
+comprovou a causa integral do problema e a agenda não encerra o trabalho de
+latência do RPC.
+
+O modo mensal voltou a mostrar 40.364 operações por célula e os valores de
+cobertura esperados. Esse resultado confirma o conteúdo, mas não comprova
+estabilidade do carregamento inicial ou dos ciclos de atualização.
+
+As candidatas adicionais de estreitamento de campos, redução de campos de
+evidência e pré-validação em CTE preservaram o JSON integral, porém não
+demonstraram ganho suficiente nas medições reais; não foram aplicadas. Uma
+alternativa de inlining foi rejeitada pela análise do plano antes de executar,
+por risco de multiplicar junções. Uma experiência de planejador restrita à
+transação somente leitura também foi descartada após timeout. Nenhuma dessas
+experiências alterou a função publicada, seus três parâmetros de configuração,
+os papéis, a infraestrutura ou os registros de negócio.
+
+## Derivação imutável dos snapshots e consulta tipada
+
+A preparação foi aplicada pela integração Supabase como
+`20261020184512_dashboard_snapshot_audit_projection`. Acrescenta oito campos à
+projeção privada existente: prontidão, predicado estático nullable, os quatro
+textos de lote/batch anterior e posterior e dois arrays `text[]` de etapas.
+O helper é imutável, invoker, não estrito, com `search_path=pg_catalog` e execução
+exclusiva do proprietário. Nenhuma autorização, total ou resultado B1 é
+armazenado nessa derivação. A RPC 142 permaneceu intacta durante a preparação.
+
+O trigger atualiza a derivação na mesma transação das entradas relevantes da
+decisão e a remove quando a fonte perde elegibilidade. O preenchimento usa
+`FOR SHARE OF decision SKIP LOCKED`, até mil linhas e timeout de cinco segundos
+por bloco. Foram nove blocos de mil e um de 309; as execuções medidas ficaram
+entre 0,241 e 1,321 segundos. Um bloco seguinte vazio foi acompanhado de uma
+contagem independente: **9.309 prontas e zero decisões elegíveis pendentes**.
+A estrutura ocupava 17.252.352 bytes nesse postflight.
+
+A revisão encontrou uma diferença na primeira versão local do helper: os
+cinco campos JSON da RPC anterior normalizam campos ausentes para JSON `null`.
+O helper final preserva essa normalização e a lógica de três valores. O teste
+autoritativo compara o predicado normalizado extraído do corpo 142 em 648
+combinações: 105 `NULL`, 13 `TRUE`, 530 `FALSE` e zero diferenças. Inclui
+limites inferiores e dimensões de arrays, ordem, duplicatas, elementos nulos,
+JSON aninhado e escala numérica. A primeira prova temporária contra os campos
+brutos foi superada por essa regressão versionada.
+
+A fase de consulta foi aplicada como
+`20261020184812_dashboard_typed_snapshot_audit`, com corpo MD5
+`ce0f29d113797d32397756e9349cf6ab`. Linhas prontas transportam diretamente os
+campos tipados e deixam de construir os dois objetos JSON de auditoria.
+Ausência ou prontidão incompleta mantém o caminho original. `CASE` distingue
+um predicado `NULL` de uma derivação não pronta. As quatro comparações com os
+pais autorizados atuais continuam na consulta, assim como ownership de peça
+e raiz, catálogo, evidências, leituras reais, sobreposição manual, origem e B1.
+O prefixo de autorização e o trecho de `audit` até o retorno final permanecem
+idênticos ao corpo 142.
+
+O envelope da migração verifica novamente proprietário, ACLs de tabela e
+colunas, RLS, ausência de policies inesperadas, PK/FK, binding e habilitação do
+trigger e hashes/tipos dos helpers. A reversão restaura primeiro a RPC 142;
+somente então a reversão da preparação pode retirar os oito campos derivados
+e restaurar o trigger anterior. Os registros de negócio não são removidos.
+
+Os dois probes read-only da candidata, executados como owner com claims
+autenticados e os gates internos, mediram 3,826618 s no mês e 3,852392 s no
+histórico. Eles não são o caminho HTTP público. Após a aplicação, o **RPC
+público sob `ROLE authenticated` e limite externo de oito segundos** confirmou:
+
+| Recorte | Execução SQL | JSON integral |
+| --- | ---: | --- |
+| Mês: 01/10/2026–31/10/2026 | 3,866176 s | `bf279bbe990ea4e30d76d54d8122b70d` |
+| Histórico diário: 24/09/2026–19/10/2026 | 3,718662 s | `b164354cb5d18a22959da3f1ec9f9ce3` |
+
+Os dois JSONs preservaram as 2.921 entradas, os 573 grupos de corte e todos os
+valores de cobertura registrados neste documento. O postflight confirmou os
+mesmos owner, ACL e três configurações da função; os papéis continuam com
+oito segundos. Não houve upgrade, reinício, ajuste global de memória ou
+alteração do limite de requisição.
+
+A regressão integrada e sua execução independente passaram em **377 checks**,
+incluindo JSON completo em seis períodos, cache pronto/ausente/não pronto,
+invalidação atômica, atualização de dados vivos, drift negativo e reversões.
+A conferência do navegador e seus ciclos automáticos é uma evidência separada
+dessas chamadas pontuais.
+
+A fixture final carrega as duas migrações e reversões oficiais. Ela executa a
+transação B completa uma vez e retira somente o `BEGIN`/`COMMIT` externo das
+cópias usadas em cenários já transacionados. Esse conjunto final passou em
+**381 checks**, com ESLint e diff check aprovados. Os rascunhos de candidata e
+reversão foram removidos, evitando uma fonte paralela à migração publicada.
+
+No navegador real, o primeiro carregamento diário às 15:49:39 mostrou o
+acumulado de 40.364 operações e meta 83.216, sem erro. O log de borda do mesmo
+workspace confirmou a consulta histórica inicial e dois ciclos automáticos
+seguintes, todos HTTP 200: 3.783, 3.789 e 3.725 ms de tempo total de origem,
+com 3.743, 3.743 e 3.681 ms no upstream. As leituras independentes do próprio
+dia também retornaram HTTP 200. Não foram executados probes pesados de SQL
+em paralelo à observação desses ciclos.
+
+O filtro mensal foi restaurado para outubro de 2026, todos os turnos e todas
+as células. A carga inicial e dois ciclos automáticos seguintes retornaram
+HTTP 200, com 3.888, 4.096 e 4.266 ms de tempo total de origem (3.840, 4.073 e
+4.207 ms no upstream). A interface manteve o volume de 40.364 operações,
+meta mensal 130.768 e atingimento sem base quando o CSV não informa turno.
+A captura final `published-month-filter-dashboard.png` e os logs limitados
+dessas janelas ficam na pasta externa de evidências. São seis observações
+históricas/mensais de atualização, sem constituir teste sustentado de carga.

@@ -1,3 +1,4 @@
+import { testSnapshotAuditProjection } from './snapshot-audit.mjs';
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
@@ -350,6 +351,7 @@ await transaction(async()=>{
  await db.query("insert into public.pcp_import_rows select batch_id,barcode_normalized,99,normalized_payload||'{\"imageFileName\":\"OTHER.BMP\"}'::jsonb from public.pcp_import_rows where row_number=1");
  await compareOptimizedWithPrevious('multiple ordered origins preserve count, selection and complete JSON in all six periods');
 });
+await testSnapshotAuditProjection({db,own,actor,rpc,allPeriods,counts,same,ok,denied,transaction,id,ROOT,PACK,DENIED,INACTIVE,FOREIGN,CUT_ONLY,SECTOR,OTHER,BATCH,LOT,IMPORT});
 await transaction(async()=>{await db.exec('grant execute on function private.dashboard_external_completion_metrics_v1(date,date) to anon');await assert.rejects(db.exec(genericRollback),e=>e.message.includes('EXTERNAL_METRICS_GENERIC_PLAN_ROLLBACK_SOURCE_CHANGED'));checks++;});
 await own();await db.exec(genericRollback);await actor();
 same(await allPeriods(),narrowResults,'function-local generic mode preserves complete JSON in all six periods');
