@@ -82,4 +82,15 @@ describe('reposição na Consulta de Lotes e Pedidos', () => {
     expect(screen.queryByRole('button', { name: 'Enviar seleção para reposição' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Baixar PDF', exact: true })).toBeEnabled();
   });
+  it('also accepts a selected replacement piece while retaining audited replacement labels', async () => {
+    const data = snapshot(); data.rows.push(...decorateConsultationPieces([{ ...piece(62), is_replacement: true }]));
+    mocks.load.mockResolvedValue(data);
+    const user = userEvent.setup(); renderPage();
+    await screen.findByRole('button', { name: 'Enviar seleção para reposição' });
+    await user.selectOptions(screen.getByLabelText('Composição'), 'replacement');
+    await user.click(screen.getByLabelText('Selecionar peça 00000062'));
+    await user.click(screen.getByRole('button', { name: 'Enviar seleção para reposição' }));
+    await user.click(screen.getByRole('button', { name: 'Confirmar envio para reposição' }));
+    expect(mocks.request).toHaveBeenCalledWith(expect.objectContaining({ pieceIds: [id(62)] }));
+  });
 });

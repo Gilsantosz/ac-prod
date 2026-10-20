@@ -16,7 +16,7 @@ CREATE OR REPLACE FUNCTION public.request_consultation_replacements_v1(
  SET lock_timeout TO '3s' SET statement_timeout TO '25s'
 AS $$
 DECLARE selected uuid:=private.ws_requested_sector(); ids uuid[]; batch uuid; root public.production_pieces;
- leaf_id uuid; existing public.replacement_orders; result jsonb; results jsonb:='[]'; created integer:=0; reused integer:=0;
+ leaf_id uuid; canonical_root_id uuid; existing public.replacement_orders; result jsonb; results jsonb:='[]'; created integer:=0; reused integer:=0;
 BEGIN
  IF selected IS DISTINCT FROM p_sector_id OR public.can_request_consultation_replacements_v1() IS NOT TRUE THEN
   RAISE EXCEPTION 'Sem permissão para solicitar reposição neste setor.' USING errcode='42501'; END IF;
@@ -36,7 +36,7 @@ BEGIN
  END LOOP;
  FOR root IN SELECT p.* FROM public.production_pieces p WHERE p.id=ANY(ids)
   AND p.id IN(SELECT id FROM sector_workspace.production_pieces) ORDER BY p.id FOR UPDATE LOOP
-  IF coalesce(root.is_replacement,false) OR coalesce(root.is_active,true)=false OR root.status='cancelled'
+  IF coalesce(root.is_active,true)=false OR root.status='cancelled'
    OR coalesce(root.quantity,1)<>1 OR NOT coalesce((
     p_kind='piece' AND root.id=p_target_id OR p_kind='general_lot' AND root.pcp_import_batch_id=p_target_id
     OR p_kind='lot' AND root.lot_id=p_target_id OR p_kind='order' AND (
@@ -46,7 +46,7 @@ BEGIN
    OR EXISTS(SELECT 1 FROM public.production_orders o WHERE o.id=coalesce(root.production_order_id,(SELECT coalesce(l.production_order_id,l.order_id) FROM public.production_lots l WHERE l.id=root.lot_id)) AND o.status IN('cancelled','closed','shipped','blocked')) THEN
    RAISE EXCEPTION 'A peça % não está disponível para reposição nesta consulta. Atualize e revise a seleção.',root.traceability_code; END IF;
   -- A previous approved replacement may be the current physical leaf of this original.
-  SELECT a.leaf_piece_id INTO leaf_id FROM public.production_piece_accounting_for_scope(root.pcp_import_batch_id,root.lot_id) a WHERE a.root_piece_id=root.id;
+  SELECT a.leaf_piece_id,a.root_piece_id INTO leaf_id,canonical_root_id FROM public.production_piece_accounting_for_scope(root.pcp_import_batch_id,root.lot_id) a WHERE a.root_piece_id=root.id OR a.leaf_piece_id=root.id;
   IF leaf_id IS NULL THEN RAISE EXCEPTION 'Não foi possível confirmar a peça atual da reposição.'; END IF;
   SELECT r.* INTO existing FROM public.replacement_orders r
    WHERE r.id IN(SELECT id FROM sector_workspace.replacement_orders) AND
@@ -60,11 +60,11 @@ BEGIN
   END IF;
   IF result->>'success' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'O servidor não confirmou a solicitação.'; END IF;
   IF coalesce((result->>'idempotent')::boolean,false) THEN reused:=reused+1; ELSE created:=created+1; END IF;
-  results:=results||jsonb_build_array(result||jsonb_build_object('piece_id',root.id,'current_piece_id',leaf_id));
+  results:=results||jsonb_build_array(result||jsonb_build_object('piece_id',root.id,'current_piece_id',leaf_id,'root_piece_id',canonical_root_id));
   IF coalesce((result->>'idempotent')::boolean,false)=false THEN
    INSERT INTO public.system_audit_logs(user_id,action,entity,entity_id,metadata,success)
    VALUES(auth.uid(),'replacement.consultation_requested','replacement_orders',result->>'replacement_order_id',
-    jsonb_build_object('origin','order_consultation','kind',p_kind,'target_id',p_target_id,'root_piece_id',root.id,'piece_id',leaf_id,'reason',btrim(p_reason)),true);
+    jsonb_build_object('origin','order_consultation','kind',p_kind,'target_id',p_target_id,'root_piece_id',canonical_root_id,'selected_piece_id',root.id,'piece_id',leaf_id,'reason',btrim(p_reason)),true);
   END IF;
  END LOOP;
  IF jsonb_array_length(results)<>cardinality(ids) THEN

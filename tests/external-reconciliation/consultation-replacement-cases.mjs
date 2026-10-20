@@ -83,6 +83,9 @@ export async function verifyConsultationReplacements({ db, id, read, fixture, ow
   same(await status(leaf), 'requested', 'canonical current leaf receives the new request');
   await actor(); const existing = await request([root], 'piece', root);
   same(existing.existing_count, 1, 'current replacement lineage is reused without duplicate requests');
+  const selectedLeaf = await request([leaf], 'piece', leaf);
+  same(selectedLeaf.existing_count, 1, 'selecting the replacement physical piece itself reuses its canonical open request');
+  same(selectedLeaf.results[0].root_piece_id, root, 'replacement selection preserves the actual original root for reconciliation and audit');
   await owner(); await db.query("UPDATE public.profiles SET role='viewer',permissions='{" + '"view_order_consultation":true' + "}' WHERE id=$1", [id(901)]);
   await actor(id(901)); same(await rpc('can_request_consultation_replacements_v1'), false, 'read-only profile sees no request capability');
   await denied(request([root], 'piece', root));

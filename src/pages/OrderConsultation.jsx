@@ -196,7 +196,7 @@ export default function OrderConsultation() {
   const canExport = Boolean(data?.found && sector?.id === detail.data?.sector_id && !detail.isFetching && !exporting && !replacementBusy &&
     (kind !== 'general_lot' || reconciliationData) && reconciliationData?.latest?.state !== 'applying' &&
     (!missingOnly || missingProjection?.snapshot));
-  const canRequestReplacement = canExport && population === 'original' && replacementPermission.data === true && !replacementPermission.isFetching;
+  const canRequestReplacement = canExport && replacementPermission.data === true && !replacementPermission.isFetching;
   const openReplacement = ids => {
     if (!canRequestReplacement || !ids.length || ids.length > MAX_CONSULTATION_REPLACEMENTS) return;
     setPieceId(null); setReplacementFeedback(null); setReplacementReason('Peça faltante identificada na consulta');
@@ -397,7 +397,7 @@ export default function OrderConsultation() {
             <Button variant="ghost" size="sm" disabled={!canExport || !selectedIds.length} onClick={() => setSelection({ scope: selectionScope, ids: [] })}>Limpar seleção</Button>
           </div>
           <div className="flex flex-wrap gap-2">
-            {population === 'original' && replacementPermission.data === true && <Button variant="outline" size="sm" className="gap-2 rounded-xl" disabled={!canRequestReplacement || !selectedIds.length || selectedIds.length > MAX_CONSULTATION_REPLACEMENTS} onClick={() => openReplacement(selectedIds)}><RotateCcw className="h-4 w-4" />Enviar seleção para reposição</Button>}
+            {replacementPermission.data === true && <Button variant="outline" size="sm" className="gap-2 rounded-xl" disabled={!canRequestReplacement || !selectedIds.length || selectedIds.length > MAX_CONSULTATION_REPLACEMENTS} onClick={() => openReplacement(selectedIds)}><RotateCcw className="h-4 w-4" />Enviar seleção para reposição</Button>}
             <Button size="sm" className="gap-2 rounded-xl" disabled={!canExport || !selectedIds.length || selectedIds.length > MAX_PIECE_LABELS || population === 'replacement'} onClick={() => exportLabels(true, selectedIds)}><Printer className="h-4 w-4" />Imprimir etiquetas selecionadas</Button>
             <Button variant="outline" size="sm" className="gap-2 rounded-xl" disabled={!canExport || !selectedIds.length || selectedIds.length > MAX_PIECE_LABELS || population === 'replacement'} onClick={() => exportLabels(false, selectedIds)}><FileDown className="h-4 w-4" />Baixar etiquetas selecionadas</Button>
             <Button variant="outline" size="sm" className="gap-2 rounded-xl" disabled={!canExport || !selectedIds.length} onClick={() => exportPdf(false, selectedIds)}><FileDown className="h-4 w-4" />Relatório PDF da seleção</Button>
@@ -405,7 +405,7 @@ export default function OrderConsultation() {
           </div>
           {replacementPermission.isError && <p role="alert" className="text-xs text-destructive">{replacementPermission.error.message}</p>}
           {replacementFeedback && !replacementIds.length && <p role={replacementFeedback.error ? 'alert' : 'status'} className={cn('text-sm', replacementFeedback.error ? 'text-destructive' : 'text-emerald-700 dark:text-emerald-300')}>{replacementFeedback.message} {!replacementFeedback.error && <Link to="/reposicao" className="underline">Abrir Reposição</Link>}</p>}
-          {population === 'original' && replacementPermission.data === true && <p className="text-xs text-muted-foreground">Reposição: até {MAX_CONSULTATION_REPLACEMENTS} peças por envio. Solicitações abertas são mantidas. Ao aplicar um novo CSV de faltantes deste lote, as peças presentes continuam em reposição e as ausentes são concluídas, com histórico.</p>}
+          {replacementPermission.data === true && <p className="text-xs text-muted-foreground">Reposição: até {MAX_CONSULTATION_REPLACEMENTS} peças por envio. Solicitações abertas são mantidas. Ao aplicar um novo CSV de faltantes deste lote, as peças presentes continuam em reposição e as ausentes são concluídas, com histórico.</p>}
           <p className="text-xs text-muted-foreground">Marque itens específicos, inclusive em páginas diferentes. Selecionar todos inclui também os resultados recolhidos. A seleção é limpa ao trocar de lote, pedido, setor, arquivo ou filtro. Etiquetas: {PIECE_LABEL_FORMAT.label}, até {MAX_PIECE_LABELS} por PDF, uma por página em sequência. Relatório: A4 vertical.</p>
           <LabelFeedChoice value={feedOrientation} onChange={setFeedOrientation} disabled={exporting} />
           {selectedIds.length > MAX_PIECE_LABELS && <p role="alert" className="text-xs text-amber-700 dark:text-amber-300">Há mais de {MAX_PIECE_LABELS} itens selecionados. Reduza a seleção para etiquetas; o relatório PDF continua disponível.</p>}
@@ -487,7 +487,7 @@ export default function OrderConsultation() {
           {exportFeedback && <p role={exportFeedback.error ? 'alert' : 'status'} className={cn('shrink-0 text-xs', exportFeedback.error ? 'text-destructive' : 'text-muted-foreground')}>{exportFeedback.message}</p>}
           {selectedPiece.is_replacement && <p className="shrink-0 text-xs text-muted-foreground">A etiqueta de reposição deve ser emitida no fluxo de Reposição, com registro da via e do motivo. O relatório PDF da peça está disponível.</p>}
           <DialogFooter className="shrink-0 flex-wrap gap-2 border-t border-border/60 pt-3 sm:space-x-0">
-            {!selectedPiece.is_replacement && replacementPermission.data === true && <Button variant="outline" disabled={!canRequestReplacement} onClick={() => openReplacement([selectedPiece.id])} className="gap-2 rounded-xl"><RotateCcw className="h-4 w-4" />Enviar peça para reposição</Button>}
+            {replacementPermission.data === true && <Button variant="outline" disabled={!canRequestReplacement} onClick={() => openReplacement([selectedPiece.id])} className="gap-2 rounded-xl"><RotateCcw className="h-4 w-4" />Enviar peça para reposição</Button>}
             <Button disabled={!canExport || selectedPiece.is_replacement} onClick={() => exportLabels(true, [selectedPiece.id])} className="gap-2 rounded-xl"><Printer className="h-4 w-4" />Imprimir etiqueta</Button>
             <Button variant="outline" disabled={!canExport} onClick={() => exportPdf(false, [selectedPiece.id])} className="gap-2 rounded-xl"><FileDown className="h-4 w-4" />Relatório PDF da peça</Button>
             <Button variant="outline" disabled={!canExport} onClick={() => exportPdf(true, [selectedPiece.id])} className="gap-2 rounded-xl"><Printer className="h-4 w-4" />Imprimir relatório da peça</Button>
