@@ -1,4 +1,5 @@
 import { expect, test } from 'playwright/test';
+import { writeFile } from 'node:fs/promises';
 import { localNetworkFence } from './page-interactivity-fixture';
 import { choosePcpSector, CS, LSM, pcpFixture } from './pcp-fixture';
 
@@ -135,9 +136,11 @@ test('fontes lentas do Painel são serializadas no início, no ciclo de 60 s, na
     expect(errors).toEqual([]);
     expect(fixture.mutations).toEqual([]);
     expect(fence.blocked.filter(row => !/^https:\/\/fonts\.(googleapis|gstatic)\.com$/.test(row.origin))).toEqual([]);
-    await testInfo.attach('synthetic-dashboard-source-order', { body: JSON.stringify({ maxActiveSourceFamilies: state.maxFamilies,
+    const evidencePath = testInfo.outputPath('synthetic-dashboard-source-order.json');
+    await writeFile(evidencePath, JSON.stringify({ maxActiveSourceFamilies: state.maxFamilies,
       maxActiveRequests: state.maxRequests, sources: state.starts,
-      notes: 'Synthetic local HTTP concurrency only; no production capacity measurement.' }, null, 2), contentType: 'application/json' });
+      notes: 'Synthetic local HTTP concurrency only; no production capacity measurement.' }, null, 2));
+    await testInfo.attach('synthetic-dashboard-source-order', { path: evidencePath, contentType: 'application/json' });
   } finally { release(); }
 });
 

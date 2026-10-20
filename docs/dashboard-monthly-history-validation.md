@@ -299,3 +299,10 @@ volume utilizáveis durante espera, erro explícito e recuperação manual,
 e descarte das tarefas do setor anterior. Esses testes não medem capacidade
 do banco de produção. O acompanhamento da página publicada permanece uma
 conferência separada, registrada nos artefatos da entrega.
+
+A regressão de navegador conjunta passou em 18 testes, em 3,9 minutos,
+incluindo o percurso pelo catálogo de 42 páginas, navegação lazy, importação
+PCP com Worker real e 30.000 linhas e gestão produtiva. O rerun dos dois
+cenários novos passou em 25,5 segundos; seu JSON persistido registra 64 HTTPs
+sintéticos e máximo de uma requisição pesada ativa. ESLint, typecheck,
+build com manifesto, limite de carregamento inicial e Secretlint passaram.
