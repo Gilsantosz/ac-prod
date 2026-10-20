@@ -1,13 +1,13 @@
 import { supabase } from '@/lib/supabaseClient';
 import { replacementSearchFilters } from '@/lib/replacementCanonicalService';
 import { beginWorkspaceExport } from '@/lib/workspaceExportGuard';
+import { replacementStatusMatchesTab, replacementTabStatuses } from '@/lib/replacementStatus.mjs';
 
 const PAGE_SIZE = 1_000;
 const MAX_ROWS = 100_000;
-const ACTIVE_STATUSES = ['requested', 'under_review', 'approved', 'released', 'in_production'];
-const CLOSED_STATUSES = ['completed', 'cancelled'];
 
 export async function fetchReplacementReportRows({ tab = 'active', status = 'all', priority = 'all', search = '', searchMode = 'all' } = {}) {
+  if (status !== 'all' && !replacementStatusMatchesTab(status, tab)) throw new Error('O status selecionado não pertence à aba de reposições.');
   const snapshotAt = new Date().toISOString();
   const assertWorkspace = beginWorkspaceExport();
   const searchFilter = await replacementSearchFilters({ search, searchMode });
@@ -22,7 +22,7 @@ export async function fetchReplacementReportRows({ tab = 'active', status = 'all
       .lte('created_at', snapshotAt)
       .order('created_at', { ascending: false });
     if (status !== 'all') query = query.eq('status', status);
-    else query = query.in('status', tab === 'completed' ? CLOSED_STATUSES : ACTIVE_STATUSES);
+    else query = query.in('status', replacementTabStatuses(tab));
     if (priority !== 'all') query = query.eq('priority', priority);
     if (searchFilter) query = query.or(searchFilter);
     return query;

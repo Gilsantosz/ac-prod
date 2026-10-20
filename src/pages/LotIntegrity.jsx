@@ -11,6 +11,7 @@ import {
   ProductionRouteFlow,
 } from '@/components/lot-tracking/LotTrackingCards';
 import OrderPieceIdentifiers from '@/components/lot-tracking/OrderPieceIdentifiers';
+import { buildLotFlowAlertUrl } from '@/lib/mesAlertContext';
 import PageHeader from '@/components/ui/PageHeader';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -459,7 +460,8 @@ export default function LotIntegrity() {
     if (appliedClientLotParamRef.current === requestKey) return;
 
     const requested = originalClientLots.find((lot) =>
-      String(lot.lot_code || '').trim().toUpperCase() === requestedClientLot
+      String(lot.lot_id || '').trim().toUpperCase() === requestedClientLot
+      || String(lot.lot_code || '').trim().toUpperCase() === requestedClientLot
     );
     if (requested) {
       appliedClientLotParamRef.current = requestKey;
@@ -997,10 +999,17 @@ export default function LotIntegrity() {
                               </div>
 
                               {/* Gargalo */}
-                              <Card 
-                                className="p-4 border-border/60 bg-secondary/15 flex items-center justify-between cursor-pointer hover:border-amber-500/40 hover:bg-secondary/25 transition-all group"
-                                onClick={() => navigate('/alertas-mes')}
-                                title="Ver todos os alertas na Central MES"
+                              <Button
+                                type="button"
+                                variant="outline"
+                                className="w-full h-auto p-4 border-border/60 bg-secondary/15 flex items-center justify-between hover:border-amber-500/40 hover:bg-secondary/25 transition-all group text-left whitespace-normal"
+                                onClick={() => navigate(buildLotFlowAlertUrl({
+                                  generalLot: selectedGeneralLot?.general_lot_code || '',
+                                  batchId: selectedBatchId,
+                                  clientLot: lot.lot_id,
+                                  order: lot.order_number || lot.lot_code || '',
+                                }))}
+                                title="Ver os alertas de fluxo deste pedido"
                               >
                                 <div className="flex items-center gap-3">
                                   <div className="w-10 h-10 bg-amber-500/10 text-amber-600 rounded-xl flex items-center justify-center group-hover:scale-105 transition-transform">
@@ -1018,7 +1027,7 @@ export default function LotIntegrity() {
                                   <span>Alerta de Fluxo</span>
                                   <ExternalLink className="w-3 h-3 ml-0.5" />
                                 </Badge>
-                              </Card>
+                              </Button>
                             </div>
                             
                           </div>

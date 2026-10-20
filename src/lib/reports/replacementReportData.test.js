@@ -32,4 +32,17 @@ describe('filtros do relatório de reposições', () => {
     expect((await fetchReplacementReportRows({ search: 'ausente', searchMode: 'machining' })).rows).toEqual([]);
     expect(mocks.from).not.toHaveBeenCalled();
   });
+  it('mantém os status antigos concluídos no mesmo histórico exportado', async () => {
+    mocks.filters.mockResolvedValue('');
+    const query = { select: vi.fn().mockReturnThis(), lte: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(), in: vi.fn().mockReturnThis(), range: vi.fn().mockResolvedValue({ data: [] }) };
+    mocks.from.mockReturnValue(query);
+    await fetchReplacementReportRows({ tab: 'completed' });
+    expect(query.in).toHaveBeenCalledWith('status', ['completed', 'cancelled', 'Finalizada', 'Cancelada']);
+  });
+  it('não exporta um status pertencente à outra aba', async () => {
+    await expect(fetchReplacementReportRows({ tab: 'active', status: 'completed' })).rejects.toThrow('O status selecionado não pertence à aba');
+    expect(mocks.filters).not.toHaveBeenCalled();
+    expect(mocks.from).not.toHaveBeenCalled();
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
 });

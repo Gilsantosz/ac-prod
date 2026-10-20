@@ -4,6 +4,7 @@ import { Bell, BellRing } from 'lucide-react';
 import { useAuth } from '@/lib/AuthContext';
 import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
 import { fetchActiveAlertCount } from '@/lib/mesAlertsDashboard';
+import { MES_ALERT_QUERY_OPTIONS } from '@/lib/mesAlertQueryPolicy';
 import { ACTIVE_ALERTS_QUERY_KEY } from '@/lib/operationalAlertService';
 import { supabase } from '@/lib/supabaseClient';
 import { useOperationalAlertDiagnostics } from '@/hooks/useOperationalAlertDiagnostics';
@@ -20,9 +21,7 @@ export default function NotificationCenter() {
     queryKey: [...ACTIVE_ALERTS_QUERY_KEY, user?.id, user?.permission_version, context?.id, context?.generation],
     queryFn: ({ signal }) => fetchActiveAlertCount(supabase, signal),
     enabled: !!user && !!context,
-    staleTime: 15000,
-    refetchInterval: 30000,
-    refetchIntervalInBackground: false,
+    ...MES_ALERT_QUERY_OPTIONS,
   });
   const count = isError ? undefined : data;
   const countLabel = count > 0 ? `Abrir Alertas MES: ${count} pendente${count !== 1 ? 's' : ''}` : 'Abrir Alertas MES';

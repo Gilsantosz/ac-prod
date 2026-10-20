@@ -117,4 +117,12 @@ describe('replacementCanonicalService', () => {
     await expect(getCanonicalReplacementOrders({ searchMode: 'name', search: 'x'.repeat(81) })).rejects.toThrow('80 caracteres');
     expect(rpc).not.toHaveBeenCalled();
   });
+  it('rejeita um status de outra aba antes de buscar ou hidratar reposições', async () => {
+    const rpc = vi.spyOn(supabase, 'rpc');
+    const from = vi.spyOn(supabase, 'from');
+    await expect(getCanonicalReplacementOrders({ status: 'completed', statuses: ['requested', 'released'] }))
+      .rejects.toThrow('O status selecionado não pertence à aba');
+    expect(rpc).not.toHaveBeenCalled();
+    expect(from).not.toHaveBeenCalled();
+  });
 });

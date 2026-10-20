@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 const mocks = vi.hoisted(() => ({ requests: [], pages: [], persistedPieces: null, problematicPieces: [], integrity: null, clientLotPatch: {} }));
 vi.mock('@/lib/AuthContext', () => ({ useAuth: () => ({ user: { id: 'packing-user', role: 'user', active: true, permission_version: 1, permissions: { view_traceability: true } } }) }));
@@ -31,10 +31,18 @@ vi.mock('@/lib/supabaseClient', () => ({ supabase: { from: table => {
 import LotIntegrity, { fetchLotIntegrityPieces } from './LotIntegrity';
 
 let queryClient;
+function LocationProbe() { const location = useLocation(); return <output aria-label="Endereço atual">{location.pathname}{location.search}</output>; }
 beforeEach(() => { mocks.requests.length = 0; mocks.pages.length = 0; mocks.persistedPieces = null; mocks.problematicPieces = []; mocks.integrity = null; mocks.clientLotPatch = {}; });
 afterEach(() => { cleanup(); queryClient?.clear(); vi.restoreAllMocks(); });
 
 describe('consulta limitada ao pedido aberto para seus identificadores', () => {
+  it.each(['authorized-child-lot', '00146389'])('reabre o pedido ao voltar da central por identidade ou código (%s)', async clientLotParam => {
+    mocks.persistedPieces = [{ id: 'piece-one', traceability_code: '000001', piece_name: 'LATERAL UM', status: 'planned' }];
+    queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={queryClient}><MemoryRouter initialEntries={['/integridade-lote?batchId=batch-a&generalLot=0015921&clientLot=' + clientLotParam]}><LotIntegrity /></MemoryRouter></QueryClientProvider>);
+    expect(await screen.findByRole('heading', { name: 'Peças do pedido' })).toBeInTheDocument();
+    expect(await screen.findByText('LATERAL UM')).toBeInTheDocument();
+  });
   it('loads traceability and explicit P/Q programs with one query for the opened lot only', async () => {
     const pieces = [{ id: 'piece-one', traceability_code: '000001', piece_code: 'ITEM.N.0001', machining_side_a: 'PROG0001A', machining_side_b: 'PROG0001B' }];
     mocks.pages.push({ data: pieces, error: null });
@@ -78,7 +86,7 @@ describe('consulta limitada ao pedido aberto para seus identificadores', () => {
       { id: 'piece-two', piece_name: 'LATERAL DOIS', traceability_code: '000002', piece_code: 'ITEM.N.0002', machining_code: 'PROG0002', status: 'planned' },
     ];
     queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(<QueryClientProvider client={queryClient}><MemoryRouter initialEntries={['/integridade-lote?batchId=batch-a&generalLot=0015921']}><LotIntegrity /></MemoryRouter></QueryClientProvider>);
+    render(<QueryClientProvider client={queryClient}><MemoryRouter initialEntries={['/integridade-lote?batchId=batch-a&generalLot=0015921']}><LotIntegrity /><LocationProbe /></MemoryRouter></QueryClientProvider>);
     await userEvent.click((await screen.findByText('00146389', { exact: true })).closest('button'));
     const title = await screen.findByRole('heading', { name: 'Peças do pedido' });
     const panel = title.closest('[aria-label="Identificação das peças do pedido"]');
@@ -93,6 +101,12 @@ describe('consulta limitada ao pedido aberto para seus identificadores', () => {
     const identifierRequests = mocks.requests.filter(request => request.select.startsWith('id, piece_uid'));
     expect(identifierRequests).toHaveLength(1);
     expect(identifierRequests[0].filters[0]).toEqual(['eq', 'lot_id', 'authorized-child-lot']);
+    await userEvent.click(screen.getByRole('button', { name: /Alerta de Fluxo/ }));
+    const address = new URL(screen.getByLabelText('Endereço atual').textContent, 'https://synthetic.example');
+    expect(address.pathname).toBe('/alertas-mes');
+    expect(address.searchParams.get('clientLot')).toBe('authorized-child-lot');
+    expect(address.searchParams.get('generalLot')).toBe('0015921');
+    expect(address.searchParams.get('order')).toBe('00146389');
   });
   it('keeps canonical 219 of 221 consistent with the two requested replacements in the anomaly table', async () => {
     mocks.clientLotPatch = { total_pieces: 221, ready_for_separation_pieces: 219, stages: [

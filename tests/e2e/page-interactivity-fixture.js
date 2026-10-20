@@ -82,6 +82,10 @@ export async function pageInteractivityFixture(page, baseURL) {
       return json(route,{code:'SMOKE_MUTATION_DENIED',message:'Function mutation forbidden in route smoke.'},403);
     }
     if (isRpc) {
+      if (name === 'get_replacement_kpis_v1') return json(route, { version: 1, complete: true,
+        as_of: '2026-10-20T15:00:00Z', total: 0, active: 0, closed: 0, requested: 0,
+        underReview: 0, approved: 0, released: 0, inProduction: 0, completed: 0,
+        cancelled: 0, delayed: 0, completedHours: 0, avgHours: 0 });
       extraReads.push(name);
       if (['can_view_order_consultation','current_profile_has_global_cell_access'].includes(name)) return json(route,true);
       if (name === 'get_dashboard_external_completion_metrics_v1') return json(route,{ version:1, entries:[],cutting:[],coverage:{},warnings:[] });

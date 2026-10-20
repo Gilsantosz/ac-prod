@@ -1,0 +1,129 @@
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import ReplacementPage from './ReplacementPage';
+
+const mocks = vi.hoisted(() => ({ kpis: vi.fn(), list: vi.fn(), report: vi.fn(), pool: [], workspace: { id: 'lsm', generation: 1 } }));
+vi.mock('@/lib/AuthContext', () => ({ useAuth: () => ({ user: { id: 'operator', role: 'quality_manager', permission_version: 1 } }) }));
+vi.mock('@/components/sectors/SectorWorkspace', () => ({ useSectorWorkspace: () => ({ context: mocks.workspace }) }));
+vi.mock('@/lib/replacementService', async original => ({ ...await original(), getReplacementKpis: mocks.kpis, getActiveReplacementOperators: async () => [] }));
+vi.mock('@/lib/replacementCanonicalService', () => ({ getCanonicalReplacementOrders: mocks.list }));
+vi.mock('@/lib/reports/replacementReportData', () => ({ fetchReplacementReportRows: mocks.report }));
+vi.mock('@/lib/reports/replacementPdfReportService', () => ({ generateReplacementPdfReport: vi.fn() }));
+vi.mock('@/components/reports/ExportReportMenu', () => ({ default: () => null }));
+vi.mock('@/components/replacement/ReplacementApproveModal', () => ({ default: () => null }));
+vi.mock('@/components/replacement/ReplacementLabelPreviewModal', () => ({ default: () => null }));
+vi.mock('@/components/replacement/ReplacementBatchPrintModal', () => ({ default: () => null }));
+vi.mock('@/components/replacement/ReplacementHistoryModal', () => ({ default: () => null }));
+vi.mock('@/components/replacement/LabelTemplateConfigModal', () => ({ default: () => null }));
+vi.mock('@/components/replacement/ReplacementForceCompleteModal', () => ({ default: () => null }));
+vi.mock('@/components/replacement/ReplacementPieceDetails', () => ({ default: ({ order }) => <p>Detalhe {order.replacement_code}</p> }));
+
+const makeOrder = (index, status, progress = 70) => ({ id: String(index), replacement_code: `REP-${index}`,
+  status, priority: 'normal', general_lot_code: '15924', order_number: '146377', created_at: '2026-10-18T12:00:00Z',
+  completed_at: status === 'requested' ? null : '2026-10-18T14:00:00Z', original_piece: {
+    id: `p-${index}`, traceability_code: String(10090000 + index), piece_name: `PEÇA ${index}`,
+    length: 692, width: 381.5, thickness: 6, material: 'MDF', color: 'Branco', general_lot_progress: progress,
+  } });
+const completeKpis = () => ({ requested: 2250, approved: 0, underReview: 0, released: 0, inProduction: 0,
+  completed: 380, cancelled: 2, delayed: 0, avgHours: 2, active: 2250, closed: 382 });
+let client;
+const open = () => {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+  return render(<QueryClientProvider client={client}><MemoryRouter><ReplacementPage /></MemoryRouter></QueryClientProvider>);
+};
+beforeEach(() => {
+  mocks.workspace = { id: 'lsm', generation: 1 };
+  mocks.pool = [...Array.from({ length: 25 }, (_, index) => makeOrder(index + 1, 'requested')),
+    ...Array.from({ length: 26 }, (_, index) => makeOrder(index + 26, index === 1 ? 'cancelled' : 'completed', index === 2 ? 100 : 70)),
+    makeOrder(52, 'Finalizada')];
+  mocks.kpis.mockReset().mockResolvedValue(completeKpis());
+  mocks.list.mockReset().mockImplementation(async ({ status, statuses, limit, offset }) => {
+    const matching = mocks.pool.filter(order => statuses.includes(order.status) && (!status || order.status === status));
+    return { orders: matching.slice(offset, offset + limit), count: matching.length };
+  });
+});
+afterEach(() => { cleanup(); client?.clear(); });
+
+it('shows complete counts and keeps completed history available while its lot still has pending pieces', async () => {
+  const user = userEvent.setup(); open();
+  const history = await screen.findByRole('button', { name: 'Histórico e concluídas (382)' });
+  expect(screen.getByRole('button', { name: 'Fila ativa (2250)' })).toBeInTheDocument();
+  expect(within(screen.getByLabelText('Visão geral das reposições')).getByText('380')).toBeInTheDocument();
+  await screen.findByText('PEÇA 1');
+  expect(screen.queryByRole('option', { name: 'Concluídas' })).not.toBeInTheDocument();
+  await user.click(history);
+  await screen.findByText('PEÇA 26');
+  expect(screen.getByText('PEÇA 28')).toBeInTheDocument(); // A fully completed lot also retains history.
+  expect(screen.queryByText('PEÇA 1')).not.toBeInTheDocument();
+  expect(screen.getByText(/inclusive enquanto houver peças pendentes/)).toBeInTheDocument();
+  expect(screen.queryByRole('option', { name: 'Solicitadas' })).not.toBeInTheDocument();
+  const selected = mocks.list.mock.calls.at(-1)[0];
+  expect(selected).toMatchObject({ status: null, statuses: ['completed', 'cancelled', 'Finalizada', 'Cancelada'], offset: 0, limit: 24 });
+  await user.click(screen.getByRole('button', { name: 'Próxima' }));
+  await screen.findByText('PEÇA 52'); // Legacy completed status remains in the history too.
+  expect(mocks.list.mock.calls.at(-1)[0].offset).toBe(24);
+});
+
+it('resets page and status when changing tabs and filters the history without returning active rows', async () => {
+  const user = userEvent.setup(); open();
+  await screen.findByText('PEÇA 1');
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Status' }), 'requested');
+  await user.click(screen.getByRole('button', { name: 'Próxima' }));
+  await screen.findByText('PEÇA 25');
+  const before = mocks.list.mock.calls.length;
+  await user.click(screen.getByRole('button', { name: 'Histórico e concluídas (382)' }));
+  await screen.findByText('PEÇA 26');
+  const historyCalls = mocks.list.mock.calls.slice(before).map(([options]) => options);
+  expect(historyCalls.every(options => options.offset === 0 && options.status === null)).toBe(true);
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Status' }), 'cancelled');
+  await screen.findByText('PEÇA 27');
+  expect(screen.queryByText('PEÇA 26')).not.toBeInTheDocument();
+  expect(mocks.list.mock.calls.at(-1)[0]).toMatchObject({ status: 'cancelled', statuses: expect.arrayContaining(['completed', 'cancelled']) });
+  await user.click(screen.getByRole('button', { name: 'Fila ativa (2250)' }));
+  await screen.findByText('PEÇA 1');
+  expect(screen.getByRole('combobox', { name: 'Status' })).toHaveValue('all');
+  expect(screen.queryByText('PEÇA 27')).not.toBeInTheDocument();
+});
+
+it('does not replace unavailable totals with zero and lets the operator read history independently', async () => {
+  mocks.kpis.mockRejectedValue(new Error('Totals unavailable'));
+  const user = userEvent.setup(); open();
+  await screen.findByText('PEÇA 1');
+  expect(screen.getByRole('alert')).toHaveTextContent('A fila e o histórico continuam disponíveis.');
+  await user.click(screen.getByRole('button', { name: 'Histórico e concluídas (—)' }));
+  await screen.findByText('PEÇA 26');
+  expect(screen.queryByRole('button', { name: 'Histórico e concluídas (0)' })).not.toBeInTheDocument();
+  mocks.kpis.mockResolvedValue(completeKpis());
+  await user.click(screen.getByRole('button', { name: 'Atualizar indicadores' }));
+  await screen.findByRole('button', { name: 'Histórico e concluídas (382)' });
+  expect(screen.getByText('PEÇA 26')).toBeInTheDocument();
+});
+
+it('keeps the current confirmed totals while a background refresh is pending or fails', async () => {
+  const user = userEvent.setup(); open();
+  await screen.findByRole('button', { name: 'Histórico e concluídas (382)' });
+  let reject;
+  mocks.kpis.mockImplementationOnce(() => new Promise((_, no) => { reject = no; }));
+  await act(async () => { void client.invalidateQueries({ queryKey: ['replacement-kpis'] }); });
+  await user.click(screen.getByRole('button', { name: 'Histórico e concluídas (382)' }));
+  await screen.findByText('PEÇA 26');
+  await act(async () => { reject(new Error('transient')); });
+  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('última consulta confirmada'));
+  expect(screen.getByRole('button', { name: 'Histórico e concluídas (382)' })).toBeInTheDocument();
+  expect(screen.getByText('PEÇA 26')).toBeInTheDocument();
+});
+
+it('keeps controls responsive while the first page is pending instead of repeatedly clearing an empty selection', async () => {
+  let resolvePage;
+  mocks.list.mockImplementationOnce(() => new Promise(resolve => { resolvePage = resolve; }));
+  const user = userEvent.setup(); open();
+  await screen.findByRole('button', { name: 'Histórico e concluídas (382)' });
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Status' }), 'released');
+  expect(screen.getByRole('combobox', { name: 'Status' })).toHaveValue('released');
+  expect(mocks.list).toHaveBeenCalledTimes(2);
+  await act(async () => { resolvePage({ orders: [makeOrder(100, 'requested')], count: 1 }); });
+  expect(screen.queryByText('PEÇA 100')).not.toBeInTheDocument();
+});
