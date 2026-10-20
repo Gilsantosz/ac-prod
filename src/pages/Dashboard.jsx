@@ -1,6 +1,7 @@
 import { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, isCancelledError } from '@tanstack/react-query';
+import { dashboardActorKey, refreshDashboardSources, useDashboardQuerySchedule } from '@/hooks/useDashboardQuerySchedule';
 import { format, subDays } from 'date-fns';
 import { Monitor, Minimize2, LayoutDashboard, Sun, Moon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -68,6 +69,8 @@ const PANEL_IDS = ['productivity', 'generalLotProgress', 'hourly', 'cellChart', 
 
 export default function Dashboard({ kioskModeOverride = false }) {
   const { user } = useAuth();
+  const actorRef = useRef(user); actorRef.current = user;
+  const getActor = useCallback(() => actorRef.current, []);
   const { sectors = [], isLoading, error, refetch, accessEnforced, isAdmin: serverAdmin } = useSectors();
   const [searchParams, setSearchParams] = useSearchParams();
   const workspace = useSectorWorkspace();
@@ -78,10 +81,10 @@ export default function Dashboard({ kioskModeOverride = false }) {
   if (isLoading) return <div className="p-8" role="status">Verificando acesso aos setores…</div>;
   if (error) return <div className="space-y-3 p-8" role="alert"><p>Não foi possível confirmar seu acesso aos setores.</p><Button variant="outline" onClick={() => refetch()}>Tentar novamente</Button></div>;
   if (!user || !scope.allowed) return <div className="space-y-2 p-8" role="status"><h1 className="text-xl font-semibold">Nenhum setor autorizado</h1><p className="text-muted-foreground">Solicite ao administrador a autorização para visualizar os indicadores do seu setor.</p></div>;
-  return <DashboardContent key={user.id} kioskModeOverride={kioskModeOverride} scope={scope} onSectorChange={selectSector} isAdmin={!workspace && isAdmin} userId={user.id} canReadLots={canShowOperationalLotProgress(user)} />;
+  return <DashboardContent key={user.id} kioskModeOverride={kioskModeOverride} scope={scope} onSectorChange={selectSector} isAdmin={!workspace && isAdmin} userId={user.id} actorKey={dashboardActorKey(user)} getActor={getActor} canReadLots={canShowOperationalLotProgress(user)} />;
 }
 
-function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, userId, canReadLots }) {
+function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, userId, actorKey, getActor, canReadLots }) {
   const navigate = useNavigate();
   const [theme, setTheme] = useTheme();
 
@@ -103,48 +106,67 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
   const externalRanges = useMemo(() => dashboardExternalCompletionRanges(selectedPeriod,
     getDashboardPeriodRange(filters.date, filters.year, selectedPeriod.valid ? selectedPeriod : undefined)), [selectedPeriod, filters.date, filters.year]);
 
-  const { data: all = [], isFetching: productionLoading, isError: productionError, dataUpdatedAt, refetch: refetchProduction } = useQuery({
+  const requestFingerprint = JSON.stringify([actorKey, scope.id, scope.cellNames, filters.date, filters.year, selectedPeriod.mode, selectedPeriod.from, selectedPeriod.to]);
+  const queryIdentity = JSON.stringify([actorKey, scope.id, scope.cellNames]);
+  const { run: scheduled, guard: captureRefreshGuard } = useDashboardQuerySchedule({
+    fingerprint: requestFingerprint, actorKey, getActor, sectorId: scope.id,
+    targets: {
+      years: queryIdentity, lots: queryIdentity,
+      external: JSON.stringify([queryIdentity, externalRanges.active]),
+      history: JSON.stringify([queryIdentity, externalRanges.history]),
+    },
+  });
+  const [manualRefreshing, setManualRefreshing] = useState(false);
+  const { data: all = [], isFetching: productionLoading, isFetched: productionFetched, isError: productionError, dataUpdatedAt, refetch: refetchProduction } = useQuery({
     queryKey: ['production', 'dashboard', userId, scope.id, scope.cellNames, filters.date, filters.year, selectedPeriod.mode, selectedPeriod.from, selectedPeriod.to],
-    queryFn: () => fetchDashboardProductionEntries(filters.date, filters.year, periodOptions),
+    queryFn: ({ signal }) => scheduled('production', signal, assertScope => fetchDashboardProductionEntries(filters.date, filters.year, { ...periodOptions, signal, assertScope })),
     enabled: selectedPeriod.valid,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     staleTime: 10_000,
     refetchOnMount: true,
     // Realtime invalida ['production']; o intervalo é apenas contingência.
     refetchInterval: annualMode ? false : 60_000,
   });
 
-  const { data: externalMetrics, isFetching: externalLoading, isError: externalError,
-    dataUpdatedAt: externalUpdatedAt, refetch: refetchExternal } = useQuery({
-    queryKey: [DASHBOARD_EXTERNAL_COMPLETION_QUERY_ROOT, 'selected-period', userId, scope.id, scope.cellNames, externalRanges.active],
-    queryFn: ({ signal }) => fetchDashboardExternalCompletionMetrics(filters.date, filters.year, { ...periodOptions, dateRange: externalRanges.active, signal }),
-    enabled: selectedPeriod.valid,
-    ...dashboardExternalCompletionRefreshOptions({ annualMode }),
-  });
-  const { data: externalHistory, isError: historyError, dataUpdatedAt: historyUpdatedAt, refetch: refetchHistory } = useQuery({
-    queryKey: [DASHBOARD_EXTERNAL_COMPLETION_QUERY_ROOT, 'history', userId, scope.id, scope.cellNames, externalRanges.history],
-    queryFn: ({ signal }) => fetchDashboardExternalCompletionMetrics(filters.date, filters.year, { ...periodOptions, dateRange: externalRanges.history, signal }),
-    enabled: selectedPeriod.valid && Boolean(externalRanges.history) && externalUpdatedAt > 0,
-    ...dashboardExternalCompletionRefreshOptions({ annualMode }),
-  });
-  const physicalEntries = useMemo(() => all.filter((entry) => entry.source !== 'official_missing_csv'), [all]);
-  const volumeEntries = useMemo(() => [...physicalEntries, ...(externalMetrics?.entries || [])], [physicalEntries, externalMetrics]);
-  const historyVolumeEntries = useMemo(() => [...volumeEntries, ...(externalRanges.history ? externalHistory?.entries || [] : [])], [volumeEntries, externalRanges.history, externalHistory]);
-
   const { data: goalData, isFetching: goalsLoading, isError: goalsError,
-    dataUpdatedAt: goalsUpdatedAt, refetch: refetchGoals } = useQuery({
+    isFetched: goalsFetched, dataUpdatedAt: goalsUpdatedAt, refetch: refetchGoals } = useQuery({
     queryKey: ['dailyGoals', 'dashboard', userId, scope.id, scope.cellNames, filters.date, filters.year, selectedPeriod.mode, selectedPeriod.from, selectedPeriod.to],
-    queryFn: () => fetchDashboardGoalContext(filters.date, filters.year, periodOptions),
+    queryFn: ({ signal }) => scheduled('goals', signal, assertScope => fetchDashboardGoalContext(filters.date, filters.year, { ...periodOptions, signal, assertScope })),
     enabled: selectedPeriod.valid,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     staleTime: 30_000,
     refetchOnMount: true,
     refetchInterval: 60_000,
   });
   const goals = goalData?.goals || [];
   const calendar = goalData?.calendar || [];
+  const mainFetched = productionFetched && goalsFetched;
+
+  const { data: externalMetrics, isFetching: externalLoading, isFetched: externalFetched, isError: externalError,
+    dataUpdatedAt: externalUpdatedAt, refetch: refetchExternal } = useQuery({
+    queryKey: [DASHBOARD_EXTERNAL_COMPLETION_QUERY_ROOT, 'selected-period', userId, scope.id, scope.cellNames, externalRanges.active],
+    queryFn: ({ signal }) => scheduled('external', signal, () => fetchDashboardExternalCompletionMetrics(filters.date, filters.year, { ...periodOptions, dateRange: externalRanges.active, signal })),
+    enabled: selectedPeriod.valid && mainFetched,
+    ...dashboardExternalCompletionRefreshOptions({ annualMode }),
+  });
+  const { data: externalHistory, isError: historyError, dataUpdatedAt: historyUpdatedAt, refetch: refetchHistory } = useQuery({
+    queryKey: [DASHBOARD_EXTERNAL_COMPLETION_QUERY_ROOT, 'history', userId, scope.id, scope.cellNames, externalRanges.history],
+    queryFn: ({ signal }) => scheduled('history', signal, () => fetchDashboardExternalCompletionMetrics(filters.date, filters.year, { ...periodOptions, dateRange: externalRanges.history, signal })),
+    enabled: selectedPeriod.valid && mainFetched && Boolean(externalRanges.history) && externalUpdatedAt > 0,
+    ...dashboardExternalCompletionRefreshOptions({ annualMode }),
+  });
+  const physicalEntries = useMemo(() => all.filter((entry) => entry.source !== 'official_missing_csv'), [all]);
+  const volumeEntries = useMemo(() => [...physicalEntries, ...(externalMetrics?.entries || [])], [physicalEntries, externalMetrics]);
+  const historyVolumeEntries = useMemo(() => [...volumeEntries, ...(externalRanges.history ? externalHistory?.entries || [] : [])], [volumeEntries, externalRanges.history, externalHistory]);
+
   const { data: qualityRecords = [], isError: qualityError, dataUpdatedAt: qualityUpdatedAt, refetch: refetchQuality } = useQuery({
     queryKey: ['dashboard-quality', userId, scope.id, scope.cellNames, filters.date, filters.year, selectedPeriod.mode, selectedPeriod.from, selectedPeriod.to],
-    queryFn: () => fetchDashboardQualityContext(filters.date, filters.year, periodOptions),
-    enabled: selectedPeriod.valid,
+    queryFn: ({ signal }) => scheduled('quality', signal, assertScope => fetchDashboardQualityContext(filters.date, filters.year, { ...periodOptions, signal, assertScope })),
+    enabled: selectedPeriod.valid && mainFetched && externalFetched,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     staleTime: 30_000,
     refetchInterval: 60_000,
   });
@@ -156,9 +178,29 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
 
   const { data: yearBounds } = useQuery({
     queryKey: ['dashboard-production-year-bounds', userId, scope.id, scope.cellNames],
-    queryFn: () => fetchDashboardYearBounds({ cellNames: scope.cellNames }),
+    queryFn: ({ signal }) => scheduled('years', signal, assertScope => fetchDashboardYearBounds({ cellNames: scope.cellNames, signal, assertScope })),
+    enabled: selectedPeriod.valid && mainFetched && externalFetched,
     staleTime: 5 * 60 * 1000,
   });
+
+  const manualRequest = useRef(null);
+  const refreshIndicators = async () => {
+    if (manualRequest.current === requestFingerprint) return;
+    const assertCurrent = captureRefreshGuard();
+    manualRequest.current = requestFingerprint;
+    setManualRefreshing(true);
+    try {
+      assertCurrent();
+      await refreshDashboardSources([refetchProduction, refetchGoals, refetchExternal,
+        ...(externalRanges.history ? [refetchHistory] : []), refetchQuality], assertCurrent);
+    } catch (error) {
+      if (!isCancelledError(error)) console.warn('Falha ao atualizar o painel:', error);
+    } finally {
+      try { assertCurrent(); manualRequest.current = null; setManualRefreshing(false); } catch { /* A new actor or target owns the next button. */ }
+    }
+  };
+  useEffect(() => { manualRequest.current = null; setManualRefreshing(false); }, [requestFingerprint]);
+  const lotQuerySchedule = useMemo(() => ({ enabled: selectedPeriod.valid && mainFetched && externalFetched, run: scheduled }), [selectedPeriod.valid, mainFetched, externalFetched, scheduled]);
 
   const availableYears = useMemo(
     () => buildDashboardYearOptions(yearBounds?.oldestDate, yearBounds?.newestDate),
@@ -306,7 +348,7 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
       { id: 'productivity', title: 'OEE produtivo e qualidade', node: <DashboardProductivityPanel analysis={physicalAnalysis} cells={activeCells} status={physicalAnalysisStatus} kiosk={kiosk} qualityRecords={scopedQualityRecords} qualityStatus={qualityStatus} /> },
       { id: 'productionMix', title: 'Distribuição por célula', node: <ProductionMixChart grouped={byCell} unitLabel={chartUnit?.unitLabel} /> },
     ];
-    if (canReadLots) result.push({ id: 'generalLotProgress', title: 'Lotes Gerais PCP', node: <GeneralLotProgressPanel operational scopeKey={`${userId}:${scope.id}`} /> });
+    if (canReadLots) result.push({ id: 'generalLotProgress', title: 'Lotes Gerais PCP', node: <GeneralLotProgressPanel operational scopeKey={`${userId}:${scope.id}`} querySchedule={lotQuerySchedule} /> });
 
     if (dayMode) {
       result.push(
@@ -344,7 +386,7 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
     }
 
     return result;
-  }, [annualMode, dayMode, selectedPeriod.label, filters.date, filters.cell, filters.year, monthAnalysis, goalProgress, weeklyTrend, weeklyTrendLabel, performers, byHour, byShift, byCell, kiosk, kioskCell, productionLoading, externalLoading, analysis, physicalAnalysis, physicalAnalysisStatus, chartEntries, chartUnit, filters.shift, activeCells, analysisStatus, canReadLots, userId, scope.id, scopedQualityRecords, qualityStatus]);
+  }, [annualMode, dayMode, selectedPeriod.label, filters.date, filters.cell, filters.year, monthAnalysis, goalProgress, weeklyTrend, weeklyTrendLabel, performers, byHour, byShift, byCell, kiosk, kioskCell, productionLoading, externalLoading, analysis, physicalAnalysis, physicalAnalysisStatus, chartEntries, chartUnit, filters.shift, activeCells, analysisStatus, canReadLots, userId, scope.id, scopedQualityRecords, qualityStatus, lotQuerySchedule]);
 
   const visiblePanels = useMemo(() => order.map((id) => panels.find((panel) => panel.id === id)).filter((panel) => panel && !hidden.includes(panel.id)), [panels, order, hidden]);
   const tvPages = useMemo(() => {
@@ -429,7 +471,7 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
 
       {productionError && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">Não foi possível atualizar a produção. Os dados abaixo podem estar desatualizados.</p>}
       {goalsError && <div role="alert" className="rounded-xl border border-amber-500/40 bg-amber-500/5 p-4 text-sm">Não foi possível confirmar as metas ou o calendário. Isso não significa que não há metas cadastradas. Os percentuais estão suspensos.</div>}
-      <div className="dashboard-status flex flex-wrap items-center justify-between gap-2"><p role="status" className="text-xs text-muted-foreground">{productionLoading || externalLoading ? 'Atualizando indicadores…' : dataUpdatedAt ? `Última consulta: ${new Date(dataUpdatedAt).toLocaleTimeString('pt-BR')}` : 'Aguardando dados de produção.'} {goalsLoading ? 'Consultando metas…' : goalsUpdatedAt ? `Metas consultadas: ${new Date(goalsUpdatedAt).toLocaleTimeString('pt-BR')}` : 'Aguardando metas.'} {externalRanges.history && !historyUpdatedAt ? (historyError ? 'Não foi possível consultar o histórico.' : 'Carregando histórico mensal…') : ''}</p><Button variant="outline" size="sm" disabled={!selectedPeriod.valid || productionLoading || externalLoading || goalsLoading} onClick={() => Promise.all([refetchProduction(), refetchExternal(), refetchGoals(), refetchQuality(), ...(externalRanges.history ? [refetchHistory()] : [])])}>Atualizar produção e metas</Button></div>
+      <div className="dashboard-status flex flex-wrap items-center justify-between gap-2"><p role="status" className="text-xs text-muted-foreground">{productionLoading || externalLoading ? 'Atualizando indicadores…' : dataUpdatedAt ? `Última consulta: ${new Date(dataUpdatedAt).toLocaleTimeString('pt-BR')}` : 'Aguardando dados de produção.'} {goalsLoading ? 'Consultando metas…' : goalsUpdatedAt ? `Metas consultadas: ${new Date(goalsUpdatedAt).toLocaleTimeString('pt-BR')}` : 'Aguardando metas.'} {externalRanges.history && !historyUpdatedAt ? (historyError ? 'Não foi possível consultar o histórico.' : 'Carregando histórico mensal…') : ''}</p><Button variant="outline" size="sm" disabled={!selectedPeriod.valid || manualRefreshing} onClick={refreshIndicators}>Atualizar produção e metas</Button></div>
       {!kiosk && selectedPeriod.valid && <DashboardExternalCompletionNotice metrics={externalMetrics} period={period} filters={scopeFilters} error={externalError} loading={externalLoading} />}
       {selectedPeriod.valid && dataUpdatedAt > 0 && <ExecutiveDashboard analysis={analysis} />}
       <div className="dashboard-unit-switcher flex flex-wrap items-center gap-3 rounded-2xl border border-border/70 bg-card p-4">

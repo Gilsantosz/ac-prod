@@ -6,10 +6,12 @@ import { canUserViewRoute } from '@/config/appRoutes';
 export const canShowOperationalLotProgress = user =>
   canUserViewRoute(user, '/consulta-pedidos') || canUserViewRoute(user, '/acompanhamento-lotes');
 
-export async function fetchPcpBatchProgress(lotIds = [], { operational = false } = {}) {
+export async function fetchPcpBatchProgress(lotIds = [], { operational = false, signal, assertScope } = {}) {
   if (!operational && !lotIds.length) return [];
   const batches = new Map();
   for (let offset = 0; operational ? offset === 0 : offset < lotIds.length; offset += 100) {
+    assertScope?.();
+    signal?.throwIfAborted();
     let query = supabase.from('promob_import_batches')
       .select(`id, general_lot_code, file_name, status, total_parts,
         completed_parts, pending_parts, progress_percent, total_operations, completed_operations,
@@ -17,20 +19,26 @@ export async function fetchPcpBatchProgress(lotIds = [], { operational = false }
     // Operational progress exists even when the lot has no operator production
     // entries in the dashboard's time period. Workspace/RLS still scopes rows.
     if (!operational) query = query.in('production_lots.id', lotIds.slice(offset, offset + 100));
+    if (signal) query = query.abortSignal(signal);
     const { data, error } = await query
       .in('status', ['parsed', 'processed'])
       .order('created_at', { ascending: false }).order('id').limit(20);
+    assertScope?.();
+    signal?.throwIfAborted();
     if (error) throw error;
     (data || []).forEach((batch) => batches.set(batch.id, batch));
   }
   return [...batches.values()].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 20);
 }
 
-export default function GeneralLotProgressPanel({ lotIds = [], operational = false, scopeKey = '' }) {
+export default function GeneralLotProgressPanel({ lotIds = [], operational = false, scopeKey = '', querySchedule }) {
   const { data: batches = [], isLoading, isError } = useQuery({
     queryKey: ['pcp-batches', 'dashboard', operational ? 'current' : 'production-period', scopeKey, lotIds],
-    queryFn: () => fetchPcpBatchProgress(lotIds, { operational }),
-    enabled: operational || lotIds.length > 0,
+    queryFn: ({ signal }) => querySchedule
+      ? querySchedule.run('lots', signal, assertScope => fetchPcpBatchProgress(lotIds, { operational, signal, assertScope }))
+      : fetchPcpBatchProgress(lotIds, { operational }),
+    enabled: (operational || lotIds.length > 0) && (querySchedule?.enabled ?? true),
+    ...(querySchedule ? { refetchOnWindowFocus: false, refetchOnReconnect: false } : {}),
     staleTime: 10_000,
     refetchInterval: 60_000,
   });

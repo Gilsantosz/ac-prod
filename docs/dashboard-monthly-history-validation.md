@@ -254,3 +254,48 @@ acumulado de 40.364 operações e meta acumulada de 83.216 peças, enquanto o di
 e mostrou os cards e gráficos com 40.364 operações e meta de 130.768 peças.
 O estado **Sem base** permaneceu onde o turno não é informado pelo CSV.
 `published-daily-history-final.png` registra a tabela do modo diário.
+
+## Concorrência das atualizações do Painel
+
+A observação prolongada da página mostrou uma falha adicional na atualização
+automática, mesmo após as duas chamadas SQL finais terem passado. O screenshot
+`published-month-filter-poll-collision.png` registra o banner de erro posterior;
+ele não é evidência de uma atualização bem-sucedida.
+
+As quatro fontes principais tinham temporizadores de sessenta segundos,
+e a atualização manual disparava todas juntas. Além disso, a recuperação
+compartilhada e eventos de produção podiam invalidar essas consultas. O
+tempo de uma chamada isolada não comprovava o comportamento durante essa
+concorrência.
+
+A agenda do Dashboard agora coloca suas fontes na mesma fila: produção,
+metas/calendário, conclusões CSV, histórico diário, qualidade, andamento dos
+lotes e limites dos anos. Cada fonte mantém seu intervalo anterior. A primeira
+consulta prioriza produção e metas; as seguintes respeitam a ordem de chegada,
+inclusive quando invalidações de coleta ou recuperação compartilhada coincidem
+com os temporizadores. A atualização manual também percorre a fila e se junta
+à consulta em curso com `cancelRefetch: false`.
+
+A validação de identidade ocorre antes de entrar na fila, antes de iniciar a
+requisição e depois da resposta. Leituras paginadas validam o contexto entre
+páginas e propagam `AbortSignal`. O alvo corresponde à própria chave de cache:
+uma mudança de modo com o mesmo intervalo CSV não cancela uma leitura ainda
+válida; lotes operacionais e limites de anos não dependem do período visível.
+Mudanças de usuário, permissões, setor ou alvo descartam tarefas antigas.
+
+O último resultado confirmado continua disponível durante a atualização. O
+botão de atualização impede apenas uma segunda cadeia manual simultânea;
+os filtros continuam operacionais. Um erro real continua visível, suspende a
+recuperação automática do CSV e permite nova tentativa manual. A agenda não
+altera o polling de dez segundos do posto de trabalho.
+
+A regressão focal passou em 71 testes de cinco suítes. Inclui fila com fontes
+lentas, ciclo de sessenta segundos, invalidações sucessivas, atualização manual
+durante leitura ativa, cancelamento entre páginas, troca de ator/setor/alvo,
+chaves compartilhadas de lotes e anos, StrictMode e desmontagem da página.
+O E2E adicional passou em dois cenários usando o App real e HTTP sintético:
+máximo de uma requisição pesada ativa no escopo estável, filtros e último
+volume utilizáveis durante espera, erro explícito e recuperação manual,
+e descarte das tarefas do setor anterior. Esses testes não medem capacidade
+do banco de produção. O acompanhamento da página publicada permanece uma
+conferência separada, registrada nos artefatos da entrega.

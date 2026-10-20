@@ -1,0 +1,168 @@
+import { expect, test } from 'playwright/test';
+import { localNetworkFence } from './page-interactivity-fixture';
+import { choosePcpSector, CS, LSM, pcpFixture } from './pcp-fixture';
+
+test.use({ serviceWorkers: 'block', bypassCSP: true });
+
+// Real App/providers/queries, with every remote request intercepted. These
+// checks measure concurrency of synthetic HTTP source families, not DB capacity.
+async function dashboardFixture(page, baseURL) {
+  page.setDefaultTimeout(15_000);
+  await page.clock.install({ time: new Date('2026-10-20T12:00:00Z') });
+  const fence = await localNetworkFence(page, baseURL);
+  const fixture = await pcpFixture(page);
+  const state = { starts: [], active: new Map(), maxFamilies: 0, maxRequests: 0,
+    hold: null, held: [], failExternal: false, failedFamily: null };
+  let sequence = 0;
+  const end = request => state.active.delete(request);
+  page.on('requestfailed', end);
+  const count = (family, sector = LSM) => state.starts.filter(item => item.family.startsWith(family) && item.sector === sector).length;
+  const json = (route, value, status = 200) => route.fulfill({ status, contentType: 'application/json',
+    headers: { 'access-control-expose-headers': 'content-range',
+      'content-range': Array.isArray(value) ? (value.length ? `0-${value.length - 1}/${value.length}` : '*/0') : '0-0/1' },
+    body: JSON.stringify(value) });
+  await page.route('**://*.supabase.co/**', async route => {
+    const request = route.request(), url = new URL(request.url());
+    const name = url.pathname.split('/').pop(), select = url.searchParams.get('select') || '';
+    const args = request.method() === 'POST' ? request.postDataJSON() : {};
+    const sector = request.headers()['x-client-info']?.replace('acprod-workspace/1/', '');
+    let family;
+    if (name === 'production_entries' && select.includes('covers_quantity')) family = 'production';
+    else if (name === 'production_entries' && select === 'date') family = 'years';
+    else if (name === 'production_daily_goals' && select.includes('metric_unit,target,capacity')) family = 'goals';
+    else if (name === 'workday_calendar') family = 'goals';
+    else if (name === 'get_dashboard_external_completion_metrics_v1') family = `external:${args.p_from}/${args.p_to}`;
+    else if (name === 'quality_nonconformities' && select.includes('detected_at')) family = 'quality';
+    else if (name === 'promob_import_batches' && select.includes('completed_parts')) family = 'lots';
+    if (!family) {
+      if (['can_view_order_consultation', 'current_profile_has_global_cell_access'].includes(name)) return json(route, true);
+      if (name === 'get_mes_dashboard_summary_v1') return json(route, { complete: true, groups: [] });
+      return route.fallback();
+    }
+    const item = { sequence: sequence++, family, sector, path: url.pathname };
+    state.starts.push(item); state.active.set(request, item);
+    state.maxRequests = Math.max(state.maxRequests, state.active.size);
+    state.maxFamilies = Math.max(state.maxFamilies, new Set([...state.active.values()].map(row => `${row.sector}:${row.family}`)).size);
+    try {
+      if (state.hold?.(item)) await new Promise(resolve => state.held.push({ item, release: resolve }));
+      else await new Promise(resolve => setTimeout(resolve, 90));
+      const cell = sector === CS ? 'Corte CS' : 'Corte LSM';
+      if (family.startsWith('external:')) {
+        if (state.failExternal) {
+          state.failExternal = false;
+          state.failedFamily = family;
+          return await json(route, { code: '57014', message: 'canceling statement due to statement timeout (synthetic)' }, 500);
+        }
+        return await json(route, { version: 1, entries: [{ id: `csv:${sector}:${args.p_to}`, source: 'official_missing_csv',
+          is_additive: true, date: args.p_to, hour: '12:00', cell, process_step: 'cut', metric_unit: 'pieces',
+          produced: sector === CS ? 70 : 7, pieces_quantity: sector === CS ? 70 : 7 }], cutting: [], coverage: {}, warnings: [] });
+      }
+      if (family === 'production') return await json(route, [{ id: `physical:${sector}`, date: '2026-10-20',
+        created_at: '2026-10-20T12:00:00Z', shift: '1º Turno', cell, hour: '12:00', produced: sector === CS ? 30 : 3,
+        metric_unit: 'pieces', process_step: 'cut', approval_status: 'valid', entry_mode: 'scan', source: 'collector' }]);
+      if (family === 'years') return await json(route, [{ date: '2026-10-20' }]);
+      if (name === 'production_daily_goals') return await json(route, [{ id: `goal:${sector}`, date: '2026-01-01',
+        shift: '1º Turno', cell_name: cell, metric_unit: 'pieces', target: 100, capacity: 100 }]);
+      return await json(route, []);
+    } catch (error) {
+      // Switching actor/sector cancels the old browser request. The delayed
+      // fixture response must not become an unhandled test-server rejection.
+      if (!request.failure()) throw error;
+    } finally { end(request); }
+  });
+  const release = () => { state.hold = null; state.held.splice(0).forEach(item => item.release()); };
+  const ready = async sector => {
+    await expect.poll(() => count('external:', sector)).toBeGreaterThanOrEqual(2);
+    await expect.poll(() => count('quality', sector)).toBeGreaterThan(0);
+    await expect.poll(() => count('years', sector)).toBeGreaterThanOrEqual(2);
+    await expect.poll(() => state.active.size).toBe(0);
+    await expect(page.locator('[data-kpi="produced"] .executive-kpi-value')).toHaveText(sector === CS ? '100' : '10');
+  };
+  await choosePcpSector(page, LSM);
+  return { state, count, ready, release, fixture, fence };
+}
+
+test('fontes lentas do Painel são serializadas no início, no ciclo de 60 s, na recuperação e na atualização manual', async ({ page, baseURL }, testInfo) => {
+  test.setTimeout(120_000);
+  const errors = []; page.on('pageerror', error => errors.push(error.message));
+  const { state, count, ready, release, fixture, fence } = await dashboardFixture(page, baseURL);
+  try {
+    await ready(LSM);
+    expect(state.maxFamilies).toBe(1);
+    expect(state.maxRequests).toBe(1);
+    const beforePoll = count('external:');
+    await page.clock.fastForward(61_000);
+    await expect.poll(() => count('external:')).toBeGreaterThan(beforePoll);
+    await expect.poll(() => state.active.size).toBe(0);
+    const beforeRecovery = count('production');
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await page.clock.fastForward(1_000);
+    await expect.poll(() => count('production')).toBeGreaterThan(beforeRecovery);
+    await expect.poll(() => state.active.size).toBe(0);
+
+    state.hold = item => item.family.startsWith('external:');
+    await page.clock.fastForward(61_000);
+    await expect.poll(() => state.held.length).toBeGreaterThan(0);
+    // Manual refresh joins the existing automated read rather than cancelling
+    // it or launching the other sources in parallel.
+    await page.getByRole('button', { name: 'Atualizar produção e metas', exact: true }).click();
+    // Filters and the last confirmed volume remain usable while CSV waits.
+    await page.getByRole('combobox', { name: 'Turno do painel', exact: true }).click();
+    await page.getByRole('option', { name: '1º Turno', exact: true }).click();
+    await expect(page.getByRole('combobox', { name: 'Turno do painel', exact: true })).toHaveText('1º Turno');
+    await page.getByRole('combobox', { name: 'Turno do painel', exact: true }).click();
+    await page.getByRole('option', { name: 'Todos os turnos', exact: true }).click();
+    await expect(page.locator('[data-kpi="produced"] .executive-kpi-value')).toHaveText('10');
+    release();
+    await expect(page.getByRole('button', { name: 'Atualizar produção e metas', exact: true })).toBeEnabled();
+    await expect.poll(() => state.active.size).toBe(0);
+    expect(state.maxFamilies).toBe(1);
+    expect(state.maxRequests).toBe(1);
+
+    state.failExternal = true;
+    await page.getByRole('button', { name: 'Atualizar produção e metas', exact: true }).click();
+    await expect(page.getByText(/Não foi possível confirmar as conclusões por CSV/)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Atualizar produção e metas', exact: true })).toBeEnabled();
+    const afterError = count(state.failedFamily);
+    await page.clock.fastForward(121_000);
+    await expect.poll(() => state.active.size).toBe(0);
+    expect(count(state.failedFamily)).toBe(afterError);
+    await page.getByRole('button', { name: 'Atualizar produção e metas', exact: true }).click();
+    await expect(page.getByText(/Não foi possível confirmar as conclusões por CSV/)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Atualizar produção e metas', exact: true })).toBeEnabled();
+    expect(state.maxFamilies).toBe(1);
+    expect(state.maxRequests).toBe(1);
+    expect(errors).toEqual([]);
+    expect(fixture.mutations).toEqual([]);
+    expect(fence.blocked.filter(row => !/^https:\/\/fonts\.(googleapis|gstatic)\.com$/.test(row.origin))).toEqual([]);
+    await testInfo.attach('synthetic-dashboard-source-order', { body: JSON.stringify({ maxActiveSourceFamilies: state.maxFamilies,
+      maxActiveRequests: state.maxRequests, sources: state.starts,
+      notes: 'Synthetic local HTTP concurrency only; no production capacity measurement.' }, null, 2), contentType: 'application/json' });
+  } finally { release(); }
+});
+
+test('troca de setor cancela a fonte lenta e descarta consultas enfileiradas do contexto anterior', async ({ page, baseURL }) => {
+  test.setTimeout(90_000);
+  const errors = []; page.on('pageerror', error => errors.push(error.message));
+  const { state, count, ready, release, fixture, fence } = await dashboardFixture(page, baseURL);
+  try {
+    await ready(LSM);
+    state.hold = item => item.family === 'production' && item.sector === LSM;
+    await page.getByRole('button', { name: 'Atualizar produção e metas', exact: true }).click();
+    await expect.poll(() => state.held.length).toBe(1);
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await page.clock.fastForward(1_000);
+    await page.getByLabel('Trocar setor', { exact: true }).selectOption(CS);
+    await expect(page.getByLabel('Trocar setor', { exact: true })).toHaveValue(CS);
+    // CS must load before the delayed LSM response is released.
+    await expect.poll(() => count('production', CS)).toBeGreaterThan(0);
+    const switchedAt = state.starts.length;
+    release();
+    await ready(CS);
+    expect(state.starts.slice(switchedAt).filter(item => item.sector === LSM)).toEqual([]);
+    await expect(page.locator('[data-kpi="produced"] .executive-kpi-value')).toHaveText('100');
+    expect(errors).toEqual([]);
+    expect(fixture.mutations).toEqual([]);
+    expect(fence.blocked.filter(row => !/^https:\/\/fonts\.(googleapis|gstatic)\.com$/.test(row.origin))).toEqual([]);
+  } finally { release(); }
+});
