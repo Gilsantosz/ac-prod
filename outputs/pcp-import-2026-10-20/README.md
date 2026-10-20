@@ -5,7 +5,7 @@ migration `20261020223335_pcp_accounting_point_replacement_scope`.
 
 ## Observed failure
 
-The operator supplied a photo of the 2,776-piece file for general lot 15944.
+The operator supplied a photo of the 2,716-piece file for general lot 15944.
 The persisted import had exactly 50 ledger rows and 50 pieces, no error text,
 and status `parsed`. No import SQL was running during the inspection.
 These confirmed records were preserved; this investigation did not start,
@@ -56,10 +56,15 @@ The shipped rollback restores the original body and metadata under drift guards.
 | Isolated accounting regression | 212 checks passed, including independent rerun | PGlite fixture; synthetic authorization model, not a replica of every production RLS policy |
 
 The 37 ms query is not an import latency. The 5.6 s functional result is a
-database RPC test, not a browser HTTP measurement or a complete 2,776-piece
+database RPC test, not a browser HTTP measurement or a complete 2,716-piece
 import. The gateway baseline includes the public HTTP path. No sustained
 load/capacity test was performed. The finalizer was not exercised by the
 production rollback probe; its code was not changed.
+
+The authenticated test account was the existing importing account; its
+application role was verified as `quality_manager`. This is not a claim of
+testing the operator-login UI. `SET ROLE authenticated` describes the SQL
+connection role, not that application role.
 
 The local CPU-only profile of the current import job/session bodies used
 2,776 synthetic rows and 56 sequential calls. It measured about 61 ms for
@@ -72,10 +77,11 @@ protection were retained.
 
 ```sh
 node tests/pcp-accounting/database.mjs
+node tests/pcp-progress-point/database.mjs
 npm run test:unit -- src/lib/pcpImportJob.test.js src/lib/pcpImportSession.test.js
 node tests/pcp-machining/database.mjs
 node tests/external-reconciliation/partial-progress-database.mjs
-npx eslint tests/pcp-accounting/database.mjs --quiet
+npx eslint tests/pcp-accounting/database.mjs tests/pcp-progress-point/database.mjs --quiet
 git diff --check
 ```
 
@@ -87,7 +93,47 @@ dedicated CI workflow runs accounting and import-resume regression checks.
 
 ## Operator continuation
 
-Resume the same saved import on its original PCP screen. Its first 50
-confirmed pieces must be reused. Do not create a duplicate upload to get
-around the previous timeout. Full real-file completion remains unverified
-until that continuation has advanced and finalized.
+The operator resumed the same saved import on its original PCP screen and
+confirmed the counter advanced. No duplicate upload was created. At 22:49 UTC,
+the same batch was verified as `processed`, with 2,716 pieces, 2,716 unique
+UIDs, 2,716 ledger rows/row numbers/barcodes, row range 1–2,716, and zero
+reported errors or duplicate lines. Its finalization timestamp is
+2026-10-20T22:48:54.479699Z. Thus the real continuation exercised the finalizer
+after the narrow first correction; the earlier synthetic probe did not.
+
+The bounded final HTTP window (22:39:55–22:49:50 UTC) contains 54 successful
+`commit_pcp_import` calls, all HTTP 200: 5,128–24,881 ms, mean 9,415.389 ms.
+These remain project-window logs; request bodies/actor tokens were not read.
+
+## Follow-up: effective-piece progress lookup
+
+Read-only profiling found another broad read in
+`refresh_pcp_batch_progress(uuid)`: its effective-piece LEFT JOIN scanned
+production pieces outside the selected roots. On the same REPEATABLE READ
+snapshot, consuming all accounted_roots fields for 1,650 roots, the original
+query took 3,475.762 ms and 209,303 shared buffer hits; a key-bounded LATERAL
+lookup took 203.782 ms and 57,448 hits. Both returned 1,650 rows.
+`progress-point-plans.json` records the selected plan nodes.
+
+Migration `20261020225321_pcp_progress_point_scope` changes only that join,
+using the same sector view, effective ID and completed_steps column with
+OFFSET 0. There is no CASE fast path, LIMIT, DISTINCT, cache or authorization
+change. The complete progress JSON, batch updates and domain facts are
+compared by 150 new isolated checks and an independent rerun; all passed.
+The prior 212 accounting checks were rerun and passed. Full pg_proc metadata,
+SECURITY DEFINER, ACL and configuration are guarded and preserved.
+
+Body MD5: `f737d3d37ec85c669c3bbd7cb81c773f` ->
+`ac5b9d4ae7a9f091f53c9b6328fce87a`. The shipped rollback restores the original.
+
+After both corrections, a second new 50-row official SQL commit probe under
+the same authenticated account took 3,871.516 ms (batch creation 31.354 ms).
+All 50 UIDs, materials/dimensions, P/Q fields and routes passed; no completed
+steps or incorrect statuses were introduced. It was rolled back. A separate
+read-only postflight found zero synthetic batch/pieces/ledger rows, and the
+real batch still processed with 2,716 pieces, 0 production-completed pieces
+and 2,716 pending pieces. Import completion is not production completion.
+
+The real-file HTTP measurements above happened after the first correction,
+before this follow-up. The latest 3.9 s result is a reverted SQL RPC test,
+not a new whole-file HTTP benchmark or a capacity guarantee.

@@ -103,5 +103,43 @@
     "machining": 24,
     "partial_progress": 19,
     "import_job_session": 19
-  }
+  },
+  "real_import_completion": [
+    {
+      "final_import": {
+        "batch": {
+          "file": "20261019_12-52-29_15944_A_15944 CORTE.csv",
+          "status": "processed",
+          "file_size": 773568,
+          "empty_lines": 0,
+          "total_lines": 2716,
+          "valid_lines": 2716,
+          "total_errors": 0,
+          "validated_at": "2026-10-20T22:48:54.479699+00:00",
+          "error_details": null,
+          "total_warnings": 0,
+          "duplicate_lines": 0
+        },
+        "ledger": {
+          "rows": 2716,
+          "max_row": 2716,
+          "min_row": 1,
+          "distinct_rows": 2716,
+          "distinct_barcodes": 2716
+        }
+      }
+    }
+  ],
+  "final_http_window": {
+    "scope": "Project edge logs, no request bodies collected",
+    "start": "2026-10-20T22:39:55Z",
+    "end": "2026-10-20T22:49:50Z",
+    "commit_requests": 54,
+    "http_status": 200,
+    "min_ms": 5128,
+    "max_ms": 24881,
+    "avg_ms": 9415.389
+  },
+  "probe_application_role": "quality_manager",
+  "finalizer_exercised_by": "Operator resumed the original real import; processed 2716 pieces after first correction. Earlier synthetic probe was non-finalizing."
 }

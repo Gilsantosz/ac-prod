@@ -1,0 +1,80 @@
+{
+  "recorded_at": "2026-10-20T22:54:00Z",
+  "postflight": [
+    {
+      "progress_point_postflight": {
+        "function": {
+          "acl": "{postgres=X/postgres,service_role=X/postgres}",
+          "owner": "postgres",
+          "config": [
+            "search_path=pg_catalog, public, extensions, pg_temp"
+          ],
+          "body_hash": "ac5b9d4ae7a9f091f53c9b6328fce87a",
+          "volatility": "v",
+          "security_definer": true
+        },
+        "migration": {
+          "name": "pcp_progress_point_scope",
+          "version": "20261020225321"
+        }
+      }
+    }
+  ],
+  "functional_sql_rpc_probe": [
+    {
+      "functional_probe": {
+        "role": "authenticated",
+        "test": "pcp_import_50_rollback",
+        "result": {
+          "lots": 1,
+          "orders": 1,
+          "success": true,
+          "batch_id": "99bc5d35-9282-4d2a-ad86-231600e5df97",
+          "finalized": false,
+          "rows_imported": 50,
+          "pieces_created": 50,
+          "rows_imported_in_chunk": 50,
+          "pieces_created_in_chunk": 50
+        },
+        "observed": {
+          "pq_ok": 50,
+          "pieces": 50,
+          "routes_ok": 50,
+          "unique_uids": 50,
+          "materials_ok": 50,
+          "wrong_status": 0,
+          "with_completion": 0
+        },
+        "commit_ms": 3871.516,
+        "create_ms": 31.354,
+        "finalizer_exercised": false,
+        "new_synthetic_batch": "99bc5d35-9282-4d2a-ad86-231600e5df97",
+        "all_facts_rolled_back": true,
+        "original_batch_modified": false
+      }
+    }
+  ],
+  "separate_rollback_postflight": [
+    {
+      "final_rollback_postflight": {
+        "real_batch": {
+          "status": "processed",
+          "total_lines": 2716,
+          "total_parts": 2716,
+          "total_errors": 0,
+          "pending_parts": 2716,
+          "completed_parts": 0
+        },
+        "real_pieces": 2716,
+        "synthetic_rows": 0,
+        "synthetic_batch": 0,
+        "synthetic_pieces": 0
+      }
+    }
+  ],
+  "local_checks": {
+    "progress_point": 150,
+    "accounting_rerun": 212
+  },
+  "scope": "Actual SQL RPC under SET ROLE authenticated; application role quality_manager; newly generated synthetic batch and all facts rolled back. Not a public HTTP or full-file benchmark. The earlier real-file finalizer had already passed."
+}

@@ -4,8 +4,11 @@ on:
     branches: [main]
     paths:
       - 'tests/pcp-accounting/**'
+      - 'tests/pcp-progress-point/**'
       - 'supabase/migrations/*pcp_accounting*'
       - 'supabase/rollbacks/*pcp_accounting*'
+      - 'supabase/migrations/*pcp_progress_point*'
+      - 'supabase/rollbacks/*pcp_progress_point*'
       - 'src/lib/pcpImportJob*'
       - 'src/lib/pcpImportSession*'
       - '.github/workflows/pcp-accounting-ci.yml'
@@ -23,5 +26,6 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: node tests/pcp-accounting/database.mjs
+      - run: node tests/pcp-progress-point/database.mjs
       - run: npm run test:unit -- src/lib/pcpImportJob.test.js src/lib/pcpImportSession.test.js
-      - run: npx eslint tests/pcp-accounting/database.mjs --quiet
+      - run: npx eslint tests/pcp-accounting/database.mjs tests/pcp-progress-point/database.mjs --quiet
