@@ -1,0 +1,27 @@
+name: PCP scoped accounting regression
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tests/pcp-accounting/**'
+      - 'supabase/migrations/*pcp_accounting*'
+      - 'supabase/rollbacks/*pcp_accounting*'
+      - 'src/lib/pcpImportJob*'
+      - 'src/lib/pcpImportSession*'
+      - '.github/workflows/pcp-accounting-ci.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  scoped-accounting:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v6
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: node tests/pcp-accounting/database.mjs
+      - run: npm run test:unit -- src/lib/pcpImportJob.test.js src/lib/pcpImportSession.test.js
+      - run: npx eslint tests/pcp-accounting/database.mjs --quiet

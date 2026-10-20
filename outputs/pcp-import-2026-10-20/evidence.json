@@ -1,0 +1,107 @@
+{
+  "recorded_at": "2026-10-20T22:38:00Z",
+  "project": {
+    "name": "ac-prod",
+    "ref": "uozuzdfvnufsjsonswag"
+  },
+  "baseline_logs": {
+    "window_utc": [
+      "2026-10-20T21:20:00Z",
+      "2026-10-20T22:20:00Z"
+    ],
+    "scope": "project non-OPTIONS logs, no proven individual batch correlation",
+    "create_batch": {
+      "http200": 1,
+      "ms": 53
+    },
+    "commit": {
+      "http200": 1,
+      "http200_ms": 49141,
+      "http500": 5,
+      "http500_min_ms": 55037,
+      "http500_max_ms": 55073
+    }
+  },
+  "postflight": [
+    {
+      "postflight": {
+        "roots": 50,
+        "pieces": 50,
+        "function": {
+          "acl": "{postgres=X/postgres,service_role=X/postgres,authenticated=X/postgres}",
+          "config": [
+            "search_path=pg_catalog, public"
+          ],
+          "body_hash": "121f2a7a61c61132af22dd880a825ae2",
+          "volatility": "s",
+          "security_definer": false
+        },
+        "migration": {
+          "name": "pcp_accounting_point_replacement_scope",
+          "version": "20261020223335"
+        }
+      }
+    }
+  ],
+  "full_sql_rpc_probe": [
+    {
+      "functional_probe": {
+        "role": "authenticated",
+        "test": "pcp_import_50_rollback",
+        "result": {
+          "lots": 1,
+          "orders": 1,
+          "success": true,
+          "batch_id": "81f1ed8c-1bc8-4cf9-bce7-d48c850e9a29",
+          "finalized": false,
+          "rows_imported": 50,
+          "pieces_created": 50,
+          "rows_imported_in_chunk": 50,
+          "pieces_created_in_chunk": 50
+        },
+        "observed": {
+          "pq_ok": 50,
+          "pieces": 50,
+          "routes_ok": 50,
+          "unique_uids": 50,
+          "materials_ok": 50,
+          "wrong_status": 0,
+          "with_completion": 0
+        },
+        "commit_ms": 5612.381,
+        "create_ms": 14.803,
+        "finalizer_exercised": false,
+        "new_synthetic_batch": "81f1ed8c-1bc8-4cf9-bce7-d48c850e9a29",
+        "all_facts_rolled_back": true,
+        "original_batch_modified": false
+      }
+    }
+  ],
+  "separate_rollback_postflight": [
+    {
+      "rollback_postflight": {
+        "probe_rows": 0,
+        "real_batch": {
+          "error": null,
+          "status": "parsed",
+          "total_lines": 50,
+          "total_parts": 50
+        },
+        "probe_batch": 0,
+        "real_pieces": 50,
+        "probe_pieces": 0
+      }
+    }
+  ],
+  "limitations": [
+    "One reverted new 50-row non-finalizing SQL RPC, not public HTTP, not finalizer or whole-file/capacity benchmark.",
+    "37.491 ms is the candidate inner accounting SELECT execution; no whole-import claim.",
+    "Local authorization tests use a synthetic fixture."
+  ],
+  "local_checks": {
+    "accounting": 212,
+    "machining": 24,
+    "partial_progress": 19,
+    "import_job_session": 19
+  }
+}
