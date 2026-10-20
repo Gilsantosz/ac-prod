@@ -41,6 +41,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { supabase } from '@/lib/supabaseClient';
+import { MES_ALERT_QUERY_OPTIONS } from '@/lib/mesAlertQueryPolicy';
 import { useOperationalAlertDiagnostics } from '@/hooks/useOperationalAlertDiagnostics';
 import AlertDiagnosticStatus from '@/components/traceability/AlertDiagnosticStatus';
 import { cn } from '@/lib/utils';
@@ -220,31 +221,33 @@ export default function MesAlertsDashboardPage() {
   const { data: allAlerts = [], isLoading, isError, error, refetch, isFetching, dataUpdatedAt } = useQuery({
     queryKey: ['all-alerts-list', 'summary', ...cacheScope, filters],
     queryFn: ({ signal }) => fetchMesAlerts(supabase, signal, filters),
-    refetchInterval: 15000,
+    ...MES_ALERT_QUERY_OPTIONS,
   });
 
   const { data: facetAlerts = [], refetch: refreshFacets, isError: facetsError } = useQuery({
     queryKey: ['all-alerts-list', 'facets', ...cacheScope],
     queryFn: ({ signal }) => fetchMesAlerts(supabase, signal, {}),
+    ...MES_ALERT_QUERY_OPTIONS,
+    refetchInterval: false,
     staleTime: 60000,
   });
   const alerts = allAlerts;
   const { data: latestPage, error: latestError, isPending: latestPending, refetch: refreshLatest } = useQuery({
     queryKey: ['all-alerts-list', 'latest', ...cacheScope, filters],
     queryFn: ({ signal }) => fetchMesAlertPage(supabase, filters, 0, signal),
-    refetchInterval: 30000,
+    ...MES_ALERT_QUERY_OPTIONS,
   });
   const { data: scopePage, error: listError, isPending: listPending, refetch: refreshScope } = useQuery({
     enabled: !!scope,
     queryKey: ['all-alerts-list', 'page', ...cacheScope, filters, scope?.serverFilter, visibleCount],
     queryFn: ({ signal }) => fetchMesAlertPage(supabase, { ...filters, ...(scope?.serverFilter || {}) }, Math.floor(visibleCount / 40) - 1, signal),
-    refetchInterval: 30000,
+    ...MES_ALERT_QUERY_OPTIONS,
   });
-  const { data: scopeSummary = [], isPending: scopeSummaryPending, isError: scopeSummaryError } = useQuery({
+  const { data: scopeSummary = [], isPending: scopeSummaryPending, isError: scopeSummaryError, refetch: refreshScopeSummary } = useQuery({
     queryKey: ['all-alerts-list', 'scope-summary', ...cacheScope, filters, scope?.serverFilter],
     enabled: !!scope,
     queryFn: ({ signal }) => fetchMesAlerts(supabase, signal, { ...filters, ...(scope?.serverFilter || {}) }),
-    refetchInterval: 15000,
+    ...MES_ALERT_QUERY_OPTIONS,
   });
   const scopeTotalsReady = !scopeSummaryPending && !scopeSummaryError && !listError;
   const filterOptions = [
@@ -310,7 +313,7 @@ export default function MesAlertsDashboardPage() {
           <Button asChild variant="outline" className="gap-2 rounded-xl border-border/60">
             <Link to="/alertas-mes"><BellRing className="h-4 w-4" /> Voltar aos alertas</Link>
           </Button>
-          <Button onClick={() => { refetch(); refreshLatest(); refreshScope(); refreshFacets(); }} variant="outline" className="gap-2 rounded-xl border-border/60">
+          <Button onClick={() => { refetch(); refreshLatest(); refreshFacets(); if (scope) { refreshScope(); refreshScopeSummary(); } }} variant="outline" className="gap-2 rounded-xl border-border/60">
             <RefreshCw className={cn('h-4 w-4', isFetching && 'animate-spin')} /> Atualizar
           </Button>
         </div>

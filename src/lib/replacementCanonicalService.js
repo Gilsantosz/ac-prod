@@ -105,6 +105,9 @@ export async function getCanonicalReplacementOrders({
   limit = 50,
   offset = 0,
 } = {}) {
+  if (status && status !== 'all' && statuses?.length && !statuses.includes(status)) {
+    throw new Error('O status selecionado não pertence à aba de reposições.');
+  }
   const assertWorkspace = beginWorkspaceExport();
   const searchFilter = await replacementSearchFilters({ search, searchMode }, signal);
   assertWorkspace();

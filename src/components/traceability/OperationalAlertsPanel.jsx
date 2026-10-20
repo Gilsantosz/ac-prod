@@ -13,6 +13,7 @@ import {
 import { cn } from '@/lib/utils';
 import { supabase } from '@/lib/supabaseClient';
 import { fetchMesAlerts, fetchMesAlertPage, countAlerts, formatAlertMessage } from '@/lib/mesAlertsDashboard';
+import { MES_ALERT_QUERY_OPTIONS } from '@/lib/mesAlertQueryPolicy';
 import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
 import { useAuth } from '@/lib/AuthContext';
 import { formatPieceOrientingHeader } from '@/lib/pieceFormat';
@@ -243,13 +244,13 @@ function getIssueMessage(source) {
   );
 }
 
-export default function OperationalAlertsPanel({ detailAlert = null, onDetailClose, detailsOnly = false }) {
+export default function OperationalAlertsPanel({ detailAlert = null, onDetailClose, detailsOnly = false, contextScope = null }) {
   const qc = useQueryClient();
   const { user } = useAuth();
   const workspace = useSectorWorkspace();
   const context = workspace?.context;
   const cacheScope = [user?.id, user?.permission_version, context?.id, context?.generation];
-  const scopeKey = JSON.stringify(cacheScope);
+  const scopeKey = JSON.stringify([...cacheScope, contextScope?.clientLot, contextScope?.generalLot]);
   const scopeRef = useRef(scopeKey);
   scopeRef.current = scopeKey;
   const previousScope = useRef(scopeKey);
@@ -260,7 +261,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
     setSelectedAlert(null);
     onDetailClose?.();
   };
-  const diagnostic = useOperationalAlertDiagnostics({ enabled: !detailsOnly });
+  const diagnostic = useOperationalAlertDiagnostics({ enabled: !detailsOnly && !contextScope?.clientLot });
   const runningDiag = diagnostic.isFetching;
   const [selectedAlert, setSelectedAlert] = useState(null);
   const [alertDetails, setAlertDetails] = useState(null);
@@ -273,7 +274,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
   const [filterSeverity, setFilterSeverity] = useState('all');
   const [filterCell, setFilterCell] = useState('all');
   const [filterType, setFilterType] = useState('all');
-  const [filterGeneralLot, setFilterGeneralLot] = useState('all');
+  const [filterGeneralLot, setFilterGeneralLot] = useState(contextScope?.generalLot || 'all');
   const [filterStatus, setFilterStatus] = useState('unresolved'); // 'unresolved', 'resolved', 'all'
 
   // Estados para modal de observação de resolução
@@ -282,6 +283,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
   const [resolvingIds, setResolvingIds] = useState({});
 
   const filters = {
+    ...(contextScope?.clientLot && { client_lot_id: contextScope.clientLot }),
     ...(filterSeverity !== 'all' && { severity: filterSeverity }),
     ...(filterCell !== 'all' && { cell: filterCell }),
     ...(filterType !== 'all' && { type: filterType }),
@@ -289,22 +291,24 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
     ...(filterStatus !== 'all' && { resolved: filterStatus === 'resolved' }),
   };
   // Counts use server aggregates; cards and actions use complete alert rows.
-  const { data: alertPage, isLoading, isError, error, refetch, isFetching } = useQuery({
+  const { data: alertPage, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['all-alerts-list', 'operational-page', ...cacheScope, filters, page],
     enabled: !detailsOnly,
     queryFn: ({ signal }) => fetchMesAlertPage(supabase, filters, page, signal),
-    refetchInterval: 15000,
+    ...MES_ALERT_QUERY_OPTIONS,
   });
   const { data: summary = [], isError: summaryError, isPending: summaryPending } = useQuery({
     queryKey: ['all-alerts-list', 'operational-summary', ...cacheScope, filters],
     enabled: !detailsOnly,
     queryFn: ({ signal }) => fetchMesAlerts(supabase, signal, filters),
-    refetchInterval: 15000,
+    ...MES_ALERT_QUERY_OPTIONS,
   });
   const { data: facets = [], isError: facetsError } = useQuery({
-    queryKey: ['all-alerts-list', 'facets', ...cacheScope],
+    queryKey: ['all-alerts-list', 'facets', ...cacheScope, ...(contextScope?.clientLot ? [contextScope.clientLot] : [])],
     enabled: !detailsOnly,
-    queryFn: ({ signal }) => fetchMesAlerts(supabase, signal),
+    queryFn: ({ signal }) => fetchMesAlerts(supabase, signal, contextScope?.clientLot ? { client_lot_id: contextScope.clientLot } : {}),
+    ...MES_ALERT_QUERY_OPTIONS,
+    refetchInterval: false,
     staleTime: 60000,
   });
   const filteredAlerts = alertPage?.alerts || [];
@@ -324,7 +328,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
     setResolvingAlert(null);
     setResolutionNote('');
     setFilterSeverity('all'); setFilterCell('all'); setFilterType('all');
-    setFilterGeneralLot('all'); setFilterStatus('unresolved');
+    setFilterGeneralLot(contextScope?.generalLot || 'all'); setFilterStatus('unresolved');
     if (previousScope.current !== scopeKey) onDetailClose?.();
     previousScope.current = scopeKey;
   }, [scopeKey]);
@@ -332,7 +336,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
   // Buscar histórico de ações
   const { data: actionHistory = [], refetch: refetchHistory, isError: historyError } = useQuery({
     queryKey: ['alert-action-history', ...cacheScope],
-    enabled: !detailsOnly,
+    enabled: !detailsOnly && !contextScope?.clientLot,
     queryFn: async () => {
       try {
         const { data, error } = await supabase
@@ -354,7 +358,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
         throw error;
       }
     },
-    refetchInterval: 15000,
+    ...MES_ALERT_QUERY_OPTIONS,
   });
 
   // Filtros dinâmicos calculados a partir dos dados retornados
@@ -370,8 +374,9 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
 
   const generalLots = useMemo(() => {
     const set = new Set(facets.map(a => a.metadata?.general_lot_code).filter(Boolean));
+    if (contextScope?.generalLot) set.add(contextScope.generalLot);
     return ['all', ...Array.from(set)];
-  }, [facets]);
+  }, [facets, contextScope?.generalLot]);
 
   const handleOpenAlertDetails = async (alert) => {
     const request = ++detailRequest.current;
@@ -408,7 +413,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
       const loadPiecesByIds = async (ids) => {
         const cleanIds = Array.from(new Set((ids || []).filter(Boolean)));
         if (!cleanIds.length) return [];
-        const { data: pieces, error: piecesError } = await supabase
+        let query = supabase
           .from('production_pieces')
           .select(`
             *,
@@ -431,6 +436,8 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
             )
           `)
           .in('id', cleanIds);
+        if (contextScope?.clientLot) query = query.eq('lot_id', contextScope.clientLot);
+        const { data: pieces, error: piecesError } = await query;
         if (piecesError) throw piecesError;
         const order = new Map(cleanIds.map((id, index) => [id, index]));
         return (pieces || []).sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
@@ -450,6 +457,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
             .order('created_at', { ascending: false })
             .limit(30);
           if (alert.cell) query = query.eq('cell_name', alert.cell);
+          if (contextScope?.clientLot) query = query.eq('lot_id', contextScope.clientLot);
           return query;
         };
 
@@ -473,9 +481,8 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
             .select(select)
             .order('created_at', { ascending: false })
             .limit(metadata.event_id ? 1 : 30);
-          if (metadata.event_id) {
-            return query.eq('id', metadata.event_id);
-          }
+          if (contextScope?.clientLot) query = query.eq('lot_id', contextScope.clientLot);
+          if (metadata.event_id) return query.eq('id', metadata.event_id);
           query = query
             .gte('created_at', start)
             .lte('created_at', end)
@@ -497,12 +504,15 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
       if (pieceIds.length > 0) {
         piecesData = await loadPiecesByIds(pieceIds);
         pieceData = piecesData.find((p) => p.id === pieceId) || piecesData[0] || null;
+        // Grouped alerts can span orders. Readings and actions follow only the
+        // pieces actually returned under the selected client-lot scope.
+        const scopedPieceIds = piecesData.map(piece => piece.id);
 
-        const { data: readings } = await supabase
+        const { data: readings } = scopedPieceIds.length ? await supabase
           .from('production_stage_readings')
           .select('id, piece_id, operator, machine_name, cell_name, step_name, created_at, tag_value, piece_code, load_number, status')
-          .in('piece_id', pieceIds)
-          .order('created_at', { ascending: false });
+          .in('piece_id', scopedPieceIds)
+          .order('created_at', { ascending: false }) : { data: [] };
 
         if (readings) {
           readings.forEach((reading) => {
@@ -513,12 +523,12 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
           lastReading = readings[0] || null;
         }
 
-        const { data: activeReplacements } = await supabase
+        const { data: activeReplacements } = scopedPieceIds.length ? await supabase
           .from('replacement_orders')
           .select('id, original_piece_id, replacement_code, status, priority, created_at')
-          .in('original_piece_id', pieceIds)
+          .in('original_piece_id', scopedPieceIds)
           .not('status', 'in', '(completed,cancelled)')
-          .order('created_at', { ascending: false });
+          .order('created_at', { ascending: false }) : { data: [] };
 
         if (activeReplacements) {
           activeReplacements.forEach((order) => {
@@ -581,7 +591,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
         lastReading = duplicateReadings[0] || collectionEvents[0] || null;
       }
 
-      const resolvedLotId = lotId || pieceData?.lot_id || piecesData[0]?.lot_id || duplicateReadings[0]?.lot_id || collectionEvents[0]?.lot_id;
+      const resolvedLotId = contextScope?.clientLot || lotId || pieceData?.lot_id || piecesData[0]?.lot_id || duplicateReadings[0]?.lot_id || collectionEvents[0]?.lot_id;
       if (resolvedLotId) {
         const { data: lot } = await supabase
           .from('production_lots')
@@ -677,6 +687,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
 
   // Solicitar observação de resolução
   const askForResolutionNote = (alert) => {
+    if (contextScope?.clientLot) return;
     setResolvingAlert(alert);
     setResolutionNote('');
   };
@@ -791,6 +802,16 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
   return (
     <div className="space-y-6">
       {!detailsOnly && <>
+      {contextScope?.clientLot && (
+        <div role="status" className="rounded-xl border border-amber-200 bg-amber-50/50 p-4 text-sm space-y-2">
+          <p className="font-semibold">Alerta de Fluxo · Lote {contextScope.generalLot || 'selecionado'} · Pedido {contextScope.order || 'selecionado'}</p>
+          <p>Os alertas e seus detalhes estão limitados às peças deste pedido. Alertas agrupados podem ter uma mensagem geral; a lista de peças respeita o pedido selecionado.</p>
+          <div className="flex flex-wrap gap-4 text-xs underline">
+            <Link to={contextScope.backUrl}>Voltar à integridade deste pedido</Link>
+            <Link to="/alertas-mes">Ver central completa</Link>
+          </div>
+        </div>
+      )}
       {/* Cabeçalho */}
       <div className="flex items-center justify-between gap-4 flex-wrap pb-2">
         <div>
@@ -800,6 +821,13 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
+          <Button variant="outline" className="gap-2 text-xs h-9" onClick={() => {
+            void refetch();
+            void qc.invalidateQueries({ queryKey: ['all-alerts-list', 'operational-summary', ...cacheScope] });
+            void qc.invalidateQueries({ queryKey: ['all-alerts-list', 'facets', ...cacheScope] });
+            void qc.invalidateQueries({ queryKey: ['unresolved-alerts-list'] });
+            if (!contextScope?.clientLot) void refetchHistory();
+          }}><RefreshCw className="h-4 w-4" /> Atualizar alertas</Button>
           <Button
             className="gap-2 bg-rose-600 hover:bg-rose-700 text-white text-xs h-9 shadow-sm"
             onClick={handleRunDiagnostics}
@@ -841,6 +869,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
           </label>
           <select
             id="filter-general-lot"
+            disabled={Boolean(contextScope?.clientLot)}
             value={filterGeneralLot}
             onChange={(e) => { setPage(0); setFilterGeneralLot(e.target.value); }}
             className="w-full bg-background border border-border/80 rounded-xl px-2.5 py-1.5 text-xs focus:ring-1 focus:ring-rose-500 focus:outline-none font-mono"
@@ -906,7 +935,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
       </div>
 
       {(filterSeverity !== 'all' || filterCell !== 'all' || filterType !== 'all' || filterGeneralLot !== 'all' || filterStatus !== 'unresolved') &&
-        <Button variant="outline" size="sm" onClick={() => { setPage(0); setFilterSeverity('all'); setFilterCell('all'); setFilterType('all'); setFilterGeneralLot('all'); setFilterStatus('unresolved'); }}>Limpar filtros e ver todos os ativos</Button>}
+        <Button variant="outline" size="sm" onClick={() => { setPage(0); setFilterSeverity('all'); setFilterCell('all'); setFilterType('all'); setFilterGeneralLot(contextScope?.generalLot || 'all'); setFilterStatus('unresolved'); }}>{contextScope?.clientLot ? 'Limpar filtros deste pedido' : 'Limpar filtros e ver todos os ativos'}</Button>}
       <MesAlertOverview summary={summary} ready={!summaryError && !summaryPending && !isError}
         onRetentions={() => { setPage(0); setFilterStatus('unresolved'); setFilterSeverity('all'); setFilterType('stuck_pieces_group'); }}
         onLot={lot => { setPage(0); setFilterStatus('unresolved'); setFilterSeverity('all'); setFilterType('stuck_pieces_group'); setFilterGeneralLot(lot || 'all'); }} />
@@ -975,8 +1004,8 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
               </CardContent>
             </Card>
 
-            {/* Histórico Recente de Ações */}
-            <Card className="border-border/60 shadow-sm bg-card">
+            {/* The global action history is not a history of this order. */}
+            {!contextScope?.clientLot && <Card className="border-border/60 shadow-sm bg-card">
               <CardHeader className="pb-3">
                 <CardTitle className="text-sm font-bold flex items-center gap-2">
                   <History className="w-4 h-4 text-indigo-500" /> Histórico de Resoluções
@@ -1032,7 +1061,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
                   </div>
                 )}
               </CardContent>
-            </Card>
+            </Card>}
           </div>
 
           {/* Lista de Alertas */}
@@ -1040,8 +1069,8 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs" aria-label="Paginação dos alertas">
               <span>{totalAlerts} alerta(s) · Página {page + 1} de {Math.max(1, Math.ceil(totalAlerts / 40))}</span>
               <div className="flex gap-2">
-                <Button variant="outline" size="sm" disabled={page === 0 || isFetching} onClick={() => setPage(value => value - 1)}>Anterior</Button>
-                <Button variant="outline" size="sm" disabled={(page + 1) * 40 >= totalAlerts || isFetching} onClick={() => setPage(value => value + 1)}>Próxima</Button>
+                <Button variant="outline" size="sm" disabled={page === 0 || isLoading} onClick={() => setPage(value => value - 1)}>Anterior</Button>
+                <Button variant="outline" size="sm" disabled={(page + 1) * 40 >= totalAlerts || isLoading} onClick={() => setPage(value => value + 1)}>Próxima</Button>
               </div>
             </div>
             {filteredAlerts.map(alert => {
@@ -1178,7 +1207,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
                         >
                           Abrir Detalhes
                         </Button>
-                        {!isResolved && (
+                        {!isResolved && !contextScope?.clientLot && (
                           <Button
                             size="sm"
                             variant="ghost"

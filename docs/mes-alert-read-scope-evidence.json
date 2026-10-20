@@ -1,0 +1,122 @@
+{
+  "observedOn": "2026-10-20",
+  "project": "ac-prod/uozuzdfvnufsjsonswag",
+  "scope": {
+    "role": "authenticated",
+    "profile": "Embalagem",
+    "profileRole": "quality_manager",
+    "sector": "LSM"
+  },
+  "measurement": {
+    "transaction": "READ ONLY; statement_timeout=6s; ROLLBACK",
+    "concurrency": "sequential",
+    "capacityClaim": false
+  },
+  "migrations": {
+    "policy": "20261020154729",
+    "context": "20261020155346"
+  },
+  "baseline": {
+    "allCount": 2003,
+    "pendingCount": 1235,
+    "orderedIdsMd5": "cc8495a5d89248d25afe33e9a6fa88b8",
+    "executionMs": {
+      "page40": 5584.255,
+      "summary": 3632.311,
+      "pendingCount": 3497.793
+    }
+  },
+  "afterPolicy": {
+    "executionMs": {
+      "page40": 139.878,
+      "summary": 122.539,
+      "pendingCount": 85.767
+    },
+    "set": {
+      "hash": "cc8495a5d89248d25afe33e9a6fa88b8",
+      "count": 2003,
+      "pending": 1235
+    },
+    "policy": "8c433bed9a085fd658f8fd19de2d86bc"
+  },
+  "afterContext": {
+    "executionMs": {
+      "contextPage40": 757.496,
+      "contextSummary": 775.014,
+      "globalPage40": 114.555
+    },
+    "global": {
+      "hash": "cc8495a5d89248d25afe33e9a6fa88b8",
+      "count": 2003,
+      "pending": 1235
+    },
+    "context": [
+      {
+        "ids": [
+          "094df24e-8937-43bc-a336-9132f9fb4108",
+          "e6cc20d8-b579-4a7d-b8d8-c1f59d6706af"
+        ],
+        "kind": "stuck_pieces_group",
+        "count": "2",
+        "order": "146390",
+        "context_scoped": "true",
+        "general_lot_code": "15921"
+      }
+    ],
+    "summary": {
+      "groups": [
+        {
+          "cell": "Corte",
+          "_count": 1,
+          "metadata": {
+            "type": "stuck_pieces_group",
+            "piece_count": 2,
+            "general_lot_code": "15921"
+          },
+          "resolved": false,
+          "severity": "warning",
+          "triggered_at": "2026-10-18T12:00:00Z"
+        }
+      ],
+      "complete": true
+    },
+    "raw_scoping_flags": 0,
+    "functionMetadata": {
+      "acl": "{postgres=X/postgres,service_role=X/postgres,authenticated=X/postgres}",
+      "hash": "557b03aaa5766f068d6d970937582ca2",
+      "owner": "postgres",
+      "config": [
+        "search_path=public, pg_temp"
+      ],
+      "volatility": "s",
+      "security_definer": false
+    },
+    "summaryFunctionMd5": "c71e076954645ff7ef384a0ea1e5af59"
+  },
+  "authorizationGuards": {
+    "helperMd5": {
+      "private.sector_can_read_cell(text)": "8d8a9f67c2ddafbc1f3e8b808fee4a79",
+      "private.sector_readable_cell_keys()": "e98dda5503530b4ea809d17d86933f73",
+      "public.profile_can_access_cell(text)": "f7e1e107a40fad798ff3e3146f362c93",
+      "private.current_profile_authorized_cells()": "6a79840a966c5cd53b8610f9bc740f54"
+    },
+    "restrictivePolicyMd5": {
+      "sector_read_boundary": "0ae70326c9530e08b519cc8d68758d25",
+      "workspace_selected_read": "090ba57504c5a6b89709f3727b1f6b8e"
+    },
+    "workspaceViewMd5PrettyFalse": "08ab07c8b745bee718eedb18d51cf644",
+    "workspaceViewMd5PrettyTrue": "6197aea59a3ad1a86110b5e202a4ca20",
+    "workspaceViewEqualToBaseline": true
+  },
+  "securityPostflight": {
+    "anonymous": "42501 permission denied for function",
+    "foreignSector": "42501 WORKSPACE_ACCESS_DENIED",
+    "emptyContextIdCount": 0
+  },
+  "isolatedChecks": {
+    "policy": 45,
+    "policyScenarios": 14,
+    "context": 36
+  },
+  "unchangedBusinessScope": "No business DML in migrations; same global alert IDs/counts; context projection is absent in stored alert metadata. Full-row historical checksum was not captured before migration."
+}

@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabaseClient';
 import { getDeviceId } from '@/lib/operatorSessionService';
+import { beginWorkspaceExport } from '@/lib/workspaceExportGuard';
 
 export const REPLACEMENT_EVENT_KIND = 'replacement_stage';
 
@@ -222,41 +223,24 @@ export function calculateReplacementAdminSummary(orders, now = new Date()) {
   });
 }
 
-export async function getReplacementKpis() {
-  const { data, error } = await supabase
-    .from('replacement_orders')
-    .select('id, status, priority, reason, origin_cell_name, created_at, completed_at')
-    .order('created_at', { ascending: false })
-    .limit(2000);
+export async function getReplacementKpis({ signal } = {}) {
+  const assertWorkspace = beginWorkspaceExport();
+  let query = supabase.rpc('get_replacement_kpis_v1');
+  if (signal) query = query.abortSignal(signal);
+  const { data, error } = await query;
+  assertWorkspace();
   if (error) throw error;
-
-  const now = Date.now();
-  const summary = (data || []).reduce((result, order) => {
-    const status = order.status;
-    if (status === 'requested' || status === 'Reposição solicitada') result.requested += 1;
-    if (status === 'under_review') result.underReview += 1;
-    if (status === 'approved') result.approved += 1;
-    if (status === 'released') result.released += 1;
-    if (status === 'in_production' || status === 'Reposição em produção') result.inProduction += 1;
-    if (status === 'completed' || status === 'Finalizada') {
-      result.completed += 1;
-      if (order.completed_at) {
-        result.completedHours += Math.max((new Date(order.completed_at).getTime() - new Date(order.created_at).getTime()) / 3_600_000, 0);
-      }
-    }
-    if (status === 'cancelled' || status === 'Cancelada') result.cancelled += 1;
-    if (OPEN_STATUSES.has(status) && now - new Date(order.created_at).getTime() > 86_400_000) result.delayed += 1;
-    return result;
-  }, {
-    requested: 0, underReview: 0, approved: 0, released: 0,
-    inProduction: 0, completed: 0, cancelled: 0, delayed: 0,
-    completedHours: 0,
-  });
-
-  return {
-    ...summary,
-    avgHours: summary.completed > 0 ? Math.round(summary.completedHours / summary.completed) : 0,
-  };
+  const counts = ['requested', 'underReview', 'approved', 'released', 'inProduction', 'completed', 'cancelled', 'delayed', 'total', 'active', 'closed'];
+  if (data?.version !== 1 || data.complete !== true || !Number.isFinite(Date.parse(data.as_of))
+    || counts.some(key => !Number.isSafeInteger(data[key]) || data[key] < 0)
+    || !Number.isFinite(data.completedHours) || data.completedHours < 0
+    || !Number.isSafeInteger(data.avgHours) || data.avgHours < 0
+    || data.active !== data.requested + data.underReview + data.approved + data.released + data.inProduction
+    || data.closed !== data.completed + data.cancelled || data.total !== data.active + data.closed
+    || data.delayed > data.active) {
+    throw new Error('Não foi possível confirmar os totais de reposição. Atualize os indicadores para tentar novamente.');
+  }
+  return data;
 }
 
 export async function getActiveReplacementOperators() {

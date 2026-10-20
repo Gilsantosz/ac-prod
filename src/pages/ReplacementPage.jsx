@@ -26,6 +26,7 @@ import {
   releaseReplacement,
 } from '@/lib/replacementService';
 import { getCanonicalReplacementOrders } from '@/lib/replacementCanonicalService';
+import { replacementStatusMatchesTab, replacementTabStatuses } from '@/lib/replacementStatus.mjs';
 import { generateReplacementPdfReport } from '@/lib/reports/replacementPdfReportService';
 import ExportReportMenu from '@/components/reports/ExportReportMenu';
 import { fetchReplacementReportRows } from '@/lib/reports/replacementReportData';
@@ -39,9 +40,6 @@ import ReplacementBatchPrintModal from '@/components/replacement/ReplacementBatc
 import ReplacementHistoryModal from '@/components/replacement/ReplacementHistoryModal';
 import LabelTemplateConfigModal from '@/components/replacement/LabelTemplateConfigModal';
 import ReplacementForceCompleteModal from '@/components/replacement/ReplacementForceCompleteModal';
-
-const ACTIVE_STATUSES = ['requested', 'under_review', 'approved', 'released', 'in_production'];
-const CLOSED_STATUSES = ['completed', 'cancelled'];
 
 export default function ReplacementPage() {
   const { user } = useAuth();
@@ -75,10 +73,13 @@ export default function ReplacementPage() {
     admin: user?.role === 'admin',
   };
 
-  const { data: kpis = {}, refetch: refetchKpis } = useQuery({
-    queryKey: ['replacement-kpis'],
-    queryFn: getReplacementKpis,
-    refetchInterval: 15_000,
+  const { data: kpis, isError: kpisError, refetch: refetchKpis } = useQuery({
+    queryKey: ['replacement-kpis', workspace?.context?.id, workspace?.context?.generation, user?.id, user?.permission_version],
+    queryFn: ({ signal }) => getReplacementKpis({ signal }),
+    staleTime: 30_000,
+    refetchInterval: query => query.state.error ? false : 30_000,
+    retry: false,
+    meta: { manualRecoveryOnError: true, minRefreshIntervalMs: 30_000 },
   });
 
   const { data: activeOperators = [] } = useQuery({
@@ -100,7 +101,7 @@ export default function ReplacementPage() {
       priority: priorityFilter !== 'all' ? priorityFilter : null,
       search: search.trim() || null,
       searchMode, signal,
-      statuses: activeTab === 'active' ? ACTIVE_STATUSES : CLOSED_STATUSES,
+      statuses: replacementTabStatuses(activeTab),
       limit: 24, offset: page * 24,
     }),
     refetchInterval: 30_000,
@@ -108,17 +109,22 @@ export default function ReplacementPage() {
   });
 
   const filteredOrders = useMemo(() => (ordersData.orders || []).filter((order) => {
-    if (statusFilter !== 'all') return true;
-    return (activeTab === 'active' ? ACTIVE_STATUSES : CLOSED_STATUSES).includes(order.status);
+    return replacementStatusMatchesTab(order.status, activeTab)
+      && (statusFilter === 'all' || order.status === statusFilter);
   }), [activeTab, ordersData.orders, statusFilter]);
 
   useEffect(() => {
-    setSelectedIds((current) => current.filter((id) => filteredOrders.some((order) => order.id === id)));
+    setSelectedIds(current => {
+      const next = current.filter(id => filteredOrders.some(order => order.id === id));
+      return next.length === current.length ? current : next;
+    });
   }, [filteredOrders]);
 
   const selectedOrders = filteredOrders.filter((order) => selectedIds.includes(order.id));
   const printableSelected = selectedOrders.filter((order) => order.status !== 'cancelled');
-  const activeTotal = (kpis.requested || 0) + (kpis.underReview || 0) + (kpis.approved || 0) + (kpis.released || 0) + (kpis.inProduction || 0);
+  const activeTotal = kpis?.active ?? '—';
+  const closedTotal = kpis?.closed ?? '—';
+  const selectTab = tab => { setActiveTab(tab); setStatusFilter('all'); setPage(0); setSelectedIds([]); };
 
   const handleRefresh = () => {
     invalidateAllMesQueries(queryClient);
@@ -278,35 +284,36 @@ export default function ReplacementPage() {
       <section aria-label="Visão geral das reposições" className="space-y-3">
         <h2 className="text-lg font-bold">Visão geral</h2>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
-        <Kpi icon={ClipboardList} label="Solicitadas" value={kpis.requested} caption="Aguardando análise" tone="text-amber-600" />
-        <Kpi icon={CheckCircle2} label="Aprovadas" value={kpis.approved} caption="Prontas para liberar" tone="text-blue-600" />
-        <Kpi icon={Settings} label="Em produção" value={kpis.inProduction} caption="No chão de fábrica" tone="text-cyan-600" />
-        <Kpi icon={CheckCircle2} label="Concluídas" value={kpis.completed} caption="Peças finalizadas" tone="text-emerald-600" />
-        <Kpi icon={AlertTriangle} alert={kpis.delayed > 0} label="Atrasadas" value={kpis.delayed} caption="Mais de 24h abertas" tone="text-rose-600" />
-        <Kpi icon={Clock3} label="Tempo médio" value={formatAverageTime(kpis.avgHours)} caption={`${Math.round(kpis.avgHours || 0)} h · solicitação até conclusão`} />
+        <Kpi icon={ClipboardList} label="Solicitadas" value={kpis?.requested} caption="Aguardando análise" tone="text-amber-600" />
+        <Kpi icon={CheckCircle2} label="Aprovadas" value={kpis?.approved} caption="Prontas para liberar" tone="text-blue-600" />
+        <Kpi icon={Settings} label="Em produção" value={kpis?.inProduction} caption="No chão de fábrica" tone="text-cyan-600" />
+        <Kpi icon={CheckCircle2} label="Concluídas" value={kpis?.completed} caption="Peças finalizadas" tone="text-emerald-600" />
+        <Kpi icon={AlertTriangle} alert={kpis?.delayed > 0} label="Atrasadas" value={kpis?.delayed} caption="Mais de 24h abertas" tone="text-rose-600" />
+        <Kpi icon={Clock3} label="Tempo médio" value={kpis ? formatAverageTime(kpis.avgHours) : '—'} caption="Solicitação até conclusão" />
         </div>
+        {kpisError && <p role="alert" className="text-xs text-amber-800 dark:text-amber-200">Não foi possível atualizar os indicadores.{kpis ? ' Os totais exibidos são da última consulta confirmada.' : ' A fila e o histórico continuam disponíveis.'} <button type="button" className="font-semibold underline" onClick={() => refetchKpis()}>Atualizar indicadores</button></p>}
       </section>
 
       <section className="space-y-4 rounded-2xl border border-border/60 bg-card p-4 shadow-sm">
         <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
           <div className="flex flex-wrap text-sm font-bold">
-            <TabButton active={activeTab === 'active'} onClick={() => { setActiveTab('active'); setStatusFilter('all'); }} icon={List}>
+            <TabButton active={activeTab === 'active'} onClick={() => selectTab('active')} icon={List}>
               Fila ativa ({activeTotal})
             </TabButton>
-            <TabButton active={activeTab === 'completed'} onClick={() => { setActiveTab('completed'); setStatusFilter('all'); }} icon={CheckCircle2} completed>
-              Histórico e concluídas ({kpis.completed || 0})
+            <TabButton active={activeTab === 'completed'} onClick={() => selectTab('completed')} icon={CheckCircle2} completed>
+              Histórico e concluídas ({closedTotal})
             </TabButton>
           </div>
-          {kpis.delayed > 0 && <span className="inline-flex w-fit items-center gap-2 rounded-lg bg-rose-500/10 px-3 py-1.5 text-xs font-bold text-rose-600"><AlertTriangle className="h-4 w-4" />{kpis.delayed} atrasadas</span>}
+          {kpis?.delayed > 0 && <span className="inline-flex w-fit items-center gap-2 rounded-lg bg-rose-500/10 px-3 py-1.5 text-xs font-bold text-rose-600"><AlertTriangle className="h-4 w-4" />{kpis.delayed} atrasadas</span>}
         </div>
         <div className="flex flex-wrap items-center gap-3 border-t border-border/40 pt-3 text-xs">
           <div className="w-full xl:max-w-xl"><ReplacementSearch mode={searchMode} onModeChange={setSearchMode} value={searchDraft} onChange={setSearchDraft} /></div>
           <label className="flex items-center gap-2 font-semibold text-muted-foreground">
             Status
             <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="h-9 rounded-lg border border-input bg-background px-2 text-xs font-medium text-foreground">
-              <option value="all">Todos</option><option value="requested">Solicitadas</option><option value="under_review">Em análise</option>
-              <option value="approved">Aprovadas</option><option value="released">Liberadas</option><option value="in_production">Em produção</option>
-              <option value="completed">Concluídas</option><option value="cancelled">Canceladas</option>
+              <option value="all">Todos</option>
+              {activeTab === 'active' ? <><option value="requested">Solicitadas</option><option value="under_review">Em análise</option><option value="approved">Aprovadas</option><option value="released">Liberadas</option><option value="in_production">Em produção</option></>
+                : <><option value="completed">Concluídas</option><option value="cancelled">Canceladas</option></>}
             </select>
           </label>
           <label className="flex items-center gap-2 font-semibold text-muted-foreground">
@@ -318,6 +325,7 @@ export default function ReplacementPage() {
           <Button variant="link" size="sm" className="text-muted-foreground" onClick={() => { setSearchDraft(''); setSearch(''); setSearchMode('all'); setStatusFilter('all'); setPriorityFilter('all'); setPage(0); }}>Limpar filtros</Button>
         </div>
 
+      {activeTab === 'completed' && <p className="text-xs text-muted-foreground">As reposições concluídas e canceladas permanecem neste histórico vinculadas ao lote, inclusive enquanto houver peças pendentes.</p>}
       <div className="flex flex-col justify-between gap-3 border-t border-border/40 pt-3 text-xs sm:flex-row sm:items-center">
         <div className="flex flex-wrap items-center gap-3">
           <Button variant="ghost" size="sm" onClick={toggleAll} className="h-8 font-bold">
@@ -400,8 +408,8 @@ export function formatAverageTime(hours = 0) {
   return value >= 24 ? `${Math.floor(value / 24)} d ${value % 24} h` : `${value} h`;
 }
 
-function Kpi({ icon: Icon, label, value = 0, caption, tone = 'text-foreground', alert = false }) {
-  return <div className={`rounded-2xl border bg-card p-4 shadow-sm ${alert ? 'border-rose-400 bg-rose-500/5' : 'border-border/60'}`}><p className="flex items-center gap-3 text-sm font-semibold"><Icon className={`h-5 w-5 shrink-0 ${tone}`} />{label}</p><p className={`mt-3 text-3xl font-black tabular-nums ${tone}`}>{value ?? 0}</p><p className="mt-2 text-xs text-muted-foreground">{caption}</p></div>;
+function Kpi({ icon: Icon, label, value, caption, tone = 'text-foreground', alert = false }) {
+  return <div className={`rounded-2xl border bg-card p-4 shadow-sm ${alert ? 'border-rose-400 bg-rose-500/5' : 'border-border/60'}`}><p className="flex items-center gap-3 text-sm font-semibold"><Icon className={`h-5 w-5 shrink-0 ${tone}`} />{label}</p><p className={`mt-3 text-3xl font-black tabular-nums ${tone}`}>{value ?? '—'}</p><p className="mt-2 text-xs text-muted-foreground">{caption}</p></div>;
 }
 
 function TabButton({ active, onClick, icon: Icon, children }) {
