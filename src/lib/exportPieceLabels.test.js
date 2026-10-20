@@ -150,11 +150,12 @@ describe('Etiquetas PDF vetoriais', () => {
     expect(page).toContain('(560 × 169 mm) Tj');
     expect(page).not.toMatch(/Desenho sem escala|DESENHO NÃO OFICIAL|Esquema pelas medidas|Não substitui/);
   });
-  it('imprime os programas dos dois lados sem trocar o código principal de usinagem', async () => {
+  it('imprime os programas dos dois lados em texto e códigos de barras sem reutilizar o código legado', async () => {
     const doc = await createPieceLabelsPdf([{ ...labels()[0], USINAGEM_LADO_A: 'FUN01023A', USINAGEM_LADO_B: 'FUN01023B', DESCRICAO_MEDIDAS_AMBIGUA: true }]);
     const page = pdfPage(doc);
     expect(page).toContain('Usinagem A: FUN01023A'); expect(page).toContain('Usinagem B: FUN01023B');
-    expect(page).toContain('(SOR03.000019541) Tj');
+    expect(page).toContain('(FUN01023A) Tj'); expect(page).toContain('(FUN01023B) Tj');
+    expect(page).not.toContain('(SOR03.000019541) Tj');
     expect(page).toContain('Medidas: 560 × 169 × 18 mm');
   });
   it('não repete um programa de usinagem no campo Mód. e mantém módulos distintos', async () => {
@@ -163,7 +164,8 @@ describe('Etiquetas PDF vetoriais', () => {
     const page = pdfPage(doc);
     expect(page).not.toContain('Mód.:');
     expect(page).toContain('ID PCP:');
-    expect(page.match(/GAV00346432A/g)).toHaveLength(1);
+    expect(page.match(/\(Usinagem A: GAV00346432A\) Tj/g)).toHaveLength(1);
+    expect(page.match(/\(GAV00346432A\) Tj/g)).toHaveLength(1);
     const distinct = await createPieceLabelsPdf([{ ...data, MODULO: 'MOD-REAL' }]);
     expect(pdfPage(distinct)).toContain('Mód.: MOD-REAL');
   });

@@ -8,7 +8,8 @@ function workerFixture({ base = '/', revision = 'new-index-revision' } = {}) {
   const plugins = [];
   const listeners = new Map();
   const scope = 'https://example.test' + base;
-  const self = { registration: { scope }, location: new URL(scope), __WB_MANIFEST: [{ url: 'index.html', revision }], skipWaiting: vi.fn(), addEventListener: (event, callback) => listeners.set(event, callback) };
+  const clients = { matchAll: vi.fn(async () => [{ id: 'empty-startup', url: scope + 'consulta-pedidos' }]) };
+  const self = { registration: { scope }, clients, location: new URL(scope), __WB_MANIFEST: [{ url: 'index.html', revision }], skipWaiting: vi.fn(), addEventListener: (event, callback) => listeners.set(event, callback) };
   class Strategy { constructor(options) { this.options = options; } }
   class Fallback { constructor(options) { this.options = options; } }
   const cacheNames = ['workbox-precache-kept', 'auth-fixture', 'pending-fixture', 'leoflow-navigation-old', 'leoflow-navigation-' + revision];
@@ -16,7 +17,12 @@ function workerFixture({ base = '/', revision = 'new-index-revision' } = {}) {
   const timeout = vi.fn(ms => ({ deadlineMs: ms }));
   class Request { constructor(request, options) { this.original = request; this.options = options; } }
   vm.runInNewContext(source, { self, URL, Request, AbortSignal: { timeout }, caches, clientsClaim: vi.fn(), registerRoute: (...args) => calls.push({ kind: 'route', args }), precacheAndRoute: manifest => calls.push({ kind: 'precache', manifest }), addPlugins: items => plugins.push(...items), cleanupOutdatedCaches: vi.fn(), NetworkFirst: Strategy, NetworkOnly: Strategy, PrecacheFallbackPlugin: Fallback });
-  return { self, calls, plugins, listeners, caches, timeout };
+  const message = async (data, source = { id: 'empty-startup' }) => {
+    let completion;
+    listeners.get('message')({ data, source, waitUntil: promise => { completion = promise; } });
+    await completion;
+  };
+  return { self, calls, plugins, listeners, caches, timeout, clients, message };
 }
 
 describe('service-worker navigation and precache policy', () => {
@@ -74,11 +80,47 @@ describe('service-worker navigation and precache policy', () => {
     expect(await worker.plugins[0].cachedResponseWillBeUsed({ request, cachedResponse: undefined })).toBe(null);
   });
 
-  it('uses a new navigation cache for a new HTML revision and accepts the existing update message', () => {
+  it('uses a new navigation cache for a new HTML revision without activating or deleting the previous release', () => {
     const first = workerFixture({ revision: 'one' });
     const second = workerFixture({ revision: 'two' });
     expect(first.calls[0].args[1].options.cacheName).not.toBe(second.calls[0].args[1].options.cacheName);
-    first.listeners.get('message')({ data: { type: 'SKIP_WAITING' } });
-    expect(first.self.skipWaiting).toHaveBeenCalledTimes(2);
+    expect(first.self.skipWaiting).not.toHaveBeenCalled();
+    expect(second.self.skipWaiting).not.toHaveBeenCalled();
+    expect(first.caches.delete).not.toHaveBeenCalled();
+    expect(second.caches.delete).not.toHaveBeenCalled();
+  });
+
+  it('ignores takeover requests from old mounted updaters and accepts explicit empty-startup recovery', async () => {
+    const worker = workerFixture();
+    await worker.message({ type: 'SKIP_WAITING' });
+    await worker.message({ type: 'UNRELATED' });
+    await worker.message({ type: 'SKIP_WAITING', reason: 'empty-app-startup' }, null);
+    expect(worker.self.skipWaiting).not.toHaveBeenCalled();
+    expect(worker.clients.matchAll).not.toHaveBeenCalled();
+    await worker.message({ type: 'SKIP_WAITING', reason: 'empty-app-startup' });
+    expect(worker.clients.matchAll).toHaveBeenCalledWith({ type: 'window', includeUncontrolled: true });
+    expect(worker.self.skipWaiting).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps an update waiting while a second page may still need the previous release', async () => {
+    const worker = workerFixture();
+    worker.clients.matchAll.mockResolvedValue([
+      { id: 'empty-startup', url: 'https://example.test/consulta-pedidos' },
+      { id: 'mounted-pcp', url: 'https://example.test/pcp' },
+    ]);
+    await worker.message({ type: 'SKIP_WAITING', reason: 'empty-app-startup' });
+    expect(worker.self.skipWaiting).not.toHaveBeenCalled();
+  });
+
+  it('limits recovery to the worker scope and the requesting client', async () => {
+    const worker = workerFixture({ base: '/ac-prod/' });
+    worker.clients.matchAll.mockResolvedValue([
+      { id: 'empty-startup', url: 'https://example.test/ac-prod/consulta-pedidos' },
+      { id: 'outside-scope', url: 'https://example.test/other-app' },
+    ]);
+    await worker.message({ type: 'SKIP_WAITING', reason: 'empty-app-startup' }, { id: 'outside-scope' });
+    expect(worker.self.skipWaiting).not.toHaveBeenCalled();
+    await worker.message({ type: 'SKIP_WAITING', reason: 'empty-app-startup' });
+    expect(worker.self.skipWaiting).toHaveBeenCalledTimes(1);
   });
 });

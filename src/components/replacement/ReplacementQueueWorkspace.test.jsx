@@ -7,7 +7,7 @@ vi.mock('@/lib/replacementCanonicalService', () => ({ getCanonicalReplacementOrd
 vi.mock('@/lib/replacementPieceDrawingService', () => ({ loadReplacementPieceDrawing: mocks.drawing }));
 vi.mock('@/components/replacement/ReplacementLabelPreviewModal', () => ({ default: () => <div>Impressão solicitada</div> }));
 import ReplacementQueueWorkspace from './ReplacementQueueWorkspace';
-const records = [0,1].map(n => ({ id: `o${n}`, replacement_order_id: `o${n}`, replacement_code: `REP-${n}`, canonical_barcode: `1009311${n+6}`, general_lot_code: '15921', order_number: '146390', status: 'released', current_step: 'edge', completed_steps: ['cut'], route_steps: ['cut','edge'], original_piece: { id: `p${n}`, traceability_code: `1009311${n+6}`, piece_code: 'FUN01.000232339', piece_name: `FUNDO ${n}`, length: 2500, width: 986.5, thickness: 6, material: 'MDF OFF WHITE 2750X1850X6MM' } }));
+const records = [0,1].map(n => ({ id: `o${n}`, replacement_order_id: `o${n}`, replacement_code: `REP-${n}`, canonical_barcode: `1009311${n+6}`, general_lot_code: '15921', order_number: '146390', status: 'released', current_step: 'edge', completed_steps: ['cut'], route_steps: ['cut','edge'], original_piece: { id: `p${n}`, traceability_code: `1009311${n+6}`, piece_code: 'FUN01.000232339', machining_side_a: 'SHARED_PROGRAM_A', machining_side_b: 'SHARED_PROGRAM_B', piece_name: `FUNDO ${n}`, length: 2500, width: 986.5, thickness: 6, material: 'MDF OFF WHITE 2750X1850X6MM' } }));
 beforeEach(() => { cleanup(); mocks.context.mockImplementation(async id => records.find(row => row.id === id)); mocks.drawing.mockResolvedValue({ label: null, warnings: [] }); });
 describe('ficha de reposição na própria página', () => {
   it('filtra pelo nome parcial sem acentos usando o seletor Nome da peça', async () => {
@@ -43,7 +43,7 @@ describe('ficha de reposição na própria página', () => {
     expect(screen.getByText('6 mm')).toBeInTheDocument();
     const user = userEvent.setup();
     await user.selectOptions(screen.getByLabelText('Pesquisar reposição por'),'machining');
-    await user.type(screen.getByLabelText('Busca de peças para reposição'),'FUN01.000232339');
+    await user.type(screen.getByLabelText('Busca de peças para reposição'),'SHARED_PROGRAM_A');
     expect(within(screen.getByRole('complementary')).getAllByRole('button')).toHaveLength(2);
     await user.click(within(screen.getByRole('complementary')).getByRole('button', { name: /REP-1/ }));
     expect(await screen.findByRole('heading',{name:'FUNDO 1',exact:true})).toBeInTheDocument();

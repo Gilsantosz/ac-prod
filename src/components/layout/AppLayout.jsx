@@ -146,13 +146,13 @@ function AppShell() {
               {expanded && <motion.span initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="whitespace-nowrap font-display text-lg font-extrabold tracking-tight">Leo Flow</motion.span>}
             </Link>
 
-            <div className={cn('shrink-0 border-b border-border/60', expanded ? 'px-4 py-2' : 'flex justify-center py-1')}><SectorSwitcher compact iconOnly={!expanded} /></div>
+            <div className={cn('grid h-[57px] shrink-0 items-center border-b border-border/60', expanded ? 'px-4' : 'justify-items-center')}><SectorSwitcher compact iconOnly={!expanded} /></div>
             <nav className="flex-1 select-none space-y-4 overflow-y-auto overflow-x-hidden px-2 py-3">
               <NavigationGroups items={visibleNav} pathname={location.pathname} expanded={expanded} />
             </nav>
 
-            <div className={cn('shrink-0 space-y-2 border-t border-border/60 p-3', !expanded && 'flex flex-col items-center')}>
-              <div className={cn('flex w-full items-center gap-2', !expanded ? 'flex-col' : 'justify-between')}>
+            <div className="flex shrink-0 flex-col items-center space-y-2 border-t border-border/60 p-3">
+              <div className={cn('flex w-full flex-col gap-2', !expanded ? 'items-center' : 'items-stretch')}>
                 <NotificationCenter
                   open={notificationsOpen}
                   onOpenChange={(open) => {
@@ -162,7 +162,7 @@ function AppShell() {
                   }}
                 />
                 <button
-                  className={cn('flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground', !expanded ? 'h-10 w-10 justify-center px-0' : 'flex-1')}
+                  className={cn('flex h-10 shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground', !expanded ? 'w-10 justify-center px-0' : 'w-full')}
                   onClick={() => setTheme((value) => (value === 'dark' ? 'light' : 'dark'))}
                   title={theme === 'dark' ? 'Ativar Modo Claro' : 'Ativar Modo Escuro'}
                 >
@@ -181,7 +181,7 @@ function AppShell() {
                   }}
                 >
                   <DropdownMenuTrigger asChild>
-                    <button className={cn('flex w-full items-center gap-3 rounded-xl px-3 py-2 transition-colors hover:bg-secondary focus:outline-none', !expanded && 'justify-center')} title={!expanded ? (user.name || user.email) : undefined}>
+                    <button className={cn('flex h-12 w-full items-center gap-3 rounded-xl px-3 py-2 transition-colors hover:bg-secondary focus:outline-none', !expanded && 'justify-center')} title={!expanded ? (user.name || user.email) : undefined}>
                       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#76FB91] text-sm font-extrabold text-black shadow-sm">{userInitials}</span>
                       {expanded && <span className="min-w-0 flex-1 text-left"><span className="block truncate text-xs font-bold leading-tight">{user.name || user.email}</span><span className="mt-0.5 block truncate text-[10px] capitalize leading-none text-muted-foreground">{user.role || 'Operador'}</span></span>}
                     </button>
@@ -254,13 +254,14 @@ function NavigationGroups({ items, pathname, expanded, mobile = false, onNavigat
     const groupItems = items.filter((item) => item.group === groupKey);
     if (groupItems.length === 0) return null;
     return (
-      <div key={groupKey} className="space-y-1">
-        {expanded && <h4 className={cn('mb-2 mt-2 text-[9px] font-bold uppercase leading-none tracking-widest text-muted-foreground opacity-65', mobile ? 'px-4' : 'px-3')}>{groupLabel}</h4>}
-        {groupItems.map((item) => {
+      <div key={groupKey} className="relative space-y-1">
+        {/* Desktop titles use the existing group gap so hovering never moves a link. */}
+        <h4 aria-hidden={!expanded} className={cn('whitespace-nowrap text-[9px] font-bold uppercase leading-none tracking-widest text-muted-foreground opacity-65', mobile ? 'mb-2 mt-2 px-4' : 'absolute -top-3 left-3', !expanded && 'invisible')}>{groupLabel}</h4>
+        {groupItems.map((item, index) => {
           const active = pathname === item.path || item.aliases?.some((alias) => pathname === alias.split('?')[0]);
           const Icon = item.icon;
           return (
-            <Link key={item.path} to={item.path} onClick={onNavigate} title={!expanded ? item.label : undefined} className={cn('group flex items-center gap-3 rounded-xl text-sm font-medium transition-all duration-200', mobile ? 'px-4 py-3' : 'px-3 py-2.5', !expanded && 'justify-center', active ? 'border border-[#76FB91]/30 bg-[#76FB91]/20 font-semibold text-foreground shadow-sm' : 'text-muted-foreground hover:bg-secondary hover:text-foreground')}>
+            <Link key={item.path} to={item.path} onClick={onNavigate} title={!expanded ? item.label : undefined} className={cn('group flex items-center gap-3 rounded-xl text-sm font-medium transition-all duration-200', mobile ? 'px-4 py-3' : 'px-3 py-2.5', !mobile && index === 0 && '!mt-0', !expanded && 'justify-center', active ? 'border border-[#76FB91]/30 bg-[#76FB91]/20 font-semibold text-foreground shadow-sm' : 'text-muted-foreground hover:bg-secondary hover:text-foreground')}>
               <Icon className={cn('h-4.5 w-4.5 shrink-0 transition-transform duration-200 group-hover:scale-110', active && 'text-[#2d9c4a]')} />
               {expanded && <span className="truncate whitespace-nowrap">{item.label}</span>}
             </Link>

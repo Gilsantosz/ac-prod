@@ -48,6 +48,7 @@ export function startProductionRealtimeRecovery(refresh, environment = globalThi
   let stopped = false;
   let interval = null;
   let cadence = null;
+  let connectionState = 'starting';
   const canRefresh = () => !stopped
     && environment.document?.visibilityState !== 'hidden'
     && environment.navigator?.onLine !== false;
@@ -61,11 +62,20 @@ export function startProductionRealtimeRecovery(refresh, environment = globalThi
   const onStatus = (status) => {
     if (stopped) return;
     if (status === 'SUBSCRIBED') {
+      const reconnecting = connectionState === 'disconnected';
+      connectionState = 'connected';
       schedule(PRODUCTION_RECOVERY_INTERVAL_MS);
-      recover();
+      // Mounted queries already perform their initial read. Invalidating on
+      // the first join launches a second read as soon as that one completes.
+      // A transport upgrade can also repeat SUBSCRIBED without a disconnect.
+      // Recover immediately only after a real connection loss; the watchdog
+      // still bounds undelivered events on an apparently healthy first join.
+      if (reconnecting) recover();
     } else if (['CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED'].includes(status)) {
+      const newlyDisconnected = connectionState !== 'disconnected';
+      connectionState = 'disconnected';
       schedule(PRODUCTION_DISCONNECTED_INTERVAL_MS);
-      recover();
+      if (newlyDisconnected) recover();
     }
   };
   environment.window?.addEventListener('online', recover);

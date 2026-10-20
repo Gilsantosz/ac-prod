@@ -43,3 +43,68 @@ test('mantém expansão enquanto o teclado navega dentro do menu', async ({ page
   await page.getByPlaceholder('Buscar por nome, login ou matrícula...').click();
   await expect.poll(async () => (await slot.boundingBox()).width).toBe(64);
 });
+
+const verticalGeometry = sidebar => sidebar.evaluate(element => {
+  const nav = element.querySelector('nav');
+  const footer = element.lastElementChild;
+  const vertical = item => ({ y: item.getBoundingClientRect().y, height: item.getBoundingClientRect().height });
+  return {
+    nav: { ...vertical(nav), scrollTop: nav.scrollTop, scrollHeight: nav.scrollHeight },
+    links: [...nav.querySelectorAll('a')].map(link => ({ path: link.pathname, ...vertical(link) })),
+    footer: vertical(footer),
+    footerButtons: [...footer.querySelectorAll('button')].map(vertical),
+  };
+});
+
+for (const viewport of [{ width: 1440, height: 1000 }, { width: 1366, height: 768 }]) {
+  test(`mantém posições verticais ao expandir, inclusive com rolagem: ${viewport.width}×${viewport.height}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    const sidebar = page.getByRole('complementary', { name: 'Navegação principal' });
+    const slot = page.getByTestId('desktop-sidebar-slot');
+    const nav = sidebar.locator('nav');
+    for (const position of ['top', 'bottom']) {
+      await page.mouse.move(700, 180);
+      await expect.poll(async () => (await slot.boundingBox()).width).toBe(64);
+      await nav.evaluate((element, next) => { element.scrollTop = next === 'top' ? 0 : element.scrollHeight; }, position);
+      const collapsed = await verticalGeometry(sidebar);
+      await sidebar.hover();
+      await expect.poll(async () => (await slot.boundingBox()).width).toBe(240);
+      expect(await verticalGeometry(sidebar)).toEqual(collapsed);
+      await page.mouse.move(700, 180);
+      await expect.poll(async () => (await slot.boundingBox()).width).toBe(64);
+      expect(await verticalGeometry(sidebar)).toEqual(collapsed);
+    }
+  });
+
+  test(`clique no ícone recolhido de Reposição não aciona Alertas MES: ${viewport.width}×${viewport.height}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    const sidebar = page.getByRole('complementary', { name: 'Navegação principal' });
+    const slot = page.getByTestId('desktop-sidebar-slot');
+    await page.mouse.move(700, 180);
+    await expect.poll(async () => (await slot.boundingBox()).width).toBe(64);
+    const replacement = sidebar.getByRole('link', { name: 'Reposição', exact: true });
+    await replacement.scrollIntoViewIfNeeded();
+    const box = await replacement.boundingBox();
+    const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    await page.mouse.move(point.x, point.y);
+    await expect.poll(async () => (await slot.boundingBox()).width).toBe(240);
+    const hit = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('a')?.pathname, point);
+    expect(hit).toMatch(/\/reposicao$/);
+    await page.mouse.click(point.x, point.y);
+    await expect(page).toHaveURL(/\/reposicao$/);
+  });
+}
+
+test('menu móvel mantém rolagem e fecha ao selecionar Reposição', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByRole('complementary', { name: 'Navegação principal' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Abrir menu', exact: true }).click();
+  const menu = page.getByRole('complementary', { name: 'Menu móvel' });
+  await expect(menu).toBeVisible();
+  const nav = menu.locator('nav');
+  expect(await nav.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true);
+  await menu.getByRole('link', { name: 'Reposição', exact: true }).click();
+  await expect(page).toHaveURL(/\/reposicao$/);
+  await expect(menu).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});

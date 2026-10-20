@@ -36,11 +36,11 @@ describe('Modelo de etiquetas reais', () => {
   });
   it('keeps customer, dimensions, material, finish, route order and complete codes from the piece', () => {
     const source = input([p(1, { machining_code: 'LAT01.0007262', edge_front: 'B1', grain_direction: 'horizontal', module_name: 'MOD-REAL' })]);
-    const cells = Array(33).fill(''); cells[31] = '00954';
+    const cells = Array(33).fill(''); cells[15] = 'LAT01.0007262'; cells[31] = '00954';
     const [label] = buildPieceLabelData(selectPieceLabels(source), [{ batch_id: 'batch', barcode_normalized: '00000001', raw_cells: cells, normalized_payload: { customer: 'Outro cliente', moduleName: 'OUTRO', lineSequence: '0012' } }]);
     expect(label).toMatchObject({ PEDIDO: '00143364', LOTE: '015783', CLIENTE: 'Cliente Árvore', SEQ_PCP: '0012', ID_PCP: '00954', MODULO: 'MOD-REAL',
       MEDIDAS_MM: { C: 700, L: 590, E: 15 }, MATERIAL: 'MDF', MATERIA_PRIMA: 'MDF CINZA FÓSSIL 2F 2750X1850X15MM', COR: 'CINZA FÓSSIL',
-      USINAGEM: 'LAT01.0007262', RASTREABILIDADE: '00000001', BORDAS: { F: 'B1' }, VEIO: 'horizontal', DESENHO: 'Esquema dimensional',
+      USINAGEM: 'LAT01.0007262', USINAGEM_LADO_A: 'LAT01.0007262', USINAGEM_LADO_B: '', RASTREABILIDADE: '00000001', BORDAS: { F: 'B1' }, VEIO: 'horizontal', DESENHO: 'Esquema dimensional',
       ROTEIRO: ['Corte', 'Borda', 'Usinagem'] });
     expect(label.EMITIDA_EM).toContain('09:00:00');
   });

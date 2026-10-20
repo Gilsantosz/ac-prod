@@ -35,15 +35,16 @@ beforeEach(() => { mocks.requests.length = 0; mocks.pages.length = 0; mocks.pers
 afterEach(() => { cleanup(); queryClient?.clear(); vi.restoreAllMocks(); });
 
 describe('consulta limitada ao pedido aberto para seus identificadores', () => {
-  it('loads both canonical codes and the machining fallback with one query for the opened lot only', async () => {
-    const pieces = [{ id: 'piece-one', traceability_code: '000001', piece_code: 'MOD.0001' }];
+  it('loads traceability and explicit P/Q programs with one query for the opened lot only', async () => {
+    const pieces = [{ id: 'piece-one', traceability_code: '000001', piece_code: 'ITEM.N.0001', machining_side_a: 'PROG0001A', machining_side_b: 'PROG0001B' }];
     mocks.pages.push({ data: pieces, error: null });
     const controller = new AbortController();
     expect(await fetchLotIntegrityPieces('authorized-child-lot', controller.signal)).toEqual(pieces);
     expect(mocks.requests).toHaveLength(1);
     expect(mocks.requests[0]).toMatchObject({ table: 'production_pieces', filters: [['eq', 'lot_id', 'authorized-child-lot'], ['neq', 'status', 'cancelled']], order: 'id', range: [0, 499] });
     expect(mocks.requests[0].select).toContain('traceability_code, piece_code');
-    expect(mocks.requests[0].select).toContain('pcp_item:production_lot_items!production_pieces_legacy_production_lot_item_id_fkey(product_code)');
+    expect(mocks.requests[0].select).toContain('machining_code, machining_side_a, machining_side_b, machining_source');
+    expect(mocks.requests[0].select).not.toContain('pcp_item:');
     expect(mocks.requests[0].signal).toBeInstanceOf(AbortSignal);
   });
 
@@ -73,8 +74,8 @@ describe('consulta limitada ao pedido aberto para seus identificadores', () => {
 
   it('shows both individual codes when an authorized packing profile opens the order detail', async () => {
     mocks.persistedPieces = [
-      { id: 'piece-one', piece_name: 'LATERAL UM', traceability_code: '000001', piece_code: 'MOD.0001', status: 'planned' },
-      { id: 'piece-two', piece_name: 'LATERAL DOIS', traceability_code: '000002', piece_code: null, pcp_item: { product_code: 'MOD.0002' }, status: 'planned' },
+      { id: 'piece-one', piece_name: 'LATERAL UM', traceability_code: '000001', piece_code: 'ITEM.N.0001', machining_side_a: 'PROG0001A', machining_side_b: 'PROG0001B', status: 'planned' },
+      { id: 'piece-two', piece_name: 'LATERAL DOIS', traceability_code: '000002', piece_code: 'ITEM.N.0002', machining_code: 'PROG0002', status: 'planned' },
     ];
     queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<QueryClientProvider client={queryClient}><MemoryRouter initialEntries={['/integridade-lote?batchId=batch-a&generalLot=0015921']}><LotIntegrity /></MemoryRouter></QueryClientProvider>);
@@ -84,9 +85,11 @@ describe('consulta limitada ao pedido aberto para seus identificadores', () => {
     const rows = within(panel).getAllByRole('row');
     expect(within(rows[1]).getByText('LATERAL UM')).toBeInTheDocument();
     expect(within(rows[1]).getByText('000001')).toBeInTheDocument();
-    expect(within(rows[1]).getByText('MOD.0001')).toBeInTheDocument();
+    expect(within(rows[1]).getByText('A: PROG0001A · B: PROG0001B')).toBeInTheDocument();
+    expect(within(rows[1]).queryByText('ITEM.N.0001')).not.toBeInTheDocument();
     expect(within(rows[2]).getByText('000002')).toBeInTheDocument();
-    expect(within(rows[2]).getByText('MOD.0002')).toBeInTheDocument();
+    expect(within(rows[2]).getByText('PROG0002')).toBeInTheDocument();
+    expect(within(rows[2]).queryByText('ITEM.N.0002')).not.toBeInTheDocument();
     const identifierRequests = mocks.requests.filter(request => request.select.startsWith('id, piece_uid'));
     expect(identifierRequests).toHaveLength(1);
     expect(identifierRequests[0].filters[0]).toEqual(['eq', 'lot_id', 'authorized-child-lot']);

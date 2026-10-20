@@ -469,8 +469,8 @@ test('mantém a gestão rica, separa o posto e reposiciona a página com a sideb
   await expect(page).toHaveURL(/\/ac-prod\/?$/);
   await page.goto('reposicao');
 
-  await expect(page.getByRole('heading', { name: 'Módulo de Reposição MES' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Abrir Posto de Reposição' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Reposição MES', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Abrir posto', exact: true })).toBeVisible();
   await expect(page.getByText('Solicitadas', { exact: true }).first()).toBeVisible();
   await expect(page.getByText('Histórico e concluídas', { exact: false })).toBeVisible();
   await expect(page.getByLabel('Código de barras da peça substituta')).toHaveCount(0);
@@ -489,7 +489,7 @@ test('mantém a gestão rica, separa o posto e reposiciona a página com a sideb
   expect(expandedMain?.x).toBeGreaterThanOrEqual((initialMain?.x || 0) + 170);
   expect(expandedMain?.width).toBeLessThan(initialMain?.width || Number.POSITIVE_INFINITY);
 
-  await page.getByRole('button', { name: 'Abrir Posto de Reposição' }).click();
+  await page.getByRole('button', { name: 'Abrir posto', exact: true }).click();
   await expect(page).toHaveURL(/\/reposicao\/posto$/);
   await expect(page.getByRole('heading', { name: 'Acesso autorizado à reposição' })).toBeVisible();
   await expect(page.getByLabel('Código de barras da peça substituta')).toHaveCount(0);

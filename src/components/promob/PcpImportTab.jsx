@@ -9,13 +9,15 @@ import { Card } from '@/components/ui/card';
 import {
   Upload, FileText, CheckCircle, RefreshCw, X, Plus, Trash2, Layers
 } from 'lucide-react';
-import * as XLSX from 'xlsx';
-import { pcpRowIdentity, parsePcpDelimitedText } from '@/lib/pcpImportIdentity.mjs';
+import { pcpRowIdentity } from '@/lib/pcpImportIdentity.mjs';
 import PcpImagesPanel from './PcpImagesPanel';
 import { imageFileKey } from '@/lib/pcpImageMatching.mjs';
 import { usePcpImportSession } from '@/hooks/usePcpImportSession';
 import { sectorRuntime } from '@/lib/sectorWorkspaceRuntime.mjs';
-import { assertSafeImportFile, assertWorksheetBounds } from '@/lib/spreadsheetSecurity';
+import { assertPcpParsingActive, parsePcpImportFile, pcpParsingAborted, yieldPcpParsing } from '@/lib/pcpFileParserClient';
+
+// Pending previews can resume after route navigation; committed jobs remain owned by the session runner.
+const pendingPreviews = new WeakMap();
 
 export default function PcpImportTab({ preselectedFile, preselectedImport, clearPreselected, onPlanImport }) {
   const { session, state, scope } = usePcpImportSession();
@@ -32,6 +34,19 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
     && (!item.preview.committed || (images.length && !item.preview.image_upload_complete)));
   const [imageBusy, setImageBusy] = useState(false);
   const fileRef = useRef(null);
+  const parsing = useRef(null);
+  const parsingScope = JSON.stringify([scope.accountId, scope.sectorId, scope.generation]);
+  const currentParsingScope = useRef(parsingScope);
+  currentParsingScope.current = parsingScope;
+
+  useEffect(() => () => {
+    const operation = parsing.current;
+    if (operation) {
+      operation.controller.abort();
+      operation.session.set('loading', false);
+      parsing.current = null;
+    }
+  }, [session, scope.generation]);
 
   const cleanCell = (val) => {
     if (val === undefined || val === null) return "";
@@ -53,71 +68,51 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
       throw new Error('A importação selecionada não pertence à sessão e ao setor atuais. Abra o Histórico novamente.');
     }
   };
-  const parseSingleFile = async (selectedFile, knownImport = null) => {
+  const parseSingleFile = async (selectedFile, knownImport, signal, assertCurrent) => {
     validateKnownImport(knownImport);
-    const extension = assertSafeImportFile(
-      selectedFile,
-      ['xlsx', 'xls', 'csv', 'tsv', 'txt', 'html', 'htm', 'xml']
-    );
-    const isBinary = ['xlsx', 'xls'].includes(extension);
-
-    let rawRows = [];
-
-    if (isBinary) {
-      const arrayBuffer = await selectedFile.arrayBuffer();
-      const workbook = XLSX.read(arrayBuffer, { type: 'array' });
-      const sheetName = workbook.SheetNames[0];
-      const worksheet = workbook.Sheets[sheetName];
-      assertWorksheetBounds(worksheet, XLSX.utils);
-      const sheetData = XLSX.utils.sheet_to_json(worksheet, { header: 1, raw: false, defval: '' });
-
-      for (let i = 0; i < sheetData.length; i++) {
-        const rowData = sheetData[i];
-        if (!rowData || rowData.length === 0) continue;
-        const cells = rowData.map(c => String(c ?? ''));
-        if (!cells.some(value => value.trim())) continue;
-        // Some legacy XLS files contain a delimited line fragmented into cells;
-        // native spreadsheets already have one field per column.
-        if (cells[0].includes(';')) rawRows.push(...parsePcpDelimitedText(cells.join('')));
-        else rawRows.push(cells);
-      }
-    } else {
-      const arrayBuffer = await selectedFile.arrayBuffer();
-      let text = "";
-      try {
-        const decoder = new TextDecoder("utf-8", { fatal: true });
-        text = decoder.decode(arrayBuffer);
-        if (text.includes("\uFFFD")) throw new Error("Caracteres corrompidos.");
-      } catch {
-        const decoder = new TextDecoder("iso-8859-1");
-        text = decoder.decode(arrayBuffer);
-      }
-
-      rawRows = parsePcpDelimitedText(text);
-    }
+    const { extension, rawRows } = await parsePcpImportFile(selectedFile, { signal });
+    assertCurrent();
 
     const validRows = [];
     const errorRows = [];
-    const normalizedRows = [];
+    const groupMap = new Map();
+    const validCustomers = new Set();
+    const emptyCustomerLots = new Set();
+    const customerNames = new Set();
+    const clientLots = new Set();
+    let unlabelledRoutedLines = 0;
+    let manualJoineryLines = 0;
     const seenBarcodes = new Set();
     const clientLotCustomers = new Map();
 
-    const fileBarcodes = [...new Set(rawRows.flatMap((cols, rowIndex) => {
-      const colsClean = cols.map(cleanCell);
-      const identity = pcpRowIdentity(colsClean, rowIndex + 1);
-      return [identity.traceabilityCode, identity.legacyTraceabilityCode].filter(Boolean);
-    }).filter(Boolean))];
+    // Normalize identifiers once, yielding between blocks instead of monopolizing the UI thread.
+    const preparedRows = [];
+    const fileBarcodeSet = new Set();
+    for (let index = 0; index < rawRows.length; index++) {
+      if (index % 250 === 0) { await yieldPcpParsing(signal); assertCurrent(); }
+      const colsClean = rawRows[index].map(cleanCell);
+      const identity = pcpRowIdentity(colsClean, index + 1);
+      preparedRows.push({ colsClean, identity });
+      for (const code of [identity.traceabilityCode, identity.legacyTraceabilityCode]) {
+        if (code) fileBarcodeSet.add(code);
+      }
+    }
+    const fileBarcodes = [...fileBarcodeSet];
 
     const dbBarcodes = new Set();
     if (fileBarcodes.length > 0) {
       const chunkSize = 500;
       for (let i = 0; i < fileBarcodes.length; i += chunkSize) {
+        assertCurrent();
         const chunk = fileBarcodes.slice(i, i + chunkSize);
-        const { data: dbPieces, error: duplicateError } = await supabase
+        let duplicateRequest = supabase
           .from("production_pieces")
           .select("piece_uid,pcp_import_batch_id")
           .in("piece_uid", chunk);
-        
+        if (duplicateRequest.abortSignal) duplicateRequest = duplicateRequest.abortSignal(signal);
+        const { data: dbPieces, error: duplicateError } = await duplicateRequest;
+        assertCurrent();
+
         if (duplicateError) throw new Error(`Não foi possível conferir peças já importadas: ${duplicateError.message}`);
         if (dbPieces) {
           dbPieces.forEach(p => { if (!knownImport || p.pcp_import_batch_id !== knownImport.batchId) dbBarcodes.add(p.piece_uid); });
@@ -131,10 +126,10 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
     let projectName = "";
 
     for (let i = 0; i < rawRows.length; i++) {
+      if (i % 250 === 0) { await yieldPcpParsing(signal); assertCurrent(); }
       const cols = rawRows[i];
       const rowNum = i + 1;
-      const colsClean = cols.map(cleanCell);
-      const identity = pcpRowIdentity(colsClean, rowNum);
+      const { colsClean, identity } = preparedRows[i];
       const { physicalBarcode, pieceCode, machiningCode, machiningSideA, machiningSideB, manualJoinery, traceabilityCode, routedWithoutLabel } = identity;
       const checkBarcode = colsClean[24] || "";
       const route = colsClean[26] || "";
@@ -231,41 +226,30 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
       } else {
         validRows.push(rowPayload);
       }
-      normalizedRows.push({ ...rowPayload, validationErrors: errors });
-    }
-
-    const totalPieces = normalizedRows.length;
-    const groupMap = new Map();
-    normalizedRows.forEach((row) => {
-      const key = row.clientLotCode || `linha-sem-lote-${row.row_number}`;
-      const current = groupMap.get(key) || {
-        generalLotCode: row.generalLotCode || 'Sem lote geral',
-        clientLotCode: row.clientLotCode || 'Sem pedido',
-        orderCode: row.orderCode || 'Sem pedido',
-        customer: row.customer || 'Cliente não informado',
-        pieces: 0,
-        validPieces: 0,
-        manualJoineryPieces: 0,
+      const key = rowPayload.clientLotCode || `linha-sem-lote-${rowNum}`;
+      const group = groupMap.get(key) || {
+        generalLotCode: rowPayload.generalLotCode || 'Sem lote geral',
+        clientLotCode: rowPayload.clientLotCode || 'Sem pedido',
+        orderCode: rowPayload.orderCode || 'Sem pedido',
+        customer: rowPayload.customer || 'Cliente não informado',
+        pieces: 0, validPieces: 0, manualJoineryPieces: 0,
       };
-      current.pieces += 1;
-      if (row.validationErrors.length === 0) current.validPieces += 1;
-      if (row.manualJoinery) current.manualJoineryPieces += 1;
-      groupMap.set(key, current);
-    });
-
-    const validCustomers = new Set();
-    const emptyCustomerLots = new Set();
-    normalizedRows.forEach((row) => {
-      const customerClean = (row.customer || '').trim();
+      group.pieces++;
+      if (!errors.length) group.validPieces++;
+      if (manualJoinery) { group.manualJoineryPieces++; manualJoineryLines++; }
+      if (routedWithoutLabel) unlabelledRoutedLines++;
+      groupMap.set(key, group);
+      if (rowPayload.clientLotCode) clientLots.add(rowPayload.clientLotCode);
+      if (rowPayload.customer) customerNames.add(rowPayload.customer);
+      const customerClean = rowPayload.customer.trim();
       if (!customerClean || customerClean === 'Cliente não informado') {
-        if (row.clientLotCode) emptyCustomerLots.add(row.clientLotCode);
-      } else {
-        validCustomers.add(customerClean);
-      }
-    });
+        if (rowPayload.clientLotCode) emptyCustomerLots.add(rowPayload.clientLotCode);
+      } else validCustomers.add(customerClean);
+    }
 
     const groups = [...groupMap.values()].sort((a, b) => b.pieces - a.pieces);
 
+    assertCurrent();
     validateKnownImport(knownImport);
     return {
       file_name: selectedFile.name,
@@ -273,11 +257,11 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
       general_lot_code: generalLotCode || selectedFile.name.replace(/\.[^.]+$/, ''),
       total_lines: rawRows.length,
       valid_lines: validRows.length,
-      total_pieces: totalPieces,
+      total_pieces: rawRows.length,
       valid_pieces: validRows.length,
       error_lines: errorRows.length,
-      unlabelled_routed_lines: normalizedRows.filter(row => row.routedWithoutLabel).length,
-      manual_joinery_lines: normalizedRows.filter(row => row.manualJoinery).length,
+      unlabelled_routed_lines: unlabelledRoutedLines,
+      manual_joinery_lines: manualJoineryLines,
       errors: errorRows,
       lot_code: generalLotCode,
       order_code: orderCode,
@@ -285,9 +269,9 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
       project_name: projectName,
       validRows: validRows,
       groups,
-      lots_count: new Set(normalizedRows.map(row => row.clientLotCode).filter(Boolean)).size,
-      orders_count: new Set(normalizedRows.map(row => row.orderCode).filter(Boolean)).size,
-      customers_count: new Set(normalizedRows.map(row => row.customer).filter(Boolean)).size,
+      lots_count: clientLots.size,
+      orders_count: clientLots.size,
+      customers_count: customerNames.size,
       covers_count: validCustomers.size + emptyCustomerLots.size,
       ...(knownImport ? { import_batch_id: knownImport.batchId, raw_xml_storage_path: knownImport.rawXmlStoragePath,
         retention_until: knownImport.retentionUntil, processed_rows: 0 } : {}),
@@ -296,44 +280,69 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
 
   // Atualiza e analisa a lista de arquivos selecionados
   const processFileList = async (newFileList, knownImport = null) => {
-    if (!newFileList || newFileList.length === 0) {
+    parsing.current?.controller.abort();
+    const operation = { controller: new AbortController(), session, scope: parsingScope };
+    parsing.current = operation;
+    const { signal } = operation.controller;
+    const assertCurrent = () => {
+      assertPcpParsingActive(signal);
+      if (parsing.current !== operation || currentParsingScope.current !== operation.scope) throw pcpParsingAborted();
+    };
+    if (!newFileList?.length) {
+      pendingPreviews.delete(session);
       setFiles([]);
       setFileItems([]);
+      setLoading(false);
+      parsing.current = null;
       return;
     }
 
     setLoading(true);
-    const uniqueFiles = [];
-    const seenNames = new Set();
-
-    newFileList.forEach(f => {
-      if (!seenNames.has(f.name)) {
-        seenNames.add(f.name);
-        uniqueFiles.push(f);
-      }
-    });
-
+    const uniqueFiles = [...newFileList.reduce((byName, file) => {
+      if (!byName.has(file.name)) byName.set(file.name, file);
+      return byName;
+    }, new Map()).values()];
+    const intent = { files: uniqueFiles, knownImport };
+    pendingPreviews.set(session, intent);
     setFiles(uniqueFiles);
 
-    const items = [];
-    for (const f of uniqueFiles) {
-      try {
-        const retained = !knownImport && fileItems.find(item => item.file === f && item.preview);
-        if (retained) { items.push(retained); continue; }
-        const preview = await parseSingleFile(f, knownImport);
-        items.push({ id: f.name, file: f, preview, error: null });
-      } catch (err) {
-        items.push({ id: f.name, file: f, preview: null, error: err.message });
+    try {
+      const items = [];
+      for (const file of uniqueFiles) {
+        assertCurrent();
+        try {
+          const retained = !knownImport && fileItems.find(item => item.file === file && item.preview);
+          if (retained) { items.push(retained); continue; }
+          const preview = await parseSingleFile(file, knownImport, signal, assertCurrent);
+          items.push({ id: file.name, file, preview, error: null });
+        } catch (error) {
+          assertCurrent(); // Cancellation must not publish a partial preview or an error in another workspace.
+          items.push({ id: file.name, file, preview: null, error: error.message });
+        }
+      }
+      assertCurrent();
+      setFileItems(items);
+      if (pendingPreviews.get(session) === intent) pendingPreviews.delete(session);
+      const readableFiles = items.filter(item => !item.error).length;
+      const failedFiles = items.length - readableFiles;
+      if (readableFiles) toast.success(`${readableFiles} arquivo(s) lido(s) com sucesso! Analise o preview antes de importar.`);
+      if (failedFiles) toast.error(`${failedFiles} arquivo(s) não puderam ser lidos. Confira o erro em cada arquivo e tente novamente.`);
+    } catch (error) {
+      if (error.name !== 'AbortError') toast.error(error.message);
+    } finally {
+      if (parsing.current === operation) {
+        setLoading(false);
+        parsing.current = null;
       }
     }
-
-    setFileItems(items);
-    setLoading(false);
-    const readableFiles = items.filter(item => !item.error).length;
-    const failedFiles = items.length - readableFiles;
-    if (readableFiles) toast.success(`${readableFiles} arquivo(s) lido(s) com sucesso! Analise o preview antes de importar.`);
-    if (failedFiles) toast.error(`${failedFiles} arquivo(s) não puderam ser lidos. Confira o erro em cada arquivo e tente novamente.`);
   };
+
+  useEffect(() => {
+    const pending = pendingPreviews.get(session);
+    if (!preselectedFile && !state.restoring && !importing && !parsing.current && pending) {
+      void processFileList(pending.files, pending.knownImport);
+    }
+  }, [session, scope.generation, state.restoring]);
 
   // Se houver um arquivo pré-selecionado (passado por auto-detecção da aba Promob)
   useEffect(() => {
@@ -371,7 +380,7 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
   };
 
   const handleClearAll = async () => {
-    try { await session.clear(); if (fileRef.current) fileRef.current.value = ''; }
+    try { await session.clear(); pendingPreviews.delete(session); if (fileRef.current) fileRef.current.value = ''; }
     catch (error) { toast.error(`Não foi possível limpar a retomada local: ${error.message}`); }
   };
 

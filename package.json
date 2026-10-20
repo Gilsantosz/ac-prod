@@ -12,6 +12,7 @@
     "dev:desktop": "concurrently -k \"npm run dev:web\" \"wait-on http://localhost:5173 && cross-env NODE_ENV=development npm run dev:electron\"",
     "build": "vite build",
     "build:web": "vite build",
+    "check:page-loading": "node scripts/check-page-loading-budget.mjs",
     "build:electron": "node scripts/build-electron.js",
     "build:desktop": "cross-env VITE_APP_BASE=./ npm run build:web && npm run build:electron",
     "dist:win": "npm run build:desktop && electron-builder --win",

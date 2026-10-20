@@ -12,7 +12,7 @@ describe('baixas externas por CSV', () => {
     expect(p.mapping.identifier).toBe(-1); expect(p.mapping.machining).toBe(2);
     const [row] = mapExternalCompletionRows(p,p.mapping,'packaging');
     expect(row).toMatchObject({ order: '001234', machining: 'LAT01.00001', external_date: '2026-10-16', external_time: '08:05' });
-    expect(row.errors).toContain('Sem código de rastreabilidade. O código de usinagem não identifica a peça física.');
+    expect(row.errors).toContain('Sem código de rastreabilidade. O Item e os programas de usinagem não identificam uma peça física de forma única.');
   });
   it('accepts the missing-list Promob format without a barcode, retaining Item, description and customer separately', () => {
     const p = parse('Lote (Número)\tPedido (Número)\tCliente - Razão social (Cliente)\tItem\tItem - Descrição (Item)\tEntrada (Flag)\tQuantidade\r\n15921\t00146389\tCLIENTE SINTÉTICO\tTRA01.000538836\tCONTRA FRENTE GAVETA\t\t1,0000\r\n15921\t00146389\tCLIENTE SINTÉTICO\tTRA01.000538837\tCONTRA FRENTE GAVETA\t\t1,0000');
@@ -24,12 +24,12 @@ describe('baixas externas por CSV', () => {
   });
   it.each(['packaging', 'shipping'])('still requires a physical barcode for %s even when Item and scope are supplied', reportType => {
     const p = parse('Lote;Pedido;Item;Quantidade\n15921;146389;TRA01.000538836;1');
-    expect(mapExternalCompletionRows(p, p.mapping, reportType)[0].errors).toContain('Sem código de rastreabilidade. O código de usinagem não identifica a peça física.');
+    expect(mapExternalCompletionRows(p, p.mapping, reportType)[0].errors).toContain('Sem código de rastreabilidade. O Item e os programas de usinagem não identificam uma peça física de forma única.');
   });
   it('requires Item, mapped lot/order/quantity and a valid quantity for missing rows without a barcode', () => {
     const p = parse('Lote;Pedido;Item;Quantidade;Descrição\n15921;146389;;1;PEÇA TESTE\n15921;;TRA01.000538836;1;PEÇA TESTE\n15921;146389;TRA01.000538836;2,5000;PEÇA TESTE');
     const rows = mapExternalCompletionRows(p, p.mapping, 'missing_packaging');
-    expect(rows[0].errors).toContain('Informe o código de barras, o Item / código de usinagem ou a descrição e o cliente para identificar o faltante.');
+    expect(rows[0].errors).toContain('Informe o código de barras, o Item / código da peça ou a descrição e o cliente para identificar o faltante.');
     expect(rows[1].errors).toContain('Pedido não informado para a identificação do faltante.');
     expect(rows[2].quantity).toBe(null);
     expect(rows[2].errors.some(error => error.includes('quantidade inteira positiva'))).toBe(true);

@@ -3,7 +3,8 @@ import { addPlugins, cleanupOutdatedCaches, precacheAndRoute, PrecacheFallbackPl
 import { registerRoute } from 'workbox-routing';
 import { NetworkFirst, NetworkOnly } from 'workbox-strategies';
 
-self.skipWaiting();
+// An update waits while an existing page uses its release's precached chunks.
+// A failed empty startup has a separate, explicitly marked recovery below.
 clientsClaim();
 
 const manifest = self.__WB_MANIFEST;
@@ -54,5 +55,13 @@ self.addEventListener('activate', event => {
     .map(name => caches.delete(name)))));
 });
 self.addEventListener('message', event => {
-  if (event.data?.type === 'SKIP_WAITING') self.skipWaiting();
+  // Ignore unqualified messages from older mounted application updaters.
+  if (event.data?.type !== 'SKIP_WAITING' || event.data?.reason !== 'empty-app-startup'
+      || !event.source?.id) return;
+  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(clients => {
+    const affected = clients.filter(client => client.url.startsWith(self.registration.scope));
+    // Recovering a second tab must not replace the worker/chunks of another
+    // running page. Natural activation follows when those clients are closed.
+    if (affected.length === 1 && affected[0].id === event.source.id) return self.skipWaiting();
+  }));
 });
