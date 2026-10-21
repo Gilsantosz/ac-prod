@@ -1,0 +1,48 @@
+[
+  {
+    "identity": "private.external_packaging_history_v1(uuid,uuid)",
+    "definition": "CREATE OR REPLACE FUNCTION private.external_packaging_history_v1(p_piece_id uuid DEFAULT NULL::uuid, p_lot_id uuid DEFAULT NULL::uuid)\n RETURNS jsonb\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\nDECLARE\n  selected uuid := private.ws_requested_sector();\n  target_lot uuid;\n  piece public.production_pieces;\n  lot public.production_lots;\n  result jsonb;\nBEGIN\n  IF (p_piece_id IS NULL) = (p_lot_id IS NULL) THEN\n    RAISE EXCEPTION 'Informe uma peça ou um lote para consultar o histórico externo.' USING ERRCODE='22023';\n  END IF;\n  IF selected IS NULL\n     OR NOT EXISTS (SELECT 1 FROM public.profiles actor WHERE actor.id=auth.uid() AND actor.active IS TRUE)\n     OR NOT coalesce(private.sector_can_read(selected),false)\n     OR NOT coalesce(public.can_view_order_consultation() OR public.has_permission('view_traceability'),false) THEN\n    RAISE EXCEPTION 'Sem permissão para consultar o histórico de conciliação neste setor.' USING ERRCODE='42501';\n  END IF;\n  IF p_piece_id IS NOT NULL THEN\n    SELECT * INTO piece FROM sector_workspace.production_pieces WHERE id=p_piece_id;\n    IF piece.id IS NULL OR NOT private.ws_matches_in_sector(selected,'production_pieces',to_jsonb(piece)) THEN\n      RAISE EXCEPTION 'Peça não disponível neste setor.' USING ERRCODE='42501';\n    END IF;\n    target_lot := piece.lot_id;\n  ELSE\n    target_lot := p_lot_id;\n  END IF;\n  SELECT * INTO lot FROM sector_workspace.production_lots WHERE id=target_lot;\n  IF lot.id IS NULL OR NOT private.ws_matches_in_sector(selected,'production_lots',to_jsonb(lot))\n     OR NOT EXISTS (SELECT 1 FROM public.current_profile_readable_lot_ids() readable(id) WHERE readable.id=target_lot) THEN\n    RAISE EXCEPTION 'Lote não disponível para consulta neste setor.' USING ERRCODE='42501';\n  END IF;\n\n  SELECT coalesce(jsonb_agg(event ORDER BY processed_at,decision_id),'[]'::jsonb) INTO result\n  FROM (\n    SELECT d.id decision_id,d.processed_at,\n      jsonb_build_object(\n        'id','external-packaging-'||d.id::text,\n        'piece_id',p.id,'lot_id',p.lot_id,\n        'event_type','external_reconciliation',\n        'event_label',CASE WHEN coalesce(d.match_context @> '{\"unit_identity_proven\":false}'::jsonb,false) THEN\n          CASE WHEN d.result='already_completed' THEN 'Conferência por quantidade equivalente'\n            WHEN d.action='complete' THEN 'Conclusão por quantidade equivalente' ELSE 'Reposição por quantidade equivalente' END\n          WHEN d.result='already_completed' THEN 'Conferência por conciliação externa'\n          WHEN d.action='complete' THEN 'Conclusão por conciliação externa' ELSE 'Reposição por conciliação externa' END,\n        'created_at',d.processed_at,'step_name','Embalagem','step_code','packaging',\n        'source','external_reconciliation','quantity',0,\n        'notes',CASE WHEN coalesce(d.match_context @> '{\"unit_identity_proven\":false}'::jsonb,false) THEN\n          'Arquivo '||i.file_name||': conciliação por quantidade de peças equivalentes; identidade unitária não comprovada. '\n          || CASE WHEN d.result='already_completed'\n             THEN 'Conclusão existente preservada; nenhuma nova baixa produtiva gerada.'\n             WHEN d.action='complete'\n             THEN 'Conclusão alocada logicamente ao grupo; Embalagem e etapas sem conclusão anterior são inferidas. Não representa coleta de operador.'\n             WHEN d.result='replacement_existing' THEN 'Quantidade faltante alocada ao grupo; reposição já existente mantida.'\n             ELSE 'Quantidade faltante alocada ao grupo; reposição solicitada automaticamente.' END\n          WHEN d.result='already_completed'\n          THEN 'Arquivo '||i.file_name||': peça já embalada antes desta decisão; conclusão existente preservada e nenhuma nova baixa produtiva gerada.'\n          WHEN d.action='complete'\n          THEN 'Arquivo '||i.file_name||': embalagem confirmada pela lista completa de faltantes; etapas ainda sem conclusão anterior inferidas pelo roteiro. Não representa coleta de operador.'\n          WHEN d.result='replacement_existing'\n          THEN 'Arquivo '||i.file_name||': peça indicada como faltante; reposição já existente mantida.'\n          ELSE 'Arquivo '||i.file_name||': peça indicada como faltante; reposição solicitada automaticamente.' END,\n        'metadata',jsonb_build_object(\n          'import_id',i.id,'file_name',i.file_name,'file_hash',i.file_hash,\n          'source_row',d.source_row,'source_identifier',d.identifier,'source_machining',d.source_machining,'match_method',d.match_method,'route_prefix',d.route_prefix,\n          'source_quantity',d.source_quantity,'source_unit',d.source_unit,\n          'match_context',coalesce(d.match_context,'{}'::jsonb),\n          'aggregate_packaging_proven',d.match_context->'aggregate_packaging_proven',\n          'unit_identity_proven',d.match_context->'unit_identity_proven',\n          'group_key',d.match_context->'group_key','group_population',d.match_context->'group_population',\n          'group_missing_requested',d.match_context->'group_missing_requested','allocation_order',d.match_context->'allocation_order',\n          'proven_stage',CASE WHEN d.action='complete' AND d.result='externally_completed'\n            AND NOT coalesce(d.match_context @> '{\"unit_identity_proven\":false}'::jsonb,false) THEN 'packaging' ELSE NULL END,\n          'preserved_stages',coalesce(coalesce(d.apply_before_state,d.before_state)->'completed_steps','[]'::jsonb),\n          'inferred_stages',CASE WHEN d.action='complete' AND d.result='externally_completed' THEN coalesce((\n            SELECT jsonb_agg(step ORDER BY ord)\n            FROM unnest(d.route_prefix) WITH ORDINALITY route(step,ord)\n            WHERE coalesce(public.normalize_route_step_code(step),lower(btrim(step))) <> 'shipping'\n              AND (coalesce(d.match_context @> '{\"unit_identity_proven\":false}'::jsonb,false) OR coalesce(public.normalize_route_step_code(step),lower(btrim(step))) <> 'packaging')\n              AND NOT EXISTS (\n                SELECT 1 FROM jsonb_array_elements_text(CASE\n                  WHEN jsonb_typeof(coalesce(d.apply_before_state,d.before_state)->'completed_steps')='array'\n                    THEN coalesce(d.apply_before_state,d.before_state)->'completed_steps'\n                  ELSE '[]'::jsonb END) completed(step_code)\n                WHERE coalesce(public.normalize_route_step_code(completed.step_code),lower(btrim(completed.step_code)))\n                  =coalesce(public.normalize_route_step_code(step),lower(btrim(step)))\n              )\n          ),'[]'::jsonb) ELSE '[]'::jsonb END,\n          'action',d.action,'result',d.result,'replacement_order_id',d.replacement_order_id)\n      ) event\n    FROM private.external_packaging_decisions d\n    JOIN private.external_packaging_imports i ON i.id=d.import_id\n    JOIN sector_workspace.production_pieces p ON p.id=d.piece_id\n    WHERE d.processed AND d.processed_at IS NOT NULL AND d.action IN ('complete','missing')\n      AND p.lot_id=target_lot AND (p_piece_id IS NULL OR p.id=p_piece_id)\n      AND i.sector_id=selected AND i.batch_id=p.pcp_import_batch_id\n      AND private.ws_matches_in_sector(selected,'production_pieces',to_jsonb(p))\n    ORDER BY d.processed_at,d.id LIMIT 20001\n  ) events;\n  IF jsonb_array_length(result)>20000 THEN\n    RAISE EXCEPTION 'Histórico acima de 20.000 eventos. Consulte uma peça específica; nenhum histórico parcial foi exibido.';\n  END IF;\n  RETURN result;\nEND;\n$function$\n",
+    "body_hash": "862e26743071ef14780021db1ede79f2",
+    "metadata": {
+      "proacl": [
+        "postgres=X/postgres",
+        "authenticated=X/postgres"
+      ],
+      "probin": null,
+      "procost": 100,
+      "prokind": "f",
+      "prolang": "13619",
+      "proname": "external_packaging_history_v1",
+      "prorows": 0,
+      "pronargs": 2,
+      "proowner": "16388",
+      "proconfig": [
+        "search_path=pg_catalog"
+      ],
+      "proretset": false,
+      "prosecdef": true,
+      "prorettype": "3802",
+      "prosqlbody": null,
+      "prosupport": "-",
+      "proargmodes": null,
+      "proargnames": [
+        "p_piece_id",
+        "p_lot_id"
+      ],
+      "proargtypes": [
+        "2950",
+        "2950"
+      ],
+      "proisstrict": false,
+      "proparallel": "u",
+      "protrftypes": null,
+      "provariadic": "0",
+      "provolatile": "s",
+      "proleakproof": false,
+      "pronamespace": "59502",
+      "proallargtypes": null,
+      "proargdefaults": "({CONST :consttype 2950 :consttypmod -1 :constcollid 0 :constlen 16 :constbyval false :constisnull true :location -1 :constvalue <>} {CONST :consttype 2950 :consttypmod -1 :constcollid 0 :constlen 16 :constbyval false :constisnull true :location -1 :constvalue <>})",
+      "pronargdefaults": 2
+    }
+  }
+]

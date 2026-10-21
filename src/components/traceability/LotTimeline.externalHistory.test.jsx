@@ -32,6 +32,21 @@ const show = () => {
   fireEvent.click(screen.getByRole('button', { name: /15937/ }));
 };
 describe('LotTimeline external evidence', () => {
+  it('retira detalhes em cache quando o lote sai da rastreabilidade ativa', async () => {
+    state.external = [externalEvent];
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    const view = render(<QueryClientProvider client={client}><LotTimeline trace={{ lots: { data: [
+      { id: 'lot-1', lot_code: '15937', current_stage: 'packaging' },
+    ] } }} /></QueryClientProvider>);
+    fireEvent.click(screen.getByRole('button', { name: /15937/ }));
+    expect(await screen.findByText('Conclusão por conciliação externa')).toBeInTheDocument();
+    const requests = fetchExternal.mock.calls.length;
+    view.rerender(<QueryClientProvider client={client}><LotTimeline trace={{ lots: { data: [] } }} /></QueryClientProvider>);
+    expect(screen.queryByText('Conclusão por conciliação externa')).not.toBeInTheDocument();
+    expect(screen.getByText('Selecione um lote para ver o histórico')).toBeInTheDocument();
+    expect(fetchExternal.mock.calls).toHaveLength(requests);
+    client.clear();
+  });
   it('shows external provenance in the timeline separately from the real collection history', async () => {
     state.external = [externalEvent]; show();
     expect(await screen.findByText('Conclusão por conciliação externa')).toBeInTheDocument();

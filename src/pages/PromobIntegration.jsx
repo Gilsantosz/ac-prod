@@ -29,6 +29,7 @@ import {
 } from '@/components/ui/dialog';
 
 // ─── Sub-componentes ──────────────────────────────────────────
+import AdminBatchCompletionControl from '@/components/pcp/AdminBatchCompletionControl';
 import PcpPlanningTab from '@/components/promob/PcpPlanningTab';
 import PcpImportTab from '@/components/promob/PcpImportTab';
 import PcpHistoryImageStatus from '@/components/promob/PcpHistoryImageStatus';
@@ -65,7 +66,7 @@ export default function PromobIntegration() {
   const [batches, setBatches] = useState([]);
   const [batchesCount, setBatchesCount] = useState(0);
   const [batchPage, setBatchPage] = useState(0);
-  const [batchSearch, setBatchSearch] = useState('');
+  const [batchSearch, setBatchSearch] = useState(() => searchParams.get('historySearch') || '');
   const [batchStatusFilter, setBatchStatusFilter] = useState('');
   const [loadingBatches, setLoadingBatches] = useState(false);
   const imageHistory = useQuery(pcpImageHistoryQueryOptions({
@@ -723,6 +724,7 @@ export default function PromobIntegration() {
                           <Badge variant="outline" className={cn('text-[10px] py-0.5 px-2 font-medium', getBatchStatusBadge(batch.status))}>
                             {batch.status}
                           </Badge>
+                          {(batch.production_archived === true || batch.production_closed_at) && <Badge variant="outline" className="ml-1 text-[10px]">{batch.production_closed_at ? 'Produção encerrada' : 'Produção concluída'}</Badge>}
                         </td>
                         <td className="px-4 py-3 text-[10px] text-muted-foreground">
                           <PcpHistoryImageStatus summary={imagesByBatch.get(batch.id)} loading={imageHistory.isPending} failed={Boolean(imageHistory.error)} />
@@ -731,6 +733,8 @@ export default function PromobIntegration() {
                           {batch.retention_until ? new Date(batch.retention_until).toLocaleDateString('pt-BR') : '—'}
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap text-right space-x-1">
+                          <AdminBatchCompletionControl user={user} context={workspace?.context} batch={batch}
+                            onCompleted={async () => { if (deleteMounted.current && currentDeleteIdentity.current === deleteIdentity) await fetchBatches({ strict: true }); }} />
                           {canEdit && PCP_RESUMABLE_STATUSES.has(batch.status) && batch.raw_xml_storage_path && (
                             <Button size="sm" variant="outline" disabled={Boolean(preparingResume)} aria-label={`Retomar importação ${batch.general_lot_code || batch.file_name}`}
                               onClick={() => prepareImportResume(batch)}><RefreshCw className={cn('mr-1.5 h-4 w-4', preparingResume === batch.id && 'animate-spin')} />{preparingResume === batch.id ? 'Preparando…' : 'Retomar'}</Button>

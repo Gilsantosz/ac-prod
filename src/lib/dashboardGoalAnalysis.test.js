@@ -199,3 +199,26 @@ describe('conclusões oficiais de CSV em volumes e metas', () => {
     expect(meters(a).scrapRate).toBeNull();
   });
 });
+
+
+describe('encerramento administrativo nos indicadores', () => {
+  const confirmation = (patch = {}) => entry({ source: 'admin_production_confirmation', source_kind: 'admin_confirmation', entry_mode: 'external_completion',
+    shift: 'Não informado na confirmação', produced: 100, pieces_quantity: 100, measurement_complete: true, ...patch });
+  it('soma volume e mantém metas e qualidade desconhecidas mesmo com meta de turno homônimo', () => {
+    const a = analyze([entry({ produced: 90, scrap: 10 }), confirmation({ produced: 900 })], [goal({ shift: 'Não informado na confirmação' })], opts);
+    expect(meters(a)).toMatchObject({ produced: 990, externalProduced: 900, externalCount: 1, unassignedShiftCount: 1, attainment: null, scrapRate: null });
+    expect(a.goalBuckets.find(b => b.shift === 'Não informado na confirmação' && b.count)).toMatchObject({ target: null });
+    expect(a.insights.find(insight => insight.id === 'scrap').evidence).toContain('10% de refugo');
+  });
+  it('não distribui o encerramento administrativo por turnos de coleta', () => {
+    const a = analyze([entry(), confirmation()], [goal()], { ...opts, filters: { shift: '1º Turno' } });
+    expect(meters(a)).toMatchObject({ produced: 875, externalProduced: 0 });
+  });
+  it('exporta a origem administrativa distinta do CSV e da coleta', () => {
+    const report = createProductionAnalysisReport({ entries: [confirmation()], period: opts.period, goalContext: { goals: [goal()], validCells: opts.validCells } });
+    const rows = report.tables.find(table => table.id === 'production-data').rows;
+    expect(rows[0]).toMatchObject({ source_label: 'Encerramento administrativo (hora da confirmação)', scrap: null, downtime: null, scrapRate: null });
+    expect(report.metadata.source).toContain('admin_production_confirmation');
+    expect(report.metadata.source).not.toContain('official_missing_csv');
+  });
+});

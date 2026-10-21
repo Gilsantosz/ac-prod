@@ -9,7 +9,7 @@ function query(value) {
   return result;
 }
 const lot = { id: 'lot-1', lot_code: 'L1', current_stage: 'cut', planned_quantity: 1700 };
-beforeEach(() => { vi.clearAllMocks(); from.mockImplementation(table => query({ data: table === 'production_lots' ? [lot] : [], count: table === 'production_lots' ? 1 : 0, error: null })); });
+beforeEach(() => { vi.clearAllMocks(); from.mockImplementation(table => query({ data: table === 'active_traceability_lots' ? [lot] : [], count: table === 'active_traceability_lots' ? 1 : 0, error: null })); });
 
 describe('complete grouped Kanban totals', () => {
   it.each([
@@ -22,8 +22,8 @@ describe('complete grouped Kanban totals', () => {
       lot_id: null, current_stage: originalStage, status: 'in_progress' };
     const reading = { id: 'reading-orphan', piece_id: piece.id, cell_name: 'Posto original', status: 'approved' };
     const before = structuredClone({ piece, reading });
-    from.mockImplementation(table => query({ data: table === 'production_pieces' ? [piece]
-      : table === 'production_stage_readings' ? reading : [], count: table === 'production_pieces' ? 1 : 0, error: null }));
+    from.mockImplementation(table => query({ data: table === 'active_traceability_pieces' ? [piece]
+      : table === 'production_stage_readings' ? reading : [], count: table === 'active_traceability_pieces' ? 1 : 0, error: null }));
 
     const [row] = await fetchTraceabilityBoardLots({ searchQuery: piece.piece_uid, stageFilter: expectedStage });
     expect(row).toMatchObject({
@@ -48,8 +48,8 @@ describe('complete grouped Kanban totals', () => {
       { id: 'order-two', order_number: 'PED-2', customer_name: 'Cliente 2', load_number: 'CARGA-2' },
     ];
     from.mockImplementation(table => query({
-      data: table === 'production_lots' ? [sourceLot] : table === 'production_orders' ? sourceOrders : [],
-      count: table === 'production_lots' ? 1 : table === 'production_orders' ? 2 : 0,
+      data: table === 'active_traceability_lots' ? [sourceLot] : table === 'production_orders' ? sourceOrders : [],
+      count: table === 'active_traceability_lots' ? 1 : table === 'production_orders' ? 2 : 0,
       error: null,
     }));
     const groups = sourceOrders.map(order => ({
@@ -104,7 +104,7 @@ describe('complete grouped Kanban totals', () => {
     rpc.mockResolvedValue({ error: { code: 'PGRST202' } });
     const offsets = [];
     from.mockImplementation(table => {
-      if (table !== 'production_pieces') return query({ data: table === 'production_lots' ? [lot] : [], count: table === 'production_lots' ? 1 : 0 });
+      if (table !== 'active_traceability_pieces') return query({ data: table === 'active_traceability_lots' ? [lot] : [], count: table === 'active_traceability_lots' ? 1 : 0 });
       const q = query(null); let offset;
       q.range = vi.fn((start) => { offset = start; offsets.push(start); return q; });
       q.then = resolve => resolve({ count: 1001, data: Array.from({ length: Math.min(300, 1001 - offset) }, (_, i) => ({

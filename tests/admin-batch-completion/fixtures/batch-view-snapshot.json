@@ -1,0 +1,199 @@
+{
+  "acl": "{postgres=arwdDxtm/postgres,authenticated=r/postgres,service_role=r/postgres}",
+  "owner": "postgres",
+  "columns": [
+    {
+      "name": "id",
+      "type": "uuid"
+    },
+    {
+      "name": "integration_id",
+      "type": "uuid"
+    },
+    {
+      "name": "source_type",
+      "type": "text"
+    },
+    {
+      "name": "file_name",
+      "type": "text"
+    },
+    {
+      "name": "file_hash",
+      "type": "text"
+    },
+    {
+      "name": "promob_project_code",
+      "type": "text"
+    },
+    {
+      "name": "promob_project_name",
+      "type": "text"
+    },
+    {
+      "name": "customer_name",
+      "type": "text"
+    },
+    {
+      "name": "order_code",
+      "type": "text"
+    },
+    {
+      "name": "raw_xml_storage_path",
+      "type": "text"
+    },
+    {
+      "name": "raw_json_storage_path",
+      "type": "text"
+    },
+    {
+      "name": "status",
+      "type": "text"
+    },
+    {
+      "name": "error_message",
+      "type": "text"
+    },
+    {
+      "name": "imported_by",
+      "type": "uuid"
+    },
+    {
+      "name": "imported_at",
+      "type": "timestamp with time zone"
+    },
+    {
+      "name": "created_at",
+      "type": "timestamp with time zone"
+    },
+    {
+      "name": "file_size",
+      "type": "bigint"
+    },
+    {
+      "name": "total_parts",
+      "type": "integer"
+    },
+    {
+      "name": "total_errors",
+      "type": "integer"
+    },
+    {
+      "name": "total_warnings",
+      "type": "integer"
+    },
+    {
+      "name": "validated_at",
+      "type": "timestamp with time zone"
+    },
+    {
+      "name": "generated_op_id",
+      "type": "uuid"
+    },
+    {
+      "name": "retention_until",
+      "type": "timestamp with time zone"
+    },
+    {
+      "name": "backup_status",
+      "type": "text"
+    },
+    {
+      "name": "notes",
+      "type": "text"
+    },
+    {
+      "name": "source_format",
+      "type": "text"
+    },
+    {
+      "name": "mapping_profile",
+      "type": "text"
+    },
+    {
+      "name": "mapping_version",
+      "type": "integer"
+    },
+    {
+      "name": "total_lines",
+      "type": "integer"
+    },
+    {
+      "name": "valid_lines",
+      "type": "integer"
+    },
+    {
+      "name": "empty_lines",
+      "type": "integer"
+    },
+    {
+      "name": "duplicate_lines",
+      "type": "integer"
+    },
+    {
+      "name": "error_details",
+      "type": "jsonb"
+    },
+    {
+      "name": "general_lot_code",
+      "type": "text"
+    },
+    {
+      "name": "completed_parts",
+      "type": "integer"
+    },
+    {
+      "name": "pending_parts",
+      "type": "integer"
+    },
+    {
+      "name": "progress_percent",
+      "type": "numeric(5,2)"
+    },
+    {
+      "name": "total_operations",
+      "type": "bigint"
+    },
+    {
+      "name": "completed_operations",
+      "type": "bigint"
+    },
+    {
+      "name": "client_lots_count",
+      "type": "integer"
+    },
+    {
+      "name": "customers_count",
+      "type": "integer"
+    },
+    {
+      "name": "original_storage_path",
+      "type": "text"
+    },
+    {
+      "name": "normalized_storage_prefix",
+      "type": "text"
+    },
+    {
+      "name": "manifest_storage_path",
+      "type": "text"
+    },
+    {
+      "name": "parser_version",
+      "type": "text"
+    },
+    {
+      "name": "backup_verified_at",
+      "type": "timestamp with time zone"
+    },
+    {
+      "name": "collection_snapshot_updated_at",
+      "type": "timestamp with time zone"
+    }
+  ],
+  "options": [
+    "security_barrier=true",
+    "security_invoker=true"
+  ],
+  "definition": " SELECT id,\n    integration_id,\n    source_type,\n    file_name,\n    file_hash,\n    promob_project_code,\n    promob_project_name,\n    customer_name,\n    order_code,\n    raw_xml_storage_path,\n    raw_json_storage_path,\n    status,\n    error_message,\n    imported_by,\n    imported_at,\n    created_at,\n    file_size,\n    total_parts,\n    total_errors,\n    total_warnings,\n    validated_at,\n    generated_op_id,\n    retention_until,\n    backup_status,\n    notes,\n    source_format,\n    mapping_profile,\n    mapping_version,\n    total_lines,\n    valid_lines,\n    empty_lines,\n    duplicate_lines,\n    error_details,\n    general_lot_code,\n    completed_parts,\n    pending_parts,\n    progress_percent,\n    total_operations,\n    completed_operations,\n    client_lots_count,\n    customers_count,\n    original_storage_path,\n    normalized_storage_prefix,\n    manifest_storage_path,\n    parser_version,\n    backup_verified_at,\n    collection_snapshot_updated_at\n   FROM promob_import_batches r\n  WHERE private.ws_matches_in_sector(( SELECT private.ws_requested_sector() AS ws_requested_sector), 'promob_import_batches'::text, to_jsonb(r.*));"
+}

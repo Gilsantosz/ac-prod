@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import PageHeader from '@/components/ui/PageHeader';
+import CompletedLotNotice from '@/components/lot-tracking/CompletedLotNotice';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -205,7 +206,7 @@ export default function LotTrackingDashboard() {
         </div>
       </Card>
 
-      {trackingError || linkedError ? (<Card role="alert" className="p-6">Falha ao consultar lotes. Atualize para tentar novamente; o erro não representa lista vazia.</Card>) : isLoading ? (
+      {linkedError?.code === 'BATCH_PRODUCTION_COMPLETED' ? <CompletedLotNotice code={linkedError.generalLotCode || requestedCode} /> : trackingError || linkedError ? (<Card role="alert" className="p-6">Falha ao consultar lotes. Atualize para tentar novamente; o erro não representa lista vazia.</Card>) : isLoading ? (
         <Card className="flex justify-center py-20 border-border/60"><Loader2 className="w-8 h-8 animate-spin text-primary" /></Card>
       ) : (
         <>

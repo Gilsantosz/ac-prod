@@ -12,7 +12,7 @@ describe('catálogo de lotes autorizado',()=>{
   q.maybeSingle.mockResolvedValue({data:null});await expect(findTrackingBatch('ABC','absent')).rejects.toThrow('inexistente');
   q.maybeSingle.mockResolvedValue({error:new Error('sem acesso')});await expect(findTrackingBatch('ABC','denied')).rejects.toThrow('sem acesso');
  });
- it('página vazia mantém total exato sem fabricar volumes globais',async()=>{q.range.mockResolvedValue({data:[],count:127});const r=await fetchLotTrackingPage({page:6});expect(q.range).toHaveBeenCalledWith(60,69);expect(q.select).toHaveBeenCalledWith('id,general_lot_code,production_lots!inner(id)',{count:'exact'});expect(r).toMatchObject({totalBatches:127,totalsScope:'selected-batch',general_lots:[]});});
+ it('página vazia mantém total exato sem fabricar volumes globais',async()=>{q.range.mockResolvedValue({data:[],count:127});const r=await fetchLotTrackingPage({page:6});expect(q.range).toHaveBeenCalledWith(60,69);expect(q.eq).toHaveBeenCalledWith('production_archived',false);expect(q.select).toHaveBeenCalledWith('id,general_lot_code,production_lots!inner(id)',{count:'exact'});expect(r).toMatchObject({totalBatches:127,totalsScope:'selected-batch',general_lots:[]});});
  it('mostra o catálogo sem bloquear na previsão de todos os lotes',async()=>{
   q.range.mockResolvedValue({data:[{id:'a',general_lot_code:'A'},{id:'b',general_lot_code:'B'}],count:127});
   const r=await fetchLotTrackingPage();
@@ -32,4 +32,20 @@ describe('catálogo de lotes autorizado',()=>{
  it('resolve mixed-case sem transformar curingas em busca ampla',async()=>{q.limit.mockResolvedValue({data:[{id:'mixed-case'}]});expect(await findTrackingBatch(' Lot_AbC% ')).toBe('mixed-case');expect(q.filter).toHaveBeenCalledWith('general_lot_code','imatch','^Lot_AbC%$');});
  it.each(['*','%','_','\\','/','.', '[a]','(a)','a+b','a?b','a|b','^a$'])('mantém o código literal %s',async(code)=>{q.limit.mockResolvedValue({data:[]});await findTrackingBatch(code);const pattern=q.filter.mock.calls[0][2];expect(new RegExp(pattern,'i').test(code)).toBe(true);expect(new RegExp(pattern,'i').test(`prefix${code}`)).toBe(false);expect(new RegExp(pattern,'i').test(`${code}suffix`)).toBe(false);});
  it('não substitui código ambíguo pelo primeiro lote',async()=>{q.limit.mockResolvedValue({data:[{id:'a'},{id:'b'}]});await expect(findTrackingBatch('X')).rejects.toThrow('ambíguo');});
+});
+
+
+describe('lotes concluídos permanecem acessíveis pelo histórico do PCP', () => {
+ it('informa conclusão em deeplink sem carregar os detalhes da rastreabilidade ativa', async () => {
+  q.maybeSingle.mockResolvedValue({data:{id:'done',general_lot_code:'15921',production_archived:true}});
+  await expect(findTrackingBatch('15921','done')).rejects.toMatchObject({code:'BATCH_PRODUCTION_COMPLETED',generalLotCode:'15921',batchId:'done'});
+  expect(m.rpc).not.toHaveBeenCalled();
+ });
+ it('prefere lote ativo homônimo e não substitui a identidade de um lote concluído', async () => {
+  q.limit.mockResolvedValue({data:[{id:'active',general_lot_code:'15921',production_archived:false},{id:'closed',general_lot_code:'15921',production_archived:true}]});
+  expect(await findTrackingBatch('15921')).toBe('active');
+  expect(q.order).toHaveBeenCalledWith('production_archived',{ascending:true});
+  q.limit.mockResolvedValue({data:[{id:'closed',general_lot_code:'15921',production_archived:true}]});
+  await expect(findTrackingBatch('15921')).rejects.toMatchObject({code:'BATCH_PRODUCTION_COMPLETED'});
+ });
 });

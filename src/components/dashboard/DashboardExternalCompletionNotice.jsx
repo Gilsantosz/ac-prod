@@ -21,8 +21,8 @@ export default function DashboardExternalCompletionNotice({ metrics, period, fil
     }
     return [...groups.values()];
   }, [metrics, inPeriod]);
-  if (error) return <div role="alert" className="rounded-xl border border-amber-500/40 bg-amber-500/5 p-4 text-sm">Não foi possível confirmar as conclusões por CSV. Os volumes exibidos contêm somente a última base disponível; percentuais consolidados estão suspensos. Atualize produção e metas.</div>;
-  if (!rows.length && !metrics?.warnings?.length) return loading ? <p role="status" className="text-xs text-muted-foreground">Conferindo conclusões por CSV oficial…</p> : null;
+  if (error) return <div role="alert" className="rounded-xl border border-amber-500/40 bg-amber-500/5 p-4 text-sm">Não foi possível confirmar as baixas confirmadas. Os volumes exibidos contêm somente a última base disponível; percentuais consolidados estão suspensos. Atualize produção e metas.</div>;
+  if (!rows.length && !metrics?.warnings?.length) return loading ? <p role="status" className="text-xs text-muted-foreground">Conferindo baixas confirmadas…</p> : null;
   const meters = rows.filter((row) => row.metric_unit === 'meters');
   // A fully unmeasured drawing group has no meter row. Its pieces must still
   // participate in coverage, otherwise a known subset looks complete.
@@ -31,14 +31,14 @@ export default function DashboardExternalCompletionNotice({ metrics, period, fil
   const measuredB1 = edgePieces.length ? edgePieces.reduce((sum, row) => sum + Number(row.edge_known_pieces || 0), 0)
     : expectedB1 - meters.reduce((sum, row) => sum + Number(row.unmeasured_pieces || 0), 0);
   const unmeasuredB1 = Math.max(0, expectedB1 - measuredB1);
-  return <section aria-label="Origem das conclusões por CSV" className="rounded-xl border border-border/60 bg-card/40 text-xs text-muted-foreground">
+  return <section aria-label="Origem das baixas confirmadas" className="rounded-xl border border-border/60 bg-card/40 text-xs text-muted-foreground">
     <details className="group/csv">
-      <summary className="flex cursor-pointer list-none items-center gap-2 rounded-xl px-3 py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden"><FileCheck2 className="h-3.5 w-3.5 shrink-0" /><span>Informações das baixas por CSV</span><ChevronDown aria-hidden="true" className="ml-auto h-3.5 w-3.5 shrink-0 transition-transform group-open/csv:rotate-180" /></summary>
+      <summary className="flex cursor-pointer list-none items-center gap-2 rounded-xl px-3 py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden"><FileCheck2 className="h-3.5 w-3.5 shrink-0" /><span>Informações das baixas confirmadas</span><ChevronDown aria-hidden="true" className="ml-auto h-3.5 w-3.5 shrink-0 transition-transform group-open/csv:rotate-180" /></summary>
       <div className="space-y-2 border-t border-border/60 p-3">
-    <p>Os cards e gráficos somam os apontamentos às conclusões auditadas por CSV, sem repetir a mesma peça e etapa. Uma peça pode aparecer em várias células; o total entre células representa operações concluídas.</p>
-    <p className="text-muted-foreground">No CSV, data e hora indicam o registro da conciliação, no fuso de São Paulo. O arquivo não informa quando a fabricação ocorreu, operador, turno, paradas ou refugo. OEE, qualidade e alertas de produtividade usam apenas os apontamentos.</p>
-    {!allShifts && <p className="font-medium">O turno selecionado exclui as conclusões por CSV, pois o arquivo não informa o turno.</p>}
-    {allShifts && rows.length > 0 && <p>Conclusões por CSV aparecem como “Não informado no arquivo” no gráfico de turnos. Sem turno ou medição completa, o volume é exibido e o atingimento permanece sem base.</p>}
+    <p>Os cards e gráficos somam os apontamentos às conclusões auditadas por CSV ou encerramento administrativo, sem repetir a mesma peça e etapa. Uma peça pode aparecer em várias células; o total entre células representa operações concluídas.</p>
+    <p className="text-muted-foreground">Nessas baixas, data e hora indicam a confirmação, no fuso de São Paulo. Essa confirmação não informa quando a fabricação ocorreu, operador, turno, paradas ou refugo. OEE, qualidade e alertas de produtividade usam apenas os apontamentos.</p>
+    {!allShifts && <p className="font-medium">O turno selecionado exclui as baixas confirmadas, pois essas confirmações não informam o turno.</p>}
+    {allShifts && rows.length > 0 && <p>Baixas por CSV e encerramento administrativo aparecem com o turno não informado no gráfico de turnos. Sem turno ou medição completa, o volume é exibido e o atingimento permanece sem base.</p>}
     {allShifts && expectedB1 > 0 && <p className={unmeasuredB1 > 0 ? 'text-amber-800 dark:text-amber-200' : ''}><strong>Bordo B1: {formatMetric(measuredB1)} de {formatMetric(expectedB1)} peças com desenho medido.</strong> {unmeasuredB1 > 0 ? `${formatMetric(unmeasuredB1)} peças aguardam conferência; ${measuredB1 > 0 ? 'os metros são um total parcial.' : 'a metragem ainda não foi confirmada.'}` : 'Somente os lados B1 detectados ou conferidos são somados.'}</p>}
     {allShifts && cutting.length > 0 && <details className="border-t border-sky-500/20 pt-2">
       <summary className="cursor-pointer font-medium">Corte: área das peças e chapas equivalentes por material e formato</summary>

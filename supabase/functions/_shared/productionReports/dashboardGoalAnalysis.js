@@ -1,6 +1,6 @@
 import { buildOperationalAnalysis, formatMetric, ratio } from './operationalAnalysis.js';
 import { getProductionMetricRule, getUnitLabel, normalizeProductionUnit, normalizeRuleText } from './productionUnitRules.js';
-import { isValidProductionEntry } from './productionMetrics.js';
+import { isValidProductionEntry, isAuditedCompletionEntry } from './productionMetrics.js';
 import { buildGoalTimelines, effectiveGoalAt } from './productionGoalTimeline.js';
 
 const n = (value) => Number.isFinite(Number(value)) ? Number(value) : 0;
@@ -112,7 +112,7 @@ export function buildDashboardGoalAnalysis(source = [], goals = [], options = {}
   const includeInsights = options.includeInsights !== false;
   const base = buildOperationalAnalysis(selected, [], { includeInsights });
   const contextKey = (r) => JSON.stringify([sector(r), text(r.cell), text(r.shift),
-    ...(r.source === 'official_missing_csv' ? ['official_missing_csv'] : [])]);
+    ...(isAuditedCompletionEntry(r) ? [r.source] : [])]);
   const goalKey = (r) => JSON.stringify([contextKey(r), r.metric_unit]);
   // Do not filter by unit before resolving a revision, even if a chart is
   // showing sheets: otherwise the chart resurrects an obsolete sheets target.
@@ -147,12 +147,12 @@ export function buildDashboardGoalAnalysis(source = [], goals = [], options = {}
     }
   }
   for (const entry of selected) {
-    const current = entry.source === 'official_missing_csv' ? null : effectiveFor(entry);
+    const current = isAuditedCompletionEntry(entry) ? null : effectiveFor(entry);
     const goal = current?.metric_unit === entry.metric_unit ? current : null;
     const b = make(entry, entry.date, goal);
     for (const field of ['produced', 'scrap', 'downtime']) b[field] += entry[field];
     b.count++;
-    if (entry.source === 'official_missing_csv') {
+    if (isAuditedCompletionEntry(entry)) {
       b.externalProduced += entry.produced;
       b.externalCount++;
       b.unassignedShiftCount++;
@@ -209,8 +209,8 @@ export function buildDashboardGoalAnalysis(source = [], goals = [], options = {}
     const empty = rows.filter((b) => b.target > 0 && b.count === 0 && !b.measurementPending);
     if (empty.length) add('no-production-plan', 'info', 'Metas previstas sem apontamento', `${empty.length} grupo(s) do recorte têm meta vigente, mas não possuem produção registrada.`, 'Verifique calendário e horário de início dos turnos. Ausência de apontamento não comprova parada ou falta de produção física.');
   }
-  const physicalInsights = includeInsights && selected.some((entry) => entry.source === 'official_missing_csv')
-    ? buildOperationalAnalysis(selected.filter((entry) => entry.source !== 'official_missing_csv'), [], { includeInsights })
+  const physicalInsights = includeInsights && selected.some((entry) => isAuditedCompletionEntry(entry))
+    ? buildOperationalAnalysis(selected.filter((entry) => !isAuditedCompletionEntry(entry)), [], { includeInsights })
     : base;
   insights.push(...physicalInsights.insights.filter((i) => ['downtime', 'scrap'].includes(i.id)));
   if (!insights.length) add('empty', 'info', 'Nenhum apontamento neste recorte', 'Não há produção nem metas aplicáveis aos filtros selecionados.', 'Confira período, turno, célula e unidade antes de avaliar desempenho.');
@@ -220,8 +220,8 @@ export function buildDashboardGoalAnalysis(source = [], goals = [], options = {}
     'Calendário cadastrado sobrepõe o padrão seg–sex. Metas em dias sem apontamento continuam visíveis. Períodos incompletos mostram avanço sobre a meta integral, não ritmo horário.',
     'Peças, metros, chapas e capas não são somados nem convertidos entre si. Baixas por peças sem medição de metros/chapas são sinalizadas; registros originais não são alterados.',
     'Atingimento = volume medido / metas compatíveis. Sem base completa ou com falha de consulta, não é calculado. Não é OEE e não é previsão de demanda.',
-    ...(selected.some((entry) => entry.source === 'official_missing_csv') ? [
-      'Conclusões por CSV oficial usam a data e a hora do registro da conciliação, não o momento físico da fabricação. Não informam operador, turno, parada ou refugo; não participam do OEE nem dos alertas de produtividade.',
+    ...(selected.some((entry) => isAuditedCompletionEntry(entry)) ? [
+      'Conclusões por CSV oficial e encerramento administrativo usam a data e a hora da confirmação, não o momento físico da fabricação. Não informam operador, turno, parada ou refugo; não participam do OEE nem dos alertas de produtividade.',
       'Peças concluídas e metros B1 são unidades separadas. Metros parciais mostram somente os lados conhecidos; área e chapas equivalentes não são chapas efetivamente consumidas nem compõem metas em chapas.',
     ] : []),
     ...base.methodology.filter((t) => t.startsWith('Fonte:') || t.startsWith('Refugo =')),
