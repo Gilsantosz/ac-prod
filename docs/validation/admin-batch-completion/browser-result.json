@@ -1,0 +1,17 @@
+{
+  "status": "passed",
+  "environment": "local synthetic HTTP fixture, actual React control/service/session",
+  "batch": "DEMO-99001",
+  "pieces": 75,
+  "block_size": 25,
+  "applied_blocks": 3,
+  "lost_responses_after_commit": 1,
+  "unique_completed": 75,
+  "duplicates": 0,
+  "authoritative_gets_on_resume": 1,
+  "reload_auto_resume": false,
+  "resumed_by_different_authorized_admin": true,
+  "operator_button_visible": false,
+  "real_production_batches_closed": 0,
+  "note": "Observed through Codex browser UI; fixture validates client protocol, not production database behavior or capacity."
+}

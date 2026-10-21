@@ -748,12 +748,13 @@ export async function fetchTraceabilityBoardLots({ stageFilter = null, searchQue
     const { data: batchesByCode } = await supabase
       .from('promob_import_batches')
       .select('id')
+      .eq('production_archived', false)
       .or(`general_lot_code.ilike.%${cleanQuery}%,file_name.ilike.%${cleanQuery}%`)
       .limit(200);
     if (batchesByCode?.length) {
       const batchIds = batchesByCode.map(batch => batch.id);
       const { data: lotsByBatch } = await supabase
-        .from('production_lots')
+        .from('active_traceability_lots')
         .select('id')
         .in('pcp_import_batch_id', batchIds)
         .limit(500);
@@ -762,7 +763,7 @@ export async function fetchTraceabilityBoardLots({ stageFilter = null, searchQue
     
     // 1. Busca por código de lote, cliente ou número de pedido diretamente em production_lots
     const { data: lotsByCode } = await supabase
-      .from('production_lots')
+      .from('active_traceability_lots')
       .select('id')
       .or(`lot_code.ilike.%${cleanQuery}%,customer_name.ilike.%${cleanQuery}%,order_number.ilike.%${cleanQuery}%`)
       .limit(200);
@@ -777,14 +778,14 @@ export async function fetchTraceabilityBoardLots({ stageFilter = null, searchQue
     if (ordersByCode && ordersByCode.length > 0) {
       const orderIds = ordersByCode.map(o => o.id);
       const { data: lotsByOrders } = await supabase
-        .from('production_lots')
+        .from('active_traceability_lots')
         .select('id')
         .in('production_order_id', orderIds)
         .limit(200);
       lotsByOrders?.forEach(l => matchedLotIds.add(l.id));
 
       const { data: piecesByOrders } = await supabase
-        .from('production_pieces')
+        .from('active_traceability_pieces')
         .select('lot_id')
         .in('production_order_id', orderIds)
         .limit(500);
@@ -793,7 +794,7 @@ export async function fetchTraceabilityBoardLots({ stageFilter = null, searchQue
 
     // 3. Busca nas peças modernas (production_pieces)
     const { data: piecesByCode } = await supabase
-      .from('production_pieces')
+      .from('active_traceability_pieces')
       .select('*')
       .or(`piece_uid.ilike.%${cleanQuery}%,traceability_code.ilike.%${cleanQuery}%,piece_name.ilike.%${cleanQuery}%`)
       .limit(200);
@@ -828,7 +829,7 @@ export async function fetchTraceabilityBoardLots({ stageFilter = null, searchQue
     }
   }
 
-  let dbQuery = supabase.from('production_lots').select('*');
+  let dbQuery = supabase.from('active_traceability_lots').select('*');
   
   if (hasSearch) {
     dbQuery = dbQuery.in('id', Array.from(matchedLotIds));
@@ -856,7 +857,7 @@ export async function fetchTraceabilityBoardLots({ stageFilter = null, searchQue
     fetchRowsForLots('production_stage_readings', detailLotIds, warnings),
     fetchRowsForLots('production_tags', detailLotIds, warnings),
     fetchRowsForLots('production_routes', detailLotIds, warnings),
-    grouped ? Promise.resolve([]) : fetchRowsForLots('production_pieces', lotIds, warnings),
+    grouped ? Promise.resolve([]) : fetchRowsForLots('active_traceability_pieces', lotIds, warnings),
   ]);
   assertScope();
   const pieces = grouped ? grouped.groups : detailPieces;

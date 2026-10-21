@@ -46,8 +46,8 @@ beforeEach(() => {
   context.current = null;
   from.mockImplementation((table) =>
     query(
-      table === 'production_lots' ? lots : [],
-      table === 'production_lots' ? lots.length : 0,
+      table === 'active_traceability_lots' ? lots : [],
+      table === 'active_traceability_lots' ? lots.length : 0,
     ),
   );
 });

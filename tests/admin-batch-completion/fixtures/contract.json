@@ -1,0 +1,41 @@
+{
+  "purpose": "Local and shipped SQL integrity; no production batch closed",
+  "files": {
+    "supabase/changes/admin_batch_completion_functions.sql": "298f6ecbb92377b931a3db0e1ba894067535ec8404f568cc511c11812979206f",
+    "supabase/migrations/20261021031041_admin_batch_production_completion.sql": "a392de2c33ca622e5d7331cc1c4762285bd046cacd8df93cb9a9d8fab528af28",
+    "supabase/migrations/20261021031132_admin_batch_completion_jobs.sql": "e9b77801e13ec4f97905558a677e0eb336cfcfb07d7004b04ffc425fa4726873",
+    "supabase/rollbacks/20261021031041_admin_batch_production_completion.sql": "fa35a3e7cc704b83260c117ed76c7703148c7f2183403eb2bf403d5aaa931a65",
+    "supabase/rollbacks/20261021031132_admin_batch_completion_jobs.sql": "7dc6d4da4f0232e64d4bbad43004cfaf6f4191b16de1c273ce8e6b1dddd81b0b"
+  },
+  "new_function_body_md5": {
+    "private.admin_batch_completion_authorize": "95026ce13847cace032cfc17ba8e09df",
+    "private.admin_batch_effective_route": "953d6639f87fa2498928d0c5cb19da13",
+    "private.admin_batch_quality_in_scope": "becae0f96330643b15cb3935d70eb150",
+    "private.admin_batch_piece_state": "0e1651c24e9956d68be568ce28fd5459",
+    "private.admin_batch_normalize_rows": "dbc6c02f91ca61ae754147432f0d54f2",
+    "private.admin_batch_parent_state": "d23fead3ff4903540f49e9ab94466b53",
+    "private.admin_batch_completion_plan": "c9e8f1c2d8eed15779fc7b32958f6cd6",
+    "private.admin_batch_record_change": "bea489600d5218a3fd6560b3128c755c",
+    "private.has_admin_batch_completion_root_v1": "764d6680e7822022f75354b605bdda06",
+    "private.admin_batch_close_quality": "8b45185400e3376a9b06336c9e616f54",
+    "private.admin_batch_completion_apply": "712e5ad880bee86421d8da81dd596053",
+    "private.admin_batch_completion_import_guard": "55ef3086b5d65601b5707576b4d2370d",
+    "private.admin_batch_completion_fields_guard": "f40e3b4b9abbaca157ba1cb9e2423ec7",
+    "private.admin_batch_closed_lifecycle_guard": "5f3c28453d73190cb05226c9a9782ca4",
+    "public.apply_admin_batch_completion_chunk_v1": "07db232484862da05248e05aff662980",
+    "public.stop_admin_batch_completion_v1": "2766ff26d1dd58e6b337c4ee2a3a0ead",
+    "private.admin_batch_completion_summary": "3829153c25fe92cb4e52f5bd18488ba4",
+    "public.get_admin_batch_completion_v1": "3e1263f22296e23ace669799d6217053",
+    "public.preview_admin_batch_completion_v1": "2b4f5805dbda88f60cd0df579f8c9386",
+    "public.confirm_admin_batch_completion_v1": "5a737888e496f8b689bbe75c449da2c8"
+  },
+  "baseline_history_md5": "862e26743071ef14780021db1ede79f2",
+  "baseline_progress_md5": "ac5b9d4ae7a9f091f53c9b6328fce87a",
+  "local_checks": 215,
+  "applied_source_notes": {
+    "supabase/migrations/20261021031132_admin_batch_completion_jobs.sql": {
+      "original_applied_sql_sha256": "f44bf32211e582b852c1168953606cf4a7dddf3890029957cb049b1458cfbe0c",
+      "repository_formatting": "One blank line in the anonymous installation DO block had trailing space removed; all installed function bodies and metadata remain identical."
+    }
+  }
+}

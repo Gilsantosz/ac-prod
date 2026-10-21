@@ -1,0 +1,90 @@
+import { applyAdminBatchCompletionChunk, assertAdminBatchCompletionScope, getAdminBatchCompletion, stopAdminBatchCompletion, refreshAfterAdminBatchCompletion } from './adminBatchCompletionService';
+
+const sessions = new Map();
+/** The database owns the job. This in-memory runner survives route changes;
+ * reloading a document never starts or resumes a mutation automatically. */
+export function createAdminBatchCompletionSession({ apply = applyAdminBatchCompletionChunk, get = getAdminBatchCompletion, stop = stopAdminBatchCompletion,
+  assertScope = assertAdminBatchCompletionScope, refresh = refreshAfterAdminBatchCompletion,
+  yieldControl = () => new Promise(resolve => setTimeout(resolve, 0)) } = {}) {
+  let state = { status: 'idle', job: null, error: '', refreshFailed: false }, running, paused = false;
+  const listeners = new Set();
+  const update = patch => { state = { ...state, ...patch }; listeners.forEach(listener => listener()); };
+  const finish = async (job, scope, client, onCompleted) => {
+    // The commit is authoritative; slow analytics must not keep production
+    // looking active or prevent closing this dialog after the final receipt.
+    update({ job, status: 'completed', error: '', refreshing: true });
+    let fresh = false;
+    try { fresh = await refresh(client); } catch { /* Preserve the confirmed commit and report only the refresh failure. */ }
+    assertScope(scope);
+    update({ refreshFailed: !fresh, refreshing: false });
+    try { await onCompleted?.(job); } catch { update({ refreshFailed: true }); }
+  };
+  const execute = (job, scope, client, onCompleted) => {
+    if (running) return running;
+    assertScope(scope);
+    if (job.state !== 'applying') throw new Error('Consulte e confirme um encerramento antes de iniciar.');
+    paused = false;
+    update({ status: 'running', job, error: '', refreshFailed: false });
+    running = (async () => {
+      await Promise.resolve();
+      try {
+        while (state.job.state === 'applying') {
+          assertScope(scope);
+          if (paused) { update({ status: 'paused' }); return; }
+          const previous = state.job;
+          const confirmed = await apply(previous, scope);
+          assertScope(scope);
+          if (!['applying', 'completed', 'stopped'].includes(confirmed.state) || confirmed.total !== previous.total) throw new Error('O servidor devolveu um estado divergente. Consulte o encerramento salvo.');
+          if (confirmed.processed < previous.processed || (confirmed.state === 'applying' && confirmed.processed === previous.processed)) throw new Error('O bloco não confirmou avanço. Consulte o estado salvo para retomar.');
+          update({ job: confirmed });
+          if (confirmed.state === 'stopped') throw new Error(confirmed.last_error || 'O encerramento foi interrompido. Gere uma nova prévia para conferir as pendências.');
+          if (confirmed.state === 'completed') {
+            await finish(confirmed, scope, client, onCompleted);
+            return;
+          }
+          await yieldControl();
+        }
+      } catch (error) {
+        update({ status: error.code === 'ADMIN_BATCH_SCOPE_CHANGED' ? 'paused' : 'error', error: error.message });
+      } finally { running = null; }
+    })();
+    return running;
+  };
+  return {
+    getSnapshot: () => state,
+    subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
+    start: execute,
+    pause() { paused = true; },
+    reset() { if (running) return false; update({ status: 'idle', job: null, error: '', refreshFailed: false }); return true; },
+    async stop(job, scope) {
+      paused = true;
+      if (running) await running;
+      assertScope(scope);
+      const latest = await get(job.batch.id, scope);
+      assertScope(scope);
+      if (!latest || latest.job_id !== job.job_id) throw new Error('O encerramento salvo mudou. Abra uma nova prévia.');
+      if (latest.state === 'completed') throw new Error('O encerramento já foi concluído. Atualize o Histórico.');
+      const confirmed = await stop(latest, scope);
+      assertScope(scope);
+      if (confirmed.state !== 'stopped') throw new Error('O servidor não confirmou a interrupção. Consulte o estado salvo.');
+      update({ job: confirmed, status: 'stopped', error: '', refreshFailed: false });
+    },
+    async resume(job, scope, client, onCompleted) {
+      if (running) return running;
+      assertScope(scope);
+      const latest = await get(job.batch.id, scope);
+      assertScope(scope);
+      if (!latest || latest.job_id !== job.job_id) throw new Error('O encerramento salvo mudou. Abra uma nova prévia.');
+      if (latest.state === 'completed') {
+        await finish(latest, scope, client, onCompleted);
+        return;
+      }
+      return execute(latest, scope, client, onCompleted);
+    },
+  };
+}
+export function getAdminBatchCompletionSession(scope, batchId) {
+  const key = JSON.stringify([scope.accountId, scope.sectorId, scope.generation, scope.actorKey, batchId]);
+  if (!sessions.has(key)) sessions.set(key, createAdminBatchCompletionSession());
+  return sessions.get(key);
+}

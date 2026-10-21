@@ -1,0 +1,6 @@
+{
+  "migration": "20261021032712_admin_completion_dashboard_metrics.sql",
+  "beforeBody": "ce0f29d113797d32397756e9349cf6ab",
+  "afterBody": "922d2731ecb1823d871bf0a59d3bb6cf",
+  "wrapperBody": "3120cbcdd9f6b80fdc6869b258b6a95b"
+}

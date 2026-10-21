@@ -12,7 +12,7 @@ const metrics = {
 describe('origem e medição das conclusões por CSV no painel', () => {
   it('começa compacto e permite expandir e recolher os detalhes', () => {
     render(<DashboardExternalCompletionNotice metrics={metrics} period={period} />);
-    const summary = screen.getByText('Informações das baixas por CSV');
+    const summary = screen.getByText('Informações das baixas confirmadas');
     const disclosure = summary.closest('details');
     const explanation = screen.getByText(/Os cards e gráficos somam/);
     expect(disclosure).not.toHaveAttribute('open');
@@ -25,7 +25,7 @@ describe('origem e medição das conclusões por CSV no painel', () => {
   });
   it('informa a cobertura B1 e não chama equivalentes de consumo físico de chapas', () => {
     render(<DashboardExternalCompletionNotice metrics={metrics} period={period} filters={{ cell: 'all', shift: 'all' }} />);
-    fireEvent.click(screen.getByText('Informações das baixas por CSV'));
+    fireEvent.click(screen.getByText('Informações das baixas confirmadas'));
     expect(screen.getByText(/905 de 1.797 peças com desenho medido/)).toBeInTheDocument();
     expect(screen.getByText(/892 peças aguardam conferência/)).toBeInTheDocument();
     fireEvent.click(screen.getByText(/Corte: área das peças/));

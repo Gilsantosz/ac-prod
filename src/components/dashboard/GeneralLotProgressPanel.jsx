@@ -62,7 +62,7 @@ export default function GeneralLotProgressPanel({ lotIds = [], operational = fal
         </div>
         <p className="text-xs sm:text-sm text-muted-foreground mt-1">
           {operational
-            ? 'Até os 20 lotes PCP mais recentes autorizados neste setor. Estado atual, independente do período dos indicadores de produção; inclui baixas confirmadas por CSV.'
+            ? 'Até os 20 lotes PCP mais recentes autorizados neste setor. Estado atual, independente do período dos indicadores de produção; inclui baixas confirmadas por CSV e encerramento administrativo.'
             : 'Pedidos com produção no recorte selecionado. As barras mostram o progresso consolidado por célula produtiva.'}
         </p>
       </div>

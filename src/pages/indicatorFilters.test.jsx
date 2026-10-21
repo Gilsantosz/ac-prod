@@ -79,8 +79,8 @@ beforeEach(() => {
 });
 
 describe('filtros conectados aos indicadores e gráficos', () => {
-  it('inclui CSV nos cards e gráficos existentes sem atribuir turno nem contaminar o OEE', async () => {
-    const csv = { id: 'csv-cut', date: '2026-08-01', hour: '10:00', cell: 'Corte', shift: 'Não informado no arquivo', source: 'official_missing_csv',
+  it.each(['official_missing_csv', 'admin_production_confirmation'])('inclui %s nos cards sem atribuir turno nem contaminar o OEE', async source => {
+    const csv = { id: 'csv-cut', date: '2026-08-01', hour: '10:00', cell: 'Corte', shift: 'Não informado no arquivo', source,
       entry_mode: 'external_completion', metric_unit: 'pieces', produced: 2096, pieces_quantity: 2096, measurement_complete: true };
     mocks.external.mockResolvedValue({ version: 1, entries: [csv], cutting: [], coverage: {}, warnings: [] });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
@@ -93,9 +93,9 @@ describe('filtros conectados aos indicadores e gráficos', () => {
     expect(hourly).toEqual([expect.objectContaining({ hora: '10:00', Produzido: 2096, Meta: null })]);
     const shifts = JSON.parse(screen.getByTestId('shiftChart').querySelector('output').textContent);
     expect(shifts.some((group) => group.nome === 'Não informado no arquivo' && group.Produzido === 2096)).toBe(true);
-    expect(data('physical-analysis').some((entry) => entry.source === 'official_missing_csv')).toBe(false);
-    expect(screen.getByTestId('executive-kpis').querySelector('[data-kpi="attainment"]')).toHaveTextContent('CSV sem turno informado');
-    expect(screen.getByLabelText('Origem das conclusões por CSV')).toHaveTextContent('hora indicam o registro da conciliação');
+    expect(data('physical-analysis').some((entry) => entry.source === source)).toBe(false);
+    expect(screen.getByTestId('executive-kpis').querySelector('[data-kpi="attainment"]')).toHaveTextContent('Baixa sem turno informado');
+    expect(screen.getByLabelText('Origem das baixas confirmadas')).toHaveTextContent('hora indicam a confirmação');
     const query = client.getQueryCache().findAll({ queryKey: ['dashboard-external-completion'], type: 'active' })[0];
     expect(query.meta).toEqual({ manualRecoveryOnError: true, minRefreshIntervalMs: 60_000 });
     // The selected day and the earlier history are separate active projections.
@@ -116,7 +116,7 @@ describe('filtros conectados aos indicadores e gráficos', () => {
       .toEqual(expect.arrayContaining(activeCsvQueries.map(active => active.queryKey.at(-1))));
     await selectRadix('Turno do painel', '1º Turno');
     await waitFor(() => expect(data('dashboard-export').every((entry) => entry.source !== 'official_missing_csv')).toBe(true));
-    expect(screen.getByLabelText('Origem das conclusões por CSV')).toHaveTextContent('O turno selecionado exclui');
+    expect(screen.getByLabelText('Origem das baixas confirmadas')).toHaveTextContent('O turno selecionado exclui');
   });
 
   it('CSV participa do mês e período e é consultado outra vez na atualização manual', async () => {
@@ -143,7 +143,7 @@ describe('filtros conectados aos indicadores e gráficos', () => {
     mocks.external.mockRejectedValue(new Error('CSV timeout'));
     mount(Dashboard);
     fireEvent.change(screen.getByLabelText('Data do painel'), { target: { value: '2026-08-01' } });
-    await screen.findByText(/Não foi possível confirmar as conclusões por CSV/);
+    await screen.findByText(/Não foi possível confirmar as baixas confirmadas/);
     await waitFor(() => expect(data('dashboard-export').map((entry) => entry.produced)).toEqual([10, 30]));
     expect(data('physical-analysis').map((entry) => entry.produced)).toEqual([10, 30]);
     expect(screen.getByTestId('executive-kpis').querySelector('[data-kpi="attainment"]')).toHaveTextContent('Indisponível');
@@ -215,7 +215,7 @@ describe('filtros conectados aos indicadores e gráficos', () => {
     mocks.external.mockResolvedValue({ version: 1, entries: [{ id: 'csv-tv', date: today, hour: '10:00', cell: 'Corte', shift: 'Não informado no arquivo', source: 'official_missing_csv', entry_mode: 'external_completion', produced: 100, pieces_quantity: 100, metric_unit: 'pieces', is_additive: true, _externalCompletion: true }], cutting: [], coverage: {}, warnings: ['Data da conciliação'] });
     mount(() => <Dashboard kioskModeOverride />);
     await waitFor(() => expect(screen.getByTestId('executive-kpis').querySelector('[data-kpi="produced"] .executive-kpi-value')).toHaveTextContent(/^140$/));
-    expect(screen.queryByLabelText('Origem das conclusões por CSV')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Origem das baixas confirmadas')).not.toBeInTheDocument();
     expect(screen.queryByText('Informações das baixas por CSV')).not.toBeInTheDocument();
     expect(screen.queryByText(/Os cards e gráficos somam/)).not.toBeInTheDocument();
   });

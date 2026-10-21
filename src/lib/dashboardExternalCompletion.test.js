@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ rpc: vi.fn(), workspace: vi.fn() }));
 vi.mock('@/lib/supabaseClient', () => ({ supabase: { rpc: mocks.rpc } }));
 vi.mock('@/lib/sectorWorkspaceRuntime.mjs', () => ({ getWorkspaceContext: mocks.workspace }));
-import { EXTERNAL_COMPLETION_SHIFT, fetchDashboardExternalCompletionMetrics, normalizeExternalCompletionMetrics } from './dashboardExternalCompletion';
+import { ADMIN_COMPLETION_SOURCE, ADMIN_COMPLETION_SHIFT, EXTERNAL_COMPLETION_SHIFT, fetchDashboardExternalCompletionMetrics, normalizeExternalCompletionMetrics } from './dashboardExternalCompletion';
 
 const row = (patch = {}) => ({ id: 'audit-1', source: 'official_missing_csv', sector_id: 'LSM', date: '2026-10-18', hour: '10:35',
   cell: 'Corte', process_step: 'cut', metric_unit: 'pieces', produced: 2096, pieces_quantity: 2096, is_additive: true, ...patch });
@@ -74,3 +74,17 @@ describe('projeção de conclusões oficiais do painel', () => {
   });
 });
 
+
+
+describe('origem administrativa das baixas confirmadas', () => {
+  it('aceita uma confirmação administrativa preservando a origem e sem fabricar dados de coleta', () => {
+    const normalized = normalizeExternalCompletionMetrics(result([row({ source: ADMIN_COMPLETION_SOURCE, source_kind: 'admin_confirmation', id: null })]));
+    expect(normalized.entries[0]).toMatchObject({ source: ADMIN_COMPLETION_SOURCE, source_kind: 'admin_confirmation', source_label: 'Encerramento administrativo',
+      shift: ADMIN_COMPLETION_SHIFT, entry_mode: 'external_completion', produced: 2096, target: 0, operator: null, scrap: null, downtime: null });
+    expect(normalized.entries[0].id).toMatch(/^admin-confirmation:/);
+  });
+  it('recusa uma origem administrativa sem a declaração persistida correspondente', () => {
+    expect(() => normalizeExternalCompletionMetrics(result([row({ source: ADMIN_COMPLETION_SOURCE })]))).toThrow();
+    expect(() => normalizeExternalCompletionMetrics(result([row({ source: ADMIN_COMPLETION_SOURCE, source_kind: 'official_csv' })]))).toThrow();
+  });
+});

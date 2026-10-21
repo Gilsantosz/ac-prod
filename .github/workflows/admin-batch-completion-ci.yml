@@ -1,0 +1,34 @@
+name: Encerramento administrativo de lotes
+on:
+  pull_request:
+    paths:
+      - 'src/components/pcp/**'
+      - 'src/lib/adminBatchCompletion*'
+      - 'src/pages/PromobIntegration*'
+      - 'src/lib/*Tracking*'
+      - 'src/lib/traceabilityPieceSearch*'
+      - 'src/lib/productionHistoryService*'
+      - 'src/components/lot-tracking/**'
+      - 'src/lib/dashboardExternalCompletion*'
+      - 'supabase/migrations/*admin*completion*'
+      - 'supabase/rollbacks/*admin*completion*'
+      - 'supabase/changes/admin_batch_completion*'
+      - 'tests/admin-batch-completion/**'
+      - 'tests/admin-completion-metrics/**'
+      - '.github/workflows/admin-batch-completion-ci.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  closure-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v6
+        with: {node-version: 22, cache: npm}
+      - run: npm ci
+      - run: node tests/admin-batch-completion/database.mjs
+      - run: node tests/admin-completion-metrics/database.mjs
+      - run: npx vitest run src/lib/adminBatchCompletionService.test.js src/lib/adminBatchCompletionSession.test.js src/components/pcp/AdminBatchCompletionControl.test.jsx src/pages/PromobIntegration.admin-completion.test.jsx src/lib/lotTrackingPagination.test.js src/lib/traceabilityPieceSearch.test.js src/lib/dashboardExternalCompletion.test.js src/lib/dashboardGoalAnalysis.test.js src/components/lot-tracking/CompletedLotNotice.test.jsx --maxWorkers=2

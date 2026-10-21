@@ -337,6 +337,7 @@ export function calculateLotBalance(lot) {
 export async function fetchLotTrackingPage({ page = 0, pageSize = 10, search = '', signal } = {}) {
   const request = supabase.from('promob_import_batches')
     .select('id,general_lot_code,production_lots!inner(id)', { count: 'exact' })
+    .eq('production_archived', false)
     .not('status', 'in', '(cancelled,canceled,error,failed)')
     .order('created_at', { ascending: false }).order('id');
   if (String(search).trim()) {
@@ -351,21 +352,30 @@ export async function fetchLotTrackingPage({ page = 0, pageSize = 10, search = '
 }
 
 export async function findTrackingBatch(generalLotCode, batchId = null, signal) {
+  const assertActive = batch => {
+    if (batch?.production_archived === true) {
+      throw Object.assign(new Error('A produção deste lote foi concluída. Consulte o registro no histórico do PCP.'), {
+        code: 'BATCH_PRODUCTION_COMPLETED', generalLotCode: batch.general_lot_code, batchId: batch.id,
+      });
+    }
+    return batch;
+  };
   if (batchId) {
     const { data, error } = await withSignal(supabase.from('promob_import_batches')
-      .select('id,general_lot_code').eq('id',batchId).maybeSingle(), signal);
+      .select('id,general_lot_code,production_archived').eq('id',batchId).maybeSingle(), signal);
     if (error) throw error;
     if (!data) throw new Error('Importação inexistente ou sem acesso ao lote.');
     if (generalLotCode && String(data.general_lot_code).trim().toLowerCase() !== String(generalLotCode).trim().toLowerCase()) {
       throw new Error('O identificador da importação não corresponde ao código do lote geral.');
     }
-    return data.id;
+    return assertActive(data).id;
   }
   const { data, error } = await withSignal(supabase.from('promob_import_batches')
-    .select('id').filter('general_lot_code', 'imatch',
-      literalLotCodePattern(generalLotCode)).limit(2), signal);
+    .select('id,general_lot_code,production_archived').filter('general_lot_code', 'imatch',
+      literalLotCodePattern(generalLotCode)).order('production_archived', { ascending: true }).limit(2), signal);
   if (error) throw error;
   if (!data?.length) return null;
-  if (data.length > 1) throw new Error('Código de lote geral ambíguo. Selecione o lote na lista.');
-  return data[0].id;
+  const active = data.filter(batch => batch.production_archived !== true);
+  if (active.length > 1) throw new Error('Código de lote geral ambíguo. Selecione o lote na lista.');
+  return assertActive(active[0] || data[0]).id;
 }

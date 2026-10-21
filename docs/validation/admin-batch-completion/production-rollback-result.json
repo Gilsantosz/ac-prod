@@ -1,0 +1,76 @@
+{
+  "status": "passed",
+  "environment": "production PostgreSQL, synthetic setup with all real triggers; feature RPCs under authenticated role; BEGIN/ROLLBACK",
+  "real_production_batches_closed": 0,
+  "synthetic_pieces": 26,
+  "completed_logical_pieces": 25,
+  "cancelled_historical_pieces_preserved": 1,
+  "routes_complete": 26,
+  "processed_blocks": [
+    25,
+    1
+  ],
+  "operator_denied": true,
+  "replay_stable": true,
+  "shared_order_and_control_lot_preserved": true,
+  "collector_readings_created": 0,
+  "oee_entries_created": 0,
+  "post_rollback": {
+    "synthetic_batches": 0,
+    "admin_documents": 0,
+    "pending_closures": 0,
+    "administratively_closed_batches": 0,
+    "private_execution_contexts": 0
+  },
+  "timings_ms": {
+    "preview": 7734.529,
+    "confirm": 6899.536,
+    "block25": 1793.147,
+    "tail": 280.819
+  },
+  "readonly_real_lot_check": {
+    "physical_pieces": 2716,
+    "pending_stages": 12787,
+    "statement_timeout_seconds": 8,
+    "passed": true,
+    "job_created": false,
+    "lot_closed": false
+  },
+  "limitations": "A single functional reverted transaction and a bounded read-only plan; not a sustained throughput or global capacity claim.",
+  "reverted_public_preview_check": {
+    "physical_pieces": 2716,
+    "state": "preview",
+    "can_apply": true,
+    "errors": [],
+    "elapsed_ms": 5685.935,
+    "statement_timeout_seconds": 20,
+    "confirmation_invoked": false,
+    "application_invoked": false,
+    "transaction_reverted": true
+  },
+  "production_metrics_in_same_reverted_transaction": {
+    "status": "passed",
+    "source": "admin_production_confirmation",
+    "source_kind": "admin_confirmation",
+    "date_basis": "administrative_piece_processed_at",
+    "cut_pieces": 25,
+    "packaging_pieces": 25
+  },
+  "csv_live_equivalence": {
+    "period": [
+      "2026-10-20",
+      "2026-10-20"
+    ],
+    "before_and_after_json_md5": "3efd34f6058809fd8635f52df92ae6a4",
+    "json_length": 900156,
+    "entries": 1065,
+    "cutting_groups": 219,
+    "entire_json_unchanged": true
+  },
+  "installed_migrations": [
+    "20261021031041_admin_batch_production_completion",
+    "20261021031132_admin_batch_completion_jobs",
+    "20261021032712_admin_completion_dashboard_metrics"
+  ],
+  "metrics_body_md5": "922d2731ecb1823d871bf0a59d3bb6cf"
+}

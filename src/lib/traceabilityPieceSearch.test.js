@@ -8,7 +8,7 @@ vi.mock('@/lib/supabaseClient', () => ({ supabase:{ from:table => {
     gt:(field,value)=>{call.filters.push(['gt',field,value]);return q;},or:()=>q,order:()=>q,
     limit:value=>{limit=value;return q;},range:(from,to)=>{offset=from;end=to+1;return q;},abortSignal:async()=>{
       mocks.beforeRead?.();
-      let rows=(mocks.tables[table]||[]).filter(row=>call.filters.every(([op,field,value])=>op==='eq'?row[field]===value:op==='in'?value.includes(row[field]):op==='gt'?row[field]>value:String(row[field]||'').toLowerCase()===value.replace(/\\([\\%_])/g,'$1').toLowerCase()));
+      let rows=(mocks.tables[table === 'active_traceability_pieces' ? 'production_pieces' : table]||[]).filter(row=>call.filters.every(([op,field,value])=>op==='eq'?row[field]===value:op==='in'?value.includes(row[field]):op==='gt'?row[field]>value:String(row[field]||'').toLowerCase()===value.replace(/\\([\\%_])/g,'$1').toLowerCase()));
       rows=[...rows].sort((a,b)=>a.id.localeCompare(b.id));
       return {data:rows.slice(offset,Math.min(end,offset+limit)),count:rows.length,error:mocks.error};
     }};return q;
@@ -36,7 +36,7 @@ describe('rastreamento de peças pesquisadas no Kanban',()=>{
     const result=await searchTraceabilityPieces({text:'prog_b',mode:'machining'});
     expect(result.pieces.map(row=>row.id)).toEqual(['01','02']);
     expect(result.pieces.map(row=>row.order_number)).toEqual(['00123','00456']);
-    expect(mocks.calls.filter(call=>call.table==='production_pieces').map(call=>call.filters.find(([op])=>op==='ilike')[1])).toEqual(['machining_side_a','machining_side_b']);
+    expect(mocks.calls.filter(call=>call.table==='active_traceability_pieces').map(call=>call.filters.find(([op])=>op==='ilike')[1])).toEqual(['machining_side_a','machining_side_b']);
     expect((await searchTraceabilityPieces({text:'PROG',mode:'machining'})).pieces).toEqual([]);
     expect((await searchTraceabilityPieces({text:'ITEM-N',mode:'machining'})).pieces).toEqual([]);
     mocks.tables.production_pieces[0].machining_code='LEGACY-PROGRAM';

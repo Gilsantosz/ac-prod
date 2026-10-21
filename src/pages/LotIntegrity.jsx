@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '@/lib/supabaseClient';
 import { useAuth } from '@/lib/AuthContext';
+import CompletedLotNotice from '@/components/lot-tracking/CompletedLotNotice';
 import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
 import { fetchGeneralLotTracking, fetchLotTrackingPage, findTrackingBatch, calculateLotBalance } from '@/lib/lotTrackingService';
 import {
@@ -693,7 +694,9 @@ export default function LotIntegrity() {
       </div>
 
       {(requestedCode || requestedBatchId) && !linking && (linkError || !linkedBatch) && (
-        <LotDetailLoadError title="Lote geral indisponível neste setor" error={linkError} onRetry={handleRefreshAll} />
+        linkError?.code === 'BATCH_PRODUCTION_COMPLETED'
+          ? <CompletedLotNotice code={linkError.generalLotCode || requestedCode} />
+          : <LotDetailLoadError title="Lote geral indisponível neste setor" error={linkError} onRetry={handleRefreshAll} />
       )}
 
       <Card className="p-5 border-border/60 shadow-sm space-y-4 bg-card">

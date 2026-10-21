@@ -41,6 +41,7 @@ const READING_STATUS_CONFIG = {
 export default function LotTimeline({ trace }) {
   const [selectedLotId, setSelectedLotId] = useState(null);
   const [showAllReadings, setShowAllReadings] = useState(false);
+  const selectedLot = trace.lots.data.find(l => l.id === selectedLotId);
   const workspace = getWorkspaceContext();
   const cacheScope = [workspace?.id, workspace?.generation];
 
@@ -56,7 +57,7 @@ export default function LotTimeline({ trace }) {
       if (error) throw error;
       return [...(data || []), ...external];
     },
-    enabled: !!selectedLotId,
+    enabled: !!selectedLot,
     retry: false,
   });
 
@@ -74,12 +75,11 @@ export default function LotTimeline({ trace }) {
       if (error) throw error;
       return data || [];
     },
-    enabled: !!selectedLotId,
+    enabled: !!selectedLot,
     staleTime: 0,
     retry: false,
   });
 
-  const selectedLot = trace.lots.data.find(l => l.id === selectedLotId);
   const stageInfo = (code) => KANBAN_STAGES.find(s => s.code === code);
   const readingEvents = lotReadings.map((reading) => ({
     id: `reading-${reading.id}`,
@@ -131,7 +131,7 @@ export default function LotTimeline({ trace }) {
 
       {/* ── Timeline + Painel de Coleta ───────────────────────── */}
       <div className="lg:col-span-2 space-y-4">
-        {!selectedLotId ? (
+        {!selectedLot ? (
           <div className="text-center py-20 text-muted-foreground border border-dashed border-border/40 rounded-2xl">
             <GitBranch className="w-8 h-8 mx-auto mb-3 opacity-40" />
             <p className="font-medium text-foreground">Selecione um lote para ver o histórico</p>

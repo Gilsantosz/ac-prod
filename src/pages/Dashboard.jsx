@@ -1,3 +1,4 @@
+import { isAuditedCompletionEntry } from '@/lib/productionMetrics';
 import { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, isCancelledError } from '@tanstack/react-query';
@@ -157,7 +158,7 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
     enabled: selectedPeriod.valid && mainFetched && Boolean(externalRanges.history) && externalUpdatedAt > 0,
     ...dashboardExternalCompletionRefreshOptions({ annualMode }),
   });
-  const physicalEntries = useMemo(() => all.filter((entry) => entry.source !== 'official_missing_csv'), [all]);
+  const physicalEntries = useMemo(() => all.filter((entry) => !isAuditedCompletionEntry(entry)), [all]);
   const volumeEntries = useMemo(() => [...physicalEntries, ...(externalMetrics?.entries || [])], [physicalEntries, externalMetrics]);
   const historyVolumeEntries = useMemo(() => [...volumeEntries, ...(externalRanges.history ? externalHistory?.entries || [] : [])], [volumeEntries, externalRanges.history, externalHistory]);
 
@@ -352,15 +353,15 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
 
     if (dayMode) {
       result.push(
-        { id: 'hourly', title: 'Confirmações por hora', node: <HourlyChart title="Confirmações por hora" grouped={byHour} unitLabel={chartUnit?.unitLabel} subtitle="Apontamentos e conclusões por CSV · CSV usa a hora da conciliação, sem inferir a hora de fabricação" /> },
-        { id: 'cellChart', title: 'Comparativo por célula', node: <ShiftCellPanel title="Volume registrado por célula" subtitle={`Apontamentos + CSV oficial · ${chartUnit?.unitLabel || ''}`} grouped={byCell} unitLabel={chartUnit?.unitLabel} /> },
-        { id: 'shiftChart', title: 'Comparativo por turno', node: <ShiftCellPanel title="Volume registrado por turno" subtitle={`CSV sem turno permanece identificado · ${chartUnit?.unitLabel || ''}`} grouped={byShift} unitLabel={chartUnit?.unitLabel} /> },
+        { id: 'hourly', title: 'Confirmações por hora', node: <HourlyChart title="Confirmações por hora" grouped={byHour} unitLabel={chartUnit?.unitLabel} subtitle="Apontamentos e baixas confirmadas · Baixas usam a hora da confirmação, sem inferir a hora de fabricação" /> },
+        { id: 'cellChart', title: 'Comparativo por célula', node: <ShiftCellPanel title="Volume registrado por célula" subtitle={`Apontamentos e baixas confirmadas · ${chartUnit?.unitLabel || ''}`} grouped={byCell} unitLabel={chartUnit?.unitLabel} /> },
+        { id: 'shiftChart', title: 'Comparativo por turno', node: <ShiftCellPanel title="Volume registrado por turno" subtitle={`Baixas sem turno permanecem identificadas · ${chartUnit?.unitLabel || ''}`} grouped={byShift} unitLabel={chartUnit?.unitLabel} /> },
         { id: 'weeklyTrend', title: 'Tendência Semanal', node: <WeeklyEfficiencyChart data={weeklyTrend} cellLabel={weeklyTrendLabel} /> },
       );
     } else {
       result.push(
-        { id: 'cellChart', title: 'Comparativo por célula', node: <ShiftCellPanel title="Volume registrado por célula" subtitle={`Apontamentos + CSV oficial · ${chartUnit?.unitLabel || ''}`} grouped={byCell} unitLabel={chartUnit?.unitLabel} /> },
-        { id: 'shiftChart', title: 'Comparativo por turno', node: <ShiftCellPanel title="Volume registrado por turno" subtitle={`CSV sem turno permanece identificado · ${chartUnit?.unitLabel || ''}`} grouped={byShift} unitLabel={chartUnit?.unitLabel} /> },
+        { id: 'cellChart', title: 'Comparativo por célula', node: <ShiftCellPanel title="Volume registrado por célula" subtitle={`Apontamentos e baixas confirmadas · ${chartUnit?.unitLabel || ''}`} grouped={byCell} unitLabel={chartUnit?.unitLabel} /> },
+        { id: 'shiftChart', title: 'Comparativo por turno', node: <ShiftCellPanel title="Volume registrado por turno" subtitle={`Baixas sem turno permanecem identificadas · ${chartUnit?.unitLabel || ''}`} grouped={byShift} unitLabel={chartUnit?.unitLabel} /> },
       );
     }
 

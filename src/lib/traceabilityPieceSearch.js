@@ -29,7 +29,7 @@ export async function searchTraceabilityPieces({ text, mode = 'piece', after = n
     return response;
   };
   const exact = async field => {
-    let query = supabase.from('production_pieces').select(COLUMNS).eq('is_active', true)
+    let query = supabase.from('active_traceability_pieces').select(COLUMNS).eq('is_active', true)
       .or(`status.is.null,status.not.in.(${CONSULTATION_EXCLUDED_STATUSES.join(',')})`);
     query = field.startsWith('machining_') ? query.ilike(field, escapeLike(term)) : query.eq(field, term);
     if (cursor) query = query.gt('id', cursor);

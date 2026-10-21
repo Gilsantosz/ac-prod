@@ -1,6 +1,11 @@
 // Funções de cálculo de produtividade
 import { buildProductionMetric, getProductionMetricRule } from './productionUnitRules.js';
 
+// Audited confirmations carry volume, but no physical shift, time or quality.
+export function isAuditedCompletionEntry(entry = {}) {
+  return ['official_missing_csv', 'admin_production_confirmation'].includes(entry.source);
+}
+
 export function efficiency(produced, target) {
   if (!target) return produced > 0 ? 100 : 0;
   return Math.round((produced / target) * 100);
