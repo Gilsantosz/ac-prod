@@ -12,7 +12,7 @@ vi.mock('@/components/reports/ExportReportMenu',()=>({default:()=>null}));
 import Panel from './ManualDailyReportPanel';
 import Section from './ManualDailyReportSection';
 const cells=[{id:'corte',name:'Corte'},{id:'emb',name:'Embalagem'}];
-const people=[{employee_id:'ana',name:'Ana Souza'},{employee_id:'bruno',name:'Bruno Lima'}];
+const people=[{employee_id:'ana',operator_id:'op-ana',name:'Ana Souza',registration:'500001',cell_name:'Embalagem',cells:['Embalagem'],shift:'1º Turno'},{employee_id:'bruno',operator_id:'op-bruno',name:'Bruno Lima',registration:'500002',cell_name:'Embalagem',cells:['Embalagem'],shift:'1º Turno'}];
 function renderPanel(Component=Panel) {
  const query=new QueryClient({defaultOptions:{queries:{retry:false},mutations:{retry:false}}});
  return render(<MemoryRouter><QueryClientProvider client={query}><Component date="2026-10-21" onDateChange={vi.fn()} goalsReady={false}/></QueryClientProvider></MemoryRouter>);
@@ -83,5 +83,23 @@ describe('manual production report interactions',()=>{
   expect(screen.queryByRole('button',{name:'Salvar / atualizar relatório'})).not.toBeInTheDocument();
   expect(screen.getByLabelText('Supervisor do relatório manual')).toBeDisabled();
   expect(screen.getByRole('button',{name:'Gerar relatório'})).not.toBeDisabled();
+ });
+ it('uses cell and shift assignments and clears selections after a filter change',async()=>{
+  const original=mocks.command.getMockImplementation();
+  mocks.command.mockImplementation(async args=>({...await original(args),people:[...people,{employee_id:'carla',name:'Carla Reis',registration:'500003',cell_name:'Corte',cells:['Corte'],shift:'2º Turno'}]}));
+  renderPanel(); await screen.findByRole('checkbox',{name:'Ana Souza'});
+  fireEvent.click(screen.getByRole('checkbox',{name:'Ana Souza'}));
+  fireEvent.change(screen.getByLabelText('Célula das ausências'),{target:{value:'Corte'}});
+  expect(screen.queryByRole('checkbox',{name:'Ana Souza'})).not.toBeInTheDocument();
+  expect(screen.getByRole('button',{name:'Adicionar selecionados (0)'})).toBeDisabled();
+  expect(screen.queryByRole('checkbox',{name:'Carla Reis'})).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Turno do relatório manual'),{target:{value:'2º Turno'}});
+  await screen.findByRole('checkbox',{name:'Carla Reis'});
+  fireEvent.change(screen.getByLabelText('Buscar colaborador para absenteísmo'),{target:{value:'500003'}});
+  fireEvent.click(screen.getByRole('checkbox',{name:'Carla Reis'}));
+  fireEvent.click(screen.getByRole('button',{name:'Adicionar selecionados (1)'}));
+  const group=screen.getByRole('group',{name:'Ausência de Carla Reis'});
+  expect(within(group).getByLabelText('Célula de Carla Reis')).toHaveValue('Corte');
+  expect(within(group).getByLabelText('Turno de Carla Reis')).toHaveValue('2º Turno');
  });
 });

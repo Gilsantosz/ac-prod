@@ -103,6 +103,7 @@ export default function Operators() {
   const loadingData = loadingOperators || loadingMachines || !cellsFetched;
   const dataError = operatorsError || machinesError || cellsError;
   const invalidateOperators = () => {
+    queryClient.invalidateQueries({ queryKey: ['manual-daily-report'] });
     queryClient.invalidateQueries({ queryKey: ['people-workspace'] });
     queryClient.invalidateQueries({ queryKey: ['operator-employee-candidates'] });
     queryClient.invalidateQueries({
