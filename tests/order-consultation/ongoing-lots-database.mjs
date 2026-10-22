@@ -72,6 +72,11 @@ try {
   const beforePolicies = (await db.query('SELECT schemaname,tablename,policyname,permissive,roles,cmd,qual,with_check FROM pg_policies ORDER BY schemaname,tablename,policyname')).rows;
   await db.exec(await readFile(new URL('../../supabase/migrations/20261017163500_order_consultation_ongoing_lots.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../../supabase/migrations/20261017172000_order_consultation_valid_pcp_lots.sql', import.meta.url), 'utf8'));
+  await db.exec('ALTER TABLE public.promob_import_batches ADD COLUMN production_archived boolean, ADD COLUMN production_closed_at timestamptz');
+  const rpcMetadata = () => db.query("SELECT proacl::text,proowner,prosecdef,proconfig FROM pg_proc WHERE oid='public.list_order_consultation_lots_v1(integer,timestamptz,uuid,text)'::regprocedure");
+  const priorMetadata = (await rpcMetadata()).rows;
+  await db.exec(await readFile(new URL('../../supabase/changes/consultation_retained_closed_lots.sql', import.meta.url), 'utf8'));
+  assert.deepEqual((await rpcMetadata()).rows, priorMetadata, 'listing preserves invoker security, grants and execution settings');
   for (const n of [100, 101, 102, 103, 104, 105, 106, 107, 108]) await addBatch(n);
   await addLot(200, 100); // Unstarted/null states, no piece table or readings.
   await addLot(201, 101, { status: 'blocked', currentStatus: 'pending' });
@@ -135,6 +140,20 @@ try {
     }
     await select();
     assert.ok((await rows()).every(row => Number(row.id.slice(-12)) < 300));
+  });
+  await check('retained production closures override stale open children and leave ordinary imports available', async () => {
+    await db.exec('RESET ROLE');
+    for (const n of [640,641,642,643]) { await addBatch(n); await addLot(n+1000,n,{status:'planned'}); }
+    await db.query('UPDATE public.promob_import_batches SET production_archived=true WHERE id=$1',[id(640)]);
+    await db.query('UPDATE public.promob_import_batches SET production_closed_at=now() WHERE id=$1',[id(641)]);
+    await db.query('UPDATE public.promob_import_batches SET production_archived=false WHERE id=$1',[id(642)]);
+    await select(); const result=await rows();
+    assert.ok(!result.some(row=>[id(640),id(641)].includes(row.id)), 'completed/administratively closed PCP batches are absent from open cards');
+    assert.ok(result.some(row=>row.id===id(642)) && result.some(row=>row.id===id(643)), 'false/null archive flags do not hide open lots');
+    await db.exec('RESET ROLE');
+    assert.equal((await db.query('SELECT count(*)::int n FROM public.promob_import_batches WHERE id=ANY($1::uuid[])',[[id(640),id(641)]])).rows[0].n,2,'closed imports remain retained');
+    await db.query('DELETE FROM public.production_lots WHERE id BETWEEN $1 AND $2',[id(1640),id(1643)]);
+    await db.query('DELETE FROM public.promob_import_batches WHERE id BETWEEN $1 AND $2',[id(640),id(643)]);
   });
   await check('explicit open lifecycle survives stale completed or shipped progress aliases', async () => {
     await db.exec('RESET ROLE');

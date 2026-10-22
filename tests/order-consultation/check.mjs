@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 import * as model from '../../src/lib/orderConsultationModel.mjs';
 import * as machining from '../../src/lib/pieceMachining.mjs';
+import * as lifecycle from '../../src/lib/orderConsultationLifecycle.mjs';
 
 let passed=0;
 const check=async(name,fn)=>{ await fn();passed++;console.log(`PASS ${name}`); };
@@ -171,6 +172,7 @@ await service.link(async spec=>{
   else if(spec==='@/lib/sectorWorkspaceRuntime.mjs') exports={getWorkspaceContext:()=>({id:currentSector})};
   else if(spec==='./orderConsultationModel.mjs') exports=model;
   else if(spec==='./pieceMachining.mjs') exports=machining;
+  else if(spec==='./orderConsultationLifecycle.mjs') exports=lifecycle;
   else throw new Error(`Unexpected import ${spec}`);
   return new vm.SyntheticModule(Object.keys(exports),function(){for(const [key,value] of Object.entries(exports))this.setExport(key,value);},{context});
 });
@@ -200,6 +202,21 @@ await check('machining code uses P/Q programs and never invents a program from t
   setup();Object.assign(tables.production_pieces[0],{piece_code:'ITEM-N',machining_side_a:'000123.USI'});tables.production_pieces[1].pcp_item={product_code:'SOR03.000019541'};
   const s=await api.loadOrderConsultation({kind:'order',id:id(800)},id(900));
   assert.equal(s.rows[0].machining_code,'000123.USI');assert.equal(s.rows[1].machining_code,null);
+});
+await check('closed retained PCP imports require the PCP shortcut and do not load pieces through normal lookup',async()=>{
+  setup();tables.promob_import_batches[0].production_archived=true;
+  const normal=await api.loadOrderConsultation({kind:'general_lot',id:id(802)},id(900));
+  assert.equal(normal.found,false);assert.equal(normal.production_closed,true);assert.equal(calls,1);
+  const historical=await api.loadOrderConsultation({kind:'general_lot',id:id(802),source:'pcp'},id(900));
+  assert.equal(historical.found,true);assert.equal(historical.target.production_closed,true);assert.equal(historical.rows.length,2);
+  assert.equal(tables.promob_import_batches[0].production_archived,true);
+});
+await check('orders inherit PCP closure without mistaking an ordinary completed import for closed production',async()=>{
+  setup();tables.promob_import_batches[0].production_closed_at='2026-10-21T10:00:00Z';
+  const normal=await api.loadOrderConsultation({kind:'order',id:id(800)},id(900));assert.equal(normal.production_closed,true);assert.equal(normal.found,false);
+  const historical=await api.loadOrderConsultation({kind:'order',id:id(800),source:'pcp'},id(900));assert.equal(historical.rows.length,2);assert.equal(historical.target.production_closed,true);
+  setup();tables.promob_import_batches[0].status='completed';
+  const open=await api.loadOrderConsultation({kind:'general_lot',id:id(802)},id(900));assert.equal(open.found,true);assert.equal(open.target.production_closed,false);
 });
 await check('service selects registered material and color without extra requests',async()=>{
   setup();Object.assign(tables.production_pieces[0],{material:'MDF GIANDUIA TRAMA',color:'COR CAVA TITANIO TRAMA'});

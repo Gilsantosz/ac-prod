@@ -7,7 +7,7 @@ import { decorateConsultationPieces } from '@/lib/orderConsultationModel.mjs';
 import OrderConsultation from './OrderConsultation';
 
 const mocks = vi.hoisted(() => ({ workspace: { context: null }, load: vi.fn(), pdf: vi.fn(), labels: vi.fn(),
-  reconciliation: null, notify: null, applied: null, autoReconciliation: true, replacement: vi.fn() }));
+  reconciliation: null, notify: null, applied: null, autoReconciliation: true, replacement: vi.fn(), readOnly: false }));
 vi.mock('@/components/sectors/SectorWorkspace', () => ({ useSectorWorkspace: () => mocks.workspace }));
 vi.mock('@/lib/orderConsultationService', () => ({ loadOrderConsultation: mocks.load, searchOrderConsultation: vi.fn(), listOngoingConsultationLots: vi.fn() }));
 vi.mock('@/lib/exportOrderConsultation', () => ({ exportOrderConsultationPdf: mocks.pdf }));
@@ -16,7 +16,8 @@ vi.mock('@/lib/consultationReplacementService', () => ({ canRequestConsultationR
 vi.mock('@/components/consultation/PieceDrawingPreview', () => ({ default: () => <div>Desenho confirmado da peça</div> }));
 vi.mock('@/components/consultation/ExternalPackagingPanel', async () => {
   const { useEffect } = await import('react');
-  return { default: function MockExternalPackagingPanel({ onDataLoaded, onApplied, refreshToken }) {
+  return { default: function MockExternalPackagingPanel({ onDataLoaded, onApplied, refreshToken, readOnly }) {
+    mocks.readOnly = readOnly;
     useEffect(() => {
       mocks.notify = onDataLoaded; mocks.applied = onApplied;
       if (mocks.autoReconciliation) onDataLoaded(mocks.reconciliation);
@@ -38,11 +39,11 @@ const deferred = () => { let resolve, reject; const promise = new Promise((yes, 
 let client;
 function RouteControl() {
   const navigate = useNavigate();
-  return <button onClick={() => navigate(`/consulta-pedidos?kind=order&id=${id(801)}`)}>Abrir outro pedido</button>;
+  return <><button onClick={() => navigate(`/consulta-pedidos?kind=order&id=${id(801)}`)}>Abrir outro pedido</button><button onClick={() => navigate(`/consulta-pedidos?kind=general_lot&id=${id(800)}`)}>Consultar sem atalho do PCP</button></>;
 }
-function renderPage(kind = 'general_lot') {
+function renderPage(kind = 'general_lot', fromPcp = false) {
   client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-  return render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/consulta-pedidos?kind=${kind}&id=${id(800)}`]}><RouteControl /><OrderConsultation /></MemoryRouter></QueryClientProvider>);
+  return render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/consulta-pedidos?kind=${kind}&id=${id(800)}${fromPcp ? '&source=pcp' : ''}`]}><RouteControl /><OrderConsultation /></MemoryRouter></QueryClientProvider>);
 }
 const startRefresh = async pending => {
   mocks.load.mockImplementationOnce(() => pending.promise);
@@ -218,4 +219,30 @@ it('captures a document before concurrent navigation and ignores its late feedba
   await screen.findByRole('heading', { name: /Pedido 15926/ });
   await act(async () => pendingExport.resolve({ records: 1, printed: false }));
   expect(screen.queryByText(/PDF A4 vertical com 1 registros selecionados/)).not.toBeInTheDocument();
+});
+
+it('opens retained closed production from PCP with documents and no production mutation', async () => {
+  const closed=snapshot(); closed.target.production_closed=true; mocks.load.mockResolvedValue(closed);
+  const user=userEvent.setup(); renderPage('general_lot',true);
+  expect(await screen.findByRole('region',{name:'Consulta de produção encerrada'})).toBeVisible();
+  expect(mocks.load).toHaveBeenCalledWith({kind:'general_lot',id:id(800),source:'pcp'},sector.id,expect.anything());
+  expect(mocks.readOnly).toBe(true);
+  expect(screen.getByRole('link',{name:'Voltar ao Histórico do PCP'})).toHaveAttribute('href','/pcp?tab=history&historySearch=15921');
+  await user.click(screen.getByLabelText('Selecionar peça 00000001'));
+  expect(screen.getByRole('button',{name:'Enviar seleção para reposição'})).toBeDisabled();
+  await user.click(screen.getByRole('button',{name:'Relatório PDF da seleção',exact:true}));
+  expect(mocks.pdf).toHaveBeenCalled(); expect(mocks.replacement).not.toHaveBeenCalled();
+  // A historical cache entry must not appear as an open lot after normal navigation.
+  mocks.load.mockResolvedValueOnce({found:false,sector_id:sector.id,production_closed:true,history_search:'15921'});
+  await user.click(screen.getByRole('button',{name:'Consultar sem atalho do PCP'}));
+  expect(await screen.findByRole('link',{name:'Abrir Histórico do PCP'})).toHaveAttribute('href','/pcp?tab=history&historySearch=15921');
+  expect(screen.queryByLabelText('Selecionar peça 00000001')).not.toBeInTheDocument();
+});
+
+it('guides an ordinary closed-lot lookup to the PCP shortcut', async () => {
+  mocks.load.mockResolvedValue({found:false,sector_id:sector.id,production_closed:true,history_search:'0015921'});
+  renderPage();
+  expect(await screen.findByRole('link',{name:'Abrir Histórico do PCP'})).toHaveAttribute('href','/pcp?tab=history&historySearch=0015921');
+  expect(screen.queryByLabelText('Selecionar peça 00000001')).not.toBeInTheDocument();
+  expect(mocks.pdf).not.toHaveBeenCalled(); expect(mocks.replacement).not.toHaveBeenCalled();
 });

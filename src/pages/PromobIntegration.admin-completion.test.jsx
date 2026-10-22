@@ -2,9 +2,9 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
-const mock = vi.hoisted(() => ({ user: { id: 'admin', role: 'admin', active: true }, from: vi.fn(), or: vi.fn(), closed: false }));
+const mock = vi.hoisted(() => ({ user: { id: 'admin', role: 'admin', active: true }, from: vi.fn(), or: vi.fn(), closed: false, canConsult: true, canEdit: true }));
 vi.mock('@/lib/AuthContext', () => ({ useAuth: () => ({ user: mock.user }) }));
-vi.mock('@/hooks/usePageAccess', () => ({ usePageAccess: () => ({ canEdit: true }) }));
+vi.mock('@/hooks/usePageAccess', () => ({ usePageAccess: () => ({ canEdit: mock.canEdit, canView: mock.canConsult }) }));
 vi.mock('@/components/sectors/SectorWorkspace', () => ({ useSectorWorkspace: () => ({ context: { id: 'sector', generation: 20, accountId: mock.user.id } }) }));
 vi.mock('@/lib/supabaseClient', () => ({ supabase: { from: mock.from,
  channel: () => { const channel = { on: () => channel, subscribe: () => channel }; return channel; }, removeChannel: vi.fn() } }));
@@ -18,7 +18,7 @@ vi.mock('@/components/promob/PcpRevisionLog', () => ({ default: () => null }));
 vi.mock('@/components/promob/ApiConfigTab', () => ({ default: () => null }));
 import PromobIntegration from './PromobIntegration';
 beforeEach(() => {
- vi.clearAllMocks(); mock.user = { id: 'admin', role: 'admin', active: true }; mock.closed = false;
+ vi.clearAllMocks(); mock.user = { id: 'admin', role: 'admin', active: true }; mock.closed = false; mock.canConsult = true; mock.canEdit = true;
  mock.from.mockImplementation(() => {
   const query = { select: () => query, order: () => query, range: () => query, eq: () => query,
    or: (...args) => { mock.or(...args); return query; },
@@ -40,4 +40,14 @@ it('mantém status processed do arquivo e acrescenta indicação de produção e
 it('perfil gestor pode ler o Histórico sem receber a ação exclusiva do administrador', async () => {
  mock.user = { ...mock.user, role: 'manager' }; mount(); await screen.findByText('15944');
  expect(screen.queryByRole('button', { name: 'Encerrar produção do lote 15944' })).not.toBeInTheDocument();
+});
+it('oferece consulta do lote encerrado pelo Histórico sem exigir edição ou reabertura', async () => {
+ mock.closed = true; mock.canEdit = false; mock.user = { ...mock.user, role: 'manager' }; mount();
+ const link=await screen.findByRole('link',{name:'Consultar lote 15944'});
+ expect(link).toHaveAttribute('href','/consulta-pedidos?kind=general_lot&id=11111111-1111-4111-8111-111111111111&source=pcp');
+ expect(screen.getByText('processed')).toBeVisible();
+});
+it('respeita a permissão da Consulta de Lotes e Pedidos ao oferecer o atalho', async () => {
+ mock.canConsult=false; mount(); await screen.findByText('15944');
+ expect(screen.queryByRole('link',{name:'Consultar lote 15944'})).not.toBeInTheDocument();
 });

@@ -52,7 +52,7 @@ function Counts({ summary }) {
   </div>;
 }
 
-export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, onDataLoaded, refreshToken = 0 }) {
+export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, onDataLoaded, refreshToken = 0, readOnly = false }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -126,7 +126,7 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
   }, [parsed, mapping]);
   const invalidRows = mappedRows.filter(row => row.errors.length);
   const latest = progress || data?.latest;
-  const canMutate = data?.can_mutate === true;
+  const canMutate = !readOnly && data?.can_mutate === true;
   const preview = latest?.state === 'preview' && !draftDirty && (!progress || progress.id === data?.latest?.id) ? latest : null;
   const applying = latest?.state === 'applying' ? latest : null;
   const visibleRows = rowsExpanded ? data?.rows || [] : (data?.rows || []).slice(0, COMPACT_ROWS);

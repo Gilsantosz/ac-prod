@@ -41,6 +41,7 @@ export default function OrderConsultation() {
   const [params, setParams] = useSearchParams();
   const kind = params.get('kind');
   const id = params.get('id');
+  const fromPcp = params.get('source') === 'pcp';
   const validTarget = isConsultationTarget(kind, id);
   const [mode, setMode] = useState('lot');
   const [text, setText] = useState('');
@@ -75,7 +76,7 @@ export default function OrderConsultation() {
   const [reconciliationRefresh, setReconciliationRefresh] = useState(0);
   const [consultationMode, setConsultationMode] = useState({ scope: null, value: 'all' });
   const [missingExpanded, setMissingExpanded] = useState(false);
-  const reconciliationScope = `${sector?.id}:${sector?.generation}:${kind}:${id}`;
+  const reconciliationScope = `${sector?.id}:${sector?.generation}:${kind}:${id}:${fromPcp ? 'pcp' : 'direct'}`;
   const currentReconciliationScope = useRef(reconciliationScope);
   currentReconciliationScope.current = reconciliationScope;
   const onReconciliationLoaded = useCallback(result => {
@@ -89,12 +90,12 @@ export default function OrderConsultation() {
   }, [reconciliationScope, sector?.id, id]);
   const onReconciliationApplied = useCallback(() => {
     if (currentReconciliationScope.current !== reconciliationScope) return;
-    const revision = queryClient.getQueryState(['order-consultation', sector?.id, sector?.generation, kind, id])?.dataUpdatedAt || 0;
+    const revision = queryClient.getQueryState(['order-consultation', sector?.id, sector?.generation, kind, id, ...(fromPcp ? ['pcp'] : [])])?.dataUpdatedAt || 0;
     // Actual writes need a new authoritative composition; ordinary background
     // reads can keep using the last complete snapshot, including its as_of time.
     setSnapshotInvalidation({ scope: reconciliationScope, revision });
     void invalidateExternalPackagingQueries(queryClient);
-  }, [queryClient, reconciliationScope, sector?.id, sector?.generation, kind, id]);
+  }, [queryClient, reconciliationScope, sector?.id, sector?.generation, kind, id, fromPcp]);
   useEffect(() => { setExportFeedback(null); setLabelsOpen(false); }, [kind, id, sector?.id, sector?.generation, category, status, selectedPopulation]);
   const resultRef = useRef(null);
   const [resultRequest, setResultRequest] = useState(0);
@@ -126,8 +127,8 @@ export default function OrderConsultation() {
     enabled: Boolean(sector?.id && search && !validTarget), retry: false, staleTime: 0, gcTime: 60000,
   });
   const detail = useQuery({
-    queryKey: ['order-consultation', sector?.id, sector?.generation, kind, id],
-    queryFn: ({ signal }) => loadOrderConsultation({kind,id}, sector.id, signal),
+    queryKey: ['order-consultation', sector?.id, sector?.generation, kind, id, ...(fromPcp ? ['pcp'] : [])],
+    queryFn: ({ signal }) => loadOrderConsultation({kind,id,...(fromPcp ? {source:'pcp'} : {})}, sector.id, signal),
     enabled: Boolean(sector?.id && validTarget), retry: false, staleTime: 0, gcTime: 60000,
     refetchOnWindowFocus: false,
     meta: { manualRecoveryOnError: true, minRefreshIntervalMs: 10_000 },
@@ -216,7 +217,7 @@ export default function OrderConsultation() {
   const canExport = Boolean(canSelect && !exporting && !replacementBusy && !mutationNeedsSnapshot &&
     (kind !== 'general_lot' || (reconciliation.scope === reconciliationScope && reconciliation.readable)) && reconciliationData?.latest?.state !== 'applying' &&
     (!missingOnly || missingProjection?.snapshot));
-  const canRequestReplacement = canExport && !detail.isFetching && !detail.isError
+  const canRequestReplacement = canExport && !data?.target?.production_closed && !detail.isFetching && !detail.isError
     && replacementPermission.data === true && !replacementPermission.isFetching;
   const openReplacement = ids => {
     if (!canRequestReplacement || !ids.length || ids.length > MAX_CONSULTATION_REPLACEMENTS) return;
@@ -324,7 +325,7 @@ export default function OrderConsultation() {
     </section>}
     {showOngoingLots && <section className="space-y-3" aria-labelledby="ongoing-lots-heading" aria-busy={ongoing.isFetching}>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div><h2 id="ongoing-lots-heading" className="text-base font-semibold">Lotes em andamento</h2><p className="mt-1 text-xs text-muted-foreground">Lotes carregados no PCP, incluindo os ainda não iniciados e bloqueados. Selecione um cartão para consultar a composição.</p></div>
+        <div><h2 id="ongoing-lots-heading" className="text-base font-semibold">Lotes em andamento</h2><p className="mt-1 text-xs text-muted-foreground">Lotes carregados no PCP, incluindo os ainda não iniciados e bloqueados. Produções encerradas ficam disponíveis pelo atalho Consultar lote no Histórico do PCP.</p></div>
         <Button type="button" variant="outline" size="sm" disabled={!sector?.id || ongoing.isFetching} onClick={refreshLots} className="gap-2 rounded-xl"><RefreshCw className={cn('h-4 w-4', ongoing.isFetching && 'animate-spin')} />Atualizar lotes</Button>
       </div>
       {ongoing.isError && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm"><p>{ongoing.error.message}</p><Button variant="outline" onClick={() => ongoing.refetch()}>Tentar carregar lotes novamente</Button></div>}
@@ -335,16 +336,17 @@ export default function OrderConsultation() {
           <span className="mt-1 block break-words text-xs text-muted-foreground">{option.context || 'Sem descrição complementar'}</span>
           <span className="mt-2 block text-xs text-muted-foreground">Criado em {new Date(option.created_at).toLocaleString('pt-BR')}</span>
         </button>)}</div>}
-      {ongoingData && !ongoingData.options.length && !ongoing.isFetching && <div role="status" className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground"><PackageSearch className="mx-auto mb-3 h-9 w-9 opacity-50" /><p>{lotPage.previous.length ? 'Não há mais lotes em andamento nesta página. Volte à página anterior ou atualize a lista.' : 'Nenhum lote em andamento disponível neste setor.'}</p><p className="mt-2">Use a busca acima para consultar um lote ou pedido específico, inclusive do histórico.</p></div>}
+      {ongoingData && !ongoingData.options.length && !ongoing.isFetching && <div role="status" className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground"><PackageSearch className="mx-auto mb-3 h-9 w-9 opacity-50" /><p>{lotPage.previous.length ? 'Não há mais lotes em andamento nesta página. Volte à página anterior ou atualize a lista.' : 'Nenhum lote em andamento disponível neste setor.'}</p><p className="mt-2">Para produções encerradas, abra o Histórico do PCP e use Consultar lote.</p></div>}
       {(lotPage.previous.length > 0 || ongoingData?.has_more) && <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground"><span>Página {lotPage.previous.length + 1} de lotes em andamento</span><div className="flex gap-2">
         <Button type="button" variant="outline" size="sm" disabled={!lotPage.previous.length || ongoing.isFetching} onClick={() => setLotNavigation({ scope: lotScope, after: lotPage.previous.at(-1), previous: lotPage.previous.slice(0, -1) })}><ChevronLeft className="mr-1 h-4 w-4" />Lotes anteriores</Button>
         <Button type="button" variant="outline" size="sm" disabled={!ongoingData?.next_after || ongoing.isFetching} onClick={() => setLotNavigation({ scope: lotScope, after: ongoingData.next_after, previous: [...lotPage.previous, lotPage.after] })}>Próximos lotes<ChevronRight className="ml-1 h-4 w-4" /></Button>
       </div></div>}
     </section>}
     {validTarget && detail.isPending && <p role="status" className="text-sm text-muted-foreground">Conferindo peças e classificações…</p>}
-    {data?.found === false && <div role="status" className="rounded-xl border border-border p-6 text-sm">Registro não disponível no setor atual. Faça uma nova busca ou selecione o setor autorizado correspondente.</div>}
+    {data?.found === false && <div role="status" className="rounded-xl border border-border p-6 text-sm">{data.production_closed ? <>A produção deste lote está encerrada. Consulte os dados pelo atalho no Histórico do PCP. <Link className="font-semibold text-primary underline" to={`/pcp?tab=history&historySearch=${encodeURIComponent(data.history_search || '')}`}>Abrir Histórico do PCP</Link></> : 'Registro não disponível no setor atual. Faça uma nova busca ou selecione o setor autorizado correspondente.'}</div>}
+    {data?.found && data.target.production_closed && <section aria-label="Consulta de produção encerrada" className="rounded-xl border border-border bg-secondary/20 p-4 text-sm"><p className="font-semibold">Produção encerrada · consulta pelo PCP</p><p className="mt-1 text-muted-foreground">O lote continua cadastrado no PCP. Esta visualização preserva o encerramento e permite consultar peças, relatórios e etiquetas.</p><Link className="mt-2 inline-block font-semibold text-primary underline" to={`/pcp?tab=history&historySearch=${encodeURIComponent(data.target.code || '')}`}>Voltar ao Histórico do PCP</Link></section>}
 
-    {validTarget && kind==='general_lot' && sector?.id && detail.data?.found !== false && <ExternalPackagingPanel key={`${sector.id}:${sector.generation}:${id}`} batchId={id} sectorId={sector.id} onApplied={onReconciliationApplied} onDataLoaded={onReconciliationLoaded} refreshToken={`${reconciliationRefresh}:${detail.dataUpdatedAt}`} />}
+    {validTarget && kind==='general_lot' && sector?.id && detail.data?.found !== false && <ExternalPackagingPanel key={`${sector.id}:${sector.generation}:${id}`} batchId={id} sectorId={sector.id} readOnly={detail.data?.found !== true || Boolean(detail.data?.target?.production_closed)} onApplied={onReconciliationApplied} onDataLoaded={onReconciliationLoaded} refreshToken={`${reconciliationRefresh}:${detail.dataUpdatedAt}`} />}
     {data?.found && summary && <>
       {kind==='general_lot' && <section className="space-y-3 rounded-2xl border border-primary/25 bg-primary/5 p-4" aria-label="Visualização da consulta">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -373,7 +375,7 @@ export default function OrderConsultation() {
       </section>
       {kind==='piece' && <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/5 p-4 text-sm">
         <p>Consulta restrita à peça localizada. Pedido <strong>{detail.data.rows[0]?.order_number || 'Não informado'}</strong> · Usinagem <strong className="font-mono">{pieceMachiningText(detail.data.rows[0]) || 'Não informada'}</strong>.</p>
-        {isConsultationTarget('order',data.target.order_id) && <Link className="font-semibold text-primary underline" to={`?kind=order&id=${data.target.order_id}`}>Ver pedido completo</Link>}
+        {isConsultationTarget('order',data.target.order_id) && <Link className="font-semibold text-primary underline" to={`?kind=order&id=${data.target.order_id}${fromPcp ? '&source=pcp' : ''}`}>Ver pedido completo</Link>}
       </div>}
       {exporting && <p role="status" className="text-xs text-muted-foreground">Gerando documento com as peças solicitadas…</p>}
       {mutationNeedsSnapshot && <p role="status" className="text-xs text-muted-foreground">Conferindo a composição após a alteração confirmada antes de liberar documentos e novos envios…</p>}

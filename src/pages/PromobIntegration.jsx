@@ -39,10 +39,12 @@ import PcpRevisionLog from '@/components/promob/PcpRevisionLog';
 import ApiConfigTab from '@/components/promob/ApiConfigTab';
 import { getPcpV3Context } from '@/lib/pcpV3Service';
 import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
+import { pcpConsultationHref } from '@/lib/orderConsultationLifecycle.mjs';
 
 
 export default function PromobIntegration() {
   const { canEdit } = usePageAccess('/pcp');
+  const { canView: canConsult } = usePageAccess('/consulta-pedidos');
   const { user } = useAuth();
   const workspace = useSectorWorkspace();
   const queryClient = useQueryClient();
@@ -733,6 +735,9 @@ export default function PromobIntegration() {
                           {batch.retention_until ? new Date(batch.retention_until).toLocaleDateString('pt-BR') : '—'}
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap text-right space-x-1">
+                          {canConsult && pcpConsultationHref('general_lot', batch) && <Button asChild size="sm" variant="outline">
+                            <Link to={pcpConsultationHref('general_lot', batch)} aria-label={`Consultar lote ${batch.general_lot_code}`}><Search className="mr-1.5 h-4 w-4" />Consultar lote</Link>
+                          </Button>}
                           <AdminBatchCompletionControl user={user} context={workspace?.context} batch={batch}
                             onCompleted={async () => { if (deleteMounted.current && currentDeleteIdentity.current === deleteIdentity) await fetchBatches({ strict: true }); }} />
                           {canEdit && PCP_RESUMABLE_STATUSES.has(batch.status) && batch.raw_xml_storage_path && (
@@ -893,6 +898,9 @@ export default function PromobIntegration() {
                           </Badge>
                         </td>
                         <td className="px-4 py-3 text-xs space-x-1.5 whitespace-nowrap">
+                          {canConsult && pcpConsultationHref('order', order) && <Button asChild variant="outline" size="sm" className="h-7 text-[10px]">
+                            <Link to={pcpConsultationHref('order', order)} aria-label={`Consultar pedido ${order.order_number || order.order_code}`}><Search className="mr-1 h-3 w-3" />Consultar pedido</Link>
+                          </Button>}
                           <Button asChild variant="outline" size="sm" className="h-7 text-[10px]">
                             <Link to="/rastreabilidade?tab=kanban">Kanban</Link>
                           </Button>
