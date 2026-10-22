@@ -1,0 +1,25 @@
+import { supabase } from '@/lib/supabaseClient';
+import { getWorkspaceContext, workspaceError } from '@/lib/sectorWorkspaceRuntime.mjs';
+import { validateDailyReport } from '@/lib/manualDailyReport';
+const MESSAGES = {
+  MANUAL_REPORT_ACCESS_DENIED: 'Seu perfil não tem acesso a este relatório.',
+  MANUAL_REPORT_WRITE_DENIED: 'Seu perfil não permite lançar produção manual.',
+  MANUAL_REPORT_STALE: 'Outra pessoa atualizou este relatório ou um afastamento. Recarregue os dados antes de editar novamente.',
+  MANUAL_REPORT_OUTSIDE_SECTOR: 'Uma célula ou pessoa não pertence ao setor selecionado.',
+  MANUAL_REPORT_INVALID: 'Confira os campos do relatório e a justificativa individual das ausências.',
+  MANUAL_REPORT_FUTURE: 'Não é permitido registrar produção em data futura.',
+};
+export function reportRequestId() { return crypto.randomUUID(); }
+export async function manualReportCommand({ date, report, expectedRevision = 0, requestId, signal }) {
+  const captured = getWorkspaceContext();
+  if (!captured?.id) throw workspaceError();
+  if (report) validateDailyReport(report);
+  let query = supabase.rpc('manual_daily_report_v1', { p_date: date, p_body: report || null, p_expected_revision: expectedRevision, p_request_id: requestId || null });
+  if (signal) query = query.abortSignal(signal);
+  const { data, error } = await query;
+  const current = getWorkspaceContext();
+  if (captured.id !== current?.id || captured.generation !== current?.generation || captured.accountId !== current?.accountId) throw workspaceError();
+  if (error) throw new Error(Object.entries(MESSAGES).find(([key]) => error.message?.includes(key))?.[1] || error.message || 'Não foi possível salvar o relatório.');
+  if (data?.sector_id !== captured.id || data?.date !== date) throw workspaceError();
+  return data;
+}

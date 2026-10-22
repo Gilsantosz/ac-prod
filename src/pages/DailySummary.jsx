@@ -25,6 +25,7 @@ import DailySummaryCharts from '@/components/daily/DailySummaryCharts';
 import ReportProductionDashboard from '@/components/daily/ReportProductionDashboard';
 import ExportDailyButton from '@/components/daily/ExportDailyButton';
 import CloseShiftButton from '@/components/daily/CloseShiftButton';
+import ManualDailyReportSection from '@/components/daily/ManualDailyReportSection';
 
 const SHIFTS = ['1º Turno', '2º Turno', '3º Turno'];
 const MONTHS = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
@@ -114,6 +115,7 @@ export default function DailySummary() {
         <label className="flex items-center gap-2">Unidade dos indicadores<select aria-label="Unidade dos indicadores" className="h-9 rounded-xl border border-input bg-card px-3 text-foreground" value={indicatorUnit} onChange={e => setUnit(e.target.value)}>{summary.totalsByUnit.length ? summary.totalsByUnit.map(row => <option key={row.metric_unit} value={row.metric_unit}>{row.unitLabel}</option>) : <option value="pieces">peças</option>}</select></label>
       </div>
     </div>
+    {!annual && <ManualDailyReportSection date={date} onDateChange={setDate} goalContext={data.context} goalsReady={data.status === 'ready'} />}
     {data.status !== 'ready' ? <div role={data.error ? 'alert' : 'status'} className="rounded-xl border border-border bg-card p-4 text-sm">{data.error ? 'Não foi possível confirmar produção, metas e calendário. Os indicadores estão indisponíveis; tente atualizar novamente.' : 'Carregando produção e metas vigentes...'}</div> : <>
       <ReportProductionDashboard key={context?.id} summary={summary} sectorName={context?.name || 'Setor selecionado'} periodLabel={reportPeriod.label} selectedUnit={indicatorUnit} onUnitChange={setUnit} updatedAt={data.updatedAt} isFetching={data.isFetching}/>
       <SummaryKpis summary={summary} total={summary.total} selectedUnit={indicatorUnit} />
