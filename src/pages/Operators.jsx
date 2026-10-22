@@ -105,6 +105,7 @@ export default function Operators() {
   const invalidateOperators = () => {
     queryClient.invalidateQueries({ queryKey: ['manual-daily-report'] });
     queryClient.invalidateQueries({ queryKey: ['people-workspace'] });
+    queryClient.invalidateQueries({ queryKey: ['people-dashboard-sources'] });
     queryClient.invalidateQueries({ queryKey: ['operator-employee-candidates'] });
     queryClient.invalidateQueries({
       queryKey: ['operators-admin-detail-list'],
@@ -171,7 +172,7 @@ export default function Operators() {
     const isLocked = op.locked_until && new Date(op.locked_until) > new Date();
     const matchesSearch =
       !term ||
-      [op.name, op.login_name, op.registration_normalized].some((value) =>
+      [op.name, op.login_name, op.corporate_id].some((value) =>
         String(value || '')
           .toLowerCase()
           .includes(term),
@@ -406,6 +407,7 @@ export default function Operators() {
                   <div className="min-w-0 flex-1">
                     <h2 title={op.name}>{op.name}</h2>
                     <p title={`@${op.login_name}`}>@{op.login_name}</p>
+                    {op.corporate_id && <p>Matrícula {op.corporate_id}</p>}
                   </div>
                   <div className="operators-badges">
                     <span
@@ -726,6 +728,7 @@ export function OperatorFormModal({
     retry: 1,
   });
   const [employeeId, setEmployeeId] = useState(operator?.employee_id || '');
+  const [employeeRevision, setEmployeeRevision] = useState(operator?.employee_revision ?? null);
   const [employeeSearch, setEmployeeSearch] = useState('');
   const initializedEmployee = useRef(false);
   const employeeRequest = useRef({ fingerprint: null, id: null });
@@ -735,6 +738,14 @@ export function OperatorFormModal({
   const [name, setName] = useState(operator?.name || '');
   const [loginName, setLoginName] = useState(operator?.login_name || '');
   const [registration, setRegistration] = useState('');
+  const [corporateId, setCorporateId] = useState(operator?.corporate_id || '');
+  const [employerId, setEmployerId] = useState('');
+  const [jobTitle, setJobTitle] = useState('');
+  const [contactPhone, setContactPhone] = useState('');
+  const [contactEmail, setContactEmail] = useState('');
+  const [areaName, setAreaName] = useState(typeof operator?.primary_cell === 'string' ? operator.primary_cell : operator?.primary_cell?.name || '');
+  const employers = employeeQuery.data?.employers || [];
+  const personnelAvailable = employeeQuery.data?.available === true;
   const [shift, setShift] = useState(operator?.shift || '1º Turno');
   const [shiftStartTime, setShiftStartTime] = useState(
     operator?.shift_start_time
@@ -776,14 +787,36 @@ export function OperatorFormModal({
     if (initializedEmployee.current || !employeeQuery.data) return;
     initializedEmployee.current = true;
     const linked = candidates.find((row) => row.operator_id === operator?.id && operator?.id);
-    if (linked) setEmployeeId(linked.id);
+    if (linked) {
+      setEmployeeId(linked.id);
+      setEmployeeRevision(linked.revision);
+      setCorporateId(linked.corporate_id || '');
+      setEmployerId(linked.employer_id || '');
+      setJobTitle(linked.job_title || '');
+      setContactPhone(linked.contact_phone || '');
+      setContactEmail(linked.contact_email || '');
+      setAreaName(linked.cell_name || (typeof operator?.primary_cell === 'string' ? operator.primary_cell : operator?.primary_cell?.name) || '');
+    } else if (employeeQuery.data.employers?.length === 1) {
+      setEmployerId(employeeQuery.data.employers[0].id);
+    }
   }, [employeeQuery.data, candidates, operator?.id]);
 
   const selectEmployee = (id) => {
     setEmployeeId(id);
     const selected = candidates.find((row) => row.id === id);
-    if (!selected) return;
+    setEmployeeRevision(selected?.revision ?? null);
+    if (!selected) {
+      setCorporateId(''); setJobTitle(''); setContactPhone(''); setContactEmail('');
+      setEmployerId(employers.length === 1 ? employers[0].id : '');
+      return;
+    }
     const fields = employeeOperatorPrefill(selected, activeCells);
+    setCorporateId(fields.corporate_id);
+    setEmployerId(selected.employer_id || '');
+    setJobTitle(fields.job_title);
+    setContactPhone(fields.contact_phone);
+    setContactEmail(fields.contact_email);
+    setAreaName(selected.cell_name || '');
     setName(fields.name);
     if (!operator) setLoginName(fields.login_name);
     if (fields.shift) {
@@ -811,6 +844,7 @@ export function OperatorFormModal({
   const handlePrimaryCellChange = (val) => {
     setPrimaryCellId(val);
     setPrimaryMachineId('');
+    if (!val) { setCellIds([]); setMachineIds([]); }
     if (val && !cellIds.includes(val)) {
       setCellIds((prev) => [...prev, val]);
     }
@@ -857,13 +891,18 @@ export function OperatorFormModal({
 
   const handleSubmit = (e) => {
     e.preventDefault();
+    if (employeeQuery.isLoading || employeeQuery.error) return toast.warning('Aguarde a consulta do cadastro de Pessoas ou tente carregá-lo novamente.');
     if (!name.trim()) return toast.warning('Informe o nome.');
     if (!loginName.trim()) return toast.warning('Informe o login.');
-    if (!operator && !registration.trim())
+    if (!operator && !personnelAvailable) return toast.warning('Carregue o cadastro de Pessoas antes de salvar um novo colaborador.');
+    if (personnelAvailable && !corporateId.trim()) return toast.warning('Informe a matrícula do colaborador.');
+    if (personnelAvailable && !/^[0-9]{1,40}$/.test(corporateId.trim())) return toast.warning('Informe uma matrícula com até 40 dígitos.');
+    if (personnelAvailable && !employerId) return toast.warning('Selecione a empresa do colaborador.');
+    if (!operator && primaryCellId && !registration.trim())
       return toast.warning('Informe o PIN de acesso.');
-    if (!primaryCellId)
+    if (!primaryCellId && !personnelAvailable)
       return toast.warning('Selecione a célula principal do operador.');
-    if (!cellIds.includes(primaryCellId))
+    if (primaryCellId && !cellIds.includes(primaryCellId))
       return toast.warning(
         'A célula principal deve estar entre as células autorizadas.',
       );
@@ -877,12 +916,16 @@ export function OperatorFormModal({
     }
 
     if (employeeId && !employee) return toast.warning('Atualize o vínculo do colaborador antes de salvar.');
-    const employeePayload = employee ? { employee_id: employee.id, employee_revision: employee.revision } : {};
+    const employeePayload = personnelAvailable ? {
+      employee_id: employee?.id || null, employee_revision: employeeRevision,
+      corporate_id: corporateId.trim(), employer_id: employerId,
+      job_title: jobTitle.trim(), contact_phone: contactPhone.trim(), contact_email: contactEmail.trim(), area_name: areaName.trim(),
+    } : {};
     const fingerprint = JSON.stringify([employeePayload, name, loginNormalized, registration, shift, shiftStartTime, shiftEndTime, primaryCellId, primaryMachineId, cellIds, machineIds, replacementEnabled]);
     if (employeeRequest.current.fingerprint !== fingerprint) employeeRequest.current = { fingerprint, id: crypto.randomUUID() };
     onSubmit({
       ...employeePayload,
-      ...(employee ? { employee_request_id: employeeRequest.current.id } : {}),
+      ...(personnelAvailable ? { employee_request_id: employeeRequest.current.id } : {}),
       name: name.trim(),
       login_name: loginNormalized,
       registration: registration.trim(),
@@ -933,10 +976,13 @@ export function OperatorFormModal({
               <p className="mt-2 text-xs text-muted-foreground">Preenche os dados disponíveis do cadastro de RH. Confira célula, turno, horários sugeridos e acesso antes de salvar.</p>
             </> : <p className="mt-2 text-xs text-muted-foreground">A seleção do cadastro de RH exige autorização de RH e de gestão de operadores.</p>}
           </div>
-          {employee && <div className="grid grid-cols-2 gap-3 rounded-xl border p-3 text-sm">
-            <div><span className="block text-xs text-muted-foreground">Matrícula corporativa</span><strong data-testid="operator-corporate-id">{employee.corporate_id || 'Não informada'}</strong></div>
-            <div><span className="block text-xs text-muted-foreground">Função</span><span>{employee.job_title || 'Não informada'}</span></div>
-            {(employee.contact_phone || employee.contact_email) && <p className="col-span-2 text-xs">{[employee.contact_phone, employee.contact_email].filter(Boolean).join(' · ')}</p>}
+          {personnelAvailable && <div className="grid sm:grid-cols-2 gap-3 rounded-xl border p-3">
+            <div className="space-y-1.5"><Label htmlFor="form-op-corporate-id">Matrícula do colaborador</Label><Input id="form-op-corporate-id" data-testid="operator-corporate-id" type="text" inputMode="numeric" maxLength={40} value={corporateId} onChange={event => setCorporateId(event.target.value)} placeholder="Ex: 00101010" required /></div>
+            <div className="space-y-1.5"><Label htmlFor="form-op-employer">Empresa</Label><select id="form-op-employer" value={employerId} onChange={event => setEmployerId(event.target.value)} disabled={!!employee} required className="w-full h-9 rounded-lg border border-input bg-background px-3 text-sm"><option value="">Selecione a empresa</option>{employerId && !employers.some(row => row.id === employerId) && <option value={employerId}>Empresa do cadastro de Pessoas</option>}{employers.map(row => <option key={row.id} value={row.id}>{row.name}{row.establishment_name ? ` · ${row.establishment_name}` : ''}</option>)}</select></div>
+            <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="form-op-job-title">Função</Label><Input id="form-op-job-title" value={jobTitle} maxLength={160} onChange={event => setJobTitle(event.target.value)} /></div>
+            <div className="space-y-1.5"><Label htmlFor="form-op-phone">Telefone</Label><Input id="form-op-phone" type="tel" value={contactPhone} maxLength={80} onChange={event => setContactPhone(event.target.value)} /></div>
+            <div className="space-y-1.5"><Label htmlFor="form-op-email">E-mail</Label><Input id="form-op-email" type="email" value={contactEmail} maxLength={320} onChange={event => setContactEmail(event.target.value)} /></div>
+            <p className="sm:col-span-2 text-xs text-muted-foreground">O cadastro é compartilhado com Pessoas, Capacidade e os filtros do relatório manual.</p>
           </div>}
           {/* Dados Pessoais */}
           <div className="grid sm:grid-cols-2 gap-3">
@@ -992,7 +1038,7 @@ export function OperatorFormModal({
                 value={registration}
                 onChange={(e) => setRegistration(e.target.value)}
                 placeholder={operator ? 'Mantendo o PIN atual' : 'Defina o PIN de acesso'}
-                required={!operator}
+                required={!operator && !!primaryCellId}
                 className="rounded-lg h-9 bg-background/50 focus:bg-background"
               />
             </div>
@@ -1111,13 +1157,14 @@ export function OperatorFormModal({
                 onChange={(e) => handlePrimaryCellChange(e.target.value)}
                 className="w-full h-9 rounded-lg border border-input bg-background/50 focus:bg-background px-3 text-sm font-medium"
               >
-                <option value="">Selecione a célula</option>
+                <option value="">Sem célula produtiva</option>
                 {activeCells.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
                   </option>
                 ))}
               </select>
+              {personnelAvailable && !primaryCellId && <div className="space-y-1.5 pt-2"><Label htmlFor="form-op-area">Área do colaborador</Label><Input id="form-op-area" value={areaName} maxLength={160} onChange={event => setAreaName(event.target.value)} placeholder="Ex: ADM ou Almoxarifado" /></div>}
             </div>
 
             <div className="space-y-1.5">
@@ -1250,7 +1297,7 @@ export function OperatorFormModal({
           </Button>
           <Button
             onClick={handleSubmit}
-            disabled={loading}
+            disabled={loading || employeeQuery.isLoading || !!employeeQuery.error}
             className="rounded-lg h-9 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs"
           >
             {loading ? 'Salvando...' : 'Salvar Alterações'}

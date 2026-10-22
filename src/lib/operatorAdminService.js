@@ -18,7 +18,7 @@ export async function fetchOperatorEmployeeRecords({ signal } = {}) {
  */
 
 export async function fetchOperators() {
-  const { data, error } = await supabase
+  const [{ data, error }, directory] = await Promise.all([supabase
     .from('operators')
     .select(`
       *,
@@ -27,14 +27,18 @@ export async function fetchOperators() {
       cell_assignments:operator_cell_assignments(cell_id, is_primary, active, cells(name)),
       machine_assignments:operator_machine_assignments(machine_id, is_primary, active, production_machines(name))
     `)
-    .order('name');
+    .order('name'), fetchOperatorEmployeeRecords()]);
 
   if (error) {
     console.error('Erro ao buscar operadores:', error);
     throw error;
   }
 
-  return data || [];
+  const employees = new Map(directory.candidates.map((row) => [row.operator_id, row]));
+  return (data || []).map((row) => {
+    const employee = employees.get(row.id);
+    return employee ? { ...row, employee_id: employee.id, employee_revision: employee.revision, corporate_id: employee.corporate_id } : row;
+  });
 }
 
 export async function createOperator(operatorData) {
@@ -83,11 +87,11 @@ export async function fetchAccessAttempts(loginName = null) {
 }
 
 async function saveOperator(operatorId, operatorData) {
-  const linked = !!operatorData.employee_id;
+  const linked = !!operatorData.employee_id || !!operatorData.employee_request_id;
   const { employee_id, employee_revision, employee_request_id, ...fields } = operatorData;
   const { data, error } = await supabase.rpc(linked ? 'admin_upsert_operator_employee_v1' : 'admin_upsert_operator_v2', {
     p_operator_id: operatorId,
-    ...(linked ? { p_employee_id: employee_id, p_employee_revision: employee_revision, p_request_id: employee_request_id } : {}),
+    ...(linked ? { p_employee_id: employee_id || null, p_employee_revision: employee_revision ?? null, p_request_id: employee_request_id || crypto.randomUUID() } : {}),
     p_data: {
       ...fields,
       name: operatorData.name?.trim(),

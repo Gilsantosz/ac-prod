@@ -170,8 +170,13 @@ export function usePeopleWorkspace({
       pending.current = null;
       return result;
     },
-    onSuccess: () =>
+    onSuccess: () => Promise.all([
       client.invalidateQueries({ queryKey: ["people-workspace"] }),
+      client.invalidateQueries({ queryKey: ["people-dashboard-sources"] }),
+      client.invalidateQueries({ queryKey: ["operator-employee-candidates"] }),
+      client.invalidateQueries({ queryKey: ["operators-admin-detail-list"] }),
+      client.invalidateQueries({ queryKey: ["manual-daily-report"] }),
+    ]),
   });
   const refetch = async () => {
     if (!active) return;

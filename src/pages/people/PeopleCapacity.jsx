@@ -9,6 +9,7 @@ import PeopleCapacityExport from "@/components/people/PeopleCapacityExport";
 import PeopleLsmSourcePanel from "@/components/people/PeopleLsmSourcePanel";
 import PeopleIndustrialPlanningPanel from "@/components/people/PeopleIndustrialPlanningPanel";
 import PeopleTeamProductionGuide from "@/components/people/PeopleTeamProductionGuide";
+import { registeredPeopleTeam } from '@/lib/peopleRegisteredTeam';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { scenarioInputsCurrent } from "@/lib/peopleScenarios";
 import {
@@ -43,6 +44,7 @@ function CapacityPage() {
     enabled: !filters.invalid && !filters.sectorMismatch,
   });
   const data = workspace.data || {};
+  const registeredTeam = registeredPeopleTeam({ ...data, cells: getWorkspaceContext()?.cells || [] }, { from: filters.from, to: filters.to, cells: filters.cells, shifts: filters.shifts });
   const [tab, setTab] = useState(()=>['coverage','models','scenarios','industrial'].includes(new URLSearchParams(filters.query).get('tab'))?new URLSearchParams(filters.query).get('tab'):'coverage');
   const [editor, setEditor] = useState(null);
   const [scenarioId, setScenarioId] = useState("");
@@ -96,6 +98,14 @@ function CapacityPage() {
         cells={getWorkspaceContext()?.cells || []}
       />
       <CompletenessNotice capacity={data.capacity} />
+      <details className="rounded-xl border border-border bg-card p-4">
+        <summary className="cursor-pointer font-semibold">Equipe cadastrada · {registeredTeam.length} colaboradores</summary>
+        <p className="my-3 text-sm text-muted-foreground">Os cadastros de Operadores e Pessoas alimentam esta equipe. Confirme as escalas do período para calcular as horas e a cobertura.</p>
+        <PeopleTable rows={registeredTeam} columns={[
+          { key: 'name', label: 'Colaborador' }, { key: 'corporate_id', label: 'Matrícula' },
+          { key: 'cell_name', label: 'Célula ou área' }, { key: 'shift', label: 'Turno' }, { key: 'planning', label: 'Escala' },
+        ]} empty="Nenhum colaborador nos filtros selecionados." />
+      </details>
       {controlError&&<p role="alert" className="text-destructive">{controlError}</p>}
       <div className="people-kpis">
         <PeopleStatCard
