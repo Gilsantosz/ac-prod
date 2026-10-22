@@ -129,7 +129,7 @@ export async function searchOrderConsultation({mode,text,after},sectorId,signal)
       const lot=lotMap.get(p.lot_id),order=orderMap.get(p.production_order_id||lot?.production_order_id||lot?.order_id);
       const machining=pieceMachiningText(p);
       const orderNumber=p.order_number||order?.order_number||order?.order_code||lot?.order_number;
-      return {kind:'piece',id:p.id,code:p.traceability_code||machining,label:'Peça',
+      return {kind:'piece',id:p.id,code:p.traceability_code||machining,traceability_code:p.traceability_code||null,label:'Peça',
         context:[p.piece_name,orderNumber && `Pedido ${orderNumber}`,machining && `Usinagem ${machining}`,p.is_replacement && 'Reposição'].filter(Boolean).join(' · '),
         is_replacement:p.is_replacement};
     });

@@ -239,6 +239,7 @@ await check('label source reads fail closed after permission denial or an in-fli
 });
 await check('barcode search uses full string, including leading zeros',async()=>{
   setup();const s=await api.searchOrderConsultation({mode:'barcode',text:'00000001'},id(900));assert.equal(s.options[0].id,id(1));assert.equal(s.options[0].kind,'piece');
+  assert.equal(s.options[0].traceability_code,'00000001','search cards receive the real physical identifier with leading zeros');
   const exact=await api.loadOrderConsultation(s.options[0],id(900));assert.deepEqual(Array.from(exact.rows,p=>p.id),[id(1)]);assert.equal(exact.target.kind,'piece');assert.equal(exact.target.order_id,id(800));assert.equal(exact.rows[0].order_number,'143364');
   const absent=await api.searchOrderConsultation({mode:'barcode',text:'1'},id(900));assert.equal(absent.options.length,0);
 });

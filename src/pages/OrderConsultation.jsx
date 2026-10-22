@@ -25,6 +25,7 @@ import { buildMissingConsultationSnapshot } from '@/lib/consultationMissingSelec
 import { invalidateExternalPackagingQueries } from '@/lib/externalPackagingInvalidation.mjs';
 import PieceDrawingPreview from '@/components/consultation/PieceDrawingPreview';
 import PieceIdentificationCodes from '@/components/consultation/PieceIdentificationCodes';
+import PieceSearchBarcode from '@/components/consultation/PieceSearchBarcode';
 import { buildSelectedConsultationInput, consultationSelectionKey, toggleConsultationSelection } from '@/lib/consultationDocumentSelection.mjs';
 import { MAX_PIECE_LABELS } from '@/lib/pieceLabelModel';
 import { pieceMaterialAppearance } from '@/lib/pieceMaterialAppearance.mjs';
@@ -313,8 +314,9 @@ export default function OrderConsultation() {
     {!validTarget && search && !options.isError && options.data && <section className="space-y-3" aria-label="Resultados da busca">
       <h2 className="text-sm font-semibold">Resultados para “{search.text}”</h2>
       {options.data.options?.length ? <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{options.data.options.map(option =>
-        <button type="button" key={`${option.kind}:${option.id}`} onClick={() => choose(option)} className="rounded-2xl border border-border/60 bg-card p-4 text-left shadow-sm transition hover:border-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <button type="button" key={`${option.kind}:${option.id}`} onClick={() => choose(option)} className="min-w-0 rounded-2xl border border-border/60 bg-card p-4 text-left shadow-sm transition hover:border-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <span className="text-xs text-muted-foreground">{option.label}</span><span className="mt-1 flex items-center justify-between gap-2 text-lg font-bold">{option.code}<ArrowUpRight className="h-4 w-4 text-primary" /></span>
+          {option.kind === 'piece' && <PieceSearchBarcode value={option.traceability_code} />}
           <span className="mt-1 block break-words text-xs text-muted-foreground">{option.context || 'Sem descrição complementar'}</span>
         </button>)}</div> : <div className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">Nenhum resultado disponível neste setor. Confira o número e o tipo da busca.</div>}
       {search.mode==='barcode' && (codeCursors.length>0 || options.data.has_more) ? <div className="flex items-center justify-between gap-3 text-xs">
