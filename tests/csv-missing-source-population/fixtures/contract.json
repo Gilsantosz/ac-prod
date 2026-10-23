@@ -1,0 +1,8 @@
+{
+  "migration": "20261023162227_external_packaging_source_population.sql",
+  "previous_definition_md5": "74d3d1d42f278c8d1bac625c5956a6d5",
+  "previous_body_md5": "c4f4edabfe614931d95a59f542867fa4",
+  "body_md5": "be9ebe0bbd9856acee66fce9594de189",
+  "migration_sha256": "7b13a8dc0bcce5b15898de143498872184478bdd7baa47abc41cd7a2c1b01d37",
+  "rollback_sha256": "5fd571bbc2642f1cdfa2ababaaa7c688397d0613520390f534112a3c84725e1d"
+}

@@ -21,6 +21,11 @@ describe('Modelo de etiquetas reais', () => {
     source.snapshot.rows[200].route_steps.push('joinery'); expect(selection.pieces[0].route_steps).not.toContain('joinery');
     expect(selection.filename).toContain('201-260.pdf');
   });
+  it('rejects documentary CSV identities even when dimensions or an identifier are present', () => {
+    const source = p(1, { is_documented_missing: true, source_only: false });
+    expect(() => selectPieceLabels(input([source]))).toThrow('peças físicas do PCP');
+    expect(() => buildPieceLabelData({ pieces: [source], generatedAt: new Date(), start: 1, total: 1 })).toThrow('peças físicas do PCP');
+  });
   it('uses the existing category, status and replacement filters', () => {
     const source = input([p(1), p(2, { piece_name: 'Sorrento', is_replacement: true }), p(3, { piece_name: 'Sorrento' })]);
     source.filters = { category: 'sorrento', population: 'replacement', status: 'pending' };

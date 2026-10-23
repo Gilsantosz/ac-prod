@@ -2,7 +2,7 @@ name: Conciliação externa de embalagem
 on:
   pull_request:
     branches: [main]
-    paths: ['src/lib/external*', 'src/components/consultation/External*', 'src/components/users/*', 'src/pages/OrderConsultation*', 'src/lib/productionPieceService*', 'src/components/traceability/LotTimeline*', 'supabase/migrations/*external_packaging*', 'supabase/migrations/*official_missing*', 'supabase/migrations/*official_completed_lot*', 'supabase/rollbacks/*official_*', 'tests/external-reconciliation/**', 'tests/lot-loading/**', '.github/workflows/external-packaging-ci.yml']
+    paths: ['src/lib/external*', 'src/lib/consultationMissingSelection*', 'src/lib/exportOrderConsultation*', 'src/lib/pieceLabelModel*', 'src/components/consultation/External*', 'src/components/users/*', 'src/pages/OrderConsultation*', 'src/lib/productionPieceService*', 'src/components/traceability/LotTimeline*', 'supabase/migrations/*external_packaging*', 'supabase/migrations/*official_missing*', 'supabase/migrations/*official_completed_lot*', 'supabase/rollbacks/*official_*', 'tests/external-reconciliation/**', 'tests/csv-missing-source-population/**', 'tests/lot-loading/**', '.github/workflows/external-packaging-ci.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,8 +16,10 @@ jobs:
       - uses: actions/setup-node@v6
         with: {node-version: 22, cache: npm}
       - run: npm ci
+      - run: node tests/csv-missing-source-population/database.mjs
       - run: node tests/external-reconciliation/database.mjs
       - run: node tests/external-reconciliation/operational-metrics-database.mjs
       - run: node tests/external-reconciliation/partial-progress-database.mjs
       - run: node tests/lot-loading/official-completed-access-database.mjs
       - run: npx vitest run src/lib/externalCompletionCsv.test.js src/lib/externalPackagingService.test.js src/lib/externalPackagingRetry.test.js src/components/consultation/ExternalPackagingPanel.test.jsx src/lib/productionPieceService.externalHistory.test.js src/components/traceability/LotTimeline.externalHistory.test.jsx
+      - run: npx vitest run src/lib/consultationMissingSelection.test.js src/lib/exportOrderConsultation.test.js src/lib/pieceLabelModel.test.js src/pages/OrderConsultation.missing.test.jsx --maxWorkers=2

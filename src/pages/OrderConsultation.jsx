@@ -21,7 +21,7 @@ import { exportPieceLabels } from '@/lib/exportPieceLabels';
 import ExternalPackagingPanel from '@/components/consultation/ExternalPackagingPanel';
 import { PIECE_LABEL_FORMAT } from '@/lib/pieceLabelFormat.mjs';
 import { pieceLabelPageFormat } from '@/lib/pieceLabelFormat.mjs';
-import { buildMissingConsultationSnapshot } from '@/lib/consultationMissingSelection.mjs';
+import { buildMissingConsultationSnapshot, physicalMissingConsultationRows } from '@/lib/consultationMissingSelection.mjs';
 import { invalidateExternalPackagingQueries } from '@/lib/externalPackagingInvalidation.mjs';
 import PieceDrawingPreview from '@/components/consultation/PieceDrawingPreview';
 import PieceIdentificationCodes from '@/components/consultation/PieceIdentificationCodes';
@@ -180,8 +180,20 @@ export default function OrderConsultation() {
     queryFn: ({ signal }) => canRequestConsultationReplacements(sector, signal),
     enabled: Boolean(sector?.id && data?.found), retry: false, staleTime: 0,
   });
-  const selectedIds = selection.scope === selectionScope ? selection.ids : [];
+  // A refreshed snapshot can lose a row before the cleanup effect runs. Never
+  // resolve stale selection IDs during render; mutation/export handlers stay strict.
+  const availableIds = new Set(availableRows.map(row => row.id));
+  const selectedIds = selection.scope === selectionScope ? selection.ids.filter(value => availableIds.has(value)) : [];
   const selectedSet = new Set(selectedIds);
+  const physicalActionRows = (ids = null) => missingOnly && missingProjection?.snapshot
+    ? physicalMissingConsultationRows(missingProjection, availableRows, ids)
+    : ids === null ? availableRows : availableRows.filter(row => ids.includes(row.id));
+  const printableRows = physicalActionRows();
+  const selectedPhysicalRows = selectedIds.length ? physicalActionRows(selectedIds) : [];
+  const detailPhysicalRows = selectedPiece ? physicalActionRows([selectedPiece.id]) : [];
+  const drawingPiece = selectedPiece?.is_documented_missing
+    ? selectedPiece.physical_identity_available && detailPhysicalRows.length === 1 ? detailPhysicalRows[0] : null
+    : selectedPiece;
   const pageSelected = rows.length > 0 && rows.every(row => selectedSet.has(row.id));
   const changeSelection = (ids, checked) => setSelection(previous => ({
     scope: selectionScope,
@@ -221,9 +233,11 @@ export default function OrderConsultation() {
   const canRequestReplacement = canExport && !data?.target?.production_closed && !detail.isFetching && !detail.isError
     && replacementPermission.data === true && !replacementPermission.isFetching;
   const openReplacement = ids => {
-    if (!canRequestReplacement || !ids.length || ids.length > MAX_CONSULTATION_REPLACEMENTS) return;
+    if (!canRequestReplacement || !ids.length) return;
+    const physicalIds = physicalActionRows(ids).map(row => row.id);
+    if (!physicalIds.length || physicalIds.length > MAX_CONSULTATION_REPLACEMENTS) return;
     setPieceId(null); setReplacementFeedback(null); setReplacementReason('Peça faltante identificada na consulta');
-    setReplacementIds([...ids]);
+    setReplacementIds(physicalIds);
   };
   const sendReplacements = async () => {
     if (!canRequestReplacement || replacementLock.current || !replacementIds.length) return;
@@ -267,7 +281,12 @@ export default function OrderConsultation() {
     const operationScope = selectionScope;
     exportLock.current = true; setExporting(true); setExportFeedback(null);
     try {
-      const input = documentInput(ids);
+      const physicalRows = physicalActionRows(ids);
+      if (!physicalRows.length) throw new Error('Os produtos selecionados constam no CSV, mas ainda não têm peça física identificada no PCP para emitir etiqueta. O relatório PDF contém esses produtos.');
+      const baseSnapshot = missingOnly ? missingProjection.physicalSnapshot : consultationSnapshot;
+      const input = missingOnly
+        ? { snapshot: { ...baseSnapshot, rows: physicalRows }, sector, filters: { category: 'all', status: 'all', population } }
+        : documentInput(ids);
       const start = ids === null ? Number(labelStart) : 1;
       const end = ids === null ? Number(labelEnd) : input.snapshot.rows.length;
       if (end - start + 1 > MAX_PIECE_LABELS) throw new Error(`Selecione até ${MAX_PIECE_LABELS} etiquetas por PDF. Nenhuma peça foi omitida ou impressa.`);
@@ -353,7 +372,7 @@ export default function OrderConsultation() {
       {kind==='general_lot' && <section className="space-y-3 rounded-2xl border border-primary/25 bg-primary/5 p-4" aria-label="Visualização da consulta">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div><h3 className="text-sm font-semibold">{missingOnly ? 'Consulta das peças faltantes' : 'Consulta do lote completo'}</h3>
-            <p className="mt-1 text-xs text-muted-foreground">{missingOnly ? 'Cards, categorias, relatório e etiquetas consideram somente os faltantes associados ao CSV.' : 'Cards, categorias, relatório e etiquetas consideram a composição completa do lote.'}</p></div>
+            <p className="mt-1 text-xs text-muted-foreground">{missingOnly ? 'Cards, categorias e relatório mostram todos os produtos e quantidades do CSV. Etiquetas e reposições usam os vínculos físicos comprovados com o PCP.' : 'Cards, categorias, relatório e etiquetas consideram a composição completa do lote.'}</p></div>
           <label className="space-y-1 text-xs font-semibold">Mostrar na consulta<select aria-label="Mostrar na consulta" value={consultationView} onChange={event => {
             setConsultationMode({ scope: reconciliationScope, value: event.target.value }); resetFilters(); setMissingExpanded(false);
           }} className={`${selectClass} ml-2`}>
@@ -361,8 +380,8 @@ export default function OrderConsultation() {
           </select></label>
         </div>
         {!reconciliationData && <p role="status" className="text-xs text-muted-foreground">Conferindo o arquivo de faltantes antes de liberar a impressão…</p>}
-        {missingOnly && missingSelection && <p className="text-xs text-muted-foreground">{missingSelection.state === 'preview' ? 'Prévia salva; baixas ainda não aplicadas.' : missingSelection.state === 'completed' ? 'Arquivo confirmado.' : 'Conciliação em processamento ou interrompida.'} Arquivo: <strong>{missingSelection.file_name}</strong> · <strong>{number(missingSelection.missing_count)}</strong> faltantes associados.</p>}
-        {missingOnly && Number(missingSelection?.order_scope_missing_count) > 0 && <p className="text-xs text-amber-800">Além das peças físicas abaixo, há <strong>{number(missingSelection.order_scope_missing_count)}</strong> produto(s) faltante(s) associado(s) por lote + pedido. Consulte seus dados na relação do CSV acima. A impressão de etiquetas de componentes exige vínculo com uma peça física do PCP.</p>}
+        {missingOnly && missingSelection && <p className="text-xs text-muted-foreground">{missingSelection.state === 'preview' ? 'Prévia salva; baixas ainda não aplicadas.' : missingSelection.state === 'completed' ? 'Arquivo confirmado.' : 'Conciliação em processamento ou interrompida.'} Arquivo: <strong>{missingSelection.file_name}</strong> · <strong>{number(missingProjection?.documented ? missingSelection.declared_missing_quantity : missingSelection.missing_count)}</strong> faltantes no arquivo.</p>}
+        {missingOnly && missingProjection?.documented && <p className="text-xs text-muted-foreground">Relação completa: {number(missingSelection.declared_missing_quantity)} peça(s) em {number(missingSelection.source_row_count)} registro(s) do arquivo. Etiquetas disponíveis para {number(printableRows.length)} peça(s) físicas do PCP nos filtros atuais. Os produtos sem identificação física continuam visíveis nesta relação e no relatório PDF.</p>}
         {missingOnly && missingProjection?.error && <p role="alert" className="text-sm text-destructive">{missingProjection.error}</p>}
         {missingOnly && missingProjection?.unavailableOriginals > 0 && <p role="alert" className="text-xs text-amber-800 dark:text-amber-300">{number(missingProjection.unavailableOriginals)} original(is) não está(ão) mais disponível(is) na composição ativa. Confira as reposições no fluxo de Reposição antes de etiquetar; nenhuma peça diferente foi incluída.</p>}
         {missingOnly && (Number(missingSelection?.conflict_count) > 0 || Number(missingSelection?.invalid_count) > 0) && <p role="alert" className="text-xs text-amber-800 dark:text-amber-300">Há pendências sem associação. Os cards e as etiquetas mostram somente os faltantes identificados; confira as divergências na conciliação.</p>}
@@ -372,7 +391,7 @@ export default function OrderConsultation() {
         <div className="flex flex-wrap items-center gap-3"><span className="text-xs text-muted-foreground">{detail.isFetching ? `Atualizando… · dados confirmados às ${new Date(data.as_of).toLocaleTimeString('pt-BR')}` : `Atualizado às ${new Date(data.as_of).toLocaleTimeString('pt-BR')}`}</span>
           <Button variant="outline" size="sm" disabled={!canExport} onClick={() => exportPdf(false)} className="gap-2 rounded-xl"><FileDown className="h-4 w-4" />Baixar PDF</Button>
           <Button variant="outline" size="sm" disabled={!canExport} onClick={() => exportPdf(true)} className="gap-2 rounded-xl"><Printer className="h-4 w-4" />Imprimir PDF</Button>
-          <Button variant="outline" size="sm" disabled={!canExport || !data.filtered_records || population === 'replacement'} onClick={() => { setLabelStart('1'); setLabelEnd(String(Math.min(200, data.filtered_records))); setExportFeedback(null); setLabelsOpen(true); }} className="gap-2 rounded-xl"><Printer className="h-4 w-4" />Etiquetas {PIECE_LABEL_FORMAT.label}</Button>
+          <Button variant="outline" size="sm" disabled={!canExport || !printableRows.length || population === 'replacement'} onClick={() => { setLabelStart('1'); setLabelEnd(String(Math.min(200, printableRows.length))); setExportFeedback(null); setLabelsOpen(true); }} className="gap-2 rounded-xl"><Printer className="h-4 w-4" />Etiquetas {PIECE_LABEL_FORMAT.label}</Button>
           <Button variant="outline" size="sm" disabled={detail.isFetching || exporting} onClick={refreshConsultation} className="gap-2 rounded-xl"><RefreshCw className={cn('h-4 w-4', detail.isFetching && 'animate-spin')} />Atualizar</Button></div>
       </section>
       {kind==='piece' && <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/5 p-4 text-sm">
@@ -387,13 +406,13 @@ export default function OrderConsultation() {
       <div className="flex flex-wrap items-center gap-3">
         <label className="flex items-center gap-2 text-xs font-medium">Composição
           <select aria-label="Composição" value={population} disabled={kind==='piece'} onChange={e => { setPopulation(e.target.value); setCategory('all'); setStatus('all'); setPage(1); setPieceId(null); }} className={selectClass}>
-            <option value="original">Peças originais ({number(summary.original_quantity)})</option><option value="replacement">Reposições ({number(summary.replacement_quantity)})</option>
+            <option value="original">{missingOnly && missingProjection?.documented ? 'Produtos do CSV' : 'Peças originais'} ({number(summary.original_quantity)})</option><option value="replacement">Reposições ({number(summary.replacement_quantity)})</option>
           </select>
         </label>
         <p className="text-xs text-muted-foreground">Reposições separadas da composição original. Retrabalho não cria uma nova peça nesta contagem.</p>
       </div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Metric kind="pieces" label={kind==='piece' ? 'Peça localizada' : missingOnly ? population === 'original' ? 'Peças faltantes do CSV' : 'Reposições dos faltantes' : population === 'original' ? 'Peças do pedido / lote' : 'Peças de reposição'} value={summary.quantity} note={`${number(summary.records)} registros ativos${missingOnly ? ' associados ao arquivo' : ''}`} onClick={() => applyCategory('all')} />
+        <Metric kind="pieces" label={kind==='piece' ? 'Peça localizada' : missingOnly ? population === 'original' ? 'Peças faltantes do CSV' : 'Reposições dos faltantes' : population === 'original' ? 'Peças do pedido / lote' : 'Peças de reposição'} value={summary.quantity} note={`${number(summary.records)} ${missingOnly && missingProjection?.documented ? 'registros do arquivo completo' : 'registros ativos' + (missingOnly ? ' associados ao arquivo' : '')}`} onClick={() => applyCategory('all')} />
         <Metric kind="special" label="Peças especiais" value={summary.special_quantity} highlight={summary.special_quantity>0} note="Sem duplicar múltiplas categorias" onClick={() => applyCategory('special')} />
         <Metric kind="pending" label="Especiais não concluídas" value={summary.special_pending_quantity} highlight={summary.special_pending_quantity>0} note="Inclui bloqueios e roteiro a revisar" onClick={() => applyCategory('special', 'pending')} />
         <Metric kind="review" label="Dados a revisar" value={summary.review_records} note="Quantidade de registros com atenção" onClick={() => applyCategory('all', 'review')} />
@@ -421,15 +440,15 @@ export default function OrderConsultation() {
         </div>
         <div aria-label="Seleção de peças" className="space-y-3 border-b border-border/60 bg-secondary/10 p-4">
           <div className="flex flex-wrap items-center gap-3">
-            <p role="status" className="text-sm font-semibold">{number(selectedIds.length)} item(ns) selecionado(s)</p>
+            <p role="status" className="text-sm font-semibold">{number(selectedIds.length)} item(ns) selecionado(s)</p>{missingOnly && missingProjection?.documented && <p className="text-xs text-muted-foreground">Etiquetas e reposições desta seleção: {number(selectedPhysicalRows.length)} peça(s) físicas do PCP.</p>}
             <Button variant="outline" size="sm" disabled={!canSelect || !rows.length} onClick={() => changeSelection(rows.map(row => row.id), !pageSelected)}>{pageSelected ? 'Desmarcar página' : 'Selecionar página'}</Button>
             <Button variant="outline" size="sm" disabled={!canSelect || !availableRows.length} onClick={() => changeSelection(availableRows.map(row => row.id), true)}>Selecionar todos do filtro</Button>
             <Button variant="ghost" size="sm" disabled={!canSelect || !selectedIds.length} onClick={() => setSelection({ scope: selectionScope, ids: [] })}>Limpar seleção</Button>
           </div>
           <div className="flex flex-wrap gap-2">
-            {replacementPermission.data === true && <Button variant="outline" size="sm" className="gap-2 rounded-xl" disabled={!canRequestReplacement || !selectedIds.length || selectedIds.length > MAX_CONSULTATION_REPLACEMENTS} onClick={() => openReplacement(selectedIds)}><RotateCcw className="h-4 w-4" />Enviar seleção para reposição</Button>}
-            <Button size="sm" className="gap-2 rounded-xl" disabled={!canExport || !selectedIds.length || selectedIds.length > MAX_PIECE_LABELS || population === 'replacement'} onClick={() => exportLabels(true, selectedIds)}><Printer className="h-4 w-4" />Imprimir etiquetas selecionadas</Button>
-            <Button variant="outline" size="sm" className="gap-2 rounded-xl" disabled={!canExport || !selectedIds.length || selectedIds.length > MAX_PIECE_LABELS || population === 'replacement'} onClick={() => exportLabels(false, selectedIds)}><FileDown className="h-4 w-4" />Baixar etiquetas selecionadas</Button>
+            {replacementPermission.data === true && <Button variant="outline" size="sm" className="gap-2 rounded-xl" disabled={!canRequestReplacement || !selectedPhysicalRows.length || selectedPhysicalRows.length > MAX_CONSULTATION_REPLACEMENTS} onClick={() => openReplacement(selectedIds)}><RotateCcw className="h-4 w-4" />Enviar seleção para reposição</Button>}
+            <Button size="sm" className="gap-2 rounded-xl" disabled={!canExport || !selectedPhysicalRows.length || selectedPhysicalRows.length > MAX_PIECE_LABELS || population === 'replacement'} onClick={() => exportLabels(true, selectedIds)}><Printer className="h-4 w-4" />Imprimir etiquetas selecionadas</Button>
+            <Button variant="outline" size="sm" className="gap-2 rounded-xl" disabled={!canExport || !selectedPhysicalRows.length || selectedPhysicalRows.length > MAX_PIECE_LABELS || population === 'replacement'} onClick={() => exportLabels(false, selectedIds)}><FileDown className="h-4 w-4" />Baixar etiquetas selecionadas</Button>
             <Button variant="outline" size="sm" className="gap-2 rounded-xl" disabled={!canExport || !selectedIds.length} onClick={() => exportPdf(false, selectedIds)}><FileDown className="h-4 w-4" />Relatório PDF da seleção</Button>
             <Button variant="outline" size="sm" className="gap-2 rounded-xl" disabled={!canExport || !selectedIds.length} onClick={() => exportPdf(true, selectedIds)}><Printer className="h-4 w-4" />Imprimir PDF da seleção</Button>
           </div>
@@ -438,18 +457,18 @@ export default function OrderConsultation() {
           {replacementPermission.data === true && <p className="text-xs text-muted-foreground">Reposição: até {MAX_CONSULTATION_REPLACEMENTS} peças por envio. Solicitações abertas são mantidas. Ao aplicar um novo CSV de faltantes deste lote, as peças presentes continuam em reposição e as ausentes são concluídas, com histórico.</p>}
           <p className="text-xs text-muted-foreground">Marque itens específicos, inclusive em páginas diferentes. Selecionar todos inclui também os resultados recolhidos. A seleção é limpa ao trocar de lote, pedido, setor, arquivo ou filtro. Etiquetas: {PIECE_LABEL_FORMAT.label}, até {MAX_PIECE_LABELS} por PDF, uma por página em sequência. Relatório: A4 vertical.</p>
           <LabelFeedChoice value={feedOrientation} onChange={setFeedOrientation} disabled={exporting} />
-          {selectedIds.length > MAX_PIECE_LABELS && <p role="alert" className="text-xs text-amber-700 dark:text-amber-300">Há mais de {MAX_PIECE_LABELS} itens selecionados. Reduza a seleção para etiquetas; o relatório PDF continua disponível.</p>}
+          {selectedPhysicalRows.length > MAX_PIECE_LABELS && <p role="alert" className="text-xs text-amber-700 dark:text-amber-300">Há mais de {MAX_PIECE_LABELS} itens selecionados. Reduza a seleção para etiquetas; o relatório PDF continua disponível.</p>}
         </div>
         <div className="md:overflow-x-auto"><table className="block w-full text-left text-sm md:table md:min-w-[820px]">
           <thead className="hidden bg-secondary/40 text-xs text-muted-foreground md:table-header-group"><tr><th scope="col" className="px-4 py-3"><input type="checkbox" aria-label="Selecionar peças desta página" checked={pageSelected} disabled={!canSelect || !rows.length} onChange={e => changeSelection(rows.map(row => row.id), e.target.checked)} className="h-4 w-4 accent-primary" /></th>{['Pedido / Rastreabilidade','Peça / Ambiente','Medidas (mm)','Destaques','Situação',''].map((heading,index) => <th scope="col" key={index} className="px-4 py-3 font-medium">{heading || <span className="sr-only">Detalhes</span>}</th>)}</tr></thead>
           <tbody className="block divide-y divide-border/50 md:table-row-group">{rows.map(piece => <tr key={piece.id} className={cn('grid grid-cols-2 py-3 hover:bg-secondary/20 md:table-row md:py-0',piece.classification.categories.length>0 && 'bg-primary/5')}>
-            <td className="col-span-2 block px-4 py-2 md:table-cell md:py-3"><label className="inline-flex items-center gap-2 text-xs"><input type="checkbox" aria-label={`Selecionar peça ${piece.traceability_code || piece.id}`} checked={selectedSet.has(piece.id)} disabled={!canSelect} onChange={e => changeSelection([piece.id], e.target.checked)} className="h-4 w-4 accent-primary" /><span className="md:sr-only">Selecionar peça</span></label></td>
+            <td className="col-span-2 block px-4 py-2 md:table-cell md:py-3"><label className="inline-flex items-center gap-2 text-xs"><input type="checkbox" aria-label={`Selecionar peça ${piece.is_documented_missing ? `${piece.source_item_code || 'CSV'} · linha ${piece.source_row}` : piece.traceability_code || piece.id}`} checked={selectedSet.has(piece.id)} disabled={!canSelect} onChange={e => changeSelection([piece.id], e.target.checked)} className="h-4 w-4 accent-primary" /><span className="md:sr-only">Selecionar peça</span></label></td>
             <td className="col-span-2 block min-w-0 px-4 py-2 md:table-cell md:py-3"><PieceIdentity piece={piece} /></td>
-            <td className="col-span-2 block min-w-0 px-4 py-2 md:table-cell md:max-w-sm md:py-3"><p className="break-words font-medium md:line-clamp-2" title={piece.piece_name}>{piece.piece_name || piece.description || 'Sem descrição'}</p><p className="mt-1 text-xs text-muted-foreground">{piece.environment || 'Ambiente não informado'}</p></td>
+            <td className="col-span-2 block min-w-0 px-4 py-2 md:table-cell md:max-w-sm md:py-3"><p className="break-words font-medium md:line-clamp-2" title={piece.piece_name}>{piece.piece_name || piece.description || 'Sem descrição'}</p><p className="mt-1 text-xs text-muted-foreground">{piece.environment || 'Ambiente não informado'}</p>{piece.is_documented_missing && <p className="mt-1 break-words text-xs text-muted-foreground">Item: {piece.source_item_code || 'Não informado'} · Cliente: {piece.source_customer || 'Não informado'} · {piece.source_file_name}, linha {piece.source_row}</p>}</td>
             <td className="block px-4 py-2 text-xs md:table-cell md:whitespace-nowrap md:py-3">{formatConsultationMeasure(piece.length)} × {formatConsultationMeasure(piece.width)} × {formatConsultationMeasure(piece.thickness)} mm<p className="mt-1 text-muted-foreground">Qtd.: {piece.quantity ?? '—'}</p></td>
             <td className="block min-w-0 px-4 py-2 md:table-cell md:max-w-xs md:py-3"><PieceTags piece={piece} /></td>
-            <td className="block px-4 py-2 md:table-cell md:py-3"><Badge variant="outline" className={cn('whitespace-nowrap',piece.progress.state==='blocked' && 'border-destructive/30 text-destructive',piece.progress.state==='completed' && 'border-emerald-500/30 text-emerald-700 dark:text-emerald-300')}>{STATE_LABELS[piece.progress.state]}</Badge></td>
-            <td className="block px-4 py-2 text-right md:table-cell md:py-3 md:text-left"><Button variant="ghost" size="sm" aria-label={`Ver detalhes da peça ${piece.traceability_code || piece.id}`} onClick={() => { setPieceId(piece.id); setExportFeedback(null); }}>Detalhes<ArrowUpRight className="ml-1 h-3.5 w-3.5" /></Button></td>
+            <td className="block px-4 py-2 md:table-cell md:py-3"><Badge variant="outline" className={cn('whitespace-nowrap',piece.progress.state==='blocked' && 'border-destructive/30 text-destructive',piece.progress.state==='completed' && 'border-emerald-500/30 text-emerald-700 dark:text-emerald-300')}>{piece.is_documented_missing ? 'Faltante informado no CSV' : STATE_LABELS[piece.progress.state]}</Badge></td>
+            <td className="block px-4 py-2 text-right md:table-cell md:py-3 md:text-left"><Button variant="ghost" size="sm" aria-label={`Ver detalhes da peça ${piece.is_documented_missing ? `${piece.source_item_code || 'CSV'} · linha ${piece.source_row}` : piece.traceability_code || piece.id}`} onClick={() => { setPieceId(piece.id); setExportFeedback(null); }}>Detalhes<ArrowUpRight className="ml-1 h-3.5 w-3.5" /></Button></td>
           </tr>)}</tbody>
         </table></div>
         {!rows.length && <p role="status" className="p-8 text-center text-sm text-muted-foreground">Nenhuma peça ativa neste filtro. Os totais acima consideram toda a composição selecionada.</p>}
@@ -473,10 +492,10 @@ export default function OrderConsultation() {
     <Dialog open={labelsOpen} onOpenChange={open => { if (!exporting) setLabelsOpen(open); }}>
       <DialogContent>
         <DialogHeader><DialogTitle>Etiquetas {PIECE_LABEL_FORMAT.label}</DialogTitle><DialogDescription>PDF no tamanho físico da etiqueta, com Pedido e Lote em destaque, dados reais da peça, códigos vetoriais de usinagem e rastreabilidade e desenho ou esquema dimensional.</DialogDescription></DialogHeader>
-        <p className="text-sm">{number(data?.filtered_records)} registro(s) nos filtros atuais. Uma etiqueta por registro de peça; a quantidade cadastrada é impressa na etiqueta.</p>
+        <p className="text-sm">{number(printableRows.length)} peça(s) físicas do PCP disponíveis nos filtros atuais. Os produtos do CSV sem vínculo físico continuam no relatório de faltantes.</p>
         <div className="grid grid-cols-2 gap-4">
-          <label className="space-y-2 text-sm font-medium">Primeira etiqueta<Input aria-label="Primeira etiqueta" type="number" min="1" max={data?.filtered_records || 1} value={labelStart} disabled={exporting} onChange={e => setLabelStart(e.target.value)} /></label>
-          <label className="space-y-2 text-sm font-medium">Última etiqueta<Input aria-label="Última etiqueta" type="number" min={labelStart || 1} max={data?.filtered_records || 1} value={labelEnd} disabled={exporting} onChange={e => setLabelEnd(e.target.value)} /></label>
+          <label className="space-y-2 text-sm font-medium">Primeira etiqueta<Input aria-label="Primeira etiqueta" type="number" min="1" max={printableRows.length || 1} value={labelStart} disabled={exporting} onChange={e => setLabelStart(e.target.value)} /></label>
+          <label className="space-y-2 text-sm font-medium">Última etiqueta<Input aria-label="Última etiqueta" type="number" min={labelStart || 1} max={printableRows.length || 1} value={labelEnd} disabled={exporting} onChange={e => setLabelEnd(e.target.value)} /></label>
         </div>
         <LabelFeedChoice value={feedOrientation} onChange={setFeedOrientation} disabled={exporting} />
         <p className="text-xs leading-relaxed text-muted-foreground">Até {MAX_PIECE_LABELS} etiquetas por PDF, uma por página de {pieceLabelPageFormat(feedOrientation).label}. O PDF informa o tamanho e solicita impressão sem escala. No visualizador, escolha a Zebra, o mesmo tamanho de papel e Tamanho real / 100%, sem Ajustar à página nem rotação adicional. O navegador não identifica o rolo nem altera o cadastro de papel da impressora. O esquema dimensional é proporcional e não substitui o desenho técnico.</p>
@@ -493,12 +512,14 @@ export default function OrderConsultation() {
             <div className="space-y-3 rounded-xl border border-border/60 bg-secondary/20 p-3">
               <PieceIdentity piece={selectedPiece} horizontal showLot />
               <div className="flex flex-wrap items-start justify-between gap-2"><h3 className="min-w-0 flex-1 basis-72 break-words text-sm font-semibold">{selectedPiece.piece_name}</h3><PieceTags piece={selectedPiece} /></div>
+              {selectedPiece.is_documented_missing && <p className="text-xs">Arquivo: <strong>{selectedPiece.source_file_name}</strong> · Linha {selectedPiece.source_row} · Item: <strong>{selectedPiece.source_item_code || 'Não informado'}</strong> · Cliente: <strong>{selectedPiece.source_customer || 'Não informado'}</strong></p>}
             </div>
             <div className="grid gap-3 md:grid-cols-2">
               <div className="min-w-0 space-y-3">
-                <PieceDrawingPreview key={`${sector?.id}:${sector?.generation}:${selectedPiece.id}:${selectedPiece.pcp_import_batch_id}:${selectedPiece.traceability_code}`} piece={selectedPiece} sector={sector} />
+                {drawingPiece ? <PieceDrawingPreview key={`${sector?.id}:${sector?.generation}:${drawingPiece.id}:${drawingPiece.pcp_import_batch_id}:${drawingPiece.traceability_code}`} piece={drawingPiece} sector={sector} />
+                  : <section className="rounded-xl border border-border/60 p-3 text-sm"><h4 className="font-semibold">Produto informado no CSV</h4><p className="mt-2 text-muted-foreground">O arquivo documenta este produto como faltante. Não há desenho de uma peça física única vinculado a este registro.</p>{detailPhysicalRows.length > 0 && <ul className="mt-2 space-y-2">{detailPhysicalRows.map(component => <li key={component.id}><Link className="text-primary underline" to={`/consulta-pedidos?kind=piece&id=${encodeURIComponent(component.id)}&source=pcp`}>{component.traceability_code || component.piece_name} · conferir componente do PCP</Link></li>)}</ul>}</section>}
                 <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-xl border border-border/60 p-3 text-sm sm:grid-cols-3">{[
-                  ['Quantidade',selectedPiece.quantity],['Tipo',selectedPiece.is_replacement ? 'Reposição' : 'Original'],
+                  ['Quantidade',selectedPiece.quantity],['Tipo',selectedPiece.is_documented_missing ? 'Produto informado no CSV' : selectedPiece.is_replacement ? 'Reposição' : 'Original'],
                   ['Comprimento',`${formatConsultationMeasure(selectedPiece.length)} mm`],['Largura',`${formatConsultationMeasure(selectedPiece.width)} mm`],['Espessura',`${formatConsultationMeasure(selectedPiece.thickness)} mm`],
                   ['Ambiente',selectedPiece.environment],
                 ].map(([label,value]) => <div key={label} className={label==='Ambiente' ? 'col-span-2 sm:col-span-3' : 'min-w-0'}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-0.5 break-words font-medium">{value ?? '—'}</dd></div>)}</dl>
@@ -506,8 +527,8 @@ export default function OrderConsultation() {
                 {selectedPiece.classification.packaging && <section aria-label="Orientação de embalagem" className="rounded-xl border border-border/60 bg-secondary/20 p-3"><div className="flex items-center gap-2"><VisualIcon kind={selectedPiece.classification.packaging.code} category="product" className="size-7 rounded-lg" /><h4 className="text-sm font-semibold">{selectedPiece.classification.packaging.label}</h4></div><p className="mt-1 text-sm text-muted-foreground">{selectedPiece.classification.packaging.detail}</p></section>}
               </div>
               <div className="min-w-0 space-y-3">
-                <section className="rounded-xl border border-border/60 bg-secondary/20 p-3"><div className="flex flex-wrap items-center justify-between gap-2"><h4 className="text-sm font-semibold">Roteiro e situação</h4><Badge variant="outline">{STATE_LABELS[selectedPiece.progress.state]}</Badge></div><div className="mt-2 flex flex-wrap gap-2">{selectedPiece.progress.required_steps.map(step => <Badge key={step} variant="outline" className={cn(!selectedPiece.progress.pending_steps.includes(step) && 'border-emerald-500/30 text-emerald-700 dark:text-emerald-300')}>{STAGE_LABELS[step] || step} · {selectedPiece.progress.pending_steps.includes(step) ? 'Pendente' : 'Concluída'}</Badge>)}</div>{selectedPiece.is_blocked && <p className="mt-2 text-sm text-destructive">{selectedPiece.block_reason || 'Peça bloqueada'}</p>}</section>
-                <PieceIdentificationCodes piece={selectedPiece} />
+                <section className="rounded-xl border border-border/60 bg-secondary/20 p-3"><div className="flex flex-wrap items-center justify-between gap-2"><h4 className="text-sm font-semibold">Roteiro e situação</h4><Badge variant="outline">{selectedPiece.is_documented_missing ? 'Faltante informado no CSV' : STATE_LABELS[selectedPiece.progress.state]}</Badge></div><div className="mt-2 flex flex-wrap gap-2">{selectedPiece.progress.required_steps.map(step => <Badge key={step} variant="outline" className={cn(!selectedPiece.progress.pending_steps.includes(step) && 'border-emerald-500/30 text-emerald-700 dark:text-emerald-300')}>{STAGE_LABELS[step] || step} · {selectedPiece.progress.pending_steps.includes(step) ? 'Pendente' : 'Concluída'}</Badge>)}</div>{selectedPiece.is_blocked && <p className="mt-2 text-sm text-destructive">{selectedPiece.block_reason || 'Peça bloqueada'}</p>}</section>
+                {selectedPiece.is_documented_missing && !selectedPiece.physical_identity_available ? <section className="rounded-xl border border-border/60 p-3 text-sm"><h4 className="font-semibold">Item informado no CSV</h4><p className="mt-2 break-all font-mono">{selectedPiece.source_item_code || 'Não informado'}</p><p className="mt-2 text-xs text-muted-foreground">Sem código de rastreabilidade ou programa de usinagem de uma peça física comprovada.</p></section> : <PieceIdentificationCodes piece={selectedPiece} />}
                 <section className="rounded-xl border border-border/60 p-3"><h4 className="text-sm font-semibold">Por que esta peça foi destacada?</h4><div className="mt-2 space-y-2">{selectedPiece.classification.reasons.map((reason,index) => <div key={index} className="rounded-lg bg-secondary/30 p-2 text-xs"><p className="font-semibold">{CATEGORY_LABELS[reason.category]}</p><p className="mt-1 text-muted-foreground">{reason.detail}</p><p className="mt-1 text-muted-foreground">Origem: {reason.source} · Regra v{selectedPiece.classification.version}</p></div>)}
                   {!selectedPiece.classification.reasons.length && <p className="text-sm text-muted-foreground">Nenhuma regra especial identificada no nome, descrição ou dimensões disponíveis.</p>}</div></section>
                 {selectedPiece.needs_review && <section className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3"><h4 className="flex items-center gap-2 text-sm font-semibold"><AlertTriangle className="h-4 w-4" />Dados a revisar</h4>{selectedPiece.classification.review_reasons.map(reason => <p key={reason} className="mt-1 text-xs">{reason}</p>)}{selectedPiece.progress.state==='unknown' && <p className="mt-1 text-xs">Roteiro não definido: conclusão não presumida.</p>}{!(selectedPiece.quantity>0) && <p className="mt-1 text-xs">Quantidade ausente/inválida: não incluída nos totais em peças.</p>}<p className="mt-2 text-xs text-muted-foreground">Esta tela não altera o cadastro. Corrija a informação na origem/PCP e consulte novamente.</p></section>}
@@ -517,12 +538,12 @@ export default function OrderConsultation() {
           {exportFeedback && <p role={exportFeedback.error ? 'alert' : 'status'} className={cn('shrink-0 text-xs', exportFeedback.error ? 'text-destructive' : 'text-muted-foreground')}>{exportFeedback.message}</p>}
           {selectedPiece.is_replacement && <p className="shrink-0 text-xs text-muted-foreground">A etiqueta de reposição deve ser emitida no fluxo de Reposição, com registro da via e do motivo. O relatório PDF da peça está disponível.</p>}
           <DialogFooter className="shrink-0 flex-wrap gap-2 border-t border-border/60 pt-3 sm:space-x-0">
-            {replacementPermission.data === true && <Button variant="outline" disabled={!canRequestReplacement} onClick={() => openReplacement([selectedPiece.id])} className="gap-2 rounded-xl"><RotateCcw className="h-4 w-4" />Enviar peça para reposição</Button>}
-            <Button disabled={!canExport || selectedPiece.is_replacement} onClick={() => exportLabels(true, [selectedPiece.id])} className="gap-2 rounded-xl"><Printer className="h-4 w-4" />Imprimir etiqueta</Button>
+            {replacementPermission.data === true && <Button variant="outline" disabled={!canRequestReplacement || !detailPhysicalRows.length} onClick={() => openReplacement([selectedPiece.id])} className="gap-2 rounded-xl"><RotateCcw className="h-4 w-4" />Enviar peça para reposição</Button>}
+            <Button disabled={!canExport || selectedPiece.is_replacement || !detailPhysicalRows.length} onClick={() => exportLabels(true, [selectedPiece.id])} className="gap-2 rounded-xl"><Printer className="h-4 w-4" />Imprimir etiqueta</Button>
             <Button variant="outline" disabled={!canExport} onClick={() => exportPdf(false, [selectedPiece.id])} className="gap-2 rounded-xl"><FileDown className="h-4 w-4" />Relatório PDF da peça</Button>
             <Button variant="outline" disabled={!canExport} onClick={() => exportPdf(true, [selectedPiece.id])} className="gap-2 rounded-xl"><Printer className="h-4 w-4" />Imprimir relatório da peça</Button>
             <DialogClose asChild><Button variant="outline" className="rounded-xl">Fechar detalhes</Button></DialogClose>
-            <Button asChild variant="outline" className="gap-2 rounded-xl"><Link to={`/rastreabilidade?tab=search&q=${encodeURIComponent(selectedPiece.traceability_code || selectedPiece.order_number || '')}`}>Abrir na Rastreabilidade<ArrowUpRight className="h-4 w-4" /></Link></Button>
+            {(!selectedPiece.is_documented_missing || selectedPiece.physical_identity_available) && <Button asChild variant="outline" className="gap-2 rounded-xl"><Link to={`/rastreabilidade?tab=search&q=${encodeURIComponent(selectedPiece.traceability_code || selectedPiece.order_number || '')}`}>Abrir na Rastreabilidade<ArrowUpRight className="h-4 w-4" /></Link></Button>}
           </DialogFooter>
         </>}
       </DialogContent>
