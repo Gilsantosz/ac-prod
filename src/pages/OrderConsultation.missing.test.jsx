@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { decorateConsultationPieces } from '@/lib/orderConsultationModel.mjs';
+import { decorateConsultationPieces, filterConsultationRows } from '@/lib/orderConsultationModel.mjs';
 import OrderConsultation from './OrderConsultation';
 
 const mocks = vi.hoisted(() => ({ load: vi.fn(), pdf: vi.fn(), labels: vi.fn(), reconciliation: null, notify: null }));
@@ -39,6 +39,43 @@ beforeEach(() => {
   mocks.reconciliation = missing([1, 3, 5, 7, 9, 11, 13].map(id));
 });
 afterEach(() => { cleanup(); client?.clear(); });
+
+it('finds measurements beyond the visible page and applies the same filter to PDF and selection without reloading the lot', async () => {
+  const source = snapshot(80);
+  source.rows[79].piece_name = 'LATERAL DIREITA GAVETA 450X96X15X96MM FREIJO IMPERIAL';
+  mocks.load.mockResolvedValue(source); mocks.reconciliation = { sector_id: sector.id, batch_id: id(800), selection: null };
+  const user = userEvent.setup(); renderPage();
+  const field = await screen.findByRole('searchbox', { name: 'Buscar peça por medidas' });
+  expect(screen.queryByRole('checkbox', { name: 'Selecionar peça 00000080' })).not.toBeInTheDocument();
+  await user.type(field, '450 x 96 x 15 x 96');
+  expect(screen.getByRole('checkbox', { name: 'Selecionar peça 00000080' })).toBeInTheDocument();
+  expect(screen.queryByRole('checkbox', { name: 'Selecionar peça 00000001' })).not.toBeInTheDocument();
+  expect(screen.getByText('450 × 96 × 15 × 96 mm')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Selecionar todos do filtro', exact: true }));
+  expect(screen.getByText('1 item(ns) selecionado(s)')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Baixar PDF', exact: true }));
+  const exported = mocks.pdf.mock.calls[0][0];
+  expect(exported.filters.measureSearch).toBe('450 x 96 x 15 x 96');
+  expect(filterConsultationRows(exported.snapshot, exported.filters).map(piece => piece.id)).toEqual([id(80)]);
+  expect(mocks.load).toHaveBeenCalledTimes(1);
+  await user.click(screen.getByRole('button', { name: 'Limpar medidas' }));
+  expect(screen.getByText('0 item(ns) selecionado(s)')).toBeInTheDocument();
+  expect(screen.getByRole('checkbox', { name: 'Selecionar peça 00000001' })).toBeInTheDocument();
+});
+
+it('keeps a dimension sequence typed in the main lookup inside the open lot', async () => {
+  const source = snapshot(20);
+  source.rows[12].piece_name = 'REGUA 2600X120X18MM';
+  mocks.load.mockResolvedValue(source); mocks.reconciliation = { sector_id: sector.id, batch_id: id(800), selection: null };
+  const user = userEvent.setup(); renderPage();
+  await screen.findByRole('searchbox', { name: 'Buscar peça por medidas' });
+  await user.type(screen.getByRole('textbox', { name: 'Número ou código' }), '2600x120x18');
+  await user.click(screen.getByRole('button', { name: 'Consultar', exact: true }));
+  expect(screen.getByRole('searchbox', { name: 'Buscar peça por medidas' })).toHaveValue('2600x120x18');
+  expect(screen.getByRole('checkbox', { name: 'Selecionar peça 00000013' })).toBeInTheDocument();
+  expect(screen.queryByRole('checkbox', { name: 'Selecionar peça 00000001' })).not.toBeInTheDocument();
+  expect(mocks.load).toHaveBeenCalledTimes(1);
+});
 
 it('mounts the CSV panel while lot details load and keeps the same instance when they arrive', async () => {
   let finishLoad;
@@ -145,6 +182,22 @@ const documentedMissing = () => {
     source_items_complete: true, source_item_count: 18, source_quantity_total: 19, source_unknown_quantity_count: 0, source_items: sourceItems };
   return result;
 };
+it('finds a hidden CSV product by its four source dimensions and keeps physical label mapping separate', async () => {
+  mocks.reconciliation = documentedMissing();
+  mocks.reconciliation.selection.source_items[17].source_description = 'LATERAL DIREITA GAVETA 450X96X15X96MM FREIJO IMPERIAL';
+  const user = userEvent.setup(); renderPage();
+  await screen.findByRole('button', { name: /Peças faltantes do CSV 19/ });
+  await user.type(screen.getByRole('searchbox', { name: 'Buscar peça por medidas' }), '450X96X15X96mm');
+  expect(screen.getByRole('checkbox', { name: 'Selecionar peça ITEM.18 · linha 19' })).toBeInTheDocument();
+  expect(screen.getByText('450 × 96 × 15 × 96 mm')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Selecionar todos do filtro', exact: true }));
+  await user.click(screen.getByRole('button', { name: 'Imprimir etiquetas selecionadas', exact: true }));
+  expect(mocks.labels.mock.calls[0][0].snapshot.rows.map(piece => piece.id)).toEqual([id(1)]);
+  expect(mocks.labels.mock.calls[0][0].filters).toEqual({ category: 'all', status: 'all', population: 'original' });
+  await user.click(screen.getByRole('button', { name: 'Baixar PDF', exact: true }));
+  const exported = mocks.pdf.mock.calls[0][0];
+  expect(filterConsultationRows(exported.snapshot, exported.filters).map(piece => piece.source_row)).toEqual([19]);
+});
 it('shows all 19 declared missing units in 18 source records and exports every source product while labels use the physical PCP only', async () => {
   mocks.reconciliation = documentedMissing();
   const user = userEvent.setup(); renderPage();
@@ -228,3 +281,4 @@ it('blocks exporting a malformed or incompletely loaded missing set', async () =
   expect(screen.getByRole('button', { name: 'Etiquetas 105 × 90 mm', exact: true })).toBeDisabled();
   expect(mocks.labels).not.toHaveBeenCalled();
 });
+

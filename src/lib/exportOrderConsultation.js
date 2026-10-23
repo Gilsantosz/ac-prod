@@ -1,7 +1,7 @@
 import { pieceMachining } from './pieceMachining.mjs';
 import {
   CATEGORY_LABELS, KIND_LABELS, STATE_LABELS, CONSULTATION_CATEGORIES,
-  filterConsultationRows, formatConsultationMeasure,
+  filterConsultationRows,
 } from '@/lib/orderConsultationModel.mjs';
 import { drawBrandedPdfHeader, drawBrandedPdfFooter, REPORT_BRAND } from '@/lib/reportBranding';
 import { code128PrintGeometry, drawCode128Pdf } from '@/lib/barcodeGenerator';
@@ -9,6 +9,7 @@ import { pieceMaterialAppearance } from '@/lib/pieceMaterialAppearance.mjs';
 import { beginWorkspaceExport } from '@/lib/workspaceExportGuard';
 import { getWorkspaceContext, workspaceError } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { assertReportRowLimit } from '@/lib/reports/reportDataUtils';
+import { formatConsultationMeasures } from './consultationMeasures.mjs';
 
 const POPULATIONS = { original: 'Peças originais', replacement: 'Reposições' };
 const CATEGORIES = { all: 'Todas', special: 'Especiais', ...Object.fromEntries(CONSULTATION_CATEGORIES) };
@@ -22,11 +23,11 @@ export function buildOrderConsultationReport({ snapshot, sector, filters = {}, g
       !sector?.id || snapshot.sector_id !== sector.id) {
     throw new Error('Atualize a consulta no setor atual antes de gerar o PDF.');
   }
-  const { category = 'all', status = 'all', population = 'original' } = filters;
+  const { category = 'all', status = 'all', population = 'original', measureSearch = '' } = filters;
   if (!Object.hasOwn(CATEGORIES, category) || !Object.hasOwn(STATUSES, status) || !Object.hasOwn(POPULATIONS, population)) {
     throw new Error('Filtros inválidos. Atualize a consulta antes de gerar o PDF.');
   }
-  const selected = filterConsultationRows(snapshot, { category, status, population });
+  const selected = filterConsultationRows(snapshot, { category, status, population, measureSearch });
   assertReportRowLimit({ tables: [{ rows: selected }] }, 'pdf');
   const rows = selected.map(piece => ({
     order: text(piece.order_number) || 'Não informado',
@@ -41,7 +42,7 @@ export function buildOrderConsultationReport({ snapshot, sector, filters = {}, g
     name: text(piece.piece_name || piece.description) || 'Sem descrição',
     environment: text(piece.environment) || 'Ambiente não informado',
     ...pieceMaterialAppearance(piece),
-    measures: `${formatConsultationMeasure(piece.length)} × ${formatConsultationMeasure(piece.width)} × ${formatConsultationMeasure(piece.thickness)} mm`,
+    measures: formatConsultationMeasures(piece),
     quantity: piece.quantity == null ? 'Não informada' : text(piece.quantity),
     highlights: [
       ...piece.classification.categories.map(tag => CATEGORY_LABELS[tag] || tag),
@@ -54,7 +55,7 @@ export function buildOrderConsultationReport({ snapshot, sector, filters = {}, g
     generatedAt: new Date(generatedAt), asOf: new Date(snapshot.as_of),
     target: `${KIND_LABELS[snapshot.target.kind]} ${text(snapshot.target.code)}`,
     description: text(snapshot.target.description), sector: text(sector.name) || 'Setor selecionado',
-    filters: { composition: POPULATIONS[population], category: CATEGORIES[category], status: STATUSES[status] },
+    filters: { composition: POPULATIONS[population], category: CATEGORIES[category], status: STATUSES[status], measures: text(measureSearch) || 'Todas' },
     quantity: selected.reduce((total, piece) => total + piece.counted_quantity, 0),
     invalidQuantities: selected.filter(piece => !(Number(piece.quantity) > 0)).length,
     archived: snapshot.target.archived === true, rows,
@@ -91,7 +92,7 @@ export async function createOrderConsultationPdf(report, { logoDataUrl } = {}) {
     }
     y += 2;
   };
-  paragraph(`Setor: ${report.sector} | Composição: ${report.filters.composition} | Categoria: ${report.filters.category} | Situação: ${report.filters.status}`);
+  paragraph(`Setor: ${report.sector} | Composição: ${report.filters.composition} | Categoria: ${report.filters.category} | Situação: ${report.filters.status} | Medidas: ${report.filters.measures || 'Todas'}`);
   if (report.description) paragraph(`Descrição: ${report.description}`);
   paragraph(`Dados consultados em: ${Number.isNaN(report.asOf.getTime()) ? 'Data não informada' : report.asOf.toLocaleString('pt-BR')}. Todos os registros do filtro estão incluídos, independentemente da página exibida na tela.`);
   if (report.archived) paragraph('Lote com detalhes arquivados: somente peças ativas disponíveis; não representa o total histórico arquivado.');
@@ -101,7 +102,7 @@ export async function createOrderConsultationPdf(report, { logoDataUrl } = {}) {
 
   const columns = [
     { label: 'Pedido /\nRastreabilidade', width: 26 }, { label: 'Peça / Ambiente /\nMaterial / Cor', width: 38 },
-    { label: 'Medidas /\nQuantidade', width: 23 }, { label: 'Códigos de identificação', width: 57 },
+    { label: 'Medidas /\nQuantidade', width: 30 }, { label: 'Códigos de identificação', width: 50 },
     { label: 'Destaques', width: 22 }, { label: 'Situação', width: width - 166 },
   ];
   const tableHeader = () => {
@@ -234,3 +235,4 @@ export async function exportOrderConsultationPdf(input, { print = false } = {}) 
     throw error;
   }
 }
+

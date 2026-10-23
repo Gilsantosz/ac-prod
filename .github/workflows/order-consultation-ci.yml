@@ -5,6 +5,9 @@ on:
     paths:
       - 'src/pages/OrderConsultation*'
       - 'src/lib/orderConsultation*'
+      - 'src/lib/consultationMeasures*'
+      - 'src/lib/pieceProjectSpecification*'
+      - 'src/lib/exportOrderConsultation*'
       - 'src/lib/sectorWorkspaceRuntime.mjs'
       - 'tests/order-consultation/**'
       - 'supabase/migrations/*order_consultation*'
@@ -14,6 +17,9 @@ on:
     paths:
       - 'src/pages/OrderConsultation*'
       - 'src/lib/orderConsultation*'
+      - 'src/lib/consultationMeasures*'
+      - 'src/lib/pieceProjectSpecification*'
+      - 'src/lib/exportOrderConsultation*'
       - 'src/lib/sectorWorkspaceRuntime.mjs'
       - 'tests/order-consultation/**'
       - 'supabase/migrations/*order_consultation*'
@@ -40,9 +46,12 @@ jobs:
         run: npx vitest run src/pages/OrderConsultation.test.jsx src/pages/OrderConsultation.ongoing-lots.test.jsx src/lib/orderConsultationOngoingLots.test.js
       - name: Busca, código de barras, filtros e fontes de etiquetas
         run: node --experimental-vm-modules tests/order-consultation/check.mjs
+      - name: Medidas do CSV, busca no lote e relatório PDF
+        run: npx vitest run src/lib/consultationMeasures.test.js src/lib/exportOrderConsultation.test.js src/lib/consultationMissingSelection.test.js src/pages/OrderConsultation.missing.test.jsx
       - name: Permissões e RLS em PostgreSQL local isolado
         run: |
           node tests/order-consultation/access-database.mjs
           node tests/order-consultation/ongoing-lots-database.mjs
       - name: Lint da interface
         run: npx eslint src/pages/OrderConsultation.jsx src/pages/OrderConsultation.test.jsx src/pages/OrderConsultation.ongoing-lots.test.jsx --quiet
+
