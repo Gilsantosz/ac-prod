@@ -130,15 +130,62 @@ it('keeps zero missing as zero, rather than falling back to the full lot', async
   expect(screen.queryByRole('checkbox', { name: 'Selecionar peça 00000001' })).not.toBeInTheDocument();
 });
 
-it('keeps order-level products visible without adding arbitrary physical pieces to label selection', async () => {
-  mocks.reconciliation = missing([id(1)]);
-  mocks.reconciliation.selection.order_scope_missing_count = 23;
-  renderPage();
-  await screen.findByRole('button', { name: /Peças faltantes do CSV 1 / });
-  expect(screen.getByText(/Além das peças físicas abaixo/)).toHaveTextContent('23 produto(s) faltante(s) associado(s) por lote + pedido');
-  await userEvent.click(screen.getByRole('button', { name: 'Selecionar todos do filtro', exact: true }));
-  await userEvent.click(screen.getByRole('button', { name: 'Imprimir etiquetas selecionadas', exact: true }));
+const documentedMissing = () => {
+  const result = missing([id(1)]);
+  const sourceItems = Array.from({ length: 18 }, (_, index) => ({
+    source_row: index + 2, order_number: index < 2 ? '146482' : '146507', lot_code: '15926',
+    source_identifier: null, source_machining: index === 1 ? 'CNA01' : `ITEM.${index + 1}`,
+    source_description: index === 0 ? 'PAINEL PORTA PIVOTANTE F458 LINEAR' : index === 1 ? 'CANTO ARREDONDADO 1L' : `PRODUTO ESPECIAL ${index + 1}`,
+    source_customer: 'CLIENTE DO CSV', source_quantity: index === 1 ? 2 : 1,
+    match_method: index === 17 ? 'order_item' : 'order_scope',
+    physical_piece_ids: index === 17 ? [id(1)] : [], physical_root_piece_ids: index === 17 ? [id(1)] : [],
+  }));
+  result.selection = { ...result.selection, file_name: '15926.2.csv', state: 'completed', missing_count: 1,
+    external_missing_count: 18, order_scope_missing_count: 18, source_row_count: 18, declared_missing_quantity: 19,
+    source_items_complete: true, source_item_count: 18, source_quantity_total: 19, source_unknown_quantity_count: 0, source_items: sourceItems };
+  return result;
+};
+it('shows all 19 declared missing units in 18 source records and exports every source product while labels use the physical PCP only', async () => {
+  mocks.reconciliation = documentedMissing();
+  const user = userEvent.setup(); renderPage();
+  await screen.findByRole('button', { name: /Peças faltantes do CSV 19/ });
+  expect(screen.getByRole('button', { name: 'Pivotante 1' })).toBeVisible();
+  expect(screen.getByText(/Relação completa: 19 peça/)).toHaveTextContent('18 registro(s)');
+  expect(screen.getByText(/Mostrando o início: 3 de 18 registros/)).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Selecionar todos do filtro', exact: true }));
+  expect(screen.getByText('18 item(ns) selecionado(s)')).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Imprimir etiquetas selecionadas', exact: true }));
   expect(mocks.labels.mock.calls[0][0].snapshot.rows.map(piece => piece.id)).toEqual([id(1)]);
+  expect(mocks.labels.mock.calls[0][0].filters).toEqual({ category: 'all', status: 'all', population: 'original' });
+  await user.click(screen.getByRole('button', { name: 'Baixar PDF', exact: true }));
+  const document = mocks.pdf.mock.calls[0][0].snapshot;
+  expect(document.rows).toHaveLength(18);
+  expect(document.rows.reduce((sum, piece) => sum + piece.counted_quantity, 0)).toBe(19);
+  expect(document.rows[1]).toMatchObject({ source_item_code: 'CNA01', quantity: 2, source_only: true });
+  expect(document.rows.filter(piece => piece.source_only).every(piece => !piece.traceability_code && !piece.machining_side_a && !piece.machining_side_b)).toBe(true);
+  await user.click(screen.getByRole('button', { name: 'Ver mais produtos', exact: true }));
+  expect(screen.queryByText(/Mostrando o início/)).not.toBeInTheDocument();
+  expect(screen.getAllByRole('button', { name: /Ver detalhes da peça/ })).toHaveLength(18);
+  await user.click(screen.getByRole('button', { name: 'Recolher produtos', exact: true }));
+  expect(screen.getAllByRole('button', { name: /Ver detalhes da peça/ })).toHaveLength(3);
+});
+it('keeps a source-only product inspectable and printable in the report without enabling a fictitious physical label', async () => {
+  mocks.reconciliation = documentedMissing();
+  const user = userEvent.setup(); renderPage();
+  await screen.findByRole('button', { name: /Peças faltantes do CSV 19/ });
+  await user.click(screen.getByRole('button', { name: 'Pivotante 1' }));
+  await user.click(screen.getByRole('button', { name: 'Selecionar todos do filtro', exact: true }));
+  expect(screen.getByRole('button', { name: 'Imprimir etiquetas selecionadas', exact: true })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Relatório PDF da seleção', exact: true })).toBeEnabled();
+  await user.click(screen.getByRole('button', { name: /Ver detalhes da peça/ }));
+  const modal = within(screen.getByRole('dialog'));
+  expect(modal.getByText('Item informado no CSV')).toBeVisible();
+  expect(modal.getByText(/Não há desenho de uma peça física única/)).toBeVisible();
+  expect(modal.getByRole('button', { name: 'Imprimir etiqueta', exact: true })).toBeDisabled();
+  await user.click(modal.getByRole('button', { name: 'Relatório PDF da peça', exact: true }));
+  expect(mocks.pdf.mock.calls[0][0].snapshot.rows).toHaveLength(1);
+  expect(mocks.pdf.mock.calls[0][0].snapshot.rows[0].source_item_code).toBe('ITEM.1');
+  expect(mocks.labels).not.toHaveBeenCalled();
 });
 
 it('refreshes the persisted CSV selection together with the lot instead of printing a previous file', async () => {
@@ -154,6 +201,22 @@ it('refreshes the persisted CSV selection together with the lot instead of print
   await user.click(screen.getByRole('button', { name: 'Selecionar todos do filtro', exact: true }));
   await user.click(screen.getByRole('button', { name: 'Imprimir etiquetas selecionadas', exact: true }));
   expect(mocks.labels.mock.calls[0][0].snapshot.rows.map(piece => piece.id)).toEqual([id(2), id(4)]);
+});
+
+it('keeps the page usable when a selected physical original disappears during a same-file refresh', async () => {
+  mocks.reconciliation = missing([id(1), id(3)]);
+  const user = userEvent.setup(); renderPage();
+  await screen.findByRole('button', { name: /Peças faltantes do CSV 2/ });
+  await user.click(screen.getByRole('button', { name: 'Selecionar todos do filtro', exact: true }));
+  expect(screen.getByText('2 item(ns) selecionado(s)')).toBeVisible();
+  const refreshed = snapshot(20); refreshed.rows = refreshed.rows.filter(piece => piece.id !== id(1));
+  mocks.load.mockResolvedValueOnce(refreshed);
+  await user.click(screen.getByRole('button', { name: 'Atualizar', exact: true }));
+  await waitFor(() => expect(screen.getByText('1 item(ns) selecionado(s)')).toBeVisible());
+  expect(screen.getByRole('checkbox', { name: 'Selecionar peça 00000003' })).toBeChecked();
+  expect(screen.queryByRole('checkbox', { name: 'Selecionar peça 00000001' })).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Imprimir etiquetas selecionadas', exact: true }));
+  expect(mocks.labels.mock.calls[0][0].snapshot.rows.map(piece => piece.id)).toEqual([id(3)]);
 });
 
 it('blocks exporting a malformed or incompletely loaded missing set', async () => {

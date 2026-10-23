@@ -101,6 +101,28 @@ describe('PDF da consulta com os filtros da página', () => {
     expect(content).toContain(`Pagina ${doc.getNumberOfPages()}/${doc.getNumberOfPages()}`);
   });
 
+  it('renders every official CSV product and quantity with source provenance without inventing physical barcodes', async () => {
+    const source = input(Array.from({ length: 18 }, (_, index) => piece(index + 1, {
+      id: `csv:00000000-0000-4000-8000-000000000700:${index + 2}`,
+      is_documented_missing: true, source_only: true, physical_identity_available: false,
+      piece_name: `PRODUTO CSV ${index + 1}`, quantity: index === 1 ? 2 : 1,
+      traceability_code: '', machining_side_a: null, machining_side_b: null, machining_code: null,
+      length: null, width: null, thickness: null, route_steps: [], completed_steps: [],
+      source_file_name: '15926.2.csv', source_row: index + 2, source_item_code: index === 1 ? 'CNA01' : `ITEM.${index + 1}`,
+      source_customer: 'CLI_TESTE', source_lot_code: '15926',
+    })));
+    const report = buildOrderConsultationReport(source);
+    expect(report.quantity).toBe(19); expect(report.rows).toHaveLength(18);
+    expect(report.rows.find(row => row.sourceItem === 'CNA01')).toMatchObject({ sourceItem: 'CNA01', quantity: '2', sourceRow: 3, sourceFile: '15926.2.csv', customer: 'CLI_TESTE', lot: '15926', state: 'Faltante informado no CSV' });
+    expect(report.rows.every(row => !row.physicalBarcode && !row.machining && !row.machiningA && !row.machiningB)).toBe(true);
+    const doc = await createOrderConsultationPdf(report);
+    const content = commands(doc);
+    for (let index = 1; index <= 18; index++) expect(content).toContain(`PRODUTO CSV ${index}`);
+    expect(content).toContain('CNA01'); expect(content).toContain('15926.2.csv');
+    expect(content).toContain('CLI_TESTE'); expect(content).toContain('Qtd.: 2');
+    expect(new TextDecoder().decode(new Uint8Array(doc.output('arraybuffer')).slice(0, 5))).toBe('%PDF-');
+  });
+
   it('exports an empty result honestly instead of exporting unfiltered pieces', async () => {
     const report = buildOrderConsultationReport({ ...input(), filters: { status: 'blocked' } });
     const doc = await createOrderConsultationPdf(report);

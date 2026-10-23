@@ -20,7 +20,9 @@ export function selectPieceLabels(input, { start = 1, end } = {}) {
   if (!Number.isInteger(start) || !Number.isInteger(end) || start < 1 || end < start || end > all.length || end - start + 1 > MAX_PIECE_LABELS) {
     throw new Error(`Confira o intervalo: de 1 a ${all.length}, com até ${MAX_PIECE_LABELS} etiquetas por arquivo.`);
   }
-  return { pieces: JSON.parse(JSON.stringify(all.slice(start - 1, end))), start, end, total: all.length,
+  const pieces = all.slice(start - 1, end);
+  if (pieces.some(piece => piece.is_documented_missing)) throw new Error('Produtos informados no CSV precisam ser vinculados às peças físicas do PCP antes de emitir etiquetas.');
+  return { pieces: JSON.parse(JSON.stringify(pieces)), start, end, total: all.length,
     generatedAt: report.generatedAt, filename: report.filename.replace('consulta-', `etiquetas-${PIECE_LABEL_FORMAT.width}x${PIECE_LABEL_FORMAT.height}-`).replace('.pdf', `-${start}-${end}.pdf`) };
 }
 
@@ -33,6 +35,7 @@ export function buildPieceLabelData(selection, sources = []) {
   }
   const emitted = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'medium' }).format(selection.generatedAt);
   return selection.pieces.map((p, index) => {
+    if (p.is_documented_missing) throw new Error('Produtos informados no CSV precisam ser vinculados às peças físicas do PCP antes de emitir etiquetas.');
     const source = sourceMap.get(labelSourceKey(p.pcp_import_batch_id, p.traceability_code));
     const imported = source?.normalized_payload || {};
     const cells = Array.isArray(source?.raw_cells) ? source.raw_cells : [];

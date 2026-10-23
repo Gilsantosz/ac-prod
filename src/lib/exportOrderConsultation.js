@@ -30,11 +30,14 @@ export function buildOrderConsultationReport({ snapshot, sector, filters = {}, g
   assertReportRowLimit({ tables: [{ rows: selected }] }, 'pdf');
   const rows = selected.map(piece => ({
     order: text(piece.order_number) || 'Não informado',
+    documented: piece.is_documented_missing === true,
+    sourceFile: text(piece.source_file_name), sourceRow: piece.source_row, sourceItem: text(piece.source_item_code),
+    customer: text(piece.source_customer || piece.customer_name), lot: text(piece.source_lot_code || piece.general_lot_code),
     traceability: text(piece.traceability_code) || 'Sem código',
-    machining: pieceMachining(piece).machiningCode,
-    machiningA: pieceMachining(piece).machiningSideA,
-    machiningB: pieceMachining(piece).machiningSideB,
-    physicalBarcode: Boolean(piece.traceability_code) && !/^(MARCENARIA-|PCP-SEM-ETIQUETA-)/.test(piece.traceability_code),
+    machining: piece.is_documented_missing && !piece.physical_identity_available ? '' : pieceMachining(piece).machiningCode,
+    machiningA: piece.is_documented_missing && !piece.physical_identity_available ? '' : pieceMachining(piece).machiningSideA,
+    machiningB: piece.is_documented_missing && !piece.physical_identity_available ? '' : pieceMachining(piece).machiningSideB,
+    physicalBarcode: (!piece.is_documented_missing || piece.physical_identity_available === true) && Boolean(piece.traceability_code) && !/^(MARCENARIA-|PCP-SEM-ETIQUETA-)/.test(piece.traceability_code),
     name: text(piece.piece_name || piece.description) || 'Sem descrição',
     environment: text(piece.environment) || 'Ambiente não informado',
     ...pieceMaterialAppearance(piece),
@@ -45,7 +48,7 @@ export function buildOrderConsultationReport({ snapshot, sector, filters = {}, g
       piece.classification.packaging?.label,
       piece.needs_review && 'A revisar', piece.is_rework && 'Retrabalho',
     ].filter(Boolean).map(text).join('\n') || 'Sem destaque especial',
-    state: STATE_LABELS[piece.progress.state] || 'Roteiro a revisar',
+    state: piece.is_documented_missing ? 'Faltante informado no CSV' : STATE_LABELS[piece.progress.state] || 'Roteiro a revisar',
   }));
   return {
     generatedAt: new Date(generatedAt), asOf: new Date(snapshot.as_of),
@@ -93,6 +96,7 @@ export async function createOrderConsultationPdf(report, { logoDataUrl } = {}) {
   paragraph(`Dados consultados em: ${Number.isNaN(report.asOf.getTime()) ? 'Data não informada' : report.asOf.toLocaleString('pt-BR')}. Todos os registros do filtro estão incluídos, independentemente da página exibida na tela.`);
   if (report.archived) paragraph('Lote com detalhes arquivados: somente peças ativas disponíveis; não representa o total histórico arquivado.');
   if (report.invalidQuantities) paragraph(`Atenção: ${number(report.invalidQuantities)} registro(s) sem quantidade válida no filtro. Essas quantidades não integram o total de peças.`);
+  if (report.rows.some(row => row.documented)) paragraph('Faltantes declarados no arquivo oficial: uma linha por produto, com a quantidade original. Dados de rastreio e usinagem só aparecem quando há vínculo físico comprovado com o PCP.');
   paragraph('Conclusão produtiva considera o roteiro anterior à embalagem/expedição, módulos fora da operação. Não significa pedido entregue. Categorias podem se sobrepor; cada registro é contado uma única vez.');
 
   const columns = [
@@ -116,6 +120,7 @@ export async function createOrderConsultationPdf(report, { logoDataUrl } = {}) {
     const cells = [
       [{ value: `Pedido ${row.order}`, bold: true, size: 11, color: REPORT_BRAND.primary }, { value: row.physicalBarcode ? 'Rastreabilidade' : 'Identificação interna', size: 6.5 }, { value: row.traceability, bold: true, size: 8.5 }],
       [{ value: row.name, bold: true }, { value: row.environment },
+        ...(row.documented ? [{ value: `Cliente: ${row.customer || 'Não informado'}` }, { value: `Lote: ${row.lot || 'Não informado'} | Item no CSV: ${row.sourceItem || 'Não informado'}` }, { value: `Arquivo: ${row.sourceFile} | Linha ${row.sourceRow}` }] : []),
         { value: `Material: ${row.material}` },
         { value: `${row.colorSource === 'material' ? 'Cor/padrão (material)' : 'Cor/padrão'}: ${row.color}` },
         ...(row.cavaColor ? [{ value: `Cor da cava: ${row.cavaColor}` }] : [])],
