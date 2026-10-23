@@ -175,3 +175,13 @@ describe('acesso ao dashboard MES', () => {
     expect(canUserViewRoute({ role: 'viewer', permissions: { view_mes_alerts: true } }, '/alertas-mes/dashboard')).toBe(true);
   });
 });
+
+it.each(['operator','viewer','supervisor','quality_manager','manager'])('keeps mobile and desktop consultation equally scoped for %s',role=>{
+ for(const allowed of [false,true]){
+  const legacy={view_traceability:allowed,manage_lot_integrity:false};
+  const normalized=normalizePagePermissions(legacy,role);
+  expect(normalized.view_order_consultation).toBe(allowed);
+  for(const permissions of [legacy,normalized])for(const route of ['/consulta-pedidos','/consulta-mobile','/etiquetas-salvas'])expect(canUserViewRoute({role,permissions},route)).toBe(allowed);
+ }
+ expect(canUserViewRoute({role,permissions:{view_traceability:true,view_order_consultation:false}},'/consulta-mobile')).toBe(false);
+});

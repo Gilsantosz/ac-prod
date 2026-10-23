@@ -1,0 +1,15 @@
+# Mobile piece consultation search
+
+Run `node tests/mobile-piece-search/database.mjs` and `npx vitest run src/lib/mobilePieceSearchService.test.js`.
+
+The shipped RPC is SECURITY INVOKER. It rechecks the actual authenticated SQL role, active consultation permission and selected sector for every request. All piece and parent reads retain their existing RLS and SELECT grants. Historical, inactive, completed and archived rows are not silently removed by an active-board view. This API does not mutate production, archive, routes, counts, readings or source data.
+
+A literal physical UID or traceability code uses the existing equality indexes before the general search. Literal identity preserves leading zeros and case. An unrelated program/item/name homonym never displaces a physical match; contradictory filters return no result, without fallback to an unrelated piece. Partial or case-insensitive matches are candidates. The server emits exact identity only when a unique matching physical identifier survives all supplied filters. Programs, item codes, descriptions, customer names and dimensions cannot independently establish identity.
+
+Text is a literal substring, case/accent insensitive; SQL wildcard characters have no special meaning. Query tokens and structured filters intersect. Parent details are read by their real IDs under the caller's access rules. Numeric filters use stored measurements. A supplied pair of face dimensions also permits swapped axes, explicitly labeled `matched_measure_orientation='swapped_face'`; thickness remains exact. No dimensions are fabricated from OCR or silently parsed from a potentially ambiguous description.
+
+Bounds: query 3–120 characters if supplied, at most 12 tokens; text filters 1–80 characters, positive finite numeric measures <=100000; page 1–30 rows, offset 0–300. Requesting beyond this range requires refining the search. There is one RPC per explicit UI action and no hidden retry/full-fetch loop. Abort/account/sector/generation barriers discard stale results, and the workspace runtime classifies the RPC as a cancelable read.
+
+The database fixture installs current production bodies of the two authorization entry helpers, and synthetic cell+sector policies to exercise caller RLS/ACL intersections. It covers strong identity/ambiguity/priority, exact-path versus general evaluator, literal SQL/OCR text, parent invisibility, closed history, dimensions, pagination, role/profile/access revocation, changed-sector connection reuse, source/ACL collisions, default-grantee rejection and guarded rollback. It does not claim that synthetic policies duplicate every current production policy or that local duration proves production latency.
+
+No new extension, index, data projection, trigger or authorization cache is introduced. The authenticated production EXPLAIN without ANALYZE found a costly PK-filter plan for upper(column) equality; literal equality instead used the existing UID/rastreio BitmapOr indexes. These are plan-shape observations, not measured runtime/SLO. General text is still a bounded server scan and requires the separate live read-only canary before a speed claim.

@@ -1,4 +1,4 @@
-import { buildOperationalAnalysis, formatMetric, ratio } from './operationalAnalysis.js';
+import { buildOperationalAnalysis, formatMetric, ratio, hasUnreportedProductionFacts } from './operationalAnalysis.js';
 import { getProductionMetricRule, getUnitLabel, normalizeProductionUnit, normalizeRuleText } from './productionUnitRules.js';
 import { isValidProductionEntry, isAuditedCompletionEntry } from './productionMetrics.js';
 import { buildGoalTimelines, effectiveGoalAt } from './productionGoalTimeline.js';
@@ -28,7 +28,8 @@ export function normalizeDashboardProduction(rows = []) {
     }
     return { ...row, cell: String(row.cell || '').trim().replace(/\s+/g, ' '),
       metric_unit: unit, unitLabel: getUnitLabel(unit), produced,
-      target: n(row.target), scrap: n(row.scrap), downtime: n(row.downtime),
+      target: n(row.target), scrap: hasUnreportedProductionFacts(row) ? null : n(row.scrap),
+      downtime: hasUnreportedProductionFacts(row) ? null : n(row.downtime),
       _reportedUnit: reportedUnit, _recordedProduced: row._recordedProduced ?? row.produced };
   });
 }
@@ -69,7 +70,7 @@ export function aggregateGoalBuckets(buckets, keyFor) {
     const g = groups.get(key) || { key, cell: b.cell, metric_unit: b.metric_unit, unitLabel: b.unitLabel,
       produced: 0, target: 0, scrap: 0, downtime: 0, count: 0, missingTargets: 0,
       buckets: 0, matchedGoals: 0, inheritedGoals: 0, noProduction: 0, measurementPending: 0, knownTargets: 0,
-      externalProduced: 0, externalCount: 0, unassignedShiftCount: 0 };
+      externalProduced: 0, externalCount: 0, unassignedShiftCount: 0, unreportedFactCount: 0 };
     for (const field of ['produced', 'scrap', 'downtime', 'count']) g[field] += b[field];
     g.target += b.target ?? 0;
     g.buckets++;
@@ -81,6 +82,7 @@ export function aggregateGoalBuckets(buckets, keyFor) {
     g.externalProduced += b.externalProduced || 0;
     g.externalCount += b.externalCount || 0;
     g.unassignedShiftCount += b.unassignedShiftCount || 0;
+    g.unreportedFactCount += b.unreportedFactCount || 0;
     // A known plan without readings is visible, not silently dropped. A reading
     // without comparable goals makes the aggregate partial, never 100% by default.
     g.missingTargets += (b.count > 0 && !(b.target > 0)) || b.measurementPending || b.unassignedShiftCount || b.unavailable ? 1 : 0;
@@ -90,7 +92,9 @@ export function aggregateGoalBuckets(buckets, keyFor) {
     target: g.knownTargets ? g.target : null,
     attainment: g.count && !g.missingTargets ? ratio(g.produced, g.target) : null,
     gap: g.count && !g.missingTargets && g.target > 0 ? Math.max(0, g.target - g.produced) : null,
-    scrapRate: g.externalCount ? null : ratio(g.scrap, g.produced + g.scrap),
+    scrap: g.unreportedFactCount ? null : g.scrap,
+    downtime: g.unreportedFactCount ? null : g.downtime,
+    scrapRate: g.externalCount || g.unreportedFactCount ? null : ratio(g.scrap, g.produced + g.scrap),
   }));
 }
 
@@ -131,7 +135,7 @@ export function buildDashboardGoalAnalysis(source = [], goals = [], options = {}
     const capacity = status === 'ready' && scheduled && goal?.capacity != null && Number.isFinite(Number(goal.capacity)) && Number(goal.capacity) > 0 ? Number(goal.capacity) : null;
     const b = { key, date, cell: row.cell, shift: row.shift, sector_id: sector(row), metric_unit: row.metric_unit, capacity,
       unitLabel: getUnitLabel(row.metric_unit), produced: 0, target, scrap: 0, downtime: 0, count: 0,
-      measurementPending: 0, externalProduced: 0, externalCount: 0, unassignedShiftCount: 0,
+      measurementPending: 0, externalProduced: 0, externalCount: 0, unassignedShiftCount: 0, unreportedFactCount: 0,
       goal_id: goal?.id, goal_date: goal?.date, is_inherited: Boolean(goal && goal.date < date),
       unavailable: status !== 'ready',
       status: status !== 'ready' ? 'unavailable' : !scheduled ? 'non_workday' : !goal ? 'missing' : target == null ? 'invalid' : target === 0 ? 'zero' : goal.date < date ? 'inherited' : 'matched' };
@@ -152,6 +156,7 @@ export function buildDashboardGoalAnalysis(source = [], goals = [], options = {}
     const b = make(entry, entry.date, goal);
     for (const field of ['produced', 'scrap', 'downtime']) b[field] += entry[field];
     b.count++;
+    if (hasUnreportedProductionFacts(entry)) b.unreportedFactCount++;
     if (isAuditedCompletionEntry(entry)) {
       b.externalProduced += entry.produced;
       b.externalCount++;
@@ -170,7 +175,8 @@ export function buildDashboardGoalAnalysis(source = [], goals = [], options = {}
     const b = buckets.get(key);
     if (b?.goal_id) { b.measurementPending += entry.produced; b.status = 'pending_measurement'; }
   }
-  const rows = [...buckets.values()];
+  const rows = [...buckets.values()].map(bucket => bucket.unreportedFactCount
+    ? { ...bucket, scrap: null, downtime: null } : bucket);
   const units = aggregateGoalBuckets(rows, (b) => b.metric_unit);
   const cells = aggregateGoalBuckets(rows, (b) => JSON.stringify([sector(b), b.cell, b.metric_unit]));
   const insights = [];

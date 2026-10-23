@@ -1,0 +1,41 @@
+import { describe, expect, it } from 'vitest';
+import { assertPiecePhoto, buildMobilePieceFilters, mobilePieceMeasures, parsePieceLabelText } from './mobilePieceRecognition.mjs';
+
+describe('referências locais de etiqueta para consulta móvel', () => {
+  it('preserves the complete text identifiers and extracts only explicitly labeled data', () => {
+    const value = parsePieceLabelText('Pedido: 00143364\nLote: 015783\nCliente: CLIENTE DE TESTE\nPeça: LATERAL ESQUERDA\nMaterial: MDF | Cor: CINZA FÓSSIL\nCor: CINZA FÓSSIL\nMedidas: 700 × 590,5 × 15 mm\nCódigo de Usinagem\nLAT00360661A\nCódigo de Rastreabilidade\n0010012989');
+    expect(value.query).toBe('0010012989');
+    expect(value.filters).toMatchObject({ lot: '015783', order: '00143364', customer: 'CLIENTE DE TESTE', name: 'LATERAL ESQUERDA', material: 'MDF', color: 'CINZA FÓSSIL', length: '700', width: '590.5', thickness: '15', machining: 'LAT00360661A' });
+  });
+  it('treats unlabelled numeric or machining fragments as reviewable references, not physical identity', () => {
+    const result = parsePieceLabelText('143364\nLAT00360661A\n10012989');
+    expect(result.query).toBe(''); expect(result.filters).toEqual({});
+    expect(result.unassignedCodes).toEqual(['143364', 'LAT00360661A', '10012989']);
+  });
+  it('does not manufacture dimensions, color or customer from a photo description or partial label', () => {
+    const result = parsePieceLabelText('PAINEL BRANCO\n700 x 590 x 15\n01/01');
+    expect(result.filters).toEqual({}); expect(result.hasReferences).toBe(false);
+    expect(result.fields.customer).toBeUndefined();
+  });
+  it('retains a partial labeled description without inventing missing fields or repairing OCR zero/O', () => {
+    const result = parsePieceLabelText('Cliente: SILVA\nPeça: LATERAL\nRastreabilidade: 1OO12989');
+    expect(result.query).toBe('1OO12989'); expect(result.filters).toEqual({ customer: 'SILVA', name: 'LATERAL' });
+    expect(result.fields.lot).toBeUndefined();
+  });
+  it.each(['image/jpeg', 'image/png', 'image/webp', 'image/bmp'])('allows %s photos while enforcing size', type => {
+    expect(() => assertPiecePhoto({ type, size: 100 })).not.toThrow();
+  });
+  it.each([{ type: 'image/svg+xml', size: 10 }, { type: 'image/jpeg', size: 0 }, { type: 'image/jpeg', size: 13 * 1024 * 1024 }])('rejects unsupported or oversized photos', file => {
+    expect(() => assertPiecePhoto(file)).toThrow('12 MB');
+  });
+  it('combines exact typed dimensions and textual codes without removing leading zeros', () => {
+    expect(buildMobilePieceFilters({ traceability: ' 00001234 ', width: '590,5', length: '700', thickness: '15', customer: 'CLIENTE' })).toEqual({ traceability: '00001234', width: 590.5, length: 700, thickness: 15, customer: 'CLIENTE' });
+    expect(mobilePieceMeasures({ length: 700, width: 590.5, thickness: 15 })).toBe('700 × 590,5 × 15 mm');
+  });
+  it.each(['0', '-1', '1e3', '15mm', '1.200,5'])('rejects invalid manually entered measures %s', length => {
+    expect(() => buildMobilePieceFilters({ length })).toThrow('medidas positivas');
+  });
+  it('refuses to silently truncate an extracted identity', () => {
+    expect(() => buildMobilePieceFilters({ traceability: '0'.repeat(81) })).toThrow('sem cortar um identificador');
+  });
+});

@@ -1,0 +1,15 @@
+{
+  "migration": "20261023140721_mobile_piece_search.sql",
+  "sources": [
+    {
+      "signature": "private.mobile_piece_search_normalize_v1(text)",
+      "body_md5": "dbe1240e874a0b63540114be9298885b"
+    },
+    {
+      "signature": "public.search_mobile_pieces_v1(text,jsonb,integer,integer)",
+      "body_md5": "ac813594d2fcc4c9bf31167c6fc19af4"
+    }
+  ],
+  "migration_sha256": "60274e402c445cecc5228b81518532134a996adc022dea4f0111432020331de6",
+  "rollback_sha256": "1a1ce90d8fb90bf7d76424d528324c8f0a415f32f49e7501f0de0d16a9bf6eb8"
+}

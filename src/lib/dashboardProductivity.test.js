@@ -23,6 +23,12 @@ describe('OEE produtivo baseado na capacidade nominal', () => {
     expect(overall.oee).toBeCloseTo(72);
     expect(overall.availability * overall.performance * overall.quality / 10000).toBeCloseTo(overall.oee);
   });
+  it('relatórios manuais informam volume mas não fabricam paradas, qualidade ou OEE', () => {
+    const model = run([entry({ source: 'manual_daily_report', scrap: 0, downtime: 0 })]);
+    expect(model.overall.oee).toBeNull();
+    expect(model.cells[0].quality).toBeNull();
+    expect(model.overall.reasons.join(' ')).toContain('relatório manual');
+  });
   it('alterar só a meta não altera OEE', () => {
     expect(run([entry()], [goal({ target: 500 })]).overall.oee).toBe(run().overall.oee);
   });

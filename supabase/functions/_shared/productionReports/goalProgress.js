@@ -22,17 +22,18 @@ function summarize(buckets, context = {}) {
   const capacity = buckets.some(b => b.capacity != null) ? sum(buckets, 'capacity') : null;
   const comparable = target > 0 && !aggregate?.missingTargets;
   const efficiencyTarget = aggregate?.attainment ?? null;
+  const factsReported = !aggregate?.unreportedFactCount;
   return {
     ...context, capacity, target, realized, produced: realized,
-    scrap: sum(buckets, 'scrap'), downtime: sum(buckets, 'downtime'),
-    good: Math.max(realized - sum(buckets, 'scrap'), 0), entries: sum(buckets, 'count'),
+    scrap: factsReported ? sum(buckets, 'scrap') : null, downtime: factsReported ? sum(buckets, 'downtime') : null,
+    good: factsReported ? Math.max(realized - sum(buckets, 'scrap'), 0) : null, entries: sum(buckets, 'count'),
     hasGoal: target != null, comparable,
     missingTargets: aggregate?.missingTargets || 0,
     measurementPending: sum(buckets, 'measurementPending'),
     differenceTarget: comparable ? realized - target : null,
     differenceCapacity: capacity > 0 ? realized - capacity : null,
     efficiencyTarget, efficiencyCapacity: capacity > 0 ? realized / capacity * 100 : null,
-    scrapRate: realized > 0 ? sum(buckets, 'scrap') / realized * 100 : 0,
+    scrapRate: factsReported ? realized > 0 ? sum(buckets, 'scrap') / realized * 100 : 0 : null,
   };
 }
 
@@ -72,7 +73,7 @@ export function summaryFromGoalProgress(analysis, { activeCells = [], shifts = S
   matrixByCell.sort((a, b) => a.cell.localeCompare(b.cell, 'pt-BR') || a.unitLabel.localeCompare(b.unitLabel));
   const total = totalsByUnit.length === 1 ? { ...totalsByUnit[0] } : {
     produced: null, realized: null, target: null, scrap: null, good: null, scrapRate: null,
-    downtime: sum(buckets, 'downtime'), efficiencyTarget: null,
+    downtime: buckets.some(b => b.unreportedFactCount) ? null : sum(buckets, 'downtime'), efficiencyTarget: null,
   };
   return { source: 'production_daily_goals', total, byCell, byShift, byCellShift, totalsByUnit,
     matrixByCell, shifts, analysis };
@@ -94,15 +95,15 @@ export function goalProgressRanking(analysis) {
       streak = hit ? streak + 1 : 0; best = Math.max(best, streak);
       if (!comparable || !b.count) continue;
       // Scrap is recorded in pieces; physical volume cannot be its denominator.
-      const comparableQuality = b.metric_unit === 'pieces' && b.produced + b.scrap > 0;
+      const comparableQuality = !b.unreportedFactCount && b.metric_unit === 'pieces' && b.produced + b.scrap > 0;
       const scrap = comparableQuality ? b.scrap / (b.produced + b.scrap) * 100 : null;
       points += hit ? 100 + (scrap === null ? 0 : scrap <= 1 ? 30 : scrap <= 2 ? 15 : 0) : Math.round(b.produced / b.target * 80);
     }
     return { ...aggregate, key: id, cell: buckets[0].cell, shift: buckets[0].shift,
       metric_unit: buckets[0].metric_unit, unitLabel: buckets[0].unitLabel,
       attainment: aggregate.efficiencyTarget, points, streak: best,
-      qualityAvailable: buckets.every(b => b.metric_unit === 'pieces' && b.produced + b.scrap > 0),
-      qualityNotice: buckets.some(b => b.metric_unit !== 'pieces') ? 'Bônus de qualidade indisponível: refugo em peças e produção em outra unidade.' : null,
+      qualityAvailable: buckets.every(b => !b.unreportedFactCount && b.metric_unit === 'pieces' && b.produced + b.scrap > 0),
+      qualityNotice: buckets.some(b => b.unreportedFactCount) ? 'Bônus de qualidade indisponível: a origem não informa refugos.' : buckets.some(b => b.metric_unit !== 'pieces') ? 'Bônus de qualidade indisponível: refugo em peças e produção em outra unidade.' : null,
       badges: [best >= 3 && 'Bronze', best >= 5 && 'Prata', best >= 10 && 'Ouro'].filter(Boolean),
     };
   }).sort((a, b) => (b.attainment ?? -1) - (a.attainment ?? -1) || b.points - a.points || a.cell.localeCompare(b.cell, 'pt-BR'));

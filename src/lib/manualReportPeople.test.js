@@ -1,5 +1,5 @@
 import { describe,it,expect } from 'vitest';
-import { filterManualReportPeople,reportCellKey } from './manualReportPeople';
+import { filterManualReportPeople,reportCellKey,sameManualReportPerson } from './manualReportPeople';
 const people=[
  {employee_id:'a',operator_id:'op-a',name:'Álvaro Silva',registration:'005001',cell_name:'Bordo',cells:['Bordo'],shift:'1º Turno'},
  {employee_id:'b',operator_id:'op-b',name:'Bia Souza',registration:'500002',cell_name:'Embalagem',cells:['Embalagem'],shift:'2º Turno'},
@@ -17,4 +17,10 @@ describe('report roster filters',()=>{
   expect(filterManualReportPeople([...people,{name:'Sem cadastro',shift:'1º Turno'}],{cell:'Embalagem',shift:'1'})).toEqual([]);
   expect(reportCellKey('Expedição !')).toBe(reportCellKey('Expedição'));
  });
+});
+
+it('recognizes the same individual across employee/operator aliases without duplicating an absence',()=>{
+ expect(sameManualReportPerson({employee_id:'e',operator_id:'o',name:'Nome antigo'},{operator_id:'o',name:'Nome atual'})).toBe(true);
+ expect(sameManualReportPerson({name:'Ána Silva'},{name:'Ana Silva'})).toBe(true);
+ expect(sameManualReportPerson({employee_id:'a',name:'Ana'},{employee_id:'b',name:'Bia'})).toBe(false);
 });

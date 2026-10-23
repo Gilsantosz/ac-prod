@@ -20,6 +20,8 @@ export class CameraScannerAdapter extends ReaderAdapter {
     this.rearmAfterClearMs = config.rearmAfterClearMs || 700;
     this.deviceId = config.deviceId || null;
     this.fallback = false;
+    this.connectionGeneration = 0;
+    this.readGeneration = 0;
   }
 
   async connect() {
@@ -32,17 +34,35 @@ export class CameraScannerAdapter extends ReaderAdapter {
         ? { deviceId: { exact: this.deviceId } }
         : { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
     };
-    this.stream = await navigator.mediaDevices.getUserMedia(constraints);
+    const generation = ++this.connectionGeneration;
+    const stream = await navigator.mediaDevices.getUserMedia(constraints);
+    if (generation !== this.connectionGeneration) {
+      stream.getTracks().forEach(track => track.stop());
+      throw new DOMException('Câmera encerrada.', 'AbortError');
+    }
+    this.stream = stream;
     this.connected = true;
-    if (this.videoElement) {
-      this.videoElement.srcObject = this.stream;
-      this.videoElement.setAttribute('playsinline', 'true');
-      await this.videoElement.play();
+    try {
+      if (this.videoElement) {
+        this.videoElement.srcObject = this.stream;
+        this.videoElement.setAttribute('playsinline', 'true');
+        await this.videoElement.play();
+      }
+      if (generation !== this.connectionGeneration) throw new DOMException('Câmera encerrada.', 'AbortError');
+    } catch (error) {
+      stream.getTracks().forEach(track => track.stop());
+      if (this.stream === stream) {
+        if (this.videoElement) this.videoElement.srcObject = null;
+        this.stream = null;
+        this.connected = false;
+      }
+      throw error;
     }
     return { connected: true, stream: this.stream };
   }
 
   async disconnect() {
+    this.connectionGeneration += 1;
     await this.stopReading();
     this.stream?.getTracks().forEach((track) => track.stop());
     if (this.videoElement) this.videoElement.srcObject = null;
@@ -51,13 +71,20 @@ export class CameraScannerAdapter extends ReaderAdapter {
   }
 
   async startReading() {
+    const generation = ++this.readGeneration;
+    // ZXing's stop controls may also end the supplied tracks. Reconnect on a
+    // later read rather than trying to decode a permanently ended stream.
+    if (this.stream?.getTracks?.().some(track => track.readyState === 'ended')) this.connected = false;
     if (!this.connected) await this.connect();
+    const isCurrent = () => generation === this.readGeneration && this.connected;
+    if (!isCurrent()) throw new DOMException('Leitura encerrada.', 'AbortError');
     this.paused = false;
 
-    if ('BarcodeDetector' in window) {
+    if (typeof window.BarcodeDetector === 'function') {
       let formats = DEFAULT_FORMATS;
       if (window.BarcodeDetector.getSupportedFormats) {
         const supported = await window.BarcodeDetector.getSupportedFormats();
+        if (!isCurrent()) throw new DOMException('Leitura encerrada.', 'AbortError');
         if (Array.isArray(supported) && supported.length > 0) {
           const compatibleFormats = DEFAULT_FORMATS.filter((format) => supported.includes(format));
           formats = compatibleFormats.length > 0 ? compatibleFormats : DEFAULT_FORMATS;
@@ -70,26 +97,34 @@ export class CameraScannerAdapter extends ReaderAdapter {
 
     this.fallback = true;
     try {
-      const module = await import(/* @vite-ignore */ 'https://cdn.jsdelivr.net/npm/@zxing/browser@0.1.5/+esm');
+      const module = await (this.config.zxingLoader ? this.config.zxingLoader() : import('@zxing/browser'));
+      if (!isCurrent()) throw new DOMException('Leitura encerrada.', 'AbortError');
       const reader = new module.BrowserMultiFormatReader();
+      let controls;
       if (typeof reader.decodeFromStream === 'function') {
-        this.zxingControls = await reader.decodeFromStream(this.stream, this.videoElement, (result) => {
+        controls = await reader.decodeFromStream(this.stream, this.videoElement, (result) => {
+          if (!isCurrent()) return;
           if (result?.getText) this.emitValue(result.getText(), result.getBarcodeFormat?.());
           else this.markNoDetection();
         });
       } else {
-        this.zxingControls = await reader.decodeFromVideoDevice(this.deviceId, this.videoElement, (result) => {
+        controls = await reader.decodeFromVideoDevice(this.deviceId, this.videoElement, (result) => {
+          if (!isCurrent()) return;
           if (result?.getText) this.emitValue(result.getText(), result.getBarcodeFormat?.());
           else this.markNoDetection();
         });
       }
+      if (!isCurrent()) { controls?.stop?.(); throw new DOMException('Leitura encerrada.', 'AbortError'); }
+      this.zxingControls = controls;
       return { started: true, engine: 'zxing' };
-    } catch {
+    } catch (error) {
+      if (error?.name === 'AbortError') throw error;
       throw new Error('Leitura visual indisponível neste navegador. Use scanner físico ou digitação manual.');
     }
   }
 
   async stopReading() {
+    this.readGeneration += 1;
     this.paused = true;
     if (this.animationFrame) cancelAnimationFrame(this.animationFrame);
     this.animationFrame = null;
@@ -100,15 +135,17 @@ export class CameraScannerAdapter extends ReaderAdapter {
 
   scanNative = async () => {
     if (this.paused || !this.detector || !this.videoElement) return;
+    const generation = this.readGeneration;
     try {
       const detections = await this.detector.detect(this.videoElement);
+      if (this.paused || generation !== this.readGeneration) return;
       const result = detections[0];
       if (result?.rawValue) this.emitValue(result.rawValue, result.format);
       else this.markNoDetection();
     } catch {
       // Quadros sem leitura são esperados; a captura continua.
     }
-    this.animationFrame = requestAnimationFrame(this.scanNative);
+    if (!this.paused && generation === this.readGeneration) this.animationFrame = requestAnimationFrame(this.scanNative);
   };
 
   emitValue(rawValue, format = '') {

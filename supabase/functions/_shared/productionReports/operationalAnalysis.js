@@ -1,16 +1,19 @@
-import { isValidProductionEntry } from './productionMetrics.js';
+import { isValidProductionEntry, isAuditedCompletionEntry } from './productionMetrics.js';
 import { getProductionMetricRule } from './productionUnitRules.js';
 
 export const formatMetric = (value) => value == null ? 'Sem base' : Number(value).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
 export const ratio = (value, base) => base > 0 ? value / base * 100 : null;
 const numeric = (value) => Number.isFinite(Number(value)) ? Number(value) : 0;
+// These sources confirm volume, but do not record scrap or stopped minutes.
+export const hasUnreportedProductionFacts = entry => entry.source === 'manual_daily_report' || isAuditedCompletionEntry(entry);
 
 export function normalizeAnalysisEntries(entries = []) {
   return entries.filter(isValidProductionEntry).map((entry) => {
     const rule = getProductionMetricRule(entry);
     return { ...entry, metric_unit: rule.unit, unitLabel: rule.unitLabel,
       produced: numeric(entry.produced), target: numeric(entry.target),
-      scrap: numeric(entry.scrap), downtime: numeric(entry.downtime) };
+      scrap: hasUnreportedProductionFacts(entry) ? null : numeric(entry.scrap),
+      downtime: hasUnreportedProductionFacts(entry) ? null : numeric(entry.downtime) };
   });
 }
 
@@ -19,15 +22,18 @@ export function aggregateAnalysis(entries, keyFor) {
   entries.forEach((entry) => {
     const key = keyFor(entry);
     const row = groups.get(key) || { key, cell: entry.cell || 'Sem célula', metric_unit: entry.metric_unit,
-      unitLabel: entry.unitLabel, produced: 0, target: 0, scrap: 0, downtime: 0, count: 0, missingTargets: 0 };
+      unitLabel: entry.unitLabel, produced: 0, target: 0, scrap: 0, downtime: 0, count: 0, missingTargets: 0, unreportedFactCount: 0 };
     ['produced', 'target', 'scrap', 'downtime'].forEach((field) => { row[field] += entry[field]; });
     row.count += 1;
+    if (hasUnreportedProductionFacts(entry)) row.unreportedFactCount += 1;
     if (entry.target <= 0) row.missingTargets += 1;
     groups.set(key, row);
   });
   return [...groups.values()].map((row) => ({ ...row,
     attainment: row.missingTargets ? null : ratio(row.produced, row.target),
-    scrapRate: ratio(row.scrap, row.produced + row.scrap),
+    scrap: row.unreportedFactCount ? null : row.scrap,
+    downtime: row.unreportedFactCount ? null : row.downtime,
+    scrapRate: row.unreportedFactCount ? null : ratio(row.scrap, row.produced + row.scrap),
     gap: row.missingTargets ? null : Math.max(0, row.target - row.produced),
   }));
 }
@@ -39,7 +45,7 @@ export function buildOperationalAnalysis(source = [], previousSource = [], { inc
   const cells = aggregateAnalysis(entries, (e) => JSON.stringify([e.cell, e.metric_unit]));
   const units = aggregateAnalysis(entries, (e) => e.metric_unit);
   const previousUnits = aggregateAnalysis(previous, (e) => e.metric_unit);
-  const downtime = cells.reduce((total, row) => total + row.downtime, 0);
+  const downtime = cells.some(row => row.downtime === null) ? null : cells.reduce((total, row) => total + row.downtime, 0);
   const insights = [];
   const add = (id, level, title, evidence, action) => { if (includeInsights) insights.push({ id, level, title, evidence, action }); };
   const missingTargets = entries.filter((e) => e.target <= 0).length;
@@ -81,6 +87,7 @@ export function buildOperationalAnalysis(source = [], previousSource = [], { inc
     'Volumes separados por unidade. Passagens da mesma peça por células diferentes não representam peças únicas finalizadas.',
     'Atingimento = produzido / meta. Sem meta positiva em todos os registros do grupo: sem base. Este indicador não é OEE.',
     'Refugo = refugo / (produzido + refugo), conforme a regra atual do sistema. Paradas = soma dos minutos registrados; equipamentos podem parar simultaneamente.',
+    ...(entries.some(hasUnreportedProductionFacts) ? ['Relatórios manuais e conclusões externas informam volume, sem comprovar refugo ou paradas. Grupos que contêm essas fontes ficam sem base para esses indicadores.'] : []),
     'As observações descrevem o recorte; as ações sugeridas são verificações, não diagnósticos confirmados nem previsão de demanda.',
   ];
   return { entries, units, previousUnits, cells, downtime, insights: insights.slice(0, 8), methodology,

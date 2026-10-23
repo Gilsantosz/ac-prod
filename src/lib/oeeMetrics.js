@@ -1,5 +1,6 @@
 import { analyzeGoalProgress } from '@/lib/goalProgress';
 import { buildDashboardProductivity } from '@/lib/dashboardProductivity';
+import { hasUnreportedProductionFacts } from '@/lib/operationalAnalysis';
 
 // Keep the legacy consumer interface while using the Panel's authoritative engine.
 // Missing goal history/calendar never falls back to copied entry targets.
@@ -17,10 +18,11 @@ export function computeOEE(entries = [], getCell, context = {}) {
   const sum = field => rows.reduce((total, row) => total + (Number(row[field]) || 0), 0);
   const units = new Set(rows.map(row => row.metric_unit));
   const produced = units.size <= 1 ? sum('produced') : null;
+  const factsReported = !rows.some(hasUnreportedProductionFacts);
   return { ...result.overall, plannedMin: result.overall.plannedMinutes,
-    operatingMin: result.overall.operatingMinutes, downtimeMin: sum('downtime'),
+    operatingMin: result.overall.operatingMinutes, downtimeMin: factsReported ? sum('downtime') : null,
     produced, target: units.size > 1 ? null : analysis.goalBuckets?.reduce((total, b) => total + (Number(b.capacity) || 0), 0) || null,
-    scrap: sum('scrap'), goodParts: produced, groups: result.groups, methodology: result.methodology };
+    scrap: factsReported ? sum('scrap') : null, goodParts: produced, groups: result.groups, methodology: result.methodology };
 }
 
 export function oeeByCell(entries = [], getCell, context = {}) {

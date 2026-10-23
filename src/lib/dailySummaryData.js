@@ -22,7 +22,7 @@ async function fetchPaged(buildQuery, signal) {
   return rows;
 }
 
-export function fetchProductionEntriesRange(fromDate, toDate = fromDate, { signal, columns = '*' } = {}) {
+export function fetchProductionEntriesRange(fromDate, toDate = fromDate, { signal, columns = '*', origin = 'all' } = {}) {
   return fetchPaged(() => {
     let query = supabase
       .from('production_entries')
@@ -31,6 +31,7 @@ export function fetchProductionEntriesRange(fromDate, toDate = fromDate, { signa
       .lte('date', toDate)
       .order('created_at', { ascending: false }).order('id', { ascending: false });
 
+    if (origin === 'manual_reports') query = query.eq('source', 'manual_daily_report');
     return query;
   }, signal);
 }

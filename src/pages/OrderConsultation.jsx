@@ -287,7 +287,7 @@ export default function OrderConsultation() {
         <div><h1 className="font-display text-xl font-bold sm:text-2xl">Consulta de Lotes e Pedidos</h1>
           <p className="mt-1 text-sm text-muted-foreground">Composição, peças especiais e pontos de atenção antes da produção.</p></div>
       </div>
-      <Badge variant="outline" className="rounded-lg px-3 py-1.5">{sector?.name || 'Selecione o setor'} · Consulta de lotes</Badge>
+      <div className="flex flex-wrap items-center gap-2"><Button asChild variant="outline" className="min-h-11"><Link to="/consulta-mobile">Consultar pelo celular / câmera</Link></Button><Badge variant="outline" className="rounded-lg px-3 py-1.5">{sector?.name || 'Selecione o setor'} · Consulta de lotes</Badge></div>
     </header>
 
     <section className="rounded-2xl border border-border/60 bg-card p-4 shadow-sm">

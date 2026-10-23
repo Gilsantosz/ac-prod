@@ -32,7 +32,7 @@ describe('Resumo Diário com meta autoritativa', () => {
     const user = userEvent.setup(); renderWithProviders(<DailySummary />);
     await user.click(screen.getByRole('combobox', { name: 'Ano do resumo' })); await user.click(await screen.findByText('Ano completo · 2025'));
     await waitFor(() => expect(screen.getByTestId('summary-target')).toHaveTextContent('1250'));
-    expect(fetchProductionEntriesRange).toHaveBeenCalledWith('2025-01-01', '2025-12-31');
+    expect(fetchProductionEntriesRange).toHaveBeenCalledWith('2025-01-01', '2025-12-31', expect.objectContaining({ origin: 'all' }));
     expect(fetchGoalProgressContext).toHaveBeenCalledWith('2025-01-01', '2025-12-31', expect.anything());
     expect(screen.getByLabelText('Data do resumo')).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'Filtrar por célula' })); await user.click(await screen.findByRole('menuitemcheckbox', {name:'Célula A'}));

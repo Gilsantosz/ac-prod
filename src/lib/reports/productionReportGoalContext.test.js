@@ -61,6 +61,27 @@ describe('analytical report uses the registered effective unit and goal', () => 
     expect(report.summary.find(s => s.key === 'target-pieces')).toMatchObject({ value: 150, previous: 200 });
   });
 
+  it('mantém a origem manual no período, comparação, metadados e arquivo exportado', async () => {
+    mocks.rows = [entry(), entry({ id: 'manual-current', source: 'manual_daily_report', entry_mode: 'manual', is_manual: true, metric_unit: 'pieces', produced: 2279, pieces_quantity: 2279, hour: '23:59' }),
+      entry({ id: 'manual-before', date: '2026-09-28', source: 'manual_daily_report', entry_mode: 'manual', is_manual: true, metric_unit: 'pieces', produced: 1089, pieces_quantity: 1089 })];
+    const snapshot = await fetchProductionReportSnapshot({ period, filters: { origin: 'manual_reports' }, includeGoalContext: true });
+    expect(snapshot.entries.map(row => row.id)).toEqual(['manual-current']);
+    expect(snapshot.comparisonEntries.map(row => row.id)).toEqual(['manual-before']);
+    const report = createProductionAnalysisReport(snapshot);
+    expect(report.filters.Origem).toBe('Relatórios manuais');
+    const detail = report.tables.find(t => t.id === 'production-data');
+    expect(detail.columns.some(column => column.key === 'source_label')).toBe(true);
+    expect(detail.rows[0]).toMatchObject({ produced: 2279, source_label: 'Relatórios manuais', hour: 'Não informada no relatório', scrap: null, downtime: null });
+  });
+
+  it('outras baixas manuais excluem relatórios e coleta em ambos os períodos', async () => {
+    mocks.rows.push(entry({ id: 'other', source: 'manual_untraceable_stage', entry_mode: 'manual_volume' }),
+      entry({ id: 'daily', source: 'manual_daily_report', entry_mode: 'manual' }));
+    const snapshot = await fetchProductionReportSnapshot({ period, filters: { origin: 'manual' }, includeGoalContext: true });
+    expect(snapshot.entries.map(row => row.id)).toEqual(['other']);
+    expect(snapshot.filters.origin).toBe('manual');
+  });
+
   it('does not silently render zero or old goals when planning permission or connection fails', async () => {
     mocks.goals.mockRejectedValue(new Error('planning unavailable'));
     await expect(fetchProductionReportSnapshot({ period, includeGoalContext: true })).rejects.toThrow('planning unavailable');

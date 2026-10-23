@@ -1,0 +1,139 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
+const mocks = vi.hoisted(() => ({ search: vi.fn(), load: vi.fn(), save: vi.fn(), recipients: vi.fn(), print: vi.fn(), captureDispose: vi.fn(), sector: { id: '00000000-0000-4000-8000-000000000900', generation: 1, name: 'LSM' } }));
+vi.mock('@/components/sectors/SectorWorkspace', () => ({ useSectorWorkspace: () => ({ context: mocks.sector, switching: false }) }));
+vi.mock('@/lib/mobilePieceSearchService', () => ({ searchMobilePieces: mocks.search }));
+vi.mock('@/lib/orderConsultationService', () => ({ loadOrderConsultation: mocks.load }));
+vi.mock('@/lib/savedPieceLabelsService', () => ({ savePieceLabel: mocks.save, listSavedPieceLabelRecipients: mocks.recipients }));
+vi.mock('@/lib/exportPieceLabels', () => ({ exportPieceLabels: mocks.print }));
+vi.mock('@/components/consultation/PieceDrawingPreview', () => ({ default: () => <p>DESENHO NÃO OFICIAL · esquema dimensional gerado</p> }));
+vi.mock('@/components/consultation/MobilePieceCapture', async () => {
+  const React = await import('react');
+  function Capture({ onReference }) { React.useEffect(() => () => mocks.captureDispose(), []); return <button type="button" onClick={() => onReference({ query: '0010012989', filters: {}, origin: 'label_text' })}>Usar código extraído para revisar</button>; }
+  return { default: Capture };
+});
+import MobilePieceConsultation from './MobilePieceConsultation';
+const id = '00000000-0000-4000-8000-000000000001';
+const row = { id, traceability_code: '0010012989', piece_name: 'LATERAL ESQUERDA', order_number: '143364', general_lot_code: '15783', customer_name: 'CLIENTE TESTE', environment: 'COZINHA', material: 'MDF CINZA', color: 'CINZA', length: 700, width: 590, thickness: 15, machining_code: 'LAT00360661A', is_replacement: false };
+const answer = rows => ({ sector_id: mocks.sector.id, sector_generation: mocks.sector.generation, rows, has_more: false, match_kind: 'candidates', exact_piece_id: null });
+const mount = () => render(<MemoryRouter><MobilePieceConsultation /></MemoryRouter>);
+const input = () => screen.getByRole('textbox', { name: 'Código, lote, pedido ou descrição' });
+const find = async (text = '0010012989') => { await userEvent.type(input(), text); await userEvent.click(screen.getByRole('button', { name: 'Consultar', exact: true })); return screen.findByRole('button', { name: /Conferir esta peça/ }); };
+beforeEach(() => {
+  mocks.sector = { id: '00000000-0000-4000-8000-000000000900', generation: 1, name: 'LSM' };
+  mocks.search.mockReset().mockImplementation(async () => answer([row]));
+  mocks.load.mockReset().mockImplementation(async target => ({ found: true, sector_id: mocks.sector.id, target: { kind: 'piece', id: target.id }, rows: [row] }));
+  mocks.print.mockReset().mockResolvedValue({ warnings: [] }); mocks.captureDispose.mockReset();
+  mocks.save.mockReset().mockImplementation(async ({ pieceId }) => ({ row: { piece_id: pieceId }, sector_id: mocks.sector.id, sector_generation: mocks.sector.generation }));
+  mocks.recipients.mockReset().mockImplementation(async () => ({ rows: [{ id: '00000000-0000-4000-8000-000000000010', name: 'Pessoa autorizada A' }, { id: '00000000-0000-4000-8000-000000000011', name: 'Pessoa autorizada B' }], has_more: false, sector_id: mocks.sector.id, sector_generation: mocks.sector.generation }));
+});
+describe('consulta móvel de peças', () => {
+  it('does not search or activate a camera on load or typing; one explicit action sends a bounded search', async () => {
+    mount(); expect(mocks.search).not.toHaveBeenCalled();
+    await userEvent.type(input(), '0010012989'); expect(mocks.search).not.toHaveBeenCalled();
+    expect(screen.queryByText('Usar código extraído para revisar')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Consultar', exact: true }));
+    expect(await screen.findByRole('button', { name: /Conferir esta peça/ })).toBeVisible();
+    expect(mocks.search).toHaveBeenCalledWith({ query: '0010012989', filters: {}, limit: 20, offset: 0, sectorId: mocks.sector.id }, expect.any(AbortSignal));
+    expect(mocks.load).not.toHaveBeenCalled(); expect(mocks.print).not.toHaveBeenCalled();
+  });
+  it('keeps ambiguity visible and never selects or prints a piece automatically', async () => {
+    mocks.search.mockResolvedValue(answer([row, { ...row, id: '00000000-0000-4000-8000-000000000002', traceability_code: '0010012990' }]));
+    mount(); await userEvent.type(input(), 'LATERAL'); await userEvent.click(screen.getByRole('button', { name: 'Consultar', exact: true }));
+    expect(await screen.findByText(/Há mais de uma peça/)).toBeVisible(); expect(screen.getAllByRole('button', { name: /Conferir esta peça/ })).toHaveLength(2);
+    expect(mocks.load).not.toHaveBeenCalled(); expect(mocks.print).not.toHaveBeenCalled();
+  });
+  it('uses all reviewed filters, including positive typed measures, only when submitting', async () => {
+    mount(); await userEvent.click(screen.getByRole('button', { name: /Filtros e medidas reais/ }));
+    await userEvent.type(screen.getByLabelText('Cliente'), 'CLIENTE TESTE');
+    await userEvent.type(screen.getByLabelText('Lote'), '015783');
+    await userEvent.type(screen.getByLabelText('Comprimento (mm)'), '700');
+    await userEvent.type(screen.getByLabelText('Largura (mm)'), '590,5');
+    expect(mocks.search).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Consultar', exact: true }));
+    expect(mocks.search.mock.calls[0][0].filters).toEqual({ customer: 'CLIENTE TESTE', lot: '015783', length: 700, width: 590.5 });
+  });
+  it('explicitly labels a candidate matched by swapped face axes without changing its registered dimensions', async () => {
+    mocks.search.mockResolvedValue(answer([{ ...row, length: 590, width: 700, matched_measure_orientation: 'swapped_face' }]));
+    mount(); await find('LATERAL');
+    expect(screen.getByText('Medidas encontradas com os eixos da face invertidos; confira a etiqueta.')).toBeVisible();
+    expect(screen.getByText('590 × 700 × 15 mm')).toBeVisible();
+    expect(mocks.load).not.toHaveBeenCalled(); expect(mocks.print).not.toHaveBeenCalled();
+  });
+  it('requires the individually loaded authoritative piece and confirmation before invoking the existing print dialog', async () => {
+    mount(); await userEvent.click(await find());
+    const checkbox = await screen.findByRole('checkbox', { name: /Conferi pedido/ });
+    const print = screen.getByRole('button', { name: /Imprimir etiqueta/ });
+    expect(print).toBeDisabled(); expect(mocks.print).not.toHaveBeenCalled();
+    expect(screen.getByText(/DESENHO NÃO OFICIAL/)).toBeVisible();
+    await userEvent.click(checkbox); await userEvent.click(print);
+    expect(mocks.print).toHaveBeenCalledWith(expect.objectContaining({ snapshot: expect.objectContaining({ rows: [row] }), sector: mocks.sector }), { start: 1, end: 1, print: true });
+    expect(mocks.load).toHaveBeenCalledWith({ kind: 'piece', id, source: 'pcp' }, mocks.sector.id, expect.any(AbortSignal));
+  });
+  it('never upgrades OCR to proven identity or searches until the extracted reference is reviewed', async () => {
+    mocks.search.mockResolvedValue({ ...answer([row]), match_kind: 'exact_identifier', exact_piece_id: id });
+    mount(); await userEvent.click(screen.getByRole('button', { name: 'Ler etiqueta', exact: true }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Usar código extraído para revisar' }));
+    expect(input()).toHaveValue('0010012989'); expect(mocks.search).not.toHaveBeenCalled();
+    expect(await screen.findByText(/Referências extraídas da etiqueta/)).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Consultar', exact: true }));
+    expect(await screen.findByRole('heading', { name: 'Candidatos para conferência' })).toBeVisible();
+    expect(screen.queryByRole('heading', { name: 'Identificador exato localizado' })).not.toBeInTheDocument();
+    expect(mocks.print).not.toHaveBeenCalled();
+  });
+  it('aborts and discards results, selected pieces and capture sessions on sector generation changes', async () => {
+    let resolve;
+    mocks.search.mockImplementation(() => new Promise(done => { resolve = done; }));
+    const page = mount(); await userEvent.type(input(), '0010012989'); await userEvent.click(screen.getByRole('button', { name: 'Consultar', exact: true }));
+    const signal = mocks.search.mock.calls[0][1];
+    await userEvent.click(screen.getByRole('button', { name: 'Ler etiqueta', exact: true })); await screen.findByText('Usar código extraído para revisar');
+    mocks.sector = { ...mocks.sector, generation: 2, name: 'OUTRO SETOR' };
+    page.rerender(<MemoryRouter><MobilePieceConsultation /></MemoryRouter>);
+    expect(signal.aborted).toBe(true); expect(mocks.captureDispose).toHaveBeenCalledOnce();
+    resolve({ ...answer([row]), sector_generation: 1 });
+    await waitFor(() => expect(input()).toHaveValue(''));
+    expect(screen.queryByText('LATERAL ESQUERDA')).not.toBeInTheDocument(); expect(mocks.print).not.toHaveBeenCalled();
+  });
+  it('retains replacement label audit rules instead of printing through the generic original-piece flow', async () => {
+    mocks.load.mockResolvedValue({ found: true, sector_id: mocks.sector.id, rows: [{ ...row, is_replacement: true }] });
+    mount(); await userEvent.click(await find());
+    expect(await screen.findByText(/Esta peça é uma reposição/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: /Imprimir etiqueta/ })).not.toBeInTheDocument();
+    expect(mocks.print).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Salvar para imprimir no computador' })).not.toBeInTheDocument(); expect(mocks.save).not.toHaveBeenCalled();
+  });
+  it('saves only a confirmed authoritative original ID for the same account sector without generating a PDF', async () => {
+    mount(); await userEvent.click(await find());
+    const save = await screen.findByRole('button', { name: 'Salvar para imprimir no computador' });
+    expect(save).toBeDisabled(); expect(mocks.save).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('checkbox', { name: /Conferi pedido/ })); await userEvent.click(save);
+    expect(mocks.save).toHaveBeenCalledWith({ pieceId: id, sectorId: mocks.sector.id, recipientIds: [] }, expect.any(AbortSignal));
+    expect(await screen.findByText(/Etiqueta salva na sua conta e neste setor/)).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Abrir etiquetas salvas' })).toHaveAttribute('href', '/etiquetas-salvas');
+    expect(screen.getByRole('button', { name: 'Etiqueta salva para imprimir no computador' })).toBeDisabled();
+    expect(mocks.save).toHaveBeenCalledOnce(); expect(mocks.print).not.toHaveBeenCalled();
+    expect(mocks.recipients).not.toHaveBeenCalled();
+  });
+  it('cancels a stuck save promptly and sends no retry or success claim for an uncertain mutation', async () => {
+    let resolve; mocks.save.mockImplementation(() => new Promise(done => { resolve = done; }));
+    mount(); await userEvent.click(await find()); await userEvent.click(await screen.findByRole('checkbox', { name: /Conferi pedido/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar para imprimir no computador' }));
+    const signal = mocks.save.mock.calls[0][1]; await userEvent.click(await screen.findByRole('button', { name: 'Cancelar salvamento' }));
+    expect(signal.aborted).toBe(true); expect(await screen.findByText(/Salvamento interrompido/)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Salvar para imprimir no computador' })).toBeDisabled();
+    resolve({ row: { piece_id: id }, sector_id: mocks.sector.id, sector_generation: 1 });
+    expect(mocks.save).toHaveBeenCalledOnce(); expect(screen.queryByText(/Etiqueta salva na sua conta e neste setor/)).not.toBeInTheDocument();
+  });
+  it('loads eligible people only on expansion and shares the confirmed reference with the explicitly chosen accounts', async () => {
+    mount(); await userEvent.click(await find()); await screen.findByRole('checkbox', { name: /Conferi pedido/ });
+    expect(mocks.recipients).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: /Compartilhar com outros usuários/ }));
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Pessoa autorizada A' })); await userEvent.click(screen.getByRole('checkbox', { name: 'Pessoa autorizada B' }));
+    expect(screen.getByText(/Compartilhar não concede novas permissões/)).toBeVisible();
+    await userEvent.click(screen.getByRole('checkbox', { name: /Conferi pedido/ })); await userEvent.click(screen.getByRole('button', { name: 'Salvar para imprimir no computador' }));
+    expect(mocks.save).toHaveBeenCalledWith({ pieceId: id, sectorId: mocks.sector.id, recipientIds: ['00000000-0000-4000-8000-000000000010', '00000000-0000-4000-8000-000000000011'] }, expect.any(AbortSignal));
+    expect(await screen.findByText(/Compartilhada também com 2 usuário\(s\) escolhido\(s\)/)).toBeVisible(); expect(mocks.print).not.toHaveBeenCalled();
+  });
+});

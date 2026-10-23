@@ -1,5 +1,6 @@
 // Fields ported from the validated LSM production HTML; no vacation application is embedded.
 export const REPORT_SHIFTS = ['1º Turno', '2º Turno', '3º Turno'];
+export const REPORT_MESSAGE_MODES = { day: 'Dia consolidado', shift: 'Somente o turno selecionado', custom: 'Nova mensagem digitada' };
 export const ABSENCE_TYPES = { falta: 'Falta', parcial: 'Falta parcial', afastamento: 'Afastamento' };
 export const REPORT_UNITS = { meters: 'metros', sheets: 'chapas', pieces: 'peças', covers: 'capas', units: 'un' };
 const group = (section, cellAliases, unit, names) => names.map(([key, label, kind = 'production']) => ({ key, label, section, cellAliases, unit, kind }));
@@ -16,7 +17,7 @@ export const REPORT_FIELDS = [
 ];
 export const normalizedName = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
 export function newDailyReport(date, cells = [], preferences = {}) {
-  return { date, shift: REPORT_SHIFTS.includes(preferences.shift) ? preferences.shift : REPORT_SHIFTS[0], supervisors: preferences.supervisors || { '1º Turno':'Jader', '2º Turno':'Cristiano', '3º Turno':'' }, notes: '', evidencePattern: '', atrLots: '', absences: [],
+  return { date, shift: REPORT_SHIFTS.includes(preferences.shift) ? preferences.shift : REPORT_SHIFTS[0], supervisors: Object.fromEntries(REPORT_SHIFTS.map(shift => [shift, preferences.supervisors?.[shift] || ''])), customMessages: {}, notes: '', evidencePattern: '', atrLots: '', absences: [],
     rows: REPORT_FIELDS.map(field => ({ ...field, cell_id: cells.find(c => field.cellAliases.some(alias => normalizedName(alias) === normalizedName(c.name)))?.id || '', values: {}, total: '' })) };
 }
 export function quantity(value) { return value === '' || value == null ? null : Number(value); }
@@ -46,6 +47,11 @@ export function editPackaging(row, key, value) {
 }
 export function validateDailyReport(report) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(report.date || '')) throw new Error('Selecione a data do relatório.');
+  if ((report.rows || []).length > 100 || (report.absences || []).length > 200) throw new Error('O relatório permite até 100 linhas e 200 ausências por data.');
+  if (report.customMessages !== undefined && (report.customMessages === null || typeof report.customMessages !== 'object' || Array.isArray(report.customMessages)
+    || Object.entries(report.customMessages).some(([shift, message]) => !REPORT_SHIFTS.includes(shift) || typeof message !== 'string' || message.length > 10000))) {
+    throw new Error('Cada mensagem deve pertencer a um turno e ter até 10.000 caracteres.');
+  }
   for (const row of report.rows || []) {
     for (const value of [...Object.values(row.values || {}), row.total]) {
       if (value == null || value === '') continue;
@@ -58,10 +64,9 @@ export function validateDailyReport(report) {
   const people = new Set();
   for (const absence of report.absences || []) {
     if (!absence.name?.trim() || !absence.reason?.trim() || !ABSENCE_TYPES[absence.type] || !REPORT_SHIFTS.includes(absence.shift) || !absence.cell_name?.trim()) throw new Error('Informe pessoa, célula, turno, tipo e justificativa em cada ausência.');
-    const key = `${absence.employee_id || absence.operator_id || normalizedName(absence.name)}|${absence.shift}`;
-    const nameKey = `${normalizedName(absence.name)}|${absence.shift}`;
-    if (people.has(key) || people.has(nameKey)) throw new Error(`${absence.name} já está na lista deste turno.`);
-    people.add(key); people.add(nameKey);
+    const keys = [absence.employee_id && 'employee:' + absence.employee_id, absence.operator_id && 'operator:' + absence.operator_id, 'name:' + normalizedName(absence.name)].filter(Boolean);
+    if (keys.some(key => people.has(key))) throw new Error(`${absence.name} já está na lista desta data.`);
+    keys.forEach(key => people.add(key));
     if (absence.type === 'parcial' && !(Number(absence.hours) > 0 && Number(absence.hours) <= 24)) throw new Error(`Informe as horas de falta parcial de ${absence.name}.`);
     if (absence.ended_on && absence.ended_on < absence.started_on) throw new Error(`Confira o retorno de ${absence.name}.`);
   }
@@ -70,24 +75,63 @@ export function validateDailyReport(report) {
 export function reportProductionRows(report, cells = []) {
   return (report.rows || []).filter(r => r.cell_id && ['production','product'].includes(r.kind)).flatMap(row => REPORT_SHIFTS.filter(shift => Number(row.values?.[shift]) > 0).map(shift => ({ date: report.date, shift, cell: cells.find(c => c.id === row.cell_id)?.name || '', machine_name: row.kind === 'product' || (row.key.startsWith('custom-') && !row.machine_id) ? '' : row.label, product_name: row.kind === 'product' ? row.label : '', metric_unit: row.unit, realized_quantity: Number(row.values[shift]), produced: row.unit === 'meters' ? 0 : Number(row.values[shift]), edge_meters: row.unit === 'meters' ? Number(row.values[shift]) : 0, approval_status: 'valid' })));
 }
-export function buildManualReportText(report, { cells = [], sectorName = '', goals = [], withGoals = false } = {}) {
-  const fmt = value => Number(value || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
-  const lines = ['📊 RELATÓRIO DE PRODUÇÃO', `📅 ${report.date.split('-').reverse().join('/')} · ${sectorName}`, ''];
-  for (const shift of REPORT_SHIFTS) {
-    const rows = report.rows.filter(r => r.values?.[shift] !== '' && r.values?.[shift] != null);
-    const absences = report.absences.filter(a => a.shift === shift);
-    if (!rows.length && !absences.length) continue;
-    lines.push(`🔄 ${shift} · Supervisor: ${report.supervisors?.[shift] || '—'}`);
-    for (const section of [...new Set(rows.map(r => r.section))]) {
-      lines.push(`🔹 ${section}`);
-      rows.filter(r => r.section === section).forEach(r => lines.push(`▪️ ${r.label}: ${fmt(r.values[shift])} ${REPORT_UNITS[r.unit]}`));
+export function informedReportShifts(report) {
+  return REPORT_SHIFTS.filter(shift => (report.rows || []).some(row => row.values?.[shift] !== '' && row.values?.[shift] != null)
+    || (report.absences || []).some(absence => absence.shift === shift));
+}
+export function hydrateDailyReport(date, data) {
+  if (data.report) return data.report; // Saved names are historical facts, including intentional blanks.
+  const defaults = { ...data.preferences, supervisors: { ...data.preferences?.supervisors, ...data.supervisor_defaults } };
+  return { ...newDailyReport(date, data.cells || [], defaults), absences: data.leaves || [] };
+}
+// A document scope never edits the saved daily quantities or another shift.
+export function manualReportDocument(report, { messageMode = 'day', shift = report.shift } = {}) {
+  if (!Object.hasOwn(REPORT_MESSAGE_MODES, messageMode) || !REPORT_SHIFTS.includes(shift)) throw new Error('Confira o formato e o turno da mensagem.');
+  if (messageMode !== 'shift') return report;
+  return { ...report, shift, rows: (report.rows || []).map(row => {
+    const value = row.values?.[shift];
+    const informed = value !== '' && value != null;
+    return { ...row, values: informed ? { [shift]: value } : {}, total: informed ? value : '' };
+  }), absences: (report.absences || []).filter(absence => absence.shift === shift) };
+}
+export function buildManualReportText(source, { sectorName = '', goals = [], withGoals = false, messageMode = 'day', shift = source.shift } = {}) {
+  const report = manualReportDocument(source, { messageMode, shift });
+  if (messageMode === 'custom') {
+    const message = report.customMessages?.[shift];
+    if (typeof message !== 'string' || !message.trim() || message.length > 10000) throw new Error('Digite uma mensagem de até 10.000 caracteres para este turno.');
+    return message;
+  }
+  const fmt = value => Number(value).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
+  const shifts = messageMode === 'shift' ? [shift] : informedReportShifts(report);
+  const lines = ['📊 *RELATÓRIO DE PRODUÇÃO*', `📅 Data: ${report.date.split('-').reverse().join('/')}`];
+  if (sectorName) lines.push(`Setor: ${sectorName}`);
+  shifts.forEach(shift => lines.push(`🔄 Turno: ${shift.replace(/\s*Turno$/, '')}`, `👤 Supervisor: ${report.supervisors?.[shift] || 'Não informado'}`));
+  lines.push('');
+  const rows = (report.rows || []).filter(row => Object.values(row.values || {}).some(value => value !== '' && value != null) || (row.total !== '' && row.total != null));
+  for (const section of [...new Set(rows.map(row => row.section))]) {
+    const productionScope = messageMode === 'shift' ? 'DO TURNO' : 'DO DIA';
+    lines.push(section === 'Embalagem' ? `📦 *EMBALAGEM — PRODUÇÃO ${productionScope}*` : `🔹 *${section.toUpperCase()} — PRODUÇÃO ${productionScope}*`);
+    for (const row of rows.filter(item => item.section === section)) {
+      const values = REPORT_SHIFTS.filter(shift => row.values?.[shift] !== '' && row.values?.[shift] != null)
+        .map(shift => `${shift}: ${fmt(row.values[shift])} ${REPORT_UNITS[row.unit]}`);
+      lines.push(`▪️ *${row.label}*`, ...values.map(value => `  ${value}`), `  Total: ${fmt(rowTotal(row))} ${REPORT_UNITS[row.unit]}`);
     }
-    if (withGoals) for (const goal of goals.filter(g => g.shift === shift && g.target != null)) lines.push(`🎯 ${goal.cell} · Meta: ${fmt(goal.target)} ${REPORT_UNITS[goal.metric_unit]} · Atingimento: ${goal.efficiencyTarget == null ? '—' : fmt(goal.efficiencyTarget) + '%'}`);
-    if (absences.length) lines.push('🔴 Absenteísmo', ...absences.map(a => `▪️ ${a.name} · ${a.cell_name} · ${ABSENCE_TYPES[a.type]}${a.type === 'parcial' ? ` (${fmt(a.hours)} h)` : ''} · ${a.reason}${a.ended_on ? ` · Retorno: ${a.ended_on.split('-').reverse().join('/')}` : a.type === 'afastamento' ? ' · Em andamento' : ''}`));
     lines.push('');
   }
-  const packaging = report.rows.filter(r => r.section === 'Embalagem' && (Object.values(r.values).some(v => v !== '') || r.total !== ''));
-  if (packaging.length) lines.push('📦 Embalagem — Total do dia', ...packaging.map(r => `▪️ ${r.label}: ${fmt(rowTotal(r))} ${REPORT_UNITS[r.unit]}`), '');
+  if (withGoals) {
+    const entries = goals.filter(goal => goal.target != null && (messageMode !== 'shift' || goal.shift === shift));
+    if (entries.length) lines.push('🎯 Metas', ...entries.map(goal => `▪️ ${goal.cell} · ${goal.shift} · Meta: ${fmt(goal.target)} ${REPORT_UNITS[goal.metric_unit]} · Atingimento: ${goal.efficiencyTarget == null ? '—' : fmt(goal.efficiencyTarget) + '%'}`), '');
+  }
+  const absences = report.absences || [];
+  if (absences.length) {
+    lines.push('🔴 *ABSENTEÍSMO*', ...absences.map(absence => `▪️ ${absence.cell_name}: 1 ${ABSENCE_TYPES[absence.type].toLowerCase()} — ${absence.name} · ${absence.shift}${absence.type === 'parcial' ? ` (${fmt(absence.hours)} h)` : ''} · ${absence.reason}${absence.ended_on ? ` · Retorno: ${absence.ended_on.split('-').reverse().join('/')}` : absence.type === 'afastamento' ? ' · Em andamento' : ''}`));
+    lines.push(`📋 *Total: ${absences.length} ${absences.length === 1 ? 'ocorrência' : 'ocorrências'}*`);
+    for (const [type, label] of Object.entries(ABSENCE_TYPES)) {
+      const count = absences.filter(absence => absence.type === type).length;
+      if (count) lines.push(`${count} ${count === 1 ? label.toLowerCase() : { falta: 'faltas', parcial: 'faltas parciais', afastamento: 'afastamentos' }[type]}`);
+    }
+    lines.push('');
+  }
   if (report.evidencePattern) lines.push(`🟣 Linha Evidência · Padrão: ${report.evidencePattern}`);
   if (report.atrLots) lines.push(`📋 ATR · Lotes em operação: ${report.atrLots}`);
   if (report.notes) lines.push(`📝 Observações: ${report.notes}`);

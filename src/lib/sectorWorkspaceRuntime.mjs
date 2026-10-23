@@ -45,7 +45,13 @@ export function createSectorRuntime() {
       const ownProfile = url.pathname.endsWith('/profiles') && url.searchParams.get('id') === `eq.${captured.context?.accountId}`;
       if (captured.context && !CONTROL_RPCS.has(rpc) && !ownProfile) headers.set('x-client-info', `${WORKSPACE_HEADER_PREFIX}${captured.context.id}`);
       const method = String(init.method || (typeof input !== 'string' && input.method) || 'GET').toUpperCase();
-      const isRead = ['GET', 'HEAD'].includes(method) || rpc === 'search_replacement_orders_by_name_v1'
+      let savedLabelsRead = false;
+      if (rpc === 'saved_piece_labels_v1' && typeof init.body === 'string') {
+        try { savedLabelsRead = ['list', 'recipients'].includes(JSON.parse(init.body)?.p_action); }
+        catch { /* An unknown/malformed action retains the write barrier. */ }
+      }
+      const isRead = ['GET', 'HEAD'].includes(method) || ['search_replacement_orders_by_name_v1', 'search_mobile_pieces_v1'].includes(rpc)
+        || savedLabelsRead
         || (rpc && /^(get_|list_|has_|can_|current_|resolve_production_context$)/.test(rpc));
       const controller = new AbortController();
       const originalSignal = init.signal || (typeof input !== 'string' ? input.signal : undefined);

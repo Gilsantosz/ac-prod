@@ -1,0 +1,530 @@
+{
+  "migration": "20261023150051_saved_piece_labels.sql",
+  "body_md5": "04bd67efc67af0d3f41bed4e0a0b55be",
+  "directory_body_md5": "42694dd8c03f330662d241c48696e23c",
+  "migration_sha256": "b62f32e43d307b476d12fe0b7f48063bcf984aa9af7a24ec6830e7098dad03dd",
+  "rollback_sha256": "aafd6ce797e04a472f12aefdfb3903add13876daddbb08bef7caeb1457e774c9",
+  "relations": {
+    "private.saved_piece_labels_v1": {
+      "acl": [
+        {
+          "grantee": "authenticated",
+          "grantable": false,
+          "privilege": "SELECT"
+        },
+        {
+          "grantee": "postgres",
+          "grantable": false,
+          "privilege": "DELETE"
+        },
+        {
+          "grantee": "postgres",
+          "grantable": false,
+          "privilege": "INSERT"
+        },
+        {
+          "grantee": "postgres",
+          "grantable": false,
+          "privilege": "MAINTAIN"
+        },
+        {
+          "grantee": "postgres",
+          "grantable": false,
+          "privilege": "REFERENCES"
+        },
+        {
+          "grantee": "postgres",
+          "grantable": false,
+          "privilege": "SELECT"
+        },
+        {
+          "grantee": "postgres",
+          "grantable": false,
+          "privilege": "TRIGGER"
+        },
+        {
+          "grantee": "postgres",
+          "grantable": false,
+          "privilege": "TRUNCATE"
+        },
+        {
+          "grantee": "postgres",
+          "grantable": false,
+          "privilege": "UPDATE"
+        }
+      ],
+      "rls": true,
+      "kind": "r",
+      "owner": "postgres",
+      "forced": false,
+      "columns": [
+        {
+          "acl": null,
+          "name": "id",
+          "type": "uuid",
+          "default": "gen_random_uuid()",
+          "required": true
+        },
+        {
+          "acl": [
+            {
+              "grantee": "authenticated",
+              "grantable": false,
+              "privilege": "INSERT"
+            }
+          ],
+          "name": "actor_id",
+          "type": "uuid",
+          "default": null,
+          "required": true
+        },
+        {
+          "acl": [
+            {
+              "grantee": "authenticated",
+              "grantable": false,
+              "privilege": "INSERT"
+            }
+          ],
+          "name": "sector_id",
+          "type": "uuid",
+          "default": null,
+          "required": true
+        },
+        {
+          "acl": [
+            {
+              "grantee": "authenticated",
+              "grantable": false,
+              "privilege": "INSERT"
+            }
+          ],
+          "name": "piece_id",
+          "type": "uuid",
+          "default": null,
+          "required": true
+        },
+        {
+          "acl": null,
+          "name": "format",
+          "type": "text",
+          "default": "'105x90'::text",
+          "required": true
+        },
+        {
+          "acl": null,
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "default": "clock_timestamp()",
+          "required": true
+        },
+        {
+          "acl": [
+            {
+              "grantee": "authenticated",
+              "grantable": false,
+              "privilege": "UPDATE"
+            }
+          ],
+          "name": "saved_at",
+          "type": "timestamp with time zone",
+          "default": "clock_timestamp()",
+          "required": true
+        },
+        {
+          "acl": [
+            {
+              "grantee": "authenticated",
+              "grantable": false,
+              "privilege": "UPDATE"
+            }
+          ],
+          "name": "removed_at",
+          "type": "timestamp with time zone",
+          "default": null,
+          "required": false
+        }
+      ],
+      "indexes": [
+        {
+          "name": "saved_piece_labels_v1_active_page",
+          "ready": true,
+          "valid": true,
+          "definition": "CREATE INDEX saved_piece_labels_v1_active_page ON private.saved_piece_labels_v1 USING btree (actor_id, sector_id, saved_at DESC, id DESC) WHERE (removed_at IS NULL)"
+        },
+        {
+          "name": "saved_piece_labels_v1_actor_sector_piece_key",
+          "ready": true,
+          "valid": true,
+          "definition": "CREATE UNIQUE INDEX saved_piece_labels_v1_actor_sector_piece_key ON private.saved_piece_labels_v1 USING btree (actor_id, sector_id, piece_id)"
+        },
+        {
+          "name": "saved_piece_labels_v1_pkey",
+          "ready": true,
+          "valid": true,
+          "definition": "CREATE UNIQUE INDEX saved_piece_labels_v1_pkey ON private.saved_piece_labels_v1 USING btree (id)"
+        },
+        {
+          "name": "saved_piece_labels_v1_shared_identity",
+          "ready": true,
+          "valid": true,
+          "definition": "CREATE UNIQUE INDEX saved_piece_labels_v1_shared_identity ON private.saved_piece_labels_v1 USING btree (id, actor_id, sector_id, piece_id)"
+        }
+      ],
+      "policies": [
+        {
+          "name": "saved_labels_own_insert",
+          "qual": null,
+          "check": "((( SELECT auth.role() AS role) = 'authenticated'::text) AND (actor_id = ( SELECT auth.uid() AS uid)) AND (sector_id = ( SELECT private.ws_requested_sector() AS ws_requested_sector)) AND ( SELECT public.can_view_order_consultation() AS can_view_order_consultation) AND (EXISTS ( SELECT 1\n   FROM public.production_pieces p\n  WHERE ((p.id = saved_piece_labels_v1.piece_id) AND (p.is_replacement IS NOT TRUE)))))",
+          "roles": [
+            "authenticated"
+          ],
+          "command": "a",
+          "permissive": true
+        },
+        {
+          "name": "saved_labels_own_select",
+          "qual": "((( SELECT auth.role() AS role) = 'authenticated'::text) AND (sector_id = ( SELECT private.ws_requested_sector() AS ws_requested_sector)) AND ( SELECT public.can_view_order_consultation() AS can_view_order_consultation) AND ((actor_id = ( SELECT auth.uid() AS uid)) OR (EXISTS ( SELECT 1\n   FROM private.saved_piece_label_recipients_v1 r\n  WHERE ((r.label_id = saved_piece_labels_v1.id) AND (r.recipient_id = ( SELECT auth.uid() AS uid)) AND (r.removed_at IS NULL))))))",
+          "check": null,
+          "roles": [
+            "authenticated"
+          ],
+          "command": "r",
+          "permissive": true
+        },
+        {
+          "name": "saved_labels_own_update",
+          "qual": "((( SELECT auth.role() AS role) = 'authenticated'::text) AND (actor_id = ( SELECT auth.uid() AS uid)) AND (sector_id = ( SELECT private.ws_requested_sector() AS ws_requested_sector)) AND ( SELECT public.can_view_order_consultation() AS can_view_order_consultation))",
+          "check": "((( SELECT auth.role() AS role) = 'authenticated'::text) AND (actor_id = ( SELECT auth.uid() AS uid)) AND (sector_id = ( SELECT private.ws_requested_sector() AS ws_requested_sector)) AND ( SELECT public.can_view_order_consultation() AS can_view_order_consultation))",
+          "roles": [
+            "authenticated"
+          ],
+          "command": "w",
+          "permissive": true
+        }
+      ],
+      "triggers": [],
+      "constraints": [
+        {
+          "name": "saved_piece_labels_v1_actor_id_fkey",
+          "type": "f",
+          "valid": true,
+          "definition": "FOREIGN KEY (actor_id) REFERENCES public.profiles(id) ON DELETE CASCADE"
+        },
+        {
+          "name": "saved_piece_labels_v1_actor_sector_piece_key",
+          "type": "u",
+          "valid": true,
+          "definition": "UNIQUE (actor_id, sector_id, piece_id)"
+        },
+        {
+          "name": "saved_piece_labels_v1_format_check",
+          "type": "c",
+          "valid": true,
+          "definition": "CHECK ((format = '105x90'::text))"
+        },
+        {
+          "name": "saved_piece_labels_v1_piece_id_fkey",
+          "type": "f",
+          "valid": true,
+          "definition": "FOREIGN KEY (piece_id) REFERENCES public.production_pieces(id) ON DELETE CASCADE"
+        },
+        {
+          "name": "saved_piece_labels_v1_pkey",
+          "type": "p",
+          "valid": true,
+          "definition": "PRIMARY KEY (id)"
+        },
+        {
+          "name": "saved_piece_labels_v1_sector_id_fkey",
+          "type": "f",
+          "valid": true,
+          "definition": "FOREIGN KEY (sector_id) REFERENCES public.sectors(id) ON DELETE CASCADE"
+        },
+        {
+          "name": "saved_piece_labels_v1_shared_identity",
+          "type": "u",
+          "valid": true,
+          "definition": "UNIQUE (id, actor_id, sector_id, piece_id)"
+        }
+      ]
+    },
+    "private.saved_piece_label_recipients_v1": {
+      "acl": [
+        {
+          "grantee": "authenticated",
+          "grantable": false,
+          "privilege": "SELECT"
+        },
+        {
+          "grantee": "postgres",
+          "grantable": false,
+          "privilege": "DELETE"
+        },
+        {
+          "grantee": "postgres",
+          "grantable": false,
+          "privilege": "INSERT"
+        },
+        {
+          "grantee": "postgres",
+          "grantable": false,
+          "privilege": "MAINTAIN"
+        },
+        {
+          "grantee": "postgres",
+          "grantable": false,
+          "privilege": "REFERENCES"
+        },
+        {
+          "grantee": "postgres",
+          "grantable": false,
+          "privilege": "SELECT"
+        },
+        {
+          "grantee": "postgres",
+          "grantable": false,
+          "privilege": "TRIGGER"
+        },
+        {
+          "grantee": "postgres",
+          "grantable": false,
+          "privilege": "TRUNCATE"
+        },
+        {
+          "grantee": "postgres",
+          "grantable": false,
+          "privilege": "UPDATE"
+        }
+      ],
+      "rls": true,
+      "kind": "r",
+      "owner": "postgres",
+      "forced": false,
+      "columns": [
+        {
+          "acl": [
+            {
+              "grantee": "authenticated",
+              "grantable": false,
+              "privilege": "INSERT"
+            }
+          ],
+          "name": "label_id",
+          "type": "uuid",
+          "default": null,
+          "required": true
+        },
+        {
+          "acl": [
+            {
+              "grantee": "authenticated",
+              "grantable": false,
+              "privilege": "INSERT"
+            }
+          ],
+          "name": "owner_id",
+          "type": "uuid",
+          "default": null,
+          "required": true
+        },
+        {
+          "acl": [
+            {
+              "grantee": "authenticated",
+              "grantable": false,
+              "privilege": "INSERT"
+            }
+          ],
+          "name": "sector_id",
+          "type": "uuid",
+          "default": null,
+          "required": true
+        },
+        {
+          "acl": [
+            {
+              "grantee": "authenticated",
+              "grantable": false,
+              "privilege": "INSERT"
+            }
+          ],
+          "name": "piece_id",
+          "type": "uuid",
+          "default": null,
+          "required": true
+        },
+        {
+          "acl": [
+            {
+              "grantee": "authenticated",
+              "grantable": false,
+              "privilege": "INSERT"
+            }
+          ],
+          "name": "recipient_id",
+          "type": "uuid",
+          "default": null,
+          "required": true
+        },
+        {
+          "acl": null,
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "default": "clock_timestamp()",
+          "required": true
+        },
+        {
+          "acl": [
+            {
+              "grantee": "authenticated",
+              "grantable": false,
+              "privilege": "UPDATE"
+            }
+          ],
+          "name": "saved_at",
+          "type": "timestamp with time zone",
+          "default": "clock_timestamp()",
+          "required": true
+        },
+        {
+          "acl": [
+            {
+              "grantee": "authenticated",
+              "grantable": false,
+              "privilege": "UPDATE"
+            }
+          ],
+          "name": "removed_at",
+          "type": "timestamp with time zone",
+          "default": null,
+          "required": false
+        }
+      ],
+      "indexes": [
+        {
+          "name": "saved_piece_label_recipients_v1_inbox",
+          "ready": true,
+          "valid": true,
+          "definition": "CREATE INDEX saved_piece_label_recipients_v1_inbox ON private.saved_piece_label_recipients_v1 USING btree (recipient_id, sector_id, saved_at DESC, label_id) WHERE (removed_at IS NULL)"
+        },
+        {
+          "name": "saved_piece_label_recipients_v1_pkey",
+          "ready": true,
+          "valid": true,
+          "definition": "CREATE UNIQUE INDEX saved_piece_label_recipients_v1_pkey ON private.saved_piece_label_recipients_v1 USING btree (label_id, recipient_id)"
+        }
+      ],
+      "policies": [
+        {
+          "name": "saved_label_recipients_insert",
+          "qual": null,
+          "check": "((( SELECT auth.role() AS role) = 'authenticated'::text) AND (owner_id = ( SELECT auth.uid() AS uid)) AND (sector_id = ( SELECT private.ws_requested_sector() AS ws_requested_sector)) AND ( SELECT public.can_view_order_consultation() AS can_view_order_consultation) AND (EXISTS ( SELECT 1\n   FROM private.saved_piece_label_people_v1(saved_piece_label_recipients_v1.sector_id, ARRAY[saved_piece_label_recipients_v1.recipient_id], 1, 0) p(id, name)\n  WHERE (p.id = saved_piece_label_recipients_v1.recipient_id))) AND (EXISTS ( SELECT 1\n   FROM public.production_pieces p\n  WHERE ((p.id = saved_piece_label_recipients_v1.piece_id) AND (p.is_replacement IS NOT TRUE)))))",
+          "roles": [
+            "authenticated"
+          ],
+          "command": "a",
+          "permissive": true
+        },
+        {
+          "name": "saved_label_recipients_select",
+          "qual": "((( SELECT auth.role() AS role) = 'authenticated'::text) AND (sector_id = ( SELECT private.ws_requested_sector() AS ws_requested_sector)) AND ( SELECT public.can_view_order_consultation() AS can_view_order_consultation) AND ((owner_id = ( SELECT auth.uid() AS uid)) OR ((recipient_id = ( SELECT auth.uid() AS uid)) AND (EXISTS ( SELECT 1\n   FROM private.saved_piece_label_people_v1(saved_piece_label_recipients_v1.sector_id, ARRAY[saved_piece_label_recipients_v1.owner_id], 1, 0) p(id, name)\n  WHERE (p.id = saved_piece_label_recipients_v1.owner_id))))))",
+          "check": null,
+          "roles": [
+            "authenticated"
+          ],
+          "command": "r",
+          "permissive": true
+        },
+        {
+          "name": "saved_label_recipients_update",
+          "qual": "((( SELECT auth.role() AS role) = 'authenticated'::text) AND (sector_id = ( SELECT private.ws_requested_sector() AS ws_requested_sector)) AND ( SELECT public.can_view_order_consultation() AS can_view_order_consultation) AND ((owner_id = ( SELECT auth.uid() AS uid)) OR (recipient_id = ( SELECT auth.uid() AS uid))))",
+          "check": "((( SELECT auth.role() AS role) = 'authenticated'::text) AND (sector_id = ( SELECT private.ws_requested_sector() AS ws_requested_sector)) AND ( SELECT public.can_view_order_consultation() AS can_view_order_consultation) AND ((recipient_id = ( SELECT auth.uid() AS uid)) OR ((owner_id = ( SELECT auth.uid() AS uid)) AND (removed_at IS NULL) AND (EXISTS ( SELECT 1\n   FROM private.saved_piece_label_people_v1(saved_piece_label_recipients_v1.sector_id, ARRAY[saved_piece_label_recipients_v1.recipient_id], 1, 0) p(id, name)\n  WHERE (p.id = saved_piece_label_recipients_v1.recipient_id))))))",
+          "roles": [
+            "authenticated"
+          ],
+          "command": "w",
+          "permissive": true
+        }
+      ],
+      "triggers": [],
+      "constraints": [
+        {
+          "name": "saved_piece_label_recipients__label_id_owner_id_sector_id__fkey",
+          "type": "f",
+          "valid": true,
+          "definition": "FOREIGN KEY (label_id, owner_id, sector_id, piece_id) REFERENCES private.saved_piece_labels_v1(id, actor_id, sector_id, piece_id) ON DELETE CASCADE"
+        },
+        {
+          "name": "saved_piece_label_recipients_v1_check",
+          "type": "c",
+          "valid": true,
+          "definition": "CHECK ((owner_id <> recipient_id))"
+        },
+        {
+          "name": "saved_piece_label_recipients_v1_pkey",
+          "type": "p",
+          "valid": true,
+          "definition": "PRIMARY KEY (label_id, recipient_id)"
+        },
+        {
+          "name": "saved_piece_label_recipients_v1_recipient_id_fkey",
+          "type": "f",
+          "valid": true,
+          "definition": "FOREIGN KEY (recipient_id) REFERENCES public.profiles(id) ON DELETE CASCADE"
+        }
+      ]
+    }
+  },
+  "relation_hashes": {
+    "private.saved_piece_labels_v1": "b01ce0f3cba2819b9c5e22b3cfff6455",
+    "private.saved_piece_label_recipients_v1": "025945f417e0bfefaebd4bfc9c144f3b"
+  },
+  "functions": {
+    "public.saved_piece_labels_v1(text,uuid[],integer,integer,uuid[])": {
+      "args": "p_action text, p_piece_ids uuid[] DEFAULT '{}'::uuid[], p_limit integer DEFAULT 50, p_offset integer DEFAULT 0, p_recipient_ids uuid[] DEFAULT '{}'::uuid[]",
+      "kind": "f",
+      "owner": "postgres",
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "result": "jsonb",
+      "strict": false,
+      "definer": false,
+      "body_md5": "04bd67efc67af0d3f41bed4e0a0b55be",
+      "parallel": "u",
+      "arg_names": [
+        "p_action",
+        "p_piece_ids",
+        "p_limit",
+        "p_offset",
+        "p_recipient_ids"
+      ],
+      "volatility": "v",
+      "returns_set": false
+    },
+    "private.saved_piece_label_people_v1(uuid,uuid[],integer,integer)": {
+      "args": "p_sector uuid, p_ids uuid[] DEFAULT NULL::uuid[], p_limit integer DEFAULT 51, p_offset integer DEFAULT 0",
+      "kind": "f",
+      "owner": "postgres",
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "result": "TABLE(id uuid, name text)",
+      "strict": false,
+      "definer": true,
+      "body_md5": "42694dd8c03f330662d241c48696e23c",
+      "parallel": "u",
+      "arg_names": [
+        "p_sector",
+        "p_ids",
+        "p_limit",
+        "p_offset",
+        "id",
+        "name"
+      ],
+      "volatility": "s",
+      "returns_set": true
+    }
+  }
+}

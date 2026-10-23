@@ -9,7 +9,7 @@ import {
   LayoutDashboard, PlusCircle, ClipboardList, Gauge, Boxes,
   Layers, Plug, AlertOctagon, Trophy, LineChart, BrainCircuit,
   Zap, Users, Shield, HardDrive, Truck, Box, BellRing, FolderKanban, GitFork, ShieldCheck, Hammer, HardHat, Edit3,
-  ChartNoAxesCombined, RotateCcw, ShieldAlert, Settings, CalendarDays, CalendarRange, UserRoundCheck
+  ChartNoAxesCombined, RotateCcw, ShieldAlert, Settings, CalendarDays, CalendarRange, UserRoundCheck, ScanLine, Printer
 } from 'lucide-react';
 
 export const routeGroups = {
@@ -70,6 +70,26 @@ export const appRoutes = [
     label: 'Consulta de Lotes e Pedidos',
     description: 'Composição e destaques de peças especiais por lote ou pedido',
     icon: Layers,
+    group: 'operation',
+    permission: 'view_order_consultation',
+    showInSidebar: true,
+    showInDashboardHub: true
+  },
+  {
+    path: '/consulta-mobile',
+    label: 'Consulta pelo celular',
+    description: 'Busca de peças por texto, câmera ou foto da etiqueta e reimpressão',
+    icon: ScanLine,
+    group: 'operation',
+    permission: 'view_order_consultation',
+    showInSidebar: true,
+    showInDashboardHub: true
+  },
+  {
+    path: '/etiquetas-salvas',
+    label: 'Etiquetas salvas',
+    description: 'Etiquetas salvas nesta conta e setor para imprimir no computador',
+    icon: Printer,
     group: 'operation',
     permission: 'view_order_consultation',
     showInSidebar: true,
@@ -424,6 +444,8 @@ const PAGE_ACCESS_OVERRIDES = {
   '/coleta': { viewPermission: 'view_collection', editPermission: 'traceability_collect' },
   '/rastreabilidade': { viewPermission: 'view_traceability' },
   '/consulta-pedidos': { viewPermission: 'view_order_consultation', legacyViewPermission: 'view_traceability' },
+  '/consulta-mobile': { viewPermission: 'view_order_consultation', legacyViewPermission: 'view_traceability' },
+  '/etiquetas-salvas': { viewPermission: 'view_order_consultation', legacyViewPermission: 'view_traceability' },
   '/integridade-lote': { viewPermission: 'view_traceability', editPermission: 'manage_lot_integrity' },
   '/acompanhamento-lotes': { viewPermission: 'view_traceability' },
   '/marcenaria': { viewPermission: 'view_joinery', editPermission: 'manage_joinery', legacyViewPermission: 'view_traceability' },

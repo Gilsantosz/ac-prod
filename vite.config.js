@@ -116,6 +116,8 @@ export default defineConfig(() => {
           // Inclui também marca legada e todos os módulos de exportação. O motor
           // Excel continua lazy no JS, mas não desaparece no primeiro uso offline.
           globPatterns: ['**/*.{js,css,html,ico,png,jpg,jpeg,svg,woff2}'],
+          // OCR loads only after the operator requests photo recognition.
+          globIgnores: ['**/ocr/**', '**/mobilePhotoBarcode.worker-*'],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           // Navigation order and its bounded network/offline policy live in src/sw.js.
         },

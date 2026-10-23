@@ -70,6 +70,8 @@ const ReplacementPage = lazyPage(() => import('@/pages/ReplacementPage'));
 const ReplacementStationPage = lazyPage(() => import('@/pages/ReplacementStationPage'));
 const QualityPage = lazyPage(() => import('@/pages/QualityPage'));
 const Traceability = lazyPage(() => import('@/pages/Traceability'));
+const SavedPieceLabels = lazyPage(() => import('@/pages/SavedPieceLabels'));
+const MobilePieceConsultation = lazyPage(() => import('@/pages/MobilePieceConsultation'));
 const OrderConsultation = lazyPage(() => import('@/pages/OrderConsultation'));
 
 const AcProdRedirect = () => {
@@ -148,6 +150,8 @@ const AuthenticatedApp = () => {
           {/* ── Rotas Rastreabilidade Geral ── */}
           <Route path="/rastreabilidade" element={<Traceability />} />
           <Route path="/consulta-pedidos" element={<OrderConsultation />} />
+          <Route path="/consulta-mobile" element={<MobilePieceConsultation />} />
+          <Route path="/etiquetas-salvas" element={<SavedPieceLabels />} />
           <Route path="/rastreabilidade/kanban" element={<Navigate to="/rastreabilidade?tab=kanban" replace />} />
           <Route path="/rastreabilidade/buscar" element={<Navigate to="/rastreabilidade?tab=search" replace />} />
           <Route path="/rastreabilidade/historico" element={<Navigate to="/rastreabilidade?tab=timeline" replace />} />

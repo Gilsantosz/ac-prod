@@ -22,6 +22,7 @@ export const DASHBOARD_PRODUCTION_SELECT = [
   'process_step',
   'entry_mode',
   'source',
+  'is_manual',
   'approval_status',
   'client_event_id',
   'operation_name',
