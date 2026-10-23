@@ -27,7 +27,8 @@ function PieceCard({ piece, selected, onSelect }) {
     <div className="flex flex-wrap items-start justify-between gap-2"><span className="text-sm">Pedido <strong className="text-xl text-primary">{piece.order_number || 'Não informado'}</strong></span><span className="text-xs text-muted-foreground">Lote <strong>{piece.general_lot_code || piece.lot_code || 'Não informado'}</strong></span></div>
     <p className="mt-3 break-words text-sm font-bold">{piece.piece_name || piece.description || 'Peça sem descrição'}</p>
     <dl className="mt-3 space-y-1 text-xs"><div><dt className="inline text-muted-foreground">Rastreabilidade: </dt><dd className="inline break-all font-mono font-bold">{piece.traceability_code || 'Sem código físico'}</dd></div>
-      <div><dt className="inline text-muted-foreground">Usinagem: </dt><dd className="inline break-all font-mono">{pieceMachiningText(piece) || piece.piece_code || 'Não informada'}</dd></div>
+      <div><dt className="inline text-muted-foreground">Usinagem: </dt><dd className="inline break-all font-mono">{pieceMachiningText(piece) || 'Não informada'}</dd></div>
+      {piece.piece_code && <div><dt className="inline text-muted-foreground">Item: </dt><dd className="inline break-all font-mono">{piece.piece_code}</dd></div>}
       <div><dt className="inline text-muted-foreground">Medidas: </dt><dd className="inline">{mobilePieceMeasures(piece)}</dd></div>
       <div><dt className="inline text-muted-foreground">Cliente: </dt><dd className="inline break-words">{piece.customer_name || 'Não informado'}</dd></div>
       <div><dt className="inline text-muted-foreground">Material / cor: </dt><dd className="inline break-words">{[piece.material, piece.color].filter(Boolean).join(' · ') || 'Não informado'}</dd></div>

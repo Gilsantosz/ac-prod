@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 const mocks = vi.hoisted(() => ({ search: vi.fn(), load: vi.fn(), save: vi.fn(), recipients: vi.fn(), print: vi.fn(), captureDispose: vi.fn(), sector: { id: '00000000-0000-4000-8000-000000000900', generation: 1, name: 'LSM' } }));
@@ -30,6 +30,15 @@ beforeEach(() => {
   mocks.recipients.mockReset().mockImplementation(async () => ({ rows: [{ id: '00000000-0000-4000-8000-000000000010', name: 'Pessoa autorizada A' }, { id: '00000000-0000-4000-8000-000000000011', name: 'Pessoa autorizada B' }], has_more: false, sector_id: mocks.sector.id, sector_generation: mocks.sector.generation }));
 });
 describe('consulta móvel de peças', () => {
+  it('shows the imported Item separately and never treats it as an absent A/B machining program', async () => {
+    mocks.search.mockResolvedValue(answer([{ ...row, piece_code: 'FUN01.000232339', machining_code: 'FUN01.000232339', machining_side_a: null, machining_side_b: null }]));
+    mount(); const card = await find();
+    expect(within(card).getByText('Usinagem:')).toBeVisible();
+    expect(within(card).getByText('Não informada')).toBeVisible();
+    expect(within(card).getByText('Item:')).toBeVisible();
+    expect(within(card).getByText('FUN01.000232339')).toBeVisible();
+    expect(mocks.load).not.toHaveBeenCalled(); expect(mocks.print).not.toHaveBeenCalled();
+  });
   it('does not search or activate a camera on load or typing; one explicit action sends a bounded search', async () => {
     mount(); expect(mocks.search).not.toHaveBeenCalled();
     await userEvent.type(input(), '0010012989'); expect(mocks.search).not.toHaveBeenCalled();
