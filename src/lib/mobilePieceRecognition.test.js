@@ -5,7 +5,8 @@ describe('referências locais de etiqueta para consulta móvel', () => {
   it('preserves the complete text identifiers and extracts only explicitly labeled data', () => {
     const value = parsePieceLabelText('Pedido: 00143364\nLote: 015783\nCliente: CLIENTE DE TESTE\nPeça: LATERAL ESQUERDA\nMaterial: MDF | Cor: CINZA FÓSSIL\nCor: CINZA FÓSSIL\nMedidas: 700 × 590,5 × 15 mm\nCódigo de Usinagem\nLAT00360661A\nCódigo de Rastreabilidade\n0010012989');
     expect(value.query).toBe('0010012989');
-    expect(value.filters).toMatchObject({ lot: '015783', order: '00143364', customer: 'CLIENTE DE TESTE', name: 'LATERAL ESQUERDA', material: 'MDF', color: 'CINZA FÓSSIL', length: '700', width: '590.5', thickness: '15', machining: 'LAT00360661A' });
+    expect(value.filters).toEqual({});
+    expect(value.suggestedFilters).toMatchObject({ lot: '015783', order: '00143364', customer: 'CLIENTE DE TESTE', name: 'LATERAL ESQUERDA', material: 'MDF', color: 'CINZA FÓSSIL', length: '700', width: '590.5', thickness: '15', machining: 'LAT00360661A' });
   });
   it('treats unlabelled numeric or machining fragments as reviewable references, not physical identity', () => {
     const result = parsePieceLabelText('143364\nLAT00360661A\n10012989');
@@ -19,7 +20,7 @@ describe('referências locais de etiqueta para consulta móvel', () => {
   });
   it('retains a partial labeled description without inventing missing fields or repairing OCR zero/O', () => {
     const result = parsePieceLabelText('Cliente: SILVA\nPeça: LATERAL\nRastreabilidade: 1OO12989');
-    expect(result.query).toBe('1OO12989'); expect(result.filters).toEqual({ customer: 'SILVA', name: 'LATERAL' });
+    expect(result.query).toBe('1OO12989'); expect(result.filters).toEqual({}); expect(result.suggestedFilters).toEqual({ customer: 'SILVA', name: 'LATERAL' });
     expect(result.fields.lot).toBeUndefined();
   });
   it.each(['image/jpeg', 'image/png', 'image/webp', 'image/bmp'])('allows %s photos while enforcing size', type => {
@@ -37,5 +38,24 @@ describe('referências locais de etiqueta para consulta móvel', () => {
   });
   it('refuses to silently truncate an extracted identity', () => {
     expect(() => buildMobilePieceFilters({ traceability: '0'.repeat(81) })).toThrow('sem cortar um identificador');
+  });
+  it('keeps OCR errors as optional suggestions instead of AND-filtering a complete barcode out of the result', () => {
+    const parsed = parsePieceLabelText('Pedido: 143364\nLote: 15783\nCliente: NILT0N CAMP0S\nPeça: LATFRAL ESQUFRDA\nMaterial: MDF | Cor / cava: CINZA F0SSIL\nMedidas: 700 × 590 × 15 mm | Qtd: 1\nRastreabilidade: 0010012989');
+    expect(parsed.query).toBe('0010012989'); expect(parsed.filters).toEqual({});
+    expect(parsed.fields).toMatchObject({ material: 'MDF', color: 'CINZA F0SSIL', length: '700', width: '590', thickness: '15' });
+    expect(parsed.suggestedFilters.customer).toBe('NILT0N CAMP0S'); expect(parsed.suggestedFilters.name).toBe('LATFRAL ESQUFRDA');
+  });
+  it('does not attribute two values below adjacent barcode headings to the wrong physical/code type', () => {
+    const parsed = parsePieceLabelText('Código de Usinagem Código de Rastreabilidade\nLAT00360661A 0010012989\nPedido: 143364 Lote: 15783');
+    expect(parsed.query).toBe(''); expect(parsed.fields.traceability).toBeUndefined(); expect(parsed.fields.machining).toBeUndefined();
+    expect(parsed.unassignedCodes).toContain('LAT00360661A'); expect(parsed.unassignedCodes).toContain('0010012989'); expect(parsed.filters).toEqual({ order: '143364', lot: '15783' });
+  });
+  it('uses an individually labelled machining code as a candidate reference, preserving every character', () => {
+    const parsed = parsePieceLabelText('Usinagem: LAT01.000728481\nCliente: CLIENTE MAL LIDO\nMedidas: 380 x 1030 x 15 mm | Qtd: 1');
+    expect(parsed.query).toBe('LAT01.000728481'); expect(parsed.filters).toEqual({}); expect(parsed.suggestedFilters).toMatchObject({ customer: 'CLIENTE MAL LIDO', length: '380', width: '1030', thickness: '15' });
+  });
+  it('uses only the strongest available text reference when no complete code was read', () => {
+    expect(parsePieceLabelText('Pedido: 143364\nLote: 15783\nCliente: CLIENTE TESTE\nPeça: LATERAL').filters).toEqual({ order: '143364', lot: '15783' });
+    expect(parsePieceLabelText('Cliente: CLIENTE TESTE\nPeça: LATERAL\nMaterial: MDF').filters).toEqual({ customer: 'CLIENTE TESTE' });
   });
 });

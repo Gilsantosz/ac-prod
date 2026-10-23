@@ -1,7 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import CameraScannerAdapter from './CameraScannerAdapter';
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { resolve, promise }; };
-afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+function nativeFixture(Detector) {
+  vi.stubGlobal('BarcodeDetector', Detector); vi.stubGlobal('requestAnimationFrame', vi.fn(() => 1)); vi.stubGlobal('cancelAnimationFrame', vi.fn());
+  const stop = vi.fn(), loader = vi.fn(async () => ({ BrowserMultiFormatReader: class { async decodeFromStream() { return { stop }; } } }));
+  const adapter = new CameraScannerAdapter({ videoElement: {}, zxingLoader: loader }); adapter.connected = true; adapter.stream = { getTracks: () => [{ stop: vi.fn() }] };
+  return { adapter, loader, stop };
+}
 
 describe('camera lifecycle and local ZXing', () => {
   it('stops a stream whose permission resolves after disconnect, instead of reopening the camera', async () => {
@@ -61,5 +67,41 @@ describe('camera lifecycle and local ZXing', () => {
     await adapter.startReading(); await adapter.stopReading();
     await adapter.startReading();
     expect(getUserMedia).toHaveBeenCalledTimes(2); expect(adapter.stream).toBe(streams[1]); await adapter.disconnect();
+  });
+  it.each(['unsupported', 'probe-rejected', 'constructor-failed'])('falls back to local ZXing when the native engine is %s instead of assuming API existence proves Code128 support', async reason => {
+    class Detector { static async getSupportedFormats() { if (reason === 'probe-rejected') throw new Error('Unsupported'); return reason === 'unsupported' ? ['qr_code'] : ['code_128']; } constructor() { if (reason === 'constructor-failed') throw new Error('Native failure'); } }
+    const { adapter, loader, stop } = nativeFixture(Detector);
+    expect(await adapter.startReading()).toMatchObject({ engine: 'zxing' }); expect(loader).toHaveBeenCalledOnce(); await adapter.disconnect(); expect(stop).toHaveBeenCalledOnce();
+  });
+  it('falls back after a nonresponding native detection and ignores its eventual result', async () => {
+    vi.useFakeTimers(); const detection = deferred(), emitted = vi.fn();
+    class Detector { static async getSupportedFormats() { return ['code_128']; } detect() { return detection.promise; } }
+    const { adapter, loader, stop } = nativeFixture(Detector); adapter.onTagRead(emitted);
+    expect(await adapter.startReading()).toMatchObject({ engine: 'native' }); await vi.advanceTimersByTimeAsync(2500);
+    expect(loader).toHaveBeenCalledOnce(); detection.resolve([{ rawValue: 'WRONG-LATE-CODE', format: 'code_128' }]); await Promise.resolve(); expect(emitted).not.toHaveBeenCalled(); await adapter.disconnect(); expect(stop).toHaveBeenCalledOnce();
+  });
+  it('bounds a native supported-formats probe that never resolves, then starts exactly one local engine', async () => {
+    vi.useFakeTimers(); class Detector { static getSupportedFormats() { return new Promise(() => {}); } }
+    const { adapter, loader } = nativeFixture(Detector); const pending = adapter.startReading(); await vi.advanceTimersByTimeAsync(1200);
+    expect(await pending).toMatchObject({ engine: 'zxing' }); expect(loader).toHaveBeenCalledOnce(); await adapter.disconnect();
+  });
+  it('settles and abandons a pending native probe when the camera is closed', async () => {
+    class Detector { static getSupportedFormats() { return new Promise(() => {}); } }
+    const { adapter, loader } = nativeFixture(Detector); const pending = adapter.startReading(), rejected = expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    await adapter.disconnect(); await rejected; expect(loader).not.toHaveBeenCalled();
+  });
+  it('recovers from repeated detect errors and does not keep swallowing a broken native engine forever', async () => {
+    class Detector { static async getSupportedFormats() { return ['code_128']; } async detect() { throw new Error('Not supported on this frame'); } }
+    const { adapter, loader } = nativeFixture(Detector); await adapter.startReading(); await adapter.scanNative();
+    await vi.waitFor(() => expect(loader).toHaveBeenCalledOnce()); await adapter.disconnect();
+  });
+  it('passes persistent decoding hints and translates ZXing numeric Code128 metadata without changing the actual code', async () => {
+    let callback, receivedHints; const emitted = vi.fn();
+    const adapter = new CameraScannerAdapter({ zxingLoader: async () => ({ BrowserMultiFormatReader: class { constructor(hints) { receivedHints = hints; } async decodeFromStream(_stream, _video, listener) { callback = listener; return { stop: vi.fn() }; } } }) });
+    adapter.connected = true; adapter.stream = { getTracks: () => [{ stop: vi.fn() }] }; adapter.onTagRead(emitted);
+    await adapter.startReading(); const { BarcodeFormat, DecodeHintType } = await import('@zxing/library');
+    expect(receivedHints.get(DecodeHintType.TRY_HARDER)).toBe(true); expect(receivedHints.get(DecodeHintType.POSSIBLE_FORMATS)).toContain(BarcodeFormat.CODE_128);
+    callback({ getText: () => '0010012989', getBarcodeFormat: () => BarcodeFormat.CODE_128 });
+    expect(emitted).toHaveBeenCalledWith(expect.objectContaining({ rawValue: '0010012989', detectedTagFormat: 'code128' })); await adapter.disconnect();
   });
 });

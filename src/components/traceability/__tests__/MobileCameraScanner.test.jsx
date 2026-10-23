@@ -22,6 +22,11 @@ class BarcodeDetectorMock {
 }
 
 function configureCamera() {
+  // restoreMocks clears the module-level vi.fn implementation between cases.
+  // A native-capable fixture must actually advertise the formats in every case.
+  BarcodeDetectorMock.getSupportedFormats.mockResolvedValue([
+    'qr_code', 'code_128', 'code_39', 'ean_13', 'ean_8', 'data_matrix', 'upc_a', 'upc_e',
+  ]);
   track = {
     stop: vi.fn(),
     getCapabilities: vi.fn().mockReturnValue({ torch: true }),

@@ -19,4 +19,10 @@ describe('bounded photo barcode worker', () => {
     const pending = decodeMobilePhotoBarcodes(canvas, { createWorker: () => worker }); worker.onmessage({ data: { barcodes: ['0010012989', '0010012989'] } });
     expect(await pending).toEqual({ barcodes: ['0010012989'], timedOut: false }); expect(worker.terminate).toHaveBeenCalledOnce();
   });
+  it('retains checksum-validated partial results when the overall photo budget expires', async () => {
+    vi.useFakeTimers(); const worker = { terminate: vi.fn(), postMessage: vi.fn() };
+    const pending = decodeMobilePhotoBarcodes(canvas, { createWorker: () => worker }); worker.onmessage({ data: { barcodes: ['0010012989'], done: false } });
+    worker.onmessage({ data: { barcodes: ['LAT00360661A'], done: false } }); await vi.advanceTimersByTimeAsync(3000);
+    expect(await pending).toEqual({ barcodes: ['0010012989', 'LAT00360661A'], timedOut: true }); expect(worker.terminate).toHaveBeenCalledOnce();
+  });
 });

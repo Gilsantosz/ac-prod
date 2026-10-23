@@ -41,7 +41,7 @@ function MobilePieceWorkspace({ sector }) {
   const [filters, setFilters] = useState({});
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [captureOpen, setCaptureOpen] = useState(false);
-  const [reference, setReference] = useState({ origin: 'manual', unassignedCodes: [] });
+  const [reference, setReference] = useState({ origin: 'manual', unassignedCodes: [], suggestedFilters: {} });
   const [request, setRequest] = useState(null);
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -57,12 +57,18 @@ function MobilePieceWorkspace({ sector }) {
   const [saveFeedback, setSaveFeedback] = useState('');
   const [recipientIds, setRecipientIds] = useState([]);
   const searchController = useRef(null), detailController = useRef(null);
+  const searchAction = useRef(null), resultAnchor = useRef(null), detailAnchor = useRef(null);
   const saveController = useRef(null), saveLock = useRef(false);
   const searchTurn = useRef(0), detailTurn = useRef(0), alive = useRef(true), printer = useRef(null), printLock = useRef(false);
   useEffect(() => {
     alive.current = true;
     return () => { alive.current = false; searchTurn.current += 1; detailTurn.current += 1; searchController.current?.abort(); detailController.current?.abort(); saveController.current?.abort(); };
   }, []);
+  useEffect(() => {
+    const anchor = selected ? detailAnchor.current : result ? resultAnchor.current : null;
+    anchor?.focus({ preventScroll: true });
+    anchor?.scrollIntoView?.({ block: 'start', behavior: 'auto' });
+  }, [selected, result]);
   const resetSelection = () => { if (saveLock.current) return; detailController.current?.abort(); detailTurn.current += 1; setSelected(null); setSnapshot(null); setConfirmed(false); setDetailError(''); setPrintFeedback(''); setSaveState('idle'); setSaveFeedback(''); setRecipientIds([]); printer.current = null; };
   const search = async (next, offset = 0) => {
     if (saveLock.current) return;
@@ -71,13 +77,17 @@ function MobilePieceWorkspace({ sector }) {
     searchController.current = controller;
     setBusy(true); setError(''); setResult(null); setRequest({ ...next, offset });
     try {
-      const data = await searchMobilePieces({ query: next.query, filters: next.filters, limit: PAGE_SIZE, offset, sectorId: sector.id }, controller.signal);
+      const data = await withLabelDeadline(signal => searchMobilePieces({ query: next.query, filters: next.filters, limit: PAGE_SIZE, offset, sectorId: sector.id }, signal),
+        { signal: controller.signal, timeoutMs: 12000, timeoutMessage: 'A consulta demorou mais de 12 segundos. Tente um código, lote ou pedido para restringir a busca.' });
       if (!alive.current || turn !== searchTurn.current || controller.signal.aborted) return;
       if (data.sector_id !== sector.id || data.sector_generation !== sector.generation) throw new Error('O setor mudou. Faça uma nova busca.');
       setResult(data);
+      // A single search candidate may be inspected immediately; saving/printing still needs explicit confirmation.
+      if (data.rows.length === 1 && !data.has_more) void choose(data.rows[0]);
     } catch (cause) { if (alive.current && turn === searchTurn.current && !controller.signal.aborted) setError(cause.message || 'Não foi possível consultar as peças.'); }
     finally { if (alive.current && turn === searchTurn.current) setBusy(false); }
   };
+  searchAction.current = search;
   const submit = event => {
     event.preventDefault();
     try {
@@ -92,9 +102,14 @@ function MobilePieceWorkspace({ sector }) {
     searchController.current?.abort(); detailController.current?.abort();
     searchTurn.current += 1; detailTurn.current += 1;
     setBusy(false); setDetailsBusy(false); setResult(null); setRequest(null); setSelected(null); setSnapshot(null); printer.current = null;
-    setCaptureOpen(false); setQuery(value.query || ''); setFilters(value.filters || {}); setFiltersOpen(true);
-    setReference({ origin: value.origin, unassignedCodes: value.unassignedCodes || [] });
+    setCaptureOpen(false); setQuery(value.query || ''); setFilters(value.filters || {}); setFiltersOpen(false);
+    setReference({ origin: value.origin, unassignedCodes: value.unassignedCodes || [], suggestedFilters: value.suggestedFilters || {} });
     setConfirmed(false); setError(''); setSaveState('idle'); setSaveFeedback(''); setRecipientIds([]);
+    try {
+      const next = { query: (value.query || '').trim(), filters: buildMobilePieceFilters(value.filters || {}), origin: value.origin };
+      if (next.query || Object.keys(next.filters).length) void searchAction.current(next);
+      else setFiltersOpen(true);
+    } catch (cause) { setError(cause.message); setFiltersOpen(true); }
   }, []);
   const choose = async piece => {
     if (printLock.current || saveLock.current) return;
@@ -102,13 +117,17 @@ function MobilePieceWorkspace({ sector }) {
     detailController.current = controller;
     setSelected(piece.id); setSnapshot(null); setConfirmed(false); setDetailsBusy(true); setDetailError(''); setPrintFeedback(''); setSaveState('idle'); setSaveFeedback(''); setRecipientIds([]); printer.current = null;
     try {
-      const [data, module] = await Promise.all([
-        loadOrderConsultation({ kind: 'piece', id: piece.id, source: 'pcp' }, sector.id, controller.signal),
-        import('@/lib/exportPieceLabels'),
-      ]);
+      const data = await withLabelDeadline(signal => loadOrderConsultation({ kind: 'piece', id: piece.id, source: 'pcp' }, sector.id, signal),
+        { signal: controller.signal, timeoutMs: 12000, timeoutMessage: 'Os detalhes demoraram mais de 12 segundos. Toque em Conferir esta peça para tentar novamente.' });
       if (!alive.current || turn !== detailTurn.current || controller.signal.aborted) return;
       if (data.sector_id !== sector.id || !data.found || data.rows?.length !== 1 || data.rows[0].id !== piece.id) throw new Error('A peça não está mais disponível nesta consulta. Atualize a busca.');
-      printer.current = module.exportPieceLabels; setSnapshot(data);
+      // Details and saving a reference do not wait for the PDF engine download on a phone.
+      printer.current = async (...args) => {
+        const module = await import('@/lib/exportPieceLabels');
+        if (!alive.current || turn !== detailTurn.current || controller.signal.aborted) throw new DOMException('Impressão cancelada.', 'AbortError');
+        return module.exportPieceLabels(...args);
+      };
+      setSnapshot(data);
     } catch (cause) { if (alive.current && turn === detailTurn.current && !controller.signal.aborted) setDetailError(cause.message || 'Não foi possível conferir esta peça.'); }
     finally { if (alive.current && turn === detailTurn.current) setDetailsBusy(false); }
   };
@@ -146,19 +165,21 @@ function MobilePieceWorkspace({ sector }) {
       <label className="block space-y-2 text-sm font-semibold">Código, lote, pedido ou descrição<Input autoComplete="off" maxLength={120} placeholder="Rastreabilidade, usinagem, nome, cliente…" value={query} onChange={event => { setQuery(event.target.value); setConfirmed(false); }} className="min-h-12 text-base" /></label>
       <div className="grid grid-cols-2 gap-2"><Button type="submit" disabled={busy} className="min-h-12 gap-2">{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}Consultar</Button><Button type="button" variant="outline" className="min-h-12 gap-2" onClick={() => setCaptureOpen(true)}><Camera className="h-4 w-4" />Ler etiqueta</Button></div>
       <Button type="button" variant="ghost" aria-expanded={filtersOpen} className="min-h-11 w-full justify-between" onClick={() => setFiltersOpen(value => !value)}><span className="flex items-center gap-2"><SlidersHorizontal className="h-4 w-4" />Filtros e medidas reais</span><span>{filtersOpen ? 'Ocultar' : 'Abrir'}</span></Button>
-      {filtersOpen && <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{fields.map(([field, label]) => <label key={field} className="space-y-1 text-xs font-medium">{label}<Input aria-label={label} inputMode={['length', 'width', 'thickness'].includes(field) ? 'decimal' : 'text'} maxLength={80} value={filters[field] || ''} onChange={event => { setFilters(previous => ({ ...previous, [field]: event.target.value })); setConfirmed(false); }} className="min-h-11 text-base" /></label>)}<p className="col-span-2 text-xs text-muted-foreground sm:col-span-3">Medidas em mm, conforme cadastro, sem estimar a escala da foto. Os filtros se combinam para restringir os candidatos.</p></div>}
-      {extracted && <div role="note" className="space-y-2 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-xs"><p>Referências extraídas da etiqueta: confira possíveis erros de leitura. A foto não confirma o cliente nem a identidade física da peça.</p>{reference.unassignedCodes.length > 0 && <div className="flex flex-wrap gap-2"><span>Códigos sem título identificado:</span>{reference.unassignedCodes.map(code => <button key={code} type="button" className="break-all rounded border border-border px-2 py-1 font-mono" onClick={() => { setQuery(code); setConfirmed(false); }}>{code}</button>)}</div>}</div>}
-      {(query || Object.values(filters).some(Boolean)) && <button type="button" className="min-h-11 text-sm font-semibold text-muted-foreground" onClick={() => { setQuery(''); setFilters({}); setReference({ origin: 'manual', unassignedCodes: [] }); setConfirmed(false); }}>Limpar campos</button>}
-      <p className="text-xs text-muted-foreground">A consulta é iniciada pelo botão. Nenhuma coleta ou baixa de produção é registrada aqui.</p>
+      {filtersOpen && <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{fields.map(([field, label]) => <label key={field} className="space-y-1 text-xs font-medium">{label}<Input aria-label={label} inputMode={['length', 'width', 'thickness'].includes(field) ? 'decimal' : 'text'} maxLength={80} value={filters[field] || ''} onChange={event => { setFilters(previous => ({ ...previous, [field]: event.target.value })); setConfirmed(false); }} className="min-h-11 text-base" /></label>)}<p className="col-span-2 text-xs text-muted-foreground sm:col-span-3">Medidas em mm, conforme cadastro. Os filtros preenchidos se combinam; adicione apenas referências que conseguiu conferir.</p></div>}
+      {extracted && <div role="note" className="space-y-2 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-xs"><p>Referências extraídas da etiqueta: confira possíveis erros de leitura. A busca começa pela referência principal; textos adicionais ficam como sugestões para evitar que um erro de leitura esconda a peça.</p>{reference.unassignedCodes.length > 0 && <div className="flex flex-wrap gap-2"><span>Consultar outro código identificado:</span>{reference.unassignedCodes.map(code => <button key={code} type="button" className="min-h-11 break-all rounded border border-border px-2 py-1 font-mono" onClick={() => onReference({ ...reference, query: code, filters: {} })}>{code}</button>)}</div>}
+        {Object.keys(reference.suggestedFilters).length > 0 && <details><summary className="min-h-11 cursor-pointer py-3 font-semibold">Refinar com outros dados extraídos</summary><p className="mb-2">Toque somente nos dados corretos para adicioná-los aos filtros editáveis. Depois use Consultar.</p><div className="flex flex-wrap gap-2">{fields.filter(([field]) => reference.suggestedFilters[field]).map(([field, label]) => <button key={field} type="button" className="min-h-11 max-w-full break-words rounded border border-border px-2 py-1 text-left" onClick={() => { setFilters(previous => ({ ...previous, [field]: reference.suggestedFilters[field] })); setFiltersOpen(true); setConfirmed(false); }}>{label}: {reference.suggestedFilters[field]}</button>)}</div></details>}
+      </div>}
+      {(query || Object.values(filters).some(Boolean)) && <button type="button" className="min-h-11 text-sm font-semibold text-muted-foreground" onClick={() => { setQuery(''); setFilters({}); setReference({ origin: 'manual', unassignedCodes: [], suggestedFilters: {} }); setConfirmed(false); }}>Limpar campos</button>}
+      <p className="text-xs text-muted-foreground">Digite e toque Consultar, ou escolha uma referência no leitor. Um resultado único abre os detalhes para conferência. A consulta não registra coleta nem baixa.</p>
     </form>
     {error && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm">{error}</p>}
     {busy && <p role="status" className="text-sm text-muted-foreground">Consultando somente as peças autorizadas deste setor…</p>}
-    {result && <section className="space-y-3" aria-label="Resultados da busca"><div><h2 className="font-bold">{result.match_kind === 'exact_identifier' && !extractedResult ? 'Identificador exato localizado' : 'Candidatos para conferência'}</h2><p className="text-xs text-muted-foreground">{result.rows.length} peças nesta página da última busca.{extractedResult && ' Mesmo uma referência extraída com resultado único precisa ser conferida.'}{result.rows.length > 1 && ' Há mais de uma peça: confira lote, pedido, cliente e medidas.'}</p></div>
+    {result && <section ref={resultAnchor} tabIndex={-1} className="scroll-mt-4 space-y-3 focus:outline-none" aria-label="Resultados da busca"><div><h2 className="font-bold">{result.match_kind === 'exact_identifier' && !extractedResult ? 'Identificador exato localizado' : 'Candidatos para conferência'}</h2><p className="text-xs text-muted-foreground">{result.rows.length} peças nesta página da última busca.{extractedResult && ' Mesmo uma referência extraída com resultado único precisa ser conferida.'}{result.rows.length > 1 && ' Há mais de uma peça: confira lote, pedido, cliente e medidas.'}</p></div>
       {result.rows.length ? <div className="grid gap-3 sm:grid-cols-2">{result.rows.map(row => <PieceCard key={row.id} piece={row} selected={selected === row.id} onSelect={choose} />)}</div> : <p role="status" className="rounded-xl border border-dashed border-border p-5 text-sm">Nenhuma peça corresponde aos dados informados no setor atual. Confira a referência ou reduza os filtros.</p>}
       {(request.offset > 0 || result.has_more) && <div className="flex flex-wrap items-center justify-between gap-2 text-xs"><span>Página {Math.floor(request.offset / PAGE_SIZE) + 1}</span><div className="flex gap-2"><Button type="button" variant="outline" disabled={busy || request.offset === 0} onClick={() => search(request, Math.max(0, request.offset - PAGE_SIZE))}><ChevronLeft className="mr-1 h-4 w-4" />Anterior</Button><Button type="button" variant="outline" disabled={busy || !result.has_more || request.offset + PAGE_SIZE > MAX_OFFSET} onClick={() => search(request, request.offset + PAGE_SIZE)}>Próxima<ChevronRight className="ml-1 h-4 w-4" /></Button></div></div>}
       {result.has_more && request.offset + PAGE_SIZE > MAX_OFFSET && <p className="text-sm text-muted-foreground">Refine lote, pedido ou descrição para continuar. A consulta limita páginas para manter o carregamento rápido.</p>}
     </section>}
-    {selected && <section aria-label="Conferência da peça selecionada" className="space-y-4 rounded-2xl border border-primary/30 bg-card p-4"><div className="flex items-center justify-between gap-2"><h2 className="text-lg font-bold">Confirme antes de salvar ou imprimir</h2><Button type="button" variant="ghost" size="icon" disabled={printing || saveState === 'saving'} aria-label="Fechar detalhes da peça" onClick={resetSelection}><X /></Button></div>
+    {selected && <section ref={detailAnchor} tabIndex={-1} aria-label="Conferência da peça selecionada" className="scroll-mt-4 focus:outline-none space-y-4 rounded-2xl border border-primary/30 bg-card p-4"><div className="flex items-center justify-between gap-2"><h2 className="text-lg font-bold">Detalhes da peça · confira antes de etiquetar</h2><Button type="button" variant="ghost" size="icon" disabled={printing || saveState === 'saving'} aria-label="Fechar detalhes da peça" onClick={resetSelection}><X /></Button></div>
       {detailsBusy && loadingNote}{detailError && <p role="alert" className="text-sm text-destructive">{detailError}</p>}
       {piece && <><div><p className="text-xl font-bold text-primary">Pedido {piece.order_number || 'Não informado'} · Lote {piece.general_lot_code || 'Não informado'}</p><p className="mt-2 font-bold">{piece.piece_name}</p><p className="mt-1 text-sm">Cliente: <strong>{piece.customer_name || 'Não informado'}</strong></p><p className="text-sm">Ambiente: <strong>{piece.environment || piece.environment_name || 'Não informado'}</strong></p><p className="mt-2 break-all font-mono text-sm">Rastreabilidade: {piece.traceability_code || 'Sem código físico'}</p>{!isGeneratedPieceCode(piece.traceability_code) && <PieceSearchBarcode value={piece.traceability_code} />}<p className="mt-2 break-all text-sm">Usinagem: {pieceMachiningText(piece) || 'Não informada'}</p><p className="mt-1 text-sm">Material: <strong>{piece.material || 'Não informado'}</strong> · Cor: <strong>{piece.color || 'Não informada'}</strong></p></div>
         <Suspense fallback={loadingNote}><PieceDrawingPreview piece={piece} sector={sector} /></Suspense>

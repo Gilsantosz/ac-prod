@@ -1,0 +1,8 @@
+{
+  "migration": "20261023155347_mobile_piece_search_input_terms.sql",
+  "previous_body_md5": "ac813594d2fcc4c9bf31167c6fc19af4",
+  "body_md5": "649939a08cca640184c58bfb611aac8e",
+  "helper_body_md5": "9ac2be2f1e101d0615ef131695611ab3",
+  "migration_sha256": "62b8f03a380bc0b7056a779dc14971817c3d406a58c128909849e95984414178",
+  "rollback_sha256": "4f283a74f69490a29da02439c9414684321b53ecea8c64b1ff6874535859d6a5"
+}
