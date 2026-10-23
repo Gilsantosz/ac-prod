@@ -23,7 +23,7 @@ export function createMobileLabelRecognizer({
   };
   return {
     dispose,
-    async recognize(file, { signal, onProgress = () => {} } = {}) {
+    async recognize(file, { signal, onProgress = () => {}, onBarcodes = () => {} } = {}) {
       assertPiecePhoto(file);
       if (disposed) throw abortError();
       if (busy) throw new Error('Aguarde o reconhecimento atual ou cancele a leitura.');
@@ -41,12 +41,13 @@ export function createMobileLabelRecognizer({
         active();
         // Decode a bounded local canvas, rather than passing arbitrary user URLs to OCR.
         if (typeof createImageBitmap === 'function') {
-          bitmap = await createImageBitmap(file);
-          if (disposed || signal?.aborted) bitmap.close?.();
+          try { bitmap = await createImageBitmap(file); }
+          catch { active(); /* Some mobile browsers expose this API but reject otherwise valid photos. */ }
+          if (bitmap && (disposed || signal?.aborted)) bitmap.close?.();
         }
-        else {
-          url = URL.createObjectURL(file); image = new Image(); image.src = url;
-          await new Promise((resolve, reject) => { rejectImage = reject; image.onload = resolve; image.onerror = () => reject(new Error('Não foi possível abrir esta foto. Use JPG ou PNG.')); });
+        if (!bitmap) {
+          active(); url = URL.createObjectURL(file); image = new Image();
+          await new Promise((resolve, reject) => { rejectImage = reject; image.onload = resolve; image.onerror = () => reject(new Error('Não foi possível abrir esta foto. Use JPG ou PNG.')); image.src = url; });
         }
         active();
         const source = bitmap || image, width = source.width, height = source.height;
@@ -59,7 +60,8 @@ export function createMobileLabelRecognizer({
         onProgress('Procurando códigos de barras na foto…');
         const decoded = await decodeBarcodes(canvas, { signal: workSignal, budgetMs: 3000 });
         const barcodes = decoded.barcodes;
-        active(); onProgress('Lendo o texto da etiqueta neste aparelho…');
+        active(); if (barcodes.length) onBarcodes(barcodes.slice(0, 8));
+        onProgress('Lendo o texto da etiqueta neste aparelho…');
         let text = '', warning = decoded.timedOut ? 'A leitura de barras excedeu o tempo disponível; confira as referências extraídas do texto.' : '';
         try {
           active();

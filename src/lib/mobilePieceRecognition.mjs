@@ -9,39 +9,64 @@ export function assertPiecePhoto(file) {
   }
 }
 
-/** OCR supplies editable evidence, never an identity decision or a measured physical dimension. */
+/** OCR supplies editable references, never an identity decision or a measured physical dimension. */
 export function parsePieceLabelText(value) {
-  const text = clean(value).slice(0, 6000);
-  const fields = {};
+  const text = clean(value).slice(0, 6000), fields = {};
   const aliases = [
-    ['traceability', /^(?:c[oó]digo\s+(?:de\s+)?(?:rastreabilidade|rastreio|barras)|rastreabilidade|rastreio)\s*:?\s*/i],
-    ['machining', /^(?:c[oó]digo\s+(?:de\s+)?usinagem|usinagem)(?:\s+(?:lado\s+)?[ab])?\s*:?\s*/i],
+    ['traceability', /^(?:c[oó]digos?\s+(?:de\s+)?(?:rastreabilidade|rastreio|barras)|rastreabilidade|rastreio)\s*:?\s*/i],
+    ['machining', /^(?:c[oó]digos?\s+(?:de\s+)?usinagem|usinagem)(?:\s+(?:lado\s+)?[ab])?\s*:?\s*/i],
     ['lot', /^lote(?:\s+geral)?\s*:?\s*/i], ['order', /^pedido\s*:?\s*/i],
-    ['customer', /^cliente\s*:\s*/i], ['name', /^pe[çc]a\s*:\s*/i],
+    ['customer', /^cliente\s*:\s*/i], ['name', /^pe[çc]as?\s*:\s*/i],
     ['color', /^cor(?:\s*\/\s*cava)?\s*:\s*/i], ['material', /^material\s*:\s*/i],
     ['dimensions', /^medidas\s*:\s*/i],
   ];
+  const inline = /(?:^|[|;]?\s+)(?:c[oó]digos?\s+(?:de\s+)?(?:rastreabilidade|rastreio|barras|usinagem)(?:\s+(?:lado\s+)?[ab])?|rastreabilidade|rastreio|usinagem(?:\s+(?:lado\s+)?[ab])?|lote(?:\s+geral)?|pedido|cliente|pe[çc]as?|cor(?:\s*\/\s*cava)?|material|medidas|qtd\.?|quantidade|ambiente|m[oó]d\.?|roteiro|id\s+pcp)\s*:\s*/gi;
+  const headers = /c[oó]digos?\s+(?:de\s+)?(?:rastreabilidade|rastreio|barras|usinagem)/gi;
+  const validCode = found => /^[\p{L}\p{N}][\p{L}\p{N}._/-]{2,119}$/u.test(found) && /\d/.test(found) && !/^\d{2}\/\d{2}\/\d{4}$/.test(found);
   const lines = text.split(/\r?\n/).map(clean).filter(Boolean);
   const recognized = line => aliases.find(([, expression]) => expression.test(line));
+  const store = (field, found) => {
+    found = clean(found).replace(/^[|;]\s*|\s*[|;]$/g, '');
+    if (!found || fields[field]) return;
+    if (['traceability', 'machining', 'lot', 'order'].includes(field) && !validCode(found)) return;
+    if (['lot', 'order'].includes(field) && found.length > 80) return;
+    fields[field] = found.slice(0, 240);
+  };
   for (let index = 0; index < lines.length; index += 1) {
-    const match = recognized(lines[index]);
+    const line = lines[index], matches = [...line.matchAll(inline)];
+    if (matches.length) {
+      for (let part = 0; part < matches.length; part += 1) {
+        const match = matches[part], label = clean(match[0]).replace(/^[|;]\s*/, ''), definition = recognized(label);
+        if (!definition) continue; // Known non-search labels terminate the preceding field, e.g. Qtd.
+        let found = line.slice(match.index + match[0].length, matches[part + 1]?.index ?? line.length);
+        if (!clean(found) && matches.length === 1 && lines[index + 1] && !recognized(lines[index + 1])) found = lines[index + 1];
+        store(definition[0], found);
+      }
+      continue;
+    }
+    const match = recognized(line);
     if (!match) continue;
-    const [field, expression] = match;
-    let found = clean(lines[index].replace(expression, ''));
+    // Two barcode headings share a row on the printed label. Without spatial evidence,
+    // the next row's two values cannot safely be attributed to either heading.
+    if ([...line.matchAll(headers)].length > 1) continue;
+    let found = clean(line.replace(match[1], ''));
     if (!found && lines[index + 1] && !recognized(lines[index + 1])) found = lines[index + 1];
-    // Keep only the labeled value; another field on the same printed line is not part of a code.
-    found = clean(found.split(/\s*\|\s*|\s+(?=(?:Lote|Pedido|Cliente|Ambiente|Medidas|Material|Cor|M[oó]d\.?|Roteiro)\s*:)/i)[0]);
-    if (found && !fields[field]) fields[field] = found.slice(0, 240);
+    store(match[0], found);
   }
   if (fields.dimensions) {
     const match = /^(\d+(?:[.,]\d+)?)\s*[x×]\s*(\d+(?:[.,]\d+)?)\s*[x×]\s*(\d+(?:[.,]\d+)?)\s*(?:mm)?$/i.exec(fields.dimensions);
     if (match) [fields.length, fields.width, fields.thickness] = match.slice(1).map(value => value.replace(',', '.'));
   }
-  const unassignedCodes = [...new Set(lines.filter(line => /^\d{5,40}$/.test(line) || /^[a-z]{2,}\d*[.\d][a-z\d.-]{3,}$/i.test(line)))].slice(0, 8);
-  const filters = Object.fromEntries(['lot', 'order', 'machining', 'customer', 'name', 'color', 'material', 'length', 'width', 'thickness']
+  const unassignedCodes = [...new Set(lines.flatMap(line => line.split(/\s+/)).map(token => token.replace(/^[|;:]+|[|;:,]+$/g, '')).filter(token =>
+    /^\d{5,40}$/.test(token) || (/^[a-z]{2,}[a-z\d._/-]{3,}$/i.test(token) && /\d/.test(token))))].slice(0, 8);
+  const suggestedFilters = Object.fromEntries(['lot', 'order', 'machining', 'customer', 'name', 'color', 'material', 'length', 'width', 'thickness']
     .filter(field => fields[field]).map(field => [field, fields[field]]));
-  return { text, fields, filters, query: fields.traceability || '', unassignedCodes,
-    hasReferences: Boolean(fields.traceability || Object.keys(filters).length || unassignedCodes.length) };
+  const query = fields.traceability || fields.machining || '';
+  // OCR errors in an unrelated description/color must not veto a valid code with an AND filter.
+  const filters = query ? {} : fields.order ? { order: fields.order, ...(fields.lot ? { lot: fields.lot } : {}) }
+    : fields.lot ? { lot: fields.lot } : fields.customer ? { customer: fields.customer } : fields.name ? { name: fields.name } : {};
+  return { text, fields, filters, suggestedFilters, query, unassignedCodes,
+    hasReferences: Boolean(query || Object.keys(suggestedFilters).length || unassignedCodes.length) };
 }
 
 export function mobilePieceMeasures(piece = {}) {

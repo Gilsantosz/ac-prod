@@ -18,7 +18,7 @@ describe('reconhecimento local e cancelável da etiqueta', () => {
     const reader = createMobileLabelRecognizer({ createOcr, decodeBarcodes });
     expect(createOcr).not.toHaveBeenCalled(); expect(decodeBarcodes).not.toHaveBeenCalled();
     const answer = await reader.recognize(file());
-    expect(answer).toMatchObject({ query: '0010012989', filters: { order: '00143364' }, barcodes: [] });
+    expect(answer).toMatchObject({ query: '0010012989', filters: {}, suggestedFilters: { order: '00143364' }, barcodes: [] });
     const options = createOcr.mock.calls[0][0];
     for (const field of ['workerPath', 'corePath', 'langPath']) expect(new URL(options[field]).origin).toBe(window.location.origin);
     expect(recognize.mock.calls[0][0]).toBeInstanceOf(Uint8Array);
@@ -64,5 +64,20 @@ describe('reconhecimento local e cancelável da etiqueta', () => {
     const createOcr = vi.fn(), decodeBarcodes = vi.fn();
     await expect(createMobileLabelRecognizer({ createOcr, decodeBarcodes }).recognize(file())).rejects.toThrow('24 megapixels');
     expect(createOcr).not.toHaveBeenCalled(); expect(decodeBarcodes).not.toHaveBeenCalled(); expect(close).toHaveBeenCalledOnce();
+  });
+  it('offers already decoded barcodes before a slow OCR job completes, without selecting one automatically', async () => {
+    const job = deferred(), controller = new AbortController(), onBarcodes = vi.fn();
+    const reader = createMobileLabelRecognizer({ createOcr: () => ({ initialize: async () => {}, terminate: vi.fn(), recognize: () => job.promise }), decodeBarcodes: async () => ({ barcodes: ['0010012989', 'LAT00360661A'] }) });
+    const pending = reader.recognize(file(), { signal: controller.signal, onBarcodes }); const rejected = expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    await vi.waitFor(() => expect(onBarcodes).toHaveBeenCalledWith(['0010012989', 'LAT00360661A'])); controller.abort(); await rejected; job.resolve({ data: { text: '' } });
+  });
+  it('falls back to HTML image decoding if createImageBitmap exists but rejects a valid mobile photo', async () => {
+    vi.stubGlobal('createImageBitmap', vi.fn(async () => { throw new Error('Unsupported image decoder'); }));
+    const revoke = vi.fn(), RealURL = globalThis.URL;
+    class LocalURL extends RealURL { static createObjectURL() { return 'blob:local-photo'; } static revokeObjectURL(value) { revoke(value); } }
+    vi.stubGlobal('URL', LocalURL);
+    vi.stubGlobal('Image', class { width = 1200; height = 800; set src(_value) { queueMicrotask(() => this.onload()); } });
+    const reader = createMobileLabelRecognizer({ createOcr: () => ({ initialize: async () => {}, terminate: vi.fn(), recognize: async () => ({ data: { text: 'Cliente: TESTE' } }) }), decodeBarcodes: async () => ({ barcodes: [] }) });
+    expect((await reader.recognize(file())).filters).toEqual({ customer: 'TESTE' }); expect(revoke).toHaveBeenCalledWith('blob:local-photo');
   });
 });
