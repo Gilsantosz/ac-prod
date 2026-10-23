@@ -4,12 +4,13 @@ import { Button } from "@/components/ui/button";
 import { usePeopleWorkspace } from "@/hooks/usePeopleWorkspace";
 import { getUnitLabel } from '@/lib/productionUnitRules';
 import { getWorkspaceContext } from "@/lib/sectorWorkspaceRuntime.mjs";
-import PeopleRecordEditor from "@/components/people/PeopleRecordEditor";
+import { LazyPeopleRecordEditor as PeopleRecordEditor } from "@/components/people/peopleLazy";
 import PeopleCapacityExport from "@/components/people/PeopleCapacityExport";
-import PeopleLsmSourcePanel from "@/components/people/PeopleLsmSourcePanel";
-import PeopleIndustrialPlanningPanel from "@/components/people/PeopleIndustrialPlanningPanel";
+import { LazyPeopleLsmSourcePanel as PeopleLsmSourcePanel } from "@/components/people/peopleLazy";
+import { LazyPeopleIndustrialPlanningPanel as PeopleIndustrialPlanningPanel } from "@/components/people/peopleLazy";
 import PeopleTeamProductionGuide from "@/components/people/PeopleTeamProductionGuide";
 import { registeredPeopleTeam } from '@/lib/peopleRegisteredTeam';
+import PeopleControlImpact from '@/components/people/PeopleControlImpact';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { scenarioInputsCurrent } from "@/lib/peopleScenarios";
 import {
@@ -36,17 +37,19 @@ export default function PeopleCapacity() {
 }
 function CapacityPage() {
   const filters = usePeopleFilters();
+  const [showAnalysis, setShowAnalysis] = useState(() => ['models', 'scenarios', 'industrial'].includes(new URLSearchParams(filters.query).get('tab')));
+  const [editor, setEditor] = useState(null);
   const workspace = usePeopleWorkspace({
     from: filters.from,
     to: filters.to,
     cell: filters.cells,
     shift: filters.shifts,
+    capacity: showAnalysis, goals: showAnalysis, detail: showAnalysis || !!editor,
     enabled: !filters.invalid && !filters.sectorMismatch,
   });
   const data = workspace.data || {};
   const registeredTeam = registeredPeopleTeam({ ...data, cells: getWorkspaceContext()?.cells || [] }, { from: filters.from, to: filters.to, cells: filters.cells, shifts: filters.shifts });
   const [tab, setTab] = useState(()=>['coverage','models','scenarios','industrial'].includes(new URLSearchParams(filters.query).get('tab'))?new URLSearchParams(filters.query).get('tab'):'coverage');
-  const [editor, setEditor] = useState(null);
   const [scenarioId, setScenarioId] = useState("");
   const [distributionId,setDistributionId]=useState(null);
   const [controlError,setControlError]=useState('');
@@ -80,8 +83,8 @@ function CapacityPage() {
       workspace={workspace}
       actions={
         <>
-          <PeopleCapacityExport workspace={workspace} filters={filters} />
-          {manageScenarios && (
+          {showAnalysis && <PeopleCapacityExport workspace={workspace} filters={filters} />}
+          {showAnalysis && manageScenarios && (
             <Button
               className="people-button"
               onClick={() => setEditor({ entity: "scenario" })}
@@ -97,7 +100,9 @@ function CapacityPage() {
         filters={filters}
         cells={getWorkspaceContext()?.cells || []}
       />
-      <CompletenessNotice capacity={data.capacity} />
+      <PeopleControlImpact data={data} filters={filters} />
+      <Button variant="outline" aria-expanded={showAnalysis} onClick={() => setShowAnalysis(value => !value)}>{showAnalysis ? 'Fechar análise detalhada' : 'Analisar horas, metas e modelos'}</Button>
+      {showAnalysis && <CompletenessNotice capacity={data.capacity} />}
       <details className="rounded-xl border border-border bg-card p-4">
         <summary className="cursor-pointer font-semibold">Equipe cadastrada · {registeredTeam.length} colaboradores</summary>
         <p className="my-3 text-sm text-muted-foreground">Os cadastros de Operadores e Pessoas alimentam esta equipe. Confirme as escalas do período para calcular as horas e a cobertura.</p>
@@ -107,7 +112,7 @@ function CapacityPage() {
         ]} empty="Nenhum colaborador nos filtros selecionados." />
       </details>
       {controlError&&<p role="alert" className="text-destructive">{controlError}</p>}
-      <div className="people-kpis">
+      {showAnalysis && <><div className="people-kpis">
         <PeopleStatCard
           label="Horas da equipe base"
           value={totals.scheduled_hours}
@@ -440,6 +445,7 @@ function CapacityPage() {
         <PeopleLsmSourcePanel enabled={data.permissions?.manage_hr_records===true} filters={filters}/>
       </>}
       {distributionRow&&<Dialog open onOpenChange={open=>!open&&setDistributionId(null)}><DialogContent className="max-w-xl"><DialogHeader><DialogTitle>Metas por pessoa · {distributionRow.cell}</DialogTitle><DialogDescription>Divisão da meta nativa entre os participantes com jornada disponível neste turno. Alterar a distribuição mantém a meta da célula e preserva a produção coletiva registrada.</DialogDescription></DialogHeader><p className="text-sm">Meta da célula: {fmtNumber(distributionRow.goal)}</p>{!distributionRow.goal_distribution_complete&&<Notice warning title="Distribuição ainda indisponível" text="Confirme as jornadas e os participantes. A falta de dados não corresponde a uma meta individual igual a zero."/>}<PeopleTable rows={(distributionRow.person_goals||[]).map(person=>({...person,id:person.employee_id}))} columns={[{key:'name',label:'Participante'},{key:'goal',label:'Meta planejada',render:person=>fmtNumber(person.goal)}]} empty="Sem participantes confirmados para distribuir a meta."/><Button variant="outline" onClick={()=>setDistributionId(null)}>Fechar</Button></DialogContent></Dialog>}
+      </>}
       {editor && canEditPeopleEntity(data.permissions, editor.entity) && (
         <PeopleRecordEditor
           key={`${editor.entity}:${editor.record?.id || "new"}`}

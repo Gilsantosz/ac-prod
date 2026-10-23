@@ -21,17 +21,18 @@ import { peopleOriginUrl } from "@/lib/peopleDashboardNavigation";
 import PeopleDashboardHorizon from "@/components/people/PeopleDashboardHorizon";
 import PeopleDecisionDashboard from "@/components/people/PeopleDecisionDashboard";
 import PeopleDecisionDetail from "@/components/people/PeopleDecisionDetail";
-import PeopleCharts from "@/components/people/PeopleCharts";
-import PeopleLsmSourcePanel from "@/components/people/PeopleLsmSourcePanel";
-import PeopleIndustrialPlanningPanel from "@/components/people/PeopleIndustrialPlanningPanel";
+import { LazyPeopleCharts as PeopleCharts } from "@/components/people/peopleLazy";
+import { LazyPeopleLsmSourcePanel as PeopleLsmSourcePanel } from "@/components/people/peopleLazy";
+import { LazyPeopleIndustrialPlanningPanel as PeopleIndustrialPlanningPanel } from "@/components/people/peopleLazy";
 import PeopleDeleteDialog from "@/components/people/PeopleDeleteDialog";
 import { usePeopleWorkspace } from "@/hooks/usePeopleWorkspace";
 import { getUnitLabel } from "@/lib/productionUnitRules";
 import { getWorkspaceContext } from "@/lib/sectorWorkspaceRuntime.mjs";
-import PeopleRecordEditor from "@/components/people/PeopleRecordEditor";
-import PeopleImportDialog from "@/components/people/PeopleImportDialog";
+import { LazyPeopleRecordEditor as PeopleRecordEditor } from "@/components/people/peopleLazy";
+import { LazyPeopleImportDialog as PeopleImportDialog } from "@/components/people/peopleLazy";
 import PeopleCapacityExport from "@/components/people/PeopleCapacityExport";
-import PeopleConfiguration from "@/components/people/PeopleConfiguration";
+import { LazyPeopleConfiguration as PeopleConfiguration } from "@/components/people/peopleLazy";
+import PeopleControlOverview from '@/components/people/PeopleControlOverview';
 import {
   PeopleScope,
   PeoplePageShell,
@@ -59,12 +60,15 @@ export default function PeopleOverview() {
   return <PeopleScope component={Overview} />;
 }
 function Overview() {
-  const filters = usePeopleFilters({ dashboard: true });
+  const filters = usePeopleFilters();
   const scope = getWorkspaceContext();
   const params = new URLSearchParams(filters.query);
   const requestedSector = params.get("sector");
   const sectorMismatch = !!requestedSector && requestedSector !== scope?.id;
   const references = params.get("tab") === "references";
+  const analysis = params.get('view') === 'analysis' || !!params.get('detail');
+  const [editor, setEditor] = useState(null);
+  const [importOpen, setImportOpen] = useState(false);
   const workspace = usePeopleWorkspace({
     from: filters.from,
     to: filters.to,
@@ -72,12 +76,14 @@ function Overview() {
     shift: filters.shifts.length > 1 ? filters.shifts : filters.shift,
     capacity: false,
     goals: false,
+    detail: references || analysis || !!editor || importOpen,
     enabled: !filters.invalid && !sectorMismatch,
   });
   const extra = usePeopleDashboardSources({
     from: filters.from,
     to: filters.to,
-    enabled: !references && !filters.invalid && !sectorMismatch &&
+    includePcp: params.get('pcp') === '1',
+    enabled: analysis && !references && !filters.invalid && !sectorMismatch &&
       workspace.data?.permissions?.view_capacity === true &&
       workspace.data?.config?.pilot_enabled === true,
   });
@@ -97,10 +103,10 @@ function Overview() {
       }),
     };
   }, [workspace.data, sources.production, filters.from, filters.to, filters.cells, filters.shifts, filters.invalid, sectorMismatch, scope?.cells]);
-  const insights = useMemo(() => buildPeopleDashboardInsights({
+  const insights = useMemo(() => analysis ? buildPeopleDashboardInsights({
     data, filters: { ...filters, operator: params.get("operator") || "", deadlineDays: params.get("deadlineDays") || 90 },
     today: civilToday(), sources,
-  }), [data, filters.query, filters.from, filters.to, sources]);
+  }) : null, [analysis, data, filters.query, filters.from, filters.to, sources]);
   const effectiveQuery = new URLSearchParams(filters.query);
   effectiveQuery.set("from", filters.from);
   effectiveQuery.set("to", filters.to);
@@ -108,15 +114,13 @@ function Overview() {
     query: effectiveQuery.toString(), sectorId: scope?.id,
     revision: data.revision, overrides,
   });
-  const pageWorkspace = { ...workspace, data,
+  const pageWorkspace = { ...workspace, data: workspace.data ? data : undefined,
     refetch: () => Promise.all([workspace.refetch(), extra.refetch()]),
   };
   const detailId = params.get("detail") || "";
   const originRevision = params.get("source_revision");
   const revisionChanged = originRevision && data.revision != null && String(data.revision) !== originRevision;
   const [search, setSearch] = useState("");
-  const [editor, setEditor] = useState(null);
-  const [importOpen, setImportOpen] = useState(false);
   const [deleting, setDeleting] = useState(null);
   const [showInactive, setShowInactive] = useState(false);
   const operatorId = new URLSearchParams(filters.query).get("operator") || "";
@@ -144,6 +148,9 @@ function Overview() {
   const employmentRows = (data.employments || []).filter((item) =>
     employees.some((person) => person.id === item.employee_id),
   );
+  if (!references && !analysis) return <PeopleControlOverview workspace={pageWorkspace} filters={filters} mode={params.get('view') === 'team' ? 'team' : 'summary'} onMode={view => filters.setFilters({ view, detail: '', source_revision: '' })} onNew={() => setEditor({ entity: 'employee' })} onEdit={record => setEditor({ entity: 'employee', record })} onReferences={manage || scheduling ? () => filters.setFilter('tab', 'references') : null}>
+    {editor && canEditPeopleEntity(data.permissions, editor.entity) && <PeopleRecordEditor key={`${editor.entity}:${editor.record?.id || 'new'}`} {...editor} workspace={pageWorkspace} onClose={() => setEditor(null)} />}
+  </PeopleControlOverview>;
   if (references && !sectorMismatch && !filters.invalid)
     return (
       <PeoplePageShell
@@ -174,6 +181,7 @@ function Overview() {
       sectorControl={<SectorSwitcher compact ariaLabel="Selecionar setor do painel" />}
       actions={
         <>
+          <Button variant="outline" onClick={() => filters.setFilters({ view: 'summary', detail: '', tab: '' })}>Voltar ao controle da equipe</Button>
           <PeopleCapacityExport workspace={pageWorkspace} filters={filters} className="people-button-outline" />
           {(manage || scheduling) && (
             <DropdownMenu>
@@ -212,6 +220,7 @@ function Overview() {
         search={search}
         onSearch={setSearch}
       />
+      {analysis && <Button variant="outline" onClick={() => filters.setFilter('pcp', params.get('pcp') === '1' ? '' : '1')}>{params.get('pcp') === '1' ? 'Ocultar integração com PCP' : 'Consultar integração com PCP'}</Button>}
       {sectorMismatch ? (
         <Notice warning title="O link pertence a outro setor" text="Selecione o setor de origem antes de abrir este indicador. O painel não mistura bases de setores diferentes.">
           <Button variant="outline" className="mt-2" onClick={() => filters.setFilters({ sector: "", detail: "", source_revision: "" })}>Abrir o setor atual</Button>

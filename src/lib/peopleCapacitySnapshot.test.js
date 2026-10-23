@@ -102,6 +102,13 @@ const snapshot = (data = base(), options = {}) =>
   });
 
 describe("projeção RH com DTO real e motor canônico de metas", () => {
+  it('includes an internally confirmed control period in projected hours and excludes a draft plan', () => {
+    const data = base();
+    data.vacations = [{ employee_id: 'p0', start_date: date, end_date: date, status: 'draft', control_confirmed: true }];
+    expect(snapshot(data).totals.vacation_hours).toBe(8);
+    data.vacations[0].control_confirmed = false;
+    expect(snapshot(data).totals.vacation_hours).toBe(0);
+  });
   it.each([
     ["Pacific/Auckland", 66, 10],
     ["Pacific/Honolulu", 61, 15],

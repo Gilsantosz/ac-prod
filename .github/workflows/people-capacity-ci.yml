@@ -12,6 +12,8 @@ on:
       - 'src/pages/SystemSettings*'
       - 'supabase/migrations/*people_capacity*'
       - 'supabase/migrations/*people_industrial_planning*'
+      - 'supabase/migrations/*people_control*'
+      - 'tests/people-control/**'
       - 'tests/hr/**'
       - 'tests/e2e/people-capacity.spec.js'
       - 'scripts/assertPeopleRelease.mjs'
@@ -27,6 +29,8 @@ on:
       - 'src/hooks/usePeopleDashboardSources*'
       - 'supabase/migrations/*people_capacity*'
       - 'supabase/migrations/*people_industrial_planning*'
+      - 'supabase/migrations/*people_control*'
+      - 'tests/people-control/**'
       - 'tests/hr/**'
       - '.github/workflows/people-capacity-ci.yml'
 permissions:
@@ -86,6 +90,8 @@ jobs:
       - run: npm run test:unit -- src/lib/peopleOperatorLink.test.js src/lib/peopleLsmWorkbook.test.js src/lib/peopleVisualizations.test.js src/pages/Operators.employee.test.jsx
       - run: npm run test:unit -- src/lib/peopleCapacityDomain.test.js src/lib/peopleCapacitySnapshot.test.js src/lib/peopleWorkspaceService.test.js src/lib/peopleCapacityReport.test.js src/lib/peopleImportPreview.test.js src/lib/peopleScenarios.test.js src/lib/peoplePcpCapacity.test.js src/lib/peopleDashboard*.test.js src/lib/dailySummaryData.dashboard.test.js src/hooks/usePeopleDashboardSources.test.jsx src/components/people src/config/appRoutes.test.js src/pages/SystemSettings.test.jsx
       - run: npm run test:unit -- src/hooks/usePeopleWorkspace.test.jsx src/hooks/usePeopleLsmSource.test.jsx src/lib/peopleGoalContextQuery.test.js src/lib/peopleIndustrialPlanning.test.js src/lib/peopleWorkspaceLoading.performance.test.js
+      - run: npm run test:unit -- src/lib/peopleControlImpact.test.js src/components/operators/OperatorList.test.jsx src/pages/ReplacementPage.history.test.jsx src/lib/__tests__/replacementCanonicalService.test.js src/lib/reports/replacementReportData.test.js
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e -- tests/e2e/people-capacity.spec.js --workers=1
       - run: npm run build
+

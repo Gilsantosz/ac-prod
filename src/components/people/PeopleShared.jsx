@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useSearchParams, useLocation } from "react-router-dom";
+import { canUserViewRoute } from '@/config/appRoutes';
 import {
   AlertTriangle,
   Info,
@@ -92,6 +93,7 @@ export function PeoplePageShell({
 }) {
   const scope = getWorkspaceContext();
   const [params, setParams] = useSearchParams();
+  const location = useLocation();
   const originSector = params.get("sector");
   if (originSector && originSector !== scope?.id) return (
     <main className={`people-page ${className}`}>
@@ -132,6 +134,19 @@ export function PeoplePageShell({
           {actions}
         </div>
       </header>
+      <nav className="people-module-nav" aria-label="Pessoas e capacidade">
+        {[
+          ['/pessoas-capacidade', 'Pessoas'], ['/ferias', 'Férias'], ['/calendario-pessoas', 'Calendário'], ['/ausencias', 'Ausências'], ['/capacidade-pessoas', 'Capacidade'],
+        ].filter(([path]) => !workspace.user || canUserViewRoute(workspace.user, path)).map(([path, label]) => {
+          const next = new URLSearchParams();
+          for (const [key, value] of params) if (['from', 'to', 'cell', 'shift', 'year'].includes(key)) next.append(key, value);
+          if (workspace.data?.from) next.set('from', workspace.data.from);
+          if (workspace.data?.to) next.set('to', workspace.data.to);
+          if (!next.has('year') && next.get('from')) next.set('year', next.get('from').slice(0, 4));
+          if (scope?.id) next.set('sector', scope.id);
+          return <Link key={path} to={`${path}?${next}`} aria-current={location.pathname === path ? 'page' : undefined}>{label}</Link>;
+        })}
+      </nav>
       <div className="people-page-meta flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
         <div className="inline-flex items-center gap-2">
           <ShieldCheck className="size-4" />
@@ -146,7 +161,7 @@ export function PeoplePageShell({
             : "Aguardando confirmação da base"}
         </span>
       </div>
-      {workspace.error ? (
+      {workspace.error && !workspace.data ? (
         <div role="alert" className="people-notice people-notice-warning">
           <AlertTriangle className="mt-0.5 size-5 shrink-0" />
           <div>
@@ -170,13 +185,14 @@ export function PeoplePageShell({
         </div>
       ) : (
         <>
-          {!workspace.data?.permissions?.manage_hr_records && (
+          {workspace.error && workspace.data && <Notice warning title="A atualização não foi concluída" text="Os dados exibidos são da última consulta deste setor. Use Atualizar para tentar novamente." />}
+          {!workspace.data?.control_mode && !workspace.data?.permissions?.manage_hr_records && (
             <Notice
               title="Visão operacional"
               text="Esta consulta mostra a disponibilidade autorizada. Os cadastros e documentos de RH exigem uma permissão específica."
             />
           )}
-          {workspace.data?.config?.pilot_enabled === false && (
+          {!workspace.data?.control_mode && workspace.data?.config?.pilot_enabled === false && (
             <Notice
               warning
               title="Base em preparação"

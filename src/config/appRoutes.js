@@ -436,7 +436,7 @@ export const activeAppRoutes = appRoutes.filter((route) => !isRouteOnStandby(rou
 
 const PAGE_ACCESS_OVERRIDES = {
   '/pessoas-capacidade': { viewPermission: 'view_people_capacity', legacyViewPermission: 'view_dashboards', editPermission: 'manage_hr_records' },
-  '/ferias': { viewPermission: 'view_people_capacity', legacyViewPermission: 'view_dashboards', editPermission: 'manage_hr_records' },
+  '/ferias': { viewPermission: 'view_people_capacity', legacyViewPermission: 'view_dashboards', editPermission: 'manage_people_schedules', alternateEditPermission: 'manage_hr_records' },
   '/calendario-pessoas': { viewPermission: 'view_people_capacity', legacyViewPermission: 'view_dashboards', editPermission: 'manage_people_schedules' },
   '/ausencias': { viewPermission: 'view_people_capacity', legacyViewPermission: 'view_dashboards', editPermission: 'manage_hr_records' },
   '/capacidade-pessoas': { viewPermission: 'view_people_capacity', legacyViewPermission: 'view_dashboards', editPermission: 'manage_people_schedules' },
@@ -547,7 +547,7 @@ export const canUserEditRoute = (user, path) => {
   if (!access.editPermission) return false;
   if (!canUserViewRoute(user, path)) return false;
   if (access.adminOnly && user?.role !== 'admin') return false;
-  return getPermissionValue(user, access.editPermission);
+  return getPermissionValue(user, access.editPermission) || !!access.alternateEditPermission && getPermissionValue(user, access.alternateEditPermission);
 };
 
 export const hasUserPermission = (user, permission, legacyPermission) => getPermissionValue(user, permission, legacyPermission);

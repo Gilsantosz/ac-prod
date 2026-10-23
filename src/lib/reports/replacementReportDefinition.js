@@ -37,6 +37,7 @@ export function createReplacementReportDefinition({ rows = [], filters = {}, sna
       Status: filters.status === 'all' ? 'Todos da visão' : filters.status,
       Prioridade: filters.priority === 'all' ? 'Todas' : filters.priority,
       Busca: filters.search || 'Sem filtro',
+      Prazo: filters.delayedOnly ? 'Atrasadas · mais de 24h abertas' : 'Todos os prazos',
     },
     summary: [
       { key: 'orders', label: 'Ordens', value: rows.length, format: 'integer' },

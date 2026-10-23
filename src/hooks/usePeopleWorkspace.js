@@ -28,6 +28,7 @@ export function usePeopleWorkspace({
   enabled = true,
   capacity: includeCapacity = true,
   goals: includeGoals = true,
+  detail = true,
 } = {}) {
   const { user } = useAuth();
   const scope = getWorkspaceContext();
@@ -50,24 +51,24 @@ export function usePeopleWorkspace({
     authorization,
   ]);
   const query = useQuery({
-    queryKey: peopleQueryKey("people-workspace", scope, user, from, to),
+    queryKey: [...peopleQueryKey("people-workspace", scope, user, from, to), ...(detail ? [] : ['control'])],
     // One raw DTO is shared by all pages. A slow comparison never holds the
     // employee registry, and capacity is projected once in the consumer hook.
     queryFn: ({ signal }) =>
-      fetchPeopleWorkspace({ from, to, signal, capacity: false, goals: false }),
+      fetchPeopleWorkspace({ from, to, signal, capacity: false, goals: false, detail }),
     enabled: active,
-    staleTime: 30000,
+    staleTime: 60000,
     gcTime: PEOPLE_QUERY_GC_TIME,
-    refetchInterval: active ? 60000 : false,
+    refetchInterval: query => active && !query.state.error ? 120000 : false,
     refetchIntervalInBackground: false,
-    refetchOnWindowFocus: true,
+    refetchOnWindowFocus: false,
     refetchOnReconnect: true,
-    retry: 1,
+    retry: false,
   });
   const captured = query.data?.workspace_scope;
   const raw =
     active &&
-    !query.isError &&
+    (!query.isError || !['42501', 'PGRST301', 'SECTOR_CONTEXT_CHANGED'].includes(query.error?.code) && !/HR_ACCESS_DENIED|WORKSPACE_ACCESS_DENIED|HR_COMMAND_DENIED/.test(query.error?.message || '')) &&
     query.data?.sector_id === scope?.id &&
     captured?.id === scope?.id &&
     captured?.accountId === scope?.accountId &&

@@ -1,13 +1,12 @@
 import { useState } from "react";
+import { LazyPeopleControlVacationEditor as PeopleControlVacationEditor } from '@/components/people/peopleLazy';
 import { Umbrella, Plus, Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { usePeopleWorkspace } from "@/hooks/usePeopleWorkspace";
 import { getWorkspaceContext } from "@/lib/sectorWorkspaceRuntime.mjs";
 import { usePeopleLsmSource, excludeLsmIntention } from "@/hooks/usePeopleLsmSource";
 import PeopleDeleteDialog from "@/components/people/PeopleDeleteDialog";
-import PeopleRecordEditor, {
-  PeopleTransitionDialog,
-} from "@/components/people/PeopleRecordEditor";
+import { LazyPeopleRecordEditor as PeopleRecordEditor, LazyPeopleTransitionDialog as PeopleTransitionDialog } from "@/components/people/peopleLazy";
 import {
   PeopleScope,
   PeoplePageShell,
@@ -24,6 +23,7 @@ import {
   personForEmployment,
   employmentMatches,
   vacationDays,
+  civilToday,
 } from "@/components/people/peoplePresentation";
 
 export default function VacationPlanning() {
@@ -31,11 +31,15 @@ export default function VacationPlanning() {
 }
 function Planning() {
   const filters = usePeopleFilters();
+  const [editor, setEditor] = useState(null);
+  const [controlEditor, setControlEditor] = useState(null);
+  const [sourceExpanded, setSourceExpanded] = useState(false);
   const workspace = usePeopleWorkspace({
     from: filters.from,
     to: filters.to,
     cell: filters.cells,
     shift: filters.shifts,
+    capacity: false, goals: false, detail: !!editor || new URLSearchParams(filters.query).get('tab') === 'periods',
     enabled: !filters.invalid && !filters.sectorMismatch,
   });
   const data = workspace.data || {};
@@ -43,15 +47,13 @@ function Planning() {
   const requestedTab = new URLSearchParams(filters.query).get("tab");
   const tab = ["planning", "requests", "approved", "history", "periods"].includes(requestedTab) ? requestedTab : "planning";
   const setTab = (value) => filters.setFilter("tab", value);
-  const [editor, setEditor] = useState(null);
   const [transition, setTransition] = useState(null);
   const [deleting, setDeleting] = useState(null);
   const manage = data.permissions?.manage_hr_records === true;
-  const lsm = usePeopleLsmSource(manage && !filters.invalid && !filters.sectorMismatch);
+  const controlManage = manage || data.permissions?.manage_schedules === true;
+  const lsm = usePeopleLsmSource(sourceExpanded && manage && !filters.invalid && !filters.sectorMismatch);
   const undated = (lsm.data?.data?.plans || []).filter(p => !p.start_date && !lsm.data?.excluded_intentions?.includes(p.key) && !data.vacations?.some(v => v.source === `LSM intention/${p.key}`));
-  const official =
-    data.permissions?.approve_vacations &&
-    data.config?.official_approvals_enabled === true;
+  const official = false;
   const found = (row) =>
     personForEmployment(data, row.employment_id, row.employee_id)
       .name.toLowerCase()
@@ -68,7 +70,9 @@ function Planning() {
       found(row) &&
       row.start_date <= filters.to &&
       row.end_date >= filters.from &&
-      (statusForTab[tab] || []).includes(row.status),
+      (tab === 'approved' ? (!['cancelled', 'rejected'].includes(row.status) && (row.control_confirmed && row.end_date >= civilToday() || ['approved', 'in_progress'].includes(row.status)))
+        : tab === 'history' ? (row.control_confirmed && row.end_date < civilToday() || statusForTab.history.includes(row.status))
+        : (statusForTab[tab] || []).includes(row.status) && !row.control_confirmed),
   );
   const periods = (data.vacation_periods || []).filter(found);
   const transitionOptions = (row) => {
@@ -93,17 +97,17 @@ function Planning() {
   return (
     <PeoplePageShell
       title="Férias e planejamento"
-      description="Planeje períodos, acompanhe direitos e preserve a validação legal, os saldos e a cobertura operacional."
+      description="Registre períodos de férias e acompanhe o impacto na equipe e na produção."
       icon={Umbrella}
       workspace={workspace}
       actions={
-        manage && (
+        controlManage && (
           <Button
             className="people-button"
-            onClick={() => setEditor({ entity: "vacation" })}
+            onClick={() => setControlEditor({})}
           >
             <Plus className="size-4" />
-            Planejar férias
+            Registrar férias
           </Button>
         )
       }
@@ -117,9 +121,7 @@ function Planning() {
       <div role="tablist" aria-label="Férias" className="people-tabs">
         {[
           ["planning", "Planejamento"],
-          ["requests", "Solicitações"],
-          ["approved", "Aprovadas"],
-          ["periods", "Períodos aquisitivos"],
+          ["approved", "Confirmadas na equipe"],
           ["history", "Histórico"],
         ].map(([value, label]) => (
           <button
@@ -133,13 +135,7 @@ function Planning() {
           </button>
         ))}
       </div>
-      {!official && (
-        <Notice
-          warning
-          title="Aprovação oficial protegida"
-          text="Planejamento e análise não substituem concessão. A aprovação será liberada somente após homologar regras, calendário e saldos e conceder a permissão de RH."
-        />
-      )}
+      <details className="rounded-xl border p-3"><summary className="cursor-pointer text-sm font-semibold">Referências e registros anteriores</summary><div className="mt-2 flex flex-wrap gap-2">{manage && <><Button variant="ghost" onClick={() => setTab('periods')}>Períodos aquisitivos</Button><Button variant="ghost" onClick={() => setTab('requests')}>Solicitações anteriores</Button><Button variant="ghost" onClick={() => setSourceExpanded(value => !value)}>{sourceExpanded ? 'Ocultar planos sem data' : 'Consultar planos sem data'}</Button></>}</div></details>
       {tab === 'planning' && manage && undated.map(plan => {
         const person = data.employees?.find(e => e.corporate_id === plan.corporate_id);
         const employment = data.employments?.find(e => e.employee_id === person?.id);
@@ -251,7 +247,7 @@ function Planning() {
             {
               planning: "Férias planejadas",
               requests: "Solicitações em análise",
-              approved: "Férias aprovadas e em gozo",
+              approved: "Férias confirmadas na equipe",
               history: "Histórico de férias",
             }[tab]
           }
@@ -286,17 +282,17 @@ function Planning() {
               {
                 key: "status",
                 label: "Situação",
-                render: (row) => <PeopleStatus status={row.status} />,
+                render: (row) => row.control_confirmed ? <PeopleStatus status="confirmed">Confirmadas na equipe</PeopleStatus> : <PeopleStatus status={row.status} />,
               },
               { key: "revision", label: "Revisão", numeric: true },
-              ...(manage
+              ...(controlManage
                 ? [
                     {
                       key: "actions",
                       label: "Ações",
                       render: (row) => (
                         <div className="people-row-actions">
-                          {row.status === 'draft' && <Button variant="ghost" className="text-destructive" onClick={() => setDeleting(row)}><Trash2 className="mr-1 size-3.5" />Excluir planejamento</Button>}
+                          {manage && row.status === 'draft' && !row.control_confirmed && <Button variant="ghost" className="text-destructive" onClick={() => setDeleting(row)}><Trash2 className="mr-1 size-3.5" />Excluir planejamento</Button>}
                           {[
                             "draft",
                             "requested",
@@ -306,14 +302,14 @@ function Planning() {
                             <Button
                               variant="ghost"
                               onClick={() =>
-                                setEditor({ entity: "vacation", record: row })
+                                setControlEditor({ record: row })
                               }
                             >
                               <Pencil className="mr-1 size-3.5" />
                               Editar
                             </Button>
                           )}
-                          {transitionOptions(row).length > 0 && (
+                          {manage && !row.control_confirmed && transitionOptions(row).length > 0 && (
                             <Button
                               variant="outline"
                               onClick={() => setTransition(row)}
@@ -327,10 +323,11 @@ function Planning() {
                   ]
                 : []),
             ]}
-            empty="Nenhum lançamento nesta situação. Rascunhos não movimentam o saldo oficial."
+            empty="Nenhum período de férias nesta situação e nos filtros selecionados."
           />
         </PeoplePanel>
       )}
+      {controlEditor && controlManage && <PeopleControlVacationEditor workspace={workspace} record={controlEditor.record} onClose={() => setControlEditor(null)} />}
       {editor && manage && (
         <PeopleRecordEditor
           key={`${editor.entity}:${editor.record?.id || "new"}`}

@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabaseClient';
 import { beginWorkspaceExport } from './workspaceExportGuard';
+import { ACTIVE_REPLACEMENT_STATUSES, replacementDelayCutoff } from './replacementStatus.mjs';
 
 const literal = value => `"${String(value).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 const likeLiteral = value => literal(`%${String(value).replace(/[\\%_]/g, '\\$&')}%`);
@@ -101,6 +102,7 @@ export async function getCanonicalReplacementOrders({
   search = null,
   searchMode = 'all',
   statuses = null,
+  delayedOnly = false,
   signal,
   limit = 50,
   offset = 0,
@@ -120,6 +122,7 @@ export async function getCanonicalReplacementOrders({
 
   if (status && status !== 'all') query = query.eq('status', status);
   else if (statuses?.length) query = query.in('status', statuses);
+  if (delayedOnly) query = query.in('status', ACTIVE_REPLACEMENT_STATUSES).lt('created_at', replacementDelayCutoff());
   if (priority && priority !== 'all') query = query.eq('priority', priority);
   if (cellId) query = query.eq('origin_cell_id', cellId);
   if (lotCode) query = query.ilike('lot_code', `%${lotCode}%`);

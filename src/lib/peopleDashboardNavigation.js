@@ -2,7 +2,7 @@ const FILTER_KEYS = new Set([
   'from', 'to', 'cell', 'shift', 'operator', 'employee', 'year', 'detail',
   'window', 'deadlineDays', 'sector', 'source_revision', 'row', 'task',
   'revision', 'resource', 'unit', 'tab', 'date',
-  'importId', 'planId', 'revisionId', 'operation',
+  'importId', 'planId', 'revisionId', 'operation', 'view', 'pcp',
 ]);
 
 export function validPeopleCivilDate(value) {

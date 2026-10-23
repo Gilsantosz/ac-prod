@@ -163,7 +163,7 @@ export const calendarEvents = (data) => [
         .name,
       starts: item.start_date,
       ends: item.end_date,
-      label: STATUS_LABELS[item.status] || item.status,
+      label: item.control_confirmed ? 'Confirmadas no controle da equipe' : STATUS_LABELS[item.status] || item.status,
     })),
   ...(data?.absences || [])
     .filter((item) => item.status !== "cancelled")

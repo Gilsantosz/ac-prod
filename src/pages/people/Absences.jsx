@@ -3,7 +3,7 @@ import { Clock3, Plus, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { usePeopleWorkspace } from "@/hooks/usePeopleWorkspace";
 import { getWorkspaceContext } from "@/lib/sectorWorkspaceRuntime.mjs";
-import PeopleRecordEditor from "@/components/people/PeopleRecordEditor";
+import { LazyPeopleRecordEditor as PeopleRecordEditor } from "@/components/people/peopleLazy";
 import {
   PeopleScope,
   PeoplePageShell,
@@ -28,17 +28,19 @@ export default function Absences() {
 }
 function AbsencePage() {
   const filters = usePeopleFilters();
+  const [showHours, setShowHours] = useState(false);
+  const [editor, setEditor] = useState(null);
   const workspace = usePeopleWorkspace({
     from: filters.from,
     to: filters.to,
     cell: filters.cells,
     shift: filters.shifts,
+    capacity: showHours, goals: false, detail: showHours || !!editor,
     enabled: !filters.invalid && !filters.sectorMismatch,
   });
   const data = workspace.data || {};
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
-  const [editor, setEditor] = useState(null);
   const manage = data.permissions?.manage_hr_records === true;
   const rows = (data.absences || []).filter(
     (row) =>
@@ -49,7 +51,7 @@ function AbsencePage() {
       localInstantInput(row.starts_at).slice(0, 10) <= filters.to &&
       (!row.ends_at ||
         localInstantInput(row.ends_at).slice(0, 10) >= filters.from) &&
-      (!status || row.status === status),
+      (!status || (status === 'open' ? !row.ends_at && row.status !== 'cancelled' : row.status === status)),
   );
   return (
     <PeoplePageShell
@@ -108,6 +110,7 @@ function AbsencePage() {
           hint="Base do período consultado"
         />
       </div>
+      <Button variant="outline" onClick={() => setShowHours(value => !value)} aria-pressed={showHours}>{showHours ? 'Ocultar impacto em horas' : 'Calcular impacto em horas'}</Button>
       <Notice
         title="Intervalos e retorno"
         text="Falta parcial exige duração coerente com a jornada. Afastamento sem fim permanece aberto até encerramento central. Retorno previsto e retorno confirmado são informações distintas."
