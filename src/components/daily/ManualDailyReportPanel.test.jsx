@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { newDailyReport, REPORT_SHIFTS } from '@/lib/manualDailyReport';
 const mocks=vi.hoisted(()=>({command:vi.fn(),toast:{success:vi.fn(),error:vi.fn(),info:vi.fn()},write:true}));
 vi.mock('@/lib/manualDailyReportService',()=>({manualReportCommand:mocks.command,reportRequestId:()=>crypto.randomUUID()}));
+vi.mock('@/lib/supabaseClient',()=>({supabase:{}}));
 vi.mock('@/lib/AuthContext',()=>({useAuth:()=>({user:{id:'actor',name:'Gil',permission_version:'v1'}})}));
 vi.mock('@/lib/sectorWorkspaceRuntime.mjs',()=>({getWorkspaceContext:()=>({id:'lsm',name:'LSM',accountId:'actor',generation:1})}));
 vi.mock('sonner',()=>({toast:mocks.toast}));
@@ -15,7 +16,7 @@ const cells=[{id:'corte',name:'Corte'},{id:'emb',name:'Embalagem'}];
 const people=[{employee_id:'ana',operator_id:'op-ana',name:'Ana Souza',registration:'500001',cell_name:'Embalagem',cells:['Embalagem'],shift:'1º Turno'},{employee_id:'bruno',operator_id:'op-bruno',name:'Bruno Lima',registration:'500002',cell_name:'Embalagem',cells:['Embalagem'],shift:'1º Turno'}];
 function renderPanel(Component=Panel) {
  const query=new QueryClient({defaultOptions:{queries:{retry:false},mutations:{retry:false}}});
- return render(<MemoryRouter><QueryClientProvider client={query}><Component date="2026-10-21" onDateChange={vi.fn()} goalsReady={false}/></QueryClientProvider></MemoryRouter>);
+ return { ...render(<MemoryRouter><QueryClientProvider client={query}><Component date="2026-10-21" onDateChange={vi.fn()} goalsReady={false}/></QueryClientProvider></MemoryRouter>), queryClient: query };
 }
 beforeEach(()=>{
  localStorage.clear(); mocks.write=true;
@@ -101,5 +102,184 @@ describe('manual production report interactions',()=>{
   const group=screen.getByRole('group',{name:'Ausência de Carla Reis'});
   expect(within(group).getByLabelText('Célula de Carla Reis')).toHaveValue('Corte');
   expect(within(group).getByLabelText('Turno de Carla Reis')).toHaveValue('2º Turno');
+ });
+});
+
+describe('manual mobile report consolidation and safe recovery',()=>{
+ it('loads the saved first shift, preserves its historical supervisor, and consolidates the second shift message',async()=>{
+  const original=mocks.command.getMockImplementation();
+  const saved=newDailyReport('2026-10-21',cells);saved.supervisors={'1º Turno':'Nome histórico','2º Turno':''};
+  saved.rows.find(row=>row.key==='emb').values={'1º Turno':'2279'};
+  mocks.command.mockImplementation(async args=>({...await original(args),revision:1,report:args.report||saved,
+   supervisors:[{id:'a',name:'Responsável cadastrado atual'},{id:'b',name:'Responsável B'}],supervisor_defaults:{'1º Turno':'Nome diferente'}}));
+  renderPanel();expect(await screen.findByLabelText('Peças embaladas · 1º Turno')).toHaveValue(2279);
+  expect(screen.getByLabelText('Supervisor do relatório manual')).toHaveValue('Nome histórico');
+  expect(document.querySelector('#manual-supervisors').textContent).toContain('Responsável cadastrado atual');
+  expect(document.querySelector('#manual-supervisors').textContent).not.toContain('Jader');
+  fireEvent.change(screen.getByLabelText('Seção de produção do relatório'),{target:{value:'Embalagem'}});
+  expect(screen.queryByLabelText('Homag 1 · Coladeira')).not.toBeInTheDocument();
+  expect(screen.getByLabelText('Peças embaladas · 1º Turno')).toHaveValue(2279);
+  fireEvent.change(screen.getByLabelText('Turno do relatório manual'),{target:{value:'2º Turno'}});
+  fireEvent.change(screen.getByLabelText('Supervisor do relatório manual'),{target:{value:'Responsável B'}});
+  fireEvent.change(screen.getByLabelText('Peças embaladas · 2º Turno'),{target:{value:'1089'}});
+  fireEvent.change(screen.getByLabelText('Leo Mob embalado · 2º Turno'),{target:{value:'586'}});
+  fireEvent.click(screen.getByRole('button',{name:'Gerar relatório'}));
+  const text=screen.getByLabelText('Prévia do relatório manual').textContent;
+  expect(text).toContain('🔄 Turno: 1º\n👤 Supervisor: Nome histórico');expect(text).toContain('🔄 Turno: 2º\n👤 Supervisor: Responsável B');
+  expect(text).toContain('Total: 3.368 peças');expect(text).toContain('Total: 586 un');
+  expect(screen.getByLabelText('Peças embaladas · 1º Turno')).toHaveAttribute('inputmode','numeric');
+  expect(screen.getByLabelText('Peças embaladas · Total').closest('table')).toBeNull();
+ });
+ it('rebases disjoint shifts once and preserves an uncertain rebased request ID for a safe retry',async()=>{
+  const original=mocks.command.getMockImplementation();const baseline=newDailyReport('2026-10-21',cells);
+  const remote=structuredClone(baseline);remote.rows.find(row=>row.key==='emb').values={'1º Turno':'25'};remote.rows.find(row=>row.key==='emb').total='25';remote.supervisors['1º Turno']='Supervisor A';
+  let reads=0,writes=0;
+  mocks.command.mockImplementation(async args=>{
+   if(!args.report){reads++;return {...await original(args),report:reads===1?baseline:remote,revision:reads===1?1:2};}
+   writes++;if(writes===1)throw Object.assign(new Error('Revisão mudou'),{code:'MANUAL_REPORT_STALE'});
+   if(writes===2)throw new Error('Resposta perdida depois do envio');
+   return original(args);
+  });
+  renderPanel();await screen.findByLabelText('Peças embaladas · 2º Turno');
+  fireEvent.change(screen.getByLabelText('Peças embaladas · 2º Turno'),{target:{value:'10'}});
+  fireEvent.click(screen.getByRole('button',{name:'Salvar / atualizar relatório'}));
+  await waitFor(()=>expect(mocks.toast.error).toHaveBeenCalledWith('Resposta perdida depois do envio'));
+  await waitFor(()=>expect(screen.getByRole('button',{name:'Salvar / atualizar relatório'})).not.toBeDisabled());
+  expect(screen.getByLabelText('Peças embaladas · 1º Turno')).toHaveValue(25);
+  expect(screen.getByLabelText('Peças embaladas · Total')).toHaveValue(35);
+  fireEvent.click(screen.getByRole('button',{name:'Salvar / atualizar relatório'}));
+  await waitFor(()=>expect(mocks.command.mock.calls.filter(([args])=>args.report)).toHaveLength(3));
+  const calls=mocks.command.mock.calls.filter(([args])=>args.report).map(([args])=>args);
+  expect(calls[1].expectedRevision).toBe(2);expect(calls[1].requestId).toBe(calls[2].requestId);
+  expect(calls[1].report.rows.find(row=>row.key==='emb').values).toEqual({'1º Turno':'25','2º Turno':'10'});
+ });
+ it('never retries a conflicting quantity and keeps the local draft with the saved version available for comparison',async()=>{
+  const original=mocks.command.getMockImplementation();const baseline=newDailyReport('2026-10-21',cells);
+  baseline.rows.find(row=>row.key==='emb').values={'1º Turno':'10'};
+  const remote=structuredClone(baseline);remote.rows.find(row=>row.key==='emb').values={'1º Turno':'12'};
+  let reads=0;
+  mocks.command.mockImplementation(async args=>{
+   if(args.report)throw Object.assign(new Error('Revisão mudou'),{code:'MANUAL_REPORT_STALE'});
+   reads++;return {...await original(args),revision:reads,report:reads===1?baseline:remote};
+  });
+  renderPanel();await screen.findByLabelText('Peças embaladas · 1º Turno');
+  fireEvent.change(screen.getByLabelText('Peças embaladas · 1º Turno'),{target:{value:'11'}});
+  fireEvent.click(screen.getByRole('button',{name:'Salvar / atualizar relatório'}));
+  await screen.findByText('Conferir relatório salvo');
+  expect(mocks.command.mock.calls.filter(([args])=>args.report)).toHaveLength(1);
+  expect(screen.getByLabelText('Peças embaladas · 1º Turno')).toHaveValue(11);
+  expect(screen.getByRole('alert')).toHaveTextContent('rascunho foi preservado');
+  expect(screen.getByRole('alert')).toHaveTextContent('1º Turno: 12 peças');
+ });
+ it('does not keep the editor disabled while a post-save analytics invalidation is pending',async()=>{
+  const query=new QueryClient({defaultOptions:{queries:{retry:false}}});
+  const invalidation=vi.spyOn(query,'invalidateQueries').mockImplementation(()=>new Promise(()=>{}));
+  render(<MemoryRouter><QueryClientProvider client={query}><Panel date="2026-10-21" onDateChange={vi.fn()} goalsReady={false}/></QueryClientProvider></MemoryRouter>);
+  const input=await screen.findByLabelText('Peças embaladas · 1º Turno');fireEvent.change(input,{target:{value:'15'}});
+  fireEvent.click(screen.getByRole('button',{name:'Salvar / atualizar relatório'}));
+  await waitFor(()=>expect(invalidation).toHaveBeenCalled());
+  await waitFor(()=>expect(input).not.toBeDisabled());
+  expect(screen.getByRole('button',{name:'Gerar relatório'})).not.toBeDisabled();
+  query.clear();
+ });
+ it('writes a typing burst only after the draft debounce and flushes the latest value when the panel unmounts',async()=>{
+  const storage=vi.spyOn(Storage.prototype,'setItem');
+  const view=renderPanel();const input=await screen.findByLabelText('Observações do relatório manual');
+  storage.mockClear();
+  for(const value of ['A','AB','ABC','ABCD'])fireEvent.change(input,{target:{value}});
+  expect(storage).not.toHaveBeenCalled();
+  await waitFor(()=>expect(storage).toHaveBeenCalledTimes(1),{timeout:1500});
+  fireEvent.change(input,{target:{value:'Texto final'}});view.unmount();
+  expect(JSON.parse(localStorage.getItem('manual-daily-report-v1/actor/lsm/2026-10-21')).report.notes).toBe('Texto final');
+  storage.mockRestore();
+ });
+});
+
+describe('manual report lazy entry and hidden work',()=>{
+ it('opens and requests the report directly when the manual deep link sets initialOpen',async()=>{
+  const query=new QueryClient({defaultOptions:{queries:{retry:false}}});
+  render(<MemoryRouter><QueryClientProvider client={query}><Section date="2026-10-21" initialOpen goalsReady={false}/></QueryClientProvider></MemoryRouter>);
+  expect(screen.getByRole('button',{name:'Relatar produção manual'})).toHaveAttribute('aria-expanded','true');
+  await screen.findByLabelText('Supervisor do relatório manual');expect(mocks.command).toHaveBeenCalledTimes(1);
+ });
+ it('does not fetch a collapsed editor on an unrelated invalidation and resumes when opened',async()=>{
+  const view=renderPanel(Section);const toggle=screen.getByRole('button',{name:'Relatar produção manual'});
+  fireEvent.click(toggle);await screen.findByLabelText('Supervisor do relatório manual');
+  fireEvent.change(screen.getByLabelText('Supervisor do relatório manual'),{target:{value:'Rascunho preservado'}});
+  fireEvent.click(toggle);
+  await view.queryClient.invalidateQueries({queryKey:['manual-daily-report']});
+  expect(mocks.command).toHaveBeenCalledTimes(1);
+  fireEvent.click(toggle);await waitFor(()=>expect(mocks.command).toHaveBeenCalledTimes(2));
+  expect(screen.getByLabelText('Supervisor do relatório manual')).toHaveValue('Rascunho preservado');
+ });
+});
+
+describe('draft recovery after a different user saves',()=>{
+ it('combines a versioned second-shift draft with the first shift saved meanwhile, without writing automatically',async()=>{
+  const base=newDailyReport('2026-10-21',cells),draft=structuredClone(base),remote=structuredClone(base);
+  draft.shift='2º Turno';draft.rows.find(row=>row.key==='emb').values={'2º Turno':'10'};draft.rows.find(row=>row.key==='emb').total='10';draft.supervisors['2º Turno']='Supervisor B';
+  remote.rows.find(row=>row.key==='emb').values={'1º Turno':'25'};remote.rows.find(row=>row.key==='emb').total='25';remote.supervisors['1º Turno']='Supervisor A';
+  localStorage.setItem('manual-daily-report-v1/actor/lsm/2026-10-21',JSON.stringify({revision:0,report:draft,baseReport:base}));
+  const original=mocks.command.getMockImplementation();mocks.command.mockImplementation(async args=>({...await original(args),revision:1,report:remote}));
+  renderPanel();await screen.findByLabelText('Peças embaladas · 1º Turno');
+  expect(screen.getByLabelText('Peças embaladas · 1º Turno')).toHaveValue(25);expect(screen.getByLabelText('Peças embaladas · 2º Turno')).toHaveValue(10);
+  expect(screen.getByLabelText('Peças embaladas · Total')).toHaveValue(35);expect(screen.getByLabelText('Supervisor do relatório manual')).toHaveValue('Supervisor B');
+  expect(mocks.command.mock.calls.filter(([args])=>args.report)).toHaveLength(0);
+ });
+ it.each([false,true])('preserves a legacy/conflicting draft separately and never replaces the confirmed report (base=%s)',async withBase=>{
+  const base=newDailyReport('2026-10-21',cells),draft=structuredClone(base),remote=structuredClone(base);
+  draft.rows.find(row=>row.key==='emb').values={'1º Turno':'11'};remote.rows.find(row=>row.key==='emb').values={'1º Turno':'12'};
+  const key='manual-daily-report-v1/actor/lsm/2026-10-21';
+  localStorage.setItem(key,JSON.stringify({revision:0,report:draft,...(withBase?{baseReport:base}:{})}));
+  const original=mocks.command.getMockImplementation();mocks.command.mockImplementation(async args=>({...await original(args),revision:1,report:remote}));
+  const view=renderPanel();await screen.findByLabelText('Peças embaladas · 1º Turno');
+  expect(screen.getByLabelText('Peças embaladas · 1º Turno')).toHaveValue(12);
+  expect(screen.getByLabelText('Rascunho anterior preservado')).toHaveTextContent('1º Turno: 11 peças');
+  expect(JSON.parse(localStorage.getItem(key+'/previous')).report.rows.find(row=>row.key==='emb').values['1º Turno']).toBe('11');
+  expect(mocks.command.mock.calls.filter(([args])=>args.report)).toHaveLength(0);
+  view.unmount();expect(localStorage.getItem(key+'/previous')).not.toBeNull();
+ });
+});
+
+describe('escolha do formato e novas mensagens', () => {
+ it('mantém salvar/atualizar e gera só o segundo turno sem apagar o primeiro', async () => {
+  const saved = newDailyReport('2026-10-21', cells); saved.rows.find(row=>row.key==='emb').values={'1º Turno':'2279','2º Turno':'1089'};
+  saved.rows.find(row=>row.key==='emb').total='3368'; saved.supervisors={'1º Turno':'Responsável A','2º Turno':'Responsável B'};
+  const original=mocks.command.getMockImplementation();mocks.command.mockImplementation(async args=>({...await original(args),report:args.report||saved,revision:1}));
+  renderPanel();await screen.findByLabelText('Formato da mensagem');
+  fireEvent.change(screen.getByLabelText('Turno do relatório manual'),{target:{value:'2º Turno'}});
+  fireEvent.change(screen.getByLabelText('Formato da mensagem'),{target:{value:'shift'}});
+  fireEvent.click(screen.getByRole('button',{name:'Gerar relatório'}));
+  const preview=screen.getByRole('region',{name:'Prévia do relatório manual'});
+  expect(preview).toHaveTextContent('Total: 1.089 peças');expect(preview).not.toHaveTextContent('2.279');
+  expect(screen.getByLabelText('Peças embaladas · 1º Turno')).toHaveValue(2279);
+  expect(screen.getByRole('button',{name:'Salvar / atualizar relatório'})).toBeEnabled();
+ });
+ it('salva textos diferentes por turno sem transformá-los em produção e recupera o rascunho', async () => {
+  const first=renderPanel();await screen.findByLabelText('Formato da mensagem');
+  fireEvent.change(screen.getByLabelText('Formato da mensagem'),{target:{value:'custom'}});
+  fireEvent.change(screen.getByLabelText('Texto da mensagem · 1º Turno'),{target:{value:'Texto primeiro: 9999'}});
+  fireEvent.change(screen.getByLabelText('Turno do relatório manual'),{target:{value:'2º Turno'}});
+  fireEvent.change(screen.getByLabelText('Texto da mensagem · 2º Turno'),{target:{value:'Texto segundo independente'}});
+  expect(screen.getByLabelText('Texto da mensagem · 2º Turno')).toHaveAttribute('maxlength','10000');
+  first.unmount();renderPanel();await screen.findByLabelText('Texto da mensagem · 2º Turno');
+  expect(screen.getByLabelText('Formato da mensagem')).toHaveValue('custom');
+  expect(screen.getByLabelText('Texto da mensagem · 2º Turno')).toHaveValue('Texto segundo independente');
+  fireEvent.click(screen.getByRole('button',{name:'Salvar / atualizar relatório'}));
+  await waitFor(()=>expect(mocks.command.mock.calls.filter(([args])=>args.report)).toHaveLength(1));
+  const saved=mocks.command.mock.calls.find(([args])=>args.report)[0].report;
+  expect(saved.customMessages).toEqual({'1º Turno':'Texto primeiro: 9999','2º Turno':'Texto segundo independente'});
+  expect(saved.rows.every(row=>Object.keys(row.values).length===0)).toBe(true);
+  fireEvent.click(screen.getByRole('button',{name:'Gerar relatório'}));
+  expect(screen.getByRole('region',{name:'Prévia do relatório manual'}).querySelector('pre')).toHaveTextContent(/^Texto segundo independente$/);
+ });
+ it('consulta o texto salvo sem permitir alteração para um perfil sem escrita', async () => {
+  mocks.write=false;const saved=newDailyReport('2026-10-21',cells);saved.customMessages={'1º Turno':'Mensagem confirmada'};
+  const original=mocks.command.getMockImplementation();mocks.command.mockImplementation(async args=>({...await original(args),report:saved,revision:1}));
+  renderPanel();await screen.findByLabelText('Formato da mensagem');
+  fireEvent.change(screen.getByLabelText('Formato da mensagem'),{target:{value:'custom'}});
+  expect(screen.getByLabelText('Texto da mensagem · 1º Turno')).toBeDisabled();
+  expect(screen.getByLabelText('Texto da mensagem · 1º Turno')).toHaveValue('Mensagem confirmada');
+  expect(screen.queryByRole('button',{name:'Salvar / atualizar relatório'})).not.toBeInTheDocument();
  });
 });

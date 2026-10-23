@@ -53,3 +53,6 @@ test-results
 
 # Credenciais privadas da implantação MES
 .mes-runtime/
+
+# Reproducible OCR assets copied from the pinned npm packages at build time
+/public/ocr/tesseract/

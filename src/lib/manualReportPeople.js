@@ -18,3 +18,8 @@ export function filterManualReportPeople(people, { cell = '', shift = '', search
 export function manualReportPersonKey(person) {
   return person.employee_id || person.operator_id;
 }
+
+export function sameManualReportPerson(a, b) {
+  return Boolean((a.employee_id && a.employee_id === b.employee_id) || (a.operator_id && a.operator_id === b.operator_id)
+    || (normalizedName(a.name) && normalizedName(a.name) === normalizedName(b.name)));
+}

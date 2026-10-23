@@ -79,6 +79,21 @@ beforeEach(() => {
 });
 
 describe('filtros conectados aos indicadores e gráficos', () => {
+  it('o botão de relatórios manuais atualiza cards, gráficos e exportações sem depender de CSV', async () => {
+    const manual = row('2026-08-01', 'Embalagem', 2279, '1º Turno', { source: 'manual_daily_report', is_manual: true, metric_unit: 'pieces' });
+    mocks.production.mockResolvedValue([...entries, manual]);
+    mocks.external.mockRejectedValue(new Error('CSV indisponível'));
+    const user = mount(Dashboard, ['/?origin=manual_reports']);
+    fireEvent.change(screen.getByLabelText('Data do painel'), { target: { value: '2026-08-01' } });
+    await waitFor(() => expect(data('dashboard-export').map(e => e.source)).toEqual(['manual_daily_report']));
+    expect(screen.getByTestId('executive-kpis').querySelector('[data-kpi="produced"]')).toHaveTextContent('2.279');
+    expect(screen.getByRole('button', { name: 'Relatórios manuais', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    expect(mocks.external).not.toHaveBeenCalled();
+    await user.selectOptions(screen.getByLabelText('Origem da produção'), 'recorded');
+    await waitFor(() => expect(data('dashboard-export').some(e => e.source === 'manual_daily_report')).toBe(false));
+    expect(mocks.external).not.toHaveBeenCalled();
+  });
+
   it.each(['official_missing_csv', 'admin_production_confirmation'])('inclui %s nos cards sem atribuir turno nem contaminar o OEE', async source => {
     const csv = { id: 'csv-cut', date: '2026-08-01', hour: '10:00', cell: 'Corte', shift: 'Não informado no arquivo', source,
       entry_mode: 'external_completion', metric_unit: 'pieces', produced: 2096, pieces_quantity: 2096, measurement_complete: true };
@@ -281,8 +296,27 @@ describe('filtros conectados aos indicadores e gráficos', () => {
   it('OEE consulta o nome original de uma célula legada com espaço no fim', async () => {
     const user = mount(OEE);
     await selectRadix('Célula do painel', 'Furação');
-    await waitFor(() => expect(mocks.report).toHaveBeenCalledWith(expect.objectContaining({ filters: { cell: 'Furação ', shift: 'all' } })));
+    await waitFor(() => expect(mocks.report).toHaveBeenCalledWith(expect.objectContaining({ filters: { cell: 'Furação ', shift: 'all', origin: 'all' } })));
     await user.click(screen.getByRole('button', { name: 'Atualizar OEE' }));
+  });
+
+  it('OEE manual preserva volume e origem no arquivo sem mostrar zero para paradas ou refugos desconhecidos', async () => {
+    const date = '2026-10-21';
+    const manual = { date, cell: 'Embalagem', shift: '1º Turno', metric_unit: 'pieces', pieces_quantity: 120, produced: 120,
+      source: 'manual_daily_report', scrap: 0, downtime: 0 };
+    const scan = { ...manual, source: 'collection_fabric_v3', pieces_quantity: 80, produced: 80, scrap: 10, downtime: 30 };
+    mocks.report.mockImplementation(async ({ filters }) => ({ entries: filters.origin === 'manual_reports' ? [manual] : [scan, manual], goalContext: {
+      goals: [{ id: 'g', date, cell_name: 'Embalagem', shift: manual.shift, metric_unit: 'pieces', target: 200, capacity: 400 }], calendar: [], status: 'ready',
+    } }));
+    const user = mount(OEE);
+    fireEvent.change(screen.getByLabelText('Data do painel'), { target: { value: date } });
+    await screen.findByText('Paradas não informadas pela origem');
+    expect(screen.getByText('Refugos não informados pela origem')).toBeInTheDocument();
+    expect(screen.queryByText('0 refugos')).not.toBeInTheDocument();
+    expect(data('report-export')[0]).toMatchObject({ produced: 200, quality: null, downtimeMin: null, scrap: null });
+    await user.selectOptions(screen.getByLabelText('Origem da produção'), 'manual_reports');
+    await waitFor(() => expect(data('report-export')[0]).toMatchObject({ produced: 120, production_origin: 'Relatórios manuais', quality: null }));
+    expect(screen.getByText('OEE sem base completa neste recorte')).toBeInTheDocument();
   });
 
   it('Tendência permite limpar o mês e voltar a consultar sem quebrar a página', async () => {
@@ -305,7 +339,7 @@ describe('filtros conectados aos indicadores e gráficos', () => {
     await user.click(screen.getByRole('tab', { name: 'Tendência' }));
     expect(new URLSearchParams(screen.getByTestId('route-search').textContent).get('sector')).toBe('setor-autorizado');
     fireEvent.change(screen.getByLabelText('Mês da tendência'), { target: { value: '2026-08' } });
-    await waitFor(() => expect(mocks.report).toHaveBeenCalledWith(expect.objectContaining({ filters: { cell: 'Furação ', shift: 'all' }, includeComparison: false })));
+    await waitFor(() => expect(mocks.report).toHaveBeenCalledWith(expect.objectContaining({ filters: { cell: 'Furação ', shift: 'all', origin: 'all' }, includeComparison: false })));
   });
 
   it('Tendência recebe os mesmos filtros de célula e turno ao trocar de aba', async () => {
@@ -314,7 +348,7 @@ describe('filtros conectados aos indicadores e gráficos', () => {
     fireEvent.change(screen.getByLabelText('Turno do relatório'), { target: { value: '2º Turno' } });
     await user.click(screen.getByRole('tab', { name: 'Tendência' }));
     fireEvent.change(screen.getByLabelText('Mês da tendência'), { target: { value: '2026-08' } });
-    await waitFor(() => expect(mocks.report).toHaveBeenCalledWith(expect.objectContaining({ period: { from: '2026-08-01', to: '2026-08-31' }, filters: { cell: 'Corte', shift: '2º Turno' }, includeComparison: false })));
+    await waitFor(() => expect(mocks.report).toHaveBeenCalledWith(expect.objectContaining({ period: { from: '2026-08-01', to: '2026-08-31' }, filters: { cell: 'Corte', shift: '2º Turno', origin: 'all' }, includeComparison: false })));
     await waitFor(() => expect(screen.getAllByTestId('chart-data').length).toBe(3));
     const plotted = JSON.parse(screen.getAllByTestId('chart-data')[2].textContent);
     expect(Object.keys(plotted[0])).toEqual(['day', 'Corte']);

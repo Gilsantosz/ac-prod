@@ -6,13 +6,13 @@ import { OperatorFormModal } from './Operators';
 vi.mock('@/lib/supabaseClient', () => ({supabase:{}}));
 vi.mock('@/lib/AuthContext', () => ({ useAuth: () => ({user:{id:'synthetic',permission_version:1}}) }));
 vi.mock('@/lib/sectorWorkspaceRuntime.mjs', () => ({ getWorkspaceContext: () => ({id:'lsm',accountId:'synthetic',generation:1}) }));
-vi.mock('@/lib/operatorAdminService', () => ({ fetchOperatorEmployeeRecords: async () => ({ available:true,candidates:[
-  {id:'person',name:'Pessoa Sintética',corporate_id:'HR-0123',revision:7,active:true,cell_id:'cut',source_shift:'Turno 2',job_title:'Operador(a)'}]}) }));
+vi.mock('@/lib/operatorAdminService', () => ({ fetchOperatorEmployeeRecords: async () => ({ available:true,employers:[{id:'fixture-employer',name:'Empresa sintética'}],candidates:[
+  {id:'person',name:'Pessoa Sintética',corporate_id:'000123',employer_id:'fixture-employer',revision:7,active:true,cell_id:'cut',source_shift:'Turno 2',job_title:'Operador(a)'}]}) }));
 describe('HR selection in the real operator form', () => {
   it('preserves an authorized machine when editing with no primary machine and no PIN change', async () => {
     const submit=vi.fn(),client=new QueryClient({defaultOptions:{queries:{retry:false}}});
     render(<QueryClientProvider client={client}><OperatorFormModal
-      operator={{id:'operator',name:'Pessoa Sintética',login_name:'synthetic.packaging',
+      operator={{id:'operator',name:'Pessoa Sintética',login_name:'synthetic.packaging',corporate_id:'000456',
         active:true,shift:'2º Turno',shift_start_time:'14:00:00',shift_end_time:'22:00:00',
         replacement_enabled:true,primary_cell_id:'pack',primary_machine_id:null,
         cell_assignments:[{cell_id:'pack',active:true}],
@@ -26,7 +26,7 @@ describe('HR selection in the real operator form', () => {
     await userEvent.click(screen.getByRole('button',{name:'Salvar Alterações'}));
     expect(submit).toHaveBeenCalledWith(expect.objectContaining({
       primary_machine_id:null,machine_ids:['machine'],cell_ids:['pack'],
-      registration:'',shift_start_time:'14:00:00',shift_end_time:'22:00:00',
+      registration:'',corporate_id:'000456',employer_id:'fixture-employer',shift_start_time:'14:00:00',shift_end_time:'22:00:00',
       replacement_enabled:true,
     }));
     client.clear();
@@ -37,12 +37,12 @@ describe('HR selection in the real operator form', () => {
     await waitFor(()=>expect(screen.getByRole('combobox',{name:'Colaborador cadastrado'})).toBeEnabled());
     await userEvent.selectOptions(screen.getByRole('combobox',{name:'Colaborador cadastrado'}),'person');
     expect(screen.getByLabelText('Nome Completo')).toHaveValue('Pessoa Sintética');
-    expect(screen.getByTestId('operator-corporate-id')).toHaveTextContent('HR-0123');
+    expect(screen.getByTestId('operator-corporate-id')).toHaveValue('000123');
     expect(screen.getByLabelText(/PIN de acesso/)).toHaveValue('');
     expect(screen.getByLabelText('Turno Padrão')).toHaveValue('2º Turno');
     await userEvent.type(screen.getByLabelText(/PIN de acesso/),'987654');
     await userEvent.click(screen.getByRole('button',{name:/Salvar|Cadastrar/i}));
-    expect(submit).toHaveBeenCalledWith(expect.objectContaining({employee_id:'person',employee_revision:7,registration:'987654',cell_ids:['cut']}));
+    expect(submit).toHaveBeenCalledWith(expect.objectContaining({employee_id:'person',employee_revision:7,corporate_id:'000123',employer_id:'fixture-employer',registration:'987654',cell_ids:['cut']}));
     expect(submit.mock.calls[0][0].employee_request_id).toMatch(/^[a-f0-9-]{36}$/);
     client.clear();
   });

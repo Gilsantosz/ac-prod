@@ -1,3 +1,4 @@
+import { filterProductionOrigin } from '@/lib/productionOrigin';
 import { getProductionMetricRule } from '@/lib/productionUnitRules';
 import { supabase } from '@/lib/supabaseClient';
 import { calculateComparisonPeriod, normalizeReportPeriod } from '@/lib/reports/reportPeriodComparison';
@@ -9,16 +10,17 @@ export const PRODUCTION_REPORT_MAX_ROWS = 100_000;
 
 const PRODUCTION_REPORT_COLUMNS = [
   'date', 'shift', 'cell', 'hour', 'produced', 'target', 'scrap', 'downtime',
-  'operator', 'notes', 'metric_unit', 'metric_unit_label', 'approval_status', 'created_at',
+  'source', 'entry_mode', 'is_manual', 'operator', 'notes', 'metric_unit', 'metric_unit_label', 'approval_status', 'created_at',
 ].join(',');
 const GOAL_ANALYSIS_COLUMNS = [
-  PRODUCTION_REPORT_COLUMNS, 'id', 'lot_id', 'client_event_id', 'source', 'entry_mode',
+  PRODUCTION_REPORT_COLUMNS, 'id', 'lot_id', 'client_event_id',
   'pieces_quantity', 'sheet_count', 'edge_meters', 'covers_quantity',
   'realized_quantity', 'planned_capacity', 'planned_target', 'operation_name',
 ].join(',');
 
 export function normalizeProductionReportEntry(row = {}) {
   return {
+    source: row.source || null, entry_mode: row.entry_mode || null, is_manual: row.is_manual === true,
     date: String(row.date || ''),
     shift: String(row.shift || ''),
     cell: String(row.cell || row.cell_name || ''),
@@ -38,6 +40,7 @@ export function normalizeProductionReportEntry(row = {}) {
 
 function applyProductionReportFilters(query, filters = {}) {
   let next = query;
+  if (filters.origin === 'manual_reports') next = next.eq('source', 'manual_daily_report');
   if (filters.cell && filters.cell !== 'all') next = next.eq('cell', filters.cell);
   if (filters.shift && filters.shift !== 'all') next = next.eq('shift', filters.shift);
   return next;
@@ -88,7 +91,7 @@ export async function fetchProductionReportSnapshot({
       snapshotAt, filters, maxRows, includeGoalContext }),
     includeGoalContext ? fetchGoalProgressContext(queryFrom, normalizedPeriod.to) : null,
   ]);
-  const rows = includeGoalContext ? normalizeDashboardProduction(rawRows) : rawRows;
+  const rows = filterProductionOrigin(includeGoalContext ? normalizeDashboardProduction(rawRows) : rawRows, filters.origin);
   const entries = rows.filter(entry => entry.date >= normalizedPeriod.from && entry.date <= normalizedPeriod.to);
   const comparisonEntries = comparisonPeriod
     ? rows.filter(entry => entry.date >= comparisonPeriod.from && entry.date <= comparisonPeriod.to) : [];

@@ -7,6 +7,7 @@ const MESSAGES = {
   MANUAL_REPORT_STALE: 'Outra pessoa atualizou este relatório ou um afastamento. Recarregue os dados antes de editar novamente.',
   MANUAL_REPORT_OUTSIDE_SECTOR: 'Uma célula ou pessoa não pertence ao setor selecionado.',
   MANUAL_REPORT_INVALID: 'Confira os campos do relatório e a justificativa individual das ausências.',
+  MANUAL_REPORT_MESSAGE_INVALID: 'Cada mensagem deve pertencer a um turno e ter até 10.000 caracteres.',
   MANUAL_REPORT_FUTURE: 'Não é permitido registrar produção em data futura.',
 };
 export function reportRequestId() { return crypto.randomUUID(); }
@@ -19,7 +20,10 @@ export async function manualReportCommand({ date, report, expectedRevision = 0, 
   const { data, error } = await query;
   const current = getWorkspaceContext();
   if (captured.id !== current?.id || captured.generation !== current?.generation || captured.accountId !== current?.accountId) throw workspaceError();
-  if (error) throw new Error(Object.entries(MESSAGES).find(([key]) => error.message?.includes(key))?.[1] || error.message || 'Não foi possível salvar o relatório.');
+  if (error) {
+    const known = Object.entries(MESSAGES).find(([key]) => error.message?.includes(key));
+    throw Object.assign(new Error(known?.[1] || error.message || 'Não foi possível salvar o relatório.'), { code: known?.[0] || error.code });
+  }
   if (data?.sector_id !== captured.id || data?.date !== date) throw workspaceError();
   return data;
 }

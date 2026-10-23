@@ -54,7 +54,7 @@ export async function exportOeeReport({ overall, byCell, occurrences = [], meta 
   doc.setFontSize(10);
   doc.setTextColor(60);
   doc.text(
-    `Produzido: ${qty(overall.produced)}   Meta: ${qty(overall.target)}   Refugos: ${overall.scrap}   Parada: ${Math.round(overall.downtimeMin)} min`,
+    `Produzido: ${qty(overall.produced)}   Meta: ${qty(overall.target)}   Refugos: ${qty(overall.scrap)}   Parada: ${overall.downtimeMin == null ? '—' : `${Math.round(overall.downtimeMin)} min`}`,
     M, y
   );
   y += 12;

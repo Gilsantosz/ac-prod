@@ -1,3 +1,5 @@
+import ProductionOriginFilter from '@/components/reports/ProductionOriginFilter';
+import { normalizeProductionOrigin, productionOriginLabel } from '@/lib/productionOrigin';
 import TelegramReportPart from '@/components/users/TelegramReportPart';
 import PeopleCoverageSummary from '@/components/people/PeopleCoverageSummary';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -44,11 +46,12 @@ export default function DailySummary() {
   const [selectedShifts, setShifts] = useState(() => linkParams.getAll('shift').filter(s => SHIFTS.includes(s)).length ? linkParams.getAll('shift').filter(s => SHIFTS.includes(s)) : SHIFTS);
   const [selectedCells, setCells] = useState(() => linkParams.getAll('cell'));
   const [selectedUnit, setUnit] = useState('');
+  const [origin, setOrigin] = useState(() => linkParams.get('origin') === 'external' ? 'all' : normalizeProductionOrigin(linkParams.get('origin')));
   const period = useMemo(() => getDailySummaryPeriod(date, year), [date, year]);
   const { fromDate, toDate, annual } = period;
   const historyFrom = annual ? fromDate : daysBefore(date, 6);
   // History and the selected day share one snapshot and one goal history.
-  const data = useGoalProgressData(historyFrom, toDate, { annual, enabled: !savedReportId && sectorMatches });
+  const data = useGoalProgressData(historyFrom, toDate, { annual, origin, enabled: !savedReportId && sectorMatches });
   const bounds = useQuery({ queryKey: ['daily-summary-year-bounds', context?.id, user?.id, user?.permission_version],
     queryFn: fetchDailySummaryYearBounds, staleTime: 300_000, enabled: Boolean(user?.id && !savedReportId && sectorMatches) });
   const availableYears = buildDashboardYearOptions(bounds.data?.oldestDate, bounds.data?.newestDate);
@@ -77,7 +80,7 @@ export default function DailySummary() {
     catch (error) { toast.error(error?.message || 'Não foi possível atualizar o resumo.'); }
   };
   const reportPeriod = { from: fromDate, to: toDate, title: annual ? `Resumo Anual — ${year}` : 'Resumo Diário de Produção',
-    label: annual ? `Ano completo · ${year}` : `Data: ${date.split('-').reverse().join('/')}`,
+    label: `${annual ? `Ano completo · ${year}` : `Data: ${date.split('-').reverse().join('/')}`} · Origem: ${origin === 'all' ? 'Todos os apontamentos registrados' : productionOriginLabel(origin)}`,
     filename: annual ? `resumo-anual-${year}` : `resumo-diario-${date}` };
 
   if (linkParams.get('sector') && linkParams.get('sector') !== context?.id) return <div className="p-6 text-sm">Este relatório pertence a outro setor. Use a troca de setor e selecione o setor autorizado para abrir os dados.</div>;
@@ -114,14 +117,15 @@ export default function DailySummary() {
         <label className="flex items-center gap-2">Unidade dos indicadores<select aria-label="Unidade dos indicadores" className="h-9 rounded-xl border border-input bg-card px-3 text-foreground" value={indicatorUnit} onChange={e => setUnit(e.target.value)}>{summary.totalsByUnit.length ? summary.totalsByUnit.map(row => <option key={row.metric_unit} value={row.metric_unit}>{row.unitLabel}</option>) : <option value="pieces">peças</option>}</select></label>
       </div>
     </div>
-    {!annual && <ManualDailyReportSection date={date} onDateChange={setDate} goalContext={data.context} goalsReady={data.status === 'ready'} />}
+    <ProductionOriginFilter value={origin} onChange={value => { setOrigin(value); setUnit(''); }} />
+    {!annual && <ManualDailyReportSection initialOpen={linkParams.get('manual') === '1'} date={date} onDateChange={setDate} goalContext={data.context} goalsReady={data.status === 'ready'} />}
     {data.status !== 'ready' ? <div role={data.error ? 'alert' : 'status'} className="rounded-xl border border-border bg-card p-4 text-sm">{data.error ? 'Não foi possível confirmar produção, metas e calendário. Os indicadores estão indisponíveis; tente atualizar novamente.' : 'Carregando produção e metas vigentes...'}</div> : <>
       <SummaryKpis summary={summary} total={summary.total} selectedUnit={indicatorUnit} />
       <div className="rounded-xl border border-border bg-card p-3 text-xs leading-relaxed text-muted-foreground">A meta é contada uma vez por data/célula/turno/unidade e respeita sua vigência e o calendário de trabalho. Atualizar a meta recalcula a produção já registrada, sem alterá-la. Peças sem medição física não são convertidas em metros ou chapas. “—” indica ausência de base comparável.</div>
       <DailySummaryCharts summary={summary} selectedUnit={indicatorUnit} entries={entries} evolutionData={evolution} attainmentLabel={annual ? `Ano ${year}` : 'Dia selecionado'} />
       <DailyProductionMatrix rows={summary.matrixByCell} shifts={summary.shifts} />
       <div className="grid gap-5 lg:grid-cols-2"><SummaryTable title="Resumo por célula" rows={summary.byCell} keyField="cell" keyLabel="Célula" /><SummaryTable title="Resumo por turno" rows={summary.byShift} keyField="shift" keyLabel="Turno" /></div>
-      <div className="flex flex-wrap items-center justify-end gap-3"><ExportDailyButton date={date} period={reportPeriod} shift={selectedShifts} cell={selectedCells} summary={summary} cells={activeCells} generatedBy={user?.name || ''} disabled={data.isFetching} />{!annual && <CloseShiftButton date={date} shift={selectedShifts} cell={selectedCells} disabled={data.isFetching} />}</div>
+      <div className="flex flex-wrap items-center justify-end gap-3"><ExportDailyButton date={date} period={reportPeriod} shift={selectedShifts} cell={selectedCells} summary={summary} cells={activeCells} generatedBy={user?.name || ''} disabled={data.isFetching} />{!annual && origin === 'all' && <CloseShiftButton date={date} shift={selectedShifts} cell={selectedCells} disabled={data.isFetching} />}</div>
     </>}
   </div>;
 }

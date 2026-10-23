@@ -1,0 +1,60 @@
+name: Mobile consultation, saved labels and manual reports
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/pages/MobilePieceConsultation*'
+      - 'src/pages/SavedPieceLabels*'
+      - 'src/components/consultation/MobilePieceCapture*'
+      - 'src/components/consultation/SavedLabelSharing*'
+      - 'src/components/daily/ManualDailyReport*'
+      - 'src/lib/manualDailyReport*'
+      - 'src/lib/mobile*'
+      - 'src/lib/pinnedLabelOcrWorker*'
+      - 'src/lib/savedPieceLabel*'
+      - 'src/lib/productionOrigin*'
+      - 'src/lib/orderConsultationService.js'
+      - 'src/lib/sectorWorkspaceRuntime.mjs'
+      - 'src/config/appRoutes.js'
+      - 'scripts/prepare-local-ocr-assets.mjs'
+      - 'supabase/migrations/*manual_report*'
+      - 'supabase/migrations/*mobile_piece_search*'
+      - 'supabase/migrations/*saved_piece_labels*'
+      - 'supabase/rollbacks/*manual_report*'
+      - 'supabase/rollbacks/*mobile_piece_search*'
+      - 'supabase/rollbacks/*saved_piece_labels*'
+      - 'tests/manual-report-*/**'
+      - 'tests/mobile-piece-search/**'
+      - 'tests/saved-piece-labels/**'
+      - '.github/workflows/mobile-consultation-manual-reports-ci.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mobile-manual:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Mobile recognition, saved labels, editing and provenance
+        run: npx vitest run --maxWorkers=2 src/pages/MobilePieceConsultation.test.jsx src/pages/SavedPieceLabels.test.jsx src/components/consultation/SavedLabelSharing.test.jsx src/components/consultation/MobilePieceCapture.test.jsx src/components/daily/ManualDailyReportPanel.test.jsx src/lib/manualDailyReport.test.js src/lib/manualDailyReportMerge.test.js src/lib/manualDailyReportService.test.js src/lib/mobilePieceRecognition.test.js src/lib/mobilePieceSearchService.test.js src/lib/mobileLabelRecognitionService.test.js src/lib/mobilePhotoBarcode.test.js src/lib/mobileBarcodePixels.test.js src/lib/pinnedLabelOcrWorker.test.js src/lib/savedPieceLabelsService.test.js src/lib/savedPieceLabelSelection.test.js src/lib/orderConsultationSelection.test.js src/lib/productionOrigin.test.js src/lib/reports/productionOriginEvidence.test.js src/config/appRoutes.test.js
+      - name: Actual authorization helpers, invoker RLS, sharing and guarded rollbacks
+        run: |
+          node tests/manual-report-defaults/database.mjs
+          node tests/manual-report-custom-messages/database.mjs
+          node tests/mobile-piece-search/database.mjs
+          node tests/saved-piece-labels/database.mjs
+      - name: Build, local OCR assets and initial loading budget
+        run: |
+          npm run build -- --manifest
+          npm run check:page-loading

@@ -1,7 +1,8 @@
+import { productionEntryOriginLabel, productionOriginLabel } from '@/lib/productionOrigin';
 import { isAuditedCompletionEntry } from '@/lib/productionMetrics';
 import { buildDashboardGoalAnalysis, aggregateGoalBuckets, goalStatusLabel } from '@/lib/dashboardGoalAnalysis';
 import { getUnitLabel } from '@/lib/productionUnitRules';
-import { buildOperationalAnalysis, aggregateAnalysis, ratio } from '@/lib/operationalAnalysis';
+import { buildOperationalAnalysis, aggregateAnalysis, ratio, hasUnreportedProductionFacts } from '@/lib/operationalAnalysis';
 import { createReportDefinition } from '@/lib/reports/reportDefinition';
 import { buildMetricComparison } from '@/lib/reports/reportPeriodComparison';
 import { formatDatePtBr } from '@/lib/reports/reportDataUtils';
@@ -50,12 +51,13 @@ export function createProductionAnalysisReport(snapshot, { generatedBy = '', inc
     }
   });
   summary.push({ key: 'downtime', label: 'Paradas registradas', value: analysis.downtime,
-    previous: previousUnits.length ? previousUnits.reduce((sum, r) => sum + r.downtime, 0) : null, format: 'duration', lowerIsBetter: true });
+    previous: previousUnits.length && !previousUnits.some(row => row.downtime === null) ? previousUnits.reduce((sum, r) => sum + r.downtime, 0) : null, format: 'duration', lowerIsBetter: true });
   const hasExternal = entries.some(isAuditedCompletionEntry);
   const dataRows = entries.map((entry) => fractions({ ...entry,
-    source_label: entry.source === 'admin_production_confirmation' ? 'Encerramento administrativo (hora da confirmação)' : entry.source === 'official_missing_csv' ? 'Conclusão por CSV oficial (hora da conciliação)' : 'Apontamento de produção',
+    ...(entry.source === 'manual_daily_report' ? { hour: 'Não informada no relatório', scrap: null, downtime: null } : {}),
+    source_label: entry.source === 'admin_production_confirmation' ? 'Encerramento administrativo (hora da confirmação)' : entry.source === 'official_missing_csv' ? 'Conclusão por CSV oficial (hora da conciliação)' : productionEntryOriginLabel(entry),
     ...(isAuditedCompletionEntry(entry) ? { scrap: null, downtime: null } : {}),
-    attainment: ratio(entry.produced, entry.target), scrapRate: isAuditedCompletionEntry(entry) ? null : ratio(entry.scrap, entry.produced + entry.scrap), gap: entry.target > 0 ? Math.max(0, entry.target - entry.produced) : null }));
+    attainment: ratio(entry.produced, entry.target), scrapRate: hasUnreportedProductionFacts(entry) ? null : ratio(entry.scrap, entry.produced + entry.scrap), gap: entry.target > 0 ? Math.max(0, entry.target - entry.produced) : null }));
   const monthlyRows = units.flatMap((unit) => (analysis.goalBuckets ? aggregateGoalBuckets(analysis.goalBuckets.filter((e) => e.metric_unit === unit.key), (e) => e.date.slice(0, 7)) : aggregateAnalysis(entries.filter((e) => e.metric_unit === unit.key), (e) => e.date.slice(0, 7)))
     .map((r) => ({ ...r, label: r.key.split('-').reverse().join('/') })).sort((a, b) => a.key.localeCompare(b.key)));
   const charts = units.map((unit) => {
@@ -70,7 +72,7 @@ export function createProductionAnalysisReport(snapshot, { generatedBy = '', inc
     id: 'producao', title: 'Relatório Analítico de Produção',
     subtitle: `Período de ${formatDatePtBr(snapshot.period.from)} a ${formatDatePtBr(snapshot.period.to)}`,
     generatedAt: snapshot.generatedAt, generatedBy, period: snapshot.period, comparisonPeriod: snapshot.comparisonPeriod,
-    filters: { Células: !snapshot.filters?.cell || snapshot.filters.cell === 'all' ? 'Todas' : snapshot.filters.cell,
+    filters: { ...(snapshot.filters?.origin ? { Origem: snapshot.filters.origin === 'all' ? 'Todos os apontamentos registrados / origens disponíveis' : productionOriginLabel(snapshot.filters.origin) } : {}), Células: !snapshot.filters?.cell || snapshot.filters.cell === 'all' ? 'Todas' : snapshot.filters.cell,
       Turnos: !snapshot.filters?.shift || snapshot.filters.shift === 'all' ? 'Todos' : snapshot.filters.shift,
       ...(snapshot.filters?.metric_unit ? { Unidade: getUnitLabel(snapshot.filters.metric_unit) } : {}) },
     summary, comparisons, charts,
@@ -81,7 +83,7 @@ export function createProductionAnalysisReport(snapshot, { generatedBy = '', inc
           { key: 'shift', label: 'Turno', type: 'text', width: 16 },
           { key: 'cell', label: 'Célula', type: 'text', width: 24 },
           { key: 'hour', label: 'Hora', type: 'text', width: 12 },
-          ...(hasExternal ? [{ key: 'source_label', label: 'Origem', type: 'text', width: 32, pdf: true }] : []),
+          { key: 'source_label', label: 'Origem', type: 'text', width: 32, pdf: true },
           ...METRIC_COLUMNS.map((c) => ({ ...c, ...(analysis.goalBuckets && c.key === 'target' ? { label: 'Meta do lançamento (histórica)' } : {}), pdf: ['unitLabel', 'produced', 'target', 'attainment', 'scrap', 'downtime'].includes(c.key) })),
           { key: 'operator', label: 'Operador', type: 'text', width: 24 },
           { key: 'notes', label: 'Observações', type: 'text', width: 40 },

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 const mocks = vi.hoisted(() => ({ candidates: [], warning: vi.fn() }));
+vi.mock('@/lib/supabaseClient', () => ({ supabase: {} }));
 vi.mock('@/lib/AuthContext', () => ({ useAuth: () => ({ user: { id: 'actor', permission_version: '1' } }) }));
 vi.mock('@/lib/sectorWorkspaceRuntime.mjs', () => ({ getWorkspaceContext: () => ({ id: 'lsm', accountId: 'actor', generation: 1, cells: [] }) }));
 vi.mock('@/lib/operatorAdminService', () => ({ fetchOperatorEmployeeRecords: async () => ({ sector_id: 'lsm', available: true, employers: [{ id: 'employer', name: 'Leo' }], candidates: mocks.candidates }) }));

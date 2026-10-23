@@ -982,7 +982,8 @@ describe("distribuição nativa na cobertura", () => {
   it("abre metas planejadas por pessoa sem coluna de produção individual", async () => {
     const user = userEvent.setup();
     nativeTeam();
-    const table = await screen.findByRole("table");
+    const header = await screen.findByRole("columnheader", { name: "Meta vigente" });
+    const table = header.closest("table");
     await waitFor(() =>
       expect(
         within(table).getByRole("cell", { name: "901" }),
@@ -1010,7 +1011,8 @@ describe("distribuição nativa na cobertura", () => {
   it("falta de jornada mostra distribuição indisponível sem inventar metas individuais zero", async () => {
     const user = userEvent.setup();
     nativeTeam({ withoutSchedule: true });
-    const table = await screen.findByRole("table");
+    const header = await screen.findByRole("columnheader", { name: "Meta vigente" });
+    const table = header.closest("table");
     await waitFor(() =>
       expect(
         within(table).getByRole("cell", { name: "901" }),
@@ -1034,7 +1036,8 @@ describe("distribuição nativa na cobertura", () => {
   it("modelo pausado durante atualização não mantém diálogo de distribuição antiga", async () => {
     const user = userEvent.setup(),
       { client } = nativeTeam();
-    const table = await screen.findByRole("table");
+    const header = await screen.findByRole("columnheader", { name: "Meta vigente" });
+    const table = header.closest("table");
     await waitFor(() =>
       expect(
         within(table).getByRole("cell", { name: "901" }),

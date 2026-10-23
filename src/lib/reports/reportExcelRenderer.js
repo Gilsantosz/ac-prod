@@ -226,6 +226,8 @@ async function addDataWorksheet(workbook, table) {
           ['scrapRate', `IF((${p}+${s})>0,${s}/(${p}+${s}),"")`],
           ['gap', `IF(${t}>0,MAX(0,${t}-${p}),"")`],
         ]) {
+          // A blank scrap field is unknown, not a zero for Excel to recalculate.
+          if (key === 'scrapRate' && source[key] == null) continue;
           row.getCell(table.columns.findIndex((c) => c.key === key) + 1).value = { formula, result: source[key] ?? '' };
         }
       }

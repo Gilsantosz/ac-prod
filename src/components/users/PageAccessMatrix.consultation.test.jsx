@@ -34,3 +34,21 @@ describe('permissão própria da Consulta de Lotes e Pedidos', () => {
     expect(JSON.parse(screen.getByTestId('value').textContent)).toMatchObject({view_traceability:true,view_order_consultation:false});
   });
 });
+
+it('keeps legacy consultation denial on both routes and synchronizes their shared read-only toggle',()=>{
+ const legacy={view_traceability:false,manage_lot_integrity:false};
+ const normalized=normalizePagePermissions(legacy,'viewer');
+ expect(normalized.view_order_consultation).toBe(false);
+ for(const path of ['/consulta-pedidos','/consulta-mobile','/etiquetas-salvas']){
+  expect(getRouteAccess(path)).toMatchObject({viewPermission:'view_order_consultation',legacyViewPermission:'view_traceability'});
+  expect(canUserViewRoute({role:'viewer',permissions:legacy},path)).toBe(false);
+  expect(canUserEditRoute({role:'viewer',permissions:{view_order_consultation:true}},path)).toBe(false);
+ }
+ function Form(){const[p,setP]=useState(legacy);return <PageAccessMatrix role="viewer" permissions={p} onChange={setP}/>;}
+ render(<Form/>);
+ expect(screen.getByRole('button',{name:'Visualizar Consulta de Lotes e Pedidos'})).toHaveAttribute('aria-pressed','false');
+ const mobile=screen.getByRole('button',{name:'Visualizar Consulta pelo celular'});
+ expect(mobile).toHaveAttribute('aria-pressed','false');fireEvent.click(mobile);
+ expect(screen.getByRole('button',{name:'Visualizar Consulta de Lotes e Pedidos'})).toHaveAttribute('aria-pressed','true');
+ expect(screen.queryByRole('button',{name:'Editar Consulta pelo celular'})).not.toBeInTheDocument();
+});

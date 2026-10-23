@@ -166,23 +166,55 @@ export async function loadOrderConsultation({kind,id,source},sectorId,signal) {
     readIds('production_orders',ORDER,pieces.map(p=>p.production_order_id||lotMap.get(p.lot_id)?.production_order_id||lotMap.get(p.lot_id)?.order_id),sectorId,signal),
     readIds('promob_import_batches',BATCH,pieces.map(p=>p.pcp_import_batch_id||lotMap.get(p.lot_id)?.pcp_import_batch_id),sectorId,signal),
   ]);
-  const orderMap=new Map(orders.map(o=>[o.id,o])),batchMap=new Map(batches.map(b=>[b.id,b]));
   const productionClosed = isConsultationProductionClosed({ kind, record, lots, batches });
   if (productionClosed && source !== 'pcp') {
     return { found: false, sector_id: sectorId, production_closed: true, history_search: batches[0]?.general_lot_code || record.general_lot_code || record.order_number || record.lot_code };
   }
-  const decorated=decorateConsultationPieces(pieces.map(p=>{
+  const decorated=contextualizeConsultationPieces(pieces,lots,orders,batches);
+  guard(sectorId,signal);
+  return {found:true,sector_id:sectorId,as_of:new Date().toISOString(),rows:decorated,
+    target:{kind,id,code:kind==='piece' ? record.traceability_code||decorated[0]?.machining_code : kind==='general_lot' ? record.general_lot_code : kind==='order' ? record.order_number||record.order_code : record.lot_code,
+      description:kind==='piece' ? record.piece_name||record.description : record.file_name||record.customer_name,archived:lots.some(l=>l.detail_archived_at),production_closed:productionClosed,
+      ...(kind==='piece' ? {order_id:record.production_order_id||lotMap.get(record.lot_id)?.production_order_id||lotMap.get(record.lot_id)?.order_id} : {})}};
+}
+
+
+function contextualizeConsultationPieces(pieces,lots,orders,batches) {
+  const lotMap=new Map(lots.map(l=>[l.id,l])),orderMap=new Map(orders.map(o=>[o.id,o])),batchMap=new Map(batches.map(b=>[b.id,b]));
+  return decorateConsultationPieces(pieces.map(p=>{
     const lot=lotMap.get(p.lot_id),order=orderMap.get(p.production_order_id||lot?.production_order_id||lot?.order_id),batch=batchMap.get(p.pcp_import_batch_id||lot?.pcp_import_batch_id);
     return {...p,machining_code:pieceMachining(p).machiningCode||null,environment:p.environment_name||p.environment,order_number:p.order_number||order?.order_number||order?.order_code||lot?.order_number,
       lot_code:p.lot_code||lot?.lot_code,general_lot_code:p.general_lot_code||lot?.general_lot_code||batch?.general_lot_code,
       customer_name:p.customer_name||order?.customer_name||lot?.customer_name,
       pcp_import_batch_id:p.pcp_import_batch_id||lot?.pcp_import_batch_id};
   }));
+}
+
+/** Revalidate a bounded label selection with shared authorization and batched
+ * parent reads. No full-lot expansion or per-piece authorization fanout. */
+export async function loadOrderConsultationSelection(pieceIds,sectorId,signal) {
+  if(!Array.isArray(pieceIds) || !pieceIds.length || pieceIds.length>200
+    || new Set(pieceIds).size!==pieceIds.length || pieceIds.some(id=>!isConsultationTarget('piece',id))) {
+    throw new Error('Selecione de 1 a 200 peças diferentes para conferir as etiquetas.');
+  }
+  const generation=getWorkspaceContext()?.generation;
+  await authorize(sectorId,signal);
+  const pieces=await readIds('production_pieces',PIECE,pieceIds,sectorId,signal);
+  if(pieces.length!==pieceIds.length || pieces.some(piece=>piece.is_replacement===true)) throw new Error('Uma peça selecionada não está mais disponível como original neste setor. Atualize a lista.');
+  const lots=await readIds('production_lots',LOT,pieces.map(piece=>piece.lot_id),sectorId,signal);
+  const lotMap=new Map(lots.map(lot=>[lot.id,lot]));
+  const [orders,batches]=await Promise.all([
+    readIds('production_orders',ORDER,pieces.map(piece=>piece.production_order_id||lotMap.get(piece.lot_id)?.production_order_id||lotMap.get(piece.lot_id)?.order_id),sectorId,signal),
+    readIds('promob_import_batches',BATCH,pieces.map(piece=>piece.pcp_import_batch_id||lotMap.get(piece.lot_id)?.pcp_import_batch_id),sectorId,signal),
+  ]);
+  const rows=contextualizeConsultationPieces(pieces,lots,orders,batches);
+  if(rows.length!==pieceIds.length || rows.some(piece=>piece.is_replacement)) throw new Error('Uma peça selecionada não está mais disponível como original neste setor. Atualize a lista.');
+  const byId=new Map(rows.map(piece=>[piece.id,piece]));
   guard(sectorId,signal);
-  return {found:true,sector_id:sectorId,as_of:new Date().toISOString(),rows:decorated,
-    target:{kind,id,code:kind==='piece' ? record.traceability_code||decorated[0]?.machining_code : kind==='general_lot' ? record.general_lot_code : kind==='order' ? record.order_number||record.order_code : record.lot_code,
-      description:kind==='piece' ? record.piece_name||record.description : record.file_name||record.customer_name,archived:lots.some(l=>l.detail_archived_at),production_closed:productionClosed,
-      ...(kind==='piece' ? {order_id:record.production_order_id||lotMap.get(record.lot_id)?.production_order_id||lotMap.get(record.lot_id)?.order_id} : {})}};
+  if(getWorkspaceContext()?.generation!==generation) throw new Error('O setor mudou. Faça uma nova consulta.');
+  return {found:true,sector_id:sectorId,as_of:new Date().toISOString(),
+    target:{kind:'piece',id:pieceIds[0],code:`selecao-${pieceIds.length}`,description:'Seleção de etiquetas salvas'},
+    rows:pieceIds.map(id=>byId.get(id))};
 }
 
 // Enrich only the labels explicitly selected for export, in bounded batch reads.

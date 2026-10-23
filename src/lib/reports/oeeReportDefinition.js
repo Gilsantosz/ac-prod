@@ -1,10 +1,13 @@
 import { worstFactor } from '@/lib/oeeMetrics';
 import { createReportDefinition } from '@/lib/reports/reportDefinition';
+import { productionOriginLabel } from '@/lib/productionOrigin';
 
 export function createOeeReportDefinition({ overall, byCell = [], occurrences = [], filters = {}, generatedBy = '' }) {
   const date = filters.date || new Date().toISOString().slice(0, 10);
+  const originLabel = !filters.origin || filters.origin === 'all' ? 'Todos os apontamentos registrados' : productionOriginLabel(filters.origin);
   const rows = byCell.map((row) => ({
     ...row,
+    production_origin: originLabel,
     oee: row.oee == null ? null : row.oee / 100,
     availability: row.availability == null ? null : row.availability / 100,
     performance: row.performance == null ? null : row.performance / 100,
@@ -29,6 +32,7 @@ export function createOeeReportDefinition({ overall, byCell = [], occurrences = 
     generatedBy,
     period: { from: date, to: date },
     filters: {
+      Origem: originLabel,
       Turno: !filters.shift || filters.shift === 'all' ? 'Todos' : filters.shift,
       Célula: !filters.cell || filters.cell === 'all' ? 'Todas' : filters.cell,
     },
@@ -37,13 +41,14 @@ export function createOeeReportDefinition({ overall, byCell = [], occurrences = 
       { key: 'availability', label: 'Disponibilidade', value: overall?.availability == null ? null : overall.availability / 100, format: 'percentage' },
       { key: 'performance', label: 'Performance', value: overall?.performance == null ? null : overall.performance / 100, format: 'percentage' },
       { key: 'quality', label: 'Qualidade', value: overall?.quality == null ? null : overall.quality / 100, format: 'percentage' },
-      { key: 'downtime', label: 'Downtime', value: Number(overall?.downtimeMin) || 0, format: 'duration' },
+      { key: 'downtime', label: 'Downtime', value: overall?.downtimeMin == null ? null : Number(overall.downtimeMin), format: 'duration' },
     ],
     tables: [
       {
         id: 'oee-by-cell', title: 'OEE por célula', sheet: 'data', primary: true,
         columns: [
           { key: 'cell', label: 'Célula', type: 'text', width: 22 },
+          { key: 'production_origin', label: 'Origem do recorte', type: 'text', width: 32 },
           { key: 'oee', label: 'OEE', type: 'percentage', width: 13 },
           { key: 'availability', label: 'Disponibilidade', type: 'percentage', width: 16 },
           { key: 'performance', label: 'Performance', type: 'percentage', width: 15 },

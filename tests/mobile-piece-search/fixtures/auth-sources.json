@@ -1,0 +1,32 @@
+[
+  {
+    "acl": [
+      "postgres=X/postgres",
+      "authenticated=X/postgres",
+      "service_role=X/postgres"
+    ],
+    "owner": "postgres",
+    "config": [
+      "search_path=pg_catalog"
+    ],
+    "body_md5": "e4345815486a53ea62b70b21f4ceb37a",
+    "signature": "private.ws_requested_sector()",
+    "definition": "CREATE OR REPLACE FUNCTION private.ws_requested_sector()\n RETURNS uuid\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\nDECLARE headers jsonb; marker text; result uuid; actor uuid; actor_active boolean; actor_role text;\nBEGIN\nheaders:=coalesce(nullif(current_setting('request.headers',true),''),'{}')::jsonb;\nmarker:=coalesce(headers->>'x-client-info','');\nIF marker NOT LIKE 'acprod-workspace/%' THEN RETURN NULL; END IF;\nIF marker !~ '^acprod-workspace/1/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN RAISE EXCEPTION 'WORKSPACE_INVALID_CONTEXT' USING errcode='42501'; END IF;\nresult:=substring(marker FROM 20)::uuid;\nIF NOT EXISTS(SELECT 1 FROM public.sectors WHERE id=result AND active IS TRUE) THEN RAISE EXCEPTION 'WORKSPACE_ACCESS_DENIED' USING errcode='42501'; END IF;\nIF auth.role()='service_role' THEN RETURN result; END IF;\n-- Keep the original dependency behavior when its source/metadata or owner\n-- privileges change. This is a point metadata check, never an actor cache.\nIF NOT coalesce((SELECT md5(pg_get_functiondef(p.oid))='baddc672517c00eacdc9c56a76ba7582'\n AND pg_get_userbyid(p.proowner)='postgres' AND p.prosecdef AND p.provolatile='s'\n AND p.proconfig=ARRAY['search_path=pg_catalog']::text[]\n AND p.proacl::text='{postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres}'\n FROM pg_proc p WHERE p.oid=to_regprocedure('private.sector_can_read(uuid)')),false)\n OR NOT coalesce(has_function_privilege(current_user,to_regprocedure('private.sector_can_read(uuid)'),'EXECUTE'),false)\n OR NOT coalesce(has_table_privilege(current_user,to_regclass('public.profiles'),'SELECT'),false)\n OR NOT coalesce(has_table_privilege(current_user,to_regclass('public.sectors'),'SELECT'),false)\n OR NOT coalesce(has_table_privilege(current_user,to_regclass('public.sector_profiles'),'SELECT'),false) THEN\n IF auth.uid() IS NULL OR NOT EXISTS(SELECT 1 FROM public.profiles WHERE id=auth.uid() AND active IS TRUE) OR NOT private.sector_can_read(result) THEN RAISE EXCEPTION 'WORKSPACE_ACCESS_DENIED' USING errcode='42501'; END IF;\n RETURN result;\nEND IF;\nactor:=auth.uid();\nIF actor IS NULL THEN RAISE EXCEPTION 'WORKSPACE_ACCESS_DENIED' USING errcode='42501'; END IF;\nSELECT p.active,p.role INTO actor_active,actor_role FROM public.profiles p WHERE p.id=actor;\nIF actor_active IS DISTINCT FROM true THEN RAISE EXCEPTION 'WORKSPACE_ACCESS_DENIED' USING errcode='42501'; END IF;\nIF coalesce(actor_role='admin',false) THEN RETURN result; END IF;\nIF NOT EXISTS(SELECT 1 FROM public.sector_profiles grant_row\n JOIN public.sectors s ON s.id=grant_row.sector_id AND s.active\n WHERE grant_row.profile_id=actor AND s.id=result) THEN RAISE EXCEPTION 'WORKSPACE_ACCESS_DENIED' USING errcode='42501'; END IF;\nRETURN result; END; $function$\n",
+    "definition_md5": "f536a58c3268f186082c00e9173f7930"
+  },
+  {
+    "acl": [
+      "postgres=X/postgres",
+      "service_role=X/postgres",
+      "authenticated=X/postgres"
+    ],
+    "owner": "postgres",
+    "config": [
+      "search_path=pg_catalog"
+    ],
+    "body_md5": "218b2a4073aff038c3574b76e619179f",
+    "signature": "can_view_order_consultation()",
+    "definition": "CREATE OR REPLACE FUNCTION public.can_view_order_consultation()\n RETURNS boolean\n LANGUAGE sql\n STABLE\n SET search_path TO 'pg_catalog'\nAS $function$\n  SELECT coalesce((SELECT p.active IS TRUE AND (\n    p.role = 'admin' OR coalesce(p.permissions->'view_order_consultation',\n      p.permissions->'view_traceability', 'false'::jsonb) = 'true'::jsonb)\n    FROM public.profiles p WHERE p.id = (SELECT auth.uid())), false);\n$function$\n",
+    "definition_md5": "81747225a5165a66104b9216bb07a6b5"
+  }
+]

@@ -1,3 +1,4 @@
+import { isAuditedCompletionEntry } from '@/lib/productionMetrics';
 import { normalizeRuleText } from '@/lib/productionUnitRules';
 
 const number = (value) => value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value)) ? Number(value) : null;
@@ -15,6 +16,7 @@ const reasons = {
   time: 'Cadastre as horas deste turno em Células e Metas.',
   downtime: 'Os minutos de parada são inválidos ou excedem o tempo planejado. Confira sobreposições.',
   invalid: 'Existem quantidades negativas ou inválidas neste grupo.',
+  incomplete_report: 'O relatório manual não informa paradas e refugos para comprovar OEE ou qualidade.',
   no_quantity: 'Sem volume produzido ou refugado para avaliar a qualidade.',
   speed: 'O volume excede a capacidade nominal no tempo em operação. Confira capacidade e paradas.',
 };
@@ -29,6 +31,7 @@ function shiftMinutes(cell, shift) {
 }
 
 function qualityQuantity(row) {
+  if (row.source === 'manual_daily_report' || isAuditedCompletionEntry(row)) return null;
   const good = number(row.metric_unit === 'pieces' ? row.produced : row.pieces_quantity);
   const scrap = number(row.scrap);
   if (good === null || good < 0 || scrap === null || scrap < 0) return null;
@@ -83,6 +86,7 @@ export function buildDashboardProductivity(analysis = {}, options = {}) {
     const outsideCalendar = ['non_workday', 'unplanned'].includes(bucket.status);
     if (!ready || bucket.unavailable) fail('unavailable');
     if (outsideCalendar) fail('calendar');
+    if (rows.some(row => row.source === 'manual_daily_report' || isAuditedCompletionEntry(row))) fail('incomplete_report');
     if (!rows.length) fail(bucket.measurementPending ? 'measurement' : 'no_production');
     // A piece scan is comparable when the effective plan is also in pieces.
     // _reportedUnit records the original physical unit, not a missing piece count.
