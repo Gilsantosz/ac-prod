@@ -48,3 +48,41 @@ export const cristianoExcerpt = `📊 *RELATÓRIO DE PRODUÇÃO*
 🔴 *ABSENTEÍSMO*
 ▪️ Nenhuma falta registrada
 ❌ *Total: 0 faltas*`;
+
+// Complete message supplied with the unresolved Linha Evidência screenshot.
+export const cristianoEvidenceReport = `📊 *RELATÓRIO DE PRODUÇÃO*
+📅 Data: 20/10/2026 | 🔄 Turno: 2º
+👤 Supervisor: Cristiano
+
+🔹 *COLADEIRA*
+▪️ Homag 1: 1.010 mts
+▪️ Homag 2: 896 mts
+▪️ Stefani: 90 mts
+▪️ Biesse 5: 515 mts
+✅ *Total: 2.511 mts*
+
+🔹 *SECCIONADORA*
+▪️ Biesse 2: 34 chapas
+   ↳ Sobra: 24 chapas
+▪️ Nesting: 57 chapas
+✅ *Total: 91 chapas*
+
+🔹 *SECCIONADORA - LEROY*
+▪️ Biesse 4: 105 chapas
+✅ *Total: 105 chapas*
+
+🟣 *LINHA EVIDÊNCIA — BIESSE 4*
+▪️ Qtd. Chapas: 30
+
+🔹 *USINAGEM*
+▪️ BHX: 165 pçs
+▪️ Nanxing: 964 pçs
+✅ *Total: 1.129 pçs*
+
+🔹 *ATR*
+▪️ Sec. Matic: 77 pçs
+📋 Lotes em operação: 15944
+
+🔴 *ABSENTEÍSMO*
+▪️ Nenhuma falta registrada
+❌ *Total: 0 faltas*`;

@@ -32,12 +32,12 @@ export function importedQuantity(value) {
   if (/^\d+(?:[.,]\d+)?$/.test(compact)) return Number(compact.replace(',', '.'));
   return NaN;
 }
+const rowInSection = (row, section) => !section || row.section === section || (section === 'Linha Evidência' && row.key === 'ev_chapas');
 function rowCandidates(label, section, rows) {
   const name = comparable(label);
-  const aliases = { emb: ['embalagem', 'pecas embaladas', 'total de pecas embaladas'], emb_leomob: ['leo mob', 'leo mob embalado'], emb_capas: ['capas fechadas'], sl: ['Biesse 4', 'Biesse 4 Leroy'], atr_sec: ['Seccionadora Matic'], atr_col: ['SCM'], atr_fur: ['BHX'] };
+  const aliases = { emb: ['embalagem', 'pecas embaladas', 'total de pecas embaladas'], emb_leomob: ['leo mob', 'leo mob embalado'], emb_capas: ['capas fechadas'], sl: ['Biesse 4', 'Biesse 4 Leroy'], atr_sec: ['Seccionadora Matic'], atr_col: ['SCM'], atr_fur: ['BHX'], ev_chapas: section === 'Linha Evidência' ? ['Qtd. Chapas', 'Qtd de chapas', 'Quantidade de chapas', 'Chapas'] : [] };
   const direct = rows.filter(row => [row.label, `${row.section} ${row.label}`, ...(aliases[row.key] || [])].some(alias => comparable(alias).replace(/\s/g, '') === name.replace(/\s/g, '')));
-  const scoped = direct.filter(row => !section || row.section === section);
-  return section ? scoped : direct;
+  return direct.filter(row => rowInSection(row, section));
 }
 
 const selectedAbsences = analysis => (analysis.absences || []).filter(item => item.selected !== false);
@@ -133,7 +133,9 @@ export function parseManualProductionSource(value, { rows, shift = REPORT_SHIFTS
     if (/^observa[çc][oõ]es\s*:/i.test(line)) { result.notes = line.replace(/^observa[çc][oõ]es\s*:\s*/i, ''); continue; }
     if (/^absenteismo\b/.test(name)) { finishAbsences(); absenceBlock = { start: result.absences.length, total: null, empty: false }; absences = true; currentRow = null; currentLabel = ''; continue; }
     const nextLeroy = /^seccionadora leroy(?: producao.*)?$/.test(name);
-    const nextSection = nextLeroy ? 'Seccionadora' : sections.find(item => name === comparable(item) || name.startsWith(comparable(item) + ' producao'));
+    // A machine number in this heading identifies the line, never production.
+    const nextEvidence = /^linha evidencia(?: biesse ?4)?(?: producao.*)?$/.test(name);
+    const nextSection = nextEvidence ? 'Linha Evidência' : nextLeroy ? 'Seccionadora' : sections.find(item => name === comparable(item) || name.startsWith(comparable(item) + ' producao'));
     if (nextSection) { finishAbsences(); section = nextSection; currentRow = null; currentLabel = ''; absences = false; itemBlock = false; sectionStart = result.entries.length; leroy = nextLeroy; continue; }
     if (absences) {
       // Legacy production messages explicitly emit this line when nobody is
@@ -160,7 +162,7 @@ export function parseManualProductionSource(value, { rows, shift = REPORT_SHIFTS
     if (quantity && isTotal && section && !itemBlock) {
       const entries = result.entries.slice(sectionStart).filter(entry => {
         const row = rows.find(row => row.key === entry.rowKey);
-        return row && row.section === section && (section !== 'Seccionadora' || row.kind === 'production')
+        return row && rowInSection(row, section) && (section !== 'Seccionadora' || row.kind === 'production')
           && (!leroy || row.key === 'sl');
       });
       const amount = importedQuantity(quantity[2]), unit = unitFor(quantity[3]);
@@ -260,7 +262,7 @@ export function applyManualProductionImport(report, analysis) {
   const seen = new Set();
   for (const entry of entries) {
     const row = report.rows.find(row => row.key === entry.rowKey);
-    if (!row || !REPORT_SHIFTS.includes(entry.shift)) throw new Error('Escolha o item e o turno de cada linha selecionada.');
+    if (!row || !REPORT_SHIFTS.includes(entry.shift)) throw new Error(`Escolha o item e o turno de cada linha selecionada. Linha: ${entry.source || entry.rowKey || 'sem identificação'}`);
     // "un" is a generic count, so an identified product supplies its count
     // category (e.g. 15 un of Capas fechadas = 15 covers). It is never meters.
     if (entry.unit && entry.unit !== row.unit && !(entry.unit === 'units' && countUnits.has(row.unit))) throw new Error(`A unidade da linha não corresponde a ${row.label}. Confira o texto e o item.`);

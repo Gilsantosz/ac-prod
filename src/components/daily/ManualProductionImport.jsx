@@ -91,8 +91,12 @@ export default function ManualProductionImport({ report, sectorName, onApply, on
       {busy && !registering && <Button type="button" variant="outline" onClick={() => controller.current?.abort()}>Cancelar leitura da imagem</Button>}
       <label className="block space-y-2 text-sm font-semibold"><span className="flex items-center gap-2"><MessageSquareText className="size-4" />Mensagem ou texto extraído da imagem</span><textarea aria-label="Mensagem de produção para importar" className={control + ' min-h-40 font-normal'} placeholder={'Data: 21/10/2026\nTurno: 2º\nSupervisor: Gil\nPeças embaladas: 1.089 peças'} maxLength={MANUAL_IMPORT_MAX_TEXT} value={text} disabled={disabled || busy} onChange={event => { setText(event.target.value); setAnalysis(null); setError(''); setStatus(''); }} /></label>
       <p className="text-xs text-muted-foreground">{onRegister ? 'A importação preenche apenas itens e turnos ainda sem lançamento nesta data. Quantidades já registradas, inclusive zero, são mantidas. O total diário é calculado pela soma dos turnos.' : `Sem turno indicado, a prévia usa ${report.shift}. Quantidades preenchidas substituem o mesmo item e turno; os demais campos são mantidos. O total diário é recalculado pela soma dos turnos.`}</p>
-      <Button type="button" variant="outline" disabled={disabled || busy || !text.trim()} onClick={() => analyze(text)}>Analisar mensagem</Button>
+      <div role="group" aria-label="Ações de importação da produção" className={onRegister ? 'grid grid-cols-2 items-stretch gap-2 sm:flex sm:flex-wrap' : 'flex'}>
+        <Button type="button" variant="outline" className="h-auto min-h-11 min-w-0 whitespace-normal" disabled={disabled || busy || !text.trim()} onClick={() => analyze(text)}>Analisar mensagem</Button>
+        {onRegister && <Button type="button" className="h-auto min-h-11 min-w-0 whitespace-normal" disabled={disabled || busy || !analysis?.date || Boolean(analysis?.errors.length) || !selectedCount} onClick={() => register(analysis)}>Registrar produção reconhecida</Button>}
+      </div>
       {status && <p role="status" className="flex items-center gap-2 text-sm">{busy && <Loader2 className="size-4 shrink-0 animate-spin" />}{status}</p>}
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {analysis && <div className="min-w-0 space-y-3 rounded-xl border p-3" role="region" aria-label="Conferir produção reconhecida">
         <h3 className="font-semibold">Confira os dados reconhecidos</h3>
         {onRegister ? <label className="block text-sm font-semibold">Data da produção<Input type="date" aria-label="Data da produção reconhecida" value={analysis.date || ''} disabled={disabled || busy} onChange={event => setAnalysis(old => ({ ...old, date: event.target.value }))} /><span className="font-normal text-xs text-muted-foreground">{analysis.date ? 'O registro será feito nesta data, mesmo que outro dia esteja aberto no Resumo Diário.' : 'A imagem não informou uma data. Selecione o dia da produção.'}</span></label> : <p className="text-sm">Data do relatório: <strong>{report.date.split('-').reverse().join('/')}</strong>{analysis.date && ` · Data encontrada: ${analysis.date.split('-').reverse().join('/')}`}</p>}
@@ -126,10 +130,8 @@ export default function ManualProductionImport({ report, sectorName, onApply, on
           {item.type === 'parcial' && <label className="block text-xs">Horas de falta parcial<Input type="number" min=".01" max="24" step=".25" aria-label={`Horas da ausência reconhecida ${index + 1}`} value={item.hours} onChange={event => changeAbsence(item.id, { hours: event.target.value })} /></label>}
           <label className="block text-xs">Justificativa informada<Input aria-label={`Justificativa da ausência reconhecida ${index + 1}`} value={item.reason} onChange={event => changeAbsence(item.id, { reason: event.target.value })} /></label>
         </fieldset>)}
-        {onRegister && <Button type="button" className="h-auto min-h-11 w-full whitespace-normal sm:w-auto" disabled={disabled || busy || !analysis.date || Boolean(analysis.errors.length) || !selectedCount} onClick={() => register(analysis)}>Registrar produção reconhecida</Button>}
         {!onRegister && <Button type="button" className="h-auto min-h-11 w-full whitespace-normal sm:w-auto" disabled={disabled || busy || (analysis.date && analysis.date !== report.date) || Boolean(analysis.errors.length) || !selectedCount} onClick={apply}>Preencher relatório com {selected.length} quantidade(s){selectedCount > selected.length ? ' e ocorrências' : ''}</Button>}
       </div>}
-      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     </div>}
   </section>;
 }
