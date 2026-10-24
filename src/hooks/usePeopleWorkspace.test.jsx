@@ -338,8 +338,9 @@ describe("cadastro de pessoas independente das comparações", () => {
       .getQueryCache()
       .getAll()
       .find((query) => query.queryKey[0] === "people-workspace");
-    expect(raw.options.gcTime).toBe(120000);
-    expect(raw.options.refetchInterval).toBe(60000);
+    expect(raw.options.gcTime).toBe(600000);
+    expect(raw.options.refetchInterval({ state: {} })).toBe(120000);
+    expect(raw.options.refetchInterval({ state: { error: new Error('offline') } })).toBe(false);
     expect(raw.options.refetchIntervalInBackground).toBe(false);
   });
   it("arrays de filtros equivalentes e rerender de toolbar não refazem a projeção", async () => {
@@ -393,7 +394,7 @@ describe("cadastro de pessoas independente das comparações", () => {
     expect(result.current.data.employees).toEqual([]);
     expect(result.current.data.from).toBe(nextDate);
   });
-  it("refresh falho oculta cache enquanto mantém erro explícito", async () => {
+  it("refresh de rede falho preserva a última consulta do mesmo setor com erro explícito", async () => {
     const { result, client } = setup({ capacity: false, goals: false });
     await waitFor(() => expect(result.current.data?.employees).toHaveLength(1));
     mocks.rpc.mockImplementation(() =>
@@ -402,8 +403,8 @@ describe("cadastro de pessoas independente das comparações", () => {
     await act(async () => {
       await result.current.refetch();
     });
-    expect(result.current.isError).toBe(true);
-    expect(result.current.data).toBeUndefined();
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.data.employees).toHaveLength(1);
     expect(
       client.getQueryData(
         peopleQueryKey("people-workspace", mocks.scope, mocks.user, date, date),

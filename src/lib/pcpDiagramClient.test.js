@@ -1,0 +1,74 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createPcpDiagramInspector } from './pcpDiagramClient';
+
+const inspectors=[];
+const analysis={status:'detected',sides:['top'],horizontal_axis:0};
+const rows=[{width:210,height:540}];
+function harness(options={}) {
+  const workers=[];
+  const createWorker=vi.fn(()=>{const w={postMessage:vi.fn(),terminate:vi.fn()};workers.push(w);return w;});
+  const client=createPcpDiagramInspector({createWorker,...options});inspectors.push(client);
+  return {client,workers,createWorker,reply:(worker,value=analysis)=>worker.onmessage({data:{id:worker.postMessage.mock.lastCall[0].id,analysis:value}})};
+}
+afterEach(()=>{inspectors.splice(0).forEach(client=>client.dispose());vi.useRealTimers();});
+
+describe('B1 inspection worker',()=>{
+  it('queues bounded work in one reusable worker and caches by File plus dimensions',async()=>{
+    const {client,workers,createWorker,reply}=harness();
+    const file=new File(['drawing'],'same.bmp');
+    const first=client.inspect(file,rows),second=client.inspect(new File(['drawing2'],'other.bmp'),rows);
+    expect(createWorker).toHaveBeenCalledTimes(1);expect(workers[0].postMessage).toHaveBeenCalledTimes(1);
+    reply(workers[0]); await expect(first).resolves.toEqual(analysis);
+    expect(workers[0].postMessage).toHaveBeenCalledTimes(2);reply(workers[0]);await second;
+    expect(await client.inspect(file,[{width:210,height:540,quantity:50}])).toEqual(analysis);
+    expect(workers[0].postMessage).toHaveBeenCalledTimes(2);
+    const different=client.inspect(file,[{width:211,height:540}]);reply(workers[0]);await different;
+    expect(workers[0].postMessage).toHaveBeenCalledTimes(3);
+  });
+  it('only sends unique dimensions and preserves the first-row tolerance semantics',async()=>{
+    const {client,workers,reply}=harness();
+    const file=new File(['x'],'same.bmp');
+    const promise=client.inspect(file,[{width:210.015,height:540,customer:'private'},...Array.from({length:1000},()=>({width:210,height:540})),{width:210.03,height:540}]);
+    expect(workers[0].postMessage.mock.lastCall[0].rows).toEqual([{width:210.015,height:540},{width:210,height:540},{width:210.03,height:540}]);
+    reply(workers[0]);await promise;
+  });
+  it('aborts a preview without discarding another queued upload and ignores late worker replies',async()=>{
+    const {client,workers,reply}=harness();const controller=new AbortController();
+    const preview=client.inspect(new File(['x'],'preview.bmp'),rows,{signal:controller.signal});
+    const rejected=expect(preview).rejects.toMatchObject({name:'AbortError'});
+    const upload=client.inspect(new File(['y'],'upload.bmp'),rows);
+    controller.abort();await rejected;
+    expect(workers[0].terminate).toHaveBeenCalledOnce();expect(workers).toHaveLength(2);
+    workers[0].onerror({preventDefault:vi.fn()});
+    expect(workers[1].terminate).not.toHaveBeenCalled();
+    reply(workers[0],{status:'pending'});reply(workers[1]);await expect(upload).resolves.toEqual(analysis);
+  });
+  it('cancels a queued task and never dispatches its file',async()=>{
+    const {client,workers,reply}=harness();const controller=new AbortController();
+    const first=client.inspect(new File(['x'],'first.bmp'),rows);
+    const queued=client.inspect(new File(['y'],'queued.bmp'),rows,{signal:controller.signal});
+    const rejected=expect(queued).rejects.toMatchObject({name:'AbortError'});controller.abort();await rejected;
+    reply(workers[0]);await first;expect(workers[0].postMessage).toHaveBeenCalledOnce();
+  });
+  it('falls back with a browser turn when workers are unavailable and caches the successful result',async()=>{
+    const inspect=vi.fn().mockResolvedValue(analysis),yieldControl=vi.fn().mockResolvedValue();
+    const {client}=harness({createWorker:()=>null,inspect,yieldControl});const file=new File(['x'],'fallback.bmp');
+    expect(await client.inspect(file,rows)).toEqual(analysis);expect(await client.inspect(file,rows)).toEqual(analysis);
+    expect(yieldControl).toHaveBeenCalledOnce();expect(inspect).toHaveBeenCalledOnce();
+  });
+  it('uses the compatible canvas fallback only when the worker cannot decode that format',async()=>{
+    const inspect=vi.fn().mockResolvedValue(analysis);const {client,workers}=harness({inspect,yieldControl:async()=>{}});
+    const promise=client.inspect(new File(['x'],'legacy.png'),rows);
+    workers[0].onmessage({data:{id:workers[0].postMessage.mock.lastCall[0].id,error:{code:'DIAGRAM_CANVAS_UNAVAILABLE',message:'canvas'}}});
+    await expect(promise).resolves.toEqual(analysis);expect(inspect).toHaveBeenCalledOnce();
+  });
+  it('recovers from worker startup errors and bounds stuck work with a timeout',async()=>{
+    const inspect=vi.fn().mockResolvedValue(analysis);const {client,workers}=harness({inspect,yieldControl:async()=>{}});
+    const fallback=client.inspect(new File(['x'],'error.bmp'),rows);workers[0].onerror({preventDefault:vi.fn()});await fallback;
+    expect(inspect).toHaveBeenCalledOnce();
+    vi.useFakeTimers();const other=harness({timeoutMs:10});const file=new File(['x'],'timeout.bmp');
+    const stuck=other.client.inspect(file,rows);const rejected=expect(stuck).rejects.toMatchObject({code:'DIAGRAM_TIMEOUT'});
+    await vi.advanceTimersByTimeAsync(11);await rejected;
+    expect(other.client.getCached(file,rows)).toBeUndefined();expect(other.workers[0].terminate).toHaveBeenCalledOnce();
+  });
+});

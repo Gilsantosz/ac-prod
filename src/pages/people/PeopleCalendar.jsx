@@ -52,8 +52,8 @@ export default function PeopleCalendar() {
 }
 function CalendarPage() {
   const filters = usePeopleFilters({ annual: true });
-  const [view, setView] = useState("annual");
-  const [month, setMonth] = useState(civilToday().slice(5, 7));
+  const [view, setView] = useState("month");
+  const [month, setMonth] = useState(() => new URLSearchParams(filters.query).get('from')?.slice(5, 7) || civilToday().slice(5, 7));
   const [selectedDay, setSelectedDay] = useState(null);
   const scroll = useRef(null);
   const first =
@@ -73,9 +73,11 @@ function CalendarPage() {
     to: lastDay,
     cell: filters.cells,
     shift: filters.shifts,
+    capacity: false, goals: false, detail: false,
     enabled: !filters.invalid && !filters.sectorMismatch,
   });
   const data = workspace.data || {};
+  const dayWorkspace = usePeopleWorkspace({ from: selectedDay || `${months[0]}-01`, to: selectedDay || `${months[0]}-01`, cell: filters.cells, shift: filters.shifts, enabled: !!selectedDay && !filters.invalid && !filters.sectorMismatch });
   const events = useMemo(() => {
     return calendarEvents(data).filter((item) =>
       employmentMatches(data, item.employment_id, filters, {
@@ -86,7 +88,7 @@ function CalendarPage() {
     );
   }, [data, filters.query, lastDay]);
   const selectedEvents = selectedDay ? eventsForDay(events, selectedDay) : [];
-  const selectedCapacity = (data.capacity?.rows || []).filter(
+  const selectedCapacity = (dayWorkspace.data?.capacity?.rows || []).filter(
     (item) => item.date === selectedDay && rowMatches(item, filters),
   );
   return (
@@ -126,11 +128,11 @@ function CalendarPage() {
       <div className="flex flex-wrap items-center gap-4 text-xs">
         <span className="inline-flex items-center gap-1.5">
           <Umbrella className="size-4 text-amber-600" />
-          Planejadas / solicitadas
+          Planejadas
         </span>
         <span className="inline-flex items-center gap-1.5">
           <Umbrella className="size-4 text-emerald-600" />
-          Aprovadas / em gozo
+          Confirmadas na equipe / em gozo
         </span>
         <span className="inline-flex items-center gap-1.5">
           <Clock3 className="size-4 text-violet-600" />
@@ -335,6 +337,7 @@ function CalendarPage() {
               ]}
               empty="Sem intervalos cadastrados neste dia."
             />
+            {dayWorkspace.isLoading && <p role="status">Consultando a cobertura deste dia…</p>}
             <PeopleTable
               rows={selectedCapacity}
               columns={[
@@ -398,7 +401,7 @@ function CalendarMonth({ month, events, selectedDay, onDay, expanded }) {
           const approved = found.some(
             (item) =>
               item.category === "vacation" &&
-              ["approved", "in_progress"].includes(item.status),
+              (item.control_confirmed || ["approved", "in_progress"].includes(item.status)),
           );
           return (
             <button

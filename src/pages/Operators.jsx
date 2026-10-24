@@ -19,10 +19,13 @@ import {
   Factory,
   Settings,
   Building2,
+  LayoutGrid,
+  List,
 } from 'lucide-react';
 
 import { CellIcon, ShiftLabel } from '@/components/daily/DailyTableElements';
 import PeopleCoverageSummary from '@/components/people/PeopleCoverageSummary';
+import OperatorList from '@/components/operators/OperatorList';
 import { availableEmployeeCandidates, employeeOperatorPrefill } from '@/lib/peopleOperatorLink';
 import {
   DropdownMenu,
@@ -64,6 +67,8 @@ export default function Operators() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(12);
+  const [view, setView] = useState(() => { try { return localStorage.getItem('leoflow:operators-view') === 'list' ? 'list' : 'cards'; } catch { return 'cards'; } });
+  const selectView = value => { setView(value); try { localStorage.setItem('leoflow:operators-view', value); } catch { /* Preference is optional. */ } };
 
   // Modais
   const [formModalOpen, setFormModalOpen] = useState(false);
@@ -293,6 +298,7 @@ export default function Operators() {
         </div>
       </header>
       <PeopleCoverageSummary cells={cellFilter !== 'all' ? [cellFilter] : []} shifts={shiftFilter !== 'all' ? [shiftFilter] : []} compact />
+      <div role="group" aria-label="Visualização de operadores" className="flex justify-end gap-1"><Button variant={view === 'cards' ? 'secondary' : 'ghost'} aria-pressed={view === 'cards'} onClick={() => selectView('cards')}><LayoutGrid className="size-4" />Cartões</Button><Button variant={view === 'list' ? 'secondary' : 'ghost'} aria-pressed={view === 'list'} onClick={() => selectView('list')}><List className="size-4" />Lista</Button></div>
 
       <div className="operators-filters">
         <div className="relative">
@@ -375,6 +381,8 @@ export default function Operators() {
             </Button>
           )}
         </div>
+      ) : view === 'list' ? (
+        <OperatorList operators={displayedOperators} context={context} machines={allMachines} canEdit={canEdit} canDelete={user?.role === 'admin'} onDelete={setOperatorToDelete} onEdit={handleEditClick} onHistory={handleViewAttempts} onToggleActive={handleToggleActive} onUnlock={handleUnlock} />
       ) : (
         <div className="operators-grid">
           {displayedOperators.map((op) => {

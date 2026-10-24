@@ -18,7 +18,7 @@ import { validPeopleDateRange } from "@/lib/peopleDashboardNavigation";
 
 /** Only the dashboard mounts these independent sources. Goal history is shared
  * with the capacity hook; slow production/PCP never blocks employee records. */
-export function usePeopleDashboardSources({ from, to, enabled = true } = {}) {
+export function usePeopleDashboardSources({ from, to, enabled = true, includePcp = true } = {}) {
   const { user } = useAuth();
   const client = useQueryClient();
   const userRef = useRef(user);
@@ -103,7 +103,7 @@ export function usePeopleDashboardSources({ from, to, enabled = true } = {}) {
         user,
         getUser: () => userRef.current,
       }),
-    enabled: active && pcpAllowed,
+    enabled: active && pcpAllowed && includePcp,
   });
   const state = (query, pcp = false) => {
     const problem = !active
@@ -116,6 +116,11 @@ export function usePeopleDashboardSources({ from, to, enabled = true } = {}) {
             code: "PCP_PERMISSION_REQUIRED",
             message: "O perfil não possui acesso ao PCP.",
           }
+        : pcp && !includePcp
+          ? {
+              code: "PCP_NOT_REQUESTED",
+              message: "Ative a comparação com o PCP para consultar esta origem.",
+            }
         : query.isError
           ? {
               code: "SOURCE_UNAVAILABLE",
@@ -166,6 +171,7 @@ export function usePeopleDashboardSources({ from, to, enabled = true } = {}) {
       pcpQuery.isError,
       active,
       pcpAllowed,
+      includePcp,
       from,
       to,
       scope?.id,
@@ -185,7 +191,7 @@ export function usePeopleDashboardSources({ from, to, enabled = true } = {}) {
     });
     return Promise.all([
       productionQuery.refetch(),
-      ...(pcpAllowed ? [pcpQuery.refetch()] : []),
+      ...(pcpAllowed && includePcp ? [pcpQuery.refetch()] : []),
     ]);
   };
   return {

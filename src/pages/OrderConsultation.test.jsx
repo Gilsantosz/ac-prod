@@ -112,7 +112,7 @@ describe('Consulta de Lotes e Pedidos', () => {
     await user.clear(modal.getByLabelText('Primeira etiqueta')); await user.type(modal.getByLabelText('Primeira etiqueta'), '201');
     await user.clear(modal.getByLabelText('Última etiqueta')); await user.type(modal.getByLabelText('Última etiqueta'), '261');
     await user.click(modal.getByRole('button', { name: 'Baixar etiquetas' }));
-    expect(mocks.labels).toHaveBeenCalledWith(expect.objectContaining({ sector: mocks.workspace.context, filters: { category: 'sorrento', status: 'all', population: 'original' } }), { start: 201, end: 261, print: false, feedOrientation: 'wide' });
+    expect(mocks.labels).toHaveBeenCalledWith(expect.objectContaining({ sector: mocks.workspace.context, filters: { category: 'sorrento', status: 'all', population: 'original', measureSearch: '' } }), { start: 201, end: 261, print: false, feedOrientation: 'wide' });
     expect(mocks.labels.mock.calls[0][0].snapshot.rows).toHaveLength(261);
     expect(await modal.findByRole('status')).toHaveTextContent('105 × 90 mm');
     mocks.labels.mockResolvedValueOnce({ records: 61, printed: true });
@@ -361,3 +361,4 @@ describe('Consulta de Lotes e Pedidos', () => {
     expect(within(screen.getByRole('region', { name: 'Orientação de embalagem' })).getByText('Painel Edi deve receber embalagem padrão.')).toBeInTheDocument();
   });
 });
+

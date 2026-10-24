@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Upload, RefreshCw, FileDown, PackageCheck, AlertTriangle } from 'lucide-react';
+import { Upload, RefreshCw, FileDown, PackageCheck, AlertTriangle, ChevronDown } from 'lucide-react';
+import UploadProgress from '@/components/ui/UploadProgress';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -32,16 +33,18 @@ const matchLabel = row => isQuantityMatch(row) ? 'Quantidade por equivalência'
   : row.match_method === 'order_item' ? 'Lote + pedido + Item'
   : row.match_method === 'barcode' ? 'Código de barras exato' : 'Identificação pendente';
 
-function Counts({ summary }) {
+function Counts({ summary, compact = false }) {
   const orderMissing = Number(summary.order_scope_missing_count || 0);
   const outsideMissing = Number(summary.outside_pcp_missing_count ?? (Number(summary.external_missing_count || 0) - orderMissing));
-  return <div className="space-y-2"><dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-5">
+  return <div className="space-y-2"><dl className={`grid grid-cols-2 gap-2 text-sm ${compact ? 'sm:grid-cols-3' : 'sm:grid-cols-5'}`}>
     {[[summary.total, 'Peças no lote'], [summary.declared_missing_quantity ?? summary.missing_count, 'Peças faltantes no CSV'],
       [summary.completion_count, summary.state === 'completed' ? 'Peças concluídas no complemento' : 'Peças candidatas à baixa'], [summary.conflict_count, 'Conflitos'],
       [summary.invalid_count, 'Linhas inválidas']].map(([value, label]) => <div key={label} className="rounded-xl border border-border bg-muted/30 p-3">
       <dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-1 text-lg font-bold">{number(value)}</dd>
     </div>)}
   </dl>
+    <details open={!compact} className="space-y-2">
+    <summary className="cursor-pointer text-xs font-medium text-muted-foreground">Detalhes das associações e reposições</summary>
     {Number(summary.replacement_completion_count) > 0 && <p className="text-sm text-emerald-800"><strong>{number(summary.replacement_completion_count)} reposição(ões)</strong> {summary.state === 'completed' ? 'concluída(s) pelo relatório oficial e retirada(s) da fila ativa.' : 'será(ão) concluída(s) pelo relatório oficial, pois a peça não aparece mais como faltante.'} O histórico mantém o vínculo com o arquivo.</p>}
     {orderMissing > 0 && <p className="text-sm text-amber-800"><strong>{number(orderMissing)} faltante(s) associados por lote + pedido</strong>. Os produtos informados no CSV continuam pendentes no pedido, com seus dados originais. Não há vínculo físico de componente no PCP; as baixas abrangem somente o complemento das peças do PCP.</p>}
     {outsideMissing > 0 && <p className="text-sm text-amber-800"><strong>{number(outsideMissing)} faltante(s) fora do PCP</strong>, documentados por decisão do responsável. Não receberam baixa nem reposição de componente pelo sistema.</p>}
@@ -49,6 +52,7 @@ function Counts({ summary }) {
     {Number(summary.manual_component_count) > 0 && <p className="text-xs text-muted-foreground">{number(summary.manual_component_count)} componente(s) mantido(s) faltante(s) por vínculo de composição revisado.</p>}
     {(summary.source_row_count !== undefined || summary.declared_missing_quantity !== undefined) && <p className="text-xs text-muted-foreground">Arquivo: {summary.source_row_count !== undefined && <><strong>{number(summary.source_row_count)}</strong> {Number(summary.source_row_count) === 1 ? 'linha' : 'linhas'}</>}{summary.source_row_count !== undefined && summary.declared_missing_quantity !== undefined && ' · '}{summary.declared_missing_quantity !== undefined && <><strong>{number(summary.declared_missing_quantity)}</strong> peças faltantes declaradas</>}.</p>}
     {(summary.exact_match_count !== undefined || summary.compound_match_count !== undefined || summary.group_match_count !== undefined) && <p className="text-xs text-muted-foreground">Peças associadas: <strong>{number(summary.exact_match_count)}</strong> por código de barras · <strong>{number(summary.compound_match_count)}</strong> por Lote + pedido + Item{summary.group_match_count !== undefined && <> · <strong>{number(summary.group_match_count)}</strong> por equivalência de quantidade</>}.</p>}
+    </details>
   </div>;
 }
 
@@ -63,7 +67,12 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
   const [mapping, setMapping] = useState(null);
   const [draftDirty, setDraftDirty] = useState(false);
   const [declared, setDeclared] = useState(false);
-  const [working, setWorking] = useState(false);
+  const [processing, setWorking] = useState(false);
+  const [readingFile, setReadingFile] = useState(false);
+  const [readingName, setReadingName] = useState('');
+  const working = processing || readingFile;
+  const [expanded, setExpanded] = useState(false);
+  const detailsId = useId();
   const [progress, setProgress] = useState(null);
   const [retryMessage, setRetryMessage] = useState('');
   const [offset, setOffset] = useState(0);
@@ -105,7 +114,7 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
     currentScope.current = `${sectorId}:${batchId}`;
     fileVersion.current += 1;
     setData(null); setOpen(false); setStopOpen(false); setFile(null); setParsed(null); setMapping(null); pauseAtBoundary.current = false;
-    setDeclared(false); setProgress(null); setRetryMessage(''); setError(''); setDraftDirty(false); setWorking(false); setRowsExpanded(false);
+    setDeclared(false); setProgress(null); setRetryMessage(''); setError(''); setDraftDirty(false); setWorking(false); setReadingFile(false); setReadingName(''); setExpanded(false); setRowsExpanded(false);
     onDataLoadedRef.current?.(null);
     reload(0, controller.signal);
     return () => { controller.abort(); requestVersion.current += 1; fileVersion.current += 1; currentScope.current = null; };
@@ -146,18 +155,20 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
     event.target.value = '';
     const version = ++fileVersion.current;
     setFile(null); setParsed(null); setMapping(null); setDeclared(false); setProgress(null); setError(''); setDraftDirty(true);
-    if (!selected) return;
+    if (!selected) { setReadingFile(false); return; }
+    setReadingFile(true); setReadingName(selected.name);
     try {
       const result = await readExternalPackagingFile(selected);
       if (version !== fileVersion.current) return;
       setFile(selected); setParsed(result.parsed); setMapping(result.mapping);
     } catch (failure) { if (version === fileVersion.current) setError(failure.message); }
+    finally { if (version === fileVersion.current) { setReadingFile(false); setReadingName(''); } }
   };
 
   const reconcile = async ({ resume = false, previewOnly = false } = {}) => {
     const needsPreview = !resume && Boolean(file && (draftDirty || !preview));
     const invalidTarget = needsPreview || previewOnly ? !file || invalidRows.length > 0 : !preview?.can_apply;
-    if (busy.current || !canMutate || (!resume && (!declared || invalidTarget))) return;
+    if (busy.current || readingFile || !canMutate || (!resume && (!declared || invalidTarget))) return;
     const operationScope = scope;
     const operationFileVersion = fileVersion.current;
     let target = resume ? applying : preview;
@@ -289,13 +300,14 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
   return <section className="space-y-4 rounded-2xl border border-border/60 bg-card p-4 shadow-sm sm:p-5" aria-label="Conciliação de embalagem por CSV">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div><h2 className="flex items-center gap-2 font-semibold"><PackageCheck className="size-5" />Faltantes de embalagem por CSV</h2>
-        <p className="mt-1 max-w-3xl text-sm text-muted-foreground">O relatório oficial lista somente as peças ainda não embaladas do lote geral completo. Ao aplicar um novo arquivo, as peças que continuam nele permanecem em reposição; as ausentes são concluídas e saem da fila ativa, inclusive as enviadas pela consulta. As demais recebem baixa externa até Embalagem. O histórico é preservado, sem duplicar solicitações existentes.</p></div>
+        <p className="mt-1 text-sm text-muted-foreground">{data?.active ? `${data.active.file_name} · ${number(data.active.declared_missing_quantity ?? data.active.missing_count)} faltantes · ${number(data.active.completion_count)} peças concluídas no complemento` : 'Consulte o arquivo vigente ou envie o relatório oficial de peças ainda não embaladas.'}</p></div>
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" disabled={loading || working} onClick={() => reload(offset)} aria-label="Atualizar conciliação de embalagem"><RefreshCw className="mr-2 size-4" />Atualizar</Button>
         {canMutate && <Button disabled={loading || working || Boolean(applying)} onClick={() => { setOpen(true); setError(''); }}><Upload className="mr-2 size-4" />Conciliar faltantes por CSV</Button>}
+        <Button variant="ghost" aria-expanded={expanded} aria-controls={detailsId} onClick={() => setExpanded(value => !value)}><ChevronDown className={`mr-2 size-4 transition-transform ${expanded ? 'rotate-180' : ''}`} />{expanded ? 'Recolher faltantes e histórico' : 'Ver faltantes e histórico'}</Button>
       </div>
     </div>
-    {loading && <p role="status" className="text-sm text-muted-foreground">Carregando conciliação…</p>}
+    {loading && <UploadProgress title="Carregando conciliação" description="Consultando o arquivo vigente e os faltantes deste lote." />}
     {!loading && data?.can_mutate === false && <p role="status" className="text-sm text-muted-foreground">Seu perfil tem acesso de consulta. Para enviar ou aplicar um CSV, é necessária a permissão “Conciliar faltantes por CSV”.</p>}
     {error && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
     {applying && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
@@ -305,6 +317,8 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
         <Button variant="outline" onClick={() => { pauseAtBoundary.current = true; setStopOpen(true); }}>Interromper restante</Button></div>}
     </div>}
     {latest?.state === 'stopped' && <p role="status" className="rounded-xl border border-border bg-muted/30 p-3 text-sm">Conciliação interrompida após {number(latest.processed)} de {number(latest.total)} peças. Os efeitos aplicados, o CSV original e as evidências foram preservados. Você pode carregar um novo arquivo para gerar outra prévia.</p>}
+    <div id={detailsId} hidden={!expanded} className="space-y-4 border-t border-border pt-4">
+    <p className="max-w-3xl text-sm text-muted-foreground">O relatório oficial lista somente as peças ainda não embaladas do lote geral completo. Ao aplicar um novo arquivo, as peças que continuam nele permanecem em reposição; as ausentes são concluídas e saem da fila ativa, inclusive as enviadas pela consulta. As demais recebem baixa externa até Embalagem. O histórico é preservado, sem duplicar solicitações existentes.</p>
     {data?.active ? <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
         <div><p className="font-semibold break-all">Arquivo vigente: {data.active.file_name}</p>
@@ -355,24 +369,25 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
       </li>)}</ul>
     </details>}
 
+    </div>
     <Dialog open={open} onOpenChange={value => { if (!working) setOpen(value); }}>
-      <DialogContent className="max-h-[92dvh] w-[calc(100%-2rem)] max-w-5xl overflow-y-auto">
-        <DialogHeader><DialogTitle>Conciliar faltantes de embalagem · lote {data?.lot_code}</DialogTitle>
-          <DialogDescription>A aplicação abrange o lote geral inteiro, independente dos filtros da consulta. O sistema valida o relatório e dá baixa somente nas peças ausentes do CSV, até Embalagem. As peças listadas continuam faltantes.</DialogDescription></DialogHeader>
-        <div className="space-y-4">
-          <p className="rounded-xl border border-border bg-muted/30 p-3 text-sm">A conclusão é registrada como conciliação externa. Não gera leitura fictícia de coletor, produção de operador, pontuação ou OEE.</p>
-          <p className="text-sm text-muted-foreground">O código de barras é opcional. O sistema busca código de barras, Lote + pedido + Item e grupos com cliente, descrição e especificações correspondentes. Peças repetidas são conciliadas por quantidade. Quando o produto não tem um Item correspondente no PCP, lote + pedido existentes bastam para aceitar a linha do relatório oficial, mesmo com diferenças na descrição, cliente ou medidas. O produto continua faltante no pedido com os dados do CSV, sem atribuir um código físico de componente. As demais peças do PCP recebem baixa pelo complemento. Lote diferente, pedido inexistente, quantidade inválida e conflitos de peças físicas continuam exigindo correção.</p>
-          <label className="block space-y-2 text-sm font-medium">CSV de peças ainda não embaladas (até 2 MB)
-            <Input aria-label="CSV de peças ainda não embaladas" type="file" accept=".csv,.tsv,text/csv,text/tab-separated-values" disabled={working} onChange={chooseFile} /></label>
+      <DialogContent className="flex max-h-[85dvh] w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
+        <DialogHeader className="shrink-0 border-b border-border p-5 pr-10"><DialogTitle>Conciliar faltantes por CSV</DialogTitle>
+          <DialogDescription>Lote {data?.lot_code} · As peças listadas continuam faltantes. As ausentes recebem baixa externa até Embalagem.</DialogDescription></DialogHeader>
+        <div className="min-h-0 space-y-4 overflow-y-auto p-5">
+          <label className="block space-y-3 rounded-2xl border border-dashed border-emerald-600/40 bg-emerald-500/5 p-4 text-sm font-medium"><span className="flex items-center gap-2"><Upload className="size-5 text-emerald-600" />CSV de peças ainda não embaladas</span>
+            <Input aria-label="CSV de peças ainda não embaladas" type="file" accept=".csv,.tsv,text/csv,text/tab-separated-values" disabled={working} onChange={chooseFile} /><span className="block text-xs font-normal text-muted-foreground">CSV ou TSV · até 2 MB · relatório completo do lote geral</span></label>
+          {readingFile && <UploadProgress title="Lendo e validando o CSV" description={readingName} />}
+          <details className="text-xs text-muted-foreground"><summary className="cursor-pointer font-medium">Como o sistema aplica este arquivo</summary><div className="mt-2 space-y-2"><p>A aplicação abrange o lote geral inteiro, independente dos filtros da consulta. As peças presentes continuam em reposição; as ausentes são concluídas e saem da fila ativa. O histórico é preservado.</p><p>A conclusão é registrada como conciliação externa. Não gera leitura fictícia de coletor, produção de operador, pontuação ou OEE.</p><p>O código de barras é opcional. O sistema busca código de barras, Lote + pedido + Item e grupos com cliente, descrição e especificações correspondentes. Peças repetidas são conciliadas por quantidade. Quando o produto não tem um Item correspondente no PCP, lote + pedido existentes bastam para aceitar a linha do relatório oficial. O produto continua faltante no pedido com os dados do CSV, sem atribuir um código físico de componente. Lote diferente, pedido inexistente, quantidade inválida e conflitos de peças físicas exigem correção.</p></div></details>
           {parsed && <div className="space-y-3"><p className="text-sm">{file.name} · {number(parsed.rows.length)} registros · {parsed.encoding} · {parsed.delimiter} · {number(mappedRows.reduce((sum, row) => sum + (row.quantity || 0), 0))} peças faltantes declaradas</p>
             <p className="text-xs text-muted-foreground">Quantidade por linha: inteiro positivo. Limite total do arquivo: 20.000 peças.</p>
             {parsed.rows.length === 0 && <p className="text-sm font-medium text-amber-800">Este arquivo contém somente o cabeçalho: declara zero peças faltantes. Ao aplicar o relatório oficial, todas as peças deste lote serão consideradas no complemento para baixa até Embalagem.</p>}
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{EXTERNAL_PACKAGING_MAPPING_FIELDS.map(field => <label key={field} className="space-y-1 text-sm">
+            <details open={invalidRows.length > 0} className="rounded-xl border border-border p-3"><summary className="cursor-pointer text-sm font-medium">Conferir colunas do arquivo{invalidRows.length > 0 ? ' · revisão necessária' : ' · reconhecidas automaticamente'}</summary><div className="mt-3 grid gap-3 sm:grid-cols-2">{EXTERNAL_PACKAGING_MAPPING_FIELDS.map(field => <label key={field} className="space-y-1 text-sm">
               <span>{EXTERNAL_CSV_FIELDS[field]}{['identifier', 'machining'].includes(field) ? ' (opcional)' : ['description', 'customer'].includes(field) ? ' (obrigatório sem código de barras e Item)' : ' *'}</span>
               <select className="h-10 w-full rounded-xl border border-input bg-background px-2 text-sm" aria-label={`Coluna: ${EXTERNAL_CSV_FIELDS[field]}`} disabled={working} value={mapping?.[field] ?? -1}
                 onChange={event => { setMapping(previous => ({ ...previous, [field]: Number(event.target.value) })); setProgress(null); setDraftDirty(true); }}>
                 <option value={-1}>Não informada</option>{parsed.headers.map((header, index) => <option key={index} value={index}>{header}</option>)}
-              </select></label>)}</div>
+              </select></label>)}</div></details>
             {invalidRows.length > 0 && <div role="alert" className="rounded-xl border border-destructive/30 p-3 text-sm text-destructive"><p>{number(invalidRows.length)} linha(s) precisam de correção. Nenhuma baixa será confirmada.</p>
               <ul className="mt-1 space-y-1">{invalidRows.slice(0, 5).map((row, index) => <li key={index}>{row.row_number ? `Linha ${row.row_number}: ` : ''}{row.errors.join(' ')}</li>)}</ul></div>}
           </div>}
@@ -380,16 +395,16 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
             <Checkbox aria-label="Declaro que o CSV contém a lista completa de peças ainda não embaladas deste lote geral" disabled={working} checked={declared} onCheckedChange={checked => setDeclared(checked === true)} />
             <span>Declaro que o CSV é o relatório oficial com a lista completa de peças ainda não embaladas do lote geral {data?.lot_code}. Ao aplicar, autorizo a baixa externa até Embalagem somente das peças que não estiverem neste arquivo.</span>
           </label>
-          {preview && <div className="space-y-3 rounded-xl border border-border p-3"><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">Prévia salva · {preview.file_name}</h3><Button variant="outline" disabled={working || !canMutate} onClick={() => resolve(null)}>Recalcular arquivo salvo</Button></div><Counts summary={preview} />
+          {preview && <div className="space-y-3 rounded-xl border border-border p-3"><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">Prévia salva · {preview.file_name}</h3><Button variant="outline" disabled={working || !canMutate} onClick={() => resolve(null)}>Recalcular arquivo salvo</Button></div><Counts summary={preview} compact />
             {preview.errors?.length > 0 && <div role="alert" className="space-y-1 text-sm text-destructive">{preview.errors.map((message, index) => <p key={index}>{message}</p>)}</div>}
             {!preview.can_apply && <p className="flex gap-2 text-sm text-destructive"><AlertTriangle className="size-4 shrink-0" />Há conflitos ou linhas inválidas. Revise as associações abaixo ou corrija os dados de origem e gere uma nova prévia.</p>}
             {preview.can_apply && <p className="text-sm">Ao clicar em <strong>Aplicar relatório oficial</strong>, o sistema confirma o lote {data?.lot_code} e processa as baixas do complemento e as reposições dos faltantes.</p>}
           </div>}
           {preview && canMutate && <ExternalPackagingResolution importId={preview.id} sectorId={sectorId} rows={data?.pending_rows} disabled={working} onResolve={resolve} />}
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-          {working && <p role="status" className="text-sm">{applying ? `Aplicando: ${number(applying.processed)} de ${number(applying.total)} peças…` : 'Processando…'}</p>}
+          {processing && <UploadProgress title={applying ? 'Aplicando relatório oficial' : 'Validando e enviando relatório'} completed={applying ? Number(applying.processed) : undefined} total={applying ? Number(applying.total) : undefined} description={applying ? `${number(applying.processed)} de ${number(applying.total)} peças confirmadas. Aguarde a conclusão.` : 'Conferindo o lote, as associações e as reposições antes da baixa.'} />}
         </div>
-        <DialogFooter className="gap-2"><Button variant="outline" disabled={working} onClick={() => setOpen(false)}>Fechar</Button>
+        <DialogFooter className="shrink-0 gap-2 border-t border-border bg-card p-4 sm:flex-wrap"><Button variant="outline" disabled={working} onClick={() => setOpen(false)}>Fechar</Button>
           <Button variant="outline" disabled={working || !file || !declared || invalidRows.length > 0 || !canMutate} onClick={() => reconcile({ previewOnly: true })}>Gerar prévia sem aplicar</Button>
           <Button disabled={working || !canMutate || !declared || (draftDirty || !preview ? !file || invalidRows.length > 0 : !preview.can_apply)} onClick={() => reconcile()}>Aplicar relatório oficial</Button>
         </DialogFooter>

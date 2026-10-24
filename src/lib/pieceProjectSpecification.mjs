@@ -3,6 +3,13 @@ const clean = value => String(value ?? '').trim();
 const number = value => Number(String(value).replace(',', '.'));
 
 const dimensionMatches = description => [...clean(description).matchAll(/(?<![\d.,])(\d+(?:[.,]\d+)?)\s*[x×]\s*(\d+(?:[.,]\d+)?)\s*[x×]\s*(\d+(?:[.,]\d+)?)(?:\s*[x×]\s*\d+(?:[.,]\d+)?)*(?![\d.,])/gi)];
+/** Display the complete source sequence without assigning or rotating cut axes. */
+export function descriptionMeasureSequence(description) {
+  const matches = dimensionMatches(description);
+  if (matches.length !== 1) return null;
+  const values = matches[0][0].split(/[x×]/i).map(number);
+  return values.every(value => Number.isFinite(value) && value > 0) ? values : null;
+}
 /** PCP column L describes the cut item. K describes its source board and is never parsed here. */
 export function descriptionDimensions(description) {
   const matches = dimensionMatches(description);
@@ -31,3 +38,4 @@ export function pieceProjectSpecification(piece = {}, source) {
     ...pieceMachining(piece, source),
   };
 }
+

@@ -111,9 +111,7 @@ describe("native people screens", () => {
     expect(
       screen.getByRole("heading", { name: "Referências de pessoas" }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText("Empregadores e estabelecimentos"),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Empregadores e estabelecimentos")).toBeInTheDocument();
     await user.click(
       screen.getByRole("button", { name: "Voltar à visão geral" }),
     );
@@ -207,8 +205,9 @@ describe("native people screens", () => {
       new Error("O vínculo mudou; confira a revisão atual."),
     );
     render(tree(<PeopleOverview />));
+    await user.click(screen.getByRole("tab", { name: "Colaboradores" }));
     await user.click(screen.getByRole("button", { name: "Novo colaborador" }));
-    await user.type(screen.getByLabelText("Nome completo *"), "Bruno Pereira");
+    await user.type(await screen.findByLabelText("Nome completo *"), "Bruno Pereira");
     await user.click(screen.getByRole("button", { name: "Salvar cadastro" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "O vínculo mudou",
@@ -231,9 +230,10 @@ describe("native people screens", () => {
   it("discards the old sector editor and its unsaved identity when the workspace changes", async () => {
     const user = userEvent.setup();
     const app = render(tree(<PeopleOverview />));
+    await user.click(screen.getByRole("tab", { name: "Colaboradores" }));
     await user.click(screen.getByRole("button", { name: "Novo colaborador" }));
     await user.type(
-      screen.getByLabelText("Nome completo *"),
+      await screen.findByLabelText("Nome completo *"),
       "Cadastro do LSM",
     );
     state.scope = { id: "cs", name: "CS", generation: 2, cells: [] };
@@ -246,6 +246,7 @@ describe("native people screens", () => {
     app.rerender(tree(<PeopleOverview />));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.queryByText("Ana Silva")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Colaboradores" }));
     await user.click(screen.getByRole("button", { name: "Novo colaborador" }));
     expect(screen.getByLabelText("Nome completo *")).toHaveValue("");
     expect(state.command).not.toHaveBeenCalled();
@@ -277,15 +278,16 @@ describe("native people screens", () => {
       },
     ];
     render(tree(<VacationPlanning />));
-    await user.click(screen.getByRole("tab", { name: "Períodos aquisitivos" }));
+    await user.click(screen.getByText("Referências e registros anteriores"));
+    await user.click(screen.getByRole("button", { name: "Períodos aquisitivos" }));
     expect(screen.getAllByText("0").length).toBeGreaterThan(0);
     expect(screen.queryByText("30")).not.toBeInTheDocument();
-    await user.click(screen.getByRole("tab", { name: "Solicitações" }));
+    await user.click(screen.getByRole("button", { name: "Solicitações anteriores" }));
     await user.click(
       screen.getAllByRole("button", { name: "Alterar situação" })[0],
     );
     expect(
-      within(screen.getByRole("dialog")).queryByRole("option", {
+      within(await screen.findByRole("dialog")).queryByRole("option", {
         name: "Aprovar oficialmente",
       }),
     ).not.toBeInTheDocument();
@@ -378,7 +380,8 @@ describe("native people screens", () => {
   it("uses annual data and exposes clickable navigation for the wide employee calendar", async () => {
     const user = userEvent.setup();
     render(tree(<PeopleCalendar />, "/calendario-pessoas?year=2026"));
-    expect(state.queries.at(-1)).toMatchObject({
+    await user.click(screen.getByRole("tab", { name: "Ano completo" }));
+    expect(state.queries.filter(query => query.enabled).at(-1)).toMatchObject({
       from: "2026-01-01",
       to: "2026-12-31",
     });
@@ -431,11 +434,12 @@ describe("native people screens", () => {
       ),
     );
     expect(screen.queryByText("Outro colaborador")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Colaboradores" }));
     await user.click(
       screen.getAllByRole("button", { name: "Editar Ana Silva" })[0],
     );
     await user.selectOptions(
-      screen.getByLabelText("Usuário administrativo vinculado (opcional)"),
+      await screen.findByLabelText("Usuário administrativo vinculado (opcional)"),
       "profile-a",
     );
     await user.click(screen.getByRole("button", { name: "Salvar cadastro" }));

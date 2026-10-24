@@ -6,6 +6,15 @@ import {
 } from '../replacementCanonicalService';
 
 describe('replacementCanonicalService', () => {
+  it('applies the 24-hour delay predicate before ordering and paging', async () => {
+    const query = { in: vi.fn().mockReturnThis(), lt: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(), range: vi.fn().mockResolvedValue({ data: [], count: 0 }) };
+    vi.spyOn(supabase, 'from').mockReturnValue({ select: () => query });
+    await getCanonicalReplacementOrders({ delayedOnly: true, statuses: ['requested'], limit: 24, offset: 48 });
+    expect(query.lt).toHaveBeenCalledWith('created_at', expect.any(String));
+    expect(query.in).toHaveBeenCalledWith('status', expect.arrayContaining(['released', 'Reposição em produção']));
+    expect(query.lt.mock.invocationCallOrder[0]).toBeLessThan(query.range.mock.invocationCallOrder[0]);
+    expect(query.range).toHaveBeenCalledWith(48, 71);
+  });
   afterEach(() => {
     vi.restoreAllMocks();
   });

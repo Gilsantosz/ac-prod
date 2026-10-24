@@ -48,13 +48,14 @@ export default function ReplacementPage() {
   const [activeTab, setActiveTab] = useState('active');
   const [statusFilter, setStatusFilter] = useState('all');
   const [priorityFilter, setPriorityFilter] = useState('all');
+  const [deadlineFilter, setDeadlineFilter] = useState('all');
   const [search, setSearch] = useState('');
   const [searchDraft, setSearchDraft] = useState('');
   const [searchMode, setSearchMode] = useState('all');
   const [page, setPage] = useState(0);
   const workspace = useSectorWorkspace();
-  useEffect(() => { const timer = setTimeout(() => { setSearch(searchDraft.trim()); setPage(0); }, 350); return () => clearTimeout(timer); }, [searchDraft]);
-  useEffect(() => { setPage(0); }, [activeTab, statusFilter, priorityFilter, searchMode, workspace?.context?.id]);
+  useEffect(() => { if (searchDraft.trim() === search) return; const timer = setTimeout(() => { setSearch(searchDraft.trim()); setPage(0); }, 350); return () => clearTimeout(timer); }, [searchDraft, search]);
+  useEffect(() => { setPage(0); }, [activeTab, statusFilter, priorityFilter, deadlineFilter, searchMode, workspace?.context?.id]);
   const [approveOrderId, setApproveOrderId] = useState(null);
   const [labelModalOrder, setLabelModalOrder] = useState(null);
   const [showBatchModal, setShowBatchModal] = useState(false);
@@ -95,10 +96,11 @@ export default function ReplacementPage() {
     error: ordersError,
     refetch: refetchOrders,
   } = useQuery({
-    queryKey: ['replacement-orders', workspace?.context?.id, workspace?.context?.generation, activeTab, statusFilter, priorityFilter, search, searchMode, page],
+    queryKey: ['replacement-orders', workspace?.context?.id, workspace?.context?.generation, activeTab, statusFilter, priorityFilter, deadlineFilter, search, searchMode, page],
     queryFn: ({ signal }) => getCanonicalReplacementOrders({
       status: statusFilter !== 'all' ? statusFilter : null,
       priority: priorityFilter !== 'all' ? priorityFilter : null,
+      delayedOnly: deadlineFilter === 'delayed',
       search: search.trim() || null,
       searchMode, signal,
       statuses: replacementTabStatuses(activeTab),
@@ -124,7 +126,8 @@ export default function ReplacementPage() {
   const printableSelected = selectedOrders.filter((order) => order.status !== 'cancelled');
   const activeTotal = kpis?.active ?? '—';
   const closedTotal = kpis?.closed ?? '—';
-  const selectTab = tab => { setActiveTab(tab); setStatusFilter('all'); setPage(0); setSelectedIds([]); };
+  const selectTab = tab => { setActiveTab(tab); setStatusFilter('all'); setDeadlineFilter('all'); setPage(0); setSelectedIds([]); };
+  const showDelayed = () => { selectTab('active'); setDeadlineFilter('delayed'); };
 
   const handleRefresh = () => {
     invalidateAllMesQueries(queryClient);
@@ -179,7 +182,7 @@ export default function ReplacementPage() {
       await generateReplacementPdfReport({
         orders,
         singleOrder,
-        filters: { status: statusFilter, priority: priorityFilter, search },
+        filters: { status: statusFilter, priority: priorityFilter, search, delayedOnly: deadlineFilter === 'delayed' },
         reportType,
         userName: user?.name || 'Operador MES',
       });
@@ -190,7 +193,7 @@ export default function ReplacementPage() {
   };
 
   const loadReplacementReport = async () => {
-    const filters = { tab: activeTab, status: statusFilter, priority: priorityFilter, search, searchMode };
+    const filters = { tab: activeTab, status: statusFilter, priority: priorityFilter, search, searchMode, delayedOnly: deadlineFilter === 'delayed' };
     const result = await fetchReplacementReportRows(filters);
     return createReplacementReportDefinition({
       ...result,
@@ -304,7 +307,7 @@ export default function ReplacementPage() {
               Histórico e concluídas ({closedTotal})
             </TabButton>
           </div>
-          {kpis?.delayed > 0 && <span className="inline-flex w-fit items-center gap-2 rounded-lg bg-rose-500/10 px-3 py-1.5 text-xs font-bold text-rose-600"><AlertTriangle className="h-4 w-4" />{kpis.delayed} atrasadas</span>}
+          {kpis?.delayed > 0 && <button type="button" onClick={showDelayed} className="inline-flex w-fit items-center gap-2 rounded-lg bg-rose-500/10 px-3 py-1.5 text-xs font-bold text-rose-600"><AlertTriangle className="h-4 w-4" />{kpis.delayed} atrasadas · filtrar</button>}
         </div>
         <div className="flex flex-wrap items-center gap-3 border-t border-border/40 pt-3 text-xs">
           <div className="w-full xl:max-w-xl"><ReplacementSearch mode={searchMode} onModeChange={setSearchMode} value={searchDraft} onChange={setSearchDraft} /></div>
@@ -322,7 +325,8 @@ export default function ReplacementPage() {
               <option value="all">Todas</option><option value="normal">Normal</option><option value="high">Alta</option><option value="critical">Crítica</option>
             </select>
           </label>
-          <Button variant="link" size="sm" className="text-muted-foreground" onClick={() => { setSearchDraft(''); setSearch(''); setSearchMode('all'); setStatusFilter('all'); setPriorityFilter('all'); setPage(0); }}>Limpar filtros</Button>
+          {activeTab === 'active' && <label className="flex items-center gap-2 font-semibold text-muted-foreground">Prazo<select aria-label="Prazo da reposição" value={deadlineFilter} onChange={event => { setDeadlineFilter(event.target.value); setPage(0); setSelectedIds([]); }} className="h-9 rounded-lg border border-input bg-background px-2 text-xs font-medium text-foreground"><option value="all">Todos os prazos</option><option value="delayed">Atrasadas · mais de 24h</option></select></label>}
+          <Button variant="link" size="sm" className="text-muted-foreground" onClick={() => { setSearchDraft(''); setSearch(''); setSearchMode('all'); setStatusFilter('all'); setPriorityFilter('all'); setDeadlineFilter('all'); setPage(0); }}>Limpar filtros</Button>
         </div>
 
       {activeTab === 'completed' && <p className="text-xs text-muted-foreground">As reposições concluídas e canceladas permanecem neste histórico vinculadas ao lote, inclusive enquanto houver peças pendentes.</p>}

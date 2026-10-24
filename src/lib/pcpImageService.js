@@ -1,9 +1,10 @@
 import { supabase } from '@/lib/supabaseClient';
 import { sectorRuntime } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { matchPcpImages, inspectImage } from './pcpImageMatching.mjs';
-import { inspectDiagram } from './pcpDiagram.mjs';
+import { inspectPcpDiagram } from './pcpDiagramClient';
 
 export const PCP_IMAGE_BUCKET = 'pcp-piece-images';
+const IMAGE_UPLOAD_CONCURRENCY = 4;
 export async function loadPcpImages(batchId) {
   const all = [];
   for (let start = 0; ; start += 500) {
@@ -39,7 +40,7 @@ export async function savePcpImages(batchId, rows, files, onProgress = () => {},
     const saved = await loadPcpImages(batchId);
     const byKey = new Map(saved.map(item => [item.file_key, item]));
     const matching = matchPcpImages(rows, files, saved);
-    const result = { saved: 0, unchanged: 0, failures: [], conflicts: matching.conflicts.length, unmatched: matching.unmatched.length };
+    const result = { saved: 0, unchanged: 0, failures: [], conflicts: matching.conflicts.length, unmatched: matching.unmatched.length, rejected: matching.rejected?.length || 0 };
     const { data: auth, error: authError } = await supabase.auth.getUser();
     if (authError || !auth.user) throw new Error('Entre novamente para salvar as imagens.');
     if (captured.context?.accountId && captured.context.accountId !== auth.user.id) throw new Error('A conta mudou. Valide o acesso antes de salvar as imagens.');
@@ -69,7 +70,7 @@ export async function savePcpImages(batchId, rows, files, onProgress = () => {},
           }
           if (!['detected', 'reviewed'].includes(asset?.diagram_analysis?.status)) {
             try {
-              const analysis = await inspectDiagram(item.file, item.rows);
+              const analysis = await inspectPcpDiagram(item.file, item.rows);
               assertCurrent();
               if (analysis.status === 'detected') await setPcpImageEdges(asset.id, analysis);
             } catch (error) {
@@ -88,7 +89,7 @@ export async function savePcpImages(batchId, rows, files, onProgress = () => {},
         } finally { completed++; onProgress({ completed, total: matching.matched.length }); }
       }
     }
-    const workers = await Promise.allSettled(Array.from({ length: Math.min(3, matching.matched.length) }, worker));
+    const workers = await Promise.allSettled(Array.from({ length: Math.min(IMAGE_UPLOAD_CONCURRENCY, matching.matched.length) }, worker));
     const failed = workers.find(result => result.status === 'rejected');
     if (failed) throw failed.reason;
     return result;

@@ -326,7 +326,7 @@ export function buildPeopleCapacitySnapshot(
   );
   const vacationsByPerson = groupBy(
     (data.vacations || []).filter(
-      (row) => inSector(row) && activeVacations.has(row.status),
+      (row) => inSector(row) && (activeVacations.has(row.status) || row.control_confirmed === true && !['cancelled', 'rejected'].includes(row.status)),
     ),
     (row) => row.employee_id,
   );
@@ -355,7 +355,7 @@ export function buildPeopleCapacitySnapshot(
           vacation.timezone || zone,
         ),
         kind: "vacation",
-        status: vacation.status,
+        status: vacation.control_confirmed && !activeVacations.has(vacation.status) ? 'confirmed' : vacation.status,
       });
     return {
       id,

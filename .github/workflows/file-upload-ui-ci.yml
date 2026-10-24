@@ -1,0 +1,33 @@
+name: PCP e conciliação de arquivos
+on:
+  pull_request:
+    paths: ['src/components/promob/PcpImportTab*', 'src/components/promob/PcpImagesPanel*', 'src/components/consultation/ExternalPackagingPanel*', 'src/components/ui/UploadProgress*', 'src/lib/pcpUploadSelection*', 'src/lib/pcpDiagram*', 'src/lib/pcpImageService*', 'src/components/promob/PcpImportStatus*', 'src/hooks/usePcpImportSession*', 'src/lib/pcpImageUploadSession*', 'src/lib/pcpImportNotifications*', 'src/lib/pcpImportSession*', '.github/workflows/file-upload-ui-ci.yml']
+  push:
+    branches: [main]
+    paths: ['src/components/promob/PcpImportTab*', 'src/components/promob/PcpImagesPanel*', 'src/components/consultation/ExternalPackagingPanel*', 'src/components/ui/UploadProgress*', 'src/lib/pcpUploadSelection*', 'src/lib/pcpDiagram*', 'src/lib/pcpImageService*', 'src/components/promob/PcpImportStatus*', 'src/hooks/usePcpImportSession*', 'src/lib/pcpImageUploadSession*', 'src/lib/pcpImportNotifications*', 'src/lib/pcpImportSession*', '.github/workflows/file-upload-ui-ci.yml']
+permissions:
+  contents: read
+jobs:
+  uploads:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Seleção conjunta, navegação, validação e conciliação
+        run: npx vitest run src/components/promob/PcpImportTab.identification.test.jsx src/components/promob/PcpImportTab.parsing.test.jsx src/components/promob/PcpImportTab.navigation.test.jsx src/components/consultation/ExternalPackagingPanel.test.jsx src/lib/pcpUploadSelection.test.mjs src/components/ui/UploadProgress.test.jsx src/components/promob/PcpImagesPanel.performance.test.jsx src/lib/pcpDiagramClient.test.js src/lib/pcpDiagram.canvas.test.js src/components/promob/PcpImportStatus.test.jsx
+      - name: Sessões, retomada, imagens e regras de conciliação
+        run: npx vitest run src/lib/pcpImportSession.test.js src/lib/pcpImportJob.test.js src/lib/pcpImportResume.test.js src/lib/pcpImageService.scope.test.js src/lib/externalPackagingService.test.js src/lib/externalCompletionCsv.test.js src/lib/pcpImageUploadSession.test.js src/lib/pcpImportNotifications.test.js
+      - name: Lint da interface
+        run: npx eslint src/components/promob/PcpImportTab.jsx src/components/promob/PcpImagesPanel.jsx src/components/consultation/ExternalPackagingPanel.jsx --quiet
+      - name: Correspondências e cálculos dos desenhos de referência
+        run: node --test tests/pcp-images/*.test.mjs

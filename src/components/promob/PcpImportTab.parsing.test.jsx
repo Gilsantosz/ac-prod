@@ -11,6 +11,7 @@ vi.mock('@/hooks/usePcpImportSession', async () => {
 });
 vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ invalidateQueries: vi.fn() }) }));
 vi.mock('@/lib/supabaseClient', () => ({ supabase: { from: () => ({ select: () => ({ in: mock.requests }) }) } }));
+vi.mock('@/lib/sectorWorkspaceRuntime.mjs',()=>({sectorRuntime:{snapshot:()=>({enabled:true,context:{id:mock.scope?.sectorId,generation:mock.scope?.generation,accountId:mock.scope?.accountId}})}}));
 vi.mock('./PcpImagesPanel', () => ({ default: () => <div>Imagens PCP</div> }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
 
@@ -44,6 +45,45 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
+it('separates a plan and images from one selection, shows validation and avoids duplicate image selection', async () => {
+  render(<PcpImportTab />);
+  const plan=file('mixed.csv'), image=file('00012345.PNG');
+  fireEvent.change(screen.getByLabelText('Selecionar plano e imagens'), { target:{files:[plan,image]} });
+  await waitFor(() => expect(workers).toHaveLength(1));
+  expect(screen.getByRole('progressbar',{name:'Analisando plano de corte'})).not.toHaveAttribute('aria-valuenow');
+  expect(mock.session.getSnapshot().files).toEqual([plan]);
+  expect(mock.session.getSnapshot().images).toEqual([image]);
+  const imported=rows(); imported[0][23]='00012345.PNG';
+  await answer(workers[0],imported);
+  await screen.findByRole('button',{name:/Importar 1 Arquivo.*1 Peças/});
+  expect(screen.getByText(/2 arquivo\(s\) selecionado\(s\) · 1 imagem\(ns\) vinculada\(s\)/)).toBeVisible();
+  expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Selecionar plano e imagens'),{target:{files:[image]}});
+  expect(mock.session.getSnapshot().images).toEqual([image]);
+  expect(workers).toHaveLength(1);
+});
+
+it('accepts images before a plan and never parses images or an unsupported file as a cutting plan', async () => {
+  render(<PcpImportTab />);
+  fireEvent.drop(screen.getByText('Arraste o plano de corte e as imagens aqui').parentElement.parentElement,
+    {dataTransfer:{files:[file('drawing.webp'),file('ignored.pdf')]}});
+  expect(mock.session.getSnapshot().images.map(x=>x.name)).toEqual(['drawing.webp']);
+  expect(mock.session.getSnapshot().files).toEqual([]);
+  expect(mock.requests).not.toHaveBeenCalled();
+  expect(workers).toHaveLength(0);
+  expect(screen.getByText('Aguardando plano de corte')).toBeVisible();
+});
+
+it('keeps an existing-lot image upload separate from a new plan import', async () => {
+  render(<PcpImportTab />);
+  fireEvent.click(screen.getByRole('button',{name:'Lote já importado'}));
+  fireEvent.change(screen.getByLabelText('Selecionar plano e imagens'),{target:{files:[file('new.csv'),file('drawing.bmp')]}});
+  expect(mock.session.getSnapshot().files).toEqual([]);
+  expect(mock.session.getSnapshot().images.map(x=>x.name)).toEqual(['drawing.bmp']);
+  expect(workers).toHaveLength(0);
+  expect(screen.getByRole('button',{name:'Lote já importado'})).toHaveAttribute('aria-pressed','true');
+});
+
 it('keeps navigation responsive while parsing and publishes the same guarded PCP identity and machining sides', async () => {
   const click = vi.fn();
   render(<><button onClick={click}>Navegar</button><PcpImportTab preselectedFile={file('worker.csv')} clearPreselected={vi.fn()} /></>);
@@ -61,22 +101,20 @@ it('keeps navigation responsive while parsing and publishes the same guarded PCP
   expect(workers[0].terminate).toHaveBeenCalledTimes(1);
 });
 
-it('cancels a preview on route unmount, ignores late results and resumes its source when returning', async () => {
+it('continues preparation after route unmount and returns to the same completed preview', async () => {
   const source = file('resume.csv');
   const first = render(<PcpImportTab preselectedFile={source} clearPreselected={vi.fn()} />);
   await waitFor(() => expect(workers).toHaveLength(1));
   const previousSession = mock.session;
   first.unmount();
-  await waitFor(() => expect(workers[0].terminate).toHaveBeenCalledTimes(1));
-  expect(previousSession.getSnapshot().loading).toBe(false);
-  expect(previousSession.getSnapshot().files).toEqual([source]);
-  await answer(workers[0], rows('Resultado antigo'));
-  expect(previousSession.getSnapshot().fileItems).toEqual([]);
+  expect(workers[0].terminate).not.toHaveBeenCalled();
+  expect(previousSession.getSnapshot().loading).toBe(true);
+  await answer(workers[0], rows('Preparado em segundo plano'));
+  await waitFor(()=>expect(previousSession.getSnapshot().loading).toBe(false));
   render(<PcpImportTab />);
-  await waitFor(() => expect(workers).toHaveLength(2));
-  await answer(workers[1]);
   await screen.findByRole('button', { name: /Importar 1 Arquivo.*1 Peças/ });
-  expect(previousSession.getSnapshot().fileItems[0].preview.validRows[0].pieceName).toBe('Painel edi');
+  expect(workers).toHaveLength(1);
+  expect(previousSession.getSnapshot().fileItems[0].preview.validRows[0].pieceName).toBe('Preparado em segundo plano');
 });
 
 it('never publishes the old preview into another sector after a scope change', async () => {
@@ -108,7 +146,7 @@ it('cancels a superseded file and only accepts the latest selected source', asyn
   expect(mock.session.getSnapshot().fileItems.map(item => item.file.name)).toEqual(['second.csv']);
 });
 
-it('ignores a duplicate-check response received after navigation away', async () => {
+it('finishes duplicate checking in the owned session after navigation away', async () => {
   let resolve;
   mock.requests.mockImplementation(() => new Promise(done => { resolve = done; }));
   const tree = render(<PcpImportTab preselectedFile={file('duplicates.csv')} clearPreselected={vi.fn()} />);
@@ -118,8 +156,8 @@ it('ignores a duplicate-check response received after navigation away', async ()
   const session = mock.session;
   tree.unmount();
   await act(async () => { resolve({ data: [] }); });
-  expect(session.getSnapshot().loading).toBe(false);
-  expect(session.getSnapshot().fileItems).toEqual([]);
+  await waitFor(()=>expect(session.getSnapshot().loading).toBe(false));
+  expect(session.getSnapshot().fileItems).toHaveLength(1);
 });
 
 it('keeps grouped customer/order totals and invalid rows while avoiding repeated full-row aggregation', async () => {

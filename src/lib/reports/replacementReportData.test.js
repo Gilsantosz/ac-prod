@@ -5,6 +5,14 @@ vi.mock('@/lib/replacementCanonicalService', () => ({ replacementSearchFilters: 
 import { fetchReplacementReportRows } from './replacementReportData';
 beforeEach(() => vi.clearAllMocks());
 describe('filtros do relatório de reposições', () => {
+  it('exports the same delayed filter as the visible list using one captured cutoff', async () => {
+    mocks.filters.mockResolvedValue('');
+    const query = { select: vi.fn().mockReturnThis(), lte: vi.fn().mockReturnThis(), lt: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(), in: vi.fn().mockReturnThis(), range: vi.fn().mockResolvedValue({ data: [] }) };
+    mocks.from.mockReturnValue(query);
+    const result = await fetchReplacementReportRows({ delayedOnly: true });
+    expect(query.lt).toHaveBeenCalledWith('created_at', new Date(Date.parse(result.snapshotAt) - 86400000).toISOString());
+    expect(query.in).toHaveBeenCalledWith('status', expect.arrayContaining(['requested', 'in_production']));
+  });
   it.each(['name','all'])('exporta apenas os nomes filtrados em %s, mantendo status e prioridade', async searchMode => {
     mocks.filters.mockResolvedValue('');
     const query = { select: vi.fn().mockReturnThis(), lte: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(), in: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), range: vi.fn().mockResolvedValue({ data: [{ id: 'regua' }] }) };

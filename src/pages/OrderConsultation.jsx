@@ -12,7 +12,7 @@ import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
 import { cn } from '@/lib/utils';
 import {
   CONSULTATION_CATEGORIES, CONSULTATION_PACKAGING, CATEGORY_LABELS, STATE_LABELS, KIND_LABELS,
-  STAGE_LABELS, isConsultationTarget, formatConsultationMeasure,
+  STAGE_LABELS, isConsultationTarget,
   buildConsultationView, filterConsultationRows,
 } from '@/lib/orderConsultationModel.mjs';
 import { searchOrderConsultation, loadOrderConsultation, listOngoingConsultationLots } from '@/lib/orderConsultationService';
@@ -31,6 +31,7 @@ import { MAX_PIECE_LABELS } from '@/lib/pieceLabelModel';
 import { pieceMaterialAppearance } from '@/lib/pieceMaterialAppearance.mjs';
 import { isAuthAccessDeniedError } from '@/lib/authErrors';
 import { canRequestConsultationReplacements, requestConsultationReplacements, MAX_CONSULTATION_REPLACEMENTS } from '@/lib/consultationReplacementService';
+import { formatConsultationMeasures, parseConsultationMeasureSearch } from '@/lib/consultationMeasures.mjs';
 
 const number = value => Number(value || 0).toLocaleString('pt-BR');
 const selectClass = 'h-10 rounded-xl border border-input bg-card px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring';
@@ -56,6 +57,7 @@ export default function OrderConsultation() {
   const autoOpened = useRef(null);
   const [category, setCategory] = useState('all');
   const [status, setStatus] = useState('all');
+  const [measureSearch, setMeasureSearch] = useState('');
   const [selectedPopulation, setPopulation] = useState('original');
   const [page, setPage] = useState(1);
   const [pieceId, setPieceId] = useState(null);
@@ -97,7 +99,7 @@ export default function OrderConsultation() {
     setSnapshotInvalidation({ scope: reconciliationScope, revision });
     void invalidateExternalPackagingQueries(queryClient);
   }, [queryClient, reconciliationScope, sector?.id, sector?.generation, kind, id, fromPcp]);
-  useEffect(() => { setExportFeedback(null); setLabelsOpen(false); }, [kind, id, sector?.id, sector?.generation, category, status, selectedPopulation]);
+  useEffect(() => { setExportFeedback(null); setLabelsOpen(false); }, [kind, id, sector?.id, sector?.generation, category, status, selectedPopulation, measureSearch]);
   const resultRef = useRef(null);
   const [resultRequest, setResultRequest] = useState(0);
   useEffect(() => {
@@ -112,7 +114,7 @@ export default function OrderConsultation() {
     }
     result?.focus({ preventScroll: true });
   }, [resultRequest]);
-  const resetFilters = () => { setCategory('all'); setStatus('all'); setPopulation('original'); setPage(1); setPieceId(null); };
+  const resetFilters = () => { setCategory('all'); setStatus('all'); setMeasureSearch(''); setPopulation('original'); setPage(1); setPieceId(null); };
   const ongoing = useQuery({
     queryKey: ['order-consultation-ongoing-lots', sector?.id, sector?.generation, lotPage.after],
     queryFn: ({ signal }) => listOngoingConsultationLots({ after: lotPage.after }, sector.id, signal),
@@ -150,6 +152,7 @@ export default function OrderConsultation() {
   useEffect(() => {
     setMissingExpanded(false); setPage(1); setPieceId(null);
     setCategory('all'); setStatus('all'); setPopulation('original');
+    setMeasureSearch('');
   }, [reconciliationScope, missingScopeKey, consultationView]);
   useEffect(() => {
     if(validTarget || options.isFetching || options.isError || search?.mode!=='barcode' || search.after || options.data?.sector_id!==sector?.id ||
@@ -164,15 +167,15 @@ export default function OrderConsultation() {
   const snapshotMatchesTarget = Boolean(validTarget && !accessDenied && sector?.id === consultationSnapshot?.sector_id
     && (consultationSnapshot?.found === false || (consultationSnapshot?.target?.kind === kind && consultationSnapshot?.target?.id === id)));
   const data = useMemo(() => snapshotMatchesTarget
-    ? buildConsultationView(consultationSnapshot,{category,status,population,page,pageSize:missingOnly && !missingExpanded ? 3 : 50}) : null,
-    [snapshotMatchesTarget,consultationSnapshot,category,status,population,page,missingOnly,missingExpanded]);
+    ? buildConsultationView(consultationSnapshot,{category,status,population,measureSearch,page,pageSize:missingOnly && !missingExpanded ? 3 : 50}) : null,
+    [snapshotMatchesTarget,consultationSnapshot,category,status,population,measureSearch,page,missingOnly,missingExpanded]);
   const summary = data?.summary;
   const rows = data?.rows || [];
   const selectedPiece = rows.find(row => row.id === pieceId);
   const selectedAppearance = selectedPiece ? pieceMaterialAppearance(selectedPiece) : null;
-  const availableRows = useMemo(() => snapshotMatchesTarget ? filterConsultationRows(consultationSnapshot, { category, status, population }) : [],
-    [snapshotMatchesTarget, consultationSnapshot, category, status, population]);
-  const selectionScope = `${consultationSelectionKey({ sector, kind, id, category, status, population })}:${consultationView}:${missingScopeKey}`;
+  const availableRows = useMemo(() => snapshotMatchesTarget ? filterConsultationRows(consultationSnapshot, { category, status, population, measureSearch }) : [],
+    [snapshotMatchesTarget, consultationSnapshot, category, status, population, measureSearch]);
+  const selectionScope = `${consultationSelectionKey({ sector, kind, id, category, status, population })}:${consultationView}:${missingScopeKey}:${JSON.stringify(measureSearch)}`;
   const currentSelectionScope = useRef(selectionScope);
   currentSelectionScope.current = selectionScope;
   const replacementPermission = useQuery({
@@ -213,10 +216,15 @@ export default function OrderConsultation() {
   const pageCount = Math.max(1, Math.ceil(Number(data?.filtered_records || 0) / (data?.page_size || 50)));
   const applyCategory = (value, nextStatus = 'all') => { setCategory(value); setStatus(nextStatus); setPage(1); setPieceId(null); setResultRequest(current => current + 1); };
   const applyStatus = value => { setStatus(value); setPage(1); setPieceId(null); };
+  const applyMeasurements = value => { setMeasureSearch(value); setPage(1); setPieceId(null); };
   const choose = option => { resetFilters(); setParams({ kind: option.kind, id: option.id }); };
   const submit = event => {
     event.preventDefault();
     if (!text.trim()) return;
+    // A dimension sequence typed in the main search remains inside the open lot.
+    if (validTarget && kind !== 'piece' && mode !== 'barcode' && parseConsultationMeasureSearch(text)?.length > 1) {
+      applyMeasurements(text.trim()); setText(''); setResultRequest(current => current + 1); return;
+    }
     resetFilters(); setCodeCursors([]); setParams({}); setSearch({ mode, text: text.trim(), attempt: (search?.attempt || 0) + 1 });
   };
   const showLotCards = () => { resetFilters(); setCodeCursors([]); setText(''); setSearch(null); setParams({}); };
@@ -261,7 +269,7 @@ export default function OrderConsultation() {
     detail.refetch();
   };
   const documentInput = ids => {
-    const input = { snapshot: consultationSnapshot, sector, filters: { category, status, population } };
+    const input = { snapshot: consultationSnapshot, sector, filters: { category, status, population, measureSearch } };
     return ids === null ? input : buildSelectedConsultationInput(input, availableRows, ids);
   };
   const exportPdf = async (print, ids = null) => {
@@ -318,7 +326,7 @@ export default function OrderConsultation() {
         </label>
         <label className="min-w-0 flex-1 space-y-1.5 text-xs font-semibold">Número ou código
           <Input aria-label="Número ou código" value={text} onChange={e => setText(e.target.value)} maxLength={80}
-            placeholder={mode === 'barcode' ? 'Rastreabilidade ou usinagem: código completo, incluindo zeros à esquerda' : 'Digite o número do lote ou pedido'} className="h-10 rounded-xl" />
+            placeholder={mode === 'barcode' ? 'Rastreabilidade ou usinagem: código completo, incluindo zeros à esquerda' : validTarget ? 'Outro lote/pedido ou medidas da peça: 450x96x15x96' : 'Digite o número do lote ou pedido'} className="h-10 rounded-xl" />
         </label>
         <Button type="submit" disabled={!text.trim() || !sector?.id || options.isFetching} className="h-10 gap-2 rounded-xl"><Search className="h-4 w-4" />Consultar</Button>
       </form>
@@ -438,6 +446,13 @@ export default function OrderConsultation() {
             <option value="all">Todas</option><option value="pending">Não concluídas</option><option value="completed">Concluídas</option><option value="blocked">Bloqueadas</option><option value="review">Dados a revisar</option>
           </select></label>
         </div>
+        <section className="rounded-2xl border border-border bg-card p-4" aria-label="Busca de peças por medidas">
+      <label htmlFor="consultation-measure-search" className="text-sm font-semibold">Buscar peça por medidas neste lote ou pedido</label>
+      <div className="mt-2 flex gap-2"><Input id="consultation-measure-search" aria-label="Buscar peça por medidas" aria-describedby="consultation-measure-help" type="search" maxLength={120} placeholder="Ex.: 450x96x15x96 ou 2600x120x18" value={measureSearch} aria-invalid={measureSearch.trim() && parseConsultationMeasureSearch(measureSearch) === null ? true : undefined} onChange={event => applyMeasurements(event.target.value)} className="min-w-0 rounded-xl" />
+        {measureSearch && <Button type="button" variant="outline" onClick={() => applyMeasurements('')}>Limpar medidas</Button>}</div>
+      <p id="consultation-measure-help" className="mt-2 text-xs text-muted-foreground">Informe medidas completas ou parciais na sequência do arquivo. Aceita x, ×, espaços e decimais com ponto ou vírgula. A busca considera todas as peças desta consulta e acompanha o filtro do PDF.</p>
+        </section>
+
         <div aria-label="Seleção de peças" className="space-y-3 border-b border-border/60 bg-secondary/10 p-4">
           <div className="flex flex-wrap items-center gap-3">
             <p role="status" className="text-sm font-semibold">{number(selectedIds.length)} item(ns) selecionado(s)</p>{missingOnly && missingProjection?.documented && <p className="text-xs text-muted-foreground">Etiquetas e reposições desta seleção: {number(selectedPhysicalRows.length)} peça(s) físicas do PCP.</p>}
@@ -465,7 +480,7 @@ export default function OrderConsultation() {
             <td className="col-span-2 block px-4 py-2 md:table-cell md:py-3"><label className="inline-flex items-center gap-2 text-xs"><input type="checkbox" aria-label={`Selecionar peça ${piece.is_documented_missing ? `${piece.source_item_code || 'CSV'} · linha ${piece.source_row}` : piece.traceability_code || piece.id}`} checked={selectedSet.has(piece.id)} disabled={!canSelect} onChange={e => changeSelection([piece.id], e.target.checked)} className="h-4 w-4 accent-primary" /><span className="md:sr-only">Selecionar peça</span></label></td>
             <td className="col-span-2 block min-w-0 px-4 py-2 md:table-cell md:py-3"><PieceIdentity piece={piece} /></td>
             <td className="col-span-2 block min-w-0 px-4 py-2 md:table-cell md:max-w-sm md:py-3"><p className="break-words font-medium md:line-clamp-2" title={piece.piece_name}>{piece.piece_name || piece.description || 'Sem descrição'}</p><p className="mt-1 text-xs text-muted-foreground">{piece.environment || 'Ambiente não informado'}</p>{piece.is_documented_missing && <p className="mt-1 break-words text-xs text-muted-foreground">Item: {piece.source_item_code || 'Não informado'} · Cliente: {piece.source_customer || 'Não informado'} · {piece.source_file_name}, linha {piece.source_row}</p>}</td>
-            <td className="block px-4 py-2 text-xs md:table-cell md:whitespace-nowrap md:py-3">{formatConsultationMeasure(piece.length)} × {formatConsultationMeasure(piece.width)} × {formatConsultationMeasure(piece.thickness)} mm<p className="mt-1 text-muted-foreground">Qtd.: {piece.quantity ?? '—'}</p></td>
+            <td className="block px-4 py-2 text-xs md:table-cell md:whitespace-nowrap md:py-3">{formatConsultationMeasures(piece)}<p className="mt-1 text-muted-foreground">Qtd.: {piece.quantity ?? '—'}</p></td>
             <td className="block min-w-0 px-4 py-2 md:table-cell md:max-w-xs md:py-3"><PieceTags piece={piece} /></td>
             <td className="block px-4 py-2 md:table-cell md:py-3"><Badge variant="outline" className={cn('whitespace-nowrap',piece.progress.state==='blocked' && 'border-destructive/30 text-destructive',piece.progress.state==='completed' && 'border-emerald-500/30 text-emerald-700 dark:text-emerald-300')}>{piece.is_documented_missing ? 'Faltante informado no CSV' : STATE_LABELS[piece.progress.state]}</Badge></td>
             <td className="block px-4 py-2 text-right md:table-cell md:py-3 md:text-left"><Button variant="ghost" size="sm" aria-label={`Ver detalhes da peça ${piece.is_documented_missing ? `${piece.source_item_code || 'CSV'} · linha ${piece.source_row}` : piece.traceability_code || piece.id}`} onClick={() => { setPieceId(piece.id); setExportFeedback(null); }}>Detalhes<ArrowUpRight className="ml-1 h-3.5 w-3.5" /></Button></td>
@@ -520,9 +535,9 @@ export default function OrderConsultation() {
                   : <section className="rounded-xl border border-border/60 p-3 text-sm"><h4 className="font-semibold">Produto informado no CSV</h4><p className="mt-2 text-muted-foreground">O arquivo documenta este produto como faltante. Não há desenho de uma peça física única vinculado a este registro.</p>{detailPhysicalRows.length > 0 && <ul className="mt-2 space-y-2">{detailPhysicalRows.map(component => <li key={component.id}><Link className="text-primary underline" to={`/consulta-pedidos?kind=piece&id=${encodeURIComponent(component.id)}&source=pcp`}>{component.traceability_code || component.piece_name} · conferir componente do PCP</Link></li>)}</ul>}</section>}
                 <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-xl border border-border/60 p-3 text-sm sm:grid-cols-3">{[
                   ['Quantidade',selectedPiece.quantity],['Tipo',selectedPiece.is_documented_missing ? 'Produto informado no CSV' : selectedPiece.is_replacement ? 'Reposição' : 'Original'],
-                  ['Comprimento',`${formatConsultationMeasure(selectedPiece.length)} mm`],['Largura',`${formatConsultationMeasure(selectedPiece.width)} mm`],['Espessura',`${formatConsultationMeasure(selectedPiece.thickness)} mm`],
+                  ['Medidas',formatConsultationMeasures(selectedPiece)],
                   ['Ambiente',selectedPiece.environment],
-                ].map(([label,value]) => <div key={label} className={label==='Ambiente' ? 'col-span-2 sm:col-span-3' : 'min-w-0'}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-0.5 break-words font-medium">{value ?? '—'}</dd></div>)}</dl>
+                ].map(([label,value]) => <div key={label} className={['Ambiente','Medidas'].includes(label) ? 'col-span-2 sm:col-span-3' : 'min-w-0'}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-0.5 break-words font-medium">{value ?? '—'}</dd></div>)}</dl>
                 <section className="rounded-xl border border-border/60 p-3"><h4 className="text-sm font-semibold">Material informado</h4><p className="mt-1 break-words text-sm">{selectedPiece.material || 'Não informado'}</p><p className="mt-2 text-sm"><span className="text-muted-foreground">Cor / padrão: </span><strong>{selectedAppearance?.color || 'Não informada'}</strong></p><p className="mt-1 text-xs text-muted-foreground">Medidas no texto do material não são usadas como dimensões da peça.</p></section>
                 {selectedPiece.classification.packaging && <section aria-label="Orientação de embalagem" className="rounded-xl border border-border/60 bg-secondary/20 p-3"><div className="flex items-center gap-2"><VisualIcon kind={selectedPiece.classification.packaging.code} category="product" className="size-7 rounded-lg" /><h4 className="text-sm font-semibold">{selectedPiece.classification.packaging.label}</h4></div><p className="mt-1 text-sm text-muted-foreground">{selectedPiece.classification.packaging.detail}</p></section>}
               </div>
@@ -581,4 +596,5 @@ function PieceIdentity({ piece, horizontal=false, showLot=false }) {
     {pieceMachiningText(piece) && <div><p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Usinagem</p><p className="break-all font-mono text-xs font-semibold">{pieceMachiningText(piece)}</p></div>}
   </div>;
 }
+
 

@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import ReplacementPage from './ReplacementPage';
+import { isDelayedReplacement } from '@/lib/replacementStatus.mjs';
 
 const mocks = vi.hoisted(() => ({ kpis: vi.fn(), list: vi.fn(), report: vi.fn(), pool: [], workspace: { id: 'lsm', generation: 1 } }));
 vi.mock('@/lib/AuthContext', () => ({ useAuth: () => ({ user: { id: 'operator', role: 'quality_manager', permission_version: 1 } }) }));
@@ -13,6 +14,8 @@ vi.mock('@/lib/replacementCanonicalService', () => ({ getCanonicalReplacementOrd
 vi.mock('@/lib/reports/replacementReportData', () => ({ fetchReplacementReportRows: mocks.report }));
 vi.mock('@/lib/reports/replacementPdfReportService', () => ({ generateReplacementPdfReport: vi.fn() }));
 vi.mock('@/components/reports/ExportReportMenu', () => ({ default: () => null }));
+// Cancellation primitives are outside these queue/history tests.
+vi.mock('@/components/ui/alert-dialog', () => ({ AlertDialog: ({ children }) => children, AlertDialogTrigger: ({ children }) => children, AlertDialogContent: () => null, AlertDialogHeader: ({ children }) => children, AlertDialogTitle: ({ children }) => children, AlertDialogDescription: ({ children }) => children, AlertDialogFooter: ({ children }) => children, AlertDialogAction: ({ children }) => children, AlertDialogCancel: ({ children }) => children }));
 vi.mock('@/components/replacement/ReplacementApproveModal', () => ({ default: () => null }));
 vi.mock('@/components/replacement/ReplacementLabelPreviewModal', () => ({ default: () => null }));
 vi.mock('@/components/replacement/ReplacementBatchPrintModal', () => ({ default: () => null }));
@@ -40,10 +43,23 @@ beforeEach(() => {
     ...Array.from({ length: 26 }, (_, index) => makeOrder(index + 26, index === 1 ? 'cancelled' : 'completed', index === 2 ? 100 : 70)),
     makeOrder(52, 'Finalizada')];
   mocks.kpis.mockReset().mockResolvedValue(completeKpis());
-  mocks.list.mockReset().mockImplementation(async ({ status, statuses, limit, offset }) => {
-    const matching = mocks.pool.filter(order => statuses.includes(order.status) && (!status || order.status === status));
+  mocks.list.mockReset().mockImplementation(async ({ status, statuses, limit, offset, delayedOnly }) => {
+    const matching = mocks.pool.filter(order => statuses.includes(order.status) && (!status || order.status === status) && (!delayedOnly || isDelayedReplacement(order)));
     return { orders: matching.slice(offset, offset + limit), count: matching.length };
   });
+});
+
+it('filters delayed active orders before pagination and resets the deadline filter in history', async () => {
+  const user = userEvent.setup();
+  mocks.pool = [makeOrder(1, 'requested'), { ...makeOrder(2, 'requested'), created_at: new Date().toISOString() }, makeOrder(3, 'completed')];
+  open(); await screen.findByText('PEÇA 2');
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Prazo da reposição' }), 'delayed');
+  await waitFor(() => expect(screen.queryByText('PEÇA 2')).not.toBeInTheDocument());
+  expect(screen.getByText('PEÇA 1')).toBeInTheDocument();
+  expect(mocks.list.mock.calls.at(-1)[0]).toMatchObject({ delayedOnly: true, offset: 0 });
+  await user.click(screen.getByRole('button', { name: 'Histórico e concluídas (382)' }));
+  await screen.findByText('PEÇA 3');
+  expect(mocks.list.mock.calls.at(-1)[0].delayedOnly).toBe(false);
 });
 afterEach(() => { cleanup(); client?.clear(); });
 

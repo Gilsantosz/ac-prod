@@ -38,6 +38,30 @@ beforeEach(() => { mocks.docs.length = 0; mocks.gate = null; mocks.headerStarted
 afterEach(() => { sectorRuntime.reset(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe('PDF da consulta com os filtros da página', () => {
+  it('prints all four dimensions in CSV order and applies the same measurement filter before pagination', async () => {
+    const source = input(Array.from({ length: 70 }, (_, index) => piece(index + 1, {
+      piece_name: index >= 60 ? 'LATERAL DIREITA GAVETA 450X96X15X96MM FREIJO IMPERIAL' : 'PEÇA 2600X120X18MM',
+      is_documented_missing: true, physical_identity_available: true,
+      source_description: index >= 60 ? 'LATERAL DIREITA GAVETA 450X96X15X96MM FREIJO IMPERIAL' : 'PEÇA 2600X120X18MM',
+      source_file_name: '15954.csv', source_row: index + 2, source_item_code: `LAT01.${index + 1}`,
+      length: 96, width: 450, thickness: 15, height: 96, quantity: 1,
+      traceability_code: String(10119659 + index), machining_side_a: 'GAV00348229A',
+    })));
+    source.filters = { measureSearch: '450 x 96 x 15 x 96', status: 'pending' };
+    const view = buildConsultationView(source.snapshot, { ...source.filters, pageSize: 3 });
+    const report = buildOrderConsultationReport(source);
+    expect(view.rows).toHaveLength(3); expect(report.rows).toHaveLength(10);
+    expect(report.rows.every(row => row.measures === '450 × 96 × 15 × 96 mm')).toBe(true);
+    expect(report.quantity).toBe(10); expect(report.filters.measures).toBe(source.filters.measureSearch);
+    const doc = await createOrderConsultationPdf(report);
+    expect(commands(doc)).toContain('450'); expect(commands(doc)).toContain('Qtd.: 1');
+    if (process.env.MEASURE_PDF_QA_PATH) {
+      const { writeFile, mkdir } = await import('node:fs/promises');
+      const { dirname } = await import('node:path');
+      await mkdir(dirname(process.env.MEASURE_PDF_QA_PATH), { recursive: true });
+      await writeFile(process.env.MEASURE_PDF_QA_PATH, new Uint8Array(doc.output('arraybuffer')));
+    }
+  });
   it('includes every matching row across UI pages and retains complete identifiers', () => {
     const source = input(Array.from({ length: 123 }, (_, i) => piece(i + 1, { is_replacement: i >= 61, completed_steps: i % 2 ? ['cut'] : [] })));
     source.filters = { category: 'sorrento', status: 'pending', population: 'original' };
@@ -48,7 +72,7 @@ describe('PDF da consulta com os filtros da página', () => {
     expect(report.quantity).toBe(62);
     expect(report.rows[0]).toMatchObject({ order: '00145898', traceability: '000000000001' });
     expect(report.rows.at(-1).traceability).toBe('000000000061');
-    expect(report.filters).toEqual({ composition: 'Peças originais', category: 'Sorrento', status: 'Não concluídas' });
+    expect(report.filters).toEqual({ composition: 'Peças originais', category: 'Sorrento', status: 'Não concluídas', measures: 'Todas' });
     expect(report.target).toBe('Lote geral / carga 00015855');
     expect(report.filename).toContain('original-sorrento-pending.pdf');
     source.filters.population = 'replacement';
@@ -203,3 +227,4 @@ it('não corta material e cor longos quando a peça continua em outra página',a
  expect(doc.getNumberOfPages()).toBeGreaterThan(1);
  expect(content.includes('FIM_MATERIAL')).toBe(true);expect(content.includes('FIM_COR')).toBe(true);
 });
+

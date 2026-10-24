@@ -5,16 +5,22 @@ const executeJob = async options => (await import('./pcpImportJob')).runPcpImpor
 const sessions = new Map();
 const emptyProgress = () => ({ currentFileIndex: 0, currentFileName: '', processed: 0, total: 0 });
 const initial = () => ({ files: [], images: [], fileItems: [], activeFileIndex: 0, loading: false, importing: false,
-  importProgress: emptyProgress(), status: 'idle', error: '', restored: false, restoring: true, jobId: null, knownJobId: null, checkpointRevision: 0 });
+  importProgress: emptyProgress(), status: 'idle', error: '', restored: false, restoring: true, jobId: null, knownJobId: null, checkpointRevision: 0, lastCompletion: null });
 const itemState = item => ({ id: item.id, preview: Object.fromEntries(Object.entries(item.preview || {}).filter(([key]) =>
   ['import_batch_id', 'raw_xml_storage_path', 'retention_until', 'committed', 'processed_rows', 'import_error', 'batch_creation_uncertain', 'image_upload_result', 'image_upload_complete'].includes(key))) });
 
 /** A session owns its runner, not a mounted route. Durable payload is written
  * once; acknowledgements persist only small checkpoints, never all CSV rows. */
-export function createPcpImportSession(key, { persistence = pcpImportPersistence, execute = executeJob, runExclusive = withPcpImportLock } = {}) {
+export function createPcpImportSession(key, { persistence = pcpImportPersistence, execute = executeJob, runExclusive = withPcpImportLock, resetOnComplete = false } = {}) {
   let state = initial(), hydration, running, pauseRequested = false;
   const listeners = new Set();
   const update = patch => { state = { ...state, ...patch }; listeners.forEach(listener => listener()); };
+  const completion = () => ({ id: state.jobId, completedAt: new Date().toISOString(),
+    batches: state.fileItems.map(item => ({ id: item.preview?.import_batch_id, name: item.file?.name,
+      pieces: item.preview?.validRows?.length || 0, imageReport: item.preview?.image_upload_result,
+      rejectedLines: item.preview?.error_lines || 0, readError: item.error || null })), progress: state.importProgress });
+  const resetCompletedForm = receipt => update({ ...initial(), restoring: false, importing: state.importing, status: 'completed',
+    knownJobId: state.knownJobId, checkpointRevision: state.checkpointRevision, lastCompletion: receipt });
   const checkpoint = async () => {
     const revision = state.checkpointRevision + 1;
     await persistence.saveCheckpoint(key, { version: 1, jobId: state.jobId, revision, status: state.status, error: state.error,
@@ -31,6 +37,7 @@ export function createPcpImportSession(key, { persistence = pcpImportPersistence
       importProgress: savedState?.importProgress || emptyProgress(),
       status: savedState?.status === 'running' ? 'paused' : savedState?.status || 'paused',
       error: savedState?.error || '', restored: true });
+    if (resetOnComplete && state.status === 'completed') resetCompletedForm(completion());
   };
   const assertLatest = async (expectedJobId, expectedRevision) => {
     const latest = await persistence.load(key);
@@ -44,7 +51,7 @@ export function createPcpImportSession(key, { persistence = pcpImportPersistence
     getSnapshot: () => state,
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
     set(field, value) { update({ [field]: typeof value === 'function' ? value(state[field]) : value,
-      ...(field === 'fileItems' && !running ? { jobId: null, status: 'idle', error: '', restored: false } : {}) }); },
+      ...(field === 'fileItems' && !running ? { jobId: null, status: 'idle', error: '', restored: false, lastCompletion: null } : {}) }); },
     async hydrate() {
       if (hydration) return hydration;
       hydration = (async () => {
@@ -64,6 +71,7 @@ export function createPcpImportSession(key, { persistence = pcpImportPersistence
       update({ importing: true, status: 'running', error: '', restored: false,
         jobId: state.jobId || globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}` });
       running = (async () => {
+        let completedReceipt;
         try {
           await runExclusive(key, async () => {
             let payloadSaved = false;
@@ -88,7 +96,21 @@ export function createPcpImportSession(key, { persistence = pcpImportPersistence
               // Persist terminal state before releasing the browser-owned lock.
               if (payloadSaved) try { await checkpoint(); } catch (error) { update({ status: 'failed', error: error.message }); }
             }
+            if (state.status === 'completed') {
+              completedReceipt = completion();
+              if (resetOnComplete) {
+                // The terminal checkpoint is already durable. Clear large blobs
+                // only after success, under the same cross-tab ownership lock.
+                try { await persistence.clear(key); update({ knownJobId: null, checkpointRevision: 0 }); }
+                catch { /* Keep the receipt identity so the next job still checks ownership. */ }
+                resetCompletedForm(completedReceipt);
+              } else update({ lastCompletion: completedReceipt });
+            }
           });
+          if (completedReceipt) {
+            try { callbacks.onComplete?.(completedReceipt); }
+            catch { /* A notification failure cannot invalidate confirmed production. */ }
+          }
         } catch (error) {
           // A tab without ownership must never overwrite another tab's checkpoint.
           update({ status: 'failed', error: error.message });
@@ -105,6 +127,6 @@ export function createPcpImportSession(key, { persistence = pcpImportPersistence
 }
 export function getPcpImportSession(accountId, sectorId) {
   const key = JSON.stringify([accountId || '', sectorId || '']);
-  if (!sessions.has(key)) sessions.set(key, createPcpImportSession(key));
+  if (!sessions.has(key)) sessions.set(key, createPcpImportSession(key, { resetOnComplete: true }));
   return sessions.get(key);
 }

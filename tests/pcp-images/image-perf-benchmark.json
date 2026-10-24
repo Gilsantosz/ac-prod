@@ -1,0 +1,21 @@
+{
+  "count": 500,
+  "fixture": "BAS00270787A",
+  "baseline": {
+    "wallMs": 2898,
+    "maxMainThreadLagMs": 2883,
+    "heartbeatTicks": 2
+  },
+  "background": {
+    "wallMs": 2808,
+    "maxMainThreadLagMs": 5,
+    "heartbeatTicks": 550
+  },
+  "cached": {
+    "wallMs": 11,
+    "maxMainThreadLagMs": 1,
+    "heartbeatTicks": 1
+  },
+  "recognized": 500,
+  "workerCount": 1
+}

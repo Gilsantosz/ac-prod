@@ -7,7 +7,7 @@ import { fetchGoalProgressContext } from "@/lib/goalProgress";
 import { buildPeopleCapacitySnapshot } from "@/lib/peopleCapacitySnapshot";
 import { profileAuthorizationRevision } from "@/lib/profileAuthorizationRevision";
 
-export const PEOPLE_QUERY_GC_TIME = 120000;
+export const PEOPLE_QUERY_GC_TIME = 600000;
 export const PEOPLE_GOALS_STALE_TIME = 60000;
 export const PEOPLE_GOALS_TIMEOUT_MS = 20000;
 export const peopleAuthorizationKey = (user) =>
@@ -180,6 +180,7 @@ export async function fetchPeopleWorkspace({
   client = supabase,
   goals = true,
   capacity: includeCapacity = true,
+  detail = true,
 }) {
   const captured = getWorkspaceContext();
   if (!captured?.id)
@@ -187,8 +188,20 @@ export async function fetchPeopleWorkspace({
       "Selecione um setor para consultar pessoas e capacidade.",
     );
   assertRequestContext(captured, signal);
-  const query = client.rpc("get_hr_workspace_v1", { p_from: from, p_to: to });
-  const { data, error } = await (signal ? query.abortSignal(signal) : query);
+  const controller = new AbortController();
+  const abort = () => controller.abort(signal.reason);
+  signal?.addEventListener('abort', abort, { once: true });
+  if (signal?.aborted) abort();
+  let timer;
+  let data, error;
+  try {
+    const query = client.rpc(detail ? 'get_hr_workspace_v1' : 'get_people_control_workspace_v1', { p_from: from, p_to: to });
+    const result = await Promise.race([
+      query.abortSignal ? query.abortSignal(controller.signal) : query,
+      new Promise((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(new Error('A consulta excedeu 20 segundos. Use Atualizar para tentar novamente.')); }, 20000); }),
+    ]);
+    ({ data, error } = result);
+  } finally { clearTimeout(timer); signal?.removeEventListener('abort', abort); }
   assertRequestContext(captured, signal);
   if (error) throw error;
   assertPeopleSnapshot(data, captured);
