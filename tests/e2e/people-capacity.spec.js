@@ -492,20 +492,22 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     await expect(page.getByRole('dialog').getByAltText(/^Calendário de férias de/)).toBeVisible();
     expect(state.writes).toHaveLength(1);
   });
-  test('abre a correção simples do agendamento importado sem carregar referências legais',async({page})=>{
+  test('corrige o início importado já passado sem carregar referências legais',async({page})=>{
     const state = await fixture(page), data=state.sectors[LSM];
-    data.vacations.push({id:uuid(9980),employee_id:data.employees[3].id,employment_id:data.employments[3].id,status:'approved',revision:1,start_date:DAY,end_date:DAY,historical_fact:true,source:'LSM-Ferias · datas efetivas reconciliadas, pendente de conferência',compliance_status:'pending',legal_validation:{}});
-    await openControlPage(page,'ferias');
+    data.vacations.push({id:uuid(9980),employee_id:data.employees[3].id,employment_id:data.employments[3].id,status:'approved',revision:1,start_date:'2026-10-19',end_date:'2026-11-03',historical_fact:true,source:'LSM-Ferias · datas efetivas reconciliadas, pendente de conferência',compliance_status:'pending',legal_validation:{}});
+    await openControlPage(page,'ferias','?from=2026-10-01&to=2026-11-30');
     await page.getByRole('tab',{name:'Lançadas e previstas na equipe',exact:true}).click();
     const row = page.locator('tbody tr').filter({hasText:data.employees[3].name});
     await row.getByRole('button',{name:'Editar agendamento',exact:true}).click();
     const editor = page.getByRole('dialog');
-    await expect(editor.getByLabel('Quantidade de dias corridos')).toHaveValue('1');
-    await editor.getByLabel('Quantidade de dias corridos').fill('2');
+    await expect(editor.getByLabel('Quantidade de dias corridos')).toHaveValue('16');
+    await editor.getByLabel('Primeiro dia de férias').fill('2026-10-26');
+    await expect(editor).toContainText('10/11/2026');
     await editor.getByLabel('Motivo da correção').fill('Conferência sintética das datas importadas');
     await editor.getByRole('button',{name:'Salvar correção',exact:true}).click();
     await expect(editor).toHaveCount(0);
     expect(state.writes).toHaveLength(1);
+    expect(state.writes[0].body.p_payload).toMatchObject({start_date:'2026-10-26',end_date:'2026-11-10'});
     expect(state.writes[0].body.p_payload).not.toHaveProperty('status');
     expect(state.requests.filter(item=>item.name==='get_hr_workspace_v1')).toHaveLength(0);
   });
