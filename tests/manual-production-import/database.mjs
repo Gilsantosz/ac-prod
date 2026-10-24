@@ -1,0 +1,88 @@
+// Entirely local PostgreSQL fixture. No network, credentials or production rows.
+import fs from 'node:fs/promises';
+import assert from 'node:assert/strict';
+import { PGlite } from '@electric-sql/pglite';
+const db=new PGlite();
+const read=file=>fs.readFile(new URL('../../'+file,import.meta.url),'utf8');
+let checks=0;
+const check=(value,message)=>{assert.ok(value,message);checks++;};
+const ACTOR='00000000-0000-4000-8000-000000000001',OTHER='00000000-0000-4000-8000-000000000002',SECTOR='00000000-0000-4000-8000-000000000010',FOREIGN='00000000-0000-4000-8000-000000000011',CELL='00000000-0000-4000-8000-000000000020';
+await db.exec(`CREATE ROLE anon;CREATE ROLE authenticated;CREATE ROLE service_role;CREATE SCHEMA private;CREATE SCHEMA auth;
+CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$SELECT coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub',nullif(current_setting('fixture.actor',true),''))::uuid$$;
+CREATE FUNCTION private.ws_requested_sector() RETURNS uuid LANGUAGE sql STABLE AS $$SELECT CASE WHEN nullif(current_setting('request.headers',true),'') IS NULL THEN nullif(current_setting('fixture.sector',true),'')::uuid ELSE nullif(split_part(nullif(current_setting('request.headers',true),'')::jsonb->>'x-client-info','/',3),'')::uuid END$$;
+CREATE TABLE public.sectors(id uuid PRIMARY KEY,name text,active boolean DEFAULT true);
+CREATE TABLE public.profiles(id uuid PRIMARY KEY,name text,role text,active boolean DEFAULT true,permissions jsonb DEFAULT '{}');
+CREATE TABLE public.sector_profiles(sector_id uuid,profile_id uuid,PRIMARY KEY(sector_id,profile_id));
+CREATE FUNCTION private.sector_can_read(s uuid) RETURNS boolean LANGUAGE sql STABLE AS $$SELECT EXISTS(SELECT 1 FROM public.sector_profiles WHERE sector_id=s AND profile_id=auth.uid())$$;
+CREATE TABLE public.cells(id uuid PRIMARY KEY,name text,active boolean DEFAULT true);
+CREATE TABLE public.sector_cells(sector_id uuid,cell_id uuid);
+CREATE FUNCTION public.profile_can_access_cell(n text) RETURNS boolean LANGUAGE sql STABLE AS $$SELECT EXISTS(SELECT 1 FROM public.cells c JOIN public.sector_cells sc ON sc.cell_id=c.id WHERE c.name=n AND sc.sector_id=private.ws_requested_sector())$$;
+CREATE FUNCTION public.production_metric_unit_for_cell(text,text,text) RETURNS text LANGUAGE sql IMMUTABLE AS $$SELECT CASE WHEN $1='Corte' THEN 'sheets' WHEN $1='Bordo' THEN 'meters' ELSE 'pieces' END::text$$;
+CREATE FUNCTION private.ws_matches(text,jsonb) RETURNS boolean LANGUAGE sql STABLE AS $$SELECT true$$;
+CREATE FUNCTION private.hr_employee_in_sector(uuid,uuid) RETURNS boolean LANGUAGE sql STABLE AS $$SELECT false$$;
+CREATE TABLE public.hr_employees(id uuid PRIMARY KEY,name text,corporate_id text,active boolean DEFAULT true,sector_id uuid,operator_id uuid);
+CREATE TABLE public.operators(id uuid PRIMARY KEY,name text,registration text,active boolean DEFAULT true);
+CREATE TABLE public.sector_operators(sector_id uuid,operator_id uuid);
+CREATE TABLE public.production_machines(id uuid PRIMARY KEY,name text,cell_name text,metric_unit text,active boolean DEFAULT true);
+CREATE TABLE public.production_entries(id uuid PRIMARY KEY,date date,shift text,cell text,hour text,produced integer,operator text,notes text,created_by uuid,source text,entry_mode text,is_manual boolean,approval_status text,traceability_status text,metric_unit text,realized_quantity numeric,edge_meters numeric,sheet_count numeric,pieces_quantity numeric,covers_quantity numeric,machine_id uuid,machine_name text,product_name text,client_event_id text,updated_at timestamptz,correction_reason text,corrected_by text,corrected_at timestamptz);
+CREATE FUNCTION private.manual_daily_report_roster(uuid,date) RETURNS jsonb LANGUAGE sql STABLE AS $$SELECT '[]'::jsonb$$;
+GRANT USAGE ON SCHEMA private,public,auth TO authenticated;GRANT EXECUTE ON FUNCTION auth.uid() TO authenticated;GRANT SELECT ON ALL TABLES IN SCHEMA public TO authenticated;
+INSERT INTO sectors VALUES('${SECTOR}','LSM',true),('${FOREIGN}','CS',true);
+INSERT INTO profiles VALUES('${ACTOR}','Supervisor A','admin',true,'{}'),('${OTHER}','Supervisor B','supervisor',true,'{"view_daily_summary":true,"register_production":true}'),('00000000-0000-4000-8000-000000000003','Estrangeiro','supervisor',true,'{}'),('00000000-0000-4000-8000-000000000004','Inativo','supervisor',false,'{}'),('00000000-0000-4000-8000-000000000005','Consulta','viewer',true,'{}');
+INSERT INTO sector_profiles VALUES('${SECTOR}','${ACTOR}'),('${SECTOR}','${OTHER}'),('${FOREIGN}','00000000-0000-4000-8000-000000000003'),('${SECTOR}','00000000-0000-4000-8000-000000000004'),('${SECTOR}','00000000-0000-4000-8000-000000000005');
+INSERT INTO cells VALUES('${CELL}','Embalagem',true),('00000000-0000-4000-8000-000000000021','Corte',true),('00000000-0000-4000-8000-000000000022','Bordo',true);INSERT INTO sector_cells SELECT '${SECTOR}',id FROM cells;
+SELECT set_config('fixture.actor','${ACTOR}',false),set_config('fixture.sector','${SECTOR}',false);`);
+await db.exec(await read('supabase/changes/manual_daily_production_report.sql'));
+// Apply exactly the two patches already present in the real baseline, without
+// running unrelated personnel synchronization or changing any employee.
+const roster=await read('supabase/changes/people_operator_reporting_roster.sql');
+await db.exec(roster.slice(roster.indexOf('do $patch$'),roster.indexOf('notify pgrst',roster.indexOf('do $patch$'))));
+const signature="'private.manual_daily_report(date,jsonb,integer,uuid)'::regprocedure";
+const hash=async()=> (await db.query(`SELECT md5(prosrc) hash FROM pg_proc WHERE oid=${signature}`)).rows[0].hash;
+check(await hash()==='131caefcc1de227f5f342eccf594cd4e','exact live baseline');
+const migrate=await read('supabase/migrations/20261023140709_manual_report_supervisor_defaults.sql');
+const rollback=await read('supabase/rollbacks/20261023140709_manual_report_supervisor_defaults.sql');
+await db.exec(migrate);
+check(await hash()==='312d3ff791332fa2c25d5d42cc4257d8','candidate body hash');
+const rpc=async(date,body=null,revision=0,request=crypto.randomUUID())=>(await db.query('SELECT public.manual_daily_report_v1($1::date,$2::jsonb,$3::integer,$4::uuid) result',[date,body==null?null:JSON.stringify(body),revision,request])).rows[0].result;
+// The fixture above creates only synthetic rows and reconstructs the verified
+// previous function. This patch changes validation, never people or production.
+const messageMigration=await read('supabase/migrations/20261023145003_manual_report_custom_messages.sql');
+const messageRollback=await read('supabase/rollbacks/20261023145003_manual_report_custom_messages.sql');
+const baselineAcl=(await db.query(`SELECT proacl::text acl,proconfig FROM pg_proc WHERE oid=${signature}`)).rows[0];
+await db.exec(messageMigration);
+check(await hash()==='dd039d92995ae41f941e0b35ce3ffd20','message validator exact body');
+
+// Run the production parser against the real RPC body in this isolated database.
+const { build } = await import('esbuild');
+const bundle = await build({ stdin: { contents: "export * from './src/lib/manualDailyReport.js'; export * from './src/lib/manualProductionImport.js'; export { ricardoReport } from './src/test/fixtures/manualProductionReport.js';", resolveDir: process.cwd() }, bundle: true, platform: 'node', format: 'esm', write: false });
+const { newDailyReport, buildManualReportText, parseManualProductionSource, applyManualProductionImport, missingManualProductionImport, ricardoReport } = await import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].text).toString('base64'));
+await db.exec(`INSERT INTO cells VALUES('00000000-0000-4000-8000-000000000023','Usinagem',true);INSERT INTO sector_cells VALUES('${SECTOR}','00000000-0000-4000-8000-000000000023');SET ROLE authenticated;`);
+const absenceCount = async () => { await db.exec('RESET ROLE'); try { return (await db.query('SELECT count(*)::integer n FROM private.manual_daily_report_absences')).rows[0].n; } finally { await db.exec('SET ROLE authenticated'); } };
+const date = '2026-10-19';
+const snapshot = await rpc(date);
+const fresh = newDailyReport(date, snapshot.cells);
+const analysis = parseManualProductionSource(ricardoReport, { rows: fresh.rows });
+check(analysis.errors.length === 0 && analysis.entries.length === 20, 'exact operator message recognized');
+let saved = await rpc(date, applyManualProductionImport(fresh, analysis));
+check(saved.report.absences.length === 3, 'three named absences accepted by actual RPC');
+check(saved.report.atrLots === '15937 / 15940', 'ATR lots persisted');
+check(saved.report.supervisors['1º Turno'] === 'Ricardo', 'historical supervisor persisted');
+const totals = (await db.query("SELECT metric_unit, sum(realized_quantity)::float8 quantity, count(*)::integer entries FROM production_entries WHERE date=$1 AND approval_status='valid' GROUP BY metric_unit ORDER BY metric_unit", [date])).rows;
+assert.deepEqual(totals, [{metric_unit:'meters',quantity:3033,entries:6},{metric_unit:'pieces',quantity:1244,entries:4},{metric_unit:'sheets',quantity:262,entries:4}]); checks++;
+check(await absenceCount() === 3, 'three absence ledger entries');
+const resend = missingManualProductionImport(saved.report, analysis);
+check(resend.registered === 0 && resend.skipped === 24, 'exact resend writes nothing');
+const second = parseManualProductionSource('Data: 19/10/2026 | Turno: 2º\nSupervisor: Gil\nColadeira\nHomag 1: 100 metros\nUsinagem\nNanxing: 50 peças', {rows:saved.report.rows});
+const combined = applyManualProductionImport(saved.report, second);
+const consolidated = parseManualProductionSource(buildManualReportText(combined), {rows:saved.report.rows});
+const missing = missingManualProductionImport(saved.report, consolidated);
+check(missing.registered === 2, 'consolidated day selects only the missing second shift');
+saved = await rpc(date, missing.report, saved.revision);
+check(saved.report.absences.length === 3, 'consolidated resend preserves absences');
+check(await absenceCount() === 3, 'no duplicate absence ledger entries');
+check((await db.query("SELECT sum(realized_quantity)::float8 n FROM production_entries WHERE date=$1 AND metric_unit='meters' AND approval_status='valid'",[date])).rows[0].n === 3133, 'meters updated by second shift once');
+check(missingManualProductionImport(saved.report, consolidated).registered === 0, 'second consolidated resend writes nothing');
+check((await db.query("SELECT count(*)::integer n FROM production_entries WHERE date=$1 AND approval_status='valid'",[date])).rows[0].n === 16, 'no detail or total becomes another production entry');
+console.log(JSON.stringify({checks,result:'passed',isolatedDatabase:true,productionTouched:false,firstShiftTotals:totals}));
+await db.close();

@@ -89,8 +89,8 @@ describe('manual production source import', () => {
     ]);
     const next = applyManualProductionImport(report(), source);
     expect(next.rows.find(row => row.key === 'emb')).toMatchObject({ total: '3368', values: { '1º Turno': '2279', '2º Turno': '1089' } });
-    expect(next.absences).toEqual([]);
-    expect(source.warnings.join(' ')).toContain('Absenteísmo');
+    expect(next.absences).toMatchObject([{ name: 'PESSOA DE TESTE', type: 'afastamento', cell_name: 'Embalagem' }]);
+    expect(automaticManualImportIssue(source, report())).toContain('ausências');
     const current = report(); current.supervisors['1º Turno'] = 'Responsável histórico';
     source.entries[0].selected = false;
     expect(applyManualProductionImport(current, source).supervisors['1º Turno']).toBe('Responsável histórico');
@@ -153,3 +153,4 @@ describe('manual production source import', () => {
     expect(parse('Peças embaladas: 10 20 30 peças').errors[0]).toContain('inválida');
   });
 });
+

@@ -11,6 +11,9 @@ on:
       - 'src/components/daily/ManualProductionImport*'
       - 'src/lib/manualDailyReport*'
       - 'src/lib/manualProductionImport*'
+      - 'src/lib/manualProductionScenarios*'
+      - 'src/test/fixtures/manualProductionReport.js'
+      - 'tests/manual-production-import/**'
       - 'src/lib/manualReportImageText*'
       - 'src/lib/mobile*'
       - 'src/lib/readers/CameraScannerAdapter*'
@@ -58,11 +61,12 @@ jobs:
         run: |
           node tests/manual-report-defaults/database.mjs
           node tests/manual-report-custom-messages/database.mjs
+          node tests/manual-production-import/database.mjs
           node tests/mobile-piece-search/database.mjs
           node tests/mobile-piece-search-input/database.mjs
           node tests/saved-piece-labels/database.mjs
       - name: Production import, review and local image recognition
-        run: npx vitest run --maxWorkers=2 src/lib/manualProductionImport.test.js src/lib/manualProductionImportService.test.js src/lib/manualReportImageText.test.js src/components/daily/ManualProductionImport.test.jsx
+        run: npx vitest run --maxWorkers=2 src/lib/manualProductionImport.test.js src/lib/manualProductionScenarios.test.js src/lib/manualProductionImportService.test.js src/lib/manualReportImageText.test.js src/components/daily/ManualProductionImport.test.jsx
       - run: npx playwright install --with-deps chromium
       - name: Message and actual local OCR through the manual report form
         run: npm run test:e2e -- tests/e2e/manual-production-import.spec.js
@@ -73,3 +77,4 @@ jobs:
         run: |
           npm run build -- --manifest
           npm run check:page-loading
+

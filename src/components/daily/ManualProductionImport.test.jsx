@@ -4,10 +4,40 @@ import { newDailyReport } from '@/lib/manualDailyReport';
 const mocks = vi.hoisted(() => ({ read: vi.fn() }));
 vi.mock('@/lib/manualReportImageText', () => ({ readManualReportImage: mocks.read }));
 import ManualProductionImport from './ManualProductionImport';
+import { ricardoReport } from '@/test/fixtures/manualProductionReport';
 const base = () => newDailyReport('2026-10-21', [{ id: 'emb', name: 'Embalagem' }]);
 beforeEach(() => {
   mocks.read.mockReset();
   vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:synthetic-photo'), revokeObjectURL: vi.fn() }));
+});
+it('reviews the complete Ricardo message including section quantities, sobras, ATR lots and named absences', async () => {
+  const onRegister = vi.fn().mockResolvedValue({ importSummary: { registered: 24, skipped: 0 } });
+  await open({ onRegister });
+  fireEvent.change(screen.getByLabelText('Mensagem de produção para importar'), { target: { value: ricardoReport } });
+  fireEvent.click(screen.getByRole('button', { name: 'Analisar mensagem' }));
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(screen.getByLabelText('Data da produção reconhecida')).toHaveValue('2026-10-19');
+  expect(screen.getAllByLabelText(/Quantidade reconhecida \d+/)).toHaveLength(20);
+  expect(screen.getByLabelText('Nome da ausência reconhecida 1')).toHaveValue('Eliton');
+  expect(screen.getByLabelText('Nome da ausência reconhecida 2')).toHaveValue('Adriano');
+  expect(screen.getByLabelText('Nome da ausência reconhecida 3')).toHaveValue('Rodrigo');
+  expect(screen.getByLabelText('Lotes em operação no ATR')).toHaveValue('15937 / 15940');
+  fireEvent.click(screen.getByRole('button', { name: 'Registrar produção reconhecida' }));
+  await waitFor(() => expect(onRegister).toHaveBeenCalledTimes(1));
+  expect(onRegister.mock.calls[0][0]).toMatchObject({ date: '2026-10-19', entries: expect.any(Array), absences: [{ name: 'Eliton' }, { name: 'Adriano' }, { name: 'Rodrigo' }] });
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Pronto para outra imagem'));
+});
+it('automatically registers the full report read from an image without treating section totals as another machine', async () => {
+  mocks.read.mockResolvedValue(ricardoReport);
+  const onRegister = vi.fn().mockResolvedValue({ importSummary: { registered: 24, skipped: 0 } });
+  await open({ onRegister });
+  fireEvent.change(screen.getByLabelText('Imagem da produção manual'), { target: { files: [new File(['synthetic'], 'relatorio.png', { type: 'image/png' })] } });
+  await waitFor(() => expect(onRegister).toHaveBeenCalledTimes(1));
+  const source = onRegister.mock.calls[0][0];
+  expect(source.errors).toEqual([]);
+  expect(source.entries).toHaveLength(20);
+  expect(source.entries.filter(entry => entry.rowKey.endsWith('_sob'))).toHaveLength(3);
+  expect(source.absences).toHaveLength(3);
 });
 async function open(props = {}) {
   const onApply = vi.fn();
@@ -104,3 +134,4 @@ it('retains recognized values after a save error so the registration can be retr
   fireEvent.click(screen.getByRole('button', { name: 'Registrar produção reconhecida' }));
   await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Pronto para outra imagem'));
 });
+

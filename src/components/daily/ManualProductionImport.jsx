@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Camera, ImagePlus, Loader2, MessageSquareText } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { REPORT_SHIFTS, REPORT_UNITS } from '@/lib/manualDailyReport';
+import { ABSENCE_TYPES, REPORT_SHIFTS, REPORT_UNITS } from '@/lib/manualDailyReport';
 import { MANUAL_IMPORT_MAX_TEXT, applyManualProductionImport, automaticManualImportIssue, parseManualProductionSource } from '@/lib/manualProductionImport';
 import { assertPiecePhoto } from '@/lib/mobilePieceRecognition.mjs';
 
@@ -37,7 +37,7 @@ export default function ManualProductionImport({ report, sectorName, onApply, on
       setAnalysis(null); setText(''); setPhoto(null);
       if (photoUrl.current) { URL.revokeObjectURL(photoUrl.current); photoUrl.current = null; }
       const summary = result?.importSummary;
-      setStatus(summary?.registered === 0 ? 'Esses dados já estão registrados. Nenhuma quantidade foi adicionada. Pronto para outra imagem.' : 'Produção registrada em ' + targetDate.split('-').reverse().join('/') + '.' + (summary?.skipped ? ` ${summary.skipped} quantidade(s) já lançada(s) preservada(s).` : '') + ' Pronto para outra imagem.');
+      setStatus(summary?.registered === 0 ? 'Esses dados já estão registrados. Nenhuma quantidade foi adicionada. Pronto para outra imagem.' : 'Produção registrada em ' + targetDate.split('-').reverse().join('/') + '.' + (summary?.skipped ? ` ${summary.skipped} registro(s) já lançado(s) preservado(s).` : '') + ' Pronto para outra imagem.');
     } catch (cause) {
       if (mounted.current) { setStatus(''); setError(cause.message || 'Não foi possível registrar. Os dados reconhecidos foram mantidos para tentar novamente.'); }
     } finally { if (mounted.current) { setRegistering(false); setBusy(false); } }
@@ -68,6 +68,7 @@ export default function ManualProductionImport({ report, sectorName, onApply, on
     } finally { if (mounted.current && turn === operation.current) setBusy(false); }
   };
   const changeEntry = (id, update) => { setError(''); setAnalysis(old => ({ ...old, entries: old.entries.map(entry => entry.id === id ? { ...entry, ...update } : entry) })); };
+  const changeAbsence = (id, update) => { setError(''); setAnalysis(old => ({ ...old, absences: old.absences.map(item => item.id === id ? { ...item, ...update } : item) })); };
   const apply = () => {
     try {
       onApply(applyManualProductionImport(report, analysis)); setAnalysis(null);
@@ -75,6 +76,7 @@ export default function ManualProductionImport({ report, sectorName, onApply, on
     } catch (cause) { setError(cause.message); }
   };
   const selected = analysis?.entries.filter(entry => entry.selected) || [];
+  const selectedCount = selected.length + (analysis?.absences || []).filter(item => item.selected !== false).length + ['atrLots', 'evidencePattern', 'notes'].filter(field => analysis?.[field]).length;
   const dateMismatch = !onRegister && analysis?.date && analysis.date !== report.date;
   return <section className="min-w-0 rounded-xl border border-border" aria-label="Importar produção de imagem ou mensagem">
     <Button type="button" variant="ghost" className="h-auto w-full justify-start whitespace-normal p-3 text-left" aria-expanded={open} disabled={disabled || busy} onClick={() => { if (open) controller.current?.abort(); setOpen(value => !value); }}><ImagePlus className="mr-2 size-5 shrink-0" />Importar imagem ou mensagem</Button>
@@ -99,6 +101,7 @@ export default function ManualProductionImport({ report, sectorName, onApply, on
         {analysis.warnings.map(message => <p key={message} className="break-words text-xs text-muted-foreground">{message}</p>)}
         {Object.entries(analysis.supervisors).map(([shift, name]) => <label key={shift} className="block text-xs font-semibold">Supervisor · {shift}<Input aria-label={`Supervisor reconhecido · ${shift}`} className="mt-1 min-h-11 text-base sm:text-sm" value={name} maxLength={120} disabled={disabled} onChange={event => setAnalysis(old => ({ ...old, supervisors: { ...old.supervisors, [shift]: event.target.value } }))} /></label>)}
         {Object.keys(analysis.supervisors).length > 0 && <p className="text-xs text-muted-foreground">O supervisor será preenchido somente nos turnos das quantidades selecionadas.</p>}
+        {['atrLots', 'evidencePattern', 'notes'].filter(field => analysis[field]).map(field => <label key={field} className="block text-sm">{({ atrLots: 'Lotes em operação no ATR', evidencePattern: 'Padrão da Linha Evidência', notes: 'Observações' })[field]}<Input value={analysis[field]} disabled={disabled || busy} onChange={event => setAnalysis(old => ({ ...old, [field]: event.target.value }))} /></label>)}
         {analysis.entries.map((entry, index) => {
           const row = report.rows.find(row => row.key === entry.rowKey), current = row?.values?.[entry.shift];
           return <fieldset key={entry.id} disabled={disabled} className="min-w-0 space-y-2 rounded-lg border p-3">
@@ -111,10 +114,23 @@ export default function ManualProductionImport({ report, sectorName, onApply, on
             {(!onRegister || analysis.date === report.date) && current !== '' && current != null && <p className="text-xs text-muted-foreground">Valor atual neste item/turno: {Number(current).toLocaleString('pt-BR')}. {onRegister ? 'Lançamentos confirmados no banco serão preservados.' : 'Será substituído pela quantidade revisada.'}</p>}
           </fieldset>;
         })}
-        {onRegister && <Button type="button" className="h-auto min-h-11 w-full whitespace-normal sm:w-auto" disabled={disabled || busy || !analysis.date || Boolean(analysis.errors.length) || !selected.length} onClick={() => register(analysis)}>Registrar produção reconhecida</Button>}
-        {!onRegister && <Button type="button" className="h-auto min-h-11 w-full whitespace-normal sm:w-auto" disabled={disabled || busy || (analysis.date && analysis.date !== report.date) || Boolean(analysis.errors.length) || !selected.length} onClick={apply}>Preencher relatório com {selected.length} quantidade(s)</Button>}
+        {(analysis.absences || []).map((item, index) => <fieldset key={item.id} disabled={disabled || busy} className="min-w-0 space-y-2 rounded-lg border p-3">
+          <label className="flex min-h-11 items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={item.selected !== false} onChange={event => changeAbsence(item.id, { selected: event.target.checked })} />Absenteísmo · {item.name}</label>
+          <p className="text-xs text-muted-foreground">O nome será mantido como informado, sem vincular automaticamente uma pessoa pelo primeiro nome.</p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <label className="text-xs">Nome<Input aria-label={`Nome da ausência reconhecida ${index + 1}`} value={item.name} onChange={event => changeAbsence(item.id, { name: event.target.value })} /></label>
+            <label className="text-xs">Célula<Input aria-label={`Célula da ausência reconhecida ${index + 1}`} value={item.cell_name} onChange={event => changeAbsence(item.id, { cell_name: event.target.value })} /></label>
+            <label className="text-xs">Turno<select className={control} aria-label={`Turno da ausência reconhecida ${index + 1}`} value={item.shift} onChange={event => changeAbsence(item.id, { shift: event.target.value, shiftExplicit: true })}>{REPORT_SHIFTS.map(shift => <option key={shift}>{shift}</option>)}</select></label>
+            <label className="text-xs">Tipo<select className={control} aria-label={`Tipo da ausência reconhecida ${index + 1}`} value={item.type} onChange={event => changeAbsence(item.id, { type: event.target.value })}>{Object.entries(ABSENCE_TYPES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+          </div>
+          {item.type === 'parcial' && <label className="block text-xs">Horas de falta parcial<Input type="number" min=".01" max="24" step=".25" aria-label={`Horas da ausência reconhecida ${index + 1}`} value={item.hours} onChange={event => changeAbsence(item.id, { hours: event.target.value })} /></label>}
+          <label className="block text-xs">Justificativa informada<Input aria-label={`Justificativa da ausência reconhecida ${index + 1}`} value={item.reason} onChange={event => changeAbsence(item.id, { reason: event.target.value })} /></label>
+        </fieldset>)}
+        {onRegister && <Button type="button" className="h-auto min-h-11 w-full whitespace-normal sm:w-auto" disabled={disabled || busy || !analysis.date || Boolean(analysis.errors.length) || !selectedCount} onClick={() => register(analysis)}>Registrar produção reconhecida</Button>}
+        {!onRegister && <Button type="button" className="h-auto min-h-11 w-full whitespace-normal sm:w-auto" disabled={disabled || busy || (analysis.date && analysis.date !== report.date) || Boolean(analysis.errors.length) || !selectedCount} onClick={apply}>Preencher relatório com {selected.length} quantidade(s){selectedCount > selected.length ? ' e ocorrências' : ''}</Button>}
       </div>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     </div>}
   </section>;
 }
+

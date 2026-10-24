@@ -34,10 +34,41 @@ export function importedQuantity(value) {
 }
 function rowCandidates(label, section, rows) {
   const name = comparable(label);
-  const aliases = { emb: ['embalagem', 'pecas embaladas', 'total de pecas embaladas'], emb_leomob: ['leo mob', 'leo mob embalado'], emb_capas: ['capas fechadas'] };
-  const direct = rows.filter(row => [row.label, `${row.section} ${row.label}`, ...(aliases[row.key] || [])].some(alias => comparable(alias) === name));
+  const aliases = { emb: ['embalagem', 'pecas embaladas', 'total de pecas embaladas'], emb_leomob: ['leo mob', 'leo mob embalado'], emb_capas: ['capas fechadas'], sl: ['Biesse 4', 'Biesse 4 Leroy'], atr_sec: ['Seccionadora Matic'], atr_col: ['SCM'], atr_fur: ['BHX'] };
+  const direct = rows.filter(row => [row.label, `${row.section} ${row.label}`, ...(aliases[row.key] || [])].some(alias => comparable(alias).replace(/\s/g, '') === name.replace(/\s/g, '')));
   const scoped = direct.filter(row => !section || row.section === section);
-  return scoped.length ? scoped : direct;
+  return section ? scoped : direct;
+}
+
+const selectedAbsences = analysis => (analysis.absences || []).filter(item => item.selected !== false);
+const samePerson = (a, b) => Boolean((a.employee_id && a.employee_id === b.employee_id) || (a.operator_id && a.operator_id === b.operator_id) || comparable(a.name) === comparable(b.name));
+const metadataFields = ['atrLots', 'evidencePattern', 'notes'];
+function calendarDate(value) {
+  const match = /^(?:(\d{2})\/(\d{2})\/(\d{4})|(\d{4})-(\d{2})-(\d{2}))$/.exec(value);
+  if (!match) return '';
+  const date = match[4] ? `${match[4]}-${match[5]}-${match[6]}` : `${match[3]}-${match[2]}-${match[1]}`;
+  const parsed = new Date(date + 'T12:00:00Z');
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date ? date : '';
+}
+
+function parseAbsence(line, shift, shiftExplicit, index, result) {
+  if (/^\d+\s+(?:faltas?|afastamentos?|ocorrencias?)/i.test(comparable(line))) return;
+  const match = /^(.+?)\s*:\s*1\s+(falta parcial|falta|afastamento)\s*[—–-]\s*(.+)$/i.exec(line);
+  if (!match) { result.errors.push(`Confira o Absenteísmo: ${line.slice(0, 200)}`); return; }
+  const parts = match[3].split(/\s+·\s+/), name = parts.shift().trim();
+  const explicit = parts.find(part => shiftFor(part));
+  const type = ({ falta: 'falta', 'falta parcial': 'parcial', afastamento: 'afastamento' })[normalizedName(match[2])];
+  const hours = /\(([\d.,]+)\s*h\)/i.exec(parts.join(' '))?.[1];
+  const returnPart = parts.find(part => /^retorno\s*:/i.test(part));
+  const startPart = parts.find(part => /^in[ií]cio\s*:/i.test(part));
+  const ended_on = returnPart ? calendarDate(returnPart.replace(/^retorno\s*:\s*/i, '')) : null;
+  const started_on = startPart ? calendarDate(startPart.replace(/^in[ií]cio\s*:\s*/i, '')) : '';
+  if ((returnPart && !ended_on) || (startPart && !started_on)) result.errors.push(`Confira as datas da ausência de ${name}.`);
+  const reason = parts.filter(part => !shiftFor(part) && !/^(?:retorno\s*:|in[ií]cio\s*:|em andamento)/i.test(part)).join(' · ');
+  result.absences.push({ id: `absence-${index}`, name, cell_name: match[1].trim(), type, shift: explicit ? shiftFor(explicit) : shift,
+    shiftExplicit: Boolean(explicit || shiftExplicit), reason: reason || 'Ocorrência informada no relatório de produção; motivo não informado.',
+    hours: hours ? String(importedQuantity(hours)) : '', started_on, ended_on, selected: true, source: line.slice(0, 200) });
+  if (type === 'parcial' && !hours) result.warnings.push(`Informe as horas de falta parcial de ${name} na prévia.`);
 }
 
 /** Recognize explicit quantities only. Ambiguous labels and day totals require review. */
@@ -45,9 +76,12 @@ export function parseManualProductionSource(value, { rows, shift = REPORT_SHIFTS
   const text = String(value || '');
   if (!text.trim()) throw new Error('Cole uma mensagem ou leia uma imagem com a produção.');
   if (text.length > MANUAL_IMPORT_MAX_TEXT) throw new Error('Use um texto de até 24.000 caracteres.');
-  const result = { date: '', entries: [], supervisors: {}, warnings: [], errors: [] };
+  const result = { date: '', entries: [], absences: [], supervisors: {}, warnings: [], errors: [] };
   const totals = [], sections = [...new Set(rows.map(row => row.section))];
   let currentRow = null, currentLabel = '', currentShift = shift, explicitShift = false, section = '', absences = false;
+  let itemBlock = false, sectionStart = 0, leroy = false;
+  let absenceTotal = null;
+  const declaredShifts = new Set();
   // WhatsApp reports often put date, shift and supervisor on the same line.
   // Split metadata labels before validating a complete calendar date.
   const lines = text.replace(/\r/g, '')
@@ -72,7 +106,7 @@ export function parseManualProductionSource(value, { rows, shift = REPORT_SHIFTS
     }
     if (/^(?:turno\s*:|[123]\s*[º°oª]?\s*turno\s*$)/i.test(line)) {
       const parsed = shiftFor(line.replace(/^turno\s*:\s*/i, '') + (/^turno\s*:/i.test(line) ? ' Turno' : ''));
-      if (parsed) { currentShift = parsed; explicitShift = true; }
+      if (parsed) { currentShift = parsed; explicitShift = true; declaredShifts.add(parsed); }
       else result.errors.push('O turno não foi identificado. Use 1º, 2º ou 3º Turno.');
       continue;
     }
@@ -85,21 +119,50 @@ export function parseManualProductionSource(value, { rows, shift = REPORT_SHIFTS
       }
       continue;
     }
-    if (/absenteismo/.test(name)) { absences = true; result.warnings.push('Preencha as ausências na seção Absenteísmo; esta importação preenche somente a produção e os supervisores.'); continue; }
-    const nextSection = sections.find(item => name === comparable(item) || name.startsWith(comparable(item) + ' producao'));
-    if (nextSection) { section = nextSection; currentRow = null; currentLabel = ''; absences = false; continue; }
-    if (absences || /^(relatorio de producao|observacoes|metas|padrao|lotes em operacao)/.test(name)) continue;
+    const lots = /^(?:ATR\s*[·—–-]\s*)?Lotes em opera[çc][aã]o\s*:\s*(.+)$/i.exec(line);
+    if (lots) { result.atrLots = lots[1].trim(); continue; }
+    const evidence = /^(?:Linha Evid[eê]ncia\s*[·—–-]\s*)?Padr[aã]o\s*:\s*(.+)$/i.exec(line);
+    if (evidence) { result.evidencePattern = evidence[1].trim(); continue; }
+    if (/^observa[çc][oõ]es\s*:/i.test(line)) { result.notes = line.replace(/^observa[çc][oõ]es\s*:\s*/i, ''); continue; }
+    if (/^absenteismo\b/.test(name)) { absences = true; currentRow = null; currentLabel = ''; continue; }
+    const nextLeroy = /^seccionadora leroy(?: producao.*)?$/.test(name);
+    const nextSection = nextLeroy ? 'Seccionadora' : sections.find(item => name === comparable(item) || name.startsWith(comparable(item) + ' producao'));
+    if (nextSection) { section = nextSection; currentRow = null; currentLabel = ''; absences = false; itemBlock = false; sectionStart = result.entries.length; leroy = nextLeroy; continue; }
+    if (absences) {
+      const total = /^total\s*:\s*(\d+)\s*(?:faltas?|ocorr[eê]ncias?|afastamentos?)\s*$/i.exec(line);
+      if (total) absenceTotal = Number(total[1]);
+      else parseAbsence(line, currentShift, explicitShift && declaredShifts.size === 1, index, result);
+      continue;
+    }
+    if (/^(relatorio de producao|metas)/.test(name)) continue;
 
     const headingCandidates = rowCandidates(line, section, rows);
-    if (headingCandidates.length === 1) { currentRow = headingCandidates[0]; currentLabel = currentRow.label; continue; }
+    if (headingCandidates.length === 1) { currentRow = headingCandidates[0]; currentLabel = currentRow.label; itemBlock = true; continue; }
     const quantity = amountPattern.exec(line);
     if (/^(?:[-−–—])\s*\d|[:=|]\s*[-−–—]\s*\d/.test(line)) { result.errors.push(`Quantidade negativa: ${source}`); continue; }
     let label = quantity ? clean(quantity[1]).replace(/[:=|—–-]+$/, '').trim() : line;
     const parsedShift = shiftFor(label);
     const isTotal = /^total(?: do dia)?\s*:?$/i.test(label);
+    if (quantity && isTotal && section && !itemBlock) {
+      const entries = result.entries.slice(sectionStart).filter(entry => {
+        const row = rows.find(row => row.key === entry.rowKey);
+        return row && row.section === section && (section !== 'Seccionadora' || row.kind === 'production')
+          && (!leroy || row.key === 'sl');
+      });
+      const amount = importedQuantity(quantity[2]), unit = unitFor(quantity[3]);
+      const sum = entries.reduce((sum, entry) => sum + Number(entry.value), 0);
+      const incompatible = unit && entries.some(entry => {
+        const expected = rows.find(row => row.key === entry.rowKey)?.unit;
+        return unit !== expected && !(unit === 'units' && countUnits.has(expected));
+      });
+      if (!entries.length || !Number.isFinite(amount) || incompatible || Math.abs(sum - amount) > .001) result.errors.push(`O total de ${section}${leroy ? ' — Leroy' : ''} (${amount}) difere dos itens lidos (${sum}). Confira o texto.`);
+      continue;
+    }
     if (parsedShift && currentLabel) label = currentLabel;
     if (isTotal && currentLabel) label = currentLabel;
-    const candidates = rowCandidates(label, section, rows);
+    let candidates = rowCandidates(label, section, rows);
+    // Indented "Sobra" belongs to the preceding saw, never to its production.
+    if (/^sobra$/i.test(label) && section === 'Seccionadora' && currentRow) candidates = rows.filter(row => row.key === currentRow.key.replace(/_sob$/, '') + '_sob');
     if (!quantity) {
       if (candidates.length === 1) { currentRow = candidates[0]; currentLabel = candidates[0].label; }
       else { currentRow = null; currentLabel = line; }
@@ -115,13 +178,15 @@ export function parseManualProductionSource(value, { rows, shift = REPORT_SHIFTS
     if (!row) result.warnings.push(`Escolha o item para a linha: ${source}`);
     if (isTotal) result.warnings.push('Um total diário não identifica o turno. Escolha o turno correspondente ou desmarque a linha.');
     if (row) { currentRow = row; currentLabel = row.label; }
+    if (!parsedShift && !isTotal && label) itemBlock = false;
   }
   for (const total of totals) {
     const sum = result.entries.filter(entry => entry.rowKey === total.row.key).reduce((sum, entry) => sum + Number(entry.value), 0);
     if (Math.abs(sum - total.amount) > .001) result.errors.push(`O total de ${total.row.label} (${total.amount}) difere dos turnos lidos (${sum}). Corrija o texto antes de analisar novamente.`);
   }
+  if (absenceTotal != null && absenceTotal !== result.absences.length) result.errors.push(`O total do Absenteísmo (${absenceTotal}) difere das pessoas lidas (${result.absences.length}). Confira a mensagem.`);
   if (result.entries.length > 100) result.errors.push('Importe até 100 quantidades por vez.');
-  if (!result.entries.length) result.warnings.push('Nenhuma quantidade foi identificada. Use, por exemplo: Peças embaladas: 150 peças.');
+  if (!result.entries.length && !result.absences.length && !metadataFields.some(field => result[field])) result.warnings.push('Nenhuma quantidade foi identificada. Use, por exemplo: Peças embaladas: 150 peças.');
   result.warnings = [...new Set(result.warnings)];
   return result;
 }
@@ -131,6 +196,7 @@ export function parseManualProductionSource(value, { rows, shift = REPORT_SHIFTS
 export function automaticManualImportIssue(analysis, report) {
   if (!analysis.date) return 'Informe a data da produção para registrar a imagem.';
   if (analysis.entries.some(entry => entry.selected && !entry.shiftExplicit)) return 'Confira o turno das quantidades antes de registrar.';
+  if (selectedAbsences(analysis).some(entry => !entry.shiftExplicit)) return 'Confira o turno das ausências antes de registrar.';
   try { applyManualProductionImport({ ...report, date: analysis.date }, analysis); }
   catch (error) { return error.message; }
   return '';
@@ -152,10 +218,22 @@ export function missingManualProductionImport(report, analysis, recorded = repor
     return entry;
   });
   const selected = entries.filter(entry => entry.selected);
-  const recordedShifts = new Set(REPORT_SHIFTS.filter(shift => recorded.rows.some(row => row.values?.[shift] !== '' && row.values?.[shift] != null)));
+  const recordedShifts = new Set(REPORT_SHIFTS.filter(shift => recorded.rows.some(row => row.values?.[shift] !== '' && row.values?.[shift] != null) || (recorded.absences || []).some(item => item.shift === shift)));
   const supervisors = Object.fromEntries(Object.entries(analysis.supervisors).filter(([shift]) => !recordedShifts.has(shift)));
-  const filtered = { ...analysis, entries, supervisors };
-  return { report: selected.length ? applyManualProductionImport(report, filtered) : report, registered: selected.length, skipped };
+  const absences = selectedAbsences(analysis).filter(item => {
+    if ((recorded.absences || []).some(existing => samePerson(existing, item))) { skipped += 1; return false; }
+    return true;
+  });
+  const filtered = { ...analysis, entries, supervisors, absences };
+  let metadata = 0;
+  for (const field of metadataFields) {
+    if (!analysis[field]) continue;
+    if (recorded[field]) { delete filtered[field]; skipped += 1; }
+    else if (report[field] && report[field] !== analysis[field]) throw new Error('Há informações diferentes em edição. Salve ou confira o rascunho antes de importar.');
+    else metadata += 1;
+  }
+  const registered = selected.length + absences.length + metadata;
+  return { report: registered ? applyManualProductionImport(report, filtered) : report, registered, skipped };
 }
 
 /** Replace reviewed field values, preserving other shifts and existing absence records. */
@@ -163,7 +241,8 @@ export function applyManualProductionImport(report, analysis) {
   if (analysis.errors.length) throw new Error(analysis.errors[0]);
   if (analysis.date && analysis.date !== report.date) throw new Error('Selecione no relatório a mesma data da imagem ou mensagem antes de importar.');
   const entries = analysis.entries.filter(entry => entry.selected);
-  if (!entries.length) throw new Error('Selecione pelo menos uma quantidade para preencher.');
+  const absences = selectedAbsences(analysis);
+  if (!entries.length && !absences.length && !metadataFields.some(field => analysis[field])) throw new Error('Selecione pelo menos uma quantidade ou ocorrência para preencher.');
   const seen = new Set();
   for (const entry of entries) {
     const row = report.rows.find(row => row.key === entry.rowKey);
@@ -176,7 +255,7 @@ export function applyManualProductionImport(report, analysis) {
     seen.add(target);
     if (entry.value === '' || !Number.isFinite(Number(entry.value))) throw new Error(`Informe a quantidade de ${row.label}.`);
   }
-  const shifts = [...new Set(entries.map(entry => entry.shift))];
+  const shifts = [...new Set([...entries.map(entry => entry.shift), ...absences.map(entry => entry.shift)])];
   const supervisors = Object.fromEntries(Object.entries(analysis.supervisors).filter(([shift]) => shifts.includes(shift)));
   const next = { ...report, shift: shifts.length === 1 ? shifts[0] : report.shift, supervisors: { ...report.supervisors, ...supervisors }, rows: report.rows.map(row => {
     const additions = entries.filter(entry => entry.rowKey === row.key);
@@ -184,6 +263,23 @@ export function applyManualProductionImport(report, analysis) {
     const values = { ...row.values, ...Object.fromEntries(additions.map(entry => [entry.shift, entry.value])) };
     return { ...row, values, total: String(Object.values(values).reduce((sum, value) => sum + Number(value || 0), 0)) };
   }) };
-  validateDailyReport({ ...next, absences: [] });
+  const additions = [];
+  for (const item of absences) {
+    if (String(item.reason || '').length > 2000) throw new Error(`A justificativa de ${item.name} deve ter até 2.000 caracteres.`);
+    if (additions.some(existing => samePerson(existing, item))) throw new Error(`${item.name} aparece mais de uma vez no Absenteísmo. Confira a mensagem.`);
+    if ((report.absences || []).some(existing => samePerson(existing, item))) continue;
+    const { selected: _selected, source: _source, shiftExplicit: _explicit, id: _id, ...absence } = item;
+    if (absence.started_on && absence.started_on > report.date) throw new Error(`Confira o início da ausência de ${absence.name}.`);
+    additions.push({ ...absence, id: crypto.randomUUID(), started_on: absence.started_on || report.date, ended_on: absence.ended_on || null });
+  }
+  // Keep an unfinished local absence editable when importing only quantities.
+  validateDailyReport({ ...next, absences: additions });
+  next.absences = [...(report.absences || []), ...additions];
+  if (next.absences.length > 200) throw new Error('O relatório permite até 200 ausências por data.');
+  for (const field of metadataFields) if (analysis[field]) {
+    if (analysis[field].length > (field === 'notes' ? 10000 : 1000)) throw new Error('O texto complementar do relatório ultrapassa o limite.');
+    next[field] = analysis[field];
+  }
   return next;
 }
+
