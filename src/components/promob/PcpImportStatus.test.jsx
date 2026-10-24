@@ -1,0 +1,20 @@
+import {afterEach,expect,it,vi} from 'vitest';
+import {cleanup,render,screen} from '@testing-library/react';
+import {MemoryRouter} from 'react-router-dom';
+const mocks=vi.hoisted(()=>({plan:null,images:null,notify:vi.fn()}));
+vi.mock('@/hooks/usePcpImportSession',()=>({usePcpImportSession:(options)=>({state:options?.imagesOnly?mocks.images:mocks.plan})}));
+vi.mock('@/lib/AuthContext',()=>({useAuth:()=>({user:{id:'actor'}})}));
+vi.mock('@/config/appRoutes',()=>({canUserViewRoute:()=>true}));
+vi.mock('@/lib/pcpImportNotifications',()=>({notifyPcpImportComplete:mocks.notify}));
+import PcpImportStatus from './PcpImportStatus';
+afterEach(cleanup);
+it('shows image progress on another system page and observes the completion receipt after route navigation',()=>{
+  mocks.plan={status:'idle',loading:false,lastCompletion:null};
+  mocks.images={status:'running',importing:true,loading:false,lastCompletion:null,importProgress:{phase:'images',currentFileName:'Imagens do lote',imagesProcessed:12,imagesTotal:100}};
+  const tree=()=> <MemoryRouter initialEntries={['/relatorios']}><PcpImportStatus/></MemoryRouter>;
+  const view=render(tree());expect(screen.getByText(/12 \/ 100 imagens/)).toBeVisible();
+  expect(screen.getByRole('link',{name:'Acompanhar carregamento'})).toHaveAttribute('href','/pcp');
+  const receipt={id:'background-receipt',batches:[]};mocks.images={...mocks.images,status:'completed',importing:false,lastCompletion:receipt};view.rerender(tree());
+  expect(screen.queryByText(/12 \/ 100 imagens/)).not.toBeInTheDocument();
+  expect(mocks.notify).toHaveBeenCalledWith(receipt);
+});

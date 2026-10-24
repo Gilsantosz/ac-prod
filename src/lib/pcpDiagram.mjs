@@ -42,7 +42,10 @@ export async function decodeDiagram(file) {
   try {
     const width = bitmap.width, height = bitmap.height;
     if (width*height>4e6 || width>4096 || height>4096) throw new Error('Desenho excede o limite de 4 milhões de pixels.');
-    const canvas = document.createElement('canvas'); canvas.width=width; canvas.height=height;
+    const canvas = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(width,height)
+      : typeof document !== 'undefined' ? document.createElement('canvas') : null;
+    if (!canvas) throw Object.assign(new Error('Este navegador precisa conferir o desenho na tela principal.'), {code:'DIAGRAM_CANVAS_UNAVAILABLE'});
+    canvas.width=width; canvas.height=height;
     const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.fillStyle='white';ctx.fillRect(0,0,width,height);ctx.drawImage(bitmap,0,0);
     const {data}=ctx.getImageData(0,0,width,height),mask=new Uint8Array(width*height);let gray=0;
     for(let i=0;i<mask.length;i++){ const lum=(data[i*4]+data[i*4+1]+data[i*4+2])/3;mask[i]=lum<128?1:0;if(lum>55&&lum<200)gray++; }

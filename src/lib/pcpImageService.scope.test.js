@@ -3,7 +3,7 @@ import { savePcpImages } from './pcpImageService';
 const mocks = vi.hoisted(() => ({ current: null, inspect: vi.fn(), upload: vi.fn(), insert: vi.fn(), remove: vi.fn(), finish: vi.fn() }));
 vi.mock('@/lib/sectorWorkspaceRuntime.mjs', () => ({ sectorRuntime: { snapshot: () => mocks.current, beginLocalWrite: () => ({ finish: mocks.finish }) } }));
 vi.mock('./pcpImageMatching.mjs', () => ({ inspectImage: mocks.inspect, matchPcpImages: (_, files) => ({ matched: files.map(file => ({ file, key: file.name, rows: [] })), conflicts: [], unmatched: [] }) }));
-vi.mock('./pcpDiagram.mjs', () => ({ inspectDiagram: async () => ({ status: 'pending' }) }));
+vi.mock('./pcpDiagramClient', () => ({ inspectPcpDiagram: async () => ({ status: 'pending' }) }));
 vi.mock('@/lib/supabaseClient', () => ({ supabase: {
   auth: { getUser: async () => ({ data: { user: { id: 'actor' } } }) },
   from: () => ({ select() { return this; }, eq() { return this; }, order() { return this; }, range: async () => ({ data: [] }),

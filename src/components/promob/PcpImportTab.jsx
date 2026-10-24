@@ -14,19 +14,23 @@ import PcpImagesPanel from './PcpImagesPanel';
 import { imageFileKey, matchPcpImages } from '@/lib/pcpImageMatching.mjs';
 import { PCP_UPLOAD_ACCEPT, splitPcpUploadFiles, mergePcpImageFiles } from '@/lib/pcpUploadSelection.mjs';
 import UploadProgress from '@/components/ui/UploadProgress';
+import { notifyPcpImportComplete } from '@/lib/pcpImportNotifications';
 import { usePcpImportSession } from '@/hooks/usePcpImportSession';
 import { sectorRuntime } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { assertPcpParsingActive, parsePcpImportFile, pcpParsingAborted, yieldPcpParsing } from '@/lib/pcpFileParserClient';
 
 // Pending previews can resume after route navigation; committed jobs remain owned by the session runner.
 const pendingPreviews = new WeakMap();
+const parsingOperations = new WeakMap();
 
 export default function PcpImportTab({ preselectedFile, preselectedImport, clearPreselected, onPlanImport }) {
   const { session, state, scope } = usePcpImportSession();
+  const imageUpload = usePcpImportSession({ imagesOnly: true });
   const { files, images, fileItems, activeFileIndex, importing, importProgress } = state;
   const queryClient = useQueryClient();
   const loading = state.loading || state.restoring;
-  const lockedSelection = importing || (fileItems.length > 0 && ['paused', 'failed'].includes(state.status));
+  const lockedSelection = importing || (fileItems.length > 0 && ['paused', 'failed'].includes(state.status))
+    || imageUpload.state.importing || (imageUpload.state.fileItems.length > 0 && ['paused','failed'].includes(imageUpload.state.status));
   const setFiles = value => session.set('files', value);
   const setImages = value => session.set('images', value);
   const setFileItems = value => session.set('fileItems', value);
@@ -34,23 +38,28 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
   const setLoading = value => session.set('loading', value);
   const hasPendingWork = fileItems.some(item => item.preview?.validRows?.length
     && (!item.preview.committed || (images.length && !item.preview.image_upload_complete)));
-  const [imageBusy, setImageBusy] = useState(false);
+  const [localImageBusy, setImageBusy] = useState(false);
+  const imageBusy = localImageBusy || imageUpload.state.importing;
   const [selectionMode, setSelectionMode] = useState('current');
   const [dragging, setDragging] = useState(false);
   const fileRef = useRef(null);
   const parsing = useRef(null);
+  parsing.current = parsingOperations.get(session) || null;
   const parsingScope = JSON.stringify([scope.accountId, scope.sectorId, scope.generation]);
   const currentParsingScope = useRef(parsingScope);
   currentParsingScope.current = parsingScope;
 
-  useEffect(() => () => {
-    const operation = parsing.current;
-    if (operation) {
-      operation.controller.abort();
-      operation.session.set('loading', false);
-      parsing.current = null;
-    }
-  }, [session, scope.generation]);
+  useEffect(() => {
+    const operation = parsingOperations.get(session);
+    if (operation && operation.scope !== parsingScope) operation.controller.abort();
+    // Ordinary SPA navigation does not own or cancel session preparation.
+    return () => {
+      const current = sectorRuntime.snapshot();
+      const pending = parsingOperations.get(session);
+      if (pending && scope.sectorId !== 'legacy' && (!current.enabled || current.context?.id !== scope.sectorId
+        || current.context?.generation !== scope.generation || current.context?.accountId !== scope.accountId)) pending.controller.abort();
+    };
+  }, [session, scope.generation, parsingScope]);
 
   const cleanCell = (val) => {
     if (val === undefined || val === null) return "";
@@ -287,10 +296,14 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
     parsing.current?.controller.abort();
     const operation = { controller: new AbortController(), session, scope: parsingScope };
     parsing.current = operation;
+    parsingOperations.set(session, operation);
     const { signal } = operation.controller;
     const assertCurrent = () => {
       assertPcpParsingActive(signal);
-      if (parsing.current !== operation || currentParsingScope.current !== operation.scope) throw pcpParsingAborted();
+      const current = sectorRuntime.snapshot();
+      if (parsingOperations.get(session) !== operation || currentParsingScope.current !== operation.scope
+        || scope.sectorId !== 'legacy' && (!current.enabled || current.context?.id !== scope.sectorId
+          || current.context?.generation !== scope.generation || current.context?.accountId !== scope.accountId)) throw pcpParsingAborted();
     };
     if (!newFileList?.length) {
       pendingPreviews.delete(session);
@@ -298,6 +311,7 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
       setFileItems([]);
       setLoading(false);
       parsing.current = null;
+      if (parsingOperations.get(session) === operation) parsingOperations.delete(session);
       return;
     }
 
@@ -334,7 +348,8 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
     } catch (error) {
       if (error.name !== 'AbortError') toast.error(error.message);
     } finally {
-      if (parsing.current === operation) {
+      if (parsingOperations.get(session) === operation) {
+        parsingOperations.delete(session);
         setLoading(false);
         parsing.current = null;
       }
@@ -343,10 +358,13 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
 
   useEffect(() => {
     const pending = pendingPreviews.get(session);
-    if (!preselectedFile && !state.restoring && !importing && !parsing.current && pending) {
+    const current = sectorRuntime.snapshot();
+    const currentScope = scope.sectorId === 'legacy' || current.enabled && current.context?.id === scope.sectorId
+      && current.context?.generation === scope.generation && current.context?.accountId === scope.accountId;
+    if (currentScope && !preselectedFile && !state.restoring && !importing && !parsing.current && pending) {
       void processFileList(pending.files, pending.knownImport);
     }
-  }, [session, scope.generation, state.restoring]);
+  }, [session, scope.generation, state.restoring, state.loading]);
 
   // Se houver um arquivo pré-selecionado (passado por auto-detecção da aba Promob)
   useEffect(() => {
@@ -403,10 +421,9 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
 
   // The session owns the runner/checkpoints and survives this route unmounting.
   const handleImportCommitAll = async () => {
-    await session.start(scope, { onImagesSaved: batchId => notifyPcpImagesSaved({ ...scope, batchId }, queryClient) });
+    await session.start(scope, { onImagesSaved: batchId => notifyPcpImagesSaved({ ...scope, batchId }, queryClient), onComplete: notifyPcpImportComplete });
     const finished = session.getSnapshot();
-    if (finished.status === 'completed') toast.success('Importação concluída. Os blocos foram confirmados pelo servidor.');
-    else if (finished.status === 'failed') toast.error(finished.error);
+    if (finished.status === 'failed') toast.error(finished.error);
   };
 
   const currentPreviewItem = fileItems[activeFileIndex] || fileItems[0];
@@ -416,7 +433,8 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
   const planFailures = fileItems.filter(item => item.error).length;
   const hasWarnings = combinedMetrics.errorLines > 0 || planFailures > 0 || imageMatches.conflicts.length > 0
     || imageMatches.rejected.length > 0 || imageMatches.unmatched.length > 0 && selectionRows.length > 0;
-  const isReady = hasPendingWork && !loading && !importing && !imageBusy;
+  const isReady = hasPendingWork && !loading && !importing && !imageBusy
+    && !(imageUpload.state.fileItems.length > 0 && ['paused','failed'].includes(imageUpload.state.status));
   const importLabel = importing ? 'Importando para Produção...' : ['paused', 'failed'].includes(state.status)
     ? 'Retomar importação' : `Importar ${combinedMetrics.totalFiles} Arquivo(s) (${combinedMetrics.validPieces} Peças) para Produção`;
 
@@ -432,6 +450,7 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
       <Button type="button" className="w-full rounded-full sm:w-auto" disabled={loading || lockedSelection || imageBusy} onClick={() => fileRef.current?.click()}><Upload className="mr-2 size-4" />Selecionar arquivos</Button>
     </div>
     {state.error && <div role={state.status==='failed' ? 'alert' : 'status'} className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm">{state.error}</div>}
+    {state.lastCompletion && !files.length && <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-600/30 bg-emerald-500/5 p-4 text-sm"><div><strong>Carregamento completo</strong><Badge variant="outline" className="ml-2">Importado</Badge><p className="mt-1 text-xs text-muted-foreground">O formulário está pronto para outra importação.</p></div>{onPlanImport && state.lastCompletion.batches.filter(batch=>batch.id).map(batch=><Button key={batch.id} size="sm" variant="outline" onClick={()=>onPlanImport(batch.id)}>Planejar {batch.name}</Button>)}</div>}
     {!importing && ['paused','failed'].includes(state.status) && fileItems.length>0 && <p className="text-sm text-muted-foreground">A importação foi preservada neste navegador. {importProgress.currentFileName} · {importProgress.processed} / {importProgress.total} peças confirmadas. Retome para continuar no mesmo lote.</p>}
     {loading && <UploadProgress title={state.restoring ? 'Recuperando importação' : 'Analisando plano de corte'} description="Lendo os arquivos, validando as peças e conferindo possíveis duplicidades. Aguarde a conclusão." />}
     {importing && <UploadProgress title={importProgress.phase==='images' ? 'Salvando desenhos das peças' : 'Importando plano de corte'}
@@ -455,6 +474,7 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
         <p className="border-t border-border pt-3 text-xs text-muted-foreground">CSV, XLSX, XLS, TSV, TXT, HTML e XML</p>
       </Card>}
       <PcpImagesPanel preview={activePreview} images={images} setImages={setImages} selectionMode={selectionMode} onModeChange={setSelectionMode}
+        imageUpload={imageUpload}
         busy={loading || importing || imageBusy} onBusyChange={setImageBusy} onImagesSaved={batchId=>notifyPcpImagesSaved({...scope,batchId},queryClient)} />
     </div>
     {selectionMode==='current' && <>

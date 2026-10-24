@@ -11,6 +11,7 @@ vi.mock('@/hooks/usePcpImportSession', async () => {
 });
 vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ invalidateQueries: vi.fn() }) }));
 vi.mock('@/lib/supabaseClient', () => ({ supabase: { from: () => ({ select: () => ({ in: mock.requests }) }) } }));
+vi.mock('@/lib/sectorWorkspaceRuntime.mjs',()=>({sectorRuntime:{snapshot:()=>({enabled:true,context:{id:mock.scope?.sectorId,generation:mock.scope?.generation,accountId:mock.scope?.accountId}})}}));
 vi.mock('./PcpImagesPanel', () => ({ default: () => <div>Imagens PCP</div> }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
 
@@ -100,22 +101,20 @@ it('keeps navigation responsive while parsing and publishes the same guarded PCP
   expect(workers[0].terminate).toHaveBeenCalledTimes(1);
 });
 
-it('cancels a preview on route unmount, ignores late results and resumes its source when returning', async () => {
+it('continues preparation after route unmount and returns to the same completed preview', async () => {
   const source = file('resume.csv');
   const first = render(<PcpImportTab preselectedFile={source} clearPreselected={vi.fn()} />);
   await waitFor(() => expect(workers).toHaveLength(1));
   const previousSession = mock.session;
   first.unmount();
-  await waitFor(() => expect(workers[0].terminate).toHaveBeenCalledTimes(1));
-  expect(previousSession.getSnapshot().loading).toBe(false);
-  expect(previousSession.getSnapshot().files).toEqual([source]);
-  await answer(workers[0], rows('Resultado antigo'));
-  expect(previousSession.getSnapshot().fileItems).toEqual([]);
+  expect(workers[0].terminate).not.toHaveBeenCalled();
+  expect(previousSession.getSnapshot().loading).toBe(true);
+  await answer(workers[0], rows('Preparado em segundo plano'));
+  await waitFor(()=>expect(previousSession.getSnapshot().loading).toBe(false));
   render(<PcpImportTab />);
-  await waitFor(() => expect(workers).toHaveLength(2));
-  await answer(workers[1]);
   await screen.findByRole('button', { name: /Importar 1 Arquivo.*1 Peças/ });
-  expect(previousSession.getSnapshot().fileItems[0].preview.validRows[0].pieceName).toBe('Painel edi');
+  expect(workers).toHaveLength(1);
+  expect(previousSession.getSnapshot().fileItems[0].preview.validRows[0].pieceName).toBe('Preparado em segundo plano');
 });
 
 it('never publishes the old preview into another sector after a scope change', async () => {
@@ -147,7 +146,7 @@ it('cancels a superseded file and only accepts the latest selected source', asyn
   expect(mock.session.getSnapshot().fileItems.map(item => item.file.name)).toEqual(['second.csv']);
 });
 
-it('ignores a duplicate-check response received after navigation away', async () => {
+it('finishes duplicate checking in the owned session after navigation away', async () => {
   let resolve;
   mock.requests.mockImplementation(() => new Promise(done => { resolve = done; }));
   const tree = render(<PcpImportTab preselectedFile={file('duplicates.csv')} clearPreselected={vi.fn()} />);
@@ -157,8 +156,8 @@ it('ignores a duplicate-check response received after navigation away', async ()
   const session = mock.session;
   tree.unmount();
   await act(async () => { resolve({ data: [] }); });
-  expect(session.getSnapshot().loading).toBe(false);
-  expect(session.getSnapshot().fileItems).toEqual([]);
+  await waitFor(()=>expect(session.getSnapshot().loading).toBe(false));
+  expect(session.getSnapshot().fileItems).toHaveLength(1);
 });
 
 it('keeps grouped customer/order totals and invalid rows while avoiding repeated full-row aggregation', async () => {
