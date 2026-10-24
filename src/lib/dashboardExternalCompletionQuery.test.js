@@ -15,7 +15,7 @@ function setup(queryFn, options = {}) {
   const observer = new QueryObserver(client, { ...dashboardExternalCompletionRefreshOptions(), queryKey: key(), queryFn, ...options });
   subscriptions.push(observer.subscribe(() => {}));
   const invalidator = createCollectionQueryInvalidator(client); invalidators.push(invalidator);
-  const recovery = () => PRODUCTION_RECOVERY_QUERY_KEYS.forEach(queryKey => invalidator.enqueue({ queryKey }));
+  const recovery = () => PRODUCTION_RECOVERY_QUERY_KEYS.forEach(queryKey => invalidator.enqueue({ queryKey, recoveryOnly:true }));
   return { client, observer, invalidator, recovery };
 }
 beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2026-10-18T12:00:00Z')); });
@@ -35,7 +35,7 @@ describe('orçamento de atualização das conclusões por CSV', () => {
     subscriptions.push(observer.subscribe(() => {}));
     for (let tick = 0; tick < 30; tick++) {
       for (let event = 0; event < 100; event++) {
-        PRODUCTION_TABLE_QUERY_KEYS.production_entries.forEach(queryKey => invalidator.enqueue({ queryKey }));
+        PRODUCTION_TABLE_QUERY_KEYS.production_entries.forEach(queryKey => invalidator.enqueue({ queryKey, recoveryOnly:true }));
       }
       await vi.advanceTimersByTimeAsync(1000);
     }
@@ -62,12 +62,14 @@ describe('orçamento de atualização das conclusões por CSV', () => {
     expect(external).toHaveBeenCalledTimes(2);
   });
 
-  it('polling de contingência tem a mesma cadência sem acompanhar cada leitura', async () => {
+  it('usa o watchdog compartilhado e não cria outro polling concorrente', async () => {
     const external = vi.fn(async () => ({ complete: true }));
-    setup(external);
+    const {recovery}=setup(external);
     await vi.advanceTimersByTimeAsync(59_999);
     expect(external).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(1);
+    expect(external).toHaveBeenCalledTimes(1);
+    recovery();await vi.advanceTimersByTimeAsync(750);
     expect(external).toHaveBeenCalledTimes(2);
   });
 

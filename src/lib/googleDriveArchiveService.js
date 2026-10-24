@@ -61,7 +61,7 @@ export async function fetchGoogleDriveArchiveStatus() {
   const [settingResult, filesResult] = await Promise.all([
     supabase
       .from('pcp_integration_settings')
-      .select('*')
+      .select('id,integration_type,enabled,folder_path,drive_folder_id,last_sync_at,last_sync_status,last_sync_error,last_sync_count')
       .eq('integration_type', 'google_drive')
       .maybeSingle(),
     supabase
@@ -135,5 +135,14 @@ export async function syncGoogleDriveArchive({ archiveLocal = false, limit = 25 
   if (!data?.success && !data?.synced) {
     throw new Error(data?.error || data?.message || 'Falha ao sincronizar com o Google Drive.');
   }
+  return data;
+}
+
+export async function downloadGoogleDriveBackup(backupFileId) {
+  const { data, error } = await supabase.functions.invoke('sync-google-drive-archive', {
+    body: { operation: 'download', backupFileId },
+  });
+  if (error) throw new Error(await getFunctionErrorMessage(error, 'Falha ao recuperar o arquivo do Drive.'));
+  if (!(data instanceof Blob)) throw new Error(data?.error || 'Arquivo do Drive indisponível.');
   return data;
 }

@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabaseClient';
+import { createProductionRevisionRecovery } from '@/lib/productionRevisionRecovery.mjs';
 import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { subscribeProductionRefresh } from '@/lib/productionRefreshTransport';
 import { scheduleCollectionQueryInvalidation } from '@/hooks/collectionQueryInvalidation';
@@ -24,7 +25,7 @@ export function useProductionRealtimeSync(options = {}) {
   useEffect(() => {
     if (!enabled) return undefined;
     let disposed = false;
-    const triggerInvalidate = (queryKey, eventCell = null, eventMachine = null, eventOperator = null) => {
+    const triggerInvalidate = (queryKey, eventCell = null, eventMachine = null, eventOperator = null, forceRefresh = false) => {
       if (disposed) return;
       const scoped = ['stageReadings', 'collection-kpis'].includes(queryKey[0]);
       const predicate = scoped ? (query) => (
@@ -34,13 +35,21 @@ export function useProductionRealtimeSync(options = {}) {
       ) : queryKey[0] === 'operator-shift-kpis' ? (query) => (
         !eventOperator || query.queryKey?.[1] === eventOperator
       ) : undefined;
-      scheduleCollectionQueryInvalidation(queryClient, { queryKey, predicate },
+      scheduleCollectionQueryInvalidation(queryClient, { queryKey, predicate, forceRefresh },
         JSON.stringify([queryKey, eventCell, eventMachine, eventOperator]));
     };
-    const recoverAllActive = () => {
-      PRODUCTION_RECOVERY_QUERY_KEYS.forEach(queryKey => triggerInvalidate(queryKey));
+    const recoverAllActive = ({untrackedOnly=false}={}) => {
+      PRODUCTION_RECOVERY_QUERY_KEYS.forEach(queryKey => scheduleCollectionQueryInvalidation(queryClient,
+        { queryKey, recoveryOnly: true, untrackedOnly }, JSON.stringify(['recovery', queryKey,untrackedOnly])));
     };
-    const recovery = startProductionRealtimeRecovery(recoverAllActive);
+    const revisionRecovery = createProductionRevisionRecovery({
+      getScope: getWorkspaceContext,
+      readRevision: async signal => { const {data,error}=await supabase.rpc('get_production_refresh_revision_v1').abortSignal(signal);if(error)throw error;return data; },
+      onFallback: recoverAllActive,
+      onTables: tables => { if(tables===null){PRODUCTION_RECOVERY_QUERY_KEYS.forEach(queryKey=>scheduleCollectionQueryInvalidation(queryClient,{queryKey,revisionTrackedOnly:true,forceRefresh:true},JSON.stringify(['initial-revision',queryKey])));return;}
+        tables.forEach(table=>(TABLE_TO_QUERY_KEYS[table]||[]).forEach(key=>triggerInvalidate(key,null,null,null,true))); },
+    });
+    const recovery = startProductionRealtimeRecovery(revisionRecovery.check);
 
     // initialData=[] must not suppress the first authoritative dashboard read.
     const unsubscribeQueryCache = queryClient.getQueryCache().subscribe((event) => {
@@ -89,6 +98,7 @@ export function useProductionRealtimeSync(options = {}) {
     return () => {
       disposed = true;
       recovery.stop();
+      revisionRecovery.stop();
       unsubscribeQueryCache();
       transport?.stop();
     };

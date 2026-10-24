@@ -40,7 +40,8 @@ export default function GeneralLotProgressPanel({ lotIds = [], operational = fal
     enabled: (operational || lotIds.length > 0) && (querySchedule?.enabled ?? true),
     ...(querySchedule ? { refetchOnWindowFocus: false, refetchOnReconnect: false } : {}),
     staleTime: 10_000,
-    refetchInterval: 60_000,
+    refetchInterval: false,
+    meta: { recoveryStaleTimeMs: 60_000 },
   });
   const visible = batches;
   const totalPieces = visible.reduce((sum, batch) => sum + Number(batch.total_parts || 0), 0);

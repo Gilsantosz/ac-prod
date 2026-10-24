@@ -8,6 +8,7 @@ import {
   fetchGoogleDriveArchiveStatus,
   saveGoogleDriveArchiveSettings,
   syncGoogleDriveArchive,
+  downloadGoogleDriveBackup,
 } from '@/lib/googleDriveArchiveService';
 import { toast } from 'sonner';
 import PageHeader from '@/components/ui/PageHeader';
@@ -21,6 +22,8 @@ import {
   ExternalLink, Save, AlertOctagon
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+
+const EMPTY_DRIVE_STATUS={setting:{},totals:{total:0,pending:0,synced:0,archived:0,error:0,available:0},latestFiles:[]};
 
 const FILE_TYPE_INFO = {
   xml:  { icon: FileText,  label: 'XML',  color: 'text-orange-600', bg: 'bg-orange-100 dark:bg-orange-900/30' },
@@ -36,6 +39,8 @@ export default function DownloadsBackups() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
+  const [debouncedSearch,setDebouncedSearch] = useState('');
+  useEffect(()=>{const timer=setTimeout(()=>setDebouncedSearch(search),300);return()=>clearTimeout(timer);},[search]);
   const [generating, setGenerating] = useState(false);
   const [driveEnabled, setDriveEnabled] = useState(false);
   const [driveFolderId, setDriveFolderId] = useState('');
@@ -49,7 +54,7 @@ export default function DownloadsBackups() {
   const [resetDialogOpen, setResetDialogOpen] = useState(false);
 
   const { data: backupFiles = [], isLoading, refetch } = useQuery({
-    queryKey: ['backup-files', search, typeFilter],
+    queryKey: ['backup-files', debouncedSearch, typeFilter],
     queryFn: async () => {
       let query = supabase
         .from('backup_files')
@@ -62,9 +67,9 @@ export default function DownloadsBackups() {
         .limit(100);
 
       if (typeFilter) query = query.eq('file_type', typeFilter);
-      if (search) {
+      if (debouncedSearch) {
         query = query.or(
-          `file_name.ilike.%${search}%,production_orders.order_code.ilike.%${search}%,production_orders.customer_name.ilike.%${search}%`
+          `file_name.ilike.%${debouncedSearch}%,production_orders.order_code.ilike.%${debouncedSearch}%,production_orders.customer_name.ilike.%${debouncedSearch}%`
         );
       }
 
@@ -72,30 +77,36 @@ export default function DownloadsBackups() {
       if (error) throw error;
       return data || [];
     },
-    initialData: [],
+    enabled: activeTab === 'files',
+    staleTime: 30_000,
   });
 
   const { data: policies = [] } = useQuery({
     queryKey: ['backup-policies'],
     queryFn: () => supabase.from('backup_policies').select('*').order('created_at').then(r => r.data || []),
-    initialData: [],
+    enabled: activeTab === 'policies',
+    staleTime: 5 * 60_000,
   });
 
-  const { data: driveStatus, refetch: refetchDriveStatus } = useQuery({
+  const { data: driveStatus = EMPTY_DRIVE_STATUS, isFetched: driveStatusFetched, refetch: refetchDriveStatus } = useQuery({
     queryKey: ['google-drive-archive-status'],
     queryFn: fetchGoogleDriveArchiveStatus,
-    initialData: { setting: {}, totals: { total: 0, pending: 0, synced: 0, archived: 0, error: 0, available: 0 }, latestFiles: [] },
+    enabled: activeTab === 'drive',
+    staleTime: 60_000,
     retry: false,
   });
 
   // ─── Download de arquivo ──────────────────────────────────────
   const downloadFile = async (file) => {
     try {
-      const { data, error } = await supabase.storage
-        .from('productive-backups')
-        .download(file.storage_path);
-
-      if (error) throw error;
+      let data;
+      if (file.status === 'archived' && file.external_storage_provider === 'google_drive') {
+        data = await downloadGoogleDriveBackup(file.id);
+      } else {
+        const result = await supabase.storage.from('productive-backups').download(file.storage_path);
+        if (result.error) throw result.error;
+        data = result.data;
+      }
 
       await auditLog(AUDIT_ACTIONS.BACKUP_DOWNLOAD, 'backup_file', file.id, {
         fileName: file.file_name, path: file.storage_path,
@@ -238,7 +249,7 @@ export default function DownloadsBackups() {
         <StatCard icon={HardDrive}   label="Total Arquivos" value={backupFiles.length} />
         <StatCard icon={Archive}     label="Espaço Usado"   value={formatSize(totalSize)} />
         <StatCard icon={CheckCircle} label="Disponíveis"    value={backupFiles.filter(f => f.status === 'available').length} accent="green" />
-        <StatCard icon={Cloud}        label="Google Drive"   value={driveStatus.totals.synced + driveStatus.totals.archived} accent="blue" />
+        <StatCard icon={Cloud}        label="Google Drive"   value={driveStatusFetched ? driveStatus.totals.synced + driveStatus.totals.archived : '—'} accent="blue" />
       </div>
 
       <Tabs value={activeTab} onValueChange={handleTabChange} className="space-y-5">
@@ -453,9 +464,9 @@ export default function DownloadsBackups() {
                   {syncingDrive ? <RefreshCw className="w-4 h-4 animate-spin" /> : <CloudUpload className="w-4 h-4" />}
                   Sincronizar Pendentes
                 </Button>
-                <Button variant="outline" onClick={() => runDriveSync(true)} disabled={!isAdmin || syncingDrive || archivingDrive} className="gap-2 border-amber-300 text-amber-700 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950/20">
+                <Button variant="outline" onClick={() => runDriveSync(true)} disabled className="gap-2 border-amber-300 text-amber-700 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950/20">
                   {archivingDrive ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Archive className="w-4 h-4" />}
-                  Arquivar Local Após Drive
+                  Fechamento anual em preparação
                 </Button>
               </div>
 
