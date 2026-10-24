@@ -13,6 +13,7 @@ import { createManualDailyReportExport } from '@/lib/manualDailyReportExport';
 import { mergeDailyReport, mergeDailyReportSnapshot } from '@/lib/manualDailyReportMerge';
 import { filterManualReportPeople, manualReportPersonKey, sameManualReportPerson, manualReportCellOptions, manualReportCellOptionValue } from '@/lib/manualReportPeople';
 import ExportReportMenu from '@/components/reports/ExportReportMenu';
+import ManualProductionImport from './ManualProductionImport';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
@@ -207,6 +208,7 @@ export default function ManualDailyReportPanel({ date, onDateChange, goalContext
       </div>
       {Object.keys(snapshot.data?.supervisor_defaults || {}).length > 0 && <p className="text-xs leading-relaxed text-muted-foreground">Para um novo dia, os supervisores são sugeridos pelos últimos lançamentos do mesmo turno neste setor. Confira o responsável antes de salvar. Os nomes de relatórios já salvos são preservados.</p>}
       <div aria-label="Supervisores por turno" className="grid gap-2 sm:grid-cols-3">{REPORT_SHIFTS.map(shift => <div key={shift} className="rounded-lg border p-3 text-sm"><span className="block text-xs text-muted-foreground">{shift}</span><span className="font-semibold">{report.supervisors[shift] || 'Responsável não informado'}</span>{!revision && snapshot.data?.supervisor_default_dates?.[shift] && <span className="mt-1 block text-xs text-muted-foreground">Sugestão do relatório de {snapshot.data.supervisor_default_dates[shift].split('-').reverse().join('/')}</span>}</div>)}</div>
+      {canWrite && <ManualProductionImport report={report} sectorName={scope.name} active={active} disabled={saving} onApply={next => { edit(next); toast.success('Produção preenchida. Confira e salve o relatório.'); }} />}
       <label className="block space-y-1 text-xs font-semibold">Preencher produção de<select aria-label="Seção de produção do relatório" className={control} value={sectionFilter} onChange={event => setSectionFilter(event.target.value)}><option value="all">Todas as seções</option>{[...new Set(report.rows.map(row => row.section))].map(section => <option key={section}>{section}</option>)}</select><span className="block font-normal text-muted-foreground">Escolha uma seção para preencher no celular. O relatório conserva os dados das demais seções e turnos.</span></label>
       <div className="grid min-w-0 gap-4 xl:grid-cols-2">
         {[...new Set(report.rows.filter(r => r.section !== 'Embalagem' && (sectionFilter === 'all' || r.section === sectionFilter)).map(r => r.section))].map(section => <section key={section} className="min-w-0 rounded-xl border border-border bg-card p-4">

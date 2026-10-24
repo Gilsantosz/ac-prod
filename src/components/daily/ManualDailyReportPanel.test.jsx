@@ -24,6 +24,23 @@ beforeEach(()=>{
  mocks.command.mockImplementation(async args=>({sector_id:'lsm',date:args.date,revision:args.report?args.expectedRevision+1:0,report:args.report||null,can_write:mocks.write,cells,people,leaves:[],preferences:{}}));
 });
 describe('manual production report interactions',()=>{
+ it('imports a reviewed message into the existing save workflow without posting automatically',async()=>{
+  renderPanel(); await screen.findByLabelText('Peças embaladas · Total');
+  fireEvent.change(screen.getByLabelText('Peças embaladas · 1º Turno'),{target:{value:'80'}});
+  fireEvent.click(screen.getByRole('button',{name:'Importar imagem ou mensagem'}));
+  fireEvent.change(screen.getByLabelText('Mensagem de produção para importar'),{target:{value:'Data: 21/10/2026\nTurno: 2º\nSupervisor: Gil\nPeças embaladas: 50 peças'}});
+  fireEvent.click(screen.getByRole('button',{name:'Analisar mensagem'}));
+  fireEvent.click(screen.getByRole('button',{name:/Preencher relatório com 1/}));
+  expect(screen.getByLabelText('Peças embaladas · 1º Turno')).toHaveValue(80);
+  expect(screen.getByLabelText('Peças embaladas · 2º Turno')).toHaveValue(50);
+  expect(screen.getByLabelText('Peças embaladas · Total')).toHaveValue(130);
+  expect(mocks.command.mock.calls.some(([args])=>args.report)).toBe(false);
+  fireEvent.click(screen.getByRole('button',{name:'Salvar / atualizar relatório'}));
+  await waitFor(()=>expect(mocks.command.mock.calls.some(([args])=>args.report)).toBe(true));
+  const saved=mocks.command.mock.calls.find(([args])=>args.report)[0].report;
+  expect(saved.rows.find(row=>row.key==='emb')).toMatchObject({total:'130',values:{'1º Turno':'80','2º Turno':'50'}});
+  expect(saved.supervisors['2º Turno']).toBe('Gil');
+ });
  it('does not request or load the form until expanded and keeps edits when collapsed',async()=>{
   renderPanel(Section);
   expect(mocks.command).not.toHaveBeenCalled();
