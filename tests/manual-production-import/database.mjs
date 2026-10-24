@@ -84,5 +84,18 @@ check(await absenceCount() === 3, 'no duplicate absence ledger entries');
 check((await db.query("SELECT sum(realized_quantity)::float8 n FROM production_entries WHERE date=$1 AND metric_unit='meters' AND approval_status='valid'",[date])).rows[0].n === 3133, 'meters updated by second shift once');
 check(missingManualProductionImport(saved.report, consolidated).registered === 0, 'second consolidated resend writes nothing');
 check((await db.query("SELECT count(*)::integer n FROM production_entries WHERE date=$1 AND approval_status='valid'",[date])).rows[0].n === 16, 'no detail or total becomes another production entry');
+// The legacy zero-absence line must never block the reported ATR values, erase
+// first-shift absences or manufacture another production entry from ATR detail.
+const zeroText = 'Data: 19/10/2026 | Turno: 2º\nSupervisor: Cristiano\nATR\nSec. Matic: 72 pçs\nLotes em operação: 15940\nAbsenteísmo\nNenhuma falta registrada\nTotal: 0 faltas';
+const zeroSource = parseManualProductionSource(zeroText, { rows: saved.report.rows });
+check(zeroSource.errors.length === 0 && zeroSource.absences.length === 0, 'legacy zero-absence block accepted');
+const zeroPrepared = missingManualProductionImport(saved.report, zeroSource);
+check(zeroPrepared.registered === 1 && zeroPrepared.skipped === 1, 'only missing ATR shift selected; existing lots preserved');
+saved = await rpc(date, zeroPrepared.report, saved.revision);
+check(saved.report.rows.find(row => row.key === 'atr_sec').values['2º Turno'] === '72', 'ATR second shift persisted by actual RPC');
+check(saved.report.absences.length === 3 && await absenceCount() === 3, 'zero statement preserves three prior absences');
+check(saved.report.supervisors['2º Turno'] === 'Gil', 'zero-absence import preserves existing supervisor');
+check(missingManualProductionImport(saved.report, zeroSource).registered === 0, 'zero-absence resend writes nothing');
+check((await db.query("SELECT count(*)::integer n FROM production_entries WHERE date=$1 AND approval_status='valid'",[date])).rows[0].n === 16, 'ATR detail does not duplicate production');
 console.log(JSON.stringify({checks,result:'passed',isolatedDatabase:true,productionTouched:false,firstShiftTotals:totals}));
 await db.close();

@@ -80,7 +80,14 @@ export function parseManualProductionSource(value, { rows, shift = REPORT_SHIFTS
   const totals = [], sections = [...new Set(rows.map(row => row.section))];
   let currentRow = null, currentLabel = '', currentShift = shift, explicitShift = false, section = '', absences = false;
   let itemBlock = false, sectionStart = 0, leroy = false;
-  let absenceTotal = null;
+  let absenceBlock = null;
+  const finishAbsences = () => {
+    if (!absenceBlock) return;
+    const count = result.absences.length - absenceBlock.start;
+    if (absenceBlock.empty && (count > 0 || absenceBlock.total > 0)) result.errors.push('O Absenteísmo informa nenhuma falta, mas também contém ocorrências. Confira a mensagem.');
+    if (absenceBlock.total != null && absenceBlock.total !== count) result.errors.push(`O total do Absenteísmo (${absenceBlock.total}) difere das pessoas lidas (${count}). Confira a mensagem.`);
+    absenceBlock = null;
+  };
   const declaredShifts = new Set();
   // WhatsApp reports often put date, shift and supervisor on the same line.
   // Split metadata labels before validating a complete calendar date.
@@ -124,13 +131,20 @@ export function parseManualProductionSource(value, { rows, shift = REPORT_SHIFTS
     const evidence = /^(?:Linha Evid[eê]ncia\s*[·—–-]\s*)?Padr[aã]o\s*:\s*(.+)$/i.exec(line);
     if (evidence) { result.evidencePattern = evidence[1].trim(); continue; }
     if (/^observa[çc][oõ]es\s*:/i.test(line)) { result.notes = line.replace(/^observa[çc][oõ]es\s*:\s*/i, ''); continue; }
-    if (/^absenteismo\b/.test(name)) { absences = true; currentRow = null; currentLabel = ''; continue; }
+    if (/^absenteismo\b/.test(name)) { finishAbsences(); absenceBlock = { start: result.absences.length, total: null, empty: false }; absences = true; currentRow = null; currentLabel = ''; continue; }
     const nextLeroy = /^seccionadora leroy(?: producao.*)?$/.test(name);
     const nextSection = nextLeroy ? 'Seccionadora' : sections.find(item => name === comparable(item) || name.startsWith(comparable(item) + ' producao'));
-    if (nextSection) { section = nextSection; currentRow = null; currentLabel = ''; absences = false; itemBlock = false; sectionStart = result.entries.length; leroy = nextLeroy; continue; }
+    if (nextSection) { finishAbsences(); section = nextSection; currentRow = null; currentLabel = ''; absences = false; itemBlock = false; sectionStart = result.entries.length; leroy = nextLeroy; continue; }
     if (absences) {
+      // Legacy production messages explicitly emit this line when nobody is
+      // absent. It is a zero statement, never a person or a request to clear
+      // absences already stored for another shift or an ongoing leave.
+      if (/^(?:nenhum(?:a|as|s)?\s+(?:faltas?|ausencias?|ocorrencias?)(?:\s+(?:registrad[ao]s?|informad[ao]s?))?|sem\s+(?:faltas?|ausencias?|ocorrencias?)(?:\s+de absenteismo)?|0\s+(?:faltas?|ausencias?|ocorrencias?))$/.test(name)) { absenceBlock.empty = true; continue; }
       const total = /^total\s*:\s*(\d+)\s*(?:faltas?|ocorr[eê]ncias?|afastamentos?)\s*$/i.exec(line);
-      if (total) absenceTotal = Number(total[1]);
+      if (total) {
+        if (absenceBlock.total != null && absenceBlock.total !== Number(total[1])) result.errors.push('Há totais diferentes no mesmo bloco de Absenteísmo. Confira a mensagem.');
+        absenceBlock.total = Number(total[1]);
+      }
       else parseAbsence(line, currentShift, explicitShift && declaredShifts.size === 1, index, result);
       continue;
     }
@@ -184,7 +198,7 @@ export function parseManualProductionSource(value, { rows, shift = REPORT_SHIFTS
     const sum = result.entries.filter(entry => entry.rowKey === total.row.key).reduce((sum, entry) => sum + Number(entry.value), 0);
     if (Math.abs(sum - total.amount) > .001) result.errors.push(`O total de ${total.row.label} (${total.amount}) difere dos turnos lidos (${sum}). Corrija o texto antes de analisar novamente.`);
   }
-  if (absenceTotal != null && absenceTotal !== result.absences.length) result.errors.push(`O total do Absenteísmo (${absenceTotal}) difere das pessoas lidas (${result.absences.length}). Confira a mensagem.`);
+  finishAbsences();
   if (result.entries.length > 100) result.errors.push('Importe até 100 quantidades por vez.');
   if (!result.entries.length && !result.absences.length && !metadataFields.some(field => result[field])) result.warnings.push('Nenhuma quantidade foi identificada. Use, por exemplo: Peças embaladas: 150 peças.');
   result.warnings = [...new Set(result.warnings)];

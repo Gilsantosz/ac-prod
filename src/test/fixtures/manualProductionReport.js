@@ -37,3 +37,14 @@ export const ricardoReport = `📊 *RELATÓRIO DE PRODUÇÃO*
 ▪️ Marcenaria: 1 falta — Adriano
 ▪️ Movimentação: 1 falta — Rodrigo
 ❌ *Total: 3 faltas*`;
+
+// Visible excerpt of the failing screenshot; other production values are unknown.
+export const cristianoExcerpt = `📊 *RELATÓRIO DE PRODUÇÃO*
+📅 Data: 19/10/2026 | 🔄 Turno: 2º
+👤 Supervisor: Cristiano
+🔹 *ATR*
+▪️ Sec. Matic: 72 pçs
+📋 Lotes em operação: 15940
+🔴 *ABSENTEÍSMO*
+▪️ Nenhuma falta registrada
+❌ *Total: 0 faltas*`;
