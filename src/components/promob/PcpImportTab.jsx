@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useEffect } from 'react';
+import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
 import { notifyPcpImagesSaved } from '@/lib/pcpImageHistoryQuery';
@@ -7,11 +7,13 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import {
-  Upload, FileText, CheckCircle, RefreshCw, X, Plus, Trash2, Layers
+  Upload, FileText, CheckCircle, RefreshCw, X, ChevronDown, Info, AlertCircle
 } from 'lucide-react';
 import { pcpRowIdentity } from '@/lib/pcpImportIdentity.mjs';
 import PcpImagesPanel from './PcpImagesPanel';
-import { imageFileKey } from '@/lib/pcpImageMatching.mjs';
+import { imageFileKey, matchPcpImages } from '@/lib/pcpImageMatching.mjs';
+import { PCP_UPLOAD_ACCEPT, splitPcpUploadFiles, mergePcpImageFiles } from '@/lib/pcpUploadSelection.mjs';
+import UploadProgress from '@/components/ui/UploadProgress';
 import { usePcpImportSession } from '@/hooks/usePcpImportSession';
 import { sectorRuntime } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { assertPcpParsingActive, parsePcpImportFile, pcpParsingAborted, yieldPcpParsing } from '@/lib/pcpFileParserClient';
@@ -33,6 +35,8 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
   const hasPendingWork = fileItems.some(item => item.preview?.validRows?.length
     && (!item.preview.committed || (images.length && !item.preview.image_upload_complete)));
   const [imageBusy, setImageBusy] = useState(false);
+  const [selectionMode, setSelectionMode] = useState('current');
+  const [dragging, setDragging] = useState(false);
   const fileRef = useRef(null);
   const parsing = useRef(null);
   const parsingScope = JSON.stringify([scope.accountId, scope.sectorId, scope.generation]);
@@ -353,26 +357,27 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
     }
   }, [preselectedFile, state.restoring]);
 
-  const handleDragOver = useCallback((e) => {
-    e.preventDefault();
-  }, []);
+  const acceptFiles = selectedFiles => {
+    if (loading || lockedSelection || imageBusy) return;
+    const selected = splitPcpUploadFiles(selectedFiles);
+    if (selected.images.length) setImages(current => mergePcpImageFiles(current, selected.images));
+    if (selected.plans.length && selectionMode === 'current') processFileList([...files, ...selected.plans]);
+    if (selected.plans.length && selectionMode === 'existing') toast.warning('Para um lote já importado, selecione apenas as imagens. Use Nova importação para carregar outro plano.');
+    if (selected.unsupported.length) toast.warning(`${selected.unsupported.length} arquivo(s) em formato não suportado. Selecione um plano de corte ou imagens PNG, JPG, BMP e WebP.`);
+  };
+
+  const handleDragOver = useCallback(e => { e.preventDefault(); setDragging(true); }, []);
 
   const handleDrop = useCallback((e) => {
     e.preventDefault();
-    if (loading || lockedSelection || imageBusy) return;
-    const droppedFiles = Array.from(e.dataTransfer.files || []);
-    if (droppedFiles.length > 0) {
-      processFileList([...files, ...droppedFiles]);
-    }
-  }, [files, loading, lockedSelection, imageBusy]);
+    setDragging(false);
+    acceptFiles(Array.from(e.dataTransfer.files || []));
+  }, [files, loading, lockedSelection, imageBusy, selectionMode]);
 
   const handleFileChange = useCallback((e) => {
-    if (loading || lockedSelection || imageBusy) return;
-    const selectedFiles = Array.from(e.target.files || []);
-    if (selectedFiles.length > 0) {
-      processFileList([...files, ...selectedFiles]);
-    }
-  }, [files, loading, lockedSelection, imageBusy]);
+    acceptFiles(Array.from(e.target.files || []));
+    e.target.value = '';
+  }, [files, loading, lockedSelection, imageBusy, selectionMode]);
 
   const handleRemoveFile = (fileName) => {
     const updated = files.filter(f => f.name !== fileName);
@@ -406,236 +411,60 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
 
   const currentPreviewItem = fileItems[activeFileIndex] || fileItems[0];
   const activePreview = currentPreviewItem?.preview;
+  const selectionRows = useMemo(() => fileItems.flatMap(item => item.preview?.validRows || []), [fileItems]);
+  const imageMatches = useMemo(() => matchPcpImages(selectionRows, images), [selectionRows, images]);
+  const planFailures = fileItems.filter(item => item.error).length;
+  const hasWarnings = combinedMetrics.errorLines > 0 || planFailures > 0 || imageMatches.conflicts.length > 0
+    || imageMatches.rejected.length > 0 || imageMatches.unmatched.length > 0 && selectionRows.length > 0;
+  const isReady = hasPendingWork && !loading && !importing && !imageBusy;
+  const importLabel = importing ? 'Importando para Produção...' : ['paused', 'failed'].includes(state.status)
+    ? 'Retomar importação' : `Importar ${combinedMetrics.totalFiles} Arquivo(s) (${combinedMetrics.validPieces} Peças) para Produção`;
 
-  return (
-    <div className="space-y-6 rounded-3xl border border-border bg-card p-4 sm:p-6">
-      <div className="flex items-center justify-between gap-4 flex-wrap">
-        <div className="space-y-1">
-          <h3 className="font-semibold text-foreground flex items-center gap-2">
-            <Upload className="w-5 h-5 text-[#2d9c4a]" /> Importador PCP Padrão V2
-          </h3>
-          <p className="text-xs text-muted-foreground">
-            Selecione ou arraste um ou múltiplos arquivos do PCP (XLSX, XLS, CSV, TSV, TXT, HTML ou XML) para produção.
-          </p>
+  return <div className="min-w-0 space-y-5 rounded-3xl border border-border bg-card p-4 shadow-sm sm:p-6">
+    <div className="flex items-start gap-3"><Upload className="mt-1 size-7 shrink-0 text-emerald-600" /><div><h3 className="text-xl font-bold tracking-tight sm:text-2xl">Importar plano e imagens</h3><p className="mt-1 text-sm text-muted-foreground">Carregue o plano de corte e as imagens em uma única seleção.</p></div></div>
+    <div className="inline-flex max-w-full rounded-full border border-border p-1" aria-label="Tipo de importação">
+      {[['current','Nova importação'],['existing','Lote já importado']].map(([value,label]) => <Button key={value} type="button" variant={selectionMode===value ? 'default' : 'ghost'} className="rounded-full px-4 text-xs sm:px-6 sm:text-sm" aria-pressed={selectionMode===value} disabled={loading || lockedSelection || imageBusy} onClick={() => setSelectionMode(value)}>{label}</Button>)}
+    </div>
+    <input type="file" ref={fileRef} onChange={handleFileChange} multiple accept={PCP_UPLOAD_ACCEPT} aria-label="Selecionar plano e imagens" disabled={loading || lockedSelection || imageBusy} className="hidden" />
+    <div onDragOver={handleDragOver} onDragLeave={() => setDragging(false)} onDrop={handleDrop} className={`flex flex-wrap items-center gap-4 rounded-2xl border border-dashed p-4 transition-colors sm:p-6 ${dragging ? 'border-emerald-600 bg-emerald-500/15' : 'border-emerald-600/50 bg-emerald-500/5'}`}>
+      <span className="rounded-2xl bg-emerald-500/10 p-3 text-emerald-600"><Upload className="size-7" /></span>
+      <div className="min-w-0 flex-1"><p className="font-semibold">{selectionMode==='existing' ? 'Arraste as imagens das peças aqui' : 'Arraste o plano de corte e as imagens aqui'}</p><p className="mt-1 text-sm text-muted-foreground">Selecione vários arquivos de uma só vez.</p></div>
+      <Button type="button" className="w-full rounded-full sm:w-auto" disabled={loading || lockedSelection || imageBusy} onClick={() => fileRef.current?.click()}><Upload className="mr-2 size-4" />Selecionar arquivos</Button>
+    </div>
+    {state.error && <div role={state.status==='failed' ? 'alert' : 'status'} className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm">{state.error}</div>}
+    {!importing && ['paused','failed'].includes(state.status) && fileItems.length>0 && <p className="text-sm text-muted-foreground">A importação foi preservada neste navegador. {importProgress.currentFileName} · {importProgress.processed} / {importProgress.total} peças confirmadas. Retome para continuar no mesmo lote.</p>}
+    {loading && <UploadProgress title={state.restoring ? 'Recuperando importação' : 'Analisando plano de corte'} description="Lendo os arquivos, validando as peças e conferindo possíveis duplicidades. Aguarde a conclusão." />}
+    {importing && <UploadProgress title={importProgress.phase==='images' ? 'Salvando desenhos das peças' : 'Importando plano de corte'}
+      completed={importProgress.phase==='images' ? importProgress.imagesProcessed : importProgress.processed}
+      total={importProgress.phase==='images' ? importProgress.imagesTotal : importProgress.total}
+      description={importProgress.phase==='images' ? `${importProgress.imagesProcessed || 0} / ${importProgress.imagesTotal || 0} imagens confirmadas` : `Arquivo ${importProgress.currentFileIndex} de ${importProgress.totalFiles}: ${importProgress.currentFileName} · ${importProgress.processed} / ${importProgress.total} peças`}>
+      <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-muted-foreground">Você pode navegar pelo sistema. Ao fechar a aba, retome a importação nesta página.</p><Button size="sm" variant="outline" onClick={() => session.pause()}>Pausar após o bloco atual</Button></div>
+    </UploadProgress>}
+    <div className={`grid min-w-0 items-start gap-4 ${selectionMode==='current' ? 'lg:grid-cols-2' : ''}`}>
+      {selectionMode==='current' && <Card className="min-w-0 space-y-4 rounded-2xl border border-border p-4 sm:p-5">
+        <h4 className="flex flex-wrap items-center gap-2 font-semibold"><FileText className="size-5" />Plano de corte <span className="rounded-full bg-muted px-3 py-1 text-xs font-medium text-muted-foreground">Obrigatório</span></h4>
+        <div className="max-h-52 space-y-2 overflow-y-auto">
+          {files.map(file => { const index=fileItems.findIndex(item=>item.file===file || item.file.name===file.name); const item=fileItems[index]; return <div key={file.name} className={`flex items-start gap-3 rounded-xl border p-3 ${activeFileIndex===index ? 'border-emerald-600/40 bg-emerald-500/5' : 'border-border'}`}>
+            <FileText className="mt-1 size-8 shrink-0 text-emerald-600" />
+            <button type="button" className="min-w-0 flex-1 text-left" disabled={!item || loading} onClick={() => setActiveFileIndex(index)} aria-label={`Conferir plano ${file.name}`}><span className="block truncate text-sm font-semibold" title={file.name}>{file.name}</span><span className="text-xs text-muted-foreground">{file.name.split('.').pop().toUpperCase()} · {(file.size/1024).toLocaleString('pt-BR',{maximumFractionDigits:1})} KB{item?.preview && ` · ${item.preview.valid_pieces} peças aptas`}</span>{item?.preview?.committed && <span className="mt-1 block text-xs font-semibold text-emerald-700 dark:text-emerald-400">Importado</span>}{item?.error && <span role="alert" className="mt-1 block break-words text-xs text-destructive">{item.error}</span>}</button>
+            <Button type="button" size="icon" variant="ghost" aria-label={`Remover plano ${file.name}`} disabled={loading || lockedSelection || imageBusy} onClick={() => handleRemoveFile(file.name)}><X className="size-4" /></Button>
+          </div>; })}
+          {!files.length && <div className="rounded-xl border border-border bg-muted/20 px-4 py-6 text-sm text-muted-foreground">Selecione o arquivo do plano de corte.</div>}
         </div>
-        {files.length > 0 && (
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => fileRef.current?.click()}
-              disabled={loading || lockedSelection || imageBusy}
-              className="text-xs gap-1.5"
-            >
-              <Plus className="w-3.5 h-3.5" /> Adicionar Arquivos
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={handleClearAll}
-              disabled={loading || importing || imageBusy}
-              className="text-xs text-rose-500 hover:text-rose-600 gap-1.5"
-            >
-              <Trash2 className="w-3.5 h-3.5" /> Limpar Todos
-            </Button>
-          </div>
-        )}
-      </div>
-
-      <input
-        type="file"
-        ref={fileRef}
-        onChange={handleFileChange}
-        multiple
-        accept=".xlsx,.xls,.csv,.tsv,.txt,.html,.htm,.xml"
-        className="hidden"
-      />
-
-      {state.error && <div role={state.status === 'failed' ? 'alert' : 'status'} className="rounded-xl border border-border p-3 text-sm">{state.error}</div>}
-      {!importing && ['paused', 'failed'].includes(state.status) && fileItems.length > 0 && <p className="text-sm text-muted-foreground">A importação foi preservada neste navegador. {importProgress.currentFileName} · {importProgress.processed} / {importProgress.total} peças confirmadas. Retome para continuar no mesmo lote.</p>}
-      <PcpImagesPanel preview={activePreview} images={images} setImages={setImages}
-        busy={loading || importing || imageBusy} onBusyChange={setImageBusy}
-        onImagesSaved={batchId => notifyPcpImagesSaved({ ...scope, batchId }, queryClient)} />
-
-      {files.length === 0 ? (
-        <div
-          onDragOver={handleDragOver}
-          onDrop={handleDrop}
-          role="button" tabIndex={0} aria-label="Carregar arquivo do plano de corte"
-          onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileRef.current?.click(); } }}
-          onClick={() => fileRef.current?.click()}
-          className="border-2 border-dashed border-emerald-600/40 hover:border-emerald-500 rounded-2xl px-4 py-8 sm:py-10 text-center cursor-pointer transition-colors bg-card hover:bg-[#2d9c4a]/5"
-        >
-          <Upload className="w-9 h-9 mx-auto text-emerald-600 dark:text-emerald-400 mb-4" />
-          <p className="font-medium text-foreground text-sm">Carregar arquivo do plano de corte</p>
-          <p className="text-xs text-muted-foreground mt-1">ou clique para selecionar em seu computador (suporta múltiplos arquivos)</p>
-          <Button className="mt-5" onClick={e => { e.stopPropagation(); fileRef.current?.click(); }}><Upload className="mr-2 h-4 w-4" />Selecionar arquivos</Button>
-          <p className="text-[10px] text-muted-foreground mt-4">
-            Formatos suportados: XLSX, XLS, CSV, TSV, TXT, HTML e XML
-          </p>
-        </div>
-      ) : (
-        <div className="space-y-6">
-          {/* Card com a Lista de Arquivos Selecionados */}
-          <Card className="p-4 border border-border/60 bg-secondary/15 space-y-3">
-            <div className="flex items-center justify-between">
-              <p className="text-xs font-bold text-foreground uppercase tracking-wider flex items-center gap-2">
-                <Layers className="w-4 h-4 text-[#2d9c4a]" /> Arquivos Selecionados para Produção ({files.length})
-              </p>
-              <Badge variant="outline" className="text-xs font-semibold text-[#2d9c4a] border-[#2d9c4a]/40 bg-[#2d9c4a]/10">
-                {combinedMetrics.validPieces} peças aptas totais
-              </Badge>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {fileItems.map((item, idx) => (
-                <div
-                  key={item.id}
-                  onClick={() => setActiveFileIndex(idx)}
-                  className={`p-3 rounded-xl border transition-all cursor-pointer flex flex-wrap items-center justify-between gap-3 ${
-                    activeFileIndex === idx
-                      ? 'border-[#2d9c4a] bg-card shadow-sm'
-                      : 'border-border/60 bg-card/60 hover:bg-card'
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                    <FileText className="w-5 h-5 text-blue-500 shrink-0" />
-                    <div className="min-w-0 flex-1">
-                      <p className="font-semibold text-xs text-foreground truncate">{item.file.name}</p>
-                      {item.error && <p role="alert" className="text-xs text-red-600 break-words mt-1">{item.error}</p>}
-                      <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
-                        <span>{(item.file.size / 1024).toFixed(1)} KB</span>
-                        {item.preview && (
-                          <span className="text-[#2d9c4a] font-bold">
-                            · {item.preview.valid_pieces} peças
-                          </span>
-                        )}
-                        {item.preview?.committed && (
-                          <span className="text-emerald-500 font-bold flex items-center gap-0.5">
-                            <CheckCircle className="w-2.5 h-2.5" /> Importado
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                  {item.preview?.committed && item.preview.import_batch_id && onPlanImport && (
-                    <Button variant="outline" size="sm" onClick={e=>{e.stopPropagation();onPlanImport(item.preview.import_batch_id);}}>Planejar esta importação</Button>
-                  )}
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-7 w-7 text-muted-foreground hover:text-rose-500 shrink-0"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleRemoveFile(item.file.name);
-                    }}
-                    disabled={loading || lockedSelection || imageBusy}
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </Button>
-                </div>
-              ))}
-            </div>
-          </Card>
-
-          {loading && (
-            <div className="text-center py-8 text-muted-foreground">
-              <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-[#2d9c4a]" />
-              <p className="text-xs font-semibold">Processando e validando arquivos do PCP...</p>
-            </div>
-          )}
-
-          {importing && (
-            <Card className="p-5 border border-[#2d9c4a]/40 bg-[#2d9c4a]/5 space-y-3">
-              <div className="flex items-center justify-between text-xs font-semibold">
-                <span className="flex items-center gap-2 text-foreground">
-                  <RefreshCw className="w-4 h-4 animate-spin text-[#2d9c4a]" />
-                  Importando arquivo {importProgress.currentFileIndex} de {importProgress.totalFiles}: {importProgress.currentFileName}
-                </span>
-                <span className="text-[#2d9c4a] font-bold">
-                  {importProgress.processed} / {importProgress.total} peças
-                </span>
-              </div>
-              {importProgress.phase === 'images' && <p role="status" className="text-xs">Salvando desenhos: {importProgress.imagesProcessed} / {importProgress.imagesTotal}</p>}
-              <p className="text-xs text-muted-foreground">Você pode navegar pelo sistema; esta importação continua em segundo plano nesta aba. Ao fechar a aba, retome nesta página.</p>
-              <Button variant="outline" size="sm" onClick={() => session.pause()}>Pausar após o bloco atual</Button>
-              <div className="w-full h-2 rounded-full bg-secondary overflow-hidden">
-                <div
-                  className="h-full bg-[#2d9c4a] transition-all duration-300"
-                  style={{
-                    width: importProgress.total > 0
-                      ? `${Math.min(100, Math.round((importProgress.processed / importProgress.total) * 100))}%`
-                      : '0%',
-                  }}
-                />
-              </div>
-            </Card>
-          )}
-
-          {/* Cards de Métricas Consolidadas dos Arquivos */}
-          {fileItems.length > 0 && !loading && (
-            <div className="space-y-6 animate-in fade-in-50 duration-200">
-              <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-4">
-                <Card className="p-4 border border-border/60 shadow-sm text-center">
-                  <p className="text-xs text-muted-foreground font-medium">Arquivos Lidos</p>
-                  <p className="text-2xl font-bold text-foreground mt-1">{combinedMetrics.totalFiles}</p>
-                </Card>
-                <Card className="p-4 border border-border/60 shadow-sm text-center bg-green-500/5">
-                  <p className="text-xs text-green-700 dark:text-green-400 font-medium">Peças Aptas Totais</p>
-                  <p className="text-2xl font-bold text-green-600 dark:text-green-400 mt-1">{combinedMetrics.validPieces}</p>
-                </Card>
-                <Card className="p-4 border border-border/60 shadow-sm text-center bg-blue-500/5">
-                  <p className="text-xs text-blue-700 dark:text-blue-400 font-medium">Pedidos</p>
-                  <p className="text-2xl font-bold text-blue-600 dark:text-blue-400 mt-1">{combinedMetrics.lotsCount}</p>
-                </Card>
-                <Card className="p-4 border border-border/60 shadow-sm text-center bg-purple-500/5">
-                  <p className="text-xs text-purple-700 dark:text-purple-400 font-medium">Capas de Cliente</p>
-                  <p className="text-2xl font-bold text-purple-600 dark:text-purple-400 mt-1">{combinedMetrics.coversCount}</p>
-                </Card>
-                <Card className="p-4 border border-border/60 shadow-sm text-center bg-amber-500/5">
-                  <p className="text-xs text-amber-700 dark:text-amber-400 font-medium">Marcenaria Manual</p>
-                  <p className="text-2xl font-bold text-amber-600 dark:text-amber-400 mt-1">{combinedMetrics.manualJoinery}</p>
-                </Card>
-                <Card className="p-4 border border-border/60 shadow-sm text-center bg-red-500/5">
-                  <p className="text-xs text-red-700 dark:text-red-400 font-medium">Erros Detectados</p>
-                  <p className="text-2xl font-bold text-red-600 dark:text-red-400 mt-1">{combinedMetrics.errorLines}</p>
-                </Card>
-                <Card className="p-4 border border-border/60 shadow-sm text-center bg-[#2d9c4a]/10 border-[#2d9c4a]/30">
-                  <p className="text-xs text-[#2d9c4a] font-medium">Lotes Gerais</p>
-                  <p className="text-lg font-bold text-[#2d9c4a] mt-1 truncate" title={combinedMetrics.generalLots.join(', ')}>
-                    {combinedMetrics.generalLots.length}
-                  </p>
-                </Card>
-              </div>
-
-              {/* Botão de Ação Principal: Confirmar e Importar Todos os Arquivos */}
-              <div className="flex items-center justify-between gap-4 p-4 rounded-2xl bg-card border border-border/60 shadow-sm flex-wrap">
-                <div>
-                  <p className="font-bold text-sm text-foreground">Pronto para Enviar à Produção</p>
-                  <p className="text-xs text-muted-foreground">
-                    Confirme para criar os lotes, ordens de produção e peças no banco de dados. A coluna N identifica a peça; P e Q contêm os programas de usinagem A e B. PaiLeo, painéis e réguas sem etiqueta mantêm sua identificação e o roteiro do arquivo (AA).
-                  </p>
-                </div>
-                <Button
-                  onClick={handleImportCommitAll}
-                  disabled={importing || loading || imageBusy || !hasPendingWork}
-                  className="bg-[#2d9c4a] hover:bg-[#25823e] text-white font-bold text-sm px-6 h-auto min-h-11 py-3 whitespace-normal w-full sm:w-auto rounded-xl shadow-lg shadow-[#2d9c4a]/20"
-                >
-                  {importing ? (
-                    <>
-                      <RefreshCw className="w-4 h-4 animate-spin mr-2" />
-                      Importando para Produção...
-                    </>
-                  ) : (
-                    <>
-                      <Upload className="w-4 h-4 mr-2" />
-                      {['paused', 'failed'].includes(state.status) ? 'Retomar importação' : <>Importar {combinedMetrics.totalFiles} Arquivo(s) ({combinedMetrics.validPieces} Peças) para Produção</>}
-                    </>
-                  )}
-                </Button>
-              </div>
-
-              {/* Visualização Detalhada do Arquivo Selecionado na Lista */}
+        {fileItems.some(item=>item.preview) && !loading && <p className="flex items-center gap-2 text-sm font-semibold text-emerald-700 dark:text-emerald-400"><CheckCircle className="size-4" />{fileItems.length===1 ? 'Plano reconhecido' : `${fileItems.filter(item=>item.preview).length} planos reconhecidos`}</p>}
+        <p className="border-t border-border pt-3 text-xs text-muted-foreground">CSV, XLSX, XLS, TSV, TXT, HTML e XML</p>
+      </Card>}
+      <PcpImagesPanel preview={activePreview} images={images} setImages={setImages} selectionMode={selectionMode} onModeChange={setSelectionMode}
+        busy={loading || importing || imageBusy} onBusyChange={setImageBusy} onImagesSaved={batchId=>notifyPcpImagesSaved({...scope,batchId},queryClient)} />
+    </div>
+    {selectionMode==='current' && <>
+      <div className="space-y-3 rounded-2xl border border-border p-4">
+        <div className="flex items-start gap-3">{hasWarnings ? <AlertCircle className="mt-0.5 size-6 shrink-0 text-amber-600" /> : <CheckCircle className={`mt-0.5 size-6 shrink-0 ${isReady ? 'text-emerald-600' : 'text-muted-foreground'}`} />}<div className="min-w-0 flex-1"><p className="font-semibold">{importing ? 'Importação em andamento' : state.status==='completed' ? 'Importação concluída' : hasWarnings ? 'Confira as pendências antes de importar' : isReady ? 'Pronto para importar' : 'Aguardando plano de corte'}</p><p className="mt-1 text-sm text-muted-foreground">{files.length+images.length} arquivo(s) selecionado(s) · {imageMatches.matched.length} imagem(ns) vinculada(s){combinedMetrics.validPieces>0 && ` · ${combinedMetrics.validPieces} peças aptas`}</p></div>{isReady && !hasWarnings && <Badge className="bg-emerald-500/10 text-emerald-800 dark:text-emerald-300">Sem conflitos</Badge>}</div>
+        {hasWarnings && <p role="alert" className="text-xs text-amber-700 dark:text-amber-400">{combinedMetrics.errorLines+planFailures} pendência(s) no plano · {imageMatches.unmatched.length} imagem(ns) sem correspondência · {imageMatches.conflicts.length} nome(s) repetido(s). Somente peças aptas e imagens correspondentes serão enviadas.</p>}
+        {fileItems.length>0 && !loading && <details className="group border-t border-border pt-3">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-medium">Pedidos, peças e validação do plano <ChevronDown className="size-4 transition-transform group-open:rotate-180" /></summary>
+          <div className="mt-4 space-y-4"><dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">{[['Arquivos lidos',combinedMetrics.totalFiles],['Peças aptas',combinedMetrics.validPieces],['Pedidos',combinedMetrics.lotsCount],['Capas de cliente',combinedMetrics.coversCount],['Marcenaria manual',combinedMetrics.manualJoinery],['Erros detectados',combinedMetrics.errorLines],['Lotes gerais',combinedMetrics.generalLots.length]].map(([label,value])=><div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="font-bold">{value}</dd></div>)}</dl>
+                        {/* Visualização Detalhada do Arquivo Selecionado na Lista */}
               {activePreview && (
                 <Card className="p-5 border border-border/60 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/40 pb-3">
@@ -689,11 +518,14 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
                   </div>}
                 </Card>
               )}
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
 
+          </div>
+        </details>}
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-4">
+        <p className="flex items-start gap-2 text-xs text-muted-foreground"><Info className="size-4 shrink-0" /><span>Os arquivos serão salvos ao confirmar a importação.<br />As imagens são opcionais.</span></p>
+        <div className="flex w-full flex-wrap gap-2 sm:w-auto"><Button type="button" variant="outline" className="flex-1 rounded-full sm:flex-none" onClick={handleClearAll} disabled={loading || importing || imageBusy}>Cancelar</Button><Button type="button" className="flex-1 rounded-full sm:flex-none" onClick={handleImportCommitAll} disabled={!isReady} aria-label={importLabel}>{importing ? <RefreshCw className="mr-2 size-4 animate-spin" /> : <Upload className="mr-2 size-4" />}{importing ? 'Importando para Produção...' : ['paused','failed'].includes(state.status) ? 'Retomar importação' : 'Importar arquivos'}</Button></div>
+      </div>
+    </>}
+  </div>;
+}
