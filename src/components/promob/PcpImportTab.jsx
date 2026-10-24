@@ -440,10 +440,10 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
       description={importProgress.phase==='images' ? `${importProgress.imagesProcessed || 0} / ${importProgress.imagesTotal || 0} imagens confirmadas` : `Arquivo ${importProgress.currentFileIndex} de ${importProgress.totalFiles}: ${importProgress.currentFileName} · ${importProgress.processed} / ${importProgress.total} peças`}>
       <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-muted-foreground">Você pode navegar pelo sistema. Ao fechar a aba, retome a importação nesta página.</p><Button size="sm" variant="outline" onClick={() => session.pause()}>Pausar após o bloco atual</Button></div>
     </UploadProgress>}
-    <div className={`grid min-w-0 items-start gap-4 ${selectionMode==='current' ? 'lg:grid-cols-2' : ''}`}>
-      {selectionMode==='current' && <Card className="min-w-0 space-y-4 rounded-2xl border border-border p-4 sm:p-5">
+    <div className={`grid min-w-0 items-stretch gap-4 ${selectionMode==='current' ? 'lg:grid-cols-2' : ''}`}>
+      {selectionMode==='current' && <Card className="flex min-w-0 flex-col space-y-4 rounded-2xl border border-border p-4 sm:p-5">
         <h4 className="flex flex-wrap items-center gap-2 font-semibold"><FileText className="size-5" />Plano de corte <span className="rounded-full bg-muted px-3 py-1 text-xs font-medium text-muted-foreground">Obrigatório</span></h4>
-        <div className="max-h-52 space-y-2 overflow-y-auto">
+        <div className="max-h-52 flex-1 space-y-2 overflow-y-auto">
           {files.map(file => { const index=fileItems.findIndex(item=>item.file===file || item.file.name===file.name); const item=fileItems[index]; return <div key={file.name} className={`flex items-start gap-3 rounded-xl border p-3 ${activeFileIndex===index ? 'border-emerald-600/40 bg-emerald-500/5' : 'border-border'}`}>
             <FileText className="mt-1 size-8 shrink-0 text-emerald-600" />
             <button type="button" className="min-w-0 flex-1 text-left" disabled={!item || loading} onClick={() => setActiveFileIndex(index)} aria-label={`Conferir plano ${file.name}`}><span className="block truncate text-sm font-semibold" title={file.name}>{file.name}</span><span className="text-xs text-muted-foreground">{file.name.split('.').pop().toUpperCase()} · {(file.size/1024).toLocaleString('pt-BR',{maximumFractionDigits:1})} KB{item?.preview && ` · ${item.preview.valid_pieces} peças aptas`}</span>{item?.preview?.committed && <span className="mt-1 block text-xs font-semibold text-emerald-700 dark:text-emerald-400">Importado</span>}{item?.error && <span role="alert" className="mt-1 block break-words text-xs text-destructive">{item.error}</span>}</button>

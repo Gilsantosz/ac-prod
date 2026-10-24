@@ -128,7 +128,7 @@ export default function PcpImagesPanel({ preview, images, setImages, busy, onBus
   }, { meters: 0, pieces: 0 });
   async function refreshImages() { setSaved(await loadPcpImages(batchId)); }
   const report = result || (mode === 'current' ? preview?.image_upload_result : null);
-  return <Card className="min-w-0 space-y-4 rounded-2xl border border-border bg-card p-4 sm:p-5">
+  return <><Card className="min-w-0 space-y-4 rounded-2xl border border-border bg-card p-4 sm:p-5">
     <h4 className="flex flex-wrap items-center gap-2 font-semibold"><ImagePlus className="size-5" />Imagens das peças <span className="rounded-full bg-muted px-3 py-1 text-xs font-medium text-muted-foreground">Opcional</span></h4>
     {selectionMode === undefined && <div className="flex flex-wrap gap-2">
       <Button type="button" size="sm" variant={mode === 'current' ? 'default' : 'outline'} disabled={disabled} onClick={() => { setMode('current'); setChosen(null); }}>Plano selecionado</Button>
@@ -153,7 +153,7 @@ export default function PcpImagesPanel({ preview, images, setImages, busy, onBus
     {images.length > 0 && !rows.length && <p className="text-xs text-muted-foreground">Aguardando o plano ou a escolha do lote para conferir as correspondências.</p>}
     {(matches.conflicts.length > 0 || matches.rejected.length > 0 || matches.unmatched.length > 0 && rows.length > 0) && <p role="status" className="text-xs font-medium text-amber-700 dark:text-amber-400">Há imagens com pendências. Confira as correspondências antes de enviar.</p>}
     <div className="flex flex-wrap gap-2 border-t border-border pt-3">
-      <Button size="sm" variant="ghost" disabled={disabled} onClick={() => imageRef.current?.click()}><ImagePlus className="mr-2 size-4" />Selecionar imagens</Button>
+      {selectionMode === undefined && <Button size="sm" variant="ghost" disabled={disabled} onClick={() => imageRef.current?.click()}><ImagePlus className="mr-2 size-4" />Selecionar imagens</Button>}
       <Button size="sm" variant="ghost" disabled={disabled} onClick={() => folderRef.current?.click()}><FolderOpen className="mr-2 size-4" />Selecionar pasta</Button>
       {images.length > 0 && <Button size="sm" variant="ghost" disabled={disabled} onClick={() => { setImages([]); setResult(null); }}>Limpar seleção ({images.length})</Button>}
     </div>
@@ -163,7 +163,8 @@ export default function PcpImagesPanel({ preview, images, setImages, busy, onBus
     {error && <p role="alert" className="rounded-xl border border-destructive/30 p-3 text-sm text-destructive break-words">{error}</p>}
     {batchId && <Button disabled={disabled || !matches.matched.length || Boolean(error)} onClick={upload}><Upload className="mr-2 size-4" />Salvar imagens neste lote</Button>}
     {report && <div role="status" className="rounded-xl border border-emerald-600/20 bg-emerald-500/5 p-3 text-xs space-y-1"><p>{report.saved} salva(s) · {report.unchanged} já existente(s) · {report.failures.length} falha(s)</p>{(report.warnings || []).map((w,i) => <p key={`w${i}`} className="text-amber-600">{w.name}: {w.message}</p>)}{report.failures.map((f,i) => <p key={i} className="text-amber-600 break-words">{f.name}: {f.message}</p>)}</div>}
-    <details className="group border-t border-border pt-3 text-sm">
+    </Card>
+    {(rows.length > 0 || images.length > 0 || saved.length > 0) && <details className={`group min-w-0 rounded-2xl border border-border p-4 text-sm ${selectionMode==='current' ? 'lg:col-span-2' : ''}`}>
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3 font-medium"><span className="flex items-center gap-2"><Ruler className="size-4" />Correspondências e cálculo de bordo B1</span><ChevronDown className="size-4 shrink-0 transition-transform group-open:rotate-180" /></summary>
       <div className="mt-4 space-y-4">
         <p className="text-xs text-muted-foreground">Os nomes são comparados à coluna X do plano. Arquivos sem correspondência não são enviados; nomes repetidos em pastas diferentes precisam de revisão. Limite de 512 MB por seleção.</p>
@@ -173,6 +174,6 @@ export default function PcpImagesPanel({ preview, images, setImages, busy, onBus
         {gallery.length > 0 && <><div className="grid grid-cols-2 gap-3">{gallery.slice(page*24,(page+1)*24).map(item => <div key={item.key} className="min-w-0 space-y-2 rounded-xl border border-border p-2"><ImagePreview file={item.file} stored={item.stored} name={item.key} /><p className="break-all text-xs font-medium">{item.key}</p><p className="text-xs text-muted-foreground">{item.rows.length} peça(s) · {item.stored ? 'Salva' : 'Selecionada'}</p><PcpImageEdges item={item} analysis={analyses[item.key]} disabled={disabled} onBusyChange={onBusyChange} onSaved={refreshImages} /><details className="text-xs"><summary className="cursor-pointer">Ver peças</summary><div className="max-h-32 overflow-auto space-y-1">{item.rows.map((row,i) => <p key={i} className="break-words">Pedido {row.clientLotCode || row.raw_cells?.[28]} · {row.barcode || row.raw_cells?.[14] || row.machiningCode} · {row.pieceName || row.raw_cells?.[11]}</p>)}</div></details></div>)}</div>
           {gallery.length > 24 && <div className="flex items-center gap-3"><Button size="sm" variant="outline" disabled={page===0} onClick={() => setPage(p=>p-1)}>Anterior</Button><span className="text-xs">{page+1} / {Math.ceil(gallery.length/24)}</span><Button size="sm" variant="outline" disabled={(page+1)*24>=gallery.length} onClick={() => setPage(p=>p+1)}>Próxima</Button></div>}</>}
       </div>
-    </details>
-  </Card>;
+    </details>}
+  </>;
 }
