@@ -16,7 +16,7 @@ import { supabase } from '@/lib/supabaseClient';
 import { downloadBlob } from '@/lib/reportBranding';
 import {
   Upload, Plug, History, FileText, Database, Shield, Settings, Download, Search,
-  RefreshCw, Trash2, Check, Lock, Cloud, CalendarDays
+  RefreshCw, Trash2, Check, Lock, Cloud
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
@@ -30,14 +30,11 @@ import {
 
 // ─── Sub-componentes ──────────────────────────────────────────
 import AdminBatchCompletionControl from '@/components/pcp/AdminBatchCompletionControl';
-import PcpPlanningTab from '@/components/promob/PcpPlanningTab';
 import PcpImportTab from '@/components/promob/PcpImportTab';
 import PcpHistoryImageStatus from '@/components/promob/PcpHistoryImageStatus';
 import { pcpImageHistoryQueryOptions } from '@/lib/pcpImageHistoryQuery';
 import { loadPcpImportForResume, PCP_RESUMABLE_STATUSES } from '@/lib/pcpImportResume';
-import PcpRevisionLog from '@/components/promob/PcpRevisionLog';
 import ApiConfigTab from '@/components/promob/ApiConfigTab';
-import { getPcpV3Context } from '@/lib/pcpV3Service';
 import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
 import { pcpConsultationHref } from '@/lib/orderConsultationLifecycle.mjs';
 
@@ -50,15 +47,18 @@ export default function PromobIntegration() {
   const queryClient = useQueryClient();
   const isAdmin = user?.role === 'admin';
   const [searchParams, setSearchParams] = useSearchParams();
-  const pcpRelease = useQuery({ queryKey:['pcp-v3','release',workspace?.context?.id,user?.id,user?.permission_version],
-    queryFn:({signal})=>getPcpV3Context(signal), enabled:Boolean(user?.id) });
-  const planImport = (batchId) => setSearchParams(previous => {
-    const next = new URLSearchParams(previous); next.set('tab','planning'); next.set('importId',batchId);
-    next.delete('planId'); next.delete('revisionId'); next.delete('orderPage'); return next;
-  });
   const requestedTab = searchParams.get('tab');
-  const allowedTabs = canEdit ? ['import', 'history', 'orders', 'planning', 'logs', 'backup', 'settings'] : ['history', 'orders', 'planning', 'logs', 'backup'];
-  const activeTab = allowedTabs.includes(requestedTab) ? requestedTab : canEdit ? 'import' : 'orders';
+  const allowedTabs = canEdit ? ['import', 'history'] : ['history'];
+  const activeTab = allowedTabs.includes(requestedTab) ? requestedTab : canEdit ? 'import' : 'history';
+  useEffect(() => {
+    if (!requestedTab || requestedTab === activeTab) return;
+    setSearchParams(previous => {
+      const next = new URLSearchParams(previous);
+      if (activeTab === 'import') next.delete('tab'); else next.set('tab', activeTab);
+      ['importId', 'planId', 'revisionId', 'orderPage'].forEach(key => next.delete(key));
+      return next;
+    }, { replace: true });
+  }, [requestedTab, activeTab, setSearchParams]);
   const [importMode, setImportMode] = useState('promob');
   const [preselectedPcpFile, setPreselectedPcpFile] = useState(null);
   const [preselectedPcpImport, setPreselectedPcpImport] = useState(null);
@@ -128,6 +128,7 @@ export default function PromobIntegration() {
 
   const PAGE_SIZE = 10;
   const handleTabChange = (value) => {
+    if (!allowedTabs.includes(value)) return;
     setSearchParams(previous => { const next = new URLSearchParams(previous); if (value === 'import') next.delete('tab'); else next.set('tab', value); return next; }, { replace: true });
   };
 
@@ -140,21 +141,13 @@ export default function PromobIntegration() {
     if (activeTab === 'settings') fetchSettings();
   }, [activeTab, batchPage, batchSearch, batchStatusFilter, orderPage, orderSearch, orderStatusFilter, logPage, logSeverityFilter, backupPage]);
 
-  // Escuta em tempo real para atualizar o andamento do lote e das OPs instantaneamente
+  // Atualiza o histórico em tempo real somente enquanto ele estiver aberto.
   useEffect(() => {
+    if (activeTab !== 'history') return;
     const channel = supabase
       .channel('realtime-pcp-dashboard')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'production_orders' }, () => {
-        if (activeTab === 'orders') fetchOrders();
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'production_lots' }, () => {
-        if (activeTab === 'orders') fetchOrders();
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'production_stage_readings' }, () => {
-        if (activeTab === 'orders') fetchOrders();
-      })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'promob_import_batches' }, () => {
-        if (activeTab === 'history') fetchBatches();
+        fetchBatches();
       })
       .subscribe();
 
@@ -597,19 +590,14 @@ export default function PromobIntegration() {
     <div className="p-4 sm:p-6 lg:p-8 max-w-[1500px] min-w-0 mx-auto space-y-5 sm:space-y-6">
       <PageHeader
         title="PCP / Retaguarda"
-        subtitle="Central de importações e programação"
+        subtitle="Importe arquivos e consulte o histórico dos lotes"
         icon={Plug}
       />
 
-      <nav aria-label="Seções do PCP" className="flex gap-3 overflow-x-auto pb-1 lg:grid lg:grid-cols-7">
+      <nav aria-label="Seções do PCP" className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {[
           ['import', Upload, 'Importar arquivos', 'Planos de corte'],
-          ['planning', CalendarDays, 'Planejamento', 'Sequência e revisões'],
-          ['orders', FileText, 'Ordens de Prod.', 'Base importada'],
           ['history', History, 'Histórico', 'Originais e origem'],
-          ['logs', Database, 'Logs do PCP', 'Eventos do PCP'],
-          ['backup', Shield, 'Backups', 'Arquivos originais'],
-          ['settings', Settings, 'Configurações', 'Perfis existentes'],
         ].filter(([tab]) => allowedTabs.includes(tab)).map(([tab, Icon, label, description]) => (
           <button key={tab} type="button" aria-current={activeTab === tab ? 'page' : undefined}
             onClick={() => handleTabChange(tab)}
@@ -624,14 +612,11 @@ export default function PromobIntegration() {
 
       <Tabs defaultValue="import" value={activeTab} onValueChange={handleTabChange} className="space-y-6">
 
-        <TabsContent value="planning">{pcpRelease.isPending ? <p>Confirmando versão do planejamento…</p>
-          : pcpRelease.error ? <p role="alert">Não foi possível confirmar a autorização e a versão do PCP. <Button variant="outline" onClick={()=>pcpRelease.refetch()}>Tentar novamente</Button></p>
-          : <PcpPlanningTab release={pcpRelease.data} onDownloadOriginal={downloadOriginalFile} />}</TabsContent>
         {/* ── 1. Entrada / Importação do PCP ─────────────────────────── */}
         <TabsContent value="import" className="space-y-6 outline-none">
-          {canEdit && <PcpImportTab preselectedFile={preselectedPcpFile} preselectedImport={preselectedPcpImport} clearPreselected={() => { setPreselectedPcpFile(null); setPreselectedPcpImport(null); }} onPlanImport={pcpRelease.data?.enabled ? planImport : undefined} />}
+          {canEdit && <PcpImportTab preselectedFile={preselectedPcpFile} preselectedImport={preselectedPcpImport} clearPreselected={() => { setPreselectedPcpFile(null); setPreselectedPcpImport(null); }} />}
           <Card className="flex flex-wrap items-center justify-between gap-4 p-5">
-            <div><h3 className="text-sm font-semibold">Já importou o arquivo?</h3><p className="mt-1 text-xs text-muted-foreground">Abra o Histórico para planejar a origem existente.</p></div>
+            <div><h3 className="text-sm font-semibold">Já importou o arquivo?</h3><p className="mt-1 text-xs text-muted-foreground">Consulte os lotes e os arquivos originais no Histórico.</p></div>
             <Button variant="outline" onClick={() => handleTabChange('history')}><History className="mr-2 h-4 w-4" />Abrir Histórico</Button>
           </Card>
         </TabsContent>
@@ -639,7 +624,7 @@ export default function PromobIntegration() {
         {/* ── 2. Histórico de Importações ────────────────────────── */}
         <TabsContent value="history" className="space-y-5 outline-none rounded-3xl border border-border bg-card p-4 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div><h2 className="text-lg font-bold">Histórico de importações</h2><p className="mt-1 text-xs text-muted-foreground">Consulte o original, a cobertura das imagens ou planeje uma importação já processada.</p></div>
+            <div><h2 className="text-lg font-bold">Histórico de importações</h2><p className="mt-1 text-xs text-muted-foreground">Consulte os lotes, os arquivos originais e a cobertura das imagens.</p></div>
             <Button variant="outline" size="sm" disabled={loadingBatches || imageHistory.isFetching} onClick={() => { fetchBatches(); imageHistory.refetch({ cancelRefetch: false }); }}><RefreshCw className="mr-2 h-4 w-4" />Atualizar histórico</Button>
           </div>
           {imageHistory.error && <p role="alert" className="text-xs text-red-600">Não foi possível consultar as imagens dos lotes. Use Atualizar histórico para tentar novamente.</p>}
@@ -743,9 +728,6 @@ export default function PromobIntegration() {
                           {canEdit && PCP_RESUMABLE_STATUSES.has(batch.status) && batch.raw_xml_storage_path && (
                             <Button size="sm" variant="outline" disabled={Boolean(preparingResume)} aria-label={`Retomar importação ${batch.general_lot_code || batch.file_name}`}
                               onClick={() => prepareImportResume(batch)}><RefreshCw className={cn('mr-1.5 h-4 w-4', preparingResume === batch.id && 'animate-spin')} />{preparingResume === batch.id ? 'Preparando…' : 'Retomar'}</Button>
-                          )}
-                          {pcpRelease.data?.enabled && ['imported','completed','processed'].includes(batch.status) && (
-                            <Button size="sm" onClick={()=>planImport(batch.id)}><CalendarDays className="mr-1.5 h-4 w-4" />Planejar</Button>
                           )}
                           <Button
                             variant="ghost"
@@ -941,7 +923,6 @@ export default function PromobIntegration() {
 
         {/* ── 4. Logs do PCP ─────────────────────────────────────── */}
         <TabsContent value="logs" className="space-y-6 outline-none">
-          {pcpRelease.data?.enabled && <PcpRevisionLog key={workspace?.context?.id} sectorId={workspace?.context?.id} />}
           <h2 className="text-lg font-bold">Eventos de importação</h2>
           <div className="flex justify-between items-center flex-wrap gap-3">
             <div className="flex items-center gap-2">
