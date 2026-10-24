@@ -3,7 +3,8 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { newDailyReport, REPORT_SHIFTS } from '@/lib/manualDailyReport';
-const mocks=vi.hoisted(()=>({command:vi.fn(),toast:{success:vi.fn(),error:vi.fn(),info:vi.fn()},write:true}));
+const mocks=vi.hoisted(()=>({command:vi.fn(),read:vi.fn(),toast:{success:vi.fn(),error:vi.fn(),info:vi.fn()},write:true}));
+vi.mock('@/lib/manualReportImageText',()=>({readManualReportImage:mocks.read}));
 vi.mock('@/lib/manualDailyReportService',()=>({manualReportCommand:mocks.command,reportRequestId:()=>crypto.randomUUID()}));
 vi.mock('@/lib/supabaseClient',()=>({supabase:{}}));
 vi.mock('@/lib/AuthContext',()=>({useAuth:()=>({user:{id:'actor',name:'Gil',permission_version:'v1'}})}));
@@ -16,7 +17,8 @@ const cells=[{id:'corte',name:'Corte'},{id:'emb',name:'Embalagem'}];
 const people=[{employee_id:'ana',operator_id:'op-ana',name:'Ana Souza',registration:'500001',cell_name:'Embalagem',cells:['Embalagem'],shift:'1º Turno'},{employee_id:'bruno',operator_id:'op-bruno',name:'Bruno Lima',registration:'500002',cell_name:'Embalagem',cells:['Embalagem'],shift:'1º Turno'}];
 function renderPanel(Component=Panel) {
  const query=new QueryClient({defaultOptions:{queries:{retry:false},mutations:{retry:false}}});
- return { ...render(<MemoryRouter><QueryClientProvider client={query}><Component date="2026-10-21" onDateChange={vi.fn()} goalsReady={false}/></QueryClientProvider></MemoryRouter>), queryClient: query };
+ const onDateChange=vi.fn();
+ return { ...render(<MemoryRouter><QueryClientProvider client={query}><Component date="2026-10-21" onDateChange={onDateChange} goalsReady={false}/></QueryClientProvider></MemoryRouter>), queryClient: query, onDateChange };
 }
 beforeEach(()=>{
  localStorage.clear(); mocks.write=true;
@@ -24,19 +26,36 @@ beforeEach(()=>{
  mocks.command.mockImplementation(async args=>({sector_id:'lsm',date:args.date,revision:args.report?args.expectedRevision+1:0,report:args.report||null,can_write:mocks.write,cells,people,leaves:[],preferences:{}}));
 });
 describe('manual production report interactions',()=>{
- it('imports a reviewed message into the existing save workflow without posting automatically',async()=>{
+ it('registers an image on its reported day and fills only the missing shift through the actual panel',async()=>{
+  const original=mocks.command.getMockImplementation();
+  const historical=newDailyReport('2026-10-19',cells);
+  historical.rows.find(row=>row.key==='emb').values={'1º Turno':'1747'};
+  historical.rows.find(row=>row.key==='emb').total='1747'; historical.supervisors['1º Turno']='Jader';
+  mocks.command.mockImplementation(async args=>({...await original(args),report:args.report||(args.date==='2026-10-19'?historical:null),revision:args.report?2:args.date==='2026-10-19'?1:0}));
+  mocks.read.mockResolvedValue('Data: 19/10/2026 | Turno: 1º\nSupervisor: Jader\nTurno: 2º\nSupervisor: Ricardo\nPeças embaladas\n1º Turno: 1.747 peças\n2º Turno: 500 peças\nTotal: 2.247 peças');
+  vi.stubGlobal('URL',Object.assign(URL,{createObjectURL:vi.fn(()=>'blob:test'),revokeObjectURL:vi.fn()}));
+  const {onDateChange}=renderPanel(); await screen.findByLabelText('Peças embaladas · Total');
+  fireEvent.change(screen.getByLabelText('Peças embaladas · 1º Turno'),{target:{value:'80'}});
+  fireEvent.click(screen.getByRole('button',{name:'Importar imagem ou mensagem'}));
+  fireEvent.change(screen.getByLabelText('Imagem da produção manual'),{target:{files:[new File(['test'],'relatorio.png',{type:'image/png'})]}});
+  await waitFor(()=>expect(onDateChange).toHaveBeenCalledWith('2026-10-19'));
+  const writes=mocks.command.mock.calls.filter(([args])=>args.report).map(([args])=>args);
+  expect(writes).toHaveLength(1); expect(writes[0].date).toBe('2026-10-19');
+  expect(writes[0].report.rows.find(row=>row.key==='emb')).toMatchObject({total:'2247',values:{'1º Turno':'1747','2º Turno':'500'}});
+  expect(screen.getByLabelText('Peças embaladas · 1º Turno')).toHaveValue(80);
+ });
+ it('registers a reviewed message in one action through the existing save workflow',async()=>{
   renderPanel(); await screen.findByLabelText('Peças embaladas · Total');
   fireEvent.change(screen.getByLabelText('Peças embaladas · 1º Turno'),{target:{value:'80'}});
   fireEvent.click(screen.getByRole('button',{name:'Importar imagem ou mensagem'}));
   fireEvent.change(screen.getByLabelText('Mensagem de produção para importar'),{target:{value:'Data: 21/10/2026\nTurno: 2º\nSupervisor: Gil\nPeças embaladas: 50 peças'}});
   fireEvent.click(screen.getByRole('button',{name:'Analisar mensagem'}));
-  fireEvent.click(screen.getByRole('button',{name:/Preencher relatório com 1/}));
+  expect(mocks.command.mock.calls.some(([args])=>args.report)).toBe(false);
+  fireEvent.click(screen.getByRole('button',{name:'Registrar produção reconhecida'}));
+  await waitFor(()=>expect(mocks.command.mock.calls.some(([args])=>args.report)).toBe(true));
+  await waitFor(()=>expect(screen.getByLabelText('Peças embaladas · Total')).toHaveValue(130));
   expect(screen.getByLabelText('Peças embaladas · 1º Turno')).toHaveValue(80);
   expect(screen.getByLabelText('Peças embaladas · 2º Turno')).toHaveValue(50);
-  expect(screen.getByLabelText('Peças embaladas · Total')).toHaveValue(130);
-  expect(mocks.command.mock.calls.some(([args])=>args.report)).toBe(false);
-  fireEvent.click(screen.getByRole('button',{name:'Salvar / atualizar relatório'}));
-  await waitFor(()=>expect(mocks.command.mock.calls.some(([args])=>args.report)).toBe(true));
   const saved=mocks.command.mock.calls.find(([args])=>args.report)[0].report;
   expect(saved.rows.find(row=>row.key==='emb')).toMatchObject({total:'130',values:{'1º Turno':'80','2º Turno':'50'}});
   expect(saved.supervisors['2º Turno']).toBe('Gil');

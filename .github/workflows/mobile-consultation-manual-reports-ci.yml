@@ -62,7 +62,7 @@ jobs:
           node tests/mobile-piece-search-input/database.mjs
           node tests/saved-piece-labels/database.mjs
       - name: Production import, review and local image recognition
-        run: npx vitest run --maxWorkers=2 src/lib/manualProductionImport.test.js src/lib/manualReportImageText.test.js src/components/daily/ManualProductionImport.test.jsx
+        run: npx vitest run --maxWorkers=2 src/lib/manualProductionImport.test.js src/lib/manualProductionImportService.test.js src/lib/manualReportImageText.test.js src/components/daily/ManualProductionImport.test.jsx
       - run: npx playwright install --with-deps chromium
       - name: Message and actual local OCR through the manual report form
         run: npm run test:e2e -- tests/e2e/manual-production-import.spec.js

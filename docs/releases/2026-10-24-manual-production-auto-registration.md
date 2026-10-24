@@ -1,0 +1,11 @@
+# Registro automático de produção pela imagem
+
+No Resumo Diário, em **Relatar produção manual → Importar imagem ou mensagem**, selecionar uma imagem agora lê e registra a produção automaticamente quando a fonte identifica data, turnos, itens e quantidades. Datas e turnos na mesma linha, como `Data: 19/10/2026 | 🔄 Turno: 1º`, são separados corretamente antes da validação do calendário. O registro carrega o relatório da data da imagem, preserva os dados desse dia e abre a data confirmada no Resumo Diário.
+
+A importação preenche somente quantidades ainda não lançadas naquele dia, item e turno. Se o primeiro turno já estiver registrado e a próxima imagem trouxer primeiro e segundo turnos, somente os campos faltantes do segundo são preenchidos. Quantidades existentes, inclusive zero ou um valor diferente do reenviado, e supervisores dos turnos já lançados são preservados. Reimportar a mesma imagem não gera nova gravação nem soma novamente os totais. Correções de dados já confirmados continuam nos campos normais do relatório.
+
+Ausência de data/turno, item desconhecido, unidade incompatível, quantidade inválida ou total sem distribuição continuam na prévia para correção. Uma mensagem colada pode ser analisada e registrada em uma ação após a conferência. A imagem continua sendo lida localmente com o OCR já publicado; nenhuma nova API de reconhecimento é utilizada.
+
+O salvamento usa a mesma RPC autorizada por setor, com revisão e chave de idempotência. Rascunhos de outros dias são preservados. Após uma resposta de rede incerta, a tentativa reutiliza o mesmo comando; uma revisão concorrente permite uma única reconciliação, preservando quantidades já registradas. Sucesso limpa o importador e mostra a data registrada; falha mantém o conteúdo reconhecido para correção/retomada. Nenhuma migração de banco é necessária.
+
+Validação: testes do parser com o cabeçalho informado pelo usuário, fluxo completo do painel com data diferente, dois turnos consolidados, reimportação sem gravação, zero já confirmado, concorrência, rascunhos, cancelamento/troca de setor, idempotência após erro de rede, leitura local e regressões do relatório manual. A imagem de exemplo não foi lançada na produção real durante a validação.

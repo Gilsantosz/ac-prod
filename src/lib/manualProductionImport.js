@@ -37,8 +37,14 @@ export function parseManualProductionSource(value, { rows, shift = REPORT_SHIFTS
   if (text.length > MANUAL_IMPORT_MAX_TEXT) throw new Error('Use um texto de até 24.000 caracteres.');
   const result = { date: '', entries: [], supervisors: {}, warnings: [], errors: [] };
   const totals = [], sections = [...new Set(rows.map(row => row.section))];
-  let currentRow = null, currentLabel = '', currentShift = shift, section = '', absences = false;
-  const lines = text.replace(/\r/g, '').replace(/([^\n])\s*(?=👤?\s*Supervisor\s*:)/gi, '$1\n').split('\n').map(clean).filter(Boolean);
+  let currentRow = null, currentLabel = '', currentShift = shift, explicitShift = false, section = '', absences = false;
+  // WhatsApp reports often put date, shift and supervisor on the same line.
+  // Split metadata labels before validating a complete calendar date.
+  const lines = text.replace(/\r/g, '')
+    .replace(/[|¦][\t ]*(?=[^\p{L}\p{N}\n]*(?:Data|Turno|Supervisor|Setor)\s*:)/giu, '\n')
+    .replace(/(?:📅|🔄|🔃|👤)[\t ]*(?=(?:Data|Turno|Supervisor|Setor)\s*:)/giu, '\n')
+    .replace(/([^\n])\s*(?=Supervisor\s*:)/gi, '$1\n')
+    .split('\n').map(clean).filter(Boolean);
   for (const [index, line] of lines.entries()) {
     const source = line.slice(0, 200), name = comparable(line);
     const dateMatch = /^data\s*:\s*(?:(\d{2})\/(\d{2})\/(\d{4})|(\d{4})-(\d{2})-(\d{2}))\s*$/i.exec(line);
@@ -56,7 +62,7 @@ export function parseManualProductionSource(value, { rows, shift = REPORT_SHIFTS
     }
     if (/^(?:turno\s*:|[123]\s*[º°oª]?\s*turno\s*$)/i.test(line)) {
       const parsed = shiftFor(line.replace(/^turno\s*:\s*/i, '') + (/^turno\s*:/i.test(line) ? ' Turno' : ''));
-      if (parsed) currentShift = parsed;
+      if (parsed) { currentShift = parsed; explicitShift = true; }
       else result.errors.push('O turno não foi identificado. Use 1º, 2º ou 3º Turno.');
       continue;
     }
@@ -95,7 +101,7 @@ export function parseManualProductionSource(value, { rows, shift = REPORT_SHIFTS
     if (!Number.isFinite(amount) || amount < 0 || amount > 999999999) { result.errors.push(`Quantidade inválida: ${source}`); continue; }
     if (isTotal && row && result.entries.some(entry => entry.rowKey === row.key)) { totals.push({ row, amount, source }); continue; }
     const unit = unitFor(quantity[3]);
-    result.entries.push({ id: `line-${index}`, rowKey: row?.key || '', shift: isTotal ? '' : parsedShift || currentShift, value: String(amount), unit, source, selected: true });
+    result.entries.push({ id: `line-${index}`, rowKey: row?.key || '', shift: isTotal ? '' : parsedShift || currentShift, shiftExplicit: !isTotal && Boolean(parsedShift || explicitShift), value: String(amount), unit, source, selected: true });
     if (!row) result.warnings.push(`Escolha o item para a linha: ${source}`);
     if (isTotal) result.warnings.push('Um total diário não identifica o turno. Escolha o turno correspondente ou desmarque a linha.');
     if (row) { currentRow = row; currentLabel = row.label; }
@@ -108,6 +114,36 @@ export function parseManualProductionSource(value, { rows, shift = REPORT_SHIFTS
   if (!result.entries.length) result.warnings.push('Nenhuma quantidade foi identificada. Use, por exemplo: Peças embaladas: 150 peças.');
   result.warnings = [...new Set(result.warnings)];
   return result;
+}
+
+/** A photo may register automatically only when the source identifies the day,
+ * shift and every quantity. Missing/ambiguous data stays editable in the preview. */
+export function automaticManualImportIssue(analysis, report) {
+  if (!analysis.date) return 'Informe a data da produção para registrar a imagem.';
+  if (analysis.entries.some(entry => entry.selected && !entry.shiftExplicit)) return 'Confira o turno das quantidades antes de registrar.';
+  try { applyManualProductionImport({ ...report, date: analysis.date }, analysis); }
+  catch (error) { return error.message; }
+  return '';
+}
+
+/** Automatic registration fills gaps; a re-sent consolidated shift is never
+ * added again or used to replace an existing value (including an explicit 0). */
+export function missingManualProductionImport(report, analysis, recorded = report) {
+  applyManualProductionImport(report, analysis); // Validate every selected source row first.
+  let skipped = 0;
+  const entries = analysis.entries.map(entry => {
+    if (!entry.selected) return entry;
+    const row = recorded.rows.find(row => row.key === entry.rowKey);
+    const value = row?.values?.[entry.shift];
+    if (value !== '' && value != null) { skipped += 1; return { ...entry, selected: false }; }
+    if (row?.total !== '' && row?.total != null && !Object.values(row.values || {}).some(value => value !== '' && value != null)) throw new Error(`Confira os turnos de ${row.label}: já existe um total diário sem distribuição.`);
+    const local = report.rows.find(row => row.key === entry.rowKey)?.values?.[entry.shift];
+    if (local !== '' && local != null && Number(local) !== Number(entry.value)) throw new Error('Há uma quantidade diferente em edição neste item e turno. Salve ou corrija o rascunho antes de importar.');
+    return entry;
+  });
+  const selected = entries.filter(entry => entry.selected);
+  const filtered = { ...analysis, entries };
+  return { report: selected.length ? applyManualProductionImport(report, filtered) : report, registered: selected.length, skipped };
 }
 
 /** Replace reviewed field values, preserving other shifts and existing absence records. */

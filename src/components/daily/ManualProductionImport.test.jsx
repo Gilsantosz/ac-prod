@@ -66,3 +66,41 @@ it('does not apply an OCR result after unmount or change of workspace', async ()
   resolve('Peças embaladas: 100');
   await Promise.resolve(); expect(onApply).not.toHaveBeenCalled();
 });
+it('automatically registers an image using its explicit date and shift and clears the importer on success', async () => {
+  mocks.read.mockResolvedValue('Data: 19/10/2026 | 🔄 Turno: 1º\nSupervisor: Jader\nPeças embaladas: 1.747');
+  const onRegister = vi.fn().mockResolvedValue({ importSummary: { registered: 1, skipped: 0 } });
+  const { onApply } = await open({ onRegister });
+  fireEvent.change(screen.getByLabelText('Imagem da produção manual'), { target: { files: [new File(['x'], 'foto.png', { type: 'image/png' })] } });
+  await waitFor(() => expect(onRegister).toHaveBeenCalledTimes(1));
+  expect(onRegister.mock.calls[0][0]).toMatchObject({ date: '2026-10-19', entries: [{ shift: '1º Turno', value: '1747' }] });
+  expect(onApply).not.toHaveBeenCalled();
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Pronto para outra imagem'));
+  expect(screen.getByLabelText('Mensagem de produção para importar')).toHaveValue('');
+  expect(screen.queryByRole('region', { name: 'Conferir produção reconhecida' })).not.toBeInTheDocument();
+});
+it('keeps ambiguous image data for correction rather than silently choosing a date or shift', async () => {
+  mocks.read.mockResolvedValue('Peças embaladas: 100');
+  const onRegister = vi.fn().mockResolvedValue({});
+  await open({ onRegister });
+  fireEvent.change(screen.getByLabelText('Imagem da produção manual'), { target: { files: [new File(['x'], 'foto.png', { type: 'image/png' })] } });
+  await screen.findByRole('region', { name: 'Conferir produção reconhecida' });
+  expect(onRegister).not.toHaveBeenCalled();
+  const button = screen.getByRole('button', { name: 'Registrar produção reconhecida' });
+  expect(button).toBeDisabled();
+  fireEvent.change(screen.getByLabelText('Data da produção reconhecida'), { target: { value: '2026-10-19' } });
+  fireEvent.change(screen.getByLabelText('Turno reconhecido 1'), { target: { value: '2º Turno' } });
+  fireEvent.click(button);
+  await waitFor(() => expect(onRegister).toHaveBeenCalledTimes(1));
+  expect(onRegister.mock.calls[0][0]).toMatchObject({ date: '2026-10-19', entries: [{ shift: '2º Turno' }] });
+});
+it('retains recognized values after a save error so the registration can be retried', async () => {
+  mocks.read.mockResolvedValue('Data: 21/10/2026 | Turno: 1º\nPeças embaladas: 20');
+  const onRegister = vi.fn().mockRejectedValueOnce(new Error('Rede indisponível')).mockResolvedValue({ importSummary: { registered: 1, skipped: 0 } });
+  await open({ onRegister });
+  fireEvent.change(screen.getByLabelText('Imagem da produção manual'), { target: { files: [new File(['x'], 'foto.png', { type: 'image/png' })] } });
+  expect(await screen.findByRole('alert')).toHaveTextContent('Rede indisponível');
+  expect(screen.getByLabelText('Quantidade reconhecida 1')).toHaveValue(20);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Registrar produção reconhecida' })).toBeEnabled());
+  fireEvent.click(screen.getByRole('button', { name: 'Registrar produção reconhecida' }));
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Pronto para outra imagem'));
+});

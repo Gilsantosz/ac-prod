@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { newDailyReport } from './manualDailyReport';
-import { applyManualProductionImport, importedQuantity, parseManualProductionSource } from './manualProductionImport';
+import { applyManualProductionImport, automaticManualImportIssue, importedQuantity, parseManualProductionSource } from './manualProductionImport';
 const report = () => newDailyReport('2026-10-21', [{ id: 'emb', name: 'Embalagem' }, { id: 'corte', name: 'Corte' }]);
 const parse = text => parseManualProductionSource(text, { rows: report().rows, shift: '2º Turno', sectorName: 'LSM' });
 const message = `📊 *RELATÓRIO DE PRODUÇÃO*
@@ -21,6 +21,26 @@ const message = `📊 *RELATÓRIO DE PRODUÇÃO*
 📋 *Total: 1 ocorrência*
 1 afastamento`;
 describe('manual production source import', () => {
+  it('recognizes the exact combined date/shift header shown by the operator', () => {
+    const source = parse('📊 *RELATÓRIO DE PRODUÇÃO*\n📅 Data: 19/10/2026 | 🔄 Turno: 1º\n👤 Supervisor: Jader\n📦 *EMBALAGEM*\n▪ Peças embaladas: 1.747');
+    expect(source.errors).toEqual([]);
+    expect(source.date).toBe('2026-10-19');
+    expect(source.entries).toMatchObject([{ rowKey: 'emb', value: '1747', shift: '1º Turno', shiftExplicit: true }]);
+    expect(source.supervisors).toEqual({ '1º Turno': 'Jader' });
+    expect(automaticManualImportIssue(source, report())).toBe('');
+  });
+  it('accepts inline metadata with ISO dates and checks leap days without accepting trailing garbage', () => {
+    expect(parse('Data: 2026-10-19 | Turno: 2º | Supervisor: Gil\nPeças embaladas: 15').errors).toEqual([]);
+    expect(parse('Data: 29/02/2024 | Turno: 1º\nPeças embaladas: 15').date).toBe('2024-02-29');
+    expect(parse('Data: 29/02/2026 | Turno: 1º\nPeças embaladas: 15').errors[0]).toContain('inválida');
+    expect(parse('Data: 19/10/2026 lixo | Turno: 1º\nPeças embaladas: 15').errors[0]).toContain('inválida');
+  });
+  it('requires source date and explicit shifts for automatic image registration', () => {
+    expect(automaticManualImportIssue(parse('Turno: 1º\nPeças embaladas: 10'), report())).toContain('data');
+    expect(automaticManualImportIssue(parse('Data: 21/10/2026\nPeças embaladas: 10'), report())).toContain('turno');
+    expect(automaticManualImportIssue(parse('Data: 21/10/2026\nPeças embaladas\n1º Turno: 10 peças\n2º Turno: 20 peças\nTotal: 30 peças'), report())).toBe('');
+    expect(automaticManualImportIssue(parse('Data: 21/10/2026 | Turno: 1º\nProduto desconhecido: 10 peças'), report())).toContain('item');
+  });
   it('reads the two-shift message without double counting totals or absence occurrences', () => {
     const source = parse(message);
     expect(source.errors).toEqual([]);

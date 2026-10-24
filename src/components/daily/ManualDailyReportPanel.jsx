@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { useAuth } from '@/lib/AuthContext';
 import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { manualReportCommand, reportRequestId } from '@/lib/manualDailyReportService';
+import { registerManualProductionImport } from '@/lib/manualProductionImportService';
 import { ABSENCE_TYPES, REPORT_SHIFTS, REPORT_UNITS, REPORT_MESSAGE_MODES, hydrateDailyReport, editPackaging, validateDailyReport, reportProductionRows, buildManualReportText } from '@/lib/manualDailyReport';
 import { analyzeGoalProgress, summaryFromGoalProgress } from '@/lib/goalProgress';
 import { getProductionUnitForCell } from '@/lib/productionUnitRules';
@@ -37,6 +38,7 @@ export default function ManualDailyReportPanel({ date, onDateChange, goalContext
   const [report, setReport] = useState(null);
   const [revision, setRevision] = useState(0);
   const [saving, setSaving] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [preview, setPreview] = useState('');
   const [conflictReport, setConflictReport] = useState(null);
@@ -57,6 +59,7 @@ export default function ManualDailyReportPanel({ date, onDateChange, goalContext
   const baseReport = useRef(null);
   const latestDraft = useRef(null);
   const savingLock = useRef(false);
+  const importPending = useRef(null);
   const snapshot = useQuery({ queryKey: ['manual-daily-report', scope.id, scope.generation, user.id, user.permission_version, date],
     queryFn: ({ signal }) => manualReportCommand({ date, signal }), enabled: active, retry: false, staleTime: 15000, refetchOnWindowFocus: false });
   const cells = snapshot.data?.cells || empty;
@@ -119,6 +122,34 @@ export default function ManualDailyReportPanel({ date, onDateChange, goalContext
     const value = generate(); if (value == null) return;
     try { if (navigator.share) await navigator.share({ title: 'Relatório de Produção', text: value }); else await navigator.clipboard.writeText(value); }
     catch (error) { if (error.name !== 'AbortError') toast.error('Use Copiar relatório para compartilhar a mensagem.'); }
+  };
+  const registerImport = async (analysis, { signal } = {}) => {
+    if (savingLock.current || !canWrite) throw new Error('Aguarde o salvamento em andamento.');
+    const targetDate = analysis.date || date;
+    const targetKey = 'manual-daily-report-v1/' + user.id + '/' + scope.id + '/' + targetDate;
+    const signature = JSON.stringify({ analysis, report, revision });
+    if (importPending.current?.signature !== signature) importPending.current = { signature };
+    savingLock.current = true; setImporting(true);
+    try {
+      const data = await registerManualProductionImport({ analysis, current: { report, revision, baseReport: baseReport.current }, draft: storedDraft(targetKey), pending: importPending.current, signal });
+      if (!data.importSummary.registered) {
+        importPending.current = null;
+        toast.info('Os turnos reconhecidos já estão registrados nesta data. Nenhuma quantidade foi adicionada.');
+        return data;
+      }
+      client.setQueryData(['manual-daily-report', scope.id, scope.generation, user.id, user.permission_version, targetDate], data);
+      try { localStorage.removeItem(targetKey); } catch { /* The confirmed result is authoritative. */ }
+      importPending.current = null;
+      if (targetDate === date) {
+        setReport(data.report); setRevision(data.revision); baseReport.current = data.report;
+        setDirty(false); latestDraft.current = null; pending.current = null; setPreview(''); setConflictReport(null);
+      }
+      void Promise.all([client.invalidateQueries({ queryKey: ['production'] }), client.invalidateQueries({ queryKey: ['daily-summary-year-bounds'] })]).catch(() => {});
+      onSaved?.();
+      toast.success('Produção registrada em ' + targetDate.split('-').reverse().join('/') + '.' + (data.importSummary.skipped ? ' Dados já lançados foram preservados.' : ''));
+      if (targetDate !== date) onDateChange(targetDate);
+      return data;
+    } finally { savingLock.current = false; setImporting(false); }
   };
   const save = async () => {
     if (savingLock.current || !canWrite) return;
@@ -194,13 +225,13 @@ export default function ManualDailyReportPanel({ date, onDateChange, goalContext
   return <div className="min-w-0 space-y-5 p-4 [&_button]:min-h-11 sm:p-5 sm:[&_button]:min-h-9">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div><h2 className="flex items-center gap-2 text-lg font-bold"><ClipboardPenLine className="size-5 text-primary" />Relatório de produção manual</h2><p className="mt-1 max-w-3xl text-xs leading-relaxed text-muted-foreground">Informe somente a produção que ainda não foi apontada na coleta. Salvar novamente corrige este relatório. Os lançamentos manuais somam ao Resumo Diário, sem gerar leituras de peças.</p></div>
-      <span role="status" className="text-xs font-semibold">{saving ? 'Salvando…' : dirty ? 'Rascunho neste aparelho · alterações não salvas' : revision ? 'Salvo no banco · revisão ' + revision : 'Novo relatório'}</span>
+      <span role="status" className="text-xs font-semibold">{importing ? 'Registrando produção da imagem…' : saving ? 'Salvando…' : dirty ? 'Rascunho neste aparelho · alterações não salvas' : revision ? 'Salvo no banco · revisão ' + revision : 'Novo relatório'}</span>
     </div>
     {previousDraft && <section aria-label="Rascunho anterior preservado" className="space-y-2 rounded-xl border border-amber-500/40 p-3 text-sm"><p>Há um rascunho anterior neste aparelho. Ele não substituiu os dados confirmados. Confira abaixo e transfira os campos que deseja corrigir.</p><details><summary className="cursor-pointer font-semibold">Conferir rascunho anterior</summary><pre className="mt-2 whitespace-pre-wrap break-words font-sans text-xs">{buildManualReportText(previousDraft, { sectorName: scope.name })}</pre></details><Button variant="outline" size="sm" onClick={() => { try { localStorage.removeItem(draftKey + '/previous'); } catch { /* The in-memory copy can still be dismissed. */ } setPreviousDraft(null); }}>Descartar cópia do rascunho anterior</Button></section>}
     {conflictReport && <div role="alert" className="space-y-2 rounded-xl border border-amber-500/40 p-3 text-sm"><p>Há alterações simultâneas no mesmo campo. Seu rascunho foi preservado. Confira os valores salvos e ajuste o campo antes de salvar novamente. Recarregar salvo substitui seu rascunho pelos dados confirmados.</p><details><summary className="cursor-pointer font-semibold">Conferir relatório salvo</summary><pre className="mt-2 whitespace-pre-wrap break-words font-sans text-xs">{buildManualReportText(conflictReport, { sectorName: scope.name })}</pre></details></div>}
     {snapshot.error && <p role="alert" className="text-sm text-destructive">{snapshot.error.message}</p>}
     {!canWrite && <p className="rounded-lg border p-3 text-sm">Consulta do relatório. Seu perfil não permite registrar produção manual.</p>}
-    <fieldset disabled={!canWrite || saving} className="space-y-5 disabled:opacity-80">
+    <fieldset disabled={!canWrite || saving || importing} className="space-y-5 disabled:opacity-80">
       <div className="grid gap-3 sm:grid-cols-3">
         <label className="space-y-1 text-xs font-semibold">Data<Input className={numericControl} aria-label="Data do relatório manual" type="date" value={date} onChange={e => e.target.value && onDateChange(e.target.value)} /></label>
         <label className="space-y-1 text-xs font-semibold">Turno<select aria-label="Turno do relatório manual" className={control} value={report.shift} onChange={e => { setSelected([]); edit(old => ({ ...old, shift: e.target.value })); }}>{REPORT_SHIFTS.map(s => <option key={s}>{s}</option>)}</select></label>
@@ -208,7 +239,7 @@ export default function ManualDailyReportPanel({ date, onDateChange, goalContext
       </div>
       {Object.keys(snapshot.data?.supervisor_defaults || {}).length > 0 && <p className="text-xs leading-relaxed text-muted-foreground">Para um novo dia, os supervisores são sugeridos pelos últimos lançamentos do mesmo turno neste setor. Confira o responsável antes de salvar. Os nomes de relatórios já salvos são preservados.</p>}
       <div aria-label="Supervisores por turno" className="grid gap-2 sm:grid-cols-3">{REPORT_SHIFTS.map(shift => <div key={shift} className="rounded-lg border p-3 text-sm"><span className="block text-xs text-muted-foreground">{shift}</span><span className="font-semibold">{report.supervisors[shift] || 'Responsável não informado'}</span>{!revision && snapshot.data?.supervisor_default_dates?.[shift] && <span className="mt-1 block text-xs text-muted-foreground">Sugestão do relatório de {snapshot.data.supervisor_default_dates[shift].split('-').reverse().join('/')}</span>}</div>)}</div>
-      {canWrite && <ManualProductionImport report={report} sectorName={scope.name} active={active} disabled={saving} onApply={next => { edit(next); toast.success('Produção preenchida. Confira e salve o relatório.'); }} />}
+      {canWrite && <ManualProductionImport report={report} sectorName={scope.name} active={active} disabled={saving} onRegister={registerImport} onApply={next => { edit(next); toast.success('Produção preenchida. Confira e salve o relatório.'); }} />}
       <label className="block space-y-1 text-xs font-semibold">Preencher produção de<select aria-label="Seção de produção do relatório" className={control} value={sectionFilter} onChange={event => setSectionFilter(event.target.value)}><option value="all">Todas as seções</option>{[...new Set(report.rows.map(row => row.section))].map(section => <option key={section}>{section}</option>)}</select><span className="block font-normal text-muted-foreground">Escolha uma seção para preencher no celular. O relatório conserva os dados das demais seções e turnos.</span></label>
       <div className="grid min-w-0 gap-4 xl:grid-cols-2">
         {[...new Set(report.rows.filter(r => r.section !== 'Embalagem' && (sectionFilter === 'all' || r.section === sectionFilter)).map(r => r.section))].map(section => <section key={section} className="min-w-0 rounded-xl border border-border bg-card p-4">
@@ -250,11 +281,11 @@ export default function ManualDailyReportPanel({ date, onDateChange, goalContext
     <section aria-label="Opções da mensagem" className="space-y-3 rounded-xl border p-3">
       <label className="block space-y-1 text-xs font-semibold">Formato da mensagem<select aria-label="Formato da mensagem" className={control} value={messageMode} onChange={event => { setMessageMode(event.target.value); setPreview(''); }}>{Object.entries(REPORT_MESSAGE_MODES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
       <p className="text-xs leading-relaxed text-muted-foreground">{messageMode === 'day' ? 'Consolida todos os turnos informados nesta data.' : messageMode === 'shift' ? `Gera somente ${report.shift}, sem alterar a produção salva dos outros turnos.` : 'Digite uma nova mensagem para o turno selecionado. Esse texto é salvo no relatório; os indicadores continuam usando somente os campos numéricos de produção.'}</p>
-      {messageMode === 'custom' && <label className="block space-y-1 text-xs font-semibold">Mensagem · {report.shift}<textarea aria-label={'Texto da mensagem · ' + report.shift} className={control + ' min-h-48'} maxLength={10000} disabled={!canWrite || saving} value={report.customMessages?.[report.shift] || ''} onChange={event => edit(old => ({ ...old, customMessages: { ...old.customMessages, [old.shift]: event.target.value } }))} /><span className="block text-right font-normal text-muted-foreground">{(report.customMessages?.[report.shift] || '').length.toLocaleString('pt-BR')} / 10.000 caracteres</span></label>}
+      {messageMode === 'custom' && <label className="block space-y-1 text-xs font-semibold">Mensagem · {report.shift}<textarea aria-label={'Texto da mensagem · ' + report.shift} className={control + ' min-h-48'} maxLength={10000} disabled={!canWrite || saving || importing} value={report.customMessages?.[report.shift] || ''} onChange={event => edit(old => ({ ...old, customMessages: { ...old.customMessages, [old.shift]: event.target.value } }))} /><span className="block text-right font-normal text-muted-foreground">{(report.customMessages?.[report.shift] || '').length.toLocaleString('pt-BR')} / 10.000 caracteres</span></label>}
     </section>
     <div className="flex flex-wrap items-center gap-2">
-      {canWrite && <Button onClick={save} disabled={saving || (!dirty && revision > 0)}><Save className="mr-2 size-4" />{saving ? 'Salvando…' : 'Salvar / atualizar relatório'}</Button>}
-      <Button className="min-h-11 w-full sm:w-auto" variant="outline" onClick={reload} disabled={saving}><RefreshCw className="mr-2 size-4" />Recarregar salvo</Button>
+      {canWrite && <Button onClick={save} disabled={saving || importing || (!dirty && revision > 0)}><Save className="mr-2 size-4" />{saving ? 'Salvando…' : 'Salvar / atualizar relatório'}</Button>}
+      <Button className="min-h-11 w-full sm:w-auto" variant="outline" onClick={reload} disabled={saving || importing}><RefreshCw className="mr-2 size-4" />Recarregar salvo</Button>
       <Button className="min-h-11 w-full sm:w-auto" variant="outline" onClick={generate}><FileText className="mr-2 size-4" />Gerar relatório</Button>
       <label className="inline-flex items-center gap-2 px-2 text-xs"><input type="checkbox" checked={withGoals && messageMode !== 'custom'} disabled={messageMode === 'custom' || (!goalsReady && !withGoals)} onChange={e => { setWithGoals(e.target.checked); setPreview(''); }} />Incluir metas</label>
       <ExportReportMenu getReport={() => { if (messageMode !== 'custom' && withGoals && !goalsReady) throw new Error('Atualize as metas ou gere o relatório sem metas.'); return createManualDailyReportExport(validateDailyReport(report), { ...textOptions, generatedBy:user.name }); }} />
