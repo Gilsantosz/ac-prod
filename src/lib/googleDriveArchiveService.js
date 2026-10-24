@@ -146,3 +146,12 @@ export async function downloadGoogleDriveBackup(backupFileId) {
   if (!(data instanceof Blob)) throw new Error(data?.error || 'Arquivo do Drive indisponível.');
   return data;
 }
+
+export async function connectGoogleDriveArchive() {
+  const { data, error } = await supabase.functions.invoke('drive-production-retention', { body: { operation: 'begin_oauth' } });
+  if (error || !data?.success) throw new Error(await getFunctionErrorMessage(error, 'Falha ao iniciar a conexão com o Drive.'));
+  const url = new URL(data.url);
+  if (url.origin !== 'https://accounts.google.com' || url.pathname !== '/o/oauth2/v2/auth'
+    || url.searchParams.get('scope') !== 'https://www.googleapis.com/auth/drive.file') throw new Error('Destino OAuth inválido.');
+  return url.href;
+}
