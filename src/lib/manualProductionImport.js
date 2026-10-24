@@ -1,4 +1,5 @@
 import { normalizedName, REPORT_SHIFTS, validateDailyReport } from './manualDailyReport';
+import { manualImportPeopleIssue } from './manualProductionImportPeople';
 
 export const MANUAL_IMPORT_MAX_TEXT = 24000;
 function clean(value) {
@@ -41,7 +42,8 @@ function rowCandidates(label, section, rows) {
 }
 
 const selectedAbsences = analysis => (analysis.absences || []).filter(item => item.selected !== false);
-const samePerson = (a, b) => Boolean((a.employee_id && a.employee_id === b.employee_id) || (a.operator_id && a.operator_id === b.operator_id) || comparable(a.name) === comparable(b.name));
+const unlinkedSourceMatch = (old, incoming) => !old.employee_id && !old.operator_id && incoming.matchFrom === 'unique' && incoming.sourceName && old.shift === incoming.shift && comparable(old.name) === comparable(incoming.sourceName);
+const samePerson = (a, b) => Boolean((a.employee_id && a.employee_id === b.employee_id) || (a.operator_id && a.operator_id === b.operator_id) || comparable(a.name) === comparable(b.name) || unlinkedSourceMatch(a, b) || unlinkedSourceMatch(b, a));
 const metadataFields = ['atrLots', 'evidencePattern', 'notes'];
 function calendarDate(value) {
   const match = /^(?:(\d{2})\/(\d{2})\/(\d{4})|(\d{4})-(\d{2})-(\d{2}))$/.exec(value);
@@ -71,6 +73,27 @@ function parseAbsence(line, shift, shiftExplicit, index, result) {
   if (type === 'parcial' && !hours) result.warnings.push(`Informe as horas de falta parcial de ${name} na prévia.`);
 }
 
+function absenceGroupHeader(line) {
+  const match = /^(.+?)\s*:\s*(\d+)\s+(faltas?\s+parcia(?:l|is)|faltas?|afastamentos?)\s*(?:[—–-]\s*(.*))?$/i.exec(line);
+  if (!match) return null;
+  const type = normalizedName(match[3]);
+  return { cell: match[1].trim(), count: Number(match[2]), type: /parci/.test(type) ? 'falta parcial' : /^afast/.test(type) ? 'afastamento' : 'falta', tail: match[4] || '' };
+}
+
+function addAbsenceGroupNames(group, text, result, shared = false) {
+  const [names, ...details] = text.split(/\s+·\s+/);
+  if (shared) group.details = details;
+  // Whitespace belongs to a full name. Only explicit list separators divide
+  // people; a conjunction divides names only in a declared multi-person group.
+  const separator = group.count > 1 ? /[\/;,|]+|\s+(?:e|&)\s+/i : /[\/;,|]+/;
+  for (const raw of names.split(separator)) {
+    const name = raw.replace(/^\s*\d{1,3}\s*[.)]\s*/, '').trim();
+    if (!name) continue;
+    if (!/^\p{L}/u.test(name) || name.includes(':')) { result.errors.push(`Confira o nome no Absenteísmo de ${group.cell}: ${name.slice(0, 120)}`); continue; }
+    group.people.push({ name, details: shared ? [] : details });
+  }
+}
+
 /** Recognize explicit quantities only. Ambiguous labels and day totals require review. */
 export function parseManualProductionSource(value, { rows, shift = REPORT_SHIFTS[0], sectorName = '' }) {
   const text = String(value || '');
@@ -80,8 +103,19 @@ export function parseManualProductionSource(value, { rows, shift = REPORT_SHIFTS
   const totals = [], sections = [...new Set(rows.map(row => row.section))];
   let currentRow = null, currentLabel = '', currentShift = shift, explicitShift = false, section = '', absences = false;
   let itemBlock = false, sectionStart = 0, leroy = false;
-  let absenceBlock = null;
+  let absenceBlock = null, absenceGroup = null;
+  const finishAbsenceGroup = () => {
+    if (!absenceGroup) return;
+    const group = absenceGroup;
+    absenceGroup = null;
+    if (group.count > 200 || group.people.length !== group.count) result.errors.push(`Confira o Absenteísmo de ${group.cell}: foram informadas ${group.count} ocorrência(s), mas lidos ${group.people.length} nome(s).`);
+    for (const [personIndex, person] of group.people.entries()) {
+      const details = [...person.details, ...group.details];
+      parseAbsence(`${group.cell}: 1 ${group.type} — ${person.name}${details.length ? ' · ' + details.join(' · ') : ''}`, group.shift, group.shiftExplicit, `${group.index}-${personIndex}`, result);
+    }
+  };
   const finishAbsences = () => {
+    finishAbsenceGroup();
     if (!absenceBlock) return;
     const count = result.absences.length - absenceBlock.start;
     if (absenceBlock.empty && (count > 0 || absenceBlock.total > 0)) result.errors.push('O Absenteísmo informa nenhuma falta, mas também contém ocorrências. Confira a mensagem.');
@@ -100,6 +134,7 @@ export function parseManualProductionSource(value, { rows, shift = REPORT_SHIFTS
     const source = line.slice(0, 200), name = comparable(line);
     const dateMatch = /^data\s*:\s*(?:(\d{2})\/(\d{2})\/(\d{4})|(\d{4})-(\d{2})-(\d{2}))\s*$/i.exec(line);
     if (/^data\s*:/i.test(line)) {
+      finishAbsenceGroup();
       if (!dateMatch) { result.errors.push('A data encontrada é inválida. Use dd/mm/aaaa.'); continue; }
       const date = dateMatch[4] ? `${dateMatch[4]}-${dateMatch[5]}-${dateMatch[6]}` : `${dateMatch[3]}-${dateMatch[2]}-${dateMatch[1]}`;
       const parsedDate = new Date(date + 'T12:00:00Z');
@@ -108,16 +143,19 @@ export function parseManualProductionSource(value, { rows, shift = REPORT_SHIFTS
       result.date = date; continue;
     }
     if (/^setor\s*:/i.test(line)) {
+      finishAbsenceGroup();
       if (sectorName && comparable(line.split(':').slice(1).join(':')) !== comparable(sectorName)) result.errors.push('O setor da mensagem difere do setor aberto. Confira o setor ou corrija o texto.');
       continue;
     }
     if (/^(?:turno\s*:|[123]\s*[º°oª]?\s*turno\s*$)/i.test(line)) {
+      finishAbsenceGroup();
       const parsed = shiftFor(line.replace(/^turno\s*:\s*/i, '') + (/^turno\s*:/i.test(line) ? ' Turno' : ''));
       if (parsed) { currentShift = parsed; explicitShift = true; declaredShifts.add(parsed); }
       else result.errors.push('O turno não foi identificado. Use 1º, 2º ou 3º Turno.');
       continue;
     }
     if (/^supervisor\s*:/i.test(line)) {
+      finishAbsenceGroup();
       const supervisor = line.replace(/^supervisor\s*:\s*/i, '').trim();
       if (supervisor && !/^n[aã]o informado$/i.test(supervisor)) {
         if (supervisor.length > 120) result.errors.push('O nome do supervisor deve ter até 120 caracteres.');
@@ -127,10 +165,10 @@ export function parseManualProductionSource(value, { rows, shift = REPORT_SHIFTS
       continue;
     }
     const lots = /^(?:ATR\s*[·—–-]\s*)?Lotes em opera[çc][aã]o\s*:\s*(.+)$/i.exec(line);
-    if (lots) { result.atrLots = lots[1].trim(); continue; }
+    if (lots) { finishAbsenceGroup(); result.atrLots = lots[1].trim(); continue; }
     const evidence = /^(?:Linha Evid[eê]ncia\s*[·—–-]\s*)?Padr[aã]o\s*:\s*(.+)$/i.exec(line);
-    if (evidence) { result.evidencePattern = evidence[1].trim(); continue; }
-    if (/^observa[çc][oõ]es\s*:/i.test(line)) { result.notes = line.replace(/^observa[çc][oõ]es\s*:\s*/i, ''); continue; }
+    if (evidence) { finishAbsenceGroup(); result.evidencePattern = evidence[1].trim(); continue; }
+    if (/^observa[çc][oõ]es\s*:/i.test(line)) { finishAbsenceGroup(); result.notes = line.replace(/^observa[çc][oõ]es\s*:\s*/i, ''); continue; }
     if (/^absenteismo\b/.test(name)) { finishAbsences(); absenceBlock = { start: result.absences.length, total: null, empty: false }; absences = true; currentRow = null; currentLabel = ''; continue; }
     const nextLeroy = /^seccionadora leroy(?: producao.*)?$/.test(name);
     // A machine number in this heading identifies the line, never production.
@@ -141,13 +179,24 @@ export function parseManualProductionSource(value, { rows, shift = REPORT_SHIFTS
       // Legacy production messages explicitly emit this line when nobody is
       // absent. It is a zero statement, never a person or a request to clear
       // absences already stored for another shift or an ongoing leave.
-      if (/^(?:nenhum(?:a|as|s)?\s+(?:faltas?|ausencias?|ocorrencias?)(?:\s+(?:registrad[ao]s?|informad[ao]s?))?|sem\s+(?:faltas?|ausencias?|ocorrencias?)(?:\s+de absenteismo)?|0\s+(?:faltas?|ausencias?|ocorrencias?))$/.test(name)) { absenceBlock.empty = true; continue; }
+      if (/^(?:nenhum(?:a|as|s)?\s+(?:faltas?|ausencias?|ocorrencias?)(?:\s+(?:registrad[ao]s?|informad[ao]s?))?|sem\s+(?:faltas?|ausencias?|ocorrencias?)(?:\s+de absenteismo)?|0\s+(?:faltas?|ausencias?|ocorrencias?))$/.test(name)) { finishAbsenceGroup(); absenceBlock.empty = true; continue; }
       const total = /^total\s*:\s*(\d+)\s*(?:faltas?|ocorr[eê]ncias?|afastamentos?)\s*$/i.exec(line);
       if (total) {
+        finishAbsenceGroup();
         if (absenceBlock.total != null && absenceBlock.total !== Number(total[1])) result.errors.push('Há totais diferentes no mesmo bloco de Absenteísmo. Confira a mensagem.');
         absenceBlock.total = Number(total[1]);
       }
-      else parseAbsence(line, currentShift, explicitShift && declaredShifts.size === 1, index, result);
+      else {
+        const header = absenceGroupHeader(line);
+        if (header) {
+          finishAbsenceGroup();
+          absenceGroup = { ...header, people: [], details: [], shift: currentShift, shiftExplicit: explicitShift && declaredShifts.size === 1, index };
+          addAbsenceGroupNames(absenceGroup, header.tail, result, true);
+        } else if (/^\d+\s+(?:faltas?|afastamentos?|ocorrencias?)/.test(name)) {
+          finishAbsenceGroup(); // Generated breakdown, never another person.
+        } else if (absenceGroup) addAbsenceGroupNames(absenceGroup, line, result);
+        else parseAbsence(line, currentShift, explicitShift && declaredShifts.size === 1, index, result);
+      }
       continue;
     }
     if (/^(relatorio de producao|metas)/.test(name)) continue;
@@ -255,6 +304,8 @@ export function missingManualProductionImport(report, analysis, recorded = repor
 /** Replace reviewed field values, preserving other shifts and existing absence records. */
 export function applyManualProductionImport(report, analysis) {
   if (analysis.errors.length) throw new Error(analysis.errors[0]);
+  const peopleIssue = manualImportPeopleIssue(analysis);
+  if (peopleIssue) throw new Error(peopleIssue);
   if (analysis.date && analysis.date !== report.date) throw new Error('Selecione no relatório a mesma data da imagem ou mensagem antes de importar.');
   const entries = analysis.entries.filter(entry => entry.selected);
   const absences = selectedAbsences(analysis);
@@ -284,7 +335,7 @@ export function applyManualProductionImport(report, analysis) {
     if (String(item.reason || '').length > 2000) throw new Error(`A justificativa de ${item.name} deve ter até 2.000 caracteres.`);
     if (additions.some(existing => samePerson(existing, item))) throw new Error(`${item.name} aparece mais de uma vez no Absenteísmo. Confira a mensagem.`);
     if ((report.absences || []).some(existing => samePerson(existing, item))) continue;
-    const { selected: _selected, source: _source, shiftExplicit: _explicit, id: _id, ...absence } = item;
+    const { selected: _selected, source: _source, shiftExplicit: _explicit, id: _id, sourceName: _sourceName, personMatch: _personMatch, personCandidates: _candidates, registeredCell: _registeredCell, matchFrom: _matchFrom, ...absence } = item;
     if (absence.started_on && absence.started_on > report.date) throw new Error(`Confira o início da ausência de ${absence.name}.`);
     additions.push({ ...absence, id: crypto.randomUUID(), started_on: absence.started_on || report.date, ended_on: absence.ended_on || null });
   }

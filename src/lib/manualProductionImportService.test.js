@@ -4,7 +4,8 @@ import { parseManualProductionSource } from './manualProductionImport';
 const mocks = vi.hoisted(() => ({ command: vi.fn(), scope: { id: 'lsm', generation: 1, accountId: 'actor' } }));
 vi.mock('./manualDailyReportService', () => ({ manualReportCommand: mocks.command, reportRequestId: () => crypto.randomUUID() }));
 vi.mock('./sectorWorkspaceRuntime.mjs', () => ({ getWorkspaceContext: () => mocks.scope, workspaceError: () => Object.assign(new Error('Setor mudou'), { code: 'SECTOR_CONTEXT_CHANGED' }) }));
-import { registerManualProductionImport } from './manualProductionImportService';
+import { registerManualProductionImport, prepareManualProductionImportPeople } from './manualProductionImportService';
+import { jaderGroupedAbsences } from '../test/fixtures/manualProductionReport';
 const cells = [{ id: 'emb', name: 'Embalagem' }];
 const base = date => newDailyReport(date, cells);
 const snapshot = (date, report = null, revision = 0) => ({ date, sector_id: 'lsm', report, revision, can_write: true, cells, leaves: [] });
@@ -121,4 +122,33 @@ it('does not write for a viewer or malformed source', async () => {
   const invalid = analysis(); invalid.entries[0].value = '12.5';
   await expect(registerManualProductionImport({ analysis: invalid, current: current() })).rejects.toThrow('quantidade');
   expect(mocks.command.mock.calls.some(([a]) => a.report)).toBe(false);
+});
+it('loads the roster of the source day, registers full names and IDs per shift, and skips a resend', async () => {
+  let stored = null, revision = 0;
+  const people = [{ employee_id: 'osmani', operator_id: 'op-osmani', name: 'Osmani Silva Santos', registration: 'TEST-1', cell_name: 'ADM', shift: '1º Turno' }, { employee_id: 'vanessa', operator_id: 'op-vanessa', name: 'Vanessa Targino Campos da Silva', registration: 'TEST-2', cell_name: 'Almoxarifado', shift: '1º Turno' }];
+  mocks.command.mockImplementation(async args => {
+    if (args.report) { stored = args.report; revision++; }
+    return { ...snapshot(args.date, stored, revision), people };
+  });
+  const source = parseManualProductionSource(jaderGroupedAbsences, { rows: base('2026-10-21').rows });
+  const prepared = await prepareManualProductionImportPeople(source);
+  expect(prepared.absences).toMatchObject([{ employee_id: 'osmani', name: people[0].name, shift: '1º Turno' }, { employee_id: 'vanessa', name: people[1].name }]);
+  const result = await registerManualProductionImport({ analysis: prepared, current: current() });
+  expect(result.report.absences).toHaveLength(2);
+  expect(result.report.absences[0]).toMatchObject({ employee_id: 'osmani', operator_id: 'op-osmani', cell_name: 'Embalagem', registration: 'TEST-1' });
+  expect(result.report.absences[0]).not.toHaveProperty('personCandidates');
+  expect((await registerManualProductionImport({ analysis: source, current: current() })).importSummary.registered).toBe(0);
+  expect(mocks.command.mock.calls.every(([args]) => args.date === '2026-10-21')).toBe(true);
+  expect(mocks.command.mock.calls.filter(([args]) => args.report)).toHaveLength(1);
+});
+it('requires a person choice instead of saving an ambiguous or unregistered name', async () => {
+  mocks.command.mockResolvedValue({ ...snapshot('2026-10-21'), people: [] });
+  const source = parseManualProductionSource(jaderGroupedAbsences, { rows: base('2026-10-21').rows });
+  await expect(registerManualProductionImport({ analysis: source, current: current() })).rejects.toMatchObject({ code: 'MANUAL_IMPORT_PEOPLE_REVIEW', analysis: expect.any(Object) });
+  expect(mocks.command.mock.calls.some(([args]) => args.report)).toBe(false);
+});
+it('ignores a roster lookup after the selected sector changes', async () => {
+  mocks.command.mockImplementation(async args => { mocks.scope = { ...mocks.scope, generation: 2 }; return snapshot(args.date); });
+  const source = parseManualProductionSource(jaderGroupedAbsences, { rows: base('2026-10-21').rows });
+  await expect(prepareManualProductionImportPeople(source)).rejects.toMatchObject({ code: 'SECTOR_CONTEXT_CHANGED' });
 });

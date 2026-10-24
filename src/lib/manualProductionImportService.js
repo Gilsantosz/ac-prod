@@ -3,6 +3,25 @@ import { missingManualProductionImport } from './manualProductionImport';
 import { mergeDailyReportSnapshot } from './manualDailyReportMerge';
 import { manualReportCommand, reportRequestId } from './manualDailyReportService';
 import { getWorkspaceContext, workspaceError } from './sectorWorkspaceRuntime.mjs';
+import { resolveManualImportPeople, manualImportPeopleIssue } from './manualProductionImportPeople';
+
+function checkedPeople(analysis, data) {
+  const resolved = resolveManualImportPeople(analysis, data);
+  const issue = manualImportPeopleIssue(resolved);
+  if (issue) throw Object.assign(new Error(issue), { code: 'MANUAL_IMPORT_PEOPLE_REVIEW', analysis: resolved });
+  return resolved;
+}
+
+export async function prepareManualProductionImportPeople(analysis, { signal } = {}) {
+  if (!analysis.date || !(analysis.absences || []).some(item => item.selected !== false)) return analysis;
+  const captured = getWorkspaceContext();
+  const data = await manualReportCommand({ date: analysis.date, signal });
+  const current = getWorkspaceContext();
+  if (!captured?.id || captured.id !== current?.id || captured.generation !== current?.generation || captured.accountId !== current?.accountId) throw workspaceError();
+  if (signal?.aborted) throw new DOMException('Importação cancelada.', 'AbortError');
+  if (!data.can_write) throw new Error('Seu perfil não permite lançar produção manual.');
+  return resolveManualImportPeople(analysis, data);
+}
 
 /** Use the existing revision-checked RPC, including for an image of another day.
  * pending retains the exact command after an uncertain network response. */
@@ -29,7 +48,8 @@ export async function registerManualProductionImport({ analysis, current, draft,
         report = mergeDailyReportSnapshot(local.baseReport, local.report, data);
       }
     } else report = base;
-    const prepared = missingManualProductionImport(report, analysis, base);
+    pending.analysis = checkedPeople(analysis, data);
+    const prepared = missingManualProductionImport(report, pending.analysis, base);
     if (!prepared.registered) return { ...data, importSummary: { registered: 0, skipped: prepared.skipped } };
     pending.base = base;
     pending.local = report;
@@ -43,7 +63,8 @@ export async function registerManualProductionImport({ analysis, current, draft,
     const latest = await manualReportCommand({ date, signal });
     assertActive();
     const local = mergeDailyReportSnapshot(pending.base, pending.local, latest);
-    const prepared = missingManualProductionImport(local, analysis, hydrateDailyReport(date, latest));
+    pending.analysis = checkedPeople(pending.analysis || analysis, latest);
+    const prepared = missingManualProductionImport(local, pending.analysis, hydrateDailyReport(date, latest));
     if (!prepared.registered) return { ...latest, importSummary: { registered: 0, skipped: prepared.skipped } };
     pending.base = hydrateDailyReport(date, latest);
     pending.local = local;
