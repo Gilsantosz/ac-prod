@@ -52,6 +52,8 @@ try {
  await db.exec("ALTER TABLE public.profiles ADD COLUMN name text DEFAULT 'Synthetic profile'; ALTER TABLE public.operators ADD COLUMN active boolean DEFAULT true");
  const migration=await readFile(new URL('../../supabase/migrations/20261012043208_people_capacity_pilot.sql',import.meta.url),'utf8');
  await db.exec(migration); checks++;
+ const commandBeforeVacationPatch=await scalar("SELECT md5(pg_get_functiondef('private.hr_command(uuid,text,text,jsonb,integer)'::regprocedure))");
+ await db.exec(await readFile(new URL('../../supabase/migrations/20261024024626_people_vacation_edit_audit.sql',import.meta.url),'utf8')); checks++;
  equal(await scalar("SELECT count(*)::int FROM pg_tables WHERE schemaname='public' AND tablename LIKE 'hr\\_%' ESCAPE '\\' AND rowsecurity"),19);
  equal(await scalar("SELECT count(*)::int FROM pg_tables WHERE schemaname='private' AND tablename LIKE 'hr\\_%' ESCAPE '\\' AND rowsecurity"),4);
  equal(await scalar("SELECT has_table_privilege('authenticated','public.hr_employments','SELECT')"),false);
@@ -207,9 +209,10 @@ try {
  const secondReq=await command('vacation',{id:second.id,status:'requested'},'transition',second.revision);
  const secondApproved=await command('vacation',{id:second.id,status:'approved'},'transition',secondReq.record.revision);
  equal(secondApproved.record.status,'approved');
- await denied(()=>command('vacation',{id:draft.id,end_date:plus(dates.first,15)},'save',approved.record.revision),/HR_BALANCE_CHANGED/);
+ await denied(()=>command('vacation',{id:draft.id,end_date:plus(dates.first,15),change_reason:'Synthetic documented date correction'},'save',approved.record.revision),/HR_BALANCE_CHANGED/);
  await denied(()=>command('vacation',{id:draft.id,abono_days:0},'save',approved.record.revision),/HR_PAID_ABONO_LOCKED/);
- const secondCancelled=await command('vacation',{id:second.id},'cancel',secondApproved.record.revision);
+ await denied(()=>command('vacation',{id:second.id},'cancel',secondApproved.record.revision),/HR_VACATION_CHANGE_REASON_REQUIRED/);
+ const secondCancelled=await command('vacation',{id:second.id,change_reason:'Synthetic documented cancellation'},'cancel',secondApproved.record.revision);
  equal(secondCancelled.record.status,'cancelled');
  await db.exec('RESET ROLE');
  // Trusted fixture simulates time passing; no real data or public API clock override.
@@ -232,7 +235,7 @@ try {
  await db.exec('RESET ROLE');
  await db.query('UPDATE public.hr_vacation_requests SET start_date=$1,end_date=$2,notice_date=$3 WHERE id=$4',[plus(dates.today,-4),plus(dates.today,15),plus(dates.today,-40),during.id]);
  await scope(lsm,rh);
- await command('vacation',{id:during.id},'cancel',duringApproved.record.revision);
+ await command('vacation',{id:during.id,change_reason:'Synthetic documented cancellation during leave'},'cancel',duringApproved.record.revision);
  snap=await snapshot(); const duringBalance=snap.vacation_periods.find(x=>x.id===duringPeriod.id);
  equal(duringBalance.consumed_days,5); equal(duringBalance.reserved_days,0); equal(duringBalance.available_days,25);
  // A rostered person on a different machine cannot cover a machine-specific
@@ -308,6 +311,29 @@ try {
  await db.exec('RESET ROLE');await db.query('DELETE FROM public.sector_profiles WHERE sector_id=$1 AND profile_id=$2',[lsm,linkManager]);await scope(cs,linkManager);
  await denied(()=>command('employee_sector',{employee_id:zonePerson.id},'save',0,linkRid),/HR_RESOURCE_OUTSIDE_SECTOR/);
  await scope(lsm,rh);
+ // The exact UI chain is draft -> requested -> explicit approval. Editing uses
+ // the same protected command, with a new justification and one ledger delta.
+ const editPerson=await save('employee',{name:'Synthetic vacation editing person',employer_id:legalEmployer.id});
+ const editContract=await save('employment',{employee_id:editPerson.id,employer_id:legalEmployer.id,admission_date:dates.acq_start,status:'active',regime:'CLT',calendar_id:legalCalendar.id,collective_agreement:'Synthetic checked instrument',rules_version:'synthetic-clt-v1',validation_status:'validated'});
+ const editPeriod=await save('vacation_period',{employment_id:editContract.id,acquisition_start:dates.acq_start,acquisition_end:dates.acq_end,concession_end:dates.concession_end,entitlement_days:30,validation_status:'validated',source:'Synthetic reviewed balance',rules_version:'synthetic-clt-v1'});
+ const editDraft=await save('vacation',{employment_id:editContract.id,period_id:editPeriod.id,start_date:dates.first,end_date:plus(dates.first,13),consent_split:true,notice_date:dates.today});
+ equal((await snapshot()).vacation_periods.find(x=>x.id===editPeriod.id).reserved_days,0);
+ const prepared=await command('vacation',{id:editDraft.id,status:'requested'},'save',editDraft.revision);
+ equal((await snapshot()).vacation_periods.find(x=>x.id===editPeriod.id).reserved_days,0);
+ const granted=await command('vacation',{id:editDraft.id,status:'approved'},'transition',prepared.record.revision);
+ await denied(()=>command('vacation',{id:editDraft.id,end_date:plus(dates.first,14)},'save',granted.record.revision),/HR_VACATION_CHANGE_REASON_REQUIRED/);
+ const correctionId=uid(++counter);
+ const corrected=await command('vacation',{id:editDraft.id,end_date:plus(dates.first,14),change_reason:'Synthetic documented correction reviewed with employee'},'save',granted.record.revision,correctionId);
+ equal(corrected.record.status,'approved'); equal(corrected.record.revision,granted.record.revision+1);
+ equal((await snapshot()).vacation_periods.find(x=>x.id===editPeriod.id).reserved_days,15);
+ equal(await command('vacation',{id:editDraft.id,end_date:plus(dates.first,14),change_reason:'Synthetic documented correction reviewed with employee'},'save',granted.record.revision,correctionId),corrected);
+ await denied(()=>command('vacation',{id:editDraft.id,end_date:plus(dates.first,15)},'save',corrected.record.revision),/HR_VACATION_CHANGE_REASON_REQUIRED/);
+ await denied(()=>command('vacation',{id:editDraft.id,end_date:plus(dates.first,15),change_reason:'Synthetic stale revision correction'},'save',granted.record.revision),/HR_STALE_REVISION/);
+ const alternatePeriod=await save('vacation_period',{employment_id:editContract.id,acquisition_start:plus(dates.acq_start,-365),acquisition_end:plus(dates.acq_end,-365),concession_end:dates.concession_end,entitlement_days:30,validation_status:'validated',source:'Synthetic alternate fixture',rules_version:'synthetic-clt-v1'});
+ await denied(()=>command('vacation',{id:editDraft.id,period_id:alternatePeriod.id,change_reason:'Synthetic attempt to move reserved balance'},'save',corrected.record.revision),/HR_IDENTITY_LOCKED|HR_OFFICIAL_PERIOD_LOCKED/);
+ await db.exec('RESET ROLE');
+ equal(await scalar("SELECT count(*)::int FROM private.hr_record_revisions WHERE entity='vacation' AND entity_id=$1 AND current_data->>'change_reason' LIKE 'Synthetic documented correction%'",[editDraft.id]),1);
+ await scope(lsm,rh);
  // Partial import has durable individual outcomes, source references and no promotion.
  const importRid=uid(++counter);
  const batchInput={file_hash:'a'.repeat(64),source:'synthetic://hr-fixture',importer_version:'leoflow-hr-v1',mapping:{sector:'explicit fixture LSM'},rows:[
@@ -329,6 +355,14 @@ try {
  await scope(lsm,tech); snap=await snapshot(); equal(snap.permissions.view_capacity,false); equal(snap.employees,[]); equal(snap.schedules,[]);
  await db.exec('RESET ROLE'); await db.query('UPDATE public.profiles SET active=false WHERE id=$1',[rh]);
  await scope(lsm,rh); await denied(()=>snapshot(),/HR_ACCESS_DENIED/);
+ await db.exec('RESET ROLE');
+ const beforeReasonRollback=await scalar("SELECT jsonb_build_object('reasons',(SELECT md5(coalesce(string_agg(change_reason,'|' ORDER BY id),'')) FROM public.hr_vacation_requests),'ledger',(SELECT count(*) FROM public.hr_vacation_ledger),'audit',(SELECT count(*) FROM private.hr_record_revisions))");
+ await db.exec(await readFile(new URL('../../supabase/rollbacks/20261024024626_people_vacation_edit_audit.sql',import.meta.url),'utf8'));
+ equal(await scalar("SELECT md5(pg_get_functiondef('private.hr_command(uuid,text,text,jsonb,integer)'::regprocedure))"),commandBeforeVacationPatch);
+ equal(await scalar("SELECT jsonb_build_object('reasons',(SELECT md5(coalesce(string_agg(change_reason,'|' ORDER BY id),'')) FROM public.hr_vacation_requests),'ledger',(SELECT count(*) FROM public.hr_vacation_ledger),'audit',(SELECT count(*) FROM private.hr_record_revisions))"),beforeReasonRollback);
+ // Reapply before the optional later migrations/concurrency suite. Their own
+ // command extensions must not be mistaken for drift from the original body.
+ await db.exec(await readFile(new URL('../../supabase/migrations/20261024024626_people_vacation_edit_audit.sql',import.meta.url),'utf8'));
  if(globalThis.__HR_AFTER_DATABASE_TESTS) await globalThis.__HR_AFTER_DATABASE_TESTS(db,{uid,lsm,cs,rh,tech,legalEmployer,legalCalendar,dates,plus});
  await db.exec('RESET ROLE');
  const retained=await scalar("SELECT jsonb_build_object('people',(SELECT count(*) FROM public.hr_employees),'ledger',(SELECT count(*) FROM public.hr_vacation_ledger),'receipts',(SELECT count(*) FROM private.hr_command_receipts),'history',(SELECT count(*) FROM private.hr_record_revisions))");

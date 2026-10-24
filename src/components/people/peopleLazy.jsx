@@ -7,6 +7,7 @@ const deferred = loader => {
 };
 export const LazyPeopleRecordEditor = deferred(() => import('./PeopleRecordEditor'));
 export const LazyPeopleTransitionDialog = deferred(() => import('./PeopleRecordEditor').then(module => ({ default: module.PeopleTransitionDialog })));
+export const LazyPeopleVacationWorkflowEditor = deferred(() => import('./PeopleVacationWorkflowEditor'));
 export const LazyPeopleImportDialog = deferred(() => import('./PeopleImportDialog'));
 export const LazyPeopleConfiguration = deferred(() => import('./PeopleConfiguration'));
 export const LazyPeopleCharts = deferred(() => import('./PeopleCharts'));

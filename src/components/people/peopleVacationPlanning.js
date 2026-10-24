@@ -3,6 +3,7 @@ import {
   daysInclusive,
   validateVacationRequest,
 } from "@/lib/peopleCapacityDomain";
+import { buildPeopleControlImpact } from '@/lib/peopleControlImpact';
 
 const countedStatuses = new Set(["approved", "in_progress", "completed"]);
 const nonnegativeInteger = (value) => Number.isInteger(value) && value >= 0;
@@ -15,7 +16,7 @@ const duration = (start, end) => {
 };
 
 // This adapter consumes the server ledger and explicit calendars. It does not create rights.
-export function buildVacationPreview({ data = {}, form = {}, record }) {
+export function buildVacationPreview({ data = {}, form = {}, record, mode = 'planning' }) {
   const employment = data.employments?.find(
     (item) => item.id === form.employment_id,
   );
@@ -124,7 +125,7 @@ export function buildVacationPreview({ data = {}, form = {}, record }) {
       employment?.regime?.toUpperCase() === "CLT"
         ? "clt_general"
         : "unconfirmed_or_special",
-    mode: "planning",
+    mode,
     segments: [...existingSegments, currentSegment],
     cashOutDays: currentAbono + existingAbono,
     cashOutRequestDate:
@@ -172,6 +173,61 @@ export function buildVacationPreview({ data = {}, form = {}, record }) {
         currentDays > 0,
     ),
   };
+}
+
+// Readiness is explanatory UI only. The existing authenticated command remains
+// the authority and re-reads balances, permissions and calendars when committing.
+export function vacationApprovalReadiness({ data = {}, form = {}, record, today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()) }) {
+  const context = buildVacationPreview({ data, form, record, mode: 'approval' });
+  const blockers = [...context.validation.blockers];
+  const add = (code, message) => blockers.push({ code, message });
+  const employment = data.employments?.find(item => item.id === form.employment_id);
+  const employer = data.employers?.find(item => item.id === employment?.employer_id);
+  if (!data.permissions?.manage_hr_records || !data.permissions?.approve_vacations)
+    add('APPROVAL_PERMISSION', 'O lançamento definitivo exige as permissões de RH e de aprovação de férias.');
+  for (const [key, label] of [
+    ['rules_homologated', 'Regras e instrumento coletivo aguardam homologação do RH.'],
+    ['calendar_homologated', 'Calendários individuais aguardam homologação do RH.'],
+    ['balances_homologated', 'Saldos aguardam homologação do RH.'],
+    ['official_approvals_enabled', 'A aprovação oficial de férias ainda não foi habilitada nas referências de pessoas.'],
+  ]) if (data.config?.[key] !== true) add(key.toUpperCase(), label);
+  if (employment?.status !== 'active' || !employment?.admission_date)
+    add('EMPLOYMENT_PENDING', 'Confira a admissão e o vínculo ativo do colaborador.');
+  if (employer?.validated !== true || !employment?.collective_agreement?.trim())
+    add('EMPLOYER_PENDING', 'Valide o empregador e informe o instrumento coletivo aplicável ao vínculo.');
+  if (!employment?.rules_version || context.period?.rules_version !== employment.rules_version)
+    add('RULE_VERSION_PENDING', 'O vínculo e o período aquisitivo precisam usar a mesma versão de regras validada.');
+  if (!employer?.timezone || context.calendar?.timezone !== employer.timezone)
+    add('TIMEZONE_PENDING', 'O calendário e o empregador precisam ter o mesmo fuso horário validado.');
+  if (context.period?.acquisition_end >= today)
+    add('ACQUISITION_PENDING', 'O período aquisitivo ainda não foi completado.');
+  if (!countedStatuses.has(record?.status) && form.start_date < today)
+    add('HISTORICAL_REVIEW', 'Datas passadas exigem conferência de histórico; não podem receber uma nova concessão retroativa.');
+  for (const [key, label] of [['notice_date', 'aviso escrito'], ['payment_date', 'pagamento realizado'], ['abono_request_date', 'pedido de abono']])
+    if (form[key] && form[key] > today) add(`FUTURE_${key.toUpperCase()}`, `A data do ${label} não pode ser futura. Informe somente um fato já confirmado.`);
+  const allDays = context.validation.totalDays;
+  const partial = context.existingSegments.length > 0 || (context.period?.entitlement_days != null && allDays + context.request.cashOutDays < context.period.entitlement_days);
+  if (partial && !form.consent_split) add('SPLIT_CONSENT', 'Uma concessão parcial exige concordância registrada do empregado com o fracionamento.');
+  if (partial && (context.currentDays < 5 || ![...context.existingSegments.map(item => item.days), context.currentDays].some(days => days >= 14)))
+    add('SPLIT_FIRST_LONG', 'O conjunto precisa conter uma parcela de pelo menos 14 dias; as demais devem ter pelo menos 5 dias.');
+  if (countedStatuses.has(record?.status) && record.start_date <= today && form.start_date !== record.start_date)
+    add('CONSUMED_START_LOCKED', 'Férias já iniciadas não podem ter o primeiro dia alterado nem devolver dias já gozados.');
+  if (countedStatuses.has(record?.status) && (form.start_date !== record.start_date || form.end_date !== record.end_date) && (form.change_reason?.trim().length || 0) < 10)
+    add('CHANGE_REASON_REQUIRED', 'Informe uma justificativa de pelo menos 10 caracteres para a correção das datas lançadas.');
+  // Deduplicate by code/message without hiding distinct dates or legal reasons.
+  return { ...context, blockers: [...new Map(blockers.map(item => [`${item.code}:${item.message}`, item])).values()], ready: blockers.length === 0 };
+}
+
+export function simulateVacationTeam({ data = {}, form = {}, record }) {
+  const days = duration(form.start_date, form.end_date);
+  const employment = data.employments?.find(item => item.id === form.employment_id);
+  if (!employment || !days || days > 366) return null;
+  const filters = { from: form.start_date, to: form.end_date };
+  const before = buildPeopleControlImpact(data, filters);
+  if (!before.registered_people || !before.team.some(person => person.id === employment.employee_id)) return null;
+  const hypothetical = { id: record?.id || 'unsaved-vacation-simulation', employee_id: employment.employee_id, employment_id: employment.id, start_date: form.start_date, end_date: form.end_date, status: 'draft', control_confirmed: false };
+  const after = buildPeopleControlImpact({ ...data, vacations: [...(data.vacations || []).filter(item => item.id !== record?.id), hypothetical] }, filters);
+  return { registeredPeople: before.registered_people, before: Math.min(...before.days.map(day => day.projected_people)), after: Math.min(...after.days.map(day => day.projected_people)) };
 }
 
 export function findVacationSuggestions(context, { from, to, limit = 5 } = {}) {
