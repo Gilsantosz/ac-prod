@@ -17,7 +17,7 @@ Registros existentes, outros turnos, supervisores, quantidades e afastamentos s�
 ## Evidências
 
 - O caso do print e suas variações foram reproduzidos como falha antes da correção. A fixture inclui somente o bloco e os metadados visíveis; nenhuma quantidade de produção foi inferida.
-- 146 verificações locais em nove suítes: grupos, totais, tipos, datas, homônimos, turno incorreto, nomes completos, seleção, busca tardia após sair da página, registro por mensagem/imagem, concorrência e reenvio. O texto original permanece intacto durante a análise; o botão de registrar continua junto da análise.
+- 148 verificações locais em nove suítes: grupos, totais, tipos, datas, homônimos, turno incorreto, nomes completos e sobrenomes compostos, seleção, busca tardia após sair da página, registro por mensagem/imagem, concorrência e reenvio. O texto original permanece intacto durante a análise; o botão de registrar continua junto da análise.
 - 40 verificações em PostgreSQL isolado com a função de salvamento equivalente à produção: nomes canônicos, IDs, matrícula, 1º turno e célula do relatório persistidos; afastamento e produção do 2º turno preservados; reenvio sem duplicar pessoas ou produção. Os IDs utilizados são sintéticos.
 - ESLint dos arquivos alterados e sintaxe dos módulos aprovados. As verificações locais usam o setup isolado de DOM/limpeza já descrito nos releases anteriores. O workflow existente inclui a nova suíte de busca de pessoas.
 

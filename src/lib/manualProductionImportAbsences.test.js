@@ -100,6 +100,11 @@ describe('grouped absenteeism in production messages', () => {
     expect(source.errors).toEqual([]);
     expect(source.absences.map(item => item.name)).toEqual(['Maria e Silva']);
   });
+  it.each(['Maria Costa e Silva / Vanessa', 'Maria Costa e Silva\nVanessa'])('keeps compound surnames intact in a multi-person group: %s', names => {
+    const source = parse(jaderGroupedAbsences.replace('Osmani\nVanessa', names));
+    expect(source.errors).toEqual([]);
+    expect(source.absences.map(person => person.name)).toEqual(['Maria Costa e Silva', 'Vanessa']);
+  });
   it('does not combine an unfinished group with a later shift', () => {
     const source = parse('Data: 21/10/2026 | Turno: 1º\nAbsenteísmo\nEmbalagem: 2 faltas — Osmani\nTurno: 2º\nAbsenteísmo\nEmbalagem: 1 falta — Vanessa · 2º Turno\nTotal: 1 falta');
     expect(source.errors.some(error => error.includes('Embalagem') && error.includes('2'))).toBe(true);

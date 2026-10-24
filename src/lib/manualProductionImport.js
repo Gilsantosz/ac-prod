@@ -83,10 +83,9 @@ function absenceGroupHeader(line) {
 function addAbsenceGroupNames(group, text, result, shared = false) {
   const [names, ...details] = text.split(/\s+·\s+/);
   if (shared) group.details = details;
-  // Whitespace belongs to a full name. Only explicit list separators divide
-  // people; a conjunction divides names only in a declared multi-person group.
-  const separator = group.count > 1 ? /[\/;,|]+|\s+(?:e|&)\s+/i : /[\/;,|]+/;
-  for (const raw of names.split(separator)) {
+  // Preserve compound surnames such as "Costa e Silva". Conjunctions are
+  // considered only after every explicit separator and following name line.
+  for (const raw of names.split(/[\/;,|]+/)) {
     const name = raw.replace(/^\s*\d{1,3}\s*[.)]\s*/, '').trim();
     if (!name) continue;
     if (!/^\p{L}/u.test(name) || name.includes(':')) { result.errors.push(`Confira o nome no Absenteísmo de ${group.cell}: ${name.slice(0, 120)}`); continue; }
@@ -108,6 +107,10 @@ export function parseManualProductionSource(value, { rows, shift = REPORT_SHIFTS
     if (!absenceGroup) return;
     const group = absenceGroup;
     absenceGroup = null;
+    if (group.count > 1 && group.people.length < group.count) {
+      const expanded = group.people.flatMap(person => person.name.split(/\s+(?:e|&)\s+/i).map(name => ({ ...person, name: name.trim() })));
+      if (expanded.length === group.count) group.people = expanded;
+    }
     if (group.count > 200 || group.people.length !== group.count) result.errors.push(`Confira o Absenteísmo de ${group.cell}: foram informadas ${group.count} ocorrência(s), mas lidos ${group.people.length} nome(s).`);
     for (const [personIndex, person] of group.people.entries()) {
       const details = [...person.details, ...group.details];
