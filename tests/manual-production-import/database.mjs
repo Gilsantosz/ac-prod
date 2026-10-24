@@ -55,8 +55,8 @@ check(await hash()==='dd039d92995ae41f941e0b35ce3ffd20','message validator exact
 
 // Run the production parser against the real RPC body in this isolated database.
 const { build } = await import('esbuild');
-const bundle = await build({ stdin: { contents: "export * from './src/lib/manualDailyReport.js'; export * from './src/lib/manualProductionImport.js'; export * from './src/test/fixtures/manualProductionReport.js';", resolveDir: process.cwd() }, bundle: true, platform: 'node', format: 'esm', write: false });
-const { newDailyReport, buildManualReportText, parseManualProductionSource, applyManualProductionImport, missingManualProductionImport, ricardoReport, cristianoEvidenceReport } = await import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].text).toString('base64'));
+const bundle = await build({ stdin: { contents: "export * from './src/lib/manualDailyReport.js'; export * from './src/lib/manualProductionImport.js'; export * from './src/lib/manualProductionImportPeople.js'; export * from './src/test/fixtures/manualProductionReport.js';", resolveDir: process.cwd() }, alias: { '@': process.cwd() + '/src' }, bundle: true, platform: 'node', format: 'esm', write: false });
+const { newDailyReport, buildManualReportText, parseManualProductionSource, applyManualProductionImport, missingManualProductionImport, resolveManualImportPeople, ricardoReport, cristianoEvidenceReport, jaderGroupedAbsences } = await import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].text).toString('base64'));
 await db.exec(`INSERT INTO cells VALUES('00000000-0000-4000-8000-000000000023','Usinagem',true);INSERT INTO sector_cells VALUES('${SECTOR}','00000000-0000-4000-8000-000000000023');SET ROLE authenticated;`);
 const absenceCount = async () => { await db.exec('RESET ROLE'); try { return (await db.query('SELECT count(*)::integer n FROM private.manual_daily_report_absences')).rows[0].n; } finally { await db.exec('SET ROLE authenticated'); } };
 const date = '2026-10-19';
@@ -111,5 +111,28 @@ assert.deepEqual(evidenceTotals, [{metric_unit:'meters',quantity:2511,entries:4}
 check(missingManualProductionImport(evidenceSaved.report, evidenceSource).registered === 0, 'exact evidence resend writes nothing');
 const evidenceRoundTrip = parseManualProductionSource(buildManualReportText(evidenceSaved.report), { rows: evidenceSaved.report.rows });
 check(evidenceRoundTrip.errors.length === 0 && missingManualProductionImport(evidenceSaved.report, evidenceRoundTrip).registered === 0, 'generated saved evidence report remains reimportable without duplication');
+// Synthetic registered people; no real employee IDs or production rows.
+const GROUP_A='00000000-0000-4000-8000-000000000031',GROUP_B='00000000-0000-4000-8000-000000000032',OP_A='00000000-0000-4000-8000-000000000041',OP_B='00000000-0000-4000-8000-000000000042';
+await db.exec(`RESET ROLE;INSERT INTO operators VALUES('${OP_A}','Osmani Teste','TEST-1',true),('${OP_B}','Vanessa Teste','TEST-2',true);INSERT INTO sector_operators VALUES('${SECTOR}','${OP_A}'),('${SECTOR}','${OP_B}');INSERT INTO hr_employees VALUES('${GROUP_A}','Osmani Teste','TEST-1',true,'${SECTOR}','${OP_A}'),('${GROUP_B}','Vanessa Teste','TEST-2',true,'${SECTOR}','${OP_B}');SET ROLE authenticated;`);
+const groupDate='2026-10-21', groupSnapshot=await rpc(groupDate), groupFresh=newDailyReport(groupDate,groupSnapshot.cells);
+groupFresh.rows.find(row=>row.key==='emb').values={'1º Turno':'100','2º Turno':'50'};groupFresh.rows.find(row=>row.key==='emb').total='150';
+groupFresh.supervisors={'1º Turno':'Jader','2º Turno':'Gil','3º Turno':''};
+groupFresh.absences=[{id:crypto.randomUUID(),name:'Pessoa afastada de teste',cell_name:'Embalagem',shift:'2º Turno',type:'afastamento',reason:'Afastamento informado',started_on:'2026-10-20',ended_on:null}];
+let groupSaved=await rpc(groupDate,groupFresh);
+const groupPeople=[{employee_id:GROUP_A,operator_id:OP_A,name:'Osmani Teste',registration:'TEST-1',cell_name:'ADM',shift:'1º Turno'},{employee_id:GROUP_B,operator_id:OP_B,name:'Vanessa Teste',registration:'TEST-2',cell_name:'Almoxarifado',shift:'1º Turno'}];
+const groupAnalysis=resolveManualImportPeople(parseManualProductionSource(jaderGroupedAbsences,{rows:groupFresh.rows}),{people:groupPeople,cells:groupSnapshot.cells});
+check(groupAnalysis.errors.length===0&&groupAnalysis.absences.length===2,'two grouped names recognized and resolved');
+const groupPrepared=missingManualProductionImport(groupSaved.report,groupAnalysis);
+check(groupPrepared.registered===2,'only two missing people selected');
+groupSaved=await rpc(groupDate,groupPrepared.report,groupSaved.revision);
+check(groupSaved.report.absences.length===3,'existing second-shift leave retained with two first-shift absences');
+const linked=groupSaved.report.absences.filter(person=>person.employee_id===GROUP_A||person.employee_id===GROUP_B);
+check(linked.length===2&&linked.every(person=>person.shift==='1º Turno'&&person.cell_name==='Embalagem'&&person.employee_id&&person.operator_id&&person.registration),'actual RPC persists linked identities in the reported shift and cell');
+check(linked.find(person=>person.employee_id===GROUP_A).name==='Osmani Teste'&&linked.find(person=>person.employee_id===GROUP_B).name==='Vanessa Teste','canonical HR names accepted by server');
+check(linked.every(person=>!('personCandidates' in person)&&!('sourceName' in person)),'lookup-only fields are not persisted');
+check(groupSaved.report.rows.find(row=>row.key==='emb').total==='150'&&groupSaved.report.supervisors['2º Turno']==='Gil','other shift quantities and supervisor preserved');
+check((await db.query('SELECT count(*)::integer n FROM production_entries WHERE date=$1 AND approval_status=\'valid\'',[groupDate])).rows[0].n===2,'absence import does not repeat existing production');
+check(missingManualProductionImport(groupSaved.report,groupAnalysis).registered===0,'grouped registered-name resend writes nothing');
+check(await absenceCount()===6,'no duplicate absence ledger entries');
 console.log(JSON.stringify({checks,result:'passed',isolatedDatabase:true,productionTouched:false,firstShiftTotals:totals}));
 await db.close();

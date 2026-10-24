@@ -86,3 +86,12 @@ export const cristianoEvidenceReport = `📊 *RELATÓRIO DE PRODUÇÃO*
 🔴 *ABSENTEÍSMO*
 ▪️ Nenhuma falta registrada
 ❌ *Total: 0 faltas*`;
+
+// Only the date/shift/supervisor and absence block visible in the screenshot.
+export const jaderGroupedAbsences = `📅 Data: 21/10/2026 | 🔄 Turno: 1º
+👤 Supervisor: Jader
+🔴 *ABSENTEÍSMO*
+▪️ Embalagem: 2 faltas —
+Osmani
+Vanessa
+❌ *Total: 2 faltas*`;

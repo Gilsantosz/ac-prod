@@ -4,11 +4,68 @@ import { newDailyReport } from '@/lib/manualDailyReport';
 const mocks = vi.hoisted(() => ({ read: vi.fn() }));
 vi.mock('@/lib/manualReportImageText', () => ({ readManualReportImage: mocks.read }));
 import ManualProductionImport from './ManualProductionImport';
-import { ricardoReport, cristianoExcerpt, cristianoEvidenceReport } from '@/test/fixtures/manualProductionReport';
+import { ricardoReport, cristianoExcerpt, cristianoEvidenceReport, jaderGroupedAbsences } from '@/test/fixtures/manualProductionReport';
+import { resolveManualImportPeople } from '@/lib/manualProductionImportPeople';
 const base = () => newDailyReport('2026-10-21', [{ id: 'emb', name: 'Embalagem' }]);
 beforeEach(() => {
   mocks.read.mockReset();
   vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:synthetic-photo'), revokeObjectURL: vi.fn() }));
+});
+const roster = [
+  { employee_id: 'osmani', operator_id: 'op-osmani', name: 'Osmani Silva Santos', registration: 'TEST-1', shift: '1º Turno', cell_name: 'ADM' },
+  { employee_id: 'vanessa', operator_id: 'op-vanessa', name: 'Vanessa Targino Campos da Silva', registration: 'TEST-2', shift: '1º Turno', cell_name: 'Almoxarifado' },
+];
+it('looks up grouped names and sends registered identities from the source shift without editing the original message', async () => {
+  const onResolvePeople = vi.fn(async analysis => resolveManualImportPeople(analysis, { people: roster, cells: [{ id: 'emb', name: 'Embalagem' }] }));
+  const onRegister = vi.fn().mockResolvedValue({ importSummary: { registered: 2, skipped: 0 } });
+  await open({ onResolvePeople, onRegister });
+  fireEvent.change(screen.getByLabelText('Mensagem de produção para importar'), { target: { value: jaderGroupedAbsences } });
+  fireEvent.click(screen.getByRole('button', { name: 'Analisar mensagem' }));
+  await waitFor(() => expect(screen.getByLabelText('Nome da ausência reconhecida 1')).toHaveValue(roster[0].name));
+  expect(screen.getByLabelText('Nome da ausência reconhecida 2')).toHaveValue(roster[1].name);
+  expect(screen.getByLabelText('Mensagem de produção para importar')).toHaveValue(jaderGroupedAbsences);
+  expect(screen.getByLabelText('Célula da ausência reconhecida 1')).toHaveValue('Embalagem');
+  expect(screen.getByText(/Matrícula TEST-1/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Registrar produção reconhecida' }));
+  await waitFor(() => expect(onRegister).toHaveBeenCalledTimes(1));
+  expect(onRegister.mock.calls[0][0]).toMatchObject({ date: '2026-10-21', absences: [{ employee_id: 'osmani', operator_id: 'op-osmani', shift: '1º Turno' }, { employee_id: 'vanessa', shift: '1º Turno' }] });
+});
+it('keeps an ambiguous name editable and registers only after choosing its person', async () => {
+  mocks.read.mockResolvedValue(jaderGroupedAbsences);
+  const other = { ...roster[0], employee_id: 'other-osmani', operator_id: 'op-other', name: 'Osmani Outra Pessoa' };
+  const onResolvePeople = vi.fn(async analysis => resolveManualImportPeople(analysis, { people: [...roster, other] }));
+  const onRegister = vi.fn().mockResolvedValue({ importSummary: { registered: 2, skipped: 0 } });
+  await open({ onResolvePeople, onRegister });
+  fireEvent.change(screen.getByLabelText('Imagem da produção manual'), { target: { files: [new File(['x'], 'relatorio.png', { type: 'image/png' })] } });
+  const choice = await screen.findByLabelText('Colaborador do cadastro 1');
+  expect(onRegister).not.toHaveBeenCalled();
+  fireEvent.change(choice, { target: { value: 'employee:other-osmani' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Registrar produção reconhecida' }));
+  await waitFor(() => expect(onRegister).toHaveBeenCalledTimes(1));
+  expect(onRegister.mock.calls[0][0].absences[0]).toMatchObject({ employee_id: 'other-osmani', name: 'Osmani Outra Pessoa', personMatch: 'matched' });
+});
+it('automatically registers the grouped image after a unique roster lookup', async () => {
+  mocks.read.mockResolvedValue(jaderGroupedAbsences);
+  const onResolvePeople = vi.fn(async analysis => resolveManualImportPeople(analysis, { people: roster }));
+  const onRegister = vi.fn().mockResolvedValue({ importSummary: { registered: 2, skipped: 0 } });
+  await open({ onResolvePeople, onRegister });
+  fireEvent.change(screen.getByLabelText('Imagem da produção manual'), { target: { files: [new File(['x'], 'relatorio.png', { type: 'image/png' })] } });
+  await waitFor(() => expect(onRegister).toHaveBeenCalledTimes(1));
+  expect(onRegister.mock.calls[0][0].absences.map(person => person.employee_id)).toEqual(['osmani', 'vanessa']);
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Pronto para outra imagem'));
+});
+it('ignores a roster lookup completed after leaving the page', async () => {
+  let done;
+  const onResolvePeople = vi.fn(() => new Promise(resolve => { done = resolve; }));
+  const onRegister = vi.fn();
+  const view = await open({ onResolvePeople, onRegister });
+  fireEvent.change(screen.getByLabelText('Mensagem de produção para importar'), { target: { value: jaderGroupedAbsences } });
+  fireEvent.click(screen.getByRole('button', { name: 'Analisar mensagem' }));
+  await waitFor(() => expect(onResolvePeople).toHaveBeenCalledTimes(1));
+  const signal = onResolvePeople.mock.calls[0][1].signal;
+  view.unmount(); expect(signal.aborted).toBe(true);
+  done(onResolvePeople.mock.calls[0][0]);
+  await Promise.resolve(); expect(onRegister).not.toHaveBeenCalled();
 });
 it('registers the exact evidence message from the action beside Analyze without scrolling through the review', async () => {
   const onRegister = vi.fn().mockResolvedValue({ importSummary: { registered: 13, skipped: 0 } });
