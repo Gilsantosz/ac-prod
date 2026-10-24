@@ -21,6 +21,19 @@ const message = `📊 *RELATÓRIO DE PRODUÇÃO*
 📋 *Total: 1 ocorrência*
 1 afastamento`;
 describe('manual production source import', () => {
+  it('distinguishes shift-list bullets from a negative standalone production amount', () => {
+    const source = parse('Data: 21/10/2026\nPeças embaladas\n- 1º Turno: 100 un\n- 2º Turno: 20 un\nTotal: 120 un');
+    expect(source.errors).toEqual([]);
+    expect(automaticManualImportIssue(source, report())).toBe('');
+    expect(applyManualProductionImport(report(), source).rows.find(row => row.key === 'emb').total).toBe('120');
+  });
+  it.each(['-15', '- 15', '−15', '–15', '—15'])('does not turn a standalone signed quantity %s into positive production', value => {
+    const source = parse(`Data: 21/10/2026 | Turno: 1º\nCapas fechadas:\n${value} un`);
+    expect(source.errors[0]).toContain('negativa');
+    expect(automaticManualImportIssue(source, report())).toContain('negativa');
+    expect(() => applyManualProductionImport(report(), source)).toThrow('negativa');
+    expect(source.entries).toEqual([]);
+  });
   it.each(['un', 'un.', 'und', 'UNID.', 'unidades'])('accepts the operator report Capas fechadas: 15 %s as fifteen covers', suffix => {
     const source = parse(`Data: 21/10/2026 | Turno: 1º\n✅ Capas fechadas: 15 ${suffix}`);
     expect(source.entries).toHaveLength(1);

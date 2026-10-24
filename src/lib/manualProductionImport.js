@@ -1,7 +1,16 @@
 import { normalizedName, REPORT_SHIFTS, validateDailyReport } from './manualDailyReport';
 
 export const MANUAL_IMPORT_MAX_TEXT = 24000;
-const clean = value => String(value || '').replace(/&#x20;|&nbsp;/gi, ' ').replace(/[\*_`\\]/g, '').replace(/^[^\p{L}\p{N}]+/u, '').trim();
+function clean(value) {
+  const text = String(value || '').replace(/&#x20;|&nbsp;/gi, ' ').replace(/[\*_`\\]/g, '');
+  return text.replace(/^[^\p{L}\p{N}]+/u, prefix => {
+    const rest = text.slice(prefix.length);
+    // Preserve a signed quantity, but strip a list bullet before "1º Turno".
+    const signedAmount = /[-−–—]\s*$/.test(prefix) && /^\d/.test(rest);
+    const shiftHeading = /^[123]\s*[º°oª]?\s*(?:turno|t\b)/i.test(rest);
+    return signedAmount && !shiftHeading ? '-' : '';
+  }).trim();
+}
 const comparable = value => normalizedName(clean(value)).replace(/[^a-z0-9]+/g, ' ').trim();
 const amountPattern = /^(.*?)\s*[:=|—–-]?\s*(\d[\d.,\s]*?)\s*(p[çc]s?|pe[çc]as?|metros?|m(?:ts?)?|chapas?|un(?:id(?:ade)?s?|ds?)?|capas?)?\.?\s*$/i;
 const countUnits = new Set(['pieces', 'sheets', 'covers', 'units']);
@@ -84,7 +93,7 @@ export function parseManualProductionSource(value, { rows, shift = REPORT_SHIFTS
     const headingCandidates = rowCandidates(line, section, rows);
     if (headingCandidates.length === 1) { currentRow = headingCandidates[0]; currentLabel = currentRow.label; continue; }
     const quantity = amountPattern.exec(line);
-    if (/[:=|]\s*-\s*\d/.test(line)) { result.errors.push(`Quantidade negativa: ${source}`); continue; }
+    if (/^(?:[-−–—])\s*\d|[:=|]\s*[-−–—]\s*\d/.test(line)) { result.errors.push(`Quantidade negativa: ${source}`); continue; }
     let label = quantity ? clean(quantity[1]).replace(/[:=|—–-]+$/, '').trim() : line;
     const parsedShift = shiftFor(label);
     const isTotal = /^total(?: do dia)?\s*:?$/i.test(label);
