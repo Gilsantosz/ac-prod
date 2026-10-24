@@ -1,5 +1,5 @@
 import { describe,it,expect } from 'vitest';
-import { filterManualReportPeople,reportCellKey,sameManualReportPerson } from './manualReportPeople';
+import { filterManualReportPeople,reportCellKey,sameManualReportPerson,manualReportCellOptions,manualReportCellOptionValue } from './manualReportPeople';
 const people=[
  {employee_id:'a',operator_id:'op-a',name:'Álvaro Silva',registration:'005001',cell_name:'Bordo',cells:['Bordo'],shift:'1º Turno'},
  {employee_id:'b',operator_id:'op-b',name:'Bia Souza',registration:'500002',cell_name:'Embalagem',cells:['Embalagem'],shift:'2º Turno'},
@@ -23,4 +23,13 @@ it('recognizes the same individual across employee/operator aliases without dupl
  expect(sameManualReportPerson({employee_id:'e',operator_id:'o',name:'Nome antigo'},{operator_id:'o',name:'Nome atual'})).toBe(true);
  expect(sameManualReportPerson({name:'Ána Silva'},{name:'Ana Silva'})).toBe(true);
  expect(sameManualReportPerson({employee_id:'a',name:'Ana'},{employee_id:'b',name:'Bia'})).toBe(false);
+});
+
+it('deduplicates registered cell aliases and keeps saved report values selectable',()=>{
+ const options=manualReportCellOptions([{name:'Corte'},{name:'Bordo'},{name:'Usinagem CNC'},{name:'Furação '}],['Seccionadora','Coladeira','Usinagem','Furação','ADM','Almoxarifado','Movimentação','ATR']);
+ expect(options).toEqual(['Corte','Bordo','Usinagem CNC','Furação','ADM','Almoxarifado','Movimentação','ATR']);
+ expect(manualReportCellOptionValue('Coladeira',options)).toBe('Bordo');
+ expect(manualReportCellOptionValue('Seccionadora',options)).toBe('Corte');
+ expect(manualReportCellOptionValue('Usinagem',options)).toBe('Usinagem CNC');
+ expect(manualReportCellOptionValue('Área histórica',options)).toBe('Área histórica');
 });

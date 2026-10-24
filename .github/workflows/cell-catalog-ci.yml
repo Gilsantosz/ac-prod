@@ -1,0 +1,25 @@
+name: Cell and sector catalog views
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/pages/CellsAndGoals*'
+      - 'src/pages/Sectors*'
+      - 'src/lib/manualReportPeople*'
+      - 'src/components/daily/ManualDailyReportPanel*'
+      - '.github/workflows/cell-catalog-ci.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  catalog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v6
+        with: {node-version: 22, cache: npm}
+      - run: npm ci
+      - run: npx vitest run src/pages/CellsAndGoals.permissions.test.jsx src/pages/Sectors.list.test.jsx src/lib/manualReportPeople.test.js src/components/daily/ManualDailyReportPanel.test.jsx --maxWorkers=2
+      - run: npm run typecheck

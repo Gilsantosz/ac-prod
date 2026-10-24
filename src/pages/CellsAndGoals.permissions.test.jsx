@@ -1,4 +1,4 @@
-import { render,screen } from '@testing-library/react';
+import { render,screen,within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach,describe,expect,it,vi } from 'vitest';
 import { QueryClient,QueryClientProvider } from '@tanstack/react-query';
@@ -35,4 +35,23 @@ describe('Células, postos e metas em modo de consulta',()=>{
   const active=await screen.findByRole('switch',{name:'Célula Corte ativa'});expect(active).toBeEnabled();
   await user.click(active);expect(state.update).toHaveBeenCalledWith('cut',{active:false});
  });
+});
+
+it('keeps filtered list rows, three shifts, details and read-only permissions when changing views',async()=>{
+ const user=userEvent.setup();page();await screen.findByRole('switch',{name:'Célula Corte ativa'});
+ await user.type(screen.getByRole('textbox',{name:'Pesquisar células'}),'Corte');
+ await user.click(screen.getByRole('button',{name:'Lista',exact:true}));
+ const list=screen.getByRole('region',{name:'Lista de células'});
+ expect(within(list).getAllByText('8h')).toHaveLength(3);
+ expect(within(list).getByRole('button',{name:'Editar célula Corte'})).toBeDisabled();
+ expect(within(list).getByRole('switch',{name:'Célula Corte ativa'})).toBeDisabled();
+ await user.click(within(list).getByRole('button',{name:'Detalhes de Corte'}));
+ expect(screen.getByRole('dialog')).toHaveTextContent('Detalhes de Corte');
+ expect(screen.getByRole('dialog')).toHaveTextContent('1 postos');
+});
+it('retains authorized mutations in the list view',async()=>{
+ state.user.permissions.manage_cells=true;const user=userEvent.setup();page();await screen.findByRole('switch',{name:'Célula Corte ativa'});
+ await user.click(screen.getByRole('button',{name:'Lista',exact:true}));
+ await user.click(screen.getByRole('switch',{name:'Célula Corte ativa'}));
+ expect(state.update).toHaveBeenCalledWith('cut',{active:false});
 });
