@@ -702,8 +702,17 @@ def main() -> int:
          "PRODUCTION_REALTIME_TABLES as REALTIME_TABLES",
          "from '@/lib/productionRealtimePolicy'", "tables: REALTIME_TABLES",
          "subscribeProductionRefresh(supabase",
-         "TABLE_TO_QUERY_KEYS[payload.table]", "startProductionRealtimeRecovery(recoverAllActive)"),
+         "TABLE_TO_QUERY_KEYS[payload.table]", "startProductionRealtimeRecovery(revisionRecovery.check)",
+         "onFallback: recoverAllActive", "get_production_refresh_revision_v1", "revisionRecovery.stop()"),
         "uso do mapa Realtime importado",
+    )
+    revision_recovery = read(repo / "src" / "lib" / "productionRevisionRecovery.mjs")
+    require_all(
+        revision_recovery,
+        ("FULL_PRODUCTION_RECOVERY_MS=5*60_000", "data.sector_id!==scope.id",
+         "data.enabled!==true", "if(stopped||inFlight)", "controller?.abort()",
+         "onFallback({untrackedOnly:true})", "onFallback()"),
+        "recuperação por revisão com escopo, cancelamento e fallback preservados",
     )
     refresh_transport = read(repo / "src" / "lib" / "productionRefreshTransport.js")
     require_all(
