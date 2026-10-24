@@ -1,0 +1,92 @@
+import { useEffect, useRef, useState } from 'react';
+import { Camera, ImagePlus, Loader2, MessageSquareText } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { REPORT_SHIFTS, REPORT_UNITS } from '@/lib/manualDailyReport';
+import { MANUAL_IMPORT_MAX_TEXT, applyManualProductionImport, parseManualProductionSource } from '@/lib/manualProductionImport';
+import { assertPiecePhoto } from '@/lib/mobilePieceRecognition.mjs';
+
+const control = 'min-h-11 w-full min-w-0 rounded-lg border border-input bg-background p-2 text-base sm:text-sm';
+export default function ManualProductionImport({ report, sectorName, onApply, disabled, active = true }) {
+  const [open, setOpen] = useState(false), [text, setText] = useState(''), [analysis, setAnalysis] = useState(null);
+  const [busy, setBusy] = useState(false), [status, setStatus] = useState(''), [error, setError] = useState('');
+  const [photo, setPhoto] = useState(null);
+  const operation = useRef(0), controller = useRef(null), photoUrl = useRef(null), mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; operation.current += 1; controller.current?.abort(); if (photoUrl.current) URL.revokeObjectURL(photoUrl.current); };
+  }, []);
+  useEffect(() => { if (!active || disabled) { operation.current += 1; controller.current?.abort(); setBusy(false); setStatus(''); } }, [active, disabled]);
+  const analyze = value => {
+    try { setAnalysis(parseManualProductionSource(value, { rows: report.rows, shift: report.shift, sectorName })); setError(''); setStatus('Confira as linhas antes de preencher o relatório.'); }
+    catch (cause) { setAnalysis(null); setError(cause.message); }
+  };
+  const chooseImage = async event => {
+    const file = event.target.files?.[0]; event.target.value = '';
+    if (!file || disabled) return;
+    try { assertPiecePhoto(file); } catch (cause) { setError(cause.message); return; }
+    controller.current?.abort();
+    const turn = ++operation.current, abort = new AbortController(); controller.current = abort;
+    if (photoUrl.current) URL.revokeObjectURL(photoUrl.current);
+    photoUrl.current = URL.createObjectURL(file); setPhoto({ name: file.name, url: photoUrl.current });
+    setBusy(true); setError(''); setAnalysis(null); setStatus('Abrindo imagem…');
+    try {
+      const { readManualReportImage } = await import('@/lib/manualReportImageText');
+      if (abort.signal.aborted) return;
+      const result = await readManualReportImage(file, { signal: abort.signal, onProgress: message => { if (mounted.current && turn === operation.current) setStatus(message); } });
+      if (!mounted.current || turn !== operation.current) return;
+      setText(result); analyze(result);
+    } catch (cause) {
+      if (mounted.current && turn === operation.current) { setStatus(''); setError(cause.name === 'AbortError' ? 'Leitura cancelada. Você pode escolher outra imagem ou colar a mensagem.' : cause.message); }
+    } finally { if (mounted.current && turn === operation.current) setBusy(false); }
+  };
+  const changeEntry = (id, update) => { setError(''); setAnalysis(old => ({ ...old, entries: old.entries.map(entry => entry.id === id ? { ...entry, ...update } : entry) })); };
+  const apply = () => {
+    try {
+      onApply(applyManualProductionImport(report, analysis)); setAnalysis(null);
+      setError(''); setStatus('Dados preenchidos. Revise e clique em Salvar / atualizar relatório para registrar.');
+    } catch (cause) { setError(cause.message); }
+  };
+  const selected = analysis?.entries.filter(entry => entry.selected) || [];
+  const dateMismatch = analysis?.date && analysis.date !== report.date;
+  return <section className="min-w-0 rounded-xl border border-border" aria-label="Importar produção de imagem ou mensagem">
+    <Button type="button" variant="ghost" className="h-auto w-full justify-start whitespace-normal p-3 text-left" aria-expanded={open} disabled={disabled} onClick={() => { if (open) controller.current?.abort(); setOpen(value => !value); }}><ImagePlus className="mr-2 size-5 shrink-0" />Importar imagem ou mensagem</Button>
+    {open && <div className="min-w-0 space-y-4 border-t p-3 sm:p-4">
+      <p className="text-sm text-muted-foreground">Escolha uma foto/print da produção ou cole a mensagem. A leitura da imagem acontece neste aparelho. Confira os dados antes de preencher; o registro é feito pelo botão Salvar / atualizar relatório.</p>
+      <fieldset disabled={disabled || busy} className="grid gap-2 sm:grid-cols-2 disabled:opacity-60">
+        <label className="flex min-h-11 cursor-pointer items-center justify-center rounded-lg border p-3 text-sm font-semibold focus-within:ring-2 focus-within:ring-ring"><ImagePlus className="mr-2 size-4" />Escolher imagem / galeria<input className="sr-only" type="file" accept="image/jpeg,image/png,image/webp,image/bmp" aria-label="Imagem da produção manual" onChange={chooseImage} /></label>
+        <label className="flex min-h-11 cursor-pointer items-center justify-center rounded-lg border p-3 text-sm font-semibold focus-within:ring-2 focus-within:ring-ring"><Camera className="mr-2 size-4" />Tirar foto<input className="sr-only" type="file" accept="image/jpeg,image/png,image/webp,image/bmp" capture="environment" aria-label="Fotografar produção manual" onChange={chooseImage} /></label>
+      </fieldset>
+      <p className="text-xs text-muted-foreground">JPG, PNG, WebP ou BMP · até 12 MB. Na primeira leitura, o aparelho carrega o leitor de texto. Enquadre somente o relatório, com boa iluminação.</p>
+      {photo && <details className="min-w-0 text-sm"><summary className="cursor-pointer break-words">Ver imagem: {photo.name}</summary><img src={photo.url} alt="Prévia da imagem de produção escolhida" className="mt-2 max-h-72 w-full rounded-lg border object-contain" /></details>}
+      {busy && <Button type="button" variant="outline" onClick={() => controller.current?.abort()}>Cancelar leitura da imagem</Button>}
+      <label className="block space-y-2 text-sm font-semibold"><span className="flex items-center gap-2"><MessageSquareText className="size-4" />Mensagem ou texto extraído da imagem</span><textarea aria-label="Mensagem de produção para importar" className={control + ' min-h-40 font-normal'} placeholder={'Data: 21/10/2026\nTurno: 2º\nSupervisor: Gil\nPeças embaladas: 1.089 peças'} maxLength={MANUAL_IMPORT_MAX_TEXT} value={text} disabled={disabled || busy} onChange={event => { setText(event.target.value); setAnalysis(null); setError(''); setStatus(''); }} /></label>
+      <p className="text-xs text-muted-foreground">Sem turno indicado, a prévia usa {report.shift}. Quantidades preenchidas substituem o mesmo item e turno; os demais campos são mantidos. O total diário é recalculado pela soma dos turnos.</p>
+      <Button type="button" variant="outline" disabled={disabled || busy || !text.trim()} onClick={() => analyze(text)}>Analisar mensagem</Button>
+      {status && <p role="status" className="flex items-center gap-2 text-sm">{busy && <Loader2 className="size-4 shrink-0 animate-spin" />}{status}</p>}
+      {analysis && <div className="min-w-0 space-y-3 rounded-xl border p-3" role="region" aria-label="Conferir produção reconhecida">
+        <h3 className="font-semibold">Confira os dados reconhecidos</h3>
+        <p className="text-sm">Data do relatório: <strong>{report.date.split('-').reverse().join('/')}</strong>{analysis.date && ` · Data encontrada: ${analysis.date.split('-').reverse().join('/')}`}</p>
+        {dateMismatch && <p role="alert" className="text-sm text-destructive">Selecione no relatório a data encontrada antes de importar. Copie o texto acima para usá-lo na data correta.</p>}
+        {analysis.errors.map(message => <p key={message} role="alert" className="text-sm text-destructive">{message}</p>)}
+        {analysis.warnings.map(message => <p key={message} className="break-words text-xs text-muted-foreground">{message}</p>)}
+        {Object.entries(analysis.supervisors).map(([shift, name]) => <label key={shift} className="block text-xs font-semibold">Supervisor · {shift}<Input aria-label={`Supervisor reconhecido · ${shift}`} className="mt-1 min-h-11 text-base sm:text-sm" value={name} maxLength={120} disabled={disabled} onChange={event => setAnalysis(old => ({ ...old, supervisors: { ...old.supervisors, [shift]: event.target.value } }))} /></label>)}
+        {Object.keys(analysis.supervisors).length > 0 && <p className="text-xs text-muted-foreground">O supervisor será preenchido somente nos turnos das quantidades selecionadas.</p>}
+        {analysis.entries.map((entry, index) => {
+          const row = report.rows.find(row => row.key === entry.rowKey), current = row?.values?.[entry.shift];
+          return <fieldset key={entry.id} disabled={disabled} className="min-w-0 space-y-2 rounded-lg border p-3">
+            <label className="flex min-h-11 items-start gap-2 text-sm"><input type="checkbox" className="mt-1 size-4 shrink-0" aria-label={`Importar linha ${index + 1}`} checked={entry.selected} onChange={event => changeEntry(entry.id, { selected: event.target.checked })} /><span className="min-w-0 break-words">{entry.source}</span></label>
+            <div className="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
+              <label className="min-w-0 text-xs">Item<select className={control + ' mt-1'} aria-label={`Item reconhecido ${index + 1}`} value={entry.rowKey} onChange={event => changeEntry(entry.id, { rowKey: event.target.value })}><option value="">Selecione o item</option>{report.rows.map(item => <option key={item.key} value={item.key}>{item.section} · {item.label} ({REPORT_UNITS[item.unit]})</option>)}</select></label>
+              <label className="min-w-0 text-xs">Turno<select className={control + ' mt-1'} aria-label={`Turno reconhecido ${index + 1}`} value={entry.shift} onChange={event => changeEntry(entry.id, { shift: event.target.value })}><option value="">Selecione o turno</option>{REPORT_SHIFTS.map(shift => <option key={shift}>{shift}</option>)}</select></label>
+              <label className="min-w-0 text-xs">Quantidade ({REPORT_UNITS[row?.unit || entry.unit] || 'unidade a conferir'})<Input aria-label={`Quantidade reconhecida ${index + 1}`} className="mt-1 min-h-11 text-base sm:text-sm" type="number" min="0" max="999999999" step={row?.unit === 'meters' ? '.01' : '1'} inputMode={row?.unit === 'meters' ? 'decimal' : 'numeric'} value={entry.value} onChange={event => changeEntry(entry.id, { value: event.target.value })} /></label>
+            </div>
+            {current !== '' && current != null && <p className="text-xs text-muted-foreground">Valor atual neste item/turno: {Number(current).toLocaleString('pt-BR')}. Será substituído pela quantidade revisada.</p>}
+          </fieldset>;
+        })}
+        <Button type="button" className="h-auto min-h-11 w-full whitespace-normal sm:w-auto" disabled={disabled || busy || dateMismatch || Boolean(analysis.errors.length) || !selected.length} onClick={apply}>Preencher relatório com {selected.length} quantidade(s)</Button>
+      </div>}
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+    </div>}
+  </section>;
+}

@@ -1,0 +1,139 @@
+import { normalizedName, REPORT_SHIFTS, validateDailyReport } from './manualDailyReport';
+
+export const MANUAL_IMPORT_MAX_TEXT = 24000;
+const clean = value => String(value || '').replace(/&#x20;|&nbsp;/gi, ' ').replace(/[\*_`\\]/g, '').replace(/^[^\p{L}\p{N}]+/u, '').trim();
+const comparable = value => normalizedName(clean(value)).replace(/[^a-z0-9]+/g, ' ').trim();
+const amountPattern = /^(.*?)\s*[:=|—–-]?\s*(\d[\d.,\s]*?)\s*(p[çc]s?|pe[çc]as?|metros?|m|chapas?|un|unidades?|capas?)?\s*$/i;
+const shiftPattern = /\b([123])\s*[º°oª]?\s*(?:turno|t\b)/i;
+const shiftFor = line => { const match = shiftPattern.exec(line); return match ? REPORT_SHIFTS[Number(match[1]) - 1] : null; };
+const unitFor = value => {
+  const unit = normalizedName(value);
+  if (/^(pcs?|pecas?)$/.test(unit)) return 'pieces';
+  if (/^(m|metros?)$/.test(unit)) return 'meters';
+  if (/^chapas?$/.test(unit)) return 'sheets';
+  if (/^capas?$/.test(unit)) return 'covers';
+  return unit ? 'units' : null;
+};
+export function importedQuantity(value) {
+  const original = String(value).trim();
+  if (/\d\s+\d/.test(original) && !/^\d{1,3}(?:\s+\d{3})+(?:,\d+)?$/.test(original)) return NaN;
+  const compact = original.replace(/\s/g, '');
+  if (/^\d{1,3}(?:\.\d{3})+(?:,\d+)?$/.test(compact)) return Number(compact.replace(/\./g, '').replace(',', '.'));
+  if (/^\d+(?:[.,]\d+)?$/.test(compact)) return Number(compact.replace(',', '.'));
+  return NaN;
+}
+function rowCandidates(label, section, rows) {
+  const name = comparable(label);
+  const aliases = { emb: ['embalagem', 'pecas embaladas', 'total de pecas embaladas'], emb_leomob: ['leo mob', 'leo mob embalado'], emb_capas: ['capas fechadas'] };
+  const direct = rows.filter(row => [row.label, `${row.section} ${row.label}`, ...(aliases[row.key] || [])].some(alias => comparable(alias) === name));
+  const scoped = direct.filter(row => !section || row.section === section);
+  return scoped.length ? scoped : direct;
+}
+
+/** Recognize explicit quantities only. Ambiguous labels and day totals require review. */
+export function parseManualProductionSource(value, { rows, shift = REPORT_SHIFTS[0], sectorName = '' }) {
+  const text = String(value || '');
+  if (!text.trim()) throw new Error('Cole uma mensagem ou leia uma imagem com a produção.');
+  if (text.length > MANUAL_IMPORT_MAX_TEXT) throw new Error('Use um texto de até 24.000 caracteres.');
+  const result = { date: '', entries: [], supervisors: {}, warnings: [], errors: [] };
+  const totals = [], sections = [...new Set(rows.map(row => row.section))];
+  let currentRow = null, currentLabel = '', currentShift = shift, section = '', absences = false;
+  const lines = text.replace(/\r/g, '').replace(/([^\n])\s*(?=👤?\s*Supervisor\s*:)/gi, '$1\n').split('\n').map(clean).filter(Boolean);
+  for (const [index, line] of lines.entries()) {
+    const source = line.slice(0, 200), name = comparable(line);
+    const dateMatch = /^data\s*:\s*(?:(\d{2})\/(\d{2})\/(\d{4})|(\d{4})-(\d{2})-(\d{2}))\s*$/i.exec(line);
+    if (/^data\s*:/i.test(line)) {
+      if (!dateMatch) { result.errors.push('A data encontrada é inválida. Use dd/mm/aaaa.'); continue; }
+      const date = dateMatch[4] ? `${dateMatch[4]}-${dateMatch[5]}-${dateMatch[6]}` : `${dateMatch[3]}-${dateMatch[2]}-${dateMatch[1]}`;
+      const parsedDate = new Date(date + 'T12:00:00Z');
+      if (!Number.isFinite(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== date) result.errors.push('A data encontrada é inválida. Corrija o texto.');
+      if (result.date && result.date !== date) result.errors.push('A mensagem contém mais de uma data. Importe um dia por vez.');
+      result.date = date; continue;
+    }
+    if (/^setor\s*:/i.test(line)) {
+      if (sectorName && comparable(line.split(':').slice(1).join(':')) !== comparable(sectorName)) result.errors.push('O setor da mensagem difere do setor aberto. Confira o setor ou corrija o texto.');
+      continue;
+    }
+    if (/^(?:turno\s*:|[123]\s*[º°oª]?\s*turno\s*$)/i.test(line)) {
+      const parsed = shiftFor(line.replace(/^turno\s*:\s*/i, '') + (/^turno\s*:/i.test(line) ? ' Turno' : ''));
+      if (parsed) currentShift = parsed;
+      else result.errors.push('O turno não foi identificado. Use 1º, 2º ou 3º Turno.');
+      continue;
+    }
+    if (/^supervisor\s*:/i.test(line)) {
+      const supervisor = line.replace(/^supervisor\s*:\s*/i, '').trim();
+      if (supervisor && !/^n[aã]o informado$/i.test(supervisor)) {
+        if (supervisor.length > 120) result.errors.push('O nome do supervisor deve ter até 120 caracteres.');
+        if (result.supervisors[currentShift] && result.supervisors[currentShift] !== supervisor) result.errors.push(`Há dois supervisores para ${currentShift}. Confira a mensagem.`);
+        result.supervisors[currentShift] = supervisor;
+      }
+      continue;
+    }
+    if (/absenteismo/.test(name)) { absences = true; result.warnings.push('Preencha as ausências na seção Absenteísmo; esta importação preenche somente a produção e os supervisores.'); continue; }
+    const nextSection = sections.find(item => name === comparable(item) || name.startsWith(comparable(item) + ' producao'));
+    if (nextSection) { section = nextSection; currentRow = null; currentLabel = ''; absences = false; continue; }
+    if (absences || /^(relatorio de producao|observacoes|metas|padrao|lotes em operacao)/.test(name)) continue;
+
+    const headingCandidates = rowCandidates(line, section, rows);
+    if (headingCandidates.length === 1) { currentRow = headingCandidates[0]; currentLabel = currentRow.label; continue; }
+    const quantity = amountPattern.exec(line);
+    if (/[:=|]\s*-\s*\d/.test(line)) { result.errors.push(`Quantidade negativa: ${source}`); continue; }
+    let label = quantity ? clean(quantity[1]).replace(/[:=|—–-]+$/, '').trim() : line;
+    const parsedShift = shiftFor(label);
+    const isTotal = /^total(?: do dia)?\s*:?$/i.test(label);
+    if (parsedShift && currentLabel) label = currentLabel;
+    if (isTotal && currentLabel) label = currentLabel;
+    const candidates = rowCandidates(label, section, rows);
+    if (!quantity) {
+      if (candidates.length === 1) { currentRow = candidates[0]; currentLabel = candidates[0].label; }
+      else { currentRow = null; currentLabel = line; }
+      continue;
+    }
+    if (/^total/i.test(quantity[1]) && !currentLabel) { result.warnings.push(`Total sem item identificado, não importado: ${source}`); continue; }
+    const row = (isTotal || parsedShift) && currentRow ? currentRow : candidates.length === 1 ? candidates[0] : null;
+    const amount = importedQuantity(quantity[2]);
+    if (!Number.isFinite(amount) || amount < 0 || amount > 999999999) { result.errors.push(`Quantidade inválida: ${source}`); continue; }
+    if (isTotal && row && result.entries.some(entry => entry.rowKey === row.key)) { totals.push({ row, amount, source }); continue; }
+    const unit = unitFor(quantity[3]);
+    result.entries.push({ id: `line-${index}`, rowKey: row?.key || '', shift: isTotal ? '' : parsedShift || currentShift, value: String(amount), unit, source, selected: true });
+    if (!row) result.warnings.push(`Escolha o item para a linha: ${source}`);
+    if (isTotal) result.warnings.push('Um total diário não identifica o turno. Escolha o turno correspondente ou desmarque a linha.');
+    if (row) { currentRow = row; currentLabel = row.label; }
+  }
+  for (const total of totals) {
+    const sum = result.entries.filter(entry => entry.rowKey === total.row.key).reduce((sum, entry) => sum + Number(entry.value), 0);
+    if (Math.abs(sum - total.amount) > .001) result.errors.push(`O total de ${total.row.label} (${total.amount}) difere dos turnos lidos (${sum}). Corrija o texto antes de analisar novamente.`);
+  }
+  if (result.entries.length > 100) result.errors.push('Importe até 100 quantidades por vez.');
+  if (!result.entries.length) result.warnings.push('Nenhuma quantidade foi identificada. Use, por exemplo: Peças embaladas: 150 peças.');
+  result.warnings = [...new Set(result.warnings)];
+  return result;
+}
+
+/** Replace reviewed field values, preserving other shifts and existing absence records. */
+export function applyManualProductionImport(report, analysis) {
+  if (analysis.errors.length) throw new Error(analysis.errors[0]);
+  if (analysis.date && analysis.date !== report.date) throw new Error('Selecione no relatório a mesma data da imagem ou mensagem antes de importar.');
+  const entries = analysis.entries.filter(entry => entry.selected);
+  if (!entries.length) throw new Error('Selecione pelo menos uma quantidade para preencher.');
+  const seen = new Set();
+  for (const entry of entries) {
+    const row = report.rows.find(row => row.key === entry.rowKey);
+    if (!row || !REPORT_SHIFTS.includes(entry.shift)) throw new Error('Escolha o item e o turno de cada linha selecionada.');
+    if (entry.unit && entry.unit !== row.unit) throw new Error(`A unidade da linha não corresponde a ${row.label}. Confira o texto e o item.`);
+    const target = row.key + '/' + entry.shift;
+    if (seen.has(target)) throw new Error(`Há mais de uma linha para ${row.label} · ${entry.shift}. Desmarque a duplicada ou consolide o texto.`);
+    seen.add(target);
+    if (entry.value === '' || !Number.isFinite(Number(entry.value))) throw new Error(`Informe a quantidade de ${row.label}.`);
+  }
+  const shifts = [...new Set(entries.map(entry => entry.shift))];
+  const supervisors = Object.fromEntries(Object.entries(analysis.supervisors).filter(([shift]) => shifts.includes(shift)));
+  const next = { ...report, shift: shifts.length === 1 ? shifts[0] : report.shift, supervisors: { ...report.supervisors, ...supervisors }, rows: report.rows.map(row => {
+    const additions = entries.filter(entry => entry.rowKey === row.key);
+    if (!additions.length) return row;
+    const values = { ...row.values, ...Object.fromEntries(additions.map(entry => [entry.shift, entry.value])) };
+    return { ...row, values, total: String(Object.values(values).reduce((sum, value) => sum + Number(value || 0), 0)) };
+  }) };
+  validateDailyReport({ ...next, absences: [] });
+  return next;
+}

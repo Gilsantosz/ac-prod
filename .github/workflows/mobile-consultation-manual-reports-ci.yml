@@ -8,7 +8,10 @@ on:
       - 'src/components/consultation/MobilePieceCapture*'
       - 'src/components/consultation/SavedLabelSharing*'
       - 'src/components/daily/ManualDailyReport*'
+      - 'src/components/daily/ManualProductionImport*'
       - 'src/lib/manualDailyReport*'
+      - 'src/lib/manualProductionImport*'
+      - 'src/lib/manualReportImageText*'
       - 'src/lib/mobile*'
       - 'src/lib/readers/CameraScannerAdapter*'
       - 'src/lib/pinnedLabelOcrWorker*'
@@ -25,6 +28,7 @@ on:
       - 'supabase/rollbacks/*mobile_piece_search*'
       - 'supabase/rollbacks/*saved_piece_labels*'
       - 'tests/manual-report-*/**'
+      - 'tests/e2e/manual-production-import.spec.js'
       - 'tests/mobile-piece-search/**'
       - 'tests/mobile-piece-search-input/**'
       - 'tests/saved-piece-labels/**'
@@ -57,6 +61,14 @@ jobs:
           node tests/mobile-piece-search/database.mjs
           node tests/mobile-piece-search-input/database.mjs
           node tests/saved-piece-labels/database.mjs
+      - name: Production import, review and local image recognition
+        run: npx vitest run --maxWorkers=2 src/lib/manualProductionImport.test.js src/lib/manualReportImageText.test.js src/components/daily/ManualProductionImport.test.jsx
+      - run: npx playwright install --with-deps chromium
+      - name: Message and actual local OCR through the manual report form
+        run: npm run test:e2e -- tests/e2e/manual-production-import.spec.js
+        env:
+          VITE_SUPABASE_URL: https://uozuzdfvnufsjsonswag.supabase.co
+          VITE_SUPABASE_ANON_KEY: synthetic-anon-key
       - name: Build, local OCR assets and initial loading budget
         run: |
           npm run build -- --manifest

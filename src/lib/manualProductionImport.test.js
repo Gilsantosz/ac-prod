@@ -1,0 +1,97 @@
+import { describe, expect, it } from 'vitest';
+import { newDailyReport } from './manualDailyReport';
+import { applyManualProductionImport, importedQuantity, parseManualProductionSource } from './manualProductionImport';
+const report = () => newDailyReport('2026-10-21', [{ id: 'emb', name: 'Embalagem' }, { id: 'corte', name: 'Corte' }]);
+const parse = text => parseManualProductionSource(text, { rows: report().rows, shift: '2º Turno', sectorName: 'LSM' });
+const message = `📊 *RELATÓRIO DE PRODUÇÃO*
+📅 Data: 21/10/2026
+🔄 Turno: 1º
+👤 Supervisor: Jader
+🔄 Turno: 2º 👤 Supervisor: Gil
+📦 *EMBALAGEM — PRODUÇÃO DO DIA*
+▪️ *Peças embaladas*
+  1º Turno: 2.279 pçs
+  2º Turno: 1.089 pçs
+  Total: 3.368 pçs
+▪️ *Leo Mob embalado*
+  2º Turno: 586 un
+  Total: 586 un
+🔴 *ABSENTEÍSMO*
+▪️ Embalagem: 1 afastamento — PESSOA DE TESTE
+📋 *Total: 1 ocorrência*
+1 afastamento`;
+describe('manual production source import', () => {
+  it('reads the two-shift message without double counting totals or absence occurrences', () => {
+    const source = parse(message);
+    expect(source.errors).toEqual([]);
+    expect(source.date).toBe('2026-10-21');
+    expect(source.supervisors).toEqual({ '1º Turno': 'Jader', '2º Turno': 'Gil' });
+    expect(source.entries.map(({ rowKey, shift, value }) => [rowKey, shift, value])).toEqual([
+      ['emb', '1º Turno', '2279'], ['emb', '2º Turno', '1089'], ['emb_leomob', '2º Turno', '586'],
+    ]);
+    const next = applyManualProductionImport(report(), source);
+    expect(next.rows.find(row => row.key === 'emb')).toMatchObject({ total: '3368', values: { '1º Turno': '2279', '2º Turno': '1089' } });
+    expect(next.absences).toEqual([]);
+    expect(source.warnings.join(' ')).toContain('Absenteísmo');
+    const current = report(); current.supervisors['1º Turno'] = 'Responsável histórico';
+    source.entries[0].selected = false;
+    expect(applyManualProductionImport(current, source).supervisors['1º Turno']).toBe('Responsável histórico');
+  });
+  it('preserves other shifts and fields when replacing one reviewed quantity and can be applied twice without addition', () => {
+    const current = report();
+    Object.assign(current.rows.find(row => row.key === 'emb'), { total: '100', values: { '1º Turno': '80', '2º Turno': '20' } });
+    current.notes = 'Preservar'; current.absences = [{ name: 'Pessoa em edição', reason: '' }];
+    const source = parse('Peças embaladas: 50 peças');
+    const next = applyManualProductionImport(current, source);
+    expect(next.rows.find(row => row.key === 'emb')).toMatchObject({ total: '130', values: { '1º Turno': '80', '2º Turno': '50' } });
+    expect(next.absences).toEqual(current.absences); expect(next.notes).toBe('Preservar');
+    expect(applyManualProductionImport(next, source)).toEqual(next);
+    expect(current.rows.find(row => row.key === 'emb').total).toBe('100');
+  });
+  it('keeps a machine number in a heading and parses decimal meters and sheets in separate sections', () => {
+    const source = parse('Coladeira\nHomag 1\n2º Turno: 1.234,50 metros\nSeccionadora\nBiesse 1\n2º Turno: 25 chapas');
+    expect(source.entries.map(({ rowKey, value }) => [rowKey, value])).toEqual([['c_homag1', '1234.5'], ['s1', '25']]);
+    expect(() => applyManualProductionImport(report(), source)).not.toThrow();
+  });
+  it('requires an explicit shift for a total without shift distribution', () => {
+    const source = parse('Peças embaladas\nTotal: 100 peças');
+    expect(source.entries).toMatchObject([{ rowKey: 'emb', shift: '', value: '100' }]);
+    expect(() => applyManualProductionImport(report(), source)).toThrow('item e o turno');
+    source.entries[0].shift = '2º Turno';
+    expect(applyManualProductionImport(report(), source).rows.find(row => row.key === 'emb').values).toEqual({ '2º Turno': '100' });
+  });
+  it('rejects mismatching totals instead of importing partial OCR as a correct total', () => {
+    const source = parse('Peças embaladas\n1º Turno: 100 peças\n2º Turno: 20 peças\nTotal: 150 peças');
+    expect(source.errors[0]).toContain('difere');
+    expect(() => applyManualProductionImport(report(), source)).toThrow('difere');
+  });
+  it('requires review for an unknown item and rejects duplicate targets until one is deselected', () => {
+    const source = parse('Produto desconhecido: 10 peças\nPeças embaladas: 20 peças');
+    expect(source.entries[0].rowKey).toBe('');
+    expect(() => applyManualProductionImport(report(), source)).toThrow('Escolha o item');
+    source.entries[0].rowKey = 'emb';
+    expect(() => applyManualProductionImport(report(), source)).toThrow('mais de uma linha');
+    source.entries[0].selected = false;
+    expect(applyManualProductionImport(report(), source).rows.find(row => row.key === 'emb').total).toBe('20');
+  });
+  it('does not interchange meters, pieces, sheets, or fractional pieces', () => {
+    expect(() => applyManualProductionImport(report(), parse('Peças embaladas: 12 metros'))).toThrow('unidade');
+    expect(() => applyManualProductionImport(report(), parse('Peças embaladas: 12,5 peças'))).toThrow('quantidade');
+  });
+  it('validates source date and sector and does not apply to another report date', () => {
+    expect(parse('Data: 31/02/2026\nPeças embaladas: 12').errors[0]).toContain('inválida');
+    expect(parse('Data: 30/99/2026\nPeças embaladas: 12').errors[0]).toContain('inválida');
+    expect(parse('Setor: CS\nPeças embaladas: 12').errors[0]).toContain('setor');
+    expect(() => applyManualProductionImport(report(), parse('Data: 20/10/2026\nPeças embaladas: 12'))).toThrow('mesma data');
+    expect(parse('Data: 2026-10-21\nPeças embaladas: 12').date).toBe('2026-10-21');
+    expect(parse('Peças embaladas: -10 peças').errors[0]).toContain('negativa');
+    expect(parse('Turno: 4\nPeças embaladas: 10').errors[0]).toContain('turno');
+  });
+  it('accepts zero but does not silently truncate an oversized message', () => {
+    expect(parse('Peças embaladas: 0 peças').entries[0].value).toBe('0');
+    expect(() => parse('a'.repeat(24001))).toThrow('24.000');
+    expect(importedQuantity('2.279')).toBe(2279); expect(importedQuantity('1.234,50')).toBe(1234.5);
+    expect(importedQuantity('2 279')).toBe(2279); expect(importedQuantity('10 20 30')).toBeNaN();
+    expect(parse('Peças embaladas: 10 20 30 peças').errors[0]).toContain('inválida');
+  });
+});
