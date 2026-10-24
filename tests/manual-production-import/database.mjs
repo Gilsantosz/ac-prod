@@ -55,8 +55,8 @@ check(await hash()==='dd039d92995ae41f941e0b35ce3ffd20','message validator exact
 
 // Run the production parser against the real RPC body in this isolated database.
 const { build } = await import('esbuild');
-const bundle = await build({ stdin: { contents: "export * from './src/lib/manualDailyReport.js'; export * from './src/lib/manualProductionImport.js'; export { ricardoReport } from './src/test/fixtures/manualProductionReport.js';", resolveDir: process.cwd() }, bundle: true, platform: 'node', format: 'esm', write: false });
-const { newDailyReport, buildManualReportText, parseManualProductionSource, applyManualProductionImport, missingManualProductionImport, ricardoReport } = await import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].text).toString('base64'));
+const bundle = await build({ stdin: { contents: "export * from './src/lib/manualDailyReport.js'; export * from './src/lib/manualProductionImport.js'; export * from './src/test/fixtures/manualProductionReport.js';", resolveDir: process.cwd() }, bundle: true, platform: 'node', format: 'esm', write: false });
+const { newDailyReport, buildManualReportText, parseManualProductionSource, applyManualProductionImport, missingManualProductionImport, ricardoReport, cristianoEvidenceReport } = await import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].text).toString('base64'));
 await db.exec(`INSERT INTO cells VALUES('00000000-0000-4000-8000-000000000023','Usinagem',true);INSERT INTO sector_cells VALUES('${SECTOR}','00000000-0000-4000-8000-000000000023');SET ROLE authenticated;`);
 const absenceCount = async () => { await db.exec('RESET ROLE'); try { return (await db.query('SELECT count(*)::integer n FROM private.manual_daily_report_absences')).rows[0].n; } finally { await db.exec('SET ROLE authenticated'); } };
 const date = '2026-10-19';
@@ -97,5 +97,19 @@ check(saved.report.absences.length === 3 && await absenceCount() === 3, 'zero st
 check(saved.report.supervisors['2º Turno'] === 'Gil', 'zero-absence import preserves existing supervisor');
 check(missingManualProductionImport(saved.report, zeroSource).registered === 0, 'zero-absence resend writes nothing');
 check((await db.query("SELECT count(*)::integer n FROM production_entries WHERE date=$1 AND approval_status='valid'",[date])).rows[0].n === 16, 'ATR detail does not duplicate production');
+const evidenceDate = '2026-10-20';
+const evidenceSnapshot = await rpc(evidenceDate);
+const evidenceFresh = newDailyReport(evidenceDate, evidenceSnapshot.cells);
+const evidenceSource = parseManualProductionSource(cristianoEvidenceReport, { rows: evidenceFresh.rows });
+check(evidenceSource.errors.length === 0 && evidenceSource.warnings.length === 0 && evidenceSource.entries.length === 12, 'exact 20/10 message recognized without heading-as-quantity');
+const evidenceSaved = await rpc(evidenceDate, applyManualProductionImport(evidenceFresh, evidenceSource));
+check(evidenceSaved.report.rows.find(row => row.key === 'ev_chapas').values['2º Turno'] === '30', '30 evidence sheets persisted as detail by actual RPC');
+check(evidenceSaved.report.rows.find(row => row.key === 'sl').values['2º Turno'] === '105', '105 Leroy sheets remain separate from evidence detail');
+check(evidenceSaved.report.atrLots === '15944' && evidenceSaved.report.supervisors['2º Turno'] === 'Cristiano' && evidenceSaved.report.absences.length === 0, 'source date, supervisor, lot and zero absences persisted');
+const evidenceTotals = (await db.query("SELECT metric_unit, sum(realized_quantity)::float8 quantity, count(*)::integer entries FROM production_entries WHERE date=$1 AND approval_status='valid' GROUP BY metric_unit ORDER BY metric_unit", [evidenceDate])).rows;
+assert.deepEqual(evidenceTotals, [{metric_unit:'meters',quantity:2511,entries:4},{metric_unit:'pieces',quantity:1129,entries:2},{metric_unit:'sheets',quantity:196,entries:3}]); checks++;
+check(missingManualProductionImport(evidenceSaved.report, evidenceSource).registered === 0, 'exact evidence resend writes nothing');
+const evidenceRoundTrip = parseManualProductionSource(buildManualReportText(evidenceSaved.report), { rows: evidenceSaved.report.rows });
+check(evidenceRoundTrip.errors.length === 0 && missingManualProductionImport(evidenceSaved.report, evidenceRoundTrip).registered === 0, 'generated saved evidence report remains reimportable without duplication');
 console.log(JSON.stringify({checks,result:'passed',isolatedDatabase:true,productionTouched:false,firstShiftTotals:totals}));
 await db.close();

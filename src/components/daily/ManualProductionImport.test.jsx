@@ -1,14 +1,47 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { newDailyReport } from '@/lib/manualDailyReport';
 const mocks = vi.hoisted(() => ({ read: vi.fn() }));
 vi.mock('@/lib/manualReportImageText', () => ({ readManualReportImage: mocks.read }));
 import ManualProductionImport from './ManualProductionImport';
-import { ricardoReport, cristianoExcerpt } from '@/test/fixtures/manualProductionReport';
+import { ricardoReport, cristianoExcerpt, cristianoEvidenceReport } from '@/test/fixtures/manualProductionReport';
 const base = () => newDailyReport('2026-10-21', [{ id: 'emb', name: 'Embalagem' }]);
 beforeEach(() => {
   mocks.read.mockReset();
   vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:synthetic-photo'), revokeObjectURL: vi.fn() }));
+});
+it('registers the exact evidence message from the action beside Analyze without scrolling through the review', async () => {
+  const onRegister = vi.fn().mockResolvedValue({ importSummary: { registered: 13, skipped: 0 } });
+  await open({ onRegister });
+  const actions = screen.getByRole('group', { name: 'Ações de importação da produção' });
+  const button = within(actions).getByRole('button', { name: 'Registrar produção reconhecida' });
+  expect(button).toBeDisabled();
+  const text = screen.getByLabelText('Mensagem de produção para importar');
+  fireEvent.change(text, { target: { value: cristianoEvidenceReport } });
+  fireEvent.click(within(actions).getByRole('button', { name: 'Analisar mensagem' }));
+  expect(text).toHaveValue(cristianoEvidenceReport);
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(screen.getAllByLabelText(/Quantidade reconhecida \d+/)).toHaveLength(12);
+  expect(screen.getByLabelText('Item reconhecido 9')).toHaveValue('ev_chapas');
+  expect(screen.getByLabelText('Quantidade reconhecida 9')).toHaveValue(30);
+  expect(screen.getByLabelText('Quantidade reconhecida 8')).toHaveValue(105);
+  const review = screen.getByRole('region', { name: 'Conferir produção reconhecida' });
+  expect(within(review).queryByRole('button', { name: 'Registrar produção reconhecida' })).not.toBeInTheDocument();
+  expect(button).toBeEnabled();
+  fireEvent.click(button);
+  await waitFor(() => expect(onRegister).toHaveBeenCalledTimes(1));
+  expect(onRegister.mock.calls[0][0]).toMatchObject({ date: '2026-10-20', entries: expect.arrayContaining([expect.objectContaining({ rowKey: 'ev_chapas', value: '30', shift: '2º Turno' })]), absences: [], atrLots: '15944' });
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Pronto para outra imagem'));
+  expect(text).toHaveValue('');
+});
+it('automatically recognizes the evidence photo without creating a quantity from its Biesse 4 heading', async () => {
+  mocks.read.mockResolvedValue(cristianoEvidenceReport);
+  const onRegister = vi.fn().mockResolvedValue({ importSummary: { registered: 13, skipped: 0 } });
+  await open({ onRegister });
+  fireEvent.change(screen.getByLabelText('Imagem da produção manual'), { target: { files: [new File(['synthetic'], 'relatorio.png', { type: 'image/png' })] } });
+  await waitFor(() => expect(onRegister).toHaveBeenCalledTimes(1));
+  expect(onRegister.mock.calls[0][0].entries).toHaveLength(12);
+  expect(onRegister.mock.calls[0][0].entries.find(entry => entry.rowKey === 'ev_chapas')).toMatchObject({ value: '30', shift: '2º Turno' });
 });
 it('reviews the complete Ricardo message including section quantities, sobras, ATR lots and named absences', async () => {
   const onRegister = vi.fn().mockResolvedValue({ importSummary: { registered: 24, skipped: 0 } });

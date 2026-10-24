@@ -3,13 +3,53 @@ import { buildManualReportText, newDailyReport, reportProductionRows } from './m
 import { applyManualProductionImport, automaticManualImportIssue, missingManualProductionImport, parseManualProductionSource } from './manualProductionImport';
 
 // Operator's complete WhatsApp example: section totals are checks, not entries.
-import { ricardoReport } from '../test/fixtures/manualProductionReport';
+import { ricardoReport, cristianoEvidenceReport } from '../test/fixtures/manualProductionReport';
 
 const base = () => newDailyReport('2026-10-19', [{ id: 'corte', name: 'Corte' }, { id: 'bordo', name: 'Bordo' }, { id: 'usinagem', name: 'Usinagem' }]);
 const parse = source => parseManualProductionSource(source, { rows: base().rows });
 const values = report => Object.fromEntries(report.rows.filter(row => row.values['1º Turno'] != null).map(row => [row.key, row.values['1º Turno']]));
 
 describe('complete operator production scenarios', () => {
+  it('recognizes Cristiano’s exact 20/10 report, including 30 evidence sheets without interpreting Biesse 4 as a quantity', () => {
+    const report = { ...base(), date: '2026-10-20' };
+    const analysis = parse(cristianoEvidenceReport);
+    expect(analysis.errors).toEqual([]);
+    expect(analysis.warnings).toEqual([]);
+    expect(analysis.entries).toHaveLength(12);
+    expect(analysis.entries.every(entry => entry.rowKey && entry.shift === '2º Turno' && entry.shiftExplicit)).toBe(true);
+    expect(automaticManualImportIssue(analysis, report)).toBe('');
+    const saved = applyManualProductionImport(report, analysis);
+    expect(Object.fromEntries(saved.rows.filter(row => row.values['2º Turno'] != null).map(row => [row.key, row.values['2º Turno']]))).toEqual({
+      c_homag1: '1010', c_homag2: '896', c_stefani: '90', c_biesse5: '515', s2: '34', s2_sob: '24', sn: '57', sl: '105', ev_chapas: '30', ub: '165', un: '964', atr_sec: '77',
+    });
+    expect(saved).toMatchObject({ date: '2026-10-20', atrLots: '15944', supervisors: { '2º Turno': 'Cristiano' }, absences: [] });
+    const production = reportProductionRows(saved, [{ id: 'corte', name: 'Corte' }, { id: 'bordo', name: 'Bordo' }, { id: 'usinagem', name: 'Usinagem' }]);
+    expect(production.filter(row => row.metric_unit === 'sheets').reduce((sum, row) => sum + row.realized_quantity, 0)).toBe(196);
+    expect(production.filter(row => row.metric_unit === 'meters').reduce((sum, row) => sum + row.realized_quantity, 0)).toBe(2511);
+    expect(production.filter(row => row.metric_unit === 'pieces').reduce((sum, row) => sum + row.realized_quantity, 0)).toBe(1129);
+    expect(missingManualProductionImport(saved, analysis)).toMatchObject({ registered: 0, report: saved });
+  });
+  it.each(['Qtd. Chapas', 'Qtd de chapas', 'Quantidade de chapas', 'Chapas'])('recognizes %s in the evidence section and checks its subtotal', label => {
+    const analysis = parse(`Data: 19/10/2026 | Turno: 2º\nLinha Evidência — Biesse 4\n${label}: 30\nTotal: 30 chapas`);
+    expect(analysis.errors).toEqual([]);
+    expect(analysis.entries).toHaveLength(1);
+    expect(analysis.entries[0]).toMatchObject({ rowKey: 'ev_chapas', value: '30', shift: '2º Turno' });
+    expect(automaticManualImportIssue(analysis, base())).toBe('');
+  });
+  it('keeps evidence sheets in their detail field across the generated report and a repeated import', () => {
+    const report = { ...base(), date: '2026-10-20' };
+    const saved = applyManualProductionImport(report, parse(cristianoEvidenceReport));
+    const roundTrip = parse(buildManualReportText(saved));
+    expect(roundTrip.errors).toEqual([]);
+    expect(missingManualProductionImport(saved, roundTrip).registered).toBe(0);
+  });
+  it('does not guess evidence sheets in another section and blocks an incompatible unit', () => {
+    const wrongSection = parse('Data: 19/10/2026 | Turno: 2º\nUsinagem\nQtd. Chapas: 30');
+    expect(wrongSection.entries[0].rowKey).toBe('');
+    expect(automaticManualImportIssue(wrongSection, base())).toContain('Qtd. Chapas: 30');
+    const wrongUnit = parse('Data: 19/10/2026 | Turno: 2º\nLinha Evidência — Biesse 4\nQtd. Chapas: 30 peças');
+    expect(automaticManualImportIssue(wrongUnit, base())).toContain('unidade');
+  });
   it('recognizes every field in Ricardo’s exact report without unresolved items', () => {
     const analysis = parse(ricardoReport);
     expect(analysis.errors).toEqual([]); expect(analysis.warnings).toEqual([]);
