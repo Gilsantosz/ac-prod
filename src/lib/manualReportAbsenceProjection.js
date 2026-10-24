@@ -1,11 +1,12 @@
 // Manual reports know a productive day/shift, not clock-in/out instants. The
 // timestamps in their DTO are civil boundaries for listing only.
+import { reportCellKey } from './manualReportPeople';
 export const isManualReportAbsence = row => row.source === 'manual_daily_report';
 const normalizedShift = value => String(value || '').match(/[123]/)?.[0] || value;
 export function manualAbsenceMatchesSchedule(absence, schedule) {
   return isManualReportAbsence(absence) &&
     (!absence.employee_id || absence.employee_id === schedule.employee_id) &&
-    (absence.cell_id ? absence.cell_id === schedule.cell_id : absence.cell_name === schedule.cell_name) &&
+    (absence.cell_id ? absence.cell_id === schedule.cell_id : reportCellKey(absence.cell_name) === reportCellKey(schedule.cell_name)) &&
     normalizedShift(absence.shift) === normalizedShift(schedule.shift) &&
     schedule.date >= absence.started_on && (!absence.ended_on || schedule.date < absence.ended_on);
 }

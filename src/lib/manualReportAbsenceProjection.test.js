@@ -6,6 +6,9 @@ describe('manual absence productive-day projection', () => {
   it('owns the whole night shift and never invents midnight working hours', () => {
     expect(manualAbsenceIntervals(absence, [schedule])).toEqual([{ start: schedule.starts_at, end: schedule.ends_at, kind: 'full', status: 'confirmed' }]);
   });
+  it('uses the existing manual-report cell aliases without changing the employee allocation', () => {
+    expect(manualAbsenceIntervals({ ...absence, cell_name: 'Seccionadora' }, [schedule])).toHaveLength(1);
+  });
   it('keeps return day exclusive and an open leave spans only the matching schedules', () => {
     const next = { ...schedule, date: '2026-10-22' };
     expect(manualAbsenceIntervals({ ...absence, type: 'afastamento' }, [schedule, next])).toHaveLength(1);
