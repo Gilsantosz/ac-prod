@@ -61,6 +61,7 @@ jobs:
         run: |
           node tests/manual-report-defaults/database.mjs
           node tests/manual-report-custom-messages/database.mjs
+          node tests/manual-report-people-absences/database.mjs
           node tests/manual-production-import/database.mjs
           node tests/mobile-piece-search/database.mjs
           node tests/mobile-piece-search-input/database.mjs

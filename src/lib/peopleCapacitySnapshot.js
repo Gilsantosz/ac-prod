@@ -1,6 +1,7 @@
 import { analyzeGoalProgress } from "@/lib/goalProgress";
 import { normalizeProductionUnit } from "@/lib/productionUnitRules";
 import { splitCollectiveGoal } from '@/lib/peopleGoalDistribution';
+import { isManualReportAbsence, manualAbsenceMatchesSchedule, manualAbsenceIntervals } from '@/lib/manualReportAbsenceProjection';
 import {
   civilDate,
   addCivilDays,
@@ -225,6 +226,13 @@ export function buildPeopleCapacitySnapshot(
       };
     })
     .filter(inDateRange);
+  const manualAbsences = (data.absences || []).filter(row => inSector(row) && isManualReportAbsence(row));
+  for (const row of schedules) {
+    if (manualAbsences.some(absence => manualAbsenceMatchesSchedule(absence, row) &&
+      (!absence.employee_id || absence.interval_basis === 'reported_hours'))) {
+      row.problem ||= 'Há ausência de relatório manual com vínculo ou horário individual pendente; confira o lançamento de origem.';
+    }
+  }
   const selectedSchedules = schedules.filter(selected);
   const schedulesByPerson = groupBy(schedules, (row) => row.employee_id);
   const schedulesByContext = groupBy(schedules, (row) => row.key);
@@ -336,7 +344,7 @@ export function buildPeopleCapacitySnapshot(
   );
   const inputs = [...personIds].map((id) => {
     const ownSchedules = schedulesByPerson.get(id) || [];
-    const absences = (absencesByPerson.get(id) || []).map((row) => ({
+    const absences = (absencesByPerson.get(id) || []).flatMap((row) => isManualReportAbsence(row) ? manualAbsenceIntervals(row, ownSchedules) : [{
       start: row.starts_at,
       end: row.ends_at,
       kind:
@@ -346,7 +354,7 @@ export function buildPeopleCapacitySnapshot(
             ? "partial"
             : "full",
       status: row.status,
-    }));
+    }]);
     for (const vacation of vacationsByPerson.get(id) || [])
       absences.push({
         ...civilVacationInterval(

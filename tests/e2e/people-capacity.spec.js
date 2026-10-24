@@ -432,6 +432,28 @@ async function captureDesign(page, name) {
 }
 
 test.describe("Pessoas e capacidade — integração nativa sintética", () => {
+  test('ausências manuais mostram o histórico, o vínculo pendente e a origem sem duplicar gravações', async ({ page }) => {
+    const state = await fixture(page);
+    const data = state.sectors[LSM];
+    const manual = { id:uuid(9901),source:'manual_daily_report',sector_id:LSM,source_report_date:DAY,source_edit_date:DAY,reported_name:'Nome do relatório sintético',employee_id:null,employment_id:null,identity_status:'pending',cell_id:data.cells[0].id,cell_name:'Corte',shift:'1º Turno',started_on:DAY,ended_on:NEXT_DAY,starts_at:`${DAY}T00:00:00-03:00`,ends_at:`${NEXT_DAY}T00:00:00-03:00`,type:'falta',interval_basis:'work_date',status:'confirmed',revision:1};
+    data.absences.push(manual,{...manual,id:uuid(9902),employee_id:data.employees[3].id,reported_name:data.employees[3].name,identity_status:'linked',type:'falta_parcial',interval_basis:'reported_hours',reported_hours:2});
+    await openControlPage(page,'ausencias');
+    const table = panel(page,'Registros de ausência');
+    const row = table.locator('tbody tr').filter({hasText:manual.reported_name});
+    await expect(row).toContainText('Vínculo a conferir no relatório');
+    await expect(row).toContainText('Relatório manual');
+    await expect(row.getByRole('link',{name:'Abrir relatório de origem'})).toHaveAttribute('href',new RegExp(`date=${DAY}.*manual=1.*sector=${LSM}`));
+    await expect(row.getByRole('button',{name:'Editar / encerrar'})).toHaveCount(0);
+    await expect(table).toContainText('2 h informadas');
+    expect(state.writes).toHaveLength(0);
+    await captureDesign(page,'manual-absences');
+    data.absences = data.absences.filter(item=>item.id!==manual.id);
+    await page.reload();
+    await expect(table.getByText(manual.reported_name,{exact:true})).toHaveCount(0);
+    expect(state.writes).toHaveLength(0);
+    await openControlPage(page,'ausencias',`?from=${NEXT_DAY}&to=${NEXT_DAY}`);
+    await expect(table.getByText('2 h informadas',{exact:false})).toHaveCount(0);
+  });
   test('simula sem gravar, salva o planejamento futuro e reabre para edição', async ({ page }) => {
     const state = await fixture(page);
     await openControlPage(page, 'ferias');

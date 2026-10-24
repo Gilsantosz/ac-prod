@@ -102,6 +102,19 @@ const snapshot = (data = base(), options = {}) =>
   });
 
 describe("projeção RH com DTO real e motor canônico de metas", () => {
+  const manual = extra => ({ source: 'manual_daily_report', employee_id: 'p2', type: 'falta', interval_basis: 'work_date', cell_name: 'Corte', shift: '1º Turno', started_on: date, ended_on: '2026-10-06', status: 'confirmed', ...extra });
+  it('counts a manual day against its schedule and unions a duplicate HR interval', () => {
+    const data = base();
+    data.absences.push(manual());
+    expect(snapshot(data).totals.absence_hours).toBe(8);
+    expect(snapshot(data).totals.available_hours).toBe(56);
+  });
+  it.each([{ employee_id: null }, { interval_basis: 'reported_hours', reported_hours: 2 }])('does not turn an unresolved manual fact into zero absence or available hours: %o', extra => {
+    const data = base(); data.absences = [manual(extra)];
+    expect(snapshot(data).totals.available_hours).toBeNull();
+    expect(snapshot(data).totals.absence_hours).toBeNull();
+    expect(snapshot(data).rows[0].issues.some(issue => issue.includes('relatório manual'))).toBe(true);
+  });
   it('includes an internally confirmed control period in projected hours and excludes a draft plan', () => {
     const data = base();
     data.vacations = [{ employee_id: 'p0', start_date: date, end_date: date, status: 'draft', control_confirmed: true }];
