@@ -9,6 +9,7 @@ import {
   saveGoogleDriveArchiveSettings,
   syncGoogleDriveArchive,
   downloadGoogleDriveBackup,
+  connectGoogleDriveArchive,
 } from '@/lib/googleDriveArchiveService';
 import { toast } from 'sonner';
 import PageHeader from '@/components/ui/PageHeader';
@@ -45,6 +46,7 @@ export default function DownloadsBackups() {
   const [driveEnabled, setDriveEnabled] = useState(false);
   const [driveFolderId, setDriveFolderId] = useState('');
   const [savingDrive, setSavingDrive] = useState(false);
+  const [connectingDrive, setConnectingDrive] = useState(false);
   const [syncingDrive, setSyncingDrive] = useState(false);
   const [archivingDrive, setArchivingDrive] = useState(false);
   const requestedTab = searchParams.get('tab');
@@ -456,6 +458,14 @@ export default function DownloadsBackups() {
               </div>
 
               <div className="flex flex-wrap gap-2">
+                <Button variant="outline" disabled={!isAdmin || connectingDrive} onClick={async () => {
+                  setConnectingDrive(true);
+                  try { window.location.assign(await connectGoogleDriveArchive()); }
+                  catch (error) { toast.error(error.message); setConnectingDrive(false); }
+                }} className="gap-2">
+                  {connectingDrive ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Cloud className="w-4 h-4" />}
+                  Conectar ou renovar Drive
+                </Button>
                 <Button onClick={saveDriveSettings} disabled={!isAdmin || savingDrive} className="gap-2 bg-[#2d9c4a] hover:bg-[#25813d] text-white">
                   {savingDrive ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
                   Salvar Configuração

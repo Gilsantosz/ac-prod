@@ -1,5 +1,6 @@
 import { corsHeaders, json, requireAiUser } from '../_shared/aiOperations.ts';
 import { copyVerifiedBackup, MAX_DRIVE_BACKUP_BYTES } from '../_shared/driveRetention/verifiedBackup.mjs';
+import { getDriveAccessToken } from '../_shared/driveRetention/oauth.ts';
 
 // ----------------------------------------------------------------
 // Google Drive integration using OAuth2 user refresh token
@@ -11,44 +12,12 @@ import { copyVerifiedBackup, MAX_DRIVE_BACKUP_BYTES } from '../_shared/driveRete
 //   GOOGLE_DRIVE_BACKUP_FOLDER_ID — Google Drive folder ID (from folder URL)
 // ----------------------------------------------------------------
 
-const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const DRIVE_API = 'https://www.googleapis.com/drive/v3';
 const DRIVE_UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
 const DEFAULT_DRIVE_FOLDER_SEGMENTS = ['Backups AC.Prod', 'Ordens de Produção'];
 const DRIVE_FOLDER_ID_PATTERN = /^[A-Za-z0-9_-]{10,}$/;
 
 // ── OAuth2 helpers ──────────────────────────────────────────────
-
-async function getAccessToken(): Promise<string> {
-  const clientId = Deno.env.get('GOOGLE_OAUTH_CLIENT_ID') || '';
-  const clientSecret = Deno.env.get('GOOGLE_OAUTH_CLIENT_SECRET') || '';
-  const refreshToken = Deno.env.get('GOOGLE_DRIVE_REFRESH_TOKEN') || '';
-
-  if (!clientId || !clientSecret || !refreshToken) {
-    throw new Error(
-      'Configure os segredos GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET e GOOGLE_DRIVE_REFRESH_TOKEN no Supabase.',
-    );
-  }
-
-  const resp = await fetch(TOKEN_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      client_id: clientId,
-      client_secret: clientSecret,
-      refresh_token: refreshToken,
-      grant_type: 'refresh_token',
-    }),
-    signal: AbortSignal.timeout(15000),
-  });
-  const body = await resp.json();
-  if (!resp.ok) {
-    throw new Error(
-      body.error_description || body.error || 'Falha ao obter token do Google Drive.',
-    );
-  }
-  return body.access_token as string;
-}
 
 // ── Drive API helpers ───────────────────────────────────────────
 
@@ -358,7 +327,7 @@ Deno.serve(async (req) => {
         return json({ error: 'BACKUP_NOT_FOUND' }, 404);
       }
       if (Number(file.file_size) > MAX_DRIVE_BACKUP_BYTES) return json({ error: 'BACKUP_TOO_LARGE' }, 422);
-      const token = await getAccessToken();
+      const token = await getDriveAccessToken(admin);
       const bytes = await readDriveBytes(token, file.external_file_id);
       return new Response(bytes, { headers: { ...corsHeaders,
         'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store',
@@ -391,7 +360,7 @@ Deno.serve(async (req) => {
     }
 
     // Get OAuth2 access token from stored refresh token
-    const token = await getAccessToken();
+    const token = await getDriveAccessToken(admin);
     const rootFolderId = await resolveRootFolderId(token, configuredFolder.rootFolderId);
 
     const results: Array<Record<string, unknown>> = [];

@@ -1,4 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.106.2';
+import { beginDriveOAuth, getDriveAccessToken } from '../_shared/driveRetention/oauth.ts';
 
 const cors={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,apikey,content-type,x-cron-secret,x-client-info','Access-Control-Allow-Methods':'POST,OPTIONS'};
 const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{...cors,'Content-Type':'application/json'}});
@@ -18,12 +19,14 @@ Deno.serve(async request=>{
    if(result.error||result.data?.role!=='admin'||result.data?.active!==true)return json({error:'ACCESS_DENIED'},403);
   }
   const body=await request.json().catch(()=>({}));
-  if(!['health','bootstrap','verify'].includes(body.operation||'health'))return json({success:false,error:'OPERATION_NOT_IMPLEMENTED',source_deletion_enabled:false},400);
-  const missing=names.filter(name=>!Deno.env.get(name));
+  if(!['health','bootstrap','verify','begin_oauth'].includes(body.operation||'health'))return json({success:false,error:'OPERATION_NOT_IMPLEMENTED',source_deletion_enabled:false},400);
+  if(body.operation==='begin_oauth') return json({success:true,url:await beginDriveOAuth(admin),source_deletion_enabled:false});
+  const missing=names.slice(0,2).filter(name=>!Deno.env.get(name));
   if(missing.length)return json({success:false,status:'connection_required',missing,source_deletion_enabled:false},422);
-  const response=await fetch('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:Deno.env.get(names[0])!,client_secret:Deno.env.get(names[1])!,refresh_token:Deno.env.get(names[2])!,grant_type:'refresh_token'}),signal:AbortSignal.timeout(15000)});
-  const token=await response.json();
-  if(!response.ok||!token.access_token)return json({success:false,status:'connection_required',reason:token.error||'OAUTH_FAILED',source_deletion_enabled:false},422);
+  let accessToken;
+  try { accessToken=await getDriveAccessToken(admin); }
+  catch { return json({success:false,status:'connection_required',source_deletion_enabled:false},422); }
+  const token={access_token:accessToken};
   if(body.operation==='bootstrap'){
    const query="trashed=false and mimeType='application/vnd.google-apps.folder' and appProperties has { key='leoflow_project' and value='uozuzdfvnufsjsonswag' }";
    const options={headers:{Authorization:'Bearer '+token.access_token},signal:AbortSignal.timeout(15000)};

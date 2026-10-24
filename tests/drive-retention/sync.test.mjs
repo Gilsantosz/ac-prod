@@ -4,7 +4,8 @@ import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 import ts from 'typescript';
 import { copyVerifiedBackup, MAX_DRIVE_BACKUP_BYTES } from '../../supabase/functions/_shared/driveRetention/verifiedBackup.mjs';
-const source = ts.transpileModule(await readFile(new URL('../../supabase/functions/sync-google-drive-archive/index.ts', import.meta.url), 'utf8'), {
+const oauthSource=ts.transpileModule(await readFile(new URL('../../supabase/functions/_shared/driveRetention/oauth.ts',import.meta.url),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ES2022}}).outputText.replace(/^export /gm,'');
+const source = oauthSource+'\n'+ts.transpileModule(await readFile(new URL('../../supabase/functions/sync-google-drive-archive/index.ts', import.meta.url), 'utf8'), {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
 }).outputText.replace(/^import .*?;\n/gm, '');
 const bytes = new TextEncoder().encode('synthetic backup');
@@ -12,7 +13,7 @@ function setup({ role = 'admin', scope = 'LSM', corrupt = false, catalogError = 
   let handler; const actions = [], requests = [];
   const file = { id: 'backup-fixture', file_name: 'fixture.json', storage_path: 'fixture.json', status: 'available',
     file_size: bytes.length, external_storage_provider: 'google_drive', external_file_id: 'catalog-drive-id' };
-  const admin = { from(table) {
+  const admin = { rpc: async () => ({data:null}), from(table) {
     let update;
     const query = { select: () => query, eq: () => query, order: () => query, limit: () => query,
       update(value) { update = value; return query; }, insert: async () => ({ error: null }),

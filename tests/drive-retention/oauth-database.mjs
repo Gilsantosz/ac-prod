@@ -1,0 +1,37 @@
+import {PGlite} from '@electric-sql/pglite';
+import {readFile} from 'node:fs/promises';
+import assert from 'node:assert/strict';
+const db=new PGlite();let checks=0;
+const value=async(sql,args=[])=>Object.values((await db.query(sql,args)).rows[0])[0];
+const eq=(a,b)=>{assert.deepEqual(a,b);checks++};
+const state='a'.repeat(43),verifier='b'.repeat(43),token='REFRESH_TOKEN_FIXTURE_NOT_REAL';
+try {
+ await db.exec(`CREATE ROLE anon;CREATE ROLE authenticated;CREATE ROLE service_role;CREATE SCHEMA auth;CREATE SCHEMA private;CREATE SCHEMA vault;
+ CREATE FUNCTION auth.role()RETURNS text LANGUAGE sql STABLE AS $$SELECT current_setting('request.role',true)$$;
+ CREATE TABLE public.pcp_integration_settings(id uuid DEFAULT gen_random_uuid(),integration_type text,enabled boolean,drive_folder_id text,settings_json jsonb,updated_at timestamptz);
+ INSERT INTO public.pcp_integration_settings(integration_type,enabled,drive_folder_id) VALUES('google_drive',true,'folder-fixture-12345');
+ CREATE TABLE vault.secrets(id uuid DEFAULT gen_random_uuid(),name text,secret text);CREATE VIEW vault.decrypted_secrets AS SELECT id,name,secret as decrypted_secret FROM vault.secrets;
+ CREATE FUNCTION vault.create_secret(new_secret text,new_name text,new_description text DEFAULT null) RETURNS uuid LANGUAGE sql AS $$INSERT INTO vault.secrets(name,secret)VALUES(new_name,new_secret)RETURNING id$$;
+ CREATE FUNCTION vault.update_secret(secret_id uuid,new_secret text) RETURNS void LANGUAGE sql AS $$UPDATE vault.secrets SET secret=new_secret WHERE id=secret_id$$;`);
+ await db.exec(await readFile(new URL('../../supabase/migrations/20261024230818_drive_oauth_server_connection.sql',import.meta.url),'utf8'));
+ for(const role of ['anon','authenticated']) for(const fn of ['create_drive_oauth_session_v1(text,text)','claim_drive_oauth_session_v1(text)','complete_drive_oauth_session_v1(uuid,text)','get_drive_oauth_refresh_token_v1()']) eq(await value('SELECT has_function_privilege($1,$2,\'EXECUTE\')',[role,'public.'+fn]),false);
+ eq(await value("SELECT has_table_privilege('service_role','private.drive_oauth_sessions_v1','SELECT')"),false);
+ await db.exec("SELECT set_config('request.role','service_role',false);SET ROLE service_role;");
+ eq(await value('SELECT public.get_drive_oauth_refresh_token_v1()'),null);
+ eq(await value('SELECT public.create_drive_oauth_session_v1($1,$2)',[state,verifier]),true);
+ const session=await value('SELECT public.claim_drive_oauth_session_v1($1)',[state]);eq(session.verifier,verifier);eq(session.folder_id,'folder-fixture-12345');
+ await assert.rejects(()=>value('SELECT public.claim_drive_oauth_session_v1($1)',[state]),/INVALID_OR_EXPIRED/);checks++;
+ eq(await value('SELECT public.complete_drive_oauth_session_v1($1,$2)',[session.id,token]),true);
+ eq(await value('SELECT public.get_drive_oauth_refresh_token_v1()'),token);
+ await assert.rejects(()=>value('SELECT public.complete_drive_oauth_session_v1($1,$2)',[session.id,token+'replay']),/INVALID_OR_EXPIRED/);checks++;
+ await db.exec('RESET ROLE');eq(await value('SELECT verifier FROM private.drive_oauth_sessions_v1 WHERE id=$1',[session.id]),'');eq(await value('SELECT state_hash=$1 FROM private.drive_oauth_sessions_v1 WHERE id=$2',[state,session.id]),false);
+ eq(await value("SELECT settings_json->>'sourceDeletionEnabled' FROM public.pcp_integration_settings"),'false');
+ await db.exec('SET ROLE service_role');const other='c'.repeat(43);await value('SELECT public.create_drive_oauth_session_v1($1,$2)',[other,verifier]);await db.exec('RESET ROLE');await db.exec("UPDATE private.drive_oauth_sessions_v1 SET expires_at=now()-interval '1 minute' WHERE claimed_at IS NULL;SET ROLE service_role");
+ await assert.rejects(()=>value('SELECT public.claim_drive_oauth_session_v1($1)',[other]),/INVALID_OR_EXPIRED/);checks++;
+ eq(await value('SELECT public.get_drive_oauth_refresh_token_v1()'),token);
+ await db.exec("RESET ROLE;SELECT set_config('request.role','authenticated',false);");
+ await assert.rejects(()=>value('SELECT public.get_drive_oauth_refresh_token_v1()'),/SERVICE_REQUIRED/);checks++;
+ await db.exec(await readFile(new URL('../../supabase/rollbacks/20261024230818_drive_oauth_server_connection.sql',import.meta.url),'utf8'));
+ eq(await value("SELECT to_regprocedure('public.get_drive_oauth_refresh_token_v1()')"),null);eq(await value('SELECT count(*)::int FROM vault.secrets'),1);
+ console.log(JSON.stringify({status:'PASS',checks,oneUseState:true,expiredDenied:true,tokenApiAccess:false,rollbackPreservesToken:true}));
+} catch(e) {console.error(e);process.exitCode=1;} finally {await db.close();}
