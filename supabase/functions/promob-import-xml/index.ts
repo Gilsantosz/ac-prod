@@ -1,3 +1,4 @@
+import { productionRetentionUntil } from '../_shared/productionRetention.mjs';
 // Edge Function: promob-import-xml
 // Processa upload de XML do Promob, grava no banco e dispara backup automático.
 // SEGURANÇA: Toda operação de escrita passa por esta Edge Function (service role no servidor)
@@ -303,7 +304,7 @@ serve(async (req) => {
       });
 
     // ─── Registrar lote de importação ─────────────────────────
-    const retentionUntil = new Date(Date.now() + 4 * 365.25 * 24 * 60 * 60 * 1000).toISOString();
+    const retentionUntil = productionRetentionUntil();
     const { data: importBatch, error: batchError } = await supabase
       .from("promob_import_batches")
       .insert({

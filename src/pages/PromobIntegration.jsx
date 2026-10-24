@@ -1016,7 +1016,7 @@ export default function PromobIntegration() {
                 <Shield className="w-5 h-5 text-[#2d9c4a]" /> Políticas de Backup & Retenção
               </h3>
               <p className="text-xs text-muted-foreground">
-                O Portal PCP implementa conformidade industrial de retenção de 4 anos (1.460 dias) para conformidade histórica.
+                O Portal PCP implementa retenção de 12 meses para os arquivos detalhados e preserva os números consolidados no histórico anual.
               </p>
             </div>
             <div className="flex gap-2 shrink-0">

@@ -1,3 +1,4 @@
+import { productionRetentionUntil } from '../../supabase/functions/_shared/productionRetention.mjs';
 import { supabase } from './supabaseClient';
 import { sectorRuntime } from './sectorWorkspaceRuntime.mjs';
 import { savePcpImages } from './pcpImageService';
@@ -61,7 +62,7 @@ import { savePcpImages } from './pcpImageService';
 
     return {
       storagePath,
-      retentionUntil: new Date(Date.now() + 4 * 365.25 * 24 * 60 * 60 * 1000).toISOString(),
+      retentionUntil: productionRetentionUntil(),
     };
   };
 

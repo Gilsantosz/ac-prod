@@ -111,8 +111,7 @@
     "workbox-routing": "7.4.1",
     "workbox-strategies": "7.4.1",
     "workbox-window": "^7.4.1",
-    "xlsx": "npm:@e965/xlsx@^0.20.3",
-    "zod": "^3.24.2"
+    "xlsx": "npm:@e965/xlsx@^0.20.3"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.3.14",

@@ -1,5 +1,6 @@
+import { productionRetentionUntil } from '../_shared/productionRetention.mjs';
 // Edge Function: generate-productive-backup
-// Gera backup completo da Ordem de Produção com retenção de 3 anos.
+// Gera backup completo da Ordem de Produção com retenção de 1 ano.
 // SEGURANÇA: Usa service role somente no servidor, nunca exposto ao frontend.
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
@@ -117,7 +118,7 @@ serve(async (req) => {
         file_size:       snapBytes.length,
         revision:        1,
         generated_by:    effectiveRequestedBy,
-        expires_at:      addYears(now, 3).toISOString(),
+        expires_at:      productionRetentionUntil(now),
         status:          "available",
       }).select().single();
 
@@ -217,7 +218,7 @@ serve(async (req) => {
           file_size:         xmlContent.length,
           revision,
           generated_by:      effectiveRequestedBy,
-          expires_at:        addYears(now, 3).toISOString(),
+          expires_at:        productionRetentionUntil(now),
           status:            "available",
         });
       }
@@ -254,7 +255,7 @@ serve(async (req) => {
         file_size:       jsonBytes.length,
         revision,
         generated_by:    effectiveRequestedBy,
-        expires_at:      addYears(now, 3).toISOString(),
+        expires_at:      productionRetentionUntil(now),
         status:          "available",
       });
     }
@@ -289,7 +290,7 @@ serve(async (req) => {
       file_size:       snapBytes.length,
       revision,
       generated_by:    effectiveRequestedBy,
-      expires_at:      addYears(now, 3).toISOString(),
+      expires_at:      productionRetentionUntil(now),
       status:          "available",
     });
 
@@ -331,7 +332,7 @@ serve(async (req) => {
       file_size:       manifestBytes.length,
       revision,
       generated_by:    effectiveRequestedBy,
-      expires_at:      addYears(now, 3).toISOString(),
+      expires_at:      productionRetentionUntil(now),
       status:          "available",
     }).select().single();
 
@@ -359,7 +360,7 @@ serve(async (req) => {
         revision,
         basePath,
         filesCreated: filesToCreate.length + 1,  // +1 manifest
-        expiresAt:    addYears(now, 3).toISOString(),
+        expiresAt:    productionRetentionUntil(now),
       },
     }), { headers: { ...CORS, "Content-Type": "application/json" } });
 
@@ -387,9 +388,3 @@ serve(async (req) => {
     });
   }
 });
-
-function addYears(date, years) {
-  const d = new Date(date);
-  d.setFullYear(d.getFullYear() + years);
-  return d;
-}

@@ -1,3 +1,4 @@
+import AnnualProductionHistoryPanel from '@/components/dashboard/AnnualProductionHistoryPanel';
 import ProductionOriginFilter from '@/components/reports/ProductionOriginFilter';
 import { normalizeProductionOrigin, productionOriginLabel } from '@/lib/productionOrigin';
 import { useMemo, useRef, useState } from 'react';
@@ -109,6 +110,7 @@ export default function Reports() {
         icon={LineChart}
         actions={activeTab === 'production' ? <ExportReportMenu report={productionReport} disabled={!validRange || !filtered.length || productionQuery.isError} /> : null}
       />
+      <AnnualProductionHistoryPanel />
       <Tabs
         value={activeTab}
         onValueChange={(value) => { setSelectedUnit(''); setSearchParams(previous => { const next = new URLSearchParams(previous); if (value === 'production') next.delete('tab'); else next.set('tab', value); return next; }, { replace: true }); }}

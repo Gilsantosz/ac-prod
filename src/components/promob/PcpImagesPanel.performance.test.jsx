@@ -3,7 +3,7 @@ import {act,cleanup,fireEvent,render,screen,waitFor} from '@testing-library/reac
 import PcpImagesPanel from './PcpImagesPanel';
 const mocks=vi.hoisted(()=>({inspect:vi.fn(),cached:vi.fn(),load:vi.fn(),scope:{id:'LSM',accountId:'actor',generation:1}}));
 vi.mock('@/lib/pcpDiagramClient',()=>({inspectPcpDiagram:mocks.inspect,cachedPcpDiagram:mocks.cached}));
-vi.mock('@/lib/sectorWorkspaceRuntime.mjs',()=>({getWorkspaceContext:()=>mocks.scope}));
+vi.mock('@/lib/sectorWorkspaceRuntime.mjs',async(importOriginal)=>({...await importOriginal(),getWorkspaceContext:()=>mocks.scope}));
 vi.mock('@/lib/pcpImageService',()=>({loadPcpImages:mocks.load,loadPcpImageRows:async()=>[],savePcpImages:vi.fn(),PCP_IMAGE_BUCKET:'pcp-piece-images'}));
 vi.mock('./PcpImageEdges',()=>({default:()=>null}));
 const images=Array.from({length:1000},(_,i)=>new File(['image'],`part-${i}.bmp`,{type:'image/bmp'}));

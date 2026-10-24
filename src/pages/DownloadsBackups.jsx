@@ -217,7 +217,7 @@ export default function DownloadsBackups() {
       <div className="flex items-start justify-between gap-4 flex-wrap">
         <PageHeader
           title="Downloads & Backups"
-          subtitle="Gerencie os backups produtivos com retenção de 4 anos. Todos os XMLs, JSONs e snapshots das ordens."
+          subtitle="Gerencie os backups produtivos com retenção de 1 ano. Todos os XMLs, JSONs e snapshots das ordens."
           icon={HardDrive}
         />
         <Button
