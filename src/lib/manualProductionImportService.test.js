@@ -67,12 +67,14 @@ it('registers only the second shift from a consolidated image and reimporting it
 it('preserves an existing zero or different quantity, filling only the missing item in the same shift', async () => {
   const stored = base('2026-10-19'); stored.rows.find(r => r.key === 'emb').values = { '1º Turno': '0' };
   stored.rows.find(r => r.key === 'emb').total = '0';
+  stored.supervisors['1º Turno'] = 'Jader';
   mocks.command.mockImplementation(async args => snapshot(args.date, args.report || stored, args.report ? 2 : 1));
-  const source = parseManualProductionSource('Data: 19/10/2026 | Turno: 1º\nPeças embaladas: 999 peças\nCapas fechadas: 20 capas', { rows: stored.rows });
+  const source = parseManualProductionSource('Data: 19/10/2026 | Turno: 1º\nSupervisor: Ricardo\nPeças embaladas: 999 peças\nCapas fechadas: 20 capas', { rows: stored.rows });
   const data = await registerManualProductionImport({ analysis: source, current: current() });
   expect(data.importSummary).toEqual({ registered: 1, skipped: 1 });
   expect(data.report.rows.find(r => r.key === 'emb').values['1º Turno']).toBe('0');
   expect(data.report.rows.find(r => r.key === 'emb_capas').values['1º Turno']).toBe('20');
+  expect(data.report.supervisors['1º Turno']).toBe('Jader');
 });
 it('keeps edits on the source day and refuses an unresolved historical draft', async () => {
   const local = base('2026-10-19'); local.notes = 'Rascunho';

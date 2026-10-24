@@ -142,7 +142,9 @@ export function missingManualProductionImport(report, analysis, recorded = repor
     return entry;
   });
   const selected = entries.filter(entry => entry.selected);
-  const filtered = { ...analysis, entries };
+  const recordedShifts = new Set(REPORT_SHIFTS.filter(shift => recorded.rows.some(row => row.values?.[shift] !== '' && row.values?.[shift] != null)));
+  const supervisors = Object.fromEntries(Object.entries(analysis.supervisors).filter(([shift]) => !recordedShifts.has(shift)));
+  const filtered = { ...analysis, entries, supervisors };
   return { report: selected.length ? applyManualProductionImport(report, filtered) : report, registered: selected.length, skipped };
 }
 
