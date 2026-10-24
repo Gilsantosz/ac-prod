@@ -342,6 +342,10 @@ export function peopleErrorMessage(error) {
       "Este tipo de afastamento exige a autorização específica de RH.",
     HR_CANNOT_RETURN_CONSUMED_DAYS:
       "Dias de férias já gozados precisam ser preservados na conciliação do saldo.",
+    HR_VACATION_CHANGE_REASON_REQUIRED:
+      "Informe uma nova justificativa de 10 a 2.000 caracteres para corrigir as datas ou cancelar a concessão. Confira a comunicação ao empregado com o RH.",
+    HR_OFFICIAL_PERIOD_LOCKED:
+      "O vínculo e o período aquisitivo de férias já lançadas não podem ser trocados. A correção precisa preservar a conta de saldo original.",
     HR_INVALID_VACATION_TRANSITION:
       "Esta mudança de situação não é permitida. Confira a etapa atual da solicitação.",
     HR_TERMINAL_REQUEST:

@@ -326,6 +326,15 @@ async function fixture(page, { manageHr = true, failGoals = false } = {}) {
         const old=data.vacations.find(v=>v.id===body.p_payload.id);
         if(old) Object.assign(old,{status:'cancelled',revision:old.revision+1});
       }
+      if (body.p_entity === 'vacation' && ['save', 'transition'].includes(body.p_operation)) {
+        const old = data.vacations.find(row => row.id === body.p_payload.id);
+        if (old && old.revision !== body.p_expected_revision) return respond({ message: 'HR_STALE_REVISION', code: '40001' }, 409);
+        const employment = data.employments.find(row => row.id === body.p_payload.employment_id);
+        const record = { ...(old || { id: uuid(9940), sector_id: sector, status: 'draft', revision: 0, employee_id: employment?.employee_id }), ...body.p_payload, revision: (old?.revision || 0) + 1 };
+        if (old) Object.assign(old, record); else data.vacations.push(record);
+        data.revision++;
+        return respond({ entity: 'vacation', record, revision: data.revision, request_id: body.p_request_id });
+      }
       if(['capacity_model','scenario'].includes(body.p_entity)) {
         const rows=data[body.p_entity==='capacity_model'?'capacity_models':'scenarios'];
         const old=rows.find(row=>row.id===body.p_payload.id);
@@ -423,6 +432,29 @@ async function captureDesign(page, name) {
 }
 
 test.describe("Pessoas e capacidade — integração nativa sintética", () => {
+  test('simula sem gravar, salva o planejamento futuro e reabre para edição', async ({ page }) => {
+    const state = await fixture(page);
+    await openControlPage(page, 'ferias');
+    await page.getByRole('button', { name: 'Simular e planejar férias', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Colaborador e vínculo', { exact: true }).selectOption(state.sectors[LSM].employments[3].id);
+    await dialog.getByLabel('Primeiro dia de gozo', { exact: true }).fill('2027-01-11');
+    await dialog.getByLabel('Último dia de gozo (inclusivo)', { exact: true }).fill('2027-01-24');
+    await dialog.getByRole('button', { name: 'Simular período sem gravar', exact: true }).click();
+    await expect(dialog.getByRole('region', { name: 'Simulação de férias' })).toContainText('14 dias');
+    expect(state.writes).toHaveLength(0);
+    await dialog.getByRole('button', { name: 'Salvar planejamento', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(state.writes).toHaveLength(1);
+    expect(state.writes[0].body).toMatchObject({ p_entity: 'vacation', p_operation: 'save', p_payload: { status: 'draft', start_date: '2027-01-11', end_date: '2027-01-24' } });
+    await expect(page.getByRole('status').filter({ hasText: 'Planejamento salvo.' })).toBeVisible();
+    await expect(page.getByLabel('De', { exact: true })).toHaveValue('2027-01-11');
+    await page.locator('tbody tr').filter({ hasText: state.sectors[LSM].employees[3].name }).getByRole('button', { name: 'Simular / editar', exact: true }).click();
+    await expect(dialog.getByLabel('Primeiro dia de gozo', { exact: true })).toHaveValue('2027-01-11');
+    await dialog.getByRole('button', { name: 'Simular período sem gravar', exact: true }).click();
+    await captureDesign(page, 'vacation-simulation');
+    expect(state.writes).toHaveLength(1);
+  });
   test('as cinco telas abrem no controle sem consultar metas, produção ou o workspace completo', async ({page}) => {
     const state = await fixture(page);
     for (const [route] of routes) {
@@ -438,12 +470,13 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
   test('férias confirmadas no controle atualizam a cobertura e mantêm o calendário navegável', async ({page}) => {
     const state = await fixture(page);
     await openControlPage(page, 'ferias');
-    await page.getByRole('button', {name:'Registrar férias', exact:true}).click();
+    await page.getByText('Referências e registros anteriores', {exact:true}).click();
+    await page.getByRole('button', {name:'Registrar apenas previsão de cobertura', exact:true}).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByLabel('Colaborador', {exact:true}).selectOption(state.sectors[LSM].employees[3].id);
     await dialog.getByLabel('Primeiro dia de férias').fill(DAY);
     await dialog.getByLabel('Último dia de férias').fill(DAY);
-    await dialog.getByRole('checkbox', {name:/Período confirmado para a equipe/}).check();
+    await dialog.getByRole('checkbox', {name:/Período confirmado apenas para previsão de cobertura/}).check();
     await dialog.getByRole('button', {name:'Salvar férias',exact:true}).click();
     await expect(dialog).toHaveCount(0);
     expect(state.writes.at(-1).body.p_payload).toMatchObject({employee_id:state.sectors[LSM].employees[3].id,control_confirmed:true});
@@ -601,8 +634,8 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     const origin = page.getByRole("link", { name: /^Férias aprovadas: abrir origem/ });
     await expect(origin).toHaveAttribute("href", /tab=approved/);
     await origin.click();
-    await expect(page.getByRole("tab", { name: "Confirmadas na equipe", exact: true })).toHaveAttribute("aria-selected", "true");
-    await expect(panel(page, "Férias confirmadas na equipe").locator("tbody tr")).toHaveCount(2);
+    await expect(page.getByRole("tab", { name: "Lançadas e previstas na equipe", exact: true })).toHaveAttribute("aria-selected", "true");
+    await expect(panel(page, "Férias lançadas e previsões de cobertura").locator("tbody tr")).toHaveCount(2);
     await openAnalysisPage(page, "pessoas-capacidade");
     await page.getByRole("button", { name: "Hoje", exact: true }).click();
     const from = new URL(page.url()).searchParams.get("from");
@@ -650,6 +683,9 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     await page.getByRole('button', { name: 'Voltar à visão geral' }).click();
     await page.getByLabel('Selecionar setor do painel').selectOption(CS);
     await expect(page.getByLabel('Selecionar setor do painel')).toHaveValue(CS);
+    // A sector change intentionally restores the lightweight team summary.
+    // Open its registry explicitly before asserting the new sector's people.
+    await page.getByRole('tab', { name: 'Colaboradores', exact: true }).click();
     await expect(panel(page, 'Colaboradores')).toContainText('Pessoa sintética CS 01');
     await expect(panel(page, 'Colaboradores')).not.toContainText('Pessoa sintética LSM 01');
     expect(state.writes).toHaveLength(0);
