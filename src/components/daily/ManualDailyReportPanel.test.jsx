@@ -122,6 +122,19 @@ describe('manual production report interactions',()=>{
   expect(screen.getByLabelText('Supervisor do relatório manual')).toBeDisabled();
   expect(screen.getByRole('button',{name:'Gerar relatório'})).not.toBeDisabled();
  });
+ it('confirms a legacy reported name explicitly and preserves its identity, dates and reason until Save',async()=>{
+  const original=mocks.command.getMockImplementation();
+  const report=newDailyReport('2026-10-21',cells);
+  report.absences=[{id:'legacy',name:'Ana',cell_name:'Embalagem',shift:'1º Turno',type:'falta',reason:'Justificativa preservada',started_on:'2026-10-21',ended_on:'2026-10-22',revision:3}];
+  mocks.command.mockImplementation(async args=>({...await original(args),report:args.report||report,revision:args.report?4:3}));
+  renderPanel();
+  fireEvent.change(await screen.findByLabelText('Confirmar vínculo de Ana'),{target:{value:'ana'}});
+  expect(mocks.command.mock.calls.filter(([args])=>args.report)).toHaveLength(0);
+  expect(screen.getByLabelText('Justificativa de Ana Souza')).toHaveValue('Justificativa preservada');
+  fireEvent.click(screen.getByRole('button',{name:'Salvar / atualizar relatório'}));
+  await waitFor(()=>expect(mocks.command.mock.calls.filter(([args])=>args.report)).toHaveLength(1));
+  expect(mocks.command.mock.calls.find(([args])=>args.report)[0].report.absences[0]).toMatchObject({id:'legacy',employee_id:'ana',operator_id:'op-ana',revision:3,started_on:'2026-10-21',ended_on:'2026-10-22',reason:'Justificativa preservada'});
+ });
  it('uses cell and shift assignments and clears selections after a filter change',async()=>{
   const original=mocks.command.getMockImplementation();
   mocks.command.mockImplementation(async args=>({...await original(args),people:[...people,{employee_id:'carla',name:'Carla Reis',registration:'500003',cell_name:'Corte',cells:['Corte'],shift:'2º Turno'}]}));
@@ -215,6 +228,8 @@ describe('manual mobile report consolidation and safe recovery',()=>{
   const input=await screen.findByLabelText('Peças embaladas · 1º Turno');fireEvent.change(input,{target:{value:'15'}});
   fireEvent.click(screen.getByRole('button',{name:'Salvar / atualizar relatório'}));
   await waitFor(()=>expect(invalidation).toHaveBeenCalled());
+  expect(invalidation).toHaveBeenCalledWith({queryKey:['people-workspace']});
+  expect(invalidation).toHaveBeenCalledWith({queryKey:['people-dashboard-sources']});
   await waitFor(()=>expect(input).not.toBeDisabled());
   expect(screen.getByRole('button',{name:'Gerar relatório'})).not.toBeDisabled();
   query.clear();

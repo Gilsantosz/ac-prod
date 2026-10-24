@@ -1,4 +1,5 @@
 import { zonedDateTimeToInstant } from "@/lib/peopleCapacityDomain";
+import { absencePersonName, isManualReportAbsence } from '@/lib/manualReportAbsenceProjection';
 export const PEOPLE_TIMEZONE = "America/Sao_Paulo";
 export const civilToday = () =>
   new Intl.DateTimeFormat("sv-SE", { timeZone: PEOPLE_TIMEZONE }).format(
@@ -159,8 +160,7 @@ export const calendarEvents = (data) => [
         item.employment_id,
         item.employee_id,
       ).person?.id,
-      name: personForEmployment(data, item.employment_id, item.employee_id)
-        .name,
+      name: personForEmployment(data, item.employment_id, item.employee_id).name,
       starts: item.start_date,
       ends: item.end_date,
       label: item.control_confirmed ? 'Confirmadas no controle da equipe' : STATUS_LABELS[item.status] || item.status,
@@ -175,8 +175,7 @@ export const calendarEvents = (data) => [
         item.employment_id,
         item.employee_id,
       ).person?.id,
-      name: personForEmployment(data, item.employment_id, item.employee_id)
-        .name,
+      name: isManualReportAbsence(item) ? absencePersonName(data, item) : personForEmployment(data, item.employment_id, item.employee_id).name,
       starts: localInstantInput(item.starts_at).slice(0, 10),
       ends: item.ends_at
         ? localInstantInput(

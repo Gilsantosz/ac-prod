@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { Clock3, Plus, Pencil } from "lucide-react";
+import { Link } from 'react-router-dom';
+import { absencePersonName, isManualReportAbsence, manualAbsenceReportLink } from '@/lib/manualReportAbsenceProjection';
 import { Button } from "@/components/ui/button";
 import { usePeopleWorkspace } from "@/hooks/usePeopleWorkspace";
 import { getWorkspaceContext } from "@/lib/sectorWorkspaceRuntime.mjs";
@@ -21,6 +23,8 @@ import {
   ABSENCE_LABELS,
   employmentMatches,
   localInstantInput,
+  civilDate,
+  rowMatches,
 } from "@/components/people/peoplePresentation";
 
 export default function Absences() {
@@ -44,13 +48,12 @@ function AbsencePage() {
   const manage = data.permissions?.manage_hr_records === true;
   const rows = (data.absences || []).filter(
     (row) =>
-      personForEmployment(data, row.employment_id, row.employee_id)
-        .name.toLowerCase()
+      (isManualReportAbsence(row) ? absencePersonName(data, row) : personForEmployment(data, row.employment_id, row.employee_id).name).toLowerCase()
         .includes(search.toLowerCase()) &&
-      employmentMatches(data, row.employment_id, filters, { employee_id: row.employee_id }) &&
+      (isManualReportAbsence(row) ? rowMatches(row, filters) && (!filters.employee || row.employee_id === filters.employee) && (!filters.operator || data.employees?.some(person => person.id === row.employee_id && person.operator_id === filters.operator)) : employmentMatches(data, row.employment_id, filters, { employee_id: row.employee_id })) &&
       localInstantInput(row.starts_at).slice(0, 10) <= filters.to &&
       (!row.ends_at ||
-        localInstantInput(row.ends_at).slice(0, 10) >= filters.from) &&
+        (isManualReportAbsence(row) ? row.ended_on > filters.from : localInstantInput(row.ends_at).slice(0, 10) >= filters.from)) &&
       (!status || (status === 'open' ? !row.ends_at && row.status !== 'cancelled' : row.status === status)),
   );
   return (
@@ -113,7 +116,7 @@ function AbsencePage() {
       <Button variant="outline" onClick={() => setShowHours(value => !value)} aria-pressed={showHours}>{showHours ? 'Ocultar impacto em horas' : 'Calcular impacto em horas'}</Button>
       <Notice
         title="Intervalos e retorno"
-        text="Falta parcial exige duração coerente com a jornada. Afastamento sem fim permanece aberto até encerramento central. Retorno previsto e retorno confirmado são informações distintas."
+        text="Relatórios manuais salvos aparecem nesta lista e são corrigidos no relatório de origem. O retorno encerra o afastamento a partir do dia informado. Horas parciais sem horário e nomes sem vínculo confirmado exigem conferência antes do cálculo de disponibilidade."
       />
       <PeoplePanel
         title="Registros de ausência"
@@ -139,9 +142,10 @@ function AbsencePage() {
             {
               key: "person",
               label: "Colaborador",
-              render: (row) =>
-                personForEmployment(data, row.employment_id, row.employee_id)
-                  .name,
+              render: (row) => isManualReportAbsence(row) ? <span>{absencePersonName(data, row)}{row.identity_status === 'pending' && <span className="block text-xs text-muted-foreground">Vínculo a conferir no relatório</span>}</span> : personForEmployment(data, row.employment_id, row.employee_id).name,
+            },
+            {
+              key: 'source', label: 'Origem', render: row => isManualReportAbsence(row) ? <span>Relatório manual<span className="block text-xs text-muted-foreground">{row.cell_name} · {row.shift}{row.reported_hours != null ? ` · ${row.reported_hours} h informadas` : ''}</span></span> : 'Cadastro de ausências',
             },
             {
               key: "type",
@@ -154,13 +158,15 @@ function AbsencePage() {
             {
               key: "starts_at",
               label: "Início",
-              render: (row) => instantLabel(row.starts_at),
+              render: (row) => isManualReportAbsence(row) ? civilDate(row.started_on) : instantLabel(row.starts_at),
             },
             {
               key: "ends_at",
               label: "Fim",
               render: (row) =>
-                row.ends_at ? (
+                isManualReportAbsence(row) && row.ends_at ? (
+                  row.type === 'afastamento' ? `Retorno em ${civilDate(row.ended_on)}` : `Dia produtivo ${civilDate(row.started_on)}`
+                ) : row.ends_at ? (
                   instantLabel(row.ends_at)
                 ) : (
                   <PeopleStatus status="open">Em aberto</PeopleStatus>
@@ -186,7 +192,7 @@ function AbsencePage() {
                   {
                     key: "actions",
                     label: "Ações",
-                    render: (row) => (
+                    render: (row) => isManualReportAbsence(row) ? <Link className="text-sm font-semibold text-primary underline" to={manualAbsenceReportLink(row)}>Abrir relatório de origem</Link> : (
                       <Button
                         variant="ghost"
                         size="sm"
