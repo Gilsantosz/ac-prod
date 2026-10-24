@@ -25,15 +25,15 @@ describe('vacation registration for operational control', () => {
   it('corrects a pending imported schedule without requiring an approval or a balance', async () => {
     mocks.save.mockResolvedValueOnce({ record: { id: 'imported', status: 'approved', revision: 3, control_confirmed: true } });
     const close = vi.fn(), saved = vi.fn();
-    render(<QueryClientProvider client={new QueryClient()}><PeopleControlVacationEditor workspace={{ data: { employees: [{ id: 'person', name: 'Ana' }] } }} record={{ id: 'imported', employee_id: 'person', status: 'approved', revision: 2, source: 'LSM-Ferias · datas efetivas reconciliadas, pendente de conferência', historical_fact: true, start_date: '2026-10-26', end_date: '2026-11-10' }} onClose={close} onSaved={saved} /></QueryClientProvider>);
+    render(<QueryClientProvider client={new QueryClient()}><PeopleControlVacationEditor workspace={{ data: { employees: [{ id: 'person', name: 'Ana' }] } }} record={{ id: 'imported', employee_id: 'person', status: 'approved', revision: 2, source: 'LSM-Ferias · datas efetivas reconciliadas, pendente de conferência', historical_fact: true, start_date: '2026-10-19', end_date: '2026-11-03' }} onClose={close} onSaved={saved} /></QueryClientProvider>);
     expect(screen.getByLabelText('Quantidade de dias corridos')).toHaveValue(16);
-    fireEvent.change(screen.getByLabelText('Quantidade de dias corridos'), { target: { value: '15' } });
-    expect(screen.getByText('09/11/2026')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Primeiro dia de férias'), { target: { value: '2026-10-26' } });
+    expect(screen.getByText('10/11/2026')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Salvar correção' })).toBeDisabled();
     fireEvent.change(screen.getByLabelText('Motivo da correção'), { target: { value: 'Conferência das datas com a colaboradora' } });
     fireEvent.click(screen.getByRole('button', { name: 'Salvar correção' }));
     await waitFor(() => expect(close).toHaveBeenCalled());
-    expect(mocks.save.mock.lastCall[0]).toMatchObject({ expectedRevision: 2, payload: { id: 'imported', end_date: '2026-11-09', change_reason: 'Conferência das datas com a colaboradora', control_confirmed: true } });
+    expect(mocks.save.mock.lastCall[0]).toMatchObject({ expectedRevision: 2, payload: { id: 'imported', start_date: '2026-10-26', end_date: '2026-11-10', change_reason: 'Conferência das datas com a colaboradora', control_confirmed: true } });
     expect(mocks.save.mock.lastCall[0].payload).not.toHaveProperty('status');
     expect(saved).toHaveBeenCalled();
   });

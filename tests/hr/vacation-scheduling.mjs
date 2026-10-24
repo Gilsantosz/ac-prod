@@ -16,6 +16,8 @@ export async function testVacationScheduling(db, { uid, lsm, cs, rh, dates, plus
   await db.exec(await readFile(new URL('../../supabase/migrations/20261024032526_people_imported_vacation_schedule.sql', import.meta.url), 'utf8'));
   equal(await scalar("select md5(pg_get_functiondef('private.hr_command(uuid,text,text,jsonb,integer)'::regprocedure))"), legalHash);
   await db.exec(await readFile(new URL('../../supabase/migrations/20261024032847_people_vacation_schedule_kind.sql', import.meta.url), 'utf8'));
+  const priorDateCommandHash=await scalar("select md5(pg_get_functiondef('private.people_control_vacation(uuid,jsonb,integer)'::regprocedure))");
+  await db.exec(await readFile(new URL('../../supabase/migrations/20261024035201_people_imported_vacation_date_corrections.sql',import.meta.url),'utf8'));
   const snapshotHash = '2e377cf56b564d3e0cd87e1709ec2315';
   const originalPermissions = await scalar('select permissions from public.profiles where id=$1', [rh]);
   await db.query('update public.profiles set permissions=$1 where id=$2', [JSON.stringify({...originalPermissions, approve_vacations:false}), rh]);
@@ -59,23 +61,38 @@ export async function testVacationScheduling(db, { uid, lsm, cs, rh, dates, plus
   await db.query("update public.hr_vacation_requests set legal_validation=jsonb_build_object('checked_at',now()) where id=$1",[imported]);
   await scope(); equal((await scalar('select public.get_people_control_workspace_v1($1,$2)',[first,plus(first,90)])).vacations.find(item=>item.id===imported).imported_schedule,false); await denied(() => control(importedPayload,2), /decisão de RH/);
   await db.exec('RESET ROLE');
-  await db.query("update public.hr_vacation_requests set legal_validation='{}',start_date=$2,end_date=$3 where id=$1",[imported,plus(dates.today,-5),plus(dates.today,9)]);
-  await scope(); await denied(() => control({...importedPayload,start_date:plus(dates.today,-4),end_date:plus(dates.today,9)},2), /dias já gozados/);
-  await denied(() => control({...importedPayload,start_date:plus(dates.today,-5),end_date:plus(dates.today,-2)},2), /dias já gozados/);
+  await db.query("update public.hr_vacation_requests set legal_validation='{}',start_date=$2,end_date=$3 where id=$1",[imported,plus(dates.today,-5),plus(dates.today,10)]);
+  await db.query('update public.hr_vacation_segments set start_date=$2,end_date=$3 where request_id=$1',[imported,plus(dates.today,-5),plus(dates.today,10)]);
+  await scope();
+  // Real regression: an imported start that has passed was wrong. Move the
+  // 16-day schedule to the future without inventing a legal consumption proof.
+  const correctedFuturePayload={...importedPayload,start_date:plus(dates.today,2),end_date:plus(dates.today,17),change_reason:'Férias fora do prazo - correção do agendamento importado'};
+  const correctedFuture=await control(correctedFuturePayload,2);
+  equal(correctedFuture.record.start_date,plus(dates.today,2)); equal(correctedFuture.record.end_date,plus(dates.today,17));
+  equal(correctedFuture.record.revision,3);
+  const correctedPast=await control({...correctedFuturePayload,start_date:plus(dates.today,-5),end_date:plus(dates.today,-2)},3);
+  equal(correctedPast.record.revision,4); equal(correctedPast.record.end_date,plus(dates.today,-2));
   await db.exec('RESET ROLE');
+  equal(await scalar('select count(*)::int from public.hr_vacation_ledger'),ledgerBefore);
+  equal(await scalar('select start_date::text from public.hr_vacation_segments where request_id=$1',[imported]),plus(dates.today,-5));
+  equal(await scalar("select count(*)::int from private.hr_record_revisions where entity_id=$1 and operation='correct_imported_schedule'",[imported]),3);
   const period = await scalar('select id from public.hr_vacation_periods limit 1');
   await db.query("insert into public.hr_vacation_ledger(sector_id,period_id,request_id,operation_key,movement,days,created_by) values($1,$2,$3,'synthetic-protected-import','reserve',1,$4)",[lsm,period,imported,rh]);
-  await scope(); await denied(() => control({...importedPayload,start_date:plus(dates.today,-5),end_date:plus(dates.today,9)},2), /decisão de RH/);
+  await scope(); await denied(() => control({...importedPayload,start_date:plus(dates.today,-5),end_date:plus(dates.today,9)},4), /decisão de RH/);
   await db.exec('RESET ROLE');
   equal(await scalar("select has_function_privilege('anon','public.save_people_control_vacation_v1(uuid,jsonb,integer)','execute')"),false);
   equal(await scalar("select has_table_privilege('authenticated','public.hr_vacation_requests','update')"),false);
+  await db.exec(await readFile(new URL('../../supabase/rollbacks/20261024035201_people_imported_vacation_date_corrections.sql',import.meta.url),'utf8'));
+  equal(await scalar("select md5(pg_get_functiondef('private.people_control_vacation(uuid,jsonb,integer)'::regprocedure))"),priorDateCommandHash);
+  equal(await scalar('select end_date::text from public.hr_vacation_requests where id=$1',[imported]),plus(dates.today,-2));
   await db.exec(await readFile(new URL('../../supabase/rollbacks/20261024032526_people_imported_vacation_schedule.sql',import.meta.url),'utf8'));
   equal(await scalar("select md5(pg_get_functiondef('private.people_control_vacation(uuid,jsonb,integer)'::regprocedure))"),beforeHash);
-  equal(await scalar('select change_reason from public.hr_vacation_requests where id=$1',[imported]),importedPayload.change_reason);
+  equal(await scalar('select change_reason from public.hr_vacation_requests where id=$1',[imported]),correctedFuturePayload.change_reason);
   await db.exec(await readFile(new URL('../../supabase/migrations/20261024032526_people_imported_vacation_schedule.sql',import.meta.url),'utf8'));
   await db.exec(await readFile(new URL('../../supabase/rollbacks/20261024032847_people_vacation_schedule_kind.sql',import.meta.url),'utf8'));
   equal(await scalar("select md5(pg_get_functiondef('private.people_control_workspace(date,date)'::regprocedure))"),snapshotHash);
   await db.exec(await readFile(new URL('../../supabase/migrations/20261024032847_people_vacation_schedule_kind.sql',import.meta.url),'utf8'));
   await db.query('update public.profiles set permissions=$1 where id=$2',[JSON.stringify(originalPermissions),rh]);
-  console.log(`HR_VACATION_SCHEDULING_OK ${checks} assertions; pending imported corrections, no approval/ledger, scope, replay, stale revision, elapsed days and rollback`);
+  await db.exec(await readFile(new URL('../../supabase/migrations/20261024035201_people_imported_vacation_date_corrections.sql',import.meta.url),'utf8'));
+  console.log(`HR_VACATION_SCHEDULING_OK ${checks} assertions; pending imported corrections, no approval/ledger, scope, replay, stale revision, historical date corrections and rollback`);
 }
