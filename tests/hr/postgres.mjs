@@ -184,6 +184,11 @@ try {
   const {testSourceOperators}=await import('./source-operators.mjs');
   globalThis.__HR_AFTER_DATABASE_TESTS=async(db,args)=>{await previous(db,args);await testSourceOperators(db,args);};
  }
+ if(process.env.HR_TEST_VACATION_SCHEDULING==='true') {
+  const previous=globalThis.__HR_AFTER_DATABASE_TESTS;
+  const {testVacationScheduling}=await import('./vacation-scheduling.mjs');
+  globalThis.__HR_AFTER_DATABASE_TESTS=async(db,args)=>{await previous(db,args);await testVacationScheduling(db,args);};
+ }
  await import('./database.mjs');
  if(process.exitCode)throw new Error('PostgreSQL fixture failed');
 }catch(error){console.error(error.stack||error.message);process.exitCode=1;}

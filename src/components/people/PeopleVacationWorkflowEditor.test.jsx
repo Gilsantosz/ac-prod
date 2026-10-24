@@ -64,7 +64,7 @@ describe('vacation planning, separate confirmation and revisioned editing', () =
     expect(screen.getByLabelText('Colaborador e vínculo')).toBeDisabled();
     expect(screen.getByLabelText('Período aquisitivo')).toBeDisabled();
     expect(screen.getByLabelText('Motivo da correção das datas')).toHaveValue('');
-    fireEvent.change(screen.getByLabelText('Último dia de gozo (inclusivo)'), { target: { value: addCivilDays(end, 1) } });
+    fireEvent.change(screen.getByLabelText('Quantidade de dias corridos'), { target: { value: '15' } });
     expect(screen.getByRole('button', { name: 'Salvar alterações e revalidar' })).toBeDisabled();
     fireEvent.change(screen.getByLabelText('Motivo da correção das datas'), { target: { value: 'Correção conferida com empregado e RH' } });
     fireEvent.click(screen.getByRole('button', { name: 'Salvar alterações e revalidar' }));
@@ -81,7 +81,7 @@ describe('vacation planning, separate confirmation and revisioned editing', () =
     expect(await screen.findByRole('alert')).toHaveTextContent('Saldo mudou');
     expect(close).not.toHaveBeenCalled(); expect(saved).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Voltar à revisão' }));
-    expect(screen.getByLabelText('Primeiro dia de gozo')).toHaveValue(start);
+    expect(screen.getByLabelText('Primeiro dia de férias')).toHaveValue(start);
   });
   it('does not allow an operational-only profile to write through the legal editor', () => {
     const restricted = data(); restricted.permissions = { manage_schedules: true };

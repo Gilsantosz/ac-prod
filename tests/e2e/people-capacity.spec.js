@@ -1,5 +1,5 @@
 import { expect, test } from "playwright/test";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
 // The entire Supabase HTTP boundary is intercepted. No real people, HR records,
@@ -435,13 +435,14 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
   test('simula sem gravar, salva o planejamento futuro e reabre para edição', async ({ page }) => {
     const state = await fixture(page);
     await openControlPage(page, 'ferias');
-    await page.getByRole('button', { name: 'Simular e planejar férias', exact: true }).click();
+    await page.getByText('Referências e registros anteriores', {exact:true}).click();
+    await page.getByRole('button', { name: 'Simulação e revisão de RH', exact: true }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByLabel('Colaborador e vínculo', { exact: true }).selectOption(state.sectors[LSM].employments[3].id);
-    await dialog.getByLabel('Primeiro dia de gozo', { exact: true }).fill('2027-01-11');
-    await dialog.getByLabel('Último dia de gozo (inclusivo)', { exact: true }).fill('2027-01-24');
+    await dialog.getByLabel('Primeiro dia de férias', { exact: true }).fill('2027-01-11');
+    await dialog.getByLabel('Quantidade de dias corridos', { exact: true }).fill('14');
     await dialog.getByRole('button', { name: 'Simular período sem gravar', exact: true }).click();
-    await expect(dialog.getByRole('region', { name: 'Simulação de férias' })).toContainText('14 dias');
+    await expect(dialog).toContainText('14 dias corridos');
     expect(state.writes).toHaveLength(0);
     await dialog.getByRole('button', { name: 'Salvar planejamento', exact: true }).click();
     await expect(dialog).toHaveCount(0);
@@ -449,11 +450,64 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     expect(state.writes[0].body).toMatchObject({ p_entity: 'vacation', p_operation: 'save', p_payload: { status: 'draft', start_date: '2027-01-11', end_date: '2027-01-24' } });
     await expect(page.getByRole('status').filter({ hasText: 'Planejamento salvo.' })).toBeVisible();
     await expect(page.getByLabel('De', { exact: true })).toHaveValue('2027-01-11');
-    await page.locator('tbody tr').filter({ hasText: state.sectors[LSM].employees[3].name }).getByRole('button', { name: 'Simular / editar', exact: true }).click();
-    await expect(dialog.getByLabel('Primeiro dia de gozo', { exact: true })).toHaveValue('2027-01-11');
-    await dialog.getByRole('button', { name: 'Simular período sem gravar', exact: true }).click();
+    await page.locator('tbody tr').filter({ hasText: state.sectors[LSM].employees[3].name }).getByRole('button', { name: 'Editar agendamento', exact: true }).click();
+    await expect(dialog.getByLabel('Primeiro dia de férias', { exact: true })).toHaveValue('2027-01-11');
     await captureDesign(page, 'vacation-simulation');
     expect(state.writes).toHaveLength(1);
+  });
+  test('agenda com início e dias e compartilha imagem e calendário sem escrever durante a prévia', async ({page}) => {
+    const state = await fixture(page);
+    await openControlPage(page, 'ferias');
+    await page.getByRole('button', {name:'Agendar férias',exact:true}).click();
+    const editor = page.getByRole('dialog').filter({has:page.getByRole('heading',{name:'Agendar férias',exact:true})});
+    await editor.getByLabel('Colaborador',{exact:true}).selectOption(state.sectors[LSM].employees[3].id);
+    await editor.getByLabel('Primeiro dia de férias').fill('2026-10-26');
+    await editor.getByLabel('Quantidade de dias corridos').fill('16');
+    await expect(editor).toContainText('10/11/2026');
+    await expect(editor.getByRole('button',{name:'Salvar agendamento',exact:true})).toBeEnabled();
+    await captureDesign(page,'vacation-simple-form');
+    await editor.getByRole('button',{name:'Ver / compartilhar calendário',exact:true}).click();
+    const calendar = page.getByRole('dialog').filter({has:page.getByRole('heading',{name:'Compartilhar datas e calendário',exact:true})});
+    await expect(calendar.getByAltText(/^Calendário de férias de/)).toBeVisible();
+    await captureDesign(page,'vacation-share-calendar');
+    const pngEvent = page.waitForEvent('download');
+    await calendar.getByRole('button',{name:'Baixar imagem',exact:true}).click();
+    const png = await readFile(await (await pngEvent).path());
+    expect(png.subarray(0,8).toString('hex')).toBe('89504e470d0a1a0a');
+    expect(png.readUInt32BE(16)).toBe(840); expect(png.readUInt32BE(20)).toBe(750);
+    const icsEvent = page.waitForEvent('download');
+    await calendar.getByRole('button',{name:'Baixar calendário (.ics)',exact:true}).click();
+    const ics = await readFile(await (await icsEvent).path(),'utf8');
+    expect(ics).toContain('DTEND;VALUE=DATE:20261111');
+    expect(state.writes).toHaveLength(0);
+    await calendar.getByRole('button',{name:'Fechar calendário',exact:true}).click();
+    await editor.getByRole('button',{name:'Salvar agendamento',exact:true}).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(state.writes).toHaveLength(1);
+    expect(state.writes[0].body.p_payload).toMatchObject({start_date:'2026-10-26',end_date:'2026-11-10',control_confirmed:true});
+    await expect(page.getByRole('tab',{name:'Lançadas e previstas na equipe',exact:true})).toHaveAttribute('aria-selected','true');
+    const savedRow = page.locator('tbody tr').filter({hasText:state.sectors[LSM].employees[3].name});
+    await expect(savedRow).toContainText('Agendado na equipe');
+    await savedRow.getByRole('button',{name:'Compartilhar calendário',exact:true}).click();
+    await expect(page.getByRole('dialog').getByAltText(/^Calendário de férias de/)).toBeVisible();
+    expect(state.writes).toHaveLength(1);
+  });
+  test('abre a correção simples do agendamento importado sem carregar referências legais',async({page})=>{
+    const state = await fixture(page), data=state.sectors[LSM];
+    data.vacations.push({id:uuid(9980),employee_id:data.employees[3].id,employment_id:data.employments[3].id,status:'approved',revision:1,start_date:DAY,end_date:DAY,historical_fact:true,source:'LSM-Ferias · datas efetivas reconciliadas, pendente de conferência',compliance_status:'pending',legal_validation:{}});
+    await openControlPage(page,'ferias');
+    await page.getByRole('tab',{name:'Lançadas e previstas na equipe',exact:true}).click();
+    const row = page.locator('tbody tr').filter({hasText:data.employees[3].name});
+    await row.getByRole('button',{name:'Editar agendamento',exact:true}).click();
+    const editor = page.getByRole('dialog');
+    await expect(editor.getByLabel('Quantidade de dias corridos')).toHaveValue('1');
+    await editor.getByLabel('Quantidade de dias corridos').fill('2');
+    await editor.getByLabel('Motivo da correção').fill('Conferência sintética das datas importadas');
+    await editor.getByRole('button',{name:'Salvar correção',exact:true}).click();
+    await expect(editor).toHaveCount(0);
+    expect(state.writes).toHaveLength(1);
+    expect(state.writes[0].body.p_payload).not.toHaveProperty('status');
+    expect(state.requests.filter(item=>item.name==='get_hr_workspace_v1')).toHaveLength(0);
   });
   test('as cinco telas abrem no controle sem consultar metas, produção ou o workspace completo', async ({page}) => {
     const state = await fixture(page);
@@ -475,9 +529,9 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     const dialog = page.getByRole('dialog');
     await dialog.getByLabel('Colaborador', {exact:true}).selectOption(state.sectors[LSM].employees[3].id);
     await dialog.getByLabel('Primeiro dia de férias').fill(DAY);
-    await dialog.getByLabel('Último dia de férias').fill(DAY);
-    await dialog.getByRole('checkbox', {name:/Período confirmado apenas para previsão de cobertura/}).check();
-    await dialog.getByRole('button', {name:'Salvar férias',exact:true}).click();
+    await dialog.getByLabel('Quantidade de dias corridos').fill('1');
+    await dialog.getByRole('checkbox', {name:/Confirmar agendamento na equipe/}).check();
+    await dialog.getByRole('button', {name:'Salvar agendamento',exact:true}).click();
     await expect(dialog).toHaveCount(0);
     expect(state.writes.at(-1).body.p_payload).toMatchObject({employee_id:state.sectors[LSM].employees[3].id,control_confirmed:true});
     expect(state.writes.at(-1).body.p_payload.status).toBeUndefined();
