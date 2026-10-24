@@ -6,6 +6,8 @@ export const COLLECTION_QUERY_REFRESH_INTERVAL_MS = 750;
 const invalidators = new WeakMap();
 
 function matchesFilter(query, filter) {
+  if(filter.untrackedOnly && query.meta?.revisionTracked) return false;
+  if(filter.revisionTrackedOnly && !query.meta?.revisionTracked) return false;
   if (filter.queryKey) {
     const prefix = query.queryKey?.slice(0, filter.queryKey.length);
     if (JSON.stringify(prefix) !== JSON.stringify(filter.queryKey)) return false;
@@ -36,16 +38,25 @@ export function createCollectionQueryInvalidator(queryClient, intervalMs = COLLE
       if (queries) {
         const ready = new Set();
         for (const query of queries.filter(predicate)) {
+          const matching=filters.filter(filter => matchesFilter(query, filter));
+          const recoveryOnly = matching.every(filter => filter.recoveryOnly);
+          const forceRefresh=matching.some(filter=>filter.forceRefresh);
+          const recoveryBudget = query.meta?.recoveryStaleTimeMs;
+          // A watchdog checks freshness; a real mutation still invalidates immediately.
+          if (recoveryOnly && !query.state?.isInvalidated && recoveryBudget > 0
+            && Date.now() - (query.state?.dataUpdatedAt || 0) < recoveryBudget) continue;
+          // A periodic check is not evidence of a change during this GET.
+          if (recoveryOnly && query.state?.fetchStatus === 'fetching') continue;
           // Expensive tracking reads explicitly opt in. Realtime recovery must
           // not override their manual error recovery or freshness budget.
           if (query.meta?.manualRecoveryOnError && query.state?.error) continue;
-          if (query.meta?.minRefreshIntervalMs > 0 && query.state?.dataUpdatedAt > 0
+          if (!forceRefresh && query.meta?.minRefreshIntervalMs > 0 && query.state?.dataUpdatedAt > 0
             && Date.now() - query.state.dataUpdatedAt < query.meta.minRefreshIntervalMs) continue;
           if (query.state?.fetchStatus === 'fetching') {
             // Um GET iniciado antes do evento pode devolver fotografia antiga.
             // Mantemos um trailing refresh só desta query, sem bloquear KPIs
             // atrás de um relatório ou histórico lento de outra consulta.
-            pending.set(JSON.stringify(query.queryKey), { queryKey: query.queryKey });
+            pending.set(JSON.stringify(query.queryKey), { queryKey: query.queryKey, forceRefresh });
           } else {
             ready.add(query.queryHash);
           }

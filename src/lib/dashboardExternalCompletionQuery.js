@@ -22,8 +22,8 @@ export function dashboardExternalCompletionRefreshOptions({ annualMode = false }
     refetchOnMount: query => !query.state.error,
     refetchOnReconnect: false,
     refetchOnWindowFocus: false,
-    refetchInterval: query => annualMode || query.state.error ? false : DASHBOARD_EXTERNAL_COMPLETION_FRESHNESS_MS,
-    meta: { manualRecoveryOnError: true, minRefreshIntervalMs: DASHBOARD_EXTERNAL_COMPLETION_FRESHNESS_MS },
+    refetchInterval: false,
+    meta: { revisionTracked:true, manualRecoveryOnError: true, minRefreshIntervalMs: DASHBOARD_EXTERNAL_COMPLETION_FRESHNESS_MS, recoveryStaleTimeMs: annualMode ? 15 * 60_000 : DASHBOARD_EXTERNAL_COMPLETION_FRESHNESS_MS },
   };
 }
 

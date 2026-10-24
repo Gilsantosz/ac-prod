@@ -57,9 +57,9 @@ describe('production realtime coverage and recovery', () => {
     assert.ok(Object.values(PRODUCTION_TABLE_QUERY_KEYS).flat().every(key => recoveryKeys.includes(key[0])));
     for (const key of ['productionDailyGoals', 'dailyGoals', 'dashboard-quality', 'gamification-production-teams']) assert.ok(recoveryKeys.includes(key));
   });
-  it('reserves the CSV analytics projection for bounded recovery, not each production event', () => {
+  it('refreshes CSV analytics on import changes and bounded recovery, not ordinary scans', () => {
     assert.ok(recoveryKeys.includes('dashboard-external-completion'));
-    assert.ok(Object.values(PRODUCTION_TABLE_QUERY_KEYS).flat().every(key => key[0] !== 'dashboard-external-completion'));
+    assert.ok(Object.entries(PRODUCTION_TABLE_QUERY_KEYS).filter(([table])=>table!=='promob_import_batches').flatMap(([,keys])=>keys).every(key => key[0] !== 'dashboard-external-completion'));
   });
   it('keeps a 30s watchdog even when the channel is SUBSCRIBED', () => {
     const env = fakeEnvironment(); let calls = 0;

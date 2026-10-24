@@ -11,7 +11,7 @@ export default function AnnualProductionHistoryPanel(){
  const {user}=useAuth(),scope=getWorkspaceContext();
  const [open,setOpen]=useState(false),[year,setYear]=useState(new Date().getFullYear()),[saving,setSaving]=useState(false);
  const query=useQuery({queryKey:['annual-production-history',scope?.id,scope?.generation,user?.id,user?.permission_version,year],
-  queryFn:({signal})=>fetchAnnualProductionHistory(year,{signal}),enabled:open&&Boolean(scope?.id&&user?.id),staleTime:60000,retry:false});
+  queryFn:({signal})=>fetchAnnualProductionHistory(year,{signal}),enabled:open&&Boolean(scope?.id&&user?.id),staleTime:60000,retry:false,meta:{revisionTracked:true,manualRecoveryOnError:true,minRefreshIntervalMs:60000,recoveryStaleTimeMs:15*60000}});
  const rows=useMemo(()=>annualProductionRows(query.data),[query.data]);
  const report=useMemo(()=>query.data?annualProductionReport(query.data,user?.name||''):null,[query.data,user?.name]);
  async function consolidate(){

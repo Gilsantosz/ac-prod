@@ -132,8 +132,9 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
     refetchOnReconnect: false,
     staleTime: 10_000,
     refetchOnMount: true,
-    // Realtime invalida ['production']; o intervalo é apenas contingência.
-    refetchInterval: annualMode ? false : 60_000,
+    // Realtime invalida mudanças; o watchdog compartilhado cobre eventos perdidos.
+    refetchInterval: false,
+    meta: { recoveryStaleTimeMs: annualMode ? 15 * 60_000 : 60_000 },
   });
 
   const { data: goalData, isFetching: goalsLoading, isError: goalsError,
@@ -145,7 +146,8 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
     refetchOnReconnect: false,
     staleTime: 30_000,
     refetchOnMount: true,
-    refetchInterval: 60_000,
+    refetchInterval: false,
+    meta: { revisionTracked:true,recoveryStaleTimeMs: 5 * 60_000 },
   });
   const goals = goalData?.goals || [];
   const calendar = goalData?.calendar || [];
@@ -176,7 +178,8 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     staleTime: 30_000,
-    refetchInterval: 60_000,
+    refetchInterval: false,
+    meta: { recoveryStaleTimeMs: annualMode ? 15 * 60_000 : 60_000 },
   });
   const qualityStatus = qualityError ? 'error' : qualityUpdatedAt ? 'ready' : 'loading';
   const physicalAnalysisStatus = productionError || goalsError ? 'error'
@@ -189,6 +192,7 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
     queryFn: ({ signal }) => scheduled('years', signal, assertScope => fetchDashboardYearBounds({ cellNames: scope.cellNames, signal, assertScope })),
     enabled: selectedPeriod.valid && mainFetched && (!needsExternal || externalFetched),
     staleTime: 5 * 60 * 1000,
+    meta: { recoveryStaleTimeMs: 30 * 60_000 },
   });
 
   const manualRequest = useRef(null);

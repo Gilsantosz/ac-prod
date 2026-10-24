@@ -1,8 +1,9 @@
 import { corsHeaders, json, requireAiUser } from '../_shared/aiOperations.ts';
+import { copyVerifiedBackup, MAX_DRIVE_BACKUP_BYTES } from '../_shared/driveRetention/verifiedBackup.mjs';
 
 // ----------------------------------------------------------------
 // Google Drive integration using OAuth2 user refresh token
-// No Service Account / Google Cloud project required.
+// Uses the existing Google Cloud OAuth web client and the limited drive.file scope.
 // Secrets needed (Supabase Edge Function secrets):
 //   GOOGLE_OAUTH_CLIENT_ID      — use the Playground client or your own
 //   GOOGLE_OAUTH_CLIENT_SECRET  — idem
@@ -38,6 +39,7 @@ async function getAccessToken(): Promise<string> {
       refresh_token: refreshToken,
       grant_type: 'refresh_token',
     }),
+    signal: AbortSignal.timeout(15000),
   });
   const body = await resp.json();
   if (!resp.ok) {
@@ -130,6 +132,7 @@ function statusFromErrorMessage(message: string) {
 async function driveFetch(token: string, path: string, init: RequestInit = {}) {
   const resp = await fetch(path, {
     ...init,
+    signal: AbortSignal.timeout(20000),
     headers: {
       Authorization: `Bearer ${token}`,
       ...(init.headers || {}),
@@ -244,6 +247,25 @@ async function updateDriveFile(
   );
 }
 
+async function readDriveBytes(token: string, fileId: string): Promise<Uint8Array> {
+  const response = await fetch(`${DRIVE_API}/files/${encodeURIComponent(fileId)}?alt=media`, {
+    headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(20000),
+  });
+  if (!response.ok) throw new Error('DRIVE_DOWNLOAD_FAILED');
+  if (Number(response.headers.get('content-length')) > MAX_DRIVE_BACKUP_BYTES) throw new Error('BACKUP_TOO_LARGE');
+  const reader = response.body!.getReader();
+  const parts: Uint8Array[] = []; let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read(); if (done) break;
+      size += value.byteLength;
+      if (size > MAX_DRIVE_BACKUP_BYTES) { await reader.cancel(); throw new Error('BACKUP_TOO_LARGE'); }
+      parts.push(value);
+    }
+  } finally { reader.releaseLock(); }
+  return concatBytes(parts);
+}
+
 async function uploadBackupFile(
   token: string,
   rootFolderId: string,
@@ -295,6 +317,7 @@ async function audit(
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
+  if (req.method !== 'POST') return json({ error: 'METHOD_NOT_ALLOWED' }, 405);
 
   let admin: any = null;
   let settingId: string | null = null;
@@ -309,6 +332,8 @@ Deno.serve(async (req) => {
     const body = await req.json().catch(() => ({}));
     const limit = Math.max(1, Math.min(Number(body.limit || 25), 100));
     const archiveLocal = body.archiveLocal === true;
+    if (archiveLocal) return json({ success: false, error: 'A remoção local aguarda a validação do fechamento anual e da autorização permanente do Drive.' }, 422);
+    if (!auth.profile.workspace_id) throw new Error('ACCESS_DENIED');
 
     // Read Google Drive settings from DB
     const { data: setting, error: settingError } = await admin
@@ -323,6 +348,25 @@ Deno.serve(async (req) => {
     }
 
     const configuredFolder = resolveConfiguredFolder(setting || {});
+
+    // File IDs come from the sector-scoped catalog, never directly from the caller.
+    if (body.operation === 'download') {
+      const { data: file, error } = await admin.from('backup_files')
+        .select('id,file_name,file_size,external_storage_provider,external_file_id')
+        .eq('id', body.backupFileId || '').maybeSingle();
+      if (error || !file?.external_file_id || file.external_storage_provider !== 'google_drive') {
+        return json({ error: 'BACKUP_NOT_FOUND' }, 404);
+      }
+      if (Number(file.file_size) > MAX_DRIVE_BACKUP_BYTES) return json({ error: 'BACKUP_TOO_LARGE' }, 422);
+      const token = await getAccessToken();
+      const bytes = await readDriveBytes(token, file.external_file_id);
+      return new Response(bytes, { headers: { ...corsHeaders,
+        'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store',
+        'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(file.file_name || 'backup')}`,
+      } });
+    }
+    if (body.operation && body.operation !== 'sync') return json({ error: 'UNKNOWN_OPERATION' }, 400);
+
 
     // Query backup files
     let query = admin
@@ -353,38 +397,30 @@ Deno.serve(async (req) => {
     const results: Array<Record<string, unknown>> = [];
     for (const file of files) {
       try {
+        if (Number(file.file_size) > MAX_DRIVE_BACKUP_BYTES) throw new Error('BACKUP_TOO_LARGE');
         // Download from Supabase Storage
         const { data: blob, error: downloadError } = await admin.storage
           .from('productive-backups')
           .download(file.storage_path);
         if (downloadError) throw downloadError;
+        if (blob.size > MAX_DRIVE_BACKUP_BYTES) throw new Error('BACKUP_TOO_LARGE');
         const bytes = new Uint8Array(await blob.arrayBuffer());
 
-        // Upload to Google Drive
-        const uploaded = await uploadBackupFile(token, rootFolderId, file, bytes, configuredFolder.baseSegments);
-
-        // Optionally remove from Supabase Storage
-        if (archiveLocal) {
-          const { error: removeError } = await admin.storage
-            .from('productive-backups')
-            .remove([file.storage_path]);
-          if (removeError) throw removeError;
-        }
-
-        // Update DB record
-        await admin
-          .from('backup_files')
-          .update({
-            external_storage_provider: 'google_drive',
-            external_storage_path: uploaded.drivePath,
-            external_file_id: uploaded.id,
-            external_web_url: uploaded.webViewLink || uploaded.webContentLink || null,
-            external_synced_at: new Date().toISOString(),
-            external_sync_status: archiveLocal ? 'archived' : 'synced',
-            external_sync_error: null,
-            status: archiveLocal ? 'archived' : file.status,
-          })
-          .eq('id', file.id);
+        // The local object remains available until the annual archival workflow is validated.
+        const uploaded = await copyVerifiedBackup({
+          bytes,
+          upload: () => uploadBackupFile(token, rootFolderId, file, bytes, configuredFolder.baseSegments),
+          readback: (id: string) => readDriveBytes(token, id),
+          record: async (verified: any) => {
+            const { error } = await admin.from('backup_files').update({
+              external_storage_provider: 'google_drive', external_storage_path: verified.drivePath,
+              external_file_id: verified.id, external_web_url: verified.webViewLink || null,
+              external_synced_at: new Date().toISOString(), external_sync_status: 'synced',
+              external_sync_error: null,
+            }).eq('id', file.id);
+            if (error) throw new Error('BACKUP_CATALOG_SAVE_FAILED');
+          },
+        });
 
         results.push({
           id: file.id,

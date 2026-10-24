@@ -5,7 +5,7 @@ import { DASHBOARD_EXTERNAL_COMPLETION_QUERY_ROOT } from './dashboardExternalCom
 const roots = {
   cells: ['cells', 'cells-admin-list', 'cells-goals-summary', 'cellKpis', 'productionDailyGoals', 'production-effective-goals', 'dailyGoals', 'daily-summary-history-goals', 'report'],
   production_machines: ['machines-admin-list', 'production-machines-admin', 'production-machines', 'cells-goals-summary', 'cellKpis'],
-  production_entries: ['production', 'productionEntries', 'recent-entries', 'daily-summary-history', 'test-entries-list', 'mes-hub-kpis', 'cellKpis', 'oeeStats', 'downtimeStats', 'gamification-production-teams', 'dashboard-production-year-bounds', 'daily-summary-year-bounds', 'report'],
+  production_entries: ['production', 'productionEntries', 'recent-entries', 'daily-summary-history', 'test-entries-list', 'mes-hub-kpis', 'cellKpis', 'oeeStats', 'downtimeStats', 'gamification-production-teams', 'dashboard-production-year-bounds', 'daily-summary-year-bounds', 'report', 'annual-production-history'],
   production_daily_goals: ['productionDailyGoals', 'production-daily-goals', 'production-effective-goals', 'cells-goals-summary', 'dailyGoals', 'daily-summary-history-goals', 'cellKpis', 'goals-list', 'report', 'collection-kpis', 'cell-detailed-stats', 'oeeStats', 'gamification-production-teams', 'people-goal-context', 'people-dashboard-sources', 'people-workspace'],
   production_stage_policies: ['production-stage-policies'],
   production_realtime_counters: ['realtimeCounters', 'collection-kpis', 'cell-detailed-stats', 'cellKpis', 'mes-hub-kpis'],
@@ -25,7 +25,7 @@ const roots = {
   shipment_items: ['shipments'],
   replacement_orders: ['replacements', 'replacement-orders', 'rejected-pieces', 'production-lots', 'replacement-kpis'],
   quality_nonconformities: ['quality-metrics', 'quality-nonconformities', 'replacement-orders', 'dashboard-quality'],
-  promob_import_batches: ['pcp-batches', 'production-lots', 'productionLots', 'general-lot-tracking', 'lot-tracking-dashboard', 'collection-kpis', 'cellKpis', 'mes-hub-kpis', 'order-consultation', 'order-consultation-ongoing-lots', 'lotIntegrityData', 'lotPiecesFull', 'problematicPieces', 'integrityAuditLogs'],
+  promob_import_batches: ['pcp-batches', 'production-lots', 'productionLots', 'general-lot-tracking', 'lot-tracking-dashboard', 'collection-kpis', 'cellKpis', 'mes-hub-kpis', 'order-consultation', 'order-consultation-ongoing-lots', 'lotIntegrityData', 'lotPiecesFull', 'problematicPieces', 'integrityAuditLogs', DASHBOARD_EXTERNAL_COMPLETION_QUERY_ROOT, 'annual-production-history'],
   alert_logs: ['all-alerts-list', 'unresolved-alerts-list', 'mes-alerts', 'mes-hub-kpis'],
 };
 

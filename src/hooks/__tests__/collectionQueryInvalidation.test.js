@@ -114,4 +114,29 @@ describe('collection invalidation backpressure', () => {
     expect(client.invalidateQueries).not.toHaveBeenCalled();
     invalidator.stop();
   });
+  it('não transforma recuperação periódica em releitura de dados ainda frescos', async () => {
+    const now=Date.now();
+    const query={queryKey:['dailyGoals','dashboard'],queryHash:'goals',meta:{recoveryStaleTimeMs:300000},state:{dataUpdatedAt:now,fetchStatus:'idle'}};
+    const client={getQueryCache:()=>({getAll:()=>[query]}),invalidateQueries:vi.fn().mockResolvedValue()};
+    const invalidator=createCollectionQueryInvalidator(client);
+    invalidator.enqueue({queryKey:['dailyGoals'],recoveryOnly:true});
+    await vi.advanceTimersByTimeAsync(750);
+    expect(client.invalidateQueries).not.toHaveBeenCalled();
+    invalidator.enqueue({queryKey:['dailyGoals']});
+    await vi.advanceTimersByTimeAsync(750);
+    expect(client.invalidateQueries).toHaveBeenCalledTimes(1);
+    invalidator.stop();
+  });
+  it('o watchdog não agenda uma segunda consulta depois de um GET já em andamento', async () => {
+    const query={queryKey:['production','dashboard'],queryHash:'prod',state:{fetchStatus:'fetching'}};
+    const client={getQueryCache:()=>({getAll:()=>[query]}),invalidateQueries:vi.fn().mockResolvedValue()};
+    const invalidator=createCollectionQueryInvalidator(client);
+    invalidator.enqueue({queryKey:['production'],recoveryOnly:true});
+    await vi.advanceTimersByTimeAsync(750);
+    query.state.fetchStatus='idle';
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(client.invalidateQueries).not.toHaveBeenCalled();
+    invalidator.stop();
+  });
+
 });
