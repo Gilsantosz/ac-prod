@@ -32,7 +32,7 @@ describe('manual production report interactions',()=>{
   historical.rows.find(row=>row.key==='emb').values={'1º Turno':'1747'};
   historical.rows.find(row=>row.key==='emb').total='1747'; historical.supervisors['1º Turno']='Jader';
   mocks.command.mockImplementation(async args=>({...await original(args),report:args.report||(args.date==='2026-10-19'?historical:null),revision:args.report?2:args.date==='2026-10-19'?1:0}));
-  mocks.read.mockResolvedValue('Data: 19/10/2026 | Turno: 1º\nSupervisor: Jader\nTurno: 2º\nSupervisor: Ricardo\nPeças embaladas\n1º Turno: 1.747 peças\n2º Turno: 500 peças\nTotal: 2.247 peças');
+  mocks.read.mockResolvedValue('Data: 19/10/2026 | Turno: 1º\nSupervisor: Jader\nTurno: 2º\nSupervisor: Ricardo\nPeças embaladas\n1º Turno: 1.747 peças\n2º Turno: 500 peças\nTotal: 2.247 peças\nTurno: 1º\n✅ Capas fechadas: 15 un');
   vi.stubGlobal('URL',Object.assign(URL,{createObjectURL:vi.fn(()=>'blob:test'),revokeObjectURL:vi.fn()}));
   const {onDateChange}=renderPanel(); await screen.findByLabelText('Peças embaladas · Total');
   fireEvent.change(screen.getByLabelText('Peças embaladas · 1º Turno'),{target:{value:'80'}});
@@ -42,6 +42,7 @@ describe('manual production report interactions',()=>{
   const writes=mocks.command.mock.calls.filter(([args])=>args.report).map(([args])=>args);
   expect(writes).toHaveLength(1); expect(writes[0].date).toBe('2026-10-19');
   expect(writes[0].report.rows.find(row=>row.key==='emb')).toMatchObject({total:'2247',values:{'1º Turno':'1747','2º Turno':'500'}});
+  expect(writes[0].report.rows.find(row=>row.key==='emb_capas')).toMatchObject({total:'15',values:{'1º Turno':'15'},unit:'covers',kind:'product'});
   expect(screen.getByLabelText('Peças embaladas · 1º Turno')).toHaveValue(80);
  });
  it('registers a reviewed message in one action through the existing save workflow',async()=>{

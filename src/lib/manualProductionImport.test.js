@@ -21,6 +21,31 @@ const message = `📊 *RELATÓRIO DE PRODUÇÃO*
 📋 *Total: 1 ocorrência*
 1 afastamento`;
 describe('manual production source import', () => {
+  it.each(['un', 'un.', 'und', 'UNID.', 'unidades'])('accepts the operator report Capas fechadas: 15 %s as fifteen covers', suffix => {
+    const source = parse(`Data: 21/10/2026 | Turno: 1º\n✅ Capas fechadas: 15 ${suffix}`);
+    expect(source.entries).toHaveLength(1);
+    expect(source.entries[0]).toMatchObject({ rowKey: 'emb_capas', value: '15', shift: '1º Turno' });
+    expect(automaticManualImportIssue(source, report())).toBe('');
+    expect(applyManualProductionImport(report(), source).rows.find(row => row.key === 'emb_capas')).toMatchObject({ total: '15', values: { '1º Turno': '15' } });
+  });
+  it('reads a quantity on the next line of its identified product without guessing another item', () => {
+    const source = parse('Data: 21/10/2026 | Turno: 1º\nCapas fechadas:\n15 un\nLeo Mob embalado:\n20 un.');
+    expect(source.entries.map(({ rowKey, value }) => [rowKey, value])).toEqual([['emb_capas', '15'], ['emb_leomob', '20']]);
+    expect(() => applyManualProductionImport(report(), source)).not.toThrow();
+  });
+  it('reads common count and meter abbreviations using each identified item unit', () => {
+    const source = parse('Data: 21/10/2026 | Turno: 1º\nPeças embaladas: 1.747 UN\nSeccionadora\nBiesse 1: 10 und.\nColadeira\nHomag 1: 1.234,50 mts.');
+    const next = applyManualProductionImport(report(), source);
+    expect(next.rows.find(row => row.key === 'emb').values['1º Turno']).toBe('1747');
+    expect(next.rows.find(row => row.key === 's1').values['1º Turno']).toBe('10');
+    expect(next.rows.find(row => row.key === 'c_homag1').values['1º Turno']).toBe('1234.5');
+  });
+  it('keeps incompatible measures and fractional products blocked despite accepting generic count units', () => {
+    expect(() => applyManualProductionImport(report(), parse('Capas fechadas: 15 metros'))).toThrow('unidade');
+    expect(() => applyManualProductionImport(report(), parse('Coladeira\nHomag 1: 15 un'))).toThrow('unidade');
+    expect(() => applyManualProductionImport(report(), parse('Peças embaladas: 15 chapas'))).toThrow('unidade');
+    expect(() => applyManualProductionImport(report(), parse('Capas fechadas: 15,5 un'))).toThrow('quantidade');
+  });
   it('recognizes the exact combined date/shift header shown by the operator', () => {
     const source = parse('📊 *RELATÓRIO DE PRODUÇÃO*\n📅 Data: 19/10/2026 | 🔄 Turno: 1º\n👤 Supervisor: Jader\n📦 *EMBALAGEM*\n▪ Peças embaladas: 1.747');
     expect(source.errors).toEqual([]);

@@ -3,13 +3,14 @@ import { normalizedName, REPORT_SHIFTS, validateDailyReport } from './manualDail
 export const MANUAL_IMPORT_MAX_TEXT = 24000;
 const clean = value => String(value || '').replace(/&#x20;|&nbsp;/gi, ' ').replace(/[\*_`\\]/g, '').replace(/^[^\p{L}\p{N}]+/u, '').trim();
 const comparable = value => normalizedName(clean(value)).replace(/[^a-z0-9]+/g, ' ').trim();
-const amountPattern = /^(.*?)\s*[:=|—–-]?\s*(\d[\d.,\s]*?)\s*(p[çc]s?|pe[çc]as?|metros?|m|chapas?|un|unidades?|capas?)?\s*$/i;
+const amountPattern = /^(.*?)\s*[:=|—–-]?\s*(\d[\d.,\s]*?)\s*(p[çc]s?|pe[çc]as?|metros?|m(?:ts?)?|chapas?|un(?:id(?:ade)?s?|ds?)?|capas?)?\.?\s*$/i;
+const countUnits = new Set(['pieces', 'sheets', 'covers', 'units']);
 const shiftPattern = /\b([123])\s*[º°oª]?\s*(?:turno|t\b)/i;
 const shiftFor = line => { const match = shiftPattern.exec(line); return match ? REPORT_SHIFTS[Number(match[1]) - 1] : null; };
 const unitFor = value => {
   const unit = normalizedName(value);
   if (/^(pcs?|pecas?)$/.test(unit)) return 'pieces';
-  if (/^(m|metros?)$/.test(unit)) return 'meters';
+  if (/^(m|mts?|metros?)$/.test(unit)) return 'meters';
   if (/^chapas?$/.test(unit)) return 'sheets';
   if (/^capas?$/.test(unit)) return 'covers';
   return unit ? 'units' : null;
@@ -96,7 +97,7 @@ export function parseManualProductionSource(value, { rows, shift = REPORT_SHIFTS
       continue;
     }
     if (/^total/i.test(quantity[1]) && !currentLabel) { result.warnings.push(`Total sem item identificado, não importado: ${source}`); continue; }
-    const row = (isTotal || parsedShift) && currentRow ? currentRow : candidates.length === 1 ? candidates[0] : null;
+    const row = (isTotal || parsedShift || !label) && currentRow ? currentRow : candidates.length === 1 ? candidates[0] : null;
     const amount = importedQuantity(quantity[2]);
     if (!Number.isFinite(amount) || amount < 0 || amount > 999999999) { result.errors.push(`Quantidade inválida: ${source}`); continue; }
     if (isTotal && row && result.entries.some(entry => entry.rowKey === row.key)) { totals.push({ row, amount, source }); continue; }
@@ -158,7 +159,9 @@ export function applyManualProductionImport(report, analysis) {
   for (const entry of entries) {
     const row = report.rows.find(row => row.key === entry.rowKey);
     if (!row || !REPORT_SHIFTS.includes(entry.shift)) throw new Error('Escolha o item e o turno de cada linha selecionada.');
-    if (entry.unit && entry.unit !== row.unit) throw new Error(`A unidade da linha não corresponde a ${row.label}. Confira o texto e o item.`);
+    // "un" is a generic count, so an identified product supplies its count
+    // category (e.g. 15 un of Capas fechadas = 15 covers). It is never meters.
+    if (entry.unit && entry.unit !== row.unit && !(entry.unit === 'units' && countUnits.has(row.unit))) throw new Error(`A unidade da linha não corresponde a ${row.label}. Confira o texto e o item.`);
     const target = row.key + '/' + entry.shift;
     if (seen.has(target)) throw new Error(`Há mais de uma linha para ${row.label} · ${entry.shift}. Desmarque a duplicada ou consolide o texto.`);
     seen.add(target);

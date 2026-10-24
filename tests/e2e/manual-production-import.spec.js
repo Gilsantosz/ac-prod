@@ -59,12 +59,13 @@ test('imagem consolidada em mensagem registra somente turnos faltantes e reenvio
 test('imagem real passa pelo OCR local e registra automaticamente na data informada', async ({ page, context }) => {
   const drawing = await context.newPage();
   await drawing.setViewportSize({ width: 1000, height: 650 });
-  await drawing.setContent('<main style="background:white;color:black;padding:40px;font:32px/1.7 Arial;white-space:pre">RELATORIO DE PRODUCAO\nData: 19/10/2026 | Turno: 2\nSupervisor: Gil\nPecas embaladas: 150 pecas</main>');
+  await drawing.setContent('<main style="background:white;color:black;padding:40px;font:32px/1.7 Arial;white-space:pre">RELATORIO DE PRODUCAO\nData: 19/10/2026 | Turno: 2\nSupervisor: Gil\nPecas embaladas: 150 pecas\nCapas fechadas: 15 un</main>');
   const image = await drawing.locator('main').screenshot(); await drawing.close();
   const state = await setup(page);
   await page.getByLabel('Imagem da produção manual', { exact: true }).setInputFiles({ name: 'producao.png', mimeType: 'image/png', buffer: image });
   await expect.poll(() => state.saves.length, { timeout: 65000 }).toBe(1);
   expect(state.report.date).toBe('2026-10-19');
+  expect(state.report.rows.find(row => row.key === 'emb_capas')).toMatchObject({ total: '15', values: { '2º Turno': '15' }, unit: 'covers' });
   await expect(page.getByLabel('Data do relatório manual', { exact: true })).toHaveValue('2026-10-19');
   expect(state.report.rows.find(row => row.key === 'emb')).toMatchObject({ total: '150', values: { '2º Turno': '150' } });
 });

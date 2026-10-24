@@ -64,6 +64,23 @@ it('registers only the second shift from a consolidated image and reimporting it
   expect((await registerManualProductionImport({ analysis: source, current: current() })).importSummary).toEqual({ registered: 0, skipped: 2 });
   expect(mocks.command.mock.calls.filter(([args]) => args.report)).toHaveLength(1);
 });
+it('registers generic units as covers in a two-shift report without changing existing production or duplicating the resend', async () => {
+  let stored = base('2026-10-19'), revision = 1;
+  stored.rows.find(r => r.key === 'emb').values = { '1º Turno': '1747' };
+  stored.rows.find(r => r.key === 'emb').total = '1747'; stored.supervisors['1º Turno'] = 'Jader';
+  mocks.command.mockImplementation(async args => {
+    if (args.report) { stored = args.report; revision += 1; }
+    return snapshot(args.date, stored, revision);
+  });
+  const source = parseManualProductionSource('Data: 19/10/2026\nTurno: 1º\nSupervisor: Outro nome\nTurno: 2º\nSupervisor: Ricardo\nPeças embaladas\n1º Turno: 1.747 un\n2º Turno: 500 un\nTotal: 2.247 un\nCapas fechadas\n1º Turno: 15 un\n2º Turno: 10 UNID.\nTotal: 25 unidades', { rows: stored.rows });
+  const result = await registerManualProductionImport({ analysis: source, current: current() });
+  expect(result.importSummary).toEqual({ registered: 3, skipped: 1 });
+  expect(stored.rows.find(r => r.key === 'emb')).toMatchObject({ total: '2247', values: { '1º Turno': '1747', '2º Turno': '500' } });
+  expect(stored.rows.find(r => r.key === 'emb_capas')).toMatchObject({ total: '25', values: { '1º Turno': '15', '2º Turno': '10' }, unit: 'covers', kind: 'product' });
+  expect(stored.supervisors['1º Turno']).toBe('Jader');
+  expect((await registerManualProductionImport({ analysis: source, current: current() })).importSummary).toEqual({ registered: 0, skipped: 4 });
+  expect(mocks.command.mock.calls.filter(([args]) => args.report)).toHaveLength(1);
+});
 it('preserves an existing zero or different quantity, filling only the missing item in the same shift', async () => {
   const stored = base('2026-10-19'); stored.rows.find(r => r.key === 'emb').values = { '1º Turno': '0' };
   stored.rows.find(r => r.key === 'emb').total = '0';
