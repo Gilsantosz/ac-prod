@@ -1,3 +1,4 @@
+import AnnualProductionHistoryPanel from '@/components/dashboard/AnnualProductionHistoryPanel';
 import ProductionOriginFilter from '@/components/reports/ProductionOriginFilter';
 import { filterProductionOrigin, includesExternalProduction, normalizeProductionOrigin, productionOriginLabel } from '@/lib/productionOrigin';
 import { isAuditedCompletionEntry } from '@/lib/productionMetrics';
@@ -479,6 +480,7 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
       {productionError && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">Não foi possível atualizar a produção. Os dados abaixo podem estar desatualizados.</p>}
       {goalsError && <div role="alert" className="rounded-xl border border-amber-500/40 bg-amber-500/5 p-4 text-sm">Não foi possível confirmar as metas ou o calendário. Isso não significa que não há metas cadastradas. Os percentuais estão suspensos.</div>}
       {!kiosk && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/60 bg-card p-3"><ProductionOriginFilter value={origin} onChange={value => { setOrigin(value); setSelectedUnit(''); }} includeExternal quickButton /><p className="max-w-xl text-xs text-muted-foreground">{productionOriginLabel(origin)} · O volume selecionado usa as metas vigentes do período. Relatórios manuais não encerram peças rastreadas. <Button variant="link" className="h-auto p-0 text-xs" onClick={() => navigate('/resumo-diario?manual=1')}>Abrir lançamento manual</Button></p></div>}
+      {!kiosk && <AnnualProductionHistoryPanel />}
       <div className="dashboard-status flex flex-wrap items-center justify-between gap-2"><p role="status" className="text-xs text-muted-foreground">{productionLoading || externalLoading ? 'Atualizando indicadores…' : dataUpdatedAt ? `Última consulta: ${new Date(dataUpdatedAt).toLocaleTimeString('pt-BR')}` : 'Aguardando dados de produção.'} {goalsLoading ? 'Consultando metas…' : goalsUpdatedAt ? `Metas consultadas: ${new Date(goalsUpdatedAt).toLocaleTimeString('pt-BR')}` : 'Aguardando metas.'} {needsExternal && externalRanges.history && !historyUpdatedAt ? (historyError ? 'Não foi possível consultar o histórico.' : 'Carregando histórico mensal…') : ''}</p><Button variant="outline" size="sm" disabled={!selectedPeriod.valid || manualRefreshing} onClick={refreshIndicators}>Atualizar produção e metas</Button></div>
       {!kiosk && selectedPeriod.valid && needsExternal && <DashboardExternalCompletionNotice metrics={externalMetrics} period={period} filters={scopeFilters} error={externalError} loading={externalLoading} />}
       {selectedPeriod.valid && dataUpdatedAt > 0 && <ExecutiveDashboard analysis={analysis} />}
@@ -499,4 +501,3 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
     </div>
   );
 }
-

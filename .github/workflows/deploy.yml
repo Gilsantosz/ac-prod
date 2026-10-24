@@ -79,6 +79,8 @@ jobs:
         run: node tests/lot-tracking/database.mjs
       - name: Verificar ciclo e isolamento dos alertas em Postgres isolado
         run: node tests/alerts/database.mjs
+      - name: Verificar retenção anual e preservação após arquivo
+        run: node tests/annual-retention/database.mjs
       - name: Auditoria de dependências e segredos
         run: npm run security:check
       - name: Build de validação
