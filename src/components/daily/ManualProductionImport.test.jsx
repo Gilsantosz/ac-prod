@@ -4,7 +4,7 @@ import { newDailyReport } from '@/lib/manualDailyReport';
 const mocks = vi.hoisted(() => ({ read: vi.fn() }));
 vi.mock('@/lib/manualReportImageText', () => ({ readManualReportImage: mocks.read }));
 import ManualProductionImport from './ManualProductionImport';
-import { ricardoReport } from '@/test/fixtures/manualProductionReport';
+import { ricardoReport, cristianoExcerpt } from '@/test/fixtures/manualProductionReport';
 const base = () => newDailyReport('2026-10-21', [{ id: 'emb', name: 'Embalagem' }]);
 beforeEach(() => {
   mocks.read.mockReset();
@@ -45,6 +45,31 @@ async function open(props = {}) {
   fireEvent.click(screen.getByRole('button', { name: 'Importar imagem ou mensagem' }));
   return { ...view, onApply };
 }
+it('accepts the pasted zero-absence report and resets for another import after saving', async () => {
+  const onRegister = vi.fn().mockResolvedValue({ importSummary: { registered: 2, skipped: 0 } });
+  await open({ onRegister });
+  fireEvent.change(screen.getByLabelText('Mensagem de produção para importar'), { target: { value: cristianoExcerpt } });
+  fireEvent.click(screen.getByRole('button', { name: 'Analisar mensagem' }));
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(screen.getByLabelText('Quantidade reconhecida 1')).toHaveValue(72);
+  expect(screen.getByLabelText('Supervisor reconhecido · 2º Turno')).toHaveValue('Cristiano');
+  const button = screen.getByRole('button', { name: 'Registrar produção reconhecida' });
+  expect(button).toBeEnabled();
+  fireEvent.click(button);
+  await waitFor(() => expect(onRegister).toHaveBeenCalledTimes(1));
+  expect(onRegister.mock.calls[0][0]).toMatchObject({ date: '2026-10-19', absences: [], atrLots: '15940' });
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Pronto para outra imagem'));
+  expect(screen.getByLabelText('Mensagem de produção para importar')).toHaveValue('');
+});
+it('automatically registers a zero-absence image with its reported quantities and date', async () => {
+  mocks.read.mockResolvedValue(cristianoExcerpt);
+  const onRegister = vi.fn().mockResolvedValue({ importSummary: { registered: 2, skipped: 0 } });
+  await open({ onRegister });
+  fireEvent.change(screen.getByLabelText('Imagem da produção manual'), { target: { files: [new File(['synthetic'], 'relatorio.png', { type: 'image/png' })] } });
+  await waitFor(() => expect(onRegister).toHaveBeenCalledTimes(1));
+  expect(onRegister.mock.calls[0][0]).toMatchObject({ date: '2026-10-19', entries: [{ rowKey: 'atr_sec', shift: '2º Turno', value: '72' }], absences: [] });
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Pronto para outra imagem'));
+});
 it('reviews and corrects message quantities before filling the report', async () => {
   const { onApply } = await open();
   fireEvent.change(screen.getByLabelText('Mensagem de produção para importar'), { target: { value: 'Data: 21/10/2026\nPeças embaladas: 100 peças' } });
