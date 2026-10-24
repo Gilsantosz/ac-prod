@@ -5,40 +5,52 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { savePeopleControlVacation } from '@/lib/peopleControlService';
+import { vacationDuration, vacationEnd, isImportedVacationSchedule } from '@/lib/vacationSchedule';
+import PeopleVacationDates from './PeopleVacationDates';
+import PeopleVacationShare from './PeopleVacationShare';
 
-export default function PeopleControlVacationEditor({ workspace, record, onClose }) {
+export default function PeopleControlVacationEditor({ workspace, record, defaultConfirmed = false, onClose, onSaved }) {
   const client = useQueryClient();
   const [employeeId, setEmployeeId] = useState(record?.employee_id || '');
   const [search, setSearch] = useState('');
   const [start, setStart] = useState(record?.start_date || '');
-  const [end, setEnd] = useState(record?.end_date || '');
-  const [confirmed, setConfirmed] = useState(record?.control_confirmed ?? false);
+  const [days, setDays] = useState(vacationDuration(record?.start_date, record?.end_date) || '');
+  const imported = isImportedVacationSchedule(record);
+  const [confirmed, setConfirmed] = useState(imported || record?.control_confirmed || defaultConfirmed);
+  const [reason, setReason] = useState('');
+  const [sharing, setSharing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const request = useRef(null);
+  const end = vacationEnd(start, days);
   const submit = async (event, cancel = false) => {
     event.preventDefault();
     if (saving) return;
-    if (!employeeId || !start || !end || end < start) return setError('Selecione o colaborador e confira as datas.');
-    const payload = { employee_id: employeeId, start_date: start, end_date: end, control_confirmed: confirmed, ...(record ? { id: record.id } : {}), ...(cancel ? { cancel: true } : {}) };
+    if (!employeeId || !end) return setError('Selecione o colaborador, o início e a quantidade de dias (1 a 61).');
+    if (imported && reason.trim().length < 10) return setError('Informe o motivo da correção com pelo menos 10 caracteres.');
+    const payload = { employee_id: employeeId, start_date: start, end_date: end, control_confirmed: confirmed, ...(record ? { id: record.id } : {}), ...(cancel ? { cancel: true } : {}), ...(imported ? { change_reason: reason.trim() } : {}) };
     const fingerprint = JSON.stringify(payload);
     if (request.current?.fingerprint !== fingerprint) request.current = { fingerprint, id: crypto.randomUUID() };
     setSaving(true); setError('');
     try {
-      await savePeopleControlVacation({ payload, requestId: request.current.id, expectedRevision: record?.revision ?? null });
+      const result = await savePeopleControlVacation({ payload, requestId: request.current.id, expectedRevision: record?.revision ?? null });
       await Promise.all(['people-workspace', 'people-dashboard-sources', 'manual-daily-report'].map(key => client.invalidateQueries({ queryKey: [key] })));
-      onClose();
+      onSaved?.({ ...record, ...result.record }); onClose();
     } catch (failure) { setError(failure.message); } finally { setSaving(false); }
   };
   const people = (workspace.data?.employees || []).filter(row => row.active !== false || row.id === employeeId);
-  return <Dialog open onOpenChange={open => { if (!open && !saving) onClose(); }}><DialogContent className="people-dialog"><DialogHeader><DialogTitle>{record ? 'Editar previsão de férias da equipe' : 'Registrar previsão de férias da equipe'}</DialogTitle><DialogDescription>Controle de cobertura: não concede férias definitivamente, não reserva saldo nem confirma documentos de RH. Use “Simular e planejar férias” para preparar a concessão legal.</DialogDescription></DialogHeader>
+  const person = people.find(row => row.id === employeeId);
+  return <><Dialog open onOpenChange={open => { if (!open && !saving) onClose(); }}><DialogContent className="people-dialog"><DialogHeader><DialogTitle>{record ? 'Editar agendamento de férias' : 'Agendar férias'}</DialogTitle><DialogDescription>Informe início e dias. O agendamento organiza a equipe; a documentação e a concessão legal continuam na revisão de RH.</DialogDescription></DialogHeader>
     <form onSubmit={submit} className="space-y-4">
-      <div className="space-y-2"><Label htmlFor="control-person-search">Buscar nome ou matrícula</Label><Input id="control-person-search" value={search} onChange={event => setSearch(event.target.value)} disabled={saving || !!record} />
-      <Label htmlFor="control-person">Colaborador</Label><select id="control-person" value={employeeId} onChange={event => setEmployeeId(event.target.value)} className="people-field" required disabled={saving || !!record}><option value="">Selecione o colaborador</option>{people.filter(row => row.id === employeeId || `${row.name} ${row.corporate_id || ''}`.toLocaleLowerCase('pt-BR').includes(search.toLocaleLowerCase('pt-BR'))).map(row => <option key={row.id} value={row.id}>{row.name}{row.corporate_id ? ` · ${row.corporate_id}` : ''}</option>)}</select></div>
-      <div className="grid gap-3 sm:grid-cols-2"><div><Label htmlFor="control-start">Primeiro dia de férias</Label><Input id="control-start" type="date" value={start} onChange={event => setStart(event.target.value)} required disabled={saving} /></div><div><Label htmlFor="control-end">Último dia de férias</Label><Input id="control-end" type="date" min={start} value={end} onChange={event => setEnd(event.target.value)} required disabled={saving} /></div></div>
-      <label className="flex items-start gap-2 rounded-xl border p-3 text-sm"><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} disabled={saving} className="mt-1" /><span><strong>Período confirmado apenas para previsão de cobertura</strong><span className="block text-xs text-muted-foreground">Inclui a saída na previsão da equipe. A concessão definitiva continua pendente de RH. Desmarcado, permanece como planejamento.</span></span></label>
+      <fieldset disabled={saving} className="space-y-4">
+        <div className="space-y-2">{!record && <><Label htmlFor="control-person-search">Buscar nome ou matrícula</Label><Input id="control-person-search" value={search} onChange={event => setSearch(event.target.value)} /></>}
+        <Label htmlFor="control-person">Colaborador</Label><select id="control-person" value={employeeId} onChange={event => setEmployeeId(event.target.value)} className="people-field" required disabled={saving || !!record}><option value="">Selecione o colaborador</option>{people.filter(row => row.id === employeeId || `${row.name} ${row.corporate_id || ''}`.toLocaleLowerCase('pt-BR').includes(search.toLocaleLowerCase('pt-BR'))).map(row => <option key={row.id} value={row.id}>{row.name}{row.corporate_id ? ` · ${row.corporate_id}` : ''}</option>)}</select></div>
+        <PeopleVacationDates start={start} days={days} onChange={(date, count) => { setStart(date); setDays(count); setError(''); }} disabled={saving} prefix="control" />
+        {!imported && <label className="flex items-start gap-2 rounded-xl border p-3 text-sm"><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} className="mt-1" /><span><strong>Confirmar agendamento na equipe</strong><span className="block text-xs text-muted-foreground">Desmarcado, salva somente um planejamento para simular.</span></span></label>}
+        {imported && <div className="space-y-1.5"><Label htmlFor="schedule-reason">Motivo da correção</Label><Input id="schedule-reason" value={reason} required minLength={10} maxLength={2000} onChange={event => setReason(event.target.value)} /><p className="text-xs text-muted-foreground">Registro importado. Datas anteriores e justificativa ficam no histórico; a conferência de RH permanece pendente.</p></div>}
+      </fieldset>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-      <footer className="flex flex-wrap justify-end gap-2">{record && <Button type="button" variant="ghost" disabled={saving} onClick={event => submit(event, true)}>Cancelar registro</Button>}<Button type="button" variant="outline" disabled={saving} onClick={onClose}>Fechar</Button><Button type="submit" disabled={saving}>{saving ? 'Salvando…' : 'Salvar férias'}</Button></footer>
+      <footer className="flex flex-wrap justify-end gap-2">{record && !imported && <Button type="button" variant="ghost" disabled={saving} onClick={event => submit(event, true)}>Cancelar registro</Button>}<Button type="button" variant="outline" disabled={saving || !person || !end} onClick={() => setSharing(true)}>Ver / compartilhar calendário</Button><Button type="button" variant="outline" disabled={saving} onClick={onClose}>Fechar</Button><Button type="submit" disabled={saving || !employeeId || !end || imported && reason.trim().length < 10}>{saving ? 'Salvando…' : imported ? 'Salvar correção' : confirmed ? 'Salvar agendamento' : 'Salvar planejamento'}</Button></footer>
     </form>
-  </DialogContent></Dialog>;
+  </DialogContent></Dialog>{sharing && <PeopleVacationShare schedule={{ name: person.name, start, end, label: 'Prévia do agendamento · não salva' }} onClose={() => setSharing(false)} />}</>;
 }
