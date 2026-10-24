@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Building2, Plus, Pencil, Users, Boxes, ShieldCheck } from 'lucide-react';
+import { Building2, Plus, Pencil, Users, Boxes, ShieldCheck, LayoutGrid, List } from 'lucide-react';
 import PageHeader from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -38,6 +38,7 @@ export default function Sectors() {
   const [activationOpen, setActivationOpen] = useState(false);
   const [form, setForm] = useState(null);
   const [saved, setSaved] = useState('');
+  const [view, setView] = useState('cards');
   const admin = serverAdmin === true && user?.active !== false;
   const options = useQuery({ queryKey: ['sector-options', user?.id], queryFn: getSectorOptions, enabled: admin && Boolean(form), staleTime: 0 });
   const mutation = useMutation({
@@ -72,8 +73,9 @@ export default function Sectors() {
       <Button disabled={!accessStatus.can_activate} onClick={() => { activation.reset(); setActivationOpen(true); }}>Ativar controle por setor</Button>
     </div>}
     {accessStatus?.enforced === true && <p className="flex items-center gap-2 text-sm text-emerald-700 dark:text-emerald-300"><ShieldCheck className="h-4 w-4" />Controle por setor ativo. Contas sem autorização não visualizam os indicadores.</p>}
+    <div role="group" aria-label="Visualização dos setores" className="flex justify-end gap-2"><Button variant={view === 'cards' ? 'default' : 'outline'} aria-pressed={view === 'cards'} onClick={() => setView('cards')} className="gap-2"><LayoutGrid className="size-4" />Cards</Button><Button variant={view === 'list' ? 'default' : 'outline'} aria-pressed={view === 'list'} onClick={() => setView('list')} className="gap-2"><List className="size-4" />Lista</Button></div>
     {saved && <p role="status" className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4">{saved}</p>}
-    {error ? <div role="alert" className="rounded-xl border border-destructive/30 p-4"><p>Não foi possível consultar os setores. Verifique a conexão e a disponibilidade do cadastro.</p><Button variant="outline" className="mt-3" onClick={() => refetch()}>Tentar novamente</Button></div> : isLoading ? <p role="status">Carregando setores…</p> : !sectors.length ? <div className="rounded-2xl border border-dashed border-border p-10 text-center"><Building2 className="mx-auto mb-4 h-8 w-8 text-muted-foreground" /><h2 className="font-semibold">Crie o primeiro setor</h2><p className="mt-2 text-sm text-muted-foreground">Selecione as células, os operadores e as pessoas autorizadas a visualizar seus indicadores.</p></div> : <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
+    {error ? <div role="alert" className="rounded-xl border border-destructive/30 p-4"><p>Não foi possível consultar os setores. Verifique a conexão e a disponibilidade do cadastro.</p><Button variant="outline" className="mt-3" onClick={() => refetch()}>Tentar novamente</Button></div> : isLoading ? <p role="status">Carregando setores…</p> : !sectors.length ? <div className="rounded-2xl border border-dashed border-border p-10 text-center"><Building2 className="mx-auto mb-4 h-8 w-8 text-muted-foreground" /><h2 className="font-semibold">Crie o primeiro setor</h2><p className="mt-2 text-sm text-muted-foreground">Selecione as células, os operadores e as pessoas autorizadas a visualizar seus indicadores.</p></div> : view === 'list' ? <div role="region" aria-label="Lista de setores" tabIndex={0} className="overflow-x-auto rounded-2xl border border-border bg-card"><table className="w-full min-w-[700px] text-left text-sm"><thead className="bg-secondary/50 text-xs text-muted-foreground"><tr>{['Setor','Situação','Células','Operadores','Acessos autorizados','Ações'].map(label => <th key={label} className="p-4">{label}</th>)}</tr></thead><tbody>{sectors.map(sector => <tr key={sector.id} className="border-t border-border align-top"><td className="p-4"><strong>{sector.name}</strong>{sector.description && <p className="mt-1 text-xs text-muted-foreground">{sector.description}</p>}</td><td className="p-4">{sector.active ? 'Ativo' : 'Inativo'}</td><td className="max-w-md p-4">{(sector.cells || []).map(c => c.name).join(', ') || 'Sem células vinculadas.'}</td><td className="p-4">{sector.operators?.length || 0}</td><td className="p-4">{sector.profile_ids?.length || 0}</td><td className="p-4"><Button variant="ghost" size="icon" aria-label={`Editar setor ${sector.name}`} onClick={() => open(sector)}><Pencil className="size-4" /></Button></td></tr>)}</tbody></table></div> : <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
       {sectors.map((sector) => <article key={sector.id} className="space-y-4 rounded-2xl border border-border bg-card p-5 shadow-sm">
         <div className="flex items-start justify-between gap-3"><div><h2 className="text-lg font-semibold">{sector.name}</h2><p className="mt-1 text-xs text-muted-foreground">{sector.active ? 'Ativo' : 'Inativo'}</p></div><Button variant="ghost" size="icon" onClick={() => open(sector)} aria-label={`Editar setor ${sector.name}`}><Pencil className="h-4 w-4" /></Button></div>
         {sector.description && <p className="text-sm text-muted-foreground">{sector.description}</p>}

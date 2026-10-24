@@ -23,3 +23,17 @@ export function sameManualReportPerson(a, b) {
   return Boolean((a.employee_id && a.employee_id === b.employee_id) || (a.operator_id && a.operator_id === b.operator_id)
     || (normalizedName(a.name) && normalizedName(a.name) === normalizedName(b.name)));
 }
+
+/** Registered labels take precedence; historical aliases keep the same filter. */
+export function manualReportCellOptions(cells = [], otherNames = []) {
+  const byKey = new Map();
+  for (const raw of [...cells.map(c => c.name), ...otherNames]) {
+    const label = String(raw || '').trim();
+    const key = reportCellKey(label);
+    if (key && !byKey.has(key)) byKey.set(key, label);
+  }
+  return [...byKey.values()];
+}
+export function manualReportCellOptionValue(value, options) {
+  return options.find(label => reportCellKey(label) === reportCellKey(value)) || value || '';
+}

@@ -36,6 +36,8 @@ import {
   RefreshCw,
   ExternalLink,
   CheckCircle2,
+  LayoutGrid,
+  List,
 } from 'lucide-react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import {
@@ -135,6 +137,7 @@ export default function CellsAndGoals() {
 
   // Filtros e buscas
   const [cellSearch, setCellSearch] = useState('');
+  const [cellView, setCellView] = useState('cards');
   const [cellStatusFilter, setCellStatusFilter] = useState('all');
   const [machineSearch, setMachineSearch] = useState('');
 
@@ -753,6 +756,13 @@ export default function CellsAndGoals() {
               </SelectContent>
             </Select>
           </div>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-muted-foreground">{filteredCells.length} célula(s) nos filtros atuais</p>
+            <div role="group" aria-label="Visualização das células" className="flex gap-2">
+              <Button variant={cellView === 'cards' ? 'default' : 'outline'} aria-pressed={cellView === 'cards'} onClick={() => setCellView('cards')} className="gap-2"><LayoutGrid className="size-4" />Cards</Button>
+              <Button variant={cellView === 'list' ? 'default' : 'outline'} aria-pressed={cellView === 'list'} onClick={() => setCellView('list')} className="gap-2"><List className="size-4" />Lista</Button>
+            </div>
+          </div>
           {orphanMachines.length > 0 && (
             <Card className="border-amber-500/30 bg-amber-500/10 p-4">
               <p className="font-semibold">Postos com célula não encontrada</p>
@@ -795,6 +805,24 @@ export default function CellsAndGoals() {
                   Limpar filtros
                 </Button>
               )}
+            </div>
+          ) : cellView === 'list' ? (
+            <div className="overflow-x-auto rounded-2xl border border-border bg-card" role="region" aria-label="Lista de células" tabIndex={0}>
+              <table className="w-full min-w-[760px] text-left text-sm">
+                <thead className="bg-secondary/50 text-xs text-muted-foreground"><tr>{['Célula / área','Situação','1º Turno','2º Turno','3º Turno','Postos','Metas','Ações'].map(label => <th key={label} className="p-3">{label}</th>)}</tr></thead>
+                <tbody>{filteredCells.map(c => <tr key={c.id} className="border-t border-border align-top">
+                  <td className="p-3"><span className="font-semibold">{c.name}</span>{c.description && <p className="mt-1 max-w-xs text-xs text-muted-foreground">{c.description}</p>}</td>
+                  <td className="p-3"><Status active={c.active !== false} /></td>
+                  {SHIFTS.map((shift,i) => <td key={shift} className="p-3 tabular-nums">{fmt(c[`hoursShift${i+1}`] ?? 8)}h</td>)}
+                  <td className="p-3">{machines.filter(m => cellKey(m.cell_name) === cellKey(c.name)).length}</td>
+                  <td className="p-3">{effectiveGoalsLoading ? '—' : effectiveGoals.filter(g => cellKey(g.cell_name || g.area_name) === cellKey(c.name)).length}</td>
+                  <td className="p-3"><div className="flex items-center gap-1">
+                    <Button variant="outline" size="sm" aria-label={`Detalhes de ${c.name}`} onClick={() => setDetailCell(c)}>Detalhes</Button>
+                    <IconAction disabled={!canEdit} label={`Editar célula ${c.name}`} onClick={() => { setEditingCell(c); setCellDialogOpen(true); }}><Pencil className="size-4" /></IconAction>
+                    <Switch aria-label={`Célula ${c.name} ativa`} checked={c.active !== false} disabled={!canEdit || mutationToggleCellActive.isPending} onCheckedChange={active => mutationToggleCellActive.mutate({id:c.id,active})} />
+                  </div></td>
+                </tr>)}</tbody>
+              </table>
             </div>
           ) : (
             <div className="cells-card-grid">
@@ -1168,6 +1196,24 @@ export default function CellsAndGoals() {
             <div className="cells-empty">
               <Users className="size-9" />
               <p>Nenhuma célula ou operador cadastrado neste setor.</p>
+            </div>
+          ) : cellView === 'list' ? (
+            <div className="overflow-x-auto rounded-2xl border border-border bg-card" role="region" aria-label="Lista de células" tabIndex={0}>
+              <table className="w-full min-w-[760px] text-left text-sm">
+                <thead className="bg-secondary/50 text-xs text-muted-foreground"><tr>{['Célula / área','Situação','1º Turno','2º Turno','3º Turno','Postos','Metas','Ações'].map(label => <th key={label} className="p-3">{label}</th>)}</tr></thead>
+                <tbody>{filteredCells.map(c => <tr key={c.id} className="border-t border-border align-top">
+                  <td className="p-3"><span className="font-semibold">{c.name}</span>{c.description && <p className="mt-1 max-w-xs text-xs text-muted-foreground">{c.description}</p>}</td>
+                  <td className="p-3"><Status active={c.active !== false} /></td>
+                  {SHIFTS.map((shift,i) => <td key={shift} className="p-3 tabular-nums">{fmt(c[`hoursShift${i+1}`] ?? 8)}h</td>)}
+                  <td className="p-3">{machines.filter(m => cellKey(m.cell_name) === cellKey(c.name)).length}</td>
+                  <td className="p-3">{effectiveGoalsLoading ? '—' : effectiveGoals.filter(g => cellKey(g.cell_name || g.area_name) === cellKey(c.name)).length}</td>
+                  <td className="p-3"><div className="flex items-center gap-1">
+                    <Button variant="outline" size="sm" aria-label={`Detalhes de ${c.name}`} onClick={() => setDetailCell(c)}>Detalhes</Button>
+                    <IconAction disabled={!canEdit} label={`Editar célula ${c.name}`} onClick={() => { setEditingCell(c); setCellDialogOpen(true); }}><Pencil className="size-4" /></IconAction>
+                    <Switch aria-label={`Célula ${c.name} ativa`} checked={c.active !== false} disabled={!canEdit || mutationToggleCellActive.isPending} onCheckedChange={active => mutationToggleCellActive.mutate({id:c.id,active})} />
+                  </div></td>
+                </tr>)}</tbody>
+              </table>
             </div>
           ) : (
             <div className="cells-card-grid">
