@@ -4,6 +4,7 @@ import { matchPcpImages, inspectImage } from './pcpImageMatching.mjs';
 import { inspectPcpDiagram } from './pcpDiagramClient';
 
 export const PCP_IMAGE_BUCKET = 'pcp-piece-images';
+const IMAGE_UPLOAD_CONCURRENCY = 4;
 export async function loadPcpImages(batchId) {
   const all = [];
   for (let start = 0; ; start += 500) {
@@ -88,7 +89,7 @@ export async function savePcpImages(batchId, rows, files, onProgress = () => {},
         } finally { completed++; onProgress({ completed, total: matching.matched.length }); }
       }
     }
-    const workers = await Promise.allSettled(Array.from({ length: Math.min(3, matching.matched.length) }, worker));
+    const workers = await Promise.allSettled(Array.from({ length: Math.min(IMAGE_UPLOAD_CONCURRENCY, matching.matched.length) }, worker));
     const failed = workers.find(result => result.status === 'rejected');
     if (failed) throw failed.reason;
     return result;

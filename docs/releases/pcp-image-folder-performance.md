@@ -6,7 +6,7 @@ A pasta agora é indexada pelos nomes dos arquivos. Somente quatro miniaturas s�
 
 A análise usa um único Web Worker reutilizável, com memória e fila limitadas. BMP mantém o decodificador determinístico existente; outros formatos usam OffscreenCanvas quando disponível. Há fallback para navegadores incompatíveis. Resultados concluídos são guardados por File e dimensões, sem reter os arquivos após a seleção ser descartada, e reaproveitados no envio. Dimensões diferentes exigem nova conferência. Quantidades continuam sendo aplicadas no cálculo da metragem.
 
-O envio mantém três operações simultâneas, a validação de assinatura/hash, os limites existentes e as guardas de setor/conta. A análise automática B1 continua sendo gravada no envio, mesmo quando os detalhes nunca foram abertos. Esta mudança não altera o algoritmo de reconhecimento, as peças, os lotes nem os arquivos já salvos.
+O envio passa de três para no máximo quatro operações simultâneas para sobrepor a latência de rede, mantendo apenas um worker de análise B1, a validação de assinatura/hash, os limites existentes e as guardas de setor/conta. A análise automática B1 continua sendo gravada no envio, mesmo quando os detalhes nunca foram abertos. Esta mudança não altera o algoritmo de reconhecimento, as peças, os lotes nem os arquivos já salvos.
 
 ## Evidência
 
@@ -26,3 +26,7 @@ A preparação do plano pertence à sessão e continua após navegação interna
 A barra global acompanha preparação, imagens e planos nas demais páginas. Após confirmação do servidor e gravação do checkpoint final, o sistema mostra “Carregamento completo”, remove os arquivos da seleção e libera o formulário para outra importação. Um recibo leve mantém os lotes importados e o atalho de planejamento. Falhas e pausas mantêm os arquivos para retomada; arquivos ou linhas ignorados continuam informados no aviso final. O aviso é emitido uma vez por trabalho.
 
 O envio de imagens não cria nem reimporta peças. Fechar o navegador ou recarregar uma aba continua exigindo retomada; navegar entre páginas do próprio sistema não cancela o trabalho.
+
+## Envio observado
+
+No lote 15967 foram observados 1.360 registros importados e 661 imagens recebidas no intervalo acompanhado. Os registros de gravação de imagens e de bordo não apresentaram erros no recorte verificado. O envio de cada arquivo exige Storage, associação no banco e, quando detectado, confirmação B1; essas etapas continuam protegidas. A concorrência de rede foi ajustada de três para quatro arquivos, com teste do limite, sem aumentar o número de workers de análise.
