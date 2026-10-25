@@ -4,6 +4,7 @@ import { isScheduled } from './productionReports/dashboardGoalAnalysis.js';
 import { reportDeliveryParts, sendTelegramPart, sendTelegramPhoto, TelegramError } from './telegramTransport.mjs';
 import { renderReportCharts, frozenChartBytes, REPORT_CHART_VERSION } from './reportChart.mjs';
 import { canonicalReportPeriod, assertReportPeriodMatches, CLOSED_SHIFT_CALCULATION_VERSION } from './reportPeriodFreeze.mjs';
+import { attachManualDeliveryMessage, fetchManualDeliverySource } from './productionReports/manualDeliveryMessage.mjs';
 
 export const safeReportError = (error: any) => [error?.message, error?.code].find(value => typeof value === 'string' && /^[A-Z][A-Z0-9_]{2,80}$/.test(value) && value.includes('_')) || 'REPORT_OPERATION_FAILED';
 export async function checked(query: any) { const { data, error } = await query; if (error) throw error; return data; }
@@ -26,7 +27,7 @@ async function digest(value: any) {
   return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 const targetSnapshot = (destination: any) => ({ id: destination.id, name: destination.name, chat_id: destination.chat_id, thread_id: destination.thread_id, token_version: destination.token_version });
-export async function prepareTelegramReport(client: any, schedule: any, context: any, { actor = null, runId = null, test = false, override = {}, revision = 1, reason = null, priorRun = null, canonicalData = null, attemptKey = null, chartCache = null, canonicalPeriod = null }: any = {}) {
+export async function prepareTelegramReport(client: any, schedule: any, context: any, { actor = null, runId = null, test = false, override = {}, revision = 1, reason = null, priorRun = null, canonicalData = null, attemptKey = null, chartCache = null, canonicalPeriod = null, manualSource = undefined }: any = {}) {
   if (schedule.channel !== 'telegram') throw new Error('REPORT_CHANNEL_INVALID');
   const { destination } = await authorizedDestination(client, schedule, { test });
   const reference = actor ? new Date() : schedule.scheduled_for || schedule.next_run_at || new Date();
@@ -63,10 +64,11 @@ export async function prepareTelegramReport(client: any, schedule: any, context:
   } else {
     const data = canonicalData || await fetchCanonicalReportData(client, period.from, period.to, undefined, period);
     snapshot = { ...buildReportSnapshot(data, period, context, { revision, reportId: run.id }), reason, priorRun };
+    snapshot = attachManualDeliveryMessage(snapshot,manualSource===undefined ? await fetchManualDeliverySource(client,period) : manualSource,data.cells);
     if (schedule.frequency === 'workdays' && !data.entries.some((entry: any) => isScheduled(period.date, entry.cell, entry.shift, data.calendar, '')) &&
         !data.cells.some((cell: any) => period.shifts.some((shift: string) => (!period.cells.length || period.cells.includes(cell.name)) && isScheduled(period.date, cell.name, shift, data.calendar, '')))) {
       snapshot.skipReason = 'REPORT_NON_WORKDAY';
-    } else if (!snapshot.coverage.eligibleRows && schedule.send_when_empty !== true) snapshot.skipReason = 'REPORT_EMPTY';
+    } else if (!snapshot.coverage.eligibleRows && !snapshot.hasRecordedProduction && schedule.send_when_empty !== true) snapshot.skipReason = 'REPORT_EMPTY';
     if (!snapshot.skipReason && schedule.filter_snapshot?.include_chart === true) {
       // Reuse the PNG only for identical canonical data and authorized scope.
       const chartKey=JSON.stringify([snapshot.sector,snapshot.productiveDate,snapshot.filters,snapshot.summary,snapshot.revision]);
@@ -151,8 +153,11 @@ export async function deliverTelegramRun(client: any, runId: string, { actor = n
 }
 export async function finishTelegramSchedule(client: any, schedule: any, result: any) {
   const now = new Date().toISOString();
-  await checked(client.from('report_schedules').update({ next_run_at: nextReportRun(schedule.frequency, schedule.time_local, { timezone: schedule.timezone, calendarAware: true }).toISOString(), last_attempt_at: now,
-    ...(result.status === 'sent' ? { last_sent_at: now, last_success_at: now, last_error: null, consecutive_failures: 0 } : { last_error: result.error || null, ...(result.status === 'failed' || result.status === 'uncertain' ? { last_failure_at: now, consecutive_failures: (schedule.consecutive_failures || 0) + 1 } : {}) }) }).eq('id', schedule.id));
+  const retryable=['REPORT_QUERY_INCOMPLETE','REPORT_MANUAL_SOURCE_UNAVAILABLE','REPORT_MANUAL_SOURCE_CHANGED'].includes(result.error) && result.status!=='uncertain';
+  const regular=nextReportRun(schedule.frequency,schedule.time_local,{timezone:schedule.timezone,calendarAware:true});
+  const retryAt=new Date(Date.now()+Math.min(60,10*2**Math.min(schedule.consecutive_failures || 0,3))*60000);
+  await checked(client.from('report_schedules').update({ next_run_at: (retryable && retryAt<regular ? retryAt : regular).toISOString(), last_attempt_at: now,
+    ...(result.status === 'sent' ? { last_sent_at: now, last_success_at: now, last_error: null, consecutive_failures: 0 } : { last_error: result.error || null, ...(retryable || result.status === 'failed' || result.status === 'uncertain' ? { last_failure_at: now, consecutive_failures: (schedule.consecutive_failures || 0) + 1 } : {}) }) }).eq('id', schedule.id));
 }
 
 export async function blockTelegramRun(client: any, runId: string, error: any, { lock = null }: any = {}) {

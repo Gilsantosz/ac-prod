@@ -7,6 +7,7 @@ on:
       - 'supabase/functions/**'
       - 'supabase/migrations/**'
       - 'tests/telegram/**'
+      - 'tests/report-channels/**'
       - 'tests/e2e/telegram-reports.spec.js'
   push:
     branches: [main, feat/telegram-production-reports]
@@ -37,6 +38,9 @@ jobs:
         run: |
           node --test tests/telegram/period-freeze.test.mjs
           node tests/telegram/database.test.mjs
+          node --test tests/report-channels/message.test.mjs tests/report-channels/schedule.test.mjs
+          node tests/report-channels/database.mjs
+          npm run test:unit -- src/lib/manualReportPositiveMessage.test.js src/components/users/ReportRecipientRemoval.test.jsx src/components/users/WhatsAppReportControls.test.jsx
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x

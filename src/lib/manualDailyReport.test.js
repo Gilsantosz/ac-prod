@@ -89,7 +89,7 @@ describe('consolidated report message', () => {
     expect(text).not.toContain('3º Turno');
     expect(text).toContain('1º Turno: 2.279 peças'); expect(text).toContain('2º Turno: 1.089 peças'); expect(text).toContain('Total: 3.368 peças');
     expect(text).toContain('Leo Mob embalado*\n  2º Turno: 586 un\n  Total: 586 un');
-    expect(text).toContain('2º Turno: 0 metros'); expect(text).toContain('Total: 10,25 metros'); expect(text).not.toContain('3.954 peças');
+    expect(text).not.toContain('2º Turno: 0 metros'); expect(text).toContain('Total: 10,25 metros'); expect(text).not.toContain('3.954 peças');
     const exported=createManualDailyReportExport(report,{sectorName:'Setor sintético'});
     expect(exported.tables[0].rows.find(row=>row.label==='Peças embaladas')).toMatchObject({shift0:2279,shift1:1089,total:3368,unit:'peças'});
   });

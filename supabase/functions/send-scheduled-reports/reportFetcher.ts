@@ -1,5 +1,6 @@
 import { resolveReportPeriod } from '../_shared/reportTime.mjs';
 import { attachReportCaptureTimes, reportEntryQueryDates, selectClosedShiftEntries } from '../_shared/productionReports/reportData.mjs';
+import { recordedProductionQuantity } from '../_shared/productionReports/manualDeliveryMessage.mjs';
 function getSaoPauloDateString(offsetDays = 0) {
   const d = new Date();
   if (offsetDays !== 0) {
@@ -232,9 +233,10 @@ export async function fetchReportDataForType(supabase: any, type: string, schedu
 
   if (type === 'daily_production' || type === 'shift_closure') {
     if (filters.allHistory === true && !explicitStart && !explicitEnd) {
-      return fetchProductionBundle(null, null);
+      const bundle=await fetchProductionBundle(null,null);return {...bundle,entries:bundle.entries.filter((entry:any)=>recordedProductionQuantity(entry)>0)};
     }
-    return fetchProductionBundle(explicitStart || targetDate, explicitEnd || explicitStart || targetDate);
+    const bundle=await fetchProductionBundle(explicitStart || targetDate,explicitEnd || explicitStart || targetDate);
+    return {...bundle,entries:bundle.entries.filter((entry:any)=>recordedProductionQuantity(entry)>0)};
   }
 
   if (type === 'oee') {

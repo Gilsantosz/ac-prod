@@ -76,6 +76,18 @@ function comparisonLines(row) {
 }
 export function renderTelegramReport(snapshot) {
   if (snapshot.coverage?.complete !== true) throw new TelegramError('REPORT_QUERY_INCOMPLETE');
+  if (snapshot.manualMessageText) {
+    const footer=`\n\nRevisão ${snapshot.revision} · https://leoflow.net/resumo-diario?date=${snapshot.productiveDate}&sector=${snapshot.sector.id}&report=${snapshot.reportId || ''}`;
+    const lines=(snapshot.manualMessageText+footer).split('\n');
+    const parts=[];let text='';
+    for (const line of lines) {
+      if (line.length>3700) throw new TelegramError('TELEGRAM_MESSAGE_TOO_LONG');
+      if (text.length+line.length+1>3900){parts.push(text);text='';}
+      text+=(text?'\n':'')+line;
+    }
+    if (text) parts.push(text);
+    return parts.map((text,index)=>({index,text,state:'pending',attempts:0}));
+  }
   const params = new URLSearchParams({ date: snapshot.productiveDate, sector: snapshot.sector.id, report: snapshot.reportId || '' });
   for (const shift of snapshot.filters.shifts) params.append('shift', shift);
   for (const cell of snapshot.filters.cells) params.append('cell', cell);

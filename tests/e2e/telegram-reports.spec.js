@@ -6,6 +6,7 @@ async function setup(page, {ready=false,longReport=false,chart=false,interactive
   const inviteExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
   state.telegramActions = [];
   state.reportExternalContacts=[];
+  state.reportRemovedRecipients=[];
   state.reportPrivateDestinations=[];
   state.reportContacts=[{id:'member-fixture',name:'Gestor de teste',email:'synthetic@example.invalid',report_phone:'+5511999999999',report_delivery_enabled:true,managed_cells:['Corte LSM']},{id:'member-two',name:'Supervisora de teste',email:'synthetic-two@example.invalid',report_phone:'+5511888888888',report_delivery_enabled:true,managed_cells:['Corte LSM']}];
   state.reportGroups=[{id:'group-fixture',name:'Distribuição LeoFlow',active:true}];
@@ -18,7 +19,7 @@ async function setup(page, {ready=false,longReport=false,chart=false,interactive
     const sector = request.headers()['x-client-info']?.slice(19);
     state.telegramActions.push({ ...body, sector });
     let result = { success:true };
-    if(body.action==='state') result={ success:true,sector:{id:sector,name:sector===LSM?'LSM':'CS'},configured:ready,tokenVersion:1,capacityConfirmed:ready,canConfigureBot:true,recipients:sector===LSM?state.reportContacts:[],contacts:sector===LSM?state.reportExternalContacts:[],groups:sector===LSM?state.reportGroups:[],destinations:sector===LSM?[{id:'dest-fixture',name:'Grupo LSM',chat_id:'-100123',active:ready,verified_at:ready?'2026-10-08T00:00:00Z':null,tested_at:ready?'2026-10-08T00:00:00Z':null,token_version:1},...state.reportPrivateDestinations]:[],schedules:sector===LSM?state.telegramSchedules:[],runs:[] };
+    if(body.action==='state') result={ success:true,sector:{id:sector,name:sector===LSM?'LSM':'CS'},configured:ready,tokenVersion:1,capacityConfirmed:ready,canConfigureBot:true,recipients:sector===LSM?state.reportContacts:[],contacts:sector===LSM?state.reportExternalContacts:[],removedRecipients:state.reportRemovedRecipients,groups:sector===LSM?state.reportGroups:[],destinations:sector===LSM?[{id:'dest-fixture',name:'Grupo LSM',chat_id:'-100123',active:ready,verified_at:ready?'2026-10-08T00:00:00Z':null,tested_at:ready?'2026-10-08T00:00:00Z':null,token_version:1},...state.reportPrivateDestinations]:[],schedules:sector===LSM?state.telegramSchedules:[],runs:[] };
     if(body.action==='create_link') result=state.failLink?{success:false,error:'TELEGRAM_TOKEN_NOT_CONFIGURED'}:{success:true,url:'https://t.me/synthetic_bot?start=synthetic',expiresAt:inviteExpiresAt};
     if(body.action==='test_recipient') Object.assign(state.reportPrivateDestinations.find(d=>d.id===body.id),{active:true,tested_at:'2026-10-11T00:00:00Z',verified_at:'2026-10-11T00:00:00Z'});
     if(body.action==='save_contact') {
@@ -39,7 +40,13 @@ async function setup(page, {ready=false,longReport=false,chart=false,interactive
         result={success:true,group};
       }
     }
-    if(body.action==='save_schedule') {state.telegramSchedules.push({ ...body.schedule,id:'new-fixture',enabled:false });result={success:true,id:'new-fixture'};}
+    if(body.action==='save_schedule') {const existing=state.telegramSchedules.find(s=>s.id===body.id);if(existing){const enabled=existing.enabled;Object.assign(existing,body.schedule,{enabled});result={success:true,id:existing.id};}else{state.telegramSchedules.push({ ...body.schedule,id:'new-fixture',enabled:false });result={success:true,id:'new-fixture'};}}
+    if(body.action==='preview_message') result={success:true,text:'📊 RELATÓRIO DE PRODUÇÃO\nSupervisor: Gestor sintético\nCorte LSM: 12 chapas',hasProduction:true};
+    if(body.action==='delete_contact') {
+      const recipient=body.contactId?state.reportExternalContacts.find(c=>c.id===body.contactId):state.reportContacts.find(c=>c.id===body.profileId);
+      state.reportRemovedRecipients.push(recipient);
+      state.reportExternalContacts=state.reportExternalContacts.filter(c=>c.id!==body.contactId);state.reportContacts=state.reportContacts.filter(c=>c.id!==body.profileId);
+    }
     if(body.action==='toggle_schedule') state.telegramSchedules.find(s=>s.id===body.scheduleId).enabled=body.enabled;
     if(body.action==='preview' || body.action==='history') result={success:true,run:{id:'run-fixture',status:'preview',report_snapshot:{revision:1,productiveDate:'2026-10-08',sector:{id:sector,name:'LSM'},filters:{cells:[],shifts:['1º Turno']},period:{from:'2026-10-08',to:'2026-10-08'},generatedAt:'2026-10-08T14:00:00Z',timezone:'America/Sao_Paulo',coverage:{complete:true},charts:chart?[{pngBase64:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9FkAAAAASUVORK5CYII=',width:1,height:1,alt:'Produção e meta por célula, LSM, 2026-10-08',caption:'Produção × meta · LSM'}]:[]}},deliveries:[{destination_snapshot:{id:'dest-fixture',name:'Grupo LSM',chat_id:'-100123'},telegram_parts:[{index:0,text:longReport?'Relatório congelado de teste · 70 peças\nhttps://leoflow.net/resumo-diario?cell='+('Celula%20autorizada%20').repeat(65):'Relatório congelado de teste · 70 peças',state:'pending'},...(chart?[{index:1,kind:'photo',chartIndex:0,caption:'Produção × meta · LSM',state:'pending'}]:[])]}]};
     if(interactive && result.run) {
@@ -58,6 +65,38 @@ async function telegramTab(page) {
   await page.getByRole('tab',{name:'Telegram',exact:true}).click();
   await expect(page.getByRole('heading',{name:/Telegram · LSM/})).toBeVisible();
 }
+test('três canais e WhatsApp pendente de conexão preservam o envio Telegram ativo',async({page})=>{
+ const state=await setup(page,{ready:true});state.telegramSchedules[0].enabled=true;
+ await telegramTab(page);
+ await expect(page.getByRole('tab',{name:'E-mail',exact:true})).toBeVisible();
+ await page.getByRole('tab',{name:'WhatsApp',exact:true}).click();
+ await expect(page.getByText('Automação aguardando conexão empresarial',{exact:true})).toBeVisible();
+ await page.getByLabel('Contato do WhatsApp').selectOption('member-fixture');
+ await page.getByRole('button',{name:'Conferir relatório',exact:true}).click();
+ await expect(page.locator('pre').filter({hasText:'12 chapas'})).toBeVisible();
+ await expect(page.getByRole('link',{name:'Abrir WhatsApp para conferir'})).toHaveAttribute('href',/wa.me\/5511999999999/);
+ await page.setViewportSize({width:390,height:844});
+ await expect(page.getByRole('tab',{name:'WhatsApp',exact:true})).toBeVisible();
+ const output=process.env.REPORT_CHANNEL_OUTPUT_DIR;
+ if(output){const{mkdir}=await import('node:fs/promises');await mkdir(output,{recursive:true});await page.screenshot({path:output+'/canais-whatsapp-mobile.png',fullPage:true});}
+ await page.getByRole('tab',{name:'Telegram',exact:true}).click();
+ await expect(page.getByText('Ativo — envio no horário programado',{exact:true})).toBeVisible();
+ expect(state.telegramActions.some(a=>a.action==='send'||a.action==='toggle_schedule')).toBe(false);
+});
+test('excluir contato pede confirmação e preserva a conta e o histórico',async({page})=>{
+ const state=await setup(page,{ready:true});
+ await page.goto('envio-relatorios?tab=recipients');
+ await page.getByLabel('Destinatário para contato').selectOption('member-fixture');
+ await page.getByRole('button',{name:'Excluir contato Gestor de teste',exact:true}).click();
+ await expect(page.getByRole('alertdialog')).toContainText('a conta do LeoFlow serão preservados');
+ await page.getByRole('button',{name:'Cancelar',exact:true}).click();
+ expect(state.telegramActions.some(a=>a.action==='delete_contact')).toBe(false);
+ await page.getByRole('button',{name:'Excluir contato Gestor de teste',exact:true}).click();
+ await page.getByRole('button',{name:'Confirmar exclusão do contato',exact:true}).click();
+ await expect(page.getByText('Contatos removidos (1)',{exact:true})).toBeVisible();
+ expect(state.telegramActions.filter(a=>a.action==='delete_contact')).toMatchObject([{profileId:'member-fixture',confirmed:true,sector:LSM}]);
+ expect(state.telegramActions.some(a=>a.action==='send')).toBe(false);
+});
 test('ativação e pausa ficam em destaque, persistem e não disparam mensagem manual nem cruzam setores',async({page})=>{
   const state=await setup(page,{ready:true});await telegramTab(page);
   const control=page.getByRole('region',{name:'Envio automático de Resumo LSM',exact:true});
@@ -83,7 +122,7 @@ test('e-mail usa os mesmos controles explícitos de ativação e pausa e salva n
     await route.fulfill({contentType:'application/json',body:JSON.stringify(request.headers().accept?.includes('object+json')?schedule:[schedule])});
   });
   await telegramTab(page);await page.getByRole('tab',{name:'E-mail',exact:true}).click();
-  await expect(page.getByText('E-mail e Telegram podem funcionar juntos.',{exact:true})).toBeVisible();
+  await expect(page.getByText('E-mail, Telegram e WhatsApp no mesmo painel.',{exact:true})).toBeVisible();
   const control=page.getByRole('region',{name:'Envio automático de E-mail LSM',exact:true});
   await control.getByRole('button',{name:'Ativar envio automático',exact:true}).click();
   await expect(control.getByText('Ativo — envio no horário programado',{exact:true})).toBeVisible();
@@ -147,24 +186,19 @@ test('configured screens keep schedules paused and show the chosen group before 
   expect(state.telegramActions.filter(a=>a.action==='send')).toHaveLength(0);
 });
 
-for(const width of [390,1280]) test(`branded saved dashboard responds to filters at ${width}px`,async({page})=>{
+for(const width of [390,1280]) test(`saved report preserves quantities and opens live filters at ${width}px`,async({page})=>{
  await setup(page,{interactive:true});await page.setViewportSize({width,height:844});
  await page.goto(`resumo-diario?sector=${LSM}&report=run-fixture&date=2026-10-08`);
- const dashboard=page.getByRole('region',{name:'Painel interativo de produção e metas'});
- await expect(dashboard.getByRole('img',{name:'Leo Madeiras',exact:true})).toBeVisible();
- await expect(dashboard.locator('[data-dashboard-metric="Produzido no painel"]')).toHaveText('136');
- await dashboard.getByLabel('Unidade do painel').selectOption('meters');
- await expect(dashboard.locator('[data-dashboard-metric="Produzido no painel"]')).toHaveText('12');
- await expect(dashboard.locator('[data-dashboard-metric="Atingimento no painel"]')).toHaveText('120%');
- await dashboard.getByRole('button',{name:'Detalhes de Bordo LSM em metros'}).click();
- await expect(dashboard.getByRole('region',{name:'Detalhamento de Bordo LSM'})).toBeVisible();
- await dashboard.getByLabel('Exibir comparativos').selectOption('below');
- await expect(dashboard.getByText('Nenhuma célula corresponde a este filtro.')).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Resumo Diário · relatório salvo',exact:true})).toBeVisible();
+ await expect(page.locator('[data-kpi="Realizado em peças"]')).toHaveText('136');
+ await expect(page.locator('[data-kpi="Realizado em metros"]')).toHaveText('12');
+ const table=page.getByRole('table',{name:'Resumo por célula',exact:true});
+ await expect(table.getByRole('row',{name:/Corte LSM.*136/})).toBeVisible();
+ await expect(table.getByRole('row',{name:/Bordo LSM.*12.*120%/})).toBeVisible();
+ await expect(page.getByText('Este relatório preserva os dados usados no envio.',{exact:false})).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2)).toBe(true);
  const href=await page.getByRole('link',{name:'Ver dados atualizados deste período'}).getAttribute('href');
  expect(href).toContain('date=2026-10-08');expect(href).toContain(`sector=${LSM}`);expect(href).not.toContain('report=');
- await dashboard.getByLabel('Exibir comparativos').selectOption('all');
- await dashboard.scrollIntoViewIfNeeded();await page.screenshot({path:`tmp/branded-report-dashboard-${width}.png`,fullPage:true});
  await page.getByRole('link',{name:'Ver dados atualizados deste período'}).click();
  await expect(page.getByLabel('Data do resumo')).toHaveValue('2026-10-08');
  await expect(page.getByLabel('Ano do resumo')).toHaveText('Visualização diária');

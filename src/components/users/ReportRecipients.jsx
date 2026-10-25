@@ -13,6 +13,7 @@ import { toast } from 'sonner';
 import ReportTelegramConnection from './ReportTelegramConnection';
 import ReportExternalContactForm from './ReportExternalContactForm';
 import ReportRecipientSetup from './ReportRecipientSetup';
+import ReportRecipientRemoval from './ReportRecipientRemoval';
 
 export default function ReportRecipients({data,action,busy}) {
   const [query,setQuery]=useState(''), [selected,setSelected]=useState('');
@@ -42,7 +43,9 @@ export default function ReportRecipients({data,action,busy}) {
       <details className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">E-mail de entrega (opcional)</summary><label className="mt-3 block space-y-2 text-sm">E-mail de entrega<Input type="email" value={email} disabled={busy} onChange={e=>setEmail(e.target.value)}/></label></details>
       <div className="flex flex-wrap gap-2"><Button disabled={busy || Boolean(phone.trim() && !validPhone)} onClick={()=>action({action:'save_contact',profileId:profile.id,phone:normalized,email,enabled},()=>toast.success('Contato salvo. O link de ativação está no cartão acima.'))}>Salvar contato</Button><Button type="button" variant="ghost" disabled={busy} onClick={()=>setSelected('')}>Voltar à lista</Button></div>
       <p className="text-xs text-muted-foreground">Células autorizadas: {profile.managed_cells?.length?profile.managed_cells.join(', '):profile.cell || 'conforme as permissões do setor'}.</p>
+      <ReportRecipientRemoval recipient={profile} action={action} busy={busy} onRemoved={()=>setSelected('')}/>
     </>}
+    {data.removedRecipients?.length>0 && <details className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">Contatos removidos ({data.removedRecipients.length})</summary><div className="mt-3 space-y-2">{data.removedRecipients.map(recipient=><div key={recipient.id} className="flex flex-wrap items-center justify-between gap-2 text-sm"><span>{recipient.name}</span><Button type="button" variant="outline" size="sm" disabled={busy} onClick={()=>action({action:'restore_contact',...(recipient.kind==='contact'?{contactId:recipient.id}:{profileId:recipient.id}),confirmed:true},()=>toast.success('Contato restaurado. Confira o recebimento e a conexão antes de enviar.'))}>Restaurar contato</Button></div>)}</div></details>}
   </Card>;
 }
 
@@ -54,7 +57,7 @@ export function ReportRecipientsPanel() {
     setBusy(true);setError('');
     try {const result=await telegramReportAction(body);if(after)await after(result);}
     catch(e){setError(e.message);toast.error(e.message);}
-    finally {await qc.invalidateQueries({queryKey:['telegramReports']});await qc.invalidateQueries({queryKey:['users']});setBusy(false);}
+    finally {await Promise.all(['telegramReports','users','reportGroupMembers','reportSchedules'].map(key=>qc.invalidateQueries({queryKey:[key]})));setBusy(false);}
   };
   if(state.isPending)return <p>Carregando destinatários…</p>;
   if(state.error)return <Card className="p-4"><p>{state.error.message}</p><Button onClick={()=>state.refetch()}>Tentar novamente</Button></Card>;

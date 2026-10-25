@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
 import ReportRecipientSetup from './ReportRecipientSetup';
+import ReportRecipientRemoval from './ReportRecipientRemoval';
 import { toast } from 'sonner';
 
 export default function ReportExternalContactForm({data,action,busy,contact=null,onSaved,onCancel,closeAfterSave=false,initialPhone='',saveLabel}) {
@@ -40,6 +41,7 @@ export default function ReportExternalContactForm({data,action,busy,contact=null
   <details className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">E-mail de entrega (opcional)</summary><div className="mt-3 space-y-2"><Label htmlFor="external-report-email">E-mail do contato</Label><Input id="external-report-email" type="email" value={email} disabled={busy} onChange={e=>setEmail(e.target.value)}/></div></details>
   {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
   <div className="flex flex-wrap gap-2"><Button type="button" disabled={busy || !name.trim() || !phone.trim() || !cells.length} onClick={save}>{saveLabel || 'Salvar contato por celular'}</Button><Button type="button" variant="ghost" disabled={busy} onClick={onCancel}>{closeAfterSave?'Cancelar cadastro':'Voltar à lista'}</Button></div>
+  {saved && !closeAfterSave && <ReportRecipientRemoval recipient={{...current,kind:'contact'}} action={action} busy={busy} onRemoved={onCancel}/>}
 
  </div>;
 }
