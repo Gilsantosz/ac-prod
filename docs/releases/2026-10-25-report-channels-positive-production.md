@@ -23,3 +23,15 @@ O rollback SQL preserva histórico e contatos, restaura os três corpos anterior
 - Lint, TypeScript, build, auditoria estática de coleta, busca de segredos nos arquivos novos e orçamento de carregamento aprovados. Entrada: 709.651 bytes; total inicial: 1.547.481 bytes; gzip inicial: 457.588 bytes.
 
 A verificação pública final deve confirmar o commit integrado em `/build-info.json`, o build Cloudflare concluído, as três abas, a agenda produtiva ativa e uma prévia autorizada com dados reais sem envio externo. A integração empresarial do WhatsApp permanece uma dependência externa explícita.
+
+## Complemento da validação pública
+
+PR 270 integrado como `4fd4d397c15a964121a41bc093d9a1b200cc23de`; build Cloudflare `ebbce5a4-d79b-4deb-88e8-47a9164a2d97` concluído com sucesso e commit confirmado em `/build-info.json`. As três abas foram verificadas na sessão real.
+
+A prévia revelou um bloqueio excessivo quando o destinatário administrador tinha mais células que o supervisor preparando o relatório. A migração complementar `20261025231241_report_preview_actor_scope` retorna somente a interseção das células permitidas para ambos; uma interseção vazia continua negada, sem concessão de acesso. A regressão de banco passou com 42 verificações novas e 178 existentes, incluindo reversão da função original.
+
+Prévia real de 23/10/2026 conferida na sessão publicada: 2.663 peças embaladas, 6 capas, 72 unidades de Leo Mob, supervisores preenchidos e uma ausência agregada. Sem itens zerados ou detalhes pessoais de ausência. Nenhuma mensagem foi enviada pelo botão de compartilhar. A validação preservou os dados registrados e a ativação da agenda.
+
+O titular concluiu o cadastro Meta para desenvolvedores e escolheu tentar o número atual do WhatsApp Business pelo fluxo oficial de coexistência. A configuração da Meta ainda não apresenta portfólio empresarial disponível para conectar o aplicativo; cadastro/identificação empresarial, elegibilidade e conexão do número permanecem pendentes.
+
+Funções após o complemento de apresentação (singular de uma ocorrência): `telegram-reports` v15 e `send-scheduled-reports` v34, autenticação anterior preservada.
