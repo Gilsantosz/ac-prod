@@ -2,6 +2,7 @@ import { checked, prepareTelegramReport, deliverTelegramRun } from './telegramRe
 import { resolveReportPeriod } from './reportTime.mjs';
 import { fetchCanonicalReportData, resolveProductionReportPeriod } from './productionReports/reportData.mjs';
 import { canonicalReportPeriod, frozenDistributionPeriod } from './reportPeriodFreeze.mjs';
+import { fetchManualDeliverySource } from './productionReports/manualDeliveryMessage.mjs';
 
 export async function prepareTelegramBatch(client: any, schedule: any, context: any, options: any = {}) {
  const prior = options.runId ? await checked(client.from('report_schedule_runs').select('*').eq('id', options.runId).eq('schedule_id', schedule.id).single()) : null;
@@ -16,6 +17,7 @@ export async function prepareTelegramBatch(client: any, schedule: any, context: 
  const runs=[];
  const chartCache=new Map();
  let canonicalData: any=options.canonicalData || null;
+ let manualSource: any=options.manualSource;
  for (const target of parent.distribution_snapshot.targets) {
   const existing=await checked(client.from('report_schedule_runs').select('*').eq('id',target.run_id).single());
   const personal={...schedule,scheduled_for:parent.scheduled_for,telegram_destination_id:target.destination_id,cell_filter:target.cells};
@@ -28,7 +30,8 @@ export async function prepareTelegramBatch(client: any, schedule: any, context: 
   if (parent.distribution_snapshot.test !== true && !canonicalData) {
    canonicalData=await fetchCanonicalReportData(client,period.from,period.to,undefined,period);
   }
-  const prepared=await prepareTelegramReport(client,personal,context,{...options,runId:existing.id,test:parent.distribution_snapshot.test,override,canonicalPeriod:personalPeriod,canonicalData,chartCache});
+  if (parent.distribution_snapshot.test!==true && manualSource===undefined) manualSource=await fetchManualDeliverySource(client,period);
+  const prepared=await prepareTelegramReport(client,personal,context,{...options,runId:existing.id,test:parent.distribution_snapshot.test,override,canonicalPeriod:personalPeriod,canonicalData,manualSource,chartCache});
   // Retain a durable reference to the canonical occurrence; its actual outcome governs the alias.
   if (prepared.run.id!==existing.id && !existing.report_snapshot) await checked(client.from('report_schedule_runs').update({report_snapshot:{duplicateRunId:prepared.run.id}}).eq('id',existing.id).is('report_snapshot',null));
   runs.push(prepared.run);

@@ -73,7 +73,7 @@ function buildProductionRows(entries: any[], goals: any[], groupFields: string[]
     row.downtime += num(entry.downtime);
     if (!row.hasGoal) row.target += num(entry.planned_target ?? entry.target);
   });
-  return [...groups.values()].map((row) => ({
+  return [...groups.values()].filter(row=>row.produced>0).map((row) => ({
     ...row,
     difference: round1(row.produced - row.target),
     attainment: row.target > 0 ? round1((row.produced / row.target) * 100) : 0,

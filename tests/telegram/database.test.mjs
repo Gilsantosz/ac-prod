@@ -77,6 +77,9 @@ try {
   await db.exec(`CREATE FUNCTION public.get_my_role() RETURNS text LANGUAGE sql STABLE SECURITY DEFINER AS $$SELECT role FROM public.profiles WHERE id=auth.uid()$$;CREATE FUNCTION public.has_permission(text) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER AS $$SELECT coalesce((permissions->>$1)::boolean,false) OR role='admin' FROM public.profiles WHERE id=auth.uid()$$;`);
   await db.exec(`CREATE FUNCTION public.block_external_email_group_member() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,public AS $$BEGIN IF NEW.profile_id IS NULL OR NEW.external_email IS NOT NULL THEN RAISE EXCEPTION 'Legacy profile required';END IF;RETURN NEW;END$$;CREATE TRIGGER trg_block_external_email_group_member BEFORE INSERT OR UPDATE ON public.email_recipient_group_members FOR EACH ROW EXECUTE FUNCTION public.block_external_email_group_member();`);
   for (const name of ['20261001135844_sector_profile_grants_editor_v1', '20261001171651_sector_workspace_isolation_v1', '20261001173446_sector_legacy_import_assignment_v1', '20261002130410_sector_workspace_review_guards', '20261008161823_telegram_production_reports','20261010155743_report_delivery_contacts','20261010164423_telegram_bot_safeupdate','20261010165909_telegram_last_productive_day','20261010174304_telegram_scheduled_productive_date','20261011185102_report_external_contacts','20261011185625_report_external_group_guard','20261011191316_report_contact_workspace_api_views','20261014191056_telegram_distribution_period_v2']) await db.exec(await file(`../../supabase/migrations/${name}.sql`));
+  // These legacy delivery cases have no saved manual report. The candidate
+  // endpoint itself is exercised by the extension fixture with its real body.
+  await db.exec('CREATE FUNCTION public.telegram_manual_report_v1(p_date date) RETURNS jsonb LANGUAGE sql AS $$ SELECT NULL::jsonb $$; GRANT EXECUTE ON FUNCTION public.telegram_manual_report_v1(date) TO service_role;');
   await db.exec(`ALTER TABLE report_schedules ADD COLUMN IF NOT EXISTS report_date date,ADD COLUMN IF NOT EXISTS report_start_date date,ADD COLUMN IF NOT EXISTS report_end_date date;DROP POLICY fixture_original_policy ON report_schedules;CREATE POLICY report_schedules_write_admin ON report_schedules FOR ALL TO authenticated USING(public.get_my_role() IN('admin','manager')) WITH CHECK(public.get_my_role() IN('admin','manager'));`);
   await db.exec(await file('../../supabase/migrations/20261011185105_report_email_scoped_create.sql'));
   await db.exec(await file('../../supabase/migrations/20261011194205_profile_edit_contact_phone.sql'));
@@ -484,6 +487,7 @@ try {
   await db.exec(periodRollback);checks++;
   await db.exec(periodMigration);eq((await one('SELECT pg_get_functiondef($1::regprocedure) AS body',[periodSignature])).body,periodDefinition);
   eq(await preservedHistory(),beforePeriodRollback);
+  if(globalThis.__REPORT_AFTER_DATABASE_TESTS) await globalThis.__REPORT_AFTER_DATABASE_TESTS(db,{A,B,admin,viewer,scope,client});
   console.log(JSON.stringify({ status: 'passed', checks, sector_isolation: true, immutable_snapshot: true, duplicate_send_blocked: true, multipart_persisted: true, unknown_not_retried: true, history_survives_schedule_deletion: true }));
 } catch (e) { console.error('Telegram database test failed:', e.message, e.where, e.detail); process.exitCode = 1; }
 finally { await db.close(); }

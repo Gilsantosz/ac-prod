@@ -2,6 +2,9 @@ import { supabase } from '@/lib/supabaseClient';
 import { getWorkspaceContext, workspaceError } from '@/lib/sectorWorkspaceRuntime.mjs';
 export const telegramStatusLabels = { preview: 'Prévia preparada', queued: 'Pendente', processing: 'Em processamento', sent: 'Aceito pelo Telegram', failed: 'Falha', blocked: 'Bloqueado', uncertain: 'Envio a confirmar', retry_wait: 'Aguardando nova tentativa', skipped: 'Ignorado' };
 export const telegramErrorLabels = {
+ REPORT_CONTACT_CONFIRMATION_REQUIRED:'Confirme a exclusão ou restauração do contato.',
+ REPORT_MANUAL_SOURCE_CHANGED:'O relatório manual mudou durante a consulta. Gere a prévia novamente para conferir os valores.',
+ REPORT_MANUAL_SOURCE_UNAVAILABLE:'Não foi possível consultar o relatório manual salvo. Atualize para tentar novamente.',
  REPORT_CHART_TOO_LARGE:'O gráfico comporta até 32 linhas de células e unidades. Divida as células em agendamentos menores.', REPORT_CHART_INVALID:'Não foi possível validar a imagem congelada. Gere uma nova prévia ou revisão.',
  REPORT_PRODUCTIVE_DAY_UNAVAILABLE: 'Ainda não há dia anterior com apontamentos válidos neste setor.',
  REPORT_PHONE_ALREADY_REGISTERED:'Este celular já está cadastrado no setor. Selecione o contato existente.',
