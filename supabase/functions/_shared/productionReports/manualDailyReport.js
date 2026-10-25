@@ -137,7 +137,8 @@ export function buildManualReportText(source, { sectorName = '', goals = [], wit
       item.count += count; groups.set(key, item);
     }
     const groupsList = [...groups.values()];
-    if (groupsList.length) lines.push('🔴 *ABSENTEÍSMO*', ...groupsList.map(item => `▪️ ${item.cell_name} · ${item.shift}: ${item.count} ${item.count === 1 ? 'ocorrência' : 'ocorrências'}`), `📋 *Total: ${groupsList.reduce((sum,item) => sum + item.count,0)} ocorrências*`, '');
+    const total = groupsList.reduce((sum,item) => sum + item.count,0);
+    if (groupsList.length) lines.push('🔴 *ABSENTEÍSMO*', ...groupsList.map(item => `▪️ ${item.cell_name} · ${item.shift}: ${item.count} ${item.count === 1 ? 'ocorrência' : 'ocorrências'}`), `📋 *Total: ${total} ${total === 1 ? 'ocorrência' : 'ocorrências'}*`, '');
   } else if (absences.length) {
     lines.push('🔴 *ABSENTEÍSMO*', ...absences.map(absence => `▪️ ${absence.cell_name}: 1 ${ABSENCE_TYPES[absence.type].toLowerCase()} — ${absence.name} · ${absence.shift}${absence.type === 'parcial' ? ` (${fmt(absence.hours)} h)` : ''} · ${absence.reason}${absence.ended_on ? ` · Retorno: ${absence.ended_on.split('-').reverse().join('/')}` : absence.type === 'afastamento' ? ' · Em andamento' : ''}`));
     lines.push(`📋 *Total: ${absences.length} ${absences.length === 1 ? 'ocorrência' : 'ocorrências'}*`);

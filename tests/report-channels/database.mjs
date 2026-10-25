@@ -11,6 +11,7 @@ globalThis.__REPORT_AFTER_DATABASE_TESTS=async(db,{A,B,admin,viewer,scope})=>{
  for(const file of ['private-report_recipient_cells','private-report_external_phone_guard','private-telegram_secret']) await db.exec(await read(`./fixtures/${file}.sql`));
  const migration=await read('../../supabase/migrations/20261025225912_report_contacts_manual_messages_delivery_state.sql');
  await db.exec(migration);checks++;
+ await db.exec(await read('../../supabase/migrations/20261025231241_report_preview_actor_scope.sql'));checks++;
  for(const name of ['report_removed_profiles_v1(uuid,uuid)','report_recipient_remove_v1(uuid,uuid,uuid,uuid,boolean)','telegram_manual_report_v1(date)','report_message_recipient_cells_v1(uuid,uuid,uuid,uuid)']) {
   check(!await scalar(`SELECT has_function_privilege('authenticated','public.${name}','EXECUTE')`),'no direct authenticated privilege');
   check(!await scalar(`SELECT has_function_privilege('anon','public.${name}','EXECUTE')`),'no anonymous privilege');
@@ -71,6 +72,19 @@ globalThis.__REPORT_AFTER_DATABASE_TESTS=async(db,{A,B,admin,viewer,scope})=>{
  await db.exec('RESET ROLE');
  check(!await scalar("SELECT prosrc LIKE '%SET enabled=false%' FROM pg_proc WHERE oid='private.report_external_phone_guard()'::regprocedure"),'contact changes do not pause automation');
  check(!await scalar("SELECT prosrc LIKE '%SET enabled=false%' FROM pg_proc WHERE oid='private.telegram_secret(text,uuid,uuid,boolean)'::regprocedure"),'bot changes do not pause automation');
+ // A supervisor can preview the intersection with a broader admin recipient.
+ // A disjoint recipient remains denied and no cell permission is granted.
+ const extraCell=await scalar("INSERT INTO public.cells(name,active) VALUES('Only admin cell',true) RETURNING id");
+ await db.query('INSERT INTO public.sector_cells(sector_id,cell_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[A,extraCell]);
+ await db.query("UPDATE public.profiles SET role='supervisor',permissions=permissions || '{\"send_reports\":true}',managed_cells=ARRAY['Corte LSM'] WHERE id=$1",[viewer]);
+ await scope(A);
+ check(JSON.stringify(await scalar('SELECT public.report_message_recipient_cells_v1($1,$2,$3,NULL)',[viewer,A,admin]))===JSON.stringify(['Corte LSM']),'preview intersects actor and recipient cells');
+ check(!(await scalar('SELECT managed_cells FROM public.profiles WHERE id=$1',[viewer])).includes('Only admin cell'),'preview does not grant cells');
+ await db.query("UPDATE public.profiles SET managed_cells=ARRAY['No matching cell'] WHERE id=$1",[viewer]);
+ await denied('SELECT public.report_message_recipient_cells_v1($1,$2,$3,NULL)',[viewer,A,admin],'REPORT_RECIPIENT_CELL_DENIED');
+ await db.exec('RESET ROLE');
+ await db.exec(await read('../../supabase/rollbacks/20261025231241_report_preview_actor_scope.sql'));checks++;
+ check(await scalar("SELECT md5(prosrc) FROM pg_proc WHERE oid='public.report_message_recipient_cells_v1(uuid,uuid,uuid,uuid)'::regprocedure")==='0e175fe09ea8feb08764b9bb9dc929c2','preview rollback restores original function');
  const retained=await scalar('SELECT count(*) FROM public.report_contacts');
  await db.exec(rollback);
  check(await scalar('SELECT count(*) FROM public.report_contacts')===retained,'rollback preserves contacts');
