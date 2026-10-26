@@ -13,6 +13,11 @@ for (const width of [1280,390]) test(`atalhos de lotes ${width}: troca direta, d
     if(name==='can_view_order_consultation')return json(true);
     if(name==='list_order_consultation_lots_v1')return json([1,2].map(n=>({kind:'general_lot',id:id(n),code:n===1?'15944':'15945',context:`Arquivo sintético ${n}.csv`,created_at:'2026-10-25T12:00:00Z'})));
     if(name==='get_external_packaging_v1')return json({batch_id:req.postDataJSON().p_batch_id,latest:null,history:[],selection:null});
+    if(name==='get_general_lot_consultation_v1'){
+      const key=req.postDataJSON().p_batch_id,n=key===id(2)?2:1;loads.push(key);
+      const record={id:key,general_lot_code:n===1?'15944':'15945',file_name:`Arquivo sintético ${n}.csv`};
+      return json({version:1,complete:true,found:true,sector_id:LSM,batch_id:key,as_of:'2026-10-25T12:00:00Z',record,lots:[],pieces:[],orders:[],batches:[record],piece_count:0});
+    }
     if(name==='promob_import_batches'){
       const key=url.searchParams.get('id');const n=key?.includes(id(2))?2:1;
       const row={id:id(n),general_lot_code:n===1?'15944':'15945',file_name:`Arquivo sintético ${n}.csv`};

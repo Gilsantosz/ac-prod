@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { supabase } from '@/lib/supabaseClient';
+import { Link } from 'react-router-dom';
+import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
+import { useDebouncedLogSearch } from '@/hooks/useDebouncedLogSearch';
+import { readIntegrityLogsPage, INTEGRITY_LOG_PAGE_SIZE } from '@/lib/auditLogPageService';
 import PageHeader from '@/components/ui/PageHeader';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -16,6 +19,9 @@ import { createIntegrityAuditReportDefinition } from '@/lib/reports/auditReportD
 
 export default function IntegrityLogs() {
   const { user } = useAuth();
+  const {context:sector}=useSectorWorkspace();
+  const scope=`${sector?.id}:${sector?.generation}:${user?.id}:${user?.permission_version}`;
+  const [page,setPage]=useState(0);
   const [lotSearch, setLotSearch] = useState('');
   const [pieceSearch, setPieceSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -26,43 +32,14 @@ export default function IntegrityLogs() {
   });
   const [dateTo, setDateTo] = useState(() => new Date().toISOString().slice(0, 10));
 
-  // Query - Buscar Logs com Filtros
-  const { data: logs = [], isLoading: loadingLogs, refetch } = useQuery({
-    queryKey: ['integrityLogsSearch', lotSearch, pieceSearch, statusFilter, dateFrom, dateTo],
-    queryFn: async () => {
-      let query = supabase
-        .from('production_collection_events')
-        .select('id, processed_at, created_at, date, lot_code, piece_code, raw_value, cell_name, operator_name, shift, result_status, status, reader_type, error_message')
-        .order('processed_at', { ascending: false })
-        .range(0, 199);
-
-      if (lotSearch.trim()) {
-        query = query.ilike('lot_code', `%${lotSearch.trim()}%`);
-      }
-      if (pieceSearch.trim()) {
-        query = query.ilike('piece_code', `%${pieceSearch.trim()}%`);
-      }
-      if (statusFilter !== 'all') {
-        if (statusFilter === 'blocked') {
-          query = query.eq('result_status', 'blocked');
-        } else if (statusFilter === 'approved') {
-          query = query.eq('result_status', 'approved');
-        } else if (statusFilter === 'duplicated') {
-          query = query.eq('result_status', 'duplicated');
-        }
-      }
-      if (dateFrom) {
-        query = query.gte('date', dateFrom);
-      }
-      if (dateTo) {
-        query = query.lte('date', dateTo);
-      }
-
-      const { data, error } = await query;
-      if (error) throw error;
-      return data || [];
-    }
+  const settledLot=useDebouncedLogSearch(lotSearch),settledPiece=useDebouncedLogSearch(pieceSearch);
+  const {data:result,isPending:loadingLogs,isFetching,error,refetch}=useQuery({
+    queryKey:['integrityLogsSearch',scope,settledLot,settledPiece,statusFilter,dateFrom,dateTo,page],
+    queryFn:({signal})=>readIntegrityLogsPage({lot:settledLot,piece:settledPiece,status:statusFilter,dateFrom,dateTo,page,signal}),
+    enabled:Boolean(sector?.id && user?.id),retry:false,staleTime:15000,refetchOnWindowFocus:false,
   });
+  const logs=result?.rows || [];
+  const clearFilters=()=>{setLotSearch('');setPieceSearch('');setStatusFilter('all');setDateFrom('');setDateTo('');setPage(0);};
 
   const loadIntegrityReport = async () => {
     const result = await fetchIntegrityAuditReportRows({
@@ -83,10 +60,11 @@ export default function IntegrityLogs() {
     <div className="p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto space-y-6">
       <PageHeader 
         title="Logs de Integridade e Rastreabilidade" 
-        subtitle="Auditoria e histórico completo de leituras, validações, bloqueios e liberações de peças." 
+        subtitle="Leituras de coleta, validações, bloqueios e liberações de peças, com filtros e paginação."
         icon={FileText} 
       />
 
+      <p className="rounded-xl border p-3 text-sm text-muted-foreground">Esta tela registra leituras de coleta. As importações e conciliações por CSV têm histórico no próprio lote. <Link className="font-semibold text-primary underline" to="/consulta-pedidos">Consultar histórico dos lotes</Link></p>
       {/* Painel de Filtros Avançados */}
       <Card className="p-5 border-border/60 shadow-sm space-y-4 bg-card">
         <div className="flex items-center gap-2 text-sm font-bold text-foreground pb-2 border-b border-border/40">
@@ -101,7 +79,8 @@ export default function IntegrityLogs() {
               <Search className="absolute left-3 top-2.5 h-4.5 w-4.5 text-muted-foreground" />
               <Input 
                 value={lotSearch}
-                onChange={(e) => setLotSearch(e.target.value)}
+                onChange={(e) => {setLotSearch(e.target.value);setPage(0);}}
+                aria-label="Código do lote nos logs"
                 placeholder="Ex: LOT-001" 
                 className="pl-9 h-10 rounded-xl"
               />
@@ -114,7 +93,8 @@ export default function IntegrityLogs() {
               <Search className="absolute left-3 top-2.5 h-4.5 w-4.5 text-muted-foreground" />
               <Input 
                 value={pieceSearch}
-                onChange={(e) => setPieceSearch(e.target.value)}
+                onChange={(e) => {setPieceSearch(e.target.value);setPage(0);}}
+                aria-label="Código da peça nos logs"
                 placeholder="Ex: PC-..." 
                 className="pl-9 h-10 rounded-xl"
               />
@@ -125,7 +105,7 @@ export default function IntegrityLogs() {
             <Label className="text-xs font-bold text-muted-foreground uppercase">Validação</Label>
             <select
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
+              onChange={(e) => {setStatusFilter(e.target.value);setPage(0);}}
               className="w-full h-10 rounded-xl border border-input bg-background px-3 text-sm font-medium"
             >
               <option value="all">Todos os resultados</option>
@@ -142,7 +122,7 @@ export default function IntegrityLogs() {
               <Input 
                 type="date"
                 value={dateFrom}
-                onChange={(e) => setDateFrom(e.target.value)}
+                onChange={(e) => {setDateFrom(e.target.value);setPage(0);}}
                 className="pl-9 h-10 rounded-xl"
               />
             </div>
@@ -155,7 +135,7 @@ export default function IntegrityLogs() {
               <Input 
                 type="date"
                 value={dateTo}
-                onChange={(e) => setDateTo(e.target.value)}
+                onChange={(e) => {setDateTo(e.target.value);setPage(0);}}
                 className="pl-9 h-10 rounded-xl"
               />
             </div>
@@ -163,19 +143,21 @@ export default function IntegrityLogs() {
         </div>
 
         <div className="flex justify-between items-center pt-2 border-t border-border/40">
-          <ExportReportMenu getReport={loadIntegrityReport} formats={['xlsx', 'csv']} className="h-9 rounded-xl text-xs font-medium border-border/60" />
-          <Button onClick={() => refetch()} variant="outline" size="sm" className="h-9 rounded-xl gap-1.5 font-medium border-border/60">
+          <ExportReportMenu disabled={isFetching || Boolean(error)} getReport={loadIntegrityReport} formats={['xlsx', 'csv']} className="h-9 rounded-xl text-xs font-medium border-border/60" />
+          <Button disabled={isFetching} onClick={() => refetch()} variant="outline" size="sm" className="h-9 rounded-xl gap-1.5 font-medium border-border/60">
             <RefreshCw className="w-4 h-4" /> Recarregar Logs
           </Button>
         </div>
       </Card>
 
+      {error && <div role="alert" className="rounded-xl border border-destructive/30 p-4 text-sm"><p>{error.message}</p><Button variant="outline" size="sm" onClick={()=>refetch()}>Tentar carregar leituras novamente</Button></div>}
+      {isFetching && !loadingLogs && <p role="status" className="text-xs text-muted-foreground">Atualizando leituras…</p>}
       {/* Tabela de Logs */}
       <Card className="p-6 border-border/60 shadow-sm space-y-4 bg-card">
         {loadingLogs ? (
           <div className="flex justify-center py-20"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>
-        ) : logs.length === 0 ? (
-          <p className="text-xs text-muted-foreground italic py-12 text-center">Nenhum evento registrado com esses filtros.</p>
+        ) : error ? null : logs.length === 0 ? (
+          <div className="space-y-3 py-12 text-center"><p className="text-sm text-muted-foreground">Nenhuma leitura de coleta encontrada com esses filtros.</p><Button variant="outline" onClick={clearFilters}>Ver últimos registros disponíveis</Button></div>
         ) : (
           <div className="border border-border/40 rounded-xl overflow-hidden">
             <Table>
@@ -223,6 +205,7 @@ export default function IntegrityLogs() {
             </Table>
           </div>
         )}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3"><p className="text-xs text-muted-foreground">{logs.length?`Exibindo ${page*INTEGRITY_LOG_PAGE_SIZE+1}–${page*INTEGRITY_LOG_PAGE_SIZE+logs.length}`:'Nenhum registro nesta página'}</p><div className="flex gap-2"><Button variant="outline" size="sm" disabled={page===0 || isFetching} onClick={()=>setPage(p=>p-1)}>Leituras anteriores</Button><Button variant="outline" size="sm" disabled={!result?.hasMore || isFetching || Boolean(error)} onClick={()=>setPage(p=>p+1)}>Próximas leituras</Button></div></div>
       </Card>
     </div>
   );
