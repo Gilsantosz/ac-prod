@@ -340,22 +340,23 @@ export const appRoutes = [
     showInDashboardHub: true
   },
   {
-    path: '/configuracoes',
-    label: 'Configurações',
-    description: 'Configurações, logs, backups e integração com o Drive',
-    icon: Settings,
+    path: '/celulas-metas',
+    label: 'Células, Máquinas e Metas',
+    description: 'Cadastre células produtivas, postos de trabalho e metas operacionais usadas na coleta, rastreabilidade e dashboards.',
+    icon: Boxes,
     group: 'admin',
-    permission: 'adminOnly',
+    permission: 'manage_cells',
     showInSidebar: true,
-    showInDashboardHub: true
+    showInDashboardHub: true,
+    aliases: ['/celulas', '/metas', '/celulas-e-metas', '/cells-goals']
   },
   {
-    path: '/envio-relatorios',
-    label: 'Envio de relatórios',
-    description: 'Configure e-mail, Telegram, destinatários e grupos de distribuição por setor.',
-    icon: BellRing,
+    path: '/operadores',
+    label: 'Operadores',
+    description: 'Gestão de operadores da fábrica, turnos e postos autorizados',
+    icon: HardHat,
     group: 'admin',
-    permission: 'schedule_reports',
+    permission: 'manage_operators',
     showInSidebar: true,
     showInDashboardHub: true
   },
@@ -370,25 +371,24 @@ export const appRoutes = [
     showInDashboardHub: true
   },
   {
-    path: '/operadores',
-    label: 'Operadores',
-    description: 'Gestão de operadores da fábrica, turnos e postos autorizados',
-    icon: HardHat,
+    path: '/envio-relatorios',
+    label: 'Envio de relatórios',
+    description: 'Configure e-mail, Telegram, destinatários e grupos de distribuição por setor.',
+    icon: BellRing,
     group: 'admin',
-    permission: 'manage_operators',
+    permission: 'schedule_reports',
     showInSidebar: true,
     showInDashboardHub: true
   },
   {
-    path: '/celulas-metas',
-    label: 'Células, Máquinas e Metas',
-    description: 'Cadastre células produtivas, postos de trabalho e metas operacionais usadas na coleta, rastreabilidade e dashboards.',
-    icon: Boxes,
+    path: '/configuracoes',
+    label: 'Configurações',
+    description: 'Configurações, logs, backups e integração com o Drive',
+    icon: Settings,
     group: 'admin',
-    permission: 'manage_cells',
+    permission: 'adminOnly',
     showInSidebar: true,
-    showInDashboardHub: true,
-    aliases: ['/celulas', '/metas', '/celulas-e-metas', '/cells-goals']
+    showInDashboardHub: true
   },
   {
     path: '/logs-sistema',
