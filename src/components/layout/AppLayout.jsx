@@ -152,7 +152,15 @@ function AppShell() {
             </nav>
 
             <div className="flex shrink-0 flex-col items-center space-y-2 border-t border-border/60 p-3">
-              <div className={cn('flex w-full flex-col gap-2', !expanded ? 'items-center' : 'items-stretch')}>
+              <div className={cn('flex h-[88px] w-full items-center gap-2', !expanded && 'flex-col')}>
+                <button
+                  className={cn('flex h-10 shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground', !expanded ? 'w-10 justify-center px-0' : 'min-w-0 flex-1')}
+                  onClick={() => setTheme((value) => (value === 'dark' ? 'light' : 'dark'))}
+                  title={theme === 'dark' ? 'Ativar Modo Claro' : 'Ativar Modo Escuro'}
+                >
+                  {theme === 'dark' ? <Sun className="h-4.5 w-4.5 shrink-0 text-amber-400" /> : <Moon className="h-4.5 w-4.5 shrink-0 text-indigo-400" />}
+                  {expanded && <span className="whitespace-nowrap">{theme === 'dark' ? 'Modo Claro' : 'Modo Escuro'}</span>}
+                </button>
                 <NotificationCenter
                   open={notificationsOpen}
                   onOpenChange={(open) => {
@@ -161,14 +169,6 @@ function AppShell() {
                     else if (!pointerInsideRef.current && !profileOpen) scheduleClose();
                   }}
                 />
-                <button
-                  className={cn('flex h-10 shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground', !expanded ? 'w-10 justify-center px-0' : 'w-full')}
-                  onClick={() => setTheme((value) => (value === 'dark' ? 'light' : 'dark'))}
-                  title={theme === 'dark' ? 'Ativar Modo Claro' : 'Ativar Modo Escuro'}
-                >
-                  {theme === 'dark' ? <Sun className="h-4.5 w-4.5 shrink-0 text-amber-400" /> : <Moon className="h-4.5 w-4.5 shrink-0 text-indigo-400" />}
-                  {expanded && <span className="whitespace-nowrap">{theme === 'dark' ? 'Modo Claro' : 'Modo Escuro'}</span>}
-                </button>
               </div>
 
               {user && (

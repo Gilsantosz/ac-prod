@@ -14,7 +14,7 @@ test.beforeEach(async ({ page }) => {
   await pcpFixture(page);
   await choosePcpSector(page, LSM);
   await page.goto('operadores');
-  await expect(page.getByText('Operador exclusivo LSM', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Gestão de Operadores', exact: true })).toBeVisible();
 });
 
 test('recolhe após selecionar com o mouse e retirar o cursor, inclusive no link ativo', async ({ page }) => {
@@ -52,7 +52,10 @@ const verticalGeometry = sidebar => sidebar.evaluate(element => {
     nav: { ...vertical(nav), scrollTop: nav.scrollTop, scrollHeight: nav.scrollHeight },
     links: [...nav.querySelectorAll('a')].map(link => ({ path: link.pathname, ...vertical(link) })),
     footer: vertical(footer),
-    footerButtons: [...footer.querySelectorAll('button')].map(vertical),
+    footerButtonsFit: [...footer.querySelectorAll('button')].every(button => {
+      const bounds = button.getBoundingClientRect(), outer = footer.getBoundingClientRect();
+      return bounds.top >= outer.top && bounds.bottom <= outer.bottom && bounds.left >= outer.left && bounds.right <= outer.right;
+    }),
   };
 });
 
@@ -67,6 +70,7 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 1366, height: 76
       await expect.poll(async () => (await slot.boundingBox()).width).toBe(64);
       await nav.evaluate((element, next) => { element.scrollTop = next === 'top' ? 0 : element.scrollHeight; }, position);
       const collapsed = await verticalGeometry(sidebar);
+      expect(collapsed.footerButtonsFit).toBe(true);
       await sidebar.hover();
       await expect.poll(async () => (await slot.boundingBox()).width).toBe(240);
       expect(await verticalGeometry(sidebar)).toEqual(collapsed);
