@@ -54,7 +54,10 @@ export function drawConsultationReportDrawing(doc, row, vectorData, { x, y, widt
     const measure = value => Number(value).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + ' mm';
     if (box) {
       doc.text(measure(row.drawingMeasures.length), left + w / 2, top - 2, { align: 'center' });
-      doc.text(measure(row.drawingMeasures.width), left - 2, top + h / 2, { angle: 90, align: 'center' });
+      const verticalMeasure = measure(row.drawingMeasures.width);
+      // Center the rotated baseline explicitly. Center alignment offsets the
+      // unrotated x coordinate and can push the glyphs into the barcode column.
+      doc.text(verticalMeasure, left - 2, top + h / 2 + doc.getTextWidth(verticalMeasure) / 2, { angle: 90 });
     }
   }
   doc.setFont('helvetica', 'normal'); doc.setFontSize(6); doc.setTextColor(...REPORT_BRAND.muted);
