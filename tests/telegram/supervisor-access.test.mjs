@@ -3,17 +3,19 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { Script, createContext } from 'node:vm';
 import ts from 'typescript';
+import { nextReportRun, resolveReportPeriod } from '../../supabase/functions/_shared/reportTime.mjs';
+import { buildReportSnapshot } from '../../supabase/functions/_shared/productionReports/reportData.mjs';
 
 // Run the actual HTTP handler. Only its database and Telegram transport are
 // synthetic; requests still traverse the same actor, schedule and cell guards.
 const source = await readFile(new URL('../../supabase/functions/telegram-reports/index.ts', import.meta.url), 'utf8');
 const script = ts.transpileModule(source.replace(/^import .*;\n/gm, ''), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } }).outputText;
-async function fixture({ cells = ['Corte'], rpcError = null, schedules = [] } = {}) {
+async function fixture({ cells = ['Corte'], rpcError = null, schedules = [], role = 'supervisor', registeredCells = ['Corte'] } = {}) {
   let handler;
   const writes = [], rpcCalls = [], batches = [];
-  const profile = { id: 'supervisor', role: 'supervisor', active: true, permissions: { send_reports: true }, managed_cells: ['Corte'] };
+  const profile = { id: 'supervisor', role, active: true, permissions: { send_reports: true }, managed_cells: ['Corte'] };
   const destination = { id: 'verified', name: 'Recipient', profile_id: 'admin-recipient', link_verified_at: '2026-10-25' };
-  const rows = { profiles: [profile], sectors: [{ id: 'sector', name: 'LSM', active: true }], telegram_destinations: [destination], report_schedules: [...schedules], report_schedule_runs: [], email_recipient_groups: [], report_contacts: [] };
+  const rows = { profiles: [profile], sectors: [{ id: 'sector', name: 'LSM', active: true }], cells: registeredCells.map(name => ({ name })), telegram_destinations: [destination], report_schedules: [...schedules], report_schedule_runs: [], email_recipient_groups: [], report_contacts: [] };
   const client = { auth: { getUser: async () => ({ data: { user: { id: profile.id } } }) },
     rpc: async (name, args) => {
       rpcCalls.push({ name, args });
@@ -36,6 +38,7 @@ async function fixture({ cells = ['Corte'], rpcError = null, schedules = [] } = 
     createWorkspaceClient: () => client, requestSectorId: () => 'sector',
     checked: async query => { const result = await query; if (result.error) throw result.error; return result.data; },
     safeReportError: error => error.message,
+    nextReportRun, resolveReportPeriod,
     telegramConfiguration: async () => ({ token: 'synthetic', tokenVersion: 1, capacityConfirmed: true }),
     prepareTelegramBatch: async (_client, schedule, _sector, options) => { batches.push({ schedule, options }); return { parent: { id: 'parent' } }; },
     deliverTelegramBatch: async () => ({ success: true }),
@@ -52,6 +55,41 @@ test('supervisor sees only safe automation status for sector-wide schedules; rep
   assert.ok(!JSON.stringify(state).includes('PRIVATE AUDIENCE'));
   const denied = await f.request({ action: 'preview_test', scheduleId: 'broad' });
   assert.equal(denied.status, 403); assert.equal((await denied.json()).error, 'REPORT_CELL_DENIED');
+  assert.equal(f.batches.length, 0);
+});
+const draft = { name: 'Resumo diário', time_local: '23:55', frequency: 'daily', period_mode: 'last_productive_day',
+  shift_filter: ['1º Turno', '2º Turno', '3º Turno'], recipient_profile_ids: ['admin-recipient'], cell_filter: ['Corte', 'Furação '] };
+test('saving the registered drilling cell preserves its exact name through the report snapshot', async () => {
+  for (const requested of [['Corte', 'Furação '], [' Corte ', 'Furação']]) {
+    const registeredCells = ['Corte', 'Furação '];
+    const f = await fixture({ role: 'admin', registeredCells });
+    const result = await f.request({ action: 'save_schedule', schedule: { ...draft, cell_filter: requested } });
+    assert.equal(result.status, 200, await result.text());
+    const saved = f.writes.find(write => write.table === 'report_schedules').payload;
+    assert.deepEqual(Array.from(saved.cell_filter), registeredCells);
+    assert.equal(saved.enabled, false); assert.equal(f.batches.length, 0);
+    const period = resolveReportPeriod(saved, new Date(), { date: '2026-10-25' });
+    const snapshot = buildReportSnapshot({ cells: registeredCells.map(name => ({ name, active: true })), entries: [], goals: [], calendar: [] }, period, { id: 'sector', active: true });
+    assert.deepEqual(Array.from(snapshot.filters.cells), registeredCells);
+  }
+});
+test('canonical cell selection keeps cross-sector, supervisor and ambiguous names blocked', async () => {
+  for (const options of [
+    { role: 'admin', registeredCells: ['Corte'], requested: ['Célula de outro setor'] },
+    { role: 'supervisor', registeredCells: ['Corte', 'Furação '], requested: ['Furação'] },
+    { role: 'admin', registeredCells: ['Furação', 'Furação '], requested: ['Furação'] },
+  ]) {
+    const f = await fixture(options);
+    const result = await f.request({ action: 'save_schedule', schedule: { ...draft, cell_filter: options.requested } });
+    assert.equal(result.status, 403); assert.equal((await result.json()).error, 'REPORT_CELL_DENIED');
+    assert.equal(f.writes.length, 0); assert.equal(f.batches.length, 0);
+  }
+});
+test('editing an active schedule with a padded cell name does not pause automation', async () => {
+  const f = await fixture({ role: 'admin', registeredCells: ['Corte', 'Furação '], schedules: [{ id: 'active', channel: 'telegram', enabled: true, cell_filter: ['Furação '] }] });
+  const result = await f.request({ action: 'save_schedule', id: 'active', schedule: draft });
+  assert.equal(result.status, 200, await result.text());
+  assert.ok(!Object.hasOwn(f.writes.find(write => write.table === 'report_schedules').payload, 'enabled'));
   assert.equal(f.batches.length, 0);
 });
 test('a verified recipient test freezes the actor-recipient intersection before creating the paused test schedule', async () => {

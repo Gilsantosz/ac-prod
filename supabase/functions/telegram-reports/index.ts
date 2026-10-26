@@ -13,6 +13,21 @@ const headers = { 'Access-Control-Allow-Origin': 'https://leoflow.net', 'Access-
 const response = (body: any, status = 200, cors = headers) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 const hash = async (text: string) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text))),b=>b.toString(16).padStart(2,'0')).join('');
 const arrays = (value: any) => [...new Set(Array.isArray(value) ? value.map((item: any) => String(item).trim()).filter(Boolean) : [])].sort();
+// Match form whitespace against this workspace's registry, then preserve the
+// exact stored name used by SQL scopes and report snapshots. Never guess when
+// two registered names collapse to the same key.
+const registeredCellFilter = (requested: string[], permitted: { name: string }[]) => {
+  const names = new Map<string, string | null>();
+  for (const { name } of permitted) {
+    const key = name.trim();
+    names.set(key, names.has(key) && names.get(key) !== name ? null : name);
+  }
+  return [...new Set(requested.map(value => {
+    const name = names.get(value.trim());
+    if (!name) throw new Error('REPORT_CELL_DENIED');
+    return name;
+  }))].sort();
+};
 const origins = new Set(['https://leoflow.net','https://www.leoflow.net','https://gilsantosz.github.io','https://ac-prod2.gilsantos-pereira.workers.dev','http://localhost:5173','http://127.0.0.1:5173']);
 
 Deno.serve(async request => {
@@ -163,9 +178,9 @@ Deno.serve(async request => {
     }
     if (body.action === 'save_schedule') {
       const form = body.schedule || {};
-      const cells = arrays(form.cell_filter); const shifts = arrays(form.shift_filter);
+      const shifts = arrays(form.shift_filter);
       const permitted = await checked(client.from('cells').select('name'));
-      if (cells.some(c => !permitted.some((p: any) => p.name === c))) throw new Error('REPORT_CELL_DENIED');
+      const cells = registeredCellFilter(arrays(form.cell_filter), permitted);
       if (!cellsAllowed(cells)) throw new Error('REPORT_CELL_DENIED');
       const payload: any = { name: String(form.name || '').trim().slice(0,120), channel:'telegram', format:'text', report_type: shifts.length === 1 ? 'shift_closure' : 'daily_production', report_types:[shifts.length === 1 ? 'shift_closure' : 'daily_production'],
         telegram_destination_id:form.telegram_destination_id || null, time_local:form.time_local, timezone:'America/Sao_Paulo', frequency:form.frequency, period_mode:form.period_mode,
