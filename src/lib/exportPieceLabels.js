@@ -14,7 +14,7 @@ const measure = n => Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 
 const BLACK = [0, 0, 0];
 const DETAIL_WIDTH = 65;
 const DETAIL_X = 5;
-const DIAGRAM_CENTER = 88;
+const DIAGRAM_CENTER = 87.5;
 
 function font(doc, size) { doc.setFont(PIECE_LABEL_FONT, 'bold'); doc.setFontSize(size); doc.setTextColor(...BLACK); }
 function fitText(doc, value, x, y, width, size = 8, bold = false) {
@@ -47,18 +47,18 @@ function arrow(doc, x1, y1, x2, y2) {
 }
 function drawDiagram(doc, data) {
   const dual = Boolean(data.USINAGEM_LADO_A && data.USINAGEM_LADO_B);
-  const measurementY = dual ? 46 : 64;
+  const measurementY = dual ? 46.8 : 64;
   if (data.DESENHO_VETOR) {
-    const availableHeight = dual ? 24 : 40, top = dual ? 18 : 20;
-    const vector = data.DESENHO_VETOR, scale = Math.min(27 / vector.width, availableHeight / vector.height);
-    const x = 74.5 + (27 - vector.width * scale) / 2, y = top + (availableHeight - vector.height * scale) / 2;
+    const availableHeight = dual ? 30.5 : 47, top = 14;
+    const vector = data.DESENHO_VETOR, scale = Math.min(28 / vector.width, availableHeight / vector.height);
+    const x = 73.5 + (28 - vector.width * scale) / 2, y = top + (availableHeight - vector.height * scale) / 2;
     doc.setFillColor(...BLACK);
     for (const [rx, ry, w, h] of vector.rects) doc.rect(x + rx * scale, y + ry * scale, w * scale, h * scale, 'F');
     const dims = rowDimensions(data.ORIGEM_DESENHO), axis = data.ORIENTACAO_DESENHO;
     const measurements = [0, 1].includes(axis) && dims.every(n => n > 0)
       ? `${measure(dims[axis])} × ${measure(dims[1-axis])} mm`
       : `${measure(data.MEDIDAS_MM.C)} × ${measure(data.MEDIDAS_MM.L)} mm`;
-    fitTextCentered(doc, measurements, DIAGRAM_CENTER, measurementY, 27, 8);
+    fitTextCentered(doc, measurements, DIAGRAM_CENTER, measurementY, 28, 8);
     return;
   }
   const { C, L } = data.MEDIDAS_MM;
@@ -164,12 +164,8 @@ async function preparePieceLabels(labels, { feedOrientation = 'wide' } = {}) {
   return { doc, plans, pageFormat, feedOrientation };
 }
 function drawPieceLabel(doc, d, plan) {
-  // Keep a real blank border for the Zebra feed/cut tolerance. Do not scale
-  // barcode modules or rely on the driver to shrink the PDF to its printhead.
-  doc.setDrawColor(140, 145, 150); doc.setLineWidth(.15); doc.roundedRect(4.5, 3, 97, 82, 1.5, 1.5);
-  doc.line(5, 12.8, 101, 12.8);
-  if (d.USINAGEM_LADO_A && d.USINAGEM_LADO_B) { doc.line(72, 14, 72, 47); doc.line(72, 67, 72, 84.5); }
-  else doc.line(72, 14, 72, 84.5);
+  // Leave the cut/feed margins blank: no printed frame or decorative dividers.
+  // Physical size, barcode modules and quiet zones stay unchanged.
   font(doc, 7.5); doc.text('Pedido', DETAIL_X, 5.5); doc.text('Seq. PCP', 31, 5.5); doc.text('Lote', 47, 5.5);
   fitText(doc, d.PEDIDO, DETAIL_X, 10.5, 25, 17.5, true); fitText(doc, d.SEQ_PCP, 31, 10.5, 14, 11.5, true); fitText(doc, d.LOTE, 47, 10.5, 23, 15.5, true);
   const [date, time] = d.EMITIDA_EM.split(', ');

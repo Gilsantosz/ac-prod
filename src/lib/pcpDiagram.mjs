@@ -116,11 +116,11 @@ export function analyzeDiagram(image,rows=[]) {
   return {version:1,status:'detected',sides,horizontal_axis:axis,frame};
 }
 // Exact binary pixel coverage merged into rectangles; holes and machining stay intact.
-export function traceDiagram(image,frame=null) {
+export function traceDiagram(image) {
   const {width:w,height:h,mask}=image;
-  // With a recognized frame omit the footer legend, keeping dimensions and adjacent B1 labels.
-  const bottom=frame?Math.min(h,Math.ceil(frame.y+frame.h+Math.max(40,h*.07))):h;
-  let minX=w,maxX=0,minY=h,maxY=0;for(let y=0;y<bottom;y++)for(let x=0;x<w;x++)if(mask[y*w+x]){minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);}
+  // The recognized machining frame is not the artwork boundary. Footer legends
+  // and material names can extend well below it; preserve every source ink pixel.
+  let minX=w,maxX=0,minY=h,maxY=0;for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(mask[y*w+x]){minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);}
   if(minX>maxX)throw new Error('Desenho vazio.');
   const rects=[];let previous=new Map();
   for(let y=minY;y<=maxY;y++){

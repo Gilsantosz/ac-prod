@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, RefreshCw } from 'lucide-react';
+import { AlertTriangle, Maximize2, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { loadConsultationPieceDrawing } from '@/lib/consultationDrawingService';
 import { pieceDrawingSchematic, pieceDrawingVector, positiveDrawingMeasure } from '@/lib/consultationDrawingModel.mjs';
 import { loadReplacementPieceDrawing } from '@/lib/replacementPieceDrawingService';
@@ -14,8 +15,10 @@ const measure = value => {
 export default function PieceDrawingPreview({ piece, sector, replacementOrderId }) {
   const [state, setState] = useState({ result: null, error: '', loading: true });
   const [attempt, setAttempt] = useState(0);
+  const [expanded, setExpanded] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
+    setExpanded(false);
     setState({ result: null, error: '', loading: true });
     (replacementOrderId ? loadReplacementPieceDrawing(piece, sector, controller.signal, replacementOrderId) : loadConsultationPieceDrawing(piece, sector, controller.signal))
       .then(result => { if (!controller.signal.aborted) setState({ result, error: '', loading: false }); })
@@ -30,11 +33,12 @@ export default function PieceDrawingPreview({ piece, sector, replacementOrderId 
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h4 className="text-sm font-semibold">{title}</h4>
       <span className="text-[11px] text-muted-foreground">{vector ? 'Origem: desenho importado no PCP' : specification.dimensionSource === 'description' ? 'Base: descrição do item · coluna L do PCP' : 'Base: medidas cadastradas da peça'} · Sem escala</span>
+      {vector && <Button type="button" variant="outline" size="sm" className="gap-2" onClick={() => setExpanded(true)}><Maximize2 className="h-3.5 w-3.5" />Ampliar desenho</Button>}
     </div>
     <figure className="mt-3">
       {!vector && <div role="note" className="mb-2 flex items-start gap-2 rounded-lg border border-amber-500/35 bg-amber-500/10 p-2.5 text-xs text-amber-900 dark:text-amber-200"><AlertTriangle className="h-4 w-4 shrink-0" /><p><strong className="block">DESENHO NÃO OFICIAL</strong>Esquema gerado pelas medidas da peça. Não substitui o desenho de fabricação.</p></div>}
-      <div className="overflow-hidden rounded-lg border border-border/50 bg-white text-black">
-        {vector ? <svg role="img" aria-label="Desenho real da peça importado no PCP" viewBox={`0 0 ${vector.width} ${vector.height}`} preserveAspectRatio="xMidYMid meet" className="h-64 w-full p-3">
+      <div className="bg-white text-black">
+        {vector ? <svg role="img" aria-label="Desenho real da peça importado no PCP" viewBox={`0 0 ${vector.width} ${vector.height}`} preserveAspectRatio="xMidYMid meet" className="block h-auto max-h-[28rem] w-full p-2">
           <path d={vector.path} fill="black" />
         </svg> : box ? <svg role="img" aria-label="Esquema proporcional com comprimento e largura" viewBox="0 0 450 270" className="h-56 w-full">
           <rect x={box.x} y={box.y} width={box.width} height={box.height} fill="none" stroke="currentColor" strokeWidth="1.5" />
@@ -47,6 +51,7 @@ export default function PieceDrawingPreview({ piece, sector, replacementOrderId 
           <text x="225" y="256" textAnchor="middle" fontSize="11">Esquema dimensional · não representa furos ou usinagens</text>
         </svg> : <p className="p-6 text-center text-sm">Medidas insuficientes para apresentar um esquema proporcional.</p>}
       </div>
+      {specification.description && <p className="mt-2 whitespace-normal break-words text-sm font-semibold leading-relaxed">{specification.description}</p>}
       <figcaption className="mt-2 grid grid-cols-3 gap-2 text-xs">
         {[['Comprimento',specification.length],['Largura',specification.width],['Espessura',specification.thickness]].map(([label,value]) => <div key={label}><span className="text-muted-foreground">{label}</span><strong className="mt-1 block">{measure(value)}</strong></div>)}
       </figcaption>
@@ -59,5 +64,11 @@ export default function PieceDrawingPreview({ piece, sector, replacementOrderId 
       <p role="status">{state.error || 'Não foi possível carregar o desenho original. As informações da peça e a impressão continuam disponíveis.'}</p>
       <Button variant="outline" size="sm" disabled={state.loading} onClick={() => setAttempt(value => value + 1)}>Tentar carregar desenho novamente</Button>
     </div>}
+    <Dialog open={expanded && Boolean(vector)} onOpenChange={setExpanded}>
+      <DialogContent className="flex max-h-[94dvh] w-[calc(100vw_-_1rem)] max-w-5xl flex-col gap-3 overflow-y-auto p-4 sm:p-6">
+        <DialogHeader className="pr-6 text-left"><DialogTitle>Desenho completo da peça</DialogTitle><DialogDescription className="whitespace-normal break-words">{specification.description || 'Desenho importado no PCP'} · Sem escala</DialogDescription></DialogHeader>
+        {vector && <svg role="img" aria-label="Desenho ampliado com todas as legendas do PCP" viewBox={`0 0 ${vector.width} ${vector.height}`} preserveAspectRatio="xMidYMid meet" className="min-h-0 w-full flex-1 bg-white p-3" style={{ height: '70dvh' }}><path d={vector.path} fill="black" /></svg>}
+      </DialogContent>
+    </Dialog>
   </section>;
 }
