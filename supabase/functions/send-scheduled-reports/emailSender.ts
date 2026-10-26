@@ -1,5 +1,31 @@
 import { Buffer } from "node:buffer";
 
+export function smtpTransportOptions(user: string, pass: string) {
+  return { host: 'smtp.gmail.com', port: 465, secure: true, auth: { user, pass },
+    connectionTimeout: 10000, greetingTimeout: 15000, socketTimeout: 20000 };
+}
+
+// Authenticate without sending mail. Only the authenticated cron diagnostics
+// endpoint calls this; credentials and SMTP response text never leave it.
+export async function verifyEmailTransport({ env = Deno.env, createTransport = null }: any = {}) {
+  const user = env.get('SMTP_USER');
+  const pass = env.get('SMTP_PASS');
+  const smtp: any = { configured: Boolean(user && pass), verified: false };
+  if (smtp.configured) {
+    let transporter;
+    try {
+      const factory = createTransport || (await import('npm:nodemailer@6.9.9')).default.createTransport;
+      transporter = factory(smtpTransportOptions(user, pass));
+      await transporter.verify();
+      smtp.verified = true;
+    } catch (error: any) {
+      smtp.error = /^[A-Z_]{2,30}$/.test(error?.code || '') ? error.code : 'SMTP_VERIFICATION_FAILED';
+    } finally { transporter?.close(); }
+  }
+  return { smtp, resend: { configured: Boolean(env.get('RESEND_API_KEY')), verified: false },
+    ready: smtp.verified, messageSent: false };
+}
+
 function leoFlowSender(value: string) {
   const configured = String(value || '').trim();
   const bracketed = configured.match(/<([^>]+)>/)?.[1];
@@ -67,12 +93,7 @@ async function sendViaSmtp(user: string, pass: string, opts: any) {
   console.log(`Usando SMTP Gmail para envio para ${opts.recipients.join(', ')}`);
   try {
     const nodemailer = (await import("npm:nodemailer@6.9.9")).default;
-    const transporter = nodemailer.createTransport({
-      host: "smtp.gmail.com",
-      port: 465,
-      secure: true,
-      auth: { user, pass }
-    });
+    const transporter = nodemailer.createTransport(smtpTransportOptions(user, pass));
 
     const mailOptions: any = {
       from: `"Leo Flow" <${user}>`,
@@ -104,3 +125,4 @@ async function sendViaSmtp(user: string, pass: string, opts: any) {
     return { success: false, error: err.message };
   }
 }
+

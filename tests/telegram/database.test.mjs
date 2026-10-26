@@ -343,7 +343,23 @@ try {
   eq((await one('SELECT channel FROM report_schedule_runs WHERE id=$1',[cronClaim.run_id])).channel,'telegram');
   eq(cronBatch.runs.every(r=>r.report_snapshot.productiveDate==='2026-01-02'),true);
   const lastBatch=await prepareTelegramBatch(client,lastSchedule,{id:A,name:'LSM',active:true},{actor:admin,override:{date:'2026-01-02'},canonicalData,manualSource});
-  eq(lastBatch.runs.map(r=>r.id).sort(),cronBatch.runs.map(r=>r.id).sort());
+  // Manual previews keep productive-period deduplication. A due automatic
+  // occurrence must not inherit a manual or earlier scheduled delivery.
+  eq(lastBatch.runs.some(r=>cronBatch.runs.some(c=>c.id===r.id)),false);
+  const dueAgain=await prepareTelegramBatch(client,lastSchedule,{id:A,name:'LSM',active:true},{runId:cronClaim.run_id,canonicalData,manualSource});
+  eq(dueAgain.runs.map(r=>r.id).sort(),cronBatch.runs.map(r=>r.id).sort());
+  const laterDue=new Date(Date.parse(cronBatch.parent.scheduled_for)+86400000).toISOString();
+  const laterClaim=(await one("INSERT INTO public.report_schedule_runs(schedule_id,channel,trigger_source,status,idempotency_key,scheduled_for) VALUES($1,'telegram','scheduled','processing','later-daily-occurrence',$2) RETURNING id",[personalSchedule,laterDue])).id;
+  const laterBatch=await prepareTelegramBatch(client,lastSchedule,{id:A,name:'LSM',active:true},{runId:laterClaim,override:{date:'2026-01-02'},canonicalData,manualSource});
+  eq(laterBatch.runs.some(r=>cronBatch.runs.some(c=>c.id===r.id)),false);
+  eq(laterBatch.runs.every(r=>r.report_snapshot.scheduledOccurrence.scheduledFor===laterDue),true);
+  let dailyCalls=0;const dailyTransport=async(_url,init)=>{dailyCalls++;const payload=JSON.parse(init.body);return new Response(JSON.stringify({ok:true,result:{message_id:9000+dailyCalls,chat:{id:Number(payload.chat_id)}}}),{status:200});};
+  eq((await deliverTelegramBatch(client,cronBatch.parent,{transport:dailyTransport})).status,'sent');
+  const firstDailyCalls=dailyCalls;eq(firstDailyCalls>0,true);
+  eq((await deliverTelegramBatch(client,cronBatch.parent,{transport:dailyTransport})).status,'sent');eq(dailyCalls,firstDailyCalls);
+  eq((await deliverTelegramBatch(client,laterBatch.parent,{transport:dailyTransport})).status,'sent');eq(dailyCalls>firstDailyCalls,true);
+  const secondDailyCalls=dailyCalls;
+  eq((await deliverTelegramBatch(client,laterBatch.parent,{transport:dailyTransport})).status,'sent');eq(dailyCalls,secondDailyCalls);
   eq(lastBatch.runs.length,2);eq(lastBatch.runs.every(r=>r.report_snapshot.productiveDate==='2026-01-02'),true);
   const resumedBatch=await prepareTelegramBatch(client,lastSchedule,{id:A,name:'LSM',active:true},{actor:admin,runId:lastBatch.parent.id,override:{date:'2026-01-05'},canonicalData});
   eq(resumedBatch.runs.every(r=>r.report_snapshot.productiveDate==='2026-01-02'),true);
@@ -536,3 +552,4 @@ try {
   console.log(JSON.stringify({ status: 'passed', checks, sector_isolation: true, immutable_snapshot: true, duplicate_send_blocked: true, multipart_persisted: true, unknown_not_retried: true, history_survives_schedule_deletion: true }));
 } catch (e) { console.error('Telegram database test failed:', e.message, e.where, e.detail); process.exitCode = 1; }
 finally { await db.close(); }
+

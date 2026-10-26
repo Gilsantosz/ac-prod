@@ -8,7 +8,7 @@ import { fetchReportDataForType } from "./reportFetcher.ts";
 import { renderReportFragmentHtml, wrapEmailTemplate } from "./reportRenderer.ts";
 import { generateReportPdf } from "./pdfGenerator.ts";
 import { generateReportExcelHtml, generateReportCsv, safeFilename } from "./excelGenerator.ts";
-import { sendEmail } from "./emailSender.ts";
+import { sendEmail, verifyEmailTransport } from "./emailSender.ts";
 import { calculateNextRun } from "./nextRun.ts";
 import { REPORT_TYPE_LABELS } from "./labels.ts";
 
@@ -71,6 +71,11 @@ Deno.serve(async (req) => {
       if (secretError || validCronSecret !== true) {
         throw new Error('Chamada de agendamento não autorizada.');
       }
+    }
+
+    if (!scheduleId && body.action === 'diagnostics') {
+      return new Response(JSON.stringify({ email: await verifyEmailTransport(), checkedAt: new Date().toISOString() }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
 
     const lockToken = crypto.randomUUID();
@@ -510,3 +515,4 @@ Deno.serve(async (req) => {
     });
   }
 });
+

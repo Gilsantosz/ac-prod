@@ -30,7 +30,7 @@ Em **Ver dados atualizados deste período**, o usuário abre o Resumo Diário co
 
 - A tela e o servidor usam o mesmo motor canônico de metas, vigências, aprovação e unidades. Peças, metros, chapas e capas permanecem separados. Falha em qualquer página de dados bloqueia o relatório inteiro.
 - Setor vem de `private.ws_ownership`, com o mesmo transporte protegido do sistema. Cada execução do cron resolve o contexto canônico do agendamento e usa um cliente independente. Agendamentos sem vínculo ativo são bloqueados.
-- A chave de negócio reúne setor, tipo, período produtivo, turnos/células normalizados, destino, tópico, versão do bot e revisão. Criar outra prévia ou outro agendamento equivalente não repete a ocorrência enviada.
+- A chave de negócio reúne setor, tipo, período produtivo, turnos/células normalizados, destino, tópico, versão do bot e revisão. Prévia manual equivalente não repete a ocorrência enviada. Em novas execuções automáticas, a chave inclui também o agendamento e seu horário previsto persistido: outra ocorrência diária pode enviar o mesmo último dia produtivo. Recuperar ou repetir a mesma ocorrência não publica suas partes já aceitas. Ocorrências antigas preservam suas chaves e snapshots.
 - Snapshot e entrega pendente são persistidos antes do Telegram. Cada parte passa por `pending → inflight → sent`, com `message_id`. A confirmação representa aceitação pela plataforma, sem garantia de leitura no grupo.
 - `429` respeita `retry_after`, com limite de três tentativas por parte. Timeout, resposta inválida, erro do servidor ou falha ao persistir aceitação ficam **a confirmar**. Não há reenvio automático de resultado incerto. Confira o grupo antes de preparar uma nova revisão com motivo.
 - Mudar a credencial pausa todos os agendamentos Telegram e exige nova verificação e teste. Editar destino ou pausar grupo pausa os agendamentos relacionados. Cada parte revalida permissões atuais, destino e pausa antes de chamar o Telegram.
@@ -57,3 +57,4 @@ Para reversão de aplicação, publique o frontend do commit anterior e as Edge 
 O arquivo `supabase/rollbacks/20261008161823_telegram_production_reports.sql` pausa todos os destinos/agendamentos Telegram antes da reversão de código, sem excluir dados nem alterar o cron compartilhado. A aplicação desse arquivo é uma ação administrativa separada; ele não é executado automaticamente.
 
 Depois de qualquer publicação, confira o `build-info.json` de `https://leoflow.net`, o estado das funções e o Histórico. A migração sozinha não configura bot, não escolhe grupo e não ativa envios.
+

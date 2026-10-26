@@ -35,10 +35,16 @@ export async function prepareTelegramReport(client: any, schedule: any, context:
     : await resolveProductionReportPeriod(client, schedule, reference, override);
   const frozenRun = runId ? await checked(client.from('report_schedule_runs').select('*').eq('id',runId).eq('schedule_id',schedule.id).single()) : null;
   const frozenSnapshot = frozenRun?.report_snapshot && !frozenRun.report_snapshot.duplicateRunId ? frozenRun.report_snapshot : null;
+  // A scheduled occurrence is distinct from the productive period it reports.
+  // last_productive_day may resolve to Friday on several scheduled days.
+  // Persist the due instant; next_run_at changes after the first attempt.
+  // Historical frozen snapshots retain their original identity.
+  const scheduledOccurrence = frozenSnapshot ? frozenSnapshot.scheduledOccurrence : frozenRun?.trigger_source === 'scheduled'
+    ? { scheduleId: schedule.id, scheduledFor: new Date(frozenRun.scheduled_for).toISOString() } : null;
   // New previews use the validated format. Explicit recovery keeps a frozen
   // occurrence's format and may use its old key only after recomputing every
   // original identity field, so destination/scope changes still fail closed.
-  const identity = { ...(test && attemptKey ? {testAttempt:attemptKey} : {}), ...(!test && period.mode==='closed_shift' ? {calculationVersion:CLOSED_SHIFT_CALCULATION_VERSION} : {}), sector: context.id, type: schedule.report_type, period: { date: period.date, start: period.start, end: period.end, shifts: period.shifts, cells: period.cells }, channel: 'telegram', destination: { id: destination.id, chat: destination.chat_id, topic: destination.thread_id, botVersion: destination.token_version }, revision, test };
+  const identity = { ...(scheduledOccurrence ? {scheduledOccurrence} : {}), ...(test && attemptKey ? {testAttempt:attemptKey} : {}), ...(!test && period.mode==='closed_shift' ? {calculationVersion:CLOSED_SHIFT_CALCULATION_VERSION} : {}), sector: context.id, type: schedule.report_type, period: { date: period.date, start: period.start, end: period.end, shifts: period.shifts, cells: period.cells }, channel: 'telegram', destination: { id: destination.id, chat: destination.chat_id, topic: destination.thread_id, botVersion: destination.token_version }, revision, test };
   const chartIdentity = !test && schedule.filter_snapshot?.include_chart === true ? {chartVersion:REPORT_CHART_VERSION} : {};
   const normalized = { ...(!test ? {messageFormat:frozenSnapshot?.messageFormat || MANUAL_DELIVERY_VERSION} : {}), ...identity };
   let businessKey = await digest({...normalized,...chartIdentity});
@@ -87,6 +93,7 @@ export async function prepareTelegramReport(client: any, schedule: any, context:
     }
     parts = reportDeliveryParts(snapshot);
   }
+  if (scheduledOccurrence) snapshot.scheduledOccurrence = scheduledOccurrence;
   snapshot.destination = targetSnapshot(destination);
   if (test) snapshot.testText = parts[0].text;
   snapshot.telemetry = { calculationMs: Math.round(performance.now() - started), textBytes: new TextEncoder().encode(parts.map((p: any) => p.text || '').join('\n')).byteLength, parts: parts.length, chartBytes:(snapshot.charts || []).reduce((sum:number,c:any)=>sum+Math.round(c.pngBase64.length*3/4),0) };
@@ -183,3 +190,4 @@ export async function blockTelegramRun(client: any, runId: string, error: any, {
   await checked(client.from('report_deliveries').update({ status, delivery_state: status, error_message: code }).eq('run_id', runId).neq('status', 'sent'));
   return { runId, status, success: false, error: code };
 }
+
