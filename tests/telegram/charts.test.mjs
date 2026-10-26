@@ -75,3 +75,13 @@ test('photo uploads use private selected chat, actual PNG multipart and verified
  await assert.rejects(sendTelegramPhoto('123:TEST_ONLY',{chat_id:'-1'},bytes,chart.caption,{transport:async()=>response(429,{ok:false,error_code:429,parameters:{retry_after:20}})}),e=>e.retryAfter===20&&!e.uncertain);
  await assert.rejects(sendTelegramPhoto('123:TEST_ONLY',{chat_id:'-1'},bytes,chart.caption,{transport:async()=>{throw Error('network');}}),e=>e.uncertain);
 });
+test('photo uploads accept an omitted caption without losing image, topic or destination',async()=>{
+ const chart=(await renderReportCharts(snapshot()))[0],bytes=await frozenChartBytes(chart);let form;
+ const sent=await sendTelegramPhoto('123:TEST_ONLY',{chat_id:'-100123',thread_id:4},bytes,undefined,{transport:async(_url,options)=>{
+  form=options.body;return response(200,{ok:true,result:{message_id:46,chat:{id:-100123}}});
+ }});
+ assert.equal(sent.messageId,'46');assert.equal(form.has('caption'),false);
+ assert.equal(form.get('chat_id'),'-100123');assert.equal(form.get('message_thread_id'),'4');
+ assert.deepEqual(Buffer.from(await form.get('photo').arrayBuffer()),bytes);
+ await assert.rejects(sendTelegramPhoto('123:TEST_ONLY',{chat_id:'-100123'},bytes,'x'.repeat(1025)),/REPORT_CHART_INVALID/);
+});
