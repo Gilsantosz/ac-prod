@@ -17,7 +17,7 @@ import ExportReportMenu from '@/components/reports/ExportReportMenu';
 import { fetchIntegrityAuditReportRows } from '@/lib/reports/auditReportData';
 import { createIntegrityAuditReportDefinition } from '@/lib/reports/auditReportDefinitions';
 
-export default function IntegrityLogs() {
+export default function IntegrityLogs({ embedded = false }) {
   const { user } = useAuth();
   const {context:sector}=useSectorWorkspace();
   const scope=`${sector?.id}:${sector?.generation}:${user?.id}:${user?.permission_version}`;
@@ -57,7 +57,7 @@ export default function IntegrityLogs() {
   };
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto space-y-6">
+    <div className={embedded ? 'space-y-6' : 'p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto space-y-6'}>
       <PageHeader 
         title="Logs de Integridade e Rastreabilidade" 
         subtitle="Leituras de coleta, validações, bloqueios e liberações de peças, com filtros e paginação."

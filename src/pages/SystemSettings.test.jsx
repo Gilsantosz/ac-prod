@@ -8,6 +8,9 @@ import { loadSystemSettings, saveSystemSettings } from '@/lib/systemSettingsServ
 const auth = vi.hoisted(() => ({ user: { id: 'admin-1', role: 'admin' }, isLoadingAuth: false }));
 vi.mock('@/lib/AuthContext', () => ({ useAuth: () => auth }));
 vi.mock('@/lib/systemSettingsService', () => ({ loadSystemSettings: vi.fn(), saveSystemSettings: vi.fn() }));
+vi.mock('@/pages/SystemLogs',()=>({default:()=> <p>Conteúdo de auditoria do sistema</p>}));
+vi.mock('@/pages/DownloadsBackups',()=>({default:()=> <p>Conteúdo dos backups e Drive</p>}));
+vi.mock('@/pages/IntegrityLogs',()=>({default:()=> <p>Conteúdo dos logs de integridade</p>}));
 
 const initial = {
   default_timeout_minutes: 30,
@@ -28,11 +31,43 @@ describe('Configurações do sistema', () => {
   });
 
   it('bloqueia acesso direto de gestor e não carrega configurações administrativas', () => {
-    auth.user = { role: 'manager', permissions: { manage_users: true, manage_system_settings: true } };
+    auth.user = { role: 'manager', permissions: { manage_users: true, manage_system_settings: true, view_integrity_logs:false } };
     renderWithProviders(<SystemSettings />);
     expect(screen.getByRole('heading', { name: 'Acesso restrito' })).toBeInTheDocument();
     expect(loadSystemSettings).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: 'Salvar configurações' })).not.toBeInTheDocument();
+  });
+
+  it('abre os logs diretamente nas Configurações sem carregar sessões ou backups em segundo plano',async()=>{
+    renderWithProviders(<SystemSettings />, {initialEntries:['/configuracoes?tab=system-logs']});
+    expect(await screen.findByText('Conteúdo de auditoria do sistema')).toBeVisible();
+    expect(screen.queryByText('Conteúdo dos backups e Drive')).toBeNull();
+    expect(loadSystemSettings).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('tab',{name:'Backups & Drive'}));
+    expect(await screen.findByText('Conteúdo dos backups e Drive')).toBeVisible();
+    expect(loadSystemSettings).not.toHaveBeenCalled();
+  });
+
+  it('mantém somente a aba autorizada para leitores de integridade mesmo com link administrativo',async()=>{
+    auth.user={id:'supervisor',role:'supervisor',permissions:{view_integrity_logs:true}};
+    renderWithProviders(<SystemSettings />, {initialEntries:['/configuracoes?tab=backups']});
+    expect(await screen.findByText('Conteúdo dos logs de integridade')).toBeVisible();
+    expect(screen.queryByRole('tab',{name:'Acessos e sessões'})).toBeNull();
+    expect(screen.queryByRole('tab',{name:'Backups & Drive'})).toBeNull();
+    expect(screen.queryByRole('tab',{name:'Logs do Sistema'})).toBeNull();
+    expect(loadSystemSettings).not.toHaveBeenCalled();
+  });
+
+  it('preserva alterações não salvas em sessões ao consultar os logs',async()=>{
+    renderWithProviders(<SystemSettings />);
+    const timeout=await screen.findByLabelText('Tempo sem atividade');
+    await userEvent.clear(timeout);await userEvent.type(timeout,'45');
+    await userEvent.click(screen.getByRole('tab',{name:'Logs do Sistema'}));
+    await screen.findByText('Conteúdo de auditoria do sistema');
+    await userEvent.click(screen.getByRole('tab',{name:'Acessos e sessões'}));
+    expect(screen.getByLabelText('Tempo sem atividade')).toHaveValue(45);
+    expect(loadSystemSettings).toHaveBeenCalledTimes(1);
+    expect(saveSystemSettings).not.toHaveBeenCalled();
   });
 
   it('salva tempo padrão e remove regra em branco para restaurar a herança', async () => {

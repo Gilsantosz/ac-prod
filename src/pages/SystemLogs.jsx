@@ -34,7 +34,7 @@ const ACTION_LABELS = {
   api_config_change:  { label: 'Config. API',       color: 'text-amber-600',  bg: 'bg-amber-100 dark:bg-amber-900/30' },
 };
 
-export default function SystemLogs() {
+export default function SystemLogs({ embedded = false }) {
   const { user } = useAuth();
   const {context:sector}=useSectorWorkspace();
   const scope=`${sector?.id}:${sector?.generation}:${user?.id}:${user?.permission_version}`;
@@ -66,7 +66,7 @@ export default function SystemLogs() {
   const actionInfo = (action) => ACTION_LABELS[action] || { label: action, color: 'text-muted-foreground', bg: 'bg-secondary/60' };
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto space-y-5 sm:space-y-6">
+    <div className={embedded ? 'space-y-5 sm:space-y-6' : 'p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto space-y-5 sm:space-y-6'}>
       <div className="flex items-start justify-between gap-4 flex-wrap">
         <PageHeader
           title="Logs do Sistema"

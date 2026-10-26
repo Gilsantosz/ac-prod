@@ -154,16 +154,33 @@ describe('controle granular de acesso às páginas', () => {
     expect(canUserViewRoute({ role: 'admin', permissions: {} }, '/logs-sistema')).toBe(true);
   });
 
-  it('mantém Configurações no submenu Administração e exige admin mesmo com permissão explícita', () => {
+  it('mantém Configurações na Administração e reserva as alterações administrativas ao admin', () => {
     const route = activeAppRoutes.find((item) => item.path === '/configuracoes');
     expect(route).toMatchObject({ group: 'admin', label: 'Configurações', permission: 'adminOnly', showInSidebar: true });
     ['operator', 'viewer', 'manager', 'supervisor', 'quality_manager'].forEach((role) => {
-      const user = { role, permissions: { manage_system_settings: true } };
+      const user = { role, permissions: { manage_system_settings: true, view_integrity_logs:false } };
       expect(canUserViewRoute(user, '/configuracoes')).toBe(false);
       expect(canUserEditRoute(user, '/configuracoes')).toBe(false);
     });
     expect(canUserViewRoute({ role: 'admin' }, '/configuracoes')).toBe(true);
     expect(canUserEditRoute({ role: 'admin' }, '/configuracoes')).toBe(true);
+  });
+  it('preserva a leitura de integridade dentro das Configurações sem conceder acesso administrativo',()=>{
+    for(const role of ['manager','supervisor','viewer']){
+      const user={role,permissions:{view_integrity_logs:true,view_audit_logs:true,view_backups:true}};
+      expect(canUserViewRoute(user,'/configuracoes')).toBe(true);
+      expect(canUserViewRoute(user,'/logs-integridade')).toBe(true);
+      expect(canUserViewRoute(user,'/logs-sistema')).toBe(false);
+      expect(canUserViewRoute(user,'/downloads-backups')).toBe(false);
+      expect(canUserEditRoute(user,'/configuracoes')).toBe(false);
+    }
+    expect(canUserViewRoute({role:'supervisor',active:false},'/configuracoes')).toBe(false);
+  });
+  it('agrupa as três páginas nas Configurações e mantém o catálogo de permissões',()=>{
+    for(const path of ['/logs-sistema','/downloads-backups','/logs-integridade']){
+      expect(activeAppRoutes.find(page=>page.path===path)).toMatchObject({showInSidebar:false,showInDashboardHub:false,settingsTab:expect.any(String)});
+      expect(pageAccessCatalog.some(page=>page.path===path)).toBe(true);
+    }
   });
 });
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
@@ -14,6 +14,8 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useAuth } from '@/lib/AuthContext';
+import { activeAppRoutes, canUserViewRoute } from '@/config/appRoutes';
+import RoutePageBoundary from '@/components/layout/RoutePageBoundary';
 import { SYSTEM_ROLE_OPTIONS } from '@/lib/roleProfiles';
 import {
   loadSystemSettings,
@@ -35,6 +37,10 @@ import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 const PANEL_CLASS = 'hover:translate-y-0';
+const SystemLogs = lazy(() => import('@/pages/SystemLogs'));
+const DownloadsBackups = lazy(() => import('@/pages/DownloadsBackups'));
+const IntegrityLogs = lazy(() => import('@/pages/IntegrityLogs'));
+const SETTINGS_PAGES = { 'system-logs': SystemLogs, backups: DownloadsBackups, 'integrity-logs': IntegrityLogs };
 
 function minutesValue(value, label, optional = false) {
   if (optional && (value === '' || value == null)) return null;
@@ -710,56 +716,69 @@ function AdminSettings({ embedded = false }) {
 export default function SystemSettings() {
   const [params, setParams] = useSearchParams();
   const { user, isLoadingAuth } = useAuth();
+  const isAdmin = user?.role === 'admin';
+  const pages = activeAppRoutes.filter(page => page.settingsTab && canUserViewRoute(user, page.path));
+  const availableTabs = [...(isAdmin ? ['session', 'alerts', 'people'] : []), ...pages.map(page => page.settingsTab)];
+  const tab = availableTabs.includes(params.get('tab')) ? params.get('tab') : availableTabs[0];
+  const [visitedSession, setVisitedSession] = useState(false);
+  useEffect(() => { if (isAdmin && tab === 'session') setVisitedSession(true); }, [isAdmin, tab]);
   if (isLoadingAuth)
     return (
       <p role="status" className="p-8 text-muted-foreground">
         Verificando acesso…
       </p>
     );
-  if (user?.role !== 'admin') {
+  if (!canUserViewRoute(user, '/configuracoes')) {
     return (
       <div role="alert" className="mx-auto max-w-xl space-y-3 p-8">
         <ShieldCheck className="h-8 w-8 text-muted-foreground" />
         <h1 className="text-xl font-semibold">Acesso restrito</h1>
         <p className="text-sm text-muted-foreground">
-          Somente administradores podem consultar e alterar as configurações do
-          sistema.
+          Sua conta não tem acesso às áreas de Configurações.
         </p>
       </div>
     );
   }
-  const tab = ['alerts', 'people'].includes(params.get('tab')) ? params.get('tab') : 'session';
   return (
     <div className="p-4 sm:p-6 lg:p-8 space-y-5">
       <PageHeader
         title="Configurações"
-        subtitle="Administre os acessos, os setores e as regras de alerta do sistema."
+        subtitle="Acesse as configurações, os logs e os backups autorizados para sua conta."
         icon={Settings}
       />
       <Tabs
         value={tab}
         onValueChange={(value) =>
-          setParams(value === 'session' ? {} : { tab: value })
+          setParams(current => {
+            const next = new URLSearchParams(current);
+            if (value === 'session') next.delete('tab'); else next.set('tab', value);
+            next.delete('backupTab');
+            return next;
+          })
         }
       >
-        <TabsList className="h-auto flex-wrap">
-          <TabsTrigger value="session">Acessos e sessões</TabsTrigger>
-          <TabsTrigger value="alerts">Alertas e automações</TabsTrigger>
-          <TabsTrigger value="people">Pessoas e capacidade</TabsTrigger>
+        <TabsList className="h-auto max-w-full flex-wrap justify-start gap-1">
+          {isAdmin && <>
+            <TabsTrigger value="session">Acessos e sessões</TabsTrigger>
+            <TabsTrigger value="alerts">Alertas e automações</TabsTrigger>
+            <TabsTrigger value="people">Pessoas e capacidade</TabsTrigger>
+          </>}
+          {pages.map(page => <TabsTrigger key={page.path} value={page.settingsTab}>{page.label}</TabsTrigger>)}
         </TabsList>
-        <TabsContent
+        {isAdmin && <><TabsContent
           value="session"
           forceMount
           className="mt-5 data-[state=inactive]:hidden"
         >
-          <AdminSettings embedded />
+          {(tab === 'session' || visitedSession) && <AdminSettings key={user?.id} embedded />}
         </TabsContent>
         <TabsContent value="alerts" className="mt-5">
           <Automations />
         </TabsContent>
         <TabsContent value="people" className="mt-5">
           <PeopleConfiguration />
-        </TabsContent>
+        </TabsContent></>}
+        {pages.map(page => { const Page = SETTINGS_PAGES[page.settingsTab]; return <TabsContent key={page.path} value={page.settingsTab} className="mt-5 min-w-0">{tab === page.settingsTab && <RoutePageBoundary><Page embedded /></RoutePageBoundary>}</TabsContent>; })}
       </Tabs>
     </div>
   );

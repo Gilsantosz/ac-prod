@@ -342,7 +342,7 @@ export const appRoutes = [
   {
     path: '/configuracoes',
     label: 'Configurações',
-    description: 'Acessos, sessões, setores e regras de alertas e automações',
+    description: 'Configurações, logs, backups e integração com o Drive',
     icon: Settings,
     group: 'admin',
     permission: 'adminOnly',
@@ -397,8 +397,9 @@ export const appRoutes = [
     icon: Shield,
     group: 'admin',
     permission: 'adminOnly',
-    showInSidebar: true,
-    showInDashboardHub: true
+    settingsTab: 'system-logs',
+    showInSidebar: false,
+    showInDashboardHub: false
   },
   {
     path: '/downloads-backups',
@@ -407,8 +408,9 @@ export const appRoutes = [
     icon: HardDrive,
     group: 'admin',
     permission: 'adminOnly',
-    showInSidebar: true,
-    showInDashboardHub: true
+    settingsTab: 'backups',
+    showInSidebar: false,
+    showInDashboardHub: false
   },
   {
     path: '/logs-integridade',
@@ -417,8 +419,9 @@ export const appRoutes = [
     icon: ClipboardList,
     group: 'admin',
     permission: 'manage_operators',
-    showInSidebar: true,
-    showInDashboardHub: true
+    settingsTab: 'integrity-logs',
+    showInSidebar: false,
+    showInDashboardHub: false
   }
 ];
 
@@ -468,7 +471,7 @@ const PAGE_ACCESS_OVERRIDES = {
   '/usuarios': { viewPermission: 'view_users', editPermission: 'manage_users' },
   '/operadores': { viewPermission: 'view_operators', editPermission: 'manage_operators' },
   '/celulas-metas': { viewPermission: 'view_cells', editPermission: 'manage_cells' },
-  '/configuracoes': { viewPermission: 'manage_system_settings', editPermission: 'manage_system_settings', adminOnly: true },
+  '/configuracoes': { viewPermission: 'manage_system_settings', editPermission: 'manage_system_settings', adminOnly: true, settingsHub: true },
   '/setores': { viewPermission: 'manage_system_settings', editPermission: 'manage_system_settings', adminOnly: true },
   '/logs-sistema': { viewPermission: 'view_audit_logs', adminOnly: true },
   '/downloads-backups': { viewPermission: 'view_backups', editPermission: 'manage_backups', adminOnly: true },
@@ -487,7 +490,7 @@ export const routeAccessCatalog = appRoutes
   }));
 
 export const pageAccessCatalog = routeAccessCatalog.filter(
-  (route) => route.showInSidebar && !isRouteOnStandby(route.path)
+  (route) => (route.showInSidebar || route.settingsTab) && !isRouteOnStandby(route.path)
 );
 
 const normalizePath = (path = '/') => {
@@ -537,6 +540,9 @@ const getPermissionValue = (user, permission, legacyPermission) => {
 export const canUserViewRoute = (user, path) => {
   if (isRouteOnStandby(path)) return false;
   const access = getRouteAccess(path);
+  // The settings hub also hosts integrity logs. Their existing readers can
+  // enter the hub, while administrative tabs and edits remain admin-only.
+  if (access.settingsHub && user?.role !== 'admin') return canUserViewRoute(user, '/logs-integridade');
   if (access.adminOnly && user?.role !== 'admin') return false;
   return getPermissionValue(user, access.viewPermission, access.legacyViewPermission || access.editPermission);
 };
