@@ -31,12 +31,12 @@ export async function sendTelegramPart(token, destination, text, options = {}) {
   if (!Number.isInteger(result.message_id) || String(result.chat?.id) !== String(destination.chat_id)) throw new TelegramError('TELEGRAM_INVALID_RESPONSE', { uncertain: true });
   return { messageId: String(result.message_id), chatId: String(result.chat.id), acceptedAt: new Date().toISOString() };
 }
-export async function sendTelegramPhoto(token, destination, bytes, caption, options = {}) {
-  if (!bytes?.byteLength || bytes.byteLength>500000 || !caption || caption.length>1024) throw new TelegramError('REPORT_CHART_INVALID');
+export async function sendTelegramPhoto(token, destination, bytes, caption = '', options = {}) {
+  if (!bytes?.byteLength || bytes.byteLength>500000 || typeof caption!=='string' || caption.length>1024) throw new TelegramError('REPORT_CHART_INVALID');
   const payload=new FormData();
   payload.set('chat_id',String(destination.chat_id));
   if (destination.thread_id) payload.set('message_thread_id',String(destination.thread_id));
-  payload.set('caption',caption);
+  if (caption) payload.set('caption',caption);
   payload.set('allow_paid_broadcast','false');
   payload.set('photo',new Blob([new Uint8Array(bytes)],{type:'image/png'}),'leoflow-producao-metas.png');
   const result=await telegramCall(token,'sendPhoto',payload,{...options,sending:true});
@@ -77,7 +77,7 @@ function comparisonLines(row) {
 export function renderTelegramReport(snapshot) {
   if (snapshot.coverage?.complete !== true) throw new TelegramError('REPORT_QUERY_INCOMPLETE');
   if (snapshot.manualMessageText) {
-    const footer=`\n\nRevisão ${snapshot.revision} · https://leoflow.net/resumo-diario?date=${snapshot.productiveDate}&sector=${snapshot.sector.id}&report=${snapshot.reportId || ''}`;
+    const footer=snapshot.deliveryPresentation?.textFooter===false?'':`\n\nRevisão ${snapshot.revision} · https://leoflow.net/resumo-diario?date=${snapshot.productiveDate}&sector=${snapshot.sector.id}&report=${snapshot.reportId || ''}`;
     const lines=(snapshot.manualMessageText+footer).split('\n');
     const parts=[];let text='';
     for (const line of lines) {
@@ -109,7 +109,7 @@ export function renderTelegramReport(snapshot) {
 export function reportDeliveryParts(snapshot) {
   const parts=snapshot.test ? [{index:0,text:snapshot.testText,state:'pending',attempts:0}] : renderTelegramReport(snapshot);
   for (const [chartIndex,chart] of (snapshot.charts || []).entries()) {
-    parts.push({index:parts.length,kind:'photo',chartIndex,caption:chart.caption,state:'pending',attempts:0});
+    parts.push({index:parts.length,kind:'photo',chartIndex,...(snapshot.deliveryPresentation?.photoCaption===false?{}:{caption:chart.caption}),state:'pending',attempts:0});
   }
   return parts;
 }

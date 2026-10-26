@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {attachManualDeliveryMessage} from '../../supabase/functions/_shared/productionReports/manualDeliveryMessage.mjs';
-import {renderTelegramReport} from '../../supabase/functions/_shared/telegramTransport.mjs';
+import {renderTelegramReport,reportDeliveryParts} from '../../supabase/functions/_shared/telegramTransport.mjs';
 const date='2026-10-25',shifts=['1º Turno','2º Turno'];
 const cells=[{id:'cut',name:'Corte',active:true},{id:'pack',name:'Embalagem',active:true}];
 const snapshot={sector:{id:'sector',name:'LSM'},productiveDate:date,revision:1,reportId:'report',period:{mode:'previous_day'},filters:{shifts,cells:['Corte']},coverage:{complete:true},summary:{matrixByCell:[{cell:'Corte',metric_unit:'sheets',shifts:{'1º Turno':{realized:12},'2º Turno':{realized:0}}}]}};
@@ -26,4 +26,17 @@ test('no manual document falls back to registered positive production in the sam
 test('closed shift uses only the timestamp-validated canonical quantity',()=>{
  const result=attachManualDeliveryMessage({...snapshot,period:{mode:'closed_shift'}},saved,cells);
  assert.match(result.manualMessageText,/12 chapas/);assert.doesNotMatch(result.manualMessageText,/Biesse 1|Jader/);
+});
+test('new production messages keep their content and image without technical footers or photo captions',()=>{
+ const result=attachManualDeliveryMessage(snapshot,saved,cells);
+ result.charts=[{caption:'📊 Resumo Diário · Metas · Abrir painel interativo: https://leoflow.net/resumo-diario?report=private-id'}];
+ const before=structuredClone(result),parts=reportDeliveryParts(result);
+ assert.equal(parts[0].text,result.manualMessageText);
+ assert.doesNotMatch(parts[0].text,/Revisão|https:\/\/|sector=|report=/);
+ assert.equal(parts.at(-1).kind,'photo');assert.equal(parts.at(-1).chartIndex,0);
+ assert.equal(parts.at(-1).caption,undefined);
+ assert.deepEqual(result,before);
+ const legacy={...result};delete legacy.deliveryPresentation;
+ const oldParts=reportDeliveryParts(legacy);
+ assert.match(oldParts[0].text,/Revisão 1/);assert.equal(oldParts.at(-1).caption,result.charts[0].caption);
 });

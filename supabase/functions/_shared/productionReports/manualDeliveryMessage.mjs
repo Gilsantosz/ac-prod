@@ -60,6 +60,8 @@ export function attachManualDeliveryMessage(snapshot, saved, cells) {
  const document=manualDeliveryDocument(snapshot,saved,cells);
  const text=buildManualReportText(document,{sectorName:snapshot.sector.name,messageMode:snapshot.filters.shifts.length===1?'shift':'day',absenceSummaryOnly:true});
  return {...snapshot,messageFormat:MANUAL_DELIVERY_VERSION,manualDocument:document,manualMessageText:text,
+  // Freeze cosmetic choices without changing the identity of accepted reports.
+  deliveryPresentation:{textFooter:false,photoCaption:false},
   manualSource:saved?{id:saved.id,revision:saved.revision,updated_at:saved.updated_at}:null,
   hasRecordedProduction:document.rows.some(row=>rowTotal(row)>0)};
 }

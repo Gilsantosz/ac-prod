@@ -137,9 +137,10 @@ export async function deliverTelegramRun(client: any, runId: string, { actor = n
     // Validate the immutable image before claiming an external attempt.
     const chart = part.kind === 'photo' ? run.report_snapshot.charts?.[part.chartIndex] : null;
     const image = part.kind === 'photo' ? await frozenChartBytes(chart) : null;
+    const caption = part.caption ?? (run.report_snapshot.deliveryPresentation?.photoCaption===false ? '' : chart?.caption);
     await checked(client.rpc('update_telegram_report_part_v1', { p_run: runId, p_lock: lock, p_index: part.index, p_state: 'inflight' }));
     let accepted;
-    try { accepted = image ? await sendTelegramPhoto(config.token, delivery.destination_snapshot, image, chart.caption, {transport}) : await sendTelegramPart(config.token, delivery.destination_snapshot, part.text, { transport }); }
+    try { accepted = image ? await sendTelegramPhoto(config.token, delivery.destination_snapshot, image, caption, {transport}) : await sendTelegramPart(config.token, delivery.destination_snapshot, part.text, { transport }); }
     catch (error) {
       const err = error as TelegramError;
       status = err.uncertain ? 'uncertain' : err.retryAfter && part.attempts < 2 ? 'retry_wait' : 'failed';

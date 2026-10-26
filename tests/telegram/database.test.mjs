@@ -5,6 +5,7 @@ import { prepareTelegramBatch, deliverTelegramBatch } from '../../supabase/funct
 import { prepareTelegramReport, deliverTelegramRun, blockTelegramRun } from '../../supabase/functions/_shared/telegramReportsCore.ts';
 import { buildReportSnapshot } from '../../supabase/functions/_shared/productionReports/reportData.mjs';
 import { resolveReportPeriod } from '../../supabase/functions/_shared/reportTime.mjs';
+import { MANUAL_DELIVERY_VERSION } from '../../supabase/functions/_shared/productionReports/manualDeliveryMessage.mjs';
 const db = new PGlite();
 let checks = 0;
 let snapshotRaceHook = null;
@@ -176,6 +177,14 @@ try {
   eq((await deliverTelegramRun(client,photoRetry.id,{manual:true,actor:admin,transport:photoTransport})).status,'sent');
   eq(photoMethods,['sendMessage','sendPhoto','sendPhoto']);
   eq((await one('SELECT telegram_parts FROM report_deliveries WHERE run_id=$1',[photoRetry.id])).telegram_parts.map(p=>({state:p.state,attempts:p.attempts,kind:p.kind||'text'})),[{state:'sent',attempts:1,kind:'text'},{state:'sent',attempts:2,kind:'photo'}]);
+  const cleanPhoto=await prepare('core-photo-without-caption');
+  await db.query('UPDATE report_schedule_runs SET report_snapshot=$1 WHERE id=$2',[{...chartSnapshot,deliveryPresentation:{photoCaption:false}},cleanPhoto.id]);
+  await db.query("INSERT INTO report_deliveries(run_id,schedule_id,channel,destination_snapshot,telegram_parts) VALUES($1,$2,'telegram',$3,$4)",[cleanPhoto.id,schedA,snapshot.destination,JSON.stringify([parts[0],{index:1,kind:'photo',chartIndex:0,state:'pending',attempts:0}])]);
+  let cleanPhotoForm;
+  eq((await deliverTelegramRun(client,cleanPhoto.id,{manual:true,actor:admin,transport:async(url,options)=>{if(url.endsWith('/sendPhoto'))cleanPhotoForm=options.body;return accepted(750);}})).status,'sent');
+  eq(cleanPhotoForm.get('caption'),null);
+  eq(cleanPhotoForm.get('chat_id'),'-1001');
+  eq(Buffer.from(await cleanPhotoForm.get('photo').arrayBuffer()),imageBytes);
   const concurrent = await makeDelivery('core-concurrent');
   let releaseFirst, startedFirst;
   const firstStarted = new Promise(resolve => { startedFirst = resolve; });
@@ -321,7 +330,7 @@ try {
   const manualSource={id:'manual-fixture',revision:1,report:{date:'2026-01-02',supervisors:{'1º Turno':'Supervisor de teste'},rows:[{key:'fixture-machine',label:'Máquina de teste',section:'Seccionadora',kind:'production',unit:'pieces',cellAliases:['Corte LSM'],values:{'1º Turno':'60'},total:'60'}]}};
   const cronBatch=await prepareTelegramBatch(client,lastSchedule,{id:A,name:'LSM',active:true},{runId:cronClaim.run_id,override:{date:'2026-01-02'},canonicalData,manualSource});
   eq(cronBatch.runs.some(r=>r.id===legacyId),false);
-  eq(cronBatch.runs.every(r=>r.report_snapshot.messageFormat==='manual-report-positive-v1' && r.report_snapshot.manualMessageText.includes('Máquina de teste')),true);
+  eq(cronBatch.runs.every(r=>r.report_snapshot.messageFormat===MANUAL_DELIVERY_VERSION && r.report_snapshot.manualMessageText.includes('Máquina de teste')),true);
   eq(await one('SELECT * FROM report_schedule_runs WHERE id=$1',[legacyId]),legacyBefore);
   // Explicit recovery must preserve an existing occurrence's identity, even
   // when its snapshot predates message-format versioning.
