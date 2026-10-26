@@ -81,7 +81,7 @@ describe('Etiquetas PDF vetoriais', () => {
     }
   });
   it('makes one exact horizontal 105 × 90 mm vector page per piece with bold identifiers and no lot barcode', async () => {
-    const data = labels(); const doc = await createPieceLabelsPdf([data[0], { ...data[0], ETIQUETA: '2/2' }]);
+    const data = labels(); data[0].SEQ_PCP = 'SEQUENCIA_NAO_IMPRIMIR'; const doc = await createPieceLabelsPdf([data[0], { ...data[0], ETIQUETA: '2/2' }]);
     expect(doc.getNumberOfPages()).toBe(2); expect(doc.internal.pageSize.getWidth()).toBeCloseTo(105, 3); expect(doc.internal.pageSize.getHeight()).toBeCloseTo(90, 3);
     for (let page=1;page<=2;page++) {
       doc.setPage(page);
@@ -91,7 +91,8 @@ describe('Etiquetas PDF vetoriais', () => {
     const pdf = doc.output(); expect(pdf).toContain('/PrintScaling /None'); expect(pdf).toContain('/PickTrayByPDFSize true'); expect(pdf).not.toContain('/Subtype /Image');
     expect(pdf).toContain('/FontFile2'); expect(pdf).toContain('/ArialBlack');
     const page = pdfPage(doc); expect(page).toContain('(143364) Tj'); expect(page).toContain('(15587) Tj');
-    expect(page).toMatch(/\/F15 17.5 Tf[\s\S]*?\(143364\) Tj/); expect(page).toMatch(/\/F15 15.5 Tf[\s\S]*?\(15587\) Tj/);
+    expect(page).toMatch(/\/F15 18.5 Tf[\s\S]*?\(143364\) Tj/); expect(page).toMatch(/\/F15 17.5 Tf[\s\S]*?\(15587\) Tj/);
+    expect(page).not.toContain('Seq. PCP'); expect(page).not.toContain('SEQUENCIA_NAO_IMPRIMIR');
     expect(page).not.toContain('Código do lote'); expect(page).toContain('(SOR03.000019541) Tj');
   });
   it('keeps all label ink away from the left and bottom cut edges without scaling barcode modules', async () => {

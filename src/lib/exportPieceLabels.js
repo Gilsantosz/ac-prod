@@ -177,8 +177,8 @@ async function preparePieceLabels(labels, { feedOrientation = 'wide' } = {}) {
 function drawPieceLabel(doc, d, plan) {
   // Leave the cut/feed margins blank: no printed frame or decorative dividers.
   // Physical size, barcode modules and quiet zones stay unchanged.
-  font(doc, 7.5); doc.text('Pedido', DETAIL_X, 5.5); doc.text('Seq. PCP', 31, 5.5); doc.text('Lote', 47, 5.5);
-  fitText(doc, d.PEDIDO, DETAIL_X, 10.5, 25, 17.5, true); fitText(doc, d.SEQ_PCP, 31, 10.5, 14, 11.5, true); fitText(doc, d.LOTE, 47, 10.5, 23, 15.5, true);
+  font(doc, 7.5); doc.text('Pedido', DETAIL_X, 5.5); doc.text('Lote', 44, 5.5);
+  fitText(doc, d.PEDIDO, DETAIL_X, 10.5, 36, 18.5, true); fitText(doc, d.LOTE, 44, 10.5, 28, 17.5, true);
   const [date, time] = d.EMITIDA_EM.split(', ');
   fitText(doc, date, 76, 5.5, 25, 6.5); fitText(doc, time || '', 76, 8, 25, 6.5); fitText(doc, `Etiqueta ${d.ETIQUETA}`, 76, 10.5, 25, 6.5);
   plan.details.lines.forEach((line, n) => {

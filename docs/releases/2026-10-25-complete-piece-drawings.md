@@ -38,3 +38,9 @@ ampliação em 390 e 1.280 px. Não foi realizada impressão física.
 Não há migração nem alteração dos arquivos armazenados, das permissões ou do
 fluxo de confirmação de emissão. A correção entra ao atualizar a aplicação e
 gerar novamente o PDF; arquivos PDF já abertos permanecem com o desenho anterior.
+
+O cabeçalho das etiquetas foi reorganizado em três blocos: Pedido, Lote e
+data/hora com a numeração da etiqueta. “Seq. PCP” e seu valor deixam de ser
+impressos. O espaço do pedido passou de 25 para 36 mm, com fonte inicial de
+18,5 pt; o lote usa 28 mm, com fonte inicial de 17,5 pt. O mesmo cabeçalho é
+usado nas etiquetas originais, de reposição e de referência do CSV.
