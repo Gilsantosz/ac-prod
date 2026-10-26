@@ -6,6 +6,7 @@ import { normalizeReportPhone } from '../_shared/reportPhone.mjs';
 import { createWorkspaceClient } from '../_shared/sectorWorkspace.ts';
 import { requestSectorId } from '../_shared/sectorWorkspaceTransport.mjs';
 import { nextReportRun, resolveReportPeriod } from '../_shared/reportTime.mjs';
+import { constrainReportPreview } from '../_shared/reportPreviewScope.mjs';
 import { telegramCall, verifyTelegramDestination } from '../_shared/telegramTransport.mjs';
 import { checked, telegramConfiguration, prepareTelegramReport, deliverTelegramRun, safeReportError, blockTelegramRun } from '../_shared/telegramReportsCore.ts';
 
@@ -223,7 +224,20 @@ Deno.serve(async request => {
         schedule=await scheduleById(original.schedule_id);
         schedule={...schedule,telegram_destination_id:original.report_snapshot.destination.id};
         override={date:original.report_snapshot.productiveDate,shifts:original.report_snapshot.filters.shifts,cells:original.report_snapshot.filters.cells};
-      } else schedule=await scheduleById(body.scheduleId);
+      } else {
+        schedule=await scheduleById(body.scheduleId);
+        // Scope before SQL freezes the distribution. Older clients can submit
+        // the page's broader filters, but cannot broaden this schedule.
+        override=constrainReportPreview(schedule, {
+          ...(body.date ? {date:String(body.date)} : {}),
+          ...(body.shifts !== undefined ? {shifts:body.shifts} : {}),
+          ...(body.cells !== undefined ? {cells:body.cells} : {}),
+        });
+        if (override.cells.length) {
+          const permitted=await checked(client.from('cells').select('name'));
+          override.cells=registeredCellFilter(override.cells,permitted);
+        }
+      }
       if (profile.role !== 'admin' && profile.role !== 'manager' && profile.managed_cells?.length) {
         const chosen = override.cells ?? schedule.cell_filter;
         if (!chosen?.length || chosen.some((c: string) => !profile.managed_cells.includes(c))) throw new Error('REPORT_CELL_DENIED');

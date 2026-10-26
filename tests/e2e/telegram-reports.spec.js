@@ -65,6 +65,23 @@ async function telegramTab(page) {
   await page.getByRole('tab',{name:'Telegram',exact:true}).click();
   await expect(page.getByRole('heading',{name:/Telegram · LSM/})).toBeVisible();
 }
+for(const width of [390,1280])test(`manual preview respects the schedule scope at ${width}px`,async({page})=>{
+ const state=await setup(page,{ready:true});
+ Object.assign(state.telegramSchedules[0],{enabled:true,shift_filter:['2º Turno'],cell_filter:['Corte LSM']});
+ await page.setViewportSize({width,height:844});
+ const warnings=[];page.on('console',message=>{if(message.type()==='warning')warnings.push(message.text());});
+ await page.goto(`resumo-diario?sector=${LSM}&date=2026-10-23`);
+ await page.getByRole('button',{name:'Enviar pelo Telegram',exact:true}).click();
+ const dialog=page.getByRole('dialog',{name:'Enviar este Resumo Diário',exact:true});
+ await expect(dialog.getByText(/Prévia da data selecionada · 2º Turno · Células: Corte LSM/)).toBeVisible();
+ await page.screenshot({path:`tmp/telegram-preview-scope-${width}.png`});
+ await dialog.getByRole('button',{name:'Prévia deste resumo'}).click();
+ await expect(page.getByRole('dialog',{name:'Prévia do relatório',exact:true})).toBeVisible();
+ expect(state.telegramActions.find(action=>action.action==='preview')).toMatchObject({date:'2026-10-23',shifts:['2º Turno'],cells:['Corte LSM']});
+ expect(state.telegramActions.some(action=>['send','save_schedule','toggle_schedule'].includes(action.action))).toBe(false);
+ expect(warnings.some(message=>message.includes('Missing `Description`'))).toBe(false);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2)).toBe(true);
+});
 test('três canais e WhatsApp pendente de conexão preservam o envio Telegram ativo',async({page})=>{
  const state=await setup(page,{ready:true});state.telegramSchedules[0].enabled=true;
  await telegramTab(page);

@@ -36,7 +36,7 @@ jobs:
           node --test tests/telegram/scheduler-timeout.test.mjs tests/telegram/charts.test.mjs tests/telegram/reports.test.mjs tests/telegram/distribution.test.mjs
       - name: Frozen productive periods, snapshot races, duplicate deliveries and guarded rollback
         run: |
-          node --test tests/telegram/period-freeze.test.mjs tests/telegram/supervisor-access.test.mjs
+          node --test tests/telegram/period-freeze.test.mjs tests/telegram/supervisor-access.test.mjs tests/telegram/preview-scope.test.mjs
           node tests/telegram/database.test.mjs
           node --test tests/report-channels/message.test.mjs tests/report-channels/schedule.test.mjs
           node tests/report-channels/database.mjs
