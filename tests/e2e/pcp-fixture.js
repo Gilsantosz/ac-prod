@@ -89,6 +89,7 @@ export async function pcpFixture(page) {
       if (state.legacyCells && rows[0]) Object.assign(rows[0], { cells: ['Corte LSM', 'Corte CS'], primary_cell_id: sectors[0].cells[0].id, primary_cell: sectors[0].cells[0], cell_assignments: sectors.slice(0, 2).map(s => ({ cell_id: s.cells[0].id, active: true, cells: { name: s.cells[0].name } })) });
       return respond(rows).catch(() => {}); // An aborted old request must not reappear after a switch.
     }
+    if (['get_general_lot_consultation_v1','get_dashboard_external_completion_batches_v1'].includes(name)) return respond({code:'PGRST202',message:'Synthetic legacy API'},404);
     if (name === 'get_general_lot_tracking') return respond({ general_lots: [], stage_models: [] });
     if (name === 'get_general_lot_tracking_base') return respond({ general_lots: [], stage_models: [] });
     if (name === 'get_lot_route_metrics_bundle_v1') return respond({ route_progress: null, completion_metrics: null });

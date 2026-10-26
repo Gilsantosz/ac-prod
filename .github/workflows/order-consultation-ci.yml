@@ -45,7 +45,11 @@ jobs:
       - name: Interface, escolha por UUID e descarte de respostas de outro setor
         run: npx vitest run src/pages/OrderConsultation.test.jsx src/pages/OrderConsultation.ongoing-lots.test.jsx src/lib/orderConsultationOngoingLots.test.js
       - name: Busca, código de barras, filtros e fontes de etiquetas
-        run: node --experimental-vm-modules tests/order-consultation/check.mjs
+        run: |
+          node --experimental-vm-modules tests/order-consultation/check.mjs
+          node tests/order-consultation/bundle-database.mjs
+      - name: Logs paginados, erros de leitura e isolamento do setor
+        run: npx vitest run src/pages/AuditLogs.loading.test.jsx src/lib/auditLogPageService.test.js
       - name: Medidas do CSV, busca no lote e relatório PDF
         run: npx vitest run src/lib/consultationMeasures.test.js src/lib/exportOrderConsultation.test.js src/lib/consultationMissingSelection.test.js src/pages/OrderConsultation.missing.test.jsx
       - name: Permissões e RLS em PostgreSQL local isolado

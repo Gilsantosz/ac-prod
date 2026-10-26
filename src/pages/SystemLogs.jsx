@@ -1,6 +1,8 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { supabase } from '@/lib/supabaseClient';
+import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
+import { useDebouncedLogSearch } from '@/hooks/useDebouncedLogSearch';
+import { readSystemLogsPage, readSystemLogDetails, SYSTEM_LOG_PAGE_SIZE } from '@/lib/auditLogPageService';
 import PageHeader from '@/components/ui/PageHeader';
 import { Button } from '@/components/ui/button';
 import {
@@ -34,39 +36,23 @@ const ACTION_LABELS = {
 
 export default function SystemLogs() {
   const { user } = useAuth();
+  const {context:sector}=useSectorWorkspace();
+  const scope=`${sector?.id}:${sector?.generation}:${user?.id}:${user?.permission_version}`;
   const [search, setSearch] = useState('');
   const [actionFilter, setActionFilter] = useState('');
   const [successFilter, setSuccessFilter] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [expandedId, setExpandedId] = useState(null);
   const [page, setPage] = useState(0);
-  const PAGE_SIZE = 50;
-
-  const { data: logs = [], isLoading, isFetching, refetch } = useQuery({
-    queryKey: ['system-audit-logs', search, actionFilter, successFilter, dateFrom, page],
-    queryFn: async () => {
-      let query = supabase
-        .from('system_audit_logs')
-        .select('*', { count: 'exact' })
-        .order('created_at', { ascending: false })
-        .range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1);
-
-      if (actionFilter) query = query.eq('action', actionFilter);
-      if (successFilter !== '') query = query.eq('success', successFilter === 'true');
-      if (dateFrom) query = query.gte('created_at', new Date(`${dateFrom}T00:00:00`).toISOString());
-      if (search) {
-        query = query.or(
-          `user_email.ilike.%${search}%,user_name.ilike.%${search}%,entity_id.ilike.%${search}%,entity_label.ilike.%${search}%`
-        );
-      }
-
-      const { data, error } = await query;
-      if (error) throw error;
-      return data || [];
-    },
-    initialData: [],
-    keepPreviousData: true,
+  const PAGE_SIZE = SYSTEM_LOG_PAGE_SIZE;
+  const settledSearch=useDebouncedLogSearch(search);
+  const {data:result,isPending:isLoading,isFetching,error,refetch}=useQuery({
+    queryKey:['system-audit-logs',scope,settledSearch,actionFilter,successFilter,dateFrom,page],
+    queryFn:({signal})=>readSystemLogsPage({search:settledSearch,action:actionFilter,success:successFilter,dateFrom,page,signal}),
+    enabled:Boolean(sector?.id && user?.id),retry:false,staleTime:15000,refetchOnWindowFocus:false,
   });
+  const logs=result?.rows || [];
+  const details=useQuery({queryKey:['system-audit-log-detail',scope,expandedId],queryFn:({signal})=>readSystemLogDetails(expandedId,signal),enabled:Boolean(expandedId && logs.some(log=>log.id===expandedId)),retry:false,staleTime:60000});
 
   const loadAuditReport = async () => {
     const result = await fetchSystemAuditReportRows({ search, action: actionFilter, success: successFilter, dateFrom });
@@ -91,7 +77,7 @@ export default function SystemLogs() {
           <Button variant="outline" size="sm" className="gap-2" onClick={() => refetch()}>
             <RefreshCw className={cn('w-3.5 h-3.5', isFetching && 'animate-spin')} /> Atualizar
           </Button>
-          <ExportReportMenu getReport={loadAuditReport} formats={['xlsx', 'csv']} className="h-9 rounded-lg text-xs" />
+          <ExportReportMenu disabled={isFetching || Boolean(error)} getReport={loadAuditReport} formats={['xlsx', 'csv']} className="h-9 rounded-lg text-xs" />
         </div>
       </div>
 
@@ -102,6 +88,7 @@ export default function SystemLogs() {
           <input
             value={search}
             onChange={e => { setSearch(e.target.value); setPage(0); }}
+            aria-label="Buscar logs por usuário ou ID"
             placeholder="Buscar por usuário, ID…"
             className="w-full pl-9 pr-3 h-9 rounded-lg border border-input bg-card text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
           />
@@ -133,6 +120,8 @@ export default function SystemLogs() {
         />
       </div>
 
+      {error && <div role="alert" className="rounded-xl border border-destructive/30 p-4 text-sm"><p>{error.message}</p><Button variant="outline" size="sm" onClick={()=>refetch()}>Tentar carregar logs novamente</Button></div>}
+      {isFetching && !isLoading && <p role="status" className="text-xs text-muted-foreground">Atualizando a página de logs…</p>}
       {/* ── Tabela de Logs ─────────────────────────────────────── */}
       <div className="bg-card border border-border/60 rounded-2xl overflow-hidden">
         <div className="overflow-x-auto">
@@ -140,7 +129,7 @@ export default function SystemLogs() {
             <div className="flex items-center justify-center gap-3 py-16 text-muted-foreground">
               <RefreshCw className="w-5 h-5 animate-spin" /> Carregando logs…
             </div>
-          ) : logs.length === 0 ? (
+          ) : error ? null : logs.length === 0 ? (
             <div className="text-center py-16 text-muted-foreground">
               <Shield className="w-8 h-8 mx-auto mb-3 opacity-40" />
               <p>Nenhum log encontrado</p>
@@ -157,11 +146,12 @@ export default function SystemLogs() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/40">
-                {logs.map(log => {
+                {logs.map(item => {
+                  const log={...item,...(details.data?.id===item.id?details.data:{})};
                   const info = actionInfo(log.action);
                   const isExpanded = expandedId === log.id;
                   return (
-                    <>
+                    <Fragment key={log.id}>
                       <tr
                         key={log.id}
                         className="hover:bg-secondary/20 transition-colors cursor-pointer"
@@ -204,6 +194,7 @@ export default function SystemLogs() {
                       {isExpanded && (
                         <tr key={`${log.id}-details`} className="bg-secondary/10">
                           <td colSpan={6} className="px-4 py-3">
+                            {details.isPending && <p role="status">Carregando detalhes…</p>}{details.error && <p role="alert">{details.error.message}</p>}
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                               <div className="space-y-1.5">
                                 {log.page && <DetailRow label="Página" value={log.page} />}
@@ -212,6 +203,7 @@ export default function SystemLogs() {
                                 {log.error_message && <DetailRow label="Erro" value={log.error_message} error />}
                               </div>
                               <div className="space-y-1.5">
+                                {log.metadata && <div><p className="font-semibold text-muted-foreground mb-1">Detalhes da operação:</p><pre className="text-[10px] bg-secondary/60 p-2 rounded-lg overflow-auto max-h-32">{JSON.stringify(log.metadata,null,2)}</pre></div>}
                                 {log.old_value && (
                                   <div>
                                     <p className="font-semibold text-muted-foreground mb-1">Valor anterior:</p>
@@ -233,7 +225,7 @@ export default function SystemLogs() {
                           </td>
                         </tr>
                       )}
-                    </>
+                    </Fragment>
                   );
                 })}
               </tbody>
@@ -244,13 +236,13 @@ export default function SystemLogs() {
         {/* Paginação */}
         <div className="px-4 py-3 border-t border-border/60 flex items-center justify-between gap-3">
           <p className="text-xs text-muted-foreground">
-            Mostrando {page * PAGE_SIZE + 1}–{page * PAGE_SIZE + logs.length}
+            {logs.length?`Mostrando ${page * PAGE_SIZE + 1}–${page * PAGE_SIZE + logs.length}`:'Nenhum registro nesta página'}
           </p>
           <div className="flex gap-2">
-            <Button size="sm" variant="outline" onClick={() => setPage(p => Math.max(0, p-1))} disabled={page === 0}>
+            <Button size="sm" variant="outline" onClick={() => setPage(p => Math.max(0, p-1))} disabled={page === 0 || isFetching}>
               Anterior
             </Button>
-            <Button size="sm" variant="outline" onClick={() => setPage(p => p+1)} disabled={logs.length < PAGE_SIZE}>
+            <Button size="sm" variant="outline" onClick={() => setPage(p => p+1)} disabled={!result?.hasMore || isFetching || Boolean(error)}>
               Próxima
             </Button>
           </div>

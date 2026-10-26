@@ -161,8 +161,8 @@ class Query {
     return {data:this.head ? null : this.single ? rows[0]||null : rows,count,error:null};
   }
 }
-let pageAccess=true, accessError=null;
-const client={from:table=>new Query(table),rpc:name=>{assert.equal(name,'can_view_order_consultation');return {abortSignal:async()=>({data:pageAccess,error:accessError})};}};
+let pageAccess=true, accessError=null,bundleReply=null,bundleCalls=0;
+const client={from:table=>new Query(table),rpc:name=>{if(name==='get_general_lot_consultation_v1')return {abortSignal:async()=>{bundleCalls++;return bundleReply?{data:bundleReply,error:null}:{data:null,error:{code:'PGRST202'}};}};assert.equal(name,'can_view_order_consultation');return {abortSignal:async()=>({data:pageAccess,error:accessError})};}};
 const context=vm.createContext({console,DOMException,AbortController,URL,Date,Map,Set,Number,String,Array,Promise,Error});
 const source=await readFile(new URL('../../src/lib/orderConsultationService.js',import.meta.url),'utf8');
 const service=new vm.SourceTextModule(source,{context});
@@ -179,7 +179,7 @@ await service.link(async spec=>{
 await service.evaluate();
 const api=service.namespace;
 const setup=(count=2)=>{
-  currentSector=id(900);calls=0;failAt=-1;changeAt=-1;pageAccess=true;accessError=null;
+  currentSector=id(900);calls=0;bundleReply=null;bundleCalls=0;failAt=-1;changeAt=-1;pageAccess=true;accessError=null;
   tables={production_orders:[{id:id(800),order_number:'143364',order_code:'143364',customer_name:'Cliente de teste',created_at:'2026-01-01',sector_id:id(900)}],
     production_lots:[{id:id(801),lot_code:'143364',order_number:'143364',production_order_id:id(800),order_id:id(800),pcp_import_batch_id:id(802),created_at:'2026-01-01',sector_id:id(900)}],
     promob_import_batches:[{id:id(802),general_lot_code:'15855',file_name:'teste.csv',created_at:'2026-01-01',sector_id:id(900)}],
@@ -306,5 +306,17 @@ await check('access validation fails closed without displaying stale data',async
   setup();accessError={code:'NETWORK'};
   await assert.rejects(api.loadOrderConsultation({kind:'order',id:id(800)},id(900)),/validar a permissão/);
   assert.equal(calls,0);
+});
+await check('one complete server bundle preserves the original composition and parent context without sequential table reads',async()=>{
+ setup(1201);const legacy=await api.loadOrderConsultation({kind:'general_lot',id:id(802)},id(900));
+ calls=0;bundleCalls=0;bundleReply={version:1,complete:true,found:true,sector_id:id(900),batch_id:id(802),record:tables.promob_import_batches[0],lots:tables.production_lots,pieces:tables.production_pieces.map(({sector_id,...piece})=>piece),orders:tables.production_orders,batches:tables.promob_import_batches,piece_count:1201};
+ const fast=await api.loadOrderConsultation({kind:'general_lot',id:id(802)},id(900));
+ assert.deepEqual(fast.rows,legacy.rows);assert.deepEqual(fast.target,legacy.target);assert.equal(calls,0);assert.equal(bundleCalls,1);
+});
+await check('an incomplete or foreign server bundle never becomes a partial consultation total',async()=>{
+ setup();bundleReply={version:1,complete:false,found:true,sector_id:id(900),batch_id:id(802)};
+ await assert.rejects(api.loadOrderConsultation({kind:'general_lot',id:id(802)},id(900)),/consulta completa/);assert.equal(calls,0);
+ bundleReply={...bundleReply,complete:true,sector_id:id(901)};
+ await assert.rejects(api.loadOrderConsultation({kind:'general_lot',id:id(802)},id(900)),/consulta completa/);assert.equal(calls,0);
 });
 console.log(`\n${passed} checks passed. No production data or external services were modified.`);

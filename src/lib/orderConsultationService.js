@@ -148,6 +148,20 @@ export async function searchOrderConsultation({mode,text,after},sectorId,signal)
 }
 export async function loadOrderConsultation({kind,id,source},sectorId,signal) {
   if(!isConsultationTarget(kind,id)) throw new Error('Selecione um lote ou pedido válido.');
+  if(kind==='general_lot') {
+    guard(sectorId,signal);
+    const {data:bundle,error}=await supabase.rpc('get_general_lot_consultation_v1',{p_batch_id:id}).abortSignal(signal);
+    guard(sectorId,signal);
+    if(error && error.code!=='PGRST202') throw new Error(error.code==='42501'?'Acesso não autorizado. Valide o setor novamente.':'Não foi possível atualizar a consulta. Confira a conexão e tente novamente.');
+    if(!error){
+      if(bundle?.version!==1 || bundle.complete!==true || bundle.sector_id!==sectorId || bundle.batch_id!==id || typeof bundle.found!=='boolean') throw new Error('O servidor não confirmou a consulta completa do lote. Atualize novamente.');
+      if(!bundle.found)return {found:false,sector_id:sectorId};
+      if(bundle.record?.id!==id || !['lots','pieces','orders','batches'].every(key=>Array.isArray(bundle[key]))
+        || bundle.piece_count!==bundle.pieces.length || bundle.pieces.length>MAX_ROWS || new Set(bundle.pieces.map(p=>p.id)).size!==bundle.pieces.length
+        || bundle.pieces.some(p=>p.pcp_import_batch_id && p.pcp_import_batch_id!==id)) throw new Error('O servidor não confirmou todos os vínculos do lote. Atualize novamente.');
+      return consultationSnapshot({kind,id,source,record:bundle.record,lots:bundle.lots,pieces:bundle.pieces,orders:bundle.orders,batches:bundle.batches,asOf:bundle.as_of},sectorId,signal);
+    }
+  }
   await authorize(sectorId,signal);
   const table=kind==='piece' ? 'production_pieces' : kind==='general_lot' ? 'promob_import_batches' : kind==='order' ? 'production_orders' : 'production_lots';
   const columns=kind==='piece' ? PIECE : kind==='general_lot' ? BATCH : kind==='order' ? ORDER : LOT;
@@ -174,13 +188,18 @@ export async function loadOrderConsultation({kind,id,source},sectorId,signal) {
     readIds('production_orders',ORDER,pieces.map(p=>p.production_order_id||lotMap.get(p.lot_id)?.production_order_id||lotMap.get(p.lot_id)?.order_id),sectorId,signal),
     readIds('promob_import_batches',BATCH,pieces.map(p=>p.pcp_import_batch_id||lotMap.get(p.lot_id)?.pcp_import_batch_id),sectorId,signal),
   ]);
+  return consultationSnapshot({kind,id,source,record,lots,pieces,orders,batches},sectorId,signal);
+}
+
+function consultationSnapshot({kind,id,source,record,lots,pieces,orders,batches,asOf},sectorId,signal) {
+  const lotMap=new Map(lots.map(l=>[l.id,l]));
   const productionClosed = isConsultationProductionClosed({ kind, record, lots, batches });
   if (productionClosed && source !== 'pcp') {
     return { found: false, sector_id: sectorId, production_closed: true, history_search: batches[0]?.general_lot_code || record.general_lot_code || record.order_number || record.lot_code };
   }
   const decorated=contextualizeConsultationPieces(pieces,lots,orders,batches);
   guard(sectorId,signal);
-  return {found:true,sector_id:sectorId,as_of:new Date().toISOString(),rows:decorated,
+  return {found:true,sector_id:sectorId,as_of:asOf || new Date().toISOString(),rows:decorated,
     target:{kind,id,code:kind==='piece' ? record.traceability_code||decorated[0]?.machining_code : kind==='general_lot' ? record.general_lot_code : kind==='order' ? record.order_number||record.order_code : record.lot_code,
       description:kind==='piece' ? record.piece_name||record.description : record.file_name||record.customer_name,archived:lots.some(l=>l.detail_archived_at),production_closed:productionClosed,
       ...(kind==='piece' ? {order_id:record.production_order_id||lotMap.get(record.lot_id)?.production_order_id||lotMap.get(record.lot_id)?.order_id} : {})}};
