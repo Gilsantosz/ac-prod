@@ -33,6 +33,8 @@ import { isAuthAccessDeniedError } from '@/lib/authErrors';
 import { canRequestConsultationReplacements, requestConsultationReplacements, MAX_CONSULTATION_REPLACEMENTS } from '@/lib/consultationReplacementService';
 import { formatConsultationMeasures, parseConsultationMeasureSearch } from '@/lib/consultationMeasures.mjs';
 import QuickLotAccess from '@/components/consultation/QuickLotAccess';
+import DocumentedLabelReview from '@/components/consultation/DocumentedLabelReview';
+import { consultationLabelRows, documentedReferencePreview } from '@/lib/documentedLabelReference.mjs';
 
 const number = value => Number(value || 0).toLocaleString('pt-BR');
 const selectClass = 'h-10 rounded-xl border border-input bg-card px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring';
@@ -73,6 +75,7 @@ export default function OrderConsultation() {
   const replacementLock = useRef(false);
   const [replacementFeedback, setReplacementFeedback] = useState(null);
   const [labelsOpen, setLabelsOpen] = useState(false);
+  const [referenceLabelRequest, setReferenceLabelRequest] = useState(null);
   const [labelStart, setLabelStart] = useState('1');
   const [labelEnd, setLabelEnd] = useState('1');
   const [feedOrientation, setFeedOrientation] = useState('wide');
@@ -193,18 +196,24 @@ export default function OrderConsultation() {
   const physicalActionRows = (ids = null) => missingOnly && missingProjection?.snapshot
     ? physicalMissingConsultationRows(missingProjection, availableRows, ids)
     : ids === null ? availableRows : availableRows.filter(row => ids.includes(row.id));
-  const printableRows = physicalActionRows();
+  const labelActionRows = (ids = null) => missingOnly && missingProjection?.snapshot
+    ? consultationLabelRows(availableRows, ids, physicalActionRows) : physicalActionRows(ids);
+  const printableRows = labelActionRows();
   const selectedPhysicalRows = selectedIds.length ? physicalActionRows(selectedIds) : [];
+  const selectedLabelRows = selectedIds.length ? labelActionRows(selectedIds) : [];
   const detailPhysicalRows = selectedPiece ? physicalActionRows([selectedPiece.id]) : [];
   const drawingPiece = selectedPiece?.is_documented_missing
-    ? selectedPiece.physical_identity_available && detailPhysicalRows.length === 1 ? detailPhysicalRows[0] : null
+    ? selectedPiece.physical_identity_available && detailPhysicalRows.length === 1 ? detailPhysicalRows[0] : documentedReferencePreview(selectedPiece)
     : selectedPiece;
+  const sourceOrderPiece = selectedPiece?.is_documented_missing && !selectedPiece.physical_identity_available
+    ? detail.data?.rows?.find(row => !row.is_replacement && row.order_number === selectedPiece.order_number && row.production_order_id) : null;
   const pageSelected = rows.length > 0 && rows.every(row => selectedSet.has(row.id));
   const changeSelection = (ids, checked) => setSelection(previous => ({
     scope: selectionScope,
     ids: toggleConsultationSelection(previous.scope === selectionScope ? previous.ids : [], ids, checked),
   }));
   useEffect(() => {
+    setReferenceLabelRequest(null);
     setSelection({ scope: selectionScope, ids: [] }); setReplacementIds([]); setReplacementFeedback(null);
   }, [selectionScope]);
   // On refresh, remove selections that are no longer in this same filtered population.
@@ -287,21 +296,27 @@ export default function OrderConsultation() {
       if (operationScope === currentSelectionScope.current) setExportFeedback({ error: true, message: error?.message || 'Não foi possível gerar o PDF. Tente novamente.' });
     } finally { exportLock.current = false; setExporting(false); }
   };
-  const exportLabels = async (print, ids = null) => {
+  const exportLabels = async (print, ids = null, review = null) => {
     if (!canExport || exportLock.current) return;
     const operationScope = selectionScope;
     exportLock.current = true; setExporting(true); setExportFeedback(null);
     try {
-      const physicalRows = physicalActionRows(ids);
-      if (!physicalRows.length) throw new Error('Os produtos selecionados constam no CSV, mas ainda não têm peça física identificada no PCP para emitir etiqueta. O relatório PDF contém esses produtos.');
-      const baseSnapshot = missingOnly ? missingProjection.physicalSnapshot : consultationSnapshot;
+      const labelRows = labelActionRows(ids);
+      if (!labelRows.length) throw new Error('Não há produtos selecionados para emitir etiquetas.');
+      const baseSnapshot = missingOnly ? missingProjection.snapshot : consultationSnapshot;
       const input = missingOnly
-        ? { snapshot: { ...baseSnapshot, rows: physicalRows }, sector, filters: { category: 'all', status: 'all', population } }
+        ? { snapshot: { ...baseSnapshot, rows: labelRows }, sector, filters: { category: 'all', status: 'all', population } }
         : documentInput(ids);
       const start = ids === null ? Number(labelStart) : 1;
       const end = ids === null ? Number(labelEnd) : input.snapshot.rows.length;
       if (end - start + 1 > MAX_PIECE_LABELS) throw new Error(`Selecione até ${MAX_PIECE_LABELS} etiquetas por PDF. Nenhuma peça foi omitida ou impressa.`);
-      const result = await exportPieceLabels(input, { start, end, print, feedOrientation });
+      const referenceRows = input.snapshot.rows.slice(start - 1, end).filter(row => row.is_documented_missing);
+      if (referenceRows.length && review?.scope !== operationScope) {
+        setReferenceLabelRequest({ print, ids, scope: operationScope, rows: referenceRows });
+        return;
+      }
+      const result = await exportPieceLabels(input, { start, end, print, feedOrientation,
+        ...(referenceRows.length ? { allowDocumentedReferences: true, referenceMeasurements: review.measurements } : {}) });
       if (operationScope !== currentSelectionScope.current) return;
       const pageFormat = result.pageFormat || pieceLabelPageFormat(feedOrientation);
       setExportFeedback({ message: `${number(result.records)} etiqueta(s) vetorial(is) de ${PIECE_LABEL_FORMAT.label}. ${result.printed ? `PDF aberto em nova aba, uma etiqueta por página de ${pageFormat.label}. No PDF, clique em Imprimir e escolha a Zebra, o papel correspondente e Tamanho real / 100%, sem rotação adicional.` : 'Download concluído.'}${result.warnings?.length ? ` Atenção: ${result.warnings.length} aviso(s) de desenho; foi usado esquema dimensional nas peças sem desenho disponível.` : ''}` });
@@ -396,7 +411,7 @@ export default function OrderConsultation() {
         </div>
         {!reconciliationData && <p role="status" className="text-xs text-muted-foreground">Conferindo o arquivo de faltantes antes de liberar a impressão…</p>}
         {missingOnly && missingSelection && <p className="text-xs text-muted-foreground">{missingSelection.state === 'preview' ? 'Prévia salva; baixas ainda não aplicadas.' : missingSelection.state === 'completed' ? 'Arquivo confirmado.' : 'Conciliação em processamento ou interrompida.'} Arquivo: <strong>{missingSelection.file_name}</strong> · <strong>{number(missingProjection?.documented ? missingSelection.declared_missing_quantity : missingSelection.missing_count)}</strong> faltantes no arquivo.</p>}
-        {missingOnly && missingProjection?.documented && <p className="text-xs text-muted-foreground">Relação completa: {number(missingSelection.declared_missing_quantity)} peça(s) em {number(missingSelection.source_row_count)} registro(s) do arquivo. Etiquetas disponíveis para {number(printableRows.length)} peça(s) físicas do PCP nos filtros atuais. Os produtos sem identificação física continuam visíveis nesta relação e no relatório PDF.</p>}
+        {missingOnly && missingProjection?.documented && <p className="text-xs text-muted-foreground">Relação completa: {number(missingSelection.declared_missing_quantity)} peça(s) em {number(missingSelection.source_row_count)} registro(s) do arquivo. {number(printableRows.length)} etiqueta(s) disponíveis nos filtros atuais. Produtos sem vínculo físico geram etiquetas de identificação do CSV, após conferir os dados, com esquema ilustrativo.</p>}
         {missingOnly && missingProjection?.error && <p role="alert" className="text-sm text-destructive">{missingProjection.error}</p>}
         {missingOnly && missingProjection?.unavailableOriginals > 0 && <p role="alert" className="text-xs text-amber-800 dark:text-amber-300">{number(missingProjection.unavailableOriginals)} original(is) não está(ão) mais disponível(is) na composição ativa. Confira as reposições no fluxo de Reposição antes de etiquetar; nenhuma peça diferente foi incluída.</p>}
         {missingOnly && (Number(missingSelection?.conflict_count) > 0 || Number(missingSelection?.invalid_count) > 0) && <p role="alert" className="text-xs text-amber-800 dark:text-amber-300">Há pendências sem associação. Os cards e as etiquetas mostram somente os faltantes identificados; confira as divergências na conciliação.</p>}
@@ -462,15 +477,15 @@ export default function OrderConsultation() {
 
         <div aria-label="Seleção de peças" className="space-y-3 border-b border-border/60 bg-secondary/10 p-4">
           <div className="flex flex-wrap items-center gap-3">
-            <p role="status" className="text-sm font-semibold">{number(selectedIds.length)} item(ns) selecionado(s)</p>{missingOnly && missingProjection?.documented && <p className="text-xs text-muted-foreground">Etiquetas e reposições desta seleção: {number(selectedPhysicalRows.length)} peça(s) físicas do PCP.</p>}
+            <p role="status" className="text-sm font-semibold">{number(selectedIds.length)} item(ns) selecionado(s)</p>{missingOnly && missingProjection?.documented && <p className="text-xs text-muted-foreground">Etiquetas: {number(selectedLabelRows.length)}. Peças físicas disponíveis para reposição: {number(selectedPhysicalRows.length)}.</p>}
             <Button variant="outline" size="sm" disabled={!canSelect || !rows.length} onClick={() => changeSelection(rows.map(row => row.id), !pageSelected)}>{pageSelected ? 'Desmarcar página' : 'Selecionar página'}</Button>
             <Button variant="outline" size="sm" disabled={!canSelect || !availableRows.length} onClick={() => changeSelection(availableRows.map(row => row.id), true)}>Selecionar todos do filtro</Button>
             <Button variant="ghost" size="sm" disabled={!canSelect || !selectedIds.length} onClick={() => setSelection({ scope: selectionScope, ids: [] })}>Limpar seleção</Button>
           </div>
           <div className="flex flex-wrap gap-2">
             {replacementPermission.data === true && <Button variant="outline" size="sm" className="gap-2 rounded-xl" disabled={!canRequestReplacement || !selectedPhysicalRows.length || selectedPhysicalRows.length > MAX_CONSULTATION_REPLACEMENTS} onClick={() => openReplacement(selectedIds)}><RotateCcw className="h-4 w-4" />Enviar seleção para reposição</Button>}
-            <Button size="sm" className="gap-2 rounded-xl" disabled={!canExport || !selectedPhysicalRows.length || selectedPhysicalRows.length > MAX_PIECE_LABELS || population === 'replacement'} onClick={() => exportLabels(true, selectedIds)}><Printer className="h-4 w-4" />Imprimir etiquetas selecionadas</Button>
-            <Button variant="outline" size="sm" className="gap-2 rounded-xl" disabled={!canExport || !selectedPhysicalRows.length || selectedPhysicalRows.length > MAX_PIECE_LABELS || population === 'replacement'} onClick={() => exportLabels(false, selectedIds)}><FileDown className="h-4 w-4" />Baixar etiquetas selecionadas</Button>
+            <Button size="sm" className="gap-2 rounded-xl" disabled={!canExport || !selectedLabelRows.length || selectedLabelRows.length > MAX_PIECE_LABELS || population === 'replacement'} onClick={() => exportLabels(true, selectedIds)}><Printer className="h-4 w-4" />Imprimir etiquetas selecionadas</Button>
+            <Button variant="outline" size="sm" className="gap-2 rounded-xl" disabled={!canExport || !selectedLabelRows.length || selectedLabelRows.length > MAX_PIECE_LABELS || population === 'replacement'} onClick={() => exportLabels(false, selectedIds)}><FileDown className="h-4 w-4" />Baixar etiquetas selecionadas</Button>
             <Button variant="outline" size="sm" className="gap-2 rounded-xl" disabled={!canExport || !selectedIds.length} onClick={() => exportPdf(false, selectedIds)}><FileDown className="h-4 w-4" />Relatório PDF da seleção</Button>
             <Button variant="outline" size="sm" className="gap-2 rounded-xl" disabled={!canExport || !selectedIds.length} onClick={() => exportPdf(true, selectedIds)}><Printer className="h-4 w-4" />Imprimir PDF da seleção</Button>
           </div>
@@ -479,7 +494,7 @@ export default function OrderConsultation() {
           {replacementPermission.data === true && <p className="text-xs text-muted-foreground">Reposição: até {MAX_CONSULTATION_REPLACEMENTS} peças por envio. Solicitações abertas são mantidas. Ao aplicar um novo CSV de faltantes deste lote, as peças presentes continuam em reposição e as ausentes são concluídas, com histórico.</p>}
           <p className="text-xs text-muted-foreground">Marque itens específicos, inclusive em páginas diferentes. Selecionar todos inclui também os resultados recolhidos. A seleção é limpa ao trocar de lote, pedido, setor, arquivo ou filtro. Etiquetas: {PIECE_LABEL_FORMAT.label}, até {MAX_PIECE_LABELS} por PDF, uma por página em sequência. Relatório: A4 vertical.</p>
           <LabelFeedChoice value={feedOrientation} onChange={setFeedOrientation} disabled={exporting} />
-          {selectedPhysicalRows.length > MAX_PIECE_LABELS && <p role="alert" className="text-xs text-amber-700 dark:text-amber-300">Há mais de {MAX_PIECE_LABELS} itens selecionados. Reduza a seleção para etiquetas; o relatório PDF continua disponível.</p>}
+          {selectedLabelRows.length > MAX_PIECE_LABELS && <p role="alert" className="text-xs text-amber-700 dark:text-amber-300">Há mais de {MAX_PIECE_LABELS} itens selecionados. Reduza a seleção para etiquetas; o relatório PDF continua disponível.</p>}
         </div>
         <div className="md:overflow-x-auto"><table className="block w-full text-left text-sm md:table md:min-w-[820px]">
           <thead className="hidden bg-secondary/40 text-xs text-muted-foreground md:table-header-group"><tr><th scope="col" className="px-4 py-3"><input type="checkbox" aria-label="Selecionar peças desta página" checked={pageSelected} disabled={!canSelect || !rows.length} onChange={e => changeSelection(rows.map(row => row.id), e.target.checked)} className="h-4 w-4 accent-primary" /></th>{['Pedido / Rastreabilidade','Peça / Ambiente','Medidas (mm)','Destaques','Situação',''].map((heading,index) => <th scope="col" key={index} className="px-4 py-3 font-medium">{heading || <span className="sr-only">Detalhes</span>}</th>)}</tr></thead>
@@ -514,7 +529,7 @@ export default function OrderConsultation() {
     <Dialog open={labelsOpen} onOpenChange={open => { if (!exporting) setLabelsOpen(open); }}>
       <DialogContent>
         <DialogHeader><DialogTitle>Etiquetas {PIECE_LABEL_FORMAT.label}</DialogTitle><DialogDescription>PDF no tamanho físico da etiqueta, com Pedido e Lote em destaque, dados reais da peça, códigos vetoriais de usinagem e rastreabilidade e desenho ou esquema dimensional.</DialogDescription></DialogHeader>
-        <p className="text-sm">{number(printableRows.length)} peça(s) físicas do PCP disponíveis nos filtros atuais. Os produtos do CSV sem vínculo físico continuam no relatório de faltantes.</p>
+        <p className="text-sm">{number(printableRows.length)} etiqueta(s) disponíveis nos filtros atuais. Produtos do CSV sem vínculo físico passam por revisão e usam esquema ilustrativo, sem código de coleta.</p>
         <div className="grid grid-cols-2 gap-4">
           <label className="space-y-2 text-sm font-medium">Primeira etiqueta<Input aria-label="Primeira etiqueta" type="number" min="1" max={printableRows.length || 1} value={labelStart} disabled={exporting} onChange={e => setLabelStart(e.target.value)} /></label>
           <label className="space-y-2 text-sm font-medium">Última etiqueta<Input aria-label="Última etiqueta" type="number" min={labelStart || 1} max={printableRows.length || 1} value={labelEnd} disabled={exporting} onChange={e => setLabelEnd(e.target.value)} /></label>
@@ -535,6 +550,7 @@ export default function OrderConsultation() {
               <PieceIdentity piece={selectedPiece} horizontal showLot />
               <div className="flex flex-wrap items-start justify-between gap-2"><h3 className="min-w-0 flex-1 basis-72 break-words text-sm font-semibold">{selectedPiece.piece_name}</h3><PieceTags piece={selectedPiece} /></div>
               {selectedPiece.is_documented_missing && <p className="text-xs">Arquivo: <strong>{selectedPiece.source_file_name}</strong> · Linha {selectedPiece.source_row} · Item: <strong>{selectedPiece.source_item_code || 'Não informado'}</strong> · Cliente: <strong>{selectedPiece.source_customer || 'Não informado'}</strong></p>}
+              {sourceOrderPiece && <Link className="text-sm font-medium text-primary underline" to={`/consulta-pedidos?kind=order&id=${encodeURIComponent(sourceOrderPiece.production_order_id)}&source=pcp`}>Consultar componentes do pedido {selectedPiece.order_number} no PCP</Link>}
             </div>
             <div className="grid gap-3 md:grid-cols-2">
               <div className="min-w-0 space-y-3">
@@ -561,7 +577,7 @@ export default function OrderConsultation() {
           {selectedPiece.is_replacement && <p className="shrink-0 text-xs text-muted-foreground">A etiqueta de reposição deve ser emitida no fluxo de Reposição, com registro da via e do motivo. O relatório PDF da peça está disponível.</p>}
           <DialogFooter className="shrink-0 flex-wrap gap-2 border-t border-border/60 pt-3 sm:space-x-0">
             {replacementPermission.data === true && <Button variant="outline" disabled={!canRequestReplacement || !detailPhysicalRows.length} onClick={() => openReplacement([selectedPiece.id])} className="gap-2 rounded-xl"><RotateCcw className="h-4 w-4" />Enviar peça para reposição</Button>}
-            <Button disabled={!canExport || selectedPiece.is_replacement || !detailPhysicalRows.length} onClick={() => exportLabels(true, [selectedPiece.id])} className="gap-2 rounded-xl"><Printer className="h-4 w-4" />Imprimir etiqueta</Button>
+            <Button disabled={!canExport || selectedPiece.is_replacement || !labelActionRows([selectedPiece.id]).length} onClick={() => exportLabels(true, [selectedPiece.id])} className="gap-2 rounded-xl"><Printer className="h-4 w-4" />Imprimir etiqueta</Button>
             <Button variant="outline" disabled={!canExport} onClick={() => exportPdf(false, [selectedPiece.id])} className="gap-2 rounded-xl"><FileDown className="h-4 w-4" />Relatório PDF da peça</Button>
             <Button variant="outline" disabled={!canExport} onClick={() => exportPdf(true, [selectedPiece.id])} className="gap-2 rounded-xl"><Printer className="h-4 w-4" />Imprimir relatório da peça</Button>
             <DialogClose asChild><Button variant="outline" className="rounded-xl">Fechar detalhes</Button></DialogClose>
@@ -570,6 +586,10 @@ export default function OrderConsultation() {
         </>}
       </DialogContent>
     </Dialog>
+    {referenceLabelRequest?.scope === selectionScope && <DocumentedLabelReview key={`${selectionScope}:${referenceLabelRequest.ids?.join(',') || 'interval'}`} request={referenceLabelRequest} onClose={() => setReferenceLabelRequest(null)} onGenerate={measurements => {
+      const request = referenceLabelRequest; setReferenceLabelRequest(null);
+      exportLabels(request.print, request.ids, { scope: request.scope, measurements });
+    }} />}
   </div>;
 }
 function LabelFeedChoice({ value, onChange, disabled }) {

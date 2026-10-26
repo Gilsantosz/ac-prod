@@ -4,6 +4,7 @@ import { pieceMaterialAppearance } from './pieceMaterialAppearance.mjs';
 import { imageReference } from './pcpImageMatching.mjs';
 import { PIECE_LABEL_FORMAT } from './pieceLabelFormat.mjs';
 import { pieceProjectSpecification } from './pieceProjectSpecification.mjs';
+import { documentedReferenceDimensions } from './documentedLabelReference.mjs';
 
 export const MAX_PIECE_LABELS = 200;
 const text = value => String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
@@ -11,7 +12,7 @@ const absent = value => text(value) || 'Não informado';
 const positive = value => value !== null && text(value) !== '' && Number.isFinite(Number(value)) && Number(value) > 0;
 export const labelSourceKey = (batch, code) => `${batch}:${code}`;
 
-export function selectPieceLabels(input, { start = 1, end } = {}) {
+export function selectPieceLabels(input, { start = 1, end, allowDocumentedReferences = false, referenceMeasurements = {} } = {}) {
   if (input.filters?.population === 'replacement') throw new Error('Gere etiquetas de reposição no fluxo de Reposição, que registra a via e o motivo de reimpressão.');
   const report = buildOrderConsultationReport(input); // Same permission scope, filters and complete-snapshot contract.
   const all = filterConsultationRows(input.snapshot, input.filters || {});
@@ -21,8 +22,9 @@ export function selectPieceLabels(input, { start = 1, end } = {}) {
     throw new Error(`Confira o intervalo: de 1 a ${all.length}, com até ${MAX_PIECE_LABELS} etiquetas por arquivo.`);
   }
   const pieces = all.slice(start - 1, end);
-  if (pieces.some(piece => piece.is_documented_missing)) throw new Error('Produtos informados no CSV precisam ser vinculados às peças físicas do PCP antes de emitir etiquetas.');
+  if (!allowDocumentedReferences && pieces.some(piece => piece.is_documented_missing)) throw new Error('Produtos informados no CSV precisam ser vinculados às peças físicas do PCP antes de emitir etiquetas.');
   return { pieces: JSON.parse(JSON.stringify(pieces)), start, end, total: all.length,
+    allowDocumentedReferences, referenceMeasurements,
     generatedAt: report.generatedAt, filename: report.filename.replace('consulta-', `etiquetas-${PIECE_LABEL_FORMAT.width}x${PIECE_LABEL_FORMAT.height}-`).replace('.pdf', `-${start}-${end}.pdf`) };
 }
 
@@ -35,7 +37,20 @@ export function buildPieceLabelData(selection, sources = []) {
   }
   const emitted = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'medium' }).format(selection.generatedAt);
   return selection.pieces.map((p, index) => {
-    if (p.is_documented_missing) throw new Error('Produtos informados no CSV precisam ser vinculados às peças físicas do PCP antes de emitir etiquetas.');
+    if (p.is_documented_missing) {
+      if (!selection.allowDocumentedReferences) throw new Error('Produtos informados no CSV precisam ser vinculados às peças físicas do PCP antes de emitir etiquetas.');
+      if (!p.source_import_id || !Number.isSafeInteger(p.source_row) || p.source_row < 1 || !text(p.source_file_name)) throw new Error('Origem do produto do CSV incompleta. Atualize os faltantes.');
+      const dims = documentedReferenceDimensions(p, selection.referenceMeasurements?.[p.id]);
+      return { V: 1, DOCUMENTO_CSV: true, PEDIDO: absent(p.source_order_number || p.order_number), LOTE: absent(p.source_lot_code || p.general_lot_code),
+        SEQ_PCP: 'Não informada', EMITIDA_EM: emitted, ETIQUETA: `${selection.start + index}/${selection.total}`,
+        CLIENTE: absent(p.source_customer || p.customer_name), AMBIENTE: absent(p.environment), PECA: absent(p.source_description || p.piece_name),
+        MATERIAL: 'Não informado', COR: 'Não informada', CAVA: 'Não informada', MATERIA_PRIMA: '',
+        MEDIDAS_MM: { C: dims.length, L: dims.width, E: dims.thickness }, QTD: p.source_quantity || p.quantity || 'Não informada',
+        MODULO: absent(p.source_item_code), ID_PCP: `CSV linha ${p.source_row}`, ROTEIRO: ['Produto do CSV — sem roteiro físico confirmado'],
+        USINAGEM: '', USINAGEM_LADO_A: '', USINAGEM_LADO_B: '', RASTREABILIDADE: '', IDENTIFICACAO_INTERNA: '',
+        BORDAS: {}, ORIGEM_DESENHO: {}, VEIO: '', OBS: 'Identificação do produto do CSV; conferir projeto.',
+        ARQUIVO_ORIGEM: text(p.source_file_name), LINHA_ORIGEM: p.source_row, ITEM_ORIGEM: absent(p.source_item_code) };
+    }
     const source = sourceMap.get(labelSourceKey(p.pcp_import_batch_id, p.traceability_code));
     const imported = source?.normalized_payload || {};
     const cells = Array.isArray(source?.raw_cells) ? source.raw_cells : [];
