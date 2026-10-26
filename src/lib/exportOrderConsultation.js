@@ -10,6 +10,9 @@ import { beginWorkspaceExport } from '@/lib/workspaceExportGuard';
 import { getWorkspaceContext, workspaceError } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { assertReportRowLimit } from '@/lib/reports/reportDataUtils';
 import { formatConsultationMeasures } from './consultationMeasures.mjs';
+import { pieceProjectSpecification } from './pieceProjectSpecification.mjs';
+import { documentedReferenceDimensions } from './documentedLabelReference.mjs';
+import { createConsultationReportDrawingLoader, drawConsultationReportDrawing } from './consultationReportDrawings';
 
 const POPULATIONS = { original: 'Peças originais', replacement: 'Reposições' };
 const CATEGORIES = { all: 'Todas', special: 'Especiais', ...Object.fromEntries(CONSULTATION_CATEGORIES) };
@@ -30,6 +33,11 @@ export function buildOrderConsultationReport({ snapshot, sector, filters = {}, g
   const selected = filterConsultationRows(snapshot, { category, status, population, measureSearch });
   assertReportRowLimit({ tables: [{ rows: selected }] }, 'pdf');
   const rows = selected.map(piece => ({
+    drawingIdentity: !piece.is_documented_missing || piece.physical_identity_available ? {
+      id: piece.id, pcp_import_batch_id: piece.pcp_import_batch_id, traceability_code: piece.traceability_code,
+    } : null,
+    drawingMeasures: piece.is_documented_missing && !piece.physical_identity_available
+      ? documentedReferenceDimensions(piece) : (({ length, width, thickness }) => ({ length, width, thickness }))(pieceProjectSpecification(piece)),
     order: text(piece.order_number) || 'Não informado',
     documented: piece.is_documented_missing === true,
     sourceFile: text(piece.source_file_name), sourceRow: piece.source_row, sourceItem: text(piece.source_item_code),
@@ -63,7 +71,7 @@ export function buildOrderConsultationReport({ snapshot, sector, filters = {}, g
   };
 }
 
-export async function createOrderConsultationPdf(report, { logoDataUrl } = {}) {
+export async function createOrderConsultationPdf(report, { logoDataUrl, loadDrawing = async () => null } = {}) {
   for (const row of report.rows) {
     for (const code of [row.machiningA, row.machiningB, row.machining, row.physicalBarcode && row.traceability].filter(Boolean)) {
       if (code128PrintGeometry(code).width > 174) throw new Error(`O código ${code.slice(0, 40)} é longo demais para barras legíveis em A4. Confira o cadastro.`);
@@ -92,13 +100,8 @@ export async function createOrderConsultationPdf(report, { logoDataUrl } = {}) {
     }
     y += 2;
   };
-  paragraph(`Setor: ${report.sector} | Composição: ${report.filters.composition} | Categoria: ${report.filters.category} | Situação: ${report.filters.status} | Medidas: ${report.filters.measures || 'Todas'}`);
-  if (report.description) paragraph(`Descrição: ${report.description}`);
-  paragraph(`Dados consultados em: ${Number.isNaN(report.asOf.getTime()) ? 'Data não informada' : report.asOf.toLocaleString('pt-BR')}. Todos os registros do filtro estão incluídos, independentemente da página exibida na tela.`);
   if (report.archived) paragraph('Lote com detalhes arquivados: somente peças ativas disponíveis; não representa o total histórico arquivado.');
   if (report.invalidQuantities) paragraph(`Atenção: ${number(report.invalidQuantities)} registro(s) sem quantidade válida no filtro. Essas quantidades não integram o total de peças.`);
-  if (report.rows.some(row => row.documented)) paragraph('Faltantes declarados no arquivo oficial: uma linha por produto, com a quantidade original. Dados de rastreio e usinagem só aparecem quando há vínculo físico comprovado com o PCP.');
-  paragraph('Conclusão produtiva considera o roteiro anterior à embalagem/expedição, módulos fora da operação. Não significa pedido entregue. Categorias podem se sobrepor; cada registro é contado uma única vez.');
 
   const columns = [
     { label: 'Pedido /\nRastreabilidade', width: 26 }, { label: 'Peça / Ambiente /\nMaterial / Cor', width: 38 },
@@ -198,6 +201,16 @@ export async function createOrderConsultationPdf(report, { logoDataUrl } = {}) {
       y += height; offset += count;
       if (offset < lineCount) { addPage(); tableHeader(); }
     }
+    const drawingHeight = report.rows.length === 1 ? 84 : 64;
+    const drawingOnNewPage = y + drawingHeight > bottom;
+    if (drawingOnNewPage) addPage();
+    const vector = await loadDrawing(index);
+    drawConsultationReportDrawing(doc, row, vector, { x: margin, y, width, height: drawingHeight });
+    y += drawingHeight;
+    if (index < report.rows.length - 1 && (drawingOnNewPage || bottom - y < 30)) {
+      if (bottom - y < 30) addPage();
+      tableHeader();
+    }
   }
 
   drawBrandedPdfFooter(doc);
@@ -217,7 +230,8 @@ export async function exportOrderConsultationPdf(input, { print = false } = {}) 
       viewer.document.title = 'Preparando relatório PDF';
       viewer.document.body.textContent = 'Preparando relatório PDF com os filtros selecionados…';
     }
-    const doc = await createOrderConsultationPdf(report);
+    const loadDrawing = createConsultationReportDrawingLoader(report.rows, input.sector.id, assertWorkspace);
+    const doc = await createOrderConsultationPdf(report, { loadDrawing });
     assertWorkspace();
     if (viewer && !viewer.closed) {
       doc.autoPrint();

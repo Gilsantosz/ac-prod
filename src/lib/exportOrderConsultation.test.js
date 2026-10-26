@@ -38,6 +38,17 @@ beforeEach(() => { mocks.docs.length = 0; mocks.gate = null; mocks.headerStarted
 afterEach(() => { sectorRuntime.reset(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe('PDF da consulta com os filtros da página', () => {
+  it('removes the requested explanatory block and includes the complete vector drawing beside the piece data', async () => {
+    const report = buildOrderConsultationReport(input([piece(1, { machining_side_a: 'BAS00271586A', machining_side_b: 'BAS00271586B' })]));
+    const loadDrawing = vi.fn(async () => ({ width: 200, height: 180, rects: [[20,10,160,3],[0,150,200,30]] }));
+    const doc = await createOrderConsultationPdf(report, { loadDrawing });
+    const content = commands(doc);
+    expect(content).not.toContain('Setor:'); expect(content).not.toContain('Descri');
+    expect(content).not.toContain('Dados consultados'); expect(content).not.toContain('categorias podem');
+    expect(content).not.toContain('roteiro anterior');
+    expect(content).toContain('PCP'); expect(content).toContain('Desenho importado completo');
+    expect(loadDrawing).toHaveBeenCalledWith(0); expect(doc.getNumberOfPages()).toBe(1);
+  });
   it('prints all four dimensions in CSV order and applies the same measurement filter before pagination', async () => {
     const source = input(Array.from({ length: 70 }, (_, index) => piece(index + 1, {
       piece_name: index >= 60 ? 'LATERAL DIREITA GAVETA 450X96X15X96MM FREIJO IMPERIAL' : 'PEÇA 2600X120X18MM',

@@ -33,6 +33,23 @@ beforeEach(() => {
 });
 afterEach(() => { sectorRuntime.reset(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 describe('Etiquetas PDF vetoriais', () => {
+  it('prints a reviewed CSV reference with its source and no fabricated machine or collection barcode', async () => {
+    const row = { ...piece, id: 'csv:import:16', is_documented_missing: true, source_import_id: 'import', source_row: 16, source_file_name: '15940.csv',
+      source_item_code: 'TAMB01.00014226', source_description: 'TAMBURATO 1436X42X215MM 1436X215X42X215MM PEROLA ABSOLUTO', source_quantity: 1,
+      source_order_number: '146572', source_lot_code: '15940', source_customer: 'CLIENTE DE TESTE' };
+    const data = input(); data.snapshot.rows = decorateConsultationPieces([row]);
+    const selection = selectPieceLabels(data, { allowDocumentedReferences: true });
+    const reference = buildPieceLabelData(selection)[0];
+    expect(reference).toMatchObject({ DOCUMENTO_CSV: true, PEDIDO: '146572', LOTE: '15940', ITEM_ORIGEM: 'TAMB01.00014226',
+      MEDIDAS_MM: { C: 1436, L: 215, E: 42 }, USINAGEM: '', RASTREABILIDADE: '', ORIGEM_DESENHO: {} });
+    const [page] = await createPieceLabelPrintPages([reference], document);
+    expect(page.textContent).toContain('15940.csv'); expect(page.textContent).toContain('TAMB01.00014226');
+    expect(page.textContent).toContain('ETIQUETA DO PRODUTO INFORMADO NO CSV');
+    expect(page.querySelectorAll('path')).toHaveLength(0);
+    const drawingCaption = [...page.querySelectorAll('text')].find(node => node.textContent === '1.436 × 215 mm');
+    expect(Number(drawingCaption.getAttribute('y'))).toBeLessThan(50);
+    await expect(createPieceLabelsPdf([{ ...reference, MEDIDAS_MM: { C: null, L: null, E: null } }])).resolves.toBeDefined();
+  });
   it.each([
     ['Corte', 'Borda', 'Furação', 'Separação', 'Embalagem'],
     ['Corte', 'Borda', 'Usinagem CNC', 'Furação', 'Marcenaria', 'Separação', 'Embalagem'],

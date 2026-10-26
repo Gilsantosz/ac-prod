@@ -198,7 +198,7 @@ it('finds a hidden CSV product by its four source dimensions and keeps physical 
   const exported = mocks.pdf.mock.calls[0][0];
   expect(filterConsultationRows(exported.snapshot, exported.filters).map(piece => piece.source_row)).toEqual([19]);
 });
-it('shows all 19 declared missing units in 18 source records and exports every source product while labels use the physical PCP only', async () => {
+it('reviews source-only labels and includes them with the physical labels instead of omitting products', async () => {
   mocks.reconciliation = documentedMissing();
   const user = userEvent.setup(); renderPage();
   await screen.findByRole('button', { name: /Peças faltantes do CSV 19/ });
@@ -208,7 +208,12 @@ it('shows all 19 declared missing units in 18 source records and exports every s
   await user.click(screen.getByRole('button', { name: 'Selecionar todos do filtro', exact: true }));
   expect(screen.getByText('18 item(ns) selecionado(s)')).toBeVisible();
   await user.click(screen.getByRole('button', { name: 'Imprimir etiquetas selecionadas', exact: true }));
-  expect(mocks.labels.mock.calls[0][0].snapshot.rows.map(piece => piece.id)).toEqual([id(1)]);
+  expect(mocks.labels).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('checkbox', { name: /Conferi os produtos e as medidas/ }));
+  await user.click(screen.getByRole('button', { name: 'Gerar etiquetas conferidas' }));
+  expect(mocks.labels.mock.calls[0][0].snapshot.rows).toHaveLength(18);
+  expect(mocks.labels.mock.calls[0][0].snapshot.rows.some(piece => piece.id === id(1))).toBe(true);
+  expect(mocks.labels.mock.calls[0][1].allowDocumentedReferences).toBe(true);
   expect(mocks.labels.mock.calls[0][0].filters).toEqual({ category: 'all', status: 'all', population: 'original' });
   await user.click(screen.getByRole('button', { name: 'Baixar PDF', exact: true }));
   const document = mocks.pdf.mock.calls[0][0].snapshot;
@@ -222,23 +227,30 @@ it('shows all 19 declared missing units in 18 source records and exports every s
   await user.click(screen.getByRole('button', { name: 'Recolher produtos', exact: true }));
   expect(screen.getAllByRole('button', { name: /Ver detalhes da peça/ })).toHaveLength(3);
 });
-it('keeps a source-only product inspectable and printable in the report without enabling a fictitious physical label', async () => {
+it('lets a source-only product generate a reviewed reference label without enabling physical replacement', async () => {
   mocks.reconciliation = documentedMissing();
   const user = userEvent.setup(); renderPage();
   await screen.findByRole('button', { name: /Peças faltantes do CSV 19/ });
   await user.click(screen.getByRole('button', { name: 'Pivotante 1' }));
   await user.click(screen.getByRole('button', { name: 'Selecionar todos do filtro', exact: true }));
-  expect(screen.getByRole('button', { name: 'Imprimir etiquetas selecionadas', exact: true })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Imprimir etiquetas selecionadas', exact: true })).toBeEnabled();
   expect(screen.getByRole('button', { name: 'Relatório PDF da seleção', exact: true })).toBeEnabled();
   await user.click(screen.getByRole('button', { name: /Ver detalhes da peça/ }));
   const modal = within(screen.getByRole('dialog'));
   expect(modal.getByText('Item informado no CSV')).toBeVisible();
-  expect(modal.getByText(/Não há desenho de uma peça física única/)).toBeVisible();
-  expect(modal.getByRole('button', { name: 'Imprimir etiqueta', exact: true })).toBeDisabled();
+  expect(modal.getByText('Esquema ilustrativo do produto do CSV')).toBeVisible();
+  expect(modal.getByRole('button', { name: 'Imprimir etiqueta', exact: true })).toBeEnabled();
+  expect(modal.queryByRole('button', { name: 'Enviar peça para reposição' })).toBeNull();
   await user.click(modal.getByRole('button', { name: 'Relatório PDF da peça', exact: true }));
   expect(mocks.pdf.mock.calls[0][0].snapshot.rows).toHaveLength(1);
   expect(mocks.pdf.mock.calls[0][0].snapshot.rows[0].source_item_code).toBe('ITEM.1');
   expect(mocks.labels).not.toHaveBeenCalled();
+  await user.click(modal.getByRole('button', { name: 'Imprimir etiqueta', exact: true }));
+  expect(screen.getByRole('button', { name: 'Gerar etiquetas conferidas' })).toBeDisabled();
+  await user.click(screen.getByRole('checkbox', { name: /Conferi os produtos e as medidas/ }));
+  await user.click(screen.getByRole('button', { name: 'Gerar etiquetas conferidas' }));
+  expect(mocks.labels.mock.calls[0][0].snapshot.rows[0].source_item_code).toBe('ITEM.1');
+  expect(mocks.labels.mock.calls[0][1].allowDocumentedReferences).toBe(true);
 });
 
 it('refreshes the persisted CSV selection together with the lot instead of printing a previous file', async () => {
