@@ -7,9 +7,19 @@ export async function readAuditQuery(query,signal) {
   const before=getWorkspaceContext();
   if(!before?.id)throw new Error('Selecione um setor para consultar os logs.');
   if(signal?.aborted)throw new DOMException('Consulta cancelada.','AbortError');
-  const {data,error}=await query.abortSignal(signal);
+  // The SDK also retries GETs independently of React Query. Keep one attempt
+  // per user action and bound an unavailable connection to this screen.
+  const controller=new AbortController();let expired=false;
+  const onAbort=()=>controller.abort();
+  signal?.addEventListener('abort',onAbort,{once:true});
+  const timer=setTimeout(()=>{expired=true;controller.abort();},12000);
+  let result;
+  try { result=await query.retry(false).abortSignal(controller.signal); }
+  finally {clearTimeout(timer);signal?.removeEventListener('abort',onAbort);}
+  const {data,error}=result;
   const after=getWorkspaceContext();
   if(signal?.aborted)throw new DOMException('Consulta cancelada.','AbortError');
+  if(expired)throw new Error('A consulta dos logs demorou além do esperado. Tente atualizar ou reduza o período.');
   if(before.id!==after?.id || before.generation!==after?.generation)throw new Error('O setor mudou. Consulte os logs novamente.');
   if(error)throw new Error(error.code==='42501'?'Você não tem permissão para consultar estes logs neste setor.':'Não foi possível carregar os logs. Confira a conexão e tente novamente.');
   return data;
