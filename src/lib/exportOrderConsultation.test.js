@@ -3,7 +3,14 @@ import { buildOrderConsultationReport, createOrderConsultationPdf, exportOrderCo
 import { buildConsultationView, decorateConsultationPieces } from './orderConsultationModel.mjs';
 import { sectorRuntime } from './sectorWorkspaceRuntime.mjs';
 
-const mocks = vi.hoisted(() => ({ docs: [], gate: null, headerStarted: false }));
+const mocks = vi.hoisted(() => ({ docs: [], drawings: [], gate: null, headerStarted: false }));
+vi.mock('./consultationReportDrawings', async original => {
+  const actual = await original();
+  return { ...actual, drawConsultationReportDrawing: (doc, row, vector, bounds) => {
+    mocks.drawings.push({ row, vector, bounds, page: doc.internal.getCurrentPageInfo().pageNumber });
+    return actual.drawConsultationReportDrawing(doc, row, vector, bounds);
+  } };
+});
 vi.mock('jspdf', async original => {
   const actual = await original();
   return { ...actual, jsPDF: vi.fn(function (...args) {
@@ -34,7 +41,7 @@ const input = (rows = [piece(1)]) => ({
   sector, filters: {}, generatedAt: '2026-10-15T11:00:00Z',
 });
 const commands = doc => doc.internal.pages.flat().join('\n');
-beforeEach(() => { mocks.docs.length = 0; mocks.gate = null; mocks.headerStarted = false; sectorRuntime.reset(); });
+beforeEach(() => { mocks.docs.length = 0; mocks.drawings.length = 0; mocks.gate = null; mocks.headerStarted = false; sectorRuntime.reset(); });
 afterEach(() => { sectorRuntime.reset(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe('PDF da consulta com os filtros da página', () => {
@@ -46,8 +53,12 @@ describe('PDF da consulta com os filtros da página', () => {
     expect(content).not.toContain('Setor:'); expect(content).not.toContain('Descri');
     expect(content).not.toContain('Dados consultados'); expect(content).not.toContain('categorias podem');
     expect(content).not.toContain('roteiro anterior');
-    expect(content).toContain('PCP'); expect(content).toContain('Desenho importado completo');
+    expect(content).toContain('PCP'); expect(content).toContain('Completo');
     expect(loadDrawing).toHaveBeenCalledWith(0); expect(doc.getNumberOfPages()).toBe(1);
+    expect(mocks.drawings).toHaveLength(1);
+    expect(mocks.drawings[0].bounds.x).toBe(158);
+    expect(mocks.drawings[0].bounds.width).toBeCloseTo(38);
+    expect(mocks.drawings[0].bounds.y).toBeLessThan(140);
   });
   it('prints all four dimensions in CSV order and applies the same measurement filter before pagination', async () => {
     const source = input(Array.from({ length: 70 }, (_, index) => piece(index + 1, {
@@ -133,6 +144,10 @@ describe('PDF da consulta com os filtros da página', () => {
     expect(content).toContain('FIM_DA_DESCRICAO');
     expect(content.includes('00145898')).toBe(true);
     for (let i = 1; i <= 61; i++) expect(content).toContain(String(i).padStart(12, '0'));
+    expect(mocks.drawings).toHaveLength(61);
+    for (const { bounds } of mocks.drawings) {
+      expect(bounds.x).toBe(158); expect(bounds.y + bounds.height).toBeLessThanOrEqual(278.01);
+    }
     expect(content).toContain(`Pagina ${doc.getNumberOfPages()}/${doc.getNumberOfPages()}`);
   });
 

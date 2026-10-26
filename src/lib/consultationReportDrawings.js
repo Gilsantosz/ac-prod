@@ -34,9 +34,9 @@ export function createConsultationReportDrawingLoader(rows, sectorId, assertWork
 
 export function drawConsultationReportDrawing(doc, row, vectorData, { x, y, width, height }) {
   const vector = pieceDrawingVector(vectorData);
-  doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.setTextColor(...REPORT_BRAND.ink);
-  doc.text(`${vector ? 'Desenho da peça · PCP' : 'Esquema ilustrativo · conferir projeto'} | Pedido ${row.order}`, x + 2, y + 5);
-  const area = { x: x + 4, y: y + 9, width: width - 8, height: height - 18 };
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(7); doc.setTextColor(...REPORT_BRAND.ink);
+  doc.text(vector ? 'Desenho da peça · PCP' : 'Esquema ilustrativo', x + 1, y + 4.5);
+  const area = { x: x + 1, y: y + 7, width: width - 2, height: height - 14 };
   if (vector) {
     const scale = Math.min(area.width / vector.width, area.height / vector.height);
     const left = area.x + (area.width - vector.width * scale) / 2;
@@ -45,18 +45,18 @@ export function drawConsultationReportDrawing(doc, row, vectorData, { x, y, widt
     for (const [rx, ry, w, h] of vectorData.rects) doc.rect(left + rx * scale, top + ry * scale, w * scale, h * scale, 'F');
   } else {
     const box = pieceDrawingSchematic(row.drawingMeasures || {});
-    const scale = box ? Math.min((area.width - 16) / Number(row.drawingMeasures.length), (area.height - 8) / Number(row.drawingMeasures.width)) : null;
+    const scale = box ? Math.min((area.width - 8) / Number(row.drawingMeasures.length), (area.height - 8) / Number(row.drawingMeasures.width)) : null;
     const w = box ? Number(row.drawingMeasures.length) * scale : area.width * .6;
     const h = box ? Number(row.drawingMeasures.width) * scale : area.height * .6;
     const left = area.x + (area.width - w) / 2, top = area.y + (area.height - h) / 2;
     doc.setDrawColor(0, 0, 0); doc.setLineWidth(.3); doc.rect(left, top, w, h);
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(8);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(6.5);
     const measure = value => Number(value).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + ' mm';
     if (box) {
       doc.text(measure(row.drawingMeasures.length), left + w / 2, top - 2, { align: 'center' });
       doc.text(measure(row.drawingMeasures.width), left - 2, top + h / 2, { angle: 90, align: 'center' });
     }
   }
-  doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(...REPORT_BRAND.muted);
-  doc.text(vector ? 'Desenho importado completo · sem escala' : 'DESENHO NÃO OFICIAL · sem escala · não representa furos ou usinagens', x + 2, y + height - 3);
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(6); doc.setTextColor(...REPORT_BRAND.muted);
+  doc.text(vector ? 'Completo · sem escala' : 'Conferir projeto · sem escala', x + 1, y + height - 2);
 }

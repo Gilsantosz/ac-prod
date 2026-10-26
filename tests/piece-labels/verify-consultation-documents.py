@@ -13,7 +13,7 @@ for width in [1280, 390]:
     text = '\n'.join(page.extract_text() for page in reader.pages)
     for removed in ['Setor:', 'Descrição: Seleção', 'Dados consultados em:', 'Conclusão produtiva considera', 'Categorias podem se sobrepor']:
         assert removed not in text, removed
-    assert 'Desenho importado completo' in text
+    assert 'Completo' in text
     assert len(reader.pages) == 1
     doc = pdfium.PdfDocument(path)
     image = doc[0].render(scale=203 / 72).to_pil().convert('RGB')
