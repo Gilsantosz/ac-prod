@@ -7,7 +7,7 @@ import { decorateConsultationPieces } from '@/lib/orderConsultationModel.mjs';
 import OrderConsultation from './OrderConsultation';
 const mocks = vi.hoisted(() => ({ workspace: { context: null }, load: vi.fn(), request: vi.fn(), capability: vi.fn() }));
 vi.mock('@/components/sectors/SectorWorkspace', () => ({ useSectorWorkspace: () => mocks.workspace }));
-vi.mock('@/lib/orderConsultationService', () => ({ searchOrderConsultation: vi.fn(), loadOrderConsultation: mocks.load, listOngoingConsultationLots: vi.fn() }));
+vi.mock('@/lib/orderConsultationService', () => ({ searchOrderConsultation: vi.fn(), loadOrderConsultation: mocks.load, listOngoingConsultationLots: async () => ({ options: [], has_more: false }) }));
 vi.mock('@/lib/exportOrderConsultation', () => ({ exportOrderConsultationPdf: vi.fn() }));
 vi.mock('@/lib/exportPieceLabels', () => ({ exportPieceLabels: vi.fn() }));
 vi.mock('@/lib/consultationReplacementService', () => ({ canRequestConsultationReplacements: mocks.capability, requestConsultationReplacements: mocks.request, MAX_CONSULTATION_REPLACEMENTS: 200 }));

@@ -9,7 +9,7 @@ import PieceDrawingPreview from '@/components/consultation/PieceDrawingPreview';
 
 const mocks = vi.hoisted(() => ({ workspace: { context: null }, load: vi.fn(), pdf: vi.fn(), labels: vi.fn(), drawing: vi.fn() }));
 vi.mock('@/components/sectors/SectorWorkspace', () => ({ useSectorWorkspace: () => mocks.workspace }));
-vi.mock('@/lib/orderConsultationService', () => ({ searchOrderConsultation: vi.fn(), loadOrderConsultation: mocks.load, listOngoingConsultationLots: vi.fn() }));
+vi.mock('@/lib/orderConsultationService', () => ({ searchOrderConsultation: vi.fn(), loadOrderConsultation: mocks.load, listOngoingConsultationLots: async () => ({ options: [], has_more: false }) }));
 vi.mock('@/lib/exportOrderConsultation', () => ({ exportOrderConsultationPdf: mocks.pdf }));
 vi.mock('@/lib/exportPieceLabels', () => ({ exportPieceLabels: mocks.labels }));
 vi.mock('@/lib/consultationReplacementService', () => ({ canRequestConsultationReplacements: () => Promise.resolve(false), requestConsultationReplacements: vi.fn(), MAX_CONSULTATION_REPLACEMENTS: 200 }));

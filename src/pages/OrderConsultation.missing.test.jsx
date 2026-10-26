@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({ load: vi.fn(), pdf: vi.fn(), labels: vi.fn(), 
 const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const sector = { id: id(900), generation: 1, name: 'LSM' };
 vi.mock('@/components/sectors/SectorWorkspace', () => ({ useSectorWorkspace: () => ({ context: sector }) }));
-vi.mock('@/lib/orderConsultationService', () => ({ loadOrderConsultation: mocks.load, searchOrderConsultation: vi.fn(), listOngoingConsultationLots: vi.fn() }));
+vi.mock('@/lib/orderConsultationService', () => ({ loadOrderConsultation: mocks.load, searchOrderConsultation: vi.fn(), listOngoingConsultationLots: async () => ({ options: [], has_more: false }) }));
 vi.mock('@/lib/exportOrderConsultation', () => ({ exportOrderConsultationPdf: mocks.pdf }));
 vi.mock('@/lib/exportPieceLabels', () => ({ exportPieceLabels: mocks.labels }));
 vi.mock('@/components/consultation/ExternalPackagingPanel', async () => {

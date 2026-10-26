@@ -62,7 +62,11 @@ Deno.serve(async request => {
       ]);
       const authorizedContacts=contacts.filter((c:any)=>cellsAllowed(c.managed_cells)).map((c:any)=>({...c,kind:'contact'}));
       const removedRecipients=[...recipients.filter((r:any)=>removedProfiles.includes(r.id)).map((r:any)=>({id:r.id,name:r.name,kind:'profile'})),...removedContacts.filter((r:any)=>cellsAllowed(r.managed_cells)).map((r:any)=>({id:r.id,name:r.name,kind:'contact'}))];
-      return response({ success: true, sector: context, configured: Boolean(config.token), tokenVersion: config.tokenVersion, capacityConfirmed: config.capacityConfirmed, canConfigureBot: profile.role === 'admin', botUsername: webhook.botUsername, webhookReady:webhook.webhookReady, recipients:recipients.filter((r:any)=>!removedProfiles.includes(r.id)), contacts:authorizedContacts, removedRecipients, groups, destinations, schedules: schedules.filter((s: any) => !s.filter_snapshot?.contact_test && cellsAllowed(s.cell_filter)), runs: runs.filter((r: any) => !r.distribution_snapshot && !r.duplicateRunId && cellsAllowed(r.filters?.cells)) }, 200, cors);
+      // Sector-wide automation can be active while this supervisor cannot open
+      // its broader report. Expose status only, never its audience or contents.
+      const restrictedSchedules=schedules.filter((s:any)=>!s.filter_snapshot?.contact_test && !s.cell_filter?.length && !cellsAllowed(s.cell_filter))
+        .map((s:any)=>({id:s.id,enabled:s.enabled,time_local:s.time_local,timezone:s.timezone,next_run_at:s.next_run_at,last_sent_at:s.last_sent_at}));
+      return response({ success: true, sector: context, configured: Boolean(config.token), tokenVersion: config.tokenVersion, capacityConfirmed: config.capacityConfirmed, canConfigureBot: profile.role === 'admin', botUsername: webhook.botUsername, webhookReady:webhook.webhookReady, recipients:recipients.filter((r:any)=>!removedProfiles.includes(r.id)), contacts:authorizedContacts, removedRecipients, groups, destinations, restrictedSchedules, schedules: schedules.filter((s: any) => !s.filter_snapshot?.contact_test && cellsAllowed(s.cell_filter)), runs: runs.filter((r: any) => !r.distribution_snapshot && !r.duplicateRunId && cellsAllowed(r.filters?.cells)) }, 200, cors);
     }
     if (body.action === 'preview_message') {
       const permitted=await checked(client.rpc('report_message_recipient_cells_v1',{p_actor:actor,p_sector:sector,p_profile:body.profileId || null,p_contact:body.contactId || null}));
@@ -119,7 +123,10 @@ Deno.serve(async request => {
     if (body.action === 'test_recipient') {
       const dest=await checked(client.from('telegram_destinations').select('*').eq('id',body.id).single());
       if (!(dest.profile_id || dest.contact_id) || !dest.link_verified_at) throw new Error('TELEGRAM_RECIPIENT_NOT_READY');
-      const saved=await checked(client.from('report_schedules').insert({name:`Teste Telegram: ${dest.name}`,channel:'telegram',format:'text',report_type:'daily_production',report_types:['daily_production'],recipient_profile_ids:dest.profile_id?[dest.profile_id]:[],recipient_contact_ids:dest.contact_id?[dest.contact_id]:[],recipient_group_ids:[],frequency:'daily',time_local:'07:00',timezone:'America/Sao_Paulo',period_mode:'previous_day',enabled:false,created_by:actor,filter_snapshot:{contact_test:true}}).select('id').single());
+      const cells=await checked(client.rpc('report_message_recipient_cells_v1',{p_actor:actor,p_sector:sector,p_profile:dest.profile_id || null,p_contact:dest.contact_id || null}));
+      if (!Array.isArray(cells) || !cells.length) throw new Error('REPORT_RECIPIENT_CELL_DENIED');
+      if (!cellsAllowed(cells)) throw new Error('REPORT_CELL_DENIED');
+      const saved=await checked(client.from('report_schedules').insert({name:`Teste Telegram: ${dest.name}`,channel:'telegram',format:'text',report_type:'daily_production',report_types:['daily_production'],recipient_profile_ids:dest.profile_id?[dest.profile_id]:[],recipient_contact_ids:dest.contact_id?[dest.contact_id]:[],recipient_group_ids:[],cell_filter:cells,frequency:'daily',time_local:'07:00',timezone:'America/Sao_Paulo',period_mode:'previous_day',enabled:false,created_by:actor,filter_snapshot:{contact_test:true}}).select('id').single());
       const testSchedule=await scheduleById(saved.id);
       const batch=await prepareTelegramBatch(client,testSchedule,context,{actor,test:true,attemptKey:saved.id});
       const delivered=await deliverTelegramBatch(client,batch.parent,{actor,manual:true});

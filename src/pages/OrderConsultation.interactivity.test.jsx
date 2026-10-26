@@ -9,7 +9,7 @@ import OrderConsultation from './OrderConsultation';
 const mocks = vi.hoisted(() => ({ workspace: { context: null }, load: vi.fn(), pdf: vi.fn(), labels: vi.fn(),
   reconciliation: null, notify: null, applied: null, autoReconciliation: true, replacement: vi.fn(), readOnly: false }));
 vi.mock('@/components/sectors/SectorWorkspace', () => ({ useSectorWorkspace: () => mocks.workspace }));
-vi.mock('@/lib/orderConsultationService', () => ({ loadOrderConsultation: mocks.load, searchOrderConsultation: vi.fn(), listOngoingConsultationLots: vi.fn() }));
+vi.mock('@/lib/orderConsultationService', () => ({ loadOrderConsultation: mocks.load, searchOrderConsultation: vi.fn(), listOngoingConsultationLots: async () => ({ options: [], has_more: false }) }));
 vi.mock('@/lib/exportOrderConsultation', () => ({ exportOrderConsultationPdf: mocks.pdf }));
 vi.mock('@/lib/exportPieceLabels', () => ({ exportPieceLabels: mocks.labels }));
 vi.mock('@/lib/consultationReplacementService', () => ({ canRequestConsultationReplacements: () => Promise.resolve(true), requestConsultationReplacements: mocks.replacement, MAX_CONSULTATION_REPLACEMENTS: 200 }));
