@@ -30,6 +30,61 @@ beforeEach(() => {
   mocks.recipients.mockReset().mockImplementation(async () => ({ rows: [{ id: '00000000-0000-4000-8000-000000000010', name: 'Pessoa autorizada A' }, { id: '00000000-0000-4000-8000-000000000011', name: 'Pessoa autorizada B' }], has_more: false, sector_id: mocks.sector.id, sector_generation: mocks.sector.generation }));
 });
 describe('consulta móvel de peças', () => {
+  it('shows editable measures immediately with the phone decimal keyboard and no request until submission', () => {
+    mount();
+    const group = screen.getByRole('group', { name: 'Medidas da peça (mm)' });
+    for (const name of ['Comprimento (mm)', 'Largura (mm)', 'Espessura (mm)']) {
+      expect(within(group).getByLabelText(name)).toBeVisible();
+      expect(within(group).getByLabelText(name)).toHaveAttribute('inputmode', 'decimal');
+      expect(within(group).getByLabelText(name)).toHaveAttribute('enterkeyhint', 'search');
+    }
+    expect(screen.getByRole('button', { name: /Outros filtros/ })).toHaveAttribute('aria-expanded', 'false');
+    expect(mocks.search).not.toHaveBeenCalled();
+  });
+  it('searches only the typed measures with Enter and displays the corresponding piece, order and lot', async () => {
+    mount();
+    await userEvent.type(screen.getByLabelText('Comprimento (mm)'), '700');
+    await userEvent.type(screen.getByLabelText('Largura (mm)'), '590');
+    expect(mocks.search).not.toHaveBeenCalled();
+    await userEvent.type(screen.getByLabelText('Espessura (mm)'), '15{Enter}');
+    expect(await screen.findByRole('button', { name: /Conferir esta peça/ })).toHaveTextContent('LATERAL ESQUERDA');
+    expect(mocks.search).toHaveBeenCalledExactlyOnceWith({ query: '', filters: { length: 700, width: 590, thickness: 15 }, limit: 20, offset: 0, sectorId: mocks.sector.id }, expect.any(AbortSignal));
+    expect(screen.getByText(/Medidas consultadas:/)).toHaveTextContent('Comprimento: 700 mm · Largura: 590 mm · Espessura: 15 mm');
+    expect(await screen.findByText('Pedido 143364 · Lote 15783')).toBeVisible();
+    expect(screen.getByRole('region', { name: 'Conferência da peça selecionada' })).toHaveTextContent('CLIENTE TESTE');
+    expect(mocks.save).not.toHaveBeenCalled(); expect(mocks.print).not.toHaveBeenCalled();
+  });
+  it('accepts one short or decimal dimension without requiring a code or the other dimensions', async () => {
+    mocks.search.mockResolvedValue(answer([]));
+    mount();
+    await userEvent.type(screen.getByLabelText('Largura (mm)'), '96,5');
+    await userEvent.click(screen.getByRole('button', { name: 'Consultar', exact: true }));
+    await screen.findByText(/Nenhuma peça corresponde/);
+    expect(mocks.search.mock.calls[0][0]).toMatchObject({ query: '', filters: { width: 96.5 } });
+    expect(screen.getByText(/Medidas consultadas:/)).toHaveTextContent('Largura: 96,5 mm');
+    expect(mocks.load).not.toHaveBeenCalled();
+  });
+  it('retains the submitted measurements in pagination and the result summary when the inputs are edited', async () => {
+    mocks.search.mockResolvedValue({ ...answer([row, { ...row, id: '00000000-0000-4000-8000-000000000002' }]), has_more: true });
+    mount();
+    await userEvent.type(screen.getByLabelText('Comprimento (mm)'), '700');
+    await userEvent.click(screen.getByRole('button', { name: 'Consultar', exact: true }));
+    await screen.findByText(/Medidas consultadas:/);
+    await userEvent.clear(screen.getByLabelText('Comprimento (mm)'));
+    await userEvent.type(screen.getByLabelText('Comprimento (mm)'), '800');
+    expect(screen.getByText(/Medidas consultadas:/)).toHaveTextContent('Comprimento: 700 mm');
+    await userEvent.click(screen.getByRole('button', { name: /Próxima/ }));
+    await waitFor(() => expect(mocks.search).toHaveBeenCalledTimes(2));
+    expect(mocks.search.mock.lastCall[0]).toMatchObject({ query: '', filters: { length: 700 }, offset: 20 });
+  });
+  it('rejects an invalid measure locally and keeps it editable without querying or altering production', async () => {
+    mount();
+    await userEvent.type(screen.getByLabelText('Comprimento (mm)'), '-5');
+    await userEvent.click(screen.getByRole('button', { name: 'Consultar', exact: true }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('medidas positivas em milímetros');
+    expect(screen.getByLabelText('Comprimento (mm)')).toHaveValue('-5');
+    expect(mocks.search).not.toHaveBeenCalled(); expect(mocks.save).not.toHaveBeenCalled();
+  });
   it('shows the imported Item separately and never treats it as an absent A/B machining program', async () => {
     mocks.search.mockResolvedValue(answer([{ ...row, piece_code: 'FUN01.000232339', machining_code: 'FUN01.000232339', machining_side_a: null, machining_side_b: null }]));
     mount(); const card = await find();
@@ -55,7 +110,7 @@ describe('consulta móvel de peças', () => {
     expect(mocks.load).not.toHaveBeenCalled(); expect(mocks.print).not.toHaveBeenCalled();
   });
   it('uses all reviewed filters, including positive typed measures, only when submitting', async () => {
-    mount(); await userEvent.click(screen.getByRole('button', { name: /Filtros e medidas reais/ }));
+    mount(); await userEvent.click(screen.getByRole('button', { name: /Outros filtros/ }));
     await userEvent.type(screen.getByLabelText('Cliente'), 'CLIENTE TESTE');
     await userEvent.type(screen.getByLabelText('Lote'), '015783');
     await userEvent.type(screen.getByLabelText('Comprimento (mm)'), '700');
@@ -180,3 +235,4 @@ describe('consulta móvel de peças', () => {
     expect(await screen.findByText(/Compartilhada também com 2 usuário\(s\) escolhido\(s\)/)).toBeVisible(); expect(mocks.print).not.toHaveBeenCalled();
   });
 });
+
