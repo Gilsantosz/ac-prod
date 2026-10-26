@@ -114,7 +114,7 @@ describe('ongoing lot quick access', () => {
     expect(screen.queryByRole('button', { name: 'Lotes anteriores' })).not.toBeInTheDocument();
     expect(mocks.load).not.toHaveBeenCalled();
   });
-  it('never loads card metadata without a sector or when opening an existing detail link', async () => {
+  it('requires a sector and loads only shortcut metadata alongside a direct detail link', async () => {
     mocks.workspace.context = null;
     const rendered = renderPage();
     expect(mocks.ongoing).not.toHaveBeenCalled();
@@ -123,7 +123,31 @@ describe('ongoing lot quick access', () => {
     mocks.workspace.context = { id: sectorId, generation: 1, name: 'LSM' };
     renderPage(`/consulta-pedidos?kind=general_lot&id=${id(1)}`);
     await screen.findByRole('heading', { name: 'Lote geral / carga 001234' });
-    expect(mocks.ongoing).not.toHaveBeenCalled();
+    expect(mocks.ongoing).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: 'Lote 001234 · em visualização' })).toHaveAttribute('aria-pressed', 'true');
+    expect(mocks.load).toHaveBeenCalledTimes(1);
+  });
+  it('switches lots with one shortcut click, clears filters and highlights only the current UUID', async () => {
+    mocks.ongoing.mockResolvedValue(page([card(1), card(2, { code: '009999' })]));
+    const user = userEvent.setup(); renderPage(`/consulta-pedidos?kind=general_lot&id=${id(1)}`);
+    const selected = await screen.findByRole('button', { name: 'Lote 001234 · em visualização' });
+    expect(selected).toHaveClass('bg-blue-50');
+    await user.click(selected);
+    expect(mocks.load).toHaveBeenCalledTimes(1);
+    await user.selectOptions(screen.getByLabelText('Situação'), 'completed');
+    await user.click(screen.getByRole('button', { name: 'Lote 009999', exact: true }));
+    await waitFor(() => expect(mocks.load).toHaveBeenLastCalledWith({ kind: 'general_lot', id: id(2) }, sectorId, expect.anything()));
+    expect(screen.getByRole('button', { name: 'Lote 009999 · em visualização' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Lote 001234', exact: true })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByLabelText('Situação')).toHaveValue('all');
+    expect(mocks.ongoing).toHaveBeenCalledTimes(1);
+  });
+  it('keeps an older selected lot in the strip and details available when shortcut metadata fails', async () => {
+    mocks.ongoing.mockRejectedValue(new Error('Falha nos atalhos'));
+    renderPage(`/consulta-pedidos?kind=general_lot&id=${id(80)}`);
+    expect(await screen.findByRole('heading', { name: 'Lote geral / carga 001234' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Lote 001234 · em visualização' })).toBeVisible();
+    expect(await screen.findByRole('button', { name: 'Tentar carregar atalhos' })).toBeVisible();
     expect(mocks.load).toHaveBeenCalledTimes(1);
   });
   it('keeps manual historical search available and restores cards from search results', async () => {

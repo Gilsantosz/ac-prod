@@ -32,6 +32,7 @@ import { pieceMaterialAppearance } from '@/lib/pieceMaterialAppearance.mjs';
 import { isAuthAccessDeniedError } from '@/lib/authErrors';
 import { canRequestConsultationReplacements, requestConsultationReplacements, MAX_CONSULTATION_REPLACEMENTS } from '@/lib/consultationReplacementService';
 import { formatConsultationMeasures, parseConsultationMeasureSearch } from '@/lib/consultationMeasures.mjs';
+import QuickLotAccess from '@/components/consultation/QuickLotAccess';
 
 const number = value => Number(value || 0).toLocaleString('pt-BR');
 const selectClass = 'h-10 rounded-xl border border-input bg-card px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring';
@@ -50,6 +51,7 @@ export default function OrderConsultation() {
   const [search, setSearch] = useState(null);
   const [codeCursors, setCodeCursors] = useState([]);
   const [lotNavigation, setLotNavigation] = useState({ scope: null, after: null, previous: [] });
+  const [quickSelected, setQuickSelected] = useState(null);
   const lotScope = `${sector?.id || ''}:${sector?.generation ?? ''}`;
   // Do not carry a cursor (or its page history) into a different sector/session.
   const lotPage = lotNavigation.scope === lotScope ? lotNavigation : { scope: lotScope, after: null, previous: [] };
@@ -118,7 +120,7 @@ export default function OrderConsultation() {
   const ongoing = useQuery({
     queryKey: ['order-consultation-ongoing-lots', sector?.id, sector?.generation, lotPage.after],
     queryFn: ({ signal }) => listOngoingConsultationLots({ after: lotPage.after }, sector.id, signal),
-    enabled: Boolean(sector?.id && showOngoingLots), retry: false, staleTime: 0, gcTime: 60000,
+    enabled: Boolean(sector?.id && (showOngoingLots || validTarget)), retry: false, staleTime: 30000, gcTime: 120000,
     refetchOnWindowFocus: false,
     meta: { manualRecoveryOnError: true, minRefreshIntervalMs: 10_000 },
   });
@@ -132,7 +134,7 @@ export default function OrderConsultation() {
   const detail = useQuery({
     queryKey: ['order-consultation', sector?.id, sector?.generation, kind, id, ...(fromPcp ? ['pcp'] : [])],
     queryFn: ({ signal }) => loadOrderConsultation({kind,id,...(fromPcp ? {source:'pcp'} : {})}, sector.id, signal),
-    enabled: Boolean(sector?.id && validTarget), retry: false, staleTime: 0, gcTime: 60000,
+    enabled: Boolean(sector?.id && validTarget), retry: false, staleTime: 15000, gcTime: 120000,
     refetchOnWindowFocus: false,
     meta: { manualRecoveryOnError: true, minRefreshIntervalMs: 10_000 },
   });
@@ -217,7 +219,7 @@ export default function OrderConsultation() {
   const applyCategory = (value, nextStatus = 'all') => { setCategory(value); setStatus(nextStatus); setPage(1); setPieceId(null); setResultRequest(current => current + 1); };
   const applyStatus = value => { setStatus(value); setPage(1); setPieceId(null); };
   const applyMeasurements = value => { setMeasureSearch(value); setPage(1); setPieceId(null); };
-  const choose = option => { resetFilters(); setParams({ kind: option.kind, id: option.id }); };
+  const choose = option => { setQuickSelected(option.kind === 'general_lot' ? { ...option, scope: lotScope } : null); resetFilters(); setParams({ kind: option.kind, id: option.id }); };
   const submit = event => {
     event.preventDefault();
     if (!text.trim()) return;
@@ -229,6 +231,7 @@ export default function OrderConsultation() {
   };
   const showLotCards = () => { resetFilters(); setCodeCursors([]); setText(''); setSearch(null); setParams({}); };
   const refreshLots = () => {
+    if (lotPage.after) void queryClient.invalidateQueries({ queryKey: ['order-consultation-ongoing-lots', sector?.id, sector?.generation, null], exact: true, refetchType: 'all' });
     setLotNavigation({ scope: lotScope, after: null, previous: [] });
     if (!lotPage.after) ongoing.refetch();
   };
@@ -331,6 +334,10 @@ export default function OrderConsultation() {
         <Button type="submit" disabled={!text.trim() || !sector?.id || options.isFetching} className="h-10 gap-2 rounded-xl"><Search className="h-4 w-4" />Consultar</Button>
       </form>
       {!showOngoingLots && <Button type="button" variant="ghost" size="sm" onClick={showLotCards} className="mt-3 gap-2 rounded-xl"><PackageSearch className="h-4 w-4" />Ver lotes em andamento</Button>}
+      {validTarget && <QuickLotAccess options={ongoingData?.options || []}
+        current={kind === 'general_lot' ? { kind, id, code: ongoingData?.options.find(lot => lot.id === id)?.code || (quickSelected?.scope === lotScope && quickSelected.id === id ? quickSelected.code : null) || data?.target?.code,
+          context: data?.target?.description } : null}
+        loading={ongoing.isFetching} error={ongoing.error} onChoose={choose} onRetry={() => ongoing.refetch()}/>}
       <p className="mt-3 flex items-start gap-2 text-xs leading-relaxed text-muted-foreground"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />{mode==='barcode' ? 'Busca exata por rastreabilidade ou usinagem no setor selecionado. Se o código pertencer a várias peças, escolha a peça pela rastreabilidade e pelo pedido.' : 'A busca respeita o setor selecionado. Quando houver mais de um resultado, escolha o lote ou pedido correto abaixo.'}</p>
     </section>
 

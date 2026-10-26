@@ -49,10 +49,12 @@ describe('recipient setup within a send or group',()=>{
   await user.click(screen.getByRole('button',{name:'Copiar link de ativação',exact:true}));
   expect(action).toHaveBeenCalledTimes(2);
  });
- it('reuses a ready profile destination without asking for an invitation or a new bot',()=>{
-  const {action}=setup({recipient:{...recipient,kind:undefined},data:{...data,destinations:[{id:'ready',profile_id:'external',link_verified_at:'date',verified_at:'date',tested_at:'date',active:true,token_version:1}]}});
+ it('allows another explicit test for a ready destination without a new invitation or bot',async()=>{
+  const {user,action}=setup({recipient:{...recipient,kind:undefined},data:{...data,destinations:[{id:'ready',profile_id:'external',link_verified_at:'date',verified_at:'date',tested_at:'date',active:true,token_version:1}]}});
   expect(screen.getByText('Telegram pronto')).toBeInTheDocument();
   expect(screen.queryByRole('button',{name:/Copiar link de ativação/})).toBeNull();
   expect(action).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button',{name:'Enviar novo teste'}));
+  expect(action).toHaveBeenCalledExactlyOnceWith({action:'test_recipient',id:'ready'},expect.any(Function));
  });
 });

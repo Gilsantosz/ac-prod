@@ -1,0 +1,72 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { Script, createContext } from 'node:vm';
+import ts from 'typescript';
+
+// Run the actual HTTP handler. Only its database and Telegram transport are
+// synthetic; requests still traverse the same actor, schedule and cell guards.
+const source = await readFile(new URL('../../supabase/functions/telegram-reports/index.ts', import.meta.url), 'utf8');
+const script = ts.transpileModule(source.replace(/^import .*;\n/gm, ''), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } }).outputText;
+async function fixture({ cells = ['Corte'], rpcError = null, schedules = [] } = {}) {
+  let handler;
+  const writes = [], rpcCalls = [], batches = [];
+  const profile = { id: 'supervisor', role: 'supervisor', active: true, permissions: { send_reports: true }, managed_cells: ['Corte'] };
+  const destination = { id: 'verified', name: 'Recipient', profile_id: 'admin-recipient', link_verified_at: '2026-10-25' };
+  const rows = { profiles: [profile], sectors: [{ id: 'sector', name: 'LSM', active: true }], telegram_destinations: [destination], report_schedules: [...schedules], report_schedule_runs: [], email_recipient_groups: [], report_contacts: [] };
+  const client = { auth: { getUser: async () => ({ data: { user: { id: profile.id } } }) },
+    rpc: async (name, args) => {
+      rpcCalls.push({ name, args });
+      if (name === 'report_message_recipient_cells_v1') return { data: cells, error: rpcError };
+      return { data: name === 'telegram_webhook_config_v1' ? {} : [], error: null };
+    },
+    from(table) {
+      let result = rows[table] || [], single = false;
+      const query = {
+        select() { return query; }, order() { return query; }, limit() { return query; },
+        eq(key, value) { result = result.filter(row => row[key] === value); return query; },
+        single() { single = true; return query; },
+        insert(payload) { const row = { id: `new-${writes.length}`, ...payload }; writes.push({ table, payload }); (rows[table] ||= []).push(row); result = [row]; return query; },
+        update(payload) { writes.push({ table, payload }); return query; },
+        then(resolve, reject) { return Promise.resolve({ data: single ? result[0] : result, error: null }).then(resolve, reject); },
+      }; return query;
+    },
+  };
+  const context = createContext({ Request, Response, URL, TextEncoder, console, Deno: { env: { get: () => '' }, serve: callback => { handler = callback; } },
+    createWorkspaceClient: () => client, requestSectorId: () => 'sector',
+    checked: async query => { const result = await query; if (result.error) throw result.error; return result.data; },
+    safeReportError: error => error.message,
+    telegramConfiguration: async () => ({ token: 'synthetic', tokenVersion: 1, capacityConfirmed: true }),
+    prepareTelegramBatch: async (_client, schedule, _sector, options) => { batches.push({ schedule, options }); return { parent: { id: 'parent' } }; },
+    deliverTelegramBatch: async () => ({ success: true }),
+  });
+  new Script(script).runInContext(context);
+  return { writes, rpcCalls, batches, request: async body => handler(new Request('https://synthetic.invalid', { method: 'POST', headers: { Authorization: 'Bearer synthetic', 'Content-Type': 'application/json' }, body: JSON.stringify(body) })) };
+}
+test('supervisor sees only safe automation status for sector-wide schedules; reports stay protected', async () => {
+  const broad = { id: 'broad', channel: 'telegram', enabled: true, cell_filter: [], name: 'PRIVATE AUDIENCE', recipient_profile_ids: ['secret-recipient'], filter_snapshot: { private: true }, next_run_at: '2026-10-26T21:46:00Z' };
+  const f = await fixture({ schedules: [broad, { ...broad, id: 'other', cell_filter: ['Outside'] }, { ...broad, id: 'old-test', filter_snapshot: { contact_test: true } }] });
+  const state = await (await f.request({ action: 'state' })).json();
+  assert.deepEqual(state.schedules, []);
+  assert.deepEqual(state.restrictedSchedules, [{ id: 'broad', enabled: true, next_run_at: broad.next_run_at }]);
+  assert.ok(!JSON.stringify(state).includes('PRIVATE AUDIENCE'));
+  const denied = await f.request({ action: 'preview_test', scheduleId: 'broad' });
+  assert.equal(denied.status, 403); assert.equal((await denied.json()).error, 'REPORT_CELL_DENIED');
+  assert.equal(f.batches.length, 0);
+});
+test('a verified recipient test freezes the actor-recipient intersection before creating the paused test schedule', async () => {
+  const f = await fixture();
+  const result = await f.request({ action: 'test_recipient', id: 'verified' });
+  assert.equal(result.status, 200); assert.equal((await result.json()).success, true);
+  assert.deepEqual(JSON.parse(JSON.stringify(f.rpcCalls[0])), { name: 'report_message_recipient_cells_v1', args: { p_actor: 'supervisor', p_sector: 'sector', p_profile: 'admin-recipient', p_contact: null } });
+  const saved = f.writes.find(w => w.table === 'report_schedules').payload;
+  assert.deepEqual(saved.cell_filter, ['Corte']); assert.equal(saved.enabled, false);
+  assert.equal(saved.filter_snapshot.contact_test, true);
+  assert.equal(f.batches.length, 1); assert.equal(f.batches[0].options.test, true);
+});
+test('empty, unauthorized or failed recipient scope cannot create a schedule or send a test', async () => {
+  for (const input of [{ cells: [] }, { cells: ['Outside'] }, { rpcError: new Error('REPORT_RECIPIENT_CELL_DENIED') }]) {
+    const f = await fixture(input), result = await f.request({ action: 'test_recipient', id: 'verified' });
+    assert.equal(result.status, 403); assert.equal(f.writes.length, 0); assert.equal(f.batches.length, 0);
+  }
+});

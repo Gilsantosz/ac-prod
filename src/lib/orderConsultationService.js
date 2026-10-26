@@ -9,6 +9,7 @@ const ORDER='id,order_code,order_number,customer_order_number,system_order_numbe
 const BATCH='id,general_lot_code,file_name,created_at,production_archived,production_closed_at';
 const PIECE='id,traceability_code,piece_code,machining_code,machining_side_a,machining_side_b,machining_source,piece_name,description,material,color,length,width,thickness,height,quantity,lot_id,production_order_id,pcp_import_batch_id,is_active,is_rework,is_replacement,is_blocked,block_reason,status,current_stage,updated_at,route_steps,completed_steps,manual_joinery,manual_joinery_reason,requires_joinery,environment,environment_name,order_number,lot_code,general_lot_code,customer_name,module_name,grain_direction,edge_front,edge_back,edge_left,edge_right,sequence_number,total_in_lot,pcp_item:production_lot_items!production_pieces_legacy_production_lot_item_id_fkey(product_code)';
 const MAX_ROWS=50000;
+const READ_PAGE_SIZE=1000;
 const escapeLike=value=>String(value).replace(/[\\%_]/g,'\\$&');
 function guard(sectorId,signal) {
   if (signal?.aborted) throw new DOMException('Consulta cancelada.','AbortError');
@@ -35,14 +36,14 @@ const unique=rows=>[...new Map(rows.map(row=>[row.id,row])).values()];
 async function readAll(table,columns,apply,sectorId,signal) {
   const rows=[];let after=null,expected=null;
   for (;;) {
-    let q=apply(supabase.from(table).select(columns,{count:after ? undefined : 'exact'})).order('id',{ascending:true}).limit(500);
+    let q=apply(supabase.from(table).select(columns,{count:after ? undefined : 'exact'})).order('id',{ascending:true}).limit(READ_PAGE_SIZE);
     if (after) q=q.gt('id',after);
     const {data,count}=await read(q,sectorId,signal);
     if (!after) expected=count;
     if (!Array.isArray(data) || expected===null) throw new Error('Não foi possível confirmar a leitura completa. Tente atualizar.');
     rows.push(...data);
     if (rows.length>MAX_ROWS) throw new Error('Consulta muito grande. Selecione um pedido ou lote menor. Nenhum total parcial foi exibido.');
-    if (data.length<500) break;
+    if (data.length<READ_PAGE_SIZE) break;
     after=data[data.length-1].id;
   }
   const {count}=await read(apply(supabase.from(table).select('id',{count:'exact',head:true})),sectorId,signal);
@@ -51,7 +52,14 @@ async function readAll(table,columns,apply,sectorId,signal) {
 }
 async function readIds(table,columns,ids,sectorId,signal) {
   const keys=[...new Set(ids.filter(Boolean))];const out=[];
-  for(let i=0;i<keys.length;i+=100) out.push(...await readAll(table,columns,q=>q.in('id',keys.slice(i,i+100)),sectorId,signal));
+  // Parent IDs are bounded and unique. A primary-key IN query cannot return
+  // more rows than its keys; no full-table counts or extra HEAD are needed.
+  for(let i=0;i<keys.length;i+=100) {
+    const batch=keys.slice(i,i+100);
+    const {data}=await read(supabase.from(table).select(columns).in('id',batch).order('id',{ascending:true}).limit(batch.length+1),sectorId,signal);
+    if (!Array.isArray(data) || data.length>batch.length || data.some(row=>!batch.includes(row.id))) throw new Error('Não foi possível confirmar os vínculos da consulta. Atualize novamente.');
+    out.push(...data);
+  }
   return unique(out);
 }
 // Cards load only valid, authorized PCP import headers. Standalone order lots
