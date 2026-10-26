@@ -145,6 +145,12 @@ export async function createOrderConsultationPdf(report, { logoDataUrl, loadDraw
     // Long identifiers receive a full-width band. Never squeeze the barcode.
     const extended = barcodeCards.some(card => geometry(card)?.width > columns[3].width - 8);
     const codeHeight = barcodeCards.length * 25 + 2;
+    const vector = await loadDrawing(index);
+    const drawingX = margin + columns.slice(0, 4).reduce((sum, column) => sum + column.width, 0);
+    const drawingWidth = columns[4].width + columns[5].width;
+    const ratio = Number(vector?.height) / Number(vector?.width);
+    const drawingHeight = Number.isFinite(ratio) && ratio > 0
+      ? Math.max(40, Math.min(64, (drawingWidth - 2) * ratio + 14)) : 44;
     const drawCard = (card, x, top, cardWidth) => {
       doc.setDrawColor(...card.color); doc.setLineWidth(0.2); doc.setFillColor(255, 255, 255);
       doc.roundedRect(x, top, cardWidth, 24, 1, 1, 'FD');
@@ -164,18 +170,21 @@ export async function createOrderConsultationPdf(report, { logoDataUrl, loadDraw
       }
     };
     const lineHeight = 4;
+    const sideTextHeight = Math.max(cells[4].length, cells[5].length) * lineHeight + 5;
+    const sideHeight = sideTextHeight + drawingHeight;
     let offset = 0;
     const lineCount = Math.max(1, ...cells.map(cell => cell.length));
-    const completeHeight = Math.max(lineCount * lineHeight + 5, extended ? 0 : codeHeight) + (extended ? codeHeight : 0);
+    const completeHeight = Math.max(lineCount * lineHeight + 5, extended ? 0 : codeHeight, sideHeight) + (extended ? codeHeight : 0);
     if (y + completeHeight > bottom && completeHeight <= bottom - 42) { addPage(); tableHeader(); }
     while (offset < lineCount) {
       const first = offset === 0;
       const bandHeight = extended && first ? codeHeight : 0;
-      const minimum = first ? codeHeight + (extended ? 9 : 0) : 9;
+      const minimum = first ? Math.max(codeHeight + (extended ? 9 : 0), sideHeight + bandHeight) : 9;
+      if (minimum > bottom - 37) throw new Error('Os destaques ou a situação excedem o espaço de uma página do relatório. Confira o cadastro; nenhum texto foi cortado.');
       if (bottom - y < minimum) { addPage(); tableHeader(); continue; }
       const capacity = Math.floor((bottom - y - 5 - bandHeight) / lineHeight);
       const count = Math.min(capacity, lineCount - offset);
-      const height = Math.max(count * lineHeight + 5, first && !extended ? codeHeight : 0) + bandHeight;
+      const height = Math.max(count * lineHeight + 5, first && !extended ? codeHeight : 0, first ? sideHeight : 0) + bandHeight;
       doc.setFillColor(...(index % 2 ? [240, 248, 253] : [255, 255, 255]));
       doc.rect(margin, y, width, height, 'F');
       let x = margin;
@@ -196,20 +205,11 @@ export async function createOrderConsultationPdf(report, { logoDataUrl, loadDraw
         const cardWidth = extended ? width - 4 : columns[3].width - 4;
         const top = extended ? y + height - codeHeight : y + 2;
         barcodeCards.forEach((card, n) => drawCard(card, cardX, top + n * 25, cardWidth));
+        drawConsultationReportDrawing(doc, row, vector, { x: drawingX, y: y + sideTextHeight, width: drawingWidth, height: drawingHeight });
       }
       doc.setDrawColor(...REPORT_BRAND.border); doc.line(margin, y + height, pageW - margin, y + height);
       y += height; offset += count;
       if (offset < lineCount) { addPage(); tableHeader(); }
-    }
-    const drawingHeight = report.rows.length === 1 ? 84 : 64;
-    const drawingOnNewPage = y + drawingHeight > bottom;
-    if (drawingOnNewPage) addPage();
-    const vector = await loadDrawing(index);
-    drawConsultationReportDrawing(doc, row, vector, { x: margin, y, width, height: drawingHeight });
-    y += drawingHeight;
-    if (index < report.rows.length - 1 && (drawingOnNewPage || bottom - y < 30)) {
-      if (bottom - y < 30) addPage();
-      tableHeader();
     }
   }
 
