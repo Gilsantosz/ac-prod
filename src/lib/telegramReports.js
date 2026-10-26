@@ -2,6 +2,9 @@ import { supabase } from '@/lib/supabaseClient';
 import { getWorkspaceContext, workspaceError } from '@/lib/sectorWorkspaceRuntime.mjs';
 export const telegramStatusLabels = { preview: 'Prévia preparada', queued: 'Pendente', processing: 'Em processamento', sent: 'Aceito pelo Telegram', failed: 'Falha', blocked: 'Bloqueado', uncertain: 'Envio a confirmar', retry_wait: 'Aguardando nova tentativa', skipped: 'Ignorado' };
 export const telegramErrorLabels = {
+ REPORT_PREVIEW_SCOPE_EMPTY:'A seleção da página não tem turnos ou células em comum com este envio. Ajuste os filtros do Resumo Diário ou escolha outro agendamento.',
+ REPORT_PREVIEW_FILTER_INVALID:'Confira os turnos e as células selecionados no Resumo Diário.',
+ REPORT_PERIOD_SCOPE_INVALID:'O período da prévia não corresponde ao agendamento atual. Atualize os envios e confira os filtros.',
  REPORT_CONTACT_CONFIRMATION_REQUIRED:'Confirme a exclusão ou restauração do contato.',
  REPORT_MANUAL_SOURCE_CHANGED:'O relatório manual mudou durante a consulta. Gere a prévia novamente para conferir os valores.',
  REPORT_MANUAL_SOURCE_UNAVAILABLE:'Não foi possível consultar o relatório manual salvo. Atualize para tentar novamente.',

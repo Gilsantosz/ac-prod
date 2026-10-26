@@ -1,4 +1,4 @@
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import TelegramReportControls from '@/components/users/TelegramReportControls';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -58,7 +58,7 @@ export default function CloseShiftButton({ date, shift = [], cell = [], disabled
       Enviar Fechamento
     </Button>
     <Button variant="outline" className="gap-2 rounded-xl" disabled={disabled} onClick={()=>setTelegramOpen(true)}><Send className="h-4 w-4"/>Enviar pelo Telegram</Button>
-    <Dialog open={telegramOpen} onOpenChange={setTelegramOpen}><DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto"><DialogHeader><DialogTitle>Enviar este Resumo Diário</DialogTitle></DialogHeader>{telegramOpen && <TelegramReportControls manualFilters={{date,shift,cell}}/>}</DialogContent></Dialog>
+    <Dialog open={telegramOpen} onOpenChange={setTelegramOpen}><DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto"><DialogHeader><DialogTitle>Enviar este Resumo Diário</DialogTitle><DialogDescription>Confira a prévia da data selecionada. Cada envio usa somente os turnos e as células em comum com seu agendamento e as permissões dos destinatários.</DialogDescription></DialogHeader>{telegramOpen && <TelegramReportControls manualFilters={{date,shift,cell}}/>}</DialogContent></Dialog>
     </>
   );
 }

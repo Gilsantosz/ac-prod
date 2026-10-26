@@ -5,6 +5,7 @@ import { prepareTelegramBatch, deliverTelegramBatch } from '../../supabase/funct
 import { prepareTelegramReport, deliverTelegramRun, blockTelegramRun } from '../../supabase/functions/_shared/telegramReportsCore.ts';
 import { buildReportSnapshot } from '../../supabase/functions/_shared/productionReports/reportData.mjs';
 import { resolveReportPeriod } from '../../supabase/functions/_shared/reportTime.mjs';
+import { constrainReportPreview } from '../../supabase/functions/_shared/reportPreviewScope.mjs';
 import { MANUAL_DELIVERY_VERSION } from '../../supabase/functions/_shared/productionReports/manualDeliveryMessage.mjs';
 const db = new PGlite();
 let checks = 0;
@@ -347,6 +348,18 @@ try {
   const resumedBatch=await prepareTelegramBatch(client,lastSchedule,{id:A,name:'LSM',active:true},{actor:admin,runId:lastBatch.parent.id,override:{date:'2026-01-05'},canonicalData});
   eq(resumedBatch.runs.every(r=>r.report_snapshot.productiveDate==='2026-01-02'),true);
   await denied("UPDATE report_schedule_runs SET period_start='2026-01-05T03:00:00Z' WHERE id=$1",[lastBatch.parent.id],'REPORT_SNAPSHOT_IMMUTABLE');
+  // The page selects every shift/cell; this schedule permits only one shift
+  // and cell. Reproduce the 422, then prepare the narrowed frozen distribution.
+  await db.query("UPDATE report_schedules SET shift_filter=ARRAY['1º Turno'],cell_filter=ARRAY['Corte LSM'] WHERE id=$1",[personalSchedule]);
+  const narrow=await one('SELECT * FROM report_schedules WHERE id=$1',[personalSchedule]);
+  const selected={date:'2026-01-04',shifts:['1º Turno','2º Turno','3º Turno'],cells:['Corte LSM','Bordo LSM']};
+  await denied('SELECT prepare_telegram_distribution_v2($1,$2,$3)',[personalSchedule,resolveReportPeriod(narrow,new Date(),selected),admin],'REPORT_PERIOD_SCOPE_INVALID');
+  const narrowedBatch=await prepareTelegramBatch(client,narrow,{id:A,name:'LSM',active:true},{actor:admin,override:constrainReportPreview(narrow,selected),canonicalData,manualSource:null});
+  eq(narrowedBatch.parent.distribution_snapshot.period.shifts,['1º Turno']);
+  eq(narrowedBatch.parent.distribution_snapshot.period.cells,['Corte LSM']);
+  eq(narrowedBatch.runs.every(r=>r.report_snapshot.filters.shifts.length===1 && r.report_snapshot.filters.shifts[0]==='1º Turno'),true);
+  // Restore the fixture's schedule before testing its overnight closure.
+  await db.query('UPDATE report_schedules SET shift_filter=$1,cell_filter=$2 WHERE id=$3',[lastSchedule.shift_filter,lastSchedule.cell_filter,personalSchedule]);
   // The generic claim still supplies a default24h range. v2 must freeze the
   // canonical overnight interval before it freezes recipients or snapshots.
   await db.query("UPDATE report_schedules SET period_mode='closed_shift',shift_filter=ARRAY['3º Turno'],filter_snapshot=$1 WHERE id=$2",[{shift_window:{start:'22:00',end:'06:00'}},personalSchedule]);

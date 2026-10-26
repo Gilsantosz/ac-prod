@@ -5,6 +5,7 @@ import { Script, createContext } from 'node:vm';
 import ts from 'typescript';
 import { nextReportRun, resolveReportPeriod } from '../../supabase/functions/_shared/reportTime.mjs';
 import { buildReportSnapshot } from '../../supabase/functions/_shared/productionReports/reportData.mjs';
+import { constrainReportPreview } from '../../supabase/functions/_shared/reportPreviewScope.mjs';
 
 // Run the actual HTTP handler. Only its database and Telegram transport are
 // synthetic; requests still traverse the same actor, schedule and cell guards.
@@ -25,7 +26,7 @@ async function fixture({ cells = ['Corte'], rpcError = null, schedules = [], rol
     from(table) {
       let result = rows[table] || [], single = false;
       const query = {
-        select() { return query; }, order() { return query; }, limit() { return query; },
+        select() { return query; }, order() { return query; }, limit() { return query; }, in() { return query; },
         eq(key, value) { result = result.filter(row => row[key] === value); return query; },
         single() { single = true; return query; },
         insert(payload) { const row = { id: `new-${writes.length}`, ...payload }; writes.push({ table, payload }); (rows[table] ||= []).push(row); result = [row]; return query; },
@@ -38,9 +39,9 @@ async function fixture({ cells = ['Corte'], rpcError = null, schedules = [], rol
     createWorkspaceClient: () => client, requestSectorId: () => 'sector',
     checked: async query => { const result = await query; if (result.error) throw result.error; return result.data; },
     safeReportError: error => error.message,
-    nextReportRun, resolveReportPeriod,
+    nextReportRun, resolveReportPeriod, constrainReportPreview,
     telegramConfiguration: async () => ({ token: 'synthetic', tokenVersion: 1, capacityConfirmed: true }),
-    prepareTelegramBatch: async (_client, schedule, _sector, options) => { batches.push({ schedule, options }); return { parent: { id: 'parent' } }; },
+    prepareTelegramBatch: async (_client, schedule, _sector, options) => { batches.push({ schedule, options }); return { parent: { id: 'parent' }, runs:[{id:'child'}] }; },
     deliverTelegramBatch: async () => ({ success: true }),
   });
   new Script(script).runInContext(context);
@@ -106,5 +107,24 @@ test('empty, unauthorized or failed recipient scope cannot create a schedule or 
   for (const input of [{ cells: [] }, { cells: ['Outside'] }, { rpcError: new Error('REPORT_RECIPIENT_CELL_DENIED') }]) {
     const f = await fixture(input), result = await f.request({ action: 'test_recipient', id: 'verified' });
     assert.equal(result.status, 403); assert.equal(f.writes.length, 0); assert.equal(f.batches.length, 0);
+  }
+});
+const narrowSchedule={id:'narrow',channel:'telegram',enabled:true,shift_filter:['2º Turno'],cell_filter:['Capas Fechadas','Embalagem','Furação ']};
+test('manual preview intersects the page filters with the real schedule and preserves exact registry names',async()=>{
+  const f=await fixture({role:'admin',registeredCells:narrowSchedule.cell_filter,schedules:[narrowSchedule]});
+  const result=await f.request({action:'preview',scheduleId:'narrow',date:'2026-10-23',shifts:draft.shift_filter,cells:['Corte','Embalagem','Furação']});
+  assert.equal(result.status,200,await result.text());
+  assert.deepEqual(JSON.parse(JSON.stringify(f.batches[0].options.override)),{date:'2026-10-23',shifts:['2º Turno'],cells:['Embalagem','Furação ']});
+  assert.equal(f.writes.filter(w=>w.table==='report_schedules').length,0);
+});
+test('no selection inherits the schedule; disjoint or malformed selections never prepare a delivery',async()=>{
+  for(const filters of [{shifts:[],cells:[]},{}, {shifts:['1º Turno'],cells:[]},{shifts:[],cells:['Corte']},{shifts:'2º Turno'},{cells:'Embalagem'}]){
+    const f=await fixture({role:'admin',registeredCells:narrowSchedule.cell_filter,schedules:[narrowSchedule]});
+    const result=await f.request({action:'preview',scheduleId:'narrow',date:'2026-10-23',...filters});
+    const valid=Object.values(filters).every(value=>Array.isArray(value) && !value.length);
+    assert.equal(result.status,valid?200:422,await result.text());
+    assert.equal(f.batches.length,valid?1:0);
+    if(valid)assert.deepEqual(JSON.parse(JSON.stringify(f.batches[0].options.override)),{date:'2026-10-23',shifts:['2º Turno'],cells:narrowSchedule.cell_filter});
+    assert.equal(f.writes.filter(w=>w.table==='report_schedules').length,0);
   }
 });
