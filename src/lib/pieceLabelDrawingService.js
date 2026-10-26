@@ -28,7 +28,7 @@ export async function loadPieceLabelDrawings(labels, assertWorkspace = () => {})
         const image = await decodeDiagram(data);
         const label = labels.find(d => `${d.ORIGEM_DESENHO?.batch_id}:${d.ORIGEM_DESENHO?.file_key}` === key);
         const detected = analyzeDiagram(image, [{ raw_cells: label.ORIGEM_DESENHO.raw_cells }]);
-        asset.vector = traceDiagram(image, detected.frame);
+        asset.vector = traceDiagram(image);
         asset.orientation = asset.diagram_analysis?.horizontal_axis ?? detected.horizontal_axis;
       } catch (error) { assertWorkspace(); warnings.push(`${asset.file_key}: desenho indisponível; usado esquema dimensional.`); }
     }

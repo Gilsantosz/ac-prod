@@ -14,11 +14,25 @@ for(const fixture of fixtures) test(`${fixture.name}: actual B1 sides, orientati
   assert.equal(analysis.status,fixture.sides.length?'detected':'pending');
   if(fixture.axis!==null)assert.equal(analysis.horizontal_axis,fixture.axis);
   // Reconstruct uncropped trace; exact black-pixel count, including holes, must survive.
-  const traced=traceDiagram(image);
+  // A recognized frame must not remove any footer or cut a line of text.
+  // Passing the historical second argument also covers older callers.
+  const traced=traceDiagram(image,analysis.frame);
   assert.equal(traced.rects.reduce((n,r)=>n+r[2]*r[3],0),image.mask.reduce((a,b)=>a+b,0));
   if(fixture.name==='BAS00270787A')assert.equal(diagramMeters(analysis,rows),.42);
   if(fixture.name==='GAV00347453A')assert.equal(diagramMeters(analysis,[...rows,...rows,...rows]),1.2876);
   if(!fixture.sides.length)assert.equal(diagramMeters(analysis,rows),null);
+});
+test('preserves legends on and below the historical frame cutoff',()=>{
+  const width=240,height=220,mask=new Uint8Array(width*height);
+  const rect=(x,y,w,h)=>{for(let yy=y;yy<y+h;yy++)for(let xx=x;xx<x+w;xx++)mask[yy*width+xx]=1;};
+  rect(40,20,140,3);rect(40,20,3,100);rect(177,20,3,100);rect(40,117,140,3);
+  // Two footer lines: the old crop ended at 160, bisecting the first and
+  // dropping the second. Both now survive exactly, including their last row.
+  rect(15,150,210,18);rect(35,185,170,15);
+  const traced=traceDiagram({width,height,mask},{x:40,y:20,w:140,h:100});
+  assert.equal(traced.width,210);assert.equal(traced.height,180);
+  assert.equal(traced.rects.reduce((n,r)=>n+r[2]*r[3],0),mask.reduce((a,b)=>a+b,0));
+  assert.equal(Math.max(...traced.rects.map(r=>r[1]+r[3])),180);
 });
 test('millimeters, quantity, confirmed zero and missing information remain distinct',()=>{
  assert.equal(edgeMeters(['top','bottom'],214.6,144.33,3),1.2876);

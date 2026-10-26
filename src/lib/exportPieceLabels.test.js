@@ -80,9 +80,7 @@ describe('Etiquetas PDF vetoriais', () => {
   it('keeps all label ink away from the left and bottom cut edges without scaling barcode modules', async () => {
     const data = { ...labels()[0], USINAGEM_LADO_A: 'GAV00346432A', USINAGEM_LADO_B: 'GAV00346432B' };
     const [page] = await createPieceLabelPrintPages([data], document);
-    const frame = page.querySelector('rect[rx]');
-    expect(Number(frame.getAttribute('x'))).toBe(4.5);
-    expect(Number(frame.getAttribute('y')) + Number(frame.getAttribute('height'))).toBe(85);
+    expect(page.querySelector('rect[rx]')).toBeNull();
     const texts = [...page.querySelectorAll('text')];
     const tracking = texts.find(node => node.textContent === data.RASTREABILIDADE);
     expect(Number(tracking.getAttribute('y'))).toBeCloseTo(83.4);
