@@ -94,5 +94,8 @@ export async function testVacationScheduling(db, { uid, lsm, cs, rh, dates, plus
   await db.exec(await readFile(new URL('../../supabase/migrations/20261024032847_people_vacation_schedule_kind.sql',import.meta.url),'utf8'));
   await db.query('update public.profiles set permissions=$1 where id=$2',[JSON.stringify(originalPermissions),rh]);
   await db.exec(await readFile(new URL('../../supabase/migrations/20261024035201_people_imported_vacation_date_corrections.sql',import.meta.url),'utf8'));
+  const { testVacationAbono } = await import('./vacation-abono.mjs');
+  await testVacationAbono(db, { uid, lsm, cs, rh, dates, plus });
   console.log(`HR_VACATION_SCHEDULING_OK ${checks} assertions; pending imported corrections, no approval/ledger, scope, replay, stale revision, historical date corrections and rollback`);
 }
+

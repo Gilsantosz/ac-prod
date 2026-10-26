@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { VACATION_LEGAL_SOURCES } from '@/lib/peopleCapacityDomain';
 import { civilDate, fmtNumber, personForEmployment } from './peoplePresentation';
 import PeopleVacationDates from './PeopleVacationDates';
+import PeopleVacationAbono from './PeopleVacationAbono';
 import PeopleVacationShare from './PeopleVacationShare';
 import { vacationDuration, vacationEnd } from '@/lib/vacationSchedule';
 import { vacationApprovalReadiness, simulateVacationTeam } from './peopleVacationPlanning';
@@ -23,6 +24,7 @@ export default function PeopleVacationWorkflowEditor({ workspace, record, preset
   const data = workspace.data || {};
   const [current, setCurrent] = useState(record);
   const [form, setForm] = useState(() => initialForm(record, preset));
+  const [selling, setSelling] = useState(() => Number(initialForm(record, preset).abono_days || 0) > 0);
   const [days, setDays] = useState(() => vacationDuration(record?.start_date || preset?.start_date, record?.end_date || preset?.end_date) || '');
   const [sharing, setSharing] = useState(false);
   const [search, setSearch] = useState('');
@@ -48,6 +50,7 @@ export default function PeopleVacationWorkflowEditor({ workspace, record, preset
     event.preventDefault();
     if (busy) return;
     if (!validDates) return setError('Selecione o colaborador e confira o primeiro e o último dia de gozo.');
+    if (selling && (!Number.isInteger(Number(form.abono_days)) || Number(form.abono_days) < 1 || Number(form.abono_days) > 10)) return setError('Informe a quantidade de dias para venda, de 1 a 10.');
     if (review && !current?.id) return setError('Salve o planejamento antes de preparar o lançamento definitivo.');
     if ((review || official) && !legal.ready) return setError('Resolva as pendências antes de lançar ou alterar férias definitivas. O planejamento pode ser salvo separadamente.');
     setSaving(true); setError('');
@@ -92,9 +95,10 @@ export default function PeopleVacationWorkflowEditor({ workspace, record, preset
       {!current && <div><Label htmlFor="vacation-search">Buscar nome ou matrícula</Label><Input id="vacation-search" value={search} onChange={event => setSearch(event.target.value)} /></div>}
       <div className="space-y-1.5"><Label htmlFor="vacation-employment">Colaborador e vínculo</Label><select id="vacation-employment" className="people-field" required value={form.employment_id || ''} disabled={!!current} onChange={event => field('employment_id', event.target.value)}><option value="">Selecione o colaborador</option>{(data.employments || []).filter(item => item.id === form.employment_id || `${personForEmployment(data, item.id).name} ${data.employees?.find(e => e.id === item.employee_id)?.corporate_id || ''}`.toLocaleLowerCase('pt-BR').includes(search.toLocaleLowerCase('pt-BR'))).map(item => <option key={item.id} value={item.id}>{personForEmployment(data, item.id).name} · {item.admission_date ? `Admissão ${civilDate(item.admission_date)}` : 'Admissão pendente'}</option>)}</select></div>
       <PeopleVacationDates start={form.start_date} days={days} disabled={busy} prefix="vacation" onChange={(date, count) => { setDays(count); setForm(previous => ({ ...previous, start_date: date, end_date: vacationEnd(date, count) })); setSimulation(false); setError(''); }} />
+      <PeopleVacationAbono selling={selling} days={form.abono_days} requestDate={form.abono_request_date} disabled={busy || decision} onSellingChange={value => { setSelling(value); setForm(previous => ({ ...previous, abono_days: value ? '' : 0, abono_request_date: '' })); setSimulation(false); setAccepted(false); setError(''); }} onDaysChange={value => field('abono_days', value)} onRequestDateChange={value => field('abono_request_date', value)} />
       <details className="rounded-xl border p-3 text-sm"><summary className="cursor-pointer font-semibold">Saldo e documentação de RH</summary><div className="mt-3 space-y-4">
       <div className="space-y-1.5"><Label htmlFor="vacation-period">Período aquisitivo</Label><select id="vacation-period" className="people-field" value={form.period_id || ''} disabled={!!current?.period_id} onChange={event => field('period_id', event.target.value)}><option value="">Selecione; sem período, permite apenas planejamento</option>{(data.vacation_periods || []).filter(item => item.employment_id === form.employment_id).map(item => <option key={item.id} value={item.id}>{civilDate(item.acquisition_start)} a {civilDate(item.acquisition_end)} · saldo {fmtNumber(item.available_days)} dias{item.validation_status !== 'validated' ? ' · Conferência pendente' : ''}</option>)}</select></div>
-      <div className="grid gap-3 sm:grid-cols-2">{input('notice_date', 'Data do aviso escrito')}{input('payment_date', 'Data do pagamento realizado')}{input('abono_days', 'Dias solicitados em abono', 'number')}{input('abono_request_date', 'Data do pedido de abono')}</div>
+      <div className="grid gap-3 sm:grid-cols-2">{input('notice_date', 'Data do aviso escrito')}{input('payment_date', 'Data do pagamento realizado')}</div>
       <p className="text-xs text-muted-foreground">Aviso com pelo menos 30 dias de antecedência. Pagamento até 2 dias antes do início; preencha a data somente após o pagamento realizado.</p>
       <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={!!form.consent_split} onChange={event => field('consent_split', event.target.checked)} /><span>Concordância do empregado com o fracionamento registrada</span></label>
       </div></details>
@@ -110,3 +114,4 @@ export default function PeopleVacationWorkflowEditor({ workspace, record, preset
   </form>}
   </DialogContent></Dialog>{sharing && <PeopleVacationShare schedule={{ name: person.name, start: form.start_date, end: form.end_date, label: 'Simulação de férias · não salva' }} onClose={() => setSharing(false)} />}</>;
 }
+

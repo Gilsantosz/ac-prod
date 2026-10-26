@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { savePeopleControlVacation } from '@/lib/peopleControlService';
 import { vacationDuration, vacationEnd, isImportedVacationSchedule } from '@/lib/vacationSchedule';
 import PeopleVacationDates from './PeopleVacationDates';
+import PeopleVacationAbono from './PeopleVacationAbono';
 import PeopleVacationShare from './PeopleVacationShare';
 
 export default function PeopleControlVacationEditor({ workspace, record, defaultConfirmed = false, onClose, onSaved }) {
@@ -15,6 +16,8 @@ export default function PeopleControlVacationEditor({ workspace, record, default
   const [search, setSearch] = useState('');
   const [start, setStart] = useState(record?.start_date || '');
   const [days, setDays] = useState(vacationDuration(record?.start_date, record?.end_date) || '');
+  const [selling, setSelling] = useState(Number(record?.abono_days || 0) > 0);
+  const [abonoDays, setAbonoDays] = useState(record?.abono_days || '');
   const imported = isImportedVacationSchedule(record);
   const [confirmed, setConfirmed] = useState(imported || record?.control_confirmed || defaultConfirmed);
   const [reason, setReason] = useState('');
@@ -27,8 +30,9 @@ export default function PeopleControlVacationEditor({ workspace, record, default
     event.preventDefault();
     if (saving) return;
     if (!employeeId || !end) return setError('Selecione o colaborador, o início e a quantidade de dias (1 a 61).');
+    if (selling && (!Number.isInteger(Number(abonoDays)) || Number(abonoDays) < 1 || Number(abonoDays) > 10)) return setError('Informe a quantidade de dias para venda, de 1 a 10.');
     if (imported && reason.trim().length < 10) return setError('Informe o motivo da correção com pelo menos 10 caracteres.');
-    const payload = { employee_id: employeeId, start_date: start, end_date: end, control_confirmed: confirmed, ...(record ? { id: record.id } : {}), ...(cancel ? { cancel: true } : {}), ...(imported ? { change_reason: reason.trim() } : {}) };
+    const payload = { employee_id: employeeId, start_date: start, end_date: end, abono_days: selling ? Number(abonoDays) : 0, control_confirmed: confirmed, ...(record ? { id: record.id } : {}), ...(cancel ? { cancel: true } : {}), ...(imported ? { change_reason: reason.trim() } : {}) };
     const fingerprint = JSON.stringify(payload);
     if (request.current?.fingerprint !== fingerprint) request.current = { fingerprint, id: crypto.randomUUID() };
     setSaving(true); setError('');
@@ -46,6 +50,7 @@ export default function PeopleControlVacationEditor({ workspace, record, default
         <div className="space-y-2">{!record && <><Label htmlFor="control-person-search">Buscar nome ou matrícula</Label><Input id="control-person-search" value={search} onChange={event => setSearch(event.target.value)} /></>}
         <Label htmlFor="control-person">Colaborador</Label><select id="control-person" value={employeeId} onChange={event => setEmployeeId(event.target.value)} className="people-field" required disabled={saving || !!record}><option value="">Selecione o colaborador</option>{people.filter(row => row.id === employeeId || `${row.name} ${row.corporate_id || ''}`.toLocaleLowerCase('pt-BR').includes(search.toLocaleLowerCase('pt-BR'))).map(row => <option key={row.id} value={row.id}>{row.name}{row.corporate_id ? ` · ${row.corporate_id}` : ''}</option>)}</select></div>
         <PeopleVacationDates start={start} days={days} onChange={(date, count) => { setStart(date); setDays(count); setError(''); }} disabled={saving} prefix="control" />
+        <PeopleVacationAbono selling={selling} days={abonoDays} prefix="control" disabled={saving} onSellingChange={value => { setSelling(value); setAbonoDays(''); setError(''); }} onDaysChange={value => { setAbonoDays(value); setError(''); }} />
         {!imported && <label className="flex items-start gap-2 rounded-xl border p-3 text-sm"><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} className="mt-1" /><span><strong>Confirmar agendamento na equipe</strong><span className="block text-xs text-muted-foreground">Desmarcado, salva somente um planejamento para simular.</span></span></label>}
         {imported && <div className="space-y-1.5"><Label htmlFor="schedule-reason">Motivo da correção</Label><Input id="schedule-reason" value={reason} required minLength={10} maxLength={2000} onChange={event => setReason(event.target.value)} /><p className="text-xs text-muted-foreground">Você pode corrigir início e dias, inclusive datas anteriores. As versões e a justificativa ficam no histórico; a conferência de RH permanece pendente.</p></div>}
       </fieldset>
@@ -54,3 +59,4 @@ export default function PeopleControlVacationEditor({ workspace, record, default
     </form>
   </DialogContent></Dialog>{sharing && <PeopleVacationShare schedule={{ name: person.name, start, end, label: 'Prévia do agendamento · não salva' }} onClose={() => setSharing(false)} />}</>;
 }
+

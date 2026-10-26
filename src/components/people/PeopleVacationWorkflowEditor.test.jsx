@@ -24,6 +24,17 @@ beforeEach(() => { command = vi.fn(); close = vi.fn(); saved = vi.fn(); });
 const mount = (props = {}) => render(<MemoryRouter><PeopleVacationWorkflowEditor workspace={{ data: data(), command }} preset={form()} onClose={close} onSaved={saved} filters={{ from: today, to: addCivilDays(today, 120) }} {...props} /></MemoryRouter>);
 
 describe('vacation planning, separate confirmation and revisioned editing', () => {
+  it('keeps the sale visible outside RH documents and clears its days and request date when choosing No', async () => {
+    command.mockResolvedValue({ record: { id: 'draft', revision: 1, status: 'draft' } });
+    mount({ preset: { ...form(), abono_days: 10, abono_request_date: today } });
+    expect(screen.getByLabelText('Vender dias de férias?')).toHaveValue('yes');
+    expect(screen.getByLabelText('Quantidade de dias para venda').closest('details')).toBeNull();
+    expect(screen.getByLabelText('Data do pedido de venda')).toHaveValue(today);
+    fireEvent.change(screen.getByLabelText('Vender dias de férias?'), { target: { value: 'no' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar planejamento' }));
+    await waitFor(() => expect(close).toHaveBeenCalled());
+    expect(command.mock.calls[0][0].payload).toMatchObject({ abono_days: 0, abono_request_date: null, start_date: start, end_date: end });
+  });
   it('simulates without a command, then saves only an explicit draft', async () => {
     command.mockResolvedValue({ record: { id: 'draft', revision: 1, status: 'draft' } });
     mount();
@@ -114,3 +125,4 @@ describe('legal readiness matches final command prerequisites', () => {
     expect(result.blockers.map(item => item.code)).toContain('NOTICE_MISSING');
   });
 });
+

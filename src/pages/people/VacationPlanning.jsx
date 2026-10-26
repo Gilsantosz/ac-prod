@@ -286,7 +286,7 @@ function Planning() {
                 key: "days",
                 label: "Dias corridos",
                 numeric: true,
-                render: (row) => fmtNumber(vacationDays(row)),
+                render: (row) => <div>{fmtNumber(vacationDays(row))}<span className="block text-xs text-muted-foreground">{Number(row.abono_days) > 0 ? `Venda: ${fmtNumber(row.abono_days)} dias` : 'Sem venda de dias'}</span></div>,
               },
               {
                 key: "status",
@@ -362,3 +362,4 @@ function Planning() {
     </PeoplePageShell>
   );
 }
+
