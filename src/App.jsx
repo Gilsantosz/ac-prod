@@ -8,6 +8,7 @@ import { BrowserRouter as Router, HashRouter, Route, Routes, useLocation, Naviga
 import CustomTitleBar from '@/components/desktop/CustomTitleBar';
 import EnvironmentBanner from '@/components/layout/EnvironmentBanner';
 import RoutePageBoundary from '@/components/layout/RoutePageBoundary';
+import { settingsPageLocation } from '@/lib/settingsNavigation.mjs';
 
 import PageNotFound from './lib/PageNotFound';
 import { AuthProvider } from '@/lib/AuthContext';
@@ -51,9 +52,7 @@ const PeopleCalendar = lazyPage(() => import('@/pages/people/PeopleCalendar'));
 const Absences = lazyPage(() => import('@/pages/people/Absences'));
 const PeopleCapacity = lazyPage(() => import('@/pages/people/PeopleCapacity'));
 const PromobIntegration = lazyPage(() => import('@/pages/PromobIntegration'));
-const SystemLogs = lazyPage(() => import('@/pages/SystemLogs'));
 const SystemSettings = lazyPage(() => import('@/pages/SystemSettings'));
-const DownloadsBackups = lazyPage(() => import('@/pages/DownloadsBackups'));
 const AiOperations = lazyPage(() => import('@/pages/AiOperations'));
 const ProductionRoutes = lazyPage(() => import('@/pages/ProductionRoutes'));
 const CollectionPage = lazyPage(() => import('@/pages/CollectionPage'));
@@ -63,7 +62,6 @@ const MesAlertsPage = lazyPage(() => import('@/pages/MesAlertsPage'));
 const MesAlertsDashboardPage = lazyPage(() => import('@/pages/MesAlertsDashboardPage'));
 const LotIntegrity = lazyPage(() => import('@/pages/LotIntegrity'));
 const LotTrackingDashboard = lazyPage(() => import('@/pages/LotTrackingDashboard'));
-const IntegrityLogs = lazyPage(() => import('@/pages/IntegrityLogs'));
 const JoineryPage = lazyPage(() => import('@/pages/JoineryPage'));
 const ManualProductionEntryPage = lazyPage(() => import('@/pages/ManualProductionEntryPage'));
 const ReplacementPage = lazyPage(() => import('@/pages/ReplacementPage'));
@@ -79,6 +77,11 @@ const AcProdRedirect = () => {
   const cleanPath = location.pathname.replace(/^\/ac-prod/, '');
   const target = cleanPath === '' ? '/' : cleanPath;
   return <Navigate to={target} replace />;
+};
+
+const SettingsPageRedirect = ({ tab }) => {
+  const location = useLocation();
+  return <Navigate to={settingsPageLocation(tab, location.search)} replace />;
 };
 
 const MissingSupabaseConfiguration = () => (
@@ -183,13 +186,13 @@ const AuthenticatedApp = () => {
           <Route path="/mes" element={<Navigate to="/" replace />} />
           <Route path="/integridade-lote" element={<LotIntegrity />} />
           <Route path="/acompanhamento-lotes" element={<LotTrackingDashboard />} />
-          <Route path="/logs-integridade" element={<IntegrityLogs />} />
+          <Route path="/logs-integridade" element={<SettingsPageRedirect tab="integrity-logs" />} />
 
           <Route path="/integracoes/promob" element={<Navigate to="/pcp" replace />} />
-          <Route path="/logs-sistema" element={<SystemLogs />} />
+          <Route path="/logs-sistema" element={<SettingsPageRedirect tab="system-logs" />} />
           <Route path="/configuracoes" element={<SystemSettings />} />
-          <Route path="/downloads-backups" element={<DownloadsBackups />} />
-          <Route path="/backups" element={<Navigate to="/downloads-backups" replace />} />
+          <Route path="/downloads-backups" element={<SettingsPageRedirect tab="backups" />} />
+          <Route path="/backups" element={<SettingsPageRedirect tab="backups" />} />
           <Route path="/ordens-producao" element={<Navigate to="/pcp?tab=orders" replace />} />
           <Route path="/coleta-codigo-rfid" element={<Navigate to="/coleta" replace />} />
           <Route path="/entrada-manual" element={<Navigate to="/baixa-manual" replace />} />

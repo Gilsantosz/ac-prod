@@ -35,7 +35,7 @@ const FILE_TYPE_INFO = {
   log:  { icon: Shield,    label: 'LOG',  color: 'text-slate-600',  bg: 'bg-slate-100 dark:bg-slate-800' },
 };
 
-export default function DownloadsBackups() {
+export default function DownloadsBackups({ embedded = false }) {
   const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const [search, setSearch] = useState('');
@@ -49,7 +49,7 @@ export default function DownloadsBackups() {
   const [connectingDrive, setConnectingDrive] = useState(false);
   const [syncingDrive, setSyncingDrive] = useState(false);
   const [archivingDrive, setArchivingDrive] = useState(false);
-  const requestedTab = searchParams.get('tab');
+  const requestedTab = searchParams.get(embedded ? 'backupTab' : 'tab');
   const activeTab = ['files', 'policies', 'drive'].includes(requestedTab) ? requestedTab : 'files';
   const isAdmin = user?.role === 'admin';
 
@@ -162,7 +162,11 @@ export default function DownloadsBackups() {
   };
 
   const handleTabChange = (value) => {
-    setSearchParams(value === 'files' ? {} : { tab: value }, { replace: true });
+    setSearchParams(current => {
+      const next = new URLSearchParams(current), key = embedded ? 'backupTab' : 'tab';
+      if (value === 'files') next.delete(key); else next.set(key, value);
+      return next;
+    }, { replace: true });
   };
 
   const saveDriveSettings = async () => {
@@ -226,7 +230,7 @@ export default function DownloadsBackups() {
   }, [driveStatus.setting]);
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto space-y-5 sm:space-y-6">
+    <div className={embedded ? 'space-y-5 sm:space-y-6' : 'p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto space-y-5 sm:space-y-6'}>
       <div className="flex items-start justify-between gap-4 flex-wrap">
         <PageHeader
           title="Downloads & Backups"

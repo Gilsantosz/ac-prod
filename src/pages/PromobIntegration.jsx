@@ -1021,7 +1021,7 @@ export default function PromobIntegration() {
             </div>
             <div className="flex gap-2 shrink-0">
               <Button asChild variant="outline" size="sm" className="gap-2">
-                <Link to="/downloads-backups?tab=drive">
+                <Link to="/configuracoes?tab=backups&backupTab=drive">
                   <Cloud className="w-3.5 h-3.5" /> Google Drive
                 </Link>
               </Button>
@@ -1237,7 +1237,7 @@ export default function PromobIntegration() {
                       <div className="flex flex-col items-end gap-1">
                         {setting.integration_type === 'google_drive' && (
                           <Button asChild variant="ghost" size="sm" className="h-7 px-2 text-xs gap-1.5">
-                            <Link to="/downloads-backups?tab=drive">
+                            <Link to="/configuracoes?tab=backups&backupTab=drive">
                               <Cloud className="w-3.5 h-3.5" /> Configurar Drive
                             </Link>
                           </Button>

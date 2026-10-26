@@ -13,6 +13,7 @@ import { clearOperatorSession } from '@/lib/operatorSessionService';
 import { useProductionRealtimeSync } from '@/hooks/useProductionRealtimeSync';
 import { shouldEnableGlobalProductionRealtime } from '@/lib/realtimeRoutePolicy';
 import SectorSelectionScreen from './SectorSelectionScreen';
+import { settingsWorkspaceSearch } from '@/lib/settingsNavigation.mjs';
 
 const Context = createContext(null);
 export const useSectorWorkspace = () => useContext(Context);
@@ -64,7 +65,7 @@ export function SectorWorkspaceProvider({ children }) {
       setContext(ready);
       try { sessionStorage.setItem(savedKey(identityAtStart), ready.id); } catch { /* per-tab memory remains authoritative */ }
       // Keep only the configuration tab; operational filters and old record IDs are discarded.
-      const search = location.pathname === '/configuracoes' && new URLSearchParams(location.search).get('tab') === 'alerts' ? '?tab=alerts' : '';
+      const search = location.pathname === '/configuracoes' ? settingsWorkspaceSearch(location.search) : '';
       if (!initial) navigate({ pathname: location.pathname, search, hash: '' }, { replace: true });
       window.dispatchEvent(new CustomEvent('sector-workspace-changed', { detail: { sectorId: ready.id, generation: ready.generation } }));
     } catch (e) {
