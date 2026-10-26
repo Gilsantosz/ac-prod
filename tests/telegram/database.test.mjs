@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
 import { prepareTelegramBatch, deliverTelegramBatch } from '../../supabase/functions/_shared/reportDistribution.ts';
 import { deliverTelegramRun, blockTelegramRun } from '../../supabase/functions/_shared/telegramReportsCore.ts';
+import { buildReportSnapshot } from '../../supabase/functions/_shared/productionReports/reportData.mjs';
+import { resolveReportPeriod } from '../../supabase/functions/_shared/reportTime.mjs';
 const db = new PGlite();
 let checks = 0;
 let snapshotRaceHook = null;
@@ -307,10 +309,24 @@ try {
   const lastSchedule=await one('SELECT * FROM report_schedules WHERE id=$1',[personalSchedule]);
   const canonicalData={entries:[{id:'fixture-valid',date:'2026-01-02',cell:'Corte LSM',shift:'1º Turno',metric_unit:'pieces',produced:70,approval_status:'valid'}],
    goals:[{id:'fixture-goal',date:'2026-01-02',cell_name:'Corte LSM',shift:'1º Turno',metric_unit:'pieces',target:100}],calendar:[],cells:[{name:'Corte LSM',active:true}]};
-  const cronBatch=await prepareTelegramBatch(client,lastSchedule,{id:A,name:'LSM',active:true},{runId:cronClaim.run_id,override:{date:'2026-01-02'},canonicalData});
+  // Reproduce production: a previously sent, frozen KPI message has the same
+  // date, recipient and filters as the validated manual production message.
+  const legacyPeriod=resolveReportPeriod({...lastSchedule,cell_filter:['Corte LSM']},new Date(),{date:'2026-01-02'});
+  const legacyId=crypto.randomUUID();
+  const legacyIdentity={sector:A,type:lastSchedule.report_type,period:{date:legacyPeriod.date,start:legacyPeriod.start,end:legacyPeriod.end,shifts:legacyPeriod.shifts,cells:legacyPeriod.cells},channel:'telegram',destination:{id:privateDest,chat:'12345',topic:null,botVersion:2},revision:1,test:false};
+  const legacyKey=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(legacyIdentity)))),byte=>byte.toString(16).padStart(2,'0')).join('');
+  const legacySnapshot={...buildReportSnapshot(canonicalData,legacyPeriod,{id:A,name:'LSM',active:true},{reportId:legacyId}),destination:{id:privateDest,name:'Legacy recipient',chat_id:'12345',thread_id:null,token_version:2}};
+  await db.query("INSERT INTO public.report_schedule_runs(id,schedule_id,channel,trigger_source,status,idempotency_key,telegram_business_key,period_start,period_end,report_snapshot) VALUES($1,$2,'telegram','scheduled','sent','legacy-message-format-fixture',$3,$4,$5,$6)",[legacyId,personalSchedule,legacyKey,legacyPeriod.start,legacyPeriod.end,legacySnapshot]);
+  const legacyBefore=await one('SELECT * FROM report_schedule_runs WHERE id=$1',[legacyId]);
+  const manualSource={id:'manual-fixture',revision:1,report:{date:'2026-01-02',supervisors:{'1º Turno':'Supervisor de teste'},rows:[{key:'fixture-machine',label:'Máquina de teste',section:'Seccionadora',kind:'production',unit:'pieces',cellAliases:['Corte LSM'],values:{'1º Turno':'60'},total:'60'}]}};
+  const cronBatch=await prepareTelegramBatch(client,lastSchedule,{id:A,name:'LSM',active:true},{runId:cronClaim.run_id,override:{date:'2026-01-02'},canonicalData,manualSource});
+  eq(cronBatch.runs.some(r=>r.id===legacyId),false);
+  eq(cronBatch.runs.every(r=>r.report_snapshot.messageFormat==='manual-report-positive-v1' && r.report_snapshot.manualMessageText.includes('Máquina de teste')),true);
+  eq(await one('SELECT * FROM report_schedule_runs WHERE id=$1',[legacyId]),legacyBefore);
   eq((await one('SELECT channel FROM report_schedule_runs WHERE id=$1',[cronClaim.run_id])).channel,'telegram');
   eq(cronBatch.runs.every(r=>r.report_snapshot.productiveDate==='2026-01-02'),true);
-  const lastBatch=await prepareTelegramBatch(client,lastSchedule,{id:A,name:'LSM',active:true},{actor:admin,override:{date:'2026-01-02'},canonicalData});
+  const lastBatch=await prepareTelegramBatch(client,lastSchedule,{id:A,name:'LSM',active:true},{actor:admin,override:{date:'2026-01-02'},canonicalData,manualSource});
+  eq(lastBatch.runs.map(r=>r.id).sort(),cronBatch.runs.map(r=>r.id).sort());
   eq(lastBatch.runs.length,2);eq(lastBatch.runs.every(r=>r.report_snapshot.productiveDate==='2026-01-02'),true);
   const resumedBatch=await prepareTelegramBatch(client,lastSchedule,{id:A,name:'LSM',active:true},{actor:admin,runId:lastBatch.parent.id,override:{date:'2026-01-05'},canonicalData});
   eq(resumedBatch.runs.every(r=>r.report_snapshot.productiveDate==='2026-01-02'),true);

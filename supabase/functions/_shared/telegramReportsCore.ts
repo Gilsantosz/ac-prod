@@ -4,7 +4,7 @@ import { isScheduled } from './productionReports/dashboardGoalAnalysis.js';
 import { reportDeliveryParts, sendTelegramPart, sendTelegramPhoto, TelegramError } from './telegramTransport.mjs';
 import { renderReportCharts, frozenChartBytes, REPORT_CHART_VERSION } from './reportChart.mjs';
 import { canonicalReportPeriod, assertReportPeriodMatches, CLOSED_SHIFT_CALCULATION_VERSION } from './reportPeriodFreeze.mjs';
-import { attachManualDeliveryMessage, fetchManualDeliverySource } from './productionReports/manualDeliveryMessage.mjs';
+import { attachManualDeliveryMessage, fetchManualDeliverySource, MANUAL_DELIVERY_VERSION } from './productionReports/manualDeliveryMessage.mjs';
 
 export const safeReportError = (error: any) => [error?.message, error?.code].find(value => typeof value === 'string' && /^[A-Z][A-Z0-9_]{2,80}$/.test(value) && value.includes('_')) || 'REPORT_OPERATION_FAILED';
 export async function checked(query: any) { const { data, error } = await query; if (error) throw error; return data; }
@@ -33,7 +33,9 @@ export async function prepareTelegramReport(client: any, schedule: any, context:
   const reference = actor ? new Date() : schedule.scheduled_for || schedule.next_run_at || new Date();
   const period = canonicalPeriod ? canonicalReportPeriod(canonicalPeriod) : test ? resolveReportPeriod({ ...schedule, period_mode: 'previous_day' }, reference, override)
     : await resolveProductionReportPeriod(client, schedule, reference, override);
-  const normalized = { ...(test && attemptKey ? {testAttempt:attemptKey} : {}), ...(!test && period.mode==='closed_shift' ? {calculationVersion:CLOSED_SHIFT_CALCULATION_VERSION} : {}), sector: context.id, type: schedule.report_type, period: { date: period.date, start: period.start, end: period.end, shifts: period.shifts, cells: period.cells }, channel: 'telegram', destination: { id: destination.id, chat: destination.chat_id, topic: destination.thread_id, botVersion: destination.token_version }, revision, test };
+  // A frozen KPI message must not replace a preview of the validated production
+  // format. Version new occurrences while keeping historical snapshots intact.
+  const normalized = { ...(!test ? {messageFormat:MANUAL_DELIVERY_VERSION} : {}), ...(test && attemptKey ? {testAttempt:attemptKey} : {}), ...(!test && period.mode==='closed_shift' ? {calculationVersion:CLOSED_SHIFT_CALCULATION_VERSION} : {}), sector: context.id, type: schedule.report_type, period: { date: period.date, start: period.start, end: period.end, shifts: period.shifts, cells: period.cells }, channel: 'telegram', destination: { id: destination.id, chat: destination.chat_id, topic: destination.thread_id, botVersion: destination.token_version }, revision, test };
   const businessKey = await digest({...normalized,...(!test && schedule.filter_snapshot?.include_chart === true ? {chartVersion:REPORT_CHART_VERSION} : {})});
   const frozenRun = runId ? await checked(client.from('report_schedule_runs').select('*').eq('id',runId).eq('schedule_id',schedule.id).single()) : null;
   if (frozenRun?.report_snapshot && !frozenRun.report_snapshot.duplicateRunId) {
