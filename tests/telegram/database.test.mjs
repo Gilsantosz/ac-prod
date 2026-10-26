@@ -2,7 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
 import { prepareTelegramBatch, deliverTelegramBatch } from '../../supabase/functions/_shared/reportDistribution.ts';
-import { deliverTelegramRun, blockTelegramRun } from '../../supabase/functions/_shared/telegramReportsCore.ts';
+import { prepareTelegramReport, deliverTelegramRun, blockTelegramRun } from '../../supabase/functions/_shared/telegramReportsCore.ts';
 import { buildReportSnapshot } from '../../supabase/functions/_shared/productionReports/reportData.mjs';
 import { resolveReportPeriod } from '../../supabase/functions/_shared/reportTime.mjs';
 const db = new PGlite();
@@ -323,6 +323,13 @@ try {
   eq(cronBatch.runs.some(r=>r.id===legacyId),false);
   eq(cronBatch.runs.every(r=>r.report_snapshot.messageFormat==='manual-report-positive-v1' && r.report_snapshot.manualMessageText.includes('Máquina de teste')),true);
   eq(await one('SELECT * FROM report_schedule_runs WHERE id=$1',[legacyId]),legacyBefore);
+  // Explicit recovery must preserve an existing occurrence's identity, even
+  // when its snapshot predates message-format versioning.
+  const resumedLegacy=await prepareTelegramReport(client,{...lastSchedule,telegram_destination_id:privateDest},{id:A,name:'LSM',active:true},{actor:admin,runId:legacyId,override:{date:'2026-01-02',cells:['Corte LSM']},canonicalData,manualSource});
+  eq(resumedLegacy.run.id,legacyId);
+  eq(resumedLegacy.run.telegram_business_key,legacyKey);
+  eq(await one('SELECT * FROM report_schedule_runs WHERE id=$1',[legacyId]),legacyBefore);
+  await assert.rejects(()=>prepareTelegramReport(client,{...lastSchedule,telegram_destination_id:privateAdmin},{id:A,name:'LSM',active:true},{actor:admin,runId:legacyId,override:{date:'2026-01-02',cells:['Corte LSM']},canonicalData,manualSource}),/REPORT_OCCURRENCE_IMMUTABLE/);checks++;
   eq((await one('SELECT channel FROM report_schedule_runs WHERE id=$1',[cronClaim.run_id])).channel,'telegram');
   eq(cronBatch.runs.every(r=>r.report_snapshot.productiveDate==='2026-01-02'),true);
   const lastBatch=await prepareTelegramBatch(client,lastSchedule,{id:A,name:'LSM',active:true},{actor:admin,override:{date:'2026-01-02'},canonicalData,manualSource});

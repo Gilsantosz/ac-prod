@@ -33,11 +33,16 @@ export async function prepareTelegramReport(client: any, schedule: any, context:
   const reference = actor ? new Date() : schedule.scheduled_for || schedule.next_run_at || new Date();
   const period = canonicalPeriod ? canonicalReportPeriod(canonicalPeriod) : test ? resolveReportPeriod({ ...schedule, period_mode: 'previous_day' }, reference, override)
     : await resolveProductionReportPeriod(client, schedule, reference, override);
-  // A frozen KPI message must not replace a preview of the validated production
-  // format. Version new occurrences while keeping historical snapshots intact.
-  const normalized = { ...(!test ? {messageFormat:MANUAL_DELIVERY_VERSION} : {}), ...(test && attemptKey ? {testAttempt:attemptKey} : {}), ...(!test && period.mode==='closed_shift' ? {calculationVersion:CLOSED_SHIFT_CALCULATION_VERSION} : {}), sector: context.id, type: schedule.report_type, period: { date: period.date, start: period.start, end: period.end, shifts: period.shifts, cells: period.cells }, channel: 'telegram', destination: { id: destination.id, chat: destination.chat_id, topic: destination.thread_id, botVersion: destination.token_version }, revision, test };
-  const businessKey = await digest({...normalized,...(!test && schedule.filter_snapshot?.include_chart === true ? {chartVersion:REPORT_CHART_VERSION} : {})});
   const frozenRun = runId ? await checked(client.from('report_schedule_runs').select('*').eq('id',runId).eq('schedule_id',schedule.id).single()) : null;
+  const frozenSnapshot = frozenRun?.report_snapshot && !frozenRun.report_snapshot.duplicateRunId ? frozenRun.report_snapshot : null;
+  // New previews use the validated format. Explicit recovery keeps a frozen
+  // occurrence's format and may use its old key only after recomputing every
+  // original identity field, so destination/scope changes still fail closed.
+  const identity = { ...(test && attemptKey ? {testAttempt:attemptKey} : {}), ...(!test && period.mode==='closed_shift' ? {calculationVersion:CLOSED_SHIFT_CALCULATION_VERSION} : {}), sector: context.id, type: schedule.report_type, period: { date: period.date, start: period.start, end: period.end, shifts: period.shifts, cells: period.cells }, channel: 'telegram', destination: { id: destination.id, chat: destination.chat_id, topic: destination.thread_id, botVersion: destination.token_version }, revision, test };
+  const chartIdentity = !test && schedule.filter_snapshot?.include_chart === true ? {chartVersion:REPORT_CHART_VERSION} : {};
+  const normalized = { ...(!test ? {messageFormat:frozenSnapshot?.messageFormat || MANUAL_DELIVERY_VERSION} : {}), ...identity };
+  let businessKey = await digest({...normalized,...chartIdentity});
+  if (frozenSnapshot && !test && frozenRun.telegram_business_key === await digest({...identity,...chartIdentity})) businessKey = frozenRun.telegram_business_key;
   if (frozenRun?.report_snapshot && !frozenRun.report_snapshot.duplicateRunId) {
     assertReportPeriodMatches(frozenRun.report_snapshot, period);
     if (!test && period.mode==='closed_shift' && frozenRun.report_snapshot.coverage?.timeBasis?.interval!=='[start,end)') throw new Error('REPORT_CLOSED_SHIFT_SNAPSHOT_LEGACY');
