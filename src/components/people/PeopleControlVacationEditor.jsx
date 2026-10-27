@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { refreshPeopleAfterSave } from '@/lib/peopleRefresh';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -38,7 +39,7 @@ export default function PeopleControlVacationEditor({ workspace, record, default
     setSaving(true); setError('');
     try {
       const result = await savePeopleControlVacation({ payload, requestId: request.current.id, expectedRevision: record?.revision ?? null });
-      await Promise.all(['people-workspace', 'people-dashboard-sources', 'manual-daily-report'].map(key => client.invalidateQueries({ queryKey: [key] })));
+      await refreshPeopleAfterSave(client);
       onSaved?.({ ...record, ...result.record }); onClose();
     } catch (failure) { setError(failure.message); } finally { setSaving(false); }
   };
@@ -57,6 +58,6 @@ export default function PeopleControlVacationEditor({ workspace, record, default
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <footer className="flex flex-wrap justify-end gap-2">{record && !imported && <Button type="button" variant="ghost" disabled={saving} onClick={event => submit(event, true)}>Cancelar registro</Button>}<Button type="button" variant="outline" disabled={saving || !person || !end} onClick={() => setSharing(true)}>Ver / compartilhar calendário</Button><Button type="button" variant="outline" disabled={saving} onClick={onClose}>Fechar</Button><Button type="submit" disabled={saving || !employeeId || !end || imported && reason.trim().length < 10}>{saving ? 'Salvando…' : imported ? 'Salvar correção' : confirmed ? 'Salvar agendamento' : 'Salvar planejamento'}</Button></footer>
     </form>
-  </DialogContent></Dialog>{sharing && <PeopleVacationShare schedule={{ name: person.name, start, end, label: 'Prévia do agendamento · não salva' }} onClose={() => setSharing(false)} />}</>;
+  </DialogContent></Dialog>{sharing && <PeopleVacationShare schedule={{ name: person.name, corporate_id: person.corporate_id, start, end, label: 'Prévia do agendamento · não salva' }} onClose={() => setSharing(false)} />}</>;
 }
 

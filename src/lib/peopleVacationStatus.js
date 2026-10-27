@@ -2,6 +2,24 @@ import { isImportedVacationSchedule } from './vacationSchedule';
 export const isDefinitiveVacation = row => ['approved', 'in_progress', 'completed'].includes(row.status) && !isImportedVacationSchedule(row);
 export const vacationStage = row => isDefinitiveVacation(row) ? 'Definitivas' : isImportedVacationSchedule(row) ? 'Importadas · conferir' : row.control_confirmed ? 'Reservadas na equipe' : 'Planejamento';
 
+export function vacationTiming(row, today) {
+  if (row.status === 'cancelled') return 'Canceladas';
+  if (row.status === 'rejected') return 'Rejeitadas';
+  if (row.status === 'completed') return 'Concluídas';
+  if (!row.control_confirmed && !isDefinitiveVacation(row) && !isImportedVacationSchedule(row)) return 'Planejamento';
+  if (row.start_date > today) return 'Agendadas';
+  return row.end_date >= today ? 'Em andamento' : 'Período encerrado';
+}
+
+export function vacationMatchesTab(row, tab, today) {
+  if (tab === 'history') return true;
+  if (tab === 'ongoing') return vacationTiming(row, today) === 'Em andamento';
+  if (tab === 'approved') return isDefinitiveVacation(row) && ['approved', 'in_progress'].includes(row.status);
+  if (tab === 'reserved') return !isDefinitiveVacation(row) && (row.control_confirmed || isImportedVacationSchedule(row)) && !['cancelled', 'rejected'].includes(row.status) && row.end_date >= today;
+  const statuses = tab === 'requests' ? ['requested', 'in_review', 'under_review'] : ['draft', 'requested', 'in_review', 'under_review'];
+  return statuses.includes(row.status) && !row.control_confirmed && !isDefinitiveVacation(row);
+}
+
 export function vacationConflicts(events = [], team = [], { from, to } = {}) {
   const people = new Map(team.map(p => [p.id, p]));
   const rows = events.filter(e => e.category === 'vacation' && people.has(e.employee_id) && (!from || !e.ends || e.ends >= from) && (!to || e.starts <= to));

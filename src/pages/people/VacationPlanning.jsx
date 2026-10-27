@@ -1,4 +1,5 @@
-import { isDefinitiveVacation, vacationStage } from '@/lib/peopleVacationStatus';
+import { isDefinitiveVacation, vacationStage, vacationTiming, vacationMatchesTab } from '@/lib/peopleVacationStatus';
+import { peoplePlanningWindow } from '@/lib/peopleDashboardNavigation';
 import { useState } from "react";
 import { LazyPeopleControlVacationEditor as PeopleControlVacationEditor } from '@/components/people/peopleLazy';
 import { Umbrella, Plus, Pencil, Trash2, CalendarCheck, Share2 } from "lucide-react";
@@ -33,6 +34,10 @@ export default function VacationPlanning() {
 }
 function Planning() {
   const filters = usePeopleFilters({ planning: true });
+  const requestedTab = new URLSearchParams(filters.query).get('tab');
+  const history = requestedTab === 'history';
+  const fixedRange = history || requestedTab === 'ongoing';
+  const queryRange = fixedRange ? peoplePlanningWindow(civilToday()) : { from: filters.from, to: filters.to };
   const [editor, setEditor] = useState(null);
   const [controlEditor, setControlEditor] = useState(null);
   const [vacationEditor, setVacationEditor] = useState(null);
@@ -40,18 +45,17 @@ function Planning() {
   const [sharing, setSharing] = useState(null);
   const [sourceExpanded, setSourceExpanded] = useState(false);
   const workspace = usePeopleWorkspace({
-    from: filters.from,
-    to: filters.to,
+    from: queryRange.from,
+    to: queryRange.to,
     cell: filters.cells,
     shift: filters.shifts,
     capacity: false, goals: false, detail: !!editor || !!vacationEditor || new URLSearchParams(filters.query).get('tab') === 'periods',
-    enabled: !filters.invalid && !filters.sectorMismatch,
+    enabled: (fixedRange || !filters.invalid) && !filters.sectorMismatch,
   });
   const data = workspace.data || {};
   const [search, setSearch] = useState("");
-  const requestedTab = new URLSearchParams(filters.query).get("tab");
   const defaultTab = data.vacations?.some(row => ['draft', 'requested', 'in_review', 'under_review'].includes(row.status) && !row.control_confirmed) ? 'planning' : data.vacations?.some(row => isDefinitiveVacation(row) && ['approved', 'in_progress'].includes(row.status)) ? 'approved' : data.vacations?.some(row => (row.control_confirmed || isImportedVacationSchedule(row)) && row.end_date >= civilToday()) ? 'reserved' : 'planning';
-  const tab = ["planning", "requests", "reserved", "approved", "history", "periods"].includes(requestedTab) ? requestedTab : defaultTab;
+  const tab = ["planning", "requests", "reserved", "approved", "ongoing", "history", "periods"].includes(requestedTab) ? requestedTab : defaultTab;
   const setTab = (value) => filters.setFilter("tab", value);
   const [transition, setTransition] = useState(null);
   const [deleting, setDeleting] = useState(null);
@@ -67,27 +71,17 @@ function Planning() {
     filters.setFilters({ tab: history ? 'history' : isDefinitiveVacation(row) ? 'approved' : row.control_confirmed || isImportedVacationSchedule(row) ? 'reserved' : 'planning', ...(row.start_date < filters.from || row.end_date > filters.to ? { year: '', from: row.start_date, to: row.end_date } : {}) });
     setSavedMessage(row.control_confirmed ? 'Reserva salva na equipe. A aprovação definitiva é feita pelo superior.' : 'Planejamento salvo para revisão.');
   };
-  const found = (row) =>
-    personForEmployment(data, row.employment_id, row.employee_id)
-      .name.toLowerCase()
-      .includes(search.toLowerCase()) &&
-    employmentMatches(data, row.employment_id, filters, { employee_id: row.employee_id });
-  const statusForTab = {
-    planning: ["draft", "requested", "in_review", "under_review"],
-    requests: ["requested", "in_review", "under_review"],
-    approved: ["approved", "in_progress"],
-    history: ["completed", "rejected", "cancelled"],
+  const found = row => {
+    const employee = personForEmployment(data, row.employment_id, row.employee_id);
+    return `${employee.name} ${employee.person?.corporate_id || ''}`.toLocaleLowerCase('pt-BR').includes(search.toLocaleLowerCase('pt-BR')) &&
+      employmentMatches(data, row.employment_id, { ...filters, ...queryRange }, { employee_id: row.employee_id });
   };
   const rows = (data.vacations || []).filter(
     (row) =>
       found(row) &&
-      row.start_date <= filters.to &&
-      row.end_date >= filters.from &&
-      (tab === 'approved' ? isDefinitiveVacation(row) && ['approved', 'in_progress'].includes(row.status)
-        : tab === 'reserved' ? !isDefinitiveVacation(row) && (row.control_confirmed || isImportedVacationSchedule(row)) && !['cancelled', 'rejected'].includes(row.status) && row.end_date >= civilToday()
-        : tab === 'history' ? !isDefinitiveVacation(row) && row.end_date < civilToday() || statusForTab.history.includes(row.status)
-        : (statusForTab[tab] || []).includes(row.status) && !row.control_confirmed && !isDefinitiveVacation(row)),
-  );
+      (fixedRange || row.start_date <= filters.to && row.end_date >= filters.from) &&
+      vacationMatchesTab(row, tab, civilToday()),
+  ).sort((a, b) => (history ? b.start_date.localeCompare(a.start_date) : a.start_date.localeCompare(b.start_date)) || a.id.localeCompare(b.id));
   const periods = (data.vacation_periods || []).filter(found);
   const transitionOptions = (row) => {
     const options = [];
@@ -122,7 +116,8 @@ function Planning() {
       }
     >
       <PeopleFilters
-        planning
+        planning={!fixedRange}
+        period={!fixedRange}
         filters={filters}
         cells={getWorkspaceContext()?.cells || []}
         search={search}
@@ -134,6 +129,7 @@ function Planning() {
           ["planning", "Planejamentos"],
           ["reserved", "Reservas da equipe"],
           ["approved", "Férias definitivas"],
+          ["ongoing", "Em andamento"],
           ["history", "Histórico"],
         ].map(([value, label]) => (
           <button
@@ -262,10 +258,11 @@ function Planning() {
               requests: "Solicitações em análise",
               approved: "Férias definitivas",
               reserved: "Reservas e importações a conferir",
+              ongoing: "Férias em andamento",
               history: "Histórico de férias",
             }[tab]
           }
-          description="As datas apresentadas incluem o último dia de gozo. O retorno depende do próximo horário autorizado na escala."
+          description={history ? 'Todos os períodos salvos da equipe autorizada: planejamentos, reservas, férias em andamento e encerradas, em qualquer data.' : 'As datas apresentadas incluem o último dia de gozo. O retorno depende do próximo horário autorizado na escala.'}
         >
           <PeopleTable
             rows={rows}
@@ -298,6 +295,7 @@ function Planning() {
                 label: "Situação",
                 render: row => <PeopleStatus status={isDefinitiveVacation(row) ? row.status : 'draft'}>{vacationStage(row)}</PeopleStatus>,
               },
+              { key: 'timing', label: 'Período', render: row => vacationTiming(row, civilToday()) },
               { key: "revision", label: "Revisão", numeric: true },
               ...(controlManage
                 ? [
@@ -319,7 +317,10 @@ function Planning() {
                             </Button>
                           )}
                           {canApprove && ['draft', 'requested', 'in_review', 'under_review'].includes(row.status) && <Button variant="outline" onClick={() => beginVacation({ record: row, prepare: true })}><CalendarCheck className="mr-1 size-3.5" />Aprovar e lançar</Button>}
-                          <Button variant="ghost" onClick={() => setSharing({ id: row.id, revision: row.revision, name: personForEmployment(data, row.employment_id, row.employee_id).name, start: row.start_date, end: row.end_date, label: ['cancelled', 'rejected'].includes(row.status) ? 'Agendamento cancelado' : row.control_confirmed || ['approved', 'in_progress', 'completed'].includes(row.status) ? 'Agendamento de férias' : 'Planejamento de férias' })}><Share2 className="mr-1 size-3.5" />Compartilhar calendário</Button>
+                          <Button variant="ghost" onClick={() => {
+                            const employee = personForEmployment(data, row.employment_id, row.employee_id);
+                            setSharing({ id: row.id, revision: row.revision, name: employee.name, corporate_id: employee.person?.corporate_id, start: row.start_date, end: row.end_date, label: ['cancelled', 'rejected'].includes(row.status) ? 'Agendamento cancelado' : row.control_confirmed || ['approved', 'in_progress', 'completed'].includes(row.status) ? 'Agendamento de férias' : 'Planejamento de férias' });
+                          }}><Share2 className="mr-1 size-3.5" />Compartilhar calendário</Button>
                           {manage && transitionOptions(row).length > 0 && (
                             <Button
                               variant="outline"

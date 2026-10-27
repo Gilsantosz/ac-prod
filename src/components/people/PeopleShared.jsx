@@ -222,6 +222,7 @@ export function PeopleFilters({
   onSearch,
   leading,
   planning = false,
+  period = true,
 }) {
   const field = (name, label, children) => (
     <div className={`min-w-0 ${name === 'search' ? 'col-span-2 xl:col-span-1' : ''}`}>
@@ -232,7 +233,7 @@ export function PeopleFilters({
   return (
     <div className={`people-filters ${leading ? "people-filters-with-horizon" : ""}`}>
       {leading && <div className="people-filter-horizon">{leading}</div>}
-      {annual ? (
+      {period && (annual ? (
         field(
           "year",
           "Ano",
@@ -272,7 +273,7 @@ export function PeopleFilters({
             />,
           )}
         </>
-      )}
+      ))}
       {field(
         "cell",
         "Célula",
@@ -320,7 +321,7 @@ export function PeopleFilters({
           />,
         )}
       {planning && <div className="flex items-end"><Button type="button" variant="outline" className="people-button-outline" onClick={() => filters.setFilters({ ...peoplePlanningWindow(civilToday()), year: '', source_revision: '' })}>Próximos 12 meses</Button></div>}
-      {filters.invalid && (
+      {period && filters.invalid && (
         <p role="alert" className="text-sm text-red-600">
           Escolha datas válidas, com início anterior ou igual ao fim e um intervalo de até 366 dias.
         </p>

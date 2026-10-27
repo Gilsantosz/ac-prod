@@ -156,8 +156,8 @@ function seedSector(sectorId, name, count) {
   };
 }
 
-async function fixture(page, { manageHr = true, failGoals = false } = {}) {
-  const state = {
+async function fixture(page, { manageHr = true, failGoals = false, sharedState } = {}) {
+  const state = sharedState || {
     sectors: {
       [LSM]: seedSector(LSM, "LSM", 10),
       [CS]: seedSector(CS, "CS", 1),
@@ -291,9 +291,8 @@ async function fixture(page, { manageHr = true, failGoals = false } = {}) {
       result.schedules = result.schedules.filter(
         (row) => row.work_date >= body.p_from && row.work_date <= body.p_to,
       );
-      result.vacations = result.vacations.filter(
-        (row) => row.start_date <= body.p_to && row.end_date >= body.p_from,
-      );
+      // The authorized vacation registry includes every date; pages apply their
+      // own period view, while History must retain past and future records.
       result.absences = result.absences.filter(
         (row) =>
           row.starts_at.slice(0, 10) <= body.p_to &&
@@ -306,7 +305,7 @@ async function fixture(page, { manageHr = true, failGoals = false } = {}) {
       if (state.failCommand) return respond({ message: "HR_STALE_REVISION", code: "40001" }, 409);
       if (!data || !(data.permissions.manage_hr_records || data.permissions.manage_schedules)) return respond({ message: "HR_COMMAND_DENIED", code: "42501" }, 403);
       const old = data.vacations.find(row => row.id === body.p_payload.id);
-      const record = { ...(old || { id: uuid(9950), status: 'draft', revision: 0 }), ...body.p_payload, revision: (old?.revision || 0) + 1 };
+      const record = { ...(old || { id: uuid(9950 + state.writes.length), status: 'draft', revision: 0 }), ...body.p_payload, revision: (old?.revision || 0) + 1 };
       if (record.cancel) { record.status = 'cancelled'; record.control_confirmed = false; }
       if (old) Object.assign(old, record); else data.vacations.push(record);
       return respond({ entity: 'vacation', record, revision: 1, request_id: body.p_request_id });
@@ -432,6 +431,53 @@ async function captureDesign(page, name) {
 }
 
 test.describe("Pessoas e capacidade — integração nativa sintética", () => {
+  test('reservas salvas no celular reaparecem no computador e no histórico completo do servidor', async ({page,browser}) => {
+    await page.clock.setFixedTime(new Date('2026-10-27T12:00:00Z'));
+    const state=await fixture(page),data=state.sectors[LSM];
+    const [cleber,vivian,camila]=data.employees.slice(3,6);
+    cleber.name='Cleber sintético';vivian.name='Vivian sintética';camila.name='Camila sintética';
+    data.vacations=[
+      {id:uuid(9801),employee_id:camila.id,employment_id:data.employments[5].id,start_date:'2025-12-22',end_date:'2026-01-04',status:'completed',revision:1},
+      {id:uuid(9802),employee_id:camila.id,employment_id:data.employments[5].id,start_date:'2026-10-26',end_date:'2026-11-10',status:'approved',control_confirmed:true,historical_fact:true,source:'LSM-Ferias sintética',compliance_status:'pending',revision:1},
+    ];
+    await openControlPage(page,'ferias','?from=2026-10-01&to=2026-10-31&tab=history');
+    await expect(page.getByLabel('De',{exact:true})).toHaveCount(0);
+    await expect(panel(page,'Histórico de férias')).toContainText('22/12/2025');
+    const mobileContext=await browser.newContext({viewport:{width:390,height:844},locale:'pt-BR',baseURL:test.info().project.use.baseURL});
+    try {
+      const mobile=await mobileContext.newPage();
+      await mobile.clock.setFixedTime(new Date('2026-10-27T12:00:00Z'));
+      await fixture(mobile,{sharedState:state});
+      await openControlPage(mobile,'ferias');
+      for(const [person,start,days] of [[cleber,'2027-01-11','20'],[vivian,'2027-01-04','30']]) {
+        await mobile.getByRole('button',{name:'Planejar férias',exact:true}).click();
+        const editor=mobile.getByRole('dialog');
+        await editor.getByLabel('Colaborador',{exact:true}).selectOption(person.id);
+        await editor.getByLabel('Primeiro dia de férias').fill(start);
+        await editor.getByLabel('Quantidade de dias corridos').fill(days);
+        await editor.getByRole('checkbox',{name:/Reservar período/}).check();
+        await editor.getByRole('button',{name:'Salvar agendamento',exact:true}).click();
+        await expect(editor).toHaveCount(0);
+      }
+      expect(state.writes).toHaveLength(2);
+      await page.bringToFront(); await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+      const history=panel(page,'Histórico de férias');
+      await expect(history).toContainText('Cleber sintético');
+      await expect(history).toContainText('Vivian sintética');
+      await expect(history).toContainText('30/01/2027');
+      await expect(history).toContainText('02/02/2027');
+      await expect(history).toContainText('Em andamento');
+      await page.reload();
+      await expect(panel(page,'Histórico de férias').locator('tbody tr')).toHaveCount(4);
+      await mobile.getByRole('tab',{name:'Histórico',exact:true}).click();
+      await expect(panel(mobile,'Histórico de férias')).toContainText('Cleber sintético');
+      await expect(panel(mobile,'Histórico de férias')).toContainText('22/12/2025');
+      await mobile.getByRole('tab',{name:'Em andamento',exact:true}).click();
+      await expect(panel(mobile,'Férias em andamento')).toContainText('Camila sintética');
+      await expect(panel(mobile,'Férias em andamento')).toContainText('Importadas · conferir');
+    } finally {await mobileContext.close();}
+  });
+
   test('vínculo salvo em outra aba atualiza equipe aberta e páginas já consultadas sem recarregar', async ({page}) => {
     await page.clock.setFixedTime(new Date('2026-10-05T12:00:00Z'));
     const state=await fixture(page),data=state.sectors[LSM],second=data.employees[1];
@@ -532,8 +578,16 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     await captureDesign(page, 'vacation-simulation');
     expect(state.writes).toHaveLength(1);
   });
-  test('agenda com início e dias e compartilha imagem e calendário sem escrever durante a prévia', async ({page}) => {
+  for (const width of [1440,390]) test(`compartilha matrícula na imagem, texto e calendário sem escrever durante a prévia · ${width}`, async ({page}) => {
+    await page.setViewportSize({width,height:1000});
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async text => { window.__vacationCopiedText = text; } } });
+      Object.defineProperty(navigator, 'canShare', { configurable: true, value: () => true });
+      Object.defineProperty(navigator, 'share', { configurable: true, value: async payload => { window.__vacationSharedText = payload.text; } });
+    });
     const state = await fixture(page);
+    const employee = state.sectors[LSM].employees[3];
+    employee.corporate_id = '000123';
     await openControlPage(page, 'ferias');
     await page.getByRole('button', {name:'Planejar férias',exact:true}).click();
     const editor = page.getByRole('dialog').filter({has:page.getByRole('heading',{name:'Agendar férias',exact:true})});
@@ -547,16 +601,31 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     await editor.getByRole('button',{name:'Ver / compartilhar calendário',exact:true}).click();
     const calendar = page.getByRole('dialog').filter({has:page.getByRole('heading',{name:'Compartilhar datas e calendário',exact:true})});
     await expect(calendar.getByAltText(/^Calendário de férias de/)).toBeVisible();
+    await expect(calendar.getByText('Matrícula: 000123', {exact:true})).toBeVisible();
+    const svg = decodeURIComponent(await calendar.getByAltText(/^Calendário de férias de/).getAttribute('src'));
+    expect(svg).toContain('Matrícula: 000123');
     await captureDesign(page,'vacation-share-calendar');
+    await page.setViewportSize({width,height:1000});
+    await calendar.getByRole('button',{name:'Copiar datas',exact:true}).click();
+    await expect(calendar.getByRole('status')).toHaveText('Datas copiadas.');
+    expect(await page.evaluate(() => window.__vacationCopiedText)).toContain('Matrícula: 000123');
+    await calendar.getByRole('button',{name:'Compartilhar imagem',exact:true}).click();
+    await expect.poll(() => page.evaluate(() => window.__vacationSharedText)).toContain('Matrícula: 000123');
     const pngEvent = page.waitForEvent('download');
     await calendar.getByRole('button',{name:'Baixar imagem',exact:true}).click();
-    const png = await readFile(await (await pngEvent).path());
+    const pngDownload = await pngEvent;
+    const png = await readFile(await pngDownload.path());
+    if (process.env.PEOPLE_DESIGN_OUTPUT_DIR) {
+      await mkdir(process.env.PEOPLE_DESIGN_OUTPUT_DIR, {recursive:true});
+      await pngDownload.saveAs(resolve(process.env.PEOPLE_DESIGN_OUTPUT_DIR, `vacation-shared-registration-${width}.png`));
+    }
     expect(png.subarray(0,8).toString('hex')).toBe('89504e470d0a1a0a');
-    expect(png.readUInt32BE(16)).toBe(840); expect(png.readUInt32BE(20)).toBe(750);
+    expect(png.readUInt32BE(16)).toBe(840); expect(png.readUInt32BE(20)).toBe(782);
     const icsEvent = page.waitForEvent('download');
     await calendar.getByRole('button',{name:'Baixar calendário (.ics)',exact:true}).click();
     const ics = await readFile(await (await icsEvent).path(),'utf8');
     expect(ics).toContain('DTEND;VALUE=DATE:20261111');
+    expect(ics.replace(/\r\n /g,'')).toContain('Matrícula: 000123');
     expect(state.writes).toHaveLength(0);
     await calendar.getByRole('button',{name:'Fechar calendário',exact:true}).click();
     await editor.getByRole('button',{name:'Salvar agendamento',exact:true}).click();
@@ -564,10 +633,12 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     expect(state.writes).toHaveLength(1);
     expect(state.writes[0].body.p_payload).toMatchObject({start_date:'2026-10-26',end_date:'2026-11-10',control_confirmed:true});
     await expect(page.getByRole('tab',{name:'Reservas da equipe',exact:true})).toHaveAttribute('aria-selected','true');
-    const savedRow = page.locator('tbody tr').filter({hasText:state.sectors[LSM].employees[3].name});
+    const savedRow = page.locator(width < 768 ? '.md\\:hidden > .space-y-2' : 'tbody tr').filter({hasText:employee.name});
     await expect(savedRow).toContainText('Reservadas na equipe');
     await savedRow.getByRole('button',{name:'Compartilhar calendário',exact:true}).click();
     await expect(page.getByRole('dialog').getByAltText(/^Calendário de férias de/)).toBeVisible();
+    await expect(page.getByRole('dialog').getByText('Matrícula: 000123',{exact:true})).toBeVisible();
+    expect(decodeURIComponent(await page.getByRole('dialog').getByAltText(/^Calendário de férias de/).getAttribute('src'))).toContain('Matrícula: 000123');
     expect(state.writes).toHaveLength(1);
   });
   test('corrige o início importado já passado sem carregar referências legais',async({page})=>{
