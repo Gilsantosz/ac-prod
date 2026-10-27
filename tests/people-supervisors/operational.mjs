@@ -22,10 +22,10 @@ globalThis.__PEOPLE_AFTER_SUPERVISOR_TESTS = async (db, { uid, lsm, cs, rh, a, b
   for (const source of Object.values(originals)) await db.exec(source);
   await db.exec(await read('../../supabase/migrations/20261027161016_people_operational_navigation.sql'));
   const registrationBefore=await scalar("select md5(pg_get_functiondef('private.hr_workspace_snapshot(date,date)'::regprocedure))");
-  const registrationMigration=await read('../../supabase/migrations/20261027165149_people_vacation_share_registration.sql');
+  const registrationMigration=await read('../../supabase/migrations/20261027170433_people_vacation_share_registration.sql');
   await db.exec(registrationMigration);
   const registrationAfter=await scalar("select md5(pg_get_functiondef('private.hr_workspace_snapshot(date,date)'::regprocedure))");
-  const historyMigration=await read('../../supabase/migrations/20261027165835_people_vacation_history_consistency.sql');
+  const historyMigration=await read('../../supabase/migrations/20261027170438_people_vacation_history_consistency.sql');
   await db.exec(historyMigration);
   const historyAfter=await scalar("select md5(pg_get_functiondef('private.hr_workspace_snapshot(date,date)'::regprocedure))");
   await db.query("update public.hr_employees set corporate_id=case when id=$1 then '000123' else '000456' end,employer_id=$3 where id=any($2)",[pa.id,[pa.id,pb.id],legalEmployer.id]);
@@ -109,9 +109,9 @@ globalThis.__PEOPLE_AFTER_SUPERVISOR_TESTS = async (db, { uid, lsm, cs, rh, a, b
   await denied(()=>report(day,{...removed.report,removed_absences:[{id:absenceId,revision:1}]},removed.revision),/MANUAL_REPORT_STALE/);
   await db.exec('RESET ROLE');
   await denied(() => read('../../supabase/rollbacks/20261027161016_people_operational_navigation.sql').then(sql => db.exec(sql)), /PEOPLE_ROLLBACK_REQUIRES_ABSENCE_RECONCILIATION/);
-  await db.exec(await read('../../supabase/rollbacks/20261027165835_people_vacation_history_consistency.sql'));
+  await db.exec(await read('../../supabase/rollbacks/20261027170438_people_vacation_history_consistency.sql'));
   eq(await scalar("select md5(pg_get_functiondef('private.hr_workspace_snapshot(date,date)'::regprocedure))"),registrationAfter,'history rollback restores the exact prior function');
-  await db.exec(await read('../../supabase/rollbacks/20261027165149_people_vacation_share_registration.sql'));
+  await db.exec(await read('../../supabase/rollbacks/20261027170433_people_vacation_share_registration.sql'));
   eq(await scalar("select md5(pg_get_functiondef('private.hr_workspace_snapshot(date,date)'::regprocedure))"),registrationBefore,'rollback restores the exact function');
   await db.exec(registrationMigration); await db.exec(registrationMigration);
   eq(await scalar("select md5(pg_get_functiondef('private.hr_workspace_snapshot(date,date)'::regprocedure))"),registrationAfter,'reapply is idempotent');
