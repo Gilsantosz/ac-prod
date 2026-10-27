@@ -81,12 +81,7 @@ export function usePeopleWorkspace({
     active &&
     includeGoals &&
     !!raw?.config?.pilot_enabled &&
-    !!raw?.permissions?.view_capacity &&
-    !!(
-      raw.schedules?.length ||
-      raw.allocations?.length ||
-      raw.capacity_models?.length
-    );
+    !!raw?.permissions?.view_capacity;
   const goalQuery = useQuery({
     ...peopleGoalQueryOptions({
       from,

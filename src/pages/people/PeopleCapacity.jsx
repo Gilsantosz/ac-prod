@@ -1,3 +1,4 @@
+import { buildOperationalCapacity } from '@/lib/peopleOperationalCapacity';
 import { useState } from "react";
 import { BarChart3, Plus, Target, Users, Clock3 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -37,17 +38,18 @@ export default function PeopleCapacity() {
 }
 function CapacityPage() {
   const filters = usePeopleFilters();
-  const [showAnalysis, setShowAnalysis] = useState(() => ['models', 'scenarios', 'industrial'].includes(new URLSearchParams(filters.query).get('tab')));
+  const [showAnalysis, setShowAnalysis] = useState(() => ['coverage', 'models', 'scenarios', 'industrial'].includes(new URLSearchParams(filters.query).get('tab')));
   const [editor, setEditor] = useState(null);
   const workspace = usePeopleWorkspace({
     from: filters.from,
     to: filters.to,
     cell: filters.cells,
     shift: filters.shifts,
-    capacity: showAnalysis, goals: showAnalysis, detail: showAnalysis || !!editor,
+    capacity: showAnalysis, goals: true, detail: showAnalysis || !!editor,
     enabled: !filters.invalid && !filters.sectorMismatch,
   });
   const data = workspace.data || {};
+  const operationalRows = buildOperationalCapacity(data, filters);
   const registeredTeam = registeredPeopleTeam({ ...data, cells: getWorkspaceContext()?.cells || [] }, { from: filters.from, to: filters.to, cells: filters.cells, shifts: filters.shifts });
   const [tab, setTab] = useState(()=>['coverage','models','scenarios','industrial'].includes(new URLSearchParams(filters.query).get('tab'))?new URLSearchParams(filters.query).get('tab'):'coverage');
   const [scenarioId, setScenarioId] = useState("");
@@ -78,7 +80,7 @@ function CapacityPage() {
   return (
     <PeoplePageShell
       title="Capacidade e cobertura"
-      description="Compare disponibilidade, restrições e metas sem alterar compromissos produtivos ou aprovar jornadas automaticamente."
+      description="Células, metas vigentes e equipe disponível, calculadas automaticamente para o período."
       icon={BarChart3}
       workspace={workspace}
       actions={
@@ -100,7 +102,23 @@ function CapacityPage() {
         filters={filters}
         cells={getWorkspaceContext()?.cells || []}
       />
-      <PeopleControlImpact data={data} filters={filters} />
+      <PeopleControlImpact data={data} filters={filters} compact />
+      <PeoplePanel title="Capacidade automática por célula e turno" description="Capacidade nominal das metas vigentes × proporção disponível da equipe exibida. Planejamentos entram apenas na coluna de simulação.">
+        {workspace.goalsLoading && <p role="status" className="p-4 text-sm">Consultando metas vigentes…</p>}
+        <PeopleTable rows={operationalRows} columns={[
+          { key: 'date', label: 'Dia', render: row => civilDate(row.date) },
+          { key: 'cell', label: 'Célula' }, { key: 'shift', label: 'Turno' },
+          { key: 'unit', label: 'Unidade', render: row => row.unit ? getUnitLabel(row.unit) : '—' },
+          { key: 'registered_people', label: 'Equipe base', numeric: true },
+          { key: 'available_people', label: 'Disponíveis', numeric: true },
+          { key: 'goal', label: 'Meta vigente', render: row => fmtNumber(row.goal), numeric: true },
+          { key: 'nominal_capacity', label: 'Capacidade nominal', render: row => fmtNumber(row.nominal_capacity), numeric: true },
+          { key: 'estimated_capacity', label: 'Previsão operacional', render: row => fmtNumber(row.estimated_capacity), numeric: true },
+          { key: 'planned_capacity', label: 'Com planejamentos', render: row => fmtNumber(row.planned_capacity), numeric: true },
+          { key: 'issue', label: 'Base do cálculo', render: row => row.issue || `Projeção proporcional · meta de ${civilDate(row.goal_date)}` },
+        ]} empty="Nenhuma célula cadastrada nos filtros selecionados." />
+        <details className="p-4 text-xs text-muted-foreground"><summary className="cursor-pointer">Como a projeção é calculada</summary><p className="mt-2">Férias reservadas, definitivas e faltas integrais reduzem a equipe disponível. Planejamentos aparecem em uma simulação separada. A projeção proporcional considera produtividade uniforme; não substitui o modelo calibrado de horas, máquinas e competências. Uma meta não é usada como capacidade nominal. Campos sem referência permanecem sem valor.</p></details>
+      </PeoplePanel>
       <Button variant="outline" aria-expanded={showAnalysis} onClick={() => setShowAnalysis(value => !value)}>{showAnalysis ? 'Fechar análise detalhada' : 'Analisar horas, metas e modelos'}</Button>
       {showAnalysis && <CompletenessNotice capacity={data.capacity} />}
       <details className="rounded-xl border border-border bg-card p-4">

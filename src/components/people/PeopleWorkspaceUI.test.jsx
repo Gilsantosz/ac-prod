@@ -116,7 +116,7 @@ describe("native people screens", () => {
     expect(screen.getByLabelText('De')).toHaveValue(range.from);
     expect(screen.getByLabelText('Até')).toHaveValue(range.to);
     expect(screen.getAllByText('Ana Silva').length).toBeGreaterThan(0);
-    if (Component === VacationPlanning) expect(screen.getByRole('tab', { name: 'Lançadas e previstas na equipe' })).toHaveAttribute('aria-selected', 'true');
+    if (Component === VacationPlanning) expect(screen.getByRole('tab', { name: 'Reservas da equipe' })).toHaveAttribute('aria-selected', 'true');
   });
   it('preserves explicit date filters and restores the same planning horizon on demand', async () => {
     render(tree(<VacationPlanning />));
@@ -312,7 +312,7 @@ describe("native people screens", () => {
       },
     ];
     render(tree(<VacationPlanning />));
-    await user.click(screen.getByText("Referências e registros anteriores"));
+    await user.click(screen.getByText("Saldos e registros anteriores"));
     await user.click(screen.getByRole("button", { name: "Períodos aquisitivos" }));
     expect(screen.getAllByText("0").length).toBeGreaterThan(0);
     expect(screen.queryByText("30")).not.toBeInTheDocument();

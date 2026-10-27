@@ -210,10 +210,7 @@ export async function fetchPeopleWorkspace({
   if (
     goals &&
     data.config.pilot_enabled &&
-    data.permissions.view_capacity &&
-    (data.schedules.length ||
-      data.allocations.length ||
-      data.capacity_models.length)
+    data.permissions.view_capacity
   ) {
     try {
       goalContext = await fetchGoalProgressContext(from, to, signal);

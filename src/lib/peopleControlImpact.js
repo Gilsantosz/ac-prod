@@ -16,7 +16,7 @@ export function buildPeopleControlImpact(data = {}, filters = {}) {
     const current = vacations.filter(row => row.start_date <= day && row.end_date >= day);
     const away = new Set(current.filter(confirmed).map(row => row.employee_id));
     const planning = new Set(current.filter(row => !confirmed(row)).map(row => row.employee_id));
-    const fullAbsences = new Set(absences.filter(row => row.first <= day && row.last >= day && ['falta', 'afastamento'].includes(row.type)).map(row => row.employee_id));
+    const fullAbsences = new Set(absences.filter(row => row.first <= day && row.last >= day && (['falta', 'afastamento'].includes(row.type) || row.source === 'manual_daily_report' && row.interval_basis === 'work_date')).map(row => row.employee_id));
     const unavailable = new Set([...away, ...fullAbsences]);
     days.push({ id: day, date: day, registered_people: ids.size, vacation_people: away.size, planned_people: [...planning].filter(id => !unavailable.has(id)).length, absence_people: fullAbsences.size, available_people: Math.max(0, ids.size - unavailable.size), projected_people: Math.max(0, ids.size - new Set([...unavailable, ...planning]).size) });
   }

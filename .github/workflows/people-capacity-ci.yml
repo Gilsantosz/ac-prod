@@ -68,6 +68,7 @@ jobs:
       - run: node tests/hr/database.mjs
       - run: node tests/hr/source-operators.mjs
       - run: node tests/people-supervisors/database.mjs
+      - run: node tests/people-supervisors/operational.mjs
       - run: node tests/hr/postgres.mjs
         env:
           HR_TEST_EXTRA_SOURCE: 'true'

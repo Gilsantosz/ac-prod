@@ -62,10 +62,10 @@ const changed = () => calls("update_hr_lsm_planning_v1");
 const commandCalls = () => calls("hr_command_v1");
 // Tables render responsive cards too; scope row actions to the desktop table
 // instead of counting two equivalent controls in jsdom without Tailwind media.
-const tableButton = (name) =>
-  within(screen.getByRole("table")).getByRole("button", { name });
+const primaryTable = () => screen.queryByRole('heading', { name: 'Modelos de capacidade' })?.closest('section')?.querySelector('table') || screen.getByRole('table');
+const tableButton = (name) => within(primaryTable()).getByRole('button', { name });
 const findTableButton = async (name) =>
-  within(await screen.findByRole("table")).findByRole("button", { name });
+  (await waitFor(() => primaryTable()), within(primaryTable()).findByRole('button', { name }));
 function deferred() {
   let resolve;
   const promise = new Promise((yes) => {
@@ -77,6 +77,7 @@ function shell(
   component,
   path = "/capacidade-pessoas?from=2026-11-01&to=2026-11-30",
 ) {
+  if (component.type === PeopleCapacity && !path.includes('tab=')) path += '&tab=coverage';
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, retryDelay: 0 } },
   });
@@ -982,7 +983,8 @@ describe("distribuição nativa na cobertura", () => {
   it("abre metas planejadas por pessoa sem coluna de produção individual", async () => {
     const user = userEvent.setup();
     nativeTeam();
-    const header = await screen.findByRole("columnheader", { name: "Meta vigente" });
+    const coverage = (await screen.findByRole('heading', { name: 'Cobertura por dia, turno e célula' })).closest('section');
+    const header = within(coverage).getByRole('columnheader', { name: 'Meta vigente' });
     const table = header.closest("table");
     await waitFor(() =>
       expect(
@@ -1011,7 +1013,8 @@ describe("distribuição nativa na cobertura", () => {
   it("falta de jornada mostra distribuição indisponível sem inventar metas individuais zero", async () => {
     const user = userEvent.setup();
     nativeTeam({ withoutSchedule: true });
-    const header = await screen.findByRole("columnheader", { name: "Meta vigente" });
+    const coverage = (await screen.findByRole('heading', { name: 'Cobertura por dia, turno e célula' })).closest('section');
+    const header = within(coverage).getByRole('columnheader', { name: 'Meta vigente' });
     const table = header.closest("table");
     await waitFor(() =>
       expect(
@@ -1036,7 +1039,8 @@ describe("distribuição nativa na cobertura", () => {
   it("modelo pausado durante atualização não mantém diálogo de distribuição antiga", async () => {
     const user = userEvent.setup(),
       { client } = nativeTeam();
-    const header = await screen.findByRole("columnheader", { name: "Meta vigente" });
+    const coverage = (await screen.findByRole('heading', { name: 'Cobertura por dia, turno e célula' })).closest('section');
+    const header = within(coverage).getByRole('columnheader', { name: 'Meta vigente' });
     const table = header.closest("table");
     await waitFor(() =>
       expect(

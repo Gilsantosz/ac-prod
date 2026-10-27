@@ -112,6 +112,7 @@ globalThis.__HR_AFTER_DATABASE_TESTS = async (db, context) => {
   await db.exec(await read('../../supabase/migrations/20261027012706_people_supervisor_visibility.sql'));
   eq(await staffDigest(),retained,'reapply retains links');
   await scope(b);eq((await snapshot()).employees.map(p=>p.id),[pb.id],'reapply preserves supervision');
+  await globalThis.__PEOPLE_AFTER_SUPERVISOR_TESTS?.(db, { ...context, a, b, pa, pb, unassigned, opA, opB });
   console.log('HR_SUPERVISORS_OK',checks,'checks; synthetic staff only');
 };
 await import('../hr/database.mjs');

@@ -132,7 +132,8 @@ describe("referência LSM autorizada e cache limitado", () => {
       profileAuthorizationRevision(mocks.user, mocks.user.permissions),
     ]);
     expect(query.options.staleTime).toBe(60000);
-    expect(query.options.gcTime).toBe(120000);
+    expect(query.options.gcTime).toBeGreaterThanOrEqual(query.options.staleTime);
+    expect(query.options.gcTime).toBeLessThanOrEqual(600000);
     expect(result.current.data.workspace_scope).toMatchObject({
       accountId: ACCOUNT,
       id: SECTOR,

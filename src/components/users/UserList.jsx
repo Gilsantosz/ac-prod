@@ -1,3 +1,4 @@
+import PeopleTeamScopeFields from './PeopleTeamScopeFields';
 import { useState } from 'react';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -185,6 +186,7 @@ function UserCard({
   const [editDailyReport, setEditDailyReport] = useState(Boolean(user.receives_daily_report));
   const [editReportEmail, setEditReportEmail] = useState(user.report_email || user.email || '');
   const [editPhone, setEditPhone] = useState(user.report_phone || '');
+  const [editScope, setEditScope] = useState(user.access_scope || {});
   const [editError, setEditError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -208,6 +210,7 @@ function UserCard({
     setEditDailyReport(Boolean(user.receives_daily_report));
     setEditReportEmail(user.report_email || user.email || '');
     setEditPhone(user.report_phone || '');
+    setEditScope(user.access_scope || {});
     setEditError('');
   };
 
@@ -229,7 +232,7 @@ function UserCard({
       cell: editManagedCells[0] || '',
       managed_cells: editManagedCells,
       access_scope: {
-        ...(user.access_scope || {}),
+        ...editScope,
         cells: editManagedCells,
       },
       permissions: normalizePagePermissions(editPermissions, editRole),
@@ -318,6 +321,7 @@ function UserCard({
           </div>
 
           <PageAccessMatrix role={editRole} permissions={editPermissions} onChange={setEditPermissions} disabled={editRole === 'admin'} />
+          {['admin', 'manager', 'supervisor'].includes(editRole) && <PeopleTeamScopeFields value={editScope} onChange={setEditScope} disabled={saving} />}
           <PeoplePermissionPanel permissions={editPermissions} onChange={setEditPermissions} />
           <ExternalPackagingPermissionPanel role={editRole} permissions={editPermissions} onChange={setEditPermissions} />
         </div>

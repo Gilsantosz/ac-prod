@@ -141,7 +141,7 @@ export function buildVacationPreview({ data = {}, form = {}, record, mode = 'pla
     validation.blockers.unshift({
       code: "LEGAL_CONTEXT_INCOMPLETE",
       message:
-        "Há parcelas oficiais de outro setor. O RH precisa conferir o histórico completo antes de concluir esta prévia.",
+        "Há parcelas oficiais de outro setor. O responsável precisa conferir o histórico completo antes de concluir esta prévia.",
       article: "Contexto legal entre setores",
     });
   if (employment?.validation_status !== "validated")
@@ -183,14 +183,14 @@ export function vacationApprovalReadiness({ data = {}, form = {}, record, today 
   const add = (code, message) => blockers.push({ code, message });
   const employment = data.employments?.find(item => item.id === form.employment_id);
   const employer = data.employers?.find(item => item.id === employment?.employer_id);
-  if (!data.permissions?.manage_hr_records || !data.permissions?.approve_vacations)
-    add('APPROVAL_PERMISSION', 'O lançamento definitivo exige as permissões de RH e de aprovação de férias.');
+  if (!(data.permissions?.manage_hr_records || data.permissions?.manage_vacations) || !data.permissions?.approve_vacations)
+    add('APPROVAL_PERMISSION', 'Somente o superior autorizado pode aprovar e lançar férias definitivas.');
   for (const [key, label] of [
-    ['rules_homologated', 'Regras e instrumento coletivo aguardam homologação do RH.'],
-    ['calendar_homologated', 'Calendários individuais aguardam homologação do RH.'],
-    ['balances_homologated', 'Saldos aguardam homologação do RH.'],
+    ['rules_homologated', 'Regras e instrumento coletivo aguardam conferência do responsável.'],
+    ['calendar_homologated', 'Calendários individuais aguardam conferência do responsável.'],
+    ['balances_homologated', 'Saldos aguardam conferência do responsável.'],
     ['official_approvals_enabled', 'A aprovação oficial de férias ainda não foi habilitada nas referências de pessoas.'],
-  ]) if (data.config?.[key] !== true) add(key.toUpperCase(), label);
+  ]) if (data.config?.[key] !== true && !(key === 'official_approvals_enabled' && data.permissions?.manage_vacations)) add(key.toUpperCase(), label);
   if (employment?.status !== 'active' || !employment?.admission_date)
     add('EMPLOYMENT_PENDING', 'Confira a admissão e o vínculo ativo do colaborador.');
   if (employer?.validated !== true || !employment?.collective_agreement?.trim())

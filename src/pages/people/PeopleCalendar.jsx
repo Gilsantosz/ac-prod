@@ -1,3 +1,5 @@
+import { registeredPeopleTeam } from '@/lib/peopleRegisteredTeam';
+import { vacationConflicts } from '@/lib/peopleVacationStatus';
 import { useMemo, useRef, useState } from "react";
 import {
   CalendarDays,
@@ -23,7 +25,6 @@ import {
   PeoplePanel,
   PeopleTable,
   PeopleStatus,
-  Notice,
   usePeopleFilters,
 } from "@/components/people/PeopleShared";
 import {
@@ -87,6 +88,7 @@ function CalendarPage() {
       }),
     );
   }, [data, filters.query, lastDay]);
+  const conflicts = useMemo(() => vacationConflicts(events, registeredPeopleTeam(data, filters), { from: `${months[0]}-01`, to: lastDay }), [events, data, filters.query, lastDay, months[0]]);
   const selectedEvents = selectedDay ? eventsForDay(events, selectedDay) : [];
   const selectedCapacity = (dayWorkspace.data?.capacity?.rows || []).filter(
     (item) => item.date === selectedDay && rowMatches(item, filters),
@@ -103,6 +105,14 @@ function CalendarPage() {
         cells={getWorkspaceContext()?.cells || []}
         annual
       />
+      <PeoplePanel title={`Conflitos de férias · ${conflicts.length}`} description="Pessoas da mesma célula e turno com períodos sobrepostos. Confira a cobertura antes de aprovar.">
+        <PeopleTable rows={conflicts} columns={[
+          { key: 'names', label: 'Colaboradores' }, { key: 'cell', label: 'Célula' }, { key: 'shift', label: 'Turno' },
+          { key: 'start', label: 'Coincidência', render: row => `${civilDate(row.start)} a ${civilDate(row.end)}` },
+          { key: 'stage', label: 'Etapas' },
+        ]} empty="Nenhum conflito de férias nesta equipe e período." />
+      </PeoplePanel>
+      <div className="flex items-center gap-3"><Button variant="outline" onClick={() => { const today = civilToday(); filters.setFilter('year', today.slice(0, 4)); setMonth(today.slice(5, 7)); setView('month'); }}>Hoje · {civilDate(civilToday())}</Button><span className="text-xs text-muted-foreground">O dia atual aparece contornado no calendário.</span></div>
       <div
         role="tablist"
         aria-label="Visão do calendário"
@@ -289,10 +299,7 @@ function CalendarPage() {
           ))}
         </div>
       )}
-      <Notice
-        title="Disponibilidade, sem presunção de presença"
-        text="Um dia sem evento não comprova que a pessoa estava presente. O retorno das férias é o próximo horário autorizado após o último dia de gozo; a emissão deste calendário não altera saldos."
-      />
+
       {selectedDay && (
         <Dialog
           open
@@ -409,6 +416,8 @@ function CalendarMonth({ month, events, selectedDay, onDay, expanded }) {
               key={date}
               className={`people-day ${expanded ? "min-h-16" : ""}`}
               aria-label={`${civilDate(date)}, ${found.length} intervalos cadastrados`}
+              aria-current={date === civilToday() ? "date" : undefined}
+              data-today={date === civilToday()}
               data-selected={selectedDay === date}
               data-events={found.length > 0}
               onClick={() => onDay(date)}
