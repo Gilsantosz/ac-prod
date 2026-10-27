@@ -451,13 +451,15 @@ export const AuthProvider = ({ children }) => {
     const timer = setInterval(revalidate, 30_000);
     window.addEventListener('focus', revalidate);
     window.addEventListener('online', revalidate);
-    window.addEventListener('profile-permissions-changed', revalidate);
+    // A confirmed assignment change must not be swallowed by the focus debounce.
+    const refreshPermissions = () => { void checkUserAuth(); };
+    window.addEventListener('profile-permissions-changed', refreshPermissions);
     document.addEventListener('visibilitychange', revalidate);
     return () => {
       clearInterval(timer);
       window.removeEventListener('focus', revalidate);
       window.removeEventListener('online', revalidate);
-      window.removeEventListener('profile-permissions-changed', revalidate);
+      window.removeEventListener('profile-permissions-changed', refreshPermissions);
       document.removeEventListener('visibilitychange', revalidate);
     };
   }, [isAuthenticated, checkUserAuth]);

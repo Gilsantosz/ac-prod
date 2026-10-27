@@ -1,3 +1,4 @@
+import { refreshPeopleAfterSave } from '@/lib/peopleRefresh';
 import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -26,6 +27,20 @@ beforeEach(()=>{
  mocks.command.mockImplementation(async args=>({sector_id:'lsm',date:args.date,revision:args.report?args.expectedRevision+1:0,report:args.report||null,can_write:mocks.write,cells,people,leaves:[],preferences:{}}));
 });
 describe('manual production report interactions',()=>{
+ it('refreshes registered people after an assignment without discarding an unsaved production draft',async()=>{
+  const original=mocks.command.getMockImplementation();let currentPeople=people;
+  mocks.command.mockImplementation(async args=>({...await original(args),people:currentPeople}));
+  const {queryClient}=renderPanel();await screen.findByLabelText('Peças embaladas · 1º Turno');
+  fireEvent.change(screen.getByLabelText('Peças embaladas · 1º Turno'),{target:{value:'37'}});
+  fireEvent.change(screen.getByLabelText('Buscar colaborador para absenteísmo'),{target:{value:'Nova pessoa'}});
+  expect(screen.queryByRole('checkbox',{name:'Nova pessoa vinculada'})).not.toBeInTheDocument();
+  currentPeople=[...people,{employee_id:'new',name:'Nova pessoa vinculada',cell_name:'Embalagem',shift:'1º Turno'}];
+  await refreshPeopleAfterSave(queryClient,{profileId:'supervisor'});
+  expect(await screen.findByRole('checkbox',{name:'Nova pessoa vinculada'})).toBeVisible();
+  expect(screen.getByLabelText('Peças embaladas · 1º Turno')).toHaveValue(37);
+  expect(mocks.command.mock.calls.filter(([args])=>args.report)).toHaveLength(0);
+ });
+
  it('removes a persisted leave card and saves its revision-checked correction with the production',async()=>{
   const saved=newDailyReport('2026-10-21',cells);
   const absence={id:'leave-id',employee_id:'ana',name:'Ana Souza',shift:'1º Turno',cell_name:'Embalagem',type:'afastamento',reason:'Correção de registro',revision:3,started_on:'2026-10-20',ended_on:null};

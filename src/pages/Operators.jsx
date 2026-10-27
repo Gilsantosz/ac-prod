@@ -1,3 +1,4 @@
+import { refreshPeopleAfterSave } from '@/lib/peopleRefresh';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -107,16 +108,7 @@ export default function Operators() {
   });
   const loadingData = loadingOperators || loadingMachines || !cellsFetched;
   const dataError = operatorsError || machinesError || cellsError;
-  const invalidateOperators = () => {
-    queryClient.invalidateQueries({ queryKey: ['manual-daily-report'] });
-    queryClient.invalidateQueries({ queryKey: ['people-workspace'] });
-    queryClient.invalidateQueries({ queryKey: ['people-dashboard-sources'] });
-    queryClient.invalidateQueries({ queryKey: ['operator-employee-candidates'] });
-    queryClient.invalidateQueries({
-      queryKey: ['operators-admin-detail-list'],
-    });
-    queryClient.invalidateQueries({ queryKey: ['operators-admin-list'] });
-  };
+  const invalidateOperators = () => { void refreshPeopleAfterSave(queryClient); };
 
   // Mutações
   const createMut = useMutation({
