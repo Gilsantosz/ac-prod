@@ -16,7 +16,7 @@ export default function PeopleControlOverview({ workspace, filters, mode, onMode
   const names = new Map((data.employees || []).map(row => [row.id, row.name]));
   const rows = impact.team.filter(row => `${row.name} ${row.corporate_id || ''}`.toLocaleLowerCase('pt-BR').includes(search.toLocaleLowerCase('pt-BR')));
   return <PeoplePageShell title="Pessoas e capacidade" description="Controle da equipe, férias e impacto na cobertura da produção." workspace={workspace} actions={<><Button variant="outline" onClick={() => onMode('analysis')}>Análise detalhada</Button>{onReferences && <Button variant="ghost" onClick={onReferences}>Referências e configurações</Button>}</>}>
-    <PeopleFilters filters={filters} cells={data.cells || []} search={mode === 'team' ? search : undefined} onSearch={mode === 'team' ? setSearch : undefined} />
+    <PeopleFilters planning filters={filters} cells={data.cells || []} search={mode === 'team' ? search : undefined} onSearch={mode === 'team' ? setSearch : undefined} />
     <div role="tablist" aria-label="Visão de pessoas" className="people-tabs">{[['summary', 'Resumo da equipe'], ['team', 'Colaboradores']].map(([id, label]) => <button type="button" key={id} role="tab" aria-selected={mode === id} onClick={() => onMode(id)}>{label}</button>)}</div>
     <PeopleControlImpact data={data} filters={filters} compact />
     {mode === 'team' ? <PeoplePanel title="Colaboradores" description="O cadastro de Operadores mantém os vínculos usados pelas páginas de controle." actions={<div className="flex gap-2"><Button asChild variant="outline"><Link to="/operadores">Abrir Operadores</Link></Button>{data.permissions?.manage_hr_records && <Button onClick={onNew}>Novo colaborador</Button>}</div>}>
@@ -34,3 +34,4 @@ export default function PeopleControlOverview({ workspace, filters, mode, onMode
     {children}
   </PeoplePageShell>;
 }
+

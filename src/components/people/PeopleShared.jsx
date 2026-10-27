@@ -22,7 +22,7 @@ import {
   monthLast,
   STATUS_LABELS,
 } from "./peoplePresentation";
-import { peopleDashboardWindow, validPeopleDateRange } from '@/lib/peopleDashboardNavigation';
+import { peopleDashboardWindow, peoplePlanningWindow, validPeopleDateRange } from '@/lib/peopleDashboardNavigation';
 import "./peopleDesign.css";
 
 export function PeopleScope({ component: Component }) {
@@ -32,11 +32,11 @@ export function PeopleScope({ component: Component }) {
   );
 }
 
-export function usePeopleFilters({ annual = false, dashboard = false } = {}) {
+export function usePeopleFilters({ annual = false, dashboard = false, planning = false } = {}) {
   const [params, setParams] = useSearchParams();
   const query = params.toString();
   const today = civilToday();
-  const defaultRange = dashboard ? peopleDashboardWindow(today, 'months') : null;
+  const defaultRange = planning ? peoplePlanningWindow(today) : dashboard ? peopleDashboardWindow(today, 'months') : null;
   const year = Number(params.get("year")) || Number(today.slice(0, 4));
   const from = annual
     ? `${year}-01-01`
@@ -227,6 +227,7 @@ export function PeopleFilters({
   search,
   onSearch,
   leading,
+  planning = false,
 }) {
   const field = (name, label, children) => (
     <div>
@@ -324,6 +325,7 @@ export function PeopleFilters({
             onChange={(e) => onSearch(e.target.value)}
           />,
         )}
+      {planning && <div className="flex items-end"><Button type="button" variant="outline" className="people-button-outline" onClick={() => filters.setFilters({ ...peoplePlanningWindow(civilToday()), year: '', source_revision: '' })}>Próximos 12 meses</Button></div>}
       {filters.invalid && (
         <p role="alert" className="text-sm text-red-600">
           Escolha datas válidas, com início anterior ou igual ao fim e um intervalo de até 366 dias.
@@ -546,3 +548,4 @@ export function CompletenessNotice({ capacity }) {
     </Notice>
   );
 }
+

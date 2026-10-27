@@ -9,6 +9,8 @@ import PeopleCalendar from "@/pages/people/PeopleCalendar";
 import Absences from "@/pages/people/Absences";
 import PeopleRecordEditor from "./PeopleRecordEditor";
 import { addCivilDays } from "@/lib/peopleCapacityDomain";
+import { peoplePlanningWindow } from '@/lib/peopleDashboardNavigation';
+import { civilToday } from './peoplePresentation';
 
 const state = vi.hoisted(() => ({
   data: {},
@@ -18,6 +20,8 @@ const state = vi.hoisted(() => ({
   queries: [],
 }));
 vi.mock("@/lib/supabaseClient", () => ({ supabase: {} }));
+vi.mock('@/lib/AuthContext', () => ({ useAuth: () => ({ user: null }) }));
+vi.mock('@/components/sectors/SectorWorkspace', () => ({ SectorSwitcher: () => null }));
 vi.mock("@/lib/sectorWorkspaceRuntime.mjs", () => ({
   getWorkspaceContext: () => state.scope,
 }));
@@ -90,6 +94,25 @@ beforeEach(() => {
   state.queries = [];
 });
 describe("native people screens", () => {
+  it.each([VacationPlanning, PeopleOverview])('shows a future confirmed vacation when opening directly on either device', (Component) => {
+    const today = civilToday();
+    const range = peoplePlanningWindow(today);
+    const future = new Date(`${today}T12:00:00Z`); future.setUTCMonth(future.getUTCMonth() + 3); future.setUTCDate(11);
+    const start = future.toISOString().slice(0, 10);
+    state.data.vacations = [{ id: 'saved-on-pc', employee_id: 'person', employment_id: 'employment', start_date: start, end_date: addCivilDays(start, 19), status: 'draft', control_confirmed: true }];
+    render(tree(<Component />, Component === VacationPlanning ? '/ferias' : '/pessoas-capacidade'));
+    expect(state.queries.at(-1)).toMatchObject(range);
+    expect(screen.getByLabelText('De')).toHaveValue(range.from);
+    expect(screen.getByLabelText('Até')).toHaveValue(range.to);
+    expect(screen.getAllByText('Ana Silva').length).toBeGreaterThan(0);
+    if (Component === VacationPlanning) expect(screen.getByRole('tab', { name: 'Lançadas e previstas na equipe' })).toHaveAttribute('aria-selected', 'true');
+  });
+  it('preserves explicit date filters and restores the same planning horizon on demand', async () => {
+    render(tree(<VacationPlanning />));
+    expect(state.queries.at(-1)).toMatchObject({ from: '2026-10-01', to: '2026-10-31' });
+    await userEvent.click(screen.getByRole('button', { name: 'Próximos 12 meses' }));
+    expect(state.queries.at(-1)).toMatchObject(peoplePlanningWindow(civilToday()));
+  });
   it.each([PeopleOverview, VacationPlanning, Absences, PeopleCalendar])("hides cached current-sector data and disables reads for a foreign-sector origin", (Component) => {
     render(tree(<Component />, "/pessoas-capacidade?from=2026-10-05&to=2026-10-21&sector=cs&tab=references"));
     expect(screen.getByText("O link pertence a outro setor")).toBeInTheDocument();
@@ -453,3 +476,4 @@ describe("native people screens", () => {
   });
 });
 vi.mock('@/hooks/usePeopleLsmSource', () => ({ usePeopleLsmSource: () => ({ data: { available: false } }), fetchPeopleLsmSource: vi.fn() }));
+

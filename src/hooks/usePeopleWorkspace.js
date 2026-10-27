@@ -59,9 +59,9 @@ export function usePeopleWorkspace({
     enabled: active,
     staleTime: 60000,
     gcTime: PEOPLE_QUERY_GC_TIME,
-    refetchInterval: query => active && !query.state.error ? 120000 : false,
+    refetchInterval: query => active && !query.state.error ? 30000 : false,
     refetchIntervalInBackground: false,
-    refetchOnWindowFocus: false,
+    refetchOnWindowFocus: 'always',
     refetchOnReconnect: true,
     retry: false,
   });
@@ -200,3 +200,4 @@ export function usePeopleWorkspace({
     user,
   };
 }
+

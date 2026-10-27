@@ -37,6 +37,16 @@ export function peopleDashboardWindow(today, window) {
   return { from: today, to: addDays(nextMonth.toISOString().slice(0, 10), -1) };
 }
 
+/** The same twelve calendar months on phones and desktops, including future schedules. */
+export function peoplePlanningWindow(today) {
+  if (!validPeopleCivilDate(today)) throw new Error('Data civil inválida.');
+  const year = Number(today.slice(0, 4)), month = Number(today.slice(5, 7)) - 1;
+  return {
+    from: `${today.slice(0, 7)}-01`,
+    to: new Date(Date.UTC(year, month + 12, 0, 12)).toISOString().slice(0, 10),
+  };
+}
+
 /** Links preserve all selected cells/turns and capture the originating sector.
  * Only known filters are copied: arbitrary URL parameters must not travel into exports or origin links. */
 export function peopleOriginUrl(path, { query = '', sectorId, revision, overrides = {} } = {}) {
@@ -55,3 +65,4 @@ export function peopleOriginUrl(path, { query = '', sectorId, revision, override
   const search = params.toString();
   return `${pathname}${search ? `?${search}` : ''}`;
 }
+

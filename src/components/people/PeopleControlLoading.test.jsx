@@ -3,6 +3,9 @@ import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ reads: [], sources: vi.fn(), failure: null }));
+vi.mock('@/lib/supabaseClient', () => ({ supabase: {} }));
+vi.mock('@/lib/AuthContext', () => ({ useAuth: () => ({ user: null }) }));
+vi.mock('@/components/sectors/SectorWorkspace', () => ({ SectorSwitcher: () => null }));
 vi.mock('@/lib/sectorWorkspaceRuntime.mjs', () => ({ getWorkspaceContext: () => ({ id: 'lsm', name: 'LSM', generation: 1, cells: [] }) }));
 vi.mock('@/hooks/usePeopleWorkspace', () => ({ usePeopleWorkspace: options => { mocks.reads.push(options); if (mocks.failure) return {data:undefined,error:mocks.failure,refetch:vi.fn()}; return { data: { sector_id: 'lsm', control_mode: true, from: options.from, to: options.to, permissions: { manage_hr_records: true, manage_schedules: true, view_capacity: true }, config: { pilot_enabled: true }, employees: [], employments: [], allocations: [], schedules: [], vacations: [], absences: [], capacity_models: [], scenarios: [], vacation_periods: [] }, refetch: vi.fn() }; } }));
 vi.mock('@/hooks/usePeopleDashboardSources', () => ({ usePeopleDashboardSources: options => { mocks.sources(options); return { sources: { production: { state: 'unavailable' }, pcp: { state: 'unavailable' } }, refetch: vi.fn() }; } }));
@@ -39,3 +42,4 @@ describe('five control pages use lightweight loading', () => {
     expect(screen.getByRole('button', { name: 'Fechar análise detalhada' })).toBeInTheDocument();
   });
 });
+

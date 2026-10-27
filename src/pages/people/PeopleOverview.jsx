@@ -60,7 +60,7 @@ export default function PeopleOverview() {
   return <PeopleScope component={Overview} />;
 }
 function Overview() {
-  const filters = usePeopleFilters();
+  const filters = usePeopleFilters({ planning: true });
   const scope = getWorkspaceContext();
   const params = new URLSearchParams(filters.query);
   const requestedSector = params.get("sector");
@@ -611,3 +611,4 @@ function CapacityBar({ row }) {
     </div>
   );
 }
+

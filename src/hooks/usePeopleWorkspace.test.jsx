@@ -1,6 +1,6 @@
 import React from "react";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, focusManager } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -233,6 +233,18 @@ afterEach(() => {
 });
 
 describe("cadastro de pessoas independente das comparações", () => {
+  it('refreshes a fresh phone snapshot on returning to the app after a save on another device', async () => {
+    const { result } = setup({ capacity: false, goals: false });
+    await waitFor(() => expect(result.current.data?.revision).toBe(1));
+    const vacation = { id: 'saved-on-pc', employee_id: 'synthetic-p1', start_date: '2027-01-11', end_date: '2027-01-30', control_confirmed: true, status: 'draft' };
+    mocks.rpc.mockImplementation((_name, parameters) => response(workspace(parameters.p_from, { revision: 2, vacations: [vacation] })));
+    try {
+      await act(async () => { focusManager.setFocused(false); focusManager.setFocused(true); });
+      await waitFor(() => expect(result.current.data?.vacations).toEqual([vacation]));
+      expect(result.current.data.revision).toBe(2);
+      expect(mocks.rpc).toHaveBeenCalledTimes(2);
+    } finally { focusManager.setFocused(undefined); }
+  });
   it("devolve cadastro enquanto metas estão pendentes, com capacidade sem meta inventada", async () => {
     const pending = deferred();
     mocks.goals.mockReturnValue(pending.promise);
@@ -339,7 +351,7 @@ describe("cadastro de pessoas independente das comparações", () => {
       .getAll()
       .find((query) => query.queryKey[0] === "people-workspace");
     expect(raw.options.gcTime).toBe(600000);
-    expect(raw.options.refetchInterval({ state: {} })).toBe(120000);
+    expect(raw.options.refetchInterval({ state: {} })).toBe(30000);
     expect(raw.options.refetchInterval({ state: { error: new Error('offline') } })).toBe(false);
     expect(raw.options.refetchIntervalInBackground).toBe(false);
   });
@@ -606,3 +618,4 @@ describe("cadastro de pessoas independente das comparações", () => {
     },
   );
 });
+

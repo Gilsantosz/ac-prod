@@ -32,7 +32,7 @@ export default function VacationPlanning() {
   return <PeopleScope component={Planning} />;
 }
 function Planning() {
-  const filters = usePeopleFilters();
+  const filters = usePeopleFilters({ planning: true });
   const [editor, setEditor] = useState(null);
   const [controlEditor, setControlEditor] = useState(null);
   const [vacationEditor, setVacationEditor] = useState(null);
@@ -50,7 +50,7 @@ function Planning() {
   const data = workspace.data || {};
   const [search, setSearch] = useState("");
   const requestedTab = new URLSearchParams(filters.query).get("tab");
-  const tab = ["planning", "requests", "approved", "history", "periods"].includes(requestedTab) ? requestedTab : "planning";
+  const tab = ["planning", "requests", "approved", "history", "periods"].includes(requestedTab) ? requestedTab : "approved";
   const setTab = (value) => filters.setFilter("tab", value);
   const [transition, setTransition] = useState(null);
   const [deleting, setDeleting] = useState(null);
@@ -120,6 +120,7 @@ function Planning() {
       }
     >
       <PeopleFilters
+        planning
         filters={filters}
         cells={getWorkspaceContext()?.cells || []}
         search={search}
@@ -362,4 +363,5 @@ function Planning() {
     </PeoplePageShell>
   );
 }
+
 

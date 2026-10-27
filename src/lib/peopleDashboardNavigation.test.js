@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { peopleDashboardWindow, peopleOriginUrl, validPeopleDateRange } from './peopleDashboardNavigation';
+import { peopleDashboardWindow, peoplePlanningWindow, peopleOriginUrl, validPeopleDateRange } from './peopleDashboardNavigation';
 
 describe('origens do painel de pessoas', () => {
+  it.each([
+    ['2026-10-26', '2026-10-01', '2027-09-30'],
+    ['2026-12-31', '2026-12-01', '2027-11-30'],
+    ['2027-01-01', '2027-01-01', '2027-12-31'],
+    ['2024-02-29', '2024-02-01', '2025-01-31'],
+  ])('uses twelve valid calendar months across year boundaries for %s', (today, from, to) => {
+    expect(peoplePlanningWindow(today)).toEqual({ from, to });
+    expect(validPeopleDateRange(from, to)).toBe(true);
+  });
   it('mantém múltiplas células/turnos, datas e o setor em um detalhe de risco', () => {
     const url = peopleOriginUrl('/pessoas-capacidade', { query: 'from=2026-10-12&to=2027-01-11&cell=Corte&cell=Bordo&shift=1%C2%BA+Turno&shift=2%C2%BA+Turno', sectorId: 'lsm', revision: 344, overrides: { detail: 'coverage' } });
     const params = new URLSearchParams(url.split('?')[1]);
@@ -36,3 +45,4 @@ describe('origens do painel de pessoas', () => {
     expect(() => peopleOriginUrl('//external.example')).toThrow();
   });
 });
+
