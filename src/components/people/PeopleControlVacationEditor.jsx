@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { refreshPeopleAfterSave } from '@/lib/peopleRefresh';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -38,7 +39,7 @@ export default function PeopleControlVacationEditor({ workspace, record, default
     setSaving(true); setError('');
     try {
       const result = await savePeopleControlVacation({ payload, requestId: request.current.id, expectedRevision: record?.revision ?? null });
-      await Promise.all(['people-workspace', 'people-dashboard-sources', 'manual-daily-report'].map(key => client.invalidateQueries({ queryKey: [key] })));
+      await refreshPeopleAfterSave(client);
       onSaved?.({ ...record, ...result.record }); onClose();
     } catch (failure) { setError(failure.message); } finally { setSaving(false); }
   };
