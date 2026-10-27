@@ -1,0 +1,29 @@
+# Desempenho de consultas, baixas e operações simultâneas
+
+Os registros de 27/10 confirmaram cancelamentos por tempo limite durante consultas de lotes e encerramentos. Na janela 19:49:58–20:49:58 UTC houve 41 cancelamentos PostgreSQL; no gateway, excluindo OPTIONS, cinco falhas de aplicação administrativa e dez falhas de consulta de lote. As duas prévias bem-sucedidas da janela chegaram a 16,66 s, e as duas confirmações chegaram a 15,21 s. São tempos de origem do gateway, separados dos ensaios internos abaixo.
+
+A investigação encontrou três fontes de trabalho repetido: leitura de cabeçalhos de lotes além do solicitado; materialização e reprocessamento do JSON completo de auditoria para calcular totais; e consultas aos dois extremos de uma reposição sem índice que abrangesse reposições já concluídas. O índice anterior atendia somente alguns estados ativos. Também havia normalização do mesmo roteiro para cada peça, embora muitas peças compartilhassem os mesmos estados.
+
+Quatro migrações foram aplicadas ao projeto `uozuzdfvnufsjsonswag`, com versões iguais às registradas no repositório: `20261027210228`, `20261027210503`, `20261027210701` e `20261027210854`. Elas restringem a leitura ao lote solicitado, calculam totais sobre registros pequenos, evitam serialização intermediária de toda a população, agrupam estados de roteiro e acrescentam o índice parcial `replacement_piece_id IS NOT NULL`. As funções mantêm proprietário, ACL, modo de segurança, volatilidade e configurações. RLS e permissões de setor permanecem os mesmos.
+
+A baixa administrativa e a conciliação por arquivo mantêm o teto de 25 peças por transação e passam a devolver progresso após aproximadamente um segundo de trabalho, sempre entre peças inteiramente auditadas. Uma peça individual, verificações e finalização podem ultrapassar esse intervalo; não se trata de um timeout rígido. Os guardas de composição, reposição, qualidade, histórico, checkpoints e conclusão final permanecem. Não há pausas artificiais entre blocos concluídos.
+
+O cliente consulta o progresso durável antes de recuperar até duas falhas transitórias confirmadas pelo banco (cancelamento, lock timeout ou indisponibilidade do pool). Resposta de rede incerta, troca de conta/setor, perda de autorização, mudança de composição ou validação inválida exigem o fluxo próprio de conferência/retomada. As consultas somente de leitura também têm duas tentativas com espera progressiva para os mesmos códigos transitórios. A interface informa quando está conferindo o progresso; não fabrica uma confirmação.
+
+## Medições
+
+O lote real de referência possui 2.716 peças. A comparação integral confirmou os mesmos dados autorizados na consulta e a mesma declaração de auditoria. O cálculo antigo da prévia foi interrompido pelo limite controlado de 20 s. Após a correção, três execuções internas terminaram em 2,30–2,96 s. A consulta completa passou de 1,09 s na amostra controlada anterior para 0,71–0,75 s nas três amostras finais. Esses tempos vêm de `EXPLAIN ANALYZE` e não incluem rede/navegador nem a gravação da prévia.
+
+A leitura dos snapshots de reposição caiu de 2,10 s para 0,36 s. A consulta pontual que antes varria 4.874 reposições e 445 blocos passou a utilizar os dois índices, com três blocos. A comparação de roteiros, isolada, caiu de 2,97 s para 54 ms ao agrupar estados iguais.
+
+Quatro releituras foram disparadas juntas no Supabase: cálculo da prévia 2,35 s, consulta 0,76 s, contagem de detalhes 73 ms e histórico externo 6,37 s. O histórico teve 78 ms em uma execução sequencial posterior; a amostra concorrente evidencia variação e não autoriza uma promessa de latência constante. Nenhuma importação, exclusão ou baixa real foi disparada por esses probes.
+
+## Concorrência e verificação
+
+Um PostgreSQL 17 descartável executou cinco conexões liberadas ao mesmo tempo, com funções atuais e dados sintéticos: consulta de 2.716 peças, detalhes de 2.716, importação de 200, exclusão de 1.500 e baixa de 200. Todas concluíram sem erros e com as contagens reconciliadas. O mesmo ensaio comprovou que uma segunda alteração no mesmo lote aguarda o bloqueio e que a consulta desse lote responde antes da liberação. As funções de importação/exclusão foram verificadas por hash. Auth, matrícula de propriedade e capas usam fronteiras explícitas de teste; as capas usam função vazia. Portanto, esses tempos locais não representam capacidade de produção ou os custos de Storage, capas, gateway e Realtime.
+
+Validação aprovada: 215 verificações de encerramento com as otimizações, 18 verificações específicas de desempenho/rollback/índice, 14 verificações de consulta autorizada com mais de mil linhas e 183 verificações de métricas. Foram executados 117 testes unitários/de componentes abrangendo importação, exclusão, consulta, execução e recuperação. Playwright verifica computador e celular, com timeout de consulta e de baixa simulado, confirmação única e recibo persistido. ESLint, TypeScript, build, orçamento de carregamento e secretlint são conferidos na entrega.
+
+O ensaio nativo e os resultados controlados estão em [tests/consultation-performance](../../tests/consultation-performance/README.md) e [evidências de 27/10](../performance/evidence-20261027/consultation-completion.json). As amostras não estabelecem throughput sustentado, percentis ou concorrência ilimitada. O serviço continua sujeito aos recursos disponíveis e a contenção real de alterações no mesmo lote.
+
+Rollback: aplicar `group_admin_completion_route_states`, `stream_admin_completion_plan`, `completion_replacement_lookup_index` e `consultation_completion_performance`, nessa ordem inversa de implantação. Os guardas recusam divergência de fonte e o rollback não remove histórico ou progresso operacional. Os testes também recusam rollback de fundação sem antes reverter as otimizações posteriores.

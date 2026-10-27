@@ -17,8 +17,15 @@ on:
       - 'supabase/migrations/*admin*completion*'
       - 'supabase/rollbacks/*admin*completion*'
       - 'supabase/changes/admin_batch_completion*'
+      - 'supabase/changes/consultation_completion_performance.sql'
+      - 'supabase/migrations/*completion*performance*'
+      - 'supabase/migrations/*completion*lookup*'
+      - 'supabase/migrations/*stream_admin_completion*'
+      - 'supabase/migrations/*group_admin_completion*'
       - 'tests/admin-batch-completion/**'
       - 'tests/admin-completion-metrics/**'
+      - 'tests/consultation-performance/**'
+      - 'src/lib/consultationReadRetry*'
       - '.github/workflows/admin-batch-completion-ci.yml'
   workflow_dispatch:
 permissions:
@@ -34,10 +41,36 @@ jobs:
         with: {node-version: 22, cache: npm}
       - run: npm ci
       - run: node tests/admin-batch-completion/database.mjs
+      - run: LEOFLOW_PERFORMANCE=1 node tests/admin-batch-completion/database.mjs
+      - run: node tests/admin-batch-completion/performance-database.mjs
       - run: node tests/admin-completion-metrics/database.mjs
+      - run: npx vitest run src/lib/consultationReadRetry.test.js
       - run: npx vitest run src/lib/adminBatchCompletionService.test.js src/lib/adminBatchCompletionSession.test.js src/components/pcp/AdminBatchCompletionControl.test.jsx src/pages/PromobIntegration.admin-completion.test.jsx src/pages/OrderConsultation.completion.test.jsx src/lib/lotTrackingPagination.test.js src/lib/traceabilityPieceSearch.test.js src/lib/dashboardExternalCompletion.test.js src/lib/dashboardGoalAnalysis.test.js src/components/lot-tracking/CompletedLotNotice.test.jsx --maxWorkers=2
       - run: npx playwright install --with-deps chromium
       - run: npx playwright test tests/e2e/consultation-batch-completion.spec.js tests/e2e/consultation-quick-lots.spec.js --workers=1
         env:
           VITE_SUPABASE_URL: https://consultation-fixture.supabase.co
           VITE_SUPABASE_ANON_KEY: sb_publishable_fixture
+  concurrent-operations:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_DB: leoflow_concurrency_disposable
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ['54737:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v6
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v6
+        with: {node-version: 22, cache: npm}
+      - run: npm ci
+      - run: npm install --prefix "$RUNNER_TEMP/leoflow-pg-driver" --no-audit --no-fund pg@8
+      - run: node tests/consultation-performance/concurrency.mjs
+        env:
+          LEOFLOW_DISPOSABLE_POSTGRES: '1'
+          LEOFLOW_POSTGRES_DRIVER: ${{ runner.temp }}/leoflow-pg-driver/package.json

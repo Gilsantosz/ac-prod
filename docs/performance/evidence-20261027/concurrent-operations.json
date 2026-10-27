@@ -1,0 +1,45 @@
+{
+  "status": "PASS",
+  "engine": "PostgreSQL 17.11 (Homebrew) on x86_64-apple-darwin23.6.0, compiled by Apple clang version 16.0.0 (clang-1600.0.26.6), 64-bit",
+  "sessions": 5,
+  "synthetic": true,
+  "productionWrites": false,
+  "results": [
+    {
+      "name": "exclusao_1500",
+      "ms": 38,
+      "success": true
+    },
+    {
+      "name": "detalhes_2716",
+      "ms": 405,
+      "success": true
+    },
+    {
+      "name": "consulta_2716",
+      "ms": 547,
+      "success": true
+    },
+    {
+      "name": "baixa_200",
+      "ms": 716,
+      "success": true
+    },
+    {
+      "name": "importacao_200",
+      "ms": 1152,
+      "success": true
+    },
+    {
+      "name": "consulta_durante_exclusao_aguardando_lock",
+      "ms": 519,
+      "success": true
+    },
+    {
+      "name": "exclusao_com_bloqueio_do_mesmo_lote",
+      "ms": 581,
+      "success": true
+    }
+  ],
+  "limitation": "Disposable localhost; actual functions and injected Auth/ownership boundaries; covers, gateway, Storage and sustained production capacity are not measured."
+}

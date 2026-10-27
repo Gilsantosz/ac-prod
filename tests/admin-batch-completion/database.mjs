@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import { installPerformance, rollbackPerformance } from './performance-install.mjs';
 import { setup, read, fixture, migrationNames, value, id, actor, owner, own, rpc, family, SECTOR, OTHER_SECTOR, ADMIN, ADMIN2, OPERATOR, NULL_ROLE } from './setup.mjs';
 const db=await setup();let checks=0;
 const same=(a,b,label)=>{assert.deepEqual(a,b,label);checks++;};
@@ -40,6 +41,7 @@ try{
       await db.exec('SAVEPOINT drift');await db.exec(mutation);await fail(()=>db.exec(inner(migrations[0])),/DRIFT/);await fail(()=>db.exec(inner(rollbacks[0])),/DRIFT/);await db.exec('ROLLBACK TO SAVEPOINT drift;RELEASE SAVEPOINT drift');
     }
   });
+  if(process.env.LEOFLOW_PERFORMANCE==='1') await installPerformance(db);
   await scenario('admin-only and fresh scope/role on every API',async()=>{
     const f=await family(db,100);await actor(db);const p=await rpc(db,'preview_admin_batch_completion_v1',[f.batch]);
     for(const [uid,scope] of [[OPERATOR,SECTOR],[NULL_ROLE,SECTOR],[ADMIN,OTHER_SECTOR],[null,SECTOR],[ADMIN,null]]){
@@ -174,6 +176,7 @@ try{
     await db.query("INSERT INTO quality_actions(id,nonconformity_id,what,who_owner_name,when_deadline) VALUES($1,$2,'Nova ação','Responsável',now())",[id(831),nc]);await actor(db);await fail(()=>rpc(db,'apply_admin_batch_completion_chunk_v1',[p.job_id]),/mudou/);
   });
   await scenario('foundation rollback requires newer metrics rollback first',async()=>{
+    if(process.env.LEOFLOW_PERFORMANCE==='1') await rollbackPerformance(db, true);
     await db.exec(inner(rollbacks[1]));await db.exec("CREATE FUNCTION private.dashboard_external_completion_metrics_v1(date,date) RETURNS jsonb LANGUAGE sql AS $$SELECT '{}'::jsonb$$");
     await fail(()=>db.exec(inner(rollbacks[0])),/METRICS_FIRST/);same(await sqlValue("SELECT count(*)::int FROM pg_attribute WHERE attrelid='private.external_packaging_imports'::regclass AND attname='source_kind' AND NOT attisdropped"),1,'source kind retained after rejected rollback');
   });
@@ -185,6 +188,7 @@ try{
     }
   });
   await scenario('unexpected default grants reject installation atomically',async()=>{
+    if(process.env.LEOFLOW_PERFORMANCE==='1') await rollbackPerformance(db, true);
     await db.exec(inner(rollbacks[1]));await db.exec(inner(rollbacks[0]));await db.exec('CREATE ROLE unexpected_reader');
     for(const kind of ['FUNCTIONS','TABLES']){
       await db.exec('SAVEPOINT default_acl');await db.exec(`ALTER DEFAULT PRIVILEGES IN SCHEMA private GRANT ALL ON ${kind} TO unexpected_reader`);

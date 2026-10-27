@@ -19,7 +19,7 @@ async function authorize(sectorId, signal) {
   guard(sectorId, signal);
   const { data, error } = await supabase.rpc('can_view_order_consultation').abortSignal(signal);
   guard(sectorId, signal);
-  if (error) throw new Error('Não foi possível validar a permissão de consulta. Tente novamente.');
+  if (error) throw Object.assign(new Error('Não foi possível validar a permissão de consulta. Tente novamente.'), { code: error.code });
   if (data !== true) throw new Error('Acesso não autorizado à Consulta de Lotes e Pedidos.');
 }
 async function read(query,sectorId,signal) {
@@ -27,8 +27,8 @@ async function read(query,sectorId,signal) {
   const result=await query.abortSignal(signal);
   guard(sectorId,signal);
   if (result.error) {
-    if (result.error.code==='42501') throw new Error('Acesso não autorizado. Valide o setor novamente.');
-    throw new Error('Não foi possível atualizar a consulta. Confira a conexão e tente novamente.');
+    if (result.error.code==='42501') throw Object.assign(new Error('Acesso não autorizado. Valide o setor novamente.'), { code: result.error.code });
+    throw Object.assign(new Error('Não foi possível atualizar a consulta. Confira a conexão e tente novamente.'), { code: result.error.code });
   }
   return result;
 }
@@ -152,7 +152,7 @@ export async function loadOrderConsultation({kind,id,source},sectorId,signal) {
     guard(sectorId,signal);
     const {data:bundle,error}=await supabase.rpc('get_general_lot_consultation_v1',{p_batch_id:id}).abortSignal(signal);
     guard(sectorId,signal);
-    if(error && error.code!=='PGRST202') throw new Error(error.code==='42501'?'Acesso não autorizado. Valide o setor novamente.':'Não foi possível atualizar a consulta. Confira a conexão e tente novamente.');
+    if(error && error.code!=='PGRST202') throw Object.assign(new Error(error.code==='42501'?'Acesso não autorizado. Valide o setor novamente.':'Não foi possível atualizar a consulta. Confira a conexão e tente novamente.'), { code: error.code });
     if(!error){
       if(bundle?.version!==1 || bundle.complete!==true || bundle.sector_id!==sectorId || bundle.batch_id!==id || typeof bundle.found!=='boolean') throw new Error('O servidor não confirmou a consulta completa do lote. Atualize novamente.');
       if(!bundle.found)return {found:false,sector_id:sectorId};
