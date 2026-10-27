@@ -5,7 +5,7 @@ import { getWorkspaceContext, workspaceError } from '@/lib/sectorWorkspaceRuntim
 export const MOBILE_PIECE_SEARCH_PAGE_SIZE = 20;
 export const MOBILE_PIECE_SEARCH_MAX_OFFSET = 300;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const TEXT_FILTERS = new Set(['lot', 'order', 'traceability', 'machining', 'name', 'customer', 'color', 'material']);
+const TEXT_FILTERS = new Set(['lot', 'order', 'traceability', 'machining', 'name', 'customer', 'environment', 'color', 'material']);
 const NUMBER_FILTERS = new Set(['length', 'width', 'height', 'thickness']);
 const MATCH_FIELDS = new Set(['piece_uid', 'traceability_code', 'piece_code', 'machining_side_a', 'machining_side_b', 'machining_code']);
 const clean = value => typeof value === 'string' ? value.trim() : '';
@@ -60,7 +60,7 @@ export async function searchMobilePieces({ query = '', filters = {}, limit = MOB
     if (!row || typeof row !== 'object' || !UUID.test(row.id) || seen.has(row.id)
       || ['lot_id', 'production_order_id', 'pcp_import_batch_id'].some(key => row[key] != null && !UUID.test(row[key]))
       || ['piece_uid', 'traceability_code', 'piece_name', 'description', 'piece_code', 'customer_name', 'order_number', 'general_lot_code',
-        'material', 'color', 'machining_side_a', 'machining_side_b', 'machining_code', 'status'].some(key => row[key] != null && typeof row[key] !== 'string')
+        'environment', 'material', 'color', 'machining_side_a', 'machining_side_b', 'machining_code', 'status'].some(key => row[key] != null && typeof row[key] !== 'string')
       || ['length', 'width', 'height', 'thickness'].some(key => row[key] != null && (typeof row[key] !== 'number' || !Number.isFinite(row[key]) || row[key] < 0))
       || ['is_replacement', 'is_active'].some(key => row[key] != null && typeof row[key] !== 'boolean')
       || ['route_steps', 'completed_steps'].some(key => row[key] !== null && (!Array.isArray(row[key]) || row[key].some(step => step !== null && typeof step !== 'string')))

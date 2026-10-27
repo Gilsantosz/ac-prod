@@ -37,11 +37,20 @@ export function matchesPieceMeasureSequence(sequence, search) {
       (String(sequence[start + search.completed.length]).startsWith(search.prefix) || Number(search.prefix) === sequence[start + search.completed.length])));
 }
 
+export function splitPieceSearchQuery(value = '') {
+  const raw = String(value).trim(), parsed = parsePieceMeasureSearch(raw);
+  if (parsed?.values.length) return { measureSearch: raw, descriptionSearch: '' };
+  const embedded = /(?:^|\s)(\d[\d.,]*(?:\s*[x×]\s*\d*[\d.,]*)+(?:\s*mm)?)(?=\s|$)/i.exec(raw);
+  if (embedded) return { measureSearch: embedded[1].trim(), descriptionSearch: (raw.slice(0, embedded.index) + ' ' + raw.slice(embedded.index + embedded[0].length)).trim() };
+  if (/^\d/.test(raw) && /[x×]/i.test(raw)) return { measureSearch: raw, descriptionSearch: '' };
+  return { measureSearch: '', descriptionSearch: raw };
+}
+
 /** Only legible numeric text is a measure reference; no pixel-to-mm inference. */
 export function extractPieceMeasureReferences(value = '', { measureOnly = false } = {}) {
   const candidates = new Map();
   for (const line of String(value).slice(0, 6000).split(/\r?\n/)) {
-    if (/^\s*(?:material|mat[eé]ria.prima|chapa|mdf|mdp)\b/i.test(line) && !/medidas?\s*:/i.test(line)) continue;
+    if (/^\s*(?:v?m[ae]t\.?\s*:|material\b|mat[eé]ria.prima\b|chapa\b|mdf\b|mdp\b)/i.test(line) && !/medidas?\s*:/i.test(line)) continue;
     const spans = line.match(/(?<![\p{L}\d.,])\d+(?:[.,]\d+)?\s*(?:mm\s*)?(?:[x×]\s*\d+(?:[.,]\d+)?\s*(?:mm\s*)?){1,7}(?![\p{L}\d.,])/giu) || [];
     if (!spans.length && (/^\s*(?:medidas?|comprimento|largura|espessura)\s*:/i.test(line) || measureOnly)) {
       const single = line.replace(/^\s*(?:medidas?|comprimento|largura|espessura)\s*:\s*/i, '').trim();

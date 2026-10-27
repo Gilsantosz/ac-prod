@@ -1,7 +1,29 @@
 import { describe, expect, it } from 'vitest';
-import { assertPiecePhoto, buildMobilePieceFilters, mobilePieceMeasures, parsePieceLabelText } from './mobilePieceRecognition.mjs';
+import { assertPiecePhoto, buildMobilePieceFilters, mobilePieceMeasures, parsePieceLabelText, mobilePhotoSearchPlan } from './mobilePieceRecognition.mjs';
 
 describe('referências locais de etiqueta para consulta móvel', () => {
+  it('uses legible ERP references and noisy printed headers without changing the identifier', () => {
+    const label = parsePieceLabelText('Oliante: CLIENTE SINTETICO\náâmbiente: CLIENTE - SALATV\n2eça: PAINEL 338X175X15X175MM NOGUEIRA ASTI\nVMet.: MDF NOG ASTI EW 2F 2750X1850X15MM\nVMedidas:338.00X175.00X15.00 e\nID.ERP: 00127422 "+');
+    expect(label.query).toBe('00127422');
+    expect(label.fields).toMatchObject({ customer: 'CLIENTE SINTETICO', environment: 'CLIENTE - SALATV', name: 'PAINEL 338X175X15X175MM NOGUEIRA ASTI', material: 'MDF NOG ASTI EW 2F 2750X1850X15MM', length: '338.00', width: '175.00', thickness: '15.00' });
+    expect(label.measureCandidates).not.toContain('2750x1850x15mm');
+    const plan = mobilePhotoSearchPlan(label);
+    expect(plan[0]).toEqual({ query: '00127422', filters: {} });
+    expect(plan[1]).toEqual({ query: '', filters: { customer: 'CLIENTE SINTETICO', measure_search: '338.00x175.00x15.00mm' } });
+    expect(plan.length).toBeLessThanOrEqual(4);
+  });
+  it.each(['Cliente: CLIENTE SINTETICO','Ambiente: SALA SINTETICA','Peça: PAINEL','Met.: MDF NOG ASTI','Medidas: 338x175x15'])('can start a bounded lookup from only %s', text => {
+    const plan = mobilePhotoSearchPlan(parsePieceLabelText(text));
+    expect(plan.length).toBeGreaterThan(0);
+    expect(Object.keys(plan[0].filters).length).toBeGreaterThan(0);
+    expect(plan[0].query).toBe('');
+  });
+  it('offers a legible piece description as a text cue even when its printed header is missing', () => {
+    const reference = parsePieceLabelText('PAINEL NOGUEIRA ASTI');
+    expect(reference.fields.name).toBeUndefined();
+    expect(reference.hasReferences).toBe(true);
+    expect(mobilePhotoSearchPlan(reference)).toEqual([{ query: 'PAINEL NOGUEIRA ASTI', filters: {} }]);
+  });
   it('preserves the complete text identifiers and extracts only explicitly labeled data', () => {
     const value = parsePieceLabelText('Pedido: 00143364\nLote: 015783\nCliente: CLIENTE DE TESTE\nPeça: LATERAL ESQUERDA\nMaterial: MDF | Cor: CINZA FÓSSIL\nCor: CINZA FÓSSIL\nMedidas: 700 × 590,5 × 15 mm\nCódigo de Usinagem\nLAT00360661A\nCódigo de Rastreabilidade\n0010012989');
     expect(value.query).toBe('0010012989');

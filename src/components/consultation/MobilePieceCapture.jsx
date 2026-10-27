@@ -3,7 +3,7 @@ import { Camera, ImagePlus, Loader2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import CameraScannerAdapter from '@/lib/readers/CameraScannerAdapter';
 import { createMobileLabelRecognizer } from '@/lib/mobileLabelRecognitionService';
-import { assertPiecePhoto, parsePieceLabelText } from '@/lib/mobilePieceRecognition.mjs';
+import { assertPiecePhoto, parsePieceLabelText, mobilePhotoSearchPlan } from '@/lib/mobilePieceRecognition.mjs';
 
 export default function MobilePieceCapture({ onReference, onClose, mode = 'label' }) {
   const [camera, setCamera] = useState(false);
@@ -87,11 +87,13 @@ export default function MobilePieceCapture({ onReference, onClose, mode = 'label
   const useText = () => {
     const result = parsePieceLabelText(text, { measureOnly: mode === 'measures' });
     if (!result.hasReferences) { setError('O texto não contém referências identificadas. Digite os dados nos filtros da consulta.'); return; }
-    if ((!result.query || mode === 'measures') && result.measureCandidates.length === 1) {
+    if (mode === 'measures' && result.measureCandidates.length === 1) {
       onReference({ query: '', filters: {}, measureSearch: result.measureCandidates[0], origin: 'measure_photo' }); return;
     }
     if (mode === 'measures' && result.measureCandidates.length !== 1) { setError('Escolha uma das medidas identificadas ou corrija o texto.'); return; }
-    onReference({ query: result.query, filters: result.filters, suggestedFilters: result.suggestedFilters, origin: 'label_text', unassignedCodes: result.unassignedCodes });
+    const searchPlan = mobilePhotoSearchPlan(result);
+    if (!searchPlan.length) { setError('Confira os códigos identificados ou corrija os campos legíveis antes de consultar.'); return; }
+    onReference({ ...searchPlan[0], searchPlan, suggestedFilters: result.suggestedFilters, origin: 'label_text', unassignedCodes: result.unassignedCodes });
   };
   const readableMeasures = parsePieceLabelText(text, { measureOnly: mode === 'measures' }).measureCandidates;
   return <section className="space-y-4" aria-label="Leitura de etiqueta no celular">

@@ -91,6 +91,18 @@ try {
   await db.exec('RESET ROLE');
   eq(await scalar("select prosecdef from pg_proc where oid='public.search_mobile_pieces_v1(text,jsonb,integer,integer)'::regprocedure"),false,'invoker retained');
   eq(await scalar("select has_function_privilege('anon','private.parse_piece_measure_search_v1(text)','execute')"),false,'private helper restricted');
+  await db.exec("ALTER TABLE public.production_pieces ADD COLUMN environment text");
+  await db.query("UPDATE public.production_pieces SET environment='AMBIENTE SINTÉTICO - SALA' WHERE id=ANY($1::uuid[])",[[id(2000),id(2004),id(2005)]]);
+  await db.exec(await read('../../supabase/migrations/20261027014400_mobile_photo_environment_search.sql'));
+  await select();
+  eq((await query('',{environment:'sintetico sala'})).rows.map(x=>x.id),[id(2000)],'photo environment retains sector and cell visibility');
+  eq((await query('sintetico sala')).rows.map(x=>x.id),[id(2000)],'free environment query uses the same necessary cue');
+  eq((await query('',{environment:'sala',measure_search:'500x150'})).rows[0].environment,'AMBIENTE SINTÉTICO - SALA','environment is returned for confirmation');
+  await db.exec('RESET ROLE');
+  const photoHash=await scalar("select md5(pg_get_functiondef('public.search_mobile_pieces_v1(text,jsonb,integer,integer)'::regprocedure))");
+  console.log('PHOTO_RPC_HASH',photoHash);
+  await db.exec(await read('../../supabase/rollbacks/20261027014400_mobile_photo_environment_search.sql'));
+  eq(await scalar("select md5(pg_get_functiondef('public.search_mobile_pieces_v1(text,jsonb,integer,integer)'::regprocedure))"),'981ca7f0ab2cf9aa1795535a2459d09c','environment rollback restores the validated search');
   const installedHash=await scalar("select md5(pg_get_functiondef('public.search_mobile_pieces_v1(text,jsonb,integer,integer)'::regprocedure))");
   const retained=await snapshot();
   await db.exec(await read('../../supabase/rollbacks/20261027003421_mobile_progressive_measure_search.sql'));

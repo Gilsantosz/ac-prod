@@ -11,6 +11,16 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 describe('reconhecimento local e cancelável da etiqueta', () => {
+  it('recovers a cache or optimized-core initialization failure using the portable core without cache', async () => {
+    const failed = { initialize: vi.fn(async () => { throw new Error('Engine initialization failed'); }), recognize: vi.fn(), terminate: vi.fn() };
+    const compatible = { initialize: vi.fn(async () => {}), recognize: vi.fn(async () => ({ data: { text: 'ID.ERP: 00127422' } })), terminate: vi.fn() };
+    const createOcr = vi.fn().mockReturnValueOnce(failed).mockReturnValueOnce(compatible);
+    const result = await createMobileLabelRecognizer({ createOcr, decodeBarcodes: async () => ({ barcodes: [] }) }).recognize(file());
+    expect(result.query).toBe('00127422');
+    expect(failed.terminate).toHaveBeenCalledOnce(); expect(failed.recognize).not.toHaveBeenCalled();
+    expect(createOcr.mock.calls[1][0]).toMatchObject({ corePath: expect.stringContaining('tesseract-core-lstm.wasm.js'), cacheMethod: 'none' });
+    expect(compatible.terminate).toHaveBeenCalledOnce();
+  });
   it('reads numeric measures from OCR without spending a barcode pass in the measure-photo mode', async () => {
     const createOcr = vi.fn(() => ({ initialize: async () => {}, recognize: async () => ({ data: { text: '500x150.75x150,75mm' } }), terminate: vi.fn() }));
     const decodeBarcodes = vi.fn();

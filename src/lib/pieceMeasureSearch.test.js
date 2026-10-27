@@ -1,8 +1,14 @@
 import { describe, it, expect } from 'vitest';
-import { parsePieceMeasureSearch, matchesPieceMeasureSequence, extractPieceMeasureReferences } from './pieceMeasureSearch.mjs';
+import { parsePieceMeasureSearch, matchesPieceMeasureSequence, extractPieceMeasureReferences, splitPieceSearchQuery } from './pieceMeasureSearch.mjs';
 import { filterConsultationRows, decorateConsultationPieces } from './orderConsultationModel.mjs';
 
 describe('progressive dimensions shared by both consultations', () => {
+  it('keeps one combined search field for descriptions and progressive measures', () => {
+    expect(splitPieceSearchQuery('pra inf dir 500x150.75x150,75mm')).toEqual({ descriptionSearch: 'pra inf dir', measureSearch: '500x150.75x150,75mm' });
+    expect(splitPieceSearchQuery('500x150 painel')).toEqual({ descriptionSearch: 'painel', measureSearch: '500x150' });
+    expect(splitPieceSearchQuery('painel')).toEqual({ descriptionSearch: 'painel', measureSearch: '' });
+    expect(splitPieceSearchQuery('500x')).toEqual({ descriptionSearch: '', measureSearch: '500x' });
+  });
   const seq = [500, 150.75, 150.75];
   it.each(['5', '500', '500x', '500x1', '500x150', '500x150.', '500x150,7', '500x150.75x150,75mm', '500 × 150,75 × 150.75 MM', '500 150.75 150,75 mm'])('keeps matching while typing %s', text => {
     expect(matchesPieceMeasureSequence(seq, parsePieceMeasureSearch(text))).toBe(true);

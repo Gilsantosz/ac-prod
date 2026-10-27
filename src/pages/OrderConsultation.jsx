@@ -32,7 +32,7 @@ import { pieceMaterialAppearance } from '@/lib/pieceMaterialAppearance.mjs';
 import { isAuthAccessDeniedError } from '@/lib/authErrors';
 import { canRequestConsultationReplacements, requestConsultationReplacements, MAX_CONSULTATION_REPLACEMENTS } from '@/lib/consultationReplacementService';
 import { formatConsultationMeasures, parseConsultationMeasureSearch } from '@/lib/consultationMeasures.mjs';
-import { parsePieceMeasureSearch } from '@/lib/pieceMeasureSearch.mjs';
+import { parsePieceMeasureSearch, splitPieceSearchQuery } from '@/lib/pieceMeasureSearch.mjs';
 import QuickLotAccess from '@/components/consultation/QuickLotAccess';
 import DocumentedLabelReview from '@/components/consultation/DocumentedLabelReview';
 import { consultationLabelRows, documentedReferencePreview } from '@/lib/documentedLabelReference.mjs';
@@ -64,6 +64,7 @@ export default function OrderConsultation() {
   const [status, setStatus] = useState('all');
   const [measureSearch, setMeasureSearch] = useState('');
   const [descriptionSearch, setDescriptionSearch] = useState('');
+  const [pieceSearch, setPieceSearch] = useState('');
   const [selectedPopulation, setPopulation] = useState('original');
   const [page, setPage] = useState(1);
   const [pieceId, setPieceId] = useState(null);
@@ -121,7 +122,7 @@ export default function OrderConsultation() {
     }
     result?.focus({ preventScroll: true });
   }, [resultRequest]);
-  const resetFilters = () => { setCategory('all'); setStatus('all'); setMeasureSearch(''); setDescriptionSearch(''); setPopulation('original'); setPage(1); setPieceId(null); };
+  const resetFilters = () => { setCategory('all'); setStatus('all'); setMeasureSearch(''); setDescriptionSearch(''); setPieceSearch(''); setPopulation('original'); setPage(1); setPieceId(null); };
   const ongoing = useQuery({
     queryKey: ['order-consultation-ongoing-lots', sector?.id, sector?.generation, lotPage.after],
     queryFn: ({ signal }) => listOngoingConsultationLots({ after: lotPage.after }, sector.id, signal),
@@ -159,7 +160,7 @@ export default function OrderConsultation() {
   useEffect(() => {
     setMissingExpanded(false); setPage(1); setPieceId(null);
     setCategory('all'); setStatus('all'); setPopulation('original');
-    setMeasureSearch(''); setDescriptionSearch('');
+    setMeasureSearch(''); setDescriptionSearch(''); setPieceSearch('');
   }, [reconciliationScope, missingScopeKey, consultationView]);
   useEffect(() => {
     if(validTarget || options.isFetching || options.isError || search?.mode!=='barcode' || search.after || options.data?.sector_id!==sector?.id ||
@@ -229,7 +230,8 @@ export default function OrderConsultation() {
   const pageCount = Math.max(1, Math.ceil(Number(data?.filtered_records || 0) / (data?.page_size || 50)));
   const applyCategory = (value, nextStatus = 'all') => { setCategory(value); setStatus(nextStatus); setPage(1); setPieceId(null); setResultRequest(current => current + 1); };
   const applyStatus = value => { setStatus(value); setPage(1); setPieceId(null); };
-  const applyMeasurements = value => { setMeasureSearch(value); setPage(1); setPieceId(null); };
+  const applyMeasurements = value => { setMeasureSearch(value); setPieceSearch([descriptionSearch, value].filter(Boolean).join(' ')); setPage(1); setPieceId(null); };
+  const applyPieceSearch = value => { const parsed = splitPieceSearchQuery(value); setPieceSearch(value); setMeasureSearch(parsed.measureSearch); setDescriptionSearch(parsed.descriptionSearch); setPage(1); setPieceId(null); };
   const choose = option => { setQuickSelected(option.kind === 'general_lot' ? { ...option, scope: lotScope } : null); resetFilters(); setParams({ kind: option.kind, id: option.id }); };
   const submit = event => {
     event.preventDefault();
@@ -470,13 +472,11 @@ export default function OrderConsultation() {
             <option value="all">Todas</option><option value="pending">Não concluídas</option><option value="completed">Concluídas</option><option value="blocked">Bloqueadas</option><option value="review">Dados a revisar</option>
           </select></label>
         </div>
-        <section className="rounded-2xl border border-border bg-card p-4" aria-label="Busca de peças por medidas">
-      <label htmlFor="consultation-description-search" className="text-sm font-semibold">Buscar pela descrição da peça neste lote ou pedido</label>
-      <Input id="consultation-description-search" aria-label="Buscar pela descrição da peça" type="search" maxLength={80} placeholder="Ex.: painel ou pra inf dir" value={descriptionSearch} onChange={event => { setDescriptionSearch(event.target.value); setPage(1); setPieceId(null); }} className="my-2 min-w-0 rounded-xl" />
-      <label htmlFor="consultation-measure-search" className="text-sm font-semibold">Buscar peça por medidas neste lote ou pedido</label>
-      <div className="mt-2 flex gap-2"><Input id="consultation-measure-search" aria-label="Buscar peça por medidas" aria-describedby="consultation-measure-help" type="search" maxLength={120} placeholder="Ex.: 450x96x15x96 ou 2600x120x18" value={measureSearch} aria-invalid={measureSearch.trim() && parsePieceMeasureSearch(measureSearch) === null ? true : undefined} onChange={event => applyMeasurements(event.target.value)} className="min-w-0 rounded-xl" />
-        {measureSearch && <Button type="button" variant="outline" onClick={() => applyMeasurements('')}>Limpar medidas</Button>}</div>
-      <p id="consultation-measure-help" className="mt-2 text-xs text-muted-foreground">Digite medidas completas ou parciais; os resultados atualizam enquanto você digita. Aceita x, ×, espaços, mm e decimais com ponto ou vírgula, inclusive misturados. Ex.: 500x150.75x150,75mm. A busca considera todas as peças desta consulta e acompanha o filtro do PDF.</p>
+        <section className="rounded-2xl border border-border bg-card p-4" aria-label="Busca de peças">
+      <label htmlFor="consultation-piece-search" className="text-sm font-semibold">Buscar peças por descrição ou medidas</label>
+      <div className="mt-2 flex gap-2"><Input id="consultation-piece-search" aria-label="Buscar peças por descrição ou medidas" aria-describedby="consultation-piece-help" type="search" maxLength={200} placeholder="Ex.: painel, pra inf dir ou 500x150,75" value={pieceSearch} aria-invalid={measureSearch.trim() && parsePieceMeasureSearch(measureSearch) === null ? true : undefined} onChange={event => applyPieceSearch(event.target.value)} className="min-w-0 rounded-xl" />
+        {pieceSearch && <Button type="button" variant="outline" onClick={() => applyPieceSearch('')}>Limpar busca</Button>}</div>
+      <p id="consultation-piece-help" className="mt-2 text-xs text-muted-foreground">Os resultados atualizam enquanto você digita. Combine descrição e medidas, como painel 500x150.75x150,75mm. Aceita x, ×, espaços, mm e decimais com ponto ou vírgula. A busca acompanha o filtro do PDF.</p>
         </section>
 
         <div aria-label="Seleção de peças" className="space-y-3 border-b border-border/60 bg-secondary/10 p-4">

@@ -39,7 +39,7 @@ export function createPinnedLabelOcrWorker(options, { WorkerClass = globalThis.W
     terminate,
     async initialize() {
       await request('load', { options: { lstmOnly: true, corePath: options.corePath, logging: false } });
-      await request('loadLanguage', { langs: 'por', options: { langPath: options.langPath, cachePath: options.cachePath, cacheMethod: 'write', gzip: true, lstmOnly: true } });
+      await request('loadLanguage', { langs: 'por', options: { langPath: options.langPath, cachePath: options.cachePath, cacheMethod: options.cacheMethod || 'write', gzip: true, lstmOnly: true } });
       await request('initialize', { langs: 'por', oem: 1, config: {} });
     },
     recognize(bytes) {
@@ -48,3 +48,4 @@ export function createPinnedLabelOcrWorker(options, { WorkerClass = globalThis.W
     },
   };
 }
+

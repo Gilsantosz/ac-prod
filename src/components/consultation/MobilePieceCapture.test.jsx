@@ -12,6 +12,14 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); });
 describe('captura local para consulta, separada da coleta produtiva', () => {
+  it('uses legible partial label fields together when no barcode or ERP is available', async () => {
+    mocks.recognize.mockResolvedValue({ text: 'Ambiente: SALA SINTETICA\nPeça: PAINEL\nMedidas: 338x175x15', barcodes: [], hasReferences: true });
+    const onReference = vi.fn();
+    render(<MobilePieceCapture onReference={onReference} onClose={vi.fn()} />);
+    await userEvent.upload(screen.getByLabelText('Escolher imagem da etiqueta'), new File(['image'], 'label.png', { type: 'image/png' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Consultar referências do texto' }));
+    expect(onReference).toHaveBeenCalledWith(expect.objectContaining({ query: '', filters: { environment: 'SALA SINTETICA', measure_search: '338x175x15mm' }, searchPlan: expect.any(Array), origin: 'label_text' }));
+  });
   it('reads a measure photo without a barcode, offers the normalized tuple and uses corrected text', async () => {
     mocks.recognize.mockResolvedValue({ text: '500x150.75x150,75mm', barcodes: [], hasReferences: true });
     const onReference = vi.fn();

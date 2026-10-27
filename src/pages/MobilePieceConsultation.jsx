@@ -17,7 +17,7 @@ import SavedLabelSharing from '@/components/consultation/SavedLabelSharing';
 
 const MobilePieceCapture = lazy(() => import('@/components/consultation/MobilePieceCapture'));
 const PieceDrawingPreview = lazy(() => import('@/components/consultation/PieceDrawingPreview'));
-const fields = [['lot', 'Lote'], ['order', 'Pedido'], ['traceability', 'Rastreabilidade'], ['machining', 'Usinagem / Item'], ['name', 'Nome da peça'], ['customer', 'Cliente'], ['color', 'Cor'], ['material', 'Material'], ['length', 'Comprimento (mm)'], ['width', 'Largura (mm)'], ['thickness', 'Espessura (mm)']];
+const fields = [['lot', 'Lote'], ['order', 'Pedido'], ['traceability', 'Rastreabilidade'], ['machining', 'Usinagem / Item'], ['name', 'Nome da peça'], ['customer', 'Cliente'], ['environment', 'Ambiente'], ['color', 'Cor'], ['material', 'Material'], ['length', 'Comprimento (mm)'], ['width', 'Largura (mm)'], ['thickness', 'Espessura (mm)']];
 const measureFields = fields.filter(([field]) => ['length', 'width', 'thickness'].includes(field));
 const additionalFields = fields.filter(([field]) => !['length', 'width', 'thickness', 'name'].includes(field));
 const PAGE_SIZE = 20;
@@ -33,6 +33,7 @@ function PieceCard({ piece, selected, onSelect }) {
       {piece.piece_code && <div><dt className="inline text-muted-foreground">Item: </dt><dd className="inline break-all font-mono">{piece.piece_code}</dd></div>}
       <div><dt className="inline text-muted-foreground">Medidas: </dt><dd className="inline">{mobilePieceMeasures(piece)}</dd></div>
       <div><dt className="inline text-muted-foreground">Cliente: </dt><dd className="inline break-words">{piece.customer_name || 'Não informado'}</dd></div>
+      {piece.environment && <div><dt className="inline text-muted-foreground">Ambiente: </dt><dd className="inline break-words">{piece.environment}</dd></div>}
       <div><dt className="inline text-muted-foreground">Material / cor: </dt><dd className="inline break-words">{[piece.material, piece.color].filter(Boolean).join(' · ') || 'Não informado'}</dd></div>
     </dl>{piece.matched_measure_orientation === 'swapped_face' && <p className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/5 p-2 text-xs">Medidas encontradas com os eixos da face invertidos; confira a etiqueta.</p>}<p className="mt-3 text-sm font-semibold text-primary">Conferir esta peça</p>
   </button>;
@@ -84,10 +85,24 @@ function MobilePieceWorkspace({ sector }) {
     searchController.current = controller;
     setBusy(true); setError(''); setResult(null); setRequest({ ...next, offset });
     try {
-      const data = await withLabelDeadline(signal => searchMobilePieces({ query: next.query, filters: next.filters, limit: PAGE_SIZE, offset, sectorId: sector.id }, signal),
+      let used = { ...next, searchPlan: undefined }, attempt = 0;
+      const data = await withLabelDeadline(async signal => {
+        const plan = offset === 0 && Array.isArray(next.searchPlan) && next.searchPlan.length ? next.searchPlan.slice(0, 4) : [next];
+        let found;
+        for (let index = 0; index < plan.length; index++) {
+          if (signal.aborted) throw new DOMException('Consulta cancelada.', 'AbortError');
+          used = { ...next, query: (plan[index].query || '').trim(), filters: buildMobilePieceFilters(plan[index].filters), searchPlan: undefined };
+          found = await searchMobilePieces({ query: used.query, filters: used.filters, limit: PAGE_SIZE, offset, sectorId: sector.id }, signal);
+          attempt = index; if (found.rows.length || found.has_more) break;
+        }
+        return found;
+      },
         { signal: controller.signal, timeoutMs: 12000, timeoutMessage: 'A consulta demorou mais de 12 segundos. Tente um código, lote ou pedido para restringir a busca.' });
       if (!alive.current || turn !== searchTurn.current || controller.signal.aborted) return;
       if (data.sector_id !== sector.id || data.sector_generation !== sector.generation) throw new Error('O setor mudou. Faça uma nova busca.');
+      automaticKey.current = JSON.stringify([used.query, used.filters]);
+      setRequest({ ...used, offset, partialPhoto: attempt > 0 || next.partialPhoto });
+      if (attempt > 0) { setQuery(used.query); setFilters(used.filters); }
       setResult(data);
       // A single search candidate may be inspected immediately; saving/printing still needs explicit confirmation.
       if (data.rows.length === 1 && !data.has_more) void choose(data.rows[0], { automatic });
@@ -136,7 +151,7 @@ function MobilePieceWorkspace({ sector }) {
     setReference({ origin: value.origin, unassignedCodes: value.unassignedCodes || [], suggestedFilters: value.suggestedFilters || {} });
     setConfirmed(false); setError(''); setSaveState('idle'); setSaveFeedback(''); setRecipientIds([]);
     try {
-      const next = { query: (value.query || '').trim(), filters: buildMobilePieceFilters({ ...(value.filters || {}), ...(value.measureSearch ? { measure_search: value.measureSearch } : {}) }), origin: value.origin };
+      const next = { query: (value.query || '').trim(), filters: buildMobilePieceFilters({ ...(value.filters || {}), ...(value.measureSearch ? { measure_search: value.measureSearch } : {}) }), origin: value.origin, ...(value.searchPlan ? { searchPlan: value.searchPlan } : {}) };
       if (next.query || Object.keys(next.filters).length) void searchAction.current(next);
       else setFiltersOpen(true);
     } catch (cause) { setError(cause.message); setFiltersOpen(true); }
@@ -201,7 +216,7 @@ function MobilePieceWorkspace({ sector }) {
       <div className="grid grid-cols-2 gap-2"><Button type="submit" disabled={busy} className="min-h-12 gap-2">{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}Consultar</Button><Button type="button" variant="outline" className="min-h-12 gap-2" onClick={() => { setCaptureMode('label'); setCaptureOpen(true); }}><Camera className="h-4 w-4" />Ler etiqueta</Button></div>
       <Button type="button" variant="ghost" aria-expanded={filtersOpen} className="min-h-11 w-full justify-between" onClick={() => setFiltersOpen(value => !value)}><span className="flex items-center gap-2"><SlidersHorizontal className="h-4 w-4" />Outros filtros</span><span>{filtersOpen ? 'Ocultar' : 'Abrir'}</span></Button>
       {filtersOpen && <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{additionalFields.map(([field, label]) => <label key={field} className="space-y-1 text-xs font-medium">{label}<Input aria-label={label} inputMode="text" maxLength={80} value={filters[field] || ''} onChange={event => { setFilters(previous => ({ ...previous, [field]: event.target.value })); setConfirmed(false); }} className="min-h-11 text-base" /></label>)}<p className="col-span-2 text-xs text-muted-foreground sm:col-span-3">Os filtros preenchidos se combinam com as medidas. Informe lote ou pedido para restringir os resultados, se necessário.</p></div>}
-      {extracted && <div role="note" className="space-y-2 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-xs"><p>Referências extraídas da etiqueta: confira possíveis erros de leitura. A busca começa pela referência principal; textos adicionais ficam como sugestões para evitar que um erro de leitura esconda a peça.</p>{reference.unassignedCodes.length > 0 && <div className="flex flex-wrap gap-2"><span>Consultar outro código identificado:</span>{reference.unassignedCodes.map(code => <button key={code} type="button" className="min-h-11 break-all rounded border border-border px-2 py-1 font-mono" onClick={() => onReference({ ...reference, query: code, filters: {} })}>{code}</button>)}</div>}
+      {extracted && <div role="note" className="space-y-2 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-xs"><p>Referências extraídas da etiqueta: confira possíveis erros de leitura. A busca cruza as referências legíveis. Se o código não for encontrado, tenta os demais dados da etiqueta; confira os candidatos antes de salvar ou imprimir.</p>{reference.unassignedCodes.length > 0 && <div className="flex flex-wrap gap-2"><span>Consultar outro código identificado:</span>{reference.unassignedCodes.map(code => <button key={code} type="button" className="min-h-11 break-all rounded border border-border px-2 py-1 font-mono" onClick={() => onReference({ ...reference, query: code, filters: {} })}>{code}</button>)}</div>}
         {Object.keys(reference.suggestedFilters).length > 0 && <details><summary className="min-h-11 cursor-pointer py-3 font-semibold">Refinar com outros dados extraídos</summary><p className="mb-2">Toque somente nos dados corretos para adicioná-los aos filtros editáveis. Depois use Consultar.</p><div className="flex flex-wrap gap-2">{fields.filter(([field]) => reference.suggestedFilters[field]).map(([field, label]) => <button key={field} type="button" className="min-h-11 max-w-full break-words rounded border border-border px-2 py-1 text-left" onClick={() => { setFilters(previous => ({ ...previous, [field]: reference.suggestedFilters[field] })); setFiltersOpen(true); setConfirmed(false); }}>{label}: {reference.suggestedFilters[field]}</button>)}</div></details>}
       </div>}
       {(query || Object.values(filters).some(Boolean)) && <button type="button" className="min-h-11 text-sm font-semibold text-muted-foreground" onClick={() => { setQuery(''); setFilters({}); setReference({ origin: 'manual', unassignedCodes: [], suggestedFilters: {} }); setConfirmed(false); }}>Limpar campos</button>}
@@ -209,6 +224,7 @@ function MobilePieceWorkspace({ sector }) {
     </form>
     {error && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm">{error}</p>}
     {busy && <p role="status" className="text-sm text-muted-foreground">Consultando somente as peças autorizadas deste setor…</p>}
+    {request?.partialPhoto && <p role="note" className="rounded-xl border border-amber-500/30 p-3 text-sm">Busca por referências parciais da foto. Confira cliente, ambiente, medidas e rastreabilidade antes de escolher a peça.</p>}
     {result && <section ref={resultAnchor} tabIndex={-1} className="scroll-mt-4 space-y-3 focus:outline-none" aria-label="Resultados da busca"><div><h2 className="font-bold">{result.match_kind === 'exact_identifier' && !extractedResult ? 'Identificador exato localizado' : 'Candidatos para conferência'}</h2><p className="text-xs text-muted-foreground">{result.rows.length} peças nesta página da última busca.{extractedResult && ' Mesmo uma referência extraída com resultado único precisa ser conferida.'}{result.rows.length > 1 && ' Há mais de uma peça: confira lote, pedido, cliente e medidas.'}</p>{request.filters.measure_search && <p className="mt-1 text-sm font-medium">Medidas consultadas: {request.filters.measure_search}</p>}{request.filters.name && <p className="mt-1 text-sm font-medium">Descrição consultada: {request.filters.name}</p>}{measureFields.some(([field]) => request.filters[field] !== undefined) && <p className="mt-1 text-sm font-medium">Medidas consultadas: {measureFields.filter(([field]) => request.filters[field] !== undefined).map(([field, label]) => `${label.replace(' (mm)', '')}: ${Number(request.filters[field]).toLocaleString('pt-BR', { useGrouping: false, maximumFractionDigits: 6 })} mm`).join(' · ')}</p>}</div>
       {result.rows.length ? <div className="grid gap-3 sm:grid-cols-2">{result.rows.map(row => <PieceCard key={row.id} piece={row} selected={selected === row.id} onSelect={choose} />)}</div> : <p role="status" className="rounded-xl border border-dashed border-border p-5 text-sm">Nenhuma peça corresponde aos dados informados no setor atual. Confira a referência ou reduza os filtros.</p>}
       {(request.offset > 0 || result.has_more) && <div className="flex flex-wrap items-center justify-between gap-2 text-xs"><span>Página {Math.floor(request.offset / PAGE_SIZE) + 1}</span><div className="flex gap-2"><Button type="button" variant="outline" disabled={busy || request.offset === 0} onClick={() => search(request, Math.max(0, request.offset - PAGE_SIZE))}><ChevronLeft className="mr-1 h-4 w-4" />Anterior</Button><Button type="button" variant="outline" disabled={busy || !result.has_more || request.offset + PAGE_SIZE > MAX_OFFSET} onClick={() => search(request, request.offset + PAGE_SIZE)}>Próxima<ChevronRight className="ml-1 h-4 w-4" /></Button></div></div>}

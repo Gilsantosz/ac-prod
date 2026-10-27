@@ -17,6 +17,12 @@ beforeEach(() => {
   mocks.data = payload(); mocks.error = null; mocks.calls = []; mocks.pending = null; mocks.signal = null;
 });
 describe('mobile piece search service', () => {
+  it('accepts a legible environment reference without requiring a barcode', async () => {
+    mocks.data = payload({ match_kind: 'candidates', exact_piece_id: null, rows: [row({ environment: 'SALA SINTÉTICA' })] });
+    const result = await searchMobilePieces(args({ query: '', filters: { environment: 'sala sintetica' } }));
+    expect(mocks.calls[0].args.p_filters).toEqual({ environment: 'sala sintetica' });
+    expect(result.rows[0].environment).toBe('SALA SINTÉTICA');
+  });
   it('sends normalized compound measurements and abbreviated description in one bounded authorized request', async () => {
     mocks.data = payload({ match_kind: 'candidates', exact_piece_id: null });
     await searchMobilePieces(args({ query: '', filters: { measure_search: '500x150.75x150,75mm', name: 'pra inf dir' } }));

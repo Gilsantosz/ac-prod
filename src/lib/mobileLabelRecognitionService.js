@@ -64,18 +64,25 @@ export function createMobileLabelRecognizer({
         onProgress(preferMeasures ? 'Lendo as medidas neste aparelho…' : 'Lendo o texto da etiqueta neste aparelho…');
         let text = '', warning = decoded.timedOut ? 'A leitura de barras excedeu o tempo disponível; confira as referências extraídas do texto.' : '';
         try {
-          active();
-          worker = createOcr({
-            workerPath: asset('worker.min.js'), corePath: asset('core'), langPath: asset('lang'),
-            cachePath: 'leoflow-ocr-por-v1',
-            logger: message => { if (!disposed && !signal?.aborted && message.status === 'recognizing text') onProgress(`Lendo texto… ${Math.round((message.progress || 0) * 100)}%`); },
-          });
-          await worker.initialize(); active();
           const encoded = await new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('Não foi possível preparar a imagem para texto.')), 'image/png'));
-          active();
-          const bytes = new Uint8Array(await encoded.arrayBuffer()); active();
-          const result = await worker.recognize(bytes);
-          active(); text = result?.data?.text || '';
+          for (let attempt = 0; attempt < 2; attempt++) {
+            active();
+            worker = createOcr({
+              workerPath: asset('worker.min.js'), corePath: asset(attempt ? 'core/tesseract-core-lstm.wasm.js' : 'core'), langPath: asset('lang'),
+              cachePath: 'leoflow-ocr-por-v2', cacheMethod: attempt ? 'none' : 'write',
+              logger: message => { if (!disposed && !signal?.aborted && message.status === 'recognizing text') onProgress(`Lendo texto… ${Math.round((message.progress || 0) * 100)}%`); },
+            });
+            try {
+              await worker.initialize(); active();
+              // A previous attempt may have transferred its buffer to a worker.
+              const bytes = new Uint8Array(await encoded.arrayBuffer()); active();
+              const result = await worker.recognize(bytes); active(); text = result?.data?.text || ''; break;
+            } catch (cause) {
+              active(); await worker?.terminate(); worker = null;
+              if (attempt) throw cause;
+              onProgress('Tentando a leitura compatível com este aparelho…');
+            }
+          }
         } catch (error) {
           active();
           if (!barcodes.length) throw new Error('Não foi possível ler o texto. Confira a conexão para carregar o leitor, recorte a etiqueta ou digite a referência.');

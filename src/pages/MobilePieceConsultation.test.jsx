@@ -30,6 +30,20 @@ beforeEach(() => {
   mocks.recipients.mockReset().mockImplementation(async () => ({ rows: [{ id: '00000000-0000-4000-8000-000000000010', name: 'Pessoa autorizada A' }, { id: '00000000-0000-4000-8000-000000000011', name: 'Pessoa autorizada B' }], has_more: false, sector_id: mocks.sector.id, sector_generation: mocks.sector.generation }));
 });
 describe('consulta móvel de peças', () => {
+  it('crosses partial photo references when the printed identifier is unreadable and keeps pagination in that scope', async () => {
+    const partial = { query: '', filters: { environment: 'SALA', measure_search: '700x590x15mm' } };
+    mocks.captureReference = { query: 'UNCLEAR-ERP', filters: {}, origin: 'label_text', searchPlan: [{ query: 'UNCLEAR-ERP', filters: {} }, partial] };
+    mocks.search.mockImplementation(async ({ query }) => query ? answer([]) : { ...answer([row, { ...row, id: '00000000-0000-4000-8000-000000000002' }]), has_more: true });
+    mount();
+    await userEvent.click(screen.getByRole('button', { name: 'Ler etiqueta' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Usar código extraído para revisar' }));
+    await waitFor(() => expect(mocks.search).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText(/Busca por referências parciais da foto/)).toBeVisible();
+    expect(mocks.search.mock.lastCall[0]).toMatchObject({ ...partial, offset: 0 });
+    await userEvent.click(screen.getByRole('button', { name: 'Próxima', exact: true }));
+    await waitFor(() => expect(mocks.search).toHaveBeenCalledTimes(3));
+    expect(mocks.search.mock.lastCall[0]).toMatchObject({ ...partial, offset: 20 });
+  });
   it('repeats a previous valid measure search after correcting invalid input', async () => {
     mocks.search.mockResolvedValue(answer([row, { ...row, id: '00000000-0000-4000-8000-000000000002' }]));
     mount();
