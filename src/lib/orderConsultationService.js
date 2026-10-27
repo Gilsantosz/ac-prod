@@ -202,6 +202,7 @@ function consultationSnapshot({kind,id,source,record,lots,pieces,orders,batches,
   return {found:true,sector_id:sectorId,as_of:asOf || new Date().toISOString(),rows:decorated,
     target:{kind,id,code:kind==='piece' ? record.traceability_code||decorated[0]?.machining_code : kind==='general_lot' ? record.general_lot_code : kind==='order' ? record.order_number||record.order_code : record.lot_code,
       description:kind==='piece' ? record.piece_name||record.description : record.file_name||record.customer_name,archived:lots.some(l=>l.detail_archived_at),production_closed:productionClosed,
+      ...(['general_lot','order','lot'].includes(kind) ? {completion_batches:unique(kind==='general_lot'?[record,...batches]:batches).map(batch=>({id:batch.id,general_lot_code:batch.general_lot_code,file_name:batch.file_name,production_archived:batch.production_archived,production_closed_at:batch.production_closed_at}))} : {}),
       ...(kind==='piece' ? {order_id:record.production_order_id||lotMap.get(record.lot_id)?.production_order_id||lotMap.get(record.lot_id)?.order_id} : {})}};
 }
 

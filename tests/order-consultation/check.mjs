@@ -197,6 +197,13 @@ await check('service follows lot fallback when direct order link is missing',asy
 });
 await check('general lot includes all linked orders without duplicating fallback pieces',async()=>{
   setup();tables.production_pieces[0].pcp_import_batch_id=null;const s=await api.loadOrderConsultation({kind:'general_lot',id:id(802)},id(900));assert.equal(s.rows.length,2);assert.equal(s.rows[0].general_lot_code,'15855');
+  assert.equal(s.target.completion_batches.length,1);assert.equal(s.target.completion_batches[0].id,id(802));
+});
+await check('order completion choices come from its authorized import UUIDs, not another batch with the same lot code',async()=>{
+  setup();tables.promob_import_batches.push({id:id(803),general_lot_code:'15855',file_name:'outro-setor.csv',sector_id:id(901)});
+  const s=await api.loadOrderConsultation({kind:'order',id:id(800)},id(900));
+  assert.equal(s.target.completion_batches.length,1);assert.equal(s.target.completion_batches[0].id,id(802));
+  assert.equal(s.target.completion_batches[0].file_name,'teste.csv');
 });
 await check('machining code uses P/Q programs and never invents a program from the imported Item',async()=>{
   setup();Object.assign(tables.production_pieces[0],{piece_code:'ITEM-N',machining_side_a:'000123.USI'});tables.production_pieces[1].pcp_item={product_code:'SOR03.000019541'};

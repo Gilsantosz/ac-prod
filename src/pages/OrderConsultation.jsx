@@ -19,6 +19,7 @@ import { searchOrderConsultation, loadOrderConsultation, listOngoingConsultation
 import { exportOrderConsultationPdf } from '@/lib/exportOrderConsultation';
 import { exportPieceLabels } from '@/lib/exportPieceLabels';
 import ExternalPackagingPanel from '@/components/consultation/ExternalPackagingPanel';
+import ConsultationBatchCompletion from '@/components/consultation/ConsultationBatchCompletion';
 import { PIECE_LABEL_FORMAT } from '@/lib/pieceLabelFormat.mjs';
 import { pieceLabelPageFormat } from '@/lib/pieceLabelFormat.mjs';
 import { buildMissingConsultationSnapshot, physicalMissingConsultationRows } from '@/lib/consultationMissingSelection.mjs';
@@ -55,6 +56,10 @@ export default function OrderConsultation() {
   const [codeCursors, setCodeCursors] = useState([]);
   const [lotNavigation, setLotNavigation] = useState({ scope: null, after: null, previous: [] });
   const [quickSelected, setQuickSelected] = useState(null);
+  const [completionSelection, setCompletionSelection] = useState(null);
+  const completionScope = `${sector?.accountId}:${sector?.id}:${sector?.generation}:${kind}:${id}`;
+  const selectedCompletionBatch = completionSelection?.scope === completionScope ? completionSelection.batch : null;
+  const selectCompletion = batch => setCompletionSelection({ scope: completionScope, batch });
   const lotScope = `${sector?.id || ''}:${sector?.generation ?? ''}`;
   // Do not carry a cursor (or its page history) into a different sector/session.
   const lotPage = lotNavigation.scope === lotScope ? lotNavigation : { scope: lotScope, after: null, previous: [] };
@@ -363,15 +368,17 @@ export default function OrderConsultation() {
     {currentError && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm">
       <p>{currentError.message}</p><Button variant="outline" onClick={() => validTarget ? detail.refetch() : options.refetch()}>Tentar novamente</Button>
     </div>}
+    {selectedCompletionBatch && <ConsultationBatchCompletion key={`${completionScope}:${selectedCompletionBatch.id}`} context={sector} batch={selectedCompletionBatch}
+      onClear={() => setCompletionSelection(null)} onCompleted={onReconciliationApplied} />}
     {!validTarget && options.isFetching && <p role="status" className="text-sm text-muted-foreground">Buscando no setor {sector?.name}…</p>}
     {!validTarget && search && !options.isError && options.data && <section className="space-y-3" aria-label="Resultados da busca">
       <h2 className="text-sm font-semibold">Resultados para “{search.text}”</h2>
       {options.data.options?.length ? <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{options.data.options.map(option =>
-        <button type="button" key={`${option.kind}:${option.id}`} onClick={() => choose(option)} className="min-w-0 rounded-2xl border border-border/60 bg-card p-4 text-left shadow-sm transition hover:border-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <div key={`${option.kind}:${option.id}`} className="min-w-0 rounded-2xl border border-border/60 bg-card p-4 shadow-sm"><button type="button" onClick={() => choose(option)} className="w-full text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <span className="text-xs text-muted-foreground">{option.label}</span><span className="mt-1 flex items-center justify-between gap-2 text-lg font-bold">{option.code}<ArrowUpRight className="h-4 w-4 text-primary" /></span>
           {option.kind === 'piece' && <PieceSearchBarcode value={option.traceability_code} />}
           <span className="mt-1 block break-words text-xs text-muted-foreground">{option.context || 'Sem descrição complementar'}</span>
-        </button>)}</div> : <div className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">Nenhum resultado disponível neste setor. Confira o número e o tipo da busca.</div>}
+        </button>{option.kind==='general_lot' && <div className="mt-3"><ConsultationBatchCompletion context={sector} batch={{id:option.id,general_lot_code:option.code,file_name:option.context}} onSelect={selectCompletion} /></div>}</div>)}</div> : <div className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">Nenhum resultado disponível neste setor. Confira o número e o tipo da busca.</div>}
       {search.mode==='barcode' && (codeCursors.length>0 || options.data.has_more) ? <div className="flex items-center justify-between gap-3 text-xs">
         <span>Página {codeCursors.length+1} de peças com este código exato</span>
         <div className="flex gap-2"><Button variant="outline" disabled={!codeCursors.length || options.isFetching} onClick={()=>{const after=codeCursors.at(-1);setCodeCursors(codeCursors.slice(0,-1));setSearch({...search,after});}}>Peças anteriores</Button>
@@ -386,11 +393,11 @@ export default function OrderConsultation() {
       {ongoing.isError && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm"><p>{ongoing.error.message}</p><Button variant="outline" onClick={() => ongoing.refetch()}>Tentar carregar lotes novamente</Button></div>}
       {ongoing.isFetching && <p role="status" className="text-sm text-muted-foreground">Carregando lotes do setor {sector?.name}…</p>}
       {ongoingData?.options?.length > 0 && <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{ongoingData.options.map(option =>
-        <button type="button" key={`${option.kind}:${option.id}`} onClick={() => choose(option)} className="rounded-2xl border border-border/60 bg-card p-4 text-left shadow-sm transition hover:border-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <div key={`${option.kind}:${option.id}`} className="rounded-2xl border border-border/60 bg-card p-4 shadow-sm"><button type="button" onClick={() => choose(option)} className="w-full text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <span className="text-xs text-muted-foreground">{option.label}</span><span className="mt-2 flex items-center justify-between gap-3"><span className="break-all font-mono text-3xl font-extrabold leading-tight tracking-tight text-primary tabular-nums">{option.code}</span><ArrowUpRight className="h-4 w-4 shrink-0 text-primary" /></span>
           <span className="mt-1 block break-words text-xs text-muted-foreground">{option.context || 'Sem descrição complementar'}</span>
           <span className="mt-2 block text-xs text-muted-foreground">Criado em {new Date(option.created_at).toLocaleString('pt-BR')}</span>
-        </button>)}</div>}
+        </button><div className="mt-3"><ConsultationBatchCompletion context={sector} batch={{id:option.id,general_lot_code:option.code,file_name:option.context}} onSelect={selectCompletion} /></div></div>)}</div>}
       {ongoingData && !ongoingData.options.length && !ongoing.isFetching && <div role="status" className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground"><PackageSearch className="mx-auto mb-3 h-9 w-9 opacity-50" /><p>{lotPage.previous.length ? 'Não há mais lotes em andamento nesta página. Volte à página anterior ou atualize a lista.' : 'Nenhum lote em andamento disponível neste setor.'}</p><p className="mt-2">Para produções encerradas, abra o Histórico do PCP e use Consultar lote.</p></div>}
       {(lotPage.previous.length > 0 || ongoingData?.has_more) && <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground"><span>Página {lotPage.previous.length + 1} de lotes em andamento</span><div className="flex gap-2">
         <Button type="button" variant="outline" size="sm" disabled={!lotPage.previous.length || ongoing.isFetching} onClick={() => setLotNavigation({ scope: lotScope, after: lotPage.previous.at(-1), previous: lotPage.previous.slice(0, -1) })}><ChevronLeft className="mr-1 h-4 w-4" />Lotes anteriores</Button>
@@ -403,6 +410,9 @@ export default function OrderConsultation() {
 
     {validTarget && kind==='general_lot' && sector?.id && detail.data?.found !== false && <ExternalPackagingPanel key={`${sector.id}:${sector.generation}:${id}`} batchId={id} sectorId={sector.id} readOnly={detail.data?.found !== true || Boolean(detail.data?.target?.production_closed)} onApplied={onReconciliationApplied} onDataLoaded={onReconciliationLoaded} refreshToken={`${reconciliationRefresh}:${detail.dataUpdatedAt}`} />}
     {data?.found && summary && <>
+      {data.target.completion_batches?.length > 0 && <section aria-label="Baixa sem arquivo dos lotes desta consulta" className="space-y-2 rounded-xl border border-border p-4">
+        <p className="text-sm font-semibold">Lotes desta consulta</p><div className="flex flex-wrap gap-3">{data.target.completion_batches.map(batch => <div key={batch.id} className="flex flex-wrap items-center gap-2 text-sm"><span>Lote {batch.general_lot_code || batch.file_name}</span><ConsultationBatchCompletion context={sector} batch={batch} onSelect={selectCompletion} /></div>)}</div>
+      </section>}
       {kind==='general_lot' && <section className="space-y-3 rounded-2xl border border-primary/25 bg-primary/5 p-4" aria-label="Visualização da consulta">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div><h3 className="text-sm font-semibold">{missingOnly ? 'Consulta das peças faltantes' : 'Consulta do lote completo'}</h3>
