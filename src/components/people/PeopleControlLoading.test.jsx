@@ -20,7 +20,7 @@ const open = Component => render(<QueryClientProvider client={new QueryClient()}
 beforeEach(() => { mocks.reads = []; mocks.sources.mockClear(); mocks.failure = null; });
 afterEach(cleanup);
 describe('five control pages use lightweight loading', () => {
-  it.each([Overview, Planning, Calendar, Absences, Capacity])('does not calculate annual capacity or request goals on initial opening', Component => {
+  it.each([Overview, Planning, Calendar, Absences])('does not calculate annual capacity or request goals on initial opening', Component => {
     open(Component);
     const enabled = mocks.reads.filter(read => read.enabled);
     expect(enabled.length).toBeGreaterThan(0);
@@ -34,6 +34,11 @@ describe('five control pages use lightweight loading', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Não foi possível carregar pessoas e capacidade');
     expect(screen.queryByText('Equipe cadastrada')).not.toBeInTheDocument();
     expect(screen.queryByText('Os dados exibidos são da última consulta deste setor.')).not.toBeInTheDocument();
+  });
+  it('loads native goals immediately for operational capacity without requiring schedules or models', () => {
+    open(Capacity);
+    expect(mocks.reads.at(-1)).toMatchObject({ capacity: false, goals: true, detail: false });
+    expect(screen.getByText('Capacidade automática por célula e turno')).toBeInTheDocument();
   });
   it('requests the detailed capacity calculation only when selected', () => {
     open(Capacity);

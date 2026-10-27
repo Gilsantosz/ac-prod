@@ -1,7 +1,7 @@
+import { isDefinitiveVacation, vacationStage } from '@/lib/peopleVacationStatus';
 import { useState } from "react";
 import { LazyPeopleControlVacationEditor as PeopleControlVacationEditor } from '@/components/people/peopleLazy';
 import { Umbrella, Plus, Pencil, Trash2, CalendarCheck, Share2 } from "lucide-react";
-import { Link } from 'react-router-dom';
 import { Button } from "@/components/ui/button";
 import { usePeopleWorkspace } from "@/hooks/usePeopleWorkspace";
 import { getWorkspaceContext } from "@/lib/sectorWorkspaceRuntime.mjs";
@@ -50,21 +50,22 @@ function Planning() {
   const data = workspace.data || {};
   const [search, setSearch] = useState("");
   const requestedTab = new URLSearchParams(filters.query).get("tab");
-  const tab = ["planning", "requests", "approved", "history", "periods"].includes(requestedTab) ? requestedTab : "approved";
+  const defaultTab = data.vacations?.some(row => ['draft', 'requested', 'in_review', 'under_review'].includes(row.status) && !row.control_confirmed) ? 'planning' : data.vacations?.some(row => isDefinitiveVacation(row) && ['approved', 'in_progress'].includes(row.status)) ? 'approved' : data.vacations?.some(row => (row.control_confirmed || isImportedVacationSchedule(row)) && row.end_date >= civilToday()) ? 'reserved' : 'planning';
+  const tab = ["planning", "requests", "reserved", "approved", "history", "periods"].includes(requestedTab) ? requestedTab : defaultTab;
   const setTab = (value) => filters.setFilter("tab", value);
   const [transition, setTransition] = useState(null);
   const [deleting, setDeleting] = useState(null);
-  const manage = data.permissions?.manage_hr_records === true;
+  const manage = data.permissions?.manage_hr_records === true || data.permissions?.manage_vacations === true;
   const controlManage = manage || data.permissions?.manage_schedules === true;
   const lsm = usePeopleLsmSource(sourceExpanded && manage && !filters.invalid && !filters.sectorMismatch);
   const undated = (lsm.data?.data?.plans || []).filter(p => !p.start_date && !lsm.data?.excluded_intentions?.includes(p.key) && !data.vacations?.some(v => v.source === `LSM intention/${p.key}`));
   const canApprove = manage && data.permissions?.approve_vacations === true;
-  const official = canApprove && data.config?.official_approvals_enabled === true;
+  const official = canApprove && (data.permissions?.manage_vacations || data.config?.official_approvals_enabled === true);
   const beginVacation = (value = {}) => { setSavedMessage(''); setVacationEditor(value); };
   const savedSchedule = row => {
     const history = row.end_date < civilToday() || ['completed', 'cancelled', 'rejected'].includes(row.status);
-    filters.setFilters({ tab: history ? 'history' : row.control_confirmed || ['approved', 'in_progress'].includes(row.status) ? 'approved' : 'planning', ...(row.start_date < filters.from || row.end_date > filters.to ? { year: '', from: row.start_date, to: row.end_date } : {}) });
-    setSavedMessage(row.control_confirmed ? 'Agendamento salvo na equipe. A formalização de RH é acompanhada separadamente.' : 'Planejamento salvo para revisão.');
+    filters.setFilters({ tab: history ? 'history' : isDefinitiveVacation(row) ? 'approved' : row.control_confirmed || isImportedVacationSchedule(row) ? 'reserved' : 'planning', ...(row.start_date < filters.from || row.end_date > filters.to ? { year: '', from: row.start_date, to: row.end_date } : {}) });
+    setSavedMessage(row.control_confirmed ? 'Reserva salva na equipe. A aprovação definitiva é feita pelo superior.' : 'Planejamento salvo para revisão.');
   };
   const found = (row) =>
     personForEmployment(data, row.employment_id, row.employee_id)
@@ -82,9 +83,10 @@ function Planning() {
       found(row) &&
       row.start_date <= filters.to &&
       row.end_date >= filters.from &&
-      (tab === 'approved' ? (!['cancelled', 'rejected'].includes(row.status) && (row.control_confirmed && row.end_date >= civilToday() || ['approved', 'in_progress'].includes(row.status)))
-        : tab === 'history' ? (row.control_confirmed && row.end_date < civilToday() || statusForTab.history.includes(row.status))
-        : (statusForTab[tab] || []).includes(row.status) && !row.control_confirmed),
+      (tab === 'approved' ? isDefinitiveVacation(row) && ['approved', 'in_progress'].includes(row.status)
+        : tab === 'reserved' ? !isDefinitiveVacation(row) && (row.control_confirmed || isImportedVacationSchedule(row)) && !['cancelled', 'rejected'].includes(row.status) && row.end_date >= civilToday()
+        : tab === 'history' ? !isDefinitiveVacation(row) && row.end_date < civilToday() || statusForTab.history.includes(row.status)
+        : (statusForTab[tab] || []).includes(row.status) && !row.control_confirmed && !isDefinitiveVacation(row)),
   );
   const periods = (data.vacation_periods || []).filter(found);
   const transitionOptions = (row) => {
@@ -104,17 +106,17 @@ function Planning() {
   return (
     <PeoplePageShell
       title="Férias e planejamento"
-      description="Agende com início e dias, acompanhe a equipe e compartilhe o calendário."
+      description="Planeje as datas, confira conflitos e encaminhe a decisão ao superior responsável."
       icon={Umbrella}
       workspace={workspace}
       actions={
         controlManage && (
           <Button
             className="people-button"
-            onClick={() => { setSavedMessage(''); setControlEditor({ defaultConfirmed: true }); }}
+            onClick={() => { setSavedMessage(''); setControlEditor({ defaultConfirmed: false }); }}
           >
             <CalendarCheck className="size-4" />
-            Agendar férias
+            Planejar férias
           </Button>
         )
       }
@@ -129,8 +131,9 @@ function Planning() {
       {savedMessage && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">{savedMessage}</p>}
       <div role="tablist" aria-label="Férias" className="people-tabs">
         {[
-          ["planning", "Planejamentos e simulações"],
-          ["approved", "Lançadas e previstas na equipe"],
+          ["planning", "Planejamentos"],
+          ["reserved", "Reservas da equipe"],
+          ["approved", "Férias definitivas"],
           ["history", "Histórico"],
         ].map(([value, label]) => (
           <button
@@ -144,8 +147,8 @@ function Planning() {
           </button>
         ))}
       </div>
-      {manage && !official && <details className="rounded-xl border p-3 text-sm"><summary className="cursor-pointer">Formalização de RH pendente · não impede salvar agendamentos</summary><p className="mt-2 text-muted-foreground">A concessão legal exige vínculo, saldo, calendário e documentos validados pelo RH.</p><Link to="/pessoas-capacidade?tab=references" className="mt-2 inline-block underline">Abrir referências de RH</Link></details>}
-      <details className="rounded-xl border p-3"><summary className="cursor-pointer text-sm font-semibold">Referências e registros anteriores</summary><div className="mt-2 flex flex-wrap gap-2">{manage && <><Button variant="ghost" onClick={() => beginVacation()}>Simulação e revisão de RH</Button><Button variant="ghost" onClick={() => setTab('periods')}>Períodos aquisitivos</Button><Button variant="ghost" onClick={() => setTab('requests')}>Solicitações anteriores</Button><Button variant="ghost" onClick={() => setSourceExpanded(value => !value)}>{sourceExpanded ? 'Ocultar planos sem data' : 'Consultar planos sem data'}</Button></>}{controlManage && <Button variant="ghost" onClick={() => setControlEditor({})}>Registrar apenas previsão de cobertura</Button>}</div></details>
+      <p className="text-sm text-muted-foreground">Planejamento permite estudar datas. Reserva organiza a cobertura. O superior aprova o lançamento definitivo após a conferência dos requisitos.</p>
+      {manage && <details className="rounded-xl border p-3"><summary className="cursor-pointer text-sm font-semibold">Saldos e registros anteriores</summary><div className="mt-2 flex flex-wrap gap-2"><Button variant="ghost" onClick={() => beginVacation()}>Simulação detalhada</Button><Button variant="ghost" onClick={() => setTab('periods')}>Períodos aquisitivos</Button><Button variant="ghost" onClick={() => setTab('requests')}>Solicitações anteriores</Button>{data.permissions?.manage_hr_records && <Button variant="ghost" onClick={() => setSourceExpanded(value => !value)}>Planos importados sem data</Button>}</div></details>}
       {tab === 'planning' && manage && undated.map(plan => {
         const person = data.employees?.find(e => e.corporate_id === plan.corporate_id);
         const employment = data.employments?.find(e => e.employee_id === person?.id);
@@ -257,7 +260,8 @@ function Planning() {
             {
               planning: "Planejamentos de férias",
               requests: "Solicitações em análise",
-              approved: "Férias lançadas e previsões de cobertura",
+              approved: "Férias definitivas",
+              reserved: "Reservas e importações a conferir",
               history: "Histórico de férias",
             }[tab]
           }
@@ -292,11 +296,7 @@ function Planning() {
               {
                 key: "status",
                 label: "Situação",
-                render: (row) => isImportedVacationSchedule(row)
-                  ? <div><PeopleStatus status="confirmed">Agendamento importado</PeopleStatus><span className="block text-xs text-amber-700">Conferência de RH pendente</span></div>
-                  : ['approved', 'in_progress', 'completed'].includes(row.status)
-                  ? <PeopleStatus status={row.status} />
-                  : row.control_confirmed ? <PeopleStatus status="confirmed">Agendado na equipe · RH pendente</PeopleStatus> : <PeopleStatus status={row.status} />,
+                render: row => <PeopleStatus status={isDefinitiveVacation(row) ? row.status : 'draft'}>{vacationStage(row)}</PeopleStatus>,
               },
               { key: "revision", label: "Revisão", numeric: true },
               ...(controlManage
@@ -318,7 +318,7 @@ function Planning() {
                               {['approved', 'in_progress', 'completed'].includes(row.status) && !isImportedVacationSchedule(row) ? 'Editar lançamento' : 'Editar agendamento'}
                             </Button>
                           )}
-                          {manage && ['draft', 'requested', 'in_review', 'under_review'].includes(row.status) && <Button variant="outline" onClick={() => beginVacation({ record: row, prepare: true })}><CalendarCheck className="mr-1 size-3.5" />Lançar férias definitivas</Button>}
+                          {canApprove && ['draft', 'requested', 'in_review', 'under_review'].includes(row.status) && <Button variant="outline" onClick={() => beginVacation({ record: row, prepare: true })}><CalendarCheck className="mr-1 size-3.5" />Aprovar e lançar</Button>}
                           <Button variant="ghost" onClick={() => setSharing({ id: row.id, revision: row.revision, name: personForEmployment(data, row.employment_id, row.employee_id).name, start: row.start_date, end: row.end_date, label: ['cancelled', 'rejected'].includes(row.status) ? 'Agendamento cancelado' : row.control_confirmed || ['approved', 'in_progress', 'completed'].includes(row.status) ? 'Agendamento de férias' : 'Planejamento de férias' })}><Share2 className="mr-1 size-3.5" />Compartilhar calendário</Button>
                           {manage && transitionOptions(row).length > 0 && (
                             <Button

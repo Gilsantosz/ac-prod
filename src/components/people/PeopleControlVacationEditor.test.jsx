@@ -44,7 +44,7 @@ describe('vacation registration for operational control', () => {
     fireEvent.change(screen.getByLabelText('Colaborador'), { target: { value: 'person' } });
     fireEvent.change(screen.getByLabelText('Primeiro dia de férias'), { target: { value: '2026-11-01' } });
     fireEvent.change(screen.getByLabelText('Quantidade de dias corridos'), { target: { value: '15' } });
-    fireEvent.click(screen.getByRole('checkbox', { name: /Confirmar agendamento/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /Reservar período/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Salvar agendamento' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Rede indisponível');
     expect(screen.getByLabelText('Primeiro dia de férias')).toHaveValue('2026-11-01');

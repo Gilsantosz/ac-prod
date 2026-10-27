@@ -10,7 +10,8 @@ export function registeredPeopleTeam(data = {}, { from, to, cells = [], shifts =
     const details = person.source_details || {};
     const source = details.operator_directory?.[data.sector_id] || (person.sector_id && data.sector_id && person.sector_id !== data.sector_id ? {} : details);
     const currentReference = source.operator_updated_on && (!to || to >= source.operator_updated_on);
-    const contexts = allocations.length && !currentReference ? allocations : [{ cell_name: source.cell_name, shift: source.shift }];
+    const scheduleContexts = (data.schedules || []).filter(row => row.employee_id === person.id && (!from || row.work_date >= from) && (!to || row.work_date <= to));
+    const contexts = allocations.length && !currentReference ? allocations : source.cell_name || source.shift ? [{ cell_name: source.cell_name, shift: source.shift }] : scheduleContexts.length ? scheduleContexts : [{ cell_name: null, shift: null }];
     const matching = contexts.filter(row => includes(cells, row.cell_id || row.cell_name, value => cellNames.get(value) || value) && includes(shifts, row.shift, shiftKey));
     if (!matching.length) return null;
     const schedules = (data.schedules || []).filter(row => row.employee_id === person.id && (!from || row.work_date >= from) && (!to || row.work_date <= to) && includes(cells, row.cell_id || row.cell_name, value => cellNames.get(value) || value) && includes(shifts, row.shift, shiftKey));

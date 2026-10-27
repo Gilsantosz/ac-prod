@@ -186,12 +186,6 @@ export function PeoplePageShell({
       ) : (
         <>
           {workspace.error && workspace.data && <Notice warning title="A atualização não foi concluída" text="Os dados exibidos são da última consulta deste setor. Use Atualizar para tentar novamente." />}
-          {!workspace.data?.control_mode && !workspace.data?.permissions?.manage_hr_records && (
-            <Notice
-              title="Visão operacional"
-              text="Esta consulta mostra a disponibilidade autorizada. Os cadastros e documentos de RH exigem uma permissão específica."
-            />
-          )}
           {!workspace.data?.control_mode && workspace.data?.config?.pilot_enabled === false && (
             <Notice
               warning
@@ -230,7 +224,7 @@ export function PeopleFilters({
   planning = false,
 }) {
   const field = (name, label, children) => (
-    <div>
+    <div className={`min-w-0 ${name === 'search' ? 'col-span-2 xl:col-span-1' : ''}`}>
       <label htmlFor={`people-filter-${name}`}>{label}</label>
       {children}
     </div>
@@ -320,7 +314,7 @@ export function PeopleFilters({
           <Input
             id="people-filter-search"
             className="people-field"
-            placeholder="Nome ou identificador de RH"
+            placeholder="Nome ou matrícula"
             value={search}
             onChange={(e) => onSearch(e.target.value)}
           />,

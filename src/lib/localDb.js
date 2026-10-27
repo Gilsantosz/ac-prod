@@ -764,7 +764,7 @@ const users = {
         permissions: finalPermissions,
         cell,
         managed_cells: managedCells,
-        access_scope: { cells: managedCells, machines: [] },
+        access_scope: { ...reportSettings.access_scope, cells: managedCells, machines: [] },
       },
     });
 

@@ -1,0 +1,50 @@
+{
+  "project": "uozuzdfvnufsjsonswag",
+  "migration": "20261027161016_people_operational_navigation",
+  "before": {
+    "ledger": {
+      "count": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "reports": {
+      "count": 4,
+      "digest": "f9987556e23b6158ff044a8c32ca5267"
+    },
+    "absences": {
+      "count": 12,
+      "digest": "c3584c4daa76780b8098f1616230049a"
+    },
+    "employees": {
+      "count": 44,
+      "digest": "efe0d21725d586d125518a48ce72238c"
+    },
+    "vacations": {
+      "count": 49,
+      "digest": "0e8d610bb3ed51b06a8cf0f7199bfc14"
+    }
+  },
+  "after": {
+    "ledger": {
+      "count": 0,
+      "digest": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "reports": {
+      "count": 4,
+      "digest": "f9987556e23b6158ff044a8c32ca5267"
+    },
+    "absences": {
+      "count": 12,
+      "digest": "c3584c4daa76780b8098f1616230049a"
+    },
+    "employees": {
+      "count": 44,
+      "digest": "efe0d21725d586d125518a48ce72238c"
+    },
+    "vacations": {
+      "count": 49,
+      "digest": "0e8d610bb3ed51b06a8cf0f7199bfc14"
+    },
+    "corrections": 0
+  },
+  "matches": true
+}

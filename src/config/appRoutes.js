@@ -560,8 +560,8 @@ export const hasUserPermission = (user, permission, legacyPermission) => getPerm
 
 export const permissionLabels = {
   view_people_capacity: 'Consultar disponibilidade e capacidade de pessoas',
-  manage_hr_records: 'Gerenciar vínculos, direitos, férias e ausências (RH)',
-  approve_vacations: 'Aprovar concessões de férias (RH autorizado)',
+  manage_hr_records: 'Gerenciar cadastros, direitos e ausências',
+  approve_vacations: 'Aprovar férias da equipe (superior responsável)',
   manage_people_schedules: 'Gerenciar escalas, competências e modelos de capacidade',
   manage_people_configuration: 'Configurar e homologar o módulo de pessoas',
   manage_system_settings: 'Gerenciar Configurações do Sistema (Administrador)',

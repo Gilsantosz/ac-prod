@@ -1,3 +1,4 @@
+import { vacationStage } from '@/lib/peopleVacationStatus';
 import { zonedDateTimeToInstant } from "@/lib/peopleCapacityDomain";
 import { absencePersonName, isManualReportAbsence } from '@/lib/manualReportAbsenceProjection';
 export const PEOPLE_TIMEZONE = "America/Sao_Paulo";
@@ -163,7 +164,7 @@ export const calendarEvents = (data) => [
       name: personForEmployment(data, item.employment_id, item.employee_id).name,
       starts: item.start_date,
       ends: item.end_date,
-      label: item.control_confirmed ? 'Confirmadas no controle da equipe' : STATUS_LABELS[item.status] || item.status,
+      label: vacationStage(item),
     })),
   ...(data?.absences || [])
     .filter((item) => item.status !== "cancelled")

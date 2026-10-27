@@ -5,5 +5,6 @@ export function profileAuthorizationRevision(profile, permissions) {
     [...(profile.managed_cells || [])].sort(),
     Object.entries(permissions || {}).sort(([a], [b]) => a.localeCompare(b)),
     profile.permission_version ?? null,
+    profile.access_scope?.people_teams || null,
   ]);
 }

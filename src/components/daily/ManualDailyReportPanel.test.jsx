@@ -26,6 +26,21 @@ beforeEach(()=>{
  mocks.command.mockImplementation(async args=>({sector_id:'lsm',date:args.date,revision:args.report?args.expectedRevision+1:0,report:args.report||null,can_write:mocks.write,cells,people,leaves:[],preferences:{}}));
 });
 describe('manual production report interactions',()=>{
+ it('removes a persisted leave card and saves its revision-checked correction with the production',async()=>{
+  const saved=newDailyReport('2026-10-21',cells);
+  const absence={id:'leave-id',employee_id:'ana',name:'Ana Souza',shift:'1º Turno',cell_name:'Embalagem',type:'afastamento',reason:'Correção de registro',revision:3,started_on:'2026-10-20',ended_on:null};
+  saved.absences=[absence]; saved.rows.find(r=>r.key==='emb').values={'1º Turno':'80'};
+  mocks.command.mockImplementation(async args=>({sector_id:'lsm',date:args.date,revision:args.report?5:4,report:args.report||saved,can_write:true,cells,people,leaves:[absence],preferences:{}}));
+  renderPanel(); await screen.findByRole('button',{name:'Remover ausência de Ana Souza'});
+  fireEvent.click(screen.getByRole('button',{name:'Remover ausência de Ana Souza'}));
+  expect(screen.queryByRole('group',{name:'Ausência de Ana Souza'})).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button',{name:'Salvar / atualizar relatório'}));
+  await waitFor(()=>expect(mocks.command.mock.calls.some(([args])=>args.report)).toBe(true));
+  const write=mocks.command.mock.calls.find(([args])=>args.report)[0];
+  expect(write.report.absences).toEqual([]);expect(write.report.removed_absences).toEqual([{id:'leave-id',revision:3}]);
+  expect(write.report.rows.find(r=>r.key==='emb').values['1º Turno']).toBe('80');
+ });
+
  it('registers an image on its reported day and fills only the missing shift through the actual panel',async()=>{
   const original=mocks.command.getMockImplementation();
   const historical=newDailyReport('2026-10-19',cells);

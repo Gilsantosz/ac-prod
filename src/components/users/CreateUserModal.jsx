@@ -1,3 +1,4 @@
+import PeopleTeamScopeFields from './PeopleTeamScopeFields';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Dialog,
@@ -46,6 +47,7 @@ export default function CreateUserModal({ open, onOpenChange, onInvite, saving, 
   const [showPassword, setShowPassword] = useState(false);
   const [role, setRole] = useState('operator');
   const [managedCells, setManagedCells] = useState([]);
+  const [teamScope, setTeamScope] = useState({});
   const [sectorIds, setSectorIds] = useState([]);
   const [sectorOptions, setSectorOptions] = useState([]);
   const [sectorOptionsReady, setSectorOptionsReady] = useState(false);
@@ -101,6 +103,7 @@ export default function CreateUserModal({ open, onOpenChange, onInvite, saving, 
     setRole('operator');
     setManagedCells([]);
     setSectorIds([]);
+    setTeamScope({});
     setPermissions(getRoleDefaultPermissions('operator'));
     setReportDeliveryEnabled(false);
     setReceivesDailyReport(false);
@@ -134,6 +137,7 @@ export default function CreateUserModal({ open, onOpenChange, onInvite, saving, 
       managedCells[0] || '',
       managedCells,
       {
+        access_scope: teamScope,
         report_delivery_enabled: reportDeliveryEnabled,
         report_phone: reportPhone,
         receives_daily_report: receivesDailyReport,
@@ -295,6 +299,7 @@ export default function CreateUserModal({ open, onOpenChange, onInvite, saving, 
             />
           </div>
 
+          {canAssignSectors && ['admin', 'manager', 'supervisor'].includes(role) && <PeopleTeamScopeFields value={teamScope} onChange={setTeamScope} disabled={saving} />}
           <PeoplePermissionPanel permissions={permissions} onChange={setPermissions} disabled={normalizeSystemRole(creator?.role) !== 'admin'} />
           <ExternalPackagingPermissionPanel role={role} permissions={permissions} onChange={setPermissions} disabled={normalizeSystemRole(creator?.role) !== 'admin'} />
           <div className="flex items-center justify-end gap-3 border-t border-border/40 pt-4">
