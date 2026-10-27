@@ -282,6 +282,9 @@ export async function executePeopleCommand({
 
 export function peopleErrorMessage(error) {
   const messages = {
+    HR_SUPERVISOR_ADMIN_REQUIRED: 'Somente administradores podem alterar os vínculos de supervisão e as importações gerais.',
+    HR_SUPERVISOR_OUTSIDE_SECTOR: 'Selecione um supervisor ativo vinculado ao setor atual.',
+    HR_PERSON_OUTSIDE_SUPERVISOR_SCOPE: 'Este colaborador não está vinculado à sua supervisão neste setor. Atualize a equipe.',
     HR_PAYMENT_NOT_YET_CONFIRMED:
       "A data informada ainda é futura. Registre o pagamento somente depois de realizado.",
     HR_RETURN_NOT_YET_CONFIRMED:
@@ -446,3 +449,4 @@ export function peopleErrorMessage(error) {
     "Não foi possível concluir a operação de pessoas."
   );
 }
+

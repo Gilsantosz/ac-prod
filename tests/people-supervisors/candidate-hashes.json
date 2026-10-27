@@ -1,0 +1,54 @@
+[
+  {
+    "identity": "private.hr_command(uuid,text,text,jsonb,integer)",
+    "hash": "8cec72b9ec1c0a3b2f69c566d34d98c7"
+  },
+  {
+    "identity": "private.hr_exclude_lsm_intention(uuid,uuid,text,integer)",
+    "hash": "7bf4093570fadec95e2df235037d8657"
+  },
+  {
+    "identity": "private.hr_import_apply(uuid,jsonb)",
+    "hash": "6db124cc5d1ab396d9b777097f8ae889"
+  },
+  {
+    "identity": "private.hr_link_employee_sector(uuid,jsonb,integer)",
+    "hash": "1823f5bc45485347236791794b4f94fb"
+  },
+  {
+    "identity": "private.hr_link_operator(uuid,jsonb,uuid,integer,uuid)",
+    "hash": "4442cbd20a46372104f36caf8bc90e40"
+  },
+  {
+    "identity": "private.hr_lsm_source(boolean)",
+    "hash": "ef46f3b3e4f05fb508d825b601be8f5e"
+  },
+  {
+    "identity": "private.hr_operator_candidates()",
+    "hash": "b5ecdf655d415a93f0f49856649c0026"
+  },
+  {
+    "identity": "private.hr_reconcile_lsm(uuid,uuid,jsonb,integer)",
+    "hash": "babb397c491d9c9b8ee745f1511e10f3"
+  },
+  {
+    "identity": "private.hr_update_lsm_planning(uuid,uuid,integer,text,integer,jsonb,boolean)",
+    "hash": "2910396c9130a9a256041821b90f911a"
+  },
+  {
+    "identity": "private.hr_workspace_snapshot(date,date)",
+    "hash": "4fbbcbaf5168d08bd18e2b339b0ea3d2"
+  },
+  {
+    "identity": "private.manual_daily_report_roster(uuid,date)",
+    "hash": "3fb6595db6c3a9101c453141eb4df3da"
+  },
+  {
+    "identity": "private.manual_report_people_absences(uuid,date,date,uuid[],boolean)",
+    "hash": "b3e84ee60d74f5bc38560bff167dd172"
+  },
+  {
+    "identity": "private.people_control_vacation(uuid,jsonb,integer)",
+    "hash": "b855da5549787da1fbe452cf8d24a92c"
+  }
+]
