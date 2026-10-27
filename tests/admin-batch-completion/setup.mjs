@@ -15,8 +15,8 @@ export const owner = db => db.exec('RESET ROLE');
 export const own = (db, relation, resource, sector = SECTOR) => db.query('INSERT INTO private.ws_ownership(relation_name,resource_id,sector_id) VALUES($1,$2,$3) ON CONFLICT(relation_name,resource_id) DO UPDATE SET sector_id=excluded.sector_id', [relation,resource,sector]);
 export const rpc = (db, name, args = []) => value(db, `SELECT public.${name}(${args.map((_,i) => `$${i+1}`).join(',')})`, args);
 export const migrationNames = ['20261021031041_admin_batch_production_completion.sql','20261021031132_admin_batch_completion_jobs.sql'];
-export async function setup() {
-  const db = new PGlite();
+export async function setup(database) {
+  const db = database || new PGlite();
   await db.exec(await fixture('schema.sql'));
   const view = JSON.parse(await fixture('batch-view-snapshot.json'));
   for (const col of view.columns) await db.exec(`ALTER TABLE public.promob_import_batches ADD COLUMN IF NOT EXISTS "${col.name}" ${col.type}`);

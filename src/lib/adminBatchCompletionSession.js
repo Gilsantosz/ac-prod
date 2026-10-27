@@ -5,7 +5,8 @@ const sessions = new Map();
  * reloading a document never starts or resumes a mutation automatically. */
 export function createAdminBatchCompletionSession({ apply = applyAdminBatchCompletionChunk, get = getAdminBatchCompletion, stop = stopAdminBatchCompletion,
   assertScope = assertAdminBatchCompletionScope, refresh = refreshAfterAdminBatchCompletion,
-  yieldControl = () => new Promise(resolve => setTimeout(resolve, 0)) } = {}) {
+  yieldControl = () => new Promise(resolve => setTimeout(resolve, 0)),
+  waitRetry = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds)) } = {}) {
   let state = { status: 'idle', job: null, error: '', refreshFailed: false }, running, paused = false;
   const listeners = new Set();
   const update = patch => { state = { ...state, ...patch }; listeners.forEach(listener => listener()); };
@@ -27,12 +28,35 @@ export function createAdminBatchCompletionSession({ apply = applyAdminBatchCompl
     update({ status: 'running', job, error: '', refreshFailed: false });
     running = (async () => {
       await Promise.resolve();
+      let transientFailures = 0;
       try {
         while (state.job.state === 'applying') {
           assertScope(scope);
           if (paused) { update({ status: 'paused' }); return; }
           const previous = state.job;
-          const confirmed = await apply(previous, scope);
+          let confirmed;
+          try {
+            confirmed = await apply(previous, scope);
+          } catch (error) {
+            // These server codes confirm cancellation/rollback or that no pool
+            // connection was acquired. An uncertain network response still
+            // requires explicit resume; never retry it as a new mutation.
+            if (!['57014', '55P03', 'PGRST003'].includes(error.code) || transientFailures >= 2) throw error;
+            transientFailures += 1;
+            update({ retrying: true });
+            await waitRetry(transientFailures * 500);
+            assertScope(scope);
+            if (paused) { update({ status: 'paused', retrying: false }); return; }
+            const saved = await get(previous.batch.id, scope);
+            assertScope(scope);
+            if (!saved || saved.job_id !== previous.job_id || saved.total !== previous.total
+              || saved.processed < previous.processed || !['applying', 'completed'].includes(saved.state)) {
+              throw new Error('O encerramento salvo mudou. Consulte o estado antes de retomar.');
+            }
+            update({ job: saved, retrying: false });
+            if (saved.state === 'completed') { await finish(saved, scope, client, onCompleted); return; }
+            continue;
+          }
           assertScope(scope);
           if (!['applying', 'completed', 'stopped'].includes(confirmed.state) || confirmed.total !== previous.total) throw new Error('O servidor devolveu um estado divergente. Consulte o encerramento salvo.');
           if (confirmed.processed < previous.processed || (confirmed.state === 'applying' && confirmed.processed === previous.processed)) throw new Error('O bloco não confirmou avanço. Consulte o estado salvo para retomar.');
@@ -46,7 +70,7 @@ export function createAdminBatchCompletionSession({ apply = applyAdminBatchCompl
         }
       } catch (error) {
         update({ status: error.code === 'ADMIN_BATCH_SCOPE_CHANGED' ? 'paused' : 'error', error: error.message });
-      } finally { running = null; }
+      } finally { update({ retrying: false }); running = null; }
     })();
     return running;
   };

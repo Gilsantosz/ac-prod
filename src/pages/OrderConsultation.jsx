@@ -24,6 +24,7 @@ import { PIECE_LABEL_FORMAT } from '@/lib/pieceLabelFormat.mjs';
 import { pieceLabelPageFormat } from '@/lib/pieceLabelFormat.mjs';
 import { buildMissingConsultationSnapshot, physicalMissingConsultationRows } from '@/lib/consultationMissingSelection.mjs';
 import { invalidateExternalPackagingQueries } from '@/lib/externalPackagingInvalidation.mjs';
+import { retryConsultationRead, consultationReadRetryDelay } from '@/lib/consultationReadRetry';
 import PieceDrawingPreview from '@/components/consultation/PieceDrawingPreview';
 import PieceIdentificationCodes from '@/components/consultation/PieceIdentificationCodes';
 import PieceSearchBarcode from '@/components/consultation/PieceSearchBarcode';
@@ -131,7 +132,7 @@ export default function OrderConsultation() {
   const ongoing = useQuery({
     queryKey: ['order-consultation-ongoing-lots', sector?.id, sector?.generation, lotPage.after],
     queryFn: ({ signal }) => listOngoingConsultationLots({ after: lotPage.after }, sector.id, signal),
-    enabled: Boolean(sector?.id && (showOngoingLots || validTarget)), retry: false, staleTime: 30000, gcTime: 120000,
+    enabled: Boolean(sector?.id && (showOngoingLots || validTarget)), retry: retryConsultationRead, retryDelay: consultationReadRetryDelay, staleTime: 30000, gcTime: 120000,
     refetchOnWindowFocus: false,
     meta: { manualRecoveryOnError: true, minRefreshIntervalMs: 10_000 },
   });
@@ -140,12 +141,12 @@ export default function OrderConsultation() {
   const options = useQuery({
     queryKey: ['order-consultation-options', sector?.id, sector?.generation, search],
     queryFn: ({ signal }) => searchOrderConsultation(search, sector.id, signal),
-    enabled: Boolean(sector?.id && search && !validTarget), retry: false, staleTime: 0, gcTime: 60000,
+    enabled: Boolean(sector?.id && search && !validTarget), retry: retryConsultationRead, retryDelay: consultationReadRetryDelay, staleTime: 0, gcTime: 60000,
   });
   const detail = useQuery({
     queryKey: ['order-consultation', sector?.id, sector?.generation, kind, id, ...(fromPcp ? ['pcp'] : [])],
     queryFn: ({ signal }) => loadOrderConsultation({kind,id,...(fromPcp ? {source:'pcp'} : {})}, sector.id, signal),
-    enabled: Boolean(sector?.id && validTarget), retry: false, staleTime: 15000, gcTime: 120000,
+    enabled: Boolean(sector?.id && validTarget), retry: retryConsultationRead, retryDelay: consultationReadRetryDelay, staleTime: 15000, gcTime: 120000,
     refetchOnWindowFocus: false,
     meta: { manualRecoveryOnError: true, minRefreshIntervalMs: 10_000 },
   });

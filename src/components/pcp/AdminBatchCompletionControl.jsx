@@ -100,6 +100,7 @@ function AdminBatchCompletionAdmin({ user, context, batch, onCompleted, getActor
         {closed && <p role="status" className="rounded-xl border border-green-500/30 p-4 text-sm">{administrativeClosed ? 'Produção encerrada. O lote e o registro da confirmação permanecem disponíveis no Histórico PCP.' : 'A produção deste lote já está concluída. Não é necessário um encerramento administrativo.'}{(job?.batch.production_closed_reason || batch.production_closed_reason) && <span className="mt-2 block">Motivo registrado: {job?.batch.production_closed_reason || batch.production_closed_reason}</span>}</p>}
         {loading && <p role="status" className="text-sm">Consultando o estado confirmado do lote…</p>}
         {(error || state.error) && <p role="alert" className="text-sm text-destructive">{error || state.error}</p>}
+        {state.retrying && <p role="status" className="text-sm text-muted-foreground">O servidor está ocupado. Conferindo o progresso salvo antes de continuar…</p>}
         {job && <>
           <dl className="grid grid-cols-2 gap-3 rounded-xl border p-4 text-sm">
             {counts.filter(([key]) => Number.isSafeInteger(job.summary[key])).map(([key, label]) => <div key={key}><dt className="text-xs text-muted-foreground">{label}{job.state !== 'preview' && !key.startsWith('total_') ? ' na prévia' : ''}</dt><dd className="font-semibold">{job.summary[key].toLocaleString('pt-BR')}</dd></div>)}

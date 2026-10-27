@@ -1,0 +1,150 @@
+{
+  "project": "uozuzdfvnufsjsonswag",
+  "date": "2026-10-27",
+  "production_mutations_by_probe": false,
+  "baseline": {
+    "window_start_utc": "2026-10-27T19:49:58Z",
+    "window_end_utc": "2026-10-27T20:49:58Z",
+    "preflight_excluded": true,
+    "postgres_statement_cancellations": 41,
+    "preview_rpc": {
+      "successful_posts": 2,
+      "mean_origin_ms": 9549,
+      "max_origin_ms": 16660
+    },
+    "confirm_rpc": {
+      "successful_posts": 2,
+      "mean_origin_ms": 12094.5,
+      "max_origin_ms": 15214
+    },
+    "apply_rpc": {
+      "successful_posts": 69,
+      "failed_posts": 5
+    },
+    "consultation_rpc": {
+      "successful_posts": 86,
+      "failed_posts": 10
+    },
+    "controlled_plan": {
+      "outcome": "statement_timeout",
+      "limit_ms": 20000
+    },
+    "controlled_bundle_ms": 1092.949
+  },
+  "after": {
+    "scope": "one production batch, 2716 physical pieces; internal EXPLAIN ANALYZE, not browser RTT",
+    "samples": [
+      {
+        "kind": "plan",
+        "iteration": 1,
+        "ms": 2359.185,
+        "blocks": 188251,
+        "tempBlocks": 982
+      },
+      {
+        "kind": "consultation",
+        "iteration": 1,
+        "ms": 705.074,
+        "blocks": 80708,
+        "tempBlocks": 0
+      },
+      {
+        "kind": "plan",
+        "iteration": 2,
+        "ms": 2296.342,
+        "blocks": 188251,
+        "tempBlocks": 982
+      },
+      {
+        "kind": "consultation",
+        "iteration": 2,
+        "ms": 741.947,
+        "blocks": 80708,
+        "tempBlocks": 0
+      },
+      {
+        "kind": "plan",
+        "iteration": 3,
+        "ms": 2956.504,
+        "blocks": 188251,
+        "tempBlocks": 982
+      },
+      {
+        "kind": "consultation",
+        "iteration": 3,
+        "ms": 746.662,
+        "blocks": 80708,
+        "tempBlocks": 0
+      }
+    ],
+    "authorized_bundle_equal": true,
+    "audit_declaration_equal": true,
+    "metadata": [
+      {
+        "identity": "private.external_packaging_apply(uuid)",
+        "source_md5": "6339e906893f170af3ab93188aed0cbf",
+        "metadata_preserved": true
+      },
+      {
+        "identity": "private.admin_batch_completion_plan(uuid)",
+        "source_md5": "f63a3b5933cce9897f1f4707ce9707e1",
+        "metadata_preserved": true
+      },
+      {
+        "identity": "private.admin_batch_completion_apply(uuid)",
+        "source_md5": "bbdbc14e6e36717020cd55b1c8b279a5",
+        "metadata_preserved": true
+      },
+      {
+        "identity": "get_general_lot_consultation_v1(uuid)",
+        "source_md5": "9f3ace85ed981c08957949f9eaf2a77c",
+        "metadata_preserved": true
+      }
+    ],
+    "controlled_concurrent_reads": [
+      {
+        "kind": "preview_calculation",
+        "ms": 2349.911,
+        "blocks": 188251
+      },
+      {
+        "kind": "consultation",
+        "ms": 758.376,
+        "blocks": 80708
+      },
+      {
+        "kind": "details",
+        "ms": 72.7,
+        "blocks": 33467
+      },
+      {
+        "kind": "completion_history",
+        "ms": 6372.349,
+        "blocks": 25823
+      }
+    ],
+    "history_followup_ms": 78.293
+  },
+  "index": {
+    "before_point_scan": {
+      "node": "Seq Scan",
+      "rows_filtered": 4874,
+      "blocks": 445,
+      "ms": 1.778
+    },
+    "after_point_scan": {
+      "node": "Bitmap Heap Scan",
+      "blocks": 3,
+      "ms": 0.064
+    },
+    "snapshot_stage_before_ms": 2102.024,
+    "snapshot_stage_after_ms": 359.917
+  },
+  "limitations": [
+    "Three sequential samples per primary function are not a sustained load test.",
+    "The four concurrent Supabase probes are read-only and bypass browser/gateway transport.",
+    "Native concurrency fixture runs five real PostgreSQL sessions with synthetic data and explicit Auth/ownership/cover boundaries.",
+    "No new production entries, scans, batch imports, deletions or batch completion decisions were generated remotely.",
+    "No global throughput, percentile SLO or unlimited concurrency claim is made."
+  ]
+}

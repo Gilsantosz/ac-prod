@@ -44,6 +44,44 @@ describe('executor administrativo em blocos', () => {
     expect(apply.mock.calls.map(([current]) => current.processed)).toEqual([0, 25, 50]);
     expect(session.getSnapshot().status).toBe('completed');
   });
+  it.each(['57014', '55P03', 'PGRST003'])('consulta o progresso durável e retoma após cancelamento confirmado %s', async code => {
+    const waitRetry = vi.fn().mockResolvedValue(), { session, apply, get } = setup({ waitRetry });
+    apply.mockRejectedValueOnce(Object.assign(new Error('Servidor ocupado'), { code }));
+    get.mockResolvedValue(job(25));
+    await session.start(job(), {}, {});
+    expect(get).toHaveBeenCalledOnce(); expect(waitRetry).toHaveBeenCalledWith(500);
+    expect(apply.mock.calls.map(([current]) => current.processed)).toEqual([0, 25, 50]);
+    expect(session.getSnapshot()).toMatchObject({ status: 'completed', retrying: false });
+  });
+  it('limita a recuperação a duas tentativas e mantém progresso sem loop infinito', async () => {
+    const { session, apply, get } = setup({ waitRetry: async () => {} });
+    apply.mockRejectedValue(Object.assign(new Error('Servidor ocupado'), { code: '57014' }));
+    await session.start(job(), {}, {});
+    expect(apply).toHaveBeenCalledTimes(3); expect(get).toHaveBeenCalledTimes(2);
+    expect(session.getSnapshot()).toMatchObject({ status: 'error', retrying: false });
+  });
+  it('recupera recibo concluído sem repetir baixa e rejeita job substituído', async () => {
+    const { session, apply, get, refresh } = setup({ waitRetry: async () => {} });
+    apply.mockRejectedValueOnce(Object.assign(new Error('Tempo limite'), { code: '57014' })); get.mockResolvedValue(job(75, 'completed'));
+    await session.start(job(), {}, {});
+    expect(apply).toHaveBeenCalledOnce(); expect(refresh).toHaveBeenCalledOnce(); expect(session.getSnapshot().status).toBe('completed');
+    const other = setup({ waitRetry: async () => {} });
+    other.apply.mockRejectedValueOnce(Object.assign(new Error('Tempo limite'), { code: '57014' })); other.get.mockResolvedValue({ ...job(), job_id: 'another' });
+    await other.session.start(job(), {}, {});
+    expect(other.apply).toHaveBeenCalledOnce(); expect(other.session.getSnapshot().status).toBe('error');
+  });
+  it('respeita pausa e mudança de setor durante a espera de recuperação', async () => {
+    const gate = deferred(), { session, apply, get } = setup({ waitRetry: () => gate.promise });
+    apply.mockRejectedValueOnce(Object.assign(new Error('Tempo limite'), { code: '57014' }));
+    const running = session.start(job(), {}, {}); await vi.waitFor(() => expect(session.getSnapshot().retrying).toBe(true));
+    session.pause(); gate.resolve(); await running;
+    expect(get).not.toHaveBeenCalled(); expect(session.getSnapshot().status).toBe('paused');
+    let current = true;
+    const other = setup({ waitRetry: async () => { current = false; }, assertScope: () => { if (!current) throw Object.assign(new Error('Mudou'), { code: 'ADMIN_BATCH_SCOPE_CHANGED' }); } });
+    other.apply.mockRejectedValueOnce(Object.assign(new Error('Tempo limite'), { code: '57014' }));
+    await other.session.start(job(), {}, {});
+    expect(other.get).not.toHaveBeenCalled(); expect(other.apply).toHaveBeenCalledOnce(); expect(other.session.getSnapshot().status).toBe('paused');
+  });
   it('não continua se outro job substituiu o salvo ou se o backend não confirmou avanço', async () => {
     const { session, apply, get } = setup(); get.mockResolvedValue({ ...job(), job_id: 'another' });
     await expect(session.resume(job(), {}, {})).rejects.toThrow(/mudou/); expect(apply).not.toHaveBeenCalled();

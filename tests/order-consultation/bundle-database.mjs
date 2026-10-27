@@ -27,6 +27,9 @@ try {
  const actor=async(sector=id(900),access='yes',role='authenticated')=>{await db.exec('RESET ROLE');await db.query("SELECT set_config('test.actor',$1,false),set_config('test.sector',$2,false),set_config('test.page',$3,false)",[id(999),sector,access]);await db.exec(`SET ROLE ${role}`);};
  const rpc=async()=> (await db.query('SELECT public.get_general_lot_consultation_v1($1) result',[id(10)])).rows[0].result;
  await db.exec(await readFile(new URL('../../supabase/migrations/20261026010631_optimize_general_lot_consultation_bundle.sql',import.meta.url),'utf8'));
+ const optimized=await readFile(new URL('../../supabase/changes/consultation_completion_performance.sql',import.meta.url),'utf8');
+ const definition=optimized.slice(optimized.indexOf('CREATE OR REPLACE FUNCTION public.get_general_lot_consultation_v1'));
+ await db.exec(definition);
  await actor();const bundle=await rpc();same(bundle.complete,true);same(bundle.piece_count,1101);same(bundle.pieces.length,1101);same(bundle.lots.length,1);same(bundle.orders.length,1);same(bundle.record.id,id(10));same(bundle.pieces.some(p=>p.id===id(1)),true);same(bundle.pieces.some(p=>[id(2),id(3),id(4)].includes(p.id)),false);
  await actor(id(901));same((await rpc()).found,false);
  await actor(id(900),'no');await assert.rejects(rpc);checks++;
