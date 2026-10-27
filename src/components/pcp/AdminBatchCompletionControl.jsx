@@ -13,13 +13,13 @@ const counts = [
   ['pending_replacements', 'Reposições em aberto'], ['blocked_pieces', 'Peças bloqueadas'],
   ['rework_pieces', 'Peças em retrabalho'], ['open_nonconformities', 'Não conformidades abertas'],
 ];
-export default function AdminBatchCompletionControl({ user, context, batch, onCompleted }) {
+export default function AdminBatchCompletionControl({ user, context, batch, onCompleted, actionLabel = 'Encerrar produção' }) {
   const actor = useRef(user); actor.current = user;
   const getActor = useCallback(() => actor.current, []);
   if (user?.role !== 'admin' || user.active === false) return null;
-  return <AdminBatchCompletionAdmin user={user} context={context} batch={batch} onCompleted={onCompleted} getActor={getActor} />;
+  return <AdminBatchCompletionAdmin user={user} context={context} batch={batch} onCompleted={onCompleted} getActor={getActor} actionLabel={actionLabel} />;
 }
-function AdminBatchCompletionAdmin({ user, context, batch, onCompleted, getActor }) {
+function AdminBatchCompletionAdmin({ user, context, batch, onCompleted, getActor, actionLabel }) {
   const queryClient = useQueryClient();
   const scope = useMemo(() => adminBatchCompletionScope(user, context, getActor), [user, context, getActor]);
   const session = useMemo(() => getAdminBatchCompletionSession(scope, batch.id), [scope.accountId, scope.sectorId, scope.generation, scope.actorKey, batch.id]);
@@ -86,9 +86,9 @@ function AdminBatchCompletionAdmin({ user, context, batch, onCompleted, getActor
   const canConfirm = !closed && preview?.state === 'preview' && preview.summary.can_apply === true
     && reason.trim().length >= 10 && reason.trim().length <= 2000 && confirmation === preview.confirmation_text;
   return <>
-    <Button size="sm" variant="outline" onClick={openDetails} aria-label={`${administrativeClosed ? 'Ver encerramento' : closed ? 'Ver conclusão' : 'Encerrar produção'} do lote ${batch.general_lot_code || batch.file_name}`}>
+    <Button size="sm" variant="outline" onClick={openDetails} aria-label={`${administrativeClosed ? 'Ver encerramento' : closed ? 'Ver conclusão' : actionLabel} do lote ${batch.general_lot_code || batch.file_name}`}>
       {running ? <RefreshCw className="mr-1.5 h-4 w-4 animate-spin" /> : <CheckCheck className="mr-1.5 h-4 w-4" />}
-      {administrativeClosed ? 'Produção encerrada' : closed ? 'Produção concluída' : running ? 'Acompanhar encerramento' : 'Encerrar produção'}
+      {administrativeClosed ? 'Produção encerrada' : closed ? 'Produção concluída' : running ? 'Acompanhar encerramento' : actionLabel}
     </Button>
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">

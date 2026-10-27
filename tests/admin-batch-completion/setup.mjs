@@ -35,7 +35,9 @@ export async function setup() {
   await db.exec(await read('supabase/migrations/20261020225321_pcp_progress_point_scope.sql'));
   for(const name of ['enforce_piece_route_state','sync_pcp_batch_progress_from_piece','request_piece_replacement_impl','request_piece_replacement','validar_fluxo_da_peca','get_collection_route_stage_metrics','replacement_approval_guard']) await db.exec(await read(`tests/external-reconciliation/fixtures/${name}.sql`));
   await db.exec(await read('supabase/migrations/20261017202241_external_packaging_missing_list.sql'));
-  for(const name of (await readdir(new URL('supabase/migrations/',root))).filter(n=>n.includes('_external_packaging_') && n>'20261017202241_external_packaging_missing_list.sql').sort((a,b)=>(a.includes('close_replacements')?1:0)-(b.includes('close_replacements')?1:0)||a.localeCompare(b))) {try {await db.exec(await read('supabase/migrations/'+name));}catch(e){e.message=name+': '+e.message;throw e;}}
+  // Build the state immediately before this rollout. Later reconciliation
+  // migrations depend on the admin-completion installation being present.
+  for(const name of (await readdir(new URL('supabase/migrations/',root))).filter(n=>n.includes('_external_packaging_') && n>'20261017202241_external_packaging_missing_list.sql' && n<migrationNames[0]).sort((a,b)=>(a.includes('close_replacements')?1:0)-(b.includes('close_replacements')?1:0)||a.localeCompare(b))) {try {await db.exec(await read('supabase/migrations/'+name));}catch(e){e.message=name+': '+e.message;throw e;}}
   const legacy = JSON.parse(await fixture('legacy-frontdoors.json'));
   for (const item of legacy) {
     await db.exec(item.definition);

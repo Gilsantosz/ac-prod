@@ -4,6 +4,10 @@ on:
     paths:
       - 'src/components/pcp/**'
       - 'src/lib/adminBatchCompletion*'
+      - 'src/components/consultation/ConsultationBatchCompletion*'
+      - 'src/pages/OrderConsultation*'
+      - 'src/lib/orderConsultationService*'
+      - 'tests/e2e/consultation-batch-completion.spec.js'
       - 'src/pages/PromobIntegration*'
       - 'src/lib/*Tracking*'
       - 'src/lib/traceabilityPieceSearch*'
@@ -31,4 +35,9 @@ jobs:
       - run: npm ci
       - run: node tests/admin-batch-completion/database.mjs
       - run: node tests/admin-completion-metrics/database.mjs
-      - run: npx vitest run src/lib/adminBatchCompletionService.test.js src/lib/adminBatchCompletionSession.test.js src/components/pcp/AdminBatchCompletionControl.test.jsx src/pages/PromobIntegration.admin-completion.test.jsx src/lib/lotTrackingPagination.test.js src/lib/traceabilityPieceSearch.test.js src/lib/dashboardExternalCompletion.test.js src/lib/dashboardGoalAnalysis.test.js src/components/lot-tracking/CompletedLotNotice.test.jsx --maxWorkers=2
+      - run: npx vitest run src/lib/adminBatchCompletionService.test.js src/lib/adminBatchCompletionSession.test.js src/components/pcp/AdminBatchCompletionControl.test.jsx src/pages/PromobIntegration.admin-completion.test.jsx src/pages/OrderConsultation.completion.test.jsx src/lib/lotTrackingPagination.test.js src/lib/traceabilityPieceSearch.test.js src/lib/dashboardExternalCompletion.test.js src/lib/dashboardGoalAnalysis.test.js src/components/lot-tracking/CompletedLotNotice.test.jsx --maxWorkers=2
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test tests/e2e/consultation-batch-completion.spec.js tests/e2e/consultation-quick-lots.spec.js --workers=1
+        env:
+          VITE_SUPABASE_URL: https://consultation-fixture.supabase.co
+          VITE_SUPABASE_ANON_KEY: sb_publishable_fixture
