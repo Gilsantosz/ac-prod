@@ -432,6 +432,31 @@ async function captureDesign(page, name) {
 }
 
 test.describe("Pessoas e capacidade — integração nativa sintética", () => {
+  test('vínculo salvo em outra aba atualiza equipe aberta e páginas já consultadas sem recarregar', async ({page}) => {
+    await page.clock.setFixedTime(new Date('2026-10-05T12:00:00Z'));
+    const state=await fixture(page),data=state.sectors[LSM],second=data.employees[1];
+    data.employees=data.employees.slice(0,1);
+    await openControlPage(page,'capacidade-pessoas');
+    await expect(page.locator('.people-kpi').filter({hasText:'Equipe cadastrada'}).locator('strong')).toHaveText('1');
+    await page.getByRole('navigation',{name:'Pessoas e capacidade'}).getByRole('link',{name:'Calendário',exact:true}).click();
+    await expect(page.getByRole('heading',{name:'Conflitos de férias · 0',exact:true})).toBeVisible();
+    await page.getByRole('navigation',{name:'Pessoas e capacidade'}).getByRole('link',{name:'Pessoas',exact:true}).click();
+    await page.getByRole('tab',{name:'Colaboradores',exact:true}).click();
+    await expect(panel(page,'Colaboradores')).not.toContainText(second.name);
+    data.employees.push(second);
+    const sender=await page.context().newPage();
+    await sender.route('**/*',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><title>Vínculo confirmado</title>'}));
+    await sender.goto(new URL('confirmed-team-refresh',page.url()).href);
+    await sender.evaluate(({sectorId})=>localStorage.setItem('leoflow:people-registry-refresh:v1',JSON.stringify({sectorId,profileId:'other-supervisor',nonce:crypto.randomUUID()})),{sectorId:LSM});
+    await expect(panel(page,'Colaboradores')).toContainText(second.name);
+    await sender.close();
+    await page.getByRole('navigation',{name:'Pessoas e capacidade'}).getByRole('link',{name:'Capacidade',exact:true}).click();
+    await expect(page.locator('.people-kpi').filter({hasText:'Equipe cadastrada'}).locator('strong')).toHaveText('2');
+    await page.getByRole('navigation',{name:'Pessoas e capacidade'}).getByRole('link',{name:'Calendário',exact:true}).click();
+    await expect(page.getByRole('heading',{name:'Conflitos de férias · 1',exact:true})).toBeVisible();
+    expect(state.writes).toHaveLength(0);
+  });
+
   for (const width of [1440,390]) test(`operational navigation ${width}: today, conflicts, automatic native capacity and distinct vacation stages`, async ({page}) => {
     await page.setViewportSize({width,height:1000});
     await page.clock.setFixedTime(new Date('2026-10-05T12:00:00Z'));

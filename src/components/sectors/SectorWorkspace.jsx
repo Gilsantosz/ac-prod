@@ -1,3 +1,4 @@
+import { usePeopleDataSync } from '@/hooks/usePeopleDataSync';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
@@ -149,6 +150,7 @@ export function SectorSwitcher({ floating = false, compact = false, iconOnly = f
   </div>;
 }
 function ScopedRealtime() {
+  usePeopleDataSync();
   const location = useLocation();
   useProductionRealtimeSync({ enabled: shouldEnableGlobalProductionRealtime(location.pathname, location.search) });
   return null;

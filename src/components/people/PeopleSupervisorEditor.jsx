@@ -1,3 +1,4 @@
+import { refreshPeopleAfterSave } from '@/lib/peopleRefresh';
 import { useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
@@ -16,7 +17,7 @@ export default function PeopleSupervisorEditor({ record, workspace, onClose }) {
     setSaving(true); setError('');
     try {
       await saveEmployeeSupervisor({ employeeId: record.id, supervisorId: supervisorId || null, expectedRevision: record.supervisor_revision || 0, requestId: request.current.id });
-      await Promise.all(['people-workspace', 'people-dashboard-sources', 'operator-employee-candidates', 'operators-admin-detail-list', 'manual-daily-report'].map(key => client.invalidateQueries({ queryKey: [key] })));
+      await refreshPeopleAfterSave(client);
       onClose();
     } catch (cause) { setError(cause.message); } finally { setSaving(false); }
   };

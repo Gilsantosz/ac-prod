@@ -1,3 +1,4 @@
+import { refreshPeopleAfterSave } from '@/lib/peopleRefresh';
 import { ReportRecipientsPanel } from '@/components/users/ReportRecipients';
 import { telegramStatusLabels } from '@/lib/telegramReports';
 import TelegramReportControls from '@/components/users/TelegramReportControls';
@@ -121,9 +122,8 @@ export default function Users({ reportsOnly = false }) {
 
   const updateUser = useMutation({
     mutationFn: ({ id, payload }) => base44.users.updateUser(id, payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['users', context?.id] });
-      queryClient.invalidateQueries({ queryKey: ['me'] });
+    onSuccess: async (_result, { id }) => {
+      await refreshPeopleAfterSave(queryClient, { profileId: id });
       queryClient.invalidateQueries({ queryKey: ['telegramReports'] });
       toast.success('Colaborador atualizado com sucesso!');
     },
@@ -132,8 +132,8 @@ export default function Users({ reportsOnly = false }) {
 
   const deleteUser = useMutation({
     mutationFn: async (id) => base44.users.deleteUser(id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['users', context?.id] });
+    onSuccess: async (_result, id) => {
+      await refreshPeopleAfterSave(queryClient, { profileId: id });
       toast.success('Colaborador excluído.');
     },
     onError: (error) => toast.error(error?.message || 'Falha ao excluir colaborador'),
@@ -175,6 +175,7 @@ export default function Users({ reportsOnly = false }) {
       }
       await Promise.all(['users', 'sectors', 'sector-options'].map((key) =>
         queryClient.invalidateQueries({ queryKey: [key] })));
+      await refreshPeopleAfterSave(queryClient, { profileId: created.id });
       if (sectorPending && !explicitSectors) toast.warning('Conta criada. A autorização de setores está pendente de um administrador.');
       if (!sectorPending) toast.success('Conta e autorizações configuradas com sucesso.');
       // Auth creation and grant assignment are two separate operations. On a grant failure,

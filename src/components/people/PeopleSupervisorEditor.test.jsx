@@ -16,8 +16,8 @@ describe('vínculo de supervisor por setor',()=>{
   await userEvent.click(screen.getByRole('button',{name:'Salvar vínculo'}));
   expect(mocks.save).toHaveBeenCalledWith({employeeId:'employee-a',supervisorId:'supervisor-b',expectedRevision:3,requestId:expect.any(String)});
   await waitFor(()=>expect(close).toHaveBeenCalledOnce());
-  expect(invalidate).toHaveBeenCalledWith({queryKey:['people-workspace']});
-  expect(invalidate).toHaveBeenCalledWith({queryKey:['manual-daily-report']});
+  expect(invalidate).toHaveBeenCalledWith({queryKey:['people-workspace']},{cancelRefetch:false});
+  expect(invalidate).toHaveBeenCalledWith({queryKey:['manual-daily-report']},{cancelRefetch:false});
  });
  it('supports unassignment and preserves the request identity on an uncertain retry',async()=>{
   mocks.save.mockRejectedValueOnce(new Error('Confirme a conexão e tente novamente.'));
