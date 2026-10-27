@@ -532,8 +532,16 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     await captureDesign(page, 'vacation-simulation');
     expect(state.writes).toHaveLength(1);
   });
-  test('agenda com início e dias e compartilha imagem e calendário sem escrever durante a prévia', async ({page}) => {
+  for (const width of [1440,390]) test(`compartilha matrícula na imagem, texto e calendário sem escrever durante a prévia · ${width}`, async ({page}) => {
+    await page.setViewportSize({width,height:1000});
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async text => { window.__vacationCopiedText = text; } } });
+      Object.defineProperty(navigator, 'canShare', { configurable: true, value: () => true });
+      Object.defineProperty(navigator, 'share', { configurable: true, value: async payload => { window.__vacationSharedText = payload.text; } });
+    });
     const state = await fixture(page);
+    const employee = state.sectors[LSM].employees[3];
+    employee.corporate_id = '000123';
     await openControlPage(page, 'ferias');
     await page.getByRole('button', {name:'Planejar férias',exact:true}).click();
     const editor = page.getByRole('dialog').filter({has:page.getByRole('heading',{name:'Agendar férias',exact:true})});
@@ -547,16 +555,31 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     await editor.getByRole('button',{name:'Ver / compartilhar calendário',exact:true}).click();
     const calendar = page.getByRole('dialog').filter({has:page.getByRole('heading',{name:'Compartilhar datas e calendário',exact:true})});
     await expect(calendar.getByAltText(/^Calendário de férias de/)).toBeVisible();
+    await expect(calendar.getByText('Matrícula: 000123', {exact:true})).toBeVisible();
+    const svg = decodeURIComponent(await calendar.getByAltText(/^Calendário de férias de/).getAttribute('src'));
+    expect(svg).toContain('Matrícula: 000123');
     await captureDesign(page,'vacation-share-calendar');
+    await page.setViewportSize({width,height:1000});
+    await calendar.getByRole('button',{name:'Copiar datas',exact:true}).click();
+    await expect(calendar.getByRole('status')).toHaveText('Datas copiadas.');
+    expect(await page.evaluate(() => window.__vacationCopiedText)).toContain('Matrícula: 000123');
+    await calendar.getByRole('button',{name:'Compartilhar imagem',exact:true}).click();
+    await expect.poll(() => page.evaluate(() => window.__vacationSharedText)).toContain('Matrícula: 000123');
     const pngEvent = page.waitForEvent('download');
     await calendar.getByRole('button',{name:'Baixar imagem',exact:true}).click();
-    const png = await readFile(await (await pngEvent).path());
+    const pngDownload = await pngEvent;
+    const png = await readFile(await pngDownload.path());
+    if (process.env.PEOPLE_DESIGN_OUTPUT_DIR) {
+      await mkdir(process.env.PEOPLE_DESIGN_OUTPUT_DIR, {recursive:true});
+      await pngDownload.saveAs(resolve(process.env.PEOPLE_DESIGN_OUTPUT_DIR, `vacation-shared-registration-${width}.png`));
+    }
     expect(png.subarray(0,8).toString('hex')).toBe('89504e470d0a1a0a');
-    expect(png.readUInt32BE(16)).toBe(840); expect(png.readUInt32BE(20)).toBe(750);
+    expect(png.readUInt32BE(16)).toBe(840); expect(png.readUInt32BE(20)).toBe(782);
     const icsEvent = page.waitForEvent('download');
     await calendar.getByRole('button',{name:'Baixar calendário (.ics)',exact:true}).click();
     const ics = await readFile(await (await icsEvent).path(),'utf8');
     expect(ics).toContain('DTEND;VALUE=DATE:20261111');
+    expect(ics.replace(/\r\n /g,'')).toContain('Matrícula: 000123');
     expect(state.writes).toHaveLength(0);
     await calendar.getByRole('button',{name:'Fechar calendário',exact:true}).click();
     await editor.getByRole('button',{name:'Salvar agendamento',exact:true}).click();
@@ -564,10 +587,12 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     expect(state.writes).toHaveLength(1);
     expect(state.writes[0].body.p_payload).toMatchObject({start_date:'2026-10-26',end_date:'2026-11-10',control_confirmed:true});
     await expect(page.getByRole('tab',{name:'Reservas da equipe',exact:true})).toHaveAttribute('aria-selected','true');
-    const savedRow = page.locator('tbody tr').filter({hasText:state.sectors[LSM].employees[3].name});
+    const savedRow = page.locator(width < 768 ? '.md\\:hidden > .space-y-2' : 'tbody tr').filter({hasText:employee.name});
     await expect(savedRow).toContainText('Reservadas na equipe');
     await savedRow.getByRole('button',{name:'Compartilhar calendário',exact:true}).click();
     await expect(page.getByRole('dialog').getByAltText(/^Calendário de férias de/)).toBeVisible();
+    await expect(page.getByRole('dialog').getByText('Matrícula: 000123',{exact:true})).toBeVisible();
+    expect(decodeURIComponent(await page.getByRole('dialog').getByAltText(/^Calendário de férias de/).getAttribute('src'))).toContain('Matrícula: 000123');
     expect(state.writes).toHaveLength(1);
   });
   test('corrige o início importado já passado sem carregar referências legais',async({page})=>{

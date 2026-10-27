@@ -319,7 +319,10 @@ function Planning() {
                             </Button>
                           )}
                           {canApprove && ['draft', 'requested', 'in_review', 'under_review'].includes(row.status) && <Button variant="outline" onClick={() => beginVacation({ record: row, prepare: true })}><CalendarCheck className="mr-1 size-3.5" />Aprovar e lançar</Button>}
-                          <Button variant="ghost" onClick={() => setSharing({ id: row.id, revision: row.revision, name: personForEmployment(data, row.employment_id, row.employee_id).name, start: row.start_date, end: row.end_date, label: ['cancelled', 'rejected'].includes(row.status) ? 'Agendamento cancelado' : row.control_confirmed || ['approved', 'in_progress', 'completed'].includes(row.status) ? 'Agendamento de férias' : 'Planejamento de férias' })}><Share2 className="mr-1 size-3.5" />Compartilhar calendário</Button>
+                          <Button variant="ghost" onClick={() => {
+                            const employee = personForEmployment(data, row.employment_id, row.employee_id);
+                            setSharing({ id: row.id, revision: row.revision, name: employee.name, corporate_id: employee.person?.corporate_id, start: row.start_date, end: row.end_date, label: ['cancelled', 'rejected'].includes(row.status) ? 'Agendamento cancelado' : row.control_confirmed || ['approved', 'in_progress', 'completed'].includes(row.status) ? 'Agendamento de férias' : 'Planejamento de férias' });
+                          }}><Share2 className="mr-1 size-3.5" />Compartilhar calendário</Button>
                           {manage && transitionOptions(row).length > 0 && (
                             <Button
                               variant="outline"

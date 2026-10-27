@@ -4,6 +4,7 @@ on:
     paths:
       - 'src/**/people/**'
       - 'src/lib/people*.js'
+      - 'src/lib/vacationSchedule*'
       - 'src/hooks/usePeopleWorkspace.js'
       - 'src/hooks/usePeopleDashboardSources*'
       - 'src/config/appRoutes*'
@@ -28,6 +29,7 @@ on:
     paths:
       - 'src/**/people/**'
       - 'src/lib/people*.js'
+      - 'src/lib/vacationSchedule*'
       - 'src/hooks/usePeopleWorkspace.js'
       - 'src/hooks/usePeopleDashboardSources*'
       - 'supabase/migrations/*people_capacity*'
@@ -95,6 +97,7 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
+      - run: npm run test:unit -- src/lib/vacationSchedule.test.js
       - run: npm run test:unit -- src/lib/peopleOperatorLink.test.js src/lib/peopleLsmWorkbook.test.js src/lib/peopleVisualizations.test.js src/pages/Operators.employee.test.jsx
       - run: npm run test:unit -- src/lib/peopleControlService.test.js src/lib/peopleCapacityDomain.test.js src/lib/peopleCapacitySnapshot.test.js src/lib/peopleWorkspaceService.test.js src/lib/peopleCapacityReport.test.js src/lib/peopleImportPreview.test.js src/lib/peopleScenarios.test.js src/lib/peoplePcpCapacity.test.js src/lib/peopleDashboard*.test.js src/lib/dailySummaryData.dashboard.test.js src/hooks/usePeopleDashboardSources.test.jsx src/components/people src/config/appRoutes.test.js src/pages/SystemSettings.test.jsx
       - run: npm run test:unit -- src/lib/peopleRefresh.test.jsx src/hooks/usePeopleDataSync.test.jsx src/pages/Users.people-refresh.test.jsx

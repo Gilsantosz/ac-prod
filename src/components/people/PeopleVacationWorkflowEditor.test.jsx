@@ -24,6 +24,14 @@ beforeEach(() => { command = vi.fn(); close = vi.fn(); saved = vi.fn(); });
 const mount = (props = {}) => render(<MemoryRouter><PeopleVacationWorkflowEditor workspace={{ data: data(), command }} preset={form()} onClose={close} onSaved={saved} filters={{ from: today, to: addCivilDays(today, 120) }} {...props} /></MemoryRouter>);
 
 describe('vacation planning, separate confirmation and revisioned editing', () => {
+  it('includes the selected employee corporate registration when sharing an unsaved simulation', () => {
+    mount();
+    fireEvent.click(screen.getByRole('button', { name: 'Ver / compartilhar calendário' }));
+    expect(screen.getByText('Matrícula: RH-TESTE')).toBeVisible();
+    const image = screen.getByAltText(/^Calendário de férias de/);
+    expect(decodeURIComponent(image.getAttribute('src'))).toContain('Matrícula: RH-TESTE');
+    expect(command).not.toHaveBeenCalled();
+  });
   it('keeps the sale visible outside RH documents and clears its days and request date when choosing No', async () => {
     command.mockResolvedValue({ record: { id: 'draft', revision: 1, status: 'draft' } });
     mount({ preset: { ...form(), abono_days: 10, abono_request_date: today } });

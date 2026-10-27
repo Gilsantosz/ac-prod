@@ -112,6 +112,6 @@ export default function PeopleVacationWorkflowEditor({ workspace, record, preset
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     <footer className="flex flex-wrap justify-end gap-2"><Button type="button" variant="outline" disabled={busy} onClick={onClose}>Fechar</Button><Button type="submit" disabled={busy || !validDates || (review || official) && !legal.ready}>{official ? <CalendarCheck className="size-4" /> : <Save className="size-4" />}{busy ? 'Salvando…' : official ? 'Salvar alterações e revalidar' : review ? 'Continuar para confirmação' : 'Salvar planejamento'}</Button></footer>
   </form>}
-  </DialogContent></Dialog>{sharing && <PeopleVacationShare schedule={{ name: person.name, start: form.start_date, end: form.end_date, label: 'Simulação de férias · não salva' }} onClose={() => setSharing(false)} />}</>;
+  </DialogContent></Dialog>{sharing && <PeopleVacationShare schedule={{ name: person.name, corporate_id: person.person?.corporate_id, start: form.start_date, end: form.end_date, label: 'Simulação de férias · não salva' }} onClose={() => setSharing(false)} />}</>;
 }
 

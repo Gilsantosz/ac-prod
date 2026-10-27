@@ -21,6 +21,11 @@ globalThis.__PEOPLE_AFTER_SUPERVISOR_TESTS = async (db, { uid, lsm, cs, rh, a, b
   const originals=JSON.parse(await read('./fixtures/operational-before.json'));
   for (const source of Object.values(originals)) await db.exec(source);
   await db.exec(await read('../../supabase/migrations/20261027161016_people_operational_navigation.sql'));
+  const registrationBefore=await scalar("select md5(pg_get_functiondef('private.hr_workspace_snapshot(date,date)'::regprocedure))");
+  const registrationMigration=await read('../../supabase/migrations/20261027165149_people_vacation_share_registration.sql');
+  await db.exec(registrationMigration);
+  const registrationAfter=await scalar("select md5(pg_get_functiondef('private.hr_workspace_snapshot(date,date)'::regprocedure))");
+  await db.query("update public.hr_employees set corporate_id=case when id=$1 then '000123' else '000456' end,employer_id=$3 where id=any($2)",[pa.id,[pa.id,pb.id],legalEmployer.id]);
   const cell=await scalar("select id from public.cells where name='Corte' limit 1");
   await db.query("update public.operators set shift=case when id=$1 then '1º Turno' else '2º Turno' end,primary_cell_id=$3 where id=any($2)",[opA,[opA,opB],cell]);
   const setup=async(actor,team) => { await db.exec('RESET ROLE'); await db.query('update public.profiles set access_scope=$1 where id=$2',[JSON.stringify({people_teams:{[lsm]:team}}),actor]); };
@@ -39,6 +44,18 @@ globalThis.__PEOPLE_AFTER_SUPERVISOR_TESTS = async (db, { uid, lsm, cs, rh, a, b
   await db.exec('RESET ROLE'); await db.query("update public.profiles set access_scope='{}',permissions=permissions||'{\"approve_vacations\":true,\"manage_hr_records\":false,\"view_people_capacity\":true}'::jsonb where id=$1",[a]);
   await setup(a,{mode:'assigned',employee_ids:[pa.id],shifts:[],cell_ids:[]}); await scope(a);
   const perms=(await scalar("select public.get_hr_workspace_v1('2027-01-01','2027-01-31')")).permissions; eq(perms.manage_hr_records,false);eq(perms.manage_vacations,true);eq(perms.approve_vacations,true);
+  for(const rpc of ['get_hr_workspace_v1','get_people_control_workspace_v1']) {
+    const roster=(await scalar(`select public.${rpc}('2027-01-01','2027-01-31')`)).employees;
+    eq(roster.map(p=>p.id),[pa.id],'registration does not expand the authorized roster');
+    eq(roster[0].corporate_id,'000123','superior receives the corporate registration with leading zeroes');
+    eq('registration' in roster[0] || 'credential_hash' in roster[0],false,'operator credentials remain private');
+  }
+  await db.exec('RESET ROLE');
+  const sharePermissions=await scalar('select permissions from public.profiles where id=$1',[a]);
+  await db.query("update public.profiles set permissions='{\"manage_hr_records\":false,\"manage_people_schedules\":false,\"approve_vacations\":false,\"view_people_capacity\":true}' where id=$1",[a]);
+  await scope(a);
+  eq((await scalar("select public.get_people_control_workspace_v1('2027-01-01','2027-01-31')")).employees[0].corporate_id,null,'consultation-only profile does not gain the identifier');
+  await db.exec('RESET ROLE'); await db.query('update public.profiles set permissions=$1 where id=$2',[JSON.stringify(sharePermissions),a]);
   // Supervisor can use the existing legal validation and ledger without RH authority.
   await db.exec('RESET ROLE'); await db.query("update public.profiles set access_scope='{}',active=true where id=$1",[rh]);
   await db.query('update public.hr_workspace_settings set official_approvals_enabled=false,rules_homologated=true,calendar_homologated=true,balances_homologated=true where sector_id=$1',[lsm]);
@@ -77,6 +94,10 @@ globalThis.__PEOPLE_AFTER_SUPERVISOR_TESTS = async (db, { uid, lsm, cs, rh, a, b
   await denied(()=>report(day,{...removed.report,removed_absences:[{id:absenceId,revision:1}]},removed.revision),/MANUAL_REPORT_STALE/);
   await db.exec('RESET ROLE');
   await denied(() => read('../../supabase/rollbacks/20261027161016_people_operational_navigation.sql').then(sql => db.exec(sql)), /PEOPLE_ROLLBACK_REQUIRES_ABSENCE_RECONCILIATION/);
+  await db.exec(await read('../../supabase/rollbacks/20261027165149_people_vacation_share_registration.sql'));
+  eq(await scalar("select md5(pg_get_functiondef('private.hr_workspace_snapshot(date,date)'::regprocedure))"),registrationBefore,'rollback restores the exact function');
+  await db.exec(registrationMigration); await db.exec(registrationMigration);
+  eq(await scalar("select md5(pg_get_functiondef('private.hr_workspace_snapshot(date,date)'::regprocedure))"),registrationAfter,'reapply is idempotent');
   console.log('PEOPLE_OPERATIONAL_OK',checks,'checks');
 };
 await import('./database.mjs');
