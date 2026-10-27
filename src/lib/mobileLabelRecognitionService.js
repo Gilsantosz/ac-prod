@@ -23,7 +23,7 @@ export function createMobileLabelRecognizer({
   };
   return {
     dispose,
-    async recognize(file, { signal, onProgress = () => {}, onBarcodes = () => {} } = {}) {
+    async recognize(file, { signal, onProgress = () => {}, onBarcodes = () => {}, preferMeasures = false } = {}) {
       assertPiecePhoto(file);
       if (disposed) throw abortError();
       if (busy) throw new Error('Aguarde o reconhecimento atual ou cancele a leitura.');
@@ -57,11 +57,11 @@ export function createMobileLabelRecognizer({
         const context = canvas.getContext('2d');
         if (!context) throw new Error('Este navegador não conseguiu preparar a imagem.');
         context.drawImage(source, 0, 0, canvas.width, canvas.height);
-        onProgress('Procurando códigos de barras na foto…');
-        const decoded = await decodeBarcodes(canvas, { signal: workSignal, budgetMs: 3000 });
+        onProgress(preferMeasures ? 'Preparando a leitura das medidas…' : 'Procurando códigos de barras na foto…');
+        const decoded = preferMeasures ? { barcodes: [], timedOut: false } : await decodeBarcodes(canvas, { signal: workSignal, budgetMs: 3000 });
         const barcodes = decoded.barcodes;
         active(); if (barcodes.length) onBarcodes(barcodes.slice(0, 8));
-        onProgress('Lendo o texto da etiqueta neste aparelho…');
+        onProgress(preferMeasures ? 'Lendo as medidas neste aparelho…' : 'Lendo o texto da etiqueta neste aparelho…');
         let text = '', warning = decoded.timedOut ? 'A leitura de barras excedeu o tempo disponível; confira as referências extraídas do texto.' : '';
         try {
           active();
@@ -82,7 +82,7 @@ export function createMobileLabelRecognizer({
           warning = 'O código de barras foi lido, mas o texto não. Confira a referência antes da busca.';
         }
         active();
-        return { ...parsePieceLabelText(text), barcodes: barcodes.slice(0, 8), warning };
+        return { ...parsePieceLabelText(text, { measureOnly: preferMeasures }), barcodes: barcodes.slice(0, 8), warning };
       };
       try { return await Promise.race([work(), cancelled]); }
       finally {
@@ -94,3 +94,4 @@ export function createMobileLabelRecognizer({
     },
   };
 }
+

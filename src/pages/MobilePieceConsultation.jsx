@@ -19,7 +19,7 @@ const MobilePieceCapture = lazy(() => import('@/components/consultation/MobilePi
 const PieceDrawingPreview = lazy(() => import('@/components/consultation/PieceDrawingPreview'));
 const fields = [['lot', 'Lote'], ['order', 'Pedido'], ['traceability', 'Rastreabilidade'], ['machining', 'Usinagem / Item'], ['name', 'Nome da peça'], ['customer', 'Cliente'], ['color', 'Cor'], ['material', 'Material'], ['length', 'Comprimento (mm)'], ['width', 'Largura (mm)'], ['thickness', 'Espessura (mm)']];
 const measureFields = fields.filter(([field]) => ['length', 'width', 'thickness'].includes(field));
-const additionalFields = fields.filter(([field]) => !['length', 'width', 'thickness'].includes(field));
+const additionalFields = fields.filter(([field]) => !['length', 'width', 'thickness', 'name'].includes(field));
 const PAGE_SIZE = 20;
 const MAX_OFFSET = 300;
 const loadingNote = <p role="status" className="flex items-center gap-2 p-3 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Carregando…</p>;
@@ -43,6 +43,7 @@ function MobilePieceWorkspace({ sector }) {
   const [filters, setFilters] = useState({});
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [captureOpen, setCaptureOpen] = useState(false);
+  const [captureMode, setCaptureMode] = useState('label');
   const [reference, setReference] = useState({ origin: 'manual', unassignedCodes: [], suggestedFilters: {} });
   const [request, setRequest] = useState(null);
   const [result, setResult] = useState(null);
@@ -59,6 +60,7 @@ function MobilePieceWorkspace({ sector }) {
   const [saveFeedback, setSaveFeedback] = useState('');
   const [recipientIds, setRecipientIds] = useState([]);
   const searchController = useRef(null), detailController = useRef(null);
+  const automaticKey = useRef(null), hadAutomatic = useRef(false), preserveInputFocus = useRef(false);
   const searchAction = useRef(null), resultAnchor = useRef(null), detailAnchor = useRef(null);
   const saveController = useRef(null), saveLock = useRef(false);
   const searchTurn = useRef(0), detailTurn = useRef(0), alive = useRef(true), printer = useRef(null), printLock = useRef(false);
@@ -67,13 +69,16 @@ function MobilePieceWorkspace({ sector }) {
     return () => { alive.current = false; searchTurn.current += 1; detailTurn.current += 1; searchController.current?.abort(); detailController.current?.abort(); saveController.current?.abort(); };
   }, []);
   useEffect(() => {
+    if (preserveInputFocus.current) return;
     const anchor = selected ? detailAnchor.current : result ? resultAnchor.current : null;
     anchor?.focus({ preventScroll: true });
     anchor?.scrollIntoView?.({ block: 'start', behavior: 'auto' });
   }, [selected, result]);
   const resetSelection = () => { if (saveLock.current) return; detailController.current?.abort(); detailTurn.current += 1; setSelected(null); setSnapshot(null); setConfirmed(false); setDetailError(''); setPrintFeedback(''); setSaveState('idle'); setSaveFeedback(''); setRecipientIds([]); printer.current = null; };
-  const search = async (next, offset = 0) => {
+  const search = async (next, offset = 0, { automatic = false } = {}) => {
+    preserveInputFocus.current = automatic;
     if (saveLock.current) return;
+    automaticKey.current = JSON.stringify([next.query, next.filters]);
     searchController.current?.abort(); resetSelection();
     const controller = new AbortController(), turn = ++searchTurn.current;
     searchController.current = controller;
@@ -85,11 +90,33 @@ function MobilePieceWorkspace({ sector }) {
       if (data.sector_id !== sector.id || data.sector_generation !== sector.generation) throw new Error('O setor mudou. Faça uma nova busca.');
       setResult(data);
       // A single search candidate may be inspected immediately; saving/printing still needs explicit confirmation.
-      if (data.rows.length === 1 && !data.has_more) void choose(data.rows[0]);
+      if (data.rows.length === 1 && !data.has_more) void choose(data.rows[0], { automatic });
     } catch (cause) { if (alive.current && turn === searchTurn.current && !controller.signal.aborted) setError(cause.message || 'Não foi possível consultar as peças.'); }
     finally { if (alive.current && turn === searchTurn.current) setBusy(false); }
   };
   searchAction.current = search;
+  useEffect(() => {
+    if (saveLock.current) return undefined;
+    const active = filters.measure_search || filters.name || measureFields.some(([field]) => filters[field]);
+    if (!active) {
+      if (hadAutomatic.current) { searchController.current?.abort(); searchTurn.current++; setBusy(false); setResult(null); setRequest(null); resetSelection(); automaticKey.current = null; }
+      hadAutomatic.current = false; return undefined;
+    }
+    hadAutomatic.current = true;
+    try {
+      if (automaticKey.current === JSON.stringify([query.trim(), buildMobilePieceFilters(filters)])) return undefined;
+    } catch (cause) { searchController.current?.abort(); searchTurn.current++; automaticKey.current = null; setBusy(false); setError(cause.message); setResult(null); setRequest(null); resetSelection(); return undefined; }
+    searchController.current?.abort(); searchTurn.current++; automaticKey.current = null; setBusy(false); setResult(null); setRequest(null); setError(''); resetSelection();
+    const timeout = setTimeout(() => {
+      try {
+        const next = { query: query.trim(), filters: buildMobilePieceFilters(filters), origin: reference.origin };
+        if (next.query && next.query.length < 3 || filters.name && filters.name.trim().length < 2) return;
+        const key = JSON.stringify([next.query, next.filters]);
+        if (automaticKey.current !== key) void searchAction.current(next, 0, { automatic: true });
+      } catch (cause) { setError(cause.message); setResult(null); }
+    }, 400);
+    return () => clearTimeout(timeout);
+  }, [filters, query, reference.origin]);
   const submit = event => {
     event.preventDefault();
     try {
@@ -104,16 +131,18 @@ function MobilePieceWorkspace({ sector }) {
     searchController.current?.abort(); detailController.current?.abort();
     searchTurn.current += 1; detailTurn.current += 1;
     setBusy(false); setDetailsBusy(false); setResult(null); setRequest(null); setSelected(null); setSnapshot(null); printer.current = null;
-    setCaptureOpen(false); setQuery(value.query || ''); setFilters(value.filters || {}); setFiltersOpen(false);
+    hadAutomatic.current = false;
+    setCaptureOpen(false); setQuery(value.query || ''); setFilters({ ...(value.filters || {}), ...(value.measureSearch ? { measure_search: value.measureSearch } : {}) }); setFiltersOpen(false);
     setReference({ origin: value.origin, unassignedCodes: value.unassignedCodes || [], suggestedFilters: value.suggestedFilters || {} });
     setConfirmed(false); setError(''); setSaveState('idle'); setSaveFeedback(''); setRecipientIds([]);
     try {
-      const next = { query: (value.query || '').trim(), filters: buildMobilePieceFilters(value.filters || {}), origin: value.origin };
+      const next = { query: (value.query || '').trim(), filters: buildMobilePieceFilters({ ...(value.filters || {}), ...(value.measureSearch ? { measure_search: value.measureSearch } : {}) }), origin: value.origin };
       if (next.query || Object.keys(next.filters).length) void searchAction.current(next);
       else setFiltersOpen(true);
     } catch (cause) { setError(cause.message); setFiltersOpen(true); }
   }, []);
-  const choose = async piece => {
+  const choose = async (piece, { automatic = false } = {}) => {
+    preserveInputFocus.current = automatic;
     if (printLock.current || saveLock.current) return;
     detailController.current?.abort(); const controller = new AbortController(), turn = ++detailTurn.current;
     detailController.current = controller;
@@ -165,8 +194,11 @@ function MobilePieceWorkspace({ sector }) {
     <header><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Consulta no setor {sector.name}</p><h1 className="mt-1 flex items-center gap-2 text-2xl font-bold"><PackageSearch className="h-7 w-7 text-primary" />Localizar peça</h1><p className="mt-2 text-sm text-muted-foreground">Busque por medidas, código, lote ou pedido e confira os dados das peças encontradas. Você também pode salvar a etiqueta para imprimir no computador.</p><Link to="/etiquetas-salvas" className="mt-2 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-primary underline"><ListChecks className="h-4 w-4" />Etiquetas salvas da minha conta</Link></header>
     <form onSubmit={submit} className="space-y-3 rounded-2xl border border-border bg-card p-4">
       <label className="block space-y-2 text-sm font-semibold">Código, lote, pedido ou descrição<Input autoComplete="off" maxLength={120} placeholder="Rastreabilidade, usinagem, nome, cliente…" value={query} onChange={event => { setQuery(event.target.value); setConfirmed(false); }} className="min-h-12 text-base" /></label>
+      <label className="block space-y-2 text-sm font-semibold">Descrição da peça<Input aria-label="Descrição da peça" placeholder="Ex.: painel ou pra inf dir" autoComplete="off" maxLength={80} value={filters.name || ''} onChange={event => { setFilters(previous => ({ ...previous, name: event.target.value })); setConfirmed(false); }} className="min-h-12 text-base" /></label>
+      <label className="block space-y-2 text-sm font-semibold">Buscar por medidas<Input aria-label="Buscar por medidas" placeholder="Ex.: 500x150.75x150,75mm" type="search" maxLength={120} autoComplete="off" value={filters.measure_search || ''} onChange={event => { setFilters(previous => ({ ...previous, measure_search: event.target.value })); setConfirmed(false); }} className="min-h-12 text-base" /><span className="block text-xs font-normal text-muted-foreground">Os resultados atualizam enquanto você digita. Aceita medidas completas ou parciais, x, ×, mm, ponto e vírgula.</span></label>
+      <Button type="button" variant="outline" className="min-h-12 w-full gap-2" onClick={() => { setCaptureMode('measures'); setCaptureOpen(true); }}><Camera className="h-4 w-4" />Buscar medidas por foto</Button>
       <fieldset className="min-w-0 space-y-3 rounded-xl border border-border p-3"><legend className="px-1 text-sm font-semibold">Medidas da peça (mm)</legend><div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-3">{measureFields.map(([field, label]) => <label key={field} className="block min-w-0 space-y-1 text-xs font-medium">{label}<Input aria-label={label} inputMode="decimal" autoComplete="off" enterKeyHint="search" maxLength={80} value={filters[field] || ''} onChange={event => { setFilters(previous => ({ ...previous, [field]: event.target.value })); setConfirmed(false); }} className="min-h-12 min-w-0 text-base" /></label>)}</div><p className="text-xs text-muted-foreground">Preencha uma ou mais medidas e toque Consultar. Não é necessário informar um código. Aceita decimais com vírgula, como 18,5.</p></fieldset>
-      <div className="grid grid-cols-2 gap-2"><Button type="submit" disabled={busy} className="min-h-12 gap-2">{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}Consultar</Button><Button type="button" variant="outline" className="min-h-12 gap-2" onClick={() => setCaptureOpen(true)}><Camera className="h-4 w-4" />Ler etiqueta</Button></div>
+      <div className="grid grid-cols-2 gap-2"><Button type="submit" disabled={busy} className="min-h-12 gap-2">{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}Consultar</Button><Button type="button" variant="outline" className="min-h-12 gap-2" onClick={() => { setCaptureMode('label'); setCaptureOpen(true); }}><Camera className="h-4 w-4" />Ler etiqueta</Button></div>
       <Button type="button" variant="ghost" aria-expanded={filtersOpen} className="min-h-11 w-full justify-between" onClick={() => setFiltersOpen(value => !value)}><span className="flex items-center gap-2"><SlidersHorizontal className="h-4 w-4" />Outros filtros</span><span>{filtersOpen ? 'Ocultar' : 'Abrir'}</span></Button>
       {filtersOpen && <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{additionalFields.map(([field, label]) => <label key={field} className="space-y-1 text-xs font-medium">{label}<Input aria-label={label} inputMode="text" maxLength={80} value={filters[field] || ''} onChange={event => { setFilters(previous => ({ ...previous, [field]: event.target.value })); setConfirmed(false); }} className="min-h-11 text-base" /></label>)}<p className="col-span-2 text-xs text-muted-foreground sm:col-span-3">Os filtros preenchidos se combinam com as medidas. Informe lote ou pedido para restringir os resultados, se necessário.</p></div>}
       {extracted && <div role="note" className="space-y-2 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-xs"><p>Referências extraídas da etiqueta: confira possíveis erros de leitura. A busca começa pela referência principal; textos adicionais ficam como sugestões para evitar que um erro de leitura esconda a peça.</p>{reference.unassignedCodes.length > 0 && <div className="flex flex-wrap gap-2"><span>Consultar outro código identificado:</span>{reference.unassignedCodes.map(code => <button key={code} type="button" className="min-h-11 break-all rounded border border-border px-2 py-1 font-mono" onClick={() => onReference({ ...reference, query: code, filters: {} })}>{code}</button>)}</div>}
@@ -177,7 +209,7 @@ function MobilePieceWorkspace({ sector }) {
     </form>
     {error && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm">{error}</p>}
     {busy && <p role="status" className="text-sm text-muted-foreground">Consultando somente as peças autorizadas deste setor…</p>}
-    {result && <section ref={resultAnchor} tabIndex={-1} className="scroll-mt-4 space-y-3 focus:outline-none" aria-label="Resultados da busca"><div><h2 className="font-bold">{result.match_kind === 'exact_identifier' && !extractedResult ? 'Identificador exato localizado' : 'Candidatos para conferência'}</h2><p className="text-xs text-muted-foreground">{result.rows.length} peças nesta página da última busca.{extractedResult && ' Mesmo uma referência extraída com resultado único precisa ser conferida.'}{result.rows.length > 1 && ' Há mais de uma peça: confira lote, pedido, cliente e medidas.'}</p>{measureFields.some(([field]) => request.filters[field] !== undefined) && <p className="mt-1 text-sm font-medium">Medidas consultadas: {measureFields.filter(([field]) => request.filters[field] !== undefined).map(([field, label]) => `${label.replace(' (mm)', '')}: ${Number(request.filters[field]).toLocaleString('pt-BR', { useGrouping: false, maximumFractionDigits: 6 })} mm`).join(' · ')}</p>}</div>
+    {result && <section ref={resultAnchor} tabIndex={-1} className="scroll-mt-4 space-y-3 focus:outline-none" aria-label="Resultados da busca"><div><h2 className="font-bold">{result.match_kind === 'exact_identifier' && !extractedResult ? 'Identificador exato localizado' : 'Candidatos para conferência'}</h2><p className="text-xs text-muted-foreground">{result.rows.length} peças nesta página da última busca.{extractedResult && ' Mesmo uma referência extraída com resultado único precisa ser conferida.'}{result.rows.length > 1 && ' Há mais de uma peça: confira lote, pedido, cliente e medidas.'}</p>{request.filters.measure_search && <p className="mt-1 text-sm font-medium">Medidas consultadas: {request.filters.measure_search}</p>}{request.filters.name && <p className="mt-1 text-sm font-medium">Descrição consultada: {request.filters.name}</p>}{measureFields.some(([field]) => request.filters[field] !== undefined) && <p className="mt-1 text-sm font-medium">Medidas consultadas: {measureFields.filter(([field]) => request.filters[field] !== undefined).map(([field, label]) => `${label.replace(' (mm)', '')}: ${Number(request.filters[field]).toLocaleString('pt-BR', { useGrouping: false, maximumFractionDigits: 6 })} mm`).join(' · ')}</p>}</div>
       {result.rows.length ? <div className="grid gap-3 sm:grid-cols-2">{result.rows.map(row => <PieceCard key={row.id} piece={row} selected={selected === row.id} onSelect={choose} />)}</div> : <p role="status" className="rounded-xl border border-dashed border-border p-5 text-sm">Nenhuma peça corresponde aos dados informados no setor atual. Confira a referência ou reduza os filtros.</p>}
       {(request.offset > 0 || result.has_more) && <div className="flex flex-wrap items-center justify-between gap-2 text-xs"><span>Página {Math.floor(request.offset / PAGE_SIZE) + 1}</span><div className="flex gap-2"><Button type="button" variant="outline" disabled={busy || request.offset === 0} onClick={() => search(request, Math.max(0, request.offset - PAGE_SIZE))}><ChevronLeft className="mr-1 h-4 w-4" />Anterior</Button><Button type="button" variant="outline" disabled={busy || !result.has_more || request.offset + PAGE_SIZE > MAX_OFFSET} onClick={() => search(request, request.offset + PAGE_SIZE)}>Próxima<ChevronRight className="ml-1 h-4 w-4" /></Button></div></div>}
       {result.has_more && request.offset + PAGE_SIZE > MAX_OFFSET && <p className="text-sm text-muted-foreground">Refine lote, pedido ou descrição para continuar. A consulta limita páginas para manter o carregamento rápido.</p>}
@@ -193,7 +225,7 @@ function MobilePieceWorkspace({ sector }) {
         {printFeedback && <p role="status" className="text-sm text-muted-foreground">{printFeedback}</p>}
       </>}
     </section>}
-    <Dialog open={captureOpen} onOpenChange={setCaptureOpen}><DialogContent className="max-h-[90dvh] max-w-xl overflow-y-auto p-4 [&>button:last-child]:hidden"><DialogHeader className="sr-only"><DialogTitle>Leitura da etiqueta</DialogTitle><DialogDescription>Leitura local por câmera ou foto para preparar uma busca revisável.</DialogDescription></DialogHeader>{captureOpen && <Suspense fallback={loadingNote}><MobilePieceCapture onReference={onReference} onClose={() => setCaptureOpen(false)} /></Suspense>}</DialogContent></Dialog>
+    <Dialog open={captureOpen} onOpenChange={setCaptureOpen}><DialogContent className="max-h-[90dvh] max-w-xl overflow-y-auto p-4 [&>button:last-child]:hidden"><DialogHeader className="sr-only"><DialogTitle>Leitura da etiqueta</DialogTitle><DialogDescription>Leitura local por câmera ou foto para preparar uma busca revisável.</DialogDescription></DialogHeader>{captureOpen && <Suspense fallback={loadingNote}><MobilePieceCapture mode={captureMode} onReference={onReference} onClose={() => setCaptureOpen(false)} /></Suspense>}</DialogContent></Dialog>
   </main>;
 }
 
@@ -203,4 +235,5 @@ export default function MobilePieceConsultation() {
   if (!sector?.id || workspace.switching) return <p role="status" className="p-5 text-sm text-muted-foreground">Selecione e valide um setor para consultar as peças.</p>;
   return <MobilePieceWorkspace key={`${sector.id}:${sector.generation}`} sector={sector} />;
 }
+
 

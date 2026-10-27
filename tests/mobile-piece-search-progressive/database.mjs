@@ -1,0 +1,102 @@
+import { parsePieceMeasureSearch } from '../../src/lib/pieceMeasureSearch.mjs';
+import fs from 'node:fs/promises';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import { PGlite } from '@electric-sql/pglite';
+
+const read = file => fs.readFile(new URL(file, import.meta.url), 'utf8');
+const contract = JSON.parse(await read('../mobile-piece-search-input/contract.json'));
+const previousContract = JSON.parse(await read('../mobile-piece-search/fixtures/contract.json'));
+const auth = JSON.parse(await read('../mobile-piece-search/fixtures/auth-sources.json'));
+const migration = await read(`../../supabase/migrations/${contract.migration}`);
+const rollback = await read(`../../supabase/rollbacks/${contract.migration}`);
+const db = new PGlite();
+const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const actor = id(1), admin = id(2), inactive = id(3), noPage = id(4), A = id(900), B = id(901);
+const order = id(200), lot = id(100), batch = id(300), target = id(1000);
+let checks = 0;
+const eq = (actual, expected, name) => { assert.deepEqual(actual, expected, name); checks++; };
+const scalar = async (sql, args = []) => Object.values((await db.query(sql, args)).rows[0])[0];
+const select = async (who = actor, sector = A, role = 'authenticated', claimRole = role) => {
+  await db.exec('RESET ROLE');
+  await db.query("SELECT set_config('request.jwt.claim.sub',$1,false),set_config('request.jwt.claim.role',$2,false),set_config('request.headers',$3,false)",
+    [who ?? '', claimRole ?? '', JSON.stringify(sector ? { 'x-client-info': `acprod-workspace/1/${sector}` } : {})]);
+  if (role) await db.exec(`SET ROLE ${role}`);
+};
+const query = async (q = '', filters = {}, limit = 20, offset = 0) => scalar('SELECT public.search_mobile_pieces_v1($1,$2::jsonb,$3,$4)', [q, JSON.stringify(filters), limit, offset]);
+const reject = async (fn, code, label) => {
+  await db.exec('BEGIN'); let error;
+  try { await fn(); } catch (e) { error = e; }
+  await db.exec('ROLLBACK'); eq(error?.code, code, label);
+};
+const inner = text => text.replace(/^BEGIN;$/m, '').replace(/^COMMIT;$/m, '');
+const snapshot = () => scalar("SELECT jsonb_agg(to_jsonb(p) ORDER BY id) FROM public.production_pieces p");
+const catalog = () => scalar("SELECT jsonb_agg(to_jsonb(p) ORDER BY tablename,policyname) FROM pg_policies p WHERE schemaname='public'");
+const metadata = () => scalar("SELECT to_jsonb(p)-'prosrc' FROM pg_proc p WHERE oid='public.search_mobile_pieces_v1(text,jsonb,integer,integer)'::regprocedure");
+const piece = async (n, overrides = {}) => {
+  const data = { id:id(n), piece_uid:`UID-${n}`, traceability_code:`0000${n}`, piece_code:'ITEM-A', piece_name:'FR DE GAV SORRENTO LINEAR', description:'Frente gaveta', material:'MDF Gianduia Trama', color:'GIANDUIA TRAMA', length:560, width:169, height:null, thickness:18, machining_side_a:'LAT_ESQ_560', machining_side_b:'LAT_DIR_169', machining_code:'LAT_ESQ_560', lot_id:lot, production_order_id:order, pcp_import_batch_id:batch, general_lot_code:null, order_number:null, customer_name:null, status:'completed', current_stage:'completed', route_steps:['cut','edge','packaging'], completed_steps:['cut',null,'edge','packaging'], is_replacement:false, is_active:false, fixture_sector:A, fixture_cell:'A', ...overrides };
+  const keys = Object.keys(data);
+  await db.query(`INSERT INTO public.production_pieces(${keys.join(',')}) VALUES(${keys.map((_,i)=>`$${i+1}`).join(',')})`, Object.values(data));
+};
+try {
+  eq(crypto.createHash('sha256').update(migration).digest('hex'), contract.migration_sha256, 'frozen migration');
+  eq(crypto.createHash('sha256').update(rollback).digest('hex'), contract.rollback_sha256, 'frozen rollback');
+  await db.exec(await read('../mobile-piece-search/fixtures/schema.sql'));
+  for (const f of auth) await db.exec(f.definition);
+  for (const table of ['production_pieces','production_lots','production_orders','promob_import_batches']) await db.exec(`CREATE POLICY cell_read ON public.${table} FOR SELECT TO authenticated USING(private.fixture_cell_visible(fixture_cell)); CREATE POLICY sector_read ON public.${table} AS RESTRICTIVE FOR SELECT TO authenticated USING(fixture_sector=private.ws_requested_sector())`);
+  await db.query('INSERT INTO public.sectors VALUES($1,true),($2,true)', [A,B]);
+  await db.query(`INSERT INTO public.profiles VALUES($1,'viewer',true,'{"view_order_consultation":true}',ARRAY['A']),($2,'admin',true,'{}',ARRAY[]::text[]),($3,'viewer',false,'{"view_order_consultation":true}',ARRAY['A']),($4,'viewer',true,'{"view_order_consultation":false}',ARRAY['A'])`, [actor,admin,inactive,noPage]);
+  await db.query('INSERT INTO public.sector_profiles VALUES($1,$2),($1,$3)', [actor,A,B]);
+  await db.query("INSERT INTO public.production_orders VALUES($1,'PED-123','123','CLIENT-555','SYS-998','NILTON DE OLIVEIRA CAMPOS','NILTON MOVEIS','NILTON LTDA',$2,'A')", [order,A]);
+  await db.query("INSERT INTO public.production_lots VALUES($1,'FILHO-001','15944',NULL,NULL,$2,NULL,$3,$4,'A')", [lot,order,batch,A]);
+  await db.query("INSERT INTO public.promob_import_batches VALUES($1,'15944',true,'2026-10-22T12:00:00Z',$2,'A')", [batch,A]);
+  await piece(1000);
+  await piece(1001,{traceability_code:'FOREIGN-0001',fixture_sector:B});
+  await piece(1002,{traceability_code:'HIDDEN-0001',fixture_cell:'B'});
+  await piece(1003,{traceability_code:'A_%/Z',piece_name:'literal identity'});
+  await piece(1004,{traceability_code:'CLIENTE:',piece_name:'label-looking identifier'});
+  await piece(1006,{piece_code:'FUN2.500X986,5X6',traceability_code:'MACH-LIKE-MEASURES'});
+  await piece(1010,{piece_uid:'ACTUAL-SHAPED-DIMENSIONS',traceability_code:'REAL-SHAPED-CODE',length:2500,width:986.5,thickness:6});
+  await piece(1005,{traceability_code:'OTHER-CODE',piece_code:'FUN01.000232339',piece_name:'UNRELATED BLUE ADJECTIVE',color:'AZUL',material:'MDF Azul',length:900,width:400,thickness:15,machining_side_a:'PROGRAM_OTHER',machining_side_b:null,machining_code:'PROGRAM_OTHER'});
+  await db.exec(await read(`../../supabase/migrations/${previousContract.migration}`));
+
+  await db.exec(await read('../../supabase/migrations/20261023155347_mobile_piece_search_input_terms.sql'));
+  const before=await snapshot(), policies=await catalog();
+  await select();
+  const stableInputs=[['00001000',{}],['UID-1000',{}],['FR GAV',{}],['NILTON',{}],['',{length:560,width:169,thickness:18}],['',{length:169,width:560,thickness:18}],['',{name:'FR GAV'}],['HIDDEN-0001',{}],['FOREIGN-0001',{}]];
+  const previous=[];for(const [q,f] of stableInputs)previous.push(await query(q,f));
+  await db.exec('RESET ROLE');
+  await db.exec(await read('../../supabase/migrations/20261027003421_mobile_progressive_measure_search.sql'));
+  eq(await snapshot(),before,'migration preserves production rows');eq(await catalog(),policies,'RLS unchanged');
+  await select();for(let i=0;i<stableInputs.length;i++)eq(await query(...stableInputs[i]),previous[i],'legacy response preserved');
+  await db.exec('RESET ROLE');
+  for(const q of ['', '5','500','500x','500x150','500x150.','500x150,75','500x150.75x150,75mm','500 × 150,75 × 150.75 MM','500 150.75 150,75 mm','000500x0150.75','0','0,75','500xx150','500x0x15','500xNaN','1e3x150','500x150;drop','500x150mm','500x150.00']) eq(await scalar('select private.parse_piece_measure_search_v1($1)',[q]),parsePieceMeasureSearch(q),'JS/SQL grammar '+q);
+  await piece(2000,{piece_name:'PAINEL 500X150.75X150,75MM',length:500,width:150.75,thickness:150.75,is_active:true});
+  await piece(2001,{piece_name:'PRATELEIRA INFERIOR DIREITA',length:500,width:150.75,thickness:18,is_active:true});
+  await piece(2002,{piece_name:'PAINEL 1500x150.75x150.75',length:1500,width:150.75,thickness:150.75,is_active:true});
+  await piece(2003,{piece_name:'PRATELEIRA 500X150.75X150,75MM',length:150.75,width:500,thickness:150.75,is_active:true});
+  await piece(2004,{piece_name:'PAINEL 500X150.75X150,75MM',length:500,width:150.75,thickness:150.75,fixture_sector:B});
+  await piece(2005,{piece_name:'PAINEL 500X150.75X150,75MM',length:500,width:150.75,thickness:150.75,fixture_cell:'B'});
+  await select();
+  const ids=async(search,extra={})=>(await query('',{measure_search:search,...extra})).rows.map(x=>x.id);
+  for(const q of ['500x150','500x150.','500x150,7','500x']) eq(await ids(q),[id(2000),id(2001),id(2003)],'partial '+q);
+  eq(await ids('500x150.75x150,75mm'),[id(2000),id(2003)],'mixed decimals and source axes');
+  eq(await ids('500x150mm'),[],'closed dimensions are exact');
+  eq(await ids('500x150',{name:'pra inf dir'}),[id(2001)],'abbreviated description combines with dimensions');
+  eq((await query('',{name:'painel'})).rows.every(x=>x.piece_name.startsWith('PAINEL')),true,'description terms');
+  const page1=await query('',{measure_search:'500x150'},1,0),page2=await query('',{measure_search:'500x150'},1,1);
+  eq(page1.has_more,true,'pagination remains available');eq(page1.rows[0].id!==page2.rows[0].id,true,'pagination stable');
+  const exact=await query('00002000',{measure_search:'500x150'});eq(exact.match_kind,'exact_identifier','literal physical identity preserved');
+  for(const q of ['500xx150','500x0x15','NaN','500x150;drop']) await reject(()=>query('',{measure_search:q}),'22023','bad dimension '+q);
+  await db.exec('RESET ROLE');
+  eq(await scalar("select prosecdef from pg_proc where oid='public.search_mobile_pieces_v1(text,jsonb,integer,integer)'::regprocedure"),false,'invoker retained');
+  eq(await scalar("select has_function_privilege('anon','private.parse_piece_measure_search_v1(text)','execute')"),false,'private helper restricted');
+  const installedHash=await scalar("select md5(pg_get_functiondef('public.search_mobile_pieces_v1(text,jsonb,integer,integer)'::regprocedure))");
+  const retained=await snapshot();
+  await db.exec(await read('../../supabase/rollbacks/20261027003421_mobile_progressive_measure_search.sql'));
+  eq(await snapshot(),retained,'rollback preserves data');
+  eq(await scalar("select md5(pg_get_functiondef('public.search_mobile_pieces_v1(text,jsonb,integer,integer)'::regprocedure))"),'ec47a838d12d5d13b22255445f53f47d','rollback restores original');
+  await db.exec(await read('../../supabase/migrations/20261027003421_mobile_progressive_measure_search.sql'));
+  eq(await scalar("select md5(pg_get_functiondef('public.search_mobile_pieces_v1(text,jsonb,integer,integer)'::regprocedure))"),installedHash,'reapply');
+  console.log(JSON.stringify({passed:true,checks,installedHash,parity:true,rls:true}));
+} catch(error){console.error(error.stack||error);console.error(JSON.stringify({position:error.position,internalPosition:error.internalPosition,internalQuery:error.internalQuery,where:error.where}));process.exitCode=1;} finally{await db.close();}

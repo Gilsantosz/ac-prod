@@ -54,6 +54,21 @@ beforeEach(() => {
 });
 
 describe('Consulta de Lotes e Pedidos', () => {
+  it('updates the open order by partial mixed-decimal measures and abbreviated descriptions, including PDF scope', async () => {
+    const records = [piece(10, { piece_name: 'PRATELEIRA INFERIOR DIREITA 500X150.75X150,75MM' }), piece(11, { piece_name: 'PAINEL 500X150.75X18MM' }), piece(12, { piece_name: 'PRATELEIRA SUPERIOR 800X250X18MM' })];
+    mocks.load.mockResolvedValue({ ...snapshot(), rows: decorateConsultationPieces(records) });
+    renderPage(`/consulta-pedidos?kind=order&id=${orderId}`);
+    const description = await screen.findByLabelText('Buscar pela descrição da peça');
+    await userEvent.type(screen.getByLabelText('Buscar peça por medidas'), '500x150');
+    expect(screen.getByText(records[0].piece_name)).toBeVisible();
+    expect(screen.queryByText(records[2].piece_name)).not.toBeInTheDocument();
+    await userEvent.type(description, 'pra inf dir');
+    expect(screen.queryByText(records[1].piece_name)).not.toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText('Buscar peça por medidas'), '.75x150,75mm');
+    expect(screen.getByText(records[0].piece_name)).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Baixar PDF', exact: true }));
+    expect(mocks.pdf.mock.lastCall[0].filters).toMatchObject({ measureSearch: '500x150.75x150,75mm', descriptionSearch: 'pra inf dir' });
+  });
   it('opens a unique code match as one piece and exports only that piece until the full order is requested', async () => {
     const found=piece(2,{machining_code:'MOD.0002'});
     const exact={...snapshot(),target:{kind:'piece',id:found.id,code:found.traceability_code,description:found.piece_name,order_id:orderId},rows:decorateConsultationPieces([found])};
@@ -112,7 +127,7 @@ describe('Consulta de Lotes e Pedidos', () => {
     await user.clear(modal.getByLabelText('Primeira etiqueta')); await user.type(modal.getByLabelText('Primeira etiqueta'), '201');
     await user.clear(modal.getByLabelText('Última etiqueta')); await user.type(modal.getByLabelText('Última etiqueta'), '261');
     await user.click(modal.getByRole('button', { name: 'Baixar etiquetas' }));
-    expect(mocks.labels).toHaveBeenCalledWith(expect.objectContaining({ sector: mocks.workspace.context, filters: { category: 'sorrento', status: 'all', population: 'original', measureSearch: '' } }), { start: 201, end: 261, print: false, feedOrientation: 'wide' });
+    expect(mocks.labels).toHaveBeenCalledWith(expect.objectContaining({ sector: mocks.workspace.context, filters: { category: 'sorrento', status: 'all', population: 'original', measureSearch: '', descriptionSearch: '' } }), { start: 201, end: 261, print: false, feedOrientation: 'wide' });
     expect(mocks.labels.mock.calls[0][0].snapshot.rows).toHaveLength(261);
     expect(await modal.findByRole('status')).toHaveTextContent('105 × 90 mm');
     mocks.labels.mockResolvedValueOnce({ records: 61, printed: true });
@@ -194,7 +209,7 @@ describe('Consulta de Lotes e Pedidos', () => {
     expect(within(dialog).getAllByText('001234', { exact: true }).length).toBeGreaterThan(0);
     expect(within(dialog).getAllByText('00000001', { exact: true })).toHaveLength(2);
     expect(within(dialog).getAllByText('LAT01.000728481', { exact: true })).toHaveLength(2);
-    expect(within(dialog).getByText('Painel Tamburato')).toBeInTheDocument();
+    expect(within(dialog).getAllByText('Painel Tamburato').length).toBeGreaterThan(0);
     expect(within(dialog).getByRole('link', { name: 'Abrir na Rastreabilidade' })).toHaveAttribute('href', '/rastreabilidade?tab=search&q=00000001');
   });
 
@@ -361,4 +376,5 @@ describe('Consulta de Lotes e Pedidos', () => {
     expect(within(screen.getByRole('region', { name: 'Orientação de embalagem' })).getByText('Painel Edi deve receber embalagem padrão.')).toBeInTheDocument();
   });
 });
+
 

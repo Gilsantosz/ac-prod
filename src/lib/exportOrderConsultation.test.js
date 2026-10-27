@@ -45,6 +45,19 @@ beforeEach(() => { mocks.docs.length = 0; mocks.drawings.length = 0; mocks.gate 
 afterEach(() => { sectorRuntime.reset(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe('PDF da consulta com os filtros da página', () => {
+  it('exports the same abbreviated description and progressive dimensions as the page', async () => {
+    const source = input([
+      piece(1, { piece_name: 'Prateleira inferior direita', length: 500, width: 150.75 }),
+      piece(2, { piece_name: 'Painel', length: 500, width: 150.75 }),
+      piece(3, { piece_name: 'Prateleira inferior direita', length: 500, width: 159 }),
+    ]);
+    source.filters = { measureSearch: '500x150', descriptionSearch: 'pra inf dir' };
+    const report = buildOrderConsultationReport(source);
+    expect(report.rows.map(row => row.name)).toEqual(['Prateleira inferior direita']);
+    expect(report.quantity).toBe(2);
+    expect(report.filters.description).toBe('pra inf dir');
+    expect(report.rows.length).toBe(buildConsultationView(source.snapshot, source.filters).filtered_records);
+  });
   it('removes the requested explanatory block and includes the complete vector drawing beside the piece data', async () => {
     const report = buildOrderConsultationReport(input([piece(1, { machining_side_a: 'BAS00271586A', machining_side_b: 'BAS00271586B' })]));
     const loadDrawing = vi.fn(async () => ({ width: 200, height: 180, rects: [[20,10,160,3],[0,150,200,30]] }));
@@ -94,7 +107,7 @@ describe('PDF da consulta com os filtros da página', () => {
     expect(report.quantity).toBe(62);
     expect(report.rows[0]).toMatchObject({ order: '00145898', traceability: '000000000001' });
     expect(report.rows.at(-1).traceability).toBe('000000000061');
-    expect(report.filters).toEqual({ composition: 'Peças originais', category: 'Sorrento', status: 'Não concluídas', measures: 'Todas' });
+    expect(report.filters).toEqual({ composition: 'Peças originais', category: 'Sorrento', status: 'Não concluídas', measures: 'Todas', description: 'Todas' });
     expect(report.target).toBe('Lote geral / carga 00015855');
     expect(report.filename).toContain('original-sorrento-pending.pdf');
     source.filters.population = 'replacement';
@@ -253,4 +266,5 @@ it('não corta material e cor longos quando a peça continua em outra página',a
  expect(doc.getNumberOfPages()).toBeGreaterThan(1);
  expect(content.includes('FIM_MATERIAL')).toBe(true);expect(content.includes('FIM_COR')).toBe(true);
 });
+
 

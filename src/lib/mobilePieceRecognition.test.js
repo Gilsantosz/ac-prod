@@ -15,7 +15,7 @@ describe('referências locais de etiqueta para consulta móvel', () => {
   });
   it('does not manufacture dimensions, color or customer from a photo description or partial label', () => {
     const result = parsePieceLabelText('PAINEL BRANCO\n700 x 590 x 15\n01/01');
-    expect(result.filters).toEqual({}); expect(result.hasReferences).toBe(false);
+    expect(result.filters).toEqual({}); expect(result.hasReferences).toBe(true); expect(result.measureCandidates).toEqual(['700x590x15mm']);
     expect(result.fields.customer).toBeUndefined();
   });
   it('retains a partial labeled description without inventing missing fields or repairing OCR zero/O', () => {
@@ -59,3 +59,4 @@ describe('referências locais de etiqueta para consulta móvel', () => {
     expect(parsePieceLabelText('Cliente: CLIENTE TESTE\nPeça: LATERAL\nMaterial: MDF').filters).toEqual({ customer: 'CLIENTE TESTE' });
   });
 });
+

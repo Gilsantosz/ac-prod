@@ -26,11 +26,11 @@ export function buildOrderConsultationReport({ snapshot, sector, filters = {}, g
       !sector?.id || snapshot.sector_id !== sector.id) {
     throw new Error('Atualize a consulta no setor atual antes de gerar o PDF.');
   }
-  const { category = 'all', status = 'all', population = 'original', measureSearch = '' } = filters;
+  const { category = 'all', status = 'all', population = 'original', measureSearch = '', descriptionSearch = '' } = filters;
   if (!Object.hasOwn(CATEGORIES, category) || !Object.hasOwn(STATUSES, status) || !Object.hasOwn(POPULATIONS, population)) {
     throw new Error('Filtros inválidos. Atualize a consulta antes de gerar o PDF.');
   }
-  const selected = filterConsultationRows(snapshot, { category, status, population, measureSearch });
+  const selected = filterConsultationRows(snapshot, { category, status, population, measureSearch, descriptionSearch });
   assertReportRowLimit({ tables: [{ rows: selected }] }, 'pdf');
   const rows = selected.map(piece => ({
     drawingIdentity: !piece.is_documented_missing || piece.physical_identity_available ? {
@@ -63,7 +63,7 @@ export function buildOrderConsultationReport({ snapshot, sector, filters = {}, g
     generatedAt: new Date(generatedAt), asOf: new Date(snapshot.as_of),
     target: `${KIND_LABELS[snapshot.target.kind]} ${text(snapshot.target.code)}`,
     description: text(snapshot.target.description), sector: text(sector.name) || 'Setor selecionado',
-    filters: { composition: POPULATIONS[population], category: CATEGORIES[category], status: STATUSES[status], measures: text(measureSearch) || 'Todas' },
+    filters: { composition: POPULATIONS[population], category: CATEGORIES[category], status: STATUSES[status], measures: text(measureSearch) || 'Todas', description: text(descriptionSearch) || 'Todas' },
     quantity: selected.reduce((total, piece) => total + piece.counted_quantity, 0),
     invalidQuantities: selected.filter(piece => !(Number(piece.quantity) > 0)).length,
     archived: snapshot.target.archived === true, rows,
@@ -249,4 +249,5 @@ export async function exportOrderConsultationPdf(input, { print = false } = {}) 
     throw error;
   }
 }
+
 

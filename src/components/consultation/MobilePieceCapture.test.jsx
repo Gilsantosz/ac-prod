@@ -12,10 +12,23 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); });
 describe('captura local para consulta, separada da coleta produtiva', () => {
+  it('reads a measure photo without a barcode, offers the normalized tuple and uses corrected text', async () => {
+    mocks.recognize.mockResolvedValue({ text: '500x150.75x150,75mm', barcodes: [], hasReferences: true });
+    const onReference = vi.fn();
+    render(<MobilePieceCapture mode="measures" onReference={onReference} onClose={vi.fn()} />);
+    await userEvent.upload(screen.getByLabelText('Tirar foto das medidas'), new File(['image'], 'medidas.png', { type: 'image/png' }));
+    expect(await screen.findByRole('button', { name: 'Buscar medidas 500x150.75x150.75mm' })).toBeVisible();
+    expect(mocks.recognize.mock.lastCall[1].preferMeasures).toBe(true);
+    expect(onReference).not.toHaveBeenCalled();
+    await userEvent.clear(screen.getByRole('textbox', { name: 'Texto extraído da etiqueta' }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Texto extraído da etiqueta' }), '500x150,75x18mm');
+    await userEvent.click(screen.getByRole('button', { name: 'Buscar medidas 500x150.75x18mm' }));
+    expect(onReference).toHaveBeenCalledWith({ query: '', filters: {}, measureSearch: '500x150.75x18mm', origin: 'measure_photo' });
+  });
   it('opens neither the camera nor OCR until the user chooses a reading action', () => {
     render(<MobilePieceCapture onReference={vi.fn()} onClose={vi.fn()} />);
     expect(mocks.connect).not.toHaveBeenCalled(); expect(mocks.recognize).not.toHaveBeenCalled();
-    expect(screen.getByText(/uma foto da peça não comprova medidas/)).toBeVisible();
+    expect(screen.getByText(/Uma foto da peça sem medidas legíveis/)).toBeVisible();
   });
   it('disconnects immediately after a barcode, emits a search reference and never rearms for a productive collection', async () => {
     const onReference = vi.fn();
@@ -83,3 +96,4 @@ describe('captura local para consulta, separada da coleta produtiva', () => {
     await userEvent.upload(input, new File(['two'], 'two.jpg', { type: 'image/jpeg' })); expect(revoke).toHaveBeenCalledWith('blob:photo-1'); page.unmount(); expect(revoke).toHaveBeenCalledWith('blob:photo-2');
   });
 });
+

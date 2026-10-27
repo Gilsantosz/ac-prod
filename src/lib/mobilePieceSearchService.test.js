@@ -17,6 +17,13 @@ beforeEach(() => {
   mocks.data = payload(); mocks.error = null; mocks.calls = []; mocks.pending = null; mocks.signal = null;
 });
 describe('mobile piece search service', () => {
+  it('sends normalized compound measurements and abbreviated description in one bounded authorized request', async () => {
+    mocks.data = payload({ match_kind: 'candidates', exact_piece_id: null });
+    await searchMobilePieces(args({ query: '', filters: { measure_search: '500x150.75x150,75mm', name: 'pra inf dir' } }));
+    expect(mocks.calls).toEqual([{ name: 'search_mobile_pieces_v1', args: { p_query: '', p_filters: { measure_search: '500x150.75x150.75mm', name: 'pra inf dir' }, p_limit: 20, p_offset: 0 } }]);
+    await expect(searchMobilePieces(args({ query: '', filters: { measure_search: '500xx150' } }))).rejects.toThrow();
+    expect(mocks.calls).toHaveLength(1);
+  });
   it('uses exactly one bounded RPC with current scope and no table/full-history fetch', async () => {
     const result = await searchMobilePieces(args());
     expect(mocks.calls).toEqual([{ name: 'search_mobile_pieces_v1', args: { p_query: '00001000', p_filters: {}, p_limit: 20, p_offset: 0 } }]);
@@ -87,3 +94,4 @@ describe('mobile piece search service', () => {
     expect(mocks.calls).toHaveLength(1);
   });
 });
+

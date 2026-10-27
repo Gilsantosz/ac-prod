@@ -1,5 +1,6 @@
 /** Pure read model. Never changes production routing, piece counts or scan records. */
-import { matchesConsultationMeasures, parseConsultationMeasureSearch } from './consultationMeasures.mjs';
+import { matchesProgressiveConsultationMeasures } from './consultationMeasures.mjs';
+import { parsePieceMeasureSearch } from './pieceMeasureSearch.mjs';
 export const CONSULTATION_CATEGORIES = [
   ['tamburato', 'Tamburato'], ['sorrento', 'Sorrento'], ['pivotante', 'Pivotante'],
   ['gallardo', 'Gallardo'], ['maranello', 'Maranelo'],
@@ -107,20 +108,22 @@ const matchCategory=(row,code)=>code==='all' || (code==='special' && special(row
   (code==='large' && row.classification.categories.some(tag=>['painel_grande','dimensao_especial'].includes(tag))) || row.classification.categories.includes(code);
 
 // Both the screen and the PDF use this complete filtered population, before pagination.
-export function filterConsultationRows(snapshot,{category='all',status='all',population='original',measureSearch=''}={}) {
-  const measurements = parseConsultationMeasureSearch(measureSearch);
+export function filterConsultationRows(snapshot,{category='all',status='all',population='original',measureSearch='',descriptionSearch=''}={}) {
+  const measurements = parsePieceMeasureSearch(measureSearch);
+  const descriptionTerms = normalize(descriptionSearch).trim().split(/\s+/).filter(Boolean);
   return (snapshot?.rows || []).filter(row=>row.is_replacement===(population==='replacement') && matchCategory(row,category) &&
-    matchesConsultationMeasures(row, measurements) &&
+    matchesProgressiveConsultationMeasures(row, measurements) &&
+    descriptionTerms.every(term => normalize(`${row.piece_name || ''} ${row.description || ''} ${row.source_description || ''}`).includes(term)) &&
     (status==='all' || (status==='review' && row.needs_review) ||
       (status==='pending' && row.progress.state!=='completed') || row.progress.state===status));
 }
 
-export function buildConsultationView(snapshot,{category='all',status='all',population='original',measureSearch='',page=1,pageSize=50}={}) {
+export function buildConsultationView(snapshot,{category='all',status='all',population='original',measureSearch='',descriptionSearch='',page=1,pageSize=50}={}) {
   if (!snapshot?.found) return snapshot;
   const all=snapshot.rows || [];
   const rows=all.filter(row=>row.is_replacement===(population==='replacement'));
   const sum=items=>items.reduce((total,row)=>total+row.counted_quantity,0);
-  const filtered=filterConsultationRows(snapshot,{category,status,population,measureSearch});
+  const filtered=filterConsultationRows(snapshot,{category,status,population,measureSearch,descriptionSearch});
   const size=Math.max(1,Math.min(100,Number(pageSize)||50));
   const current=Math.max(1,Math.min(Math.ceil(filtered.length/size)||1,Math.floor(Number(page)||1)));
   return {...snapshot,population,page:current,page_size:size,
@@ -132,4 +135,5 @@ export function buildConsultationView(snapshot,{category='all',status='all',popu
       categories:Object.fromEntries(CONSULTATION_CATEGORIES.map(([code])=>[code,sum(rows.filter(row=>matchCategory(row,code)))]))},
     filtered_records:filtered.length,filtered_quantity:sum(filtered),rows:filtered.slice((current-1)*size,current*size)};
 }
+
 

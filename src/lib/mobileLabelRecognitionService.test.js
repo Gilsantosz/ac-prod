@@ -11,6 +11,15 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 describe('reconhecimento local e cancelável da etiqueta', () => {
+  it('reads numeric measures from OCR without spending a barcode pass in the measure-photo mode', async () => {
+    const createOcr = vi.fn(() => ({ initialize: async () => {}, recognize: async () => ({ data: { text: '500x150.75x150,75mm' } }), terminate: vi.fn() }));
+    const decodeBarcodes = vi.fn();
+    const reader = createMobileLabelRecognizer({ createOcr, decodeBarcodes });
+    const answer = await reader.recognize(file(), { preferMeasures: true });
+    expect(decodeBarcodes).not.toHaveBeenCalled();
+    expect(answer.measureCandidates).toEqual(['500x150.75x150.75mm']);
+    expect(answer.barcodes).toEqual([]); expect(answer.hasReferences).toBe(true);
+  });
   it('loads no engine until requested, uses same-origin worker assets and releases all resources', async () => {
     const terminate = vi.fn(), initialize = vi.fn(async () => {}), recognize = vi.fn(async () => ({ data: { text: 'Pedido: 00143364\nRastreabilidade: 0010012989' } }));
     const createOcr = vi.fn(() => ({ initialize, recognize, terminate }));
@@ -81,3 +90,4 @@ describe('reconhecimento local e cancelável da etiqueta', () => {
     expect((await reader.recognize(file())).filters).toEqual({ customer: 'TESTE' }); expect(revoke).toHaveBeenCalledWith('blob:local-photo');
   });
 });
+

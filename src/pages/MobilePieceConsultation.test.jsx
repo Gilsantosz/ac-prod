@@ -30,6 +30,45 @@ beforeEach(() => {
   mocks.recipients.mockReset().mockImplementation(async () => ({ rows: [{ id: '00000000-0000-4000-8000-000000000010', name: 'Pessoa autorizada A' }, { id: '00000000-0000-4000-8000-000000000011', name: 'Pessoa autorizada B' }], has_more: false, sector_id: mocks.sector.id, sector_generation: mocks.sector.generation }));
 });
 describe('consulta móvel de peças', () => {
+  it('repeats a previous valid measure search after correcting invalid input', async () => {
+    mocks.search.mockResolvedValue(answer([row, { ...row, id: '00000000-0000-4000-8000-000000000002' }]));
+    mount();
+    const field = screen.getByLabelText('Buscar por medidas');
+    fireEvent.change(field, { target: { value: '500x150' } });
+    await waitFor(() => expect(mocks.search).toHaveBeenCalledTimes(1));
+    fireEvent.change(field, { target: { value: '500xx150' } });
+    expect(screen.queryByRole('button', { name: /Conferir esta peça/ })).not.toBeInTheDocument();
+    fireEvent.change(field, { target: { value: '500x150' } });
+    await waitFor(() => expect(mocks.search).toHaveBeenCalledTimes(2));
+    expect(mocks.search.mock.lastCall[0].filters).toEqual({ measure_search: '500x150' });
+  });
+  it('automatically searches the mixed-decimal tuple and then combines an abbreviated description', async () => {
+    const matched = { ...row, piece_name: 'PRATELEIRA INFERIOR DIREITA 500X150.75X150,75MM', length: 500, width: 150.75, thickness: 150.75 };
+    mocks.search.mockResolvedValue(answer([matched]));
+    mocks.load.mockResolvedValue({ found: true, sector_id: mocks.sector.id, rows: [matched] });
+    mount();
+    await userEvent.type(screen.getByLabelText('Buscar por medidas'), '500x150');
+    await waitFor(() => expect(mocks.search).toHaveBeenCalledTimes(1));
+    expect(mocks.search.mock.lastCall[0]).toMatchObject({ query: '', filters: { measure_search: '500x150' } });
+    expect(await screen.findByRole('button', { name: /Conferir esta peça/ })).toHaveTextContent('500 × 150,75 × 150,75 mm');
+    await userEvent.type(screen.getByLabelText('Buscar por medidas'), '.75x150,75mm');
+    await waitFor(() => expect(mocks.search).toHaveBeenCalledTimes(2));
+    expect(mocks.search.mock.lastCall[0].filters.measure_search).toBe('500x150.75x150.75mm');
+    await userEvent.type(screen.getByLabelText('Descrição da peça'), 'pra inf dir');
+    await waitFor(() => expect(mocks.search).toHaveBeenCalledTimes(3));
+    expect(mocks.search.mock.lastCall[0].filters).toEqual({ measure_search: '500x150.75x150.75mm', name: 'pra inf dir' });
+  });
+  it('applies measurements explicitly selected from a photo with no barcode as a single bounded search', async () => {
+    mocks.captureReference = { query: '', filters: {}, measureSearch: '500x150.75x150.75mm', origin: 'measure_photo' };
+    mount();
+    await userEvent.click(screen.getByRole('button', { name: 'Buscar medidas por foto' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Usar código extraído para revisar' }));
+    expect(await screen.findByRole('button', { name: /Conferir esta peça/ })).toBeVisible();
+    expect(screen.getByLabelText('Buscar por medidas')).toHaveValue('500x150.75x150.75mm');
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 500)); });
+    expect(mocks.search).toHaveBeenCalledTimes(1);
+    expect(mocks.search.mock.lastCall[0]).toMatchObject({ query: '', filters: { measure_search: '500x150.75x150.75mm' } });
+  });
   it('shows editable measures immediately with the phone decimal keyboard and no request until submission', () => {
     mount();
     const group = screen.getByRole('group', { name: 'Medidas da peça (mm)' });
@@ -64,7 +103,7 @@ describe('consulta móvel de peças', () => {
     expect(screen.getByText(/Medidas consultadas:/)).toHaveTextContent('Largura: 96,5 mm');
     expect(mocks.load).not.toHaveBeenCalled();
   });
-  it('retains the submitted measurements in pagination and the result summary when the inputs are edited', async () => {
+  it('refreshes edited measures automatically and paginates the updated result', async () => {
     mocks.search.mockResolvedValue({ ...answer([row, { ...row, id: '00000000-0000-4000-8000-000000000002' }]), has_more: true });
     mount();
     await userEvent.type(screen.getByLabelText('Comprimento (mm)'), '700');
@@ -72,10 +111,11 @@ describe('consulta móvel de peças', () => {
     await screen.findByText(/Medidas consultadas:/);
     await userEvent.clear(screen.getByLabelText('Comprimento (mm)'));
     await userEvent.type(screen.getByLabelText('Comprimento (mm)'), '800');
-    expect(screen.getByText(/Medidas consultadas:/)).toHaveTextContent('Comprimento: 700 mm');
-    await userEvent.click(screen.getByRole('button', { name: /Próxima/ }));
     await waitFor(() => expect(mocks.search).toHaveBeenCalledTimes(2));
-    expect(mocks.search.mock.lastCall[0]).toMatchObject({ query: '', filters: { length: 700 }, offset: 20 });
+    expect(await screen.findByText(/Medidas consultadas:/)).toHaveTextContent('Comprimento: 800 mm');
+    await userEvent.click(screen.getByRole('button', { name: /Próxima/ }));
+    await waitFor(() => expect(mocks.search).toHaveBeenCalledTimes(3));
+    expect(mocks.search.mock.lastCall[0]).toMatchObject({ query: '', filters: { length: 800 }, offset: 20 });
   });
   it('rejects an invalid measure locally and keeps it editable without querying or altering production', async () => {
     mount();

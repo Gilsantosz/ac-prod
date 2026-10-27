@@ -1,3 +1,5 @@
+import { extractPieceMeasureReferences, parsePieceMeasureSearch } from './pieceMeasureSearch.mjs';
+import { formatConsultationMeasures } from './consultationMeasures.mjs';
 const clean = value => String(value ?? '').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim();
 const key = value => clean(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 export const MOBILE_PHOTO_MAX_BYTES = 12 * 1024 * 1024;
@@ -10,8 +12,9 @@ export function assertPiecePhoto(file) {
 }
 
 /** OCR supplies editable references, never an identity decision or a measured physical dimension. */
-export function parsePieceLabelText(value) {
+export function parsePieceLabelText(value, options = {}) {
   const text = clean(value).slice(0, 6000), fields = {};
+  const measureCandidates = extractPieceMeasureReferences(text, options);
   const aliases = [
     ['traceability', /^(?:c[oó]digos?\s+(?:de\s+)?(?:rastreabilidade|rastreio|barras)|rastreabilidade|rastreio)\s*:?\s*/i],
     ['machining', /^(?:c[oó]digos?\s+(?:de\s+)?usinagem|usinagem)(?:\s+(?:lado\s+)?[ab])?\s*:?\s*/i],
@@ -65,20 +68,21 @@ export function parsePieceLabelText(value) {
   // OCR errors in an unrelated description/color must not veto a valid code with an AND filter.
   const filters = query ? {} : fields.order ? { order: fields.order, ...(fields.lot ? { lot: fields.lot } : {}) }
     : fields.lot ? { lot: fields.lot } : fields.customer ? { customer: fields.customer } : fields.name ? { name: fields.name } : {};
-  return { text, fields, filters, suggestedFilters, query, unassignedCodes,
-    hasReferences: Boolean(query || Object.keys(suggestedFilters).length || unassignedCodes.length) };
+  return { text, fields, filters, suggestedFilters, query, unassignedCodes, measureCandidates,
+    hasReferences: Boolean(query || Object.keys(suggestedFilters).length || unassignedCodes.length || measureCandidates.length) };
 }
 
 export function mobilePieceMeasures(piece = {}) {
-  return [piece.length ?? piece.height, piece.width, piece.thickness].map(value => {
-    const amount = Number(value);
-    return value !== null && value !== '' && Number.isFinite(amount) && amount > 0
-      ? amount.toLocaleString('pt-BR', { maximumFractionDigits: 2 }) : '—';
-  }).join(' × ') + ' mm';
+  return formatConsultationMeasures(piece);
 }
 
 export function buildMobilePieceFilters(values = {}) {
   const out = {};
+  if (clean(values.measure_search)) {
+    const parsed = parsePieceMeasureSearch(values.measure_search);
+    if (!parsed) throw new Error("Confira as medidas. Ex.: 500x150.75x150,75mm.");
+    out.measure_search = parsed.normalized;
+  }
   for (const field of ['lot', 'order', 'traceability', 'machining', 'name', 'customer', 'color', 'material']) {
     const value = clean(values[field]);
     if (value.length > 80) throw new Error('Os filtros de texto aceitam até 80 caracteres. Revise o texto extraído, sem cortar um identificador.');
@@ -95,3 +99,4 @@ export function buildMobilePieceFilters(values = {}) {
 
 export const isGeneratedPieceCode = value => /^(?:MARCENARIA-|PCP-SEM-ETIQUETA-)/.test(clean(value));
 export const sameMobileText = (a, b) => key(a) === key(b);
+

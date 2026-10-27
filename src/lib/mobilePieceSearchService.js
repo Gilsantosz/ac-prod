@@ -1,3 +1,4 @@
+import { parsePieceMeasureSearch } from './pieceMeasureSearch.mjs';
 import { supabase } from '@/lib/supabaseClient';
 import { getWorkspaceContext, workspaceError } from '@/lib/sectorWorkspaceRuntime.mjs';
 
@@ -27,9 +28,14 @@ export async function searchMobilePieces({ query = '', filters = {}, limit = MOB
   if (term.length > 120 || (term && term.length < 3) || /[\u0000-\u001f\u007f]/.test(term)) throw invalid();
   const normalizedFilters = {};
   for (const [key, value] of Object.entries(filters)) {
-    if (!TEXT_FILTERS.has(key) && !NUMBER_FILTERS.has(key)) throw invalid();
+    if (key !== 'measure_search' && !TEXT_FILTERS.has(key) && !NUMBER_FILTERS.has(key)) throw invalid();
     if (value === '' || value === null || value === undefined) continue;
-    if (TEXT_FILTERS.has(key)) {
+    if (key === 'measure_search') {
+      if (typeof value !== 'string') throw invalid();
+      const parsed = parsePieceMeasureSearch(value);
+      if (!parsed?.values.length) throw invalid();
+      normalizedFilters[key] = parsed.normalized;
+    } else if (TEXT_FILTERS.has(key)) {
       if (typeof value !== 'string' || !value.trim() || value.trim().length > 80 || /[\u0000-\u001f\u007f]/.test(value)) throw invalid();
       normalizedFilters[key] = value.trim();
     } else {
@@ -75,3 +81,4 @@ export async function searchMobilePieces({ query = '', filters = {}, limit = MOB
 function rowEquals(value, input) {
   return typeof value === 'string' && value === input;
 }
+

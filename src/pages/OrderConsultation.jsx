@@ -32,6 +32,7 @@ import { pieceMaterialAppearance } from '@/lib/pieceMaterialAppearance.mjs';
 import { isAuthAccessDeniedError } from '@/lib/authErrors';
 import { canRequestConsultationReplacements, requestConsultationReplacements, MAX_CONSULTATION_REPLACEMENTS } from '@/lib/consultationReplacementService';
 import { formatConsultationMeasures, parseConsultationMeasureSearch } from '@/lib/consultationMeasures.mjs';
+import { parsePieceMeasureSearch } from '@/lib/pieceMeasureSearch.mjs';
 import QuickLotAccess from '@/components/consultation/QuickLotAccess';
 import DocumentedLabelReview from '@/components/consultation/DocumentedLabelReview';
 import { consultationLabelRows, documentedReferencePreview } from '@/lib/documentedLabelReference.mjs';
@@ -62,6 +63,7 @@ export default function OrderConsultation() {
   const [category, setCategory] = useState('all');
   const [status, setStatus] = useState('all');
   const [measureSearch, setMeasureSearch] = useState('');
+  const [descriptionSearch, setDescriptionSearch] = useState('');
   const [selectedPopulation, setPopulation] = useState('original');
   const [page, setPage] = useState(1);
   const [pieceId, setPieceId] = useState(null);
@@ -104,7 +106,7 @@ export default function OrderConsultation() {
     setSnapshotInvalidation({ scope: reconciliationScope, revision });
     void invalidateExternalPackagingQueries(queryClient);
   }, [queryClient, reconciliationScope, sector?.id, sector?.generation, kind, id, fromPcp]);
-  useEffect(() => { setExportFeedback(null); setLabelsOpen(false); }, [kind, id, sector?.id, sector?.generation, category, status, selectedPopulation, measureSearch]);
+  useEffect(() => { setExportFeedback(null); setLabelsOpen(false); }, [kind, id, sector?.id, sector?.generation, category, status, selectedPopulation, measureSearch, descriptionSearch]);
   const resultRef = useRef(null);
   const [resultRequest, setResultRequest] = useState(0);
   useEffect(() => {
@@ -119,7 +121,7 @@ export default function OrderConsultation() {
     }
     result?.focus({ preventScroll: true });
   }, [resultRequest]);
-  const resetFilters = () => { setCategory('all'); setStatus('all'); setMeasureSearch(''); setPopulation('original'); setPage(1); setPieceId(null); };
+  const resetFilters = () => { setCategory('all'); setStatus('all'); setMeasureSearch(''); setDescriptionSearch(''); setPopulation('original'); setPage(1); setPieceId(null); };
   const ongoing = useQuery({
     queryKey: ['order-consultation-ongoing-lots', sector?.id, sector?.generation, lotPage.after],
     queryFn: ({ signal }) => listOngoingConsultationLots({ after: lotPage.after }, sector.id, signal),
@@ -157,7 +159,7 @@ export default function OrderConsultation() {
   useEffect(() => {
     setMissingExpanded(false); setPage(1); setPieceId(null);
     setCategory('all'); setStatus('all'); setPopulation('original');
-    setMeasureSearch('');
+    setMeasureSearch(''); setDescriptionSearch('');
   }, [reconciliationScope, missingScopeKey, consultationView]);
   useEffect(() => {
     if(validTarget || options.isFetching || options.isError || search?.mode!=='barcode' || search.after || options.data?.sector_id!==sector?.id ||
@@ -172,15 +174,15 @@ export default function OrderConsultation() {
   const snapshotMatchesTarget = Boolean(validTarget && !accessDenied && sector?.id === consultationSnapshot?.sector_id
     && (consultationSnapshot?.found === false || (consultationSnapshot?.target?.kind === kind && consultationSnapshot?.target?.id === id)));
   const data = useMemo(() => snapshotMatchesTarget
-    ? buildConsultationView(consultationSnapshot,{category,status,population,measureSearch,page,pageSize:missingOnly && !missingExpanded ? 3 : 50}) : null,
-    [snapshotMatchesTarget,consultationSnapshot,category,status,population,measureSearch,page,missingOnly,missingExpanded]);
+    ? buildConsultationView(consultationSnapshot,{category,status,population,measureSearch,descriptionSearch,page,pageSize:missingOnly && !missingExpanded ? 3 : 50}) : null,
+    [snapshotMatchesTarget,consultationSnapshot,category,status,population,measureSearch,descriptionSearch,page,missingOnly,missingExpanded]);
   const summary = data?.summary;
   const rows = data?.rows || [];
   const selectedPiece = rows.find(row => row.id === pieceId);
   const selectedAppearance = selectedPiece ? pieceMaterialAppearance(selectedPiece) : null;
-  const availableRows = useMemo(() => snapshotMatchesTarget ? filterConsultationRows(consultationSnapshot, { category, status, population, measureSearch }) : [],
-    [snapshotMatchesTarget, consultationSnapshot, category, status, population, measureSearch]);
-  const selectionScope = `${consultationSelectionKey({ sector, kind, id, category, status, population })}:${consultationView}:${missingScopeKey}:${JSON.stringify(measureSearch)}`;
+  const availableRows = useMemo(() => snapshotMatchesTarget ? filterConsultationRows(consultationSnapshot, { category, status, population, measureSearch, descriptionSearch }) : [],
+    [snapshotMatchesTarget, consultationSnapshot, category, status, population, measureSearch, descriptionSearch]);
+  const selectionScope = `${consultationSelectionKey({ sector, kind, id, category, status, population })}:${consultationView}:${missingScopeKey}:${JSON.stringify([measureSearch, descriptionSearch])}`;
   const currentSelectionScope = useRef(selectionScope);
   currentSelectionScope.current = selectionScope;
   const replacementPermission = useQuery({
@@ -281,7 +283,7 @@ export default function OrderConsultation() {
     detail.refetch();
   };
   const documentInput = ids => {
-    const input = { snapshot: consultationSnapshot, sector, filters: { category, status, population, measureSearch } };
+    const input = { snapshot: consultationSnapshot, sector, filters: { category, status, population, measureSearch, descriptionSearch } };
     return ids === null ? input : buildSelectedConsultationInput(input, availableRows, ids);
   };
   const exportPdf = async (print, ids = null) => {
@@ -469,10 +471,12 @@ export default function OrderConsultation() {
           </select></label>
         </div>
         <section className="rounded-2xl border border-border bg-card p-4" aria-label="Busca de peças por medidas">
+      <label htmlFor="consultation-description-search" className="text-sm font-semibold">Buscar pela descrição da peça neste lote ou pedido</label>
+      <Input id="consultation-description-search" aria-label="Buscar pela descrição da peça" type="search" maxLength={80} placeholder="Ex.: painel ou pra inf dir" value={descriptionSearch} onChange={event => { setDescriptionSearch(event.target.value); setPage(1); setPieceId(null); }} className="my-2 min-w-0 rounded-xl" />
       <label htmlFor="consultation-measure-search" className="text-sm font-semibold">Buscar peça por medidas neste lote ou pedido</label>
-      <div className="mt-2 flex gap-2"><Input id="consultation-measure-search" aria-label="Buscar peça por medidas" aria-describedby="consultation-measure-help" type="search" maxLength={120} placeholder="Ex.: 450x96x15x96 ou 2600x120x18" value={measureSearch} aria-invalid={measureSearch.trim() && parseConsultationMeasureSearch(measureSearch) === null ? true : undefined} onChange={event => applyMeasurements(event.target.value)} className="min-w-0 rounded-xl" />
+      <div className="mt-2 flex gap-2"><Input id="consultation-measure-search" aria-label="Buscar peça por medidas" aria-describedby="consultation-measure-help" type="search" maxLength={120} placeholder="Ex.: 450x96x15x96 ou 2600x120x18" value={measureSearch} aria-invalid={measureSearch.trim() && parsePieceMeasureSearch(measureSearch) === null ? true : undefined} onChange={event => applyMeasurements(event.target.value)} className="min-w-0 rounded-xl" />
         {measureSearch && <Button type="button" variant="outline" onClick={() => applyMeasurements('')}>Limpar medidas</Button>}</div>
-      <p id="consultation-measure-help" className="mt-2 text-xs text-muted-foreground">Informe medidas completas ou parciais na sequência do arquivo. Aceita x, ×, espaços e decimais com ponto ou vírgula. A busca considera todas as peças desta consulta e acompanha o filtro do PDF.</p>
+      <p id="consultation-measure-help" className="mt-2 text-xs text-muted-foreground">Digite medidas completas ou parciais; os resultados atualizam enquanto você digita. Aceita x, ×, espaços, mm e decimais com ponto ou vírgula, inclusive misturados. Ex.: 500x150.75x150,75mm. A busca considera todas as peças desta consulta e acompanha o filtro do PDF.</p>
         </section>
 
         <div aria-label="Seleção de peças" className="space-y-3 border-b border-border/60 bg-secondary/10 p-4">
@@ -623,5 +627,6 @@ function PieceIdentity({ piece, horizontal=false, showLot=false }) {
     {pieceMachiningText(piece) && <div><p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Usinagem</p><p className="break-all font-mono text-xs font-semibold">{pieceMachiningText(piece)}</p></div>}
   </div>;
 }
+
 
 
