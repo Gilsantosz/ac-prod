@@ -24,6 +24,32 @@ beforeEach(() => { command = vi.fn(); close = vi.fn(); saved = vi.fn(); });
 const mount = (props = {}) => render(<MemoryRouter><PeopleVacationWorkflowEditor workspace={{ data: data(), command }} preset={form()} onClose={close} onSaved={saved} filters={{ from: today, to: addCivilDays(today, 120) }} {...props} /></MemoryRouter>);
 
 describe('vacation planning, separate confirmation and revisioned editing', () => {
+  it('approves an emergency date without RH references or acquisition completion', async () => {
+    const incomplete = data();
+    incomplete.config = {};
+    incomplete.calendars = [];
+    incomplete.employers = [];
+    incomplete.vacation_periods[0].acquisition_end = addCivilDays(today, 100);
+    incomplete.vacation_periods[0].validation_status = 'pending';
+    incomplete.vacation_periods[0].available_days = 0;
+    command.mockResolvedValueOnce({ record: { id: 'plan', revision: 2, status: 'requested', ...form() } })
+      .mockResolvedValueOnce({ record: { id: 'plan', revision: 3, status: 'approved', approval_kind: 'emergency' } });
+    mount({ workspace: { data: incomplete, command }, record: { id: 'plan', revision: 1, status: 'draft', ...form() }, prepare: true });
+    expect(screen.getByRole('button', { name: 'Continuar para confirmação' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Continuar para confirmação' }));
+    const confirm = await screen.findByRole('button', { name: 'Confirmar aprovação emergencial' });
+    expect(screen.getByText(/A aprovação será registrada em caráter emergencial/)).toBeVisible();
+    fireEvent.click(screen.getByRole('checkbox', { name: /Conferi as datas/ }));
+    fireEvent.click(confirm);
+    await waitFor(() => expect(close).toHaveBeenCalled());
+    expect(command.mock.calls[1][0]).toMatchObject({ operation: 'approve_visual', payload: { id: 'plan', status: 'approved', emergency: true }, expectedRevision: 2 });
+  });
+  it('allows approval with no acquisition period while keeping the missing reference as an advisory', () => {
+    const incomplete = data(); incomplete.vacation_periods = []; incomplete.config = {};
+    mount({ workspace: { data: incomplete, command }, record: { id: 'plan', revision: 1, status: 'draft', ...form(), period_id: null }, prepare: true });
+    expect(screen.getByRole('button', { name: 'Continuar para confirmação' })).toBeEnabled();
+    expect(screen.getByRole('region', { name: 'Avisos do planejamento' })).toHaveTextContent('não bloqueiam a aprovação');
+  });
   it('includes the selected employee corporate registration when sharing an unsaved simulation', () => {
     mount();
     fireEvent.click(screen.getByRole('button', { name: 'Ver / compartilhar calendário' }));
@@ -59,20 +85,20 @@ describe('vacation planning, separate confirmation and revisioned editing', () =
     command.mockResolvedValueOnce({ record: { id: 'plan', revision: 5, status: 'requested', ...form() } }).mockResolvedValueOnce({ record: { id: 'plan', revision: 6, status: 'approved', ...form() } });
     mount({ record: { id: 'plan', revision: 4, status: 'draft', ...form() }, prepare: true });
     fireEvent.click(screen.getByRole('button', { name: 'Continuar para confirmação' }));
-    const confirm = await screen.findByRole('button', { name: 'Confirmar férias definitivas' });
+    const confirm = await screen.findByRole('button', { name: 'Confirmar aprovação' });
     expect(confirm).toBeDisabled();
     expect(command).toHaveBeenCalledTimes(1);
     expect(command.mock.calls[0][0]).toMatchObject({ operation: 'save', payload: { id: 'plan', status: 'requested' }, expectedRevision: 4 });
     fireEvent.click(screen.getByRole('checkbox', { name: /Conferi as datas/ }));
     fireEvent.click(confirm);
     await waitFor(() => expect(close).toHaveBeenCalled());
-    expect(command.mock.calls[1][0]).toEqual({ entity: 'vacation', operation: 'transition', payload: { id: 'plan', status: 'approved' }, expectedRevision: 5 });
+    expect(command.mock.calls[1][0]).toEqual({ entity: 'vacation', operation: 'approve_visual', payload: { id: 'plan', status: 'approved', emergency: false }, expectedRevision: 5 });
   });
-  it('keeps planning available with incomplete references and never calls an approval', () => {
+  it('allows preparing approval with incomplete references and keeps their warnings visible', () => {
     const incomplete = data(); incomplete.calendars = []; incomplete.config.official_approvals_enabled = false;
     mount({ workspace: { data: incomplete, command }, record: { id: 'plan', revision: 1, status: 'draft', ...form() }, prepare: true });
-    expect(screen.getByRole('button', { name: 'Continuar para confirmação' })).toBeDisabled();
-    expect(screen.getByRole('region', { name: 'Requisitos do lançamento definitivo' })).toHaveTextContent('ainda não foi habilitada');
+    expect(screen.getByRole('button', { name: 'Continuar para confirmação' })).toBeEnabled();
+    expect(screen.getByRole('region', { name: 'Avisos do planejamento' })).toHaveTextContent('ainda não foi habilitada');
     fireEvent.click(screen.getByRole('button', { name: 'Voltar ao planejamento' }));
     expect(screen.getByRole('button', { name: 'Salvar planejamento' })).toBeEnabled();
     expect(command).not.toHaveBeenCalled();
@@ -94,9 +120,9 @@ describe('vacation planning, separate confirmation and revisioned editing', () =
     command.mockResolvedValueOnce({ record: { id: 'plan', status: 'requested', revision: 5, ...form() } }).mockRejectedValueOnce(new Error('Saldo mudou; atualize antes de confirmar.'));
     mount({ record: { id: 'plan', status: 'draft', revision: 4, ...form() }, prepare: true });
     fireEvent.click(screen.getByRole('button', { name: 'Continuar para confirmação' }));
-    await screen.findByRole('button', { name: 'Confirmar férias definitivas' });
+    await screen.findByRole('button', { name: 'Confirmar aprovação' });
     fireEvent.click(screen.getByRole('checkbox', { name: /Conferi as datas/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Confirmar férias definitivas' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar aprovação' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Saldo mudou');
     expect(close).not.toHaveBeenCalled(); expect(saved).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Voltar à revisão' }));
@@ -121,16 +147,17 @@ describe('legal readiness matches final command prerequisites', () => {
   it('keeps future notice/payment dates, unknown employer and inconsistent rule versions pending', () => {
     const input = data(); input.employers[0].validated = false; input.employments[0].rules_version = 'different';
     const result = vacationApprovalReadiness({ data: input, form: { ...form(), notice_date: addCivilDays(today, 1), payment_date: addCivilDays(today, 1) }, today });
-    expect(result.ready).toBe(false);
-    expect(result.blockers.map(item => item.code)).toEqual(expect.arrayContaining(['EMPLOYER_PENDING', 'RULE_VERSION_PENDING', 'FUTURE_NOTICE_DATE', 'FUTURE_PAYMENT_DATE']));
+    expect(result.ready).toBe(true);
+    expect(result.warnings.map(item => item.code)).toEqual(expect.arrayContaining(['EMPLOYER_PENDING', 'RULE_VERSION_PENDING', 'FUTURE_NOTICE_DATE', 'FUTURE_PAYMENT_DATE']));
   });
   it('requires split consent and a long parcel even when there is only one partial request', () => {
     const result = vacationApprovalReadiness({ data: data(), form: { ...form(), end_date: addCivilDays(start, 4), consent_split: false }, today });
-    expect(result.blockers.map(item => item.code)).toEqual(expect.arrayContaining(['SPLIT_CONSENT', 'SPLIT_FIRST_LONG']));
+    expect(result.warnings.map(item => item.code)).toEqual(expect.arrayContaining(['SPLIT_CONSENT', 'SPLIT_FIRST_LONG']));
   });
   it('requires the notice document while preserving the ability to plan without it', () => {
     const result = vacationApprovalReadiness({ data: data(), form: { ...form(), notice_date: '' }, today });
-    expect(result.blockers.map(item => item.code)).toContain('NOTICE_MISSING');
+    expect(result.warnings.map(item => item.code)).toContain('NOTICE_MISSING');
   });
 });
+
 

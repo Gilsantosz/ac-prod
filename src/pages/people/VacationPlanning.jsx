@@ -1,7 +1,7 @@
-import { isDefinitiveVacation, vacationStage, vacationTiming, vacationMatchesTab } from '@/lib/peopleVacationStatus';
+import { isDefinitiveVacation, vacationStage, vacationTiming, vacationTimingStatus, vacationMatchesTab } from '@/lib/peopleVacationStatus';
 import { peoplePlanningWindow } from '@/lib/peopleDashboardNavigation';
 import { useState } from "react";
-import { LazyPeopleControlVacationEditor as PeopleControlVacationEditor } from '@/components/people/peopleLazy';
+import { LazyPeopleControlVacationEditor as PeopleControlVacationEditor, LazyPeopleVacationAutoPlanner as PeopleVacationAutoPlanner } from '@/components/people/peopleLazy';
 import { Umbrella, Plus, Pencil, Trash2, CalendarCheck, Share2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { usePeopleWorkspace } from "@/hooks/usePeopleWorkspace";
@@ -143,7 +143,8 @@ function Planning() {
           </button>
         ))}
       </div>
-      <p className="text-sm text-muted-foreground">Planejamento permite estudar datas. Reserva organiza a cobertura. O superior aprova o lançamento definitivo após a conferência dos requisitos.</p>
+      <p className="text-sm text-muted-foreground">Planeje as datas e confira o impacto na equipe. Pendências de referência geram avisos; o superior pode aprovar em caráter emergencial quando necessário.</p>
+      {tab === 'planning' && controlManage && <PeopleVacationAutoPlanner filters={filters} onUse={suggestion => manage && suggestion.employment_id ? beginVacation({ preset: { employment_id: suggestion.employment_id, period_id: suggestion.period_id || '', start_date: suggestion.start_date, end_date: suggestion.end_date, source: 'people_auto_planner' } }) : setControlEditor({ preset: suggestion })} />}
       {manage && <details className="rounded-xl border p-3"><summary className="cursor-pointer text-sm font-semibold">Saldos e registros anteriores</summary><div className="mt-2 flex flex-wrap gap-2"><Button variant="ghost" onClick={() => beginVacation()}>Simulação detalhada</Button><Button variant="ghost" onClick={() => setTab('periods')}>Períodos aquisitivos</Button><Button variant="ghost" onClick={() => setTab('requests')}>Solicitações anteriores</Button>{data.permissions?.manage_hr_records && <Button variant="ghost" onClick={() => setSourceExpanded(value => !value)}>Planos importados sem data</Button>}</div></details>}
       {tab === 'planning' && manage && undated.map(plan => {
         const person = data.employees?.find(e => e.corporate_id === plan.corporate_id);
@@ -293,9 +294,9 @@ function Planning() {
               {
                 key: "status",
                 label: "Situação",
-                render: row => <PeopleStatus status={isDefinitiveVacation(row) ? row.status : 'draft'}>{vacationStage(row)}</PeopleStatus>,
+                render: row => <div><PeopleStatus status={row.status}>{vacationStage(row)}</PeopleStatus>{(row.approval_kind || row.legal_validation?.approval_kind) === 'emergency' && <span className="mt-1 block text-xs font-medium text-orange-700 dark:text-orange-300">Aprovação emergencial</span>}</div>,
               },
-              { key: 'timing', label: 'Período', render: row => vacationTiming(row, civilToday()) },
+              { key: 'timing', label: 'Período', render: row => <PeopleStatus status={vacationTimingStatus(row, civilToday())}>{vacationTiming(row, civilToday())}</PeopleStatus> },
               { key: "revision", label: "Revisão", numeric: true },
               ...(controlManage
                 ? [
@@ -309,7 +310,7 @@ function Planning() {
                             <Button
                               variant="ghost"
                               onClick={() =>
-                                ['approved', 'in_progress', 'completed'].includes(row.status) && !isImportedVacationSchedule(row) ? beginVacation({ record: row }) : setControlEditor({ record: row })
+                                ['approved', 'in_progress', 'completed'].includes(row.status) && !row.control_confirmed && !isImportedVacationSchedule(row) ? beginVacation({ record: row }) : setControlEditor({ record: row })
                               }
                             >
                               <Pencil className="mr-1 size-3.5" />
@@ -341,7 +342,7 @@ function Planning() {
       )}
       {controlEditor && controlManage && <PeopleControlVacationEditor workspace={workspace} {...controlEditor} onSaved={savedSchedule} onClose={() => setControlEditor(null)} />}
       {sharing && <PeopleVacationShare schedule={sharing} onClose={() => setSharing(null)} />}
-      {vacationEditor && (workspace.isLoading || data.control_mode ? <p role="status">Carregando referências e saldos para o planejamento…</p> : manage && <PeopleVacationWorkflowEditor key={vacationEditor.record?.id || 'new'} {...vacationEditor} record={data.vacations?.find(row => row.id === vacationEditor.record?.id) || vacationEditor.record} workspace={workspace} filters={filters} onClose={() => setVacationEditor(null)} onSaved={row => { const counted = ['approved', 'in_progress', 'completed'].includes(row.status); filters.setFilters({ tab: counted ? 'approved' : 'planning', ...(row.start_date < filters.from || row.end_date > filters.to ? { year: '', from: row.start_date, to: row.end_date } : {}) }); setSavedMessage(counted ? 'Férias lançadas: operação confirmada e revalidada pelo servidor.' : 'Planejamento salvo. As férias ainda não foram concedidas definitivamente.'); }} />)}
+      {vacationEditor && (workspace.isLoading || data.control_mode ? <p role="status">Carregando referências e saldos para o planejamento…</p> : manage && <PeopleVacationWorkflowEditor key={vacationEditor.record?.id || 'new'} {...vacationEditor} record={data.vacations?.find(row => row.id === vacationEditor.record?.id) || vacationEditor.record} workspace={workspace} filters={filters} onClose={() => setVacationEditor(null)} onSaved={row => { const counted = ['approved', 'in_progress', 'completed'].includes(row.status); filters.setFilters({ tab: counted ? 'approved' : 'planning', ...(row.start_date < filters.from || row.end_date > filters.to ? { year: '', from: row.start_date, to: row.end_date } : {}) }); setSavedMessage(counted ? row.approval_kind === 'emergency' ? 'Férias aprovadas em caráter emergencial no controle visual.' : 'Férias aprovadas no controle visual.' : 'Planejamento salvo.'); }} />)}
       {editor && manage && (
         <PeopleRecordEditor
           key={`${editor.entity}:${editor.record?.id || "new"}`}
@@ -364,5 +365,6 @@ function Planning() {
     </PeoplePageShell>
   );
 }
+
 
 

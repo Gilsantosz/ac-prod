@@ -117,6 +117,8 @@ globalThis.__PEOPLE_AFTER_SUPERVISOR_TESTS = async (db, { uid, lsm, cs, rh, a, b
   eq(await scalar("select md5(pg_get_functiondef('private.hr_workspace_snapshot(date,date)'::regprocedure))"),registrationAfter,'reapply is idempotent');
   await db.exec(historyMigration); await db.exec(historyMigration);
   eq(await scalar("select md5(pg_get_functiondef('private.hr_workspace_snapshot(date,date)'::regprocedure))"),historyAfter,'history reapply is idempotent');
+  await globalThis.__PEOPLE_AFTER_OPERATIONAL_TESTS?.(db, { uid, lsm, cs, rh, a, b, pa, pb, opA, opB, dates, plus, legalEmployer, legalCalendar });
   console.log('PEOPLE_OPERATIONAL_OK',checks,'checks');
 };
 await import('./database.mjs');
+

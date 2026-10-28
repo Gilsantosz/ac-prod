@@ -214,8 +214,20 @@ export function vacationApprovalReadiness({ data = {}, form = {}, record, today 
     add('CONSUMED_START_LOCKED', 'Férias já iniciadas não podem ter o primeiro dia alterado nem devolver dias já gozados.');
   if (countedStatuses.has(record?.status) && (form.start_date !== record.start_date || form.end_date !== record.end_date) && (form.change_reason?.trim().length || 0) < 10)
     add('CHANGE_REASON_REQUIRED', 'Informe uma justificativa de pelo menos 10 caracteres para a correção das datas lançadas.');
-  // Deduplicate by code/message without hiding distinct dates or legal reasons.
-  return { ...context, blockers: [...new Map(blockers.map(item => [`${item.code}:${item.message}`, item])).values()], ready: blockers.length === 0 };
+  // This module records visual team decisions. Reference/document/acquisition
+  // checks explain the plan but cannot prevent an authorized visual approval.
+  const notices = [...new Map(blockers.map(item => [`${item.code}:${item.message}`, item])).values()];
+  const blockingCodes = new Set(['APPROVAL_PERMISSION']);
+  // Existing ledger-backed grants still use their original correction command.
+  if (countedStatuses.has(record?.status) && !record?.control_confirmed) {
+    blockingCodes.add('CONSUMED_START_LOCKED');
+    blockingCodes.add('CHANGE_REASON_REQUIRED');
+  }
+  const required = notices.filter(item => blockingCodes.has(item.code));
+  if (!employment || !context.currentDays || context.currentDays < 1 || context.currentDays > 61)
+    required.push({ code: 'INVALID_DATES', message: 'Selecione o colaborador e um período de 1 a 61 dias.' });
+  const emergency = notices.some(item => ['ACQUISITION_PENDING', 'BEFORE_CONCESSION', 'AFTER_CONCESSION'].includes(item.code));
+  return { ...context, blockers: required, warnings: notices.filter(item => !blockingCodes.has(item.code)), emergency, ready: required.length === 0 };
 }
 
 export function simulateVacationTeam({ data = {}, form = {}, record }) {
@@ -265,3 +277,4 @@ export function findVacationSuggestions(context, { from, to, limit = 5 } = {}) {
   }
   return suggestions;
 }
+

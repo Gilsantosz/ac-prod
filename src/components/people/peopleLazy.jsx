@@ -16,4 +16,6 @@ export const LazyPeopleLsmSourcePanel = deferred(() => import('./PeopleLsmSource
 export const LazyPeopleControlVacationEditor = deferred(() => import('./PeopleControlVacationEditor'));
 export const LazyPeopleVacationShare = deferred(() => import('./PeopleVacationShare'));
 export const LazyPeopleSupervisorEditor = deferred(() => import('./PeopleSupervisorEditor'));
+export const LazyPeopleVacationAutoPlanner = deferred(() => import('./PeopleVacationAutoPlanner'));
+
 

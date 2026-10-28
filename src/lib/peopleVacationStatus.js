@@ -1,14 +1,18 @@
 import { isImportedVacationSchedule } from './vacationSchedule';
 export const isDefinitiveVacation = row => ['approved', 'in_progress', 'completed'].includes(row.status) && !isImportedVacationSchedule(row);
-export const vacationStage = row => isDefinitiveVacation(row) ? 'Definitivas' : isImportedVacationSchedule(row) ? 'Importadas · conferir' : row.control_confirmed ? 'Reservadas na equipe' : 'Planejamento';
+export const vacationStage = row => row.status === 'cancelled' ? 'Cancelado' : row.status === 'rejected' ? 'Rejeitado' : isDefinitiveVacation(row) ? row.control_confirmed ? 'Aprovadas' : 'Definitivas' : isImportedVacationSchedule(row) ? 'Importadas · conferir' : row.control_confirmed ? 'Reservadas na equipe' : 'Planejamento';
 
 export function vacationTiming(row, today) {
-  if (row.status === 'cancelled') return 'Canceladas';
-  if (row.status === 'rejected') return 'Rejeitadas';
-  if (row.status === 'completed') return 'Concluídas';
+  if (row.status === 'cancelled') return 'Cancelado';
+  if (row.status === 'rejected') return 'Rejeitado';
+  if (row.status === 'completed') return 'Concluída';
   if (!row.control_confirmed && !isDefinitiveVacation(row) && !isImportedVacationSchedule(row)) return 'Planejamento';
-  if (row.start_date > today) return 'Agendadas';
-  return row.end_date >= today ? 'Em andamento' : 'Período encerrado';
+  if (row.start_date > today) return 'Agendado';
+  return row.end_date >= today ? 'Em andamento' : 'Concluída';
+}
+
+export function vacationTimingStatus(row, today) {
+  return { 'Em andamento': 'in_progress', 'Concluída': 'completed', 'Cancelado': 'cancelled', 'Rejeitado': 'rejected', 'Agendado': 'scheduled' }[vacationTiming(row, today)] || 'draft';
 }
 
 export function vacationMatchesTab(row, tab, today) {
@@ -40,3 +44,4 @@ export function vacationConflicts(events = [], team = [], { from, to } = {}) {
   }
   return result.sort((a, b) => a.start.localeCompare(b.start) || a.names.localeCompare(b.names, 'pt-BR'));
 }
+

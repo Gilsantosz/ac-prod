@@ -1,4 +1,4 @@
-import { analyzeGoalProgress } from './goalProgress';
+import { analyzeGoalProgress } from '../../supabase/functions/_shared/productionReports/goalProgress.js';
 import { buildPeopleControlImpact } from './peopleControlImpact';
 import { registeredPeopleTeam } from './peopleRegisteredTeam';
 import { addCivilDays, daysInclusive } from './peopleCapacityDomain';
@@ -59,3 +59,4 @@ export function buildOperationalCapacity(data = {}, { from, to, cells = [], shif
   }
   return rows;
 }
+

@@ -45,6 +45,14 @@ import PeopleIndustrialPlanningPanel from "./PeopleIndustrialPlanningPanel";
 import PeopleIndustrialReferenceEditor from "./PeopleIndustrialReferenceEditor";
 import PeopleRecordEditor from "./PeopleRecordEditor";
 import PeopleCapacity from "@/pages/people/PeopleCapacity";
+import { buildPeopleCapacityPageAnalysis } from '@/lib/peopleCapacityPageAnalysis';
+// Browser integration uses a real Worker; jsdom emulates its message boundary.
+beforeEach(() => vi.stubGlobal('Worker', class {
+  active = true;
+  postMessage({ id, input }) { queueMicrotask(() => { if (this.active) this.onmessage?.({ data: { id, result: buildPeopleCapacityPageAnalysis(input) } }); }); }
+  terminate() { this.active = false; }
+}));
+afterEach(() => vi.unstubAllGlobals());
 import { buildIndustrialReferencePlanning } from "@/lib/peopleIndustrialPlanning";
 
 const ACCOUNT = "11111111-1111-4111-8111-111111111111";
@@ -1187,3 +1195,4 @@ describe('referências chegam antes das metas',()=>{
     expect(screen.getAllByRole('link',{name:'—'}).length).toBeGreaterThan(0);
   });
 });
+

@@ -1,4 +1,4 @@
-import { analyzeGoalProgress } from "@/lib/goalProgress";
+import { analyzeGoalProgress } from '../../supabase/functions/_shared/productionReports/goalProgress.js';
 import { normalizeProductionUnit } from "@/lib/productionUnitRules";
 import { splitCollectiveGoal } from '@/lib/peopleGoalDistribution';
 import { isManualReportAbsence, manualAbsenceMatchesSchedule, manualAbsenceIntervals } from '@/lib/manualReportAbsenceProjection';
@@ -637,3 +637,4 @@ export function buildPeopleCapacitySnapshot(
     updated_at: data.updated_at,
   };
 }
+

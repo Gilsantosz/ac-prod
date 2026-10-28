@@ -1,4 +1,4 @@
-import { buildOperationalCapacity } from '@/lib/peopleOperationalCapacity';
+import { usePeopleCapacityAnalysis } from '@/hooks/usePeopleCapacityAnalysis';
 import { useState } from "react";
 import { BarChart3, Plus, Target, Users, Clock3 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -10,7 +10,6 @@ import PeopleCapacityExport from "@/components/people/PeopleCapacityExport";
 import { LazyPeopleLsmSourcePanel as PeopleLsmSourcePanel } from "@/components/people/peopleLazy";
 import { LazyPeopleIndustrialPlanningPanel as PeopleIndustrialPlanningPanel } from "@/components/people/peopleLazy";
 import PeopleTeamProductionGuide from "@/components/people/PeopleTeamProductionGuide";
-import { registeredPeopleTeam } from '@/lib/peopleRegisteredTeam';
 import PeopleControlImpact from '@/components/people/PeopleControlImpact';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { scenarioInputsCurrent } from "@/lib/peopleScenarios";
@@ -40,17 +39,19 @@ function CapacityPage() {
   const filters = usePeopleFilters();
   const [showAnalysis, setShowAnalysis] = useState(() => ['coverage', 'models', 'scenarios', 'industrial'].includes(new URLSearchParams(filters.query).get('tab')));
   const [editor, setEditor] = useState(null);
-  const workspace = usePeopleWorkspace({
+  const sourceWorkspace = usePeopleWorkspace({
     from: filters.from,
     to: filters.to,
     cell: filters.cells,
     shift: filters.shifts,
-    capacity: showAnalysis, goals: true, detail: showAnalysis || !!editor,
+    capacity: false, goals: true, detail: showAnalysis || !!editor,
     enabled: !filters.invalid && !filters.sectorMismatch,
   });
-  const data = workspace.data || {};
-  const operationalRows = buildOperationalCapacity(data, filters);
-  const registeredTeam = registeredPeopleTeam({ ...data, cells: getWorkspaceContext()?.cells || [] }, { from: filters.from, to: filters.to, cells: filters.cells, shifts: filters.shifts });
+  const analysis = usePeopleCapacityAnalysis({ data: sourceWorkspace.data, scope: sourceWorkspace.scope, user: sourceWorkspace.user, filters, advanced: showAnalysis });
+  const data = { ...(sourceWorkspace.data || {}), capacity: analysis.data?.capacity };
+  const workspace = { ...sourceWorkspace, data: sourceWorkspace.data ? data : undefined };
+  const operationalRows = analysis.data?.operationalRows || [];
+  const registeredTeam = analysis.data?.team || [];
   const [tab, setTab] = useState(()=>['coverage','models','scenarios','industrial'].includes(new URLSearchParams(filters.query).get('tab'))?new URLSearchParams(filters.query).get('tab'):'coverage');
   const [scenarioId, setScenarioId] = useState("");
   const [distributionId,setDistributionId]=useState(null);
@@ -85,7 +86,7 @@ function CapacityPage() {
       workspace={workspace}
       actions={
         <>
-          {showAnalysis && <PeopleCapacityExport workspace={workspace} filters={filters} />}
+          {showAnalysis && data.capacity && <PeopleCapacityExport workspace={workspace} filters={filters} />}
           {showAnalysis && manageScenarios && (
             <Button
               className="people-button"
@@ -102,7 +103,9 @@ function CapacityPage() {
         filters={filters}
         cells={getWorkspaceContext()?.cells || []}
       />
-      <PeopleControlImpact data={data} filters={filters} compact />
+      {analysis.isLoading && <p role="status" className="rounded-xl border p-3 text-sm">Calculando capacidade em segundo plano… Você pode continuar usando os filtros.</p>}
+      {analysis.error && <div role="alert" className="rounded-xl border border-destructive/30 p-3 text-sm"><p>{analysis.error}</p><Button type="button" variant="outline" onClick={analysis.retry}>Recalcular análise</Button></div>}
+      {analysis.data?.impact && <PeopleControlImpact data={data} filters={filters} compact result={analysis.data.impact} />}
       <PeoplePanel title="Capacidade automática por célula e turno" description="Capacidade nominal das metas vigentes × proporção disponível da equipe exibida. Planejamentos entram apenas na coluna de simulação.">
         {workspace.goalsLoading && <p role="status" className="p-4 text-sm">Consultando metas vigentes…</p>}
         <PeopleTable rows={operationalRows} columns={[
@@ -120,7 +123,7 @@ function CapacityPage() {
         <details className="p-4 text-xs text-muted-foreground"><summary className="cursor-pointer">Como a projeção é calculada</summary><p className="mt-2">Férias reservadas, definitivas e faltas integrais reduzem a equipe disponível. Planejamentos aparecem em uma simulação separada. A projeção proporcional considera produtividade uniforme; não substitui o modelo calibrado de horas, máquinas e competências. Uma meta não é usada como capacidade nominal. Campos sem referência permanecem sem valor.</p></details>
       </PeoplePanel>
       <Button variant="outline" aria-expanded={showAnalysis} onClick={() => setShowAnalysis(value => !value)}>{showAnalysis ? 'Fechar análise detalhada' : 'Analisar horas, metas e modelos'}</Button>
-      {showAnalysis && <CompletenessNotice capacity={data.capacity} />}
+      {showAnalysis && data.capacity && <CompletenessNotice capacity={data.capacity} />}
       <details className="rounded-xl border border-border bg-card p-4">
         <summary className="cursor-pointer font-semibold">Equipe cadastrada · {registeredTeam.length} colaboradores</summary>
         <p className="my-3 text-sm text-muted-foreground">Os cadastros de Operadores e Pessoas alimentam esta equipe. Confirme as escalas do período para calcular as horas e a cobertura.</p>
@@ -130,7 +133,7 @@ function CapacityPage() {
         ]} empty="Nenhum colaborador nos filtros selecionados." />
       </details>
       {controlError&&<p role="alert" className="text-destructive">{controlError}</p>}
-      {showAnalysis && <><div className="people-kpis">
+      {showAnalysis && data.capacity && <><div className="people-kpis">
         <PeopleStatCard
           label="Horas da equipe base"
           value={totals.scheduled_hours}
@@ -476,3 +479,4 @@ function CapacityPage() {
     </PeoplePageShell>
   );
 }
+

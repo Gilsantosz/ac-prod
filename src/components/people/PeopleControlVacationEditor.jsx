@@ -11,12 +11,12 @@ import PeopleVacationDates from './PeopleVacationDates';
 import PeopleVacationAbono from './PeopleVacationAbono';
 import PeopleVacationShare from './PeopleVacationShare';
 
-export default function PeopleControlVacationEditor({ workspace, record, defaultConfirmed = false, onClose, onSaved }) {
+export default function PeopleControlVacationEditor({ workspace, record, preset, defaultConfirmed = false, onClose, onSaved }) {
   const client = useQueryClient();
-  const [employeeId, setEmployeeId] = useState(record?.employee_id || '');
+  const [employeeId, setEmployeeId] = useState(record?.employee_id || preset?.employee_id || '');
   const [search, setSearch] = useState('');
-  const [start, setStart] = useState(record?.start_date || '');
-  const [days, setDays] = useState(vacationDuration(record?.start_date, record?.end_date) || '');
+  const [start, setStart] = useState(record?.start_date || preset?.start_date || '');
+  const [days, setDays] = useState(vacationDuration(record?.start_date || preset?.start_date, record?.end_date || preset?.end_date) || '');
   const [selling, setSelling] = useState(Number(record?.abono_days || 0) > 0);
   const [abonoDays, setAbonoDays] = useState(record?.abono_days || '');
   const imported = isImportedVacationSchedule(record);
@@ -60,4 +60,5 @@ export default function PeopleControlVacationEditor({ workspace, record, default
     </form>
   </DialogContent></Dialog>{sharing && <PeopleVacationShare schedule={{ name: person.name, corporate_id: person.corporate_id, start, end, label: 'Prévia do agendamento · não salva' }} onClose={() => setSharing(false)} />}</>;
 }
+
 

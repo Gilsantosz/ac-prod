@@ -3,8 +3,8 @@ import { buildPeopleControlImpact } from '@/lib/peopleControlImpact';
 import { PeopleStatCard, PeoplePanel, PeopleTable } from './PeopleShared';
 import { civilDate } from './peoplePresentation';
 
-export default function PeopleControlImpact({ data, filters, compact = false }) {
-  const result = useMemo(() => buildPeopleControlImpact(data, filters), [data, filters.from, filters.to, filters.cells, filters.shifts, filters.employee, filters.operator]);
+export default function PeopleControlImpact({ data, filters, compact = false, result: prepared }) {
+  const result = useMemo(() => prepared || buildPeopleControlImpact(data, filters), [prepared, data, filters.from, filters.to, filters.cells, filters.shifts, filters.employee, filters.operator]);
   return <>
     <div className="people-kpis">
       <PeopleStatCard label="Equipe cadastrada" value={result.registered_people} hint="Colaboradores nos filtros" />
@@ -21,3 +21,4 @@ export default function PeopleControlImpact({ data, filters, compact = false }) 
     </PeoplePanel>}
   </>;
 }
+
