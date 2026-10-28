@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -54,6 +54,37 @@ beforeEach(() => {
 });
 
 describe('Consulta de Lotes e Pedidos', () => {
+  it('opens the canonical piece detail from an MES link once and preserves manual close', async () => {
+    const found = piece(2, { machining_code: 'MOD.0002' });
+    mocks.load.mockResolvedValue({ ...snapshot(), target: { kind: 'piece', id: found.id, code: found.traceability_code }, rows: decorateConsultationPieces([found]) });
+    renderPage(`/consulta-pedidos?kind=piece&id=${found.id}&detail=1`);
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('link', { name: 'Abrir na Rastreabilidade' })).toHaveAttribute('href', '/rastreabilidade?tab=search&q=00000002');
+    expect(within(dialog).getAllByText('MOD.0002').length).toBeGreaterThan(0);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Atualizar', exact: true }));
+    expect(await screen.findByRole('heading', { name: 'Peça 00000002' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+  it('keeps an ordinary piece consultation closed until the user requests details', async () => {
+    const found = piece(2);
+    mocks.load.mockResolvedValue({ ...snapshot(), target: { kind: 'piece', id: found.id, code: found.traceability_code }, rows: decorateConsultationPieces([found]) });
+    renderPage(`/consulta-pedidos?kind=piece&id=${found.id}`);
+    expect(await screen.findByRole('heading', { name: 'Peça 00000002' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Ver detalhes da peça 00000002' }));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+  it('does not open a piece detail from a snapshot belonging to another sector', async () => {
+    const found = piece(2);
+    mocks.load.mockResolvedValue({ ...snapshot(), sector_id: '00000000-0000-4000-8000-000000000901', target: { kind: 'piece', id: found.id, code: found.traceability_code }, rows: decorateConsultationPieces([found]) });
+    renderPage(`/consulta-pedidos?kind=piece&id=${found.id}&detail=1`);
+    await waitFor(() => expect(mocks.load).toHaveBeenCalledWith({ kind: 'piece', id: found.id }, sectorId, expect.anything()));
+    await waitFor(() => expect(screen.queryByText('Conferindo peças e classificações…')).not.toBeInTheDocument());
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByText('00000002')).not.toBeInTheDocument();
+  });
   it('updates the open order by partial mixed-decimal measures and abbreviated descriptions, including PDF scope', async () => {
     const records = [piece(10, { piece_name: 'PRATELEIRA INFERIOR DIREITA 500X150.75X150,75MM' }), piece(11, { piece_name: 'PAINEL 500X150.75X18MM' }), piece(12, { piece_name: 'PRATELEIRA SUPERIOR 800X250X18MM' })];
     mocks.load.mockResolvedValue({ ...snapshot(), rows: decorateConsultationPieces(records) });
@@ -378,5 +409,6 @@ describe('Consulta de Lotes e Pedidos', () => {
     expect(within(screen.getByRole('region', { name: 'Orientação de embalagem' })).getByText('Painel Edi deve receber embalagem padrão.')).toBeInTheDocument();
   });
 });
+
 
 

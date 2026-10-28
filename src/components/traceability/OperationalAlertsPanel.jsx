@@ -33,6 +33,12 @@ import { useOperationalAlertDiagnostics } from '@/hooks/useOperationalAlertDiagn
 import AlertDiagnosticStatus from './AlertDiagnosticStatus';
 import MesAlertOverview from './MesAlertOverview';
 import MesAlertRules from './MesAlertRules';
+import { mesAlertFullDetailUrl } from '@/lib/mesAlertDetailNavigation';
+
+function FullAlertDetailButton({ piece, lot, alert }) {
+  const url = mesAlertFullDetailUrl({ piece, lot, alert });
+  return url ? <Button asChild variant="outline" size="sm" className="gap-1.5 text-xs"><Link to={url} target="_blank" rel="noopener noreferrer"><FileText className="size-3.5" />Detalhamento completo</Link></Button> : null;
+}
 
 const STAGE_CODE_TO_NAME = {
   cut: 'Corte',
@@ -1410,6 +1416,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
                               <span className="font-bold text-foreground">Motivo: </span>{message}
                             </div>
                           )}
+                          <FullAlertDetailButton piece={piece} lot={alertDetails.lot} alert={selectedAlert} />
                         </div>
                       );
                     })}
@@ -1455,6 +1462,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
 
                       return (
                         <div key={piece.id} className="bg-card/90 border border-border/60 rounded-xl p-3 space-y-3">
+                          <FullAlertDetailButton piece={piece} lot={alertDetails.lot} alert={selectedAlert} />
                           <div className="flex flex-col items-start gap-2 sm:flex-row sm:justify-between sm:gap-3">
                             <div className="min-w-0 flex-1">
                               <p className="font-bold text-sm text-foreground break-words">
@@ -1644,6 +1652,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
           )}
 
           <DialogFooter className="sm:justify-between gap-2 border-t pt-4">
+            <FullAlertDetailButton piece={alertDetails?.piece} lot={alertDetails?.lot} alert={selectedAlert} />
             {alertDetails?.piece?.piece_uid && (
               <Button
                 asChild
@@ -1668,3 +1677,4 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
     </div>
   );
 }
+

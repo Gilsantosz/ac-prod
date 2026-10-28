@@ -11,7 +11,7 @@ vi.mock('@/lib/supabaseClient', () => ({ supabase: { rpc: mock.rpc, from: mock.f
 import OperationalAlertsPanel from './OperationalAlertsPanel';
 const clientLot = '10000000-0000-4000-8000-000000000001';
 const scope = { clientLot, generalLot: '15921', order: '146390', backUrl: '/integridade-lote?clientLot=' + clientLot };
-const alert = { id: 'alert-one', signature: 'stuck_pieces_group:group', cell: 'cut', resolved: false, metadata: { type: 'stuck_pieces_group', lot_id: 'other-lot', piece_ids: ['own-piece', 'foreign-piece'], piece_count: 2, general_lot_code: '15921' } };
+const alert = { id: 'alert-one', signature: 'stuck_pieces_group:group', cell: 'cut', resolved: false, metadata: { type: 'stuck_pieces_group', lot_id: 'other-lot', piece_ids: ['10000000-0000-4000-8000-000000000011', '10000000-0000-4000-8000-000000000012'], piece_count: 2, general_lot_code: '15921' } };
 let client;
 function mount() {
   return render(<QueryClientProvider client={client}><MemoryRouter><OperationalAlertsPanel contextScope={scope} /></MemoryRouter></QueryClientProvider>);
@@ -30,7 +30,7 @@ beforeEach(() => {
     const request = { table, eq: [], in: [] }; mock.requests.push(request);
     const query = new Proxy({}, { get(_, key) {
       if (key === 'then') return resolve => {
-        const pieces = [{ id: 'own-piece', lot_id: clientLot, traceability_code: '00000001', piece_name: 'PEÇA DO PEDIDO', production_orders: { customer_name: 'CLIENTE DO PEDIDO' } }, { id: 'foreign-piece', lot_id: 'other-lot', traceability_code: '00000002', piece_name: 'PEÇA DE OUTRO PEDIDO' }];
+        const pieces = [{ id: '10000000-0000-4000-8000-000000000011', lot_id: clientLot, traceability_code: '00000001', piece_name: 'PEÇA DO PEDIDO', production_orders: { customer_name: 'CLIENTE DO PEDIDO' } }, { id: '10000000-0000-4000-8000-000000000012', lot_id: 'other-lot', traceability_code: '00000002', piece_name: 'PEÇA DE OUTRO PEDIDO' }];
         const data = table === 'production_pieces' ? pieces.filter(piece => request.eq.every(([key, value]) => piece[key] === value)) : table === 'production_lots' ? { id: clientLot, lot_code: '146390' } : [];
         return Promise.resolve({ data }).then(resolve);
       };
@@ -57,9 +57,15 @@ describe('Alerta de Fluxo do pedido', () => {
     const dialog = await screen.findByRole('dialog');
     await within(dialog).findByText('00000001');
     expect(within(dialog).queryByText('00000002')).not.toBeInTheDocument();
+    const fullDetail = within(dialog).getAllByRole('link', { name: 'Detalhamento completo' });
+    expect(fullDetail.some(link => link.getAttribute('href') === '/consulta-pedidos?kind=piece&id=10000000-0000-4000-8000-000000000011&detail=1')).toBe(true);
+    expect(fullDetail.every(link => link.target === '_blank' && link.rel.includes('noopener'))).toBe(true);
+    await userEvent.click(fullDetail[0]);
+    expect(screen.getByRole('dialog')).toBe(dialog);
+    expect(within(dialog).getByText('00000001')).toBeInTheDocument();
     expect(mock.requests.find(request => request.table === 'production_pieces').eq).toContainEqual(['lot_id', clientLot]);
-    expect(mock.requests.find(request => request.table === 'production_stage_readings').in).toContainEqual(['piece_id', ['own-piece']]);
-    expect(mock.requests.find(request => request.table === 'replacement_orders').in).toContainEqual(['original_piece_id', ['own-piece']]);
+    expect(mock.requests.find(request => request.table === 'production_stage_readings').in).toContainEqual(['piece_id', ['10000000-0000-4000-8000-000000000011']]);
+    expect(mock.requests.find(request => request.table === 'replacement_orders').in).toContainEqual(['original_piece_id', ['10000000-0000-4000-8000-000000000011']]);
     expect(mock.requests.find(request => request.table === 'production_lots').eq).toContainEqual(['id', clientLot]);
   });
   it('permite paginar o snapshot confirmado enquanto a mesma página atualiza no fundo', async () => {
@@ -77,3 +83,4 @@ describe('Alerta de Fluxo do pedido', () => {
     await act(async () => finish?.({ data: [alert], count: 81 }));
   });
 });
+

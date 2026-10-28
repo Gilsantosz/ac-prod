@@ -74,6 +74,7 @@ export default function OrderConsultation() {
   const [selectedPopulation, setPopulation] = useState('original');
   const [page, setPage] = useState(1);
   const [pieceId, setPieceId] = useState(null);
+  const autoDetail = useRef(null);
   const [selection, setSelection] = useState({ scope: null, ids: [] });
   const [exporting, setExporting] = useState(false);
   const exportLock = useRef(false);
@@ -186,6 +187,12 @@ export default function OrderConsultation() {
   const summary = data?.summary;
   const rows = data?.rows || [];
   const selectedPiece = rows.find(row => row.id === pieceId);
+  useEffect(() => {
+    const request = `${sector?.id}:${sector?.generation}:${kind}:${id}`;
+    if (params.get('detail') !== '1' || kind !== 'piece' || !snapshotMatchesTarget || !rows.some(row => row.id === id) || autoDetail.current === request) return;
+    autoDetail.current = request;
+    setPieceId(id);
+  }, [params, kind, id, rows, sector?.id, sector?.generation, snapshotMatchesTarget]);
   const selectedAppearance = selectedPiece ? pieceMaterialAppearance(selectedPiece) : null;
   const availableRows = useMemo(() => snapshotMatchesTarget ? filterConsultationRows(consultationSnapshot, { category, status, population, measureSearch, descriptionSearch }) : [],
     [snapshotMatchesTarget, consultationSnapshot, category, status, population, measureSearch, descriptionSearch]);
@@ -638,6 +645,7 @@ function PieceIdentity({ piece, horizontal=false, showLot=false }) {
     {pieceMachiningText(piece) && <div><p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Usinagem</p><p className="break-all font-mono text-xs font-semibold">{pieceMachiningText(piece)}</p></div>}
   </div>;
 }
+
 
 
 

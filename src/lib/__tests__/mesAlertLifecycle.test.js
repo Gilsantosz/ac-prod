@@ -216,9 +216,9 @@ describe('MES Alert Lifecycle & Diagnostics Unit Tests', () => {
     expect(() => resolveAlertCell('edge',[{name:'Bordo'},{name:'Borda'}])).toThrow('mais de uma célula');
   });
 
-  it('não transforma peças inativas ou substituídas em novas retenções', async () => {
+  it('não transforma peças inativas ou encerradas em novas retenções ou pendências especiais', async () => {
     const pieces = [{ id: 'inactive', is_active: false, status: 'planned', current_stage: 'cut', updated_at: '2026-09-01T12:00:00Z' },
-      { id: 'replaced', status: 'replaced', current_stage: 'joinery', manual_joinery: true, updated_at: '2026-09-01T12:00:00Z' }];
+      ...['completed', 'shipped', 'cancelled', 'replaced'].map(status => ({ id: status, status, current_stage: 'joinery', manual_joinery: true, updated_at: '2026-09-01T12:00:00Z' }))];
     vi.mocked(supabase.from).mockImplementation(table => ({select:()=>createMockQueryBuilder(table==='production_pieces'?pieces:[])}));
     expect((await runOperationalAlertDiagnostics()).success).toBe(true);
     expect(vi.mocked(supabase.rpc).mock.calls.find(([name])=>name==='reconcile_mes_alert_config_batch_v1')[1].p_alerts).toEqual([]);
@@ -259,3 +259,4 @@ describe('MES Alert Lifecycle & Diagnostics Unit Tests', () => {
     });
   });
 });
+

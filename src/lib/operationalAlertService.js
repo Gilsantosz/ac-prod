@@ -113,7 +113,7 @@ async function diagnose(captured) {
 
     if (pieces) {
       pieces.forEach(p => {
-        if (p.is_active === false || p.status === 'replaced') return;
+        if (p.is_active === false || ['completed', 'shipped', 'cancelled', 'replaced'].includes(p.status)) return;
         const lot = lotMap[p.lot_id] || {};
         const batch = batchMap[p.pcp_import_batch_id || lot.pcp_import_batch_id] || {};
         const customerName = lot.customer_name || lot.production_orders?.customer_name || 'Desconhecido';
@@ -583,3 +583,4 @@ export async function resolveAlertsInBulk(alertIds = [], note = 'Baixa em lote r
     failedCount: failed.length
   };
 }
+

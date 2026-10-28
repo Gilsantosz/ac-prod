@@ -35,5 +35,37 @@ it('does not turn a refresh transport failure into a failed business completion'
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   const client = { invalidateQueries: vi.fn().mockRejectedValue(new Error('Offline')) };
   await expect(invalidateExternalPackagingQueries(client)).resolves.toBe(false);
-  expect(warn).toHaveBeenCalledTimes(1);
+  expect(warn).toHaveBeenCalledTimes(2);
 });
+
+it('reconciles an active MES diagnostic once without restarting an in-flight diagnostic or waiting for it', async () => {
+  const client = { invalidateQueries: vi.fn(options => options.queryKey ? new Promise(() => {}) : Promise.resolve()) };
+  await expect(invalidateExternalPackagingQueries(client)).resolves.toBe(true);
+  const diagnosticCalls = client.invalidateQueries.mock.calls.filter(([options]) => options.queryKey?.[0] === 'mes-alert-diagnostic');
+  expect(diagnosticCalls).toEqual([[{ queryKey: ['mes-alert-diagnostic'], refetchType: 'active' }, { cancelRefetch: false }]]);
+  expect(client.invalidateQueries).toHaveBeenCalledTimes(2);
+});
+
+it('does not turn a background diagnostic failure into a failed completion or prevent the operational refresh', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const client = { invalidateQueries: vi.fn(options => options.queryKey ? Promise.reject(new Error('Diagnostic unavailable')) : Promise.resolve()) };
+  await expect(invalidateExternalPackagingQueries(client)).resolves.toBe(true);
+  await Promise.resolve();
+  expect(client.invalidateQueries).toHaveBeenCalledWith(expect.objectContaining({ predicate: expect.any(Function), refetchType: 'active' }));
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining('[Alertas MES]'), expect.any(Error));
+});
+
+it('accepts a synchronous void return from the invalidator', async () => {
+  const client = { invalidateQueries: vi.fn() };
+  await expect(invalidateExternalPackagingQueries(client)).resolves.toBe(true);
+  expect(client.invalidateQueries).toHaveBeenCalledTimes(2);
+});
+
+it('contains a synchronous background diagnostic exception', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const client = { invalidateQueries: vi.fn(options => { if (options.queryKey) throw new Error('Diagnostic setup failed'); }) };
+  await expect(invalidateExternalPackagingQueries(client)).resolves.toBe(true);
+  await Promise.resolve();
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining('[Alertas MES]'), expect.any(Error));
+});
+

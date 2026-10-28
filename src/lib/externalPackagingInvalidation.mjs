@@ -15,6 +15,10 @@ const roots = new Set([
 
 /** A confirmed bulk mutation needs one authoritative refresh, not a refetch per piece. */
 export async function invalidateExternalPackagingQueries(queryClient) {
+  // Reconcile once after a confirmed bulk action, outside its critical path.
+  // All MES surfaces share this diagnostic; an in-flight scan is not restarted.
+  void Promise.resolve().then(() => queryClient.invalidateQueries({ queryKey: ['mes-alert-diagnostic'], refetchType: 'active' }, { cancelRefetch: false }))
+    .catch(error => console.warn('[Alertas MES] A baixa foi salva; a reconciliação será retomada em segundo plano.', error));
   try {
     await queryClient.invalidateQueries({ predicate: query => roots.has(query.queryKey?.[0]), refetchType: 'active' });
     return true;
@@ -24,3 +28,4 @@ export async function invalidateExternalPackagingQueries(queryClient) {
     return false;
   }
 }
+

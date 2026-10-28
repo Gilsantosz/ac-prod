@@ -78,7 +78,9 @@ jobs:
       - name: Verificar equivalência dos SQLs de lotes em Postgres isolado
         run: node tests/lot-tracking/database.mjs
       - name: Verificar ciclo e isolamento dos alertas em Postgres isolado
-        run: node tests/alerts/database.mjs
+        run: |
+          node tests/alerts/database.mjs
+          node supabase/tests/mes_alert_completion_sync.test.mjs
       - name: Verificar retenção anual e preservação após arquivo
         run: node tests/annual-retention/database.mjs
       - name: Auditoria de dependências e segredos
@@ -541,3 +543,4 @@ jobs:
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v5
+
