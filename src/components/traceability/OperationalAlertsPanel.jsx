@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useRef } from 'react';
+import { lazy, Suspense, useState, useMemo, useEffect, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -33,11 +33,13 @@ import { useOperationalAlertDiagnostics } from '@/hooks/useOperationalAlertDiagn
 import AlertDiagnosticStatus from './AlertDiagnosticStatus';
 import MesAlertOverview from './MesAlertOverview';
 import MesAlertRules from './MesAlertRules';
-import { mesAlertFullDetailUrl } from '@/lib/mesAlertDetailNavigation';
+import { mesAlertFullDetailTarget } from '@/lib/mesAlertDetailNavigation';
 
-function FullAlertDetailButton({ piece, lot, alert }) {
-  const url = mesAlertFullDetailUrl({ piece, lot, alert });
-  return url ? <Button asChild variant="outline" size="sm" className="gap-1.5 text-xs"><Link to={url} target="_blank" rel="noopener noreferrer"><FileText className="size-3.5" />Detalhamento completo</Link></Button> : null;
+const MesAlertFullDetailDialog = lazy(() => import('./MesAlertFullDetailDialog'));
+
+function FullAlertDetailButton({ piece, lot, alert, onOpen }) {
+  const target = mesAlertFullDetailTarget({ piece, lot, alert });
+  return target ? <Button variant="outline" size="sm" className="gap-1.5 text-xs" onClick={event => onOpen(target, event.currentTarget)}><FileText className="size-3.5" />Detalhamento completo</Button> : null;
 }
 
 const STAGE_CODE_TO_NAME = {
@@ -264,12 +266,15 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
   const detailRequest = useRef(0);
   const closeDetails = () => {
     detailRequest.current += 1;
+    setFullDetail(null);
     setSelectedAlert(null);
     onDetailClose?.();
   };
   const diagnostic = useOperationalAlertDiagnostics({ enabled: !detailsOnly && !contextScope?.clientLot });
   const runningDiag = diagnostic.isFetching;
   const [selectedAlert, setSelectedAlert] = useState(null);
+  const [fullDetail, setFullDetail] = useState(null);
+  const openFullDetail = (target, returnFocus) => setFullDetail({ target, returnFocus, scope: scopeKey, alertId: selectedAlert?.id });
   const [alertDetails, setAlertDetails] = useState(null);
   const [loadingDetails, setLoadingDetails] = useState(false);
   const [detailsError, setDetailsError] = useState('');
@@ -326,6 +331,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
   }, [alertPage, page, totalAlerts]);
   useEffect(() => {
     detailRequest.current += 1;
+    setFullDetail(null);
     setSelectedAlert(null);
     setAlertDetails(null);
     setPage(0);
@@ -387,6 +393,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
   const handleOpenAlertDetails = async (alert) => {
     const request = ++detailRequest.current;
     const capturedScope = scopeKey;
+    setFullDetail(null);
     setSelectedScope(capturedScope);
     setSelectedAlert(alert);
     setLoadingDetails(true);
@@ -1416,7 +1423,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
                               <span className="font-bold text-foreground">Motivo: </span>{message}
                             </div>
                           )}
-                          <FullAlertDetailButton piece={piece} lot={alertDetails.lot} alert={selectedAlert} />
+                          <FullAlertDetailButton piece={piece} lot={alertDetails.lot} alert={selectedAlert} onOpen={openFullDetail} />
                         </div>
                       );
                     })}
@@ -1462,7 +1469,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
 
                       return (
                         <div key={piece.id} className="bg-card/90 border border-border/60 rounded-xl p-3 space-y-3">
-                          <FullAlertDetailButton piece={piece} lot={alertDetails.lot} alert={selectedAlert} />
+                          <FullAlertDetailButton piece={piece} lot={alertDetails.lot} alert={selectedAlert} onOpen={openFullDetail} />
                           <div className="flex flex-col items-start gap-2 sm:flex-row sm:justify-between sm:gap-3">
                             <div className="min-w-0 flex-1">
                               <p className="font-bold text-sm text-foreground break-words">
@@ -1652,7 +1659,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
           )}
 
           <DialogFooter className="sm:justify-between gap-2 border-t pt-4">
-            <FullAlertDetailButton piece={alertDetails?.piece} lot={alertDetails?.lot} alert={selectedAlert} />
+            <FullAlertDetailButton piece={alertDetails?.piece} lot={alertDetails?.lot} alert={selectedAlert} onOpen={openFullDetail} />
             {alertDetails?.piece?.piece_uid && (
               <Button
                 asChild
@@ -1674,6 +1681,12 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {fullDetail?.scope === scopeKey && fullDetail.alertId === selectedAlert?.id && selectedScope === scopeKey && <Suspense fallback={
+        <Dialog open onOpenChange={open => { if (!open) setFullDetail(null); }}><DialogContent onCloseAutoFocus={event => event.preventDefault()}><DialogHeader><DialogTitle>Detalhamento completo</DialogTitle><DialogDescription>Preparando os detalhes do alerta.</DialogDescription></DialogHeader><p role="status">Carregando detalhamento completo…</p></DialogContent></Dialog>
+      }>
+        <MesAlertFullDetailDialog key={`${scopeKey}:${fullDetail.alertId}:${fullDetail.target.kind}:${fullDetail.target.id}`}
+          target={fullDetail.target} returnFocus={fullDetail.returnFocus} clientLotId={contextScope?.clientLot || null} onClose={() => setFullDetail(null)} />
+      </Suspense>}
     </div>
   );
 }

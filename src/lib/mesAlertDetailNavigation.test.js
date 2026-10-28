@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mesAlertFullDetailUrl } from './mesAlertDetailNavigation';
+import { mesAlertFullDetailTarget, mesAlertFullDetailUrl } from './mesAlertDetailNavigation';
 
 const pieceId = '11111111-1111-4111-8111-111111111111';
 const otherPieceId = '22222222-2222-4222-8222-222222222222';
@@ -13,6 +13,16 @@ const target = input => {
 };
 
 describe('MES canonical full detail navigation', () => {
+  it('resolves in-page detail identities independently of browser navigation', () => {
+    expect(mesAlertFullDetailTarget({ piece: { id: pieceId, lot_id: lotId }, lot: { id: lotId } })).toEqual({ kind: 'piece', id: pieceId });
+    expect(mesAlertFullDetailTarget({ lot: { id: lotId }, alert: { metadata: { production_order_id: orderId } } })).toEqual({ kind: 'lot', id: lotId });
+    expect(mesAlertFullDetailTarget({ alert: { metadata: { production_order_id: orderId } } })).toEqual({ kind: 'order', id: orderId });
+  });
+  it('keeps valid fallback identities and rejects display codes for in-page details', () => {
+    expect(mesAlertFullDetailTarget({ piece: { id: 'display-code' }, alert: { metadata: { original_piece_id: otherPieceId } } })).toEqual({ kind: 'piece', id: otherPieceId });
+    expect(mesAlertFullDetailTarget({ piece: { id: 'display-code', lot_id: 'LOTE-1' }, alert: { metadata: { production_order_id: 'PEDIDO-2' } } })).toBeNull();
+    expect(mesAlertFullDetailTarget()).toBeNull();
+  });
   it('opens the validated piece consultation detail, preferring the explicitly displayed piece', () => {
     expect(target({ piece: { id: pieceId, lot_id: lotId }, alert: { metadata: { piece_id: otherPieceId, production_order_id: orderId } } }))
       .toEqual({ path: '/consulta-pedidos', kind: 'piece', id: pieceId, detail: '1' });

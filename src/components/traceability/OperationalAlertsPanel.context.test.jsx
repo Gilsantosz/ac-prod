@@ -1,22 +1,38 @@
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-const mock = vi.hoisted(() => ({ rpc: vi.fn(), from: vi.fn(), requests: [] }));
-vi.mock('@/lib/AuthContext', () => ({ useAuth: () => ({ user: { id: 'operator', permission_version: 1 } }) }));
-vi.mock('@/components/sectors/SectorWorkspace', () => ({ useSectorWorkspace: () => ({ context: { id: 'sector-one', generation: 1 } }) }));
+const mock = vi.hoisted(() => ({ rpc: vi.fn(), from: vi.fn(), requests: [], user: null, workspace: null }));
+vi.mock('@/lib/AuthContext', () => ({ useAuth: () => ({ user: mock.user }) }));
+vi.mock('@/components/sectors/SectorWorkspace', () => ({ useSectorWorkspace: () => mock.workspace }));
 vi.mock('@/hooks/useOperationalAlertDiagnostics', () => ({ useOperationalAlertDiagnostics: () => ({ canDiagnose: false, isFetching: false }) }));
 vi.mock('@/lib/supabaseClient', () => ({ supabase: { rpc: mock.rpc, from: mock.from } }));
+vi.mock('./MesAlertFullDetailDialog', async () => {
+  const { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } = await import('@/components/ui/dialog');
+  return { default: ({ target, onClose, clientLotId }) => <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
+    <DialogContent><DialogHeader><DialogTitle>Detalhamento completo local</DialogTitle><DialogDescription>Detalhe canônico carregado dentro dos alertas.</DialogDescription></DialogHeader>
+      <p data-testid="full-detail-target">{JSON.stringify({ target, clientLotId })}</p>
+      <button onClick={onClose}>Voltar ao alerta</button>
+    </DialogContent>
+  </Dialog> };
+});
 import OperationalAlertsPanel from './OperationalAlertsPanel';
 const clientLot = '10000000-0000-4000-8000-000000000001';
 const scope = { clientLot, generalLot: '15921', order: '146390', backUrl: '/integridade-lote?clientLot=' + clientLot };
 const alert = { id: 'alert-one', signature: 'stuck_pieces_group:group', cell: 'cut', resolved: false, metadata: { type: 'stuck_pieces_group', lot_id: 'other-lot', piece_ids: ['10000000-0000-4000-8000-000000000011', '10000000-0000-4000-8000-000000000012'], piece_count: 2, general_lot_code: '15921' } };
 let client;
+function LocationProbe() {
+  const location = useLocation();
+  return <output data-testid="alert-location">{location.pathname}{location.search}</output>;
+}
+const view = (props = {}) => <QueryClientProvider client={client}><MemoryRouter initialEntries={['/alertas-mes?status=ativos']}><LocationProbe /><OperationalAlertsPanel contextScope={scope} {...props} /></MemoryRouter></QueryClientProvider>;
 function mount() {
-  return render(<QueryClientProvider client={client}><MemoryRouter><OperationalAlertsPanel contextScope={scope} /></MemoryRouter></QueryClientProvider>);
+  return render(view());
 }
 beforeEach(() => {
+  mock.user = { id: 'operator', permission_version: 1 };
+  mock.workspace = { context: { id: 'sector-one', generation: 1 } };
   mock.requests.length = 0;
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   mock.rpc.mockImplementation((name, args) => {
@@ -57,16 +73,70 @@ describe('Alerta de Fluxo do pedido', () => {
     const dialog = await screen.findByRole('dialog');
     await within(dialog).findByText('00000001');
     expect(within(dialog).queryByText('00000002')).not.toBeInTheDocument();
-    const fullDetail = within(dialog).getAllByRole('link', { name: 'Detalhamento completo' });
-    expect(fullDetail.some(link => link.getAttribute('href') === '/consulta-pedidos?kind=piece&id=10000000-0000-4000-8000-000000000011&detail=1')).toBe(true);
-    expect(fullDetail.every(link => link.target === '_blank' && link.rel.includes('noopener'))).toBe(true);
+    const fullDetail = within(dialog).getAllByRole('button', { name: 'Detalhamento completo' });
+    expect(within(dialog).queryByRole('link', { name: 'Detalhamento completo' })).not.toBeInTheDocument();
     await userEvent.click(fullDetail[0]);
-    expect(screen.getByRole('dialog')).toBe(dialog);
+    const fullDialog = await screen.findByRole('dialog', { name: 'Detalhamento completo local' });
+    expect(JSON.parse(within(fullDialog).getByTestId('full-detail-target').textContent)).toEqual({ target: { kind: 'piece', id: '10000000-0000-4000-8000-000000000011' }, clientLotId: clientLot });
+    expect(dialog).toBeInTheDocument();
+    expect(screen.getByTestId('alert-location')).toHaveTextContent('/alertas-mes?status=ativos');
+    await userEvent.click(within(fullDialog).getByRole('button', { name: 'Voltar ao alerta' }));
+    await waitFor(() => expect(screen.getByRole('dialog')).toBe(dialog));
     expect(within(dialog).getByText('00000001')).toBeInTheDocument();
+    expect(screen.getByTestId('alert-location')).toHaveTextContent('/alertas-mes?status=ativos');
     expect(mock.requests.find(request => request.table === 'production_pieces').eq).toContainEqual(['lot_id', clientLot]);
     expect(mock.requests.find(request => request.table === 'production_stage_readings').in).toContainEqual(['piece_id', ['10000000-0000-4000-8000-000000000011']]);
     expect(mock.requests.find(request => request.table === 'replacement_orders').in).toContainEqual(['original_piece_id', ['10000000-0000-4000-8000-000000000011']]);
     expect(mock.requests.find(request => request.table === 'production_lots').eq).toContainEqual(['id', clientLot]);
+  });
+  it.each(['permissions', 'sector', 'logout'])('closes both detail layers after changing %s', async change => {
+    const page = mount();
+    await userEvent.click(await screen.findByRole('button', { name: 'Abrir Detalhes' }));
+    const compact = await screen.findByRole('dialog');
+    await within(compact).findByText('00000001');
+    await userEvent.click(within(compact).getAllByRole('button', { name: 'Detalhamento completo' })[0]);
+    await screen.findByRole('dialog', { name: 'Detalhamento completo local' });
+    if (change === 'permissions') mock.user = { ...mock.user, permission_version: 2 };
+    if (change === 'sector') mock.workspace = { context: { id: 'sector-two', generation: 2 } };
+    if (change === 'logout') mock.user = null;
+    page.rerender(view());
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(compact).not.toBeInTheDocument();
+    expect(screen.queryByTestId('full-detail-target')).not.toBeInTheDocument();
+    expect(screen.getByTestId('alert-location')).toHaveTextContent('/alertas-mes?status=ativos');
+  });
+  it('closes only the full detail on Escape and reveals the preserved compact alert', async () => {
+    mount();
+    await userEvent.click(await screen.findByRole('button', { name: 'Abrir Detalhes' }));
+    const compact = await screen.findByRole('dialog');
+    await within(compact).findByText('00000001');
+    await userEvent.click(within(compact).getAllByRole('button', { name: 'Detalhamento completo' })[0]);
+    await screen.findByRole('dialog', { name: 'Detalhamento completo local' });
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.getByRole('dialog')).toBe(compact));
+    expect(within(compact).getByText('00000001')).toBeInTheDocument();
+    expect(screen.queryByTestId('full-detail-target')).not.toBeInTheDocument();
+    expect(screen.getByTestId('alert-location')).toHaveTextContent('/alertas-mes?status=ativos');
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+  it('does not restore an old full detail after changing the selected alert from A to B and back to A', async () => {
+    const secondAlert = { ...alert, id: 'alert-two', signature: 'stuck_pieces_group:second' };
+    const page = render(view({ detailsOnly: true, detailAlert: alert }));
+    const compact = await screen.findByRole('dialog');
+    await within(compact).findByText('00000001');
+    await userEvent.click(within(compact).getAllByRole('button', { name: 'Detalhamento completo' })[0]);
+    await screen.findByRole('dialog', { name: 'Detalhamento completo local' });
+    for (const nextAlert of [secondAlert, alert]) {
+      const before = mock.requests.filter(request => request.table === 'production_pieces').length;
+      page.rerender(view({ detailsOnly: true, detailAlert: nextAlert }));
+      await waitFor(() => expect(mock.requests.filter(request => request.table === 'production_pieces').length).toBeGreaterThan(before));
+      await within(compact).findByText('00000001');
+      expect(screen.getByRole('dialog')).toBe(compact);
+      expect(screen.queryByTestId('full-detail-target')).not.toBeInTheDocument();
+    }
+    expect(within(compact).getAllByRole('button', { name: 'Detalhamento completo' }).length).toBeGreaterThan(0);
+    expect(screen.getByTestId('alert-location')).toHaveTextContent('/alertas-mes?status=ativos');
   });
   it('permite paginar o snapshot confirmado enquanto a mesma página atualiza no fundo', async () => {
     mount(); await screen.findByRole('button', { name: 'Abrir Detalhes' });

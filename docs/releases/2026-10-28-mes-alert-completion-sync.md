@@ -12,7 +12,7 @@ Após uma baixa externa confirmada, o diagnóstico compartilhado também é inva
 
 ## Detalhamento
 
-O modal atual dos alertas permanece disponível. O botão **Detalhamento completo** abre a consulta canônica de lotes e pedidos em nova aba. Quando existe uma peça identificada, o parâmetro `detail=1` abre o modal validado dessa peça uma única vez, após conferir o snapshot e o setor. Fechar o detalhe não o reabre automaticamente. Grupos oferecem a consulta do lote e cada peça mantém seu próprio acesso ao detalhe.
+O modal atual dos alertas permanece disponível. O botão **Detalhamento completo** abre um segundo modal na própria página de alertas, reutilizando o conteúdo validado da consulta de lotes e pedidos. Grupos permitem escolher a peça dentro desse modal. Ao fechar, o usuário retorna ao alerta original, preservando a rota, os filtros e a lista. Os links diretos `detail=1` continuam disponíveis para acessos existentes à consulta. Veja também [o ajuste de detalhamento local](2026-10-28-mes-inline-detail.md).
 
 ## Verificação
 
