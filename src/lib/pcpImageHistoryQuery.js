@@ -44,9 +44,12 @@ export function notifyPcpImagesSaved({ accountId, sectorId, generation, batchId 
   return client.invalidateQueries({
     predicate: query => {
       const key = query.queryKey;
-      return key[0] === PCP_IMAGE_HISTORY_QUERY_ROOT && key[1] === sectorId && key[2] === accountId
-        && key[4] === generation && key[5]?.some(([id]) => id === batchId);
+      return (key[0] === PCP_IMAGE_HISTORY_QUERY_ROOT && key[1] === sectorId && key[2] === accountId
+        && key[4] === generation && key[5]?.some(([id]) => id === batchId))
+        || (key[0] === 'consultation-piece-drawing' && key[1] === accountId && key[2] === sectorId
+          && key[3] === generation && key[5] === batchId);
     },
     refetchType: 'active',
   });
 }
+

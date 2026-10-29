@@ -21,6 +21,12 @@ export function createCollectionQueryInvalidator(queryClient, intervalMs = COLLE
   let running = false;
   let stopped = false;
 
+  const keepPending = (query, forceRefresh) => {
+    const key = JSON.stringify(query.queryKey);
+    const previous = pending.get(key);
+    pending.set(key, { queryKey: query.queryKey, forceRefresh: forceRefresh || previous?.forceRefresh === true });
+  };
+
   const schedule = () => {
     if (stopped || running || timer !== null || !pending.size) return;
     timer = setTimeout(flush, intervalMs);
@@ -50,13 +56,17 @@ export function createCollectionQueryInvalidator(queryClient, intervalMs = COLLE
           // Expensive tracking reads explicitly opt in. Realtime recovery must
           // not override their manual error recovery or freshness budget.
           if (query.meta?.manualRecoveryOnError && query.state?.error) continue;
-          if (!forceRefresh && query.meta?.minRefreshIntervalMs > 0 && query.state?.dataUpdatedAt > 0
-            && Date.now() - query.state.dataUpdatedAt < query.meta.minRefreshIntervalMs) continue;
           if (query.state?.fetchStatus === 'fetching') {
             // Um GET iniciado antes do evento pode devolver fotografia antiga.
             // Mantemos um trailing refresh só desta query, sem bloquear KPIs
             // atrás de um relatório ou histórico lento de outra consulta.
-            pending.set(JSON.stringify(query.queryKey), { queryKey: query.queryKey, forceRefresh });
+            keepPending(query, forceRefresh);
+          } else if (!forceRefresh && query.meta?.minRefreshIntervalMs > 0 && query.state?.dataUpdatedAt > 0
+            && Date.now() - query.state.dataUpdatedAt < query.meta.minRefreshIntervalMs
+            && query.isActive?.() !== false) {
+            // Keep the last real change until the expensive query's budget
+            // expires. A periodic freshness check alone needs no trailing read.
+            if (!recoveryOnly) keepPending(query, false);
           } else {
             ready.add(query.queryHash);
           }
@@ -109,3 +119,4 @@ export function scheduleCollectionQueryInvalidation(queryClient, filter, scopeKe
   }
   invalidator.enqueue(filter, scopeKey);
 }
+

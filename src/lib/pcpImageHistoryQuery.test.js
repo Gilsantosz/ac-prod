@@ -58,6 +58,18 @@ describe('histórico de imagens sem polling de arquivos ausentes', () => {
     expect(client.getQueryData(key)[0].missing_images).toBe(2);
   });
 
+  it('upload invalida também desenhos da consulta, uma vez por lote e identidade', async () => {
+    const invalidateQueries = vi.fn(async () => {});
+    await notifyPcpImagesSaved(scope, { invalidateQueries });
+    expect(invalidateQueries).toHaveBeenCalledOnce();
+    const { predicate, refetchType } = invalidateQueries.mock.calls[0][0];
+    const key = ['consultation-piece-drawing', user.id, context.id, context.generation, 'piece', batch.id, '0001', 'revision'];
+    expect(predicate({ queryKey: key })).toBe(true); expect(refetchType).toBe('active');
+    for (const [index, value] of [[1, 'other-account'], [2, 'other-sector'], [3, 999], [5, 'other-batch']]) {
+      const other = [...key]; other[index] = value; expect(predicate({ queryKey: other })).toBe(false);
+    }
+  });
+
   it('atualização manual consulta novamente mesmo dentro do orçamento de frescor', async () => {
     const { observer } = observe(); await vi.advanceTimersByTimeAsync(0);
     load.mockResolvedValue([{ batch_id: batch.id, missing_images: 5 }]);
@@ -107,3 +119,4 @@ describe('histórico de imagens sem polling de arquivos ausentes', () => {
     observe(input); await vi.advanceTimersByTimeAsync(30_000); expect(load).not.toHaveBeenCalled();
   });
 });
+

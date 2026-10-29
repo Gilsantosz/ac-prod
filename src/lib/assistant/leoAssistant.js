@@ -11,6 +11,7 @@ import {
 import { fetchLotSnapshot, fetchProductionSnapshot } from './assistantData';
 import { askOperationalCopilot, isOperationalAiQuestion } from '@/lib/ai/aiPromptService';
 import { answerProductionQuestion, isProductionSearchQuestion } from '@/lib/ai/aiProductionSearchService';
+import { answerConsultationQuestion } from '@/lib/ai/aiConsultationSearchService';
 
 function navigationResponse(topic) {
   return {
@@ -21,6 +22,8 @@ function navigationResponse(topic) {
 
 export async function askLeoAssistant(question, context = {}) {
   const { user, lastLotCode, currentPath, conversationContext } = context;
+  const consultation = await answerConsultationQuestion(question, { user, conversationContext });
+  if (consultation) return consultation;
   if (isOperationalAiQuestion(question)) {
     return askOperationalCopilot(question, { user, conversationContext });
   }
@@ -131,3 +134,4 @@ export async function askLeoAssistant(question, context = {}) {
     suggestions: ['Etapas do lote 940004', 'Sugestões de qualidade hoje', 'Riscos para os próximos dias'],
   };
 }
+

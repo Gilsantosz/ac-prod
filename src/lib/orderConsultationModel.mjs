@@ -1,6 +1,6 @@
 /** Pure read model. Never changes production routing, piece counts or scan records. */
-import { matchesProgressiveConsultationMeasures } from './consultationMeasures.mjs';
-import { parsePieceMeasureSearch } from './pieceMeasureSearch.mjs';
+import { consultationMeasureSequence } from './consultationMeasures.mjs';
+import { matchesPieceMeasureSequence, parsePieceMeasureSearch } from './pieceMeasureSearch.mjs';
 export const CONSULTATION_CATEGORIES = [
   ['tamburato', 'Tamburato'], ['sorrento', 'Sorrento'], ['pivotante', 'Pivotante'],
   ['gallardo', 'Gallardo'], ['maranello', 'Maranelo'],
@@ -107,33 +107,69 @@ const special=row=>row.classification.categories.length>0;
 const matchCategory=(row,code)=>code==='all' || (code==='special' && special(row)) ||
   (code==='large' && row.classification.categories.some(tag=>['painel_grande','dimensao_especial'].includes(tag))) || row.classification.categories.includes(code);
 
+// Loaded snapshots are immutable. Cache only projections of their row array;
+// replacement snapshots naturally invalidate these entries and WeakMap lets
+// expired query data go. No user/sector data is keyed by a display lot number.
+const preparedRows = new WeakMap();
+const searchRows = new WeakMap();
+const EMPTY_ROWS = [];
+function prepare(rows) {
+  let prepared = preparedRows.get(rows);
+  if (prepared) return prepared;
+  const groups = Object.fromEntries(['original','replacement'].map(population => [population, {
+    rows: [], summary: { quantity:0,records:0,special_quantity:0,special_pending_quantity:0,
+      review_records:0,invalid_quantity_records:0,categories:Object.fromEntries(CONSULTATION_CATEGORIES.map(([code])=>[code,0])) },
+  }]));
+  for (const row of rows) {
+    const group = groups[row.is_replacement ? 'replacement' : 'original'], summary=group.summary;
+    group.rows.push(row); summary.records+=1; summary.quantity+=row.counted_quantity;
+    if (special(row)) {
+      summary.special_quantity+=row.counted_quantity;
+      if (row.progress.state!=='completed') summary.special_pending_quantity+=row.counted_quantity;
+    }
+    if (row.needs_review) summary.review_records+=1;
+    if (!positive(row.quantity)) summary.invalid_quantity_records+=1;
+    for (const [code] of CONSULTATION_CATEGORIES) if (matchCategory(row,code)) summary.categories[code]+=row.counted_quantity;
+  }
+  for (const group of Object.values(groups)) {
+    group.summary.original_quantity=groups.original.summary.quantity;
+    group.summary.replacement_quantity=groups.replacement.summary.quantity;
+  }
+  prepared={groups,filters:new Map()}; preparedRows.set(rows,prepared); return prepared;
+}
+function searchable(row) {
+  let value=searchRows.get(row);
+  if (!value) { value={}; searchRows.set(row,value); }
+  return value;
+}
+
 // Both the screen and the PDF use this complete filtered population, before pagination.
 export function filterConsultationRows(snapshot,{category='all',status='all',population='original',measureSearch='',descriptionSearch=''}={}) {
+  const prepared=prepare(snapshot?.rows || EMPTY_ROWS);
+  const key=JSON.stringify([category,status,population,measureSearch,descriptionSearch]);
+  if (prepared.filters.has(key)) return prepared.filters.get(key);
   const measurements = parsePieceMeasureSearch(measureSearch);
   const descriptionTerms = normalize(descriptionSearch).trim().split(/\s+/).filter(Boolean);
-  return (snapshot?.rows || []).filter(row=>row.is_replacement===(population==='replacement') && matchCategory(row,category) &&
-    matchesProgressiveConsultationMeasures(row, measurements) &&
-    descriptionTerms.every(term => normalize(`${row.piece_name || ''} ${row.description || ''} ${row.source_description || ''}`).includes(term)) &&
+  const result=prepared.groups[population==='replacement'?'replacement':'original'].rows.filter(row=>matchCategory(row,category) &&
+    measurements && (!measurements.values.length || matchesPieceMeasureSequence(searchable(row).measures ??= consultationMeasureSequence(row), measurements)) &&
+    (!descriptionTerms.length || descriptionTerms.every(term => (searchable(row).text ??= normalize(`${row.piece_name || ''} ${row.description || ''} ${row.source_description || ''}`)).includes(term))) &&
     (status==='all' || (status==='review' && row.needs_review) ||
       (status==='pending' && row.progress.state!=='completed') || row.progress.state===status));
+  if (prepared.filters.size>=4) prepared.filters.delete(prepared.filters.keys().next().value);
+  prepared.filters.set(key,result); return result;
 }
 
 export function buildConsultationView(snapshot,{category='all',status='all',population='original',measureSearch='',descriptionSearch='',page=1,pageSize=50}={}) {
   if (!snapshot?.found) return snapshot;
-  const all=snapshot.rows || [];
-  const rows=all.filter(row=>row.is_replacement===(population==='replacement'));
+  const prepared=prepare(snapshot.rows || EMPTY_ROWS);
   const sum=items=>items.reduce((total,row)=>total+row.counted_quantity,0);
   const filtered=filterConsultationRows(snapshot,{category,status,population,measureSearch,descriptionSearch});
   const size=Math.max(1,Math.min(100,Number(pageSize)||50));
   const current=Math.max(1,Math.min(Math.ceil(filtered.length/size)||1,Math.floor(Number(page)||1)));
   return {...snapshot,population,page:current,page_size:size,
-    summary:{quantity:sum(rows),records:rows.length,special_quantity:sum(rows.filter(special)),
-      special_pending_quantity:sum(rows.filter(row=>special(row) && row.progress.state!=='completed')),
-      review_records:rows.filter(row=>row.needs_review).length,
-      invalid_quantity_records:rows.filter(row=>!positive(row.quantity)).length,
-      replacement_quantity:sum(all.filter(row=>row.is_replacement)),original_quantity:sum(all.filter(row=>!row.is_replacement)),
-      categories:Object.fromEntries(CONSULTATION_CATEGORIES.map(([code])=>[code,sum(rows.filter(row=>matchCategory(row,code)))]))},
+    summary:prepared.groups[population==='replacement'?'replacement':'original'].summary,
     filtered_records:filtered.length,filtered_quantity:sum(filtered),rows:filtered.slice((current-1)*size,current*size)};
 }
+
 
 

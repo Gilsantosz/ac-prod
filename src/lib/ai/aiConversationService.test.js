@@ -44,4 +44,10 @@ describe('Conexão do Copilot', () => {
     const pending = getConversationStatus(controller.signal).catch((error) => error);
     controller.abort(); expect((await pending).name).toBe('AbortError');
   });
+  it('uma busca de navegação reconhecida não consulta o modelo, sessão ou auditoria de IA', async () => {
+    const answer=await askConversation('Buscar pedido 000123',{user:{id:'user-a',role:'admin',active:true},includeData:false});
+    expect(answer.mode).toBe('consultation_navigation');expect(answer.actions[0].path).toBe('/consulta-pedidos?searchMode=order&searchText=000123');
+    expect(fetch).not.toHaveBeenCalled();expect(mocks.getSession).not.toHaveBeenCalled();expect(mocks.audit).not.toHaveBeenCalled();
+  });
 });
+

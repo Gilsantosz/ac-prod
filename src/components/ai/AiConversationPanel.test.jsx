@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import AiConversationPanel from './AiConversationPanel';
 const mocks = vi.hoisted(() => ({ ask: vi.fn(), status: vi.fn() }));
 vi.mock('@/lib/ai/aiConversationService', () => ({ askConversation: mocks.ask, getConversationStatus: mocks.status }));
@@ -19,4 +20,15 @@ describe('Conversa consultiva preserva o modo operacional', () => {
   it('mudança de usuário limpa conversa', async () => { const view = render(<AiConversationPanel user={user} />); await ready(); send('Conversa anterior'); await screen.findByText('Resposta contextual validada'); view.rerender(<AiConversationPanel user={{ ...user, id: 'user-b' }} />); await waitFor(() => expect(screen.queryByText('Resposta contextual validada')).toBeNull()); });
   it('troca de setor limpa histórico em vez de misturar operações', async () => { render(<AiConversationPanel user={user} />); await ready(); fireEvent.click(screen.getByLabelText(/Consultar dados/)); fireEvent.change(screen.getByLabelText('Setor da análise'), { target: { value: 'lsm' } }); send('Analise LSM'); await screen.findByText('Resposta contextual validada'); fireEvent.change(screen.getByLabelText('Setor da análise'), { target: { value: 'cs' } }); expect(screen.queryByText('Resposta contextual validada')).toBeNull(); send('Analise CS'); await waitFor(() => expect(mocks.ask).toHaveBeenLastCalledWith('Analise CS', expect.objectContaining({ sectorId: 'cs', history: [] }))); });
   it('HTML e imagens remotas do modelo não são executados', async () => { mocks.ask.mockResolvedValue({ content: '<script>alert(1)</script>\n![track](https://example.org/pixel)\nTexto seguro' }); const { container } = render(<AiConversationPanel user={user} />); await ready(); send('Teste'); await screen.findByText('Texto seguro'); expect(container.querySelector('script')).toBeNull(); expect(container.querySelector('img')).toBeNull(); });
+  it('abre a consulta filtrada dentro do app e ignora ações de navegação não autorizadas', async () => {
+    const path='/consulta-pedidos?searchMode=barcode&searchText=00000002';
+    mocks.ask.mockResolvedValue({content:'Consulta preparada',actions:[{label:'Abrir consulta filtrada',path},{label:'Não permitido',path:'/usuarios?delete=true'},{label:'Script',path:'javascript:alert(1)'}]});
+    function Location(){const location=useLocation();return <output data-testid="chat-route">{location.pathname}{location.search}</output>;}
+    render(<MemoryRouter initialEntries={['/ia-operacional']}><AiConversationPanel user={user}/><Location/></MemoryRouter>);
+    await ready();send('Buscar rastreabilidade 00000002');
+    const link=await screen.findByRole('link',{name:'Abrir consulta filtrada'});expect(link).toHaveAttribute('href',path);
+    expect(screen.queryByRole('link',{name:'Não permitido'})).not.toBeInTheDocument();expect(screen.queryByRole('link',{name:'Script'})).not.toBeInTheDocument();
+    fireEvent.click(link);expect(screen.getByTestId('chat-route')).toHaveTextContent(path);
+  });
 });
+

@@ -1,5 +1,5 @@
 import { usePeopleCapacityAnalysis } from '@/hooks/usePeopleCapacityAnalysis';
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { BarChart3, Plus, Target, Users, Clock3 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { usePeopleWorkspace } from "@/hooks/usePeopleWorkspace";
@@ -48,7 +48,7 @@ function CapacityPage() {
     enabled: !filters.invalid && !filters.sectorMismatch,
   });
   const analysis = usePeopleCapacityAnalysis({ data: sourceWorkspace.data, scope: sourceWorkspace.scope, user: sourceWorkspace.user, filters, advanced: showAnalysis });
-  const data = { ...(sourceWorkspace.data || {}), capacity: analysis.data?.capacity };
+  const data = useMemo(() => ({ ...(sourceWorkspace.data || {}), capacity: analysis.data?.capacity }), [sourceWorkspace.data, analysis.data?.capacity]);
   const workspace = { ...sourceWorkspace, data: sourceWorkspace.data ? data : undefined };
   const operationalRows = analysis.data?.operationalRows || [];
   const registeredTeam = analysis.data?.team || [];
@@ -66,16 +66,14 @@ function CapacityPage() {
     try{await workspace.command({entity,payload:{id:row.id,planning_active:row.planning_active===false},expectedRevision:row.revision});}
     catch(error){setControlError(error.message);}
   };
-  const baseRows = (data.capacity?.rows || []).filter((row) =>
-    rowMatches(row, filters),
-  );
+  const baseRows = useMemo(() => (data.capacity?.rows || []).filter(row => rowMatches(row, filters)), [data.capacity?.rows, filters.from, filters.to, filters.cells, filters.shifts, filters.employee, filters.operator]);
   const scenario = data.scenarios?.find((row) => row.id === scenarioId);
-  const scenarioCurrent = scenario?.planning_active!==false && scenarioInputsCurrent(scenario, data, filters);
-  const rows = scenarioId
+  const scenarioCurrent = useMemo(() => scenario?.planning_active!==false && scenarioInputsCurrent(scenario, data, filters), [scenario, sourceWorkspace.data, filters.from, filters.to, filters.cell, filters.shift]);
+  const rows = useMemo(() => scenarioId
     ? (scenarioCurrent ? scenario?.results?.rows || [] : []).filter((row) =>
         rowMatches(row, filters),
       )
-    : baseRows;
+    : baseRows, [scenarioId, scenarioCurrent, scenario?.results?.rows, baseRows, filters.from, filters.to, filters.cells, filters.shifts, filters.employee, filters.operator]);
   const totals = data.capacity?.totals || {};
   const distributionRow=rows.find(row=>row.id===distributionId&&row.goal_distribution==='equal');
   return (
@@ -479,4 +477,5 @@ function CapacityPage() {
     </PeoplePageShell>
   );
 }
+
 

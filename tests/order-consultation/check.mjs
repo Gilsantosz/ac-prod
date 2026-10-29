@@ -4,6 +4,7 @@ import vm from 'node:vm';
 import * as model from '../../src/lib/orderConsultationModel.mjs';
 import * as machining from '../../src/lib/pieceMachining.mjs';
 import * as lifecycle from '../../src/lib/orderConsultationLifecycle.mjs';
+import * as readCache from '../../src/lib/consultationIdentifierReadCache.js';
 
 let passed=0;
 const check=async(name,fn)=>{ await fn();passed++;console.log(`PASS ${name}`); };
@@ -136,7 +137,17 @@ class Query {
   eq(k,v){this.filters.push(r=>k.split('.').reduce((value,key)=>value?.[key],r)===v);return this;}
   or(expression){
     if(expression==='piece_code.is.null,piece_code.eq.""')this.filters.push(r=>r.piece_code==null || r.piece_code==='');
-    else {assert.equal(expression,`status.is.null,status.not.in.(${model.CONSULTATION_EXCLUDED_STATUSES.join(',')})`);this.filters.push(r=>r.status==null || !model.CONSULTATION_EXCLUDED_STATUSES.includes(r.status));}
+    else if(expression===`status.is.null,status.not.in.(${model.CONSULTATION_EXCLUDED_STATUSES.join(',')})`)this.filters.push(r=>r.status==null || !model.CONSULTATION_EXCLUDED_STATUSES.includes(r.status));
+    else {
+      const clauses=[...expression.matchAll(/([a-z_]+)\.(eq|ilike)\.("(?:[^"\\]|\\.)*")(?=,|$)/g)];
+      assert.equal(clauses.map(match=>match[0]).join(','),expression,'raw filter literals must remain inside the quoted grammar');
+      const predicates=clauses.map(([,field,operator,literal])=>{
+        const value=JSON.parse(literal), query=new Query(this.table);
+        if(operator==='eq')query.eq(field,value);else query.ilike(field,value);
+        return query.filters[0];
+      });
+      this.filters.push(row=>predicates.some(predicate=>predicate(row)));
+    }
     return this;
   }
   is(k,v){this.filters.push(r=>v===null ? r[k]===null || r[k]===undefined : r[k]===v);return this;}
@@ -173,6 +184,7 @@ await service.link(async spec=>{
   else if(spec==='./orderConsultationModel.mjs') exports=model;
   else if(spec==='./pieceMachining.mjs') exports=machining;
   else if(spec==='./orderConsultationLifecycle.mjs') exports=lifecycle;
+  else if(spec==='./consultationIdentifierReadCache') exports=readCache;
   else throw new Error(`Unexpected import ${spec}`);
   return new vm.SyntheticModule(Object.keys(exports),function(){for(const [key,value] of Object.entries(exports))this.setExport(key,value);},{context});
 });
@@ -284,6 +296,24 @@ await check('replacement and unlinked pieces load only themselves without openin
 await check('wildcards in input are literal, not an unrestricted search',async()=>{
   setup();assert.equal((await api.searchOrderConsultation({mode:'order',text:'%'},id(900))).options.length,0);
 });
+await check('order aliases use two bounded reads and physical code aliases one instead of four repeated reads',async()=>{
+  setup();await api.searchOrderConsultation({mode:'order',text:'143364'},id(900));assert.equal(calls,2);
+  setup();tables.production_pieces[0].order_number='143364';await api.searchOrderConsultation({mode:'barcode',text:'00000001'},id(900));assert.equal(calls,1);
+});
+await check('an older exact primary order number remains visible ahead of newer partial alias matches',async()=>{
+  setup();const exact={...tables.production_orders[0],created_at:'2020-01-01'};
+  tables.production_orders=Array.from({length:40},(_,i)=>({...exact,id:id(1000+i),order_number:'999'+i,order_code:'999'+i,customer_order_number:'143364-'+i,created_at:'2026-01-01'}));
+  tables.production_orders.push(exact);
+  const result=await api.searchOrderConsultation({mode:'order',text:'143364'},id(900));assert.equal(result.options[0].id,exact.id);assert.equal(result.options[0].code,'143364');assert.equal(result.has_more,true);
+});
+await check('reserved PostgREST punctuation and LIKE wildcards remain literal values',async()=>{
+  for(const code of ['ITEM,(42).A','ITEM"quoted','ITEM\\path','ITEM%_()']) {
+    setup();tables.production_pieces[0].machining_side_a=code;
+    const result=await api.searchOrderConsultation({mode:'barcode',text:code},id(900));assert.equal(result.options.length,1);assert.equal(result.options[0].id,id(1));
+    tables.production_orders[0].order_number=code;
+    assert.equal((await api.searchOrderConsultation({mode:'order',text:code},id(900))).options.length,1);
+  }
+});
 await check('repeated order-code matches are deduplicated',async()=>{
   setup();assert.equal((await api.searchOrderConsultation({mode:'order',text:'143364'},id(900))).options.length,1);
 });
@@ -327,3 +357,4 @@ await check('an incomplete or foreign server bundle never becomes a partial cons
  await assert.rejects(api.loadOrderConsultation({kind:'general_lot',id:id(802)},id(900)),/consulta completa/);assert.equal(calls,0);
 });
 console.log(`\n${passed} checks passed. No production data or external services were modified.`);
+

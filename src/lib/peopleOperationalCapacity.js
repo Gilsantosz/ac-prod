@@ -1,7 +1,9 @@
 import { analyzeGoalProgress } from '../../supabase/functions/_shared/productionReports/goalProgress.js';
 import { buildPeopleControlImpact } from './peopleControlImpact';
-import { registeredPeopleTeam } from './peopleRegisteredTeam';
+import { createRegisteredPeopleTeamReader } from './peopleRegisteredTeam';
 import { addCivilDays, daysInclusive } from './peopleCapacityDomain';
+const localDayFormatter = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' });
+const localDay = value => localDayFormatter.format(new Date(value));
 
 // Read-only planning hypothesis: native cell capacity × available/registered
 // people. It never invents a calibrated rate or substitutes a target for capacity.
@@ -10,6 +12,7 @@ export function buildOperationalCapacity(data = {}, { from, to, cells = [], shif
   try { length = daysInclusive(from, to); } catch { return []; }
   if (length < 1 || length > 366) return [];
   const nativeCells = (data.cells || []).filter(c => c.active !== false && (!cells.length || cells.includes(c.id) || cells.includes(c.name)));
+  const teamReader = createRegisteredPeopleTeamReader(data);
   const context = { goals: (data.goalContext?.goals || []).map(row => ({ ...row, sector_id: row.sector_id || data.sector_id })), calendar: (data.goalContext?.calendar || []).map(row => ({ ...row, sector_id: row.sector_id || data.sector_id })) };
   const buckets = data.goalError ? [] : analyzeGoalProgress([], context, {
     period: { from, to }, cellNames: nativeCells.map(c => c.name), includeInsights: false,
@@ -22,7 +25,7 @@ export function buildOperationalCapacity(data = {}, { from, to, cells = [], shif
   for (let i = 0; i < length; i++) {
     const day = addCivilDays(from, i);
     for (const cell of nativeCells) {
-      const team = registeredPeopleTeam(data, { from: day, to: day, cells: [cell.id], shifts });
+      const team = teamReader({ from: day, to: day, cells: [cell.id], shifts });
       const dayBuckets = (byDayCell.get(JSON.stringify([day, cell.name])) || []).filter(b => !shifts.length || shifts.includes(b.shift));
       const contexts = new Map(dayBuckets.map(b => [JSON.stringify([b.shift, b.metric_unit]), [b.shift, b.metric_unit]]));
       for (const person of team) if (person.shift !== 'A definir' && !person.shift.includes(',')) {
@@ -31,12 +34,11 @@ export function buildOperationalCapacity(data = {}, { from, to, cells = [], shif
       if (!contexts.size) contexts.set('pending', [shifts.length === 1 ? shifts[0] : 'A definir', null]);
       for (const [shift, unit] of contexts.values()) {
         const goal = byKey.get(JSON.stringify([day, cell.name, shift, unit]));
-        const impact = buildPeopleControlImpact(data, { from: day, to: day, cells: [cell.id], shifts: [shift] });
+        const impact = buildPeopleControlImpact(data, { from: day, to: day, cells: [cell.id], shifts: [shift] }, { teamReader });
         const people = impact.days[0];
         const ambiguous = impact.team.some(p => p.cell_name.includes(',') || p.shift.includes(','));
         const nominal = goal?.capacity == null ? null : Number(goal.capacity);
         const ids = new Set(impact.team.map(p => p.id));
-        const localDay = value => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(new Date(value));
         const partials = (data.absences || []).filter(a => ids.has(a.employee_id) && ['confirmed','closed','open'].includes(a.status)
           && (a.type === 'falta_parcial' || a.interval_basis === 'reported_hours')
           && localDay(a.starts_at) <= day && (!a.ends_at || localDay(Date.parse(a.ends_at) - 1) >= day)

@@ -3,10 +3,15 @@ import { renderHook } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PRODUCTION_REALTIME_TABLES } from '@/lib/productionRealtimePolicy';
+import { consultationIdentifierReads } from '@/lib/consultationIdentifierReadCache';
 
-const mocks = vi.hoisted(() => ({ channel: vi.fn(), removeChannel: vi.fn(), scheduleInvalidation: vi.fn() }));
+const mocks = vi.hoisted(() => ({ channel: vi.fn(), removeChannel: vi.fn(), scheduleInvalidation: vi.fn(), revision: null }));
 vi.mock('@/lib/supabaseClient', () => ({ supabase: { channel: mocks.channel, removeChannel: mocks.removeChannel } }));
 vi.mock('@/hooks/collectionQueryInvalidation', () => ({ scheduleCollectionQueryInvalidation: mocks.scheduleInvalidation }));
+vi.mock('@/lib/productionRevisionRecovery.mjs', () => ({ createProductionRevisionRecovery: options => {
+  mocks.revision = options.onTables;
+  return { check: vi.fn(), stop: vi.fn() };
+} }));
 import { useProductionRealtimeSync } from '@/hooks/useProductionRealtimeSync';
 
 function createWrapper() {
@@ -65,4 +70,31 @@ describe('useProductionRealtimeSync por rota', () => {
     callback({ table: 'production_entries', new: { cell: 'Corte' } });
     expect(mocks.scheduleInvalidation).not.toHaveBeenCalled();
   });
+  it('uma revisão remota respeita o orçamento das projeções em vez de forçar releitura', () => {
+    const { unmount } = renderHook(() => useProductionRealtimeSync(), { wrapper: createWrapper() });
+    mocks.revision(['promob_import_batches']);
+    const refreshes = mocks.scheduleInvalidation.mock.calls.map(([, filter]) => filter);
+    expect(refreshes.some(filter => filter.queryKey[0] === 'order-consultation')).toBe(true);
+    expect(refreshes.every(filter => filter.forceRefresh === false)).toBe(true);
+    unmount();
+  });
+  it('invalida identificadores após mudanças relevantes sem limpar por uma coleta não relacionada', () => {
+    const { unmount } = renderHook(() => useProductionRealtimeSync(), { wrapper: createWrapper() });
+    consultationIdentifierReads.set('cached-identifier', {});
+    mocks.revision(['production_entries']);
+    expect(consultationIdentifierReads.size).toBe(1);
+    mocks.revision(['production_lots']);
+    expect(consultationIdentifierReads.size).toBe(0);
+    consultationIdentifierReads.set('cached-identifier', {});
+    handler(mocks.channel.mock.results[0].value, 'promob_import_batches')({ table: 'promob_import_batches', new: {} });
+    expect(consultationIdentifierReads.size).toBe(0);
+    unmount();
+  });
+  it('mantém a recuperação inicial das projeções rastreadas como leitura explícita', () => {
+    const { unmount } = renderHook(() => useProductionRealtimeSync(), { wrapper: createWrapper() });
+    mocks.revision(null);
+    expect(mocks.scheduleInvalidation.mock.calls.every(([, filter]) => filter.revisionTrackedOnly === true && filter.forceRefresh === true)).toBe(true);
+    unmount();
+  });
 });
+

@@ -4,6 +4,7 @@ import { normalizeText } from '@/lib/assistant/assistantEngine';
 import { recordAiRequest } from './aiAuditService';
 import { routeAction } from './aiActionRouter';
 import { listAiCapabilities } from './aiCapabilityService';
+import { answerConsultationQuestion } from './aiConsultationSearchService';
 
 function filtersFromQuestion(question) {
   const normalized = normalizeText(question);
@@ -41,6 +42,8 @@ export function classifyOperationalFocus(question) {
 }
 
 export async function askOperationalCopilot(question, { user, conversationContext }) {
+  const consultation = await answerConsultationQuestion(question, { user, conversationContext });
+  if (consultation) return consultation;
   const started = performance.now();
   const capabilities = await listAiCapabilities(user);
   const enrichedConversationContext = {
@@ -83,3 +86,4 @@ export async function askOperationalCopilot(question, { user, conversationContex
     context: { capabilities },
   };
 }
+

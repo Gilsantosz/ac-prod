@@ -8,6 +8,7 @@ import OrderConsultation from './OrderConsultation';
 
 const mocks = vi.hoisted(() => ({ workspace: { context: null }, ongoing: vi.fn(), search: vi.fn(), load: vi.fn() }));
 vi.mock('@/components/sectors/SectorWorkspace', () => ({ useSectorWorkspace: () => mocks.workspace }));
+vi.mock('@/lib/AuthContext', () => ({ useAuth: () => ({ user: { id: 'consultation-test-actor', active: true, permission_version: 1 } }) }));
 vi.mock('@/lib/orderConsultationService', () => ({ listOngoingConsultationLots: mocks.ongoing, searchOrderConsultation: mocks.search, loadOrderConsultation: mocks.load }));
 vi.mock('@/lib/exportOrderConsultation', () => ({ exportOrderConsultationPdf: vi.fn() }));
 vi.mock('@/lib/exportPieceLabels', () => ({ exportPieceLabels: vi.fn() }));
@@ -33,6 +34,32 @@ beforeEach(() => {
 });
 
 describe('ongoing lot quick access', () => {
+  it('lets the requested composition load before starting optional shortcut metadata', async () => {
+    let finish;
+    mocks.load.mockImplementation(target => new Promise(resolve => { finish = () => resolve(snapshot(target)); }));
+    renderPage(`/consulta-pedidos?kind=general_lot&id=${id(1)}`);
+    await waitFor(() => expect(mocks.load).toHaveBeenCalledTimes(1));
+    expect(mocks.ongoing).not.toHaveBeenCalled();
+    await act(async () => finish());
+    await screen.findByRole('heading', { name: 'Lote geral / carga 001234' });
+    await waitFor(() => expect(mocks.ongoing).toHaveBeenCalledTimes(1));
+  });
+  it('runs an assistant search once, preserves leading zeros and applies its filters after selecting the canonical UUID', async () => {
+    mocks.search.mockResolvedValue({ sector_id: sectorId, options: [card(1)], has_more: false });
+    const user = userEvent.setup();
+    renderPage('/consulta-pedidos?searchMode=lot&searchText=001234&category=sorrento&pieceSearch=500x300');
+    const result = await screen.findByRole('button', { name: /Lote 001234 arquivo-1.csv/ });
+    expect(mocks.search).toHaveBeenCalledTimes(1);
+    expect(mocks.search).toHaveBeenCalledWith(expect.objectContaining({ mode: 'lot', text: '001234', origin: 'navigation' }), sectorId, expect.anything());
+    expect(mocks.ongoing).not.toHaveBeenCalled();
+    await user.click(result);
+    await screen.findByRole('heading', { name: 'Lote geral / carga 001234' });
+    expect(screen.getByLabelText('Buscar peças por descrição ou medidas')).toHaveValue('500x300');
+    expect(screen.getByText('00000001')).toBeVisible();
+    expect(screen.queryByText('00000002')).not.toBeInTheDocument();
+    expect(mocks.load).toHaveBeenCalledTimes(1);
+    expect(mocks.search).toHaveBeenCalledTimes(1);
+  });
   it('loads metadata automatically and opens the selected duplicate-code batch by UUID only on click', async () => {
     mocks.ongoing.mockResolvedValue(page([card(1), card(2)]));
     const user = userEvent.setup(); renderPage();
@@ -164,3 +191,4 @@ describe('ongoing lot quick access', () => {
     expect(mocks.load).not.toHaveBeenCalled();
   });
 });
+

@@ -17,7 +17,7 @@ describe('isolated capacity calculation lifecycle', () => {
     const input = props(); const { result } = renderHook(() => usePeopleCapacityAnalysis(input));
     expect(result.current.isLoading).toBe(true);
     expect(workers[0].options).toEqual({ type: 'module' });
-    expect(workers[0].message.input.data).toBe(input.data);
+    expect(workers[0].message.input.data).toMatchObject(input.data);
     act(() => workers[0].reply({ capacity: { rows: [{ id: 'ready' }] } }));
     expect(result.current.data.capacity.rows[0].id).toBe('ready');
     expect(result.current.isLoading).toBe(false);
@@ -49,5 +49,29 @@ describe('isolated capacity calculation lifecycle', () => {
     expect(workers).toHaveLength(0);
     rerender(input); expect(workers).toHaveLength(1);
     unmount(); expect(workers[0].terminate).toHaveBeenCalled();
+  });
+  it('keeps completed analysis on ordinary UI rerenders and ignores unrelated saved scenario payloads', () => {
+    const input = props();
+    input.data = { ...input.data, schedules: [], employees: [], scenarios: [{ results: { rows: ['large saved report'] } }], employment_documents: ['private unused source'] };
+    const { result, rerender } = renderHook(p => usePeopleCapacityAnalysis(p), { initialProps: input });
+    expect(workers[0].message.input.data).not.toHaveProperty('scenarios');
+    expect(workers[0].message.input.data).not.toHaveProperty('employment_documents');
+    act(() => workers[0].reply({ capacity: { rows: [{ id: 'ready' }] } }));
+    rerender({ ...input, filters: { ...input.filters, cells: [], shifts: [] }, data: { ...input.data, scenarios: [{ results: { rows: ['new unrelated report'] } }] } });
+    expect(workers).toHaveLength(1);
+    expect(result.current.data.capacity.rows[0].id).toBe('ready');
+    expect(result.current.isLoading).toBe(false);
+  });
+  it('invalidates after a relevant schedule change and rejects the previous worker response', () => {
+    const input = props(); input.data = { ...input.data, schedules: [] };
+    const { result, rerender } = renderHook(p => usePeopleCapacityAnalysis(p), { initialProps: input });
+    const first = workers[0], late = first.onmessage;
+    rerender({ ...input, data: { ...input.data, schedules: [{ id: 'new' }] } });
+    expect(workers).toHaveLength(2);
+    expect(first.terminate).toHaveBeenCalled();
+    act(() => late({ data: { id: first.message.id, result: { hidden: 'stale schedule' } } }));
+    expect(result.current.data).toBeUndefined();
+    act(() => workers[1].reply({ capacity: { rows: [{ id: 'updated' }] } }));
+    expect(result.current.data.capacity.rows[0].id).toBe('updated');
   });
 });

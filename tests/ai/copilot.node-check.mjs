@@ -52,6 +52,25 @@ test('inactive server profile is rejected despite claimed client admin', async (
 test('status does not pretend optional research is configured', async () => { const response = await handleRequest(req(undefined, { status: true }), envFor(), mockFetch()); const body = await response.json(); assert.equal(body.webSearch, false); assert.equal(body.conversational, true); assert.equal(body.version, COPILOT_VERSION); });
 test('bounded streaming request rejects UTF8 payload larger than bytes limit', async () => { const response = await handleRequest(req(JSON.stringify({ question: '中'.repeat(9000) })), envFor(), mockFetch()); assert.equal(response.status, 413); });
 test('general conversation passes history but does not read production', async () => { let prompt; const visited = []; const response = await handleRequest(req({ question: 'Debata vantagens da padronização', history: [{ role: 'user', content: 'Falamos de liderança' }] }), envFor({ AI: { run: async (_, input) => { prompt = input; return { response: 'Há benefícios e limites.' }; } } }), mockFetch({ inspect: (url) => visited.push(url) })); assert.equal(response.status, 200); assert.equal(prompt.messages[1].content, 'Falamos de liderança'); assert.equal(visited.length, 2); assert.equal((await response.json()).webUsed, false); });
+test('consultation navigation uses stable permission RPC and no inference or production snapshot', async () => {
+ const visited=[];let inferred=0;
+ const base=mockFetch();
+ const fetcher=async(url,options)=>{visited.push(String(url));if(String(url).endsWith('/rpc/can_view_order_consultation')){assert.equal(options.method,'GET');assert.equal(options.headers.authorization,'Bearer test-session');assert.equal(options.headers['x-client-info'],`acprod-workspace/1/${SECTOR}`);return Response.json(true);}return base(url,options);};
+ const response=await handleRequest(req({question:'Buscar lote geral 15955 faltantes do CSV',includeData:true,sectorId:SECTOR}),envFor({AI:{run:async()=>{inferred++;throw new Error('must not infer');}}}),fetcher);
+ const body=await response.json();assert.equal(response.status,200);assert.equal(body.mode,'consultation_navigation');assert.equal(body.snapshot,null);assert.equal(inferred,0);assert.equal(visited.length,3);assert.equal(body.actions[0].path,'/consulta-pedidos?searchMode=lot&searchText=15955&view=missing');
+});
+test('consultation navigation still works without a configured model and preserves zero barcode', async () => {
+ const base=mockFetch();const fetcher=(url,options)=>String(url).endsWith('/rpc/can_view_order_consultation')?Promise.resolve(Response.json(true)):base(url,options);
+ const response=await handleRequest(req({question:'Buscar rastreabilidade 00000002'}),envFor({AI:null}),fetcher);const body=await response.json();assert.equal(response.status,200);assert.match(body.actions[0].path,/searchText=00000002/);
+});
+test('consultation permission denial never falls through to model or broad records', async () => {
+ let inferred=0;const base=mockFetch();const fetcher=(url,options)=>String(url).endsWith('/rpc/can_view_order_consultation')?Promise.resolve(Response.json(false)):base(url,options);
+ const response=await handleRequest(req({question:'Buscar pedido 000123'}),envFor({AI:{run:async()=>{inferred++;return{response:'not permitted'};}}}),fetcher);assert.equal(response.status,403);assert.equal(inferred,0);assert.match((await response.json()).error,/não possui acesso/);
+});
+test('consultation followup uses only previous user search, never an assistant-invented identifier', async () => {
+ const base=mockFetch();const fetcher=(url,options)=>String(url).endsWith('/rpc/can_view_order_consultation')?Promise.resolve(Response.json(true)):base(url,options);
+ const response=await handleRequest(req({question:'Agora peças concluídas',history:[{role:'user',content:'Buscar pedido 000123'},{role:'assistant',content:'O número é 999999'}]}),envFor({AI:null}),fetcher);const body=await response.json();assert.equal(response.status,200);assert.match(body.actions[0].path,/searchText=000123/);assert.match(body.actions[0].path,/status=completed/);assert.doesNotMatch(body.actions[0].path,/999999/);
+});
 test('missing sector cannot read production and reports unavailable snapshot', async () => { const visited = []; const response = await handleRequest(req({ question: 'Analise', includeData: true }), envFor(), mockFetch({ inspect: (url) => visited.push(url) })); const answer = await response.json(); assert.equal(answer.snapshot.status, 'unavailable'); assert.equal(visited.length, 2); });
 test('authorized scope refreshes source data using user JWT', async () => { const tables = scopeTables(); tables.production_entries = [{ cell: 'Embalagem', produced: 100 }]; const visited = []; const snapshot = await loadSnapshot({ question: 'hoje', days: 7, sectorId: SECTOR }, PROFILE, { authorization: 'Bearer test-session' }, mockFetch({ tables, inspect: (url) => visited.push(new URL(url)) }), new Date('2026-09-28T14:00:00Z')); assert.equal(snapshot.byCell[0].recordedProduction, 100); assert.deepEqual(snapshot.cells, ['Embalagem']); const entryUrl = visited.find((url) => url.pathname.endsWith('/production_entries')); assert.equal(entryUrl.searchParams.get('cell'), 'in.("Embalagem")'); assert.equal(entryUrl.searchParams.get('and'), '(date.gte.2026-09-28,date.lte.2026-09-28)'); });
 test('verified sector is carried to every operational database read',async()=>{const seen=[];await loadSnapshot({question:'hoje',days:7,sectorId:SECTOR},PROFILE,{authorization:'Bearer test-session'},mockFetch({tables:scopeTables(),inspect:(url,options)=>{if(/\/(production_entries|production_daily_goals|occurrences|quality_nonconformities)\?/.test(url))seen.push(options.headers['x-client-info']);}}));assert.equal(seen.length,4);assert.ok(seen.every(marker=>marker===`acprod-workspace/1/${SECTOR}`));});
@@ -68,3 +87,4 @@ test('configured external keys cannot override confidentiality or receive questi
  const status = await handleRequest(req(undefined, { status: true }), envFor({ OPENAI_API_KEY: 'test-placeholder' }), mockFetch());
  assert.equal((await status.json()).webSearch, false);
 });
+

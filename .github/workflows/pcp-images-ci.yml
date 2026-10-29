@@ -1,10 +1,10 @@
 name: Imagens do plano de corte
 on:
   pull_request:
-    paths: ['src/lib/pcpImage*', 'src/lib/pcpDiagram.mjs', 'src/components/promob/PcpImage*', 'src/components/promob/PcpImportTab.jsx', 'tests/pcp-images/**', '.github/workflows/pcp-images-ci.yml']
+    paths: ['src/lib/pcpImage*', 'src/lib/pcpDiagram*', 'src/components/promob/PcpImage*', 'src/components/promob/PcpImportTab.jsx', 'tests/pcp-images/**', '.github/workflows/pcp-images-ci.yml']
   push:
     branches: [main, 'codex/pcp-piece-images']
-    paths: ['src/lib/pcpImage*', 'src/lib/pcpDiagram.mjs', 'src/components/promob/PcpImage*', 'src/components/promob/PcpImportTab.jsx', 'tests/pcp-images/**', '.github/workflows/pcp-images-ci.yml']
+    paths: ['src/lib/pcpImage*', 'src/lib/pcpDiagram*', 'src/components/promob/PcpImage*', 'src/components/promob/PcpImportTab.jsx', 'tests/pcp-images/**', '.github/workflows/pcp-images-ci.yml']
 permissions:
   contents: read
 jobs:
@@ -19,3 +19,4 @@ jobs:
         with:
           node-version: 22
       - run: node --test tests/pcp-images/*.test.mjs
+

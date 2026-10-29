@@ -1,5 +1,6 @@
 import { COPILOT_VERSION, MODEL, HttpError, validateBody, dateRange, canUseCopilot, scopeCells, publicApiKey, summarize, systemPrompt } from './copilot-core.mjs';
 import { webSearchCapabilities, WEB_REVISION } from './copilot-web.mjs';
+import { consultationIntentFromHistory, consultationNavigationAnswer } from '../shared/consultationSearchIntent.mjs';
 
 const DATABASE = 'https://uozuzdfvnufsjsonswag.supabase.co';
 const TRUSTED_ORIGINS = new Set(['https://leoflow.net', 'https://ac-prod2.gilsantos-pereira.workers.dev', 'https://gilsantosz.github.io']);
@@ -118,6 +119,17 @@ export async function handleRequest(request, env, fetcher = fetch) {
     if (!userLimit.success) throw new HttpError(429, 'Limite de consultas atingido. Tente novamente em um minuto.');
     const body = validateBody(await bodyJson(request));
     if (body.webSearch) throw new HttpError(403, 'Pesquisa externa desativada para preservar o sigilo dos dados. Use os comandos e relatórios locais.');
+    const consultation = consultationIntentFromHistory(body.question, body.history);
+    if (consultation) {
+      // Reuse the page's canonical authorization; this narrow command needs no
+      // production snapshot or inference. Codes remain text until the page's
+      // authorized search resolves the exact record/ambiguity.
+      const scopedHeaders = { ...headers, 'Content-Type':'application/json',
+        ...(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.sectorId) ? {'x-client-info':`acprod-workspace/1/${body.sectorId}`} : {}) };
+      const access = await fetcher(`${DATABASE}/rest/v1/rpc/can_view_order_consultation`, { method:'GET',headers:scopedHeaders,signal:AbortSignal.timeout(8000) });
+      if (!access.ok || await access.json() !== true) throw new HttpError(403, 'Seu perfil não possui acesso à Consulta de Lotes e Pedidos.');
+      return json(request, { ...consultationNavigationAnswer(consultation), version:COPILOT_VERSION,generatedAt:new Date().toISOString(),webUsed:false,sources:[],snapshot:null });
+    }
     if (!env.AI) throw new HttpError(503, 'Motor conversacional não configurado. Use Comandos e relatórios.');
     const now = new Date(); let snapshot = null;
     if (body.includeData) {
@@ -138,3 +150,4 @@ export async function handleRequest(request, env, fetcher = fetch) {
   }
 }
 export default { fetch: (request, env) => handleRequest(request, env) };
+

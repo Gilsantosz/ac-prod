@@ -71,4 +71,43 @@ describe('B1 inspection worker',()=>{
     await vi.advanceTimersByTimeAsync(11);await rejected;
     expect(other.client.getCached(file,rows)).toBeUndefined();expect(other.workers[0].terminate).toHaveBeenCalledOnce();
   });
+  it('shares duplicate print work without changing the analysis-only cache or worker budget', async()=>{
+    const {client,workers,reply}=harness();const file=new File(['x'],'vector.bmp');
+    const vector={...analysis,vector:{width:100,height:200,rects:[[0,0,100,1]]}};
+    const first=client.inspect(file,rows,{includeVector:true}),second=client.inspect(file,rows,{includeVector:true});
+    expect(first).toBe(second);expect(workers[0].postMessage).toHaveBeenCalledOnce();
+    expect(workers[0].postMessage.mock.lastCall[0]).toMatchObject({includeVector:true,rows});
+    reply(workers[0],vector);expect(await first).toEqual(vector);
+    expect(client.getCached(file,rows,{includeVector:true})).toEqual(vector);
+    expect(client.getCached(file,rows)).toBeUndefined();
+    const preview=client.inspect(file,rows);expect(workers[0].postMessage).toHaveBeenCalledTimes(2);
+    expect(workers[0].postMessage.mock.lastCall[0]).not.toHaveProperty('includeVector');reply(workers[0]);
+    expect(await preview).toEqual(analysis);
+  });
+  it('a cancelled preview cannot cancel another vector request using the same File',async()=>{
+    const {client,workers,reply}=harness();const file=new File(['x'],'shared.bmp'),controller=new AbortController();
+    const preview=client.inspect(file,rows,{signal:controller.signal,includeVector:true});
+    const rejected=expect(preview).rejects.toMatchObject({name:'AbortError'});
+    const print=client.inspect(file,rows,{includeVector:true});controller.abort();await rejected;
+    expect(workers).toHaveLength(2);reply(workers[1],{...analysis,vector:{width:1,height:1,rects:[[0,0,1,1]]}});
+    expect((await print).vector.rects).toEqual([[0,0,1,1]]);
+  });
+  it('uses the same vector result in the compatible fallback after yielding',async()=>{
+    const result={...analysis,vector:{width:2,height:3,rects:[[0,0,2,1],[1,1,1,2]]}};
+    const inspect=vi.fn().mockResolvedValue(analysis),inspectVector=vi.fn().mockResolvedValue(result),yieldControl=vi.fn(async()=>{});
+    const {client}=harness({createWorker:()=>null,inspect,inspectVector,yieldControl});
+    const file=new File(['x'],'fallback-vector.bmp');
+    expect(await client.inspect(file,rows,{includeVector:true})).toEqual(result);
+    expect(await client.inspect(file,rows,{includeVector:true})).toEqual(result);
+    expect(inspectVector).toHaveBeenCalledOnce();expect(inspect).not.toHaveBeenCalled();expect(yieldControl).toHaveBeenCalledOnce();
+  });
+  it('bounds retained geometry/vector variants for a File held throughout a long upload',async()=>{
+    const inspect=vi.fn().mockResolvedValue(analysis);
+    const {client}=harness({createWorker:()=>null,inspect,yieldControl:async()=>{}}),file=new File(['x'],'shared.bmp');
+    for(let width=210;width<216;width++)await client.inspect(file,[{width,height:540}]);
+    expect(client.getCached(file,[{width:210,height:540}])).toBeUndefined();
+    expect(client.getCached(file,[{width:215,height:540}])).toEqual(analysis);
+    expect(inspect).toHaveBeenCalledTimes(6);
+  });
 });
+

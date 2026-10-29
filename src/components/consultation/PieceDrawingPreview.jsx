@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, Maximize2, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -13,18 +14,19 @@ const measure = value => {
 };
 
 export default function PieceDrawingPreview({ piece, sector, replacementOrderId }) {
-  const [state, setState] = useState({ result: null, error: '', loading: true });
-  const [attempt, setAttempt] = useState(0);
   const [expanded, setExpanded] = useState(false);
-  useEffect(() => {
-    const controller = new AbortController();
-    setExpanded(false);
-    setState({ result: null, error: '', loading: true });
-    (replacementOrderId ? loadReplacementPieceDrawing(piece, sector, controller.signal, replacementOrderId) : loadConsultationPieceDrawing(piece, sector, controller.signal))
-      .then(result => { if (!controller.signal.aborted) setState({ result, error: '', loading: false }); })
-      .catch(error => { if (!controller.signal.aborted) setState({ result: null, error: error.message, loading: false }); });
-    return () => controller.abort();
-  }, [piece, sector, replacementOrderId, attempt]);
+  const identity = [sector?.accountId, sector?.id, sector?.generation, piece.id, piece.pcp_import_batch_id, piece.traceability_code, replacementOrderId];
+  const enabled = Boolean(sector?.id && piece.id && (replacementOrderId || piece.pcp_import_batch_id && piece.traceability_code));
+  const drawing = useQuery({
+    queryKey: ['consultation-piece-drawing', ...identity],
+    queryFn: ({ signal }) => replacementOrderId ? loadReplacementPieceDrawing(piece, sector, signal, replacementOrderId) : loadConsultationPieceDrawing(piece, sector, signal),
+    enabled, retry: false, staleTime: 30_000, gcTime: 60_000,
+    refetchOnWindowFocus: false, refetchOnReconnect: false,
+    meta: { manualRecoveryOnError: true, minRefreshIntervalMs: 10_000 },
+  });
+  const identityKey = JSON.stringify(identity);
+  useEffect(() => { setExpanded(false); }, [identityKey]);
+  const state = { result: drawing.data, error: drawing.error?.message || '', loading: enabled && drawing.isPending };
   const vector = useMemo(() => pieceDrawingVector(state.result?.label?.DESENHO_VETOR), [state.result]);
   const specification = pieceProjectSpecification(piece, state.result?.source);
   const reference = piece.is_documented_label_reference === true;
@@ -64,7 +66,7 @@ export default function PieceDrawingPreview({ piece, sector, replacementOrderId 
       : !vector && <p className="mt-2 text-xs text-muted-foreground">{reference ? 'Produto do CSV sem desenho físico individual vinculado. Você pode gerar sua etiqueta de identificação após conferir os dados; o esquema não substitui o projeto.' : 'Desenho técnico indisponível. O esquema usa as medidas da peça, com prioridade para sua descrição; não substitui o desenho de fabricação.'}</p>}
     {(state.error || state.result?.warnings?.length > 0) && <div className="mt-2 space-y-2 text-xs text-muted-foreground">
       <p role="status">{state.error || 'Não foi possível carregar o desenho original. As informações da peça e a impressão continuam disponíveis.'}</p>
-      <Button variant="outline" size="sm" disabled={state.loading} onClick={() => setAttempt(value => value + 1)}>Tentar carregar desenho novamente</Button>
+      <Button variant="outline" size="sm" disabled={state.loading || drawing.isFetching} onClick={() => drawing.refetch()}>Tentar carregar desenho novamente</Button>
     </div>}
     <Dialog open={expanded && Boolean(vector)} onOpenChange={setExpanded}>
       <DialogContent className="flex max-h-[94dvh] w-[calc(100vw_-_1rem)] max-w-5xl flex-col gap-3 overflow-y-auto p-4 sm:p-6">
@@ -74,3 +76,4 @@ export default function PieceDrawingPreview({ piece, sector, replacementOrderId 
     </Dialog>
   </section>;
 }
+

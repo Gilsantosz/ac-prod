@@ -12,25 +12,35 @@ import { IMAGE_ACCEPT, matchPcpImages } from '@/lib/pcpImageMatching.mjs';
 import { mergePcpImageFiles } from '@/lib/pcpUploadSelection.mjs';
 import UploadProgress from '@/components/ui/UploadProgress';
 import { notifyPcpImportComplete } from '@/lib/pcpImportNotifications';
-import { loadPcpImages, loadPcpImageRows, savePcpImages, PCP_IMAGE_BUCKET } from '@/lib/pcpImageService';
+import { loadPcpImages, loadPcpImageRows, savePcpImages } from '@/lib/pcpImageService';
+import { pcpImagePreviewUrl } from '@/lib/pcpImagePreviewUrl';
 
 const EMPTY_ROWS = [];
 
-function ImagePreview({ file, stored, name }) {
+function ImagePreview({ file, stored, name, scopeKey }) {
   const [url, setUrl] = useState('');
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let active = true, local;
     setUrl(''); setFailed(false);
     if (file) { local = URL.createObjectURL(file); setUrl(local); }
-    else if (stored) supabase.storage.from(PCP_IMAGE_BUCKET).createSignedUrl(stored.storage_path, 600).then(({ data, error }) => {
+    else if (stored) pcpImagePreviewUrl(stored.storage_path).then(signedUrl => {
       if (!active) return;
-      if (error) setFailed(true); else setUrl(data.signedUrl);
+      setUrl(signedUrl);
     }).catch(() => { if (active) setFailed(true); });
     return () => { active = false; if (local) URL.revokeObjectURL(local); };
-  }, [file, stored]);
+  }, [file, stored?.storage_path, scopeKey]);
   if (failed) return <span className="text-xs text-muted-foreground">Prévia indisponível</span>;
   return url ? <a href={url} target="_blank" rel="noopener noreferrer" aria-label={`Ampliar ${name}`}><img src={url} alt={name} loading="lazy" onError={() => setFailed(true)} className="h-28 w-full object-contain bg-white rounded-lg" /></a> : <span className="text-xs">Carregando imagem…</span>;
+}
+
+function ImagePieceRows({ rows }) {
+  const [open, setOpen] = useState(false), [requestedPage, setPage] = useState(0);
+  const page = Math.min(requestedPage, Math.max(0, Math.ceil(rows.length / 50) - 1));
+  return <details className="text-xs" onToggle={event => setOpen(event.currentTarget.open)}><summary className="cursor-pointer">Ver peças · {rows.length}</summary>
+    {open && <><div className="max-h-32 overflow-auto space-y-1">{rows.slice(page * 50, (page + 1) * 50).map((row, i) => <p key={i} className="break-words">Pedido {row.clientLotCode || row.raw_cells?.[28]} · {row.barcode || row.raw_cells?.[14] || row.machiningCode} · {row.pieceName || row.raw_cells?.[11]}</p>)}</div>
+      {rows.length > 50 && <div className="mt-2 flex items-center gap-2"><Button size="sm" variant="outline" disabled={!page} onClick={() => setPage(page - 1)}>Peças anteriores</Button><span>{page + 1} / {Math.ceil(rows.length / 50)}</span><Button size="sm" variant="outline" disabled={(page + 1) * 50 >= rows.length} onClick={() => setPage(page + 1)}>Próximas peças</Button></div>}</>}
+  </details>;
 }
 
 export default function PcpImagesPanel({ preview, images, setImages, busy, onBusyChange, onImagesSaved = () => {}, selectionMode, onModeChange, imageUpload }) {
@@ -49,6 +59,7 @@ export default function PcpImagesPanel({ preview, images, setImages, busy, onBus
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
   const [page, setPage] = useState(0);
+  const [issuePage, setIssuePage] = useState(0);
   const [analyses, setAnalyses] = useState({});
   const [analyzing, setAnalyzing] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -59,7 +70,15 @@ export default function PcpImagesPanel({ preview, images, setImages, busy, onBus
   const uploadPending = Boolean(uploadState?.fileItems.length && ['paused','failed'].includes(uploadState.status));
   const disabled = busy || saving || loading || uploadState?.importing || uploadPending;
   const context = getWorkspaceContext();
+  const scopeKey = JSON.stringify([context?.accountId, context?.id, context?.generation]);
   const matches = useMemo(() => matchPcpImages(rows, images, saved), [rows, images, saved]);
+  const issues = useMemo(() => [
+    ...matches.unmatched.map(file => `Sem correspondência: ${file.webkitRelativePath || file.name}`),
+    ...matches.conflicts.map(item => `Nome repetido: ${item.key} — ${item.files.map(file => file.webkitRelativePath || file.name).join(' / ')}`),
+    ...matches.rejected.map(item => `${item.file.name}: ${item.reason}`),
+    ...matches.missing.map(key => `Imagem não selecionada: ${key}`),
+  ], [matches]);
+  useEffect(() => { setIssuePage(0); }, [issues]);
   useEffect(() => { setPage(0); }, [images, batchId, mode]);
   useEffect(() => { setDetailsOpen(false); }, [batchId, mode, context]);
   useEffect(() => {
@@ -158,7 +177,10 @@ export default function PcpImagesPanel({ preview, images, setImages, busy, onBus
     if (value !== null) { sum.meters += value; sum.pieces += item.rows.length; }
     return sum;
   }, { meters: 0, pieces: 0 }), [gallery, analyses]);
-  async function refreshImages() { setSaved(await loadPcpImages(batchId)); }
+  async function refreshImages() {
+    setSaved(await loadPcpImages(batchId));
+    void Promise.resolve(onImagesSaved(batchId)).catch(error => console.warn('Imagem atualizada; atualização do histórico pendente.', error));
+  }
   const report = result || (mode === 'current' ? preview?.image_upload_result : null);
   return <><Card className="min-w-0 space-y-4 rounded-2xl border border-border bg-card p-4 sm:p-5">
     <h4 className="flex flex-wrap items-center gap-2 font-semibold"><ImagePlus className="size-5" />Imagens das peças <span className="rounded-full bg-muted px-3 py-1 text-xs font-medium text-muted-foreground">Opcional</span></h4>
@@ -174,7 +196,7 @@ export default function PcpImagesPanel({ preview, images, setImages, busy, onBus
     <input ref={folderRef} type="file" multiple webkitdirectory="" className="hidden" aria-label="Selecionar pasta de imagens" onChange={selectImages} disabled={disabled} />
     <div className="max-h-52 space-y-2 overflow-y-auto">
       {images.slice(0,4).map((file,index) => <div key={`${file.webkitRelativePath || file.name}:${index}`} className="flex items-center gap-3 rounded-xl border border-border p-2.5">
-        <div className="w-20 shrink-0 [&_img]:h-12"><ImagePreview file={file} name={file.name} /></div>
+        <div className="w-20 shrink-0 [&_img]:h-12"><ImagePreview file={file} name={file.name} scopeKey={scopeKey} /></div>
         <div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold" title={file.name}>{file.name}</p><p className="text-xs text-muted-foreground">{file.name.split('.').pop().toUpperCase()} · {(file.size / 1024).toLocaleString('pt-BR', { maximumFractionDigits:1 })} KB</p></div>
         <Button size="icon" variant="ghost" aria-label={`Remover imagem ${file.name}`} disabled={disabled} onClick={() => { setImages(current => current.filter(item => item !== file)); setResult(null); }}><X className="size-4" /></Button>
       </div>)}
@@ -205,10 +227,12 @@ export default function PcpImagesPanel({ preview, images, setImages, busy, onBus
         <p className="text-xs text-muted-foreground">Os nomes são comparados à coluna X do plano. Arquivos sem correspondência não são enviados; nomes repetidos em pastas diferentes precisam de revisão. Limite de 512 MB por seleção.</p>
         <div className="grid grid-cols-2 gap-2 text-center text-xs">{[['Imagens correspondentes', matches.matched.length], ['Peças com imagem', matches.linkedPieces], ['Referências sem imagem', matches.missing.length], ['Imagens já salvas', saved.length]].map(([label,value]) => <div key={label} className="rounded-xl border border-border bg-muted/20 p-3"><strong className="block text-lg">{value}</strong><span className="text-muted-foreground">{label}</span></div>)}</div>
         <div className="rounded-xl bg-muted/30 p-3"><strong>Bordo B1 identificado: {edgeTotals.meters.toLocaleString('pt-BR', { maximumFractionDigits:5 })} m</strong><p className="mt-1 text-xs text-muted-foreground">{edgeTotals.pieces} de {rows.length} peça(s) com metragem definida. Total parcial, sem acréscimo de perda. Leituras pendentes não entram na soma.</p><p className="mt-2 text-xs text-muted-foreground">A pasta é conferida pelo nome dos arquivos. Os desenhos são analisados ao abrir estes detalhes ou ao salvar as imagens.</p>{analyzing && <UploadProgress title="Conferindo bordo B1 em segundo plano" completed={analysisProgress?.completed} total={analysisProgress?.total} description={`${analysisProgress?.completed || 0} de ${analysisProgress?.total || 0} desenhos conferidos. Você pode continuar usando a tela.`} />}</div>
-        <div className="max-h-40 space-y-1 overflow-auto break-all text-xs text-amber-700 dark:text-amber-400">{matches.unmatched.map((f,i) => <p key={`u${i}`}>Sem correspondência: {f.webkitRelativePath || f.name}</p>)}{matches.conflicts.map(c => <p key={c.key}>Nome repetido: {c.key} — {c.files.map(f => f.webkitRelativePath || f.name).join(' / ')}</p>)}{matches.rejected.map((r,i) => <p key={`r${i}`}>{r.file.name}: {r.reason}</p>)}{matches.missing.map(key => <p key={`m${key}`}>Imagem não selecionada: {key}</p>)}</div>
-        {gallery.length > 0 && <><div className="grid grid-cols-2 gap-3">{gallery.slice(page*24,(page+1)*24).map(item => <div key={item.key} className="min-w-0 space-y-2 rounded-xl border border-border p-2"><ImagePreview file={item.file} stored={item.stored} name={item.key} /><p className="break-all text-xs font-medium">{item.key}</p><p className="text-xs text-muted-foreground">{item.rows.length} peça(s) · {item.stored ? 'Salva' : 'Selecionada'}</p><PcpImageEdges item={item} analysis={analyses[item.key]} disabled={disabled} onBusyChange={onBusyChange} onSaved={refreshImages} /><details className="text-xs"><summary className="cursor-pointer">Ver peças</summary><div className="max-h-32 overflow-auto space-y-1">{item.rows.map((row,i) => <p key={i} className="break-words">Pedido {row.clientLotCode || row.raw_cells?.[28]} · {row.barcode || row.raw_cells?.[14] || row.machiningCode} · {row.pieceName || row.raw_cells?.[11]}</p>)}</div></details></div>)}</div>
+        <div className="max-h-40 space-y-1 overflow-auto break-all text-xs text-amber-700 dark:text-amber-400">{issues.slice(issuePage * 50, (issuePage + 1) * 50).map((issue, index) => <p key={`${issuePage}:${index}`}>{issue}</p>)}</div>
+        {issues.length > 50 && <div className="flex items-center gap-2 text-xs"><Button size="sm" variant="outline" disabled={!issuePage} onClick={() => setIssuePage(value => value - 1)}>Pendências anteriores</Button><span>{issuePage + 1} / {Math.ceil(issues.length / 50)} · {issues.length} pendência(s)</span><Button size="sm" variant="outline" disabled={(issuePage + 1) * 50 >= issues.length} onClick={() => setIssuePage(value => value + 1)}>Próximas pendências</Button></div>}
+        {gallery.length > 0 && <><div className="grid grid-cols-2 gap-3">{gallery.slice(page*24,(page+1)*24).map(item => <div key={item.key} className="min-w-0 space-y-2 rounded-xl border border-border p-2"><ImagePreview file={item.file} stored={item.stored} name={item.key} scopeKey={scopeKey} /><p className="break-all text-xs font-medium">{item.key}</p><p className="text-xs text-muted-foreground">{item.rows.length} peça(s) · {item.stored ? 'Salva' : 'Selecionada'}</p><PcpImageEdges item={item} analysis={analyses[item.key]} disabled={disabled} onBusyChange={onBusyChange} onSaved={refreshImages} /><ImagePieceRows rows={item.rows} /></div>)}</div>
           {gallery.length > 24 && <div className="flex items-center gap-3"><Button size="sm" variant="outline" disabled={page===0} onClick={() => setPage(p=>p-1)}>Anterior</Button><span className="text-xs">{page+1} / {Math.ceil(gallery.length/24)}</span><Button size="sm" variant="outline" disabled={(page+1)*24>=gallery.length} onClick={() => setPage(p=>p+1)}>Próxima</Button></div>}</>}
       </div>}
     </details>}
   </>;
 }
+

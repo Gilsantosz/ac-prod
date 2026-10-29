@@ -2,9 +2,19 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { decodeMonoBmp, analyzeDiagram, traceDiagram, edgeMeters, diagramMeters } from '../../src/lib/pcpDiagram.mjs';
+import { decodeMonoBmp, analyzeDiagram, traceDiagram, edgeMeters, diagramMeters, inspectDrawing } from '../../src/lib/pcpDiagram.mjs';
 // Golden BMPs from the supplied Promob samples; includes the footer legend.
 const fixtures=JSON.parse(fs.readFileSync(new URL('./diagram-fixtures.json',import.meta.url),'utf8'));
+test('shared worker drawing wrapper preserves the exact golden analysis and every vector rectangle', async()=>{
+  for(const fixture of fixtures){
+    const bytes=gunzipSync(Buffer.from(fixture.bmp_gzip_base64,'base64'));
+    const buffer=bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength);
+    const image=decodeMonoBmp(buffer),rows=[{width:fixture.dimensions[0],height:fixture.dimensions[1]}];
+    assert.deepEqual(await inspectDrawing({arrayBuffer:async()=>buffer},rows),{
+      ...analyzeDiagram(image,rows),vector:traceDiagram(image),
+    });
+  }
+});
 for(const fixture of fixtures) test(`${fixture.name}: actual B1 sides, orientation and faithful vector coverage`,()=>{
   const bytes=gunzipSync(Buffer.from(fixture.bmp_gzip_base64,'base64'));
   const image=decodeMonoBmp(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength));
@@ -46,3 +56,4 @@ test('same filename with different dimensions is not automatically quantified',(
  const image=decodeMonoBmp(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength));
  assert.equal(analyzeDiagram(image,[{width:210,height:540},{width:250,height:540}]).status,'pending');
 });
+

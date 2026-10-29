@@ -35,6 +35,13 @@ describe('conciliação de embalagem por CSV', () => {
     expect(payload).toMatchObject({ p_batch_id: 'batch-1', p_file_name: 'faltantes.csv', p_mapping: { identifier: 2, lot: 0, order: 1, quantity: 3, machining: 4 } });
     expect(Object.keys(payload).sort()).toEqual(['p_batch_id', 'p_file_name', 'p_file_base64', 'p_mapping'].sort());
   });
+  it('reuses the file read and validation when the selected CSV is confirmed', async () => {
+    const selected = file(csv); const read = vi.spyOn(selected, 'arrayBuffer');
+    const { mapping } = await readExternalPackagingFile(selected);
+    rpc.mockReturnValueOnce(answer({ id: 'cached-file', state: 'preview' }));
+    await previewExternalPackaging({ batchId: 'batch-1', file: selected, mapping }, 'sector-lsm');
+    expect(read).toHaveBeenCalledOnce();
+  });
   it('keeps absent optional mappings explicit and requires lot, order and quantity', async () => {
     expect(externalPackagingMapping({ identifier: 1, lot: 2, order: 3, quantity: 4, stage: 8 })).toMatchObject({ machining: -1, stage: -1 });
     const { mapping } = await readExternalPackagingFile(file(csv));
@@ -176,3 +183,4 @@ describe('conciliação de embalagem por CSV', () => {
   });
 
 });
+

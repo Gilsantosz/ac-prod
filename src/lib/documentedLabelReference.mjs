@@ -29,8 +29,9 @@ export function documentedReferencePreview(piece, override) {
 
 /** Preserve physical expansion; add a document label only when no physical piece resolves. */
 export function consultationLabelRows(availableRows, selectedIds, physicalRowsFor) {
-  const selected = selectedIds === null ? availableRows : availableRows.filter(row => selectedIds.includes(row.id));
-  if (selectedIds !== null && new Set(selectedIds).size !== selected.length) throw new Error('A seleção mudou. Atualize e selecione novamente.');
+  const requested = selectedIds === null ? null : new Set(selectedIds);
+  const selected = requested === null ? availableRows : availableRows.filter(row => requested.has(row.id));
+  if (requested !== null && requested.size !== selected.length) throw new Error('A seleção mudou. Atualize e selecione novamente.');
   const result = new Map(), physicalById = new Map(physicalRowsFor(selectedIds).map(row => [row.id, row]));
   for (const row of selected) {
     const references = row.is_documented_missing ? [...row.physical_piece_ids, ...row.physical_root_piece_ids] : [row.id];
@@ -39,3 +40,4 @@ export function consultationLabelRows(availableRows, selectedIds, physicalRowsFo
   }
   return [...result.values()];
 }
+

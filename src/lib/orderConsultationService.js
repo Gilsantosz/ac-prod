@@ -3,6 +3,7 @@ import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { CONSULTATION_EXCLUDED_STATUSES, decorateConsultationPieces, isConsultationTarget } from './orderConsultationModel.mjs';
 import { pieceMachining, pieceMachiningText } from './pieceMachining.mjs';
 import { isConsultationProductionClosed, isPcpProductionClosed } from './orderConsultationLifecycle.mjs';
+import { consultationIdentifierReads, invalidateConsultationIdentifierReads } from './consultationIdentifierReadCache';
 
 const LOT='id,lot_code,order_number,production_order_id,order_id,pcp_import_batch_id,general_lot_code,customer_name,created_at,detail_archived_at,status,current_status';
 const ORDER='id,order_code,order_number,customer_order_number,system_order_number,customer_name,created_at';
@@ -11,6 +12,11 @@ const PIECE='id,traceability_code,piece_code,machining_code,machining_side_a,mac
 const MAX_ROWS=50000;
 const READ_PAGE_SIZE=1000;
 const escapeLike=value=>String(value).replace(/[\\%_]/g,'\\$&');
+// .or() is raw PostgREST grammar. Quote literals, then let the client percent
+// encode the URL; reserved commas/parentheses must stay inside the value.
+const filterLiteral=value=>`"${String(value).replace(/\\/g,'\\\\').replace(/"/g,'\\"')}"`;
+const searches = consultationIdentifierReads;
+export const clearOrderConsultationSearchCache = invalidateConsultationIdentifierReads;
 function guard(sectorId,signal) {
   if (signal?.aborted) throw new DOMException('Consulta cancelada.','AbortError');
   if (!sectorId || getWorkspaceContext()?.id!==sectorId) throw new Error('O setor mudou. Faça uma nova consulta.');
@@ -100,9 +106,50 @@ export async function listOngoingConsultationLots({ after = null } = {}, sectorI
     next_after: hasMore ? { created_at: last.created_at, id: last.id, kind: last.kind } : null };
 }
 
-export async function searchOrderConsultation({mode,text,after},sectorId,signal) {
+export async function searchOrderConsultation(request,sectorId,signal) {
+  const scope=getWorkspaceContext();
+  const check=()=>{
+    guard(sectorId,signal);
+    const current=getWorkspaceContext();
+    if(current?.accountId!==scope?.accountId || current?.generation!==scope?.generation) throw new Error('O setor mudou. Faça uma nova consulta.');
+  };
+  check();
+  // Legacy callers without an account/generation never share cached reads.
+  if (!scope?.accountId || !Number.isSafeInteger(scope.generation)) return performSearch(request,sectorId,signal);
+  const key=JSON.stringify([scope.accountId,sectorId,scope.generation,request.mode,String(request.text||'').trim(),request.after||null]);
+  // Integer attempts are explicit manual submissions/retries. Navigation and
+  // assistant requests can reuse the same short, scoped identifier read.
+  if(Number.isSafeInteger(request.attempt))searches.delete(key);
+  let entry=searches.get(key);
+  if(entry?.settled && entry.expires<Date.now()) { searches.delete(key);entry=null; }
+  if(!entry) {
+    const controller=new AbortController();
+    entry={controller,waiters:0,settled:false};
+    if(searches.size>=24)searches.delete(searches.keys().next().value);
+    searches.set(key,entry);
+    const pending=entry;
+    entry.promise=Promise.resolve().then(()=>performSearch(request,sectorId,controller.signal)).then(result=>{
+      pending.settled=true;pending.expires=Date.now()+10_000;return result;
+    },error=>{if(searches.get(key)===pending)searches.delete(key);throw error;});
+  }
+  const pending=entry;
+  return new Promise((resolve,reject)=>{
+    let active=true;pending.waiters+=1;
+    const finish=callback=>{
+      if(!active)return;active=false;signal?.removeEventListener('abort',abort);pending.waiters-=1;
+      if(!pending.settled && pending.waiters===0){pending.controller.abort();if(searches.get(key)===pending)searches.delete(key);}
+      callback();
+    };
+    const abort=()=>finish(()=>reject(new DOMException('Consulta cancelada.','AbortError')));
+    signal?.addEventListener('abort',abort,{once:true});
+    pending.promise.then(result=>finish(()=>{try{check();resolve(result);}catch(error){reject(error);}}),error=>finish(()=>reject(error)));
+    if(signal?.aborted)abort();
+  });
+}
+
+async function performSearch({mode,text,after},sectorId,signal) {
   const term=String(text||'').trim();
-  if (!['lot','order','barcode'].includes(mode) || !term || term.length>80) throw new Error('Confira o número e o tipo da busca.');
+  if (!['lot','order','barcode'].includes(mode) || !term || term.length>80 || /[\u0000-\u001f\u007f]/.test(term)) throw new Error('Confira o número e o tipo da busca.');
   if(after && !isConsultationTarget('piece',after)) throw new Error('Página de busca inválida. Faça uma nova consulta.');
   await authorize(sectorId,signal);
   let options=[];const like=`%${escapeLike(term)}%`;
@@ -115,20 +162,20 @@ export async function searchOrderConsultation({mode,text,after},sectorId,signal)
     options=[...batches.map(b=>({kind:'general_lot',id:b.id,code:b.general_lot_code,label:'Lote geral / carga',context:b.file_name,created_at:b.created_at})),
       ...lots.map(l=>({kind:'lot',id:l.id,code:l.lot_code,label:'Lote do pedido',context:l.order_number,created_at:l.created_at}))];
   } else if (mode==='order') {
-    const results=await Promise.all(['order_code','order_number','customer_order_number','system_order_number'].map(field=>query('production_orders',ORDER,field)));
-    options=unique(results.flat()).map(o=>({kind:'order',id:o.id,code:o.order_number||o.order_code,label:'Pedido',context:o.customer_name,created_at:o.created_at}));
+    const expression=['order_code','order_number','customer_order_number','system_order_number'].map(field=>`${field}.ilike.${filterLiteral(like)}`).join(',');
+    // Keep older exact primary numbers visible even if many newer aliases
+    // contain that number. Two bounded reads replace four full alias reads.
+    const exact=['order_number','order_code'].map(field=>`${field}.eq.${filterLiteral(term)}`).join(',');
+    const results=await Promise.all([exact,expression].map(filters=>read(supabase.from('production_orders').select(ORDER).or(filters).order('created_at',{ascending:false}).limit(31),sectorId,signal)));
+    options=unique(results.flatMap(result=>result.data||[])).map(o=>({kind:'order',id:o.id,code:o.order_number||o.order_code,label:'Pedido',context:o.customer_name,created_at:o.created_at}));
   } else {
-    const exact=async(field)=>{
-      let q=supabase.from('production_pieces').select(PIECE)
-        .eq('is_active',true)
-        .or(`status.is.null,status.not.in.(${CONSULTATION_EXCLUDED_STATUSES.join(',')})`);
-      q = field.startsWith('machining_') ? q.ilike(field,escapeLike(term)) : q.eq(field,term);
-      if(after) q=q.gt('id',after);
-      const {data}=await read(q.order('id',{ascending:true}).limit(31),sectorId,signal);
-      return data || [];
-    };
-    const matches=unique((await Promise.all([exact('traceability_code'),exact('machining_side_a'),exact('machining_side_b'),exact('piece_code')])).flat());
-    const pieces=decorateConsultationPieces(matches).sort((a,b)=>a.id.localeCompare(b.id)).slice(0,31);
+    const expression=['traceability_code','machining_side_a','machining_side_b','piece_code'].map(field=>
+      `${field}.${field.startsWith('machining_')?'ilike':'eq'}.${filterLiteral(field.startsWith('machining_')?escapeLike(term):term)}`).join(',');
+    let q=supabase.from('production_pieces').select(PIECE).eq('is_active',true)
+      .or(`status.is.null,status.not.in.(${CONSULTATION_EXCLUDED_STATUSES.join(',')})`).or(expression);
+    if(after)q=q.gt('id',after);
+    const {data:matches}=await read(q.order('id',{ascending:true}).limit(31),sectorId,signal);
+    const pieces=decorateConsultationPieces(matches||[]).sort((a,b)=>a.id.localeCompare(b.id));
     const lots=await readIds('production_lots',LOT,pieces.filter(p=>!p.production_order_id && !p.order_number).map(p=>p.lot_id),sectorId,signal);
     const lotMap=new Map(lots.map(l=>[l.id,l]));
     const orders=await readIds('production_orders',ORDER,pieces.filter(p=>!p.order_number).map(p=>p.production_order_id||lotMap.get(p.lot_id)?.production_order_id||lotMap.get(p.lot_id)?.order_id),sectorId,signal);

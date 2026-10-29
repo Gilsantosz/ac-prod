@@ -1,9 +1,10 @@
 import { supabase } from '@/lib/supabaseClient';
 import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
-import { decodeExternalCompletionCsv, EXTERNAL_CSV_FIELDS, mapExternalCompletionRows } from './externalCompletionCsv.mjs';
+import { readExternalCsv, validateExternalCsvMapping } from './externalCsvClient';
+import { externalPackagingMapping, EXTERNAL_PACKAGING_MAPPING_FIELDS } from './externalCsvProcessing.mjs';
 
 export const EXTERNAL_PACKAGING_MAX_BYTES = 2 * 1024 * 1024;
-export const EXTERNAL_PACKAGING_MAPPING_FIELDS = ['identifier', 'lot', 'order', 'quantity', 'machining', 'description', 'customer'];
+export { externalPackagingMapping, EXTERNAL_PACKAGING_MAPPING_FIELDS };
 const requiredFields = ['lot', 'order', 'quantity'];
 
 function assertScope(sectorId, generation, signal) {
@@ -26,24 +27,12 @@ async function request(name, payload, sectorId, signal) {
   return data;
 }
 
-export function externalPackagingMapping(mapping) {
-  return Object.fromEntries(Object.keys(EXTERNAL_CSV_FIELDS).map(field => [field,
-    EXTERNAL_PACKAGING_MAPPING_FIELDS.includes(field) ? mapping?.[field] ?? -1 : -1]));
-}
-
 export async function readExternalPackagingFile(file) {
   if (!file || !file.size || file.size > EXTERNAL_PACKAGING_MAX_BYTES) throw new Error('Selecione um CSV não vazio de até 2 MB.');
-  const buffer = await file.arrayBuffer();
+  const result = await readExternalCsv(file);
+  const { buffer } = result;
   if (!buffer.byteLength || buffer.byteLength > EXTERNAL_PACKAGING_MAX_BYTES) throw new Error('Selecione um CSV não vazio de até 2 MB.');
-  const parsed = decodeExternalCompletionCsv(buffer, { allowEmpty: true });
-  return { buffer, parsed, mapping: externalPackagingMapping(parsed.mapping) };
-}
-
-function toBase64(buffer) {
-  const bytes = new Uint8Array(buffer);
-  const parts = [];
-  for (let i = 0; i < bytes.length; i += 0x4000) parts.push(String.fromCharCode(...bytes.subarray(i, i + 0x4000)));
-  return btoa(parts.join(''));
+  return result;
 }
 
 export async function loadExternalPackaging(batchId, sectorId, signal, offset = 0) {
@@ -55,7 +44,7 @@ export async function loadExternalPackaging(batchId, sectorId, signal, offset = 
 export async function previewExternalPackaging({ batchId, file, mapping }, sectorId, signal) {
   const generation = getWorkspaceContext()?.generation;
   assertScope(sectorId, generation, signal);
-  const { buffer, parsed } = await readExternalPackagingFile(file);
+  const { base64, parsed } = await readExternalPackagingFile(file);
   assertScope(sectorId, generation, signal);
   const selected = externalPackagingMapping(mapping);
   if (requiredFields.some(field => !Number.isInteger(selected[field]) || selected[field] < 0)) {
@@ -64,12 +53,12 @@ export async function previewExternalPackaging({ batchId, file, mapping }, secto
   if (selected.identifier < 0 && selected.machining < 0 && (selected.description < 0 || selected.customer < 0)) {
     throw new Error('Selecione código de barras, Item / código da peça ou as duas colunas de descrição e cliente.');
   }
-  const rows = mapExternalCompletionRows(parsed, selected, 'missing_packaging');
-  const invalid = rows.filter(row => row.errors.length);
-  if (invalid.length) throw new Error(`Corrija ${invalid.length} linha(s) antes da prévia. Linha ${invalid[0].row_number}: ${invalid[0].errors.join(' ')}`);
+  const validation = await validateExternalCsvMapping(parsed, selected);
+  assertScope(sectorId, generation, signal);
+  if (validation.invalidCount) throw new Error(`Corrija ${validation.invalidCount} linha(s) antes da prévia. Linha ${validation.invalidRows[0].row_number}: ${validation.invalidRows[0].errors.join(' ')}`);
   const serverMapping = Object.fromEntries(EXTERNAL_PACKAGING_MAPPING_FIELDS.map(field => [field, selected[field]]));
   return request('preview_external_packaging_v1', {
-    p_batch_id: batchId, p_file_name: file.name, p_file_base64: toBase64(buffer), p_mapping: serverMapping,
+    p_batch_id: batchId, p_file_name: file.name, p_file_base64: base64, p_mapping: serverMapping,
   }, sectorId, signal);
 }
 
@@ -122,3 +111,4 @@ export async function downloadExternalPackagingFile(importId, sectorId) {
   try { anchor.click(); }
   finally { anchor.remove(); setTimeout(() => URL.revokeObjectURL(url), 0); }
 }
+

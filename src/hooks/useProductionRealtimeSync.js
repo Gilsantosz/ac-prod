@@ -5,6 +5,7 @@ import { createProductionRevisionRecovery } from '@/lib/productionRevisionRecove
 import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { subscribeProductionRefresh } from '@/lib/productionRefreshTransport';
 import { scheduleCollectionQueryInvalidation } from '@/hooks/collectionQueryInvalidation';
+import { invalidateConsultationIdentifierReads } from '@/lib/consultationIdentifierReadCache';
 import {
   PRODUCTION_TABLE_QUERY_KEYS as TABLE_TO_QUERY_KEYS,
   PRODUCTION_REALTIME_TABLES as REALTIME_TABLES,
@@ -15,6 +16,7 @@ import {
 function cleanChannelPart(value) {
   return String(value || 'all').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80);
 }
+const CONSULTATION_IDENTIFIER_TABLES = new Set(['promob_import_batches', 'production_pieces', 'production_lots', 'production_orders']);
 
 /** One global subscription outside collection routes. Every refresh retains
  * the query's own user/sector scope and RLS; no broadcast quantity is added. */
@@ -47,7 +49,10 @@ export function useProductionRealtimeSync(options = {}) {
       readRevision: async signal => { const {data,error}=await supabase.rpc('get_production_refresh_revision_v1').abortSignal(signal);if(error)throw error;return data; },
       onFallback: recoverAllActive,
       onTables: tables => { if(tables===null){PRODUCTION_RECOVERY_QUERY_KEYS.forEach(queryKey=>scheduleCollectionQueryInvalidation(queryClient,{queryKey,revisionTrackedOnly:true,forceRefresh:true},JSON.stringify(['initial-revision',queryKey])));return;}
-        tables.forEach(table=>(TABLE_TO_QUERY_KEYS[table]||[]).forEach(key=>triggerInvalidate(key,null,null,null,true))); },
+        if (tables.some(table => CONSULTATION_IDENTIFIER_TABLES.has(table))) invalidateConsultationIdentifierReads();
+        // A remote revision obeys each projection's refresh budget. Explicit
+        // local mutations/manual refresh still invalidate their own queries.
+        tables.forEach(table=>(TABLE_TO_QUERY_KEYS[table]||[]).forEach(key=>triggerInvalidate(key))); },
     });
     const recovery = startProductionRealtimeRecovery(revisionRecovery.check);
 
@@ -66,6 +71,7 @@ export function useProductionRealtimeSync(options = {}) {
       if (disposed) return;
       const queryKeys = TABLE_TO_QUERY_KEYS[payload.table];
       if (!queryKeys) return;
+      if (CONSULTATION_IDENTIFIER_TABLES.has(payload.table)) invalidateConsultationIdentifierReads();
       const newRow = payload.new || {};
       const oldRow = payload.old || {};
       const eventCell = newRow.cell_name || newRow.cell || oldRow.cell_name || oldRow.cell;
@@ -104,3 +110,4 @@ export function useProductionRealtimeSync(options = {}) {
     };
   }, [queryClient, enabled, cellName, machineId, channelName]);
 }
+

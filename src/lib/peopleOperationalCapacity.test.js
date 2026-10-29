@@ -33,6 +33,17 @@ describe('automatic operational cell capacity',()=>{
    expect(buildOperationalCapacity(d,filters)[0].goal).toBe(80);
    expect(buildOperationalCapacity(d,{...filters,from:'invalid'})).toEqual([]);
  });
+ it('indexes schedules once for the whole period instead of scanning them for every person and cell',()=>{
+   const d=data();
+   const schedules=[{id:'schedule-a',employee_id:'a',work_date:day,cell_id:'c',shift:'1º Turno'}];
+   let iterations=0;
+   schedules[Symbol.iterator]=function*(){iterations+=1;yield* Array.prototype.values.call(this);};
+   d.schedules=schedules;
+   const rows=buildOperationalCapacity(d,{...filters,to:'2026-10-31'});
+   expect(rows.length).toBeGreaterThan(5);
+   expect(iterations).toBe(1);
+   expect(rows.find(r=>r.cell==='Corte'&&r.date===day)).toMatchObject({registered_people:2,available_people:2});
+ });
 });
 describe('vacation stages and conflicts',()=>{
  const team=[{id:'a',cell_name:'Corte',shift:'1º Turno'},{id:'b',cell_name:'Corte',shift:'1º Turno'},{id:'c',cell_name:'Corte',shift:'2º Turno'}];
@@ -47,3 +58,4 @@ describe('vacation stages and conflicts',()=>{
    expect(vacationStage({status:'draft',control_confirmed:true})).toBe('Reservadas na equipe');
  });
 });
+

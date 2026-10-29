@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { QueryClient } from '@tanstack/react-query';
+import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { createCollectionQueryInvalidator } from '@/hooks/collectionQueryInvalidation';
 
 describe('collection invalidation backpressure', () => {
@@ -139,4 +139,56 @@ describe('collection invalidation backpressure', () => {
     invalidator.stop();
   });
 
+  it('preserva a última mudança real durante o orçamento sem precisar de outro evento', async () => {
+    vi.setSystemTime(100_000);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const options = { queryKey: ['order-consultation', 'actor', 'sector', 'lot'], queryFn: vi.fn().mockResolvedValue(['canonical']), staleTime: Infinity, meta: { minRefreshIntervalMs: 10_000 } };
+    await client.fetchQuery(options);
+    const observer = new QueryObserver(client, options);
+    const unsubscribe = observer.subscribe(() => {});
+    const invalidator = createCollectionQueryInvalidator(client);
+    invalidator.enqueue({ queryKey: ['order-consultation'] });
+    await vi.advanceTimersByTimeAsync(9_750);
+    expect(options.queryFn).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(750);
+    expect(options.queryFn).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(options.queryFn).toHaveBeenCalledTimes(2);
+    invalidator.stop(); unsubscribe(); client.clear();
+  });
+
+  it('limita leituras pesadas sob mil eventos sem cancelar consultas em andamento', async () => {
+    vi.setSystemTime(100_000);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const options = { queryKey: ['order-consultation', 'sector'], queryFn: vi.fn().mockResolvedValue(['canonical']), staleTime: Infinity, meta: { minRefreshIntervalMs: 10_000 } };
+    await client.fetchQuery(options);
+    const observer = new QueryObserver(client, options), unsubscribe = observer.subscribe(() => {});
+    const invalidator = createCollectionQueryInvalidator(client);
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
+    for (let tick = 0; tick < 100; tick += 1) {
+      for (let n = 0; n < 10; n += 1) invalidator.enqueue({ queryKey: ['order-consultation'] });
+      await vi.advanceTimersByTimeAsync(600);
+    }
+    await vi.advanceTimersByTimeAsync(11_000);
+    expect(options.queryFn.mock.calls.length).toBeLessThanOrEqual(8);
+    expect(options.queryFn.mock.calls.length).toBeGreaterThanOrEqual(6);
+    expect(invalidate.mock.calls.every(([, controls]) => controls.cancelRefetch === false)).toBe(true);
+    invalidator.stop(); unsubscribe(); client.clear();
+  });
+
+  it('marca cache inativo como desatualizado sem gastar rede ou aguardar o orçamento', async () => {
+    vi.setSystemTime(100_000);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const queryKey = ['order-consultation', 'inactive'];
+    const queryFn = vi.fn().mockResolvedValue(['old']);
+    await client.fetchQuery({ queryKey, queryFn, meta: { minRefreshIntervalMs: 60_000 } });
+    const invalidator = createCollectionQueryInvalidator(client);
+    invalidator.enqueue({ queryKey });
+    await vi.advanceTimersByTimeAsync(750);
+    expect(queryFn).toHaveBeenCalledTimes(1);
+    expect(client.getQueryState(queryKey).isInvalidated).toBe(true);
+    invalidator.stop(); client.clear();
+  });
+
 });
+

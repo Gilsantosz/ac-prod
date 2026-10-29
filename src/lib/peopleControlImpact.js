@@ -1,13 +1,14 @@
-import { registeredPeopleTeam } from './peopleRegisteredTeam';
+import { createRegisteredPeopleTeamReader } from './peopleRegisteredTeam';
 import { validPeopleDateRange } from './peopleDashboardNavigation';
 const confirmed = row => row.control_confirmed === true || ['approved', 'in_progress', 'completed'].includes(row.status);
 const cancelled = row => ['cancelled', 'rejected'].includes(row.status);
-const dayOf = value => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(new Date(value));
+const dayFormatter = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' });
+const dayOf = value => dayFormatter.format(new Date(value));
 const nextDay = value => new Date(Date.parse(value + 'T12:00:00Z') + 86400000).toISOString().slice(0, 10);
 
-export function buildPeopleControlImpact(data = {}, filters = {}) {
+export function buildPeopleControlImpact(data = {}, filters = {}, { teamReader = null } = {}) {
   if (!validPeopleDateRange(filters.from, filters.to)) return { team: [], vacations: [], days: [], registered_people: null, peak_vacation_people: null, peak_planned_people: null, min_available_people: null };
-  const team = registeredPeopleTeam(data, filters).filter(row => (!filters.employee || row.id === filters.employee) && (!filters.operator || data.employees?.some(person => person.id === row.id && person.operator_id === filters.operator)));
+  const team = (teamReader || createRegisteredPeopleTeamReader(data))(filters).filter(row => (!filters.employee || row.id === filters.employee) && (!filters.operator || data.employees?.some(person => person.id === row.id && person.operator_id === filters.operator)));
   const ids = new Set(team.map(person => person.id));
   const vacations = (data.vacations || []).filter(row => ids.has(row.employee_id) && !cancelled(row) && row.start_date <= filters.to && row.end_date >= filters.from);
   const absences = (data.absences || []).filter(row => ids.has(row.employee_id) && ['confirmed', 'closed', 'open'].includes(row.status)).map(row => ({ ...row, first: dayOf(row.starts_at), last: row.ends_at ? dayOf(new Date(Date.parse(row.ends_at) - 1)) : filters.to }));
@@ -22,3 +23,4 @@ export function buildPeopleControlImpact(data = {}, filters = {}) {
   }
   return { team, vacations, days, registered_people: ids.size, peak_vacation_people: Math.max(0, ...days.map(row => row.vacation_people)), peak_planned_people: Math.max(0, ...days.map(row => row.planned_people)), min_available_people: days.length ? Math.min(...days.map(row => row.available_people)) : null };
 }
+

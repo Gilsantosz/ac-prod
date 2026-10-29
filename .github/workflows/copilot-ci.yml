@@ -1,10 +1,10 @@
 name: Copilot conversacional
 on:
   pull_request:
-    paths: ['worker/**', 'tests/ai/**', 'src/components/ai/**', 'src/lib/ai/**', 'src/pages/AiOperations.jsx', 'wrangler.jsonc', '.github/workflows/copilot-ci.yml']
+    paths: ['worker/**', 'shared/**', 'src/lib/assistant/**', 'src/components/assistant/**', 'tests/ai/**', 'src/components/ai/**', 'src/lib/ai/**', 'src/pages/AiOperations.jsx', 'wrangler.jsonc', '.github/workflows/copilot-ci.yml']
   push:
     branches: [main]
-    paths: ['worker/**', 'tests/ai/**', 'src/components/ai/**', 'src/lib/ai/**', 'src/pages/AiOperations.jsx', 'wrangler.jsonc', '.github/workflows/copilot-ci.yml']
+    paths: ['worker/**', 'shared/**', 'src/lib/assistant/**', 'src/components/assistant/**', 'tests/ai/**', 'src/components/ai/**', 'src/lib/ai/**', 'src/pages/AiOperations.jsx', 'wrangler.jsonc', '.github/workflows/copilot-ci.yml']
 permissions:
   contents: read
 jobs:
@@ -37,3 +37,4 @@ jobs:
           VITE_APP_BASE: /
       - name: Validar bundle e bindings Cloudflare sem publicar
         run: npx --yes wrangler@4 deploy --dry-run --outdir /tmp/copilot-worker
+

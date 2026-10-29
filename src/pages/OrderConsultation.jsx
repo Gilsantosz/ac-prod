@@ -1,5 +1,5 @@
 import { pieceMachiningText } from '@/lib/pieceMachining.mjs';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Search, RefreshCw, PackageSearch, ArrowUpRight, ChevronLeft, ChevronRight, Info, FileDown, Printer, RotateCcw } from 'lucide-react';
@@ -36,6 +36,7 @@ import { parsePieceMeasureSearch, splitPieceSearchQuery } from '@/lib/pieceMeasu
 import QuickLotAccess from '@/components/consultation/QuickLotAccess';
 import DocumentedLabelReview from '@/components/consultation/DocumentedLabelReview';
 import { consultationLabelRows, documentedReferencePreview } from '@/lib/documentedLabelReference.mjs';
+import { sanitizeConsultationSearch } from '../../shared/consultationSearchIntent.mjs';
 
 const number = value => Number(value || 0).toLocaleString('pt-BR');
 const selectClass = 'h-10 rounded-xl border border-input bg-card px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring';
@@ -45,6 +46,9 @@ export default function OrderConsultation() {
   const workspace = useSectorWorkspace();
   const sector = workspace?.context;
   const [params, setParams] = useSearchParams();
+  const navigation = useMemo(() => sanitizeConsultationSearch(Object.fromEntries(params)), [params]);
+  const navigationKey = JSON.stringify(navigation);
+  const receivedNavigation = useRef(null);
   const kind = params.get('kind');
   const id = params.get('id');
   const fromPcp = params.get('source') === 'pcp';
@@ -62,13 +66,16 @@ export default function OrderConsultation() {
   const lotScope = `${sector?.id || ''}:${sector?.generation ?? ''}`;
   // Do not carry a cursor (or its page history) into a different sector/session.
   const lotPage = lotNavigation.scope === lotScope ? lotNavigation : { scope: lotScope, after: null, previous: [] };
-  const showOngoingLots = !validTarget && !search;
+  const showOngoingLots = !validTarget && !search && !(navigation.searchMode && navigation.searchText);
   const autoOpened = useRef(null);
   const [category, setCategory] = useState('all');
   const [status, setStatus] = useState('all');
   const [measureSearch, setMeasureSearch] = useState('');
   const [descriptionSearch, setDescriptionSearch] = useState('');
   const [pieceSearch, setPieceSearch] = useState('');
+  const appliedMeasureSearch = useDeferredValue(measureSearch);
+  const appliedDescriptionSearch = useDeferredValue(descriptionSearch);
+  const searchPending = appliedMeasureSearch !== measureSearch || appliedDescriptionSearch !== descriptionSearch;
   const [selectedPopulation, setPopulation] = useState('original');
   const [page, setPage] = useState(1);
   const [pieceId, setPieceId] = useState(null);
@@ -128,15 +135,6 @@ export default function OrderConsultation() {
     result?.focus({ preventScroll: true });
   }, [resultRequest]);
   const resetFilters = () => { setCategory('all'); setStatus('all'); setMeasureSearch(''); setDescriptionSearch(''); setPieceSearch(''); setPopulation('original'); setPage(1); setPieceId(null); };
-  const ongoing = useQuery({
-    queryKey: ['order-consultation-ongoing-lots', sector?.id, sector?.generation, lotPage.after],
-    queryFn: ({ signal }) => listOngoingConsultationLots({ after: lotPage.after }, sector.id, signal),
-    enabled: Boolean(sector?.id && (showOngoingLots || validTarget)), retry: retryConsultationRead, retryDelay: consultationReadRetryDelay, staleTime: 30000, gcTime: 120000,
-    refetchOnWindowFocus: false,
-    meta: { manualRecoveryOnError: true, minRefreshIntervalMs: 10_000 },
-  });
-  const ongoingData = !ongoing.isError && ongoing.data?.sector_id === sector?.id
-    && ongoing.data?.sector_generation === sector?.generation ? ongoing.data : null;
   const options = useQuery({
     queryKey: ['order-consultation-options', sector?.id, sector?.generation, search],
     queryFn: ({ signal }) => searchOrderConsultation(search, sector.id, signal),
@@ -149,6 +147,15 @@ export default function OrderConsultation() {
     refetchOnWindowFocus: false,
     meta: { manualRecoveryOnError: true, minRefreshIntervalMs: 10_000 },
   });
+  const ongoing = useQuery({
+    queryKey: ['order-consultation-ongoing-lots', sector?.id, sector?.generation, lotPage.after],
+    queryFn: ({ signal }) => listOngoingConsultationLots({ after: lotPage.after }, sector.id, signal),
+    enabled: Boolean(sector?.id && (showOngoingLots || validTarget && detail.isSuccess)), retry: retryConsultationRead, retryDelay: consultationReadRetryDelay, staleTime: 30000, gcTime: 120000,
+    refetchOnWindowFocus: false,
+    meta: { manualRecoveryOnError: true, minRefreshIntervalMs: 10_000 },
+  });
+  const ongoingData = !ongoing.isError && ongoing.data?.sector_id === sector?.id
+    && ongoing.data?.sector_generation === sector?.generation ? ongoing.data : null;
   const population = kind==='piece' && detail.data?.found ? detail.data.rows[0]?.is_replacement ? 'replacement' : 'original' : selectedPopulation;
   const reconciliationData = reconciliation.scope === reconciliationScope ? reconciliation.data : null;
   const missingSelection = kind === 'general_lot' ? reconciliationData?.selection : null;
@@ -168,20 +175,40 @@ export default function OrderConsultation() {
     setMeasureSearch(''); setDescriptionSearch(''); setPieceSearch('');
   }, [reconciliationScope, missingScopeKey, consultationView]);
   useEffect(() => {
+    if (!sector?.id) return;
+    const signature = `${sector.id}:${sector.generation}:${navigationKey}:${missingScopeKey}:${consultationView}`;
+    if (receivedNavigation.current === signature) return;
+    receivedNavigation.current = signature;
+    if (!validTarget && navigation.searchMode && navigation.searchText) {
+      setMode(navigation.searchMode); setText(navigation.searchText); setCodeCursors([]);
+      setSearch({ mode: navigation.searchMode, text: navigation.searchText, attempt: signature, origin: 'navigation' });
+    }
+    if (!validTarget) return;
+    if (navigation.category) setCategory(navigation.category);
+    if (navigation.status) setStatus(navigation.status);
+    if (navigation.population) setPopulation(navigation.population);
+    if (navigation.pieceSearch !== undefined) {
+      const parsed = splitPieceSearchQuery(navigation.pieceSearch);
+      setPieceSearch(navigation.pieceSearch); setMeasureSearch(parsed.measureSearch); setDescriptionSearch(parsed.descriptionSearch);
+    }
+    if (kind === 'general_lot' && navigation.view) setConsultationMode({ scope: reconciliationScope, value: navigation.view });
+  }, [navigationKey, sector?.id, sector?.generation, validTarget, reconciliationScope, missingScopeKey, consultationView, kind]);
+  useEffect(() => {
     if(validTarget || options.isFetching || options.isError || search?.mode!=='barcode' || search.after || options.data?.sector_id!==sector?.id ||
       options.data.has_more || options.data.options?.length!==1) return;
     const request=`${sector.id}:${sector.generation}:${search.attempt}`;
     const option=options.data.options[0];
     if(autoOpened.current===request || option.kind!=='piece') return;
     autoOpened.current=request;
-    setParams({kind:'piece',id:option.id},{replace:true});
-  },[validTarget,options.isFetching,options.isError,options.data,search,sector?.id,sector?.generation,setParams]);
+    const filters = search.origin === 'navigation' ? Object.fromEntries(Object.entries(navigation).filter(([key]) => ['pieceSearch','category','status','population','view'].includes(key))) : {};
+    setParams({ kind: 'piece', id: option.id, ...filters }, { replace: true });
+  },[validTarget,options.isFetching,options.isError,options.data,search,sector?.id,sector?.generation,setParams,navigationKey]);
   const accessDenied = isAuthAccessDeniedError(detail.error) || /acesso não autorizado|o setor mudou/i.test(detail.error?.message || '');
   const snapshotMatchesTarget = Boolean(validTarget && !accessDenied && sector?.id === consultationSnapshot?.sector_id
     && (consultationSnapshot?.found === false || (consultationSnapshot?.target?.kind === kind && consultationSnapshot?.target?.id === id)));
   const data = useMemo(() => snapshotMatchesTarget
-    ? buildConsultationView(consultationSnapshot,{category,status,population,measureSearch,descriptionSearch,page,pageSize:missingOnly && !missingExpanded ? 3 : 50}) : null,
-    [snapshotMatchesTarget,consultationSnapshot,category,status,population,measureSearch,descriptionSearch,page,missingOnly,missingExpanded]);
+    ? buildConsultationView(consultationSnapshot,{category,status,population,measureSearch:appliedMeasureSearch,descriptionSearch:appliedDescriptionSearch,page,pageSize:missingOnly && !missingExpanded ? 3 : 50}) : null,
+    [snapshotMatchesTarget,consultationSnapshot,category,status,population,appliedMeasureSearch,appliedDescriptionSearch,page,missingOnly,missingExpanded]);
   const summary = data?.summary;
   const rows = data?.rows || [];
   const selectedPiece = rows.find(row => row.id === pieceId);
@@ -191,8 +218,8 @@ export default function OrderConsultation() {
     autoDetail.current = request;
     setPieceId(id);
   }, [params, kind, id, rows, sector?.id, sector?.generation, snapshotMatchesTarget]);
-  const availableRows = useMemo(() => snapshotMatchesTarget ? filterConsultationRows(consultationSnapshot, { category, status, population, measureSearch, descriptionSearch }) : [],
-    [snapshotMatchesTarget, consultationSnapshot, category, status, population, measureSearch, descriptionSearch]);
+  const availableRows = useMemo(() => snapshotMatchesTarget ? filterConsultationRows(consultationSnapshot, { category, status, population, measureSearch: appliedMeasureSearch, descriptionSearch: appliedDescriptionSearch }) : [],
+    [snapshotMatchesTarget, consultationSnapshot, category, status, population, appliedMeasureSearch, appliedDescriptionSearch]);
   const selectionScope = `${consultationSelectionKey({ sector, kind, id, category, status, population })}:${consultationView}:${missingScopeKey}:${JSON.stringify([measureSearch, descriptionSearch])}`;
   const currentSelectionScope = useRef(selectionScope);
   currentSelectionScope.current = selectionScope;
@@ -203,23 +230,29 @@ export default function OrderConsultation() {
   });
   // A refreshed snapshot can lose a row before the cleanup effect runs. Never
   // resolve stale selection IDs during render; mutation/export handlers stay strict.
-  const availableIds = new Set(availableRows.map(row => row.id));
-  const selectedIds = selection.scope === selectionScope ? selection.ids.filter(value => availableIds.has(value)) : [];
-  const selectedSet = new Set(selectedIds);
-  const physicalActionRows = (ids = null) => missingOnly && missingProjection?.snapshot
-    ? physicalMissingConsultationRows(missingProjection, availableRows, ids)
-    : ids === null ? availableRows : availableRows.filter(row => ids.includes(row.id));
-  const labelActionRows = (ids = null) => missingOnly && missingProjection?.snapshot
-    ? consultationLabelRows(availableRows, ids, physicalActionRows) : physicalActionRows(ids);
-  const printableRows = labelActionRows();
-  const selectedPhysicalRows = selectedIds.length ? physicalActionRows(selectedIds) : [];
-  const selectedLabelRows = selectedIds.length ? labelActionRows(selectedIds) : [];
-  const detailPhysicalRows = selectedPiece ? physicalActionRows([selectedPiece.id]) : [];
-  const drawingPiece = selectedPiece?.is_documented_missing
+  const availableIds = useMemo(() => new Set(availableRows.map(row => row.id)), [availableRows]);
+  const selectedIds = useMemo(() => selection.scope === selectionScope ? selection.ids.filter(value => availableIds.has(value)) : [], [selection, selectionScope, availableIds]);
+  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const physicalActionRows = useCallback((ids = null) => {
+    if (missingOnly && missingProjection?.snapshot) return physicalMissingConsultationRows(missingProjection, availableRows, ids);
+    if (ids === null) return availableRows;
+    const requested = new Set(ids);
+    return availableRows.filter(row => requested.has(row.id));
+  }, [missingOnly, missingProjection, availableRows]);
+  const labelActionRows = useCallback((ids = null) => missingOnly && missingProjection?.snapshot
+    ? consultationLabelRows(availableRows, ids, physicalActionRows) : physicalActionRows(ids), [missingOnly, missingProjection, availableRows, physicalActionRows]);
+  const printableRows = useMemo(() => labelActionRows(), [labelActionRows]);
+  const selectedPhysicalRows = useMemo(() => selectedIds.length ? physicalActionRows(selectedIds) : [], [selectedIds, physicalActionRows]);
+  const selectedLabelRows = useMemo(() => missingOnly && missingProjection?.snapshot
+    ? selectedIds.length ? labelActionRows(selectedIds) : [] : selectedPhysicalRows,
+  [missingOnly, missingProjection, selectedIds, labelActionRows, selectedPhysicalRows]);
+  const detailPhysicalRows = useMemo(() => selectedPiece ? physicalActionRows([selectedPiece.id]) : [], [selectedPiece, physicalActionRows]);
+  const detailLabelRows = useMemo(() => selectedPiece ? labelActionRows([selectedPiece.id]) : [], [selectedPiece, labelActionRows]);
+  const drawingPiece = useMemo(() => selectedPiece?.is_documented_missing
     ? selectedPiece.physical_identity_available && detailPhysicalRows.length === 1 ? detailPhysicalRows[0] : documentedReferencePreview(selectedPiece)
-    : selectedPiece;
-  const sourceOrderPiece = selectedPiece?.is_documented_missing && !selectedPiece.physical_identity_available
-    ? detail.data?.rows?.find(row => !row.is_replacement && row.order_number === selectedPiece.order_number && row.production_order_id) : null;
+    : selectedPiece, [selectedPiece, detailPhysicalRows]);
+  const sourceOrderPiece = useMemo(() => selectedPiece?.is_documented_missing && !selectedPiece.physical_identity_available
+    ? detail.data?.rows?.find(row => !row.is_replacement && row.order_number === selectedPiece.order_number && row.production_order_id) : null, [selectedPiece, detail.data?.rows]);
   const pageSelected = rows.length > 0 && rows.every(row => selectedSet.has(row.id));
   const changeSelection = (ids, checked) => setSelection(previous => ({
     scope: selectionScope,
@@ -231,18 +264,21 @@ export default function OrderConsultation() {
   }, [selectionScope]);
   // On refresh, remove selections that are no longer in this same filtered population.
   useEffect(() => {
-    const available = new Set(availableRows.map(row => row.id));
     setSelection(previous => {
-      if (previous.scope !== selectionScope || previous.ids.every(id => available.has(id))) return previous;
-      return { ...previous, ids: previous.ids.filter(id => available.has(id)) };
+      if (previous.scope !== selectionScope || previous.ids.every(id => availableIds.has(id))) return previous;
+      return { ...previous, ids: previous.ids.filter(id => availableIds.has(id)) };
     });
-  }, [availableRows, selectionScope]);
+  }, [availableIds, selectionScope]);
   const pageCount = Math.max(1, Math.ceil(Number(data?.filtered_records || 0) / (data?.page_size || 50)));
   const applyCategory = (value, nextStatus = 'all') => { setCategory(value); setStatus(nextStatus); setPage(1); setPieceId(null); setResultRequest(current => current + 1); };
   const applyStatus = value => { setStatus(value); setPage(1); setPieceId(null); };
   const applyMeasurements = value => { setMeasureSearch(value); setPieceSearch([descriptionSearch, value].filter(Boolean).join(' ')); setPage(1); setPieceId(null); };
   const applyPieceSearch = value => { const parsed = splitPieceSearchQuery(value); setPieceSearch(value); setMeasureSearch(parsed.measureSearch); setDescriptionSearch(parsed.descriptionSearch); setPage(1); setPieceId(null); };
-  const choose = option => { setQuickSelected(option.kind === 'general_lot' ? { ...option, scope: lotScope } : null); resetFilters(); setParams({ kind: option.kind, id: option.id }); };
+  const choose = (option, keepIntent = false) => {
+    setQuickSelected(option.kind === 'general_lot' ? { ...option, scope: lotScope } : null); resetFilters();
+    const filters = keepIntent && search?.origin === 'navigation' ? Object.fromEntries(Object.entries(navigation).filter(([key]) => ['pieceSearch','category','status','population','view'].includes(key))) : {};
+    setParams({ kind: option.kind, id: option.id, ...filters });
+  };
   const submit = event => {
     event.preventDefault();
     if (!text.trim()) return;
@@ -259,7 +295,7 @@ export default function OrderConsultation() {
     if (!lotPage.after) ongoing.refetch();
   };
   const currentError = validTarget ? detail.error : options.error;
-  const canSelect = Boolean(data?.found && snapshotMatchesTarget);
+  const canSelect = Boolean(data?.found && snapshotMatchesTarget && !searchPending);
   const mutationNeedsSnapshot = snapshotInvalidation.scope === reconciliationScope && detail.dataUpdatedAt <= snapshotInvalidation.revision;
   const canExport = Boolean(canSelect && !exporting && !replacementBusy && !mutationNeedsSnapshot &&
     (kind !== 'general_lot' || (reconciliation.scope === reconciliationScope && reconciliation.readable)) && reconciliationData?.latest?.state !== 'applying' &&
@@ -379,7 +415,7 @@ export default function OrderConsultation() {
     {!validTarget && search && !options.isError && options.data && <section className="space-y-3" aria-label="Resultados da busca">
       <h2 className="text-sm font-semibold">Resultados para “{search.text}”</h2>
       {options.data.options?.length ? <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{options.data.options.map(option =>
-        <div key={`${option.kind}:${option.id}`} className="min-w-0 rounded-2xl border border-border/60 bg-card p-4 shadow-sm"><button type="button" onClick={() => choose(option)} className="w-full text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <div key={`${option.kind}:${option.id}`} className="min-w-0 rounded-2xl border border-border/60 bg-card p-4 shadow-sm"><button type="button" onClick={() => choose(option, true)} className="w-full text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <span className="text-xs text-muted-foreground">{option.label}</span><span className="mt-1 flex items-center justify-between gap-2 text-lg font-bold">{option.code}<ArrowUpRight className="h-4 w-4 text-primary" /></span>
           {option.kind === 'piece' && <PieceSearchBarcode value={option.traceability_code} />}
           <span className="mt-1 block break-words text-xs text-muted-foreground">{option.context || 'Sem descrição complementar'}</span>
@@ -398,7 +434,7 @@ export default function OrderConsultation() {
       {ongoing.isError && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm"><p>{ongoing.error.message}</p><Button variant="outline" onClick={() => ongoing.refetch()}>Tentar carregar lotes novamente</Button></div>}
       {ongoing.isFetching && <p role="status" className="text-sm text-muted-foreground">Carregando lotes do setor {sector?.name}…</p>}
       {ongoingData?.options?.length > 0 && <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{ongoingData.options.map(option =>
-        <div key={`${option.kind}:${option.id}`} className="rounded-2xl border border-border/60 bg-card p-4 shadow-sm"><button type="button" onClick={() => choose(option)} className="w-full text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <div key={`${option.kind}:${option.id}`} className="rounded-2xl border border-border/60 bg-card p-4 shadow-sm"><button type="button" onClick={() => choose(option, true)} className="w-full text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <span className="text-xs text-muted-foreground">{option.label}</span><span className="mt-2 flex items-center justify-between gap-3"><span className="break-all font-mono text-3xl font-extrabold leading-tight tracking-tight text-primary tabular-nums">{option.code}</span><ArrowUpRight className="h-4 w-4 shrink-0 text-primary" /></span>
           <span className="mt-1 block break-words text-xs text-muted-foreground">{option.context || 'Sem descrição complementar'}</span>
           <span className="mt-2 block text-xs text-muted-foreground">Criado em {new Date(option.created_at).toLocaleString('pt-BR')}</span>
@@ -451,6 +487,7 @@ export default function OrderConsultation() {
       {mutationNeedsSnapshot && <p role="status" className="text-xs text-muted-foreground">Conferindo a composição após a alteração confirmada antes de liberar documentos e novos envios…</p>}
       {detail.isError && <p role="status" className="text-xs text-muted-foreground">A atualização falhou. A consulta e os documentos usam os últimos dados completos confirmados, com o horário indicado acima.</p>}
       {population === 'replacement' && <p className="text-xs text-muted-foreground">Para etiquetar reposições, use o <Link to="/reposicao" className="font-medium underline">fluxo de Reposição</Link>, que registra a via e o motivo de reimpressão.</p>}
+      {searchPending && <p role="status" className="text-xs text-muted-foreground">Atualizando filtro de peças…</p>}
       {exportFeedback && <p role={exportFeedback.error ? 'alert' : 'status'} className={cn('text-xs', exportFeedback.error ? 'text-destructive' : 'text-muted-foreground')}>{exportFeedback.message}</p>}
       <div className="flex flex-wrap items-center gap-3">
         <label className="flex items-center gap-2 text-xs font-medium">Composição
@@ -566,7 +603,7 @@ export default function OrderConsultation() {
           feedback={exportFeedback && <p role={exportFeedback.error ? 'alert' : 'status'} className={cn('shrink-0 text-xs', exportFeedback.error ? 'text-destructive' : 'text-muted-foreground')}>{exportFeedback.message}</p>}>
           <DialogFooter className="shrink-0 flex-wrap gap-2 border-t border-border/60 pt-3 sm:space-x-0">
             {replacementPermission.data === true && <Button variant="outline" disabled={!canRequestReplacement || !detailPhysicalRows.length} onClick={() => openReplacement([selectedPiece.id])} className="gap-2 rounded-xl"><RotateCcw className="h-4 w-4" />Enviar peça para reposição</Button>}
-            <Button disabled={!canExport || selectedPiece.is_replacement || !labelActionRows([selectedPiece.id]).length} onClick={() => exportLabels(true, [selectedPiece.id])} className="gap-2 rounded-xl"><Printer className="h-4 w-4" />Imprimir etiqueta</Button>
+            <Button disabled={!canExport || selectedPiece.is_replacement || !detailLabelRows.length} onClick={() => exportLabels(true, [selectedPiece.id])} className="gap-2 rounded-xl"><Printer className="h-4 w-4" />Imprimir etiqueta</Button>
             <Button variant="outline" disabled={!canExport} onClick={() => exportPdf(false, [selectedPiece.id])} className="gap-2 rounded-xl"><FileDown className="h-4 w-4" />Relatório PDF da peça</Button>
             <Button variant="outline" disabled={!canExport} onClick={() => exportPdf(true, [selectedPiece.id])} className="gap-2 rounded-xl"><Printer className="h-4 w-4" />Imprimir relatório da peça</Button>
             <DialogClose asChild><Button variant="outline" className="rounded-xl">Fechar detalhes</Button></DialogClose>

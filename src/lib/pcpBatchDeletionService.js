@@ -2,6 +2,7 @@ import { supabase } from '@/lib/supabaseClient';
 import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { PRODUCTION_TABLE_QUERY_KEYS } from '@/lib/productionRealtimePolicy';
 import { DASHBOARD_EXTERNAL_COMPLETION_QUERY_ROOT } from '@/lib/dashboardExternalCompletionQuery';
+import { invalidateConsultationIdentifierReads } from '@/lib/consultationIdentifierReadCache';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const STORAGE_CHUNK_SIZE = 100;
@@ -166,6 +167,7 @@ export function resumePcpBatchCleanup(batchId, scope) {
 }
 
 export async function refreshAfterPcpBatchDeletion(queryClient) {
+  invalidateConsultationIdentifierReads();
   try {
     await queryClient.invalidateQueries({ predicate: query => refreshRoots.has(query.queryKey?.[0]), refetchType: 'active' });
     return true;

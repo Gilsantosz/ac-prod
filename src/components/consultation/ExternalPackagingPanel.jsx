@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Upload, RefreshCw, FileDown, PackageCheck, AlertTriangle, ChevronDown } from 'lucide-react';
 import UploadProgress from '@/components/ui/UploadProgress';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
-import { EXTERNAL_CSV_FIELDS, mapExternalCompletionRows } from '@/lib/externalCompletionCsv.mjs';
+import { EXTERNAL_CSV_FIELDS } from '@/lib/externalCompletionCsv.mjs';
+import { validateExternalCsvMapping } from '@/lib/externalCsvClient';
+import { externalCsvMappingKey } from '@/lib/externalCsvProcessing.mjs';
 import {
   confirmExternalPackaging, downloadExternalPackagingFile,
   EXTERNAL_PACKAGING_MAPPING_FIELDS, loadExternalPackaging, previewExternalPackaging, readExternalPackagingFile,
@@ -66,12 +68,16 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
   const [file, setFile] = useState(null);
   const [parsed, setParsed] = useState(null);
   const [mapping, setMapping] = useState(null);
+  const [rowValidation, setRowValidation] = useState(null);
+  const mappingKey = externalCsvMappingKey(mapping);
+  const validationCurrent = rowValidation?.parsed === parsed && rowValidation?.key === mappingKey;
+  const validatingRows = Boolean(parsed && mapping && (!validationCurrent || rowValidation.loading));
   const [draftDirty, setDraftDirty] = useState(false);
   const [declared, setDeclared] = useState(false);
   const [processing, setWorking] = useState(false);
   const [readingFile, setReadingFile] = useState(false);
   const [readingName, setReadingName] = useState('');
-  const working = processing || readingFile || runnerState.status === 'running';
+  const working = processing || readingFile || validatingRows || runnerState.status === 'running';
   const [expanded, setExpanded] = useState(false);
   const detailsId = useId();
   const [progress, setProgress] = useState(null);
@@ -146,12 +152,19 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
     return () => controller.abort();
   }, [refreshToken, reload]);
 
-  const mappedRows = useMemo(() => {
-    if (!parsed || !mapping) return [];
-    try { return mapExternalCompletionRows(parsed, mapping, 'missing_packaging'); }
-    catch (failure) { return [{ row_number: null, errors: [failure.message] }]; }
-  }, [parsed, mapping]);
-  const invalidRows = mappedRows.filter(row => row.errors.length);
+  useEffect(() => {
+    if (!parsed || !mapping) return;
+    let active = true;
+    setRowValidation({ parsed, key: mappingKey, loading: true });
+    validateExternalCsvMapping(parsed, mapping).then(summary => {
+      if (active) setRowValidation({ parsed, key: mappingKey, summary, loading: false });
+    }, failure => {
+      if (active) setRowValidation({ parsed, key: mappingKey, summary: { invalidCount: 1, invalidRows: [{ row_number: null, errors: [failure.message] }], quantity: 0, lots: [] }, loading: false });
+    });
+    return () => { active = false; };
+  }, [parsed, mapping, mappingKey]);
+  const rowSummary = validationCurrent && !rowValidation.loading ? rowValidation.summary : { invalidRows: [], invalidCount: 0, quantity: 0, lots: [] };
+  const invalidRows = rowSummary.invalidRows;
   const latest = progress || data?.latest;
   const canMutate = !readOnly && data?.can_mutate === true;
   const preview = latest?.state === 'preview' && !draftDirty && (!progress || progress.id === data?.latest?.id) ? latest : null;
@@ -186,7 +199,7 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
   const reconcile = async ({ resume = false, previewOnly = false } = {}) => {
     const needsPreview = !resume && Boolean(file && (draftDirty || !preview));
     const invalidTarget = needsPreview || previewOnly ? !file || invalidRows.length > 0 : !preview?.can_apply;
-    if (busy.current || runnerState.status === 'running' || readingFile || !canMutate || (!resume && (!declared || invalidTarget))) return;
+    if (busy.current || runnerState.status === 'running' || readingFile || validatingRows || !canMutate || (!resume && (!declared || invalidTarget))) return;
     const operationScope = scope;
     const operationFileVersion = fileVersion.current;
     let target = resume ? applying : preview;
@@ -197,7 +210,7 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
       assertExternalPackagingScope(jobScope);
       let fresh = data;
       if (needsPreview || previewOnly) {
-        if (mappedRows.some(row => row.lot !== data?.lot_code)) throw new Error(`O lote do arquivo deve ser ${data?.lot_code}. Nenhuma baixa foi aplicada.`);
+        if (rowSummary.lots.some(lot => lot !== data?.lot_code)) throw new Error(`O lote do arquivo deve ser ${data?.lot_code}. Nenhuma baixa foi aplicada.`);
         target = await previewExternalPackaging({ batchId, file, mapping }, sectorId);
         if (operationScope !== currentScope.current || operationFileVersion !== fileVersion.current) return;
         setProgress(target); setDraftDirty(false);
@@ -374,7 +387,8 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
             <Input aria-label="CSV de peças ainda não embaladas" type="file" accept=".csv,.tsv,text/csv,text/tab-separated-values" disabled={working} onChange={chooseFile} /><span className="block text-xs font-normal text-muted-foreground">CSV ou TSV · até 2 MB · relatório completo do lote geral</span></label>
           {readingFile && <UploadProgress title="Lendo e validando o CSV" description={readingName} />}
           <details className="text-xs text-muted-foreground"><summary className="cursor-pointer font-medium">Como o sistema aplica este arquivo</summary><div className="mt-2 space-y-2"><p>A aplicação abrange o lote geral inteiro, independente dos filtros da consulta. As peças presentes continuam em reposição; as ausentes são concluídas e saem da fila ativa. O histórico é preservado.</p><p>A conclusão é registrada como conciliação externa. Não gera leitura fictícia de coletor, produção de operador, pontuação ou OEE.</p><p>O código de barras é opcional. O sistema busca código de barras, Lote + pedido + Item e grupos com cliente, descrição e especificações correspondentes. Peças repetidas são conciliadas por quantidade. Quando o produto não tem um Item correspondente no PCP, lote + pedido existentes bastam para aceitar a linha do relatório oficial. O produto continua faltante no pedido com os dados do CSV, sem atribuir um código físico de componente. Lote diferente, pedido inexistente, quantidade inválida e conflitos de peças físicas exigem correção.</p></div></details>
-          {parsed && <div className="space-y-3"><p className="text-sm">{file.name} · {number(parsed.rows.length)} registros · {parsed.encoding} · {parsed.delimiter} · {number(mappedRows.reduce((sum, row) => sum + (row.quantity || 0), 0))} peças faltantes declaradas</p>
+          {parsed && <div className="space-y-3"><p className="text-sm">{file.name} · {number(parsed.rows.length)} registros · {parsed.encoding} · {parsed.delimiter} · {number(rowSummary.quantity)} peças faltantes declaradas</p>
+            {validatingRows && <p role="status" className="text-xs text-muted-foreground">Conferindo as colunas e quantidades do CSV…</p>}
             <p className="text-xs text-muted-foreground">Quantidade por linha: inteiro positivo. Limite total do arquivo: 20.000 peças.</p>
             {parsed.rows.length === 0 && <p className="text-sm font-medium text-amber-800">Este arquivo contém somente o cabeçalho: declara zero peças faltantes. Ao aplicar o relatório oficial, todas as peças deste lote serão consideradas no complemento para baixa até Embalagem.</p>}
             <details open={invalidRows.length > 0} className="rounded-xl border border-border p-3"><summary className="cursor-pointer text-sm font-medium">Conferir colunas do arquivo{invalidRows.length > 0 ? ' · revisão necessária' : ' · reconhecidas automaticamente'}</summary><div className="mt-3 grid gap-3 sm:grid-cols-2">{EXTERNAL_PACKAGING_MAPPING_FIELDS.map(field => <label key={field} className="space-y-1 text-sm">
@@ -383,7 +397,7 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
                 onChange={event => { setMapping(previous => ({ ...previous, [field]: Number(event.target.value) })); setProgress(null); setDraftDirty(true); }}>
                 <option value={-1}>Não informada</option>{parsed.headers.map((header, index) => <option key={index} value={index}>{header}</option>)}
               </select></label>)}</div></details>
-            {invalidRows.length > 0 && <div role="alert" className="rounded-xl border border-destructive/30 p-3 text-sm text-destructive"><p>{number(invalidRows.length)} linha(s) precisam de correção. Nenhuma baixa será confirmada.</p>
+            {invalidRows.length > 0 && <div role="alert" className="rounded-xl border border-destructive/30 p-3 text-sm text-destructive"><p>{number(rowSummary.invalidCount)} linha(s) precisam de correção. Nenhuma baixa será confirmada.</p>
               <ul className="mt-1 space-y-1">{invalidRows.slice(0, 5).map((row, index) => <li key={index}>{row.row_number ? `Linha ${row.row_number}: ` : ''}{row.errors.join(' ')}</li>)}</ul></div>}
           </div>}
           <label className="flex items-start gap-3 rounded-xl border border-border p-3 text-sm">

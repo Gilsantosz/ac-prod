@@ -1,10 +1,10 @@
 name: Copilot CSP e pesquisa web
 on:
   pull_request:
-    paths: ['index.html', 'wrangler.jsonc', 'worker/**', 'tests/ai/**', 'src/components/ai/**', 'src/lib/ai/**', '.github/workflows/copilot-connectivity-ci.yml']
+    paths: ['index.html', 'wrangler.jsonc', 'worker/**', 'shared/**', 'src/lib/assistant/**', 'src/components/assistant/**', 'tests/ai/**', 'src/components/ai/**', 'src/lib/ai/**', '.github/workflows/copilot-connectivity-ci.yml']
   push:
     branches: [main]
-    paths: ['index.html', 'wrangler.jsonc', 'worker/**', 'tests/ai/**', 'src/components/ai/**', 'src/lib/ai/**', '.github/workflows/copilot-connectivity-ci.yml']
+    paths: ['index.html', 'wrangler.jsonc', 'worker/**', 'shared/**', 'src/lib/assistant/**', 'src/components/assistant/**', 'tests/ai/**', 'src/components/ai/**', 'src/lib/ai/**', '.github/workflows/copilot-connectivity-ci.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -43,3 +43,4 @@ jobs:
       - name: Validar publicação efetiva sem alterar autenticação
         if: github.event_name != 'pull_request'
         run: node tests/ai/copilot-csp-browser.mjs --published
+

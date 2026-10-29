@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { isConsultationSearchHref } from '../../../shared/consultationSearchIntent.mjs';
 import { Bot, Loader2, Send, UserRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -34,7 +36,7 @@ export default function AiAssistantPanel({ user }) {
     try {
       const answer = isOperationalAiQuestion(question)
         ? await askOperationalCopilot(question, { user, conversationContext })
-        : await askLeoAssistant(question, { user, lastLotCode: conversationContext.lastLotCode, currentPath: '/ia-operacional' });
+        : await askLeoAssistant(question, { user, lastLotCode: conversationContext.lastLotCode, currentPath: '/ia-operacional', conversationContext });
       
       if (answer.context?.lastLotCode) {
         setConversationContext(prev => ({ ...prev, lastLotCode: answer.context.lastLotCode }));
@@ -121,7 +123,7 @@ export default function AiAssistantPanel({ user }) {
                         }
                         return (
                           <Button key={action.path} variant="outline" size="sm" asChild>
-                            <a href={`${import.meta.env.BASE_URL.replace(/\/$/, '')}${action.path}`}>{action.label}</a>
+                            {isConsultationSearchHref(action.path) ? <Link to={action.path}>{action.label}</Link> : <a href={`${import.meta.env.BASE_URL.replace(/\/$/, '')}${action.path}`}>{action.label}</a>}
                           </Button>
                         );
                       })}
@@ -158,3 +160,4 @@ export default function AiAssistantPanel({ user }) {
     </IndustrialSectionCard>
   );
 }
+

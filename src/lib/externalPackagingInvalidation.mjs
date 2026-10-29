@@ -1,5 +1,6 @@
 import { PRODUCTION_TABLE_QUERY_KEYS } from './productionRealtimePolicy.js';
 import { DASHBOARD_EXTERNAL_COMPLETION_QUERY_ROOT } from './dashboardExternalCompletionQuery.js';
+import { invalidateConsultationIdentifierReads } from './consultationIdentifierReadCache';
 
 // production_entries are not written by a CSV closure. Its derived dashboard
 // projection must be revalidated once after the application, without making
@@ -15,6 +16,7 @@ const roots = new Set([
 
 /** A confirmed bulk mutation needs one authoritative refresh, not a refetch per piece. */
 export async function invalidateExternalPackagingQueries(queryClient) {
+  invalidateConsultationIdentifierReads();
   // Reconcile once after a confirmed bulk action, outside its critical path.
   // All MES surfaces share this diagnostic; an in-flight scan is not restarted.
   void Promise.resolve().then(() => queryClient.invalidateQueries({ queryKey: ['mes-alert-diagnostic'], refetchType: 'active' }, { cancelRefetch: false }))

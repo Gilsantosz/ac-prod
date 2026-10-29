@@ -28,7 +28,8 @@ export async function loadConsultationPieceDrawing(piece, sector, signal) {
     batch_id: source.batch_id, file_key: imageReference(source),
     raw_cells: Array.isArray(source.raw_cells) ? source.raw_cells : [],
   } };
-  const { warnings } = await loadPieceLabelDrawings([label], check);
+  const { warnings } = await loadPieceLabelDrawings([label], check, signal);
   check();
   return { label, source, warnings };
 }
+

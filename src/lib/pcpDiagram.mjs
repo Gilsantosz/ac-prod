@@ -134,3 +134,7 @@ export function traceDiagram(image) {
   return {width:maxX-minX+1,height:maxY-minY+1,rects};
 }
 export async function inspectDiagram(file,rows){const image=await decodeDiagram(file);return analyzeDiagram(image,rows);}
+// Share the exact decoder, orientation analysis and lossless vector tracer with
+// label/report drawing requests without moving pixel work back to the UI.
+export async function inspectDrawing(file,rows){const image=await decodeDiagram(file);return {...analyzeDiagram(image,rows),vector:traceDiagram(image)};}
+

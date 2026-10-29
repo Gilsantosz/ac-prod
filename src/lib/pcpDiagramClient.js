@@ -1,4 +1,4 @@
-import { inspectDiagram as inspectDirect, rowDimensions } from './pcpDiagram.mjs';
+import { inspectDiagram as inspectDirect, inspectDrawing as inspectDrawingDirect, rowDimensions } from './pcpDiagram.mjs';
 
 const aborted = () => Object.assign(new Error('Conferência do desenho cancelada.'), { name: 'AbortError' });
 const createDiagramWorker = () => typeof Worker === 'undefined' ? null
@@ -19,9 +19,9 @@ function geometry(rows) {
 /** One reusable worker bounds CPU/memory even while three image uploads run.
  * Completed analyses are weakly held by the immutable File and its dimensions.
  * Aborting a preview never cancels another queued upload's analysis. */
-export function createPcpDiagramInspector({ createWorker = createDiagramWorker, inspect = inspectDirect,
+export function createPcpDiagramInspector({ createWorker = createDiagramWorker, inspect = inspectDirect, inspectVector = inspectDrawingDirect,
   timeoutMs = 30000, yieldControl = () => new Promise(resolve => setTimeout(resolve, 0)) } = {}) {
-  const cache = new WeakMap(), queue = [];
+  const cache = new WeakMap(), pending = new WeakMap(), queue = [];
   let worker = null, unavailable = false, active = null, sequence = 0;
   const stopWorker = () => { worker?.terminate(); worker = null; };
   const clean = task => { clearTimeout(task.timer); task.signal?.removeEventListener('abort', task.abort); };
@@ -34,7 +34,7 @@ export function createPcpDiagramInspector({ createWorker = createDiagramWorker, 
   const fallback = task => {
     Promise.resolve().then(yieldControl).then(() => {
       if (active !== task || task.signal?.aborted) throw aborted();
-      return inspect(task.file, task.rows);
+      return (task.includeVector ? inspectVector : inspect)(task.file, task.rows);
     }).then(value => finish(task, null, value), error => finish(task, error));
   };
   function pump() {
@@ -69,17 +69,20 @@ export function createPcpDiagramInspector({ createWorker = createDiagramWorker, 
       finish(task, Object.assign(new Error('O desenho demorou além do limite. A imagem foi preservada; confira o bordo B1.'), { code: 'DIAGRAM_TIMEOUT' }));
     }, timeoutMs);
     if (!worker) { fallback(task); return; }
-    try { worker.postMessage({ id: task.id, file: task.file, rows: task.rows }); }
+    try { worker.postMessage({ id: task.id, file: task.file, rows: task.rows, ...(task.includeVector ? { includeVector: true } : {}) }); }
     catch { unavailable = true; stopWorker(); fallback(task); }
   }
   return {
-    getCached(file, rows) { return cache.get(file)?.get(geometry(rows).key); },
-    inspect(file, rows, { signal } = {}) {
+    getCached(file, rows, { includeVector = false } = {}) { return cache.get(file)?.get(JSON.stringify([geometry(rows).key, includeVector])); },
+    inspect(file, rows, { signal, includeVector = false } = {}) {
       if (signal?.aborted) return Promise.reject(aborted());
-      const input = geometry(rows), cached = cache.get(file)?.get(input.key);
+      const input = geometry(rows), key = JSON.stringify([input.key, includeVector]), cached = cache.get(file)?.get(key);
       if (cached) return Promise.resolve(cached);
-      return new Promise((resolve, reject) => {
-        const task = { id: ++sequence, file, rows: input.rows, signal, resolve, reject };
+      // Signal-bearing previews retain independent cancellation; a cancelled
+      // preview must never terminate a queued upload/print request.
+      if (!signal && pending.get(file)?.has(key)) return pending.get(file).get(key);
+      const result = new Promise((resolve, reject) => {
+        const task = { id: ++sequence, file, rows: input.rows, includeVector, signal, resolve, reject };
         task.abort = () => {
           if (active === task) { stopWorker(); finish(task, aborted()); }
           else { const index = queue.indexOf(task); if (index >= 0) queue.splice(index, 1); clean(task); reject(aborted()); }
@@ -89,9 +92,19 @@ export function createPcpDiagramInspector({ createWorker = createDiagramWorker, 
       }).then(analysis => {
         if (signal?.aborted) throw aborted();
         const stored = cache.get(file) || new Map();
-        stored.set(input.key, analysis); cache.set(file, stored);
+        stored.delete(key);
+        stored.set(key, analysis); cache.set(file, stored);
+        // A shared image can be referenced by many dimension combinations.
+        // Vector traces are larger than B1 metadata; do not retain unbounded
+        // variants for a File kept selected during a long import session.
+        while (stored.size > 4) stored.delete(stored.keys().next().value);
         return analysis;
+      }).finally(() => {
+        const waiting = pending.get(file);
+        if (waiting?.get(key) === result) waiting.delete(key);
       });
+      if (!signal) { const waiting = pending.get(file) || new Map(); waiting.set(key, result); pending.set(file, waiting); }
+      return result;
     },
     dispose() {
       const waiting = queue.splice(0);
@@ -105,3 +118,5 @@ export function createPcpDiagramInspector({ createWorker = createDiagramWorker, 
 const inspector = createPcpDiagramInspector();
 export const inspectPcpDiagram = (file, rows, options) => inspector.inspect(file, rows, options);
 export const cachedPcpDiagram = (file, rows) => inspector.getCached(file, rows);
+export const inspectPcpDrawing = (file, rows, options) => inspector.inspect(file, rows, { ...options, includeVector: true });
+

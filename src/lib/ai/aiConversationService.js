@@ -2,6 +2,7 @@ import { getWorkspaceContext, workspaceError } from '@/lib/sectorWorkspaceRuntim
 import { supabase } from '@/lib/supabaseClient';
 import { runtimeEnvironment } from '@/lib/runtimeEnvironment';
 import { recordAiRequest } from './aiAuditService';
+import { answerConsultationQuestion } from './aiConsultationSearchService';
 
 export const COPILOT_ORIGIN = 'https://ac-prod2.gilsantos-pereira.workers.dev';
 function endpoint(path) {
@@ -62,6 +63,10 @@ export const getConversationStatus = (signal) => request('status', { signal });
 export async function askConversation(question, { user, history = [], includeData = false, sectorId = '', cell = '', days = 7, webSearch = false, signal } = {}) {
   const workspace = getWorkspaceContext();
   if (workspace) sectorId = workspace.id;
+  if (!webSearch) {
+    const consultation = await answerConsultationQuestion(question, { user, history, includeData, signal });
+    if (consultation) return { ...consultation, generatedAt: new Date().toISOString(), webUsed: false, sources: [] };
+  }
   const started = performance.now();
   const answer = await request('chat', { payload: { question,
     history: webSearch ? [] : history.slice(-10).map(({ role, content }) => ({ role, content: content.slice(0, 1200) })),
@@ -82,3 +87,4 @@ export async function askConversation(question, { user, history = [], includeDat
   if (signal?.aborted) throw new DOMException('Consulta cancelada.', 'AbortError');
   return answer;
 }
+

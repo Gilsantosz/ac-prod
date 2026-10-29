@@ -43,3 +43,30 @@ it('uses completed cached analyses when reopening and never starts preview work 
   rerender(<PcpImagesPanel {...props} busy/>);
   expect(mocks.inspect).not.toHaveBeenCalled();
 });
+
+it('renders only 50 missing image references per page while preserving all 1,000 issues', async()=>{
+  render(<PcpImagesPanel {...props} images={[]}/>);
+  fireEvent.click(details().querySelector('summary'));
+  await waitFor(()=>expect(screen.getAllByText(/^Imagem não selecionada:/)).toHaveLength(50));
+  expect(screen.getByText('1 / 20 · 1000 pendência(s)')).toBeVisible();
+  expect(screen.queryByText('Imagem não selecionada: PART-50.BMP')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button',{name:'Próximas pendências'}));
+  expect(screen.getByText('Imagem não selecionada: PART-50.BMP')).toBeVisible();
+  expect(screen.queryByText('Imagem não selecionada: PART-0.BMP')).not.toBeInTheDocument();
+});
+
+it('mounts shared-image piece details only on demand and keeps each page bounded to 50 pieces', async()=>{
+  mocks.cached.mockReturnValue({status:'detected',sides:['top'],horizontal_axis:0});
+  const shared = new File(['image'],'shared.bmp',{type:'image/bmp'});
+  const manyRows = Array.from({length:1000},(_,i)=>({imageFileName:'shared.bmp',width:210,height:540,pieceName:`Linha física ${i}`}));
+  render(<PcpImagesPanel {...props} preview={{validRows:manyRows}} images={[shared]}/>);
+  fireEvent.click(details().querySelector('summary'));
+  await waitFor(()=>expect(screen.getByText('Ver peças · 1000')).toBeVisible());
+  expect(screen.queryByText(/Linha física 0$/)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByText('Ver peças · 1000'));
+  await waitFor(()=>expect(screen.getAllByText(/Linha física \d+$/)).toHaveLength(50));
+  fireEvent.click(screen.getByRole('button',{name:'Próximas peças'}));
+  expect(screen.queryByText(/Linha física 0$/)).not.toBeInTheDocument();
+  expect(screen.getByText(/Linha física 50$/)).toBeVisible();
+});
+

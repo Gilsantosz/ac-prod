@@ -45,7 +45,8 @@ export async function loadReplacementPieceDrawing(piece, sector, signal, orderId
   const source = matches[0];
   if (!source || !imageReference(source)) return { label: null, source, warnings: [] };
   const label = { ORIGEM_DESENHO: { batch_id: source.batch_id, file_key: imageReference(source), raw_cells: source.raw_cells || [] } };
-  const { warnings } = await loadPieceLabelDrawings([label], check);
+  const { warnings } = await loadPieceLabelDrawings([label], check, signal);
   check();
   return { label, source, warnings };
 }
+
