@@ -6,6 +6,10 @@ const service = vi.hoisted(() => ({
   loadExternalPackaging: vi.fn(), previewExternalPackaging: vi.fn(), readExternalPackagingFile: vi.fn(),
   stopExternalPackaging: vi.fn(), loadExternalPackagingResolution: vi.fn(), resolveExternalPackaging: vi.fn(), refreshExternalPackagingPreview: vi.fn(), resolveExternalPackagingMany: vi.fn(),
 }));
+const job = vi.hoisted(() => ({ user: null, context: null, generation: 0 }));
+vi.mock('@/lib/AuthContext', () => ({ useAuth: () => ({ user: job.user }) }));
+vi.mock('@/components/sectors/SectorWorkspace', () => ({ useSectorWorkspace: () => ({ context: job.context }) }));
+vi.mock('@/lib/sectorWorkspaceRuntime.mjs', () => ({ sectorRuntime: { snapshot: () => ({ enabled: true, frozen: false, context: job.context }) } }));
 vi.mock('@/lib/externalPackagingService', () => ({ ...service, EXTERNAL_PACKAGING_MAPPING_FIELDS: ['identifier', 'lot', 'order', 'quantity', 'machining', 'description', 'customer'] }));
 import { decodeExternalCompletionCsv } from '@/lib/externalCompletionCsv.mjs';
 import ExternalPackagingPanel from './ExternalPackagingPanel';
@@ -29,6 +33,9 @@ const declaration = () => screen.getByRole('checkbox', { name: /Declaro que o CS
 
 beforeEach(() => {
   vi.clearAllMocks();
+  job.generation += 1;
+  job.user = { id: `operator-${job.generation}`, active: true, permission_version: 1 };
+  job.context = { id: 'sector-lsm', accountId: job.user.id, generation: job.generation };
   service.loadExternalPackaging.mockResolvedValue(base);
   service.readExternalPackagingFile.mockResolvedValue(readResult);
   service.previewExternalPackaging.mockResolvedValue(summary);
@@ -96,7 +103,8 @@ describe('painel de faltantes de embalagem por arquivo', () => {
   it('reconhece bloco confirmado quando a resposta se perdeu e evita uma nova aplicação', async () => {
     const running = { ...summary, state: 'applying', processed: 1 };
     const done = { ...summary, state: 'completed', processed: 3 };
-    service.loadExternalPackaging.mockResolvedValueOnce({ ...base, latest: running }).mockResolvedValue({ ...base, latest: done, active: done });
+    service.loadExternalPackaging.mockResolvedValueOnce({ ...base, latest: running }).mockResolvedValueOnce({ ...base, latest: running })
+      .mockResolvedValue({ ...base, latest: done, active: done });
     service.applyExternalPackagingChunk.mockRejectedValueOnce(new Error('Failed to fetch'));
     renderExpanded(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" />);
     await userEvent.click(await screen.findByRole('button', { name: 'Retomar processamento' }));
@@ -513,20 +521,74 @@ describe('painel de faltantes de embalagem por arquivo', () => {
     expect(service.applyExternalPackagingChunk).toHaveBeenCalledOnce();
   });
 
-  it('stops scheduling further chunks after leaving the consultation page', async () => {
+  it('continues confirmed chunks after leaving the consultation page and exposes progress on return', async () => {
     const onApplied = vi.fn();
     const applying = { ...summary, state: 'applying', processed: 1 };
     let finishChunk;
     service.loadExternalPackaging.mockResolvedValue({ ...base, latest: applying });
-    service.applyExternalPackagingChunk.mockImplementation(() => new Promise(resolve => { finishChunk = resolve; }));
+    service.applyExternalPackagingChunk.mockImplementationOnce(() => new Promise(resolve => { finishChunk = resolve; }))
+      .mockResolvedValue({ ...applying, state: 'completed', processed: 3 });
     const { unmount } = renderExpanded(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" onApplied={onApplied} />);
     await userEvent.click(await screen.findByRole('button', { name: 'Retomar processamento' }));
     expect(service.applyExternalPackagingChunk).toHaveBeenCalledOnce();
     unmount();
-    finishChunk({ ...applying, processed: 2 });
-    await Promise.resolve(); await Promise.resolve();
+    await act(async () => finishChunk({ ...applying, processed: 2 }));
+    await waitFor(() => expect(service.applyExternalPackagingChunk).toHaveBeenCalledTimes(2));
+    expect(onApplied).not.toHaveBeenCalled();
+    service.loadExternalPackaging.mockResolvedValue({ ...base, latest: { ...applying, state: 'completed', processed: 3 }, active: { ...applying, state: 'completed', processed: 3 } });
+    renderExpanded(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" onApplied={onApplied} />);
+    expect(await screen.findByText('Arquivo vigente: faltantes.csv')).toBeInTheDocument();
+    expect(service.confirmExternalPackaging).not.toHaveBeenCalled();
+    expect(service.applyExternalPackagingChunk).toHaveBeenCalledTimes(2);
+  });
+
+  it('starts an explicitly confirmed job even when its confirmation response arrives after route navigation', async () => {
+    let confirm;
+    const onApplied = vi.fn();
+    service.loadExternalPackaging.mockResolvedValue({ ...base, latest: summary });
+    service.confirmExternalPackaging.mockImplementationOnce(() => new Promise(resolve => { confirm = resolve; }));
+    const page = renderExpanded(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" onApplied={onApplied} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Revisar prévia' }));
+    await userEvent.click(declaration());
+    await userEvent.click(screen.getByRole('button', { name: 'Aplicar relatório oficial' }));
+    expect(service.confirmExternalPackaging).toHaveBeenCalledOnce();
+    page.unmount();
+    await act(async () => confirm({ ...summary, state: 'applying' }));
+    await waitFor(() => expect(service.applyExternalPackagingChunk).toHaveBeenCalledOnce());
+    expect(onApplied).not.toHaveBeenCalled();
+  });
+
+  it('pauses the confirmed runner when the account permission scope changes instead of applying the next chunk', async () => {
+    let finish;
+    const onApplied = vi.fn();
+    const applying = { ...summary, state: 'applying', processed: 1 };
+    service.loadExternalPackaging.mockResolvedValue({ ...base, latest: applying });
+    service.applyExternalPackagingChunk.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const page = renderExpanded(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" onApplied={onApplied} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Retomar processamento' }));
+    expect(service.applyExternalPackagingChunk).toHaveBeenCalledOnce();
+    job.user = { ...job.user, permission_version: 2 };
+    job.context = { ...job.context, generation: job.context.generation + 1 };
+    page.rerender(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" onApplied={onApplied} />);
+    await act(async () => finish({ ...applying, processed: 2 }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Retomar processamento' })).toBeEnabled());
     expect(service.applyExternalPackagingChunk).toHaveBeenCalledOnce();
     expect(onApplied).not.toHaveBeenCalled();
+  });
+
+  it('runs confirmed imports for different batches concurrently', async () => {
+    const applyingA = { ...summary, id: 'import-a', state: 'applying', processed: 1 };
+    const applyingB = { ...summary, id: 'import-b', state: 'applying', processed: 1 };
+    const finish = {};
+    service.loadExternalPackaging.mockImplementation(batch => Promise.resolve({ ...base, latest: batch === 'batch-a' ? applyingA : applyingB }));
+    service.applyExternalPackagingChunk.mockImplementation(id => new Promise(resolve => { finish[id] = resolve; }));
+    render(<><div data-testid="batch-a"><ExternalPackagingPanel batchId="batch-a" sectorId="sector-lsm" /></div><div data-testid="batch-b"><ExternalPackagingPanel batchId="batch-b" sectorId="sector-lsm" /></div></>);
+    const a = within(screen.getByTestId('batch-a')), b = within(screen.getByTestId('batch-b'));
+    await userEvent.click(await a.findByRole('button', { name: 'Retomar processamento' }));
+    await userEvent.click(await b.findByRole('button', { name: 'Retomar processamento' }));
+    expect(service.applyExternalPackagingChunk.mock.calls.map(([id]) => id)).toEqual(['import-a', 'import-b']);
+    await act(async () => { finish['import-a']({ ...applyingA, state: 'completed', processed: 3 }); finish['import-b']({ ...applyingB, state: 'completed', processed: 3 }); });
+    expect(service.applyExternalPackagingChunk).toHaveBeenCalledTimes(2);
   });
 
   it('requires a concrete interruption confirmation and retains applied effects and the previous active file', async () => {
@@ -735,7 +797,7 @@ describe('painel de faltantes de embalagem por arquivo', () => {
     const { rerender } = renderExpanded(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" refreshToken={0} onApplied={onApplied} />);
     await userEvent.click(await screen.findByRole('button', { name: 'Retomar processamento' }));
     rerender(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" refreshToken={1} onApplied={onApplied} />);
-    await waitFor(() => expect(service.loadExternalPackaging).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(service.loadExternalPackaging).toHaveBeenCalledTimes(3));
     expect(screen.getByRole('button', { name: 'Retomar processamento' })).toBeDisabled();
     expect(service.applyExternalPackagingChunk).toHaveBeenCalledTimes(1);
     service.loadExternalPackaging.mockResolvedValue({ ...base, latest: finished, active: finished });
@@ -852,3 +914,4 @@ describe('painel de faltantes de embalagem por arquivo', () => {
   });
 
 });
+

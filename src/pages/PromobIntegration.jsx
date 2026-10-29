@@ -304,8 +304,13 @@ export default function PromobIntegration() {
       if (!deleteMounted.current || currentDeleteIdentity.current !== identity) return;
       setPendingCleanupIds(getPendingPcpCleanupBatchIds(scope));
       setIsDeleteModalOpen(false); setBatchToDelete(null);
-      const indicatorsRefreshed = await refreshAfterPcpBatchDeletion(queryClient);
-      if (!deleteMounted.current || currentDeleteIdentity.current !== identity) return;
+      // The committed operation is complete. Analytics refresh independently
+      // so an unrelated dashboard timeout cannot hold this task or the next one.
+      void Promise.resolve().then(() => refreshAfterPcpBatchDeletion(queryClient)).then(refreshed => {
+        if (!refreshed && deleteMounted.current && currentDeleteIdentity.current === identity) toast.warning('A operação foi concluída. Alguns indicadores precisam ser atualizados novamente.');
+      }).catch(() => {
+        if (deleteMounted.current && currentDeleteIdentity.current === identity) toast.warning('A operação foi concluída. Use Atualizar para conferir os indicadores.');
+      });
       let historyRefreshed = true;
       try { await fetchBatches({ strict: true }); }
       catch { historyRefreshed = false; }
@@ -316,7 +321,7 @@ export default function PromobIntegration() {
           : 'Importação e dados vinculados sem produção foram excluídos.');
       }
       if (result.warnings.length) toast.warning(result.warnings.join(' '));
-      if (!indicatorsRefreshed || !historyRefreshed) toast.warning('A operação foi respondida pelo servidor, mas a tela não foi atualizada por completo. Use Atualizar histórico para conferir o estado salvo.');
+      if (!historyRefreshed) toast.warning('A operação foi respondida pelo servidor, mas o histórico não foi atualizado por completo. Use Atualizar histórico para conferir o estado salvo.');
     } catch (err) {
       if (deleteMounted.current && currentDeleteIdentity.current === identity) toast.error(`Falha ao excluir/cancelar importação: ${err.message}`);
     } finally {
@@ -712,6 +717,7 @@ export default function PromobIntegration() {
                             {batch.status}
                           </Badge>
                           {(batch.production_archived === true || batch.production_closed_at) && <Badge variant="outline" className="ml-1 text-[10px]">{batch.production_closed_at ? 'Produção encerrada' : 'Produção concluída'}</Badge>}
+                          {Number(batch.documented_missing_parts) > 0 && !batch.production_closed_at && <Badge variant="outline" className="ml-1 border-amber-500/30 text-[10px] text-amber-700 dark:text-amber-300">{Number(batch.documented_missing_parts).toLocaleString('pt-BR')} faltante(s) no CSV</Badge>}
                         </td>
                         <td className="px-4 py-3 text-[10px] text-muted-foreground">
                           <PcpHistoryImageStatus summary={imagesByBatch.get(batch.id)} loading={imageHistory.isPending} failed={Boolean(imageHistory.error)} />
@@ -1342,3 +1348,4 @@ export default function PromobIntegration() {
     </div>
   );
 }
+

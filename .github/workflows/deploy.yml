@@ -81,6 +81,11 @@ jobs:
         run: |
           node tests/alerts/database.mjs
           node supabase/tests/mes_alert_completion_sync.test.mjs
+      - name: Verificar exclusão concorrente e faltantes documentados em Postgres isolado
+        run: |
+          node tests/import-deletion/database.mjs
+          node supabase/tests/documented_missing_batch_closure.test.mjs
+          node supabase/tests/consultation_documented_missing_projection.test.mjs
       - name: Verificar retenção anual e preservação após arquivo
         run: node tests/annual-retention/database.mjs
       - name: Auditoria de dependências e segredos

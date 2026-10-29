@@ -57,6 +57,35 @@ try{
  const before=await metadata();assert.equal(before.hash,'b494c624962c10bf192b9c7558c1ac7b');
  const name=(await readdir(new URL('supabase/migrations/',root))).filter(x=>x.endsWith('_pcp_import_deletion_indexed_atomic.sql')).sort().at(-1);assert.ok(name);
  await db.exec(await read(`supabase/migrations/${name}`));
+ const beforeConcurrency=await metadata();
+ await db.exec(`CREATE TABLE private.external_packaging_context(txid bigint,actor_id uuid,batch_id uuid);
+ CREATE TABLE private.progress_refresh_probe_v1(batch_id uuid,active_pieces integer,cancelled_pieces integer);
+ CREATE TABLE private.progress_refresh_failure_v1(batch_id uuid PRIMARY KEY);
+ CREATE FUNCTION private.collection_immediate_context_active_v3()RETURNS boolean LANGUAGE sql AS $$SELECT false$$;
+ CREATE FUNCTION public.refresh_pcp_batch_progress(p_batch_id uuid)RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+ BEGIN
+  IF EXISTS(SELECT 1 FROM private.progress_refresh_failure_v1 WHERE batch_id=p_batch_id)THEN RAISE EXCEPTION 'SYNTHETIC_REFRESH_FAILURE';END IF;
+  INSERT INTO private.progress_refresh_probe_v1 SELECT p_batch_id,count(*)FILTER(WHERE is_active),count(*)FILTER(WHERE status='cancelled') FROM public.production_pieces WHERE pcp_import_batch_id=p_batch_id;
+  RETURN jsonb_build_object('batch_id',p_batch_id);
+ END $$;`);
+ await db.exec(await read('tests/import-deletion/fixtures/sync-pcp-batch-progress-production.sql'));
+ await db.exec('REVOKE ALL ON FUNCTION public.sync_pcp_batch_progress_from_piece()FROM PUBLIC;CREATE TRIGGER trg_sync_pcp_batch_progress_from_piece AFTER UPDATE OF completed_steps,status,pcp_import_batch_id,route_steps ON public.production_pieces FOR EACH ROW EXECUTE FUNCTION public.sync_pcp_batch_progress_from_piece();');
+ const syncMetadata=()=>val("SELECT jsonb_build_object('hash',md5(pg_get_functiondef(oid)),'owner',proowner,'acl',proacl::text,'config',proconfig)FROM pg_proc WHERE oid='public.sync_pcp_batch_progress_from_piece()'::regprocedure");
+ const beforeSync=await syncMetadata();
+ const concurrencyName=(await readdir(new URL('supabase/migrations/',root))).find(x=>x.endsWith('_pcp_batch_deletion_concurrency.sql'));assert.ok(concurrencyName);
+ const concurrencyMigration=await read(`supabase/migrations/${concurrencyName}`);
+ const concurrencyRollback=await read(`supabase/rollbacks/${concurrencyName}`);
+ await db.exec('BEGIN;'+concurrencyMigration+'COMMIT;');
+ const afterConcurrency=await metadata();const afterSync=await syncMetadata();
+ await db.exec('BEGIN;'+concurrencyMigration+'COMMIT;');
+ await check('concurrency patch is idempotent and preserves both function owners, ACLs and settings',async()=>{
+  assert.deepEqual(await metadata(),afterConcurrency);assert.deepEqual(await syncMetadata(),afterSync);
+  for(const field of ['owner','acl','config']){assert.deepEqual(afterConcurrency[field],beforeConcurrency[field]);assert.deepEqual(afterSync[field],beforeSync[field]);}
+ });
+ await check('bulk refresh context is private and cannot be forged by any API role',async()=>{
+  for(const role of ['anon','authenticated','service_role'])for(const privilege of ['SELECT','INSERT','UPDATE','DELETE'])assert.equal(await val('SELECT has_table_privilege($1,$2,$3)',[role,'private.pcp_batch_deletion_progress_context_v1',privilege]),false);
+  await scope();await assert.rejects(db.exec(`INSERT INTO private.pcp_batch_deletion_progress_context_v1 VALUES(txid_current(),'${actor}','${batch}','${sector}')`),/permission denied/);await db.exec('RESET ROLE');
+ });
  const after=await metadata();console.log(JSON.stringify({patchedDefinitions:after,cleanupHash:await val("SELECT md5(pg_get_functiondef('private.can_cleanup_deleted_pcp_object(text,text,uuid)'::regprocedure))"),resumePrivateHash:await val("SELECT md5(pg_get_functiondef('private.resume_deleted_pcp_cleanup_v1(uuid)'::regprocedure))"),resumePublicHash:await val("SELECT md5(pg_get_functiondef('public.resume_deleted_pcp_cleanup_v1(uuid)'::regprocedure))")}));
  await check('RPC owner and ACL preserved; only bounded function settings intentionally change',async()=>{assert.equal(after.owner,before.owner);assert.equal(after.acl,before.acl);assert.ok(after.config.includes('statement_timeout=60s'));});
  await reset();
@@ -145,6 +174,59 @@ try{
  await check('conflicting child ownership blocks the entire transaction',async()=>{await assert.rejects(call(),/setor ausentes ou conflitantes/);await db.exec('RESET ROLE');assert.equal(await val('SELECT count(*)FROM public.production_pieces'),2);assert.equal(await val('SELECT count(*)FROM private.pcp_import_deletion_receipts'),0);});
  await reset();await db.exec('RESET ROLE');await db.query("INSERT INTO public.production_lots(id,production_order_id,order_id,status)VALUES($1,$2,$2,'planned')",[id(21),order]);await owned('production_lots',id(21));await scope();
  await check('shared production order and unrelated child lot are retained',async()=>{const deleted=await call();assert.equal(deleted.deleted_orders,0);assert.equal(deleted.retained_shared_orders,1);await db.exec('RESET ROLE');assert.equal(await val('SELECT count(*)FROM public.production_orders'),1);assert.equal(await val('SELECT count(*)FROM public.production_lots'),1);});
+ await check('existing CSV, collector and initial import paths do not consult the new bulk context',async()=>{
+  for(const path of ['csv','collector','import']){
+   await reset();await db.exec('RESET ROLE');
+   if(path==='import')await db.query("INSERT INTO public.production_pieces(id,piece_uid,traceability_code,status,is_active)VALUES($1,'ATTACH','ATTACH','planned',true)",[id(9998)]);
+   await db.exec('BEGIN');
+   if(path==='csv')await db.query('INSERT INTO private.external_packaging_context VALUES(txid_current(),$1,$2)',[actor,batch]);
+   if(path==='collector')await db.exec("SELECT set_config('acprod.collection_v3_decision','on',true);CREATE OR REPLACE FUNCTION private.collection_immediate_context_active_v3()RETURNS boolean LANGUAGE sql AS $$SELECT true$$;");
+   await db.exec('DROP TABLE private.pcp_batch_deletion_progress_context_v1');
+   if(path==='import')await db.query('UPDATE public.production_pieces SET pcp_import_batch_id=$1 WHERE id=$2',[batch,id(9998)]);
+   else await db.query("UPDATE public.production_pieces SET status='in_progress'WHERE id=$1",[piece]);
+   assert.equal(await val('SELECT count(*)FROM private.progress_refresh_probe_v1'),0);
+   await db.exec('ROLLBACK');
+  }
+ });
+ await reset(3000);await db.exec('RESET ROLE');
+ await db.query("INSERT INTO public.production_stage_readings(id,piece_id,lot_id,production_order_id,status)VALUES($1,$2,$3,$4,'approved')",[id(700),piece,lot,order]);await scope();
+ await check('3000-piece cancellation computes canonical progress once after every piece is inactive',async()=>{
+  const cancelled=await call();assert.equal(cancelled.mode,'cancelled_preserving_history');assert.equal(cancelled.preserved_pieces,3000);
+  await db.exec('RESET ROLE');const calls=(await db.query('SELECT * FROM private.progress_refresh_probe_v1')).rows;
+  assert.equal(calls.length,1);assert.equal(calls[0].batch_id,batch);assert.equal(calls[0].active_pieces,0);
+  assert.equal(await val('SELECT count(*)FROM private.pcp_batch_deletion_progress_context_v1'),0);
+  assert.equal(await val('SELECT count(*)FROM public.production_stage_readings'),1);assert.equal(await val('SELECT count(*)FROM storage.objects'),2);
+  await scope();const repeated=await call();assert.equal(repeated.idempotent,true);await db.exec('RESET ROLE');assert.equal(await val('SELECT count(*)FROM private.progress_refresh_probe_v1'),1);
+ });
+ await reset();await db.exec('RESET ROLE');
+ await db.query("INSERT INTO public.promob_import_batches(id,status,file_name,general_lot_code)VALUES($1,'processed','OTHER.csv','OTHER')",[id(11)]);
+ await db.query("INSERT INTO public.production_pieces(id,piece_uid,traceability_code,pcp_import_batch_id,status,is_active,route_steps,completed_steps)VALUES($1,'OTHER','OTHER',$2,'planned',true,ARRAY['cut','packaging'],'{}')",[id(9999),id(11)]);
+ await check('bulk context suppresses only its exact transaction, actor, sector and batch',async()=>{
+  await db.exec('BEGIN');
+  await db.query('INSERT INTO private.pcp_batch_deletion_progress_context_v1 VALUES(txid_current(),$1,$2,$3)',[actor,batch,sector]);
+  await db.query("UPDATE public.production_pieces SET status='in_progress'WHERE id=$1",[piece]);
+  assert.equal(await val('SELECT count(*)FROM private.progress_refresh_probe_v1'),0);
+  await db.query("UPDATE public.production_pieces SET status='in_progress'WHERE id=$1",[id(9999)]);
+  assert.equal(await val('SELECT count(*)FROM private.progress_refresh_probe_v1 WHERE batch_id=$1',[id(11)]),1);
+  await db.query("SELECT set_config('request.jwt.claim.sub',$1,true)",[otherActor]);
+  await db.query("UPDATE public.production_pieces SET status='planned'WHERE id=$1",[piece]);
+  assert.equal(await val('SELECT count(*)FROM private.progress_refresh_probe_v1 WHERE batch_id=$1',[batch]),1);
+  await db.query("SELECT set_config('request.jwt.claim.sub',$1,true),set_config('test.sector',$2,true)",[actor,otherSector]);
+  await db.query("UPDATE public.production_pieces SET status='in_progress'WHERE id=$1",[piece]);
+  assert.equal(await val('SELECT count(*)FROM private.progress_refresh_probe_v1 WHERE batch_id=$1',[batch]),2);
+  await db.exec('ROLLBACK');assert.equal(await val('SELECT count(*)FROM private.pcp_batch_deletion_progress_context_v1'),0);
+ });
+ await reset();await db.exec('RESET ROLE');
+ await db.query("INSERT INTO public.production_stage_readings(id,piece_id,lot_id,production_order_id,status)VALUES($1,$2,$3,$4,'approved')",[id(700),piece,lot,order]);
+ await db.query('INSERT INTO private.progress_refresh_failure_v1 VALUES($1)',[batch]);await scope();
+ await check('a final-refresh failure rolls back cancellation, audit and private context together',async()=>{
+  await assert.rejects(call(),/SYNTHETIC_REFRESH_FAILURE/);await db.exec('RESET ROLE');
+  assert.equal(await val('SELECT count(*)FROM private.pcp_batch_deletion_progress_context_v1'),0);
+  assert.equal(await val('SELECT count(*)FROM private.progress_refresh_probe_v1'),0);
+  assert.equal(await val('SELECT count(*)FROM public.production_pieces WHERE is_active'),2);
+  assert.equal(await val('SELECT status FROM public.promob_import_batches'),'processed');
+  assert.equal(await val('SELECT count(*)FROM public.system_audit_logs'),0);
+ });
  await reset(2701);await scope();
  await check('2701-piece import removes tags and pieces with indexed foreign keys and bounded manifest',async()=>{const large=await call();assert.equal(large.deleted_pieces,2701);assert.equal(large.storage_cleanup.length,2);await db.exec('RESET ROLE');assert.equal(await val('SELECT count(*)FROM public.production_tags'),0);assert.equal(await val('SELECT count(*)FROM public.production_pieces'),0);});
  await check('all three missing foreign-key access indexes exist',async()=>assert.equal(await val("SELECT count(*)FROM pg_indexes WHERE indexname IN('idx_pcp_delete_tags_piece','idx_pcp_delete_tags_lot','idx_pcp_delete_piece_original')"),3));
@@ -152,6 +234,19 @@ try{
  await check('cleanup resume wrapper is invoker and neither function grants anonymous/service-role access',async()=>{
   assert.equal(await val("SELECT prosecdef FROM pg_proc WHERE oid='public.resume_deleted_pcp_cleanup_v1(uuid)'::regprocedure"),false);
   for(const signature of ['private.resume_deleted_pcp_cleanup_v1(uuid)','public.resume_deleted_pcp_cleanup_v1(uuid)'])for(const role of ['anon','service_role'])assert.equal(await val('SELECT has_function_privilege($1,$2,\'EXECUTE\')',[role,signature]),false);
+ });
+ await check('concurrency rollback restores both exact functions while preserving facts and deletion receipts',async()=>{
+  const count=await val('SELECT count(*)FROM private.pcp_import_deletion_receipts');
+  await db.exec('BEGIN;'+concurrencyRollback+'COMMIT;');
+  assert.deepEqual(await metadata(),beforeConcurrency);assert.deepEqual(await syncMetadata(),beforeSync);
+  assert.equal(await val('SELECT count(*)FROM private.pcp_import_deletion_receipts'),count);
+  assert.equal(await val("SELECT to_regclass('private.pcp_batch_deletion_progress_context_v1')"),null);
+ });
+ await check('concurrency migration rejects a changed trigger before installing any bypass',async()=>{
+  await db.exec("ALTER FUNCTION public.sync_pcp_batch_progress_from_piece()SET statement_timeout='2s'");
+  await assert.rejects(db.exec('BEGIN;'+concurrencyMigration+'COMMIT;'),/PCP_DELETE_CONCURRENCY_DRIFT/);await db.exec('ROLLBACK');
+  assert.equal(await val("SELECT to_regclass('private.pcp_batch_deletion_progress_context_v1')"),null);
+  await db.exec(await read('tests/import-deletion/fixtures/sync-pcp-batch-progress-production.sql'));
  });
  await check('guarded rollback restores exact source/ACL/settings and retains receipts and access indexes',async()=>{
   const receiptCount=await val('SELECT count(*)FROM private.pcp_import_deletion_receipts');
@@ -172,3 +267,4 @@ try{
  });
  console.log(JSON.stringify({passed:true,checks,after,productionMutations:0,isolatedPostgreSQL:true}));
 }finally{await db.close();}
+

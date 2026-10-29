@@ -56,6 +56,13 @@ beforeEach(() => {
   });
 });
 
+it('mantém os faltantes documentados visíveis separadamente das peças físicas concluídas', async () => {
+  mocks.batches = [{ ...batch(1), completed_parts: 2701, documented_missing_parts: 8, production_archived: false }];
+  mount();
+  expect(await screen.findByText('8 faltante(s) no CSV')).toBeInTheDocument();
+  expect(screen.queryByText('Produção concluída')).not.toBeInTheDocument();
+});
+
 it('requires successful reauthentication for the same account before invoking the atomic service', async () => {
   mocks.authenticate.mockResolvedValue({ data: null, error: { message: 'Bad password' } });
   mount(); const dialog = await openDelete();
@@ -92,6 +99,19 @@ it('reports verified hard deletion and refreshes the actual history after the RP
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Excluir ou cancelar importação LOTE-1.csv' })).not.toBeInTheDocument();
   expect(screen.getByText('Nenhum registro encontrado')).toBeInTheDocument();
+});
+
+it('libera a exclusão confirmada sem aguardar indicadores lentos e permite abrir outro lote', async () => {
+  mocks.batches = [batch(1), batch(2)];
+  mocks.refresh.mockImplementation(() => new Promise(() => {}));
+  mocks.deleteBatch.mockImplementation(async () => { mocks.batches = [batch(2)]; return deleted; });
+  mount();
+  const dialog = await openDelete();
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Confirmar Exclusão' }));
+  await waitFor(() => expect(mocks.success).toHaveBeenCalledWith('Importação e dados vinculados sem produção foram excluídos.'));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  const nextDialog = await openDelete(2);
+  expect(within(nextDialog).getByRole('button', { name: 'Confirmar Exclusão' })).toBeEnabled();
 });
 
 it('reports cancellation and preservation instead of falsely claiming all records were deleted', async () => {
@@ -190,3 +210,4 @@ it('mantém a pendência ao receber revogação de acesso no replay', async () =
   expect(screen.getByRole('button', { name: 'Tentar concluir limpeza' })).toBeEnabled();
   expect(mocks.deleteBatch).not.toHaveBeenCalled(); expect(mocks.success).not.toHaveBeenCalled();
 });
+

@@ -7,15 +7,15 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { EXTERNAL_CSV_FIELDS, mapExternalCompletionRows } from '@/lib/externalCompletionCsv.mjs';
 import {
-  applyExternalPackagingChunk, confirmExternalPackaging, downloadExternalPackagingFile,
+  confirmExternalPackaging, downloadExternalPackagingFile,
   EXTERNAL_PACKAGING_MAPPING_FIELDS, loadExternalPackaging, previewExternalPackaging, readExternalPackagingFile,
-  stopExternalPackaging,
   resolveExternalPackaging,
   refreshExternalPackagingPreview,
   resolveExternalPackagingMany,
 } from '@/lib/externalPackagingService';
 import ExternalPackagingResolution from './ExternalPackagingResolution';
-import { isExternalPackagingTransientFailure } from '@/lib/externalPackagingRetry.mjs';
+import { useExternalPackagingSession } from '@/hooks/useExternalPackagingSession';
+import { assertExternalPackagingScope } from '@/lib/externalPackagingSession';
 
 const number = value => Number(value || 0).toLocaleString('pt-BR');
 const COMPACT_ROWS = 3;
@@ -57,6 +57,7 @@ function Counts({ summary, compact = false }) {
 }
 
 export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, onDataLoaded, refreshToken = 0, readOnly = false }) {
+  const { session, state: runnerState, scope: jobScope, client } = useExternalPackagingSession(batchId, sectorId);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -70,7 +71,7 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
   const [processing, setWorking] = useState(false);
   const [readingFile, setReadingFile] = useState(false);
   const [readingName, setReadingName] = useState('');
-  const working = processing || readingFile;
+  const working = processing || readingFile || runnerState.status === 'running';
   const [expanded, setExpanded] = useState(false);
   const detailsId = useId();
   const [progress, setProgress] = useState(null);
@@ -79,13 +80,12 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
   const [rowsExpanded, setRowsExpanded] = useState(false);
   const rowsId = useId();
   const busy = useRef(false);
-  const pauseAtBoundary = useRef(false);
   const requestVersion = useRef(0);
   const fileVersion = useRef(0);
   const onDataLoadedRef = useRef(onDataLoaded);
   onDataLoadedRef.current = onDataLoaded;
   const lastRefreshToken = useRef(refreshToken);
-  const scope = `${sectorId}:${batchId}`;
+  const scope = JSON.stringify([jobScope.accountId, jobScope.sectorId, jobScope.generation, jobScope.actorKey, batchId]);
   const currentScope = useRef(scope);
   currentScope.current = scope;
 
@@ -95,8 +95,9 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
     try {
       const result = await loadExternalPackaging(batchId, sectorId, signal, nextOffset);
       if (version !== requestVersion.current || signal?.aborted) return;
-      setData(result); setOffset(nextOffset); setError('');
-      if (!busy.current) setProgress(null);
+      const runnerError = session.getSnapshot().error;
+      setData(result); setOffset(nextOffset); setError(runnerError ? `${runnerError} O trabalho confirmado permanece salvo e pode ser retomado.` : '');
+      if (!busy.current && session.getSnapshot().status !== 'running') setProgress(null);
       onDataLoadedRef.current?.(result);
       return result;
     } catch (failure) {
@@ -107,18 +108,35 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
     } finally {
       if (version === requestVersion.current && !signal?.aborted) setLoading(false);
     }
-  }, [batchId, sectorId]);
+  }, [batchId, sectorId, session]);
 
   useEffect(() => {
     const controller = new AbortController();
-    currentScope.current = `${sectorId}:${batchId}`;
+    currentScope.current = scope;
     fileVersion.current += 1;
-    setData(null); setOpen(false); setStopOpen(false); setFile(null); setParsed(null); setMapping(null); pauseAtBoundary.current = false;
+    setData(null); setOpen(false); setStopOpen(false); setFile(null); setParsed(null); setMapping(null);
     setDeclared(false); setProgress(null); setRetryMessage(''); setError(''); setDraftDirty(false); setWorking(false); setReadingFile(false); setReadingName(''); setExpanded(false); setRowsExpanded(false);
     onDataLoadedRef.current?.(null);
     reload(0, controller.signal);
     return () => { controller.abort(); requestVersion.current += 1; fileVersion.current += 1; currentScope.current = null; };
-  }, [reload, batchId, sectorId]);
+  }, [reload, batchId, sectorId, scope]);
+
+  const observedRevision = useRef(runnerState.revision);
+  useEffect(() => {
+    if (!runnerState.job) { observedRevision.current = runnerState.revision; return; }
+    setProgress(runnerState.job);
+    setRetryMessage(runnerState.retrying ? `O servidor demorou a responder. Conferindo os blocos salvos e retomando (${runnerState.retryAttempt}/3)…` : '');
+    if (runnerState.error) setError(`${runnerState.error} O trabalho confirmado permanece salvo e pode ser retomado.`);
+    if (runnerState.status === 'completed') {
+      setFile(null); setParsed(null); setMapping(null); setDeclared(false); setOpen(false); setStopOpen(false);
+    }
+    if (observedRevision.current !== runnerState.revision) {
+      observedRevision.current = runnerState.revision;
+      // Reopened views observe the same runner. Only mounted subscriptions own
+      // local state; the executor owns its independent cache invalidation.
+      if (!busy.current) void reload(0);
+    }
+  }, [runnerState, session, reload]);
 
   useEffect(() => {
     if (lastRefreshToken.current === refreshToken) return;
@@ -168,15 +186,15 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
   const reconcile = async ({ resume = false, previewOnly = false } = {}) => {
     const needsPreview = !resume && Boolean(file && (draftDirty || !preview));
     const invalidTarget = needsPreview || previewOnly ? !file || invalidRows.length > 0 : !preview?.can_apply;
-    if (busy.current || readingFile || !canMutate || (!resume && (!declared || invalidTarget))) return;
+    if (busy.current || runnerState.status === 'running' || readingFile || !canMutate || (!resume && (!declared || invalidTarget))) return;
     const operationScope = scope;
     const operationFileVersion = fileVersion.current;
     let target = resume ? applying : preview;
     if (!needsPreview && !target) return;
-    pauseAtBoundary.current = false;
     busy.current = true; setWorking(true); setError('');
     let started = false;
     try {
+      assertExternalPackagingScope(jobScope);
       let fresh = data;
       if (needsPreview || previewOnly) {
         if (mappedRows.some(row => row.lot !== data?.lot_code)) throw new Error(`O lote do arquivo deve ser ${data?.lot_code}. Nenhuma baixa foi aplicada.`);
@@ -207,38 +225,15 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
         return;
       }
       if (!String(fresh?.lot_code || '').trim()) throw new Error('O lote geral não foi confirmado pelo servidor. Atualize a consulta.');
-      let summary = target.state === 'preview' ? await confirmExternalPackaging(target.id, fresh.lot_code, sectorId) : target;
+      const confirmed = target.state === 'preview' ? await confirmExternalPackaging(target.id, fresh.lot_code, sectorId) : target;
       started = true;
+      // Starting the confirmed runner deliberately does not depend on the
+      // component still being mounted when the confirmation response arrives.
+      const summary = await (resume ? session.resume(confirmed, batchId, jobScope, client) : session.start(confirmed, batchId, jobScope, client));
       if (operationScope !== currentScope.current) return;
-      setProgress(summary);
-      let transientFailures = 0;
-      while (summary.state === 'applying') {
-        const previous = Number(summary.processed || 0);
-        try {
-          summary = await applyExternalPackagingChunk(summary.id, sectorId);
-          setRetryMessage('');
-        } catch (failure) {
-          if (!isExternalPackagingTransientFailure(failure) || transientFailures >= 2 || operationScope !== currentScope.current) throw failure;
-          transientFailures += 1;
-          setRetryMessage(`O servidor demorou a responder. Conferindo os blocos salvos e retomando (${transientFailures}/2)…`);
-          const saved = await reload(0);
-          if (operationScope !== currentScope.current) return;
-          if (!saved?.can_mutate || saved.latest?.id !== summary.id || !['applying', 'completed'].includes(saved.latest.state)) throw failure;
-          summary = saved.latest;
-          setProgress(summary);
-          if (pauseAtBoundary.current && summary.state === 'applying') return;
-          await new Promise(resolve => setTimeout(resolve, transientFailures * 500));
-          continue;
-        }
-        if (operationScope !== currentScope.current) return;
-        setProgress(summary);
-        if (pauseAtBoundary.current && summary.state === 'applying') return;
-        if (summary.state === 'applying' && Number(summary.processed || 0) <= previous) {
-          throw new Error('O processamento não avançou. Atualize a conciliação e use Retomar processamento.');
-        }
-      }
+      if (summary.state === 'applying' || summary.state === 'stopped') return;
       if (summary.state !== 'completed') throw new Error('A conciliação ainda não foi concluída. Atualize para verificar a situação.');
-      setProgress(null); setFile(null); setParsed(null); setMapping(null); setDeclared(false); setOpen(false); setStopOpen(false); pauseAtBoundary.current = false;
+      setProgress(null); setFile(null); setParsed(null); setMapping(null); setDeclared(false); setOpen(false); setStopOpen(false);
       await reload(0);
     } catch (failure) {
       if (operationScope === currentScope.current) {
@@ -261,11 +256,11 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
     const operationScope = scope;
     busy.current = true; setWorking(true); setError('');
     try {
-      const result = await stopExternalPackaging(applying.id, sectorId);
+      const result = await session.stop(applying, batchId, jobScope, client);
       if (operationScope !== currentScope.current) return;
-      if (result.state !== 'stopped') throw new Error('O servidor não confirmou a interrupção. Atualize a conciliação.');
+      if (!['stopped', 'completed'].includes(result.state)) throw new Error('O servidor não confirmou a interrupção. Atualize a conciliação.');
       setProgress(result); setData(previous => previous ? { ...previous, latest: result } : previous);
-      setStopOpen(false); setOpen(false); pauseAtBoundary.current = false;
+      setStopOpen(false); setOpen(false);
       const fresh = await reload(0);
       if (fresh) setProgress(null);
       onApplied?.();
@@ -314,7 +309,7 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
       <p role="status">Conciliação em processamento: {number(applying.processed)} de {number(applying.total)} peças. O arquivo vigente anterior é preservado até a conclusão.</p>
       {retryMessage && <p role="status" className="text-sm text-amber-800">{retryMessage}</p>}
       {canMutate && <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={working} onClick={() => reconcile({ resume: true })}>Retomar processamento</Button>
-        <Button variant="outline" onClick={() => { pauseAtBoundary.current = true; setStopOpen(true); }}>Interromper restante</Button></div>}
+        <Button variant="outline" onClick={() => { session.pause(); setStopOpen(true); }}>Interromper restante</Button></div>}
     </div>}
     {latest?.state === 'stopped' && <p role="status" className="rounded-xl border border-border bg-muted/30 p-3 text-sm">Conciliação interrompida após {number(latest.processed)} de {number(latest.total)} peças. Os efeitos aplicados, o CSV original e as evidências foram preservados. Você pode carregar um novo arquivo para gerar outra prévia.</p>}
     <div id={detailsId} hidden={!expanded} className="space-y-4 border-t border-border pt-4">
@@ -410,7 +405,7 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
         </DialogFooter>
       </DialogContent>
     </Dialog>
-    <Dialog open={stopOpen && Boolean(applying)} onOpenChange={value => { if (!working) { setStopOpen(value); if (!value) pauseAtBoundary.current = false; } }}>
+    <Dialog open={stopOpen && Boolean(applying)} onOpenChange={value => { if (!working) setStopOpen(value); }}>
       <DialogContent className="max-w-xl">
         <DialogHeader><DialogTitle>Interromper restante da conciliação?</DialogTitle>
           <DialogDescription>Foram processadas {number(applying?.processed)} de {number(applying?.total)} peças do lote {data?.lot_code}. A interrupção impede o processamento das peças restantes.</DialogDescription></DialogHeader>
@@ -420,9 +415,10 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
           {working && <p role="status">Aguarde a conclusão do bloco em andamento. Nenhum novo bloco será iniciado.</p>}
           {error && <p role="alert" className="text-destructive">{error}</p>}
         </div>
-        <DialogFooter className="gap-2"><Button variant="outline" disabled={working} onClick={() => { setStopOpen(false); pauseAtBoundary.current = false; }}>Voltar</Button>
+        <DialogFooter className="gap-2"><Button variant="outline" disabled={working} onClick={() => setStopOpen(false)}>Voltar</Button>
           <Button disabled={working || !applying || !canMutate} onClick={stop}>Confirmar interrupção</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   </section>;
 }
+

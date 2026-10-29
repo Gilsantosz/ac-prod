@@ -7,8 +7,15 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const STORAGE_CHUNK_SIZE = 100;
 const STORAGE_BUCKETS = new Set(['productive-backups', 'pcp-piece-images']);
 const CLEANUP_KEY = 'leoflow:pcp-deleted-cleanup:v1:';
+const RETRYABLE_DATABASE_CODES = new Set(['57014', '55P03', 'PGRST003']);
+const wait = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
+// Invalidate projections touched by deletion/cancellation. Configuration,
+// goals and unrelated production entry reports are not changed by this RPC.
+const changedTables = ['promob_import_batches', 'production_orders', 'production_lots', 'production_lot_items',
+  'production_pieces', 'production_realtime_counters', 'production_cell_lot_states', 'production_cell_active_contexts',
+  'occurrences', 'quality_nonconformities', 'replacement_orders', 'packing_volumes', 'packing_volume_items'];
 const refreshRoots = new Set([
-  ...Object.values(PRODUCTION_TABLE_QUERY_KEYS).flat().map(key => key[0]),
+  ...changedTables.flatMap(table => PRODUCTION_TABLE_QUERY_KEYS[table].map(key => key[0])),
   'pcp-v3', 'pcp-batches', 'pcp-history-images', 'order-consultation', 'order-consultation-ongoing-lots',
   'lotIntegrityData', 'lotPiecesFull', 'problematicPieces', 'integrityAuditLogs', 'integrityLogsSearch',
   'lot-events', 'lot-readings', 'joinery-lots', 'joinery-monitor', 'packing-progress',
@@ -17,7 +24,8 @@ const refreshRoots = new Set([
 
 function assertScope(scope) {
   const current = getWorkspaceContext();
-  if (!scope?.sectorId || current?.id !== scope.sectorId || current?.generation !== scope.sectorGeneration) {
+  if (!scope?.sectorId || current?.id !== scope.sectorId || current?.generation !== scope.sectorGeneration
+      || current?.accountId && scope.userId && current.accountId !== scope.userId) {
     throw Object.assign(new Error('O setor mudou. Atualize o histórico antes de excluir a importação.'), { code: 'SECTOR_CONTEXT_CHANGED' });
   }
 }
@@ -73,9 +81,19 @@ function cleanupManifest(data, batchId) {
 async function performBatchOperation(batchId, scope, cleanupOnly) {
   if (!UUID.test(batchId || '')) throw new Error('Importação PCP inválida. Atualize o histórico.');
   assertScope(scope);
-  const { data, error } = await supabase.rpc(cleanupOnly ? 'resume_deleted_pcp_cleanup_v1' : 'delete_promob_import_batch', { p_batch_id: batchId });
-  assertScope(scope);
-  if (error) throw new Error(error.message || 'Não foi possível excluir ou cancelar esta importação.');
+  let data;
+  for (let attempt = 0; ; attempt += 1) {
+    assertScope(scope);
+    const response = await supabase.rpc(cleanupOnly ? 'resume_deleted_pcp_cleanup_v1' : 'delete_promob_import_batch', { p_batch_id: batchId });
+    assertScope(scope);
+    if (!response.error) { data = response.data; break; }
+    // These codes confirm rollback/no pool connection. Never replay an
+    // uncertain network response as a fresh deletion. UUID and scope stay fixed.
+    if (!RETRYABLE_DATABASE_CODES.has(response.error.code) || attempt >= 2) {
+      throw Object.assign(new Error(response.error.message || 'Não foi possível excluir ou cancelar esta importação.'), { code: response.error.code });
+    }
+    await wait((attempt + 1) * 500);
+  }
   const result = confirmedResult(data, batchId);
   if (cleanupOnly && result.mode !== 'hard_deleted') {
     throw new Error('O servidor não confirmou um recibo de importação já excluída. A limpeza não foi iniciada.');
@@ -155,3 +173,4 @@ export async function refreshAfterPcpBatchDeletion(queryClient) {
     return false;
   }
 }
+

@@ -13,6 +13,7 @@ afterAll(() => {
   else delete HTMLElement.prototype.scrollIntoView;
 });
 vi.mock('@/components/sectors/SectorWorkspace', () => ({ useSectorWorkspace: () => mocks.workspace }));
+vi.mock('@/lib/AuthContext', () => ({ useAuth: () => ({ user: { id: 'consultation-test-actor', active: true, permission_version: 1 } }) }));
 vi.mock('@/lib/orderConsultationService', () => ({ searchOrderConsultation: mocks.search, loadOrderConsultation: mocks.load, listOngoingConsultationLots: mocks.ongoing }));
 vi.mock('@/lib/exportOrderConsultation', () => ({ exportOrderConsultationPdf: mocks.pdf }));
 vi.mock('@/lib/exportPieceLabels', () => ({ exportPieceLabels: mocks.labels }));

@@ -6,7 +6,7 @@ import { isConsultationProductionClosed, isPcpProductionClosed } from './orderCo
 
 const LOT='id,lot_code,order_number,production_order_id,order_id,pcp_import_batch_id,general_lot_code,customer_name,created_at,detail_archived_at,status,current_status';
 const ORDER='id,order_code,order_number,customer_order_number,system_order_number,customer_name,created_at';
-const BATCH='id,general_lot_code,file_name,created_at,production_archived,production_closed_at';
+const BATCH='id,general_lot_code,file_name,created_at,production_archived,production_closed_at,documented_missing_parts';
 const PIECE='id,traceability_code,piece_code,machining_code,machining_side_a,machining_side_b,machining_source,piece_name,description,material,color,length,width,thickness,height,quantity,lot_id,production_order_id,pcp_import_batch_id,is_active,is_rework,is_replacement,is_blocked,block_reason,status,current_stage,updated_at,route_steps,completed_steps,manual_joinery,manual_joinery_reason,requires_joinery,environment,environment_name,order_number,lot_code,general_lot_code,customer_name,module_name,grain_direction,edge_front,edge_back,edge_left,edge_right,sequence_number,total_in_lot,pcp_item:production_lot_items!production_pieces_legacy_production_lot_item_id_fkey(product_code)';
 const MAX_ROWS=50000;
 const READ_PAGE_SIZE=1000;
@@ -269,4 +269,5 @@ export async function loadPieceLabelSources(pieces, sectorId, signal) {
   }
   return sources;
 }
+
 

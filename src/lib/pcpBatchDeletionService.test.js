@@ -186,5 +186,47 @@ describe('atomic PCP batch deletion', () => {
     const filter = invalidateQueries.mock.calls[0][0];
     for (const key of ['pcp-v3', 'pcp-history-images', 'order-consultation', 'pcp-batches', 'general-lot-tracking', 'lotIntegrityData', 'production-lots', 'dashboard-external-completion']) expect(filter.predicate({ queryKey: [key, 'LSM'] })).toBe(true);
     expect(filter.refetchType).toBe('active'); expect(filter.predicate({ queryKey: ['unrelated'] })).toBe(false);
+    for (const key of ['production-daily-goals', 'productionDailyGoals', 'workday-calendar', 'machines-admin-list']) expect(filter.predicate({ queryKey: [key] })).toBe(false);
   });
 });
+
+describe('concorrência e repetição segura da exclusão', () => {
+  it.each(['57014', '55P03', 'PGRST003'])('retoma somente rollback confirmado %s com o mesmo lote', async code => {
+    mocks.rpc.mockResolvedValueOnce({ data: null, error: { code, message: 'Operação temporariamente ocupada' } });
+    await expect(deletePcpImportBatch(batchId, scope)).resolves.toMatchObject({ verified: true });
+    expect(mocks.rpc).toHaveBeenCalledTimes(2);
+    expect(mocks.rpc.mock.calls.every(([name, payload]) => name === 'delete_promob_import_batch' && payload.p_batch_id === batchId)).toBe(true);
+    expect(mocks.from).toHaveBeenCalledTimes(1);
+  });
+  it('limita tentativas e preserva o código sem remover arquivos após falha', async () => {
+    mocks.rpc.mockResolvedValue({ data: null, error: { code: '55P03', message: 'Lote ocupado' } });
+    await expect(deletePcpImportBatch(batchId, scope)).rejects.toMatchObject({ code: '55P03', message: 'Lote ocupado' });
+    expect(mocks.rpc).toHaveBeenCalledTimes(3);
+    expect(mocks.remove).not.toHaveBeenCalled();
+  });
+  it.each(['42501', 'NETWORK_ERROR'])('não repete autorização negada ou resultado incerto %s', async code => {
+    mocks.rpc.mockResolvedValue({ data: null, error: { code, message: 'Confira o estado salvo' } });
+    await expect(deletePcpImportBatch(batchId, scope)).rejects.toMatchObject({ code });
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    expect(mocks.remove).not.toHaveBeenCalled();
+  });
+  it('um lote aguardando disputa não bloqueia a operação de outro lote', async () => {
+    const other = '00000000-0000-4000-8000-000000000125';
+    mocks.rpc.mockImplementationOnce(async () => ({ data: null, error: { code: '55P03', message: 'Lote ocupado' } }))
+      .mockImplementation(async (_name, { p_batch_id }) => ({ data: { ...deleted, batch_id: p_batch_id }, error: null }));
+    const waiting = deletePcpImportBatch(batchId, scope);
+    await expect(deletePcpImportBatch(other, scope)).resolves.toMatchObject({ batch_id: other, verified: true });
+    expect(mocks.rpc).toHaveBeenCalledTimes(2);
+    await expect(waiting).resolves.toMatchObject({ batch_id: batchId, verified: true });
+  });
+  it('interrompe repetição quando a conta muda', async () => {
+    mocks.context.accountId = 'actor';
+    mocks.rpc.mockImplementation(async () => {
+      mocks.context.accountId = 'other';
+      return { data: null, error: { code: '55P03', message: 'Lote ocupado' } };
+    });
+    await expect(deletePcpImportBatch(batchId, { ...scope, userId: 'actor' })).rejects.toMatchObject({ code: 'SECTOR_CONTEXT_CHANGED' });
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+  });
+});
+

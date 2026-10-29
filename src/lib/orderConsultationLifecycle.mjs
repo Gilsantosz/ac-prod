@@ -14,6 +14,9 @@ export function pcpConsultationHref(kind, record) {
 
 /** Import completion is distinct from production closure. Read only confirmed lifecycle fields. */
 export function isConsultationProductionClosed({ kind, record, lots = [], batches = [] }) {
+  // Documented products are separate from physical PCP completion. A general
+  // lot stays available for its active CSV even when all physical orders ended.
+  if (kind === 'general_lot' && !record?.production_closed_at && Number(record?.documented_missing_parts) > 0) return false;
   if (kind === 'general_lot' && isPcpProductionClosed(record)) return true;
   const byId = new Map(batches.map(batch => [batch.id, batch]));
   if (record?.pcp_import_batch_id && isPcpProductionClosed(byId.get(record.pcp_import_batch_id))) return true;
@@ -22,3 +25,4 @@ export function isConsultationProductionClosed({ kind, record, lots = [], batche
     isPcpProductionClosed(byId.get(lot.pcp_import_batch_id)) ||
     finishedProduction.has(normalized(lot.status) || normalized(lot.current_status)));
 }
+
