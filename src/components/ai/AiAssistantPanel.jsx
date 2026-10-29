@@ -1,4 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useAiConversationScope } from '@/hooks/useAiConversationScope';
+import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { Link } from 'react-router-dom';
 import { isConsultationSearchHref } from '../../../shared/consultationSearchIntent.mjs';
 import { Bot, Loader2, Send, UserRound } from 'lucide-react';
@@ -15,6 +18,16 @@ const initialMessage = {
 };
 
 export default function AiAssistantPanel({ user }) {
+  const scopeKey = useAiConversationScope(user);
+  return <ScopedAiAssistantPanel key={scopeKey} user={user} />;
+}
+
+function ScopedAiAssistantPanel({ user }) {
+  const queryClient = useQueryClient();
+  const active = useRef(null);
+  const revision = useRef(0);
+  const busy = useRef(false);
+  useEffect(() => () => { revision.current += 1; active.current?.abort(); }, []);
   const [messages, setMessages] = useState([initialMessage]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
@@ -27,17 +40,31 @@ export default function AiAssistantPanel({ user }) {
     lastLotCode: ''
   });
 
+  const beginRequest = () => {
+    const request = { revision: ++revision.current, controller: new AbortController(), workspace: getWorkspaceContext() };
+    active.current = request.controller; busy.current = true; setLoading(true);
+    return request;
+  };
+  const isCurrent = (request) => revision.current === request.revision && !request.controller.signal.aborted && getWorkspaceContext() === request.workspace;
+  const finishRequest = (request) => {
+    if (revision.current === request.revision) { active.current = null; busy.current = false; setLoading(false); }
+  };
+
   const ask = async (value = input) => {
     const question = String(value || '').trim();
-    if (!question || loading) return;
+    if (!question || busy.current) return;
     setMessages((current) => [...current, { role: 'user', content: question }]);
     setInput('');
-    setLoading(true);
+    const request = beginRequest();
+    const history = messages.slice(1).filter((message) => !message.error).map(({ role, content }) => ({ role, content }));
+    const context = { user, conversationContext, history, queryClient, signal: request.controller.signal };
     try {
       const answer = isOperationalAiQuestion(question)
-        ? await askOperationalCopilot(question, { user, conversationContext })
-        : await askLeoAssistant(question, { user, lastLotCode: conversationContext.lastLotCode, currentPath: '/ia-operacional', conversationContext });
+        ? await askOperationalCopilot(question, context)
+        : await askLeoAssistant(question, { ...context, lastLotCode: conversationContext.lastLotCode, currentPath: '/ia-operacional' });
+      if (!isCurrent(request)) return;
       
+      if (!answer.contextPatch?.lastConsultationSearch) setConversationContext((current) => ({ ...current, lastConsultationSearch: null }));
       if (answer.context?.lastLotCode) {
         setConversationContext(prev => ({ ...prev, lastLotCode: answer.context.lastLotCode }));
       }
@@ -49,13 +76,15 @@ export default function AiAssistantPanel({ user }) {
       }
       setMessages((current) => [...current, { role: 'assistant', ...answer }]);
     } catch (error) {
-      setMessages((current) => [...current, { role: 'assistant', content: error.message || 'Não foi possível consultar os dados agora.' }]);
+      if (!isCurrent(request)) return;
+      setMessages((current) => [...current, { role: 'assistant', error: true, content: error.message || 'Não foi possível consultar os dados agora.' }]);
     } finally {
-      setLoading(false);
+      finishRequest(request);
     }
   };
 
   const handlePendingAction = async (actionObj) => {
+    if (busy.current) return;
     if (actionObj.action === 'cancel_pending_action') {
       setConversationContext(prev => ({ ...prev, pendingAction: null }));
       setMessages((current) => [...current, { role: 'assistant', content: 'Ação cancelada.' }]);
@@ -75,9 +104,10 @@ export default function AiAssistantPanel({ user }) {
         confirmedCancel: pending.payload.confirmedCancel || actionObj.payloadOverride?.confirmedCancel,
       };
 
-      setLoading(true);
+      const request = beginRequest();
       try {
         const answer = await executeAiAction(payload, { user, conversationContext });
+        if (!isCurrent(request)) return;
 
         if (answer.contextPatch) {
           setConversationContext(prev => ({ ...prev, ...answer.contextPatch }));
@@ -85,9 +115,10 @@ export default function AiAssistantPanel({ user }) {
         setConversationContext(prev => ({ ...prev, pendingAction: null }));
         setMessages((current) => [...current, { role: 'assistant', ...answer }]);
       } catch (error) {
-        setMessages((current) => [...current, { role: 'assistant', content: error.message || 'Não foi possível executar a ação confirmada.' }]);
+        if (!isCurrent(request)) return;
+        setMessages((current) => [...current, { role: 'assistant', error: true, content: error.message || 'Não foi possível executar a ação confirmada.' }]);
       } finally {
-        setLoading(false);
+        finishRequest(request);
       }
     }
   };

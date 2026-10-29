@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useAiConversationScope } from '@/hooks/useAiConversationScope';
+import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 import ReactMarkdown from 'react-markdown';
 import { Link } from 'react-router-dom';
 import { isConsultationSearchHref } from '../../../shared/consultationSearchIntent.mjs';
@@ -25,6 +28,12 @@ function SafeLink({ href, children }) {
 }
 
 export default function AiConversationPanel({ user }) {
+  const scopeKey = useAiConversationScope(user);
+  return <ScopedAiConversationPanel key={scopeKey} user={user} />;
+}
+
+function ScopedAiConversationPanel({ user }) {
+  const queryClient = useQueryClient();
   const [mode, setMode] = useState('chat');
   const [messages, setMessages] = useState([welcome]);
   const [input, setInput] = useState('');
@@ -81,14 +90,15 @@ export default function AiConversationPanel({ user }) {
     if (includeData && !sectorId) { setStatusError('Selecione o setor para consultar os dados da operação.'); return; }
     busy.current = true; setLoading(true); setStatusError('');
     const currentRevision = revision.current;
+    const workspace = getWorkspaceContext();
     const controller = new AbortController(); active.current = controller;
-    const history = messages.slice(1).filter((message) => !message.error);
+    const history = messages.slice(1).filter((message) => !message.error).map(({ role, content }) => ({ role, content }));
     setMessages((current) => [...current, { role: 'user', content: question }]); setInput('');
     try {
-      const answer = await askConversation(question, { user, history, includeData, sectorId, cell, days, webSearch, signal: controller.signal });
-      if (currentRevision === revision.current && !controller.signal.aborted) setMessages((current) => [...current, { ...answer, role: 'assistant' }]);
+      const answer = await askConversation(question, { user, history, includeData, sectorId, cell, days, webSearch, queryClient, signal: controller.signal });
+      if (currentRevision === revision.current && !controller.signal.aborted && getWorkspaceContext() === workspace) setMessages((current) => [...current, { ...answer, role: 'assistant' }]);
     } catch (error) {
-      if (currentRevision === revision.current && !controller.signal.aborted) setMessages((current) => [...current, { role: 'assistant', error: true, content: error.message || 'Não foi possível concluir a consulta.' }]);
+      if (currentRevision === revision.current && !controller.signal.aborted && getWorkspaceContext() === workspace) setMessages((current) => [...current, { role: 'assistant', error: true, content: error.message || 'Não foi possível concluir a consulta.' }]);
     } finally {
       if (currentRevision === revision.current) { busy.current = false; setLoading(false); active.current = null; }
     }
@@ -120,7 +130,7 @@ export default function AiConversationPanel({ user }) {
           <input aria-label="Célula da análise" value={cell} disabled={loading} onChange={(event) => changeScope(() => setCell(event.target.value))} className={selectClass} placeholder="Célula exata (opcional)" />
           <select aria-label="Período da análise" value={days} disabled={loading} onChange={(event) => changeScope(() => setDays(Number(event.target.value)))} className={selectClass}><option value={1}>Hoje</option><option value={7}>Últimos 7 dias</option><option value={30}>Últimos 30 dias</option></select>
         </div>}
-        <p className="text-xs text-muted-foreground">{webSearch ? 'Somente o texto da pergunta será enviado ao provedor de pesquisa externa. Não inclua informações privadas. Ativar a pesquisa desmarca os dados internos e inicia nova conversa; o histórico e os registros da fábrica não são enviados.' : includeData ? 'Nova consulta ao Supabase a cada pergunta. O período do seletor será usado, salvo quando a pergunta informar hoje, ontem ou últimos N dias. Trocar o escopo inicia nova conversa.' : 'Conversa geral: sem consultar registros internos. Pesquisa externa desativada para preservar o sigilo. Conhecimento do modelo não equivale a pesquisa na internet.'}</p>
+        <p className="text-xs text-muted-foreground">{webSearch ? 'Somente o texto da pergunta será enviado ao provedor de pesquisa externa. Não inclua informações privadas. Ativar a pesquisa desmarca os dados internos e inicia nova conversa; o histórico e os registros da fábrica não são enviados.' : includeData ? 'Os dados são consultados no setor selecionado, reaproveitando buscas recentes equivalentes. O período do seletor será usado, salvo quando a pergunta informar hoje, ontem ou últimos N dias. Trocar o escopo inicia nova conversa.' : 'Conversa geral: sem consultar registros internos. Pesquisa externa desativada para preservar o sigilo. Conhecimento do modelo não equivale a pesquisa na internet.'}</p>
         {webSearch && status?.webSearchNotice && <p className="text-xs text-muted-foreground">{status.webSearchNotice}</p>}
       </div>
       {statusError && <p role="alert" className="text-sm p-3 mb-3 rounded-md border border-amber-400/40 bg-amber-500/10 text-foreground">{statusError}</p>}

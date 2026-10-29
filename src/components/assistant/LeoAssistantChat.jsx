@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useAiConversationScope } from '@/hooks/useAiConversationScope';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Bot, Eraser, MessageCircle, Send, Sparkles, X } from 'lucide-react';
 import LeoLogo from '@/components/ui/LeoLogo';
@@ -15,48 +17,80 @@ const WELCOME = {
 };
 
 const QUICK_PROMPTS = ['Localizar um lote', 'Insights produtivos', 'Ajuda para navegar'];
-const CHAT_STORAGE_VERSION = 'v2';
+const CHAT_STORAGE_VERSION = 'v3';
+const emptyContext = () => ({ lastReport: null, lastFilters: null, pendingAction: null });
 
-function storageKey(user) {
-  return `leo-assistant-chat:${CHAT_STORAGE_VERSION}:${user?.id || user?.email || 'session'}:${getWorkspaceContext()?.id || 'no-sector'}`;
+function safeErrorMessage(error, fallback) {
+  const message = typeof error?.message === 'string' ? error.message.trim() : '';
+  return message && message.length <= 500 && !/bearer\s|access_token|apikey|password|postgres|\n\s*at\s|https?:\/\//i.test(message) ? message : fallback;
 }
 
-function loadMessages(user) {
+function storedMessage(message) {
+  return {
+    id: message.id, role: message.role, content: message.content,
+    ...(message.error ? { error: true } : {}),
+    ...(message.suggestions ? { suggestions: message.suggestions.filter((value) => typeof value === 'string') } : {}),
+    ...(message.actions ? { actions: message.actions.filter((action) => action.path && !action.action).map(({ label, path }) => ({ label, path })) } : {}),
+  };
+}
+
+function storageKey(scopeKey) {
+  return `leo-assistant-chat:${CHAT_STORAGE_VERSION}:${scopeKey}`;
+}
+
+function loadMessages(scopeKey) {
   try {
-    const parsed = JSON.parse(localStorage.getItem(storageKey(user)) || '[]');
-    return Array.isArray(parsed) && parsed.length ? parsed.slice(-24) : [WELCOME];
+    const parsed = JSON.parse(localStorage.getItem(storageKey(scopeKey)) || '[]');
+    return Array.isArray(parsed) && parsed.length ? parsed.filter((message) => ['user', 'assistant'].includes(message?.role) && typeof message.content === 'string').slice(-24).map(storedMessage) : [WELCOME];
   } catch {
     return [WELCOME];
   }
 }
 
 export default function LeoAssistantChat({ user }) {
+  const scopeKey = useAiConversationScope(user);
+  return <ScopedLeoAssistantChat key={scopeKey} user={user} scopeKey={scopeKey} />;
+}
+
+function ScopedLeoAssistantChat({ user, scopeKey }) {
+  const queryClient = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
-  const [messages, setMessages] = useState(() => loadMessages(user));
+  const [messages, setMessages] = useState(() => loadMessages(scopeKey));
   const [lastLotCode, setLastLotCode] = useState('');
-  const [conversationContext, setConversationContext] = useState({
-    lastReport: null,
-    lastFilters: null,
-    pendingAction: null,
-  });
+  const [conversationContext, setConversationContext] = useState(emptyContext);
   const endRef = useRef(null);
+  const active = useRef(null);
+  const revision = useRef(0);
+  const busy = useRef(false);
 
-  const persistedMessages = useMemo(() => messages.slice(-24), [messages]);
+  useEffect(() => () => { revision.current += 1; active.current?.abort(); }, []);
+
+  const isCurrent = (request) => revision.current === request.revision && !request.controller.signal.aborted && getWorkspaceContext() === request.workspace;
+  const beginRequest = () => {
+    const request = { revision: ++revision.current, controller: new AbortController(), workspace: getWorkspaceContext() };
+    active.current = request.controller; busy.current = true; setLoading(true);
+    return request;
+  };
+  const finishRequest = (request) => {
+    if (revision.current === request.revision) { active.current = null; busy.current = false; setLoading(false); }
+  };
+
+  const persistedMessages = useMemo(() => messages.slice(-24).map(storedMessage), [messages]);
 
   useEffect(() => {
     try {
-      localStorage.setItem(storageKey(user), JSON.stringify(persistedMessages));
+      localStorage.setItem(storageKey(scopeKey), JSON.stringify(persistedMessages));
     } catch {
       // A conversa continua na sessão mesmo se o armazenamento estiver indisponível.
     }
-  }, [persistedMessages, user]);
+  }, [persistedMessages, scopeKey]);
 
   useEffect(() => {
-    if (open) endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    if (open) endRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'end' });
   }, [messages, loading, open]);
 
   useEffect(() => {
@@ -68,12 +102,14 @@ export default function LeoAssistantChat({ user }) {
   }, []);
 
   const clearConversation = () => {
+    revision.current += 1; active.current?.abort(); active.current = null; busy.current = false; setLoading(false); setInput('');
     setMessages([WELCOME]);
     setLastLotCode('');
-    setConversationContext({ lastReport: null, lastFilters: null, pendingAction: null });
+    setConversationContext(emptyContext());
   };
 
   const appendAssistantAnswer = (answer) => {
+    if (!answer.contextPatch?.lastConsultationSearch) setConversationContext((current) => ({ ...current, lastConsultationSearch: null }));
     if (answer.context?.lastLotCode) setLastLotCode(answer.context.lastLotCode);
     if (answer.contextPatch) {
       setConversationContext((current) => ({ ...current, ...answer.contextPatch }));
@@ -89,33 +125,36 @@ export default function LeoAssistantChat({ user }) {
 
   const sendQuestion = async (value = input) => {
     const question = String(value || '').trim();
-    if (!question || loading) return;
+    if (!question || busy.current) return;
 
     const userMessage = { id: `user-${Date.now()}`, role: 'user', content: question };
     setMessages((current) => [...current, userMessage]);
     setInput('');
-    setLoading(true);
+    const request = beginRequest();
+    const history = messages.filter((message) => message.id !== 'welcome' && !message.error).map(({ role, content }) => ({ role, content }));
 
     try {
       const answer = await askLeoAssistant(question, {
         user,
         lastLotCode,
         currentPath: location.pathname,
-        conversationContext,
+        conversationContext, history, queryClient, signal: request.controller.signal,
       });
+      if (!isCurrent(request)) return;
       appendAssistantAnswer(answer);
     } catch (error) {
-      console.error('[Assistente Leo] Falha ao responder:', error);
+      if (!isCurrent(request)) return;
       setMessages((current) => [
         ...current,
         {
           id: `assistant-error-${Date.now()}`,
           role: 'assistant',
-          content: 'Não consegui consultar os dados agora. Verifique sua conexão e sua permissão de acesso, depois tente novamente.',
+          error: true,
+          content: safeErrorMessage(error, 'Não consegui consultar os dados agora. Verifique sua conexão e sua permissão de acesso, depois tente novamente.'),
         },
       ]);
     } finally {
-      setLoading(false);
+      finishRequest(request);
     }
   };
 
@@ -125,7 +164,8 @@ export default function LeoAssistantChat({ user }) {
     setOpen(false);
   };
 
-  const handleAssistantAction = async (action, message) => {
+  const handleAssistantAction = async (action) => {
+    if (busy.current) return;
     if (!action?.action) {
       goTo(action?.path);
       return;
@@ -142,7 +182,7 @@ export default function LeoAssistantChat({ user }) {
 
     if (action.action !== 'confirm_pending_action') return;
 
-    const pending = conversationContext.pendingAction || message.pendingAction;
+    const pending = conversationContext.pendingAction;
     if (!pending) {
       setMessages((current) => [
         ...current,
@@ -163,23 +203,25 @@ export default function LeoAssistantChat({ user }) {
       confirmedCancel: pending.payload.confirmedCancel || action.payloadOverride?.confirmedCancel,
     };
 
-    setLoading(true);
+    const request = beginRequest();
     try {
       const answer = await executeAiAction(payload, { user, conversationContext });
+      if (!isCurrent(request)) return;
       setConversationContext((current) => ({ ...current, pendingAction: null }));
       appendAssistantAnswer(answer);
     } catch (error) {
-      console.error('[Assistente Leo] Falha ao confirmar ação:', error);
+      if (!isCurrent(request)) return;
       setMessages((current) => [
         ...current,
         {
           id: `assistant-action-error-${Date.now()}`,
           role: 'assistant',
-          content: error.message || 'Não foi possível executar a ação confirmada.',
+          error: true,
+          content: safeErrorMessage(error, 'Não foi possível executar a ação confirmada.'),
         },
       ]);
     } finally {
-      setLoading(false);
+      finishRequest(request);
     }
   };
 
@@ -340,3 +382,4 @@ export default function LeoAssistantChat({ user }) {
     </div>
   );
 }
+

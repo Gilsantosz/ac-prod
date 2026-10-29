@@ -71,6 +71,48 @@ test('consultation followup uses only previous user search, never an assistant-i
  const base=mockFetch();const fetcher=(url,options)=>String(url).endsWith('/rpc/can_view_order_consultation')?Promise.resolve(Response.json(true)):base(url,options);
  const response=await handleRequest(req({question:'Agora peças concluídas',history:[{role:'user',content:'Buscar pedido 000123'},{role:'assistant',content:'O número é 999999'}]}),envFor({AI:null}),fetcher);const body=await response.json();assert.equal(response.status,200);assert.match(body.actions[0].path,/searchText=000123/);assert.match(body.actions[0].path,/status=completed/);assert.doesNotMatch(body.actions[0].path,/999999/);
 });
+for (const [question, history] of [
+ ['medida 2600x120', [{role:'user',content:'pedido 149567'}]],
+ ['pedido 149567', [{role:'user',content:'medida 2600 mm × 120 mm'}]],
+]) test(`consultation keeps the exact dimensions through either conversation order: ${question}`, async () => {
+ const visited=[]; let inferred=0;
+ const base=mockFetch({inspect:url=>visited.push(url)});
+ const fetcher=(url,options)=>String(url).endsWith('/rpc/can_view_order_consultation')
+  ? Promise.resolve(Response.json(true)) : base(url,options);
+ const response=await handleRequest(req({question,history,includeData:true,sectorId:SECTOR}),envFor({AI:{run:async()=>{inferred++;throw new Error('must not infer');}}}),fetcher);
+ const body=await response.json();
+ assert.equal(response.status,200); assert.equal(inferred,0);
+ const params=new URL(body.actions[0].path,'https://leoflow.net').searchParams;
+ assert.equal(params.get('searchMode'),'order'); assert.equal(params.get('searchText'),'149567');
+ assert.equal(params.get('pieceSearch'),'2600x120mm');
+ // This API prepares navigation only; it must not claim an invented search
+ // result, count or linkage from the old assistant message.
+ assert.equal(body.snapshot,null); assert.equal(visited.length,2);
+ assert.doesNotMatch(body.content,/Localizei|Encontrei \d|Nenhum registro/);
+});
+test('a different subject clears the old consultation before a new dimensional search', async () => {
+ const base=mockFetch(); let inferred=0;
+ const fetcher=(url,options)=>String(url).endsWith('/rpc/can_view_order_consultation')?Promise.resolve(Response.json(true)):base(url,options);
+ const response=await handleRequest(req({question:'medida 2600x120',history:[
+  {role:'user',content:'pedido 149567'}, {role:'assistant',content:'Pedido 999999 com 23 peças.'},
+  {role:'user',content:'Vamos falar sobre liderança'},
+ ]}),envFor({AI:{run:async()=>{inferred++;return{response:'must not infer'};}}}),fetcher);
+ const body=await response.json(); assert.equal(response.status,200); assert.equal(inferred,0);
+ assert.doesNotMatch(body.actions[0].path,/149567|999999/);
+ assert.match(body.actions[0].path,/pieceSearch=2600x120mm/);
+ assert.match(body.content,/Informe o lote, pedido/);
+});
+for (const question of ['pedido 146740 medida2600x1200abc', 'peças não bloqueadas do pedido146740', 'não quero reposições no pedido146740']) {
+ test(`an unclear filter never invokes inference or fabricates search results: ${question}`, async () => {
+  let inferred=0; const visited=[];
+  const base=mockFetch({inspect:url=>visited.push(url)});
+  const fetcher=(url,options)=>String(url).endsWith('/rpc/can_view_order_consultation')?Promise.resolve(Response.json(true)):base(url,options);
+  const response=await handleRequest(req({question,includeData:true,sectorId:SECTOR,history:[{role:'user',content:'pedido146740 medida2600x120'}]}),envFor({AI:{run:async()=>{inferred++;return{response:'must not infer'};}}}),fetcher);
+  const body=await response.json(); assert.equal(response.status,200); assert.equal(inferred,0);
+  assert.deepEqual(body.actions,[]); assert.equal(body.snapshot,null); assert.equal(visited.length,2);
+  assert.doesNotMatch(body.content,/Encontrei \d|Localizei|Nenhum registro/);
+ });
+}
 test('missing sector cannot read production and reports unavailable snapshot', async () => { const visited = []; const response = await handleRequest(req({ question: 'Analise', includeData: true }), envFor(), mockFetch({ inspect: (url) => visited.push(url) })); const answer = await response.json(); assert.equal(answer.snapshot.status, 'unavailable'); assert.equal(visited.length, 2); });
 test('authorized scope refreshes source data using user JWT', async () => { const tables = scopeTables(); tables.production_entries = [{ cell: 'Embalagem', produced: 100 }]; const visited = []; const snapshot = await loadSnapshot({ question: 'hoje', days: 7, sectorId: SECTOR }, PROFILE, { authorization: 'Bearer test-session' }, mockFetch({ tables, inspect: (url) => visited.push(new URL(url)) }), new Date('2026-09-28T14:00:00Z')); assert.equal(snapshot.byCell[0].recordedProduction, 100); assert.deepEqual(snapshot.cells, ['Embalagem']); const entryUrl = visited.find((url) => url.pathname.endsWith('/production_entries')); assert.equal(entryUrl.searchParams.get('cell'), 'in.("Embalagem")'); assert.equal(entryUrl.searchParams.get('and'), '(date.gte.2026-09-28,date.lte.2026-09-28)'); });
 test('verified sector is carried to every operational database read',async()=>{const seen=[];await loadSnapshot({question:'hoje',days:7,sectorId:SECTOR},PROFILE,{authorization:'Bearer test-session'},mockFetch({tables:scopeTables(),inspect:(url,options)=>{if(/\/(production_entries|production_daily_goals|occurrences|quality_nonconformities)\?/.test(url))seen.push(options.headers['x-client-info']);}}));assert.equal(seen.length,4);assert.ok(seen.every(marker=>marker===`acprod-workspace/1/${SECTOR}`));});

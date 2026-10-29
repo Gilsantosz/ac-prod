@@ -21,11 +21,11 @@ function navigationResponse(topic) {
 }
 
 export async function askLeoAssistant(question, context = {}) {
-  const { user, lastLotCode, currentPath, conversationContext } = context;
-  const consultation = await answerConsultationQuestion(question, { user, conversationContext });
+  const { user, lastLotCode, currentPath, conversationContext, history, queryClient, signal } = context;
+  const consultation = await answerConsultationQuestion(question, { user, conversationContext, history, queryClient, signal });
   if (consultation) return consultation;
   if (isOperationalAiQuestion(question)) {
-    return askOperationalCopilot(question, { user, conversationContext });
+    return askOperationalCopilot(question, { user, conversationContext, history, queryClient, signal });
   }
   if (isProductionSearchQuestion(question)) {
     return answerProductionQuestion(question, { user });

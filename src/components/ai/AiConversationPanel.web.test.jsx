@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render as testingRender, screen, waitFor } from '@testing-library/react';
 import AiConversationPanel from './AiConversationPanel';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+function render(ui) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return testingRender(ui, { wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> });
+}
 const mocks = vi.hoisted(() => ({ ask: vi.fn(), status: vi.fn() }));
 vi.mock('@/lib/ai/aiConversationService', () => ({ askConversation: mocks.ask, getConversationStatus: mocks.status }));
 vi.mock('@/lib/supabaseClient', () => ({ supabase: { from: () => ({ select: () => ({ eq: () => ({ order: async () => ({ data: [{ id: 'lsm', name: 'LSM' }], error: null }) }) }) }) } }));
@@ -32,3 +37,4 @@ it('erro na conexão tem mensagem e pode ser recuperado pelo botão', async () =
   await screen.findByText(/Pesquisa web disponível/);
   expect(screen.getByLabelText(/Pesquisar web/).disabled).toBe(false);
 });
+

@@ -1,0 +1,85 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { askLeoAssistant } from './leoAssistant';
+
+const mocks = vi.hoisted(() => ({
+  consultation: vi.fn(), operational: vi.fn(), isOperational: vi.fn(),
+  production: vi.fn(), isProduction: vi.fn(), classify: vi.fn(),
+  fetchLot: vi.fn(), fetchProduction: vi.fn(),
+}));
+vi.mock('@/lib/ai/aiConsultationSearchService', () => ({ answerConsultationQuestion: mocks.consultation }));
+vi.mock('@/lib/ai/aiPromptService', () => ({ askOperationalCopilot: mocks.operational, isOperationalAiQuestion: mocks.isOperational }));
+vi.mock('@/lib/ai/aiProductionSearchService', () => ({ answerProductionQuestion: mocks.production, isProductionSearchQuestion: mocks.isProduction }));
+vi.mock('./assistantData', () => ({ fetchLotSnapshot: mocks.fetchLot, fetchProductionSnapshot: mocks.fetchProduction }));
+vi.mock('./assistantEngine', () => ({
+  buildInsightsAnswer: vi.fn(), buildLotAnswer: vi.fn(), classifyAssistantIntent: mocks.classify,
+  extractLotSearch: vi.fn(), findNavigationTopic: vi.fn(), NAVIGATION_TOPICS: [],
+  canAccessTopic: vi.fn(), normalizeText: (value) => value.toLowerCase(),
+}));
+
+beforeEach(() => {
+  mocks.consultation.mockResolvedValue(null);
+  mocks.isOperational.mockReturnValue(false);
+  mocks.isProduction.mockReturnValue(false);
+  mocks.classify.mockReturnValue('greeting');
+});
+
+describe('Encaminhamento do assistente Leo', () => {
+  it('encaminha o histórico original, cache e cancelamento e retorna uma consulta reconhecida', async () => {
+    const question = 'E as peças pendentes?';
+    const history = Object.freeze([
+      Object.freeze({ role: 'user', content: 'Buscar lote 15955' }),
+      Object.freeze({ role: 'assistant', content: 'Lote localizado.' }),
+    ]);
+    const user = { id: 'user-a' };
+    const conversationContext = { lastConsultationSearch: { request: { searchText: '15955' } } };
+    const queryClient = { fetchQuery: vi.fn() };
+    const signal = new AbortController().signal;
+    const answer = { content: 'Consulta autorizada.', mode: 'consultation_navigation' };
+    mocks.consultation.mockResolvedValue(answer);
+
+    await expect(askLeoAssistant(question, { user, history, conversationContext, queryClient, signal })).resolves.toBe(answer);
+
+    expect(mocks.consultation).toHaveBeenCalledExactlyOnceWith(question, expect.objectContaining({ user, history, conversationContext, queryClient, signal }));
+    const forwarded = mocks.consultation.mock.calls[0][1];
+    expect(forwarded.history).toBe(history);
+    expect(forwarded.queryClient).toBe(queryClient);
+    expect(forwarded.signal).toBe(signal);
+    expect(history).toHaveLength(2);
+    expect(history.some((message) => message.content === question)).toBe(false);
+    expect(mocks.isOperational).not.toHaveBeenCalled();
+    expect(mocks.operational).not.toHaveBeenCalled();
+    expect(mocks.isProduction).not.toHaveBeenCalled();
+    expect(mocks.production).not.toHaveBeenCalled();
+    expect(mocks.classify).not.toHaveBeenCalled();
+    expect(mocks.fetchLot).not.toHaveBeenCalled();
+    expect(mocks.fetchProduction).not.toHaveBeenCalled();
+  });
+
+  it('preserva as opções na rota operacional quando a consulta não reconhece a pergunta', async () => {
+    const question = 'Análise de produtividade';
+    const context = {
+      user: { id: 'user-a' },
+      conversationContext: { previousFocus: 'production' },
+      history: [{ role: 'user', content: 'Resumo de ontem' }],
+      queryClient: { fetchQuery: vi.fn() },
+      signal: new AbortController().signal,
+    };
+    const answer = { content: 'Análise operacional.' };
+    mocks.isOperational.mockReturnValue(true);
+    mocks.operational.mockResolvedValue(answer);
+
+    await expect(askLeoAssistant(question, context)).resolves.toBe(answer);
+
+    expect(mocks.operational).toHaveBeenCalledExactlyOnceWith(question, expect.objectContaining(context));
+    expect(mocks.operational.mock.calls[0][1].history).toBe(context.history);
+    expect(mocks.isProduction).not.toHaveBeenCalled();
+    expect(mocks.classify).not.toHaveBeenCalled();
+  });
+
+  it('continua aceitando chamadas sem contexto opcional', async () => {
+    await expect(askLeoAssistant('Olá')).resolves.toEqual(expect.objectContaining({ content: expect.stringContaining('Olá!') }));
+    expect(mocks.consultation).toHaveBeenCalledOnce();
+    expect(mocks.consultation.mock.calls[0][0]).toBe('Olá');
+    expect(mocks.consultation.mock.calls[0][1].user).toBeUndefined();
+  });
+});

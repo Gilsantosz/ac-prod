@@ -42,35 +42,56 @@ export function isConsultationSearchHref(value) {
     return Object.keys(params).every(key => params[key] === safe[key]);
   } catch { return false; }
 }
-function codeMatch(text, pattern) {
-  const match = text.match(pattern);
-  const code = match?.[1]?.replace(/[.,;!?]+$/, '');
-  return code && code.length <= 80 && /\d|[._/-]/.test(code) ? { code, span: match[0] } : null;
-}
 function extractTarget(text) {
   // "N" belongs to codes such as N00123. Consume it as a number label only
   // with an ordinal/dot, whitespace, or the explicit word "número".
   const generic = '(?:n\\.\\s*[º°]\\s*|n[º°.]\\s*|n\\s+|n[uú]mero\\s*)?\\s*[:#]?\\s*([a-z0-9]+(?:[._/-][a-z0-9]+)*)';
-  const capture = pattern => codeMatch(text, new RegExp(pattern + generic, 'i'));
-  const order = capture('\\bpedido\\s*');
-  const general = capture('\\b(?:lote\\s+geral|pedido\\s+geral|carga)\\s*');
-  const lot = capture('\\blote\\s+(?!(?:geral|do|de|com|e|ou)\\b)');
-  const barcode = capture('\\b(?:codigo\\s+de\\s+barras|código\\s+de\\s+barras|rastreabilidade|barcode|etiqueta|codigo\\s+da\\s+peca|código\\s+da\\s+peça)\\s*');
   // A/B (or A e B) before another identifier describes machining sides. Do
   // not mistake that UI descriptor for a program code or eat its N prefix.
   const machiningSide = '(?:\\s+(?:(?:dos?\\s+)?lados?\\s*)?(?:a\\s*(?:/|e)\\s*b|a|b)(?=\\s+[a-z0-9]))?';
-  let machining = capture('\\b(?:c[oó]digo(?:\\s+de)?\\s+usinagem|programa(?:\\s+de\\s+usinagem)?|usinagem|item)' + machiningSide + '\\s*');
-  if (machining && /^a\/b$/i.test(machining.code)
-    && /^(?:programa\s+de\s+)?usinagem\s+a\/b$/i.test(machining.span.trim())) machining = null;
-  const piece = capture('\\bpe[cç]a\\s*');
-  const exact = /^[0-9]{8}$/.test(text.trim()) ? { code: text.trim(), span: text.trim() } : null;
-  if (barcode || machining || piece || exact) return { searchMode:'barcode', searchText:(barcode || machining || piece || exact).code, span:(barcode || machining || piece || exact).span };
-  if (order) return { searchMode:'order', searchText:order.code, span:order.span };
-  if (general || lot) return { searchMode:'lot', searchText:(general || lot).code, span:(general || lot).span };
+  const patterns = [
+    ['lot', '\\b(?:lote\\s+geral|pedido\\s+geral|carga)\\s*'],
+    ['order', '\\bpedido\\s*'],
+    ['lot', '\\blote\\s*(?!(?:geral|do|de|com|e|ou)\\b)'],
+    ['barcode', '\\b(?:c[oó]digo\\s+de\\s+barras|rastreabilidade|barcode|etiqueta|c[oó]digo\\s+da\\s+pe[cç]a|c[oó]digo)\\s*'],
+    ['barcode', '\\b(?:c[oó]digo(?:\\s+de)?\\s+usinagem|programa(?:\\s+de\\s+usinagem)?|usinagem|item)' + machiningSide + '\\s*'],
+    ['barcode', '\\bpe[cç]a\\s*'],
+  ];
+  const targets = [];
+  for (const [searchMode, pattern] of patterns) for (const match of text.matchAll(new RegExp(pattern + generic, 'gi'))) {
+    const searchText = match[1].replace(/[.,;!?]+$/, '');
+    if (!searchText || searchText.length > 80 || !/\d|[._/-]/.test(searchText)) continue;
+    if (/^a\/b$/i.test(searchText) && /^(?:programa\s+de\s+)?usinagem\s+a\/b$/i.test(match[0].trim())) continue;
+    targets.push({ searchMode, searchText, span:match[0], index:match.index });
+  }
+  // The last explicit identifier wins, including two labels of the same kind.
+  // A specific label ("pedido geral") wins over its shorter overlapping label.
+  targets.sort((a,b) => b.index - a.index || b.span.length - a.span.length);
+  if (targets.length) return targets[0];
+  return /^[0-9]{8}$/.test(text) ? {searchMode:'barcode',searchText:text,span:text,index:0} : null;
+}
+const measureSequence = '\\d+(?:[.,]\\d+)?\\s*(?:mm\\s*)?(?:[x×]\\s*\\d+(?:[.,]\\d+)?\\s*(?:mm\\s*)?){1,7}';
+function extractMeasure(text, target) {
+  // The explicit label also permits the compact chat form "medida2600x120".
+  const spokenSequence = measureSequence.replace('[x×]', '(?:[x×]|por)');
+  const end = '(?![\\p{L}\\d.,])(?!\\s*[x×])';
+  const labeled = new RegExp('\\b(?:medidas?|dimens[oõ]es|filtro)\\s*(?:[:=]|de\\b)?\\s*(' + spokenSequence + ')' + end, 'giu');
+  const connected = new RegExp('\\b(?:de|com)\\s*(' + measureSequence + ')' + end, 'giu');
+  const raw = new RegExp('(?<![\\p{L}\\d.,])(' + measureSequence + ')' + end, 'giu');
+  for (const match of [...text.matchAll(labeled), ...text.matchAll(connected), ...text.matchAll(raw)]) {
+    const span = match[1].trim();
+    const index = match.index + match[0].indexOf(match[1]);
+    if (target && index >= target.index && index < target.index + target.span.length) continue;
+    const tokens = span.replace(/mm/gi,'').split(/[x×]|por/i).map(token => token.trim().replace(',','.'));
+    if (tokens.some(token => !/^\d+(?:\.\d+)?$/.test(token) || Number(token) <= 0 || Number(token) > 100000)) continue;
+    // A trailing mm closes the last dimension in the page's shared grammar;
+    // without it, 120 is a progressive prefix and could match 1200.
+    return {span, descriptionSpan:match[0].trim(), value:tokens.map(token => String(Number(token))).join('x') + 'mm'};
+  }
   return null;
 }
 function description(text) {
-  const explicit = text.match(/\b(?:descri[cç][aã]o|nome)\s*[:=]?\s*["“]?(.+?)(?=["”]|\s+(?:no|do|na|da)\s+(?:lote|pedido)|$)/i)?.[1];
+  const explicit = text.match(/\b(?:descri[cç][aã]o|nome)\s*(?:[:=]|para\b|por\b)?\s*["“]?(.+?)(?=["”]|\s+(?:no|do|na|da)\s+(?:lote|pedido)|$)/i)?.[1];
   const quoted = text.match(/["“]([^"”]{1,140})["”]/)?.[1];
   if (explicit || quoted) return (explicit || quoted).trim();
   const product = text.match(/\b(?:prateleira|pra|prat|painel|pan|porta|frente|lateral|fundo|base|tampo|m[aã]o\s+francesa)\b.*$/i)?.[0];
@@ -80,10 +101,22 @@ export function parseConsultationQuestion(question, { context = null } = {}) {
   const text = String(question || '').trim();
   if (!text || text.length > 4000 || /\b(?:exclu\w*|delet\w*|cancele|cancelar|remov\w*|aplique|aplicar|confirme|confirmar|grave|gravar|salve|salvar|envie|enviar|agende|agendar|imprima|imprimir|exporte|exportar|gere|gerar|baixe|baixar|dar\s+baixa|concluir|conclua|finalizar|finalize|encerre|encerrar)\b/.test(normalize(text))) return null;
   const normalized = normalize(text);
+  const freshSearch = /\b(?:outra|nova)\s+(?:busca|consulta|pesquisa)\b|\b(?:buscar|busque|consultar|consulte|pesquisar|pesquise)\s+(?:em\s+)?outr[oa]\s+(?:lote|pedido|codigo|carga)\b|\b(?:outro|outra)\s+(?:lote|pedido|codigo|carga)\b|\b(?:comecar|comece|iniciar|inicie)\s+de\s+novo\b/.test(normalized);
+  const clearFilters = /\btodas\s+as\s+pecas\b|\bsem\s+filtros\b|\b(?:limpar|limpe|zerar|zere)\s+(?:os\s+)?filtros\b/.test(normalized);
+  const safeContext = sanitizeConsultationSearch(context || {});
+  const prior = freshSearch ? {} : clearFilters ? Object.fromEntries(Object.entries(safeContext).filter(([key]) => !filterKeys.has(key))) : safeContext;
   const help = /(?:como|formas?|tipos?|opcoes)\s+(?:de\s+)?(?:buscar|busca|consultar|pesquisar)|como\s+(?:posso\s+)?(?:buscar|consultar|pesquisar)/.test(normalized)
     && /consulta|lotes?|pedidos?|pecas?|medidas|usinagem/.test(normalized);
-  const target = extractTarget(text);
-  const measure = text.match(/\d+(?:[.,]\d+)?\s*[x×]\s*\d+(?:[.,]\d+)?(?:\s*[x×]\s*\d+(?:[.,]\d+)?){0,2}(?:\s*mm)?/i)?.[0]?.replace(/\s*mm$/i,'').trim();
+  let target = extractTarget(text);
+  const measure = extractMeasure(text, target);
+  const measureText = target ? text.slice(0,target.index) + text.slice(target.index + target.span.length) : text;
+  const invalidMeasure = !measure && /\b(?:medidas?|dimens[oõ]es|filtro)\s*(?:[:=]|de\b)?\s*\d[\d.,\s]*(?:mm\s*)?(?:[x×]|por)|(?<![\p{L}\d.,])\d[\d.,\s]*(?:mm\s*)?[x×]/iu.test(measureText);
+  // A bare code is unambiguous as a follow-up only when a previous search
+  // already supplied its kind. Preserve its case and leading zeroes.
+  const dimensionLike = /^(?:medidas?|dimens[oõ]es|filtro)?\s*[:=]?\s*\d[\d.,\s]*(?:mm\s*)?(?:[x×]|por)/i.test(text);
+  if ((!target || target.searchText === text) && !measure && !invalidMeasure && !dimensionLike && prior.searchMode && /^[a-z0-9]+(?:[._/-][a-z0-9]+)*$/i.test(text) && text.length <= 80 && /\d|[._/-]/.test(text)) {
+    target = {searchMode:prior.searchMode,searchText:text,span:text,index:0};
+  }
   const matches = categories.filter(([,pattern]) => pattern.test(normalized));
   // Specific product filters already belong to joinery/special; keep the
   // requested product instead of interpreting those umbrella words as OR.
@@ -93,25 +126,40 @@ export function parseConsultationQuestion(question, { context = null } = {}) {
   const status = /\b(?:nao\s+concluidas?|pendentes?)\b/.test(normalized) ? 'pending'
     : /\b(?:concluidas?|finalizadas?|completas?)\b/.test(normalized) ? 'completed'
       : /\bbloqueadas?\b/.test(normalized) ? 'blocked' : /\brevisar\b|dados\s+(?:a\s+)?revisar/.test(normalized) ? 'review' : null;
-  const clean = target ? text.replace(target.span, '') : text;
-  const desc = description(clean).replace(/\d+(?:[.,]\d+)?\s*[x×]\s*\d+(?:[.,]\d+)?(?:\s*[x×]\s*\d+(?:[.,]\d+)?){0,2}(?:\s*mm)?/ig,'').trim().replace(/\b(?:no|do|na|da|em|com|de)\s*$/i,'').trim();
+  const clean = target ? text.slice(0,target.index) + text.slice(target.index + target.span.length) : text;
+  const rawDescription = description(clean);
+  const desc = (measure ? rawDescription.replace(measure.descriptionSpan,'') : rawDescription).trim().replace(/(?:\b(?:no|do|na|da|em|com|de)\s*)+$/i,'').trim();
   const explicitPage = /consulta\s+(?:de\s+)?lotes?(?:\s+e\s+pedidos?)?|consulta\s+(?:de\s+)?pedidos?/.test(normalized);
+  if (!help && !explicitPage && /\b(?:produtividade|oee|capacidade|ferias|absenteismo)\b/.test(normalized)) return null;
   const readVerb = /\b(?:buscar|busque|procure|pesquisar|pesquise|consultar|consulte|abrir|abra|mostrar|mostre|listar|liste|ver|encontr\w*|localiz\w*|filtr\w*|pecas?|codigo|usinagem|item|etiqueta)\b/.test(normalized);
   const lookupMention = readVerb && /\b(?:lote|pedido|carga|codigo|rastreabilidade|usinagem|item)\b/.test(normalized);
   const bareTarget = target && !text.replace(target.span, '').trim();
-  if (!help && !target && !measure && !desc && !category && !missing && !population && !status && !explicitPage && !lookupMention) return null;
+  const explicitLookup = target && /^(?:(?:e|no|do|na|da|corrigindo|correcao)\s+)?(?:na\s+verdade\s+)?(?:o\s+|a\s+)?(?:pedido|lote|carga|c[oó]digo|rastreabilidade|barcode|item|pe[cç]a|usinagem|programa)/i.test(text);
+  const targetQuestion = target && /\b(?:situacao|status|medidas?)\b/.test(normalized);
+  const negationText = normalized.replace(/\bnao\s+concluidas?\b/g,'');
+  const negatedFilter = [...negationText.matchAll(/\b(?:nao|sem|exceto|menos)\s+([a-z0-9]+(?:\s+[a-z0-9]+){0,5})/g)].some(([,clause]) => /\b(?:bloqueadas?|pendentes?|concluidas?|finalizadas?|completas?|originais|reposic(?:ao|oes)|faltantes?|revisar)\b/.test(clause) || categories.some(([,pattern]) => pattern.test(clause)));
+  const clarification = invalidMeasure
+    ? 'A medida informada está incompleta ou inválida. Informe todas as dimensões, por exemplo 2600x120 mm. O filtro anterior não foi reaplicado e nenhuma consulta foi executada.'
+    : negatedFilter ? 'A exclusão ou negação desse filtro precisa ser esclarecida. Informe os filtros que deseja incluir; nenhuma consulta foi executada.' : null;
+  if (!help && !target && !measure && !desc && !category && !missing && !population && !status && !explicitPage && !lookupMention && !freshSearch && !clearFilters && !clarification) return null;
   // Avoid stealing unrelated operational questions about totals, metrics,
   // vacation scheduling, orders in a load, etc. from their existing handlers.
-  if (!help && !explicitPage && !measure && !category && !missing && !population && !bareTarget && !(context?.searchText || context?.kind)
+  const descriptionFollowup = desc && !/^(?:qual|quais|como|quando|onde|por\s+que|porque|quanto|quanta)\b/.test(normalized);
+  if (!help && !explicitPage && !measure && !category && !missing && !population && !status && !descriptionFollowup && !bareTarget && !explicitLookup && !targetQuestion && !freshSearch && !clearFilters && !clarification
     && !readVerb && !/^[0-9]{8}$/.test(text)) return null;
-  const prior = sanitizeConsultationSearch(context || {});
-  const base = target ? Object.fromEntries(Object.entries(prior).filter(([key]) => filterKeys.has(key))) : prior;
-  const request = sanitizeConsultationSearch({ ...base, ...(target || {}),
-    ...(measure || desc ? {pieceSearch:[desc,measure].filter(Boolean).join(' ').slice(0,180)} : {}),
+  // An incomplete explicit lookup must ask for its identifier instead of
+  // silently reusing a previous lot/order/code of a different search.
+  const incompleteLookup = !target && lookupMention && !measure && !desc && !category && !missing && !population && !status;
+  const base = incompleteLookup ? {} : target ? Object.fromEntries(Object.entries(prior).filter(([key]) => filterKeys.has(key))) : prior;
+  const priorMeasure = extractMeasure(base.pieceSearch || '');
+  const priorDescription = (priorMeasure ? base.pieceSearch.replace(priorMeasure.span,'') : base.pieceSearch || '').trim();
+  let request = sanitizeConsultationSearch({ ...base, ...(target || {}),
+    ...(measure || desc ? {pieceSearch:[desc || priorDescription,measure?.value || priorMeasure?.value].filter(Boolean).join(' ').slice(0,180)} : {}),
     ...(category ? {category} : {}), ...(status ? {status} : {}), ...(population ? {population} : {}), ...(missing ? {view:'missing'} : {}),
   });
+  if (clarification) request = Object.fromEntries(Object.entries(request).filter(([key]) => !filterKeys.has(key)));
   const hasTarget = Boolean(request.kind || request.searchText);
-  return { type:'consultation_search', request, help, requiresTarget:!help && !hasTarget,
+  return { type:'consultation_search', request, help, requiresTarget:!help && !hasTarget, ...(clarification ? {clarification} : {}),
     filters:Object.fromEntries(Object.entries(request).filter(([key]) => filterKeys.has(key))),
     label: target ? `${target.searchMode === 'lot' ? 'Lote' : target.searchMode === 'order' ? 'Pedido' : 'Peça / usinagem'} ${target.searchText}` : 'Consulta de Lotes e Pedidos' };
 }
@@ -119,11 +167,14 @@ export function consultationIntentFromHistory(question, history = []) {
   let context = null;
   for (const message of history.slice(-10)) if (message?.role === 'user') {
     const previous = parseConsultationQuestion(message.content, { context });
-    if (previous?.request.searchText || previous?.request.kind) context = previous.request;
+    // Filters can arrive before the target. Any unrelated user turn breaks
+    // the search chain; assistant text can never introduce an identifier.
+    context = previous && !previous.help ? previous.request : null;
   }
   return parseConsultationQuestion(question, { context });
 }
 export function consultationNavigationAnswer(intent) {
+  if (intent.clarification) return {content:intent.clarification,actions:[],mode:'consultation_navigation',consultationRequest:intent.request};
   const content = intent.help
     ? 'Na Consulta de Lotes e Pedidos você pode buscar lote geral, lote do pedido, número do pedido, código de barras/rastreabilidade e programa de usinagem dos lados A/B. Dentro do lote, combine descrição abreviada e medidas como 500x150,75. Também pode filtrar tipo de peça, situação, originais/reposições e faltantes documentados no CSV. Informe o lote, pedido ou código para abrir a consulta filtrada.'
     : intent.requiresTarget

@@ -26,7 +26,7 @@ jobs:
         run: node --test tests/ai/copilot.node-check.mjs
       - run: npm ci
       - name: Interface e regressão dos comandos existentes
-        run: npx vitest run src/components/ai/AiConversationPanel.test.jsx src/lib/ai/aiIntentParser.test.js src/lib/ai/aiActionExecutor.test.js src/lib/ai/aiInsightService.test.js
+        run: npx vitest run src/components/assistant src/components/ai src/lib/assistant/leoAssistant.test.js src/lib/ai/consultationSearchIntent.test.js src/lib/ai/aiConsultationSearchService.test.js src/lib/ai/aiConversationService.test.js src/lib/ai/aiPromptService.test.js src/lib/orderConsultationSearchCache.test.js src/lib/ai/aiIntentParser.test.js src/lib/ai/aiActionExecutor.test.js src/lib/ai/aiInsightService.test.js
       - name: Lint da interface
         run: npx eslint src/components/ai/AiConversationPanel.jsx src/pages/AiOperations.jsx --quiet
       - name: Build sem credenciais privadas

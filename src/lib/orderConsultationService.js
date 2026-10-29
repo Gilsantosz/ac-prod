@@ -116,7 +116,7 @@ export async function searchOrderConsultation(request,sectorId,signal) {
   check();
   // Legacy callers without an account/generation never share cached reads.
   if (!scope?.accountId || !Number.isSafeInteger(scope.generation)) return performSearch(request,sectorId,signal);
-  const key=JSON.stringify([scope.accountId,sectorId,scope.generation,request.mode,String(request.text||'').trim(),request.after||null]);
+  const key=JSON.stringify([scope.accountId,sectorId,scope.generation,request.mode,String(request.text||'').trim(),request.after||null,request.authorizationRevision||null]);
   // Integer attempts are explicit manual submissions/retries. Navigation and
   // assistant requests can reuse the same short, scoped identifier read.
   if(Number.isSafeInteger(request.attempt))searches.delete(key);

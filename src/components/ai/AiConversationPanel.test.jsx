@@ -1,8 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render as testingRender, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import AiConversationPanel from './AiConversationPanel';
-const mocks = vi.hoisted(() => ({ ask: vi.fn(), status: vi.fn() }));
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+function render(ui) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return testingRender(ui, { wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> });
+}
+const mocks = vi.hoisted(() => ({ ask: vi.fn(), status: vi.fn(), scope: null }));
+vi.mock('@/lib/sectorWorkspaceRuntime.mjs', () => ({ getWorkspaceContext: () => mocks.scope }));
 vi.mock('@/lib/ai/aiConversationService', () => ({ askConversation: mocks.ask, getConversationStatus: mocks.status }));
 vi.mock('@/lib/supabaseClient', () => ({ supabase: { from: () => ({ select: () => ({ eq: () => ({ order: async () => ({ data: [{ id: 'lsm', name: 'LSM' }, { id: 'cs', name: 'CS' }], error: null }) }) }) }) } }));
 vi.mock('@/components/industrial', () => ({ IndustrialSectionCard: ({ children }) => <section>{children}</section> }));
@@ -10,7 +16,7 @@ vi.mock('./AiAssistantPanel', () => ({ default: () => <div>Modo legado preservad
 const user = { id: 'user-a', role: 'manager' };
 async function ready() { await screen.findByText(/Motor conversacional configurado/); }
 function send(text) { fireEvent.change(screen.getByLabelText('Pergunta para a IA'), { target: { value: text } }); fireEvent.click(screen.getByLabelText('Enviar pergunta')); }
-beforeEach(() => { vi.clearAllMocks(); mocks.status.mockResolvedValue({ conversational: true, webSearch: false }); mocks.ask.mockResolvedValue({ content: 'Resposta contextual validada' }); });
+beforeEach(() => { vi.clearAllMocks(); mocks.scope = null; mocks.status.mockResolvedValue({ conversational: true, webSearch: false }); mocks.ask.mockResolvedValue({ content: 'Resposta contextual validada' }); });
 afterEach(cleanup);
 describe('Conversa consultiva preserva o modo operacional', () => {
   it('aceita assunto geral e mantém pesquisa externa desabilitada sem configuração', async () => { render(<AiConversationPanel user={user} />); await ready(); expect(screen.getByLabelText(/Pesquisar web/).disabled).toBe(true); send('Vamos debater liderança'); await screen.findByText('Resposta contextual validada'); expect(mocks.ask).toHaveBeenCalledWith('Vamos debater liderança', expect.objectContaining({ includeData: false, webSearch: false })); });
@@ -32,3 +38,28 @@ describe('Conversa consultiva preserva o modo operacional', () => {
   });
 });
 
+
+
+it('encaminha o cache da página e somente o histórico anterior de texto', async () => {
+  mocks.ask.mockResolvedValueOnce({ content: 'Primeira resposta', contextPatch: { private: 'NOT_HISTORY' } });
+  render(<AiConversationPanel user={user} />); await ready();
+  send('pedido 000123'); await screen.findByText('Primeira resposta'); send('medida2600x120');
+  await waitFor(() => expect(mocks.ask).toHaveBeenCalledTimes(2));
+  expect(mocks.ask.mock.calls[1][1]).toMatchObject({ history: [{ role: 'user', content: 'pedido 000123' }, { role: 'assistant', content: 'Primeira resposta' }] });
+  expect(mocks.ask.mock.calls[1][1].queryClient).toBeInstanceOf(QueryClient);
+  expect(mocks.ask.mock.calls[1][1].queryClient).toBe(mocks.ask.mock.calls[0][1].queryClient);
+});
+
+it.each(['reset', 'generation'])('não revive consulta demorada após %s', async boundary => {
+  let resolve; mocks.ask.mockImplementationOnce(() => new Promise(done => { resolve = done; }));
+  mocks.scope = { id: 'sector-a', generation: 1, accountId: user.id };
+  render(<AiConversationPanel user={user} />); await ready(); send('pedido 000123');
+  await waitFor(() => expect(mocks.ask).toHaveBeenCalledOnce()); const signal = mocks.ask.mock.calls[0][1].signal;
+  if (boundary === 'reset') fireEvent.click(screen.getByRole('button', { name: 'Nova conversa' }));
+  else act(() => { mocks.scope = { ...mocks.scope, generation: 2 }; window.dispatchEvent(new Event('sector-workspace-changed')); });
+  expect(signal.aborted).toBe(true);
+  await act(async () => { resolve({ content: 'Resposta de contexto antigo' }); });
+  expect(screen.queryByText('Resposta de contexto antigo')).not.toBeInTheDocument();
+  send('medida2600x120'); await waitFor(() => expect(mocks.ask).toHaveBeenCalledTimes(2));
+  expect(mocks.ask.mock.calls[1][1].history).toEqual([]);
+});

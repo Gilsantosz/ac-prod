@@ -41,8 +41,8 @@ export function classifyOperationalFocus(question) {
   return 'production';
 }
 
-export async function askOperationalCopilot(question, { user, conversationContext }) {
-  const consultation = await answerConsultationQuestion(question, { user, conversationContext });
+export async function askOperationalCopilot(question, { user, conversationContext, history, queryClient, signal } = {}) {
+  const consultation = await answerConsultationQuestion(question, { user, conversationContext, history, queryClient, signal });
   if (consultation) return consultation;
   const started = performance.now();
   const capabilities = await listAiCapabilities(user);

@@ -60,12 +60,16 @@ async function request(path, { payload, signal } = {}) {
   }
 }
 export const getConversationStatus = (signal) => request('status', { signal });
-export async function askConversation(question, { user, history = [], includeData = false, sectorId = '', cell = '', days = 7, webSearch = false, signal } = {}) {
+export async function askConversation(question, { user, history = [], includeData = false, sectorId = '', cell = '', days = 7, webSearch = false, signal, queryClient } = {}) {
   const workspace = getWorkspaceContext();
   if (workspace) sectorId = workspace.id;
   if (!webSearch) {
-    const consultation = await answerConsultationQuestion(question, { user, history, includeData, signal });
-    if (consultation) return { ...consultation, generatedAt: new Date().toISOString(), webUsed: false, sources: [] };
+    const consultation = await answerConsultationQuestion(question, { user, history, includeData, signal, queryClient });
+    if (consultation) {
+      if (workspace && getWorkspaceContext() !== workspace) throw workspaceError();
+      if (signal?.aborted) throw new DOMException('Consulta cancelada.', 'AbortError');
+      return { ...consultation, generatedAt: new Date().toISOString(), webUsed: false, sources: [] };
+    }
   }
   const started = performance.now();
   const answer = await request('chat', { payload: { question,

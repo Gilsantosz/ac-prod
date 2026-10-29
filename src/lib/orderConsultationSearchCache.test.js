@@ -42,6 +42,18 @@ describe('identifier search shared by assistant and consultation', () => {
     finish({ data: true, error: null });
     await expect(b).resolves.toMatchObject({ options: [{ id: row.id }] });
   });
+  it('never reuses prior labels after a caller authorization revision changes', async () => {
+    const first = { ...request, authorizationRevision: 'permissions:cell-a' };
+    await searchOrderConsultation(first, 'sector');
+    await searchOrderConsultation(first, 'sector');
+    expect(mock.rpc).toHaveBeenCalledTimes(1);
+    // A changed profile can still use consultation while losing access to a
+    // different cell. It must revalidate identifiers, not reuse its old labels.
+    mock.authorize = async () => ({ data: false, error: null });
+    await expect(searchOrderConsultation({ ...request, authorizationRevision: 'permissions:cell-b' }, 'sector')).rejects.toThrow('Acesso não autorizado');
+    expect(mock.rpc).toHaveBeenCalledTimes(2);
+    expect(mock.from).toHaveBeenCalledTimes(2);
+  });
   it('aborts the underlying request when its final subscriber closes and never caches the aborted result', async () => {
     let finish;
     mock.authorize = () => new Promise(resolve => { finish = resolve; });
