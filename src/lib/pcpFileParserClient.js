@@ -18,7 +18,12 @@ function abortable(operation, signal) {
 
 /** Give clicks and navigation a turn between bounded validation blocks. */
 export function yieldPcpParsing(signal) {
-  return abortable(new Promise(resolve => setTimeout(resolve, 0)), signal);
+  assertPcpParsingActive(signal);
+  // Native continuations avoid chained timer delays between CSV blocks while
+  // still letting input and navigation run. Other browsers keep the fallback.
+  const turn = typeof globalThis.scheduler?.yield === 'function'
+    ? globalThis.scheduler.yield() : new Promise(resolve => setTimeout(resolve, 0));
+  return abortable(turn, signal);
 }
 
 const createParserWorker = () => typeof Worker === 'undefined' ? null
@@ -49,3 +54,4 @@ export async function parsePcpImportFile(file, { signal, createWorker = createPa
     worker.terminate();
   }
 }
+

@@ -5,6 +5,22 @@ import { inspectPcpDiagram } from './pcpDiagramClient';
 
 export const PCP_IMAGE_BUCKET = 'pcp-piece-images';
 const IMAGE_UPLOAD_CONCURRENCY = 4;
+const IMAGE_PIPELINE_CAPACITY = 8;
+const stopped = error => ['SECTOR_CONTEXT_CHANGED', 'PCP_IMPORT_PAUSED'].includes(error?.code);
+function permits(limit) {
+  let available = limit;
+  const waiting = [];
+  return async () => {
+    if (available) available--;
+    else await new Promise(resolve => waiting.push(resolve));
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      if (waiting.length) waiting.shift()(); else available++;
+    };
+  };
+}
 export async function loadPcpImages(batchId) {
   const all = [];
   for (let start = 0; ; start += 500) {
@@ -26,7 +42,9 @@ export async function loadPcpImageRows(batchId) {
 // Images are independent of the production commit: retry never creates pieces again.
 export async function savePcpImages(batchId, rows, files, onProgress = () => {}, options = {}) {
   const captured = sectorRuntime.snapshot();
+  let stopError = null;
   const assertCurrent = () => {
+    if (stopError) throw stopError;
     const current = sectorRuntime.snapshot();
     if (captured.enabled && (!current.enabled || current.context?.id !== captured.context?.id
       || current.context?.generation !== captured.context?.generation || current.context?.accountId !== captured.context?.accountId)) {
@@ -45,11 +63,58 @@ export async function savePcpImages(batchId, rows, files, onProgress = () => {},
     if (authError || !auth.user) throw new Error('Entre novamente para salvar as imagens.');
     if (captured.context?.accountId && captured.context.accountId !== auth.user.id) throw new Error('A conta mudou. Valide o acesso antes de salvar as imagens.');
     assertCurrent();
-    let next = 0, completed = 0;
+    // Uploads can continue while a previous image is being analyzed. The eight
+    // credits include preparation, upload and finalization, so a slow B1/RPC
+    // never builds a queue containing the whole selected directory.
+    const takeCredit = permits(IMAGE_PIPELINE_CAPACITY), takeFinalizer = permits(IMAGE_UPLOAD_CONCURRENCY), takeNetwork = permits(IMAGE_UPLOAD_CONCURRENCY);
+    const network = async run => {
+      const release = await takeNetwork();
+      try { assertCurrent(); return await run(); } finally { release(); }
+    };
+    let next = 0, completed = 0, uploaded = 0, analyzed = 0;
+    const finalizations = new Set();
+    const progress = phase => {
+      try { onProgress({ phase, uploaded, analyzed, completed, total: matching.matched.length }); }
+      catch (error) { stopError ||= error; throw error; }
+    };
+    const complete = (release, analysisFinished = false) => {
+      try { completed++; if (analysisFinished) analyzed++; progress(analysisFinished ? 'analysis' : 'upload'); }
+      finally { release(); }
+    };
+    const finalize = async (item, asset) => {
+      const release = await takeFinalizer();
+      try {
+        assertCurrent();
+        if (!['detected', 'reviewed'].includes(asset?.diagram_analysis?.status)) {
+          try {
+            const analysis = await inspectPcpDiagram(item.file, item.rows);
+            assertCurrent();
+            if (analysis.status === 'detected') await network(() => setPcpImageEdges(asset.id, analysis));
+            assertCurrent();
+          } catch (error) {
+            if (stopped(error)) throw error;
+            (result.warnings ||= []).push({ name: item.file.name, message: `Imagem salva; bordo pendente: ${error.message}` });
+          }
+        }
+      } finally { release(); }
+    };
+    const scheduleFinalization = (item, asset, release) => {
+      let analysisFinished = false;
+      const task = finalize(item, asset).then(() => { analysisFinished = true; }).catch(error => { stopError ||= error; }).finally(() => {
+        finalizations.delete(task);
+        try { complete(release, analysisFinished); } catch (error) { stopError ||= error; }
+      });
+      finalizations.add(task);
+    };
     async function worker() {
       while (next < matching.matched.length) {
         assertCurrent();
-        const item = matching.matched[next++]; let uploadedPath = null;
+        const release = await takeCredit();
+        // A different producer may have claimed the last file while this one
+        // was waiting for backpressure, or pause/access may have changed.
+        try { assertCurrent(); } catch (error) { release(); throw error; }
+        if (next >= matching.matched.length) { release(); return; }
+        const item = matching.matched[next++]; let uploadedPath = null, transferred = false;
         try {
           let asset;
           const { contentType, sha256 } = await inspectImage(item.file);
@@ -60,38 +125,34 @@ export async function savePcpImages(batchId, rows, files, onProgress = () => {},
             result.unchanged++; asset = existing;
           } else {
             const path = `${batchId}/${crypto.randomUUID()}/${sha256}.${item.key.split('.').pop().toLowerCase()}`;
-            const { error: uploadError } = await supabase.storage.from(PCP_IMAGE_BUCKET).upload(path, item.file, { contentType, upsert: false });
+            const { error: uploadError } = await network(() => supabase.storage.from(PCP_IMAGE_BUCKET).upload(path, item.file, { contentType, upsert: false }));
             if (uploadError) throw uploadError;
             uploadedPath = path;
             assertCurrent();
-            const { data: inserted, error } = await supabase.from('pcp_piece_images').insert({ batch_id: batchId, file_key: item.key, original_name: item.file.name, storage_path: path, content_type: contentType, byte_size: item.file.size, sha256, uploaded_by: auth.user.id }).select().single();
+            const { data: inserted, error } = await network(() => supabase.from('pcp_piece_images').insert({ batch_id: batchId, file_key: item.key, original_name: item.file.name, storage_path: path, content_type: contentType, byte_size: item.file.size, sha256, uploaded_by: auth.user.id }).select().single());
             if (error) throw error;
             uploadedPath = null; result.saved++; asset = inserted;
           }
-          if (!['detected', 'reviewed'].includes(asset?.diagram_analysis?.status)) {
-            try {
-              const analysis = await inspectPcpDiagram(item.file, item.rows);
-              assertCurrent();
-              if (analysis.status === 'detected') await setPcpImageEdges(asset.id, analysis);
-            } catch (error) {
-              if (['SECTOR_CONTEXT_CHANGED', 'PCP_IMPORT_PAUSED'].includes(error.code)) throw error;
-              (result.warnings ||= []).push({ name: item.file.name, message: `Imagem salva; bordo pendente: ${error.message}` });
-            }
-          }
+          assertCurrent(); uploaded++; progress('upload');
+          scheduleFinalization(item, asset, release); transferred = true;
         } catch (error) {
-          if (['SECTOR_CONTEXT_CHANGED', 'PCP_IMPORT_PAUSED'].includes(error.code)) throw error;
+          if (stopped(error) || stopError === error) { stopError ||= error; throw error; }
           if (uploadedPath) {
             assertCurrent();
-            const { error: cleanupError } = await supabase.storage.from(PCP_IMAGE_BUCKET).remove([uploadedPath]);
+            const { error: cleanupError } = await network(() => supabase.storage.from(PCP_IMAGE_BUCKET).remove([uploadedPath]));
             if (cleanupError) console.warn('Falha ao limpar upload não associado', cleanupError.message);
           }
           result.failures.push({ name: item.file.name, message: error.message });
-        } finally { completed++; onProgress({ completed, total: matching.matched.length }); }
+        } finally { if (!transferred) complete(release); }
       }
     }
     const workers = await Promise.allSettled(Array.from({ length: Math.min(IMAGE_UPLOAD_CONCURRENCY, matching.matched.length) }, worker));
+    // Scope changes and pause do not release the write guard while any already
+    // issued request is still in flight. Confirmed assets remain resumable.
+    await Promise.allSettled([...finalizations]);
     const failed = workers.find(result => result.status === 'rejected');
     if (failed) throw failed.reason;
+    if (stopError) throw stopError;
     return result;
   } finally { guard.finish(); }
 }
@@ -108,3 +169,4 @@ export async function setPcpImageEdges(imageId, analysis) {
     return data;
   } finally { guard.finish(); }
 }
+

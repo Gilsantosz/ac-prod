@@ -1,4 +1,5 @@
 import { inspectDiagram as inspectDirect, inspectDrawing as inspectDrawingDirect, rowDimensions } from './pcpDiagram.mjs';
+import { inspectImageFile } from './pcpImageInspection.mjs';
 
 const aborted = () => Object.assign(new Error('Conferência do desenho cancelada.'), { name: 'AbortError' });
 const createDiagramWorker = () => typeof Worker === 'undefined' ? null
@@ -19,10 +20,10 @@ function geometry(rows) {
 /** One reusable worker bounds CPU/memory even while three image uploads run.
  * Completed analyses are weakly held by the immutable File and its dimensions.
  * Aborting a preview never cancels another queued upload's analysis. */
-export function createPcpDiagramInspector({ createWorker = createDiagramWorker, inspect = inspectDirect, inspectVector = inspectDrawingDirect,
+export function createPcpDiagramInspector({ createWorker = createDiagramWorker, inspect = inspectDirect, inspectVector = inspectDrawingDirect, inspectFile = inspectImageFile,
   timeoutMs = 30000, yieldControl = () => new Promise(resolve => setTimeout(resolve, 0)) } = {}) {
-  const cache = new WeakMap(), pending = new WeakMap(), queue = [];
-  let worker = null, unavailable = false, active = null, sequence = 0;
+  const cache = new WeakMap(), pending = new WeakMap(), fileInspections = new WeakMap(), fileIds = new WeakMap(), queue = [];
+  let worker = null, unavailable = false, active = null, sequence = 0, fileSequence = 0;
   const stopWorker = () => { worker?.terminate(); worker = null; };
   const clean = task => { clearTimeout(task.timer); task.signal?.removeEventListener('abort', task.abort); };
   const finish = (task, error, analysis) => {
@@ -34,7 +35,7 @@ export function createPcpDiagramInspector({ createWorker = createDiagramWorker, 
   const fallback = task => {
     Promise.resolve().then(yieldControl).then(() => {
       if (active !== task || task.signal?.aborted) throw aborted();
-      return (task.includeVector ? inspectVector : inspect)(task.file, task.rows);
+      return task.operation === 'file' ? inspectFile(task.file) : (task.includeVector ? inspectVector : inspect)(task.file, task.rows);
     }).then(value => finish(task, null, value), error => finish(task, error));
   };
   function pump() {
@@ -69,20 +70,31 @@ export function createPcpDiagramInspector({ createWorker = createDiagramWorker, 
       finish(task, Object.assign(new Error('O desenho demorou além do limite. A imagem foi preservada; confira o bordo B1.'), { code: 'DIAGRAM_TIMEOUT' }));
     }, timeoutMs);
     if (!worker) { fallback(task); return; }
-    try { worker.postMessage({ id: task.id, file: task.file, rows: task.rows, ...(task.includeVector ? { includeVector: true } : {}) }); }
+    try { worker.postMessage({ id: task.id, fileId: task.fileId, file: task.file, rows: task.rows,
+      ...(task.operation ? { operation: task.operation } : {}), ...(task.includeVector ? { includeVector: true } : {}) }); }
     catch { unavailable = true; stopWorker(); fallback(task); }
   }
-  return {
-    getCached(file, rows, { includeVector = false } = {}) { return cache.get(file)?.get(JSON.stringify([geometry(rows).key, includeVector])); },
-    inspect(file, rows, { signal, includeVector = false } = {}) {
+  const api = {
+    getCached(file, rows, { includeVector = false } = {}) { return cache.get(file)?.get(JSON.stringify([geometry(rows).key, includeVector, null])); },
+    inspectFile(file) {
+      if (fileInspections.has(file)) return fileInspections.get(file);
+      const result = api.inspect(file, [], { operation: 'file' }).catch(error => {
+        if (fileInspections.get(file) === result) fileInspections.delete(file);
+        throw error;
+      });
+      fileInspections.set(file, result);
+      return result;
+    },
+    inspect(file, rows, { signal, includeVector = false, operation } = {}) {
       if (signal?.aborted) return Promise.reject(aborted());
-      const input = geometry(rows), key = JSON.stringify([input.key, includeVector]), cached = cache.get(file)?.get(key);
+      const input = geometry(rows), key = JSON.stringify([input.key, includeVector, operation || null]), cached = cache.get(file)?.get(key);
       if (cached) return Promise.resolve(cached);
       // Signal-bearing previews retain independent cancellation; a cancelled
       // preview must never terminate a queued upload/print request.
       if (!signal && pending.get(file)?.has(key)) return pending.get(file).get(key);
       const result = new Promise((resolve, reject) => {
-        const task = { id: ++sequence, file, rows: input.rows, includeVector, signal, resolve, reject };
+        if (!fileIds.has(file)) fileIds.set(file, ++fileSequence);
+        const task = { id: ++sequence, fileId: fileIds.get(file), file, operation, rows: input.rows, includeVector, signal, resolve, reject };
         task.abort = () => {
           if (active === task) { stopWorker(); finish(task, aborted()); }
           else { const index = queue.indexOf(task); if (index >= 0) queue.splice(index, 1); clean(task); reject(aborted()); }
@@ -113,10 +125,12 @@ export function createPcpDiagramInspector({ createWorker = createDiagramWorker, 
       stopWorker();
     },
   };
+  return api;
 }
 
 const inspector = createPcpDiagramInspector();
 export const inspectPcpDiagram = (file, rows, options) => inspector.inspect(file, rows, options);
 export const cachedPcpDiagram = (file, rows) => inspector.getCached(file, rows);
 export const inspectPcpDrawing = (file, rows, options) => inspector.inspect(file, rows, { ...options, includeVector: true });
+export const inspectPcpImage = file => inspector.inspectFile(file);
 

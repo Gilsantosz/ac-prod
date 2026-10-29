@@ -7,7 +7,7 @@ const file = (text = 'PCP;000123', name = 'pcp.csv') => ({
   name, size: text.length, arrayBuffer: vi.fn(async () => new TextEncoder().encode(text).buffer),
 });
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.useRealTimers(); });
 
 describe('PCP parser worker lifecycle', () => {
   it('creates a module worker lazily, transfers the buffer and terminates it after completion', async () => {
@@ -89,4 +89,31 @@ describe('PCP parser worker lifecycle', () => {
     const rejection = expect(result).rejects.toMatchObject({ name: 'AbortError' });
     controller.abort(); await rejection;
   });
+
+  it('keeps native CSV scheduling bound to its receiver and cancelable', async () => {
+    const turn = deferred(), controller = new AbortController();
+    const scheduler = { yield: vi.fn(function () { expect(this).toBe(scheduler); return turn.promise; }) };
+    vi.stubGlobal('scheduler', scheduler);
+    const timer = vi.spyOn(globalThis, 'setTimeout');
+    const pending = yieldPcpParsing(controller.signal);
+    const rejection = expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    expect(scheduler.yield).toHaveBeenCalledTimes(1); expect(timer).not.toHaveBeenCalled();
+    controller.abort(); await rejection; turn.resolve();
+  });
+
+  it('falls back to an asynchronous timer when native scheduling is unavailable', async () => {
+    vi.stubGlobal('scheduler', {}); vi.useFakeTimers();
+    let finished = false;
+    const pending = yieldPcpParsing().then(() => { finished = true; });
+    await Promise.resolve(); expect(finished).toBe(false);
+    await vi.runAllTimersAsync(); await pending; expect(finished).toBe(true);
+  });
+
+  it('does not schedule any work after validation was canceled', () => {
+    const controller = new AbortController(); controller.abort();
+    const yieldTask = vi.fn(); vi.stubGlobal('scheduler', { yield: yieldTask });
+    expect(() => yieldPcpParsing(controller.signal)).toThrow(/cancelada/);
+    expect(yieldTask).not.toHaveBeenCalled();
+  });
 });
+

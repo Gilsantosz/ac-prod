@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { decodeMonoBmp, analyzeDiagram, traceDiagram, edgeMeters, diagramMeters, inspectDrawing } from '../../src/lib/pcpDiagram.mjs';
+import { createPcpDiagramProcessor } from '../../src/lib/pcpDiagramProcessor.mjs';
 // Golden BMPs from the supplied Promob samples; includes the footer legend.
 const fixtures=JSON.parse(fs.readFileSync(new URL('./diagram-fixtures.json',import.meta.url),'utf8'));
 test('shared worker drawing wrapper preserves the exact golden analysis and every vector rectangle', async()=>{
@@ -13,6 +14,20 @@ test('shared worker drawing wrapper preserves the exact golden analysis and ever
     assert.deepEqual(await inspectDrawing({arrayBuffer:async()=>buffer},rows),{
       ...analyzeDiagram(image,rows),vector:traceDiagram(image),
     });
+  }
+});
+test('shared worker bytes and pixels preserve exact golden SHA, B1 and vector with one file read',async()=>{
+  const processor=createPcpDiagramProcessor();
+  for(let i=0;i<fixtures.length;i++){
+    const fixture=fixtures[i],bytes=gunzipSync(Buffer.from(fixture.bmp_gzip_base64,'base64'));
+    const buffer=bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),rows=[{width:fixture.dimensions[0],height:fixture.dimensions[1]}];
+    let reads=0;const file={name:`${fixture.name}.bmp`,size:buffer.byteLength,arrayBuffer:async()=>{reads++;return buffer;}};
+    const inspection=await processor.process({fileId:i+1,file,operation:'file'});
+    assert.equal(inspection.sha256,Buffer.from(await crypto.subtle.digest('SHA-256',buffer)).toString('hex'));
+    const expected=await inspectDrawing({arrayBuffer:async()=>buffer},rows);
+    assert.deepEqual(await processor.process({fileId:i+1,file,rows}),analyzeDiagram(decodeMonoBmp(buffer),rows));
+    assert.deepEqual(await processor.process({fileId:i+1,file,rows,includeVector:true}),expected);
+    assert.equal(reads,1);
   }
 });
 for(const fixture of fixtures) test(`${fixture.name}: actual B1 sides, orientation and faithful vector coverage`,()=>{

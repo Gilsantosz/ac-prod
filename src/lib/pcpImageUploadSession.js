@@ -15,14 +15,14 @@ export async function runPcpImageUploadJob({ items, images, scope, onProgress, o
   for (const item of items) {
     assertCurrent();
     const counts = value => ({ phase:'images',currentFileIndex:1,totalFiles:1,currentFileName:item.file.name,
-      processed:0,total:item.preview.validRows.length,imagesProcessed:value.completed,imagesTotal:value.total });
+      processed:0,total:item.preview.validRows.length,imagePhase:value.phase||'upload',imagesProcessed:value.completed,imagesTotal:value.total,imagesUploaded:value.uploaded,imagesAnalyzed:value.analyzed });
     await onCheckpoint(counts({completed:0,total:images.length}));
     item.preview.image_upload_result = await savePcpImages(item.preview.import_batch_id,item.preview.validRows,images,
       value=>onProgress(counts(value)),{assertCurrent});
     item.preview.image_upload_complete=item.preview.image_upload_result.failures.length===0;
     await onCheckpoint();
     if(item.preview.image_upload_result.saved+item.preview.image_upload_result.unchanged>0)
-      void Promise.resolve(onImagesSaved(item.preview.import_batch_id)).catch(()=>{});
+      void Promise.resolve().then(() => onImagesSaved(item.preview.import_batch_id)).catch(()=>{});
   }
 }
 export function getPcpImageUploadSession(accountId,sectorId) {
@@ -30,3 +30,4 @@ export function getPcpImageUploadSession(accountId,sectorId) {
   if(!sessions.has(key)) sessions.set(key,createPcpImportSession(key,{execute:runPcpImageUploadJob,resetOnComplete:true}));
   return sessions.get(key);
 }
+

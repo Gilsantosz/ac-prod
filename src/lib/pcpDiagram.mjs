@@ -35,8 +35,8 @@ export function decodeMonoBmp(buffer) {
   for (let y=0;y<h;y++) for(let x=0;x<w;x++) mask[y*w+x] = ink[(bytes[offset+(rawH>0?h-1-y:y)*stride+(x>>3)] >> (7-(x&7))) & 1] ? 1 : 0;
   return { width: w, height: h, mask };
 }
-export async function decodeDiagram(file) {
-  const buffer = await file.arrayBuffer(), bmp = decodeMonoBmp(buffer);
+export async function decodeDiagram(file, suppliedBuffer) {
+  const buffer = suppliedBuffer || await file.arrayBuffer(), bmp = decodeMonoBmp(buffer);
   if (bmp) return bmp;
   const bitmap = await createImageBitmap(file);
   try {

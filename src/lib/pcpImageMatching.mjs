@@ -1,5 +1,7 @@
+import { inspectPcpImage } from './pcpDiagramClient.js';
+import { MAX_IMAGE_BYTES } from './pcpImageInspection.mjs';
+export { MAX_IMAGE_BYTES } from './pcpImageInspection.mjs';
 export const IMAGE_ACCEPT = '.bmp,.png,.jpg,.jpeg,.webp';
-export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 export const MAX_SELECTION_BYTES = 512 * 1024 * 1024;
 export function imageFileKey(value) {
   return String(value || '').trim().replace(/^"|"$/g, '').replace(/\\/g, '/').split('/').pop().trim().toUpperCase();
@@ -48,18 +50,6 @@ export function matchPcpImages(rows, files, saved = []) {
   return { ...selection, matched, unmatched, missing, noReference, linkedPieces, references: refs };
 }
 export async function inspectImage(file) {
-  const key = imageFileKey(file.name), ext = key.split('.').pop();
-  if (!file.size || file.size > MAX_IMAGE_BYTES) throw new Error('Imagem vazia ou maior que 10 MB.');
-  const b = new Uint8Array(await file.slice(0, 32).arrayBuffer());
-  const ascii = (start, end) => String.fromCharCode(...b.slice(start, end));
-  const types = {
-    BMP: b.length >= 26 && ascii(0, 2) === 'BM' ? 'image/bmp' : null,
-    PNG: [137,80,78,71,13,10,26,10].every((v,i) => b[i] === v) ? 'image/png' : null,
-    JPG: b[0] === 255 && b[1] === 216 && b[2] === 255 ? 'image/jpeg' : null,
-    JPEG: b[0] === 255 && b[1] === 216 && b[2] === 255 ? 'image/jpeg' : null,
-    WEBP: ascii(0,4) === 'RIFF' && ascii(8,12) === 'WEBP' ? 'image/webp' : null,
-  };
-  if (!types[ext]) throw new Error('O conteúdo não corresponde ao formato da imagem.');
-  const hash = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
-  return { contentType: types[ext], sha256: [...new Uint8Array(hash)].map(v => v.toString(16).padStart(2,'0')).join('') };
+  return inspectPcpImage(file);
 }
+

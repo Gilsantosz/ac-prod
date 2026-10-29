@@ -87,6 +87,7 @@ jobs:
           node supabase/tests/documented_missing_batch_closure.test.mjs
           node supabase/tests/consultation_documented_missing_projection.test.mjs
           node supabase/tests/workspace_owned_read_indexed_branches.test.mjs
+          node supabase/tests/pcp_image_membership_stored_hash.test.mjs
       - name: Verificar equivalência dos cálculos e contratos de busca
         run: |
           node tests/people-capacity/operational-benchmark.mjs

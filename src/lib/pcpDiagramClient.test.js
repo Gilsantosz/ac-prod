@@ -109,5 +109,22 @@ describe('B1 inspection worker',()=>{
     expect(client.getCached(file,[{width:215,height:540}])).toEqual(analysis);
     expect(inspect).toHaveBeenCalledTimes(6);
   });
+  it('shares one signature/hash task per immutable File on the same CPU worker as B1',async()=>{
+    const {client,workers,reply}=harness();const file=new File(['x'],'shared.bmp');
+    const first=client.inspectFile(file),second=client.inspectFile(file);
+    expect(first).toBe(second);expect(workers[0].postMessage).toHaveBeenCalledOnce();
+    const message=workers[0].postMessage.mock.lastCall[0];expect(message.operation).toBe('file');
+    reply(workers[0],{sha256:'exact',contentType:'image/bmp'});await first;
+    const b1=client.inspect(file,rows);expect(workers[0].postMessage.mock.lastCall[0].fileId).toBe(message.fileId);reply(workers[0]);await b1;
+    expect(await client.inspectFile(file)).toEqual({sha256:'exact',contentType:'image/bmp'});expect(workers[0].postMessage).toHaveBeenCalledTimes(2);
+    const other=client.inspectFile(new File(['x'],'shared.bmp'));
+    expect(workers[0].postMessage.mock.lastCall[0].fileId).not.toBe(message.fileId);reply(workers[0],{sha256:'exact'});await other;
+  });
+  it('retries a failed file inspection and yields before compatible hashing without workers',async()=>{
+    const inspectFile=vi.fn().mockRejectedValueOnce(new Error('read')).mockResolvedValue({sha256:'exact'}),yieldControl=vi.fn(async()=>{});
+    const {client}=harness({createWorker:()=>null,inspectFile,yieldControl}),file=new File(['x'],'retry.bmp');
+    await expect(client.inspectFile(file)).rejects.toThrow('read');expect(await client.inspectFile(file)).toEqual({sha256:'exact'});
+    expect(inspectFile).toHaveBeenCalledTimes(2);expect(yieldControl).toHaveBeenCalledTimes(2);
+  });
 });
 

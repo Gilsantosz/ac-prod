@@ -11,8 +11,10 @@ import {
 } from 'lucide-react';
 import { pcpRowIdentity } from '@/lib/pcpImportIdentity.mjs';
 import PcpImagesPanel from './PcpImagesPanel';
-import { imageFileKey, matchPcpImages } from '@/lib/pcpImageMatching.mjs';
-import { PCP_UPLOAD_ACCEPT, splitPcpUploadFiles, mergePcpImageFiles } from '@/lib/pcpUploadSelection.mjs';
+import { imageFileKey } from '@/lib/pcpImageMatching.mjs';
+import { PCP_UPLOAD_ACCEPT, splitPcpUploadFiles } from '@/lib/pcpUploadSelection.mjs';
+import { copyPcpUiFiles, mergePcpUiImages } from '@/lib/pcpImageUiPreparation.mjs';
+import { usePcpImageUiMatches } from '@/hooks/usePcpImageUiMatches';
 import UploadProgress from '@/components/ui/UploadProgress';
 import { notifyPcpImportComplete } from '@/lib/pcpImportNotifications';
 import { usePcpImportSession } from '@/hooks/usePcpImportSession';
@@ -22,6 +24,16 @@ import { assertPcpParsingActive, parsePcpImportFile, pcpParsingAborted, yieldPcp
 // Pending previews can resume after route navigation; committed jobs remain owned by the session runner.
 const pendingPreviews = new WeakMap();
 const parsingOperations = new WeakMap();
+const EMPTY_ROWS = [];
+
+function CompletedImportBatches({ batches, onPlanImport }) {
+  const [requestedPage, setPage] = useState(0);
+  const available = useMemo(() => batches.filter(batch => batch.id), [batches]);
+  const page = Math.min(requestedPage, Math.max(0, Math.ceil(available.length / 20) - 1));
+  return <>{available.slice(page * 20, (page + 1) * 20).map(batch => <Button key={batch.id} size="sm" variant="outline" onClick={() => onPlanImport(batch.id)}>Planejar {batch.name}</Button>)}
+    {available.length > 20 && <div className="flex items-center gap-2"><Button size="sm" variant="outline" disabled={!page} onClick={() => setPage(page - 1)}>Importações anteriores</Button><span>{page + 1} / {Math.ceil(available.length / 20)}</span><Button size="sm" variant="outline" disabled={(page + 1) * 20 >= available.length} onClick={() => setPage(page + 1)}>Próximas importações</Button></div>}
+  </>;
+}
 
 export default function PcpImportTab({ preselectedFile, preselectedImport, clearPreselected, onPlanImport }) {
   const { session, state, scope } = usePcpImportSession();
@@ -42,12 +54,26 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
   const imageBusy = localImageBusy || imageUpload.state.importing;
   const [selectionMode, setSelectionMode] = useState('current');
   const [dragging, setDragging] = useState(false);
+  const [selectionProgress, setSelectionProgress] = useState(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [filePage, setFilePage] = useState(0);
+  const [planDetailsOpen, setPlanDetailsOpen] = useState(false);
+  const [groupPage, setGroupPage] = useState(0);
+  const [errorPage, setErrorPage] = useState(0);
+  const selectionRequest = useRef(null);
+  const selectionRowsCache = useRef({ sources: [], rows: EMPTY_ROWS });
   const fileRef = useRef(null);
+  const onImagesSaved = useCallback(batchId => notifyPcpImagesSaved({ accountId: scope.accountId, sectorId: scope.sectorId, generation: scope.generation, batchId }, queryClient), [scope.accountId, scope.sectorId, scope.generation, queryClient]);
   const parsing = useRef(null);
   parsing.current = parsingOperations.get(session) || null;
   const parsingScope = JSON.stringify([scope.accountId, scope.sectorId, scope.generation]);
   const currentParsingScope = useRef(parsingScope);
   currentParsingScope.current = parsingScope;
+  useEffect(() => {
+    const input = fileRef.current, cancel = () => setPickerOpen(false);
+    input?.addEventListener('cancel', cancel);
+    return () => input?.removeEventListener('cancel', cancel);
+  }, []);
 
   useEffect(() => {
     const operation = parsingOperations.get(session);
@@ -81,10 +107,12 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
       throw new Error('A importação selecionada não pertence à sessão e ao setor atuais. Abra o Histórico novamente.');
     }
   };
-  const parseSingleFile = async (selectedFile, knownImport, signal, assertCurrent) => {
+  const parseSingleFile = async (selectedFile, knownImport, signal, assertCurrent, publishPhase) => {
     validateKnownImport(knownImport);
+    publishPhase({ phase: 'reading', completed: 0, total: 0 });
     const { extension, rawRows } = await parsePcpImportFile(selectedFile, { signal });
     assertCurrent();
+    publishPhase({ phase: 'normalizing', completed: 0, total: rawRows.length });
 
     const validRows = [];
     const errorRows = [];
@@ -102,7 +130,7 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
     const preparedRows = [];
     const fileBarcodeSet = new Set();
     for (let index = 0; index < rawRows.length; index++) {
-      if (index % 250 === 0) { await yieldPcpParsing(signal); assertCurrent(); }
+      if (index % 250 === 0) { publishPhase({ phase: 'normalizing', completed: index, total: rawRows.length }); await yieldPcpParsing(signal); assertCurrent(); }
       const colsClean = rawRows[index].map(cleanCell);
       const identity = pcpRowIdentity(colsClean, index + 1);
       preparedRows.push({ colsClean, identity });
@@ -113,6 +141,7 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
     const fileBarcodes = [...fileBarcodeSet];
 
     const dbBarcodes = new Set();
+    publishPhase({ phase: 'duplicates', completed: 0, total: fileBarcodes.length });
     if (fileBarcodes.length > 0) {
       const chunkSize = 500;
       for (let i = 0; i < fileBarcodes.length; i += chunkSize) {
@@ -130,6 +159,7 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
         if (dbPieces) {
           dbPieces.forEach(p => { if (!knownImport || p.pcp_import_batch_id !== knownImport.batchId) dbBarcodes.add(p.piece_uid); });
         }
+        publishPhase({ phase: 'duplicates', completed: Math.min(i + chunkSize, fileBarcodes.length), total: fileBarcodes.length });
       }
     }
 
@@ -138,8 +168,9 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
     let customer = "";
     let projectName = "";
 
+    publishPhase({ phase: 'validating', completed: 0, total: rawRows.length });
     for (let i = 0; i < rawRows.length; i++) {
-      if (i % 250 === 0) { await yieldPcpParsing(signal); assertCurrent(); }
+      if (i % 250 === 0) { publishPhase({ phase: 'validating', completed: i, total: rawRows.length }); await yieldPcpParsing(signal); assertCurrent(); }
       const cols = rawRows[i];
       const rowNum = i + 1;
       const { colsClean, identity } = preparedRows[i];
@@ -261,6 +292,7 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
     }
 
     const groups = [...groupMap.values()].sort((a, b) => b.pieces - a.pieces);
+    publishPhase({ phase: 'validating', completed: rawRows.length, total: rawRows.length });
 
     assertCurrent();
     validateKnownImport(knownImport);
@@ -310,12 +342,14 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
       setFiles([]);
       setFileItems([]);
       setLoading(false);
+      session.set('preparationProgress', null);
       parsing.current = null;
       if (parsingOperations.get(session) === operation) parsingOperations.delete(session);
       return;
     }
 
     setLoading(true);
+    session.set('preparationProgress', { phase: 'reading', completed: 0, total: 0 });
     const uniqueFiles = [...newFileList.reduce((byName, file) => {
       if (!byName.has(file.name)) byName.set(file.name, file);
       return byName;
@@ -326,12 +360,28 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
 
     try {
       const items = [];
+      const retainedByFile = new Map(fileItems.filter(item => item.preview).map(item => [item.file, item]));
       for (const file of uniqueFiles) {
         assertCurrent();
         try {
-          const retained = !knownImport && fileItems.find(item => item.file === file && item.preview);
+          const retained = !knownImport && retainedByFile.get(file);
           if (retained) { items.push(retained); continue; }
-          const preview = await parseSingleFile(file, knownImport, signal, assertCurrent);
+          let lastPhase = '', lastPublished = 0, phaseStarted = performance.now();
+          const publishPhase = progress => {
+            assertCurrent();
+            const now = performance.now();
+            if (progress.phase !== lastPhase) {
+              if (lastPhase) performance.measure?.(`pcp-plan-${lastPhase}`, { start: phaseStarted, end: now });
+              phaseStarted = now;
+            }
+            if (progress.phase !== lastPhase || now - lastPublished >= 100 || progress.completed === progress.total) {
+              session.set('preparationProgress', { ...progress, fileName: file.name, fileIndex: items.length + 1, totalFiles: uniqueFiles.length });
+              lastPublished = now;
+            }
+            lastPhase = progress.phase;
+          };
+          const preview = await parseSingleFile(file, knownImport, signal, assertCurrent, publishPhase);
+          performance.measure?.('pcp-plan-validating', { start: phaseStarted, end: performance.now() });
           items.push({ id: file.name, file, preview, error: null });
         } catch (error) {
           assertCurrent(); // Cancellation must not publish a partial preview or an error in another workspace.
@@ -351,6 +401,7 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
       if (parsingOperations.get(session) === operation) {
         parsingOperations.delete(session);
         setLoading(false);
+        session.set('preparationProgress', null);
         parsing.current = null;
       }
     }
@@ -375,13 +426,27 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
     }
   }, [preselectedFile, state.restoring]);
 
-  const acceptFiles = selectedFiles => {
-    if (loading || lockedSelection || imageBusy) return;
-    const selected = splitPcpUploadFiles(selectedFiles);
-    if (selected.images.length) setImages(current => mergePcpImageFiles(current, selected.images));
-    if (selected.plans.length && selectionMode === 'current') processFileList([...files, ...selected.plans]);
-    if (selected.plans.length && selectionMode === 'existing') toast.warning('Para um lote já importado, selecione apenas as imagens. Use Nova importação para carregar outro plano.');
-    if (selected.unsupported.length) toast.warning(`${selected.unsupported.length} arquivo(s) em formato não suportado. Selecione um plano de corte ou imagens PNG, JPG, BMP e WebP.`);
+  const acceptFiles = async selectedFiles => {
+    setPickerOpen(false);
+    if (loading || lockedSelection || imageBusy || selectionProgress || !selectedFiles?.length) return;
+    const controller = new AbortController();
+    selectionRequest.current?.abort(); selectionRequest.current = controller;
+    const selectedScope = parsingScope, started = performance.now();
+    setSelectionProgress({ phase: 'indexing', completed: 0, total: selectedFiles.length });
+    try {
+      const copied = await copyPcpUiFiles(selectedFiles, { signal: controller.signal, onProgress: setSelectionProgress });
+      const selected = splitPcpUploadFiles(copied);
+      const mergedImages = selected.images.length ? await mergePcpUiImages(images, selected.images, { signal: controller.signal, onProgress: setSelectionProgress }) : images;
+      const current = sectorRuntime.snapshot();
+      if (controller.signal.aborted || currentParsingScope.current !== selectedScope || scope.sectorId !== 'legacy'
+        && (!current.enabled || current.context?.id !== scope.sectorId || current.context?.generation !== scope.generation || current.context?.accountId !== scope.accountId)) return;
+      if (selected.images.length) setImages(mergedImages);
+      performance.measure?.('pcp-local-file-selection', { start: started, end: performance.now() });
+      if (selected.plans.length && selectionMode === 'current') void processFileList([...files, ...selected.plans]);
+      if (selected.plans.length && selectionMode === 'existing') toast.warning('Para um lote já importado, selecione apenas as imagens. Use Nova importação para carregar outro plano.');
+      if (selected.unsupported.length) toast.warning(`${selected.unsupported.length} arquivo(s) em formato não suportado. Selecione um plano de corte ou imagens PNG, JPG, BMP e WebP.`);
+    } catch (failure) { if (failure.name !== 'AbortError') toast.error(failure.message); }
+    finally { if (selectionRequest.current === controller) { selectionRequest.current = null; setSelectionProgress(null); } }
   };
 
   const handleDragOver = useCallback(e => { e.preventDefault(); setDragging(true); }, []);
@@ -389,13 +454,13 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
   const handleDrop = useCallback((e) => {
     e.preventDefault();
     setDragging(false);
-    acceptFiles(Array.from(e.dataTransfer.files || []));
-  }, [files, loading, lockedSelection, imageBusy, selectionMode]);
+    void acceptFiles(e.dataTransfer.files);
+  }, [files, images, loading, lockedSelection, imageBusy, selectionMode, selectionProgress]);
 
   const handleFileChange = useCallback((e) => {
-    acceptFiles(Array.from(e.target.files || []));
-    e.target.value = '';
-  }, [files, loading, lockedSelection, imageBusy, selectionMode]);
+    const input = e.currentTarget;
+    void acceptFiles(input.files).finally(() => { input.value = ''; });
+  }, [files, images, loading, lockedSelection, imageBusy, selectionMode, selectionProgress]);
 
   const handleRemoveFile = (fileName) => {
     const updated = files.filter(f => f.name !== fileName);
@@ -408,7 +473,7 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
   };
 
   // Métricas agregadas combinadas de todos os arquivos lidos
-  const combinedMetrics = {
+  const combinedMetrics = useMemo(() => ({
     totalFiles: fileItems.length,
     totalPieces: fileItems.reduce((acc, item) => acc + (item.preview?.total_lines || 0), 0),
     validPieces: fileItems.reduce((acc, item) => acc + (item.preview?.valid_pieces || 0), 0),
@@ -417,23 +482,34 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
     lotsCount: fileItems.reduce((acc, item) => acc + (item.preview?.lots_count || 0), 0),
     coversCount: fileItems.reduce((acc, item) => acc + (item.preview?.covers_count || 0), 0),
     generalLots: [...new Set(fileItems.map(item => item.preview?.general_lot_code).filter(Boolean))],
-  };
+  }), [fileItems]);
 
   // The session owns the runner/checkpoints and survives this route unmounting.
   const handleImportCommitAll = async () => {
-    await session.start(scope, { onImagesSaved: batchId => notifyPcpImagesSaved({ ...scope, batchId }, queryClient), onComplete: notifyPcpImportComplete });
+    await session.start(scope, { onImagesSaved, onComplete: notifyPcpImportComplete });
     const finished = session.getSnapshot();
     if (finished.status === 'failed') toast.error(finished.error);
   };
 
   const currentPreviewItem = fileItems[activeFileIndex] || fileItems[0];
   const activePreview = currentPreviewItem?.preview;
-  const selectionRows = useMemo(() => fileItems.flatMap(item => item.preview?.validRows || []), [fileItems]);
-  const imageMatches = useMemo(() => matchPcpImages(selectionRows, images), [selectionRows, images]);
-  const planFailures = fileItems.filter(item => item.error).length;
+  const selectionRows = useMemo(() => {
+    const sources = fileItems.map(item => item.preview?.validRows || EMPTY_ROWS), previous = selectionRowsCache.current;
+    if (sources.length === previous.sources.length && sources.every((rows, index) => rows === previous.sources[index])) return previous.rows;
+    const rows = sources.length === 1 ? sources[0] : sources.flat();
+    selectionRowsCache.current = { sources, rows };
+    return rows;
+  }, [fileItems]);
+  const preparedMatches = usePcpImageUiMatches(selectionRows, images, EMPTY_ROWS, { enabled: !loading && !selectionProgress, scopeKey: parsingScope });
+  const imageMatches = preparedMatches.matches;
+  const planFailures = useMemo(() => fileItems.filter(item => item.error).length, [fileItems]);
+  const fileItemIndex = useMemo(() => new Map(fileItems.map((item, index) => [item.file.name, index])), [fileItems]);
+  const currentFilePage = Math.min(filePage, Math.max(0, Math.ceil(files.length / 20) - 1));
+  useEffect(() => { setFilePage(0); }, [files]);
+  useEffect(() => { setGroupPage(0); setErrorPage(0); }, [activePreview]);
   const hasWarnings = combinedMetrics.errorLines > 0 || planFailures > 0 || imageMatches.conflicts.length > 0
     || imageMatches.rejected.length > 0 || imageMatches.unmatched.length > 0 && selectionRows.length > 0;
-  const isReady = hasPendingWork && !loading && !importing && !imageBusy
+  const isReady = hasPendingWork && !loading && !selectionProgress && preparedMatches.ready && !importing && !imageBusy
     && !(imageUpload.state.fileItems.length > 0 && ['paused','failed'].includes(imageUpload.state.status));
   const importLabel = importing ? 'Importando para Produção...' : ['paused', 'failed'].includes(state.status)
     ? 'Retomar importação' : `Importar ${combinedMetrics.totalFiles} Arquivo(s) (${combinedMetrics.validPieces} Peças) para Produção`;
@@ -441,49 +517,55 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
   return <div className="min-w-0 space-y-5 rounded-3xl border border-border bg-card p-4 shadow-sm sm:p-6">
     <div className="flex items-start gap-3"><Upload className="mt-1 size-7 shrink-0 text-emerald-600" /><div><h3 className="text-xl font-bold tracking-tight sm:text-2xl">Importar plano e imagens</h3><p className="mt-1 text-sm text-muted-foreground">Carregue o plano de corte e as imagens em uma única seleção.</p></div></div>
     <div className="inline-flex max-w-full rounded-full border border-border p-1" aria-label="Tipo de importação">
-      {[['current','Nova importação'],['existing','Lote já importado']].map(([value,label]) => <Button key={value} type="button" variant={selectionMode===value ? 'default' : 'ghost'} className="rounded-full px-4 text-xs sm:px-6 sm:text-sm" aria-pressed={selectionMode===value} disabled={loading || lockedSelection || imageBusy} onClick={() => setSelectionMode(value)}>{label}</Button>)}
+      {[['current','Nova importação'],['existing','Lote já importado']].map(([value,label]) => <Button key={value} type="button" variant={selectionMode===value ? 'default' : 'ghost'} className="rounded-full px-4 text-xs sm:px-6 sm:text-sm" aria-pressed={selectionMode===value} disabled={loading || lockedSelection || imageBusy || Boolean(selectionProgress)} onClick={() => setSelectionMode(value)}>{label}</Button>)}
     </div>
-    <input type="file" ref={fileRef} onChange={handleFileChange} multiple accept={PCP_UPLOAD_ACCEPT} aria-label="Selecionar plano e imagens" disabled={loading || lockedSelection || imageBusy} className="hidden" />
+    <input type="file" ref={fileRef} onChange={handleFileChange} multiple accept={PCP_UPLOAD_ACCEPT} aria-label="Selecionar plano e imagens" disabled={loading || lockedSelection || imageBusy || Boolean(selectionProgress)} className="hidden" />
     <div onDragOver={handleDragOver} onDragLeave={() => setDragging(false)} onDrop={handleDrop} className={`flex flex-wrap items-center gap-4 rounded-2xl border border-dashed p-4 transition-colors sm:p-6 ${dragging ? 'border-emerald-600 bg-emerald-500/15' : 'border-emerald-600/50 bg-emerald-500/5'}`}>
       <span className="rounded-2xl bg-emerald-500/10 p-3 text-emerald-600"><Upload className="size-7" /></span>
       <div className="min-w-0 flex-1"><p className="font-semibold">{selectionMode==='existing' ? 'Arraste as imagens das peças aqui' : 'Arraste o plano de corte e as imagens aqui'}</p><p className="mt-1 text-sm text-muted-foreground">Selecione vários arquivos de uma só vez.</p></div>
-      <Button type="button" className="w-full rounded-full sm:w-auto" disabled={loading || lockedSelection || imageBusy} onClick={() => fileRef.current?.click()}><Upload className="mr-2 size-4" />Selecionar arquivos</Button>
+      <Button type="button" className="w-full rounded-full sm:w-auto" disabled={loading || lockedSelection || imageBusy || Boolean(selectionProgress)} onClick={() => { setPickerOpen(true); fileRef.current?.click(); }}><Upload className="mr-2 size-4" />Selecionar arquivos</Button>
     </div>
+    {pickerOpen && !selectionProgress && <p role="status" className="text-xs text-muted-foreground">Aguardando a seleção de arquivos pelo navegador. Nenhum arquivo está sendo enviado nesta etapa.</p>}
+    {selectionProgress && <UploadProgress title="Preparando arquivos selecionados" completed={selectionProgress.completed} total={selectionProgress.total} description="Organizando a seleção local. Os arquivos serão enviados somente após confirmar a importação." />}
     {state.error && <div role={state.status==='failed' ? 'alert' : 'status'} className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm">{state.error}</div>}
-    {state.lastCompletion && !files.length && <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-600/30 bg-emerald-500/5 p-4 text-sm"><div><strong>Carregamento completo</strong><Badge variant="outline" className="ml-2">Importado</Badge><p className="mt-1 text-xs text-muted-foreground">O formulário está pronto para outra importação.</p></div>{onPlanImport && state.lastCompletion.batches.filter(batch=>batch.id).map(batch=><Button key={batch.id} size="sm" variant="outline" onClick={()=>onPlanImport(batch.id)}>Planejar {batch.name}</Button>)}</div>}
+    {state.lastCompletion && !files.length && <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-600/30 bg-emerald-500/5 p-4 text-sm"><div><strong>Carregamento completo</strong><Badge variant="outline" className="ml-2">Importado</Badge><p className="mt-1 text-xs text-muted-foreground">O formulário está pronto para outra importação.</p></div>{onPlanImport && <CompletedImportBatches batches={state.lastCompletion.batches} onPlanImport={onPlanImport} />}</div>}
     {!importing && ['paused','failed'].includes(state.status) && fileItems.length>0 && <p className="text-sm text-muted-foreground">A importação foi preservada neste navegador. {importProgress.currentFileName} · {importProgress.processed} / {importProgress.total} peças confirmadas. Retome para continuar no mesmo lote.</p>}
-    {loading && <UploadProgress title={state.restoring ? 'Recuperando importação' : 'Analisando plano de corte'} description="Lendo os arquivos, validando as peças e conferindo possíveis duplicidades. Aguarde a conclusão." />}
-    {importing && <UploadProgress title={importProgress.phase==='images' ? 'Salvando desenhos das peças' : 'Importando plano de corte'}
-      completed={importProgress.phase==='images' ? importProgress.imagesProcessed : importProgress.processed}
+    {loading && <UploadProgress title={state.restoring ? 'Recuperando importação' : 'Preparando arquivos'} completed={state.preparationProgress?.total ? state.preparationProgress.completed : undefined} total={state.preparationProgress?.total || undefined} description={state.preparationProgress
+      ? `${state.preparationProgress.fileName || ''}${state.preparationProgress.totalFiles ? ` · arquivo ${state.preparationProgress.fileIndex} de ${state.preparationProgress.totalFiles}` : ''}. ${{reading:'Lendo o plano selecionado.',normalizing:'Conferindo as identificações das peças.',duplicates:'Conferindo peças já importadas.',validating:'Validando os pedidos e as peças.'}[state.preparationProgress.phase] || 'Preparando a prévia.'} Nenhum arquivo está sendo enviado nesta etapa.`
+      : 'Lendo os arquivos e preparando a prévia. O envio começa após a confirmação.'} />}
+    {importing && <UploadProgress title={importProgress.phase==='images' ? importProgress.imagePhase==='analysis' ? 'Conferindo bordos das imagens' : 'Enviando imagens' : 'Importando peças'}
+      completed={importProgress.phase==='images' ? importProgress.imagePhase==='analysis' ? importProgress.imagesAnalyzed : importProgress.imagesUploaded ?? importProgress.imagesProcessed : importProgress.processed}
       total={importProgress.phase==='images' ? importProgress.imagesTotal : importProgress.total}
-      description={importProgress.phase==='images' ? `${importProgress.imagesProcessed || 0} / ${importProgress.imagesTotal || 0} imagens confirmadas` : `Arquivo ${importProgress.currentFileIndex} de ${importProgress.totalFiles}: ${importProgress.currentFileName} · ${importProgress.processed} / ${importProgress.total} peças`}>
+      description={importProgress.phase==='images' ? `${importProgress.imagesUploaded ?? importProgress.imagesProcessed ?? 0} / ${importProgress.imagesTotal || 0} imagens enviadas · ${importProgress.imagesAnalyzed ?? 0} / ${importProgress.imagesTotal || 0} bordos conferidos` : `Arquivo ${importProgress.currentFileIndex} de ${importProgress.totalFiles}: ${importProgress.currentFileName} · ${importProgress.processed} / ${importProgress.total} peças`}>
       <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-muted-foreground">Você pode navegar pelo sistema. Ao fechar a aba, retome a importação nesta página.</p><Button size="sm" variant="outline" onClick={() => session.pause()}>Pausar após o bloco atual</Button></div>
     </UploadProgress>}
+    {importing && importProgress.backgroundImages && importProgress.phase !== 'images' && <UploadProgress title={importProgress.imagePhase === 'analysis' ? 'Conferindo bordos das imagens' : 'Enviando imagens'} completed={importProgress.imagePhase === 'analysis' ? importProgress.imagesAnalyzed : importProgress.imagesUploaded ?? importProgress.imagesProcessed} total={importProgress.imagesTotal} description={`${importProgress.imagesCurrentFileName || 'Imagens do plano anterior'} · ${importProgress.imagesUploaded ?? importProgress.imagesProcessed ?? 0} / ${importProgress.imagesTotal || 0} imagens enviadas · ${importProgress.imagesAnalyzed ?? 0} / ${importProgress.imagesTotal || 0} bordos conferidos. O próximo plano continua sendo importado.`} />}
     <div className={`grid min-w-0 items-stretch gap-4 ${selectionMode==='current' ? 'lg:grid-cols-2' : ''}`}>
       {selectionMode==='current' && <Card className="flex min-w-0 flex-col space-y-4 rounded-2xl border border-border p-4 sm:p-5">
         <h4 className="flex flex-wrap items-center gap-2 font-semibold"><FileText className="size-5" />Plano de corte <span className="rounded-full bg-muted px-3 py-1 text-xs font-medium text-muted-foreground">Obrigatório</span></h4>
         <div className="max-h-52 flex-1 space-y-2 overflow-y-auto">
-          {files.map(file => { const index=fileItems.findIndex(item=>item.file===file || item.file.name===file.name); const item=fileItems[index]; return <div key={file.name} className={`flex items-start gap-3 rounded-xl border p-3 ${activeFileIndex===index ? 'border-emerald-600/40 bg-emerald-500/5' : 'border-border'}`}>
+          {files.slice(currentFilePage * 20, (currentFilePage + 1) * 20).map(file => { const index=fileItemIndex.get(file.name); const item=fileItems[index]; return <div key={file.name} className={`flex items-start gap-3 rounded-xl border p-3 ${activeFileIndex===index ? 'border-emerald-600/40 bg-emerald-500/5' : 'border-border'}`}>
             <FileText className="mt-1 size-8 shrink-0 text-emerald-600" />
             <button type="button" className="min-w-0 flex-1 text-left" disabled={!item || loading} onClick={() => setActiveFileIndex(index)} aria-label={`Conferir plano ${file.name}`}><span className="block truncate text-sm font-semibold" title={file.name}>{file.name}</span><span className="text-xs text-muted-foreground">{file.name.split('.').pop().toUpperCase()} · {(file.size/1024).toLocaleString('pt-BR',{maximumFractionDigits:1})} KB{item?.preview && ` · ${item.preview.valid_pieces} peças aptas`}</span>{item?.preview?.committed && <span className="mt-1 block text-xs font-semibold text-emerald-700 dark:text-emerald-400">Importado</span>}{item?.error && <span role="alert" className="mt-1 block break-words text-xs text-destructive">{item.error}</span>}</button>
             <Button type="button" size="icon" variant="ghost" aria-label={`Remover plano ${file.name}`} disabled={loading || lockedSelection || imageBusy} onClick={() => handleRemoveFile(file.name)}><X className="size-4" /></Button>
           </div>; })}
           {!files.length && <div className="rounded-xl border border-border bg-muted/20 px-4 py-6 text-sm text-muted-foreground">Selecione o arquivo do plano de corte.</div>}
         </div>
+        {files.length > 20 && <div className="flex items-center justify-between gap-2 text-xs"><Button size="sm" variant="outline" disabled={!currentFilePage} onClick={() => setFilePage(currentFilePage - 1)}>Planos anteriores</Button><span>{currentFilePage + 1} / {Math.ceil(files.length / 20)} · {files.length} planos</span><Button size="sm" variant="outline" disabled={(currentFilePage + 1) * 20 >= files.length} onClick={() => setFilePage(currentFilePage + 1)}>Próximos planos</Button></div>}
         {fileItems.some(item=>item.preview) && !loading && <p className="flex items-center gap-2 text-sm font-semibold text-emerald-700 dark:text-emerald-400"><CheckCircle className="size-4" />{fileItems.length===1 ? 'Plano reconhecido' : `${fileItems.filter(item=>item.preview).length} planos reconhecidos`}</p>}
         <p className="border-t border-border pt-3 text-xs text-muted-foreground">CSV, XLSX, XLS, TSV, TXT, HTML e XML</p>
       </Card>}
       <PcpImagesPanel preview={activePreview} images={images} setImages={setImages} selectionMode={selectionMode} onModeChange={setSelectionMode}
-        imageUpload={imageUpload}
-        busy={loading || importing || imageBusy} onBusyChange={setImageBusy} onImagesSaved={batchId=>notifyPcpImagesSaved({...scope,batchId},queryClient)} />
+        imageUpload={imageUpload} planPreparing={loading} preparedMatches={preparedMatches}
+        busy={importing || imageBusy || Boolean(selectionProgress)} onBusyChange={setImageBusy} onImagesSaved={onImagesSaved} />
     </div>
     {selectionMode==='current' && <>
       <div className="space-y-3 rounded-2xl border border-border p-4">
         <div className="flex items-start gap-3">{hasWarnings ? <AlertCircle className="mt-0.5 size-6 shrink-0 text-amber-600" /> : <CheckCircle className={`mt-0.5 size-6 shrink-0 ${isReady ? 'text-emerald-600' : 'text-muted-foreground'}`} />}<div className="min-w-0 flex-1"><p className="font-semibold">{importing ? 'Importação em andamento' : state.status==='completed' ? 'Importação concluída' : hasWarnings ? 'Confira as pendências antes de importar' : isReady ? 'Pronto para importar' : 'Aguardando plano de corte'}</p><p className="mt-1 text-sm text-muted-foreground">{files.length+images.length} arquivo(s) selecionado(s) · {imageMatches.matched.length} imagem(ns) vinculada(s){combinedMetrics.validPieces>0 && ` · ${combinedMetrics.validPieces} peças aptas`}</p></div>{isReady && !hasWarnings && <Badge className="bg-emerald-500/10 text-emerald-800 dark:text-emerald-300">Sem conflitos</Badge>}</div>
         {hasWarnings && <p role="alert" className="text-xs text-amber-700 dark:text-amber-400">{combinedMetrics.errorLines+planFailures} pendência(s) no plano · {imageMatches.unmatched.length} imagem(ns) sem correspondência · {imageMatches.conflicts.length} nome(s) repetido(s). Somente peças aptas e imagens correspondentes serão enviadas.</p>}
-        {fileItems.length>0 && !loading && <details className="group border-t border-border pt-3">
+        {fileItems.length>0 && !loading && <details open={planDetailsOpen} onToggle={event => setPlanDetailsOpen(event.currentTarget.open)} className="group border-t border-border pt-3">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-medium">Pedidos, peças e validação do plano <ChevronDown className="size-4 transition-transform group-open:rotate-180" /></summary>
-          <div className="mt-4 space-y-4"><dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">{[['Arquivos lidos',combinedMetrics.totalFiles],['Peças aptas',combinedMetrics.validPieces],['Pedidos',combinedMetrics.lotsCount],['Capas de cliente',combinedMetrics.coversCount],['Marcenaria manual',combinedMetrics.manualJoinery],['Erros detectados',combinedMetrics.errorLines],['Lotes gerais',combinedMetrics.generalLots.length]].map(([label,value])=><div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="font-bold">{value}</dd></div>)}</dl>
+          {planDetailsOpen && <div className="mt-4 space-y-4"><dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">{[['Arquivos lidos',combinedMetrics.totalFiles],['Peças aptas',combinedMetrics.validPieces],['Pedidos',combinedMetrics.lotsCount],['Capas de cliente',combinedMetrics.coversCount],['Marcenaria manual',combinedMetrics.manualJoinery],['Erros detectados',combinedMetrics.errorLines],['Lotes gerais',combinedMetrics.generalLots.length]].map(([label,value])=><div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="font-bold">{value}</dd></div>)}</dl>
                         {/* Visualização Detalhada do Arquivo Selecionado na Lista */}
               {activePreview && (
                 <Card className="p-5 border border-border/60 space-y-4">
@@ -517,7 +599,7 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
                   </div>
 
                   <div className="max-h-52 overflow-y-auto rounded-xl border border-border/40 divide-y divide-border/40">
-                    {activePreview.groups?.slice(0, 100).map((group) => (
+                    {activePreview.groups?.slice(groupPage * 50, (groupPage + 1) * 50).map((group) => (
                       <div key={`${group.clientLotCode}-${group.customer}`} className="grid grid-cols-4 gap-2 px-3 py-2 text-[11px]">
                         <span className="font-mono font-bold text-foreground truncate">{group.clientLotCode}</span>
                         <span className="text-muted-foreground truncate">{group.customer}</span>
@@ -526,11 +608,12 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
                       </div>
                     ))}
                   </div>
+                  {activePreview.groups?.length > 50 && <div className="flex items-center gap-2 text-xs"><Button size="sm" variant="outline" disabled={!groupPage} onClick={() => setGroupPage(value => value - 1)}>Pedidos anteriores</Button><span>{groupPage + 1} / {Math.ceil(activePreview.groups.length / 50)} · {activePreview.groups.length} pedidos</span><Button size="sm" variant="outline" disabled={(groupPage + 1) * 50 >= activePreview.groups.length} onClick={() => setGroupPage(value => value + 1)}>Próximos pedidos</Button></div>}
                   {activePreview.unlabelled_routed_lines > 0 && <p className="text-xs text-muted-foreground">{activePreview.unlabelled_routed_lines} peça(s) sem etiqueta física: identificação da peça preservada e produção conforme o roteiro do arquivo.</p>}
                   {activePreview.errors?.length > 0 && <div role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/5 p-3 text-xs">
                     <p className="font-semibold">Confira as {activePreview.errors.length} linha(s) com erro. Somente peças aptas serão importadas.</p>
-                    <ul className="mt-2 space-y-1">{activePreview.errors.slice(0, 20).map(row => <li key={row.row_number}>Linha {row.row_number}: {row.errors.join(' ')}</li>)}</ul>
-                    {activePreview.errors.length > 20 && <p className="mt-2">Mais {activePreview.errors.length - 20} linha(s) com erro no arquivo. Corrija o arquivo e analise novamente.</p>}
+                    <ul className="mt-2 space-y-1">{activePreview.errors.slice(errorPage * 20, (errorPage + 1) * 20).map(row => <li key={row.row_number}>Linha {row.row_number}: {row.errors.join(' ')}</li>)}</ul>
+                    {activePreview.errors.length > 20 && <div className="mt-2 flex items-center gap-2"><Button size="sm" variant="outline" disabled={!errorPage} onClick={() => setErrorPage(value => value - 1)}>Erros anteriores</Button><span>{errorPage + 1} / {Math.ceil(activePreview.errors.length / 20)}</span><Button size="sm" variant="outline" disabled={(errorPage + 1) * 20 >= activePreview.errors.length} onClick={() => setErrorPage(value => value + 1)}>Próximos erros</Button></div>}
                   </div>}
                   {activePreview.committed && activePreview.import_batch_id && onPlanImport && <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-4">
                     <div><p className="text-sm font-semibold">Importação processada. Próximo passo: programar.</p><p className="mt-1 text-xs text-muted-foreground">O plano usa esta origem, sem repetir a importação.</p></div>
@@ -539,7 +622,7 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
                 </Card>
               )}
 
-          </div>
+          </div>}
         </details>}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-4">
@@ -549,3 +632,4 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
     </>}
   </div>;
 }
+

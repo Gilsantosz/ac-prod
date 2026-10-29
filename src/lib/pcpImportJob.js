@@ -81,16 +81,73 @@ function assertScope(scope) {
 export async function runPcpImportJob({ items, images, scope, onCheckpoint, shouldPause, onImagesSaved = () => {}, onProgress = () => {} }) {
   assertScope(scope);
   const guard = sectorRuntime.beginLocalWrite();
+  const imageJobs = [], pendingImageJobs = new Set();
+  const reportProgress = value => {
+    try { onProgress(value); }
+    catch { /* A disposed progress view cannot abort confirmed production. */ }
+  };
+  let imageLane = Promise.resolve(), imageError, jobError, csvFinished = false, csvProgress, activeImageProgress;
+  const mergeImageProgress = () => {
+    if (!activeImageProgress) return csvProgress;
+    if (csvFinished || csvProgress?.currentFileIndex === activeImageProgress.currentFileIndex) return activeImageProgress;
+    return { ...csvProgress, backgroundImages: true, imagePhase: activeImageProgress.imagePhase,
+      imagesProcessed: activeImageProgress.imagesProcessed, imagesTotal: activeImageProgress.imagesTotal,
+      imagesUploaded: activeImageProgress.imagesUploaded, imagesAnalyzed: activeImageProgress.imagesAnalyzed,
+      imagesCurrentFileName: activeImageProgress.currentFileName, imagesCurrentFileIndex: activeImageProgress.currentFileIndex };
+  };
+  const queueImages = (item, index, batchId) => {
+    const task = imageLane.then(async () => {
+      assertScope(scope);
+      if (shouldPause()) throw stop();
+      // Only confirmed production can enter this independent lane. Image RPCs
+      // set values within this batch; the next CSV still commits sequentially.
+      if (!item.preview.committed) throw new Error('Confirme a produção deste lote antes de enviar as imagens.');
+      const preview = item.preview;
+      const imageProgress = counts => {
+        activeImageProgress = { currentFileIndex: index + 1, totalFiles: items.length, currentFileName: item.file.name,
+          processed: Number(preview.processed_rows || 0), total: preview.validRows.length,
+          phase: 'images', imagePhase: counts.phase || 'upload', imagesProcessed: counts.completed, imagesTotal: counts.total,
+          imagesUploaded: counts.uploaded, imagesAnalyzed: counts.analyzed };
+        return mergeImageProgress();
+      };
+      await onCheckpoint(imageProgress({ completed: 0, total: images.length, uploaded: 0, analyzed: 0 }));
+      let interrupted;
+      try {
+        preview.image_upload_result = await savePcpImages(batchId, preview.validRows, images, counts => reportProgress(imageProgress(counts)), {
+          assertCurrent: () => { assertScope(scope); if (shouldPause()) throw stop(); },
+        });
+      } catch (error) {
+        preview.image_upload_result = { saved: 0, unchanged: 0, failures: [{ name: 'Imagens', message: error.message }] };
+        if (['SECTOR_CONTEXT_CHANGED', 'PCP_IMPORT_PAUSED'].includes(error.code)) interrupted = error;
+      }
+      preview.image_upload_complete = preview.image_upload_result.failures.length === 0;
+      await onCheckpoint(mergeImageProgress());
+      activeImageProgress = null;
+      if (!csvFinished && csvProgress) reportProgress(csvProgress);
+      if (preview.image_upload_result.saved + preview.image_upload_result.unchanged > 0) {
+        void Promise.resolve().then(() => onImagesSaved(batchId)).catch(error => console.warn('Imagens salvas; atualização do histórico pendente.', error));
+      }
+      if (interrupted) throw interrupted;
+    });
+    imageLane = task.catch(error => { imageError ||= error; });
+    imageJobs.push(task); pendingImageJobs.add(task);
+    task.then(() => pendingImageJobs.delete(task), () => pendingImageJobs.delete(task));
+  };
   try {
     const userRes = await supabase.auth.getUser();
     if (userRes.error || !userRes.data.user || userRes.data.user.id !== scope.accountId) throw new Error('Entre novamente na mesma conta para retomar a importação.');
     for (let index = 0; index < items.length; index++) {
+      // One image batch may run while the next CSV commits. Bound the queue to
+      // one running and one waiting image batch, with no additional commit RPC.
+      if (pendingImageJobs.size >= 2) await Promise.race(pendingImageJobs);
+      if (imageError) throw imageError;
       if (shouldPause()) throw stop();
       assertScope(scope);
       const item = items[index], preview = item.preview, file = item.file;
       const progress = () => ({ currentFileIndex: index + 1, totalFiles: items.length, currentFileName: file.name,
         processed: Number(preview.processed_rows || 0), total: preview.validRows.length });
-      await onCheckpoint(progress());
+      const checkpointCsv = () => { csvProgress = progress(); return onCheckpoint(mergeImageProgress()); };
+      await checkpointCsv();
       try {
         let batchId = preview.import_batch_id;
         if (!batchId && preview.batch_creation_uncertain && preview.raw_xml_storage_path) {
@@ -101,7 +158,7 @@ export async function runPcpImportJob({ items, images, scope, onCheckpoint, shou
           if (found.error) throw found.error;
           if (found.data?.length !== 1) throw new Error('A criação do lote ainda não foi confirmada. Confira o Histórico antes de tentar novamente; nenhum lote duplicado foi criado.');
           batchId = found.data[0].id; preview.import_batch_id = batchId; preview.batch_creation_uncertain = false;
-          await onCheckpoint(progress());
+          await checkpointCsv();
         }
         if (batchId) {
           const existing = await supabase.from('promob_import_batches').select('id,status,total_parts,raw_xml_storage_path,retention_until').eq('id', batchId).maybeSingle();
@@ -111,7 +168,7 @@ export async function runPcpImportJob({ items, images, scope, onCheckpoint, shou
           if (['imported', 'completed', 'processed'].includes(existing.data.status)) {
             if (Number(existing.data.total_parts) !== preview.validRows.length) throw new Error('O total do lote concluído diverge do arquivo salvo. Confira o Histórico antes de retomar.');
             preview.committed = true; preview.processed_rows = preview.validRows.length;
-            await onCheckpoint(progress());
+            await checkpointCsv();
           }
         }
         if (!preview.committed) {
@@ -120,11 +177,11 @@ export async function runPcpImportJob({ items, images, scope, onCheckpoint, shou
           if (!preview.raw_xml_storage_path) {
             const archived = await archiveOriginalFile(file, preview);
             preview.raw_xml_storage_path = archived.storagePath; preview.retention_until = archived.retentionUntil;
-            await onCheckpoint(progress());
+            await checkpointCsv();
           }
           if (!batchId) {
             preview.batch_creation_uncertain = true;
-            await onCheckpoint(progress());
+            await checkpointCsv();
             assertScope(scope);
             const created = await supabase.rpc('create_pcp_import_batch', { p_file: {
               file_name: file.name, general_lot_code: preview.general_lot_code || file.name.replace(/\.[^.]+$/, ''),
@@ -134,7 +191,7 @@ export async function runPcpImportJob({ items, images, scope, onCheckpoint, shou
             if (created.error) throw created.error;
             if (!created.data?.id) throw new Error('O servidor não confirmou a criação do lote. Confira o Histórico antes de retomar.');
             batchId = created.data.id; preview.import_batch_id = batchId; preview.batch_creation_uncertain = false;
-            await onCheckpoint(progress());
+            await checkpointCsv();
           }
           const acknowledged = Number(preview.processed_rows || 0);
           if (!Number.isInteger(acknowledged) || acknowledged < 0 || acknowledged > preview.validRows.length) throw new Error('O progresso salvo é inválido. Nenhum bloco foi enviado.');
@@ -156,28 +213,27 @@ export async function runPcpImportJob({ items, images, scope, onCheckpoint, shou
             preview.processed_rows = offset + rows.length;
             if (preview.processed_rows === preview.validRows.length) preview.committed = true;
             preview.import_error = null;
-            await onCheckpoint(progress());
+            await checkpointCsv();
           }
         }
-        if (images.length && !preview.image_upload_complete) {
-          assertScope(scope);
-          const imageProgress = counts => ({ ...progress(), phase: 'images', imagesProcessed: counts.completed, imagesTotal: counts.total });
-          await onCheckpoint(imageProgress({ completed: 0, total: images.length }));
-          try { preview.image_upload_result = await savePcpImages(batchId, preview.validRows, images, counts => onProgress(imageProgress(counts)), {
-            assertCurrent: () => { assertScope(scope); if (shouldPause()) throw stop(); },
-          }); }
-          catch (error) { preview.image_upload_result = { saved: 0, unchanged: 0, failures: [{ name: 'Imagens', message: error.message }] }; }
-          preview.image_upload_complete = preview.image_upload_result.failures.length === 0;
-          await onCheckpoint(progress());
-          if (preview.image_upload_result.saved + preview.image_upload_result.unchanged > 0) {
-            void Promise.resolve(onImagesSaved(batchId)).catch(error => console.warn('Imagens salvas; atualização do histórico pendente.', error));
-          }
-        }
+        if (images.length && !preview.image_upload_complete) queueImages(item, index, batchId);
       } catch (error) {
         preview.import_error = error.message;
-        await onCheckpoint(progress());
+        await checkpointCsv();
         throw error;
       }
     }
-  } finally { guard.finish(); }
+  } catch (error) { jobError = error; }
+  finally {
+    csvFinished = true;
+    if (activeImageProgress) reportProgress(mergeImageProgress());
+    // Navigation only unsubscribes the UI. Never release ownership or finish a
+    // failed/paused job while an image upload can still commit in the background.
+    await Promise.allSettled(imageJobs);
+    if (csvProgress) reportProgress(csvProgress);
+    guard.finish();
+  }
+  if (jobError) throw jobError;
+  if (imageError) throw imageError;
 }
+
