@@ -25,7 +25,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { toast } from 'sonner';
 import { 
   ShieldCheck, AlertTriangle, RefreshCw, CheckCircle2, ShieldAlert, FileText, UserCheck,
-  XOctagon, Loader2, Search, ChartNoAxesCombined, Factory, PackageCheck, ExternalLink
+  XOctagon, Loader2, Search, ChartNoAxesCombined, Factory, PackageCheck, ExternalLink, FileDown
 } from 'lucide-react';
 
 const FALLBACK_STAGE_CATALOG = [
@@ -391,6 +391,9 @@ export default function LotIntegrity() {
   const [filterStatus, setFilterStatus] = useState('all'); // all, started, not_started, completed
   const [filterCell, setFilterCell] = useState('all');
   const [filterBalance, setFilterBalance] = useState('all'); // all, balanced, unbalanced
+  const [exportingPdf, setExportingPdf] = useState(false);
+  const [exportError, setExportError] = useState('');
+  const exportOperationRef = useRef(null);
 
   // Liberação Especial Modal State
   const [releaseModalOpen, setReleaseModalOpen] = useState(false);
@@ -433,7 +436,7 @@ export default function LotIntegrity() {
     setFocusedLotId('');
   }, [selectedBatchId]);
 
-  const { data: selectedTracking, isLoading: loadingSelectedBatch, isFetching: fetchingSelectedBatch,
+  const { data: selectedTracking, dataUpdatedAt: selectedDataUpdatedAt, isLoading: loadingSelectedBatch, isFetching: fetchingSelectedBatch,
     error: selectedError, refetch: refetchSelected } = useQuery({
     queryKey: ['general-lot-tracking', 'batch', selectedBatchId, ...cacheScope],
     queryFn: ({ signal }) => fetchGeneralLotTracking({ batchId: selectedBatchId, limit: 1, signal }),
@@ -517,6 +520,67 @@ export default function LotIntegrity() {
 
     return lots;
   }, [originalClientLots, clientLotSearch, filterStatus, filterCell, filterBalance]);
+
+  const exportScope = JSON.stringify([...cacheScope, selectedBatchId, clientLotSearch, filterStatus, filterCell, filterBalance]);
+  const currentExportScopeRef = useRef(exportScope);
+  currentExportScopeRef.current = exportScope;
+
+  useEffect(() => {
+    setExportError('');
+    setExportingPdf(false);
+    return () => {
+      exportOperationRef.current?.controller.abort();
+      exportOperationRef.current = null;
+    };
+  }, [exportScope]);
+
+  const handleExportPdf = async () => {
+    if (exportOperationRef.current || !selectedGeneralLot || !filteredClientLots.length
+      || fetchingSelectedBatch || selectedError) return;
+    const operation = { controller: new AbortController(), scope: exportScope };
+    exportOperationRef.current = operation;
+    setExportingPdf(true);
+    setExportError('');
+    const assertCurrent = () => {
+      if (operation.controller.signal.aborted || exportOperationRef.current !== operation
+        || currentExportScopeRef.current !== operation.scope) {
+        throw new DOMException('Geração do relatório cancelada.', 'AbortError');
+      }
+    };
+    // Capture the filtered list before loading the PDF code or color data.
+    const input = {
+      generalLot: selectedGeneralLot,
+      clientLots: [...filteredClientLots],
+      filters: { clientLotSearch, filterStatus, filterCell, filterBalance },
+      sector: workspace?.context,
+      generatedAt: new Date(),
+      dataUpdatedAt: selectedDataUpdatedAt,
+    };
+    try {
+      const [{ fetchLotIntegrityReportColors }, { exportLotIntegrityPdf }] = await Promise.all([
+        import('@/lib/lotIntegrityReportData'),
+        import('@/lib/exportLotIntegrity'),
+      ]);
+      assertCurrent();
+      const colorsByLot = await fetchLotIntegrityReportColors({
+        batchId: input.generalLot.batch_id, clientLots: input.clientLots,
+        signal: operation.controller.signal,
+      });
+      assertCurrent();
+      await exportLotIntegrityPdf({ ...input, colorsByLot }, { assertCurrent });
+      assertCurrent();
+      toast.success('Relatório PDF gerado com os pedidos filtrados e suas cores.');
+    } catch (error) {
+      if (exportOperationRef.current === operation && error?.name !== 'AbortError') {
+        setExportError(error?.message || 'Não foi possível gerar o PDF. Tente novamente.');
+      }
+    } finally {
+      if (exportOperationRef.current === operation) {
+        exportOperationRef.current = null;
+        setExportingPdf(false);
+      }
+    }
+  };
 
   const filteredGeneralLots = generalLots.map(lot => (
     selectedGeneralLot?.batch_id === lot.batch_id ? selectedGeneralLot : lot
@@ -846,6 +910,17 @@ export default function LotIntegrity() {
               </select>
             </div>
           </Card>
+
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <p className="text-xs text-muted-foreground">{filteredClientLots.length} de {originalClientLots.length} pedidos nos filtros. O PDF inclui as cores e o andamento por célula de cada pedido.</p>
+            <Button variant="outline" onClick={handleExportPdf}
+              disabled={exportingPdf || fetchingSelectedBatch || loadingSelectedBatch || !selectedGeneralLot || !filteredClientLots.length}
+              className="rounded-xl gap-2 shrink-0">
+              {exportingPdf ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
+              {exportingPdf ? 'Gerando relatório...' : 'Baixar relatório PDF'}
+            </Button>
+          </div>
+          {exportError && <p role="alert" className="text-sm text-rose-600">{exportError}</p>}
 
           {loadingSelectedBatch ? (
             <Card className="flex justify-center py-12 border-border/60"><Loader2 className="w-7 h-7 animate-spin text-primary" /></Card>
@@ -1431,3 +1506,4 @@ export default function LotIntegrity() {
     </div>
   );
 }
+
