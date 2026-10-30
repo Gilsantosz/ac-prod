@@ -2,7 +2,7 @@
   "format": "leoflow-resumption-quota-go-checkpoint-v1",
   "prepared_at": "2026-10-30T16:13:38.352Z",
   "preparation_mode": "Initially local-only; coordinator later updated quota, validated application and added isolated real-Auth postflight; no production mutation or deployment",
-  "lifecycle": "ACTIVE_WORK_CHECKPOINTED_NEXT_HEARTBEAT",
+  "lifecycle": "PAUSED_FOR_WEEKLY_QUOTA_RELEASE_FINALIZATION_PENDING",
   "objective": {
     "minimum_independent_readers": 100,
     "goal_achieved": false,
@@ -16,9 +16,9 @@
     "measurement": "weekly remaining percentage, not used percentage",
     "pause_when_remaining_lte": 30,
     "resume_when_remaining_gt": 80,
-    "last_verified_remaining_percent": 31,
-    "last_verified_at": "2026-10-30T16:35:16Z",
-    "last_verified_used_percent": 69,
+    "last_verified_remaining_percent": 30,
+    "last_verified_at": "2026-10-30T16:43:17Z",
+    "last_verified_used_percent": 70,
     "last_coordinator_reported_remaining_percent": 35,
     "automation_id": "leoflow-saldo-semanal-e-retomada",
     "automation_active_per_coordinator": true,
@@ -26,8 +26,8 @@
     "automation_reported_period_minutes": 5,
     "policy_path": "/Users/gil/.codex/visualizations/2026/10/30/01a18aae-92e5-7a20-9a5e-a13379efa4e3/leoflow-quota-policy.json",
     "policy_sha256": "fa40825ecb9f9b332399d972e4ffab31fb5dba30b786339cbf9825f47018b189",
-    "phase_in_policy": "active",
-    "next_pause_snapshot_required": true,
+    "phase_in_policy": "paused_for_weekly_quota",
+    "next_pause_snapshot_required": false,
     "last_verified_source": "Codex get_usage_limits rateLimitsByLimitId.codex.primary window10080",
     "last_local_policy_remaining_percent": 31,
     "last_local_policy_used_percent": 69,
@@ -368,6 +368,23 @@
       "conclusion": "failure",
       "cause": "billing/payment/spending limit before runner",
       "evidence": "github-cc50-blocker.json"
+    },
+    "post_payment": {
+      "user_confirmed_at": "2026-10-30T16:46Z",
+      "rerun_requested": 41089852535,
+      "rerun_source": "cc50b9b2ee5cefcb6d059d4129834785997b885a",
+      "result": "Actions runner released after authorized budget adjustment; old-code contract passed and quality started. Final checkpoint SHA must receive its own approved checks before merge/publication.",
+      "head_0e90_runs_as_of_1644": 0,
+      "main_is_ancestor_no_content_conflicts": true,
+      "github_mergeable_false_cause_unknown": true,
+      "budget_blocker_observed": true,
+      "budget_update_user_authorized_and_verified": true,
+      "attempts_after_budget_update": 1,
+      "runner_release_confirmed": true,
+      "first_contract_job_passed": 124194973079,
+      "quality_job_in_progress": 124195045189,
+      "verified_at": "2026-10-30T16:54:44Z",
+      "release_approved": false
     }
   },
   "unapplied_work": [
@@ -434,14 +451,24 @@
     "historical_reports_must_not_be_modified": true
   },
   "pause_snapshot": {
-    "phase": "TO_FILL_AT_ACTUAL_THRESHOLD",
-    "weekly_remaining_percent": null,
-    "verified_at": null,
-    "new_workload_admission_stopped": null,
-    "accepted_jobs_reconciled": null,
-    "last_source_sha": null,
-    "checkpoint_commit": null,
-    "automation_state_verified": null
+    "phase": "paused_for_weekly_quota",
+    "weekly_remaining_percent": 30,
+    "weekly_used_percent": 70,
+    "verified_at": "2026-10-30T16:43:17Z",
+    "new_workload_admission_stopped": true,
+    "accepted_jobs_reconciled": true,
+    "accepted_nonterminal_synthetic": 0,
+    "current_synthetic_leases": 0,
+    "synthetic_completed_jobs": 20,
+    "jobs_verified_at": "2026-10-30T16:43:54.794474Z",
+    "last_code_source_sha": "0e90e6754c6333ae6aa9ce1ff24f3c3b667b8b64",
+    "checkpoint_commit": "Commit containing this snapshot; full pushed SHA recorded in durable quota policy after push",
+    "automation_state_verified": "ACTIVE heartbeat; paused branch permits quota reads only until remaining>80",
+    "release_finalization_pending": true,
+    "payment_user_confirmed": true,
+    "new_local_unit": "isolated worktree restored; stopped before implementation/test,0clusters/0remote calls",
+    "local_unit_checkpoint": "cache-real-core-unit-quota-pause.json",
+    "resume_rule": "strictly remaining>80"
   },
   "sources": {
     "operational_state": "/private/tmp/leoflow-100-machines-current-state.md",
@@ -449,7 +476,7 @@
     "validation": "docs/performance/evidence-20261029-100-machines/local-validation.json",
     "roadmap": "/Users/gil/Downloads/Prompt_Codex_LeoFlow_100_Maquinas_2026-10-29.md"
   },
-  "updated_at": "2026-10-30T16:39:11.327858+00:00",
+  "updated_at": "2026-10-30T16:48:50.472743+00:00",
   "application_validation": {
     "verified_at": "2026-10-30T16:23:51.277224+00:00",
     "tested_application_sha": "1383b71f4a5514e252989b5297e505c72f7f2771",

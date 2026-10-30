@@ -1,0 +1,18 @@
+{
+  "verified_at": "2026-10-30T16:49:29.941Z",
+  "user_payment_confirmed": true,
+  "rerun_requested_after_payment": true,
+  "run_id": 41089852535,
+  "job_id": 124191453568,
+  "source_sha": "cc50b9b2ee5cefcb6d059d4129834785997b885a",
+  "conclusion": "failure",
+  "step_count": 0,
+  "runner_name": "",
+  "annotations": [
+    {
+      "level": "failure",
+      "message": "The job was not started because an Actions budget is preventing further use."
+    }
+  ],
+  "release_approved": false
+}

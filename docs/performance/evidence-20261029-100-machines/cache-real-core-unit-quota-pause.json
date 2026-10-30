@@ -1,0 +1,68 @@
+{
+  "saved_at": "2026-10-30T16:44:26.262Z",
+  "status": "paused_for_weekly_quota_before_real_core_cache_test",
+  "quota": {
+    "used_percent": 70,
+    "remaining_percent": 30,
+    "source": "Codex get_usage_limits; rechecked before starting the next test unit"
+  },
+  "worktree": "/private/tmp/leoflow-cache-real-rls-proof-20261030",
+  "branch": "codex/cache-real-rls-proof-20261030",
+  "base_head": "0e90e6754c6333ae6aa9ce1ff24f3c3b667b8b64",
+  "archive": "/Users/gil/.codex/visualizations/2026/10/30/01a18aae-92e5-7a20-9a5e-a13379efa4e3/leoflow-wip-cc50b9b-20261030T1634Z.tar.gz",
+  "archive_sha256_verified": "54139fd37d45cbc1ea91baccefbccb38af0026d06a64000c127843e4b61004b4",
+  "restored": "12 repo/ files from verified archive into isolated worktree only; node_modules symlink points to existing shared checkout dependencies",
+  "files": [
+    {
+      "path": "/private/tmp/leoflow-cache-real-rls-proof-20261030/tests/database/prototypes/leoflow-consultation-cache-v3.sql",
+      "bytes": 31356,
+      "sha256": "ebf9b50017089606e278cb349555dcd0bdea9010e79df078bbf3780bffdd914c"
+    },
+    {
+      "path": "/private/tmp/leoflow-cache-real-rls-proof-20261030/tests/database/fixtures/leoflow-consultation-cache-scope.sql",
+      "bytes": 1886,
+      "sha256": "7c3d7658abb1e55fb760bb55915dc7be852efb5e68379a8b577768b7045b052c"
+    },
+    {
+      "path": "/private/tmp/leoflow-cache-real-rls-proof-20261030/tests/database/leoflow-consultation-cache-prototype.test.mjs",
+      "bytes": 9217,
+      "sha256": "3c8e84c9b8d534c50436ed53aa9c81383c8c8f5a1a2a9c9f351b06b57c446a52"
+    },
+    {
+      "path": "/private/tmp/leoflow-cache-real-rls-proof-20261030/tests/database/leoflow-consultation-cache-native.test.mjs",
+      "bytes": 16462,
+      "sha256": "14fcd0ca4fec70dcc9792f8beb40af51ea6bf3d022432b8be69c3e6696867eac"
+    },
+    {
+      "path": "/private/tmp/leoflow-cache-real-rls-proof-20261030/tests/database/leoflow-consultation-workspace-proof.test.mjs",
+      "bytes": 19928,
+      "sha256": "9decf443763b0dc0d6eed8a00e2f515e5421aeba7dcbbd33811c9d8adea23034"
+    }
+  ],
+  "execution": {
+    "new_tests_started": 0,
+    "clusters_started": 0,
+    "processes_remaining": 0,
+    "remote_database_calls": 0,
+    "remote_ddl_or_dml": 0,
+    "main_tracked_files_modified_by_this_unit": 0,
+    "commits_created": 0
+  },
+  "last_result": "Setup and identity verification succeeded. Quota reached stop threshold immediately before new test implementation/execution; there is no new functional pass, error seam, or READY claim.",
+  "existing_evidence": "Previous frozen Native41/cache-mechanism34/workspace40 remain separate from real-core6. No cache/real-RLS integration has run.",
+  "real_core_api": {
+    "module": "/private/tmp/leoflow-real-rls-core-seed.mjs",
+    "factory": "createRealRlsCoreFixture()",
+    "returns": "db, owner(), scope(user,selected), value(sql,args), actor, cohortActor, otherActor, inactiveActor, sector, otherSector, batch/otherBatch, lot/otherLot, order/otherOrder, piece/otherPiece, id, volume:2",
+    "bootstrap": "/private/tmp/leoflow-real-rls-bootstrap.mjs",
+    "note": "86 actual definitions and actual policies/configuration. Mutation triggers omitted. Module currently writes fixed /private/tmp bootstrap-status path; isolate a path-only copy before running, preserving function bodies and metadata."
+  },
+  "resume_steps": [
+    "Recheck quota and root authorization before starting any test unit; preserve the main worktree and frozen WIP archive.",
+    "In this isolated worktree copy real-core bootstrap and its JSON inputs into an isolated fixture-runtime directory, rewriting filesystem input/output paths only. Do not stub any helper or alter captured PostgreSQL function bodies.",
+    "Create a small two-piece integration script using createRealRlsCoreFixture. As owner, invoke captured start/backfill/activate projection functions; do not invent missing projection helpers. Record exact error code/where if the closure fails.",
+    "Install only the archived local cache prototype in that isolated fixture. Configure one approved general-lot target/sector and the current actual operator class through owner settings; flags remain local.",
+    "Compare canonical V2 DTOs to cached V3 cold/warm for actor A and cohortActor A, allowing as_of timing differences only. Confirm one shared entry, distinct correct UID tokens, cross-sector and inactive behavior matching canonical authorization.",
+    "Record complete source hashes, command and exact outcome/seam. Do not apply SQL remotely, commit WIP, or claim capacity/READY."
+  ]
+}
