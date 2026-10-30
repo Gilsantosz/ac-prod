@@ -41,6 +41,69 @@ test('identity rejects mismatched origin, checkout and branch', () => {
   assert.throws(() => releaseIdentity({GITHUB_SHA:sha},args=>args[0]==='status'?'':sha), /origin/);
   assert.throws(() => releaseIdentity({GITHUB_SHA:sha},args=>args[0]==='status'?' M src/app.js':git(args)), /changes/);
 });
+test('identity accepts equivalent GitHub HTTPS and SCP origins without depending on credentials', () => {
+  const origins = [
+    'https://github.com/Gilsantosz/ac-prod',
+    'https://github.com/Gilsantosz/ac-prod.git/',
+    'HTTPS://GITHUB.COM/gilsantosz/AC-PROD/',
+    'https://github.com:443/Gilsantosz/ac-prod.git',
+    'https://synthetic-token@github.com/Gilsantosz/ac-prod.git',
+    'https://x-access-token:synthetic-token@github.com/Gilsantosz/ac-prod.git',
+    'https://user:synthetic%40token@GITHUB.COM:443/gilsantosz/ac-prod/',
+    'git@github.com:Gilsantosz/ac-prod.git',
+    'git@GITHUB.COM:gilsantosz/AC-PROD/',
+  ];
+  for (const remote of origins) {
+    const git = args => args[0] === 'rev-parse' ? sha : args[0] === 'status' ? '' : remote;
+    assert.equal(releaseIdentity({ WORKERS_CI_COMMIT_SHA: sha, WORKERS_CI_BRANCH: 'main' }, git), sha);
+  }
+});
+test('identity rejects foreign or ambiguous origins before URL normalization and keeps errors secret-free', () => {
+  const origins = [
+    'http://github.com/Gilsantosz/ac-prod.git',
+    'ssh://git@github.com/Gilsantosz/ac-prod.git',
+    'https://github.com:444/Gilsantosz/ac-prod.git',
+    'https://github.com.evil.invalid/Gilsantosz/ac-prod.git',
+    'https://github.com@evil.invalid/Gilsantosz/ac-prod.git',
+    'https://synthetic-secret@github.com.evil.invalid/Gilsantosz/ac-prod.git',
+    'https://%67ithub.com/Gilsantosz/ac-prod.git',
+    'https://github.com./Gilsantosz/ac-prod.git',
+    'https://github.com/Gilsantosz/other.git',
+    'https://github.com/other/ac-prod.git',
+    'https://github.com/Gilsantosz/ac-prod.git/extra',
+    'https://github.com/Gilsantosz/ac-prod.git//',
+    'https://github.com/other/../Gilsantosz/ac-prod.git',
+    'https://github.com/Gilsantosz/./ac-prod.git',
+    'https://github.com/Gilsantosz/%61c-prod.git',
+    'https://github.com/Gilsantosz%2fac-prod.git',
+    'https://github.com/Gilsantosz/ac-prod.git?token=synthetic-secret',
+    'https://github.com/Gilsantosz/ac-prod.git#synthetic-secret',
+    'https://github.com/Gilsantosz/ac-prod.git?',
+    'https://github.com/Gilsantosz/ac-prod.git#',
+    'https://github.com\\Gilsantosz/ac-prod.git',
+    'https://github.com/\nGilsantosz/ac-prod.git',
+    'https://github.com/Gilsantosz/ac-prod.git\u007f',
+    'git@github.com:other/ac-prod.git',
+    'git@github.com:Gilsantosz/./ac-prod.git',
+    'git@github.com:Gilsantosz/ac-prod.git?synthetic-secret',
+    'Git@github.com:Gilsantosz/ac-prod.git',
+    '/tmp/Gilsantosz/ac-prod.git',
+    null,
+  ];
+  for (const remote of origins) {
+    const git = args => args[0] === 'rev-parse' ? sha : args[0] === 'status' ? '' : remote;
+    assert.throws(() => releaseIdentity({ GITHUB_SHA: sha }, git), error => error.message === 'Checkout has an unexpected origin.');
+  }
+});
+test('an authenticated origin does not relax SHA, branch, repository or clean checkout requirements', () => {
+  const remote = 'https://x-access-token:synthetic-secret@github.com/gilsantosz/ac-prod.git/';
+  const git = args => args[0] === 'rev-parse' ? sha : args[0] === 'status' ? '' : remote;
+  assert.throws(() => releaseIdentity({ GITHUB_SHA: 'b'.repeat(40) }, git), /Checkout does not match/);
+  assert.throws(() => releaseIdentity({ GITHUB_SHA: sha, GITHUB_REPOSITORY: 'other/ac-prod' }, git), /Unexpected GitHub repository/);
+  assert.throws(() => releaseIdentity({ GITHUB_SHA: sha, GITHUB_REF: 'refs/heads/other' }, git), /Only main/);
+  assert.throws(() => releaseIdentity({ WORKERS_CI_COMMIT_SHA: sha, WORKERS_CI_BRANCH: 'other' }, git), /Only main/);
+  assert.throws(() => releaseIdentity({ GITHUB_SHA: sha }, args => args[0] === 'status' ? ' M src/app.js' : git(args)), /changes/);
+});
 test('REST gate rejects stale main and does not disclose token/body on HTTP errors', async () => {
   const token = 'sensitive-not-for-logs';
   await assert.rejects(assertReleaseGates({sha,token,fetcher:async()=>({ok:true,json:async()=>({commit:{sha:'b'.repeat(40)}})})}), /no longer/);
@@ -54,3 +117,4 @@ test('REST gate reads latest jobs and exact SHA, with missing credential fail-cl
   assert.ok(calls.some(url=>url.includes('/100/jobs?filter=latest')));
   await assert.rejects(assertReleaseGates({sha,fetcher}), /credential/);
 });
+

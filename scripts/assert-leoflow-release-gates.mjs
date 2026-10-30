@@ -18,6 +18,29 @@ export const REQUIRED_WORKFLOWS = [
 
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 const shaPattern = /^[a-f0-9]{40}$/;
+const repositoryPathPattern = /^\/Gilsantosz\/ac-prod(?:\.git)?\/?$/i;
+
+function isReleaseRepositoryOrigin(remote) {
+  // A private checkout may include HTTPS credentials. They are not part of
+  // repository identity and must never be copied into diagnostics or errors.
+  if (typeof remote !== 'string' || /[\u0000-\u0020\u007f\\]/.test(remote)) return false;
+  if (remote.startsWith('git@')) {
+    const scp = /^git@github\.com:(.+)$/i.exec(remote);
+    return Boolean(scp && repositoryPathPattern.test(`/${scp[1]}`));
+  }
+  const https = /^https:\/\/([^/?#]+)(\/[^?#]*)$/i.exec(remote);
+  // Check the literal path before URL parsing can remove dot segments or
+  // otherwise canonicalize a different path into the expected repository.
+  if (!https || !repositoryPathPattern.test(https[2])) return false;
+  const authorityHost = https[1].slice(https[1].lastIndexOf('@') + 1);
+  if (!/^github\.com(?::443)?$/i.test(authorityHost)) return false;
+  try {
+    const url = new URL(remote);
+    return url.protocol === 'https:' && url.hostname === 'github.com'
+      && url.port === '' && url.search === '' && url.hash === ''
+      && repositoryPathPattern.test(url.pathname);
+  } catch { return false; }
+}
 
 export function releaseIdentity(env = process.env, git = args => execFileSync('git', args, { encoding: 'utf8' }).trim()) {
   const sha = env.WORKERS_CI_COMMIT_SHA || env.GITHUB_SHA || env.EXPECTED_COMMIT_SHA;
@@ -28,7 +51,7 @@ export function releaseIdentity(env = process.env, git = args => execFileSync('g
   if (git(['rev-parse', 'HEAD']) !== sha) throw new Error('Checkout does not match the release commit.');
   if (git(['status', '--porcelain', '--untracked-files=no'])) throw new Error('Tracked checkout changes block publication.');
   const remote = git(['remote', 'get-url', 'origin']);
-  if (!/^(https:\/\/github\.com\/|git@github\.com:)Gilsantosz\/ac-prod(?:\.git)?$/.test(remote)) throw new Error('Checkout has an unexpected origin.');
+  if (!isReleaseRepositoryOrigin(remote)) throw new Error('Checkout has an unexpected origin.');
   return sha;
 }
 
@@ -119,3 +142,4 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     console.log(JSON.stringify({ release_gate: 'approved', ...result }));
   } catch (error) { console.error(error.message); process.exitCode = 1; }
 }
+
