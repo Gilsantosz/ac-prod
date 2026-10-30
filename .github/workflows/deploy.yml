@@ -91,6 +91,8 @@ jobs:
           node supabase/tests/workspace_owned_read_indexed_branches.test.mjs
           node supabase/tests/pcp_image_membership_stored_hash.test.mjs
           node supabase/tests/replacement_station_queue_paging_v4.test.mjs
+          node supabase/tests/external_packaging_planner_memoization.test.mjs
+          node supabase/tests/external_packaging_age_guard_set_lookup.test.mjs
       - name: Verificar equivalência dos cálculos e contratos de busca
         run: |
           node tests/people-capacity/operational-benchmark.mjs
