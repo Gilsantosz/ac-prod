@@ -4,7 +4,11 @@ O preparador `tests/load/leoflow-capacity-prepare-run.mjs` cria um corpus paread
 
 ## Arquivos e população
 
-Com quatro produtores PCP e quatro CSV, o período padrão de 60 segundos representa oito arquivos novos por minuto. Cada CSV está vinculado ao batch do PCP correspondente daquela chegada. O preparador cria somente o batch e o job em `receiving`, sem transferir original, linhas normalizadas ou aceitar o trabalho. Durante a rodada, o PCP envia/aceita e o CSV pareado pode aguardar o PCP completo no executor durável. Não há segunda composição canônica preparada só para servir ao CSV.
+Com quatro produtores PCP e quatro CSV, o período padrão de 60 segundos representa oito arquivos novos por minuto. Cada CSV está vinculado ao batch do PCP correspondente daquela chegada. O contrato real de `create_pcp_import_batch` exige que o arquivo original já esteja no Storage `productive-backups` e pertença ao ator autenticado. O primeiro preparo remoto sem esse upload falhou no guard antes do INSERT; a reconciliação pelo path exato encontrou zero batches, objetos e jobs, e o diário foi preservado.
+
+O modo remoto disponível é um **canário de integração explicitamente limitado a até 60 s, volumes de 1k e quatro pares**, ativado por `--prearchive-original-canary`. Ele transfere e lê de volta o original com verificação SHA-256 durante o preparo, registrando bytes/tempo separadamente, e só então cria batch/job em `receiving`. Não envia partes duráveis/normalizadas nem aceita o trabalho no setup. A rodada mede essas partes, aceitação, consumidor, CSV pareado e imagens. O plano medido não tenta reenviar o objeto já arquivado. `original_archive_measured:false` e as limitações acompanham manifest e relatório; esse canário não comprova o perfil completo de chegada PCP.
+
+Para o ensaio nominal completo de 30/60 minutos, ainda é necessário mover upload original, criação/begin e registro da expectativa para a chegada do produtor e transmitir apenas o recibo de batch/job ao CSV e ao monitor. O preparador recusa mutações remotas nesse modo enquanto esse caminho não estiver implementado. A tabela abaixo continua sendo planejamento de população/custo, sem comprovação de execução. Não há segunda composição canônica preparada só para servir ao CSV.
 
 | Duração | Período por produtor | Arquivos PCP novos | CSVs pareados | Peças originais se cada batch tiver 1k | Peças originais com volumes 1k/5k/10k/20k distribuídos igualmente |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -29,9 +33,9 @@ node tests/load/leoflow-capacity-prepare-run.mjs --mode plan \
   --max-batches 120 --max-pieces 120000 --max-image-bytes 134217728
 ```
 
-Para preparar remotamente, usar o mesmo plano com `--mode prepare`, `--output` privado novo, `--public-key-file` apontando ao arquivo seguro, `--source-sha` completo e os batches A/B já canônicos em `--batch-a`/`--batch-b`. Exige `LEOFLOW_CAPACITY_PREPARE_TARGET=smnsihksrhzbkhcbdjfu`, novo login real de cada ator e marcador com o mesmo SHA instalado. Não passar chave ou senha como argumento. O manifest gerado fica em `fixture.json`; o diário privado preserva batch/job e fase antes de cada mutação.
+Para preparar remotamente o canário, usar `--mode prepare --prearchive-original-canary --duration-seconds 60 --pairs 4 --volumes 1000`, `--output` privado novo, `--public-key-file` apontando ao arquivo seguro, `--source-sha` completo e os batches A/B já canônicos em `--batch-a`/`--batch-b`. Exige `LEOFLOW_CAPACITY_PREPARE_TARGET=smnsihksrhzbkhcbdjfu`, novo login real de cada ator e marcador com o mesmo SHA instalado. Não passar chave ou senha como argumento. O manifest gerado fica em `fixture.json`; o diário privado preserva arquivo/batch/job e fase antes de cada mutação.
 
-Não há retry de criação após ACK incerto. `--resume` só avança entradas comprovadamente ainda em `files_ready` ou já registradas; fases com recibo incerto exigem conciliar o ID exato e revisar o diário. Não apaga batches/fixtures para tentar novamente. A carga é iniciada por comando separado, após o congelamento e os preflights, usando o mesmo período, número de pares e duração planejados.
+Não há retry de upload/criação após ACK incerto. `--resume` só avança entradas comprovadamente em `files_ready`, `original_archived` (upload e readback SHA reconhecidos) ou já registradas; fases com recibo incerto exigem conciliar o path/ID exato e revisar o diário. Não apaga batches/fixtures para tentar novamente. A carga é iniciada por comando separado, após o congelamento e os preflights, usando o mesmo período, número de pares e duração planejados.
 
 ## Oráculo e vínculos a completar
 

@@ -209,6 +209,7 @@ export async function runLoad({manifest,manifestPath,profile,key,confirmation,fe
     delay_ms:Math.round(sample.delayMs),latency_ms:Math.round(sample.latencyMs),receipt_ms:sample.receiptMs===undefined?null:Math.round(sample.receiptMs),uploaded_bytes:sample.uploadedBytes||0,job_duration_ms:sample.kind==='read'?null:Math.round(sample.durationMs||0),code:sample.code,requests:sample.requests||0,request_bytes:sample.requestBytes||0,response_bytes:sample.responseBytes||0,http_429:sample.http429||0}));
   return {format:'leoflow-100-machines-load-v1',recorded_at:new Date().toISOString(),productionWrites:false,target:{classification:manifest.target.classification,project_ref:manifest.target.projectRef},
     fixture_id:manifest.fixtureId,schema_sha:manifest.schemaSha,manifest_sha256:digest(JSON.stringify(manifest)),profile:{...profile,offered_read_actions_per_second:profile.sessions*1000/profile.periodMs},
+    original_archive_measured:manifest.originalArchiveMeasured??null,
     independent_authenticated_readers:profile.sessions,independent_authenticated_actors:sessions.length,auth_setup_ms:Math.round(authSetupMs),reused_independent_auth_sessions:reusedSessions,warmup,
     revision_polling:revisionPolling?{included:true,base_interval_ms:revisionPolling.intervalMs,jitter_ms:revisionPolling.jitterMs??0,nominal_requests_per_second:profile.sessions/(revisionPolling.intervalMs+(revisionPolling.jitterMs??0)/2)*1000,
       interval_plus_request_p95_ms:revisionObservationBudgetMs,revision_detection_budget_passed:revisionObservationWithinBudget,rendered_progress_slo_proven:false}: {included:false},
@@ -222,7 +223,7 @@ export async function runLoad({manifest,manifestPath,profile,key,confirmation,fe
     checkpoint_observations:checkpointObservations,database_clock:{calibrations:clockCalibrations},api_checkpoint_visibility:checkpointVisibility,
     minimum_profile_exercised:profile.sessions>=100&&profile.durationMs>=1800000&&profile.pcp>=4&&profile.csv>=4,
     capacity_certification:'NOT_CERTIFIED_BY_API_HARNESS',
-    limitations:['API generator; browser rendering/interaction/long tasks/memory require desktop and 390 px browser tests during the same run.','Unprimed does not flush database/CDN caches. Client-warmed measures explicit API warm-up only.','Canonical correctness is limited to the independent assertions and seeded scopes recorded in the manifest.','No automatic retry of mutation or lost acknowledgement; recovery/fault scenarios require explicit receipt/checkpoint plans.'],samples:allSamples};
+    limitations:['API generator; browser rendering/interaction/long tasks/memory require desktop and 390 px browser tests during the same run.','Unprimed does not flush database/CDN caches. Client-warmed measures explicit API warm-up only.','Canonical correctness is limited to the independent assertions and seeded scopes recorded in the manifest.','No automatic retry of mutation or lost acknowledgement; recovery/fault scenarios require explicit receipt/checkpoint plans.',...(manifest.profileLimitations||[])],samples:allSamples};
 }
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href) {

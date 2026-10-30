@@ -17,6 +17,10 @@ test('paired preparation has explicit quotas, unique arrivals and no duplicated 
   assert.equal(plan.entries.length,120);assert.equal(plan.totals.potentialOriginalPieces,120000);assert.equal(plan.pcpCsvShareOneBatch,true);
   assert.equal(new Set(plan.entries.map(e=>e.arrivalKey)).size,120);assert.equal(plan.industrialEffectsBeforeLoad,0);
   assert.equal(plan.totals.images,240);assert.ok(plan.totals.imageBytes>=120*524288);
+  assert.equal(plan.originalArchiveMode,'arrival_required');
+  assert.throws(()=>planCapacityRun({parentFixture:'capacity-parent',runLabel:'r30',prearchiveOriginalCanary:true,durationMs:120000}),/limited/);
+  assert.throws(()=>planCapacityRun({parentFixture:'capacity-parent',runLabel:'big',prearchiveOriginalCanary:true,durationMs:60000,volumes:[5000]}),/limited/);
+  assert.throws(()=>durablePcpPlan({originalPrearchived:true}),/prepared canary/);
 });
 
 test('only registered staging batches publish routes atomically; forged actors, foreign batches and cleanup drift fail closed',async()=>{
@@ -78,7 +82,7 @@ test('only registered staging batches publish routes atomically; forged actors, 
   }finally{await db.close();await rm(folder,{recursive:true,force:true});}
 });
 
-test('paired preparer creates receiving receipts only; measured PCP uploads both assets, verifies bytes and persists real B1',async()=>{
+test('canary preparer archives and verifies the owned original before canonical create; measured PCP skips that upload and verifies both images/B1',async()=>{
   const folder=await mkdtemp('/private/tmp/leoflow-pairing-conformance-'),dir=join(folder,'accounts'),out=join(folder,'run');await mkdir(dir);
   const sectors=[{id:randomUUID(),letter:'A'},{id:randomUUID(),letter:'B'}],aliases=[...Array.from({length:200},(_,i)=>`reader-${String(i+1).padStart(3,'0')}`),...Array.from({length:4},(_,i)=>`pcp-${i+1}`),...Array.from({length:4},(_,i)=>`csv-${i+1}`),'canonical-observer'];
   const actors=aliases.map((alias,index)=>({alias,id:randomUUID(),kind:alias.startsWith('reader')?'reader':alias.startsWith('pcp')?'pcp':alias.startsWith('csv')?'csv':'observer',sectorId:sectors[index%2].id}));
@@ -91,10 +95,20 @@ test('paired preparer creates receiving receipts only; measured PCP uploads both
     if(path==='/auth/v1/token'){const a=actors.find(a=>a.alias===JSON.parse(options.body).email),claims={sub:a.id,session_id:randomUUID(),role:'authenticated'};return json({user:{id:a.id},access_token:`x.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.x`,refresh_token:'private-refresh',expires_in:3600});}
     if(path==='/auth/v1/user')return json({id:JSON.parse(Buffer.from(options.headers.Authorization.split('.')[1],'base64url')).sub});
     if(path.endsWith('register_leoflow_load_run_v1'))return json({registered:true});
-    if(path.endsWith('create_pcp_import_batch'))return json({id:batch});
+    if(path.endsWith('create_pcp_import_batch')){
+      const body=JSON.parse(options.body),subject=JSON.parse(Buffer.from(options.headers.Authorization.split('.')[1],'base64url')).sub;
+      const archive=objects.get('/storage/v1/object/productive-backups/'+body.p_file.raw_xml_storage_path);
+      // Match the real canonical prerequisite; the old permissive mock hid it.
+      if(!archive||archive.owner!==subject)return json({code:'22023',message:'Owned original required'},400);
+      assert.equal(archive.verified,true);return json({id:batch});
+    }
     if(path.endsWith('begin_pcp_file_job_v1'))return json({job_id:job,state:'receiving',durable:false});
     if(path.endsWith('register_leoflow_load_batch_v1')){const body=JSON.parse(options.body);assert.equal(body.p_batch_id,batch);assert.equal(body.p_expectation.images.length,2);assert.ok(body.p_expectation.images.some(i=>i.bytes>=524288));return json({registered:true});}
-    if(path.startsWith('/storage/v1/object/')){if(options.method==='GET')return new Response(objects.get(path.replace('/authenticated/','/')));objects.set(path,options.body);return json({Key:'retained-original'});}
+    if(path.startsWith('/storage/v1/object/')){
+      if(options.method==='GET'){const value=objects.get(path.replace('/authenticated/','/'));value.verified=true;return new Response(value.bytes);}
+      if(objects.has(path))return json({code:'Duplicate'},409);
+      objects.set(path,{bytes:options.body,owner:JSON.parse(Buffer.from(options.headers.Authorization.split('.')[1],'base64url')).sub,verified:false});return json({Key:'retained-original'});
+    }
     if(path.endsWith('stage_pcp_file_job_part_v1')){assert.equal(JSON.parse(options.body).p_job_id,job);return json({job_id:job});}
     if(path.endsWith('accept_pcp_file_job_v1'))return json({job_id:job,durable:true});
     if(path.endsWith('get_file_job_v1'))return json({job_id:job,kind:'pcp',batch_id:batch,state:'completed',processed:1000,total:1000,updated_at:new Date().toISOString(),completed_at:new Date().toISOString()});
@@ -108,15 +122,23 @@ test('paired preparer creates receiving receipts only; measured PCP uploads both
   const previous=process.env.LEOFLOW_CAPACITY_PREPARE_TARGET;process.env.LEOFLOW_CAPACITY_PREPARE_TARGET=project;
   try{
     await writeFile(join(dir,'app-manifest-209.json'),JSON.stringify({project_ref:project,run_tag:'capacity-parent',actors,sectors}),{mode:0o600});await writeFile(join(dir,'accounts-209.private.json'),JSON.stringify(credentials),{mode:0o600});await writeFile(join(dir,'key.json'),JSON.stringify({project_ref:project,publishable_key:key}),{mode:0o600});
-    const plan=planCapacityRun({parentFixture:'capacity-parent',runLabel:'mock',durationMs:1000,producerPeriodMs:1000,pairs:1});
+    const unavailable=planCapacityRun({parentFixture:'capacity-parent',runLabel:'mock',durationMs:1000,producerPeriodMs:1000,pairs:1});
+    await assert.rejects(prepareCapacityRun({directory:dir,outputDirectory:out,publicKeyFile:join(dir,'key.json'),sourceSha:source,batchA:randomUUID(),batchB:randomUUID(),plan:unavailable,fetcher}),/full arrival-time preparation is not implemented/);assert.equal(requests.length,0);
+    const plan=planCapacityRun({parentFixture:'capacity-parent',runLabel:'mock',durationMs:1000,producerPeriodMs:1000,pairs:1,prearchiveOriginalCanary:true});
     const result=await prepareCapacityRun({directory:dir,outputDirectory:out,publicKeyFile:join(dir,'key.json'),sourceSha:source,batchA:randomUUID(),batchB:randomUUID(),plan,fetcher});
     assert.equal(result.receiving_unaccepted,1);assert.equal(result.accepted_jobs,0);assert.equal(result.industrial_effects,0);
-    assert.equal(requests.some(p=>p.startsWith('/storage/')||p.endsWith('stage_pcp_file_job_part_v1')||p.endsWith('accept_pcp_file_job_v1')||p.endsWith('queue_external_packaging_preview_v1')),false);
+    assert.equal(requests.some(p=>p.endsWith('stage_pcp_file_job_part_v1')||p.endsWith('accept_pcp_file_job_v1')||p.endsWith('queue_external_packaging_preview_v1')),false);
+    assert.equal(result.original_archive_measured,false);assert.ok(result.archive_setup_bytes>0);assert.ok(result.archive_setup_duration_ms>0);
+    assert.ok(result.profile_limitations.some(value=>value.includes('does not measure')));
+    const archiveUploadsBefore=requests.filter(p=>p.startsWith('/storage/v1/object/productive-backups/')).length;assert.equal(archiveUploadsBefore,1);
     const state=JSON.parse(await readFile(join(out,'preparation.private.json'),'utf8')),context=JSON.parse(await readFile(state.entries[0].contextFile,'utf8')),a=actors.find(a=>a.alias==='pcp-1');
     const session=await createSession({origin:`https://${project}.supabase.co`,key,sectorId:a.sectorId,credential:credentials[a.alias],fetcher});
-    const measured=await executePlan(durablePcpPlan({prepared:true}),{origin:`https://${project}.supabase.co`,key,session,context:{fixtureId:plan.fixtureId,resource:context},fetcher,timeoutMs:10000});
+    const manifest=JSON.parse(await readFile(join(out,'fixture.json'),'utf8'));assert.equal(manifest.originalArchiveMeasured,false);assert.equal(context.originalArchive.verified,true);
+    const measured=await executePlan(manifest.producers.pcp.plan,{origin:`https://${project}.supabase.co`,key,session,context:{fixtureId:plan.fixtureId,resource:context},fetcher,timeoutMs:10000});
     assert.equal(measured.success,true,measured.code);assert.equal(images.size,2);assert.equal(measured.checkpoints.length,1);assert.equal(measured.checkpoints[0].processed,1000);
     assert.equal([...images.values()].every(i=>i.diagram_analysis.status==='detected'&&i.diagram_analysis.sides[0]==='top'),true);
     assert.equal(requests.filter(p=>p.endsWith('create_pcp_import_batch')).length,1);assert.equal(requests.filter(p=>p.endsWith('begin_pcp_file_job_v1')).length,1);
+    assert.equal(requests.filter(p=>p.startsWith('/storage/v1/object/productive-backups/')).length,archiveUploadsBefore);
+    assert.ok(measured.operations.some(o=>o.name==='stage-pcp-original-part'));assert.ok(measured.operations.some(o=>o.name==='stage-pcp-rows-part'));
   }finally{if(previous===undefined)delete process.env.LEOFLOW_CAPACITY_PREPARE_TARGET;else process.env.LEOFLOW_CAPACITY_PREPARE_TARGET=previous;await rm(folder,{recursive:true,force:true});}
 });

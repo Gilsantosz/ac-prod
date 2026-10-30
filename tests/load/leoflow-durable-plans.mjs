@@ -4,11 +4,12 @@ const terminal={path:'state',equals:'completed',terminalFailures:['failed','conf
 
 /** Only transport adapters: the real existing PCP commit/reconciliation engines
  * make every industrial decision on the server. These plans do not write pieces. */
-export function durablePcpPlan({includeImages=true,prepared=false}={}){
+export function durablePcpPlan({includeImages=true,prepared=false,originalPrearchived=false}={}){
+  if(originalPrearchived&&!prepared)throw new Error('Prearchived originals require explicitly prepared canary receipts.');
   const batch=()=>prepared?value('resource.id'):value('batchId'),job=()=>prepared?value('resource.jobId'):value('jobId');
   const batchPath=prepared?'resource.id':'batchId',keyPath=prepared?'resource.arrivalKey':'requestKey';
   return {name:'durable-pcp-file',fileClass:'pcp',timeoutMs:900000,steps:[
-    {name:'archive-pcp-original',path:`/storage/v1/object/productive-backups/{{fixtureId}}/{{${keyPath}}}/composition.tsv`,method:'POST',rawFile:value('resource.originalFile'),sha256:value('resource.originalSha256'),maxBytes:12*1024*1024,contentType:'text/tab-separated-values',expect:{status:200}},
+    ...(!originalPrearchived?[{name:'archive-pcp-original',path:`/storage/v1/object/productive-backups/{{fixtureId}}/{{${keyPath}}}/composition.tsv`,method:'POST',rawFile:value('resource.originalFile'),sha256:value('resource.originalSha256'),maxBytes:12*1024*1024,contentType:'text/tab-separated-values',expect:{status:200}}]:[]),
     ...(!prepared?[
     rpc('create_pcp_import_batch',{p_file:{file_name:'composition.tsv',general_lot_code:value('resource.generalLotCode'),file_size:value('resource.originalBytes'),source_format:'tsv',total_lines:value('resource.volume'),valid_lines:value('resource.volume'),raw_xml_storage_path:'{{fixtureId}}/{{requestKey}}/composition.tsv'}},{capture:{batchId:'id'}}),
     rpc('begin_pcp_file_job_v1',{p_batch_id:value('batchId'),p_file_hash:value('resource.originalSha256'),p_file_bytes:value('resource.originalBytes'),p_rows:value('resource.volume'),p_metadata:value('resource.metadata')},{capture:{jobId:'job_id'}}),

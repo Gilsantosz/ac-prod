@@ -1,0 +1,22 @@
+{
+  "recorded_at": "2026-10-30T14:37:06Z",
+  "repository": "Gilsantosz/ac-prod",
+  "source_sha": "b3205cd8d76a5973b3083f89d8372796078fdd76",
+  "pull_request": "https://github.com/Gilsantosz/ac-prod/pull/292",
+  "pr_workflow_runs": 18,
+  "pr_workflow_runs_completed_failure": 18,
+  "release_run": {
+    "id": 41072200551,
+    "url": "https://github.com/Gilsantosz/ac-prod/actions/runs/41072200551",
+    "contract_job_id": 124118914163,
+    "job_url": "https://github.com/Gilsantosz/ac-prod/actions/runs/41072200551/job/124118914163",
+    "started_steps": 0,
+    "annotation_level": "failure",
+    "annotation": "The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings",
+    "downstream_quality_database_build_publish": "skipped"
+  },
+  "interpretation": "Infrastructure/account gate blocked execution; this is not a passing CI result or evidence of a failed code assertion.",
+  "billing_changed": false,
+  "gate_bypassed": false,
+  "production_deployed": false
+}
