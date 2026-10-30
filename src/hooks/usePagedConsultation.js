@@ -40,7 +40,7 @@ export function usePagedConsultation({ enabled, sector, kind, id, summary, missi
     enabled: Boolean(enabled && summary?.found && summary.revision != null && (page === 1 || after != null)),
     retry: (count, error) => error?.revisionChanged || /CONSULTATION_REVISION_CHANGED/.test(error?.message || '') ? false : retryConsultationRead(count, error),
     retryDelay: consultationReadRetryDelay, staleTime: 15000, gcTime: 120000, refetchOnWindowFocus: false,
-    meta: { manualRecoveryOnError: true, minRefreshIntervalMs: 10000 },
+    meta: { manualRecoveryOnError: true, minRefreshIntervalMs: 10000, consultationRevisionManaged: true },
   });
   useEffect(() => {
     if (!enabled || !query.data?.has_more || query.data.next_after == null) return;

@@ -179,6 +179,7 @@ export async function runLoad({manifest,manifestPath,profile,key,confirmation,fe
   })();
   const revisionPolling=manifest.revisionPolling;
   const scheduled=arrivalSchedule({...profile,...(revisionPolling?{revisionPollMs:revisionPolling.intervalMs,revisionPollJitterMs:revisionPolling.jitterMs??0}:{})});
+  const dispatchStartedAt=performance.now();
   const dispatch=await dispatchArrivals(scheduled,async event=>{
     const readerEvent=event.kind==='read'||event.kind==='revision';
     const actor=readerEvent?manifest.readers[event.slot]:manifest.producers[event.kind].actors[event.slot];
@@ -194,11 +195,12 @@ export async function runLoad({manifest,manifestPath,profile,key,confirmation,fe
     if(plan.fileClass){const actual=plan.fileClass==='pcp'?selectedResource.originalSha256:selectedResource.csv?.[plan.fixtureVariant]?.sha256;
       if(actual!==selectedResource.sourceFileSha256)throw new Error('Nominal file source binding does not match the immutable fixture context.');}
     const context={...observerContext,resource:selectedResource,iteration:event.sequence,actorSlot:event.slot,requestKey:randomUUID()};
-    const result=!readerEvent&&arrivalController?await arrivalController.execute({event,plan,session:sessionByCredential.get(actor.credential),context}):readerEvent&&readExecutor?await readExecutor({session:sessionByCredential.get(actor.credential),resource:selectedResource,plan,forceOpening:event.phase==='burst',revisionPoll:event.kind==='revision',context}):await executePlan(plan,{origin,key,session:sessionByCredential.get(actor.credential),
+    const result=!readerEvent&&arrivalController?await arrivalController.execute({event,plan,session:sessionByCredential.get(actor.credential),context}):readerEvent&&readExecutor?await readExecutor({session:sessionByCredential.get(actor.credential),resource:selectedResource,plan,forceOpening:event.phase==='burst',revisionPoll:event.kind==='revision',offeredAtMs:event.offeredAtMs,context}):await executePlan(plan,{origin,key,session:sessionByCredential.get(actor.credential),
       context,
       baseDir,fetcher,readOnly:readerEvent,timeoutMs:readerEvent?(manifest.readTimeoutMs||15000):900000});
     return {...publicResult(result),action:result.action||plan.name};
   },{maxInFlight:manifest.maxInFlight||500,maxDelayMs:manifest.maxGeneratorDelayMs||1000,onSample:sample=>{if(sample.kind==='pcp'&&!sample.success)arrivalController?.failArrival(sample,sample.code||'paired_pcp_failed');}});
+  const dispatchFinishedAt=performance.now();
   workloadDone=true;await observerLoop;
   const drainStarted=performance.now();
   let finalQueue=await sampleQueue();
@@ -207,7 +209,10 @@ export async function runLoad({manifest,manifestPath,profile,key,confirmation,fe
   }
   const canonical=await observe(manifest.integrity.after,baseline.context||{});
   const isolationAfter=await checkIsolation();
-  const byKind=Object.fromEntries(['read','revision','pcp','csv'].map(kind=>[kind,summarize(dispatch.samples.filter(sample=>sample.kind===kind))]));
+  const revisionSamples=dispatch.samples.filter(sample=>sample.kind==='revision');
+  const eligibleRevisionSamples=revisionSamples.filter(sample=>!sample.gated);
+  const snapshotCoverage=readExecutor?.telemetry({startedAt:dispatchStartedAt,finishedAt:dispatchFinishedAt})||[];
+  const byKind=Object.fromEntries(['read','revision','pcp','csv'].map(kind=>[kind,summarize(kind==='revision'?eligibleRevisionSamples:dispatch.samples.filter(sample=>sample.kind===kind))]));
   const byAction=Object.fromEntries([...new Set(dispatch.samples.filter(sample=>sample.kind==='read').map(sample=>sample.action||'not_started'))].map(name=>[name,summarize(dispatch.samples.filter(sample=>sample.kind==='read'&&(sample.action||'not_started')===name))]));
   const operations=dispatch.samples.flatMap(sample=>sample.operations||[]);
   const byHttpOperation=Object.fromEntries([...new Set(operations.map(operation=>operation.name))].map(name=>[name,summarize(operations.filter(operation=>operation.name===name))]));
@@ -223,14 +228,15 @@ export async function runLoad({manifest,manifestPath,profile,key,confirmation,fe
   const checkpointVisibility=deriveCheckpointVisibility({observations:checkpointObservations,calibrations:clockCalibrations,expectedCompletions});
   const reads=byKind.read;
   const readSlos=evaluateReadSlos({aggregate:reads,byAction,byReadOperation,actionNames:[...manifest.actions,...(manifest.openingPlan?[manifest.openingPlan]:[])].map(action=>action.name),requiredOperations});
-  const revisionActions=Object.fromEntries([...new Set(dispatch.samples.filter(s=>s.kind==='revision').map(s=>s.action||'not_started'))].map(name=>[name,summarize(dispatch.samples.filter(s=>s.kind==='revision'&&(s.action||'not_started')===name))]));
-  const revisionP95=Object.values(revisionActions).some(a=>a.p95_ms===null)?null:Math.max(0,...Object.values(revisionActions).map(a=>a.p95_ms));
+  const revisionActions=Object.fromEntries([...new Set(eligibleRevisionSamples.map(s=>s.action||'not_started'))].map(name=>[name,summarize(eligibleRevisionSamples.filter(s=>(s.action||'not_started')===name))]));
+  const revisionP95=Object.values(revisionActions).length===0||Object.values(revisionActions).some(a=>a.p95_ms===null)?null:Math.max(0,...Object.values(revisionActions).map(a=>a.p95_ms));
   const revisionObservationBudgetMs=revisionPolling&&revisionP95!==null?revisionPolling.intervalMs+(revisionPolling.jitterMs??0)+revisionP95:null;
   const revisionObservationWithinBudget=!revisionPolling||(byKind.revision.started>0&&byKind.revision.failed===0&&byKind.revision.dropped===0&&revisionObservationBudgetMs!==null&&revisionObservationBudgetMs<=5000);
   const pass=readSlos.passed&&revisionObservationWithinBudget&&
     byKind.pcp.failed===0&&byKind.pcp.dropped===0&&byKind.csv.failed===0&&byKind.csv.dropped===0&&canonical.success&&queueErrors.length===0&&Boolean(finalQueue)&&finalQueue.queued+finalQueue.processing===0&&
     ['pcp','csv'].every(kind=>profile[kind]===0||(receipts[kind].failed===0&&receipts[kind].p95_ms!==null&&receipts[kind].p95_ms<=2000))&&isolationAfter.every(check=>check.passed);
   const allSamples=dispatch.samples.map(sample=>({kind:sample.kind,phase:sample.phase,slot:sample.slot,sequence:sample.sequence,action:sample.action,started:sample.started,finished:sample.finished,success:sample.success,
+    gated:Boolean(sample.gated),gate_reason:sample.gateReason||null,shared_initial:Boolean(sample.sharedInitial),shared_initial_wait_ms:Math.round(sample.sharedInitialWaitMs||0),
     delay_ms:Math.round(sample.delayMs),latency_ms:Math.round(sample.latencyMs),receipt_ms:sample.receiptMs===undefined?null:Math.round(sample.receiptMs),uploaded_bytes:sample.uploadedBytes||0,job_duration_ms:sample.kind==='read'?null:Math.round(sample.durationMs||0),code:sample.code,requests:sample.requests||0,request_bytes:sample.requestBytes||0,response_bytes:sample.responseBytes||0,http_429:sample.http429||0}));
   return {format:'leoflow-100-machines-load-v1',recorded_at:new Date().toISOString(),productionWrites:false,target:{classification:manifest.target.classification,project_ref:manifest.target.projectRef},
     fixture_id:manifest.fixtureId,schema_sha:manifest.schemaSha,manifest_sha256:digest(JSON.stringify(manifest)),profile:{...profile,offered_read_actions_per_second:profile.sessions*1000/profile.periodMs},
@@ -238,9 +244,15 @@ export async function runLoad({manifest,manifestPath,profile,key,confirmation,fe
     paired_arrival_receipts:arrivalController?.receipts||[],
     independent_authenticated_readers:profile.sessions,independent_authenticated_actors:sessions.length,auth_setup_ms:Math.round(authSetupMs),reused_independent_auth_sessions:reusedSessions,warmup,
     revision_polling:revisionPolling?{included:true,base_interval_ms:revisionPolling.intervalMs,jitter_ms:revisionPolling.jitterMs??0,nominal_requests_per_second:profile.sessions/(revisionPolling.intervalMs+(revisionPolling.jitterMs??0)/2)*1000,
+      offered_poll_arrivals:revisionSamples.length,gated_before_initial_revision:revisionSamples.filter(s=>s.gated).length,
+      eligible_poll_arrivals:eligibleRevisionSamples.filter(s=>s.started).length,dropped_poll_arrivals:revisionSamples.filter(s=>!s.started).length,
+      actual_revision_http_requests:eligibleRevisionSamples.flatMap(s=>s.operations||[]).filter(o=>o.readOperation==='revision').length,
+      scopes_with_initial_revision:snapshotCoverage.filter(s=>s.initial_revision_ready).length,
+      scopes_with_post_ready_poll:snapshotCoverage.filter(s=>s.eligible_polls_after_ready>0).length,
+      initial_snapshot_coverage:snapshotCoverage,
       interval_plus_request_p95_ms:revisionObservationBudgetMs,revision_detection_budget_passed:revisionObservationWithinBudget,rendered_progress_slo_proven:false}: {included:false},
     elapsed_ms:Math.round(dispatch.elapsedMs),by_kind:byKind,by_action:byAction,by_http_operation:byHttpOperation,by_required_read_operation:byReadOperation,raw_required_read_attempts:rawReadAttempts,required_read_slos:readSlos,by_revision_action:revisionActions,durable_receipts:receipts,durable_receipt_phases:receiptPhases,
-    read_recovery:{transient_revision_errors:dispatch.samples.reduce((n,s)=>n+(s.transientRevisionErrors||0),0),controlled_resnapshots:dispatch.samples.reduce((n,s)=>n+(s.controlledResnapshots||0),0),latency_basis:'Original offered arrival through coherent final result; raw failed attempts retained separately.'},
+    read_recovery:{transient_revision_errors:dispatch.samples.reduce((n,s)=>n+(s.transientRevisionErrors||0),0),controlled_resnapshots:dispatch.samples.reduce((n,s)=>n+(s.controlledResnapshots||0),0),shared_initial_arrivals:dispatch.samples.filter(s=>s.kind==='read'&&s.sharedInitial).length,latency_basis:'Original offered arrival through coherent final result, including shared-initial waits; each physical HTTP attempt is counted once. Gated pre-summary polls are separate and are never successful HTTP samples.'},
     completed_jobs_per_second:{pcp:byKind.pcp.succeeded/(dispatch.elapsedMs/1000),csv:byKind.csv.succeeded/(dispatch.elapsedMs/1000)},
     measured_read_actions_per_second:reads.started/(dispatch.elapsedMs/1000),requests_per_read_action:reads.started?reads.request_count/reads.started:null,
     queue:{samples:queueSamples,errors:queueErrors,final:finalQueue,peak_queued:queueSamples.reduce((peak,sample)=>Math.max(peak,sample.queued),0),drain_ms:Math.round(performance.now()-drainStarted)},

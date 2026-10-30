@@ -4,7 +4,7 @@ O preparador `tests/load/leoflow-capacity-prepare-run.mjs` cria um corpus paread
 
 ## Arquivos e população
 
-Com quatro produtores PCP e quatro CSV, o período padrão de 60 segundos representa oito arquivos novos por minuto. Cada CSV está vinculado ao batch do PCP correspondente daquela chegada. O contrato real de `create_pcp_import_batch` exige que o arquivo original já esteja no Storage `productive-backups` e pertença ao ator autenticado. O primeiro preparo remoto sem esse upload falhou no guard antes do INSERT; a reconciliação pelo path exato encontrou zero batches, objetos e jobs, e o diário foi preservado.
+O perfil nominal confirmado pelo usuário é **um arquivo novo a cada dez minutos por usuário**, com quatro produtores PCP e quatro CSV: `producerPeriodMs=600000` ou `--producer-period-seconds 600`. São quatro PCPs e quatro CSVs novos por intervalo de dez minutos, mantendo 100 leitores, 20 ações humanas/s e aproximadamente 24,4 polls leves de revisão/s. Os parâmetros antigos de um arquivo por minuto pertencem ao planejamento de estresse e aos registros históricos; não representam a taxa nominal confirmada. Cada CSV está vinculado ao batch do PCP correspondente daquela chegada. O contrato real de `create_pcp_import_batch` exige que o arquivo original já esteja no Storage `productive-backups` e pertença ao ator autenticado. O primeiro preparo remoto sem esse upload falhou no guard antes do INSERT; a reconciliação pelo path exato encontrou zero batches, objetos e jobs, e o diário foi preservado.
 
 O modo remoto disponível é um **canário de integração explicitamente limitado a até 60 s, volumes de 1k e quatro pares**, ativado por `--prearchive-original-canary`. Ele transfere e lê de volta o original com verificação SHA-256 durante o preparo, registrando bytes/tempo separadamente, e só então cria batch/job em `receiving`. Não envia partes duráveis/normalizadas nem aceita o trabalho no setup. A rodada mede essas partes, aceitação, consumidor, CSV pareado e imagens. O plano medido não tenta reenviar o objeto já arquivado. `original_archive_measured:false` e as limitações acompanham manifest e relatório; esse canário não comprova o perfil completo de chegada PCP.
 
@@ -12,12 +12,12 @@ Para o ensaio nominal completo de 30/60 minutos, usar `leoflow-capacity-prepare-
 
 | Duração | Período por produtor | Arquivos PCP novos | CSVs pareados | Peças originais se cada batch tiver 1k | Peças originais com volumes 1k/5k/10k/20k distribuídos igualmente |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 30 min | 60 s | 120 | 120 | 120.000 | 1.080.000 |
-| 60 min | 60 s | 240 | 240 | 240.000 | 2.160.000 |
-| 30 min | 300 s | 24 | 24 | 24.000 | 216.000 |
-| 60 min | 300 s | 48 | 48 | 48.000 | 432.000 |
+| 30 min, nominal | 600 s | 12 | 12 | 12.000 | 108.000 |
+| 60 min, nominal | 600 s | 24 | 24 | 24.000 | 216.000 |
+| 30 min, estresse histórico | 60 s | 120 | 120 | 120.000 | 1.080.000 |
+| 60 min, estresse histórico | 60 s | 240 | 240 | 240.000 | 2.160.000 |
 
-São valores de planejamento, sem escrita remota. Na distribuição igual dos quatro volumes, os originais PCP somam aproximadamente 252 MB para 30 minutos no período de 60 s, e 505 MB para 60 minutos. Duas imagens por PCP acrescentam aproximadamente 93 MB e 187 MB. Isso exclui bytea/partes duráveis, linhas normalizadas, peças, índices, projeções e evidências. Antes de provisionar essa população, registrar o armazenamento disponível e os limites do branch existente. O preparador bloqueia antes de qualquer mutação quando excede `maxBatches`, `maxPieces`, `maxOriginalBytes` ou `maxImageBytes`; não cria plano ou infraestrutura pagos. O cálculo está em `evidence-20261029-100-machines/capacity-test/run-preparation-budget.json`.
+São valores de planejamento, sem escrita remota. No perfil nominal, distribuindo igualmente os quatro volumes, os originais PCP somam aproximadamente 25,2 MB em 30 minutos e 50,5 MB em 60 minutos. Duas imagens por PCP acrescentam aproximadamente 9,3 MB e 18,7 MB. Isso exclui bytea/partes duráveis, linhas normalizadas, peças, índices, projeções e evidências. Antes de provisionar essa população, registrar o armazenamento disponível e os limites do branch existente. O preparador bloqueia antes de qualquer mutação quando excede `maxBatches`, `maxPieces`, `maxOriginalBytes` ou `maxImageBytes`; não cria plano ou infraestrutura pagos. O orçamento antigo de um arquivo/minuto continua preservado em `evidence-20261029-100-machines/capacity-test/run-preparation-budget.json`, com a respectiva taxa histórica.
 
 Preparar um corpus versionado e imutável por rodada, ator e chegada. `makeSyntheticFiles` já diferencia lote, pedido, códigos longos e hash por `runTag`, volume e versão. Cada `contextFile` precisa ter SHA-256 verificado pelo manifest; `resources.length` deve cobrir todas as chegadas daquele produtor. Repetir arquivos em ciclo não comprova processamento sustentado e permanece bloqueado no perfil nominal.
 
@@ -28,9 +28,9 @@ O modo `plan` é local. Exemplo de planejamento de 30 minutos em 1k, ainda sujei
 ```sh
 node tests/load/leoflow-capacity-prepare-run.mjs --mode plan \
   --directory /private/tmp/leoflow-capacity-fixture-20261030 \
-  --run-label r30a --duration-seconds 1800 --producer-period-seconds 60 \
+  --run-label r30a --duration-seconds 1800 --producer-period-seconds 600 \
   --pairs 4 --volumes 1000 --scenario few_missing \
-  --max-batches 120 --max-pieces 120000 --max-image-bytes 134217728
+  --max-batches 12 --max-pieces 12000 --max-image-bytes 16777216
 ```
 
 Para preparar remotamente o canário, usar `--mode prepare --prearchive-original-canary --duration-seconds 60 --pairs 4 --volumes 1000`, `--output` privado novo, `--public-key-file` apontando ao arquivo seguro, `--source-sha` completo e os batches A/B já canônicos em `--batch-a`/`--batch-b`. Exige `LEOFLOW_CAPACITY_PREPARE_TARGET=smnsihksrhzbkhcbdjfu`, novo login real de cada ator e marcador com o mesmo SHA instalado. Não passar chave ou senha como argumento. O manifest gerado fica em `fixture.json`; o diário privado preserva arquivo/batch/job e fase antes de cada mutação.
@@ -44,9 +44,9 @@ node tests/load/leoflow-capacity-prepare-arrivals.mjs \
   --directory /private/tmp/leoflow-capacity-fixture-20261030 \
   --output /private/tmp/leoflow-arrivals-SHA-r30a \
   --source-sha SHA_COMPLETO_COM_MARCADOR_INSTALADO --run-label r30a \
-  --duration-seconds 1800 --producer-period-seconds 60 --pairs 4 --volumes 1000 \
-  --scenario few_missing --max-batches 120 --max-pieces 120000 \
-  --max-image-bytes 134217728 --batch-a UUID_A --batch-b UUID_B
+  --duration-seconds 1800 --producer-period-seconds 600 --pairs 4 --volumes 1000 \
+  --scenario few_missing --max-batches 12 --max-pieces 12000 \
+  --max-image-bytes 16777216 --batch-a UUID_A --batch-b UUID_B
 ```
 
 O mesmo runner `leoflow-100-machines.mjs` identifica `pairedArrival` no manifest e ativa o controlador. O preflight registra o subrun com o SHA vigente e verifica o marcador, isolamento e baseline antes da carga. O journal `arrival-receipts.jsonl`, criado com permissão 0600 e sem sobrescrita, guarda apenas IDs sintéticos, source/run, path/hash e horários. `phase:attempt` é persistida antes do primeiro upload, `batch_created` antes do begin e `receiving` após o begin; depois do registro da expectativa há `registered`. Se o ACK de criação se perder, path/hash permitem conciliação exata; se o begin falhar após uma criação reconhecida, o batch conhecido já está preservado. Há um único prazo máximo por ação desde sua chegada, incluindo a espera CSV e todas as fases PCP. Nenhuma credencial é compartilhada entre produtores ou gravada no journal. `paired_arrival_receipts` preserva esses registros no relatório. Um observador de DOM dinâmico deve aceitar somente recibos `registered` da allowlist de ator/arrival, mesmo run/SHA, e não reaproveitar IDs de outra rodada. O browser do canário pré-arquivado usa IDs imutáveis já no manifest; esse caminho continua separado.

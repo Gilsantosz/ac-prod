@@ -151,7 +151,8 @@ export default function OrderConsultation() {
     queryFn: ({ signal }) => (pagedReads ? loadOrderConsultationInitial : loadOrderConsultation)({kind,id,...(fromPcp ? {source:'pcp'} : {})}, sector.id, signal),
     enabled: Boolean(sector?.id && validTarget), retry: retryConsultationRead, retryDelay: consultationReadRetryDelay, staleTime: 15000, gcTime: 120000,
     refetchOnWindowFocus: false,
-    meta: { manualRecoveryOnError: true, minRefreshIntervalMs: 10_000 },
+    meta: { manualRecoveryOnError: true, minRefreshIntervalMs: 10_000,
+      ...(pagedReads ? { consultationRevisionManaged: true } : {}) },
   });
   const ongoing = useQuery({
     queryKey: ['order-consultation-ongoing-lots', sector?.id, sector?.generation, lotPage.after],

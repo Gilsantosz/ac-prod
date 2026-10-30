@@ -6,6 +6,10 @@ export const COLLECTION_QUERY_REFRESH_INTERVAL_MS = 750;
 const invalidators = new WeakMap();
 
 function matchesFilter(query, filter) {
+  // Resource revision polling owns V2 composition freshness. A generic remote
+  // batch notification must not schedule a second expensive initial snapshot.
+  // Explicit local mutations/manual invalidations leave this filter unset.
+  if (filter.skipRevisionManagedConsultation && query.meta?.consultationRevisionManaged) return false;
   if(filter.untrackedOnly && query.meta?.revisionTracked) return false;
   if(filter.revisionTrackedOnly && !query.meta?.revisionTracked) return false;
   if (filter.queryKey) {

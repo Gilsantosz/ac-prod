@@ -41,7 +41,7 @@ export function useProductionRealtimeSync(options = {}) {
       ) : queryKey[0] === 'operator-shift-kpis' ? (query) => (
         !eventOperator || query.queryKey?.[1] === eventOperator
       ) : undefined;
-      scheduleCollectionQueryInvalidation(queryClient, { queryKey, predicate, forceRefresh },
+      scheduleCollectionQueryInvalidation(queryClient, { queryKey, predicate, forceRefresh, skipRevisionManagedConsultation: true },
         JSON.stringify([queryKey, eventCell, eventMachine, eventOperator]));
     };
     const recoverAllActive = ({untrackedOnly=false}={}) => {
@@ -51,7 +51,7 @@ export function useProductionRealtimeSync(options = {}) {
           return;
         }
         scheduleCollectionQueryInvalidation(queryClient,
-          { queryKey, recoveryOnly: true, untrackedOnly }, JSON.stringify(['recovery', queryKey,untrackedOnly]));
+          { queryKey, recoveryOnly: true, untrackedOnly, skipRevisionManagedConsultation: true }, JSON.stringify(['recovery', queryKey,untrackedOnly]));
       });
     };
     const revisionRecovery = createProductionRevisionRecovery({
@@ -60,7 +60,7 @@ export function useProductionRealtimeSync(options = {}) {
       onFallback: recoverAllActive,
       onTables: tables => { if(tables===null){PRODUCTION_RECOVERY_QUERY_KEYS.forEach(queryKey=>{
         if(queryKey[0]===CONSULTATION_REVISION_QUERY_ROOT){invalidateConsultationRevision(null,{revisionTrackedOnly:true,forceRefresh:true});return;}
-        scheduleCollectionQueryInvalidation(queryClient,{queryKey,revisionTrackedOnly:true,forceRefresh:true},JSON.stringify(['initial-revision',queryKey]));
+        scheduleCollectionQueryInvalidation(queryClient,{queryKey,revisionTrackedOnly:true,forceRefresh:true,skipRevisionManagedConsultation:true},JSON.stringify(['initial-revision',queryKey]));
       });return;}
         if (tables.some(table => CONSULTATION_IDENTIFIER_TABLES.has(table))) invalidateConsultationIdentifierReads();
         // A remote revision obeys each projection's refresh budget. Explicit

@@ -171,6 +171,19 @@ test('full harness conformance: separate logins, scoped RPCs, queue, terminal re
       manifestPath:join(folder,'fixture.json'),profile:{...profile,durationMs:4201,periodMs:5000,pcp:0,csv:0},key:publicKey,confirmation:'disposable:local',fetcher});
     assert.equal(pollingReport.by_kind.read.scheduled,2);assert.equal(pollingReport.by_kind.revision.scheduled,2);
     assert.equal(pollingReport.by_kind.revision.succeeded,2);assert.equal(pollingReport.revision_polling.included,true);
+    assert.equal(pollingReport.revision_polling.offered_poll_arrivals,2);
+    assert.equal(pollingReport.revision_polling.gated_before_initial_revision,0);
+    assert.equal(pollingReport.revision_polling.eligible_poll_arrivals,2);
+    assert.equal(pollingReport.revision_polling.actual_revision_http_requests,2);
     assert.equal(pollingReport.by_required_read_operation.summary.scheduled,2);
+    const gated=await runLoad({manifest:{...initialManifest,readTimeoutMs:8000,revisionPolling:{intervalMs:4000,jitterMs:200,plan:{name:'resource-revision',steps:[{path:'/rest/v1/rpc/get_order_consultation_revision_v2',body:{},capture:{revision:'revision'},expect:{status:200}}]}}},
+      manifestPath:join(folder,'fixture.json'),profile:{...profile,durationMs:4201,periodMs:5000,pcp:0,csv:0},key:publicKey,confirmation:'disposable:local',
+      fetcher:async(url,options)=>{if(url.endsWith('get_order_consultation_initial_v2'))await new Promise(resolve=>setTimeout(resolve,4500));return fetcher(url,options);}});
+    assert.equal(gated.by_kind.read.scheduled,2);assert.equal(gated.by_kind.read.succeeded,2);
+    assert.equal(gated.revision_polling.offered_poll_arrivals,2);assert.equal(gated.revision_polling.gated_before_initial_revision,2);
+    assert.equal(gated.by_kind.revision.scheduled,0);assert.equal(gated.revision_polling.actual_revision_http_requests,0);
+    assert.equal(gated.revision_polling.interval_plus_request_p95_ms,null);assert.equal(gated.revision_polling.revision_detection_budget_passed,false);
+    assert.equal(gated.revision_polling.scopes_with_post_ready_poll,0);assert.equal(gated.api_profile_passed,false);
+    for(const sample of gated.samples.filter(s=>s.kind==='revision')){assert.equal(sample.gated,true);assert.equal(sample.success,null);assert.equal(sample.requests,0);}
   }finally{await rm(folder,{recursive:true,force:true});}
 });

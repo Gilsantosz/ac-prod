@@ -134,5 +134,18 @@
   "changed_file_secrets_scan": {
     "files": 38,
     "result": "passed"
+  },
+  "harness_after_initial_singleflight": {
+    "node_tests": 59,
+    "passed": 59,
+    "old_matrix_results_retained": true,
+    "protocol": "Revision polls gated before confirmed initial; shared initial HTTP once per actual Auth scope; logical arrivals and deadlines retained; late failures cannot erase newer revision."
+  },
+  "revision_managed_remote_refresh": {
+    "focused_tests": 30,
+    "passed": 30,
+    "eslint": "passed",
+    "typecheck": "passed",
+    "behavior": "Generic realtime batch refresh skips V2 initial/page snapshots; scoped revision still refreshes changed resources; direct local/manual invalidations still refresh."
   }
 }

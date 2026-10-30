@@ -8,6 +8,7 @@ export const MATRIX = [1, 10, 25, 50, 100, 150, 200];
 export const REQUIRED_READ_OPERATIONS=['summary','first_page','missing'];
 export function readOperation(path,body={}){
   if(path==='/rest/v1/rpc/get_order_consultation_initial_v2')return 'initial';
+  if(path==='/rest/v1/rpc/get_order_consultation_revision_v2')return 'revision';
   if(path==='/rest/v1/rpc/get_order_consultation_summary_v2')return 'summary';
   if(path==='/rest/v1/rpc/list_order_consultation_pieces_v2'&&body?.p_after==null)return 'first_page';
   if(path==='/rest/v1/rpc/list_order_consultation_missing_v2')return 'missing';
@@ -157,7 +158,7 @@ export async function dispatchArrivals(events, task, { maxInFlight = 500, maxDel
       const sample={...event,started:false,finished:false,success:false,delayMs,latencyMs:delayMs,code:active.size>=maxInFlight?'generator_capacity':'generator_late'};
       samples.push(sample);onSample(sample);continue;
     }
-    const work=Promise.resolve().then(()=>task(event)).then(result=>({ ...event,...result,started:true,finished:true,delayMs,latencyMs:now()-due }),error=>({ ...event,started:true,finished:true,success:false,delayMs,latencyMs:now()-due,code:error.name==='AbortError'||error.name==='TimeoutError'?'timeout':'unhandled' }))
+    const work=Promise.resolve().then(()=>task({...event,offeredAtMs:due})).then(result=>({ ...event,...result,started:true,finished:true,delayMs,latencyMs:now()-due }),error=>({ ...event,started:true,finished:true,success:false,delayMs,latencyMs:now()-due,code:error.name==='AbortError'||error.name==='TimeoutError'?'timeout':'unhandled' }))
       .then(sample=>{samples.push(sample);onSample(sample);}).finally(()=>active.delete(work));
     active.add(work);
   }
