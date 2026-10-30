@@ -24,3 +24,5 @@ Aplicadas no Supabase `uozuzdfvnufsjsonswag`:
 Cada migração valida a definição e os metadados anteriores, usa `CREATE OR REPLACE` e comprova a preservação de OID, proprietário, ACL, volatilidade, segurança e `search_path`. As funções públicas e a definição do confirmador permanecem iguais. Os scripts correspondentes em `supabase/rollbacks/` restauram as definições anteriores com as mesmas proteções; não removem arquivos, decisões ou auditoria.
 
 Hashes das definições aplicadas: planejador `bfae5abe581cc6ff5d94b0e9f15c5bd0`; proteção temporal `0f3ebc29f1616773e40c4137d095a03d`. A correção está ativa nas RPCs já usadas pelo sistema.
+
+Complemento posterior: a conexão administrativa dessas medições não pré-carregava a proteção `safeupdate` usada pela API. O `UPDATE` temporário passou a incluir filtro explícito por lote na migração `20261030195103`; ver [correção da prévia de CSV](2026-10-30-csv-preview-safeupdate.md). A definição final do planejador é `0401322fee4686e13284fa6f033c1c5e`, e seu rollback deve ser executado antes do rollback da memoização.

@@ -8,6 +8,8 @@ const root = new URL('../../', import.meta.url);
 const read = path => readFile(new URL(path, root), 'utf8');
 const migrationPath = 'supabase/migrations/20261030183708_external_packaging_planner_memoization.sql';
 const rollbackPath = migrationPath.replace('/migrations/', '/rollbacks/');
+const safeupdateMigrationPath = 'supabase/migrations/20261030195103_external_packaging_preview_safeupdate_scope.sql';
+const safeupdateRollbackPath = safeupdateMigrationPath.replace('/migrations/', '/rollbacks/');
 const db = new PGlite();
 const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const ACTOR = id(900), DENIED = id(901), LSM = id(1), CS = id(2), BATCH = id(101), ORDER = id(1101), LOT = id(2101);
@@ -132,6 +134,17 @@ try {
   assert.ok(migration.trim(), 'actual migration must exist before running this test');
   await db.exec(migration);
   same(await metadata(), originalMetadata, 'migration preserves planner OID, ACL, owner, volatility, definer and fixed search path');
+  const memoizedDefinition = await scalar("SELECT pg_get_functiondef('private.external_packaging_plan(uuid,bytea,jsonb)'::regprocedure) AS value");
+  const safeupdateMigration = await read(safeupdateMigrationPath);
+  assert.ok(safeupdateMigration.trim(), 'actual safeupdate hotfix must exist before running this test');
+  await db.exec(safeupdateMigration);
+  same(await metadata(), originalMetadata, 'safeupdate hotfix preserves the same private function metadata');
+  const scopedDefinition = await scalar("SELECT pg_get_functiondef('private.external_packaging_plan(uuid,bytea,jsonb)'::regprocedure) AS value");
+  const populationUpdate = scopedDefinition.match(/update\s+pg_temp\.external_packaging_population\s+p\s+set[\s\S]*?;/i)?.[0];
+  // PGlite does not load the native safeupdate hook. The native backend test
+  // covers that behavior; this guards the particular scope lost in this regression.
+  assert.ok(populationUpdate, 'the population memoization update is present'); checks += 1;
+  assert.match(populationUpdate, /where\s+p\.before_state\s*->>\s*'pcp_import_batch_id'\s*=\s*p_batch_id\s*::\s*text\s*;/i); checks += 1;
   for (const scenario of scenarios) {
     await reset(); await scenario.change();
     const before = await state();
@@ -146,6 +159,10 @@ try {
   await context();
   same(await scalar("SELECT has_function_privilege('anon','private.external_packaging_plan(uuid,bytea,jsonb)','EXECUTE') AS value"), false, 'anonymous access stays denied');
   same(await scalar("SELECT has_function_privilege('authenticated','private.external_packaging_plan(uuid,bytea,jsonb)','EXECUTE') AS value"), false, 'private planner stays unavailable through direct authenticated execution');
+  const safeupdateRollback = await read(safeupdateRollbackPath);
+  await db.exec(safeupdateRollback);
+  same(await scalar("SELECT pg_get_functiondef('private.external_packaging_plan(uuid,bytea,jsonb)'::regprocedure) AS value"), memoizedDefinition, 'safeupdate rollback restores the exact memoized definition');
+  same(await metadata(), originalMetadata, 'safeupdate rollback preserves the private execution boundary');
   const rollback = await read(rollbackPath);
   await db.exec(rollback);
   same(await scalar("SELECT pg_get_functiondef('private.external_packaging_plan(uuid,bytea,jsonb)'::regprocedure) AS value"), originalDefinition, 'rollback restores the exact original function definition');
@@ -167,7 +184,7 @@ try {
   same(await scalar("SELECT pg_get_functiondef('private.external_packaging_plan(uuid,bytea,jsonb)'::regprocedure) AS value"), driftedDefinition, 'refused migration leaves an unreviewed function untouched');
   same(await state(), beforeRefusedUpgrade, 'refused upgrade changes no production facts, imports or audit decisions');
   await db.exec(originalDefinition);
-  console.log(JSON.stringify({ passed: true, checks, scenarios: scenarios.length, isolatedPostgreSQL: true, productionMutations: 0, migrationPath }));
+  console.log(JSON.stringify({ passed: true, checks, scenarios: scenarios.length, isolatedPostgreSQL: true, productionMutations: 0, migrationPath, safeupdateMigrationPath }));
 } catch (error) {
   await db.exec('ROLLBACK');
   console.error(JSON.stringify({ passed: false, checks, error: error.message, code: error.code, where: error.where, detail: error.detail }));
