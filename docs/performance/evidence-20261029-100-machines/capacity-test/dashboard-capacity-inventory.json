@@ -1,0 +1,19 @@
+{
+  "checked_at": "2026-10-30T15:15:00Z",
+  "project_ref": "smnsihksrhzbkhcbdjfu",
+  "branch": "capacity-test",
+  "persistent": true,
+  "compute": "Micro",
+  "ram_gb": 1,
+  "disk_gb": 2,
+  "used_disk_gb_displayed": 1.31,
+  "included_gp3_gb_displayed": 8,
+  "spend_cap_enabled": true,
+  "autogrow_first_target_gb": 8,
+  "attempted_disk_input_gb": 4,
+  "validation": "New disk size must be at least8GB",
+  "action": "Canceled form; no settings saved",
+  "source": "Authenticated dashboard Infrastructure; official compute docs cross-check",
+  "cpu_ram_labels_not_correlated_to_load": true,
+  "paid_resource_changes": false
+}

@@ -1,0 +1,22 @@
+{
+  "recorded_at": "2026-10-30T14:50:13.015Z",
+  "source_binding": "working tree after b76cd6745e8a159fba8762b07703a6560fb2ea74; not yet committed or remotely exercised",
+  "command": "node --test tests/load/leoflow-*.test.mjs",
+  "tests": 48,
+  "passed": 48,
+  "failed": 0,
+  "new_arrival_controller_cases": 6,
+  "remote_calls_by_this_validation": 0,
+  "remote_nominal_executed": false,
+  "capacity_certified": false,
+  "covered": [
+    "canonical Storage/create/begin ordering",
+    "independent observer registration before acceptance",
+    "same-batch CSV rendezvous with independent credentials",
+    "local-only immutable nominal preparation and quotas",
+    "lost create/begin acknowledgements retain safe reconciliation receipts",
+    "registration denial prevents acceptance and CSV readiness",
+    "dropped PCP and rendezvous timeout fail explicitly",
+    "one cumulative original-arrival deadline"
+  ]
+}

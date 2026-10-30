@@ -1,10 +1,11 @@
-import { readFile,stat } from 'node:fs/promises';
+import { readFile,stat,writeFile,appendFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import {calibrateDatabaseClock,deriveCheckpointVisibility} from './leoflow-progress-visibility.mjs';
 import {createScopedReadExecutor} from './leoflow-scoped-read-executor.mjs';
+import {createPairedArrivalController} from './leoflow-paired-arrival-controller.mjs';
 import {
   MATRIX, assertLoadTarget, assertPublicKey, assertDistinctSessions, validatePlan,assertRelativeRequest,
   arrivalSchedule, dispatchArrivals, createSession, executePlan, summarize,
@@ -17,6 +18,19 @@ export function validateManifest(manifest, profile) {
   if(manifest.bindingRequired===true)throw new Error('Bind the template to the real staging fixtures/contracts before enabling it.');
   if(manifest.contractVersion!==1 || !/^[a-zA-Z0-9_-]{1,64}$/.test(manifest.fixtureId||'') || !/^[a-f0-9]{40}$/.test(manifest.schemaSha||''))throw new Error('A versioned synthetic fixture manifest with the installed schema SHA is required.');
   if(!manifest.accountsFile || !Array.isArray(manifest.readers) || manifest.readers.length<profile.sessions)throw new Error('Not enough independent reader accounts in the fixture manifest.');
+  if(manifest.pairedArrival){
+    const options=manifest.pairedArrival;
+    if(options.version!==1||profile.pcp!==profile.csv||typeof options.receiptFile!=='string'||manifest.originalArchiveMeasured!==true)throw new Error('Paired arrivals require equal PCP/CSV actors, a private receipt journal and measured originals.');
+    const arrivals=Math.ceil(profile.durationMs/profile.producerPeriodMs);
+    for(let slot=0;slot<profile.pcp;slot++){
+      const pcp=manifest.producers?.pcp?.actors?.[slot],csv=manifest.producers?.csv?.actors?.[slot];
+      if(!pcp||!csv||pcp.sectorId!==csv.sectorId)throw new Error('Each arrival pair must have distinct actors in the same scoped sector.');
+      for(let sequence=0;sequence<arrivals;sequence++){
+        const a=pcp.resources?.[sequence],b=csv.resources?.[sequence],key=`nominal-p${slot+1}-n${String(sequence+1).padStart(4,'0')}`;
+        if(!a||!b||a.id||a.jobId||b.id||b.jobId||a.arrivalKey!==key||b.arrivalKey!==key||a.contextFile!==b.contextFile||a.contextSha256!==b.contextSha256)throw new Error('Paired nominal arrivals require one shared immutable source context and no precreated batch/job.');
+      }
+    }
+  }
   if(!manifest.observer?.credential || !manifest.environmentProbe || !manifest.queue || !manifest.integrity?.before || !manifest.integrity?.after)throw new Error('An independent observer, staging marker, canonical queue and before/after integrity checks are required.');
   if(!Array.isArray(manifest.actions) || manifest.actions.length===0)throw new Error('Real consultation HTTP actions are required.');
   if(profile.sessions>=100&&!manifest.openingPlan)throw new Error('100+ profiles must model the real one-RPC initial consultation opening.');
@@ -50,7 +64,7 @@ export function validateManifest(manifest, profile) {
         const resources=producer.actors.slice(0,count).flatMap(actor=>actor.resources.slice(0,arrivals)),hashes=resources.map(resource=>resource.sourceFileSha256);
         // A valid header-only zero declaration has identical bytes across
         // different compositions. Deduplication is scoped to its target batch.
-        const identities=resources.map(resource=>kind==='csv'?`${resource.id||resource.batchId}:${resource.sourceFileSha256}`:resource.sourceFileSha256);
+        const identities=resources.map(resource=>kind==='csv'?`${resource.id||resource.batchId||(manifest.pairedArrival?resource.arrivalKey:'')}:${resource.sourceFileSha256}`:resource.sourceFileSha256);
         if(hashes.some(hash=>!/^[a-f0-9]{64}$/.test(hash||''))||new Set(identities).size!==identities.length)throw new Error('Each nominal file arrival requires a distinct original source/target binding; copying resource entries cannot fake new files.');
       }
       actors.push(...producer.actors.slice(0,count));
@@ -110,6 +124,17 @@ export async function runLoad({manifest,manifestPath,profile,key,confirmation,fe
   const sessionByCredential=new Map(actors.map((actor,index)=>[actor.credential,sessions[index]]));
   const observerSession=sessionByCredential.get(manifest.observer.credential);
   const observerContext={fixtureId:manifest.fixtureId,schemaSha:manifest.schemaSha};
+  let arrivalController=null;
+  if(manifest.pairedArrival){
+    const options=manifest.pairedArrival;
+    if(options.version!==1||profile.pcp!==profile.csv||!options.receiptFile||manifest.originalArchiveMeasured!==true)throw new Error('Paired arrivals require equal PCP/CSV actors, a new private receipt journal and measured originals.');
+    const receiptFile=resolveFixturePath(manifestPath,options.receiptFile);
+    if(!receiptFile.startsWith('/private/tmp/'))throw new Error('Runtime arrival receipts belong in the private temporary run directory.');
+    await writeFile(receiptFile,'',{mode:0o600,flag:'wx'});
+    arrivalController=createPairedArrivalController({fixtureId:manifest.fixtureId,parentFixture:options.parentFixture,schemaSha:manifest.schemaSha,origin,key,observerSession,scenario:options.scenario,baseDir,fetcher,maxWaitMs:options.maxWaitMs??900000,
+      onReceipt:receipt=>appendFile(receiptFile,JSON.stringify(receipt)+'\n',{mode:0o600})});
+    if(!(await arrivalController.registerRun()).success)throw new Error('Staging arrival run registration failed before workload.');
+  }
   const observe=(plan,before={})=>executePlan(plan,{origin,key,session:observerSession,context:observerContext,baseDir,fetcher,readOnly:true,before});
   const probe=structuredClone(manifest.environmentProbe);
   probe.steps.at(-1).expect.assertions=[...(probe.steps.at(-1).expect.assertions||[]),
@@ -169,11 +194,11 @@ export async function runLoad({manifest,manifestPath,profile,key,confirmation,fe
     if(plan.fileClass){const actual=plan.fileClass==='pcp'?selectedResource.originalSha256:selectedResource.csv?.[plan.fixtureVariant]?.sha256;
       if(actual!==selectedResource.sourceFileSha256)throw new Error('Nominal file source binding does not match the immutable fixture context.');}
     const context={...observerContext,resource:selectedResource,iteration:event.sequence,actorSlot:event.slot,requestKey:randomUUID()};
-    const result=readerEvent&&readExecutor?await readExecutor({session:sessionByCredential.get(actor.credential),resource:selectedResource,plan,forceOpening:event.phase==='burst',revisionPoll:event.kind==='revision',context}):await executePlan(plan,{origin,key,session:sessionByCredential.get(actor.credential),
+    const result=!readerEvent&&arrivalController?await arrivalController.execute({event,plan,session:sessionByCredential.get(actor.credential),context}):readerEvent&&readExecutor?await readExecutor({session:sessionByCredential.get(actor.credential),resource:selectedResource,plan,forceOpening:event.phase==='burst',revisionPoll:event.kind==='revision',context}):await executePlan(plan,{origin,key,session:sessionByCredential.get(actor.credential),
       context,
       baseDir,fetcher,readOnly:readerEvent,timeoutMs:readerEvent?(manifest.readTimeoutMs||15000):900000});
     return {...publicResult(result),action:result.action||plan.name};
-  },{maxInFlight:manifest.maxInFlight||500,maxDelayMs:manifest.maxGeneratorDelayMs||1000});
+  },{maxInFlight:manifest.maxInFlight||500,maxDelayMs:manifest.maxGeneratorDelayMs||1000,onSample:sample=>{if(sample.kind==='pcp'&&!sample.success)arrivalController?.failArrival(sample,sample.code||'paired_pcp_failed');}});
   workloadDone=true;await observerLoop;
   const drainStarted=performance.now();
   let finalQueue=await sampleQueue();
@@ -210,6 +235,7 @@ export async function runLoad({manifest,manifestPath,profile,key,confirmation,fe
   return {format:'leoflow-100-machines-load-v1',recorded_at:new Date().toISOString(),productionWrites:false,target:{classification:manifest.target.classification,project_ref:manifest.target.projectRef},
     fixture_id:manifest.fixtureId,schema_sha:manifest.schemaSha,manifest_sha256:digest(JSON.stringify(manifest)),profile:{...profile,offered_read_actions_per_second:profile.sessions*1000/profile.periodMs},
     original_archive_measured:manifest.originalArchiveMeasured??null,
+    paired_arrival_receipts:arrivalController?.receipts||[],
     independent_authenticated_readers:profile.sessions,independent_authenticated_actors:sessions.length,auth_setup_ms:Math.round(authSetupMs),reused_independent_auth_sessions:reusedSessions,warmup,
     revision_polling:revisionPolling?{included:true,base_interval_ms:revisionPolling.intervalMs,jitter_ms:revisionPolling.jitterMs??0,nominal_requests_per_second:profile.sessions/(revisionPolling.intervalMs+(revisionPolling.jitterMs??0)/2)*1000,
       interval_plus_request_p95_ms:revisionObservationBudgetMs,revision_detection_budget_passed:revisionObservationWithinBudget,rendered_progress_slo_proven:false}: {included:false},

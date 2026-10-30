@@ -15,6 +15,12 @@ const rollback=await read('supabase/rollbacks/20261030133315_consultation_worksp
 const arrays=await read('supabase/migrations/20261030134335_consultation_parent_id_arrays_v2.sql');
 const arraysRollback=await read('supabase/rollbacks/20261030134335_consultation_parent_id_arrays_v2.sql');
 const initialMigration=await read('supabase/migrations/20261030140009_consultation_initial_page_v2.sql');
+const actorEarlyIf=process.env.LEOFLOW_ACTOR_EARLY_IF_PROOF==='1';
+const actorMigration=actorEarlyIf?await read('supabase/migrations/20261030151951_actor_early_if_capacity_v3.sql'):'';
+const actorDefinitions=actorEarlyIf?actorMigration.match(/CREATE OR REPLACE FUNCTION private\.(?:file_job_(?:actor|sector)_v1\(\)[\s\S]*?\$function\$;|consultation_piece_workspace_proven_v2\(\)[\s\S]*?\$proof\$;)/g):[];
+if(actorEarlyIf)assert.equal(actorDefinitions.length,3);
+const installActorProof=async()=>{for(const definition of actorDefinitions)await db.exec(definition);};
+const restoreActorProof=async()=>{if(!actorEarlyIf)return;for(const identity of ['private.file_job_actor_v1()','private.file_job_sector_v1()'])await db.exec(live.functions.find(item=>item.identity===identity).definition);await db.exec(migration.slice(migration.indexOf('CREATE OR REPLACE FUNCTION private.consultation_piece_workspace_proven_v2()'),migration.indexOf('REVOKE ALL ON FUNCTION private.consultation_piece_workspace_proven_v2()')));};
 const db=new PGlite();
 const id=n=>'20000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const actor=id(90001),otherActor=id(90002),sector=id(90003),otherSector=id(90004),batch=id(90005),lot=id(90006),order=id(90007);
@@ -22,7 +28,7 @@ let checks=0;
 const timings={};
 const timed=async(name,fn)=>{const started=performance.now();const result=await fn();timings[name]=performance.now()-started;console.log(JSON.stringify({volume,step:name,ms:timings[name]}));return result;};
 const evidence=()=>({checks,volume,timings,engine:'PGlite/PostgreSQL',scope:'real captured workspace functions/views with synthetic Auth subjects and rows; no concurrency SLO claim'});
-const finish=async()=>{if(process.env.LEOFLOW_WRITE_EVIDENCE==='1')await writeFile(new URL('docs/performance/evidence-20261029-100-machines/consultation-workspace-proof-'+volume+'.json',root),JSON.stringify(evidence(),null,2)+'\n');console.log(JSON.stringify(evidence()));await db.close();};
+const finish=async()=>{if(process.env.LEOFLOW_WRITE_EVIDENCE==='1')await writeFile(new URL('docs/performance/evidence-20261029-100-machines/consultation-workspace-proof-'+volume+(actorEarlyIf?'-actor-early-if':'')+'.json',root),JSON.stringify(evidence(),null,2)+'\n');console.log(JSON.stringify(evidence()));await db.close();};
 const eq=(actual,expected,note)=>{assert.deepEqual(actual,expected,note);checks++;};
 const value=async(sql,args=[])=>Object.values((await db.query(sql,args)).rows[0])[0];
 process.on('uncaughtException',error=>{console.error(JSON.stringify({message:error.message,code:error.code,where:error.where}));process.exit(1);});
@@ -79,7 +85,7 @@ await db.query("INSERT INTO public.production_pieces(id,traceability_code,piece_
 await db.query("INSERT INTO private.ws_ownership SELECT 'production_pieces',id::text,$1 FROM public.production_pieces",[sector]);
 await db.exec(base);await db.exec(zero);await db.exec(parents);
 await db.exec('SELECT private.start_consultation_projection_v2()');
-while((await value('SELECT private.backfill_consultation_projection_v2(1000)')).pending){}
+let backfillSteps=0;let projection;do{projection=await value('SELECT private.backfill_consultation_projection_v2(1000)');backfillSteps++;if(volume>1000&&backfillSteps%5===0)console.log(JSON.stringify({volume,step:'local_backfill',checkpoints:backfillSteps,pending:projection.pending}));}while(projection.pending);
 await db.exec('SELECT private.activate_consultation_paging_v2()');
 const oldQuery=await value("SELECT private.consultation_feature_query_v2('general_lot')");
 // The exact original function body supplies the DTO oracle, including every key.
@@ -97,7 +103,7 @@ await scope();
 const originalFeatures=await timed('original_features',()=>queryRows());
 const dtoOracle=await timed('original_full_dto',()=>dtoRows('consultation_physical_rows_oracle_v2'));
 await db.exec('RESET ROLE');await db.exec(migration);await db.exec(migration);await db.exec(arrays);await db.exec(arrays);
-await db.exec(initialMigration);
+await db.exec(initialMigration);await installActorProof();
 await scope();
 eq(await value('SELECT private.consultation_piece_workspace_proven_v2()'),true,'real captured contract is proven for authenticated RLS caller');
 const newQuery=await value("SELECT private.consultation_feature_query_v2('general_lot')");
@@ -146,7 +152,8 @@ eq(await value('SELECT private.consultation_piece_workspace_proven_v2()'),false,
 eq(await queryRows(newQuery),await queryRows(),'dependency drift keeps exact predicate behavior');
 await db.exec('RESET ROLE');await db.exec(matches.definition);await scope();
 eq(await value('SELECT private.consultation_piece_workspace_proven_v2()'),true,'restored exact contract is proven without changing generation');
-await db.exec('RESET ROLE');await db.exec(arraysRollback);await db.exec(arraysRollback);await db.exec(rollback);await db.exec(rollback);await db.exec(migration);await db.exec(arrays);await scope();
+if(actorEarlyIf){for(const definition of actorDefinitions.slice(0,2)){await db.exec('RESET ROLE');await db.exec(definition.replace('$function$\n','$function$\n-- source drift must disable only the optimization\n'));await scope();eq(await value('SELECT private.consultation_piece_workspace_proven_v2()'),false,'actor/sector dependency drift disables early-IF proof');eq(await queryRows(newQuery),await queryRows(),'actor/sector drift preserves exact authorized fallback');await db.exec('RESET ROLE');await db.exec(definition);await scope();eq(await value('SELECT private.consultation_piece_workspace_proven_v2()'),true,'restoring the exact actor/sector source re-enables proof');}}
+await db.exec('RESET ROLE');await restoreActorProof();await db.exec(arraysRollback);await db.exec(arraysRollback);await db.exec(rollback);await db.exec(rollback);await db.exec(migration);await db.exec(arrays);await installActorProof();await scope();
 eq(await queryRows(newQuery),await queryRows(),'rollback and reapply retain current authorization and composition');
 await db.exec('RESET ROLE;UPDATE private.consultation_paging_config_v2 SET enabled=false,capture_enabled=false WHERE id;SELECT private.start_consultation_projection_v2()');
 await assert.rejects(value('SELECT private.activate_consultation_paging_v2()'),/CONSULTATION_PROJECTION_INCOMPLETE/);checks++;

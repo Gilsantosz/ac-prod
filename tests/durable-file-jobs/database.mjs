@@ -9,13 +9,18 @@ const extraReadableMigration=process.env.LEOFLOW_READABLE_PLAN_MIGRATION;
 const extraReadableRollback=process.env.LEOFLOW_READABLE_PLAN_ROLLBACK;
 const extraOrdersMigration=process.env.LEOFLOW_READABLE_ORDERS_MIGRATION;
 const extraOrdersRollback=process.env.LEOFLOW_READABLE_ORDERS_ROLLBACK;
+const extraActorMigration=process.env.LEOFLOW_ACTOR_EARLY_IF_MIGRATION;
+const extraActorRollback=process.env.LEOFLOW_ACTOR_EARLY_IF_ROLLBACK;
 if(Boolean(extraReadableMigration)!==Boolean(extraReadableRollback)
  || extraReadableMigration&&!/^supabase\/migrations\/[0-9]{14}_[a-z0-9_]+\.sql$/.test(extraReadableMigration)
  || extraReadableRollback&&!/^supabase\/rollbacks\/[0-9]{14}_[a-z0-9_]+\.sql$/.test(extraReadableRollback))throw new Error('Explicit paired repository migration/rollback paths required.');
 if(Boolean(extraOrdersMigration)!==Boolean(extraOrdersRollback)
  || extraOrdersMigration&&!/^supabase\/migrations\/[0-9]{14}_[a-z0-9_]+\.sql$/.test(extraOrdersMigration)
  || extraOrdersRollback&&!/^supabase\/rollbacks\/[0-9]{14}_[a-z0-9_]+\.sql$/.test(extraOrdersRollback))throw new Error('Explicit paired orders migration/rollback paths required.');
-const db = await setup();
+if(Boolean(extraActorMigration)!==Boolean(extraActorRollback)
+ || extraActorMigration&&!/^supabase\/migrations\/[0-9]{14}_[a-z0-9_]+\.sql$/.test(extraActorMigration)
+ || extraActorRollback&&!/^supabase\/rollbacks\/[0-9]{14}_[a-z0-9_]+\.sql$/.test(extraActorRollback))throw new Error('Explicit paired actor migration/rollback paths required.');
+const db = await setup(globalThis.__DURABLE_FIXTURE_DATABASE);
 await db.exec(await read('tests/durable-file-jobs/fixtures/auth-role-before.sql'));
 let checks = 0;
 const same = (actual, expected, label) => { assert.deepEqual(actual, expected, label); checks += 1; };
@@ -81,10 +86,43 @@ try {
  await db.exec(migration);
  await db.exec(await read('supabase/migrations/20261030034415_durable_worker_principal_dependencies_v1.sql'));
  await db.exec(await read('supabase/migrations/20261030035611_durable_job_audit_history_v1.sql'));
+ await db.exec(await read('supabase/migrations/20261030151930_durable_preview_wait_before_parent_lock_v1.sql'));
  if(extraReadableMigration)await db.exec(await read(extraReadableMigration));
  if(extraOrdersMigration)await db.exec(await read(extraOrdersMigration));
  await db.exec(await read('supabase/migrations/20261030140421_durable_job_monitor_priority_v1.sql'));
  await db.exec(await read('supabase/migrations/20261030142355_durable_monitor_completion_window_v1.sql'));
+ if(extraActorMigration){
+  // Exact canonical proof definition/ACLs only. This fixture does not install
+  // the unrelated paging RPC body rewrites from the same migration.
+  const proof=await read('supabase/migrations/20261030133315_consultation_workspace_predicate_v2.sql');
+  await db.exec(proof.slice(proof.indexOf('DO $guard_existing_proof$'),proof.indexOf('DO $patch_read_bodies$')));
+  await db.exec(await read(extraActorMigration));
+  const migrationBody=(await read(extraActorMigration)).replace(/^BEGIN;\r?\n/m,'').replace(/COMMIT;\s*$/,'');
+  const rollbackBody=(await read(extraActorRollback)).replace(/^BEGIN;\r?\n/m,'').replace(/COMMIT;\s*$/,'');
+  await scenario('actor supplement is idempotent, reversible and rejects source, ACL and saved snapshot drift',async()=>{
+   const capture=()=>value(db,`SELECT jsonb_build_object(
+    'functions',(SELECT jsonb_agg(to_jsonb(p) ORDER BY p.oid) FROM pg_proc p WHERE oid IN('private.file_job_actor_v1()'::regprocedure,'private.file_job_sector_v1()'::regprocedure,'private.consultation_piece_workspace_proven_v2()'::regprocedure)),
+    'status',(SELECT to_jsonb(s) FROM private.collection_piece_status_scope_contract_v1 s WHERE singleton),
+    'parent_journal',(SELECT jsonb_agg(to_jsonb(j) ORDER BY identity) FROM private.file_job_function_journal_v1 j),
+    'supplement',(SELECT to_jsonb(j) FROM private.file_job_contract_journal_v1 j WHERE name='actor_early_if_capacity_v3'))`);
+   const exact=await capture();
+   await db.exec(migrationBody);await db.exec(migrationBody);
+   same(await capture(),exact,'two reapplies preserve exact source, all journal entries and seals');
+   await db.exec(rollbackBody);await db.exec(rollbackBody);await db.exec(migrationBody);
+   same(await capture(),exact,'two rollbacks and reapply recover exact complete after snapshot');
+   for(const [name,mutation] of [
+    ['acl','GRANT EXECUTE ON FUNCTION private.file_job_actor_v1() TO anon'],
+    ['source',"CREATE OR REPLACE FUNCTION private.file_job_actor_v1() RETURNS uuid LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$BEGIN RETURN NULL;END$$"],
+    ['null_snapshot',"UPDATE private.file_job_contract_journal_v1 SET after_snapshot=NULL WHERE name='actor_early_if_capacity_v3'"],
+    ['tampered_snapshot',"UPDATE private.file_job_contract_journal_v1 SET after_snapshot=jsonb_set(after_snapshot,ARRAY['functions','private.file_job_actor_v1()','source_md5'],to_jsonb(repeat('0',32))) WHERE name='actor_early_if_capacity_v3'"]
+   ]){
+    await db.exec('SAVEPOINT actor_'+name);await db.exec(mutation);
+    await reject(()=>db.exec(rollbackBody),/ACTOR_BRANCH_.*(DRIFT|INCOMPLETE|REQUIRED)/);
+    await db.exec('ROLLBACK TO SAVEPOINT actor_'+name+';RELEASE SAVEPOINT actor_'+name);
+   }
+   same(await capture(),exact,'all negative tests restore exact complete snapshot');
+  });
+ }
  await db.exec(`CREATE TABLE private.ws_edges(relation_name text,column_name text,parent_relation text);
   ALTER TABLE public.system_audit_logs ADD CONSTRAINT durable_real_audit_user_fk FOREIGN KEY(user_id) REFERENCES auth.users(id) ON DELETE SET NULL;
   CREATE TRIGGER durable_real_audit_workspace_guard BEFORE INSERT OR UPDATE OR DELETE ON public.system_audit_logs FOR EACH ROW EXECUTE FUNCTION private.ws_guard_write()`);
@@ -169,6 +207,14 @@ try {
   const queued=await rpc(db,'queue_external_packaging_preview_v1',[f.batch,'synthetic.csv',source.toString('base64'),{lot:0,order:1,identifier:2,quantity:3,machining:-1}]);
   same(queued.durable,true,'exact received bytes accepted');same(queued.kind,'external_preview','preparation contract');
   same((await worker()).state,'waiting_pcp','no incomplete complement');
+  await owner(db);await db.query("UPDATE private.file_jobs_v1 SET state='recoverable',consecutive_failures=4,last_error_code='55P03',last_error='synthetic prior parent contention' WHERE id=$1",[queued.job_id]);
+  await db.query("SELECT private.file_job_append_event_v1($1,'checkpoint_failed')",[queued.job_id]);
+  for(let n=0;n<7;n++){
+   await owner(db);await db.query("UPDATE private.file_jobs_v1 SET next_attempt_at=clock_timestamp()-interval '1 second' WHERE id=$1",[queued.job_id]);
+   const waiting=await worker();same(waiting.state,'waiting_pcp','benign incomplete PCP wait '+n);same(waiting.error_code,null,'benign wait clears current error '+n);
+   await owner(db);same(await value(db,'SELECT consecutive_failures FROM private.file_jobs_v1 WHERE id=$1',[queued.job_id]),0,'waiting never consumes consecutive error budget '+n);
+  }
+  same(await value(db,"SELECT count(*)::int FROM private.file_job_events_v1 WHERE job_id=$1 AND event_type='checkpoint_failed' AND error_code='55P03'",[queued.job_id]),1,'past parent contention remains in append-only history');
   await owner(db);await db.query("UPDATE promob_import_batches SET status='processed' WHERE id=$1",[f.batch]);await db.query("UPDATE private.file_jobs_v1 SET next_attempt_at=clock_timestamp()-interval '1 second' WHERE id=$1",[queued.job_id]);
   const prepared=await worker();same(prepared.state,'completed','preview prepared after PCP complete');same(prepared.processed,0,'no production applied');
   await owner(db);same(await value(db,"SELECT state FROM private.external_packaging_imports WHERE id=$1",[prepared.resource_id]),'preview','explicit later confirmation still required');
@@ -309,10 +355,12 @@ try {
   await owner(db);await reject(()=>db.exec(rollback),/DRAIN_OR_EXPLICIT_STOP_REQUIRED/);
   await actor();await rpc(db,'stop_file_job_v1',[queued.job_id]);await owner(db);
   const dependencyRollback=(await read('supabase/rollbacks/20261030034415_durable_worker_principal_dependencies_v1.sql')).replace(/^BEGIN;\n/,'').replace(/COMMIT;\s*$/,'');
+  if(extraActorRollback)await db.exec((await read(extraActorRollback)).replace(/^BEGIN;\r?\n/m,'').replace(/COMMIT;\s*$/,''));
   await db.exec((await read('supabase/rollbacks/20261030142355_durable_monitor_completion_window_v1.sql')).replace(/^BEGIN;\n/,'').replace(/COMMIT;\s*$/,''));
   await db.exec((await read('supabase/rollbacks/20261030140421_durable_job_monitor_priority_v1.sql')).replace(/^BEGIN;\n/,'').replace(/COMMIT;\s*$/,''));
   if(extraOrdersRollback)await db.exec((await read(extraOrdersRollback)).replace(/^BEGIN;\n/,'').replace(/COMMIT;\s*$/,''));
   if(extraReadableRollback)await db.exec((await read(extraReadableRollback)).replace(/^BEGIN;\n/,'').replace(/COMMIT;\s*$/,''));
+  await db.exec((await read('supabase/rollbacks/20261030151930_durable_preview_wait_before_parent_lock_v1.sql')).replace(/^BEGIN;\n/,'').replace(/COMMIT;\s*$/,''));
   await db.exec((await read('supabase/rollbacks/20261030035611_durable_job_audit_history_v1.sql')).replace(/^BEGIN;\n/,'').replace(/COMMIT;\s*$/,''));
   await db.exec(dependencyRollback);
   await db.exec('SAVEPOINT acl_drift');await db.exec('GRANT EXECUTE ON FUNCTION public.get_my_role() TO anon');
@@ -338,7 +386,8 @@ try {
   await owner(db);await db.query("UPDATE profiles SET permissions=permissions||'{\"view_order_consultation\":false}'::jsonb WHERE id=$1",[OPERATOR]);
   await actor(OPERATOR);await reject(()=>rpc(db,'get_external_packaging_status_v2',[f.batch,0]),/permissão|setor/i);
  });
- console.log(JSON.stringify({status:'PASS',checks,engine:'PGlite PostgreSQL',synthetic:true,productionWrites:false}));
+ if(globalThis.__DURABLE_AFTER_DATABASE_TESTS)await globalThis.__DURABLE_AFTER_DATABASE_TESTS(db,{actor,worker,seed,rpc,value,owner,id,SECTOR,OPERATOR,ADMIN});
+ console.log(JSON.stringify({status:'PASS',checks,engine:globalThis.__DURABLE_FIXTURE_DATABASE?'Isolated native PostgreSQL':'PGlite PostgreSQL',synthetic:true,productionWrites:false}));
 } catch(error) {
  console.error({message:error.message,code:error.code,detail:error.detail,where:error.where,position:error.position,internalPosition:error.internalPosition,internalQuery:error.internalQuery,stack:error.stack});process.exitCode=1;
 } finally {await db.close();}

@@ -1,0 +1,92 @@
+{
+  "project_ref": "smnsihksrhzbkhcbdjfu",
+  "environment": "capacity-test staging only",
+  "source_file": "supabase/migrations/20261030151951_actor_early_if_capacity_v3.sql",
+  "source_sha256": "5f4525c2194572c81759db1ca4e648868d0627d55b6bbe2d2e55832da12faeec",
+  "preflight": {
+    "name": "actor_early_if_capacity_v3_preflight_rollback",
+    "version": "20261030153014",
+    "success": true,
+    "transaction": "ROLLBACK"
+  },
+  "applied": {
+    "name": "actor_early_if_capacity_v3",
+    "version": "20261030153020",
+    "success": true
+  },
+  "checks": {
+    "helper_semantics": 35,
+    "workspace_rls_1000": 40,
+    "workspace_rls_20000": 16,
+    "durable_full_chain": 235
+  },
+  "postcheck": [
+    {
+      "context_trusted": true,
+      "status_contract": true,
+      "details_contract": true,
+      "active_jobs": 0,
+      "functions": [
+        {
+          "acl": "{postgres=X/postgres,authenticated=X/postgres}",
+          "owner": "postgres",
+          "config": [
+            "search_path=pg_catalog"
+          ],
+          "language": "plpgsql",
+          "signature": "private.consultation_piece_workspace_proven_v2()",
+          "source_md5": "ef2b89629ddf76fe4d01589ba89c70f9",
+          "definition_md5": "d3fcf460c973b3be17b5c858744c046d"
+        },
+        {
+          "acl": "{postgres=X/postgres,authenticated=X/postgres}",
+          "owner": "postgres",
+          "config": [
+            "search_path=pg_catalog"
+          ],
+          "language": "plpgsql",
+          "signature": "private.file_job_actor_v1()",
+          "source_md5": "bb4248067dcbb8b214271be717658214",
+          "definition_md5": "24cb6eb5fa47a6e9da2a79d565b5e289"
+        },
+        {
+          "acl": "{postgres=X/postgres}",
+          "owner": "postgres",
+          "config": [
+            "search_path=pg_catalog"
+          ],
+          "language": "plpgsql",
+          "signature": "private.file_job_sector_v1()",
+          "source_md5": "f978308e2acc96da9f1f206f2ab620ae",
+          "definition_md5": "da17164e6b48b0f78a3665ff5d7381fb"
+        }
+      ],
+      "migrations": [
+        {
+          "name": "actor_early_if_capacity_v3",
+          "version": "20261030153020"
+        },
+        {
+          "name": "actor_early_if_capacity_v3_preflight_rollback",
+          "version": "20261030153014"
+        }
+      ],
+      "supplement": {
+        "name": "actor_early_if_capacity_v3",
+        "after_present": true,
+        "before_present": true,
+        "parent_journal_unchanged": true
+      }
+    }
+  ],
+  "changes": "Real Auth UID early return in two private helpers; exact workspace proof source/language expectations and two status-seal MD5 entries updated atomically. Existing ACLs, owner, configs, all twenty parent journals, data and generation preserved.",
+  "limitations": "Application and semantic proof are not a concurrency capacity result; read-only load must be repeated after this migration and the promob InitPlan change.",
+  "authenticated_proof": {
+    "fresh_auth_verified_at": "2026-10-30T15:30:56.653Z",
+    "role": "authenticated",
+    "workspace_proof": true,
+    "verified_subject_matches": true,
+    "selected_sector_matches": true,
+    "scope": "READ ONLY SQL transaction sets authenticated role and claim subject from a fresh real Auth token + /user verification, with that actor selected sector. This checks the database policy context; it is separate from the HTTP probe. No private worker context was created."
+  }
+}

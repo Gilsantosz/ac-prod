@@ -1,0 +1,244 @@
+{
+  "project_ref": "smnsihksrhzbkhcbdjfu",
+  "window": {
+    "start": "2026-10-30T14:35:33Z",
+    "end": "2026-10-30T14:38:37Z"
+  },
+  "postgres_states": [
+    {
+      "application": "",
+      "events": 678,
+      "severity": "LOG",
+      "sqlstate": "00000"
+    },
+    {
+      "application": "PostgREST 14.5",
+      "events": 93,
+      "severity": "ERROR",
+      "sqlstate": "57014"
+    },
+    {
+      "application": "pg_cron",
+      "events": 4,
+      "severity": "LOG",
+      "sqlstate": "00000"
+    },
+    {
+      "application": "PostgREST 14.5",
+      "events": 4,
+      "severity": "ERROR",
+      "sqlstate": "42501"
+    },
+    {
+      "application": "",
+      "events": 3,
+      "severity": "LOG",
+      "sqlstate": "08006"
+    },
+    {
+      "application": "",
+      "events": 2,
+      "severity": "ERROR",
+      "sqlstate": "57014"
+    }
+  ],
+  "cancellation_routines": [
+    {
+      "events": 30,
+      "routine": "current_profile_readable_lot_ids",
+      "sqlstate": "57014"
+    },
+    {
+      "events": 28,
+      "routine": "public.get_order_consultation_revision_v2",
+      "sqlstate": "57014"
+    },
+    {
+      "events": 15,
+      "routine": "file_job_actor_v1",
+      "sqlstate": "57014"
+    },
+    {
+      "events": 9,
+      "routine": "private.consultation_authorized_features_v2",
+      "sqlstate": "57014"
+    },
+    {
+      "events": 4,
+      "routine": "private.get_active_sector_context_v1",
+      "sqlstate": "42501"
+    },
+    {
+      "events": 4,
+      "routine": "private.consultation_context_v2",
+      "sqlstate": "57014"
+    },
+    {
+      "events": 2,
+      "routine": "sector_can_read",
+      "sqlstate": "57014"
+    },
+    {
+      "events": 2,
+      "routine": "file_job_sector_v1",
+      "sqlstate": "57014"
+    },
+    {
+      "events": 1,
+      "routine": "can_view_order_consultation",
+      "sqlstate": "57014"
+    },
+    {
+      "events": 1,
+      "routine": "sector_is_admin",
+      "sqlstate": "57014"
+    },
+    {
+      "events": 1,
+      "routine": "private.consultation_feature_page_v2",
+      "sqlstate": "57014"
+    },
+    {
+      "events": 1,
+      "routine": "private.ws_requested_sector",
+      "sqlstate": "57014"
+    },
+    {
+      "events": 1,
+      "routine": "normalize_production_name",
+      "sqlstate": "57014"
+    }
+  ],
+  "message_classifications": [
+    {
+      "classification": "other",
+      "events": 689,
+      "source": "postgres_logs"
+    },
+    {
+      "classification": "statement_timeout",
+      "events": 95,
+      "source": "postgres_logs"
+    },
+    {
+      "classification": "other",
+      "events": 240,
+      "source": "postgrest_logs"
+    },
+    {
+      "classification": "statement_timeout",
+      "events": 95,
+      "source": "postgrest_logs"
+    },
+    {
+      "classification": "pool_timeout",
+      "events": 10,
+      "source": "postgrest_logs"
+    }
+  ],
+  "pool_and_lock_classifications": [
+    {
+      "acquire_timeout": 0,
+      "connection_pool": 0,
+      "deadlock_messages": 0,
+      "events": 784,
+      "gateway_code": "",
+      "lock_wait_messages": 0,
+      "source": "postgres_logs",
+      "too_many_clients": 0
+    },
+    {
+      "acquire_timeout": 0,
+      "connection_pool": 0,
+      "deadlock_messages": 0,
+      "events": 335,
+      "gateway_code": "",
+      "lock_wait_messages": 0,
+      "source": "postgrest_logs",
+      "too_many_clients": 0
+    },
+    {
+      "acquire_timeout": 10,
+      "connection_pool": 10,
+      "deadlock_messages": 0,
+      "events": 10,
+      "gateway_code": "PGRST003",
+      "lock_wait_messages": 0,
+      "source": "postgrest_logs",
+      "too_many_clients": 0
+    }
+  ],
+  "edge_rpc_statuses": [
+    {
+      "endpoint": "get_active_sector_context_v1",
+      "events": 4,
+      "http_status": "403",
+      "origin_time_p50": 32.5,
+      "origin_time_p95": 72.39999999999999
+    },
+    {
+      "endpoint": "get_leoflow_load_environment_v1",
+      "events": 2,
+      "http_status": "200",
+      "origin_time_p50": 55.5,
+      "origin_time_p95": 79.35
+    },
+    {
+      "endpoint": "get_leoflow_load_integrity_v1",
+      "events": 4,
+      "http_status": "200",
+      "origin_time_p50": 674,
+      "origin_time_p95": 5535.999999999998
+    },
+    {
+      "endpoint": "get_leoflow_load_queue_v1",
+      "events": 17,
+      "http_status": "200",
+      "origin_time_p50": 34,
+      "origin_time_p95": 5819.799999999996
+    },
+    {
+      "endpoint": "get_order_consultation_initial_v2",
+      "events": 2,
+      "http_status": "200",
+      "origin_time_p50": 2114,
+      "origin_time_p95": 3252.4999999999995
+    },
+    {
+      "endpoint": "get_order_consultation_revision_v2",
+      "events": 32,
+      "http_status": "200",
+      "origin_time_p50": 1008.5,
+      "origin_time_p95": 7488.4
+    },
+    {
+      "endpoint": "get_order_consultation_summary_v2",
+      "events": 7,
+      "http_status": "200",
+      "origin_time_p50": 161,
+      "origin_time_p95": 524.9999999999999
+    },
+    {
+      "endpoint": "list_order_consultation_missing_v2",
+      "events": 4,
+      "http_status": "200",
+      "origin_time_p50": 111.5,
+      "origin_time_p95": 162.29999999999998
+    },
+    {
+      "endpoint": "list_order_consultation_pieces_v2",
+      "events": 4,
+      "http_status": "200",
+      "origin_time_p50": 552,
+      "origin_time_p95": 570.6
+    }
+  ],
+  "notes": [
+    "Only aggregate classifications were selected; no raw log messages, queries, actor IDs, client addresses, tokens or payloads.",
+    "95 PostgreSQL statement_timeout events and95 PostgREST statement_timeout entries can describe the same canceled requests; do not sum them as190 failures.",
+    "10 PGRST003 events explicitly mention timed-out acquisition from the connection pool.",
+    "No deadlock/lock-wait/too-many-client messages matched these classifiers; absence of logs does not prove no transient lock waits.",
+    "The four42501 events are get_active_sector_context_v1 authorization failures and are separate from the statement-timeout aggregate.",
+    "The data establishes backend statement cancellations and pool queue timeouts in the load window, without establishing CPU saturation, machine SKU or billing/connection quotas."
+  ]
+}

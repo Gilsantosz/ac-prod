@@ -1,0 +1,50 @@
+{
+  "change": "20261030151930_durable_preview_wait_before_parent_lock_v1",
+  "scope": "Local isolated databases only; no remote mutation performed by these regressions",
+  "root_cause": "external_preview requested a conflicting parent FOR SHARE lock before determining that PCP was incomplete. A500ms55P03 could exhaust retry budget during legitimate waiting. The old waiting branch also retained earlier consecutive_failures.",
+  "behavior": "Current authorization precedes an MVCC deferral for incomplete PCP or an active apply. Eligible preview still takes the original parent SHARE lock and repeats the original eligibility check before the unchanged planner. Benign deferral resets only current failure state; immutable audit history remains.",
+  "worker_definition_md5": {
+    "before": "6ed7a23d71777bcc80947f8c097982f6",
+    "after": "0c7ad09061233c2d466a5a577578e53c"
+  },
+  "validation": [
+    {
+      "command": "node tests/durable-file-jobs/database.mjs",
+      "engine": "PGlite PostgreSQL",
+      "checks": 228,
+      "status": "PASS",
+      "coverage": ["seven benign waiting polls after historical55P03counter4", "current error reset with append-only error retained", "revocation", "fencing", "canonical PCP and reconciliation", "complete reverse migration rollback"]
+    },
+    {
+      "command": "node tests/durable-file-jobs/preview-wait-postgres.mjs",
+      "engine": "Isolated native PostgreSQL17.11 via private Unix socket; TCP disabled",
+      "integrated_checks": 228,
+      "concurrency_checks": 26,
+      "status": "PASS",
+      "coverage": [
+        "connectionA runs the actual canonical PCP worker checkpoint50of100 and keeps its transaction/parent locks open",
+        "connectionB returns waiting_pcp in less than450ms while the unchanged lock_timeout is500ms",
+        "seven additional benign polls cannot exhaust retry budget and produce no55P03audit event",
+        "profile.active=false still stops the same CSV receipt with42501 before benign deferral",
+        "restored actor explicitly resumes the original receipt; no replacement CSV is created",
+        "second canonical PCP checkpoint produces exactly100originals; original CSV then prepares successfully",
+        "CSV preview processed0 with no operator production entries; revocation audit history remains"
+      ]
+    }
+  ],
+  "remote_application": {
+    "project_ref": "smnsihksrhzbkhcbdjfu",
+    "live_migration_version": "20261030152059",
+    "sql_sha256": "6e3c375e5ca7a1f4590dbc05dcb4efb74bb45e2c0d6f0a80afb5dc3207e65263",
+    "postflight_at": "2026-10-30T15:21:09.277968Z",
+    "context_trusted": true,
+    "status_contract": true,
+    "details_contract": true,
+    "worker_definition_md5": "0c7ad09061233c2d466a5a577578e53c",
+    "preserved_failed_csv55P03": 4,
+    "pending_jobs": 0,
+    "resumes_performed_by_this_agent": 0,
+    "production_touched": false
+  },
+  "capacity_certification": "NOT_CERTIFIED_BY_FUNCTIONAL_REGRESSION"
+}

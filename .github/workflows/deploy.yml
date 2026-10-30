@@ -81,9 +81,10 @@ jobs:
       - name: Verificar paginação com revisão e posse dos trabalhos duráveis
         run: |
           node tests/database/leoflow-consultation-paging.test.mjs
-          node tests/database/leoflow-consultation-workspace-proof.test.mjs
+          LEOFLOW_ACTOR_EARLY_IF_PROOF=1 node tests/database/leoflow-consultation-workspace-proof.test.mjs
+          node tests/database/leoflow-actor-early-if.test.mjs
           node tests/database/leoflow-consultation-readable-lots.test.mjs
-          LEOFLOW_READABLE_PLAN_MIGRATION=supabase/migrations/20261030134618_consultation_readable_lots_plan_v2.sql LEOFLOW_READABLE_PLAN_ROLLBACK=supabase/rollbacks/20261030134618_consultation_readable_lots_plan_v2.sql LEOFLOW_READABLE_ORDERS_MIGRATION=supabase/migrations/20261030141636_consultation_readable_orders_plan_v2.sql LEOFLOW_READABLE_ORDERS_ROLLBACK=supabase/rollbacks/20261030141636_consultation_readable_orders_plan_v2.sql node tests/durable-file-jobs/database.mjs
+          LEOFLOW_READABLE_PLAN_MIGRATION=supabase/migrations/20261030134618_consultation_readable_lots_plan_v2.sql LEOFLOW_READABLE_PLAN_ROLLBACK=supabase/rollbacks/20261030134618_consultation_readable_lots_plan_v2.sql LEOFLOW_READABLE_ORDERS_MIGRATION=supabase/migrations/20261030141636_consultation_readable_orders_plan_v2.sql LEOFLOW_READABLE_ORDERS_ROLLBACK=supabase/rollbacks/20261030141636_consultation_readable_orders_plan_v2.sql LEOFLOW_ACTOR_EARLY_IF_MIGRATION=supabase/migrations/20261030151951_actor_early_if_capacity_v3.sql LEOFLOW_ACTOR_EARLY_IF_ROLLBACK=supabase/rollbacks/20261030151951_actor_early_if_capacity_v3.sql node tests/durable-file-jobs/database.mjs
       - name: Verificar equivalência dos SQLs de lotes em Postgres isolado
         run: node tests/lot-tracking/database.mjs
       - name: Verificar ciclo e isolamento dos alertas em Postgres isolado

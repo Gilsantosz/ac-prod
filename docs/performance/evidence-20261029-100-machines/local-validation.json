@@ -24,8 +24,8 @@
     "passed": 68
   },
   "node_harness_release_tests": {
-    "tests": 42,
-    "passed": 42
+    "tests": 51,
+    "passed": 51
   },
   "lint": "passed",
   "typecheck": "passed",
@@ -39,11 +39,16 @@
   },
   "database_checks": {
     "consultation": 58,
-    "durable": 206,
+    "durable": 235,
     "consultation_final": 100,
     "readable_lots_and_orders": 62,
     "workspace_proof": 25,
-    "durable_matrices": 19
+    "durable_matrices": 19,
+    "early_if_helpers": 35,
+    "real_rls_1000_after_actor": 40,
+    "real_rls_20000_after_actor": 16,
+    "promob_policy_initplan": 118,
+    "preview_wait_native_concurrency": 26
   },
   "production_capacity_certified": false,
   "release_contract_audit": "AUDIT_ACPROD_ROLLOUT_OK",
@@ -125,5 +130,9 @@
     "lint": "passed",
     "typecheck": "passed",
     "full_suite_note": "Complete4077 run preceded final bounded read-retry change; focused monitor recovery/scope/unmount tests cover that followup."
+  },
+  "changed_file_secrets_scan": {
+    "files": 38,
+    "result": "passed"
   }
 }

@@ -1,0 +1,50 @@
+{
+  "checks": 35,
+  "engine": "PGlite/PostgreSQL",
+  "migration_sha256": "5f4525c2194572c81759db1ca4e648868d0627d55b6bbe2d2e55832da12faeec",
+  "timings": [
+    {
+      "name": "private.file_job_actor_v1()",
+      "phase": "before",
+      "calls": 20000,
+      "ms": 267.4195360000001
+    },
+    {
+      "name": "private.file_job_actor_v1()",
+      "phase": "after",
+      "calls": 20000,
+      "ms": 68.197541
+    },
+    {
+      "name": "private.file_job_sector_v1()",
+      "phase": "before",
+      "calls": 20000,
+      "ms": 182.99974300000008
+    },
+    {
+      "name": "private.file_job_sector_v1()",
+      "phase": "after",
+      "calls": 20000,
+      "ms": 55.79905399999984
+    }
+  ],
+  "limits": "Local helper semantics and repeated-call timings; no Supabase concurrency or capacity claim.",
+  "golden_20000": {
+    "checks": 16,
+    "targets": [
+      "general_lot",
+      "lot",
+      "order"
+    ],
+    "full_dto_equal": true,
+    "public_rls_equal": true,
+    "summary_and_initial_page_equal": true,
+    "timings_ms": {
+      "original_features": 24495.398123000006,
+      "original_full_dto": 21725.293605,
+      "candidate_features": 584.1940130000003,
+      "candidate_full_dto": 8875.406367999996
+    },
+    "scope": "PGlite captured real workspace functions/views and synthetic industrial rows; no remote latency or concurrency claim"
+  }
+}
