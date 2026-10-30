@@ -1,0 +1,490 @@
+{
+  "format": "leoflow-resumption-quota-go-checkpoint-v1",
+  "prepared_at": "2026-10-30T16:13:38.352Z",
+  "preparation_mode": "Initially local-only; coordinator later updated quota, validated application and added isolated real-Auth postflight; no production mutation or deployment",
+  "lifecycle": "ACTIVE_CHECKPOINT_PREPARED_NOT_YET_PAUSED",
+  "objective": {
+    "minimum_independent_readers": 100,
+    "goal_achieved": false,
+    "no_go_is_intermediate": true,
+    "required_mixed_durations_minutes": [
+      30,
+      60
+    ]
+  },
+  "quota": {
+    "measurement": "weekly remaining percentage, not used percentage",
+    "pause_when_remaining_lte": 30,
+    "resume_when_remaining_gt": 80,
+    "last_verified_remaining_percent": 33,
+    "last_verified_at": "2026-10-30T16:23:29Z",
+    "last_verified_used_percent": 67,
+    "last_coordinator_reported_remaining_percent": 35,
+    "automation_id": "leoflow-saldo-semanal-e-retomada",
+    "automation_active_per_coordinator": true,
+    "automation_service_requeried": true,
+    "automation_reported_period_minutes": 5,
+    "policy_path": "/Users/gil/.codex/visualizations/2026/10/30/01a18aae-92e5-7a20-9a5e-a13379efa4e3/leoflow-quota-policy.json",
+    "policy_sha256": "34ae9af0e586ee8fd9c4565e939106d083cd7cd2a9c81fe58fe7a307104f7bfa",
+    "phase_in_policy": "active",
+    "next_pause_snapshot_required": true,
+    "last_verified_source": "Codex get_usage_limits rateLimitsByLimitId.codex.primary window10080",
+    "last_local_policy_remaining_percent": 33,
+    "last_local_policy_used_percent": 67,
+    "last_local_policy_verified_at": "2026-10-30T16:23:29Z",
+    "checkpoint_preparer_requeried_quota": true
+  },
+  "identity": {
+    "repository": "Gilsantosz/ac-prod",
+    "remote": "https://github.com/Gilsantosz/ac-prod.git",
+    "local_repository": "/private/tmp/leoflow-100-machines-20261029",
+    "branch": "codex/leoflow-100-machines",
+    "source_sha": "1383b71f4a5514e252989b5297e505c72f7f2771",
+    "pull_request": "https://github.com/Gilsantosz/ac-prod/pull/292",
+    "pr_state_per_coordinator": "draft",
+    "production_domain": "https://leoflow.net",
+    "production_project_ref": "uozuzdfvnufsjsonswag",
+    "staging_project_ref": "smnsihksrhzbkhcbdjfu",
+    "last_recorded_production_application_sha": "f86e440dc1dd000c90e42613aed2b24c5123114a",
+    "production_sha_recorded_as_of": "2026-10-30T15:06:00Z",
+    "production_not_requeried_for_this_checkpoint": true
+  },
+  "nominal_workload": {
+    "user_confirmed": true,
+    "readers": 100,
+    "human_period_ms": 5000,
+    "offered_human_actions_per_second": 20,
+    "revision_poll_ms": 4000,
+    "revision_jitter_ms": 200,
+    "nominal_healthy_revision_requests_per_second": 24.390243902439025,
+    "pcp_actors": 4,
+    "csv_actors": 4,
+    "producer_period_ms": 600000,
+    "pcp_and_csv_share_one_canonical_batch": true,
+    "thirty_minutes": {
+      "pcp_files": 12,
+      "csv_files": 12,
+      "original_pieces_if_1k": 12000
+    },
+    "sixty_minutes": {
+      "pcp_files": 24,
+      "csv_files": 24,
+      "original_pieces_if_1k": 24000
+    },
+    "historical_sixty_second_producer_period_is_not_nominal": true
+  },
+  "latest_formal": {
+    "path": "/private/tmp/leoflow-readonly-formal-1383b71f4a55/report.json",
+    "sha256": "f3442bfc643caa85b90e7c9c1da216df87546280b95daf91d77408135079d4af",
+    "matrix": [
+      {
+        "sessions": 1,
+        "status": "executed"
+      },
+      {
+        "sessions": 10,
+        "status": "executed"
+      },
+      {
+        "sessions": 25,
+        "status": "not_executed"
+      },
+      {
+        "sessions": 50,
+        "status": "not_executed"
+      },
+      {
+        "sessions": 100,
+        "status": "not_executed"
+      },
+      {
+        "sessions": 150,
+        "status": "not_executed"
+      },
+      {
+        "sessions": 200,
+        "status": "not_executed"
+      }
+    ],
+    "profile_limit": "Read-only,60seconds,pcp0/csv0,popular existing1k resource; not mixed capacity proof",
+    "reports": [
+      {
+        "recorded_at": "2026-10-30T15:58:36.041Z",
+        "source_sha": "1383b71f4a5514e252989b5297e505c72f7f2771",
+        "sessions": 1,
+        "duration_ms": 60000,
+        "api_profile_passed": true,
+        "capacity_certification": "NOT_CERTIFIED_BY_API_HARNESS",
+        "read": {
+          "scheduled": 12,
+          "succeeded": 12,
+          "failed": 0,
+          "timeouts": 0,
+          "dropped": 0,
+          "http_429": 0,
+          "p95_ms": 1246.69,
+          "p99_ms": 1246.69,
+          "p95_unbounded": false,
+          "p99_unbounded": false,
+          "observed_all_started_p95_ms": 1246.69,
+          "codes": {}
+        },
+        "initial": {
+          "scheduled": 1,
+          "succeeded": 1,
+          "failed": 0,
+          "timeouts": 0,
+          "dropped": 0,
+          "http_429": 0,
+          "p95_ms": 1246.69,
+          "p99_ms": 1246.69,
+          "p95_unbounded": false,
+          "p99_unbounded": false,
+          "observed_all_started_p95_ms": 1246.69,
+          "codes": {}
+        },
+        "revision": {
+          "scheduled": 14,
+          "succeeded": 14,
+          "failed": 0,
+          "timeouts": 0,
+          "dropped": 0,
+          "http_429": 0,
+          "p95_ms": 596.3,
+          "p99_ms": 596.3,
+          "p95_unbounded": false,
+          "p99_unbounded": false,
+          "observed_all_started_p95_ms": 596.3,
+          "codes": {}
+        },
+        "revision_polling": {
+          "offered": 14,
+          "gated": 0,
+          "eligible": 14,
+          "actual_http": 14,
+          "scopes_ready": 1,
+          "scopes_with_post_ready_poll": 1,
+          "detection_passed": true
+        },
+        "integrity": {
+          "baseline_passed": true,
+          "final_passed": true
+        },
+        "integrity_failure_cause": "none",
+        "isolation_before_passed": true,
+        "isolation_after_passed": true,
+        "queue_final": {
+          "at_ms": 63021,
+          "queued": 0,
+          "processing": 0,
+          "oldest_age_ms": 0,
+          "receiving_unaccepted": 0,
+          "excluded_fault_jobs": 8
+        },
+        "queue_errors": [],
+        "old_results_preserved": true
+      },
+      {
+        "recorded_at": "2026-10-30T16:00:32.871Z",
+        "source_sha": "1383b71f4a5514e252989b5297e505c72f7f2771",
+        "sessions": 10,
+        "duration_ms": 60000,
+        "api_profile_passed": false,
+        "capacity_certification": "NOT_CERTIFIED_BY_API_HARNESS",
+        "read": {
+          "scheduled": 120,
+          "succeeded": 25,
+          "failed": 95,
+          "timeouts": 95,
+          "dropped": 0,
+          "http_429": 0,
+          "p95_ms": null,
+          "p99_ms": null,
+          "p95_unbounded": true,
+          "p99_unbounded": true,
+          "observed_all_started_p95_ms": 8002.32,
+          "codes": {
+            "timeout": 95
+          }
+        },
+        "initial": {
+          "scheduled": 10,
+          "succeeded": 10,
+          "failed": 0,
+          "timeouts": 0,
+          "dropped": 0,
+          "http_429": 0,
+          "p95_ms": 5393.9,
+          "p99_ms": 5393.9,
+          "p95_unbounded": false,
+          "p99_unbounded": false,
+          "observed_all_started_p95_ms": 5393.9,
+          "codes": {}
+        },
+        "revision": {
+          "scheduled": 132,
+          "succeeded": 28,
+          "failed": 104,
+          "timeouts": 104,
+          "dropped": 0,
+          "http_429": 0,
+          "p95_ms": null,
+          "p99_ms": null,
+          "p95_unbounded": true,
+          "p99_unbounded": true,
+          "observed_all_started_p95_ms": 8002.36,
+          "codes": {
+            "timeout": 104
+          }
+        },
+        "revision_polling": {
+          "offered": 140,
+          "gated": 8,
+          "eligible": 132,
+          "actual_http": 132,
+          "scopes_ready": 10,
+          "scopes_with_post_ready_poll": 10,
+          "detection_passed": false
+        },
+        "integrity": {
+          "baseline_passed": true,
+          "final_passed": false
+        },
+        "integrity_failure_cause": "unknown: report stores only booleans; cannot distinguish timeout,transport or assertion",
+        "isolation_before_passed": true,
+        "isolation_after_passed": true,
+        "queue_final": {
+          "at_ms": 82981,
+          "queued": 0,
+          "processing": 0,
+          "oldest_age_ms": 0,
+          "receiving_unaccepted": 0,
+          "excluded_fault_jobs": 8
+        },
+        "queue_errors": [
+          {
+            "at_ms": 43807,
+            "code": "timeout"
+          },
+          {
+            "at_ms": 63810,
+            "code": "timeout"
+          }
+        ],
+        "old_results_preserved": true
+      }
+    ],
+    "sanitized_copy": "docs/performance/evidence-20261029-100-machines/capacity-test/readonly-formal-1383-report.json",
+    "sanitized_copy_sha256": "f3442bfc643caa85b90e7c9c1da216df87546280b95daf91d77408135079d4af",
+    "sanitization": {
+      "parsed_json": true,
+      "jwt_or_key_or_password_detected": false,
+      "byte_identical_to_source": true,
+      "historical_source_modified": false
+    },
+    "isolated_post_integrity": {
+      "path": "capacity-test/readonly-matrix-1383-post-integrity.json",
+      "recorded_at": "2026-10-30T16:16:45.413Z",
+      "success": true,
+      "original_pieces": 2000,
+      "unfinished_jobs": 0,
+      "all_identity_and_effect_mismatches": 0,
+      "scope": "Parent two1k baseline batches after drain. Original formal failure cause remains unknown; not a load capacity proof."
+    }
+  },
+  "functional_recovery": {
+    "path": "/private/tmp/leoflow-preview-recovery-b76-151930/report.json",
+    "sha256": "cf215d065d716cfeb41daacd048b77f349a8690e609f4f0518f958ed679e2b45",
+    "started_at": "2026-10-30T15:24:32.569Z",
+    "finished_at": "2026-10-30T15:29:13.509Z",
+    "success": true,
+    "independent_oracle_passed": true,
+    "original_canary_still_failed": true,
+    "capacity_certified": false,
+    "expected_and_independently_verified_totals": {
+      "original_pieces": 4000,
+      "completed_original_pieces": 3960,
+      "missing": 40,
+      "open_replacement_requests": 40,
+      "images": 8
+    },
+    "unfinished_jobs": 0,
+    "production_entries": 0,
+    "operator_stage_readings": 0,
+    "shipping_inferred": 0,
+    "duplicate_effects": 0,
+    "unexpected_automatic_substitutes": 0
+  },
+  "release_gates": {
+    "capacity_go": false,
+    "latest_source_ci": {
+      "source_sha": "1383b71f4a5514e252989b5297e505c72f7f2771",
+      "verified_at": "2026-10-30T16:11:18.870141+00:00",
+      "run_id": 41085365013,
+      "job_id": 124164994920,
+      "conclusion": "failure",
+      "started_steps": 0,
+      "runner_assigned": false,
+      "billing_annotation": "The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the Billing & plans section in your settings",
+      "quality_and_database_jobs": "skipped",
+      "approved": false,
+      "source_evidence": "docs/performance/evidence-20261029-100-machines/github-1383-blocker.json"
+    },
+    "cloudflare": {
+      "worker": "ac-prod2",
+      "branch": "main",
+      "deploy_command": "node scripts/deploy-leoflow-gated.mjs",
+      "github_build_secret_GH_TOKEN_configured": false,
+      "token_absence_per_last_coordinator_inventory": true,
+      "wrapper_main_execution_verified": false,
+      "exact_sha_gates_bypassed": false,
+      "production_new_application_release": false,
+      "production_deploy_command_configuration_was_changed": true,
+      "source_evidence": "docs/performance/evidence-20261029-100-machines/cloudflare-release-gate.json"
+    },
+    "paid_upgrade_performed": false,
+    "no_extra_cost_only": true,
+    "disk_4gb_request_saved": false,
+    "provider_minimum_disk_gb": 8,
+    "partial_flags_off_release_authorized": true,
+    "capacity_go_required_for_partial_flags_off_release": false,
+    "partial_release_requirements": [
+      "Validated partial implementation only; exclude WIP",
+      "New feature flags OFF and current production compatibility verified",
+      "All existing exact-SHA CI/build/publication gates approved",
+      "Served build-info SHA matches released commit",
+      "Explicitly state100-machine capacity remains unproved"
+    ]
+  },
+  "unapplied_work": [
+    {
+      "name": "Private cohort/resource cache",
+      "ready": false,
+      "remote_applied": false,
+      "paths": [
+        "docs/performance/leoflow-consultation-cache-prototype.md",
+        "tests/database/prototypes/leoflow-consultation-cache-v3.sql",
+        "tests/database/leoflow-consultation-cache-prototype.test.mjs",
+        "tests/database/fixtures/leoflow-consultation-cache-scope.sql"
+      ],
+      "local_limit": "34mechanism checks/1k first run; simplified cell RLS; source changed afterwards. Native concurrency gates, auxiliary and maintenance/TRUNCATE invalidation, budget/cleanup proof, rollback and real RLS20k pending.",
+      "proposed_budget": {
+        "max_whitelisted_targets": 2,
+        "max_approved_classes": 2,
+        "max_entries_per_target_all_cohorts": 32,
+        "max_payload_bytes_per_target_all_cohorts": 8388608,
+        "max_entries_all_targets": 64,
+        "max_payload_bytes_all_targets": 16777216,
+        "index_and_storage_overhead_included": false,
+        "admission_count_role": "SECURITY DEFINER owner",
+        "admission_lock_scope": "resource across all cohorts"
+      }
+    },
+    {
+      "name": "Feature scope/FK alternative",
+      "ready": false,
+      "remote_applied": false,
+      "paths": [
+        "/private/tmp/leoflow-feature-scope-diagnostic.mjs",
+        "/private/tmp/leoflow-feature-scope-diagnostic-tail.mjs",
+        "/private/tmp/leoflow-feature-scope-diagnostic-1000.json"
+      ],
+      "local_limit": "22local checks on1k; roughly1.95x feature query only. Real8Auth/workspace dependencies but simplified permissive permission policy; not real full RLS or RPC/capacity proof."
+    },
+    {
+      "name": "Headless metadata guard and single sector capture",
+      "ready": false,
+      "remote_applied": false,
+      "paused": true,
+      "paths": [
+        "/private/tmp/leoflow-context-trust-owner-acl-fast-candidate.sql",
+        "/private/tmp/leoflow-headless-definition-transition.json",
+        "/private/tmp/leoflow-headless-review/supabase/migrations/20261030154408_durable_context_guard_sector_once_v1.sql"
+      ],
+      "local_limit": "22guard semantics cases and micro profiles only; CLI migration file is empty. Old1.28x comparison not a release gate. Need current151951 stamps, trusted+WS seal updates, journal/proof, fencing/revocation and reverse rollback."
+    }
+  ],
+  "safe_future_observability_change": {
+    "applied": false,
+    "development_status_per_coordinator": "Implemented after1383; Node59/PASS with server57014, transport timeout and assertion fault cases; changed-file lint/secretlint and static rollout audit PASS; no new measured report",
+    "diagnostics_by_operation_index": [
+      "elapsed_ms",
+      "requests",
+      "code",
+      "server_code",
+      "status"
+    ],
+    "raw_response_body_allowed": false,
+    "server_error_text_allowed": false,
+    "historical1383_integrity_failure_still_indeterminate": true,
+    "historical_reports_must_not_be_modified": true
+  },
+  "pause_snapshot": {
+    "phase": "TO_FILL_AT_ACTUAL_THRESHOLD",
+    "weekly_remaining_percent": null,
+    "verified_at": null,
+    "new_workload_admission_stopped": null,
+    "accepted_jobs_reconciled": null,
+    "last_source_sha": null,
+    "checkpoint_commit": null,
+    "automation_state_verified": null
+  },
+  "sources": {
+    "operational_state": "/private/tmp/leoflow-100-machines-current-state.md",
+    "quota_policy": "/Users/gil/.codex/visualizations/2026/10/30/01a18aae-92e5-7a20-9a5e-a13379efa4e3/leoflow-quota-policy.json",
+    "validation": "docs/performance/evidence-20261029-100-machines/local-validation.json",
+    "roadmap": "/Users/gil/Downloads/Prompt_Codex_LeoFlow_100_Maquinas_2026-10-29.md"
+  },
+  "updated_at": "2026-10-30T16:24:54.488877+00:00",
+  "application_validation": {
+    "verified_at": "2026-10-30T16:23:51.277224+00:00",
+    "tested_application_sha": "1383b71f4a5514e252989b5297e505c72f7f2771",
+    "frozen_checkout": "/private/tmp/leoflow-release-review-1383",
+    "full_vitest": {
+      "passed": 4085,
+      "failed": 0,
+      "test_files": 467,
+      "duration_seconds": 531.8,
+      "max_workers": 2
+    },
+    "eslint_full": "PASS",
+    "typecheck": "PASS",
+    "validation_build": {
+      "result": "PASS",
+      "backend_configuration": "public placeholders, new feature flags OFF",
+      "production_deploy": false
+    },
+    "page_loading_budget": {
+      "result": "PASS",
+      "entry_bytes": 773929,
+      "initial_bytes": 1611759,
+      "initial_gzip_bytes": 478439,
+      "budgets": {
+        "entryBytes": 800000,
+        "initialBytes": 1700000
+      },
+      "initial_configuration_error_preserved": "First check ran after build without --manifest and could not find dist/.vite/manifest.json. Rebuilt with --manifest; no budget or application code changed."
+    },
+    "followup_patch": {
+      "sha256": "5e76bb0365b7a6b1a732c553f480698133de05d5a194dee918a6e0f427d7ed6b",
+      "files": [
+        ".github/workflows/deploy.yml",
+        "tests/load/leoflow-100-machines.mjs",
+        "tests/load/leoflow-load.test.mjs"
+      ],
+      "node_harness_tests": 59,
+      "node_harness_failures": 0,
+      "observer_fault_cases": [
+        "HTTP500 with SQL57014",
+        "transport timeout",
+        "HTTP200 with failed canonical assertion"
+      ],
+      "eslint_changed_files": "PASS",
+      "secretlint_changed_and_new_reports": "PASS",
+      "static_rollout_audit": "AUDIT_ACPROD_ROLLOUT_OK",
+      "initplan_checks": 118,
+      "initplan_visibility_cases": 96
+    },
+    "scope": "Local application regression and diagnostic harness validation. No capacity or publication certification. Prototype cache and FK changes excluded."
+  }
+}

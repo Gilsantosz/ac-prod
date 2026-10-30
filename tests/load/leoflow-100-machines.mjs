@@ -82,6 +82,16 @@ function publicResult(result) {
   return safe;
 }
 
+// Retain enough evidence to distinguish a failed assertion from an observer
+// timeout without copying the canonical payload, Auth context or server text.
+function observerEvidence(result) {
+  return {success:result.success,code:result.code||null,server_code:result.serverCode||null,
+    elapsed_ms:Math.round(result.observerDurationMs),requests:result.requests,
+    operations:(result.operations||[]).map((operation,index)=>({index,success:operation.success,
+      status:operation.status??null,code:operation.code||null,server_code:operation.serverCode||null,
+      elapsed_ms:Math.round(operation.latencyMs)}))};
+}
+
 const sloPassed=summary=>Boolean(summary&&summary.started>0&&summary.failed===0&&summary.dropped===0&&summary.p95_ms!==null&&summary.p99_ms!==null&&summary.p95_ms<=2000&&summary.p99_ms<=5000);
 export function evaluateReadSlos({aggregate,byAction,byReadOperation,actionNames,requiredOperations=REQUIRED_READ_OPERATIONS}){
   const actions=Object.fromEntries(actionNames.map(name=>[name,sloPassed(byAction[name])]));
@@ -135,7 +145,11 @@ export async function runLoad({manifest,manifestPath,profile,key,confirmation,fe
       onReceipt:receipt=>appendFile(receiptFile,JSON.stringify(receipt)+'\n',{mode:0o600})});
     if(!(await arrivalController.registerRun()).success)throw new Error('Staging arrival run registration failed before workload.');
   }
-  const observe=(plan,before={})=>executePlan(plan,{origin,key,session:observerSession,context:observerContext,baseDir,fetcher,readOnly:true,before});
+  const observe=async(plan,before={})=>{
+    const started=performance.now();
+    const result=await executePlan(plan,{origin,key,session:observerSession,context:observerContext,baseDir,fetcher,readOnly:true,before});
+    return {...result,observerDurationMs:performance.now()-started};
+  };
   const probe=structuredClone(manifest.environmentProbe);
   probe.steps.at(-1).expect.assertions=[...(probe.steps.at(-1).expect.assertions||[]),
     {path:'environment',equals:manifest.target.classification},{path:'project_ref',equals:manifest.target.projectRef},
@@ -256,7 +270,8 @@ export async function runLoad({manifest,manifestPath,profile,key,confirmation,fe
     completed_jobs_per_second:{pcp:byKind.pcp.succeeded/(dispatch.elapsedMs/1000),csv:byKind.csv.succeeded/(dispatch.elapsedMs/1000)},
     measured_read_actions_per_second:reads.started/(dispatch.elapsedMs/1000),requests_per_read_action:reads.started?reads.request_count/reads.started:null,
     queue:{samples:queueSamples,errors:queueErrors,final:finalQueue,peak_queued:queueSamples.reduce((peak,sample)=>Math.max(peak,sample.queued),0),drain_ms:Math.round(performance.now()-drainStarted)},
-    integrity:{baseline_passed:baseline.success,final_passed:canonical.success},api_profile_passed:pass&&allReceiptPhasesPassed&&(!checkpointVisibility.required||checkpointVisibility.passed),
+    integrity:{baseline_passed:baseline.success,final_passed:canonical.success,
+      baseline:observerEvidence(baseline),final:observerEvidence(canonical)},api_profile_passed:pass&&allReceiptPhasesPassed&&(!checkpointVisibility.required||checkpointVisibility.passed),
     isolation:{before:isolationBefore,after:isolationAfter},
     checkpoint_observations:checkpointObservations,database_clock:{calibrations:clockCalibrations},api_checkpoint_visibility:checkpointVisibility,
     minimum_profile_exercised:profile.sessions>=100&&profile.durationMs>=1800000&&profile.pcp>=4&&profile.csv>=4,

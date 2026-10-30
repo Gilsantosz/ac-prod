@@ -1,0 +1,178 @@
+# Checkpoint de retomada — LeoFlow, meta de 100 máquinas
+
+Preparado em **30/10/2026, 16:13 UTC / 13:13 BRT**, somente com fontes locais. Este é um checkpoint de trabalho ativo, pronto para ser atualizado no instante da pausa. **A meta de capacidade ainda não foi atingida.** NO-GO é o diagnóstico intermediário; a retomada deve continuar procurando uma alternativa verificável até GO, dentro das regras de saldo e custo.
+
+A evidência estruturada está em [resumption-quota-go-checkpoint.json](evidence-20261029-100-machines/resumption-quota-go-checkpoint.json). O arquivo operacional `/private/tmp/leoflow-100-machines-current-state.md` contém trechos históricos: o código, a matriz e as aplicações mais recentes abaixo prevalecem. O preparo inicial usou fontes locais; as atualizações posteriores do coordenador incluem saldo real e o postflight Auth isolado identificado abaixo.
+
+## Saldo e automação
+
+- A regra usa **percentual semanal restante**, não percentual utilizado: pausar quando **restante ≤ 30%**; retomar somente quando **restante > 80%**. Exatamente 80% ainda não satisfaz a regra gravada.
+- A leitura mais recente do coordenador, pelo `get_usage_limits` do Codex, confirmou **33% restante / 67% utilizado** em **30/10 às 16:23:29 UTC**. A política local foi atualizada com essa medição; os valores anteriores são históricos.
+- Automação **`leoflow-saldo-semanal-e-retomada`** confirmada **ACTIVE**, a cada cinco minutos, direcionada a este chat. O coordenador reconsultou o card e o registro da automação às 16:20 UTC. A política está em `/Users/gil/.codex/visualizations/2026/10/30/01a18aae-92e5-7a20-9a5e-a13379efa4e3/leoflow-quota-policy.json`.
+- A automação deve ficar silenciosa quando nada exigir ação e notificar a mudança relevante, a pausa, a retomada ou um bloqueio que dependa do usuário. Não existe data de reset garantida neste checkpoint: conferir o saldo real, sem inferi-lo pelo relógio.
+- Chegar ao limite de saldo não autoriza declarar o objetivo concluído, publicar trabalho sem gates ou apagar recibos. Antes de pausar, interromper novas admissões de ensaio e reconciliar qualquer carga já iniciada. O consumidor durável já aceito é independente da aba e da sessão deste agente; não mudar suas flags por hábito. `external_enabled=false` só bloqueia novas admissões e **não** pausa a classe já aceita; `consumer_enabled=false` pausa todas as classes.
+- O usuário autorizou **publicar uma melhoria parcial validada com as flags novas desligadas**, inclusive na preparação da pausa em 30%, se os gates de release do SHA exato passarem. Isso não depende de já haver GO100 e não autoriza alegar essa capacidade. Protótipos WIP permanecem fora da publicação; CI/billing e credencial de build não podem ser contornados.
+
+No instante efetivo da pausa, preencher também `pause_snapshot` na evidência JSON:
+
+| Campo de pausa | Valor a preencher no momento real |
+| --- | --- |
+| Saldo semanal restante e horário da leitura | Pendente; não substituir por estimativa |
+| Novas cargas/admissões encerradas | Pendente |
+| Jobs aceitos, leases, cron e recibos reconciliados | Pendente; guardar IDs, estados e horários sanitizados |
+| SHA, branch e alterações locais preservadas | Pendente |
+| Último relatório e resultado dos gates | Pendente |
+| Estado da automação e próximo checkpoint | Pendente |
+| Commit do checkpoint, se houver | Pendente; este preparo não fez commit |
+
+## Identidade e versão
+
+| Camada | Estado registrado |
+| --- | --- |
+| Repositório correto | `Gilsantosz/ac-prod`, remote `https://github.com/Gilsantosz/ac-prod.git` |
+| Checkout de implementação | `/private/tmp/leoflow-100-machines-20261029` |
+| Branch | `codex/leoflow-100-machines` |
+| HEAD confirmado localmente | `1383b71f4a5514e252989b5297e505c72f7f2771` |
+| PR | [#292](https://github.com/Gilsantosz/ac-prod/pull/292), draft segundo o último registro do coordenador |
+| Homologação persistente | Supabase `smnsihksrhzbkhcbdjfu`; SQL e Auth funcionam, apesar da limitação `get_project → 404` |
+| Produção | `https://leoflow.net`, Worker `ac-prod2`, Supabase `uozuzdfvnufsjsonswag` |
+| Última versão pública registrada | `f86e440dc1dd000c90e42613aed2b24c5123114a`, verificação registrada às **15:06 UTC**; não reconsultada neste checkpoint |
+
+Preservar o checkout sujo do usuário em `/Users/gil/Downloads/AC.Prod` e o CWD de outro produto `/Users/gil/Downloads/Controle de Pessoas `. Não clonar, editar ou aninhar LeoFlow nesses diretórios por engano. Não usar `reset --hard`, `clean` ou descarte de WIP para “preparar” a retomada.
+
+Os commits `b3205cd8…`, `b76cd674…`, `116860bf…` e `1383b71f…` representam etapas distintas. A cópia medida do canário b76, `/private/tmp/leoflow-capacity-measured-b76cd6745e8a`, e seus relatórios continuam congelados. Não atualizar o SHA de um relatório antigo para fazê-lo parecer uma medição nova.
+
+## Última matriz formal, com protocolo corrigido
+
+Fonte: `/private/tmp/leoflow-readonly-formal-1383b71f4a55/report.json`, SHA-256 **`f3442bfc643caa85b90e7c9c1da216df87546280b95daf91d77408135079d4af`**. Uma cópia sanitizada e verificada está em [readonly-formal-1383-report.json](evidence-20261029-100-machines/capacity-test/readonly-formal-1383-report.json); ela não contém JWT, chave ou senha. O manifest da pasta privada aponta ao SHA 1383, usa `readTimeoutMs=8000`, período humano de 5 s e polls de 4,0–4,2 s.
+
+É uma matriz **somente de leitura**, de 60 segundos por perfil, sobre recurso popular existente de 1k, com PCP=0 e CSV=0. Ela não certifica a carga mista nem o ensaio de 30/60 minutos. O campo de período de produtor de 60 s no manifest histórico é inativo nessa matriz e não substitui a cadência nominal de 600 s.
+
+| Perfil | Resultado observado |
+| --- | --- |
+| 1 leitor, relatório às 15:58:36 UTC | **12/12 ações humanas**, p95/p99 1.246,69 ms; 14/14 polls; zero timeout/drop/429; oráculo antes/depois e isolamento passaram; fila final zero; perfil de API passou |
+| 10 leitores, relatório às 16:00:32 UTC | **25/120 ações humanas**; 95 timeouts; p95/p99 de aceitação não limitados, `null`; observado entre iniciadas p95 8.002,32 ms; zero drop/429 |
+| Abertura inicial com 10 leitores | 10/10 concluídas, mas p95/p99 **5.393,90 ms**, acima das metas de leitura |
+| Polls com 10 leitores | 140 oportunidades: **8 gated** antes da revisão inicial, **132 elegíveis/HTTP reais**, 28 sucessos e 104 timeouts; todos os dez escopos chegaram a uma revisão inicial e tiveram polls posteriores |
+| Observador no perfil de 10 | Baseline passou; `final_passed=false`; dois timeouts de amostragem da fila; snapshot final da fila zero; isolamento antes/depois passou |
+| 25 / 50 / 100 / 150 / 200 | **Não executados** nesta matriz, pois o gate parou em 10 |
+
+O relatório histórico guarda somente booleanos de integridade. Portanto `final_passed=false` **não identifica se houve timeout, falha de transporte ou falha de assertion**; não afirmar corrupção nem integridade final comprovada a partir desse campo. O coordenador informou uma alteração posterior ainda sem commit: diagnósticos sanitizados de baseline/final por índice de operação, com duração, número de requests, código local/servidor e status, sem contexto, body ou texto de erro do servidor. Os testes dessa alteração estavam em andamento no último informe. Ela não retroage ao relatório 1383 nem explica seu booleano final.
+
+O protocolo do SHA 1383 conserva todas as chegadas humanas e seus prazos desde `offeredAtMs`. Compartilha somente a consulta inicial em voo por sujeito/sessão/setor/recurso, conta cada HTTP físico uma vez e impede que erro antigo apague revisão nova. Poll gated usa `success:null`/HTTP zero, não é contado como sucesso HTTP e tem bucket e cobertura próprios. O cenário saudável mantém os polls agendados; não reduzir a taxa para obter PASS. Os resultados anteriores de b320/116860, com 1/120 e 119 timeouts em dez leitores, continuam preservados como históricos.
+
+## Carga mista nominal confirmada pelo usuário
+
+**Um arquivo novo por usuário produtor a cada 600 s**, com quatro PCP e quatro CSV. Cada CSV se refere ao **mesmo batch canônico** do PCP correspondente; não preparar uma segunda composição só para o CSV.
+
+| Janela | Chegadas por produtor | PCPs novos | CSVs pareados | Originais se cada PCP tiver 1k |
+| --- | ---: | ---: | ---: | ---: |
+| 30 minutos | 3 | 12 | 12 | 12.000 |
+| 60 minutos | 6 | 24 | 24 | 24.000 |
+
+Manter **100 leitores, 20 ações humanas/s** e aproximadamente **24,4 polls leves/s** em estado saudável. O intervalo antigo de 60 s por produtor é planejamento de estresse histórico; não reutilizá-lo silenciosamente como nominal.
+
+O preparador nominal é `tests/load/leoflow-capacity-prepare-arrivals.mjs`: produz somente arquivos/manifest locais. O controlador faz upload original, criação e begin na chegada medida, registra a expectativa por sessão própria do observador antes do stage/accept e publica o mesmo recibo ao CSV. Os journals persistem tentativa, path/hash, batch reconhecido, receiving e registro da expectativa. ACK incerto exige conciliação, sem retry de mutação ou recriação de lote.
+
+Continuam pendentes os volumes 1k/5k/10k/20k, poucos/muitos faltantes, equivalência por quantidade e imagens sob carga integrada. Registrar bytes, linhas, peças, decisões e imagens separadamente. Distribuir igualmente os quatro volumes pode criar 108 mil originais em 30 min ou 216 mil em 60 min; revisar a amplificação em tabelas/índices/projeções e quotas antes de provisionar essa população.
+
+Não houve aumento de hardware nem de custo. O último painel citado mostrou Micro/1 GB RAM e disco configurado de 2 GB com cerca de 1,31 GB utilizado. O input de 4 GB foi recusado pelo mínimo de 8 GB e a edição foi cancelada, sem salvar. Reconsultar capacidade/armazenamento e o escopo da autorização sem custo na retomada; não presumir expansão já disponível.
+
+## O que já foi comprovado e preservado
+
+- **Worker:** `20261030151930_durable_preview_wait_before_parent_lock_v1.sql`, aplicado em staging como `20261030152059`; SHA-256 `6e3c375e5ca7a1f4590dbc05dcb4efb74bb45e2c0d6f0a80afb5dc3207e65263`. Espera legítima de PCP é detectada por MVCC antes do parent SHARE lock e revalidada sob lock; espera limpa só erro corrente/consecutivas. Histórico append-only permanece. Worker final MD5 `0c7ad09061233c2d466a5a577578e53c`.
+- **Policy de cabeçalho:** `20261030151120_promob_batch_read_initplans_v1.sql`, live `20261030152243`; SHA-256 `042e0b2f2bea51d89551f63d1f2d2bd165cb856900509a6c649a46b8af17b415`; qualificação final MD5 `ce8997ab91af82d6b68459b75676b928`. Fórmula de autorização preservada; 96 comparações de visibilidade e 118 checks locais passaram. Não alterar migrations já aplicadas.
+- **Early IF de ator/setor:** `20261030151951_actor_early_if_capacity_v3.sql`, live `20261030153020`; SHA-256 `5f4525c2194572c81759db1ca4e648868d0627d55b6bbe2d2e55832da12faeec`. Status/details/context/proof e journal foram verificados após a aplicação, conforme evidência local. Não reusar a expectativa antiga da proof 33315 ao mudar esses helpers.
+- **Canário b76:** quatro PCPs de 1k e oito imagens/B1 terminaram; os PCPs levaram aproximadamente 606–629 s. Os quatro CSVs falharam com 55P03 antes do fix do worker. O canário original **continua marcado como falho**; o upload original havia sido pré-arquivado no setup e não entrou na medição dessa fase.
+- **Recuperação explícita dos mesmos quatro CSVs:** `/private/tmp/leoflow-preview-recovery-b76-151930/report.json`, 15:24:32–15:29:13 UTC. Sucesso e oráculo independente passaram: 4.000 originais, 3.960 concluídos, 40 faltantes, 40 solicitações abertas e oito imagens. Zero unfinished, duplicações, produção/leituras de operador, expedição inferida ou substitutos automáticos inesperados. Isso é prova funcional de recuperação, não GO de capacidade.
+- **Regressões:** o rerun do SHA **1383**, em checkout congelado separado, passou **4.085/4.085 testes, 467 arquivos**. Lint, tipos, build de validação e orçamento de carregamento passaram. O build usa placeholders públicos e flags novas OFF; nenhum deploy. O primeiro comando de orçamento carecia do manifest; o build foi refeito com `--manifest`, sem alterar o orçamento. Evidência `validation-1383-and-observer-diagnostics.json`. Followups incluem 13 testes do monitor, 30 do refresh V2, 59 Node do harness, 235 checks duráveis integrados com reapply/rollback/drift, 118 da policy e 26 de concorrência PostgreSQL nativo. A fonte completa e as limitações estão em `evidence-20261029-100-machines/local-validation.json`.
+- **Browser:** houve provas sintéticas/interceptadas separadas; no canário real o desktop e o progresso DOM passaram dentro do recorte observado, mas o mobile 390 px falhou no orçamento de navegação de 5 s. Nenhum desses resultados certifica o browser com 100 clientes sob carga mista. Preservar os diagnósticos, tarefas longas e memória ainda pendentes.
+
+## Alternativas locais — nenhuma aplicada
+
+1. **Cache privado por recurso/coorte:** proposta em `docs/performance/leoflow-consultation-cache-prototype.md`; SQL experimental em `tests/database/prototypes/leoflow-consultation-cache-v3.sql`, testes em `tests/database/leoflow-consultation-cache-prototype.test.mjs` e fixture `tests/database/fixtures/leoflow-consultation-cache-scope.sql`. Não é migration, não está READY e não foi aplicado. A prova local do mecanismo passou 34 checks/1k; a prova PostgreSQL nativa passou 26 checks, incluindo publicação tardia V1 após V2, `ANALYZE`/`VACUUM`, tentativas de poisoning e `TRUNCATE`. A cell RLS ainda é simplificada; isso não prova equivalência de coorte real. O orçamento proposto é **32 entradas e 8 MiB de payload por alvo**, contando todas as coortes pelo owner; a whitelist tem no máximo dois alvos, portanto o teto agregado proposto é **64 entradas e 16 MiB**, além de índices/overhead. O lock é por recurso. Faltam bootstrap com RLS completo real, equivalência 20k, gates de concorrência nativa, fechamento dos invalidadores auxiliares e de manutenção/TRUNCATE, prova dos limites/limpeza e rollback. Flags devem começar desligadas; não aceitar GUC/JWT/escopo fabricado ou payload de cache fornecido pelo cliente.
+2. **FK/escopo de features:** `/private/tmp/leoflow-feature-scope-diagnostic.mjs`, `leoflow-feature-scope-diagnostic-tail.mjs` e `leoflow-feature-scope-diagnostic-1000.json`. São 22 checks locais/1k e cerca de 1,95× na feature query, não no RPC nem na capacidade. A fixture contém oito dependências reais de Auth/workspace, mas a policy permissiva de consulta é simplificada; ainda não é gate completo de RLS. O catálogo real em `/private/tmp/leoflow-cache-proof-live-catalog.json`, `leoflow-cache-proof-dependency-functions.json` e `leoflow-cache-proof-dependency-config.json` ainda precisa ser integrado. Não existe migration FK pronta/aplicada.
+3. **Guard headless e captura única de setor:** WIP pausado, somente em `/private/tmp/leoflow-context-trust-owner-acl-fast-candidate.sql`, `/private/tmp/leoflow-headless-definition-transition.json` e arquivos `leoflow-headless-*`. O filename CLI `/private/tmp/leoflow-headless-review/supabase/migrations/20261030154408_durable_context_guard_sector_once_v1.sql` está **vazio**, não é entrega pronta. Os 22 negativos do guard e microperfis não substituem a matriz de release. Antes de promover, carimbar baseline/candidato com a mesma versão 151951 e validadores verdadeiros; atualizar **duas** entradas do status seal (trusted e WS), uma entrada WS do journal20, a expectativa exata de WS na proof, e provar lease/fencing/revogação/rollback reverso. Nenhuma cache insegura entre transações foi aceita.
+
+No preparo deste checkpoint havia alterações locais em `tests/database/leoflow-consultation-workspace-proof.test.mjs` e arquivos novos das propostas/cache/estatísticas. São WIP de outros agentes: preservar, inventariar e revisar antes de um commit. Não adicionar tudo indiscriminadamente nem executá-los como se estivessem aprovados.
+
+## Gates de GO e de publicação
+
+| Gate | Situação e próximo critério |
+| --- | --- |
+| Capacidade mínima | **NO-GO atual**: dez leitores ainda falham. Escalar 1→10→25→50→100 apenas com evidência do mesmo SHA; 150/200 depois de 100 aprovado, para localizar o próximo limite |
+| Latência de leitura | Sob carga mista mínima: resumo, primeira página e faltantes com p95 ≤ 2 s / p99 ≤ 5 s, incluindo falhas/timeouts. Não usar percentis só de sucessos |
+| Execução mista | Pendentes rodadas nominais de 30 e 60 min, 600 s por produtor, backlog limitado e drenagem medida; corpus novo por chegada, sem repetir arquivo em ciclo |
+| Cliente e durabilidade | Interação/filtros locais p95 ≤ 200 ms; recibo p95 ≤ 2 s após arquivo integral persistido; progresso/conclusão visíveis p95 ≤ 5 s; DOM/browser correlacionado e revisão identificada; zero perda, baixa indevida, vazamento, duplicação ou job válido terminal no nominal |
+| Integridade | Oráculo independente por fonte/identidade/quantidade/roteiro/imagens; zero produção ou leituras de operador fabricadas, expedição inferida, substituto automático indevido ou jobs presos; validar cenários de falha e recuperação |
+| GitHub, SHA 1383 | Evidência às **16:11:18 UTC**: run `41085365013`, job `124164994920`, runner vazio e **zero steps executados**; falha de billing/pagamentos/spending limit antes da execução. Há registro de job, mas nenhuma execução aprovada; quality/database skipped. [Run](https://github.com/Gilsantosz/ac-prod/actions/runs/41085365013) |
+| Cloudflare | Deploy command configurado como `node scripts/deploy-leoflow-gated.mjs`; `GH_TOKEN` de build ausente no último inventário do coordenador; wrapper em main/execução remota não comprovados. Manter fail-closed. A configuração do comando em produção foi alterada nesta tarefa, mas não houve nova publicação de aplicação |
+| Versão servida | Último registro público ainda f86, não o SHA da branch. Após eventual merge/release, exigir CI aprovado no SHA exato, build Cloudflare concluído e `/build-info.json` servido com o mesmo SHA |
+
+**GO100 e publicação parcial são decisões distintas.** A primeira exige toda a prova de capacidade acima. Uma melhoria parcial já validada pode ser publicada com flags novas OFF e os gates exatos aprovados, mantendo explícito que 100 máquinas ainda não foram certificadas. No estado registrado, os gates de CI/build continuam bloqueados.
+
+Não aumentar timeout/budget ou retirar auth/RLS para esconder custo. Não trocar o comando de deploy por `wrangler deploy` para contornar o gate. Billing, credencial de build e capacidade são bloqueios distintos; testes locais não resolvem nenhum deles automaticamente. Não há autorização de gasto adicional neste checkpoint.
+
+## Sequência e comandos de retomada
+
+1. Conferir saldo semanal real **> 80%**, estado da automação e o snapshot da pausa. Atualizar o checkpoint antes de iniciar novas cargas. Revalidar identidades, ambiente e versão: fatos de serviço e credenciais expiram durante a pausa.
+
+```sh
+cd /private/tmp/leoflow-100-machines-20261029
+pwd
+git rev-parse --show-toplevel
+git remote -v
+git branch --show-current
+git rev-parse HEAD
+git status --short
+node --test tests/load/*.test.mjs
+```
+
+2. Preservar WIP e relatórios. Conferir homologação `smnsihksrhzbkhcbdjfu`, flags, três validadores, proof, hashes, fila, leases, cron e sessões Auth atuais. Não reutilizar JWTs antigos. Reconciliar recibos pelo ID/path/hash antes de qualquer retomada; não recriar os quatro CSVs recuperados nem os batches do canário.
+
+3. Escolher uma alternativa de leitura por vez, fechar os testes reais e seu rollback, gerar commit/SHA, vincular o observador ao mesmo código e registrar o catálogo. Repetir primeiro a matriz de leitura. Os comandos abaixo reproduzem o formato, mas **não** autorizam reaproveitar um manifest com SHA antigo quando HEAD/backend mudarem.
+
+```sh
+# Exemplo para o manifest histórico1383, somente se HEAD e marcador continuarem exatamente iguais.
+# Carregar a publishable key no ambiente por mecanismo seguro; não colar seu valor ou senhas.
+export LEOFLOW_LOAD_CONFIRM=staging:smnsihksrhzbkhcbdjfu
+LEOFLOW_RESUME_OUTPUT="$(mktemp -d /private/tmp/leoflow-formal-resume-XXXXXX)"
+node tests/load/leoflow-100-machines.mjs \
+  --manifest /private/tmp/leoflow-readonly-formal-1383b71f4a55/fixture.json \
+  --output "$LEOFLOW_RESUME_OUTPUT/report.json" \
+  --matrix 1,10,25,50,100 --duration-seconds 60 --pcp 0 --csv 0 \
+  --resources popular --cache unprimed
+```
+
+O runner precisa de `LEOFLOW_LOAD_PUBLISHABLE_KEY` já carregada com **somente** a chave publicável da homologação. A configuração privada está em `/private/tmp/leoflow-capacity-test-credentials.json`; usar apenas `project_ref` e `publishable_key`, ignorando qualquer campo antigo de senha/admin. Contas ficam em `/private/tmp/leoflow-capacity-fixture-20261030/accounts-209.private.json`, modo 0600. Não ler esses arquivos em comandos que imprimam conteúdo. Não usar service key.
+
+4. Só depois dos gates inferiores passarem no novo SHA, rever armazenamento/quotas e preparar o corpus nominal local. Exemplo 30 min/1k; escolher um label nunca usado e um diretório novo. O comando prepara arquivos locais, não inicia carga:
+
+```sh
+LEOFLOW_RESUME_SOURCE="$(git rev-parse HEAD)"
+LEOFLOW_RUN_LABEL=q30a
+node tests/load/leoflow-capacity-prepare-arrivals.mjs \
+  --directory /private/tmp/leoflow-capacity-fixture-20261030 \
+  --output "/private/tmp/leoflow-arrivals-$LEOFLOW_RESUME_SOURCE-$LEOFLOW_RUN_LABEL" \
+  --source-sha "$LEOFLOW_RESUME_SOURCE" --run-label "$LEOFLOW_RUN_LABEL" \
+  --duration-seconds 1800 --producer-period-seconds 600 --pairs 4 --volumes 1000 \
+  --scenario few_missing --max-batches 12 --max-pieces 12000 \
+  --max-image-bytes 16777216 \
+  --batch-a d457d08f-52a1-4685-98c4-2dd293981fb2 \
+  --batch-b f8bd774a-c920-45f4-b4d4-4cfaaa590cbc
+```
+
+Revalidar esses batches A/B em homologação antes do uso. Para 60 min/1k: novo label/diretório, `--duration-seconds 3600`, `--max-batches 24`, `--max-pieces 24000` e orçamento de imagens revisto (duas imagens por PCP somam aproximadamente 18,7 MB). Não aumentar quotas dos volumes maiores sem revisar a população real.
+
+5. Vincular marcador/oráculo/instrumentação ao SHA final e rodar primeiro 30 min, depois 60 min, com `--sessions 100 --pcp 4 --csv 4`, o manifest nominal correto e browser/DOM de desktop e 390 px simultâneos. O período vem do manifest preparado em **600000 ms**. Registrar filas, drenagem, fonte original/hash, phase receipts, B1, integridade, interação, tarefas longas e memória. Não usar o canário pré-arquivado como ensaio nominal de upload.
+
+6. Tratar CI/billing e a configuração segura de `GH_TOKEN`, repetir os gates do SHA exato e revisar PR292. Está autorizada a publicação de **melhoria parcial validada com flags novas OFF**, mesmo com a meta de 100 ainda pendente, inclusive ao preparar a pausa por saldo. Excluir WIP, comprovar compatibilidade e testes da versão parcial, integrar/publicar pela via protegida e verificar o SHA servido. Registrar expressamente “capacidade100 ainda não certificada”. Habilitar caminhos novos e declarar GO100 somente quando os critérios correspondentes estiverem comprovados. Se o gate externo continuar bloqueado, preservar a entrega revisável e a evidência, sem bypass.
+
+## Arquivos que não podem ser perdidos
+
+- Relatórios formais: `/private/tmp/leoflow-readonly-formal-1383b71f4a55/` e `/private/tmp/leoflow-readonly-formal-116860bf8638/`; resultados históricos também em `docs/performance/evidence-20261029-100-machines/capacity-test/`.
+- Canário original e journals: `/private/tmp/leoflow-paired-canary-b76cd6745e8a/`; browser/DOM: `/private/tmp/leoflow-paired-browser-b76cd6745e8a/`; recuperação: `/private/tmp/leoflow-preview-recovery-b76-151930/`.
+- Evidência CI atual: `docs/performance/evidence-20261029-100-machines/github-1383-blocker.json`; validação local: `local-validation.json`; gate Cloudflare: `cloudflare-release-gate.json` na mesma árvore de evidência.
+- Estado operacional temporário, política de saldo, protótipos e snapshots de catálogo citados acima. Copiar somente artefatos sanitizados necessários para a evidência versionada antes de uma limpeza do host; arquivos privados de contas/chaves nunca entram em Git.
+
+O preparo inicial não fez commit nem usou rede. As atualizações posteriores registram leituras de saldo e o oráculo Auth isolado; nenhuma aplicação de SQL ou deploy foi feita por este checkpoint. O snapshot efetivo da pausa ainda deve ser preenchido.

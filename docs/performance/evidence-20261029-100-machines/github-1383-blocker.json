@@ -1,0 +1,15 @@
+{
+  "verified_at": "2026-10-30T16:11:18.870141+00:00",
+  "repository": "Gilsantosz/ac-prod",
+  "source_sha": "1383b71f4a5514e252989b5297e505c72f7f2771",
+  "run_id": 41085365013,
+  "job_id": 124164994920,
+  "job_name": "Contrato est\u00e1tico do rollout",
+  "conclusion": "failure",
+  "runner_name": "",
+  "steps": [],
+  "annotation": "The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the Billing & plans section in your settings",
+  "quality_and_database_jobs": "skipped",
+  "verified_via": "GitHub plugin jobs and gh api annotations; read-only",
+  "release_approved": false
+}

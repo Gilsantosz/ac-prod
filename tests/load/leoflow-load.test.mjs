@@ -163,6 +163,24 @@ test('full harness conformance: separate logins, scoped RPCs, queue, terminal re
     const initialProfile={...profile,durationMs:270,pcp:0,csv:0};
     const initialReport=await runLoad({manifest:initialManifest,manifestPath:join(folder,'fixture.json'),profile:initialProfile,key:publicKey,confirmation:'disposable:local',fetcher});
     assert.equal(initialReport.api_profile_passed,true);assert.equal(initialReport.by_required_read_operation.initial.scheduled,2);assert.equal(initialReport.requests_per_read_action,1);
+    for(const fault of ['server_timeout','transport_timeout','assertion']){
+      let observerCalls=0;
+      const faultFetcher=async(url,options)=>{
+        if(url.endsWith('get_load_integrity')&&++observerCalls===2){
+          if(fault==='transport_timeout')throw new DOMException('private-observer-message','AbortError');
+          if(fault==='server_timeout')return response({code:'57014',message:'private-observer-message'},500);
+          return response({production_entries:0,duplicate_effects:1,private_value:'private-observer-message'});
+        }
+        return fetcher(url,options);
+      };
+      const failed=await runLoad({manifest:initialManifest,manifestPath:join(folder,'fixture.json'),profile:initialProfile,key:publicKey,confirmation:'disposable:local',fetcher:faultFetcher});
+      assert.equal(failed.api_profile_passed,false);assert.equal(failed.integrity.baseline_passed,true);assert.equal(failed.integrity.final_passed,false);
+      assert.equal(failed.integrity.final.requests,1);assert.ok(failed.integrity.final.elapsed_ms>=0);
+      assert.equal(failed.integrity.final.code,{server_timeout:'http_500',transport_timeout:'timeout',assertion:'assertion_or_transport'}[fault]);
+      assert.equal(failed.integrity.final.operations[0].status,{server_timeout:500,transport_timeout:null,assertion:200}[fault]);
+      assert.equal(failed.integrity.final.server_code,fault==='server_timeout'?'57014':null);
+      for(const forbidden of ['private-observer-message','private_value','private-conformance-password','private-refresh-','access_token','Authorization','reader1'])assert.equal(JSON.stringify(failed).includes(forbidden),false);
+    }
     let stalePage=true;const staleFetcher=async(url,options)=>{if(stalePage&&url.endsWith('list_order_consultation_pieces_v2')){stalePage=false;return response({code:'40001',message:'CONSULTATION_REVISION_CHANGED'},409);}return fetcher(url,options);};
     const recovered=await runLoad({manifest:initialManifest,manifestPath:join(folder,'fixture.json'),profile:initialProfile,key:publicKey,confirmation:'disposable:local',fetcher:staleFetcher});
     assert.equal(recovered.api_profile_passed,true);assert.equal(recovered.read_recovery.transient_revision_errors,1);assert.equal(recovered.read_recovery.controlled_resnapshots,1);
