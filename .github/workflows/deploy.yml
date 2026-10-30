@@ -76,6 +76,9 @@ jobs:
           node --check edge-worker/src/index.mjs
       - name: Testes unitários
         run: npm run test:unit
+      - name: Preparar diretório privado do harness no runner Linux
+        if: runner.os == 'Linux'
+        run: sudo install -d -m 0700 -o "$(id -u)" -g "$(id -g)" /private/tmp
       - name: Verificar harness de carga e bloqueios de publicação
         run: node --test tests/load/leoflow-*.test.mjs
       - name: Verificar paginação com revisão e posse dos trabalhos duráveis
