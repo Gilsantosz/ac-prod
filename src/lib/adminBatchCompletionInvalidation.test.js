@@ -17,7 +17,7 @@ it('invalida detalhes, histórico e projeções uma única vez por root sem reut
   expect(await refreshAfterAdminBatchCompletion(client)).toBe(true);
   for (const root of roots) {
     expect(client.getQueryState([root, 'same-admin', 'same-sector', 'history-or-detail']).isInvalidated).toBe(true);
-    expect(invalidate.mock.calls.filter(([filter]) => filter.predicate({ queryKey: [root] }))).toHaveLength(1);
+    expect(invalidate.mock.calls.filter(([filter]) => filter.predicate?.({ queryKey: [root] }))).toHaveLength(1);
   }
   expect(client.getQueryState(['unrelated', 'same-sector']).isInvalidated).toBe(false);
   expect(invalidate.mock.calls.every(([filter]) => filter.refetchType === 'active')).toBe(true);

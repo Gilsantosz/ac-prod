@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
 
@@ -75,6 +76,12 @@ jobs:
           node --check edge-worker/src/index.mjs
       - name: Testes unitários
         run: npm run test:unit
+      - name: Verificar harness de carga e bloqueios de publicação
+        run: node --test tests/load/leoflow-*.test.mjs
+      - name: Verificar paginação com revisão e posse dos trabalhos duráveis
+        run: |
+          node tests/database/leoflow-consultation-paging.test.mjs
+          node tests/durable-file-jobs/database.mjs
       - name: Verificar equivalência dos SQLs de lotes em Postgres isolado
         run: node tests/lot-tracking/database.mjs
       - name: Verificar ciclo e isolamento dos alertas em Postgres isolado
@@ -487,7 +494,7 @@ jobs:
     name: Gerar artefato do release comprovado
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 40
     needs: [database-release]
     steps:
       - name: Checkout
@@ -499,6 +506,11 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: Exigir os mesmos gates do deploy Cloudflare
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          LEOFLOW_RELEASE_GATE_WAIT_MS: '1800000'
+        run: node scripts/assert-leoflow-release-gates.mjs
       - name: Instalar dependências
         run: npm ci
       - name: Build de produção

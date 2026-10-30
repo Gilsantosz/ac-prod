@@ -15,7 +15,9 @@ import {
   isConsultationTarget,
   buildConsultationView, filterConsultationRows,
 } from '@/lib/orderConsultationModel.mjs';
-import { searchOrderConsultation, loadOrderConsultation, listOngoingConsultationLots } from '@/lib/orderConsultationService';
+import { searchOrderConsultation, loadOrderConsultation, loadOrderConsultationSummary, listOngoingConsultationLots } from '@/lib/orderConsultationService';
+import { usePagedConsultation } from '@/hooks/usePagedConsultation';
+import { loadConsultationRevisionDocument } from '@/lib/consultationRevisionDocument';
 import { exportOrderConsultationPdf } from '@/lib/exportOrderConsultation';
 import { exportPieceLabels } from '@/lib/exportPieceLabels';
 import ExternalPackagingPanel from '@/components/consultation/ExternalPackagingPanel';
@@ -53,6 +55,7 @@ export default function OrderConsultation() {
   const id = params.get('id');
   const fromPcp = params.get('source') === 'pcp';
   const validTarget = isConsultationTarget(kind, id);
+  const pagedReads = import.meta.env.VITE_CONSULTATION_PAGING_V2 === 'true' && validTarget && kind !== 'piece';
   const [mode, setMode] = useState('lot');
   const [text, setText] = useState('');
   const [search, setSearch] = useState(null);
@@ -93,6 +96,7 @@ export default function OrderConsultation() {
   const [referenceLabelRequest, setReferenceLabelRequest] = useState(null);
   const [labelStart, setLabelStart] = useState('1');
   const [labelEnd, setLabelEnd] = useState('1');
+  const [labelDialogCount, setLabelDialogCount] = useState(0);
   const [feedOrientation, setFeedOrientation] = useState('wide');
   const [reconciliation, setReconciliation] = useState({ scope: null, data: null, readable: false });
   const [snapshotInvalidation, setSnapshotInvalidation] = useState({ scope: null, revision: 0 });
@@ -113,12 +117,12 @@ export default function OrderConsultation() {
   }, [reconciliationScope, sector?.id, id]);
   const onReconciliationApplied = useCallback(() => {
     if (currentReconciliationScope.current !== reconciliationScope) return;
-    const revision = queryClient.getQueryState(['order-consultation', sector?.id, sector?.generation, kind, id, ...(fromPcp ? ['pcp'] : [])])?.dataUpdatedAt || 0;
+    const revision = queryClient.getQueryState(['order-consultation', sector?.id, sector?.generation, kind, id, ...(fromPcp ? ['pcp'] : []), ...(pagedReads ? ['paged-v2', sector?.accountId] : [])])?.dataUpdatedAt || 0;
     // Actual writes need a new authoritative composition; ordinary background
     // reads can keep using the last complete snapshot, including its as_of time.
     setSnapshotInvalidation({ scope: reconciliationScope, revision });
     void invalidateExternalPackagingQueries(queryClient);
-  }, [queryClient, reconciliationScope, sector?.id, sector?.generation, kind, id, fromPcp]);
+  }, [queryClient, reconciliationScope, sector?.id, sector?.generation, sector?.accountId, kind, id, fromPcp, pagedReads]);
   useEffect(() => { setExportFeedback(null); setLabelsOpen(false); }, [kind, id, sector?.id, sector?.generation, category, status, selectedPopulation, measureSearch, descriptionSearch]);
   const resultRef = useRef(null);
   const [resultRequest, setResultRequest] = useState(0);
@@ -141,8 +145,8 @@ export default function OrderConsultation() {
     enabled: Boolean(sector?.id && search && !validTarget), retry: retryConsultationRead, retryDelay: consultationReadRetryDelay, staleTime: 0, gcTime: 60000,
   });
   const detail = useQuery({
-    queryKey: ['order-consultation', sector?.id, sector?.generation, kind, id, ...(fromPcp ? ['pcp'] : [])],
-    queryFn: ({ signal }) => loadOrderConsultation({kind,id,...(fromPcp ? {source:'pcp'} : {})}, sector.id, signal),
+    queryKey: ['order-consultation', sector?.id, sector?.generation, kind, id, ...(fromPcp ? ['pcp'] : []), ...(pagedReads ? ['paged-v2', sector?.accountId] : [])],
+    queryFn: ({ signal }) => (pagedReads ? loadOrderConsultationSummary : loadOrderConsultation)({kind,id,...(fromPcp ? {source:'pcp'} : {})}, sector.id, signal),
     enabled: Boolean(sector?.id && validTarget), retry: retryConsultationRead, retryDelay: consultationReadRetryDelay, staleTime: 15000, gcTime: 120000,
     refetchOnWindowFocus: false,
     meta: { manualRecoveryOnError: true, minRefreshIntervalMs: 10_000 },
@@ -158,14 +162,24 @@ export default function OrderConsultation() {
     && ongoing.data?.sector_generation === sector?.generation ? ongoing.data : null;
   const population = kind==='piece' && detail.data?.found ? detail.data.rows[0]?.is_replacement ? 'replacement' : 'original' : selectedPopulation;
   const reconciliationData = reconciliation.scope === reconciliationScope ? reconciliation.data : null;
-  const missingSelection = kind === 'general_lot' ? reconciliationData?.selection : null;
+  const officialImport = detail.data?.official_import;
+  const missingSelection = kind === 'general_lot' ? pagedReads ? officialImport && {
+    ...officialImport, import_id: officialImport.id, declared_missing_quantity: officialImport.source_quantity_total,
+    source_row_count: officialImport.source_item_count,
+  } : reconciliationData?.selection : null;
   const consultationView = consultationMode.scope === reconciliationScope ? consultationMode.value : missingSelection ? 'missing' : 'all';
   const missingOnly = kind === 'general_lot' && consultationView === 'missing';
+  const paged = usePagedConsultation({ enabled: pagedReads, sector, kind, id, summary: detail.data, missingOnly,
+    filters: { category, status, population, measureSearch: appliedMeasureSearch, descriptionSearch: appliedDescriptionSearch },
+    page, pageSize: missingOnly && !missingExpanded ? 3 : 50, setPage, refresh: detail.refetch });
   const missingProjection = useMemo(() => {
     if (!missingSelection || !detail.data?.found) return null;
+    if (pagedReads) return { documented: true, selectionKey: missingSelection.import_id,
+      snapshot: { ...detail.data, rows: paged.result?.rows || [] },
+      physicalSnapshot: { ...detail.data, rows: paged.result?.physical_rows || [] }, unavailableOriginals: 0 };
     try { return buildMissingConsultationSnapshot(detail.data, missingSelection); }
     catch (error) { return { error: error.message }; }
-  }, [missingSelection, detail.data]);
+  }, [missingSelection, detail.data, pagedReads, paged.result]);
   const consultationSnapshot = useMemo(() => !missingOnly ? detail.data : missingProjection?.snapshot || (detail.data && { ...detail.data, rows: [] }),
     [missingOnly, detail.data, missingProjection]);
   const missingScopeKey = missingProjection?.selectionKey || missingSelection?.import_id || '';
@@ -207,20 +221,27 @@ export default function OrderConsultation() {
   const snapshotMatchesTarget = Boolean(validTarget && !accessDenied && sector?.id === consultationSnapshot?.sector_id
     && (consultationSnapshot?.found === false || (consultationSnapshot?.target?.kind === kind && consultationSnapshot?.target?.id === id)));
   const data = useMemo(() => snapshotMatchesTarget
-    ? buildConsultationView(consultationSnapshot,{category,status,population,measureSearch:appliedMeasureSearch,descriptionSearch:appliedDescriptionSearch,page,pageSize:missingOnly && !missingExpanded ? 3 : 50}) : null,
-    [snapshotMatchesTarget,consultationSnapshot,category,status,population,appliedMeasureSearch,appliedDescriptionSearch,page,missingOnly,missingExpanded]);
+    ? pagedReads ? paged.view : buildConsultationView(consultationSnapshot,{category,status,population,measureSearch:appliedMeasureSearch,descriptionSearch:appliedDescriptionSearch,page,pageSize:missingOnly && !missingExpanded ? 3 : 50}) : null,
+    [snapshotMatchesTarget,pagedReads,paged.view,consultationSnapshot,category,status,population,appliedMeasureSearch,appliedDescriptionSearch,page,missingOnly,missingExpanded]);
   const summary = data?.summary;
   const rows = data?.rows || [];
-  const selectedPiece = rows.find(row => row.id === pieceId);
+  const fullPiece = useQuery({
+    queryKey: ['order-consultation-document-detail', sector?.accountId, sector?.id, sector?.generation, kind, id, detail.data?.revision, missingOnly, pieceId],
+    queryFn: ({ signal }) => loadConsultationRevisionDocument({ target: { kind, id, ...(fromPcp ? { source: 'pcp' } : {}) },
+      sectorId: sector.id, revision: detail.data.revision, missingOnly, importId: missingSelection?.import_id,
+      filters: { category, status, population, measureSearch, descriptionSearch }, selection: [pieceId] }, signal),
+    enabled: Boolean(pagedReads && pieceId && detail.data?.found), retry: false, staleTime: 0, gcTime: 0,
+  });
+  const selectedPiece = fullPiece.data?.snapshot.rows.find(row => row.id === pieceId) || rows.find(row => row.id === pieceId);
   useEffect(() => {
     const request = `${sector?.id}:${sector?.generation}:${kind}:${id}`;
     if (params.get('detail') !== '1' || kind !== 'piece' || !snapshotMatchesTarget || !rows.some(row => row.id === id) || autoDetail.current === request) return;
     autoDetail.current = request;
     setPieceId(id);
   }, [params, kind, id, rows, sector?.id, sector?.generation, snapshotMatchesTarget]);
-  const availableRows = useMemo(() => snapshotMatchesTarget ? filterConsultationRows(consultationSnapshot, { category, status, population, measureSearch: appliedMeasureSearch, descriptionSearch: appliedDescriptionSearch }) : [],
-    [snapshotMatchesTarget, consultationSnapshot, category, status, population, appliedMeasureSearch, appliedDescriptionSearch]);
-  const selectionScope = `${consultationSelectionKey({ sector, kind, id, category, status, population })}:${consultationView}:${missingScopeKey}:${JSON.stringify([measureSearch, descriptionSearch])}`;
+  const availableRows = useMemo(() => snapshotMatchesTarget ? pagedReads ? paged.result?.rows || [] : filterConsultationRows(consultationSnapshot, { category, status, population, measureSearch: appliedMeasureSearch, descriptionSearch: appliedDescriptionSearch }) : [],
+    [snapshotMatchesTarget, pagedReads, paged.result, consultationSnapshot, category, status, population, appliedMeasureSearch, appliedDescriptionSearch]);
+  const selectionScope = `${consultationSelectionKey({ sector, kind, id, category, status, population })}:${consultationView}:${missingScopeKey}:${JSON.stringify([measureSearch, descriptionSearch])}:${pagedReads ? detail.data?.revision : ''}`;
   const currentSelectionScope = useRef(selectionScope);
   currentSelectionScope.current = selectionScope;
   const replacementPermission = useQuery({
@@ -231,14 +252,18 @@ export default function OrderConsultation() {
   // A refreshed snapshot can lose a row before the cleanup effect runs. Never
   // resolve stale selection IDs during render; mutation/export handlers stay strict.
   const availableIds = useMemo(() => new Set(availableRows.map(row => row.id)), [availableRows]);
-  const selectedIds = useMemo(() => selection.scope === selectionScope ? selection.ids.filter(value => availableIds.has(value)) : [], [selection, selectionScope, availableIds]);
+  const selectedIds = useMemo(() => selection.scope === selectionScope ? selection.all ? availableRows.filter(row => !selection.excluded.includes(row.id)).map(row => row.id)
+    : selection.ids.filter(value => pagedReads || availableIds.has(value)) : [], [selection, selectionScope, availableIds, pagedReads, availableRows]);
+  const selectedCount = selection.scope === selectionScope && selection.all ? Math.max(0, Number(data?.filtered_records || 0) - selection.excluded.length) : selectedIds.length;
+  const selectedRequest = selection.scope === selectionScope && selection.all ? { all: true, excluded: selection.excluded } : selectedIds;
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
   const physicalActionRows = useCallback((ids = null) => {
-    if (missingOnly && missingProjection?.snapshot) return physicalMissingConsultationRows(missingProjection, availableRows, ids);
+    if (missingOnly && missingProjection?.snapshot) return physicalMissingConsultationRows(missingProjection, availableRows,
+      pagedReads && ids ? ids.filter(id => availableRows.some(row => row.id === id)) : ids);
     if (ids === null) return availableRows;
     const requested = new Set(ids);
     return availableRows.filter(row => requested.has(row.id));
-  }, [missingOnly, missingProjection, availableRows]);
+  }, [missingOnly, missingProjection, availableRows, pagedReads]);
   const labelActionRows = useCallback((ids = null) => missingOnly && missingProjection?.snapshot
     ? consultationLabelRows(availableRows, ids, physicalActionRows) : physicalActionRows(ids), [missingOnly, missingProjection, availableRows, physicalActionRows]);
   const printableRows = useMemo(() => labelActionRows(), [labelActionRows]);
@@ -246,18 +271,21 @@ export default function OrderConsultation() {
   const selectedLabelRows = useMemo(() => missingOnly && missingProjection?.snapshot
     ? selectedIds.length ? labelActionRows(selectedIds) : [] : selectedPhysicalRows,
   [missingOnly, missingProjection, selectedIds, labelActionRows, selectedPhysicalRows]);
-  const detailPhysicalRows = useMemo(() => selectedPiece ? physicalActionRows([selectedPiece.id]) : [], [selectedPiece, physicalActionRows]);
-  const detailLabelRows = useMemo(() => selectedPiece ? labelActionRows([selectedPiece.id]) : [], [selectedPiece, labelActionRows]);
+  const detailPhysicalRows = useMemo(() => pagedReads && fullPiece.data ? fullPiece.data.projection
+    ? physicalMissingConsultationRows(fullPiece.data.projection, fullPiece.data.availableRows, [pieceId])
+    : fullPiece.data.availableRows.filter(row => row.id === pieceId)
+    : selectedPiece ? physicalActionRows([selectedPiece.id]) : [], [pagedReads, fullPiece.data, pieceId, selectedPiece, physicalActionRows]);
+  const detailLabelRows = useMemo(() => pagedReads && fullPiece.data ? fullPiece.data.availableRows.filter(row => row.id === pieceId)
+    : selectedPiece ? labelActionRows([selectedPiece.id]) : [], [pagedReads, fullPiece.data, pieceId, selectedPiece, labelActionRows]);
   const drawingPiece = useMemo(() => selectedPiece?.is_documented_missing
     ? selectedPiece.physical_identity_available && detailPhysicalRows.length === 1 ? detailPhysicalRows[0] : documentedReferencePreview(selectedPiece)
     : selectedPiece, [selectedPiece, detailPhysicalRows]);
   const sourceOrderPiece = useMemo(() => selectedPiece?.is_documented_missing && !selectedPiece.physical_identity_available
     ? detail.data?.rows?.find(row => !row.is_replacement && row.order_number === selectedPiece.order_number && row.production_order_id) : null, [selectedPiece, detail.data?.rows]);
   const pageSelected = rows.length > 0 && rows.every(row => selectedSet.has(row.id));
-  const changeSelection = (ids, checked) => setSelection(previous => ({
-    scope: selectionScope,
-    ids: toggleConsultationSelection(previous.scope === selectionScope ? previous.ids : [], ids, checked),
-  }));
+  const changeSelection = (ids, checked) => setSelection(previous => previous.scope === selectionScope && previous.all
+    ? { ...previous, excluded: toggleConsultationSelection(previous.excluded, ids, !checked) }
+    : { scope: selectionScope, ids: toggleConsultationSelection(previous.scope === selectionScope ? previous.ids : [], ids, checked) });
   useEffect(() => {
     setReferenceLabelRequest(null);
     setSelection({ scope: selectionScope, ids: [] }); setReplacementIds([]); setReplacementFeedback(null);
@@ -265,10 +293,10 @@ export default function OrderConsultation() {
   // On refresh, remove selections that are no longer in this same filtered population.
   useEffect(() => {
     setSelection(previous => {
-      if (previous.scope !== selectionScope || previous.ids.every(id => availableIds.has(id))) return previous;
+      if (pagedReads || previous.scope !== selectionScope || previous.ids.every(id => availableIds.has(id))) return previous;
       return { ...previous, ids: previous.ids.filter(id => availableIds.has(id)) };
     });
-  }, [availableIds, selectionScope]);
+  }, [availableIds, selectionScope, pagedReads]);
   const pageCount = Math.max(1, Math.ceil(Number(data?.filtered_records || 0) / (data?.page_size || 50)));
   const applyCategory = (value, nextStatus = 'all') => { setCategory(value); setStatus(nextStatus); setPage(1); setPieceId(null); setResultRequest(current => current + 1); };
   const applyStatus = value => { setStatus(value); setPage(1); setPieceId(null); };
@@ -294,18 +322,35 @@ export default function OrderConsultation() {
     setLotNavigation({ scope: lotScope, after: null, previous: [] });
     if (!lotPage.after) ongoing.refetch();
   };
-  const currentError = validTarget ? detail.error : options.error;
-  const canSelect = Boolean(data?.found && snapshotMatchesTarget && !searchPending);
+  const currentError = validTarget ? detail.error || (pagedReads ? paged.query.error : null) : options.error;
+  const canSelect = Boolean(data?.found && !data.page_pending && snapshotMatchesTarget && !searchPending && (!pagedReads || !paged.query.isFetching && !paged.query.isError));
   const mutationNeedsSnapshot = snapshotInvalidation.scope === reconciliationScope && detail.dataUpdatedAt <= snapshotInvalidation.revision;
   const canExport = Boolean(canSelect && !exporting && !replacementBusy && !mutationNeedsSnapshot &&
-    (kind !== 'general_lot' || (reconciliation.scope === reconciliationScope && reconciliation.readable)) && reconciliationData?.latest?.state !== 'applying' &&
+    (kind !== 'general_lot' || (pagedReads ? detail.data?.found : (reconciliation.scope === reconciliationScope && reconciliation.readable))) && reconciliationData?.latest?.state !== 'applying' &&
+    (!pagedReads || !pieceId || fullPiece.isSuccess) &&
     (!missingOnly || missingProjection?.snapshot));
   const canRequestReplacement = canExport && !data?.target?.production_closed && !detail.isFetching && !detail.isError
     && replacementPermission.data === true && !replacementPermission.isFetching;
-  const openReplacement = ids => {
-    if (!canRequestReplacement || !ids.length) return;
-    const physicalIds = physicalActionRows(ids).map(row => row.id);
-    if (!physicalIds.length || physicalIds.length > MAX_CONSULTATION_REPLACEMENTS) return;
+  const resolveDocument = async ids => {
+    if (!pagedReads) return { snapshot: consultationSnapshot, projection: missingOnly ? missingProjection : null,
+      availableRows, ids, physicalSnapshot: detail.data };
+    return loadConsultationRevisionDocument({ target: { kind, id, ...(fromPcp ? { source: 'pcp' } : {}) },
+      sectorId: sector.id, revision: detail.data.revision, missingOnly, importId: missingSelection?.import_id,
+      filters: { category, status, population, measureSearch, descriptionSearch }, selection: ids });
+  };
+  const openReplacement = async ids => {
+    if (!canRequestReplacement || !(ids?.all || ids?.length)) return;
+    const operationScope = selectionScope;
+    let complete;
+    try { complete = await resolveDocument(ids); }
+    catch (error) { setReplacementFeedback({ error: true, message: error.message }); return; }
+    if (operationScope !== currentSelectionScope.current) return;
+    const physicalIds = (complete.projection ? physicalMissingConsultationRows(complete.projection, complete.availableRows, complete.ids)
+      : complete.availableRows.filter(row => complete.ids.includes(row.id))).map(row => row.id);
+    if (!physicalIds.length || physicalIds.length > MAX_CONSULTATION_REPLACEMENTS) {
+      setReplacementFeedback({ error: true, message: !physicalIds.length ? 'A seleção não possui vínculos físicos disponíveis para reposição.' : `Selecione até ${MAX_CONSULTATION_REPLACEMENTS} peças físicas por envio.` });
+      return;
+    }
     setPieceId(null); setReplacementFeedback(null); setReplacementReason('Peça faltante identificada na consulta');
     setReplacementIds(physicalIds);
   };
@@ -330,16 +375,18 @@ export default function OrderConsultation() {
     }
     detail.refetch();
   };
-  const documentInput = ids => {
-    const input = { snapshot: consultationSnapshot, sector, filters: { category, status, population, measureSearch, descriptionSearch } };
-    return ids === null ? input : buildSelectedConsultationInput(input, availableRows, ids);
+  const documentInput = (complete, ids) => {
+    const input = { snapshot: complete.snapshot, sector, filters: { category, status, population, measureSearch, descriptionSearch } };
+    return ids === null ? input : buildSelectedConsultationInput(input, complete.availableRows, ids);
   };
   const exportPdf = async (print, ids = null) => {
     if (!canExport || exportLock.current) return;
     const operationScope = selectionScope;
     exportLock.current = true; setExporting(true); setExportFeedback(null);
     try {
-      const result = await exportOrderConsultationPdf(documentInput(ids), { print });
+      const complete = await resolveDocument(ids);
+      if (operationScope !== currentSelectionScope.current) return;
+      const result = await exportOrderConsultationPdf(documentInput(complete, complete.ids), { print });
       if (operationScope !== currentSelectionScope.current) return;
       setExportFeedback({ message: `PDF A4 vertical com ${number(result.records)} registros ${ids === null ? 'do filtro' : 'selecionados'}. ${result.printed ? 'Aberto para impressão.' : print ? 'A janela de impressão foi bloqueada ou fechada. O PDF foi baixado para impressão.' : 'Download concluído.'}` });
     } catch (error) {
@@ -351,12 +398,16 @@ export default function OrderConsultation() {
     const operationScope = selectionScope;
     exportLock.current = true; setExporting(true); setExportFeedback(null);
     try {
-      const labelRows = labelActionRows(ids);
+      const complete = await resolveDocument(ids);
+      if (operationScope !== currentSelectionScope.current) return;
+      const physical = selected => complete.projection ? physicalMissingConsultationRows(complete.projection, complete.availableRows, selected)
+        : selected === null ? complete.availableRows : complete.availableRows.filter(row => selected.includes(row.id));
+      const labelRows = missingOnly && complete.projection ? consultationLabelRows(complete.availableRows, complete.ids, physical) : physical(complete.ids);
       if (!labelRows.length) throw new Error('Não há produtos selecionados para emitir etiquetas.');
-      const baseSnapshot = missingOnly ? missingProjection.snapshot : consultationSnapshot;
+      const baseSnapshot = complete.snapshot;
       const input = missingOnly
         ? { snapshot: { ...baseSnapshot, rows: labelRows }, sector, filters: { category: 'all', status: 'all', population } }
-        : documentInput(ids);
+        : documentInput(complete, complete.ids);
       const start = ids === null ? Number(labelStart) : 1;
       const end = ids === null ? Number(labelEnd) : input.snapshot.rows.length;
       if (end - start + 1 > MAX_PIECE_LABELS) throw new Error(`Selecione até ${MAX_PIECE_LABELS} etiquetas por PDF. Nenhuma peça foi omitida ou impressa.`);
@@ -372,6 +423,20 @@ export default function OrderConsultation() {
       setExportFeedback({ message: `${number(result.records)} etiqueta(s) vetorial(is) de ${PIECE_LABEL_FORMAT.label}. ${result.printed ? `PDF aberto em nova aba, uma etiqueta por página de ${pageFormat.label}. No PDF, clique em Imprimir e escolha a Zebra, o papel correspondente e Tamanho real / 100%, sem rotação adicional.` : 'Download concluído.'}${result.warnings?.length ? ` Atenção: ${result.warnings.length} aviso(s) de desenho; foi usado esquema dimensional nas peças sem desenho disponível.` : ''}` });
     } catch (error) {
       if (operationScope === currentSelectionScope.current) setExportFeedback({ error: true, message: error?.message || 'Não foi possível gerar as etiquetas. Tente novamente.' });
+    } finally { exportLock.current = false; setExporting(false); }
+  };
+  const openLabels = async () => {
+    if (!canExport || exportLock.current) return;
+    const operationScope = selectionScope;
+    exportLock.current = true; setExporting(true); setExportFeedback(null);
+    try {
+      const complete = await resolveDocument(null);
+      if (operationScope !== currentSelectionScope.current) return;
+      const physical = ids => complete.projection ? physicalMissingConsultationRows(complete.projection, complete.availableRows, ids) : complete.availableRows;
+      const labels = missingOnly && complete.projection ? consultationLabelRows(complete.availableRows, null, physical) : physical(null);
+      setLabelDialogCount(labels.length); setLabelStart('1'); setLabelEnd(String(Math.min(200, labels.length))); setLabelsOpen(true);
+    } catch (error) {
+      if (operationScope === currentSelectionScope.current) setExportFeedback({ error: true, message: error.message });
     } finally { exportLock.current = false; setExporting(false); }
   };
 
@@ -445,11 +510,12 @@ export default function OrderConsultation() {
         <Button type="button" variant="outline" size="sm" disabled={!ongoingData?.next_after || ongoing.isFetching} onClick={() => setLotNavigation({ scope: lotScope, after: ongoingData.next_after, previous: [...lotPage.previous, lotPage.after] })}>Próximos lotes<ChevronRight className="ml-1 h-4 w-4" /></Button>
       </div></div>}
     </section>}
-    {validTarget && detail.isPending && <p role="status" className="text-sm text-muted-foreground">Conferindo peças e classificações…</p>}
+    {validTarget && (detail.isPending || pagedReads && paged.query.isFetching) && <p role="status" className="text-sm text-muted-foreground">Conferindo peças e classificações…</p>}
+    {pagedReads && paged.revisionNotice && <p role="status" className="text-xs text-muted-foreground">{paged.revisionNotice}</p>}
     {data?.found === false && <div role="status" className="rounded-xl border border-border p-6 text-sm">{data.production_closed ? <>A produção deste lote está encerrada. Consulte os dados pelo atalho no Histórico do PCP. <Link className="font-semibold text-primary underline" to={`/pcp?tab=history&historySearch=${encodeURIComponent(data.history_search || '')}`}>Abrir Histórico do PCP</Link></> : 'Registro não disponível no setor atual. Faça uma nova busca ou selecione o setor autorizado correspondente.'}</div>}
     {data?.found && data.target.production_closed && <section aria-label="Consulta de produção encerrada" className="rounded-xl border border-border bg-secondary/20 p-4 text-sm"><p className="font-semibold">Produção encerrada · consulta pelo PCP</p><p className="mt-1 text-muted-foreground">O lote continua cadastrado no PCP. Esta visualização preserva o encerramento e permite consultar peças, relatórios e etiquetas.</p><Link className="mt-2 inline-block font-semibold text-primary underline" to={`/pcp?tab=history&historySearch=${encodeURIComponent(data.target.code || '')}`}>Voltar ao Histórico do PCP</Link></section>}
 
-    {validTarget && kind==='general_lot' && sector?.id && detail.data?.found !== false && <ExternalPackagingPanel key={`${sector.id}:${sector.generation}:${id}`} batchId={id} sectorId={sector.id} readOnly={detail.data?.found !== true || Boolean(detail.data?.target?.production_closed)} onApplied={onReconciliationApplied} onDataLoaded={onReconciliationLoaded} refreshToken={`${reconciliationRefresh}:${detail.dataUpdatedAt}`} />}
+    {validTarget && kind==='general_lot' && sector?.id && detail.data?.found !== false && <ExternalPackagingPanel key={`${sector.id}:${sector.generation}:${id}`} batchId={id} sectorId={sector.id} lightweight={pagedReads} readOnly={detail.data?.found !== true || Boolean(detail.data?.target?.production_closed)} onApplied={onReconciliationApplied} onDataLoaded={onReconciliationLoaded} refreshToken={`${reconciliationRefresh}:${detail.dataUpdatedAt}`} />}
     {data?.found && summary && <>
       {data.target.completion_batches?.length > 0 && <section aria-label="Baixa sem arquivo dos lotes desta consulta" className="space-y-2 rounded-xl border border-border p-4">
         <p className="text-sm font-semibold">Lotes desta consulta</p><div className="flex flex-wrap gap-3">{data.target.completion_batches.map(batch => <div key={batch.id} className="flex flex-wrap items-center gap-2 text-sm"><span>Lote {batch.general_lot_code || batch.file_name}</span><ConsultationBatchCompletion context={sector} batch={batch} onSelect={selectCompletion} /></div>)}</div>
@@ -464,9 +530,9 @@ export default function OrderConsultation() {
             <option value="all">Lote completo</option><option value="missing" disabled={!missingSelection}>Faltantes do CSV</option>
           </select></label>
         </div>
-        {!reconciliationData && <p role="status" className="text-xs text-muted-foreground">Conferindo o arquivo de faltantes antes de liberar a impressão…</p>}
+        {!reconciliationData && !pagedReads && <p role="status" className="text-xs text-muted-foreground">Conferindo o arquivo de faltantes antes de liberar a impressão…</p>}
         {missingOnly && missingSelection && <p className="text-xs text-muted-foreground">{missingSelection.state === 'preview' ? 'Prévia salva; baixas ainda não aplicadas.' : missingSelection.state === 'completed' ? 'Arquivo confirmado.' : 'Conciliação em processamento ou interrompida.'} Arquivo: <strong>{missingSelection.file_name}</strong> · <strong>{number(missingProjection?.documented ? missingSelection.declared_missing_quantity : missingSelection.missing_count)}</strong> faltantes no arquivo.</p>}
-        {missingOnly && missingProjection?.documented && <p className="text-xs text-muted-foreground">Relação completa: {number(missingSelection.declared_missing_quantity)} peça(s) em {number(missingSelection.source_row_count)} registro(s) do arquivo. {number(printableRows.length)} etiqueta(s) disponíveis nos filtros atuais. Produtos sem vínculo físico geram etiquetas de identificação do CSV, após conferir os dados, com esquema ilustrativo.</p>}
+        {missingOnly && missingProjection?.documented && <p className="text-xs text-muted-foreground">Relação completa: {number(missingSelection.declared_missing_quantity)} peça(s) em {number(missingSelection.source_row_count)} registro(s) do arquivo. {pagedReads ? 'As etiquetas do filtro completo são preparadas ao solicitar o documento.' : `${number(printableRows.length)} etiqueta(s) disponíveis nos filtros atuais.`} Produtos sem vínculo físico geram etiquetas de identificação do CSV, após conferir os dados, com esquema ilustrativo.</p>}
         {missingOnly && missingProjection?.error && <p role="alert" className="text-sm text-destructive">{missingProjection.error}</p>}
         {missingOnly && missingProjection?.unavailableOriginals > 0 && <p role="alert" className="text-xs text-amber-800 dark:text-amber-300">{number(missingProjection.unavailableOriginals)} original(is) não está(ão) mais disponível(is) na composição ativa. Confira as reposições no fluxo de Reposição antes de etiquetar; nenhuma peça diferente foi incluída.</p>}
         {missingOnly && (Number(missingSelection?.conflict_count) > 0 || Number(missingSelection?.invalid_count) > 0) && <p role="alert" className="text-xs text-amber-800 dark:text-amber-300">Há pendências sem associação. Os cards e as etiquetas mostram somente os faltantes identificados; confira as divergências na conciliação.</p>}
@@ -476,7 +542,7 @@ export default function OrderConsultation() {
         <div className="flex flex-wrap items-center gap-3"><span className="text-xs text-muted-foreground">{detail.isFetching ? `Atualizando… · dados confirmados às ${new Date(data.as_of).toLocaleTimeString('pt-BR')}` : `Atualizado às ${new Date(data.as_of).toLocaleTimeString('pt-BR')}`}</span>
           <Button variant="outline" size="sm" disabled={!canExport} onClick={() => exportPdf(false)} className="gap-2 rounded-xl"><FileDown className="h-4 w-4" />Baixar PDF</Button>
           <Button variant="outline" size="sm" disabled={!canExport} onClick={() => exportPdf(true)} className="gap-2 rounded-xl"><Printer className="h-4 w-4" />Imprimir PDF</Button>
-          <Button variant="outline" size="sm" disabled={!canExport || !printableRows.length || population === 'replacement'} onClick={() => { setLabelStart('1'); setLabelEnd(String(Math.min(200, printableRows.length))); setExportFeedback(null); setLabelsOpen(true); }} className="gap-2 rounded-xl"><Printer className="h-4 w-4" />Etiquetas {PIECE_LABEL_FORMAT.label}</Button>
+          <Button variant="outline" size="sm" disabled={!canExport || !(pagedReads ? data.filtered_records : printableRows.length) || population === 'replacement'} onClick={openLabels} className="gap-2 rounded-xl"><Printer className="h-4 w-4" />Etiquetas {PIECE_LABEL_FORMAT.label}</Button>
           <Button variant="outline" size="sm" disabled={detail.isFetching || exporting} onClick={refreshConsultation} className="gap-2 rounded-xl"><RefreshCw className={cn('h-4 w-4', detail.isFetching && 'animate-spin')} />Atualizar</Button></div>
       </section>
       {kind==='piece' && <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/5 p-4 text-sm">
@@ -533,17 +599,17 @@ export default function OrderConsultation() {
 
         <div aria-label="Seleção de peças" className="space-y-3 border-b border-border/60 bg-secondary/10 p-4">
           <div className="flex flex-wrap items-center gap-3">
-            <p role="status" className="text-sm font-semibold">{number(selectedIds.length)} item(ns) selecionado(s)</p>{missingOnly && missingProjection?.documented && <p className="text-xs text-muted-foreground">Etiquetas: {number(selectedLabelRows.length)}. Peças físicas disponíveis para reposição: {number(selectedPhysicalRows.length)}.</p>}
+            <p role="status" className="text-sm font-semibold">{number(selectedCount)} item(ns) selecionado(s)</p>{missingOnly && missingProjection?.documented && !pagedReads && <p className="text-xs text-muted-foreground">Etiquetas: {number(selectedLabelRows.length)}. Peças físicas disponíveis para reposição: {number(selectedPhysicalRows.length)}.</p>}
             <Button variant="outline" size="sm" disabled={!canSelect || !rows.length} onClick={() => changeSelection(rows.map(row => row.id), !pageSelected)}>{pageSelected ? 'Desmarcar página' : 'Selecionar página'}</Button>
-            <Button variant="outline" size="sm" disabled={!canSelect || !availableRows.length} onClick={() => changeSelection(availableRows.map(row => row.id), true)}>Selecionar todos do filtro</Button>
-            <Button variant="ghost" size="sm" disabled={!canSelect || !selectedIds.length} onClick={() => setSelection({ scope: selectionScope, ids: [] })}>Limpar seleção</Button>
+            <Button variant="outline" size="sm" disabled={!canSelect || !data.filtered_records} onClick={() => pagedReads ? setSelection({ scope: selectionScope, ids: [], all: true, excluded: [] }) : changeSelection(availableRows.map(row => row.id), true)}>Selecionar todos do filtro</Button>
+            <Button variant="ghost" size="sm" disabled={!canSelect || !selectedCount} onClick={() => setSelection({ scope: selectionScope, ids: [] })}>Limpar seleção</Button>
           </div>
           <div className="flex flex-wrap gap-2">
-            {replacementPermission.data === true && <Button variant="outline" size="sm" className="gap-2 rounded-xl" disabled={!canRequestReplacement || !selectedPhysicalRows.length || selectedPhysicalRows.length > MAX_CONSULTATION_REPLACEMENTS} onClick={() => openReplacement(selectedIds)}><RotateCcw className="h-4 w-4" />Enviar seleção para reposição</Button>}
-            <Button size="sm" className="gap-2 rounded-xl" disabled={!canExport || !selectedLabelRows.length || selectedLabelRows.length > MAX_PIECE_LABELS || population === 'replacement'} onClick={() => exportLabels(true, selectedIds)}><Printer className="h-4 w-4" />Imprimir etiquetas selecionadas</Button>
-            <Button variant="outline" size="sm" className="gap-2 rounded-xl" disabled={!canExport || !selectedLabelRows.length || selectedLabelRows.length > MAX_PIECE_LABELS || population === 'replacement'} onClick={() => exportLabels(false, selectedIds)}><FileDown className="h-4 w-4" />Baixar etiquetas selecionadas</Button>
-            <Button variant="outline" size="sm" className="gap-2 rounded-xl" disabled={!canExport || !selectedIds.length} onClick={() => exportPdf(false, selectedIds)}><FileDown className="h-4 w-4" />Relatório PDF da seleção</Button>
-            <Button variant="outline" size="sm" className="gap-2 rounded-xl" disabled={!canExport || !selectedIds.length} onClick={() => exportPdf(true, selectedIds)}><Printer className="h-4 w-4" />Imprimir PDF da seleção</Button>
+            {replacementPermission.data === true && <Button variant="outline" size="sm" className="gap-2 rounded-xl" disabled={!canRequestReplacement || !(pagedReads ? selectedCount : selectedPhysicalRows.length) || (pagedReads ? selectedCount : selectedPhysicalRows.length) > MAX_CONSULTATION_REPLACEMENTS} onClick={() => openReplacement(selectedRequest)}><RotateCcw className="h-4 w-4" />Enviar seleção para reposição</Button>}
+            <Button size="sm" className="gap-2 rounded-xl" disabled={!canExport || !(pagedReads ? selectedCount : selectedLabelRows.length) || (pagedReads ? selectedCount : selectedLabelRows.length) > MAX_PIECE_LABELS || population === 'replacement'} onClick={() => exportLabels(true, selectedRequest)}><Printer className="h-4 w-4" />Imprimir etiquetas selecionadas</Button>
+            <Button variant="outline" size="sm" className="gap-2 rounded-xl" disabled={!canExport || !(pagedReads ? selectedCount : selectedLabelRows.length) || (pagedReads ? selectedCount : selectedLabelRows.length) > MAX_PIECE_LABELS || population === 'replacement'} onClick={() => exportLabels(false, selectedRequest)}><FileDown className="h-4 w-4" />Baixar etiquetas selecionadas</Button>
+            <Button variant="outline" size="sm" className="gap-2 rounded-xl" disabled={!canExport || !selectedCount} onClick={() => exportPdf(false, selectedRequest)}><FileDown className="h-4 w-4" />Relatório PDF da seleção</Button>
+            <Button variant="outline" size="sm" className="gap-2 rounded-xl" disabled={!canExport || !selectedCount} onClick={() => exportPdf(true, selectedRequest)}><Printer className="h-4 w-4" />Imprimir PDF da seleção</Button>
           </div>
           {replacementPermission.isError && <p role="alert" className="text-xs text-destructive">{replacementPermission.error.message}</p>}
           {replacementFeedback && !replacementIds.length && <p role={replacementFeedback.error ? 'alert' : 'status'} className={cn('text-sm', replacementFeedback.error ? 'text-destructive' : 'text-emerald-700 dark:text-emerald-300')}>{replacementFeedback.message} {!replacementFeedback.error && <Link to="/reposicao" className="underline">Abrir Reposição</Link>}</p>}
@@ -564,7 +630,7 @@ export default function OrderConsultation() {
             <td className="block px-4 py-2 text-right md:table-cell md:py-3 md:text-left"><Button variant="ghost" size="sm" aria-label={`Ver detalhes da peça ${piece.is_documented_missing ? `${piece.source_item_code || 'CSV'} · linha ${piece.source_row}` : piece.traceability_code || piece.id}`} onClick={() => { setPieceId(piece.id); setExportFeedback(null); }}>Detalhes<ArrowUpRight className="ml-1 h-3.5 w-3.5" /></Button></td>
           </tr>)}</tbody>
         </table></div>
-        {!rows.length && <p role="status" className="p-8 text-center text-sm text-muted-foreground">Nenhuma peça ativa neste filtro. Os totais acima consideram toda a composição selecionada.</p>}
+        {!rows.length && <p role="status" className="p-8 text-center text-sm text-muted-foreground">{data.page_pending ? 'Conferindo os resultados deste filtro na revisão selecionada…' : 'Nenhuma peça ativa neste filtro. Os totais acima consideram toda a composição selecionada.'}</p>}
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 p-4 text-xs text-muted-foreground"><span>{missingOnly && !missingExpanded ? `Mostrando o início: ${number(rows.length)} de ${number(data.filtered_records)} registros` : `Página ${data.page} de ${pageCount}`}</span>
           {missingOnly && data.filtered_records > 3 && <Button variant="outline" size="sm" aria-expanded={missingExpanded} onClick={() => { setMissingExpanded(value => !value); setPage(1); setPieceId(null); }}>{missingExpanded ? 'Recolher produtos' : 'Ver mais produtos'}</Button>}
           {(!missingOnly || missingExpanded) && <div className="flex gap-2"><Button variant="outline" size="sm" disabled={data.page<=1 || !canSelect} onClick={() => { setPage(data.page-1); setPieceId(null); }}><ChevronLeft className="mr-1 h-4 w-4" />Anterior</Button><Button variant="outline" size="sm" disabled={data.page>=pageCount || !canSelect} onClick={() => { setPage(data.page+1); setPieceId(null); }}>Próxima<ChevronRight className="ml-1 h-4 w-4" /></Button></div>}
@@ -587,8 +653,8 @@ export default function OrderConsultation() {
         <DialogHeader><DialogTitle>Etiquetas {PIECE_LABEL_FORMAT.label}</DialogTitle><DialogDescription>PDF no tamanho físico da etiqueta, com Pedido e Lote em destaque, dados reais da peça, códigos vetoriais de usinagem e rastreabilidade e desenho ou esquema dimensional.</DialogDescription></DialogHeader>
         <p className="text-sm">{number(printableRows.length)} etiqueta(s) disponíveis nos filtros atuais. Produtos do CSV sem vínculo físico passam por revisão e usam esquema ilustrativo, sem código de coleta.</p>
         <div className="grid grid-cols-2 gap-4">
-          <label className="space-y-2 text-sm font-medium">Primeira etiqueta<Input aria-label="Primeira etiqueta" type="number" min="1" max={printableRows.length || 1} value={labelStart} disabled={exporting} onChange={e => setLabelStart(e.target.value)} /></label>
-          <label className="space-y-2 text-sm font-medium">Última etiqueta<Input aria-label="Última etiqueta" type="number" min={labelStart || 1} max={printableRows.length || 1} value={labelEnd} disabled={exporting} onChange={e => setLabelEnd(e.target.value)} /></label>
+          <label className="space-y-2 text-sm font-medium">Primeira etiqueta<Input aria-label="Primeira etiqueta" type="number" min="1" max={labelDialogCount || 1} value={labelStart} disabled={exporting} onChange={e => setLabelStart(e.target.value)} /></label>
+          <label className="space-y-2 text-sm font-medium">Última etiqueta<Input aria-label="Última etiqueta" type="number" min={labelStart || 1} max={labelDialogCount || 1} value={labelEnd} disabled={exporting} onChange={e => setLabelEnd(e.target.value)} /></label>
         </div>
         <LabelFeedChoice value={feedOrientation} onChange={setFeedOrientation} disabled={exporting} />
         <p className="text-xs leading-relaxed text-muted-foreground">Até {MAX_PIECE_LABELS} etiquetas por PDF, uma por página de {pieceLabelPageFormat(feedOrientation).label}. O PDF informa o tamanho e solicita impressão sem escala. No visualizador, escolha a Zebra, o mesmo tamanho de papel e Tamanho real / 100%, sem Ajustar à página nem rotação adicional. O navegador não identifica o rolo nem altera o cadastro de papel da impressora. O esquema dimensional é proporcional e não substitui o desenho técnico.</p>

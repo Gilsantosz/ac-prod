@@ -1,0 +1,18 @@
+{
+  "project_ref": "smnsihksrhzbkhcbdjfu",
+  "migration_file": "20261030024759_durable_file_jobs_v1.sql",
+  "sha256": "250cbe29cc53e2491b6d2c7708678b699225fd687819d77b05fea456784b83de",
+  "rollback_sha256": "8af233db6cd223aebe5f907c3767963f8f98dc47c30234a444ffbce0ad5cee3c",
+  "application": "success",
+  "rollback_preflight": "passed_in_transaction",
+  "rollback_restores_exact_historical_invalid_status_seal": true,
+  "legacy_status_contract_after_apply": true,
+  "legacy_details_contract_after_apply": true,
+  "private_context_trusted": true,
+  "consumer_enabled_after_apply": false,
+  "external_enabled_after_apply": false,
+  "pcp_enabled_after_apply": false,
+  "local_sql_checks": 139,
+  "local_sql_matrices": 14,
+  "production_applied": false
+}

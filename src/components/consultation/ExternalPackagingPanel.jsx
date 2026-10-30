@@ -18,6 +18,7 @@ import {
 import ExternalPackagingResolution from './ExternalPackagingResolution';
 import { useExternalPackagingSession } from '@/hooks/useExternalPackagingSession';
 import { assertExternalPackagingScope } from '@/lib/externalPackagingSession';
+import { durableFileProcessingRequested, fileJobPending, fileJobStateLabel, getFileJob, stopFileJob, resumeFileJob } from '@/lib/fileProcessingService';
 
 const number = value => Number(value || 0).toLocaleString('pt-BR');
 const COMPACT_ROWS = 3;
@@ -58,12 +59,17 @@ function Counts({ summary, compact = false }) {
   </div>;
 }
 
-export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, onDataLoaded, refreshToken = 0, readOnly = false }) {
+export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, onDataLoaded, refreshToken = 0, readOnly = false, lightweight = false }) {
   const { session, state: runnerState, scope: jobScope, client } = useExternalPackagingSession(batchId, sectorId);
   const [data, setData] = useState(null);
+  const [durableReceipt, setDurableReceipt] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [open, setOpen] = useState(false);
+  const fullReview = useRef(false);
+  fullReview.current = open;
+  const metadataOnly = useRef(false);
+  metadataOnly.current = data?.metadata_only === true;
   const [stopOpen, setStopOpen] = useState(false);
   const [file, setFile] = useState(null);
   const [parsed, setParsed] = useState(null);
@@ -77,7 +83,9 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
   const [processing, setWorking] = useState(false);
   const [readingFile, setReadingFile] = useState(false);
   const [readingName, setReadingName] = useState('');
-  const working = processing || readingFile || validatingRows || runnerState.status === 'running';
+  const durable = durableReceipt || data?.preparation || data?.latest?.execution;
+  const durableActive = fileJobPending(durable);
+  const working = processing || readingFile || validatingRows || runnerState.status === 'running' || durableActive;
   const [expanded, setExpanded] = useState(false);
   const detailsId = useId();
   const [progress, setProgress] = useState(null);
@@ -90,6 +98,8 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
   const fileVersion = useRef(0);
   const onDataLoadedRef = useRef(onDataLoaded);
   onDataLoadedRef.current = onDataLoaded;
+  const onAppliedRef = useRef(onApplied);
+  onAppliedRef.current = onApplied;
   const lastRefreshToken = useRef(refreshToken);
   const scope = JSON.stringify([jobScope.accountId, jobScope.sectorId, jobScope.generation, jobScope.actorKey, batchId]);
   const currentScope = useRef(scope);
@@ -99,9 +109,12 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
     const version = ++requestVersion.current;
     setLoading(true);
     try {
-      const result = await loadExternalPackaging(batchId, sectorId, signal, nextOffset);
+      const result = lightweight && (!fullReview.current || metadataOnly.current)
+        ? await loadExternalPackaging(batchId, sectorId, signal, nextOffset, true)
+        : await loadExternalPackaging(batchId, sectorId, signal, nextOffset);
       if (version !== requestVersion.current || signal?.aborted) return;
       const runnerError = session.getSnapshot().error;
+      if (result.preparation || result.latest?.execution) setDurableReceipt(result.preparation || result.latest.execution);
       setData(result); setOffset(nextOffset); setError(runnerError ? `${runnerError} O trabalho confirmado permanece salvo e pode ser retomado.` : '');
       if (!busy.current && session.getSnapshot().status !== 'running') setProgress(null);
       onDataLoadedRef.current?.(result);
@@ -114,18 +127,52 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
     } finally {
       if (version === requestVersion.current && !signal?.aborted) setLoading(false);
     }
-  }, [batchId, sectorId, session]);
+  }, [batchId, sectorId, session, lightweight]);
 
   useEffect(() => {
     const controller = new AbortController();
     currentScope.current = scope;
     fileVersion.current += 1;
-    setData(null); setOpen(false); setStopOpen(false); setFile(null); setParsed(null); setMapping(null);
+    fullReview.current = false; metadataOnly.current = false;
+    setData(null); setDurableReceipt(null); setOpen(false); setStopOpen(false); setFile(null); setParsed(null); setMapping(null);
     setDeclared(false); setProgress(null); setRetryMessage(''); setError(''); setDraftDirty(false); setWorking(false); setReadingFile(false); setReadingName(''); setExpanded(false); setRowsExpanded(false);
     onDataLoadedRef.current?.(null);
     reload(0, controller.signal);
     return () => { controller.abort(); requestVersion.current += 1; fileVersion.current += 1; currentScope.current = null; };
   }, [reload, batchId, sectorId, scope]);
+
+  useEffect(() => {
+    if (open && lightweight) void reload(0);
+  }, [open, lightweight, reload]);
+
+  useEffect(() => {
+    if (!durableActive || !durable?.job_id) return;
+    let cancelled = false, timer;
+    const operationScope = scope;
+    const observe = async () => {
+      try {
+        const receipt = await getFileJob(durable.job_id, sectorId);
+        if (cancelled || operationScope !== currentScope.current) return;
+        setDurableReceipt(receipt);
+        setRetryMessage('');
+        if (!fileJobPending(receipt)) {
+          if (receipt.error) setError(receipt.error);
+          if (receipt.state === 'completed') {
+            setFile(null); setParsed(null); setMapping(null); setDeclared(false); setOpen(false); setStopOpen(false);
+          }
+          await reload(0);
+          // A visual refresh/callback cannot invalidate a committed receipt.
+          if (receipt.kind !== 'external_preview') void Promise.resolve().then(() => onAppliedRef.current?.()).catch(() => {});
+          return;
+        }
+      } catch (failure) {
+        if (!cancelled && operationScope === currentScope.current) setRetryMessage(`${failure.message} O trabalho aceito continua no servidor; atualize para consultar o recibo.`);
+      }
+      if (!cancelled) timer = setTimeout(observe, 2000 + Math.floor(Math.random() * 1000));
+    };
+    timer = setTimeout(observe, 1000 + Math.floor(Math.random() * 500));
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [durableActive, durable?.job_id, scope, sectorId, reload]);
 
   const observedRevision = useRef(runnerState.revision);
   useEffect(() => {
@@ -167,8 +214,9 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
   const invalidRows = rowSummary.invalidRows;
   const latest = progress || data?.latest;
   const canMutate = !readOnly && data?.can_mutate === true;
-  const preview = latest?.state === 'preview' && !draftDirty && (!progress || progress.id === data?.latest?.id) ? latest : null;
-  const applying = latest?.state === 'applying' ? latest : null;
+  const preview = !durableActive && latest?.state === 'preview' && !draftDirty && (!progress || progress.id === data?.latest?.id) ? latest : null;
+  const prepareOnly = durableFileProcessingRequested() && data?.durable_processing === true && (draftDirty || !preview);
+  const applying = durableActive ? { ...latest, state: 'applying', total: durable.total, processed: durable.processed } : latest?.state === 'applying' ? latest : null;
   const visibleRows = rowsExpanded ? data?.rows || [] : (data?.rows || []).slice(0, COMPACT_ROWS);
   const hasExpandableRows = offset > 0 || (data?.rows?.length || 0) > COMPACT_ROWS || data?.has_more;
 
@@ -208,11 +256,21 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
     let started = false;
     try {
       assertExternalPackagingScope(jobScope);
+      if (resume && durable?.job_id) {
+        const receipt = await resumeFileJob(durable.job_id, sectorId);
+        if (operationScope === currentScope.current) { setDurableReceipt(receipt); await reload(0); }
+        return;
+      }
       let fresh = data;
       if (needsPreview || previewOnly) {
         if (rowSummary.lots.some(lot => lot !== data?.lot_code)) throw new Error(`O lote do arquivo deve ser ${data?.lot_code}. Nenhuma baixa foi aplicada.`);
         target = await previewExternalPackaging({ batchId, file, mapping }, sectorId);
         if (operationScope !== currentScope.current || operationFileVersion !== fileVersion.current) return;
+        if (target.durable === true && target.kind === 'external_preview') {
+          setDurableReceipt(target); setProgress(null); setDraftDirty(false); setDeclared(false); setOpen(false);
+          await reload(0);
+          return;
+        }
         setProgress(target); setDraftDirty(false);
         fresh = await reload(0);
         if (operationScope !== currentScope.current || operationFileVersion !== fileVersion.current) return;
@@ -240,6 +298,13 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
       if (!String(fresh?.lot_code || '').trim()) throw new Error('O lote geral não foi confirmado pelo servidor. Atualize a consulta.');
       const confirmed = target.state === 'preview' ? await confirmExternalPackaging(target.id, fresh.lot_code, sectorId) : target;
       started = true;
+      if (confirmed.durable === true && confirmed.job_id) {
+        if (operationScope === currentScope.current) {
+          setDurableReceipt(confirmed); setProgress(null); setOpen(false);
+          await reload(0);
+        }
+        return;
+      }
       // Starting the confirmed runner deliberately does not depend on the
       // component still being mounted when the confirmation response arrives.
       const summary = await (resume ? session.resume(confirmed, batchId, jobScope, client) : session.start(confirmed, batchId, jobScope, client));
@@ -269,6 +334,13 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
     const operationScope = scope;
     busy.current = true; setWorking(true); setError('');
     try {
+      if (durable?.job_id) {
+        const receipt = await stopFileJob(durable.job_id, sectorId);
+        if (operationScope !== currentScope.current) return;
+        setDurableReceipt(receipt); setStopOpen(false); setOpen(false);
+        await reload(0);
+        return;
+      }
       const result = await session.stop(applying, batchId, jobScope, client);
       if (operationScope !== currentScope.current) return;
       if (!['stopped', 'completed'].includes(result.state)) throw new Error('O servidor não confirmou a interrupção. Atualize a conciliação.');
@@ -317,11 +389,12 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
     </div>
     {loading && <UploadProgress title="Carregando conciliação" description="Consultando o arquivo vigente e os faltantes deste lote." />}
     {!loading && data?.can_mutate === false && <p role="status" className="text-sm text-muted-foreground">Seu perfil tem acesso de consulta. Para enviar ou aplicar um CSV, é necessária a permissão “Conciliar faltantes por CSV”.</p>}
+    {data?.waiting_pcp && <p role="status" className="text-sm text-muted-foreground">A composição PCP ainda está sendo recebida. Você pode enviar o relatório oficial agora; a prévia aguardará a conclusão do PCP e precisará de revisão antes de aplicar.</p>}
     {error && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
     {applying && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
-      <p role="status">Conciliação em processamento: {number(applying.processed)} de {number(applying.total)} peças. O arquivo vigente anterior é preservado até a conclusão.</p>
+      <p role="status">{durable?.kind === 'external_preview' ? `${fileJobStateLabel(durable)}. A prévia não aplica baixas ou reposições; revise e confirme quando estiver pronta.` : <>{durableActive ? `${fileJobStateLabel(durable)}: ` : 'Conciliação em processamento: '}{number(applying.processed)} de {number(applying.total)} peças. O arquivo vigente anterior é preservado até a conclusão.</>}{durableActive && ' O trabalho aceito continua no servidor após fechar esta página.'}</p>
       {retryMessage && <p role="status" className="text-sm text-amber-800">{retryMessage}</p>}
-      {canMutate && <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={working} onClick={() => reconcile({ resume: true })}>Retomar processamento</Button>
+      {canMutate && <div className="flex flex-wrap gap-2">{!durableActive && <Button variant="outline" disabled={working} onClick={() => reconcile({ resume: true })}>Retomar processamento</Button>}
         <Button variant="outline" onClick={() => { session.pause(); setStopOpen(true); }}>Interromper restante</Button></div>}
     </div>}
     {latest?.state === 'stopped' && <p role="status" className="rounded-xl border border-border bg-muted/30 p-3 text-sm">Conciliação interrompida após {number(latest.processed)} de {number(latest.total)} peças. Os efeitos aplicados, o CSV original e as evidências foram preservados. Você pode carregar um novo arquivo para gerar outra prévia.</p>}
@@ -415,7 +488,7 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
         </div>
         <DialogFooter className="shrink-0 gap-2 border-t border-border bg-card p-4 sm:flex-wrap"><Button variant="outline" disabled={working} onClick={() => setOpen(false)}>Fechar</Button>
           <Button variant="outline" disabled={working || !file || !declared || invalidRows.length > 0 || !canMutate} onClick={() => reconcile({ previewOnly: true })}>Gerar prévia sem aplicar</Button>
-          <Button disabled={working || !canMutate || !declared || (draftDirty || !preview ? !file || invalidRows.length > 0 : !preview.can_apply)} onClick={() => reconcile()}>Aplicar relatório oficial</Button>
+          <Button disabled={working || !canMutate || !declared || (draftDirty || !preview ? !file || invalidRows.length > 0 : !preview.can_apply)} onClick={() => reconcile({ previewOnly: prepareOnly })}>{prepareOnly ? 'Preparar prévia do relatório' : 'Aplicar relatório oficial'}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

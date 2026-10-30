@@ -1,0 +1,37 @@
+{
+  "baseline_commit": "f86e440dc1dd000c90e42613aed2b24c5123114a",
+  "baseline": {
+    "numTotalTests": 4011,
+    "numPassedTests": 3988,
+    "numFailedTests": 23,
+    "numFailedTestSuites": 18,
+    "success": false
+  },
+  "latest_complete_run": "/private/tmp/leoflow-unit-release.json",
+  "latest_complete_run_limit": "Four 5-second test deadlines expired while a full production build ran concurrently; no test assertions disabled.",
+  "bounded_worker_recheck": "running_with_maxWorkers_2",
+  "targeted_final_regressions": {
+    "files": 4,
+    "tests": 68,
+    "passed": 68
+  },
+  "node_harness_release_tests": {
+    "tests": 26,
+    "passed": 26
+  },
+  "lint": "passed",
+  "typecheck": "passed",
+  "production_build_both_flags_enabled": "passed",
+  "secrets_scan": "passed",
+  "dependency_audit": {
+    "high": 0,
+    "critical": 0,
+    "moderate": 2,
+    "low": 5
+  },
+  "database_checks": {
+    "consultation": 58,
+    "durable": 139
+  },
+  "production_capacity_certified": false
+}

@@ -17,6 +17,7 @@ function kit(overrides = {}) {
     apply: vi.fn().mockResolvedValue(done), get: vi.fn().mockResolvedValue({ can_mutate: true, latest: job }),
     stop: vi.fn().mockResolvedValue({ ...job, state: 'stopped' }), assertScope: vi.fn(),
     refresh: vi.fn().mockResolvedValue(true), waitRetry: vi.fn().mockResolvedValue(), yieldControl: vi.fn().mockResolvedValue(),
+    random: () => 0.5,
     ...overrides,
   };
   return { job, done, scope, ...deps, session: createExternalPackagingSession(deps), batchId: `batch-${sequence}`, client: { invalidateQueries: vi.fn() } };
@@ -88,7 +89,7 @@ describe('external packaging account/sector runner', () => {
     k.apply.mockRejectedValueOnce(timeout()).mockRejectedValueOnce(timeout()).mockRejectedValueOnce(timeout()).mockResolvedValueOnce(k.done);
     await k.session.start(k.job, k.batchId, k.scope, k.client);
     expect(k.apply).toHaveBeenCalledTimes(4); expect(k.get).toHaveBeenCalledTimes(3);
-    expect(k.waitRetry.mock.calls.map(([ms]) => ms)).toEqual([500, 1500, 3000]);
+    expect(k.waitRetry.mock.calls.map(([ms]) => ms)).toEqual([500, 1000, 2000]);
     expect(k.apply.mock.calls.every(([id]) => id === k.job.id)).toBe(true);
     expect(k.session.getSnapshot().retrying).toBe(false);
   });
@@ -96,8 +97,80 @@ describe('external packaging account/sector runner', () => {
   it('stops retries after three recoveries instead of flooding the server', async () => {
     const k = kit(); k.apply.mockRejectedValue(timeout());
     await expect(k.session.start(k.job, k.batchId, k.scope, k.client)).rejects.toMatchObject({ code: '57014' });
-    expect(k.apply).toHaveBeenCalledTimes(4); expect(k.get).toHaveBeenCalledTimes(3); expect(k.waitRetry).toHaveBeenCalledTimes(3);
+    expect(k.apply).toHaveBeenCalledTimes(4); expect(k.get).toHaveBeenCalledTimes(4); expect(k.waitRetry).toHaveBeenCalledTimes(3);
     expect(k.session.getSnapshot()).toMatchObject({ status: 'error', retrying: false });
+  });
+
+  it('resets consecutive failures after confirmed progress across a long file', async () => {
+    const k = kit();
+    k.apply.mockRejectedValueOnce(timeout()).mockResolvedValueOnce({ ...k.job, processed: 1 })
+      .mockRejectedValueOnce(timeout()).mockResolvedValueOnce({ ...k.job, processed: 2 })
+      .mockRejectedValueOnce(timeout()).mockRejectedValueOnce(timeout()).mockResolvedValueOnce(k.done);
+    k.get.mockResolvedValueOnce({ can_mutate: true, latest: k.job })
+      .mockResolvedValueOnce({ can_mutate: true, latest: { ...k.job, processed: 1 } })
+      .mockResolvedValue({ can_mutate: true, latest: { ...k.job, processed: 2 } });
+    await k.session.start(k.job, k.batchId, k.scope, k.client);
+    expect(k.waitRetry.mock.calls.map(([ms]) => ms)).toEqual([500, 500, 500, 1000]);
+    expect(k.session.getSnapshot()).toMatchObject({ status: 'completed', retryAttempt: 0 });
+  });
+
+  it('uses an advanced receipt after a lost ACK without penalizing the next block', async () => {
+    const k = kit();
+    k.apply.mockRejectedValueOnce(timeout()).mockRejectedValueOnce(timeout()).mockResolvedValueOnce(k.done);
+    k.get.mockResolvedValue({ can_mutate: true, latest: { ...k.job, processed: 1 } });
+    await k.session.start(k.job, k.batchId, k.scope, k.client);
+    expect(k.waitRetry.mock.calls.map(([ms]) => ms)).toEqual([500]);
+    expect(k.session.getSnapshot().status).toBe('completed');
+  });
+
+  it('recognizes completion from the receipt even when the retry budget was exhausted', async () => {
+    const k = kit({ maxTotalRetries: 0 });
+    k.apply.mockRejectedValue(timeout()); k.get.mockResolvedValue({ can_mutate: true, latest: k.done });
+    await expect(k.session.start(k.job, k.batchId, k.scope, k.client)).resolves.toEqual(k.done);
+    expect(k.apply).toHaveBeenCalledOnce(); expect(k.waitRetry).not.toHaveBeenCalled();
+  });
+
+  it('never repeats an uncertain write when its checkpoint cannot be read', async () => {
+    const k = kit(); k.apply.mockRejectedValue(timeout()); k.get.mockRejectedValue(new Error('Failed to fetch'));
+    await expect(k.session.start(k.job, k.batchId, k.scope, k.client)).rejects.toThrow('Failed to fetch');
+    expect(k.apply).toHaveBeenCalledOnce(); expect(k.waitRetry).not.toHaveBeenCalled();
+  });
+
+  it('bounds total retries even when successful blocks reset the consecutive budget', async () => {
+    const k = kit({ maxTotalRetries: 1 });
+    k.apply.mockRejectedValueOnce(timeout()).mockResolvedValueOnce({ ...k.job, processed: 1 }).mockRejectedValue(timeout());
+    k.get.mockResolvedValueOnce({ can_mutate: true, latest: k.job })
+      .mockResolvedValue({ can_mutate: true, latest: { ...k.job, processed: 1 } });
+    await expect(k.session.start(k.job, k.batchId, k.scope, k.client)).rejects.toMatchObject({ code: '57014' });
+    expect(k.apply).toHaveBeenCalledTimes(3); expect(k.waitRetry).toHaveBeenCalledOnce();
+  });
+
+  it('does not shorten Retry-After to fit the total wait budget', async () => {
+    const k = kit({ maxRetryWaitMs: 1000 });
+    k.apply.mockRejectedValue(Object.assign(timeout(), { retryAfter: '2' }));
+    await expect(k.session.start(k.job, k.batchId, k.scope, k.client)).rejects.toMatchObject({ code: '57014' });
+    expect(k.apply).toHaveBeenCalledOnce(); expect(k.get).toHaveBeenCalledOnce(); expect(k.waitRetry).not.toHaveBeenCalled();
+  });
+
+  it('accepts bounded derived-source checkpoints without falsely counting business effects', async () => {
+    const k = kit();
+    k.apply.mockResolvedValueOnce({ ...k.job, preparing_projection: true, projection_prepared: 250, projection_remaining: 250 })
+      .mockResolvedValueOnce({ ...k.job, preparing_projection: true, projection_prepared: 500, projection_remaining: 0 })
+      .mockResolvedValueOnce(k.done);
+    await k.session.start(k.job, k.batchId, k.scope, k.client);
+    expect(k.apply).toHaveBeenCalledTimes(3);
+    expect(k.session.getSnapshot()).toMatchObject({ status: 'completed', job: k.done });
+  });
+
+  it('rejects a non-advancing source preparation flag and limits its total checkpoints', async () => {
+    const k = kit({ maxPreparationCheckpoints: 1 });
+    k.apply.mockResolvedValueOnce({ ...k.job, preparing_projection: true, projection_prepared: 250, projection_remaining: 250 })
+      .mockResolvedValueOnce({ ...k.job, preparing_projection: true, projection_prepared: 500, projection_remaining: 0 });
+    await expect(k.session.start(k.job, k.batchId, k.scope, k.client)).rejects.toThrow(/preparo da consulta excedeu/);
+    expect(k.apply).toHaveBeenCalledTimes(2);
+    const stale = kit(); stale.apply.mockResolvedValue({ ...stale.job, preparing_projection: true, projection_prepared: 0, projection_remaining: 20001 });
+    await expect(stale.session.start(stale.job, stale.batchId, stale.scope, stale.client)).rejects.toThrow(/não avançou/);
+    expect(stale.apply).toHaveBeenCalledOnce();
   });
 
   it.each([

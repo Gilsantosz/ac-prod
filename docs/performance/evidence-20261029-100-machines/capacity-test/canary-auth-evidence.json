@@ -1,0 +1,43 @@
+{
+  "project_ref": "smnsihksrhzbkhcbdjfu",
+  "run_tag": "cap100-20261030-canary",
+  "count": 2,
+  "seed_method": "controlled_sql_fixture",
+  "reviewed_catalog": {
+    "auth_users_insert_triggers": [
+      "handle_new_user",
+      "auto_confirm_user_email"
+    ],
+    "profile_default_role": "operator",
+    "profile_default_active": false,
+    "identity_provider": "email",
+    "provider_id": "user_id::text"
+  },
+  "artifact_sha256": {
+    "guard": "741849e03c0c9e2819d67dd94c6db9911ba7266044d6ad31a0bef3f536426e07",
+    "seed_auth": "5d35ecda563452531aa8000225a2a5e2c6b745be4d6a037ab1aac5fe43c6c6c4",
+    "accounts_private": "487d59f13c74141564ab995e894709622de28a4c431a9e0f2e733a7a1cb237bb"
+  },
+  "actors": [
+    {
+      "id": "09635927-6ba0-4684-845a-a2375a7d7b99",
+      "alias": "reader-001"
+    },
+    {
+      "id": "b4ac6085-61e3-47e8-b5d6-47280110e14c",
+      "alias": "reader-002"
+    }
+  ],
+  "real_auth_verification": {
+    "project_ref": "smnsihksrhzbkhcbdjfu",
+    "run_tag": "cap100-20261030-canary",
+    "expected_accounts": 2,
+    "verified_independent_accounts": 2,
+    "failures": [],
+    "passed": true,
+    "production_writes": false,
+    "credentials_disclosed": false
+  },
+  "credentials_committed": false,
+  "legacy_synthetic_admin_modified": false
+}

@@ -1,0 +1,45 @@
+{
+  "baseline_commit": "f86e440dc1dd000c90e42613aed2b24c5123114a",
+  "repository": "Gilsantosz/ac-prod",
+  "branch": "main",
+  "product": "leo-flow",
+  "public_build_info": {
+    "commit_sha": "f86e440dc1dd000c90e42613aed2b24c5123114a",
+    "built_at": "2026-10-30T01:13:33.934Z",
+    "production_domain": "https://leoflow.net"
+  },
+  "cloudflare": {
+    "account_id": "ba7c0b12a6721edd8f4395e4b49da264",
+    "worker": "ac-prod2",
+    "environment": "production",
+    "domain": "leoflow.net",
+    "deployment_id": "f62a66bc-f2e2-4f24-87dc-40cc4ba27a88",
+    "version_id": "d0c09b17-abc7-4964-bd48-8c046788f835",
+    "traffic_percentage": 100,
+    "build_uuid": "32ecc26c-aa82-43da-9241-6dd1bf3ae201",
+    "build_outcome": "success",
+    "build_trigger_uuid": "6f393a53-9081-45ea-ade1-2b225f18c8ea",
+    "build_command": "npm run build",
+    "deploy_command": "npx wrangler deploy"
+  },
+  "github_actions": {
+    "run_id": 40984438139,
+    "failed_job_id": 123832025542,
+    "failure_phase": "before_runner_started",
+    "failure_reason": "Account payments failed or spending limit requires increase",
+    "gates_executed": false,
+    "release_gate_bypass_observed": true
+  },
+  "local_baseline": {
+    "command": "npm run test:unit -- src/lib/externalPackagingSession.test.js src/lib/externalPackagingRetry.test.js src/lib/pcpImportJob.test.js src/lib/orderConsultationPerformance.test.js src/pages/OrderConsultation.missing.test.jsx",
+    "test_files_passed": 5,
+    "tests_passed": 65,
+    "duration_seconds": 8.05,
+    "capacity_validation": false
+  },
+  "limits": [
+    "Point-in-time identity checks do not measure sustained capacity",
+    "Local mocked UI and unit tests do not certify integrated Supabase capacity",
+    "A successful Workers Build did not establish GitHub release-gate approval"
+  ]
+}

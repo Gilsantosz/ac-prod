@@ -1,0 +1,37 @@
+{
+  "checks": 33,
+  "engine": "PGlite/PostgreSQL",
+  "migration": "20261030024837_leoflow_consultation_paging_v2.sql",
+  "implementation": "Before incremental piece-feature projection; classification recomputed during each read",
+  "volumes": [
+    {
+      "rows": 1000,
+      "seed_with_enabled_revision_triggers_ms": 104.49673899999925,
+      "v1_full": {
+        "ms": 104.1044439999996,
+        "bytes": 1119902
+      },
+      "v2_summary": {
+        "ms": 3461.253816999999,
+        "bytes": 2176
+      },
+      "v2_first_with_exact_totals": {
+        "ms": 6205.029052,
+        "bytes": 56473
+      },
+      "v2_next_without_recount": {
+        "ms": 3176.7480620000024,
+        "bytes": 56497
+      },
+      "v2_revision": {
+        "ms": 2.6563249999999243,
+        "bytes": 127
+      }
+    }
+  ],
+  "limitations": [
+    "Single local WASM PostgreSQL process with synthetic rows and simplified RLS fixture.",
+    "No network, backend pool, simultaneous authenticated sessions or mixed jobs.",
+    "These numbers identify a local implementation bottleneck and do not certify any deployment SLO."
+  ]
+}

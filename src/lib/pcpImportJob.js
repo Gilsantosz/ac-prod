@@ -2,6 +2,8 @@ import { productionRetentionUntil } from '../../supabase/functions/_shared/produ
 import { supabase } from './supabaseClient';
 import { sectorRuntime } from './sectorWorkspaceRuntime.mjs';
 import { savePcpImages } from './pcpImageService';
+import { getFileProcessingCapabilities } from './fileProcessingService';
+import { runDurablePcpFileJob } from './pcpDurableFileJob';
 
   const getFileExtension = (fileName = '') => {
     const ext = String(fileName).split('.').pop()?.toLowerCase();
@@ -136,6 +138,7 @@ export async function runPcpImportJob({ items, images, scope, onCheckpoint, shou
   try {
     const userRes = await supabase.auth.getUser();
     if (userRes.error || !userRes.data.user || userRes.data.user.id !== scope.accountId) throw new Error('Entre novamente na mesma conta para retomar a importação.');
+    const capabilities = await getFileProcessingCapabilities(scope.sectorId);
     for (let index = 0; index < items.length; index++) {
       // One image batch may run while the next CSV commits. Bound the queue to
       // one running and one waiting image batch, with no additional commit RPC.
@@ -146,7 +149,7 @@ export async function runPcpImportJob({ items, images, scope, onCheckpoint, shou
       const item = items[index], preview = item.preview, file = item.file;
       const progress = () => ({ currentFileIndex: index + 1, totalFiles: items.length, currentFileName: file.name,
         processed: Number(preview.processed_rows || 0), total: preview.validRows.length });
-      const checkpointCsv = () => { csvProgress = progress(); return onCheckpoint(mergeImageProgress()); };
+      const checkpointCsv = (extra = {}) => { csvProgress = { ...progress(), ...extra }; return onCheckpoint(mergeImageProgress()); };
       await checkpointCsv();
       try {
         let batchId = preview.import_batch_id;
@@ -188,13 +191,28 @@ export async function runPcpImportJob({ items, images, scope, onCheckpoint, shou
               file_size: file.size, source_format: file.name.split('.').pop()?.toLowerCase() || 'xlsx',
               total_lines: preview.total_lines, valid_lines: preview.valid_lines, raw_xml_storage_path: preview.raw_xml_storage_path,
             } });
-            if (created.error) throw created.error;
+            if (created.error) {
+              // A conclusive validation/authorization response rolled back the
+              // create transaction. Network errors/5xx remain uncertain and are
+              // reconciled by original-path + actor before another create.
+              if (/^(22|23|42)/.test(String(created.error.code || ''))
+                || ['P0008','P0009'].includes(created.error.code)
+                || [400,401,403,404,409,422].includes(created.status)) {
+                preview.batch_creation_uncertain = false;
+                await checkpointCsv();
+              }
+              throw created.error;
+            }
             if (!created.data?.id) throw new Error('O servidor não confirmou a criação do lote. Confira o Histórico antes de retomar.');
             batchId = created.data.id; preview.import_batch_id = batchId; preview.batch_creation_uncertain = false;
             await checkpointCsv();
           }
           const acknowledged = Number(preview.processed_rows || 0);
           if (!Number.isInteger(acknowledged) || acknowledged < 0 || acknowledged > preview.validRows.length) throw new Error('O progresso salvo é inválido. Nenhum bloco foi enviado.');
+          if (preview.durable_job_id || capabilities.pcp === true && acknowledged === 0) {
+            await runDurablePcpFileJob({ item, batchId, sectorId: scope.sectorId, shouldPause,
+              assertCurrent: () => assertScope(scope), checkpoint: checkpointCsv });
+          } else {
           // Keep the existing bounded sequential chunks; never finalize a partial file.
           for (let offset = Number(preview.processed_rows || 0); offset < preview.validRows.length; offset += 50) {
             if (shouldPause()) throw stop();
@@ -214,6 +232,7 @@ export async function runPcpImportJob({ items, images, scope, onCheckpoint, shou
             if (preview.processed_rows === preview.validRows.length) preview.committed = true;
             preview.import_error = null;
             await checkpointCsv();
+          }
           }
         }
         if (images.length && !preview.image_upload_complete) queueImages(item, index, batchId);

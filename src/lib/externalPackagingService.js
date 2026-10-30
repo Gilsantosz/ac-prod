@@ -2,6 +2,7 @@ import { supabase } from '@/lib/supabaseClient';
 import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { readExternalCsv, validateExternalCsvMapping } from './externalCsvClient';
 import { externalPackagingMapping, EXTERNAL_PACKAGING_MAPPING_FIELDS } from './externalCsvProcessing.mjs';
+import { getFileProcessingCapabilities, queueExternalPackaging, queueExternalPackagingPreview } from './fileProcessingService';
 
 export const EXTERNAL_PACKAGING_MAX_BYTES = 2 * 1024 * 1024;
 export { externalPackagingMapping, EXTERNAL_PACKAGING_MAPPING_FIELDS };
@@ -20,9 +21,11 @@ async function request(name, payload, sectorId, signal) {
   assertScope(sectorId, generation, signal);
   let call = supabase.rpc(name, payload);
   if (signal) call = call.abortSignal(signal);
-  const { data, error } = await call;
+  const { data, error, status } = await call;
   assertScope(sectorId, generation, signal);
-  if (error) throw Object.assign(new Error(error.message || 'Não foi possível concluir a conciliação. Tente novamente.'), { code: error.code });
+  if (error) throw Object.assign(new Error(error.message || 'Não foi possível concluir a conciliação. Tente novamente.'), {
+    code: error.code, status: error.status || status, retryAfter: error.retryAfter || error.context?.headers?.get?.('retry-after'),
+  });
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('O servidor não confirmou o resultado. Atualize antes de continuar.');
   return data;
 }
@@ -35,9 +38,9 @@ export async function readExternalPackagingFile(file) {
   return result;
 }
 
-export async function loadExternalPackaging(batchId, sectorId, signal, offset = 0) {
+export async function loadExternalPackaging(batchId, sectorId, signal, offset = 0, lightweight = false) {
   if (!Number.isSafeInteger(offset) || offset < 0) throw new Error('Página da conciliação inválida.');
-  const result = await request('get_external_packaging_v1', { p_batch_id: batchId, p_offset: offset }, sectorId, signal);
+  const result = await request(lightweight ? 'get_external_packaging_status_v2' : 'get_external_packaging_v1', { p_batch_id: batchId, p_offset: offset }, sectorId, signal);
   return { ...result, sector_id: sectorId, offset };
 }
 
@@ -57,12 +60,18 @@ export async function previewExternalPackaging({ batchId, file, mapping }, secto
   assertScope(sectorId, generation, signal);
   if (validation.invalidCount) throw new Error(`Corrija ${validation.invalidCount} linha(s) antes da prévia. Linha ${validation.invalidRows[0].row_number}: ${validation.invalidRows[0].errors.join(' ')}`);
   const serverMapping = Object.fromEntries(EXTERNAL_PACKAGING_MAPPING_FIELDS.map(field => [field, selected[field]]));
+  const capabilities = await getFileProcessingCapabilities(sectorId);
+  if (capabilities.external === true) return queueExternalPackagingPreview({
+    p_batch_id: batchId, p_file_name: file.name, p_file_base64: base64, p_mapping: serverMapping,
+  }, sectorId);
   return request('preview_external_packaging_v1', {
     p_batch_id: batchId, p_file_name: file.name, p_file_base64: base64, p_mapping: serverMapping,
   }, sectorId, signal);
 }
 
-export function confirmExternalPackaging(importId, confirmation, sectorId) {
+export async function confirmExternalPackaging(importId, confirmation, sectorId) {
+  const capabilities = await getFileProcessingCapabilities(sectorId);
+  if (capabilities.external === true) return queueExternalPackaging(importId, confirmation, sectorId);
   return request('confirm_external_packaging_v1', { p_import_id: importId, p_confirmation: confirmation }, sectorId);
 }
 

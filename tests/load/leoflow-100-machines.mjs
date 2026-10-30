@@ -1,0 +1,186 @@
+import { readFile,stat } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { parseArgs } from 'node:util';
+import { pathToFileURL } from 'node:url';
+import { randomUUID } from 'node:crypto';
+import {
+  MATRIX, assertLoadTarget, assertPublicKey, assertDistinctSessions, validatePlan,assertRelativeRequest,
+  arrivalSchedule, dispatchArrivals, createSession, executePlan, summarize,
+  readPrivateJson, resolveFixturePath, digest, saveReport, sleep,
+} from './leoflow-load-core.mjs';
+const authArrivalState=new WeakMap();
+
+export function validateManifest(manifest, profile) {
+  if(manifest.bindingRequired===true)throw new Error('Bind the template to the real staging fixtures/contracts before enabling it.');
+  if(manifest.contractVersion!==1 || !/^[a-zA-Z0-9_-]{1,64}$/.test(manifest.fixtureId||'') || !/^[a-f0-9]{40}$/.test(manifest.schemaSha||''))throw new Error('A versioned synthetic fixture manifest with the installed schema SHA is required.');
+  if(!manifest.accountsFile || !Array.isArray(manifest.readers) || manifest.readers.length<profile.sessions)throw new Error('Not enough independent reader accounts in the fixture manifest.');
+  if(!manifest.observer?.credential || !manifest.environmentProbe || !manifest.queue || !manifest.integrity?.before || !manifest.integrity?.after)throw new Error('An independent observer, staging marker, canonical queue and before/after integrity checks are required.');
+  if(!Array.isArray(manifest.actions) || manifest.actions.length===0)throw new Error('Real consultation HTTP actions are required.');
+  for(const plan of manifest.actions)validatePlan(plan,true);
+  if(!Array.isArray(manifest.isolationChecks)||manifest.isolationChecks.length<2)throw new Error('At least two real, read-only negative isolation checks are required.');
+  for(const check of manifest.isolationChecks){validatePlan(check.plan);for(const step of check.plan.steps)assertRelativeRequest(step,true);if(!manifest.readers.slice(0,profile.sessions).some(reader=>reader.credential===check.credential)&&!manifest.producers?.pcp?.actors?.slice(0,profile.pcp).some(actor=>actor.credential===check.credential)&&!manifest.producers?.csv?.actors?.slice(0,profile.csv).some(actor=>actor.credential===check.credential))throw new Error('Isolation check actor is outside the current independent session profile.');}
+  for(const plan of [manifest.environmentProbe,manifest.queue,manifest.integrity.before,manifest.integrity.after])validatePlan(plan,true);
+  if(!manifest.integrity.after.steps.some(step=>step.expect.assertions?.length))throw new Error('Canonical integrity assertions cannot be empty.');
+  const actors=[...manifest.readers.slice(0,profile.sessions),manifest.observer];
+  for(const [kind,count] of [['pcp',profile.pcp],['csv',profile.csv]]) {
+    const producer=manifest.producers?.[kind];
+    if(count && (!producer || !Array.isArray(producer.actors) || producer.actors.length<count))throw new Error(`Not enough ${kind} producer accounts/plans.`);
+    if(count) {
+      validatePlan(producer.plan);
+      if(!producer.plan.steps.some(step=>step.receipt===true) || !producer.plan.steps.some(step=>step.poll))throw new Error('Mixed plans must measure durable receipt and terminal job state.');
+      const arrivals=Math.ceil(profile.durationMs/profile.producerPeriodMs);
+      if(producer.plan.allowFixtureReuse!==true&&producer.actors.slice(0,count).some(actor=>!Array.isArray(actor.resources)||actor.resources.length<arrivals))throw new Error('Each offered nominal file needs its own staged fixture/version; cyclic duplicate files do not prove sustained processing.');
+      actors.push(...producer.actors.slice(0,count));
+    }
+  }
+  if(actors.some(actor=>!actor.credential||!actor.sectorId) || new Set(actors.map(actor=>actor.credential)).size!==actors.length)throw new Error('Reader, producer and observer credentials must be distinct.');
+  for(const actor of actors.filter(actor=>actor!==manifest.observer))if(!Array.isArray(actor.resources)||!actor.resources.length)throw new Error('Each actor requires scoped synthetic resources.');
+  if(profile.cacheMode!=='unprimed'&&profile.cacheMode!=='client-warmed')throw new Error('Cache mode must be unprimed or client-warmed.');
+  if(!['popular','distributed'].includes(profile.resourceMode))throw new Error('Invalid resource concentration profile.');
+  arrivalSchedule(profile);
+}
+
+function publicResult(result) {
+  const {context:ignored,...safe}=result;
+  return safe;
+}
+
+export async function runLoad({manifest,manifestPath,profile,key,confirmation,fetcher=fetch,sessionCache=new Map()}) {
+  validateManifest(manifest,profile);
+  const origin=assertLoadTarget(manifest.target,confirmation);assertPublicKey(key);
+  const baseDir=resolveFixturePath(manifestPath,'.');
+  const credentials=await readPrivateJson(resolveFixturePath(manifestPath,manifest.accountsFile));
+  const actors=[...manifest.readers.slice(0,profile.sessions),manifest.observer,
+    ...(manifest.producers?.pcp?.actors||[]).slice(0,profile.pcp),...(manifest.producers?.csv?.actors||[]).slice(0,profile.csv)];
+  const authStarted=performance.now(),sessions=[];
+  let reusedSessions=0;
+  // Auth admission is independent of the later 100-way read burst. A matrix
+  // reuses each actor's OWN session; it never shares one principal/cache.
+  const spacing=manifest.authSpacingMs??2100;
+  if(!(spacing>=0&&spacing<=60000))throw new Error('Invalid Auth arrival spacing.');
+  for(const actor of actors) {
+    const cacheKey=JSON.stringify([origin,actor.credential,actor.sectorId]);
+    let session=sessionCache.get(cacheKey);
+    if(session){await session.refresh();reusedSessions+=1;}
+    else{
+      const last=authArrivalState.get(sessionCache);
+      if(last!==undefined&&performance.now()-last<spacing)await sleep(spacing-(performance.now()-last));
+      session=await createSession({origin,key,sectorId:actor.sectorId,credential:credentials[actor.credential],fetcher});
+      authArrivalState.set(sessionCache,performance.now());sessionCache.set(cacheKey,session);
+    }
+    sessions.push(session);
+  }
+  assertDistinctSessions(sessions);
+  const authSetupMs=performance.now()-authStarted;
+  const sessionByCredential=new Map(actors.map((actor,index)=>[actor.credential,sessions[index]]));
+  const observerSession=sessionByCredential.get(manifest.observer.credential);
+  const observerContext={fixtureId:manifest.fixtureId,schemaSha:manifest.schemaSha};
+  const observe=(plan,before={})=>executePlan(plan,{origin,key,session:observerSession,context:observerContext,baseDir,fetcher,readOnly:true,before});
+  const probe=structuredClone(manifest.environmentProbe);
+  probe.steps.at(-1).expect.assertions=[...(probe.steps.at(-1).expect.assertions||[]),
+    {path:'environment',equals:manifest.target.classification},{path:'project_ref',equals:manifest.target.projectRef},
+    {path:'fixture_id',equals:manifest.fixtureId},{path:'schema_sha',equals:manifest.schemaSha}];
+  if(!(await observe(probe)).success)throw new Error('Staging marker/fixture/schema preflight failed; workload was not started.');
+  const baseline=await observe(manifest.integrity.before);
+  if(!baseline.success)throw new Error('Independent canonical baseline failed; workload was not started.');
+  const checkIsolation=async()=>{
+    const results=[];for(const check of manifest.isolationChecks){const result=await executePlan(check.plan,{origin,key,session:sessionByCredential.get(check.credential),context:{...observerContext,resource:check.resource||{}},baseDir,fetcher,readOnly:true});results.push({name:check.plan.name,passed:result.success,requests:result.requests,code:result.code||null});}return results;
+  };
+  const isolationBefore=await checkIsolation();if(isolationBefore.some(check=>!check.passed))throw new Error('Real negative isolation preflight failed; workload was not started.');
+  const resource=(actor,sequence,kind='read')=>kind==='read'?actor.resources[profile.resourceMode==='popular'?0:sequence%actor.resources.length]:actor.resources[sequence%actor.resources.length];
+  let warmup=null;
+  if(profile.cacheMode==='client-warmed') {
+    const results=await Promise.all(manifest.readers.slice(0,profile.sessions).map((actor,slot)=>executePlan(manifest.actions[slot%manifest.actions.length],{
+      origin,key,session:sessionByCredential.get(actor.credential),context:{...observerContext,resource:resource(actor,0),iteration:0},baseDir,fetcher,readOnly:true,
+    })));
+    if(results.some(result=>!result.success))throw new Error('Client warm-up failed; workload was not started.');
+    warmup={actions:results.length,requests:results.reduce((count,result)=>count+result.requests,0)};
+  }
+  const queueSamples=[],queueErrors=[];
+  const loadStarted=performance.now();
+  let workloadDone=false;
+  const sampleQueue=async()=>{
+    const result=await observe(manifest.queue);
+    const captured=result.context;
+    if(!result.success || !['queued','processing','oldestAgeMs'].every(key=>typeof captured?.[key]==='number'&&Number.isFinite(captured[key])&&captured[key]>=0)) {
+      queueErrors.push({at_ms:Math.round(performance.now()-loadStarted),code:result.code||'invalid_queue_snapshot'});return null;
+    }
+    const sample={at_ms:Math.round(performance.now()-loadStarted),queued:captured.queued,processing:captured.processing,oldest_age_ms:captured.oldestAgeMs};
+    queueSamples.push(sample);return sample;
+  };
+  const observerLoop=(async()=>{
+    do {await sampleQueue();if(!workloadDone)await sleep(manifest.queueIntervalMs||5000);}while(!workloadDone);
+  })();
+  const scheduled=arrivalSchedule(profile);
+  const dispatch=await dispatchArrivals(scheduled,async event=>{
+    const actor=event.kind==='read'?manifest.readers[event.slot]:manifest.producers[event.kind].actors[event.slot];
+    const plan=event.kind==='read'?manifest.actions[(event.slot+event.sequence)%manifest.actions.length]:manifest.producers[event.kind].plan;
+    let selectedResource=resource(actor,event.sequence,event.kind);
+    if(selectedResource.contextFile){
+      const filePath=resolveFixturePath(manifestPath,selectedResource.contextFile);
+      if((await stat(filePath)).size>64*1024*1024)throw new Error('Fixture context exceeds the private generator bound.');
+      const raw=await readFile(filePath);
+      if(digest(raw)!==selectedResource.contextSha256)throw new Error('Fixture context hash mismatch.');
+      selectedResource={...JSON.parse(raw.toString()),...selectedResource};
+    }
+    const result=await executePlan(plan,{origin,key,session:sessionByCredential.get(actor.credential),
+      context:{...observerContext,resource:selectedResource,iteration:event.sequence,actorSlot:event.slot,requestKey:randomUUID()},
+      baseDir,fetcher,readOnly:event.kind==='read',timeoutMs:event.kind==='read'?(manifest.readTimeoutMs||15000):900000});
+    return {...publicResult(result),action:plan.name};
+  },{maxInFlight:manifest.maxInFlight||500,maxDelayMs:manifest.maxGeneratorDelayMs||1000});
+  workloadDone=true;await observerLoop;
+  const drainStarted=performance.now();
+  let finalQueue=await sampleQueue();
+  while(finalQueue&&(finalQueue.queued+finalQueue.processing)>0&&performance.now()-drainStarted<(manifest.drainTimeoutMs||600000)) {
+    await sleep(manifest.queueIntervalMs||5000);finalQueue=await sampleQueue();
+  }
+  const canonical=await observe(manifest.integrity.after,baseline.context||{});
+  const isolationAfter=await checkIsolation();
+  const byKind=Object.fromEntries(['read','pcp','csv'].map(kind=>[kind,summarize(dispatch.samples.filter(sample=>sample.kind===kind))]));
+  const byAction=Object.fromEntries([...new Set(dispatch.samples.filter(sample=>sample.kind==='read').map(sample=>sample.action||'not_started'))].map(name=>[name,summarize(dispatch.samples.filter(sample=>sample.kind==='read'&&(sample.action||'not_started')===name))]));
+  const operations=dispatch.samples.flatMap(sample=>sample.operations||[]);
+  const byHttpOperation=Object.fromEntries([...new Set(operations.map(operation=>operation.name))].map(name=>[name,summarize(operations.filter(operation=>operation.name===name))]));
+  const receipts=Object.fromEntries(['pcp','csv'].map(kind=>[kind,summarize(dispatch.samples.filter(sample=>sample.kind===kind).map(sample=>({started:sample.started,finished:sample.finished,success:sample.success&&Number.isFinite(sample.receiptMs),latencyMs:sample.receiptMs??sample.latencyMs})))]));
+  const reads=byKind.read;
+  const pass=reads.failed===0&&reads.dropped===0&&reads.p95_ms!==null&&reads.p95_ms<=2000&&reads.p99_ms!==null&&reads.p99_ms<=5000&&
+    byKind.pcp.failed===0&&byKind.pcp.dropped===0&&byKind.csv.failed===0&&byKind.csv.dropped===0&&canonical.success&&queueErrors.length===0&&Boolean(finalQueue)&&finalQueue.queued+finalQueue.processing===0&&
+    ['pcp','csv'].every(kind=>profile[kind]===0||(receipts[kind].failed===0&&receipts[kind].p95_ms!==null&&receipts[kind].p95_ms<=2000))&&isolationAfter.every(check=>check.passed);
+  const allSamples=dispatch.samples.map(sample=>({kind:sample.kind,phase:sample.phase,slot:sample.slot,sequence:sample.sequence,action:sample.action,started:sample.started,finished:sample.finished,success:sample.success,
+    delay_ms:Math.round(sample.delayMs),latency_ms:Math.round(sample.latencyMs),receipt_ms:sample.receiptMs===undefined?null:Math.round(sample.receiptMs),uploaded_bytes:sample.uploadedBytes||0,job_duration_ms:sample.kind==='read'?null:Math.round(sample.durationMs||0),code:sample.code,requests:sample.requests||0,request_bytes:sample.requestBytes||0,response_bytes:sample.responseBytes||0,http_429:sample.http429||0}));
+  return {format:'leoflow-100-machines-load-v1',recorded_at:new Date().toISOString(),productionWrites:false,target:{classification:manifest.target.classification,project_ref:manifest.target.projectRef},
+    fixture_id:manifest.fixtureId,schema_sha:manifest.schemaSha,manifest_sha256:digest(JSON.stringify(manifest)),profile:{...profile,offered_read_actions_per_second:profile.sessions*1000/profile.periodMs},
+    independent_authenticated_readers:profile.sessions,independent_authenticated_actors:sessions.length,auth_setup_ms:Math.round(authSetupMs),reused_independent_auth_sessions:reusedSessions,warmup,
+    elapsed_ms:Math.round(dispatch.elapsedMs),by_kind:byKind,by_action:byAction,by_http_operation:byHttpOperation,durable_receipts:receipts,
+    completed_jobs_per_second:{pcp:byKind.pcp.succeeded/(dispatch.elapsedMs/1000),csv:byKind.csv.succeeded/(dispatch.elapsedMs/1000)},
+    measured_read_actions_per_second:reads.started/(dispatch.elapsedMs/1000),requests_per_read_action:reads.started?reads.request_count/reads.started:null,
+    queue:{samples:queueSamples,errors:queueErrors,final:finalQueue,peak_queued:queueSamples.reduce((peak,sample)=>Math.max(peak,sample.queued),0),drain_ms:Math.round(performance.now()-drainStarted)},
+    integrity:{baseline_passed:baseline.success,final_passed:canonical.success},api_profile_passed:pass,
+    isolation:{before:isolationBefore,after:isolationAfter},
+    minimum_profile_exercised:profile.sessions>=100&&profile.durationMs>=1800000&&profile.pcp>=4&&profile.csv>=4,
+    capacity_certification:'NOT_CERTIFIED_BY_API_HARNESS',
+    limitations:['API generator; browser rendering/interaction/long tasks/memory require desktop and 390 px browser tests during the same run.','Unprimed does not flush database/CDN caches. Client-warmed measures explicit API warm-up only.','Canonical correctness is limited to the independent assertions and seeded scopes recorded in the manifest.','No automatic retry of mutation or lost acknowledgement; recovery/fault scenarios require explicit receipt/checkpoint plans.'],samples:allSamples};
+}
+
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href) {
+  try {
+    const {values}=parseArgs({options:{manifest:{type:'string'},output:{type:'string'},sessions:{type:'string',default:'100'},matrix:{type:'string'},'duration-seconds':{type:'string',default:'1800'},pcp:{type:'string',default:'4'},csv:{type:'string',default:'4'},cache:{type:'string',default:'unprimed'},resources:{type:'string',default:'distributed'},help:{type:'boolean',default:false}}});
+    if(values.help){console.log('node tests/load/leoflow-100-machines.mjs --manifest /secure/fixture.json --output /secure/evidence.json --sessions 100 --duration-seconds 1800 --pcp 4 --csv 4 [--matrix 1,10,25,50,100,150,200] [--cache client-warmed] [--resources popular]');}
+    else {
+      if(!values.manifest||!values.output)throw new Error('Explicit fixture manifest and private output paths are required.');
+      const manifestPath=resolve(values.manifest),manifest=JSON.parse(await readFile(manifestPath,'utf8'));
+      const matrix=values.matrix?values.matrix.split(',').map(Number):[Number(values.sessions)];
+      if(matrix.some(value=>!MATRIX.includes(value)))throw new Error('Use the documented session matrix: 1/10/25/50/100/150/200.');
+      const profiles=matrix.map(sessions=>({sessions,durationMs:Number(values['duration-seconds'])*1000,periodMs:manifest.periodMs||5000,burst:true,pcp:Number(values.pcp),csv:Number(values.csv),producerPeriodMs:manifest.producerPeriodMs||60000,cacheMode:values.cache,resourceMode:values.resources}));
+      for(const profile of profiles)validateManifest(manifest,profile);
+      const reports=[],sessionCache=new Map();
+      for(const profile of profiles){
+        if(profile.sessions>100&&!reports.some(report=>report.profile.sessions===100&&report.api_profile_passed))throw new Error('A successful 100-reader profile in this matrix is required before 150/200.');
+        const report=await runLoad({manifest,manifestPath,profile,key:process.env.LEOFLOW_LOAD_PUBLISHABLE_KEY,confirmation:process.env.LEOFLOW_LOAD_CONFIRM,sessionCache});reports.push(report);
+        await saveReport(resolve(values.output),{matrix:MATRIX.map(sessions=>({sessions,status:reports.some(report=>report.profile.sessions===sessions)?'executed':'not_executed'})),reports});
+        console.log(JSON.stringify({sessions:profile.sessions,api_profile_passed:report.api_profile_passed,minimum_profile_exercised:report.minimum_profile_exercised,capacity_certification:report.capacity_certification,read:report.by_kind.read}));
+        if(!report.api_profile_passed)break;
+      }
+      if(reports.some(report=>!report.api_profile_passed))process.exitCode=1;
+    }
+  }catch(error){console.error(error instanceof SyntaxError?'Invalid manifest JSON.':error.message);process.exitCode=1;}
+}

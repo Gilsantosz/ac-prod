@@ -42,7 +42,9 @@ describe('bounded saved label selection revalidation',()=>{
     for(const table of ['production_lots','production_orders','promob_import_batches']) {
       expect(mocks.calls.filter(call=>call.table===table&&!call.head)).toHaveLength(1);
     }
-    expect(mocks.calls).toHaveLength(10);
+    // The existing bounded primary-key reads need no extra HEAD/count requests:
+    // two piece chunks plus one read each for lots, orders and batches.
+    expect(mocks.calls).toHaveLength(5);
     expect(result.rows[0]).toMatchObject({order_number:'00146390',general_lot_code:'0015924',customer_name:'Cliente QA',machining_code:'REG001A',machining_side_b:'REG001B'});
   });
   it('rejects missing or inactive pieces and never generates a partial selection',async()=>{

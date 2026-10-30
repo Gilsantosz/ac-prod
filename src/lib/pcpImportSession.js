@@ -7,7 +7,8 @@ const emptyProgress = () => ({ currentFileIndex: 0, currentFileName: '', process
 const initial = () => ({ files: [], images: [], fileItems: [], activeFileIndex: 0, loading: false, importing: false,
   importProgress: emptyProgress(), status: 'idle', error: '', restored: false, restoring: true, jobId: null, knownJobId: null, checkpointRevision: 0, payloadRevision: 0, preparationProgress: null, lastCompletion: null });
 const itemState = item => ({ id: item.id, preview: Object.fromEntries(Object.entries(item.preview || {}).filter(([key]) =>
-  ['import_batch_id', 'raw_xml_storage_path', 'retention_until', 'committed', 'processed_rows', 'import_error', 'batch_creation_uncertain', 'image_upload_result', 'image_upload_complete'].includes(key))) });
+  ['import_batch_id', 'raw_xml_storage_path', 'retention_until', 'committed', 'processed_rows', 'import_error', 'batch_creation_uncertain', 'image_upload_result', 'image_upload_complete',
+    'durable_job_id', 'durable_file_hash', 'durable_receipt'].includes(key))) });
 
 /** A session owns its runner, not a mounted route. Durable payload is written
  * once; acknowledgements persist only small checkpoints, never all CSV rows. */

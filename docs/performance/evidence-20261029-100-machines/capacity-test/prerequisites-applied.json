@@ -1,0 +1,353 @@
+{
+  "project_ref": "smnsihksrhzbkhcbdjfu",
+  "run_tag": "cap100-20261030-run1",
+  "mode": "apply",
+  "generated_at": "2026-10-30T03:24:26.137Z",
+  "files": [
+    {
+      "version": "20261015155356",
+      "name": "20261015155356_order_consultation_page_access.sql",
+      "sha256": "e6e7353fc8829074127ad9b5542c421fa62b68667464d424a1275c7d59785b6e"
+    },
+    {
+      "version": "20261015170925",
+      "name": "20261015170925_explicit_page_action_denials.sql",
+      "sha256": "1b0d1d07cbf5f143689b979c5566687cb21ab977bbf8d91f0204225a8339df86"
+    },
+    {
+      "version": "20261016022741",
+      "name": "20261016022741_readable_lot_scope_index_binding.sql",
+      "sha256": "d33a80e6f69637762530bb191ca93ad11c95ae0624ef9a4b3079101f31b54258"
+    },
+    {
+      "version": "20261016042120",
+      "name": "20261016042120_pcp_unlabelled_file_routes.sql",
+      "sha256": "813ef8abd16ee3f9605acc1b2e266c9369ad82ef76c98152e0dba3da85117285"
+    },
+    {
+      "version": "20261016043047",
+      "name": "20261016043047_pcp_unlabelled_route_file_order.sql",
+      "sha256": "3406abd5fa7eff53901cd667c7e8176f47c88746b2f6e0a39eef14a57a43337c"
+    },
+    {
+      "version": "20261016212243",
+      "name": "20261016212243_consultation_item_source_read_performance.sql",
+      "sha256": "5cd51a770998a724249deb47e005a1c349ea0f1cdc2c2d83c8be55be9a42b74b"
+    },
+    {
+      "version": "20261017005002",
+      "name": "20261017005002_pcp_piece_images.sql",
+      "sha256": "66401533a8d18af1bdddefaafb625ca09c4fbf82f9bff10bfc7e475048296ffa"
+    },
+    {
+      "version": "20261017013115",
+      "name": "20261017013115_pcp_manage_permission.sql",
+      "sha256": "1704697fff0015061b24cd366b527219ff5ea93b513e2306f2ec8412b1316246"
+    },
+    {
+      "version": "20261017013355",
+      "name": "20261017013355_pcp_batch_creation_and_b1_metrics.sql",
+      "sha256": "7c173aa8b662a68c38e463e8e59484066a3d19ff710747e3bc7b6e359ef3600b"
+    },
+    {
+      "version": "20261017014124",
+      "name": "20261017014124_pcp_b1_collection_meters.sql",
+      "sha256": "2568366be361faff4c4deeacec6b73869ef6004943133ab83bf72337308b775d"
+    },
+    {
+      "version": "20261017014322",
+      "name": "20261017014322_pcp_b1_preserve_confirmed_zero.sql",
+      "sha256": "5b5258826e246e7b3fb74eca718d6d73f525bc5e0ff659b074d501e6fc6717ba"
+    },
+    {
+      "version": "20261017025128",
+      "name": "20261017025128_workspace_write_lookup_collation.sql",
+      "sha256": "afa4d1ce2bf8a41387860bf835f9e482a53cce2ac978c85a76f92918fe1d23fe"
+    },
+    {
+      "version": "20261017025403",
+      "name": "20261017025403_pcp_import_parent_reuse.sql",
+      "sha256": "3a1a16c85ab9178ac01a8f18f1ec5e6df3adf24695db51c6f6f19813478554d0"
+    },
+    {
+      "version": "20261017025904",
+      "name": "20261017025904_pcp_image_metadata_preserve_state.sql",
+      "sha256": "6b408f31265c2a3d9cacb5f612ad4523ff4ab650bf49491b46966d0a4f086c6d"
+    },
+    {
+      "version": "20261017033248",
+      "name": "20261017033248_pcp_history_image_status.sql",
+      "sha256": "67311c042ae92aca4630d766861ed0e4017db3c83a69f4ece52dcf63812b23c1"
+    },
+    {
+      "version": "20261017033532",
+      "name": "20261017033532_pcp_history_image_status_indexed_scope.sql",
+      "sha256": "0716b0ff7033c10ec813c74ed535b29159335f1b45ac9d8626785f6c8b2a400a"
+    },
+    {
+      "version": "20261017163500",
+      "name": "20261017163500_order_consultation_ongoing_lots.sql",
+      "sha256": "51744fd42343f1b2216af2c42bb7d718f158321ae52d4954e3c2cd8d5bd8106f"
+    },
+    {
+      "version": "20261017172000",
+      "name": "20261017172000_order_consultation_valid_pcp_lots.sql",
+      "sha256": "8da9efe81cb9eab31d89c7f43541a6a2c93936a89c7d84ece378024b2593f222"
+    },
+    {
+      "version": "20261017202241",
+      "name": "20261017202241_external_packaging_missing_list.sql",
+      "sha256": "24e04d02e0980249e5773aeda894d028b5084a2db40d183c70fe91062aa5ed0e"
+    },
+    {
+      "version": "20261017202313",
+      "name": "20261017202313_external_packaging_operational_metrics.sql",
+      "sha256": "c9a5e63c8119f6a130f229e27b4a1537dbfadc9dd5ff735abb326be1da0c7a3d"
+    },
+    {
+      "version": "20261017202628",
+      "name": "20261017202628_external_packaging_draft_privacy.sql",
+      "sha256": "6472c66aeb41bb25619f976f8233b90d221ee6caa47ec90e7aa631d2c9d64b76"
+    },
+    {
+      "version": "20261018044039",
+      "name": "20261018044039_external_packaging_optional_barcode.sql",
+      "sha256": "7f350b034d6bbd3596ad7c63805c1eebb19bc9fa56242cc995579519314de67d"
+    },
+    {
+      "version": "20261018044057",
+      "name": "20261018044057_external_packaging_group_history.sql",
+      "sha256": "58dde7fa104c592fb76c4fce46b2737e0098332568485a9797793d34dd134f88"
+    },
+    {
+      "version": "20261018050929",
+      "name": "20261018050929_external_packaging_missing_selection.sql",
+      "sha256": "053752378a60179ed36507aa5a5f904e2f7a9df50b57a1b28e84e44f8d5c00e2"
+    },
+    {
+      "version": "20261018053112",
+      "name": "20261018053112_official_missing_partial_progress.sql",
+      "sha256": "bc38a8a7fd0a87ca9b116be254f3a75519f83f4708f4c85a83961b8675f1d63f"
+    },
+    {
+      "version": "staging-read-scope-bridge-v1",
+      "name": "staging-only-read-scope-lineage-v1.sql",
+      "sha256": "be3c919d99b53a4b2940e74d780aed91ad6cd08789883236dc9960cc0603d0d8"
+    },
+    {
+      "version": "20261018054832",
+      "name": "20261018054832_official_completed_lot_read_scope.sql",
+      "sha256": "0b87988b093d280cd5f051be6cf9dd6cd0f283aca04cbc374c1c0d8e2956bd82"
+    },
+    {
+      "version": "20261018062119",
+      "name": "20261018062119_pcp_import_deletion_indexed_atomic.sql",
+      "sha256": "36a277a60821bd3bec610fac84e3d57572c9ed86c5d91bb458e7b6b8e0514886"
+    },
+    {
+      "version": "20261018234500",
+      "name": "20261018234500_external_packaging_self_service.sql",
+      "sha256": "3aa264b5bec9b09b07a9b0490c24c75043ce240304e9249c4efe23afb2b2bd5c"
+    },
+    {
+      "version": "20261018235500",
+      "name": "20261018235500_external_packaging_request_indexes.sql",
+      "sha256": "30eecb284e1caf2f7a2681f0220046f930baa0701efc6efb1b0e8370ae379645"
+    },
+    {
+      "version": "20261018235900",
+      "name": "20261018235900_external_packaging_bulk_resolution.sql",
+      "sha256": "539d5d862898770d620535eea65dda173fc41435f0b5056bbbbd549e02097da1"
+    },
+    {
+      "version": "20261019000100",
+      "name": "20261019000100_external_packaging_reuse_revalidation.sql",
+      "sha256": "e367ac295eba2497ce14c634b52e92d8323466346dda875e742a4f9a93d63eaa"
+    },
+    {
+      "version": "20261019021000",
+      "name": "20261019021000_scoped_pcp_reset.sql",
+      "sha256": "3237f143d43ce6df8490b34d61753ec0ba390a0b9563d86615aefbc11f422aa0"
+    },
+    {
+      "version": "20261019025000",
+      "name": "20261019025000_scoped_pcp_reset_aggregate_order.sql",
+      "sha256": "1a0256961e6a8b0ae496f157d4ac2640c3cef83e063d65cbd4e7fd8eff897e93"
+    },
+    {
+      "version": "20261019025136",
+      "name": "20261019025136_operational_replacement_visibility.sql",
+      "sha256": "bd098cb385213931cad94ac60b3565f37c05f0daa2990e138ac0fd0c9f0daff4"
+    },
+    {
+      "version": "20261019030000",
+      "name": "20261019030000_scoped_pcp_reset_search_lineage.sql",
+      "sha256": "83d1e460dd6899d65e18e85264b874fd2f355d7ef681b6712d83f81da5c97378"
+    },
+    {
+      "version": "20261019031000",
+      "name": "20261019031000_scoped_pcp_reset_reading_fk_indexes.sql",
+      "sha256": "740790f4f7573969b789acb2d0cb7b5307969e56a04fdc3a1a08bf4b6b5e690e"
+    },
+    {
+      "version": "20261019040000",
+      "name": "20261019040000_external_packaging_order_scope.sql",
+      "sha256": "89a35b3e7a9db3a2f4cb1869c2f9d484524e89b08b90cd9b13eff65f412bc95b"
+    },
+    {
+      "version": "20261019041000",
+      "name": "20261019041000_external_packaging_operational_access.sql",
+      "sha256": "588363169a62d85d2b34104f1cca09afb9ca7c20925d1c56566687172f6f7f39"
+    },
+    {
+      "version": "20261019042000",
+      "name": "20261019042000_external_packaging_operational_scope.sql",
+      "sha256": "20265ffec4facfed682ee7ad8a1b3b77b563fafae2935d0224962c03c31df611"
+    },
+    {
+      "version": "20261019030639",
+      "name": "20261019030639_external_packaging_close_replacements.sql",
+      "sha256": "2070a64bdea14d62b458cc27705447d7526f3dd35cffdf23a23c383c2ab87562"
+    },
+    {
+      "version": "20261020001236",
+      "name": "20261020001236_pcp_machining_columns_pq.sql",
+      "sha256": "2f6fd229ccdf83884cb8e622f710c624f4274e5d19a85c6d9777895001587965"
+    },
+    {
+      "version": "20261020010658",
+      "name": "20261020010658_consultation_replacements_new_missing_file.sql",
+      "sha256": "3facbffea752d7cb4e5be4dab29165341fe617fef2d95cf7131dd76e2985e70d"
+    },
+    {
+      "version": "20261020011304",
+      "name": "20261020011304_consultation_replacement_leaf_selection.sql",
+      "sha256": "4c8f89a2f09c4880cdf08b71c36c9292279f5bdfd03c6ca1cf17e3ea70cc0232"
+    },
+    {
+      "version": "20261020153857",
+      "name": "20261020153857_replacement_complete_kpis.sql",
+      "sha256": "2c836c4c93156b5ecb843f830f3258c61282757b08cda2da2e88408fbfaccce1"
+    },
+    {
+      "version": "20261020223335",
+      "name": "20261020223335_pcp_accounting_point_replacement_scope.sql",
+      "sha256": "120e2188f8c014b755e0fe48360a42eeda24c28eff7d27100d1aa6563eb811ca"
+    },
+    {
+      "version": "20261020225321",
+      "name": "20261020225321_pcp_progress_point_scope.sql",
+      "sha256": "67d415ddde338d66f437b6347470164545065f3fe33c1663377f23ebf52d8c9b"
+    },
+    {
+      "version": "staging-legacy-rpc-acl-v1",
+      "name": "staging-only-legacy-rpc-acl-v1.sql",
+      "sha256": "2330efd46a7614f0f6654076a4f1ca2c8b89008dc8e67aaaf7809f2ff3a97ffe"
+    },
+    {
+      "version": "20261021031041",
+      "name": "20261021031041_admin_batch_production_completion.sql",
+      "sha256": "a392de2c33ca622e5d7331cc1c4762285bd046cacd8df93cb9a9d8fab528af28"
+    },
+    {
+      "version": "20261021031132",
+      "name": "20261021031132_admin_batch_completion_jobs.sql",
+      "sha256": "e9b77801e13ec4f97905558a677e0eb336cfcfb07d7004b04ffc425fa4726873"
+    },
+    {
+      "version": "20261022001910",
+      "name": "20261022001910_consultation_retained_closed_pcp_lots.sql",
+      "sha256": "6a90283bb2d74aa358276ec25d799b4d9521060050508137cc0619ac10202a52"
+    },
+    {
+      "version": "20261023162227",
+      "name": "20261023162227_external_packaging_source_population.sql",
+      "sha256": "7b13a8dc0bcce5b15898de143498872184478bdd7baa47abc41cd7a2c1b01d37"
+    },
+    {
+      "version": "20261024224715",
+      "name": "20261024224715_production_refresh_revision_cursor.sql",
+      "sha256": "77fc7a09a020c72f72ec4b232b0ccfdc094ce2bcafd958d86565df54c6d5cd6b"
+    },
+    {
+      "version": "20261024225303",
+      "name": "20261024225303_production_revision_csv_sources.sql",
+      "sha256": "8d92f35a0aab93d0e85cef9e0f2a0525bfcad3d21bdefdcb8de673f8c4fcac87"
+    },
+    {
+      "version": "20261026003334",
+      "name": "20261026003334_external_completion_admin_root_lookup.sql",
+      "sha256": "950b2aebad0312e6396a3cbdacb43b36d5f7a2b434d9394f4e04709253f7f164"
+    },
+    {
+      "version": "20261026005745",
+      "name": "20261026005745_general_lot_consultation_bundle.sql",
+      "sha256": "451cbd6410086466583c77a163fd9d33793bdabe5b4454442356c6cf0e49da07"
+    },
+    {
+      "version": "20261026010631",
+      "name": "20261026010631_optimize_general_lot_consultation_bundle.sql",
+      "sha256": "247e4f620dc82818d20f9e19f6d47fde9cbb6116733a6d8a272c521a6e5174cb"
+    },
+    {
+      "version": "20261027210228",
+      "name": "20261027210228_consultation_completion_performance.sql",
+      "sha256": "e6572ecbb4d8c1052f12eca1168814c0b2296464ace81d910f27eadb80dacc83"
+    },
+    {
+      "version": "20261027210503",
+      "name": "20261027210503_completion_replacement_lookup_index.sql",
+      "sha256": "680d293710915fafab420dd68781f7d96ae3629489ce27568e74e3a18d4ff550"
+    },
+    {
+      "version": "20261027210701",
+      "name": "20261027210701_stream_admin_completion_plan.sql",
+      "sha256": "560225afef3aaf0b93ad4c25738f2d28da3a746d6a415c4f1b78f61306dd52a5"
+    },
+    {
+      "version": "20261027210854",
+      "name": "20261027210854_group_admin_completion_route_states.sql",
+      "sha256": "ce803d5f689fbd83b62bc0917b46c9503b9c9ee4c76904c835cee7c056e8cb04"
+    },
+    {
+      "version": "20261029010126",
+      "name": "20261029010126_documented_missing_batch_closure.sql",
+      "sha256": "f5eb4ab15fdae233def1833619479316682c922a40b190203410a7bf89f6356e"
+    },
+    {
+      "version": "20261029010344",
+      "name": "20261029010344_pcp_batch_deletion_concurrency.sql",
+      "sha256": "3b01bd77008480b2631d64d6d183ddde8ebe2f1dbe56c02a1e4b54e19bdfcf12"
+    },
+    {
+      "version": "20261029010744",
+      "name": "20261029010744_consultation_documented_missing_projection.sql",
+      "sha256": "06f6f04253be83ac1747a679efa2dc04c543b8ae5d9332de1d647b0c692045b5"
+    },
+    {
+      "version": "20261029134900",
+      "name": "20261029134900_workspace_owned_read_indexed_branches.sql",
+      "sha256": "0a47ec6a9acd592bcf98bd3761b8eb6969d4297c5f5e0930bc7d3a334759f4b3"
+    },
+    {
+      "version": "staging-image-rpc-acl-v1",
+      "name": "staging-only-image-rpc-acl-v1.sql",
+      "sha256": "564bf975b914d9e637044cd79a69778372421ed9ed277a2c1124fc7b5c14c926"
+    },
+    {
+      "version": "20261029153711",
+      "name": "20261029153711_pcp_image_membership_stored_hash.sql",
+      "sha256": "b07ac9f06c79794fee46b0ecc7e85900c2cf2e0c532c9e66f212520af56f5d34"
+    }
+  ],
+  "sql_sha256": "c7a5c4af39344dd94dfcf9bff820bf1045a559ae221a5021c3981f258c7763f4",
+  "sql_bytes": 804068,
+  "preserves_existing_rows": true,
+  "production_allowed": false,
+  "remote_operations_executed": true,
+  "application_result": "success",
+  "applied_with": "supabase.apply_migration",
+  "migration_name": "leoflow_capacity_test_prerequisites_20261030",
+  "preflight_result": "passed_in_full_transaction_rolled_back",
+  "preflight_sql_sha256": "fb5e28078e735ba8f30007378593ede0d9ca8e512449c30824bad751da078789"
+}

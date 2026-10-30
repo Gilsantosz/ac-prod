@@ -1,6 +1,7 @@
 import { supabase } from '@/lib/supabaseClient';
 import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
-import { CONSULTATION_EXCLUDED_STATUSES, decorateConsultationPieces, isConsultationTarget } from './orderConsultationModel.mjs';
+import { CONSULTATION_EXCLUDED_STATUSES, classifyConsultationPiece, consultationProgress, decorateConsultationPieces, isConsultationTarget } from './orderConsultationModel.mjs';
+import { parsePieceMeasureSearch } from './pieceMeasureSearch.mjs';
 import { pieceMachining, pieceMachiningText } from './pieceMachining.mjs';
 import { isConsultationProductionClosed, isPcpProductionClosed } from './orderConsultationLifecycle.mjs';
 import { consultationIdentifierReads, invalidateConsultationIdentifierReads } from './consultationIdentifierReadCache';
@@ -17,6 +18,122 @@ const escapeLike=value=>String(value).replace(/[\\%_]/g,'\\$&');
 const filterLiteral=value=>`"${String(value).replace(/\\/g,'\\\\').replace(/"/g,'\\"')}"`;
 const searches = consultationIdentifierReads;
 export const clearOrderConsultationSearchCache = invalidateConsultationIdentifierReads;
+
+// V2 read contracts are opt-in at the screen. Exports and old frontends keep V1.
+const pagedKinds = new Set(['general_lot', 'lot', 'order']);
+function pagedTarget(kind, id) {
+  if (!pagedKinds.has(kind) || !isConsultationTarget(kind, id)) throw new Error('Selecione um lote ou pedido válido.');
+}
+function pagingFilters(filters = {}) {
+  const measure = parsePieceMeasureSearch(filters.measureSearch || '');
+  if (!measure) throw Object.assign(new Error('Confira as medidas pesquisadas.'), { code: 'CONSULTATION_MEASURE_INVALID' });
+  return {
+    category: filters.category || 'all', status: filters.status || 'all', population: filters.population || 'original',
+    descriptionSearch: String(filters.descriptionSearch || ''), search: String(filters.search || ''),
+    measure: { completed: measure.completed, prefix: measure.prefix },
+  };
+}
+async function pagedRead(name, args, sectorId, signal) {
+  const scope = getWorkspaceContext();
+  guard(sectorId, signal);
+  const { data, error } = await supabase.rpc(name, args).abortSignal(signal);
+  guard(sectorId, signal);
+  const current = getWorkspaceContext();
+  if (scope?.accountId !== current?.accountId || scope?.generation !== current?.generation) throw new Error('O setor ou a conta mudou. Faça uma nova consulta.');
+  if (error) {
+    if (error.code === '40001' && String(error.message).includes('CONSULTATION_REVISION_CHANGED')) {
+      throw Object.assign(new Error('Os dados mudaram. A leitura será reiniciada a partir de uma nova revisão.'), { code: '40001', revisionChanged: true });
+    }
+    throw Object.assign(new Error(error.code === '42501' ? 'Acesso não autorizado. Valide o setor novamente.'
+      : error.code === 'PGRST202' ? 'A consulta paginada ainda não está disponível neste ambiente.'
+      : 'Não foi possível atualizar a consulta. Confira a conexão e tente novamente.'), { code: error.code });
+  }
+  if (!data || data.version !== 2 || data.sector_id !== sectorId || typeof data.found !== 'boolean'
+    || data.found && (typeof data.revision !== 'string' || !data.revision)) throw new Error('O servidor não confirmou a revisão da consulta.');
+  return data;
+}
+const isCount = value => Number.isSafeInteger(value) && value >= 0;
+function validatePopulationSummaries(value) {
+  if (!value || !['original', 'replacement'].every(key => {
+    const s = value[key];
+    return s && isCount(s.records) && Number.isFinite(s.quantity) && s.quantity >= 0
+      && Number.isFinite(s.original_quantity) && Number.isFinite(s.replacement_quantity)
+      && isCount(s.review_records) && isCount(s.invalid_quantity_records) && s.categories && typeof s.categories === 'object';
+  })) throw new Error('O servidor não confirmou os totais globais da consulta.');
+}
+function validatePage(data, revision, size, includeTotals) {
+  if (!data.found || data.revision !== revision || !Array.isArray(data.rows) || data.rows.length > size
+    || typeof data.has_more !== 'boolean' || data.has_more && !data.next_after
+    || new Set(data.rows.map(row => row.id)).size !== data.rows.length
+    || includeTotals && (!isCount(data.filtered_records) || data.filtered_records < data.rows.length
+      || !Number.isFinite(data.filtered_quantity) || data.filtered_quantity < 0)) {
+    throw new Error('O servidor não confirmou a página e os totais da consulta.');
+  }
+}
+function decoratePagedRows(rows) {
+  const physical = new Map(decorateConsultationPieces(rows.filter(row => !row.is_documented_missing)).map(row => [row.id, row]));
+  return rows.map(row => {
+    if (!row.is_documented_missing) {
+      const result = physical.get(row.id);
+      if (!result) throw new Error('A página contém uma peça indisponível para consulta.');
+      return result;
+    }
+    if (!isConsultationTarget('piece', row.source_import_id) || !isCount(row.source_row) || row.source_row < 1
+      || !isCount(row.source_quantity) || row.source_quantity < 1 || row.source_quantity > 20000
+      || !Array.isArray(row.physical_piece_ids) || !Array.isArray(row.physical_root_piece_ids)
+      || row.physical_piece_ids.length > 200 || row.physical_root_piece_ids.length > 200) throw new Error('O servidor não confirmou a origem do faltante documentado.');
+    const classification = classifyConsultationPiece(row);
+    return { ...row, classification, counted_quantity: row.source_quantity, needs_review: classification.needs_review,
+      physical_progress: row.physical_identity_available ? consultationProgress(row) : undefined,
+      progress: { state: 'pending', required_steps: [], pending_steps: [], source: 'official_missing_csv' } };
+  });
+}
+export async function loadOrderConsultationSummary({ kind, id, source }, sectorId, signal) {
+  pagedTarget(kind, id);
+  const result = await pagedRead('get_order_consultation_summary_v2', { p_kind: kind, p_target_id: id }, sectorId, signal);
+  if (!result.found) return result;
+  const c = result.context;
+  if (!c || c.kind !== kind || c.id !== id || c.record?.id !== id
+    || !['lots', 'orders', 'batches'].every(key => Array.isArray(c[key]))) throw new Error('O servidor não confirmou os vínculos da consulta.');
+  validatePopulationSummaries(result.summary_by_population);
+  if (result.missing_summary_by_population !== null) validatePopulationSummaries(result.missing_summary_by_population);
+  if (result.official_import && (!isConsultationTarget('piece', result.official_import.id)
+    || result.official_import.state !== 'completed' || !isCount(result.official_import.source_item_count)
+    || !isCount(result.official_import.source_quantity_total))) throw new Error('O servidor não confirmou a origem oficial dos faltantes.');
+  const snapshot = consultationSnapshot({ kind, id, source, record: c.record, lots: c.lots, orders: c.orders, batches: c.batches, pieces: [], asOf: result.as_of }, sectorId, signal);
+  return { ...result, ...snapshot, revision: result.revision };
+}
+export async function loadOrderConsultationPage({ kind, id, revision, after = null, pageSize = 50, filters = {}, includeTotals = true }, sectorId, signal) {
+  pagedTarget(kind, id);
+  if (typeof revision !== 'string' || !revision || !Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100
+    || after && !isConsultationTarget('piece', after)) throw new Error('Página de consulta inválida. Atualize a leitura.');
+  const data = await pagedRead('list_order_consultation_pieces_v2', {
+    p_kind: kind, p_target_id: id, p_revision: revision, p_after: after,
+    p_limit: pageSize, p_filters: pagingFilters(filters), p_include_totals: includeTotals,
+  }, sectorId, signal);
+  validatePage(data, revision, pageSize, includeTotals);
+  if (data.next_after && !isConsultationTarget('piece', data.next_after)) throw new Error('O servidor não confirmou o cursor da consulta.');
+  return { ...data, rows: decoratePagedRows(data.rows) };
+}
+export async function loadOrderConsultationMissingPage({ id, revision, after = null, pageSize = 50, filters = {}, includeTotals = true }, sectorId, signal) {
+  pagedTarget('general_lot', id);
+  if (typeof revision !== 'string' || !revision || !Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100
+    || after && !/^(source:[0-9]{10}|replacement:[0-9a-f-]{36})$/.test(after)) throw new Error('Página de faltantes inválida. Atualize a leitura.');
+  const data = await pagedRead('list_order_consultation_missing_v2', {
+    p_batch_id: id, p_revision: revision, p_after: after,
+    p_limit: pageSize, p_filters: pagingFilters(filters), p_include_totals: includeTotals,
+  }, sectorId, signal);
+  validatePage(data, revision, pageSize, includeTotals);
+  if (data.next_after && !/^(source:[0-9]{10}|replacement:[0-9a-f-]{36})$/.test(data.next_after)) throw new Error('O servidor não confirmou o cursor dos faltantes.');
+  return { ...data, rows: decoratePagedRows(data.rows) };
+}
+export async function assertOrderConsultationRevision({ kind, id, revision }, sectorId, signal) {
+  pagedTarget(kind, id);
+  const current = await pagedRead('get_order_consultation_revision_v2', { p_kind: kind, p_target_id: id }, sectorId, signal);
+  if (!current.found || current.revision !== revision) throw Object.assign(new Error('Os dados mudaram durante a preparação. Atualize a consulta e tente novamente.'), { code: '40001', revisionChanged: true });
+  return current;
+}
+
 function guard(sectorId,signal) {
   if (signal?.aborted) throw new DOMException('Consulta cancelada.','AbortError');
   if (!sectorId || getWorkspaceContext()?.id!==sectorId) throw new Error('O setor mudou. Faça uma nova consulta.');

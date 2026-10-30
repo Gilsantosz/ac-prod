@@ -44,7 +44,20 @@ beforeEach(() => {
   service.downloadExternalPackagingFile.mockResolvedValue(undefined);
   service.stopExternalPackaging.mockResolvedValue({ ...summary, state: 'stopped', processed: 1 });
 });
-afterEach(cleanup);
+afterEach(()=>{cleanup();vi.unstubAllEnvs();});
+
+it('uses only authorized pending-PCP metadata while preparing a preview and never confirms it as an application',async()=>{
+ vi.stubEnv('VITE_DURABLE_FILE_JOBS_V1','true');
+ service.loadExternalPackaging.mockResolvedValue({...base,metadata_only:true,waiting_pcp:true,durable_processing:true});
+ render(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" lightweight/>);
+ await userEvent.click(await screen.findByRole('button',{name:'Conciliar faltantes por CSV'}));
+ const dialog=screen.getByRole('dialog');await userEvent.upload(within(dialog).getByLabelText('CSV de peças ainda não embaladas'),selected);
+ await userEvent.click(declaration());const prepare=within(dialog).getByRole('button',{name:'Preparar prévia do relatório'});
+ await waitFor(()=>expect(prepare).toBeEnabled());await userEvent.click(prepare);
+ await waitFor(()=>expect(service.previewExternalPackaging).toHaveBeenCalledOnce());
+ expect(service.confirmExternalPackaging).not.toHaveBeenCalled();expect(service.applyExternalPackagingChunk).not.toHaveBeenCalled();
+ expect(service.loadExternalPackaging.mock.calls.every(call=>call[4]===true)).toBe(true);
+});
 
 it('starts collapsed with the current file summary and expands details without reloading or losing the file', async () => {
   service.loadExternalPackaging.mockResolvedValue({...base,active:{...summary,state:'completed'},rows:[missing]});

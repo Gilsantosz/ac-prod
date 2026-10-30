@@ -34,7 +34,8 @@ it('navegar durante um bloco mantém a importação e a volta recupera progresso
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const tree = props => <QueryClientProvider client={client}><PcpImportTab {...props} /></QueryClientProvider>;
   const first = render(tree({ preselectedFile: file, clearPreselected: vi.fn() }));
-  fireEvent.click(await screen.findByRole('button', { name: /Importar 1 Arquivo.*120 Peças/ }));
+  const importButton=await screen.findByRole('button', { name: /Importar 1 Arquivo.*120 Peças/ });
+  await waitFor(()=>expect(importButton).toBeEnabled());fireEvent.click(importButton);
   await waitFor(() => expect(pending).toHaveLength(1));
   first.unmount(); // navigation away: the route owns no runner cancellation.
   pending[0]();
@@ -44,7 +45,7 @@ it('navegar durante um bloco mantém a importação e a volta recupera progresso
   expect(screen.getByRole('button', { name: 'Importando para Produção...' })).toBeDisabled();
   pending[1](); await waitFor(() => expect(pending).toHaveLength(3));
   pending[2]();
-  await screen.findByText('Importado');
+  await screen.findByText('Importação concluída');
   expect(mocks.rpc.mock.calls.filter(([name]) => name === 'create_pcp_import_batch')).toHaveLength(1);
   expect(mocks.rpc.mock.calls.filter(([name]) => name === 'commit_pcp_import').map(([, args]) => args.p_rows.length)).toEqual([50, 50, 20]);
   expect(screen.queryByText('Importando para Produção...')).not.toBeInTheDocument();
