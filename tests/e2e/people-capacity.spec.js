@@ -1,6 +1,7 @@
 import { expect, test } from "playwright/test";
 import { mkdir, readFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 
 // The entire Supabase HTTP boundary is intercepted. No real people, HR records,
 // credentials, goals or production writes are used by this suite.
@@ -19,6 +20,7 @@ const routes = [
   ["capacidade-pessoas", "Capacidade e cobertura"],
 ];
 const params = `?from=${DAY}&to=${DAY}`;
+const operationalDesignDirectory = join(tmpdir(), "leoflow-people-design");
 
 function seedSector(sectorId, name, count) {
   const cellId = sectorId === LSM ? uuid(100) : uuid(200);
@@ -507,14 +509,14 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     await page.setViewportSize({width,height:1000});
     await page.clock.setFixedTime(new Date('2026-10-05T12:00:00Z'));
     const state=await fixture(page);
-    await mkdir('/private/tmp/leoflow-people-design',{recursive:true});
+    await mkdir(operationalDesignDirectory,{recursive:true});
     await openControlPage(page,'calendario-pessoas');
     await expect(page.locator('[aria-current="date"]')).toHaveAttribute('data-today','true');
     const conflicts=panel(page,'Conflitos de férias · 1');
     await expect(conflicts).toBeVisible(); await expect(conflicts).toContainText('Pessoa sintética LSM 01 e Pessoa sintética LSM 02');
     await page.getByRole('button',{name:/Hoje ·/}).click();
     await expect(page.locator('[aria-current="date"]')).toBeVisible();
-    await page.screenshot({path:`/private/tmp/leoflow-people-design/calendario-${width}.png`,fullPage:true});
+    await page.screenshot({path:join(operationalDesignDirectory,`calendario-${width}.png`),fullPage:true});
     const d=state.sectors[LSM];d.schedules=[];d.capacity_models=[];d.absences=[];
     d.employees=d.employees.map(e=>({...e,source_details:{cell_name:'Corte',shift:'1º Turno'}}));
     await openControlPage(page,'capacidade-pessoas');
@@ -522,15 +524,15 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     await expect(automatic).toContainText('750'); await expect(automatic).toContainText('1.000');
     await expect(automatic).toContainText('800');
     expect(state.requests.some(r=>r.name==='production_daily_goals')).toBe(true);
-    await page.screenshot({path:`/private/tmp/leoflow-people-design/capacidade-${width}.png`,fullPage:true});
+    await page.screenshot({path:join(operationalDesignDirectory,`capacidade-${width}.png`),fullPage:true});
     await openControlPage(page,'ferias');
     await expect(page.getByRole('tab',{name:'Férias definitivas',exact:true})).toHaveAttribute('aria-selected','true');
     await page.getByRole('tab',{name:'Planejamentos',exact:true}).click();
     await expect(page.getByRole('tab',{name:'Planejamentos',exact:true})).toHaveAttribute('aria-selected','true');
     expect(state.writes).toHaveLength(0);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
-    await mkdir('/private/tmp/leoflow-people-design',{recursive:true});
-    await page.screenshot({path:`/private/tmp/leoflow-people-design/ferias-${width}.png`,fullPage:true});
+    await mkdir(operationalDesignDirectory,{recursive:true});
+    await page.screenshot({path:join(operationalDesignDirectory,`ferias-${width}.png`),fullPage:true});
   });
 
   test('ausências manuais mostram o histórico, o vínculo pendente e a origem sem duplicar gravações', async ({ page }) => {
