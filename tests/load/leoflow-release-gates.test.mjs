@@ -6,6 +6,13 @@ const sha = 'a'.repeat(40);
 const runs = () => REQUIRED_WORKFLOWS.map((path, i) => ({ id: 100 + i, path, head_sha: sha, head_branch: 'main', event: 'push', status: 'completed', conclusion: 'success', run_attempt: 1 }));
 const jobs = () => new Map([[100, REQUIRED_RELEASE_JOBS.map((name, i) => ({ id: 200 + i, name, status: 'completed', conclusion: 'success' }))]]);
 
+function authenticatedTestOrigin(url, password) {
+  const origin = new URL(url);
+  origin.username = 'x-access-token';
+  origin.password = password;
+  return origin.href;
+}
+
 test('accepts exact SHA gates and does not depend on the in-progress build itself', () => {
   const values = runs(); values[0].status = 'in_progress'; values[0].conclusion = null;
   assert.equal(evaluateReleaseRuns(values, jobs(), sha).ready, true);
@@ -48,7 +55,7 @@ test('identity accepts equivalent GitHub HTTPS and SCP origins without depending
     'HTTPS://GITHUB.COM/gilsantosz/AC-PROD/',
     'https://github.com:443/Gilsantosz/ac-prod.git',
     'https://synthetic-token@github.com/Gilsantosz/ac-prod.git',
-    'https://x-access-token:synthetic-token@github.com/Gilsantosz/ac-prod.git',
+    authenticatedTestOrigin('https://github.com/Gilsantosz/ac-prod.git', 'synthetic-token'),
     'https://user:synthetic%40token@GITHUB.COM:443/gilsantosz/ac-prod/',
     'git@github.com:Gilsantosz/ac-prod.git',
     'git@GITHUB.COM:gilsantosz/AC-PROD/',
@@ -96,7 +103,7 @@ test('identity rejects foreign or ambiguous origins before URL normalization and
   }
 });
 test('an authenticated origin does not relax SHA, branch, repository or clean checkout requirements', () => {
-  const remote = 'https://x-access-token:synthetic-secret@github.com/gilsantosz/ac-prod.git/';
+  const remote = authenticatedTestOrigin('https://github.com/gilsantosz/ac-prod.git/', 'synthetic-secret');
   const git = args => args[0] === 'rev-parse' ? sha : args[0] === 'status' ? '' : remote;
   assert.throws(() => releaseIdentity({ GITHUB_SHA: 'b'.repeat(40) }, git), /Checkout does not match/);
   assert.throws(() => releaseIdentity({ GITHUB_SHA: sha, GITHUB_REPOSITORY: 'other/ac-prod' }, git), /Unexpected GitHub repository/);
