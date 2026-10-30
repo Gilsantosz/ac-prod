@@ -141,8 +141,8 @@ try {
   same(await metadata(), originalMetadata, 'safeupdate hotfix preserves the same private function metadata');
   const scopedDefinition = await scalar("SELECT pg_get_functiondef('private.external_packaging_plan(uuid,bytea,jsonb)'::regprocedure) AS value");
   const populationUpdate = scopedDefinition.match(/update\s+pg_temp\.external_packaging_population\s+p\s+set[\s\S]*?;/i)?.[0];
-  // PGlite does not load the native safeupdate hook. The native backend test
-  // covers that behavior; this guards the particular scope lost in this regression.
+  // PGlite does not load the native safeupdate hook. This assertion checks
+  // the batch predicate; native-hook execution is not covered by this harness.
   assert.ok(populationUpdate, 'the population memoization update is present'); checks += 1;
   assert.match(populationUpdate, /where\s+p\.before_state\s*->>\s*'pcp_import_batch_id'\s*=\s*p_batch_id\s*::\s*text\s*;/i); checks += 1;
   for (const scenario of scenarios) {
