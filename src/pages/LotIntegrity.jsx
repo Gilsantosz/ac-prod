@@ -25,7 +25,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { toast } from 'sonner';
 import { 
   ShieldCheck, AlertTriangle, RefreshCw, CheckCircle2, ShieldAlert, FileText, UserCheck,
-  XOctagon, Loader2, Search, ChartNoAxesCombined, Factory, PackageCheck, ExternalLink, FileDown
+  XOctagon, Loader2, Search, ChartNoAxesCombined, Factory, PackageCheck, ExternalLink, FileDown, Eye
 } from 'lucide-react';
 
 const FALLBACK_STAGE_CATALOG = [
@@ -394,6 +394,8 @@ export default function LotIntegrity() {
   const [exportingPdf, setExportingPdf] = useState(false);
   const [exportError, setExportError] = useState('');
   const exportOperationRef = useRef(null);
+  const [pdfPreview, setPdfPreview] = useState(null);
+  const previewUrlRef = useRef(null);
 
   // Liberação Especial Modal State
   const [releaseModalOpen, setReleaseModalOpen] = useState(false);
@@ -525,16 +527,25 @@ export default function LotIntegrity() {
   const currentExportScopeRef = useRef(exportScope);
   currentExportScopeRef.current = exportScope;
 
+  const closePdfPreview = () => {
+    if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
+    previewUrlRef.current = null;
+    setPdfPreview(null);
+  };
+
   useEffect(() => {
     setExportError('');
     setExportingPdf(false);
+    setPdfPreview(null);
     return () => {
       exportOperationRef.current?.controller.abort();
       exportOperationRef.current = null;
+      if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = null;
     };
   }, [exportScope]);
 
-  const handleExportPdf = async () => {
+  const handleExportPdf = async (preview = false) => {
     if (exportOperationRef.current || !selectedGeneralLot || !filteredClientLots.length
       || fetchingSelectedBatch || selectedError) return;
     const operation = { controller: new AbortController(), scope: exportScope };
@@ -557,7 +568,7 @@ export default function LotIntegrity() {
       dataUpdatedAt: selectedDataUpdatedAt,
     };
     try {
-      const [{ fetchLotIntegrityReportColors }, { exportLotIntegrityPdf }] = await Promise.all([
+      const [{ fetchLotIntegrityReportColors }, { exportLotIntegrityPdf, prepareLotIntegrityPdf }] = await Promise.all([
         import('@/lib/lotIntegrityReportData'),
         import('@/lib/exportLotIntegrity'),
       ]);
@@ -567,9 +578,18 @@ export default function LotIntegrity() {
         signal: operation.controller.signal,
       });
       assertCurrent();
-      await exportLotIntegrityPdf({ ...input, colorsByLot }, { assertCurrent });
+      if (preview) {
+        const result = await prepareLotIntegrityPdf({ ...input, colorsByLot }, { assertCurrent });
+        assertCurrent();
+        closePdfPreview();
+        const url = URL.createObjectURL(result.blob);
+        previewUrlRef.current = url;
+        setPdfPreview({ url, filename: result.filename, scope: operation.scope });
+      } else {
+        await exportLotIntegrityPdf({ ...input, colorsByLot }, { assertCurrent });
+      }
       assertCurrent();
-      toast.success('Relatório PDF gerado com os pedidos filtrados e suas cores.');
+      if (!preview) toast.success('Relatório PDF gerado com os pedidos filtrados e suas cores.');
     } catch (error) {
       if (exportOperationRef.current === operation && error?.name !== 'AbortError') {
         setExportError(error?.message || 'Não foi possível gerar o PDF. Tente novamente.');
@@ -912,13 +932,21 @@ export default function LotIntegrity() {
           </Card>
 
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <p className="text-xs text-muted-foreground">{filteredClientLots.length} de {originalClientLots.length} pedidos nos filtros. O PDF inclui as cores e o andamento por célula de cada pedido.</p>
-            <Button variant="outline" onClick={handleExportPdf}
+            <p className="text-xs text-muted-foreground">{filteredClientLots.length} de {originalClientLots.length} pedidos nos filtros. PDF resumido com cores, quantidades e pendências.</p>
+            <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => handleExportPdf(true)}
+              disabled={exportingPdf || fetchingSelectedBatch || loadingSelectedBatch || !selectedGeneralLot || !filteredClientLots.length}
+              className="rounded-xl gap-2 shrink-0">
+              {exportingPdf ? <Loader2 className="h-4 w-4 animate-spin" /> : <Eye className="h-4 w-4" />}
+              Visualizar PDF
+            </Button>
+            <Button variant="outline" onClick={() => handleExportPdf(false)}
               disabled={exportingPdf || fetchingSelectedBatch || loadingSelectedBatch || !selectedGeneralLot || !filteredClientLots.length}
               className="rounded-xl gap-2 shrink-0">
               {exportingPdf ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
               {exportingPdf ? 'Gerando relatório...' : 'Baixar relatório PDF'}
             </Button>
+            </div>
           </div>
           {exportError && <p role="alert" className="text-sm text-rose-600">{exportError}</p>}
 
@@ -1439,6 +1467,20 @@ export default function LotIntegrity() {
       )}
 
       {/* DIALOG DE AUTORIZAÇÃO DE LIBERAÇÃO ESPECIAL */}
+      <Dialog open={Boolean(pdfPreview && pdfPreview.scope === exportScope)} onOpenChange={(open) => { if (!open) closePdfPreview(); }}>
+        <DialogContent className="flex h-[90dvh] max-w-6xl flex-col gap-3 rounded-2xl p-4 sm:p-6">
+          <DialogHeader className="shrink-0">
+            <DialogTitle>Visualização do relatório de integridade</DialogTitle>
+            <DialogDescription>Pedidos filtrados, cores e quantidades. O PDF pode ser consultado aqui sem baixar.</DialogDescription>
+          </DialogHeader>
+          {pdfPreview && pdfPreview.scope === exportScope && <iframe title="Prévia do PDF de integridade do lote" src={pdfPreview.url} className="min-h-0 w-full flex-1 rounded-xl border border-border bg-white" />}
+          <DialogFooter className="shrink-0 gap-2">
+            <Button variant="outline" onClick={closePdfPreview}>Fechar visualização</Button>
+            {pdfPreview && pdfPreview.scope === exportScope && <Button asChild className="gap-2"><a href={pdfPreview.url} download={pdfPreview.filename}><FileDown className="h-4 w-4" />Baixar este PDF</a></Button>}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={releaseModalOpen} onOpenChange={setReleaseModalOpen}>
         <DialogContent className="max-w-md rounded-2xl bg-card border border-border/80">
           <form onSubmit={handleReleaseSubmit}>
@@ -1506,4 +1548,5 @@ export default function LotIntegrity() {
     </div>
   );
 }
+
 

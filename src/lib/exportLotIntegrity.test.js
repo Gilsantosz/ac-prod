@@ -7,10 +7,10 @@ vi.mock('@/lib/sectorWorkspaceRuntime.mjs', () => ({
   workspaceError: () => Object.assign(new Error('O setor mudou.'), { code: 'SECTOR_CONTEXT_CHANGED' }),
 }));
 vi.mock('@/lib/reportBranding', async importOriginal => ({
-  ...await importOriginal(), downloadBlob: mock.download,
+  ...await importOriginal(), downloadBlob: mock.download, loadLeoLogoDataUrl: async () => null,
 }));
 
-import { buildLotIntegrityReport, createLotIntegrityPdf, exportLotIntegrityPdf } from './exportLotIntegrity';
+import { buildLotIntegrityReport, compactLotIntegrityColors, createLotIntegrityPdf, prepareLotIntegrityPdf, exportLotIntegrityPdf } from './exportLotIntegrity';
 
 const lot = (patch = {}) => ({
   lot_id: 'order-1', lot_code: '001234', customer_name: 'Cliente selecionado',
@@ -35,6 +35,27 @@ beforeEach(() => {
   mock.context = null;
   mock.download.mockReset();
   mock.assertWorkspace.mockReset();
+});
+
+describe('cores compactas por pedido', () => {
+  it('une o mesmo acabamento de materiais distintos e separa as cores da cava', () => {
+    expect(compactLotIntegrityColors([
+      { color: 'Branco', material: 'MDF Branco 18', quantity: 3 },
+      { color: 'Branco', material: 'MDF Branco 6', quantity: 4 },
+      { color: 'Branco', quantity: 2, cavaColor: 'Preto' },
+      { color: 'Branco', quantity: 1, cavaColor: 'Preto' },
+      { color: 'Carvalho', quantity: 5 },
+    ])).toEqual([
+      { color: 'Branco', cavaColor: '', quantity: 7 },
+      { color: 'Branco', cavaColor: 'Preto', quantity: 3 },
+      { color: 'Carvalho', cavaColor: '', quantity: 5 },
+    ]);
+  });
+
+  it('preserva uma quantidade desconhecida ao unir cores, sem assumir zero', () => {
+    expect(compactLotIntegrityColors([{ color: 'Branco', quantity: 3 }, { color: 'Branco', quantity: null }]))
+      .toEqual([{ color: 'Branco', cavaColor: '', quantity: null }]);
+  });
 });
 
 describe('snapshot do relatório de integridade', () => {
@@ -97,69 +118,108 @@ describe('snapshot do relatório de integridade', () => {
   });
 });
 
-describe('PDF de integridade', () => {
-  it('gera PDF real com o filtro, cores por pedido, quantidades e células', async () => {
+
+describe('PDF compacto de integridade', () => {
+  it('mostra somente dados essenciais, filtro ativo, cores e quantidades do pedido', async () => {
     const doc = await createLotIntegrityPdf(buildLotIntegrityReport(input()), { logoDataUrl: null });
     const content = doc.internal.pages.flat().join('\n');
     expect(doc.output('arraybuffer').byteLength).toBeGreaterThan(1000);
-    expect(content).toContain('Branco');
-    expect(content).toContain('Sorrento');
-    expect(content).toContain('origem: material');
-    expect(content).toContain('Preto');
-    expect(content).toContain('001234');
-    expect(content).not.toContain('SEGREDO');
+    for (const label of ['Branco: 6', 'Sorrento / cava Preto: 4', '001234', '70%', 'Pendentes', 'Integridade', 'Cliente']) expect(content).toContain(label);
+    for (const removed of ['SEGREDO', 'MDF Sorrento', 'origem: material', 'Gargalo', 'Bloqueadas', 'Retrabalho', 'Andamento por', 'Forte', 'Simples', 'Juntos']) expect(content).not.toContain(removed);
     expect(content).toContain('Pagina 1/');
+    expect(doc.getNumberOfPages()).toBe(1);
   });
 
-  it('pagina todas as cores, clientes e células longas sem perder os dados finais', async () => {
-    const clientLots = Array.from({ length: 4 }, (_, i) => lot({ lot_id: `order-${i}`, lot_code: `FINAL-PEDIDO-${i}`, customer_name: 'Cliente com nome extenso '.repeat(20),
-      stages: Array.from({ length: 9 }, (_, j) => ({ stage_label: `Célula de produção com nome longo ${j}`, required_pieces: 10, completed_pieces: j, progress_percent: j * 10 })) }));
-    const colorsByLot = Object.fromEntries(clientLots.map(order => [order.lot_id, Array.from({ length: 60 }, (_, n) => ({ color: `COR-${order.lot_id}-${n}`, material: `MDF ${'Acabamento extenso '.repeat(n === 0 ? 250 : 4)} FINAL-MATERIAL-${order.lot_id}-${n}`, quantity: n }))]));
-    const doc = await createLotIntegrityPdf(buildLotIntegrityReport(input({ clientLots, colorsByLot })), { logoDataUrl: null });
-    expect(doc.getNumberOfPages()).toBeGreaterThan(10);
+  it('não ocupa o cabeçalho com filtros padrão sem restrições', async () => {
+    const report = buildLotIntegrityReport(input({ filters: {} }));
+    expect(report.activeFilters).toEqual([]);
+    const content = (await createLotIntegrityPdf(report, { logoDataUrl: null })).internal.pages.flat().join('\n');
+    expect(content).not.toContain('Todos os andamentos');
+    expect(content).not.toContain('Todos os níveis');
+    expect(content).not.toContain('Todas as células');
+  });
+
+  it('mantém 35 pedidos comuns em poucas páginas, sem omitir o último pedido', async () => {
+    const clientLots = Array.from({ length: 35 }, (_, i) => lot({ lot_id: `order-${i}`, lot_code: `PEDIDO-${String(i).padStart(3, '0')}`, customer_name: `Cliente ${i}` }));
+    const colorsByLot = Object.fromEntries(clientLots.map(order => [order.lot_id, [{ color: 'Branco', quantity: 10 }]]));
+    const doc = await createLotIntegrityPdf(buildLotIntegrityReport(input({ clientLots, colorsByLot, filters: {} })), { logoDataUrl: null });
+    expect(doc.getNumberOfPages()).toBeLessThanOrEqual(3);
     const content = doc.internal.pages.flat().join('\n');
-    for (const order of clientLots) {
-      expect(content).toContain(`COR-${order.lot_id}-59`);
-      expect(content).toContain(`FINAL-MATERIAL-${order.lot_id}-59`);
-      expect(content).toContain(order.lot_code);
-    }
+    for (const row of clientLots) expect(content).toContain(row.lot_code);
+  });
+
+  it('pagina um pedido com centenas de cores e textos longos sem perder dados finais', async () => {
+    const source = input({ clientLots: [lot({ customer_name: 'Cliente extenso '.repeat(300) + 'FINAL-CLIENTE' })],
+      colorsByLot: { 'order-1': Array.from({ length: 250 }, (_, n) => ({ color: `COR-${n} acabamento de referência`, material: 'Descrição de material dispensável '.repeat(20), quantity: 1 })) } });
+    const doc = await createLotIntegrityPdf(buildLotIntegrityReport(source), { logoDataUrl: null });
+    expect(doc.getNumberOfPages()).toBeGreaterThan(3);
+    const content = doc.internal.pages.flat().join('\n');
+    expect(content).toContain('COR-249');
+    expect(content).toContain('FINAL-CLIENTE');
+    expect(content).toContain('continua');
+    expect(content).not.toContain('dispensável');
     expect(content).toContain(`Pagina ${doc.getNumberOfPages()}/${doc.getNumberOfPages()}`);
   });
 
-  it('download só ocorre depois das validações finais de consulta e setor', async () => {
+  it('prepara o PDF para visualização sem iniciar download nem criar URL', async () => {
     const assertCurrent = vi.fn();
-    const result = await exportLotIntegrityPdf(input(), { assertCurrent });
-    expect(assertCurrent).toHaveBeenCalledTimes(2);
+    const result = await prepareLotIntegrityPdf(input(), { assertCurrent });
+    expect(result).toMatchObject({ records: 1, filename: 'integridade-lote-015955-filtrado.pdf' });
+    expect(result.blob.type).toBe('application/pdf');
+    expect(result.blob.size).toBeGreaterThan(1000);
+    expect(assertCurrent.mock.calls.length).toBeGreaterThanOrEqual(2);
     expect(mock.assertWorkspace).toHaveBeenCalledOnce();
+    expect(mock.download).not.toHaveBeenCalled();
+  });
+
+  it('mantém o download explícito depois de todas as validações', async () => {
+    const result = await exportLotIntegrityPdf(input());
+    expect(mock.assertWorkspace).toHaveBeenCalledTimes(2);
     expect(mock.download).toHaveBeenCalledOnce();
+    expect(mock.download.mock.calls[0][0].type).toBe('application/pdf');
     expect(result).toMatchObject({ records: 1, filename: 'integridade-lote-015955-filtrado.pdf' });
   });
 
-  it('impede o download se filtros/seleção mudarem durante a geração', async () => {
+  it('revalida o setor se o acesso mudar na microtarefa entre preparação e download', async () => {
+    let revoked = false;
+    mock.assertWorkspace.mockImplementation(() => {
+      if (revoked) throw new Error('Acesso revogado após a preparação.');
+      queueMicrotask(() => { revoked = true; });
+    });
+    await expect(exportLotIntegrityPdf(input())).rejects.toThrow('Acesso revogado após a preparação.');
+    expect(mock.download).not.toHaveBeenCalled();
+  });
+
+  it('impede preparar o arquivo se filtros ou seleção mudarem durante a geração', async () => {
     let checks = 0;
     const assertCurrent = () => { if (++checks > 1) throw new Error('A consulta mudou.'); };
-    await expect(exportLotIntegrityPdf(input(), { assertCurrent })).rejects.toThrow('A consulta mudou.');
+    await expect(prepareLotIntegrityPdf(input(), { assertCurrent })).rejects.toThrow('A consulta mudou.');
     expect(mock.download).not.toHaveBeenCalled();
   });
 
-  it('impede o download após revogação/troca de setor', async () => {
+  it('impede preparar o arquivo após revogação ou troca de setor', async () => {
     mock.assertWorkspace.mockImplementation(() => { throw new Error('Acesso revogado.'); });
-    await expect(exportLotIntegrityPdf(input())).rejects.toThrow('Acesso revogado.');
+    await expect(prepareLotIntegrityPdf(input())).rejects.toThrow('Acesso revogado.');
     expect(mock.download).not.toHaveBeenCalled();
   });
 
-  it('libera a interface e interrompe uma tabela de muitas cores quando a consulta muda', async () => {
-    const source = input({ colorsByLot: { 'order-1': Array.from({ length: 100 }, (_, i) => ({ color: `COR ${i}`, material: `MDF ${i}`, quantity: 1 })) } });
-    let checks = 0;
-    const assertCurrent = () => { if (++checks > 2) throw new Error('Geração cancelada.'); };
-    await expect(exportLotIntegrityPdf(source, { assertCurrent })).rejects.toThrow('Geração cancelada.');
-    expect(checks).toBe(3);
-    expect(mock.download).not.toHaveBeenCalled();
+  it('cede a execução e cancela um único pedido que ocupe muitas páginas', async () => {
+    const source = input({ colorsByLot: { 'order-1': Array.from({ length: 250 }, (_, i) => ({ color: `COR ${i}`, quantity: 1 })) } });
+    let yielded = false;
+    const originalScheduler = globalThis.scheduler;
+    Object.defineProperty(globalThis, 'scheduler', { configurable: true, value: { yield: async () => { yielded = true; } } });
+    try {
+      await expect(createLotIntegrityPdf(buildLotIntegrityReport(source), { logoDataUrl: null,
+        assertCurrent: () => { if (yielded) throw new Error('Geração cancelada.'); } })).rejects.toThrow('Geração cancelada.');
+      expect(yielded).toBe(true);
+    } finally {
+      Object.defineProperty(globalThis, 'scheduler', { configurable: true, value: originalScheduler });
+    }
   });
 
-  it('rejeita setor de outro snapshot antes de gerar o arquivo', async () => {
+  it('rejeita setor de outro snapshot antes de preparar arquivo', async () => {
     mock.context = { id: 'outro-setor', generation: 1 };
-    await expect(exportLotIntegrityPdf(input())).rejects.toMatchObject({ code: 'SECTOR_CONTEXT_CHANGED' });
+    await expect(prepareLotIntegrityPdf(input())).rejects.toMatchObject({ code: 'SECTOR_CONTEXT_CHANGED' });
     expect(mock.download).not.toHaveBeenCalled();
   });
 });

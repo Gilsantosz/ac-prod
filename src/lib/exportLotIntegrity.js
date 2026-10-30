@@ -1,4 +1,5 @@
-import { drawBrandedPdfHeader, drawBrandedPdfFooter, downloadBlob, REPORT_BRAND } from '@/lib/reportBranding';
+import { downloadBlob, loadLeoLogoDataUrl, REPORT_BRAND } from '@/lib/reportBranding';
+import { normalizeReportImage } from '@/lib/brandAssets';
 import { beginWorkspaceExport } from '@/lib/workspaceExportGuard';
 import { getWorkspaceContext, workspaceError } from '@/lib/sectorWorkspaceRuntime.mjs';
 
@@ -82,6 +83,12 @@ export function buildLotIntegrityReport({ generalLot, clientLots, filters = {}, 
       cell: filterCell === 'all' ? CELL_LABELS.all : `${CELL_LABELS[filterCell]} concluída (100%)`,
       balance: BALANCE_LABELS[filterBalance],
     },
+    activeFilters: [
+      text(clientLotSearch) && `Cliente/pedido: ${text(clientLotSearch)}`,
+      filterStatus !== 'all' && `Andamento: ${STATUS_LABELS[filterStatus]}`,
+      filterCell !== 'all' && `Célula concluída: ${CELL_LABELS[filterCell]}`,
+      filterBalance !== 'all' && `Equilíbrio: ${BALANCE_LABELS[filterBalance]}`,
+    ].filter(Boolean),
     allOrders: count(generalLot.client_lots_count) ?? (Array.isArray(generalLot.client_lots) ? generalLot.client_lots.length : null),
     totals: Object.fromEntries(['total', 'ready', 'pending', 'blocked', 'rework', 'replacements'].map(field => [field, sumConfirmed(rows, field)])),
     rows,
@@ -89,120 +96,142 @@ export function buildLotIntegrityReport({ generalLot, clientLots, filters = {}, 
   };
 }
 
-export async function createLotIntegrityPdf(report, { logoDataUrl, assertCurrent = () => {} } = {}) {
-  const { jsPDF } = await import('jspdf');
-  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
-  doc.setProperties({ title: `Integridade do lote ${report.code}`, subject: 'Pedidos filtrados, cores e andamento por célula', author: 'Leo Flow' });
-  const margin = 14, width = doc.internal.pageSize.getWidth() - margin * 2;
-  const bottom = doc.internal.pageSize.getHeight() - 19;
-  let y = await drawBrandedPdfHeader(doc, {
-    title: 'Integridade do lote', subtitle: `Lote geral ${report.code}`, generatedAt: report.generatedAt, logoDataUrl,
-    summary: [{ label: 'Pedidos no filtro', value: display(report.rows.length) }, { label: 'Peças no filtro', value: display(report.totals.total) }],
-  });
-  let currentOrder = '';
-  const addPage = () => {
-    doc.addPage(); y = 18;
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(...REPORT_BRAND.primary);
-    const lines = doc.splitTextToSize(`Leo Flow | Integridade do lote ${report.code}${currentOrder ? ` | Pedido ${currentOrder}` : ''}`, width);
-    doc.text(lines, margin, y); y += lines.length * 4.5 + 4;
-  };
-  const paragraph = (value, { bold = false, color = REPORT_BRAND.ink, size = 8.5 } = {}) => {
-    doc.setFont('helvetica', bold ? 'bold' : 'normal'); doc.setFontSize(size);
-    const lines = doc.splitTextToSize(text(value), width);
-    for (const line of lines) {
-      if (y + 4.5 > bottom) addPage();
-      doc.setFont('helvetica', bold ? 'bold' : 'normal'); doc.setFontSize(size); doc.setTextColor(...color);
-      doc.text(line, margin, y); y += 4.5;
+// Material sizes and source annotations do not identify a different finish.
+// Keep cava colors distinct and preserve unknown quantities instead of adding 0.
+export function compactLotIntegrityColors(colors = []) {
+  const groups = new Map();
+  for (const entry of colors) {
+    const color = text(entry.color) || 'Não informada';
+    const cavaColor = text(entry.cavaColor);
+    const key = JSON.stringify([color, cavaColor]);
+    const quantity = count(entry.quantity);
+    const current = groups.get(key);
+    if (!current) groups.set(key, { color, cavaColor, quantity });
+    else {
+      const total = current.quantity === null || quantity === null ? null : current.quantity + quantity;
+      current.quantity = Number.isSafeInteger(total) ? total : null;
     }
-    y += 2;
-  };
+  }
+  return [...groups.values()];
+}
+
+export async function createLotIntegrityPdf(report, { logoDataUrl, assertCurrent = () => {} } = {}) {
+  assertCurrent();
+  const { jsPDF } = await import('jspdf');
+  assertCurrent();
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
+  doc.setProperties({ title: `Integridade do lote ${report.code}`, subject: 'Pedidos filtrados, cores e pendências', author: 'Leo Flow' });
+  const margin = 14, width = doc.internal.pageSize.getWidth() - margin * 2;
+  const pageH = doc.internal.pageSize.getHeight(), bottom = pageH - 15, lineHeight = 3.8;
+  const columns = [
+    { label: 'Pedido / cliente', width: 47 }, { label: 'Cores / peças', width: 65 },
+    { label: 'Total', width: 15 }, { label: 'Prontas', width: 17 },
+    { label: 'Pendentes', width: 19 }, { label: 'Integridade', width: width - 163 },
+  ];
   const cooperate = async () => {
     assertCurrent();
     if (typeof globalThis.scheduler?.yield === 'function') await globalThis.scheduler.yield();
     else await new Promise(resolve => setTimeout(resolve, 0));
     assertCurrent();
   };
-  let renderedSegments = 0;
-  const table = async (columns, rows) => {
-    const header = () => {
-      if (y + 18 > bottom) addPage();
-      doc.setFillColor(...REPORT_BRAND.primary); doc.rect(margin, y, width, 9, 'F');
-      doc.setFont('helvetica', 'bold'); doc.setFontSize(7.3); doc.setTextColor(255, 255, 255);
-      let x = margin;
-      columns.forEach(column => { doc.text(column.label, x + 2, y + 5.7); x += column.width; });
-      y += 9;
-    };
-    header();
-    for (const [index, row] of rows.entries()) {
-      doc.setFont('helvetica', 'normal'); doc.setFontSize(8);
-      const cells = row.map((value, col) => doc.splitTextToSize(text(value), columns[col].width - 4));
-      const length = Math.max(1, ...cells.map(lines => lines.length));
-      const height = length * 4.3 + 4;
-      if (y + height > bottom && height <= bottom - 40) { addPage(); header(); }
-      let offset = 0;
-      while (offset < length) {
-        if (renderedSegments > 0 && renderedSegments % 40 === 0) await cooperate();
-        if (bottom - y < 8.3) { addPage(); header(); }
-        const capacity = Math.max(1, Math.floor((bottom - y - 4) / 4.3));
-        const lines = Math.min(capacity, length - offset), segmentHeight = lines * 4.3 + 4;
-        doc.setFillColor(...(index % 2 ? [242, 248, 245] : [255, 255, 255]));
-        doc.rect(margin, y, width, segmentHeight, 'F');
-        let x = margin;
-        cells.forEach((cell, col) => {
-          doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(...REPORT_BRAND.ink);
-          cell.slice(offset, offset + lines).forEach((line, n) => doc.text(line, x + 2, y + 5.1 + n * 4.3));
-          x += columns[col].width;
-        });
-        doc.setDrawColor(...REPORT_BRAND.border); doc.line(margin, y + segmentHeight, margin + width, y + segmentHeight);
-        y += segmentHeight; offset += lines; renderedSegments += 1;
-        if (offset < length) { addPage(); header(); }
-      }
-    }
-    y += 5;
-  };
-
-  paragraph(`Setor: ${report.sector}`, { bold: true });
-  if (report.dataUpdatedAt) paragraph(`Dados de integridade atualizados em: ${report.dataUpdatedAt.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}`, { color: REPORT_BRAND.muted, size: 8 });
-  paragraph(`Busca: ${report.filters.search}`);
-  paragraph(`Andamento: ${report.filters.status} | Célula concluída: ${report.filters.cell}`);
-  paragraph(`Equilíbrio: ${report.filters.balance}`);
-  paragraph(`Este relatório contém ${display(report.rows.length)} pedido(s) filtrado(s) de ${display(report.allOrders)} no lote geral. Os totais abaixo correspondem somente ao filtro.`, { color: REPORT_BRAND.muted, size: 8 });
-  paragraph(`Peças: ${display(report.totals.total)} | Prontas para separação: ${display(report.totals.ready)} | Pendentes: ${display(report.totals.pending)}`, { bold: true });
-  paragraph(`Bloqueadas: ${display(report.totals.blocked)} | Retrabalho: ${display(report.totals.rework)} | Reposições pendentes: ${display(report.totals.replacements)}`);
-  paragraph('Andamento representa as operações da rota. Integridade representa as peças prontas para separação. Contadores de anomalias podem se sobrepor; este relatório não autoriza o fechamento do lote.', { color: REPORT_BRAND.muted, size: 8 });
-
-  for (const [index, row] of report.rows.entries()) {
-    if (index && index % 20 === 0) await cooperate();
-    currentOrder = row.code;
-    if (y + 55 > bottom) addPage();
-    paragraph(`Pedido ${row.code} | ${row.customer}`, { bold: true, color: REPORT_BRAND.primary, size: 11 });
-    paragraph(`Situação: ${row.status} | Andamento da rota: ${percentage(row.progress)} | Integridade: ${percentage(row.integrity)}`);
-    paragraph(`Peças: ${display(row.total)} | Prontas para separação: ${display(row.ready)} | Pendentes: ${display(row.pending)}`);
-    paragraph(`Bloqueadas: ${display(row.blocked)} | Retrabalho: ${display(row.rework)} | Reposições pendentes: ${display(row.replacements)}`);
-    paragraph(`Gargalo: ${row.bottleneck}`);
-    paragraph('Cores/padrões das peças originais', { bold: true });
-    if (row.colors.length) {
-      await table([{ label: 'Cor / padrão', width: 62 }, { label: 'Material', width: width - 89 }, { label: 'Peças originais', width: 27 }], row.colors.map(color => [
-        `${color.color}${color.colorSource === 'material' ? '\n(origem: material)' : ''}${color.cavaColor ? `\nCor da cava: ${color.cavaColor}` : ''}`,
-        color.material, display(color.quantity),
-      ]));
-    } else {
-      paragraph('Nenhuma peça original disponível para identificar as cores neste pedido.', { color: REPORT_BRAND.muted, size: 8 });
-    }
-    paragraph('Cores obtidas do cadastro ou do padrão explícito do material. Quantidades de peças originais, sem somar reposições ou peças canceladas.', { color: REPORT_BRAND.muted, size: 7.5 });
-    paragraph('Andamento por célula produtiva', { bold: true });
-    if (row.stages.length) {
-      await table([{ label: 'Célula', width: width - 108 }, { label: 'Concluídas', width: 27 }, { label: 'Exigidas', width: 27 }, { label: 'Pendentes', width: 27 }, { label: 'Andamento', width: 27 }], row.stages.map(stage => [stage.label, display(stage.completed), display(stage.required), display(stage.remaining), percentage(stage.progress)]));
-    } else {
-      paragraph('Rota não informada neste pedido.', { color: REPORT_BRAND.muted, size: 8 });
-    }
-    y += 3;
+  let logo = null;
+  try {
+    logo = normalizeReportImage(logoDataUrl === undefined ? await loadLeoLogoDataUrl() : logoDataUrl);
+  } catch { /* The optional logo never prevents the filtered report. */ }
+  assertCurrent();
+  if (logo) {
+    try { doc.addImage(logo.dataUrl, logo.pdfFormat, margin, 10, 10, 10); }
+    catch { logo = null; }
   }
-  drawBrandedPdfFooter(doc);
+  const brandX = margin + (logo ? 13 : 0);
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(...REPORT_BRAND.primary);
+  doc.text('Leo Madeiras | Leo Flow', brandX, 15);
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...REPORT_BRAND.muted);
+  doc.text(report.generatedAt.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' }), margin + width, 15, { align: 'right' });
+  let y = 27;
+  const addPage = (continuationCode = null) => {
+    doc.addPage(); y = 15;
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.setTextColor(...REPORT_BRAND.primary);
+    doc.text(`Leo Flow | Lote ${report.code}`, margin, y); y += 7;
+    if (continuationCode) {
+      const lines = doc.splitTextToSize(`Pedido ${continuationCode} - continuação`, width);
+      doc.setFontSize(7.5); doc.text(lines, margin, y); y += lines.length * lineHeight + 3;
+    }
+  };
+  const paragraph = (value, { bold = false, size = 8, color = REPORT_BRAND.ink, gap = 2 } = {}) => {
+    doc.setFont('helvetica', bold ? 'bold' : 'normal'); doc.setFontSize(size);
+    const lines = doc.splitTextToSize(text(value), width);
+    for (const line of lines) {
+      if (y + lineHeight > bottom) addPage();
+      doc.setFont('helvetica', bold ? 'bold' : 'normal'); doc.setFontSize(size); doc.setTextColor(...color);
+      doc.text(line, margin, y); y += lineHeight;
+    }
+    y += gap;
+  };
+  paragraph(`Integridade do lote ${report.code}`, { bold: true, size: 14, color: REPORT_BRAND.primary, gap: 3 });
+  paragraph(`Setor: ${report.sector} | ${display(report.rows.length)} pedido(s) | ${display(report.totals.total)} peças | ${display(report.totals.pending)} pendentes`, { bold: true });
+  if (report.activeFilters?.length) paragraph(report.activeFilters.join(' | '), { size: 7.5, color: REPORT_BRAND.muted });
+  paragraph('Prontas: peças aptas à separação. Integridade: prontas / total.', { size: 7, color: REPORT_BRAND.muted, gap: 4 });
+
+  const tableHeader = () => {
+    if (y + 17 > bottom) addPage();
+    doc.setFillColor(...REPORT_BRAND.primary); doc.rect(margin, y, width, 8, 'F');
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(7.2); doc.setTextColor(255, 255, 255);
+    let x = margin;
+    for (const column of columns) { doc.text(column.label, x + 2, y + 5.2); x += column.width; }
+    y += 8;
+  };
+  tableHeader();
+  let linesSinceYield = 0;
+  for (const [index, row] of report.rows.entries()) {
+    const finishes = compactLotIntegrityColors(row.colors);
+    const values = [
+      `${row.code}\n${row.customer}`,
+      finishes.length ? finishes.map(finish => `${finish.color}${finish.cavaColor ? ` / cava ${finish.cavaColor}` : ''}: ${display(finish.quantity)}`).join('\n') : 'Não informadas',
+      display(row.total), display(row.ready), display(row.pending), percentage(row.integrity),
+    ];
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5);
+    const cells = values.map((value, col) => doc.splitTextToSize(text(value), columns[col].width - 4));
+    const length = Math.max(1, ...cells.map(lines => lines.length));
+    const rowHeight = length * lineHeight + 4;
+    // Keep ordinary orders together; split only an order taller than a page.
+    if (y + rowHeight > bottom && rowHeight <= bottom - 32) { addPage(); tableHeader(); }
+    let offset = 0;
+    while (offset < length) {
+      if (linesSinceYield >= 40) { await cooperate(); linesSinceYield = 0; }
+      if (bottom - y < lineHeight + 4) { addPage(offset ? row.code : null); tableHeader(); }
+      const capacity = Math.max(1, Math.floor((bottom - y - 4) / lineHeight));
+      const lineCount = Math.min(capacity, length - offset), height = lineCount * lineHeight + 4;
+      doc.setFillColor(...(index % 2 ? [242, 248, 245] : [255, 255, 255]));
+      doc.rect(margin, y, width, height, 'F');
+      let x = margin;
+      cells.forEach((cell, col) => {
+        cell.slice(offset, offset + lineCount).forEach((line, lineIndex) => {
+          doc.setFont('helvetica', col === 0 && offset + lineIndex === 0 ? 'bold' : 'normal');
+          doc.setFontSize(7.5); doc.setTextColor(...REPORT_BRAND.ink);
+          doc.text(line, col < 2 ? x + 2 : x + columns[col].width - 2, y + 4.8 + lineIndex * lineHeight, { align: col < 2 ? 'left' : 'right' });
+        });
+        x += columns[col].width;
+      });
+      doc.setDrawColor(...REPORT_BRAND.border); doc.line(margin, y + height, margin + width, y + height);
+      y += height; offset += lineCount; linesSinceYield += lineCount;
+      if (offset < length) { addPage(row.code); tableHeader(); }
+    }
+  }
+  assertCurrent();
+  const pages = doc.getNumberOfPages();
+  for (let page = 1; page <= pages; page++) {
+    doc.setPage(page); doc.setDrawColor(...REPORT_BRAND.border);
+    doc.line(margin, pageH - 11, margin + width, pageH - 11);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(...REPORT_BRAND.muted);
+    doc.text('Leo Madeiras | Leo Flow', margin, pageH - 7);
+    doc.text(`Pagina ${page}/${pages}`, margin + width, pageH - 7, { align: 'right' });
+  }
   return doc;
 }
 
-export async function exportLotIntegrityPdf(input, { assertCurrent = () => {} } = {}) {
+// Preparing a Blob permits inline preview without a download or object-URL leak.
+export async function prepareLotIntegrityPdf(input, { assertCurrent = () => {} } = {}) {
   const assertWorkspace = beginWorkspaceExport();
   const context = getWorkspaceContext();
   if (context && (context.id !== input.sector?.id || context.generation !== input.sector?.generation)) throw workspaceError();
@@ -211,6 +240,17 @@ export async function exportLotIntegrityPdf(input, { assertCurrent = () => {} } 
   const doc = await createLotIntegrityPdf(report, { assertCurrent });
   assertWorkspace();
   assertCurrent();
-  downloadBlob(doc.output('blob'), report.filename);
-  return { filename: report.filename, records: report.rows.length };
+  return { blob: doc.output('blob'), filename: report.filename, records: report.rows.length };
 }
+
+export async function exportLotIntegrityPdf(input, options = {}) {
+  const assertWorkspace = beginWorkspaceExport();
+  const { assertCurrent = () => {} } = options;
+  const { blob, filename, records } = await prepareLotIntegrityPdf(input, options);
+  // An awaiting caller can change scope in the microtask before this resumes.
+  assertWorkspace();
+  assertCurrent();
+  downloadBlob(blob, filename);
+  return { filename, records };
+}
+
