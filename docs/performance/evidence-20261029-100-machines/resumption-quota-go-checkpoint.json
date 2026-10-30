@@ -2,7 +2,7 @@
   "format": "leoflow-resumption-quota-go-checkpoint-v1",
   "prepared_at": "2026-10-30T16:13:38.352Z",
   "preparation_mode": "Initially local-only; coordinator later updated quota, validated application and added isolated real-Auth postflight; no production mutation or deployment",
-  "lifecycle": "ACTIVE_CHECKPOINT_PREPARED_NOT_YET_PAUSED",
+  "lifecycle": "ACTIVE_WORK_CHECKPOINTED_NEXT_HEARTBEAT",
   "objective": {
     "minimum_independent_readers": 100,
     "goal_achieved": false,
@@ -16,23 +16,25 @@
     "measurement": "weekly remaining percentage, not used percentage",
     "pause_when_remaining_lte": 30,
     "resume_when_remaining_gt": 80,
-    "last_verified_remaining_percent": 33,
-    "last_verified_at": "2026-10-30T16:23:29Z",
-    "last_verified_used_percent": 67,
+    "last_verified_remaining_percent": 31,
+    "last_verified_at": "2026-10-30T16:35:16Z",
+    "last_verified_used_percent": 69,
     "last_coordinator_reported_remaining_percent": 35,
     "automation_id": "leoflow-saldo-semanal-e-retomada",
     "automation_active_per_coordinator": true,
     "automation_service_requeried": true,
     "automation_reported_period_minutes": 5,
     "policy_path": "/Users/gil/.codex/visualizations/2026/10/30/01a18aae-92e5-7a20-9a5e-a13379efa4e3/leoflow-quota-policy.json",
-    "policy_sha256": "34ae9af0e586ee8fd9c4565e939106d083cd7cd2a9c81fe58fe7a307104f7bfa",
+    "policy_sha256": "fa40825ecb9f9b332399d972e4ffab31fb5dba30b786339cbf9825f47018b189",
     "phase_in_policy": "active",
     "next_pause_snapshot_required": true,
     "last_verified_source": "Codex get_usage_limits rateLimitsByLimitId.codex.primary window10080",
-    "last_local_policy_remaining_percent": 33,
-    "last_local_policy_used_percent": 67,
-    "last_local_policy_verified_at": "2026-10-30T16:23:29Z",
-    "checkpoint_preparer_requeried_quota": true
+    "last_local_policy_remaining_percent": 31,
+    "last_local_policy_used_percent": 69,
+    "last_local_policy_verified_at": "2026-10-30T16:35:16Z",
+    "checkpoint_preparer_requeried_quota": true,
+    "active_above_threshold_continuation": "Next already-planned bounded work unit may continue in this same chat when idle and remaining>30; recheck before each unit. At<=30 publish only through passing gates and pause. Whilepaused<=80 quota reads only.",
+    "automation_rule_verified_updated_at": "2026-10-30T16:38:52Z"
   },
   "identity": {
     "repository": "Gilsantosz/ac-prod",
@@ -46,8 +48,10 @@
     "production_project_ref": "uozuzdfvnufsjsonswag",
     "staging_project_ref": "smnsihksrhzbkhcbdjfu",
     "last_recorded_production_application_sha": "f86e440dc1dd000c90e42613aed2b24c5123114a",
-    "production_sha_recorded_as_of": "2026-10-30T15:06:00Z",
-    "production_not_requeried_for_this_checkpoint": true
+    "production_sha_recorded_as_of": "2026-10-30T16:29:54.193Z",
+    "production_not_requeried_for_this_checkpoint": false,
+    "current_pushed_head": "cc50b9b2ee5cefcb6d059d4129834785997b885a",
+    "source_sha_meaning": "1383 remains the measured application/backend observer source; current pushed head also includes validated observer diagnostics and documentation"
   },
   "nominal_workload": {
     "user_confirmed": true,
@@ -354,7 +358,17 @@
       "All existing exact-SHA CI/build/publication gates approved",
       "Served build-info SHA matches released commit",
       "Explicitly state100-machine capacity remains unproved"
-    ]
+    ],
+    "latest_code_ci": {
+      "source_sha": "cc50b9b2ee5cefcb6d059d4129834785997b885a",
+      "run_id": 41089852535,
+      "job_id": 124180577309,
+      "step_count": 0,
+      "runner_name": "",
+      "conclusion": "failure",
+      "cause": "billing/payment/spending limit before runner",
+      "evidence": "github-cc50-blocker.json"
+    }
   },
   "unapplied_work": [
     {
@@ -435,7 +449,7 @@
     "validation": "docs/performance/evidence-20261029-100-machines/local-validation.json",
     "roadmap": "/Users/gil/Downloads/Prompt_Codex_LeoFlow_100_Maquinas_2026-10-29.md"
   },
-  "updated_at": "2026-10-30T16:24:54.488877+00:00",
+  "updated_at": "2026-10-30T16:39:11.327858+00:00",
   "application_validation": {
     "verified_at": "2026-10-30T16:23:51.277224+00:00",
     "tested_application_sha": "1383b71f4a5514e252989b5297e505c72f7f2771",
@@ -486,5 +500,82 @@
       "initplan_visibility_cases": 96
     },
     "scope": "Local application regression and diagnostic harness validation. No capacity or publication certification. Prototype cache and FK changes excluded."
+  },
+  "durable_wip_snapshot": {
+    "recorded_at": "2026-10-30T16:34:50.779373+00:00",
+    "archive_path": "/Users/gil/.codex/visualizations/2026/10/30/01a18aae-92e5-7a20-9a5e-a13379efa4e3/leoflow-wip-cc50b9b-20261030T1634Z.tar.gz",
+    "archive_sha256": "54139fd37d45cbc1ea91baccefbccb38af0026d06a64000c127843e4b61004b4",
+    "archive_bytes": 242461,
+    "manifest_path": "/Users/gil/.codex/visualizations/2026/10/30/01a18aae-92e5-7a20-9a5e-a13379efa4e3/leoflow-wip-20261030T1634Z-manifest.json",
+    "file_count": 48,
+    "all_archived_file_hashes_verified": true,
+    "credential_values_in_archive": false,
+    "private_fixture_backup_created": true,
+    "private_fixture_backup_directory": "/Users/gil/.codex/visualizations/2026/10/30/01a18aae-92e5-7a20-9a5e-a13379efa4e3/leoflow-private-resumption",
+    "private_directory_mode": "0700",
+    "private_files_mode": "0600",
+    "obsolete_admin_credentials_copied": false,
+    "tracked_test_hook_restored_after_archive": true,
+    "cache_applied": false,
+    "cache_ready": false
+  },
+  "staging_idle_snapshot": {
+    "project_ref": "smnsihksrhzbkhcbdjfu",
+    "read_only": true,
+    "production_writes": false,
+    "scope": "All durable jobs in the two synthetic sectors used by this work; no flags or cron schedules changed.",
+    "settings": {
+      "max_global": 2,
+      "pcp_enabled": true,
+      "max_per_class": 1,
+      "consumer_enabled": true,
+      "external_enabled": true
+    },
+    "checked_at": "2026-10-30T16:31:46.53677+00:00",
+    "consumer_cron": [
+      {
+        "active": true,
+        "job_name": "leoflow-file-jobs-v1-0",
+        "schedule": "1 second"
+      },
+      {
+        "active": true,
+        "job_name": "leoflow-file-jobs-v1-1",
+        "schedule": "1 second"
+      }
+    ],
+    "status_contract": true,
+    "context_contract": true,
+    "details_contract": true,
+    "synthetic_jobs_by_state": {
+      "completed": 20
+    },
+    "current_synthetic_leases": 0,
+    "accepted_nonterminal_synthetic": 0
+  },
+  "latest_local_cache": {
+    "status": "WIP_NOT_READY_NOT_APPLIED",
+    "native_mechanism_checks": 41,
+    "simplified_cell_mechanism_checks": 34,
+    "workspace_checks": 40,
+    "real_core_auth_cases": 6,
+    "real_core_is_separate_from_cache": true,
+    "cache_real_rls_integrated_gate_passed": false,
+    "source_checkpoint": "cache-prototype-wip-checkpoint-20261030.json",
+    "invalidation_review": "../leoflow-cache-invalidation-review.md",
+    "pending": [
+      "actual RLS cohort/cache integration 1k/20k",
+      "auxiliary invalidation closure including ws_relations, ws_edges and actual sector_access_control",
+      "replica-mode maintenance and owner reconfiguration fences",
+      "real HTTP/browser capacity and30/60minute mixed load"
+    ]
+  },
+  "production_catalog_read_only_preflight": {
+    "path": "production-catalog-prepause.json",
+    "checked_at": "2026-10-30T16:36:46.104524Z",
+    "new_paging_and_durable_objects_present": false,
+    "new_durable_settings_present": false,
+    "promob_policy_original_qual_md5": "88325deb16bc7841136b2e5c98b704e4",
+    "production_writes": false
   }
 }

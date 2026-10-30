@@ -1,0 +1,102 @@
+{
+  "frozen_at": "2026-10-30T16:33:33.032Z",
+  "root": "/private/tmp/leoflow-100-machines-20261029/",
+  "source_head": "cc50b9b2ee5cefcb6d059d4129834785997b885a",
+  "status": "WIP / NOT READY / NOT APPLIED",
+  "files": [
+    {
+      "path": "/private/tmp/leoflow-100-machines-20261029/docs/performance/leoflow-consultation-cache-prototype.md",
+      "bytes": 4263,
+      "sha256": "fce3589a71f91257a23956f895f05642c994b832437ee63c79d499a94d571414"
+    },
+    {
+      "path": "/private/tmp/leoflow-100-machines-20261029/docs/performance/leoflow-cache-invalidation-review.md",
+      "bytes": 19895,
+      "sha256": "8914a02adc74aa9d638042e736003a029c804453c1fa97d66d8a2af1d71832d7"
+    },
+    {
+      "path": "/private/tmp/leoflow-100-machines-20261029/tests/database/prototypes/leoflow-consultation-cache-v3.sql",
+      "bytes": 31356,
+      "sha256": "ebf9b50017089606e278cb349555dcd0bdea9010e79df078bbf3780bffdd914c"
+    },
+    {
+      "path": "/private/tmp/leoflow-100-machines-20261029/tests/database/fixtures/leoflow-consultation-cache-scope.sql",
+      "bytes": 1886,
+      "sha256": "7c3d7658abb1e55fb760bb55915dc7be852efb5e68379a8b577768b7045b052c"
+    },
+    {
+      "path": "/private/tmp/leoflow-100-machines-20261029/tests/database/leoflow-consultation-cache-prototype.test.mjs",
+      "bytes": 9217,
+      "sha256": "3c8e84c9b8d534c50436ed53aa9c81383c8c8f5a1a2a9c9f351b06b57c446a52"
+    },
+    {
+      "path": "/private/tmp/leoflow-100-machines-20261029/tests/database/leoflow-consultation-cache-native.test.mjs",
+      "bytes": 16462,
+      "sha256": "14fcd0ca4fec70dcc9792f8beb40af51ea6bf3d022432b8be69c3e6696867eac"
+    },
+    {
+      "path": "/private/tmp/leoflow-100-machines-20261029/tests/database/leoflow-consultation-workspace-proof.test.mjs",
+      "bytes": 19928,
+      "sha256": "9decf443763b0dc0d6eed8a00e2f515e5421aeba7dcbbd33811c9d8adea23034"
+    },
+    {
+      "path": "/private/tmp/leoflow-100-machines-20261029/docs/performance/evidence-20261029-100-machines/consultation-cache-native-prototype.json",
+      "bytes": 344,
+      "sha256": "f228e704f85d9d84cbee540865ce7aa1c2ecc8125959260f199dcb67befc52ad"
+    },
+    {
+      "path": "/private/tmp/leoflow-100-machines-20261029/docs/performance/evidence-20261029-100-machines/consultation-cache-prototype-local.json",
+      "bytes": 464,
+      "sha256": "ee68653f51688803b546ca62c96c48b3120c8fe7f5c0a0a897877fe030acc593"
+    }
+  ],
+  "live_boundary": {
+    "cache_migrations_applied": 0,
+    "production_writes": 0,
+    "last_agent_staging_apply": "actor_early_if_capacity_v3 live20261030153020 sourceSHA5f4525c2194572c81759db1ca4e648868d0627d55b6bbe2d2e55832da12faeec",
+    "current_backend": "V2; cached V3 endpoints/settings do not exist in staging or production from this work"
+  },
+  "local_results": {
+    "native_mechanism_checks": 41,
+    "cache_mechanism_checks": 34,
+    "workspace_bootstrap_checks": 40,
+    "native_connections": "two independent Auth sessions and a separate local controller for the two-cold-fill tests",
+    "native_coverage": [
+      "late fill V1 after committed V2 description change",
+      "late fill V1 after committed V2 ownership change",
+      "stale physical cache row invisible; current response and revision; next-request prune",
+      "two cold fillers same cohort/key compute once and receive distinct correct UID tokens",
+      "two cohorts under target budget publish one row; second receives canonical fallback",
+      "payload/slot structural bounds and oversize canonical fallback",
+      "catalog xmin historical disable/write/restore + owner clear/rearm",
+      "temporary UPDATE plus RLS disabled cannot poison payload",
+      "arbitrary trigger name detected; rearm rejects unknown cache trigger",
+      "ANALYZE and VACUUM preserve semantic proof",
+      "TRUNCATE clears payloads and returns current empty canonical composition"
+    ],
+    "engine": "isolated local native PostgreSQL17 + captured workspace/Auth helpers; simplified public cell policy. These are not complete real-RLS or capacity gates."
+  },
+  "runtime_scope": {
+    "candidate": "only owner-approved active-operator classes, maximum two classes and two general-lot targets with sector mapping; other roles/kinds/targets use V2",
+    "storage": "maximum32 unique slots per target, cached payload <=256KiB, request<=1536 bytes, scope<=16KiB; 8MiB payload per fixed target and16MiB for two approved targets; larger DTOs fall back to V2 without truncation",
+    "token": "creator token stripped from stored payload and initial page; current UID retokenization; stale prefix rejected against current private resource stamp"
+  },
+  "commands": {
+    "mechanism": "LEOFLOW_ACTOR_EARLY_IF_PROOF=1 node tests/database/leoflow-consultation-cache-prototype.test.mjs",
+    "native": "LEOFLOW_WRITE_EVIDENCE=1 LEOFLOW_ACTOR_EARLY_IF_PROOF=1 node tests/database/leoflow-consultation-cache-native.test.mjs",
+    "native_permissions": "Local initdb/pg_ctl require sandbox escalation for shared memory. Only owned /private/tmp cluster/socket; no network. Cleanup completed, no test process remains."
+  },
+  "pending_before_any_apply": [
+    "Complete and test auxiliary invalidation closure using docs/performance/leoflow-cache-invalidation-review.md, including entries-by-order to all lots/batches, ownership auxiliary parents/47edges, real sector_access_control, ws_edges and external evidence, OLD/NEW and unrelated-resource controls",
+    "Use real core bootstrap from /private/tmp/leoflow-real-rls-core-seed.mjs (86real definitions/57relations/125policies +82ws_relations configuration; six seeded Auth-context cases passed separately by GitHub agent); no cache gate has run against it",
+    "Real RLS cohort equivalence for distinct creator/importer/owner UIDs, target membership, permissions, cells, inactive/revoked/moved ownership; 1k/20k + zero official/source-only cases",
+    "Concurrent revocation and zero-official-file late fills; repeated READ COMMITTED/REPEATABLE READ direct-INSERT admission stress",
+    "Observed automatic autovacuum/autoanalyze mixed activity. Explicit ANALYZE/VACUUM passed; daemon configured but observation is not asserted",
+    "Privileged session_replication_role=replica can suppress current prototype invalidators without catalog xmin change; require ALWAYS triggers/maintenance fence and explicit test before READY",
+    "Owner target/class reconfiguration needs clear+epoch/fence; prove late fillers across configuration/activation boundaries and bounded retention",
+    "Deployment migration must use exact known baseline/source/owner/ACL/closure guards and guarded rollback; prototype activation currently captures fixture metadata and is not a deployment gate",
+    "No frontend/harness V3 endpoint flag wired, no stage preflight/apply, no HTTP 1/10/25/50/100 or mixed workload with this cache"
+  ],
+  "real_core": "GitHub sibling owns /private/tmp/leoflow-real-rls-core-seed.mjs and its README/inventory. Its6cases are independent and do not establish cache41+REALRLS integration.",
+  "historical_artifact": "Root restored consultation-workspace-proof-1000-actor-early-if.json from HEAD and preserved native run1/run2 separately. Future native hook writer now uses -native-prototype suffix."
+}

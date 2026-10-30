@@ -1,0 +1,76 @@
+{
+  "project_ref": "uozuzdfvnufsjsonswag",
+  "read_only": true,
+  "production_writes": false,
+  "objects": [
+    {
+      "owner": null,
+      "exists": false,
+      "identity": "private.file_job_actor_v1()",
+      "volatility": null,
+      "definition_md5": null,
+      "security_definer": null
+    },
+    {
+      "owner": null,
+      "exists": false,
+      "identity": "private.file_job_context_trusted_v1()",
+      "volatility": null,
+      "definition_md5": null,
+      "security_definer": null
+    },
+    {
+      "owner": null,
+      "exists": false,
+      "identity": "private.process_file_job_v1()",
+      "volatility": null,
+      "definition_md5": null,
+      "security_definer": null
+    },
+    {
+      "owner": "postgres",
+      "exists": true,
+      "identity": "public.get_my_role()",
+      "volatility": "s",
+      "definition_md5": "1b25e848326a4c591eece843552a64d7",
+      "security_definer": true
+    },
+    {
+      "owner": null,
+      "exists": false,
+      "identity": "public.get_order_consultation_initial_v2(text,uuid,integer,integer)",
+      "volatility": null,
+      "definition_md5": null,
+      "security_definer": null
+    },
+    {
+      "owner": null,
+      "exists": false,
+      "identity": "public.get_order_consultation_summary_v2(text,uuid)",
+      "volatility": null,
+      "definition_md5": null,
+      "security_definer": null
+    },
+    {
+      "owner": "postgres",
+      "exists": true,
+      "identity": "public.has_permission(text)",
+      "volatility": "s",
+      "definition_md5": "4d0dd342c2349e2b12456c96869c0acc",
+      "security_definer": true
+    }
+  ],
+  "checked_at": "2026-10-30T16:36:46.104524+00:00",
+  "same_day_migrations": [
+    {
+      "name": "replacement_station_queue_paging_v4",
+      "version": "20261030010949"
+    }
+  ],
+  "promob_select_policy": {
+    "command": "r",
+    "qual_md5": "88325deb16bc7841136b2e5c98b704e4",
+    "permissive": true
+  },
+  "durable_settings_exists": false
+}

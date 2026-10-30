@@ -1,0 +1,34 @@
+{
+  "project_ref": "smnsihksrhzbkhcbdjfu",
+  "read_only": true,
+  "production_writes": false,
+  "scope": "All durable jobs in the two synthetic sectors used by this work; no flags or cron schedules changed.",
+  "settings": {
+    "max_global": 2,
+    "pcp_enabled": true,
+    "max_per_class": 1,
+    "consumer_enabled": true,
+    "external_enabled": true
+  },
+  "checked_at": "2026-10-30T16:31:46.53677+00:00",
+  "consumer_cron": [
+    {
+      "active": true,
+      "job_name": "leoflow-file-jobs-v1-0",
+      "schedule": "1 second"
+    },
+    {
+      "active": true,
+      "job_name": "leoflow-file-jobs-v1-1",
+      "schedule": "1 second"
+    }
+  ],
+  "status_contract": true,
+  "context_contract": true,
+  "details_contract": true,
+  "synthetic_jobs_by_state": {
+    "completed": 20
+  },
+  "current_synthetic_leases": 0,
+  "accepted_nonterminal_synthetic": 0
+}

@@ -1,0 +1,18 @@
+{
+  "recorded_at": "2026-10-30T16:34:50.779373+00:00",
+  "archive_path": "/Users/gil/.codex/visualizations/2026/10/30/01a18aae-92e5-7a20-9a5e-a13379efa4e3/leoflow-wip-cc50b9b-20261030T1634Z.tar.gz",
+  "archive_sha256": "54139fd37d45cbc1ea91baccefbccb38af0026d06a64000c127843e4b61004b4",
+  "archive_bytes": 242461,
+  "manifest_path": "/Users/gil/.codex/visualizations/2026/10/30/01a18aae-92e5-7a20-9a5e-a13379efa4e3/leoflow-wip-20261030T1634Z-manifest.json",
+  "file_count": 48,
+  "all_archived_file_hashes_verified": true,
+  "credential_values_in_archive": false,
+  "private_fixture_backup_created": true,
+  "private_fixture_backup_directory": "/Users/gil/.codex/visualizations/2026/10/30/01a18aae-92e5-7a20-9a5e-a13379efa4e3/leoflow-private-resumption",
+  "private_directory_mode": "0700",
+  "private_files_mode": "0600",
+  "obsolete_admin_credentials_copied": false,
+  "tracked_test_hook_restored_after_archive": true,
+  "cache_applied": false,
+  "cache_ready": false
+}

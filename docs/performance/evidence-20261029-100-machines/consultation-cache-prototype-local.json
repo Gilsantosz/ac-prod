@@ -1,0 +1,10 @@
+{
+  "checks": 34,
+  "volume": 1000,
+  "cold_ms": 273.7542939999985,
+  "warm_ms": 47.87792099999933,
+  "engine": "native PostgreSQL17",
+  "productionWrites": false,
+  "remoteCalls": 0,
+  "scope": "Local mechanism prototype. Workspace/Auth functions captured, public cell authorization fixture simplified. Not a production/live rollout gate. Auxiliary invalidation closure, cold concurrent native sessions, manifest migration guards and rollback remain required."
+}
