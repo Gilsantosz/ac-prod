@@ -1,0 +1,1961 @@
+{
+  "project_ref": "smnsihksrhzbkhcbdjfu",
+  "run_tag": "cap100-20261030-run1",
+  "sectors": [
+    {
+      "id": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "letter": "A",
+      "name": "cap100-20261030-run1-A",
+      "cells": [
+        {
+          "id": "e619f65f-1e0a-41e8-87cc-f30a64d968f7",
+          "name": "cap100-20261030-run1-A-cut",
+          "stage": "cut",
+          "step": 1
+        },
+        {
+          "id": "854aa93c-1330-400e-91c4-d8196bd772e7",
+          "name": "cap100-20261030-run1-A-edge",
+          "stage": "edge",
+          "step": 2
+        },
+        {
+          "id": "0ac514c2-3a72-458e-9904-e032f326ca10",
+          "name": "cap100-20261030-run1-A-separation",
+          "stage": "separation",
+          "step": 3
+        },
+        {
+          "id": "8525fc11-82c7-4cb8-97b9-16769cd44db4",
+          "name": "cap100-20261030-run1-A-packaging",
+          "stage": "packaging",
+          "step": 4
+        }
+      ]
+    },
+    {
+      "id": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "letter": "B",
+      "name": "cap100-20261030-run1-B",
+      "cells": [
+        {
+          "id": "b845d231-02a1-4012-a6df-f36e0d17eda1",
+          "name": "cap100-20261030-run1-B-cut",
+          "stage": "cut",
+          "step": 1
+        },
+        {
+          "id": "78c07c06-8ff2-4978-8d70-b122b4e6f96a",
+          "name": "cap100-20261030-run1-B-edge",
+          "stage": "edge",
+          "step": 2
+        },
+        {
+          "id": "bf029c95-3eeb-4ca9-9729-2f4d47c9db9d",
+          "name": "cap100-20261030-run1-B-separation",
+          "stage": "separation",
+          "step": 3
+        },
+        {
+          "id": "6635240f-ca78-4008-9a98-793b93d6e079",
+          "name": "cap100-20261030-run1-B-packaging",
+          "stage": "packaging",
+          "step": 4
+        }
+      ]
+    }
+  ],
+  "actors": [
+    {
+      "id": "ec9340d1-114f-4f11-a33b-7b796b609014",
+      "alias": "reader-001",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "ebc25277-140f-4243-8f69-242c349fe3ed",
+      "alias": "reader-002",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "42c51dad-5199-4dc4-a036-9993e7d9893d",
+      "alias": "reader-003",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "485ef9c2-08c9-424e-a0d6-c3c63a4a8cfa",
+      "alias": "reader-004",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "e1e11b26-af9d-41de-a249-16d2d3bbfd3b",
+      "alias": "reader-005",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "fd4bcbb0-6269-4db7-8fb2-e018dac301c1",
+      "alias": "reader-006",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "498b7d01-4292-42ad-a571-aff5da8d167a",
+      "alias": "reader-007",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "c805e821-813e-4b3d-8d2a-953902664ba4",
+      "alias": "reader-008",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "bca28ea0-eee0-4add-b527-aafbe53fb1aa",
+      "alias": "reader-009",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "ded969d7-bf6c-4944-a2b5-555e7dee9419",
+      "alias": "reader-010",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "ca78accf-af1a-43d9-b0e7-1361e7ce826b",
+      "alias": "reader-011",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "3342dddf-96a3-41c5-9697-a6f19fec9e03",
+      "alias": "reader-012",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "e1fba0d0-482a-44e5-8b18-4f3c048cb52e",
+      "alias": "reader-013",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "74d9df4c-ff56-4c86-ba56-89ba2c36e83f",
+      "alias": "reader-014",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "d981e357-2812-4ced-b9ad-ca99c4d88b62",
+      "alias": "reader-015",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "834e68c7-daeb-4ad4-8569-081cc49042be",
+      "alias": "reader-016",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "9cd6c798-7cda-4627-b9bb-629b44b9c65c",
+      "alias": "reader-017",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "f612ce67-ebc0-46d1-9730-372a68af0dde",
+      "alias": "reader-018",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "96815c67-416e-4636-901e-14ac5cd2efee",
+      "alias": "reader-019",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "eb318f03-eff2-486d-8eda-3335c91e167c",
+      "alias": "reader-020",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "747f8daa-1d83-4f8e-ace5-5dc02839ca08",
+      "alias": "reader-021",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "c4132b26-adaf-42f7-aa3a-9c35eec37e04",
+      "alias": "reader-022",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "311f6555-9b4d-47bf-9950-cc9cdfde1ec1",
+      "alias": "reader-023",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "d03c8397-c917-484f-a79e-ba3d43a3b4a8",
+      "alias": "reader-024",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "1098a01f-c2a7-4c3c-a9e9-ab8403612d2e",
+      "alias": "reader-025",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "252d7c01-277f-4743-bc18-c7917d0a13fa",
+      "alias": "reader-026",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "96b9eaae-6099-4a9d-805c-80690fd260f1",
+      "alias": "reader-027",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "bc176487-a957-403f-9097-9bfb520be8fc",
+      "alias": "reader-028",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "822c0efd-b051-4676-884f-5ef7ae26e618",
+      "alias": "reader-029",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "521eb2e0-7181-4066-b6e9-e41dc3b66ed7",
+      "alias": "reader-030",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "04e20795-5f76-408e-a986-973d977fa3e2",
+      "alias": "reader-031",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "06079885-5635-4c5d-9e27-27ffc4e6892d",
+      "alias": "reader-032",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "14000163-f81f-4f3b-a959-8eaa9d4cdc93",
+      "alias": "reader-033",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "7bc9d33b-0e5b-4f89-a4a1-45384577312a",
+      "alias": "reader-034",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "10eb941a-2928-40aa-9dab-8f7b815cfe24",
+      "alias": "reader-035",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "b949cbc8-00c3-434d-935a-fce4c03bd338",
+      "alias": "reader-036",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "d762560c-de8b-4fb6-81e0-f8a380705c3c",
+      "alias": "reader-037",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "d00d0b31-fbbb-4af1-a187-ddc2fbbe8cf2",
+      "alias": "reader-038",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "9cc4745a-0ebc-46d1-88ec-9fd877c8cd7e",
+      "alias": "reader-039",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "655fc89b-4aaa-4791-8f38-3b0ee5c3b8c3",
+      "alias": "reader-040",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "f4d4e684-8ee0-439d-8416-d365d7cb6452",
+      "alias": "reader-041",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "94c1f0fc-86db-45ae-9587-0e7a8eff0147",
+      "alias": "reader-042",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "565a8eda-d18b-45e2-974b-31bda9d54864",
+      "alias": "reader-043",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "82d0411d-6bbd-4a19-b5e8-c4e13c050e5c",
+      "alias": "reader-044",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "8558fe8a-db1b-4c7b-9cb9-2c99e394ce47",
+      "alias": "reader-045",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "272b05b7-5133-42f7-82a7-0649d402aac8",
+      "alias": "reader-046",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "151a0245-a24b-44a2-b8ca-aaa4624cfec3",
+      "alias": "reader-047",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "1e8458a6-a402-4a74-8e49-49bc15028170",
+      "alias": "reader-048",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "3c7ea15e-a2ff-49b6-a04d-4500d53b93c6",
+      "alias": "reader-049",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "9eadc2cb-4de3-459c-b550-b1d6b6fd9b91",
+      "alias": "reader-050",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "f85a8c66-a17a-4d1e-b1c6-0e226e3c1fe5",
+      "alias": "reader-051",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "ccfdc9d7-4dc8-4444-8456-f735236ff1ba",
+      "alias": "reader-052",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "ba5b2421-0f90-433d-adfe-58c6d18c056a",
+      "alias": "reader-053",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "eb0756be-2b72-44e1-ae0b-d300e843725b",
+      "alias": "reader-054",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "89af054f-975c-45ce-87f0-64d1816b3e55",
+      "alias": "reader-055",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "e0997937-38d3-4ec2-9d0d-5997aad62ad8",
+      "alias": "reader-056",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "4aae531a-1c7a-4636-9f76-93dabf824452",
+      "alias": "reader-057",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "ec362f9c-19a0-4923-ab78-f670ceab56b8",
+      "alias": "reader-058",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "dd22b95e-8f06-4d2b-a0e8-542f10c4bfb0",
+      "alias": "reader-059",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "1e46ee6c-d37e-4792-99ad-7049dff288f0",
+      "alias": "reader-060",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "cc7fe7c2-e35d-4c9e-ac57-61c7a64fbe51",
+      "alias": "reader-061",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "58fdaa0c-4aab-4fff-81cb-74d262cf45c6",
+      "alias": "reader-062",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "fb75f295-c69b-4eff-8013-5524625f12b9",
+      "alias": "reader-063",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "da32ab19-856d-424d-868d-fe83a483362b",
+      "alias": "reader-064",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "9e57307e-a877-40b6-a975-bd047f80f84a",
+      "alias": "reader-065",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "d410f63a-b039-41e5-b8f1-d6444c5c9712",
+      "alias": "reader-066",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "f339997a-323f-42c2-8b06-34819ab16b97",
+      "alias": "reader-067",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "e070a3fb-5773-4ad7-b211-dcb2aed39468",
+      "alias": "reader-068",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "9b5a14f7-0494-400a-909c-5c64043646df",
+      "alias": "reader-069",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "7d726faf-ca5d-4ffd-bd51-c5e1fb976e7d",
+      "alias": "reader-070",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "8d91a710-cb36-43de-9219-7af5149b1e5e",
+      "alias": "reader-071",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "66048bcb-4d44-46a8-a16d-b24d0ac31073",
+      "alias": "reader-072",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "d0ba83a0-ebdb-4c55-a2c7-6529a0504471",
+      "alias": "reader-073",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "6e3bfdec-a8b9-497c-a84a-38dcccb121fd",
+      "alias": "reader-074",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "98bb24b1-27f6-472a-822d-3b735a6ea166",
+      "alias": "reader-075",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "908fa5e8-2079-457a-8a6f-f6c73df68a13",
+      "alias": "reader-076",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "057c759e-dd16-4532-be0c-e12f6d152145",
+      "alias": "reader-077",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "3a9dd84f-5518-47eb-b1fe-a08c1e5ec100",
+      "alias": "reader-078",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "2058afa8-df7a-4348-8457-972419991e1f",
+      "alias": "reader-079",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "e9f7dd0a-b89c-4ca8-bdb4-630d3b5ac086",
+      "alias": "reader-080",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "ba777d38-6eed-46cc-8b54-a8b6dded837c",
+      "alias": "reader-081",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "722ef4d2-b578-4d9d-938a-de7f201e4ab2",
+      "alias": "reader-082",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "77fde5bf-b6d7-47a8-b2f8-0e7117a5f68e",
+      "alias": "reader-083",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "3aae62ba-c3e7-4dde-9389-ede4b6ee3d1a",
+      "alias": "reader-084",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "9a191913-f24f-479d-86a7-bd31114084ea",
+      "alias": "reader-085",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "76f0cb18-ae8a-4704-b2a9-174095f2deaa",
+      "alias": "reader-086",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "fa3d4591-3fa4-42a8-b8be-dd9230c0ceea",
+      "alias": "reader-087",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "8aa2a706-3c56-4025-ad33-5279e4fba9f4",
+      "alias": "reader-088",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "0721f1f8-6ebb-42ed-bcf5-b05c7bedbfbd",
+      "alias": "reader-089",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "e517c958-dcb8-4dac-9b43-4416353ea8d9",
+      "alias": "reader-090",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "a86c5a73-6328-4b4e-aa53-72a0135eeef5",
+      "alias": "reader-091",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "2f4c4055-d8da-4e2b-a385-2291b909aabd",
+      "alias": "reader-092",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "e7dd5244-3c05-4061-b986-8e895f184b48",
+      "alias": "reader-093",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "bdb6dea4-e2fa-4ba4-ae12-822a83f9619b",
+      "alias": "reader-094",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "7473acc2-ba9f-43d7-a274-48150996ac94",
+      "alias": "reader-095",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "586bb065-15b2-4eb6-83d7-351bf4ec444c",
+      "alias": "reader-096",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "23721dc3-3349-487f-aa0f-ccf295e6e58b",
+      "alias": "reader-097",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "95b53953-be99-4f10-a210-a6dc8c3fffa0",
+      "alias": "reader-098",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "fd2a275d-1090-4111-a2a0-dd17cc4a066f",
+      "alias": "reader-099",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "ffd7e529-d082-426f-b301-1038f9a112d5",
+      "alias": "reader-100",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "c4f3e2e0-36b4-4bdf-90db-3a45d9d5c6e3",
+      "alias": "pcp-1",
+      "kind": "pcp",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "5c840d38-c75d-4f8f-a276-e69edb77e3d8",
+      "alias": "pcp-2",
+      "kind": "pcp",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "5bdc446c-df68-449d-a9b3-174fe1d62819",
+      "alias": "pcp-3",
+      "kind": "pcp",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "467cb98f-5bf1-4de7-8ab1-33c68740c12f",
+      "alias": "pcp-4",
+      "kind": "pcp",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "42d116ec-3f77-4836-ac63-730a48b817be",
+      "alias": "csv-1",
+      "kind": "csv",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "61928d9f-014c-494c-9584-577feaa618ad",
+      "alias": "csv-2",
+      "kind": "csv",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "e8d41767-498d-4cd9-88a7-3c93eeecf9f1",
+      "alias": "csv-3",
+      "kind": "csv",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "150a6928-99e1-46bd-8297-4f8d3a5d367b",
+      "alias": "csv-4",
+      "kind": "csv",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "e6d5ab5d-83c8-4bc4-a8dc-c77c1d57eac2",
+      "alias": "canonical-observer",
+      "kind": "observer",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922",
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "abd72f08-0023-436e-9f2d-165e60c1d849",
+      "alias": "reader-101",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "40e08737-bbb3-4450-9819-00173690394c",
+      "alias": "reader-102",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "ceb98d69-9855-415f-9733-1820f205c624",
+      "alias": "reader-103",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "47b2b75c-29b1-49d5-91d5-c258203f45fa",
+      "alias": "reader-104",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "e7144976-9689-41be-84b2-61716b6fef7c",
+      "alias": "reader-105",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "7d8e15cb-73e3-421c-a9d5-75f3118401a1",
+      "alias": "reader-106",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "996d1540-3ae4-4a9f-956f-b45e5cfd6633",
+      "alias": "reader-107",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "5f234c27-fbbd-4d1f-81fc-96f1154b7f5e",
+      "alias": "reader-108",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "0e41499e-af77-4497-8259-e48313e9cc08",
+      "alias": "reader-109",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "de48b45c-ef24-4066-ad24-aa3dc624910f",
+      "alias": "reader-110",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "d63c272c-0e08-4d4b-8dbb-afb409fe4a89",
+      "alias": "reader-111",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "83f76048-1a98-4c72-9948-55b2d28c16db",
+      "alias": "reader-112",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "1b52932f-c39f-4b07-9e0d-645a359d86c7",
+      "alias": "reader-113",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "018e3601-83e6-4307-ba0e-649f772c7095",
+      "alias": "reader-114",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "530e4ec2-291a-4023-9332-04ba75d876bb",
+      "alias": "reader-115",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "b9932859-c439-43ea-9d74-81e6c7ec3cc1",
+      "alias": "reader-116",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "d86b89ae-5c5e-4120-8e40-2537acf5f5a8",
+      "alias": "reader-117",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "95dac764-062b-48ae-a28f-2fadf72af370",
+      "alias": "reader-118",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "ce52f2be-563a-495c-8fe8-6637f4d0fdc5",
+      "alias": "reader-119",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "fb7abd1b-7711-4d60-b993-b120a91022b1",
+      "alias": "reader-120",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "8801a1bc-2c27-47ac-845b-2f73f3b16d7b",
+      "alias": "reader-121",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "e88739ad-6358-483f-955a-3961ccbc4738",
+      "alias": "reader-122",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "2f74852c-4e08-4adb-952d-7a5724454cf3",
+      "alias": "reader-123",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "98e27a74-93d8-414f-8919-f0d520fbf49e",
+      "alias": "reader-124",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "7d7c5bc6-ffbd-4586-b2f3-38a7620a214b",
+      "alias": "reader-125",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "f4f3b6e0-1f09-4143-b1b3-ef9c5f9a5e7b",
+      "alias": "reader-126",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "0effdda7-3038-4bbb-81ad-48072128eb6d",
+      "alias": "reader-127",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "2587532a-b99d-4779-99d9-ce49fa0b922e",
+      "alias": "reader-128",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "d1c35622-8a02-470c-81c8-698616bab935",
+      "alias": "reader-129",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "14cfd36c-6c19-4b2b-98ac-a1864fe3cb0a",
+      "alias": "reader-130",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "162a3a75-a738-462a-8e31-91f8a4fa0256",
+      "alias": "reader-131",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "57ce1f12-1bf3-4eed-af4c-8395a54ef9bf",
+      "alias": "reader-132",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "d34382ac-7fdd-4d9a-89fd-5b66e0803116",
+      "alias": "reader-133",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "6205a600-09d0-47c8-9257-eb295c6f746d",
+      "alias": "reader-134",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "0e14b95f-e08f-42b0-80ed-e4094d15e48b",
+      "alias": "reader-135",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "1b2a8f5a-5514-4e95-bfa9-b964f984894f",
+      "alias": "reader-136",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "e16ec272-137e-4cc0-9663-f582f0d3fc84",
+      "alias": "reader-137",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "ecee0f26-6656-473a-92af-73b7ca440e36",
+      "alias": "reader-138",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "6b3ba504-2253-4aa4-be61-c7dafbd7ef84",
+      "alias": "reader-139",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "f9a71d47-1c75-46e4-b025-df867c7724bd",
+      "alias": "reader-140",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "c46f8b5b-300b-4e9e-9b59-24cb0852df6f",
+      "alias": "reader-141",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "d10998b9-20e3-4f1d-88ab-5d1412288092",
+      "alias": "reader-142",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "e1f47c6b-1b59-4448-9b47-a84b4831ee6d",
+      "alias": "reader-143",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "4efb8fd2-9faf-435c-b310-cb156c183359",
+      "alias": "reader-144",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "5d0ed42b-5b37-49fc-b61c-cc46fec520fc",
+      "alias": "reader-145",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "acaafdfd-3ee2-47e8-870a-5ebbbc5aada6",
+      "alias": "reader-146",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "489074ad-ef76-45bf-be14-d44f8c459745",
+      "alias": "reader-147",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "958ef42f-c960-4ee1-b6da-bc6c81a5de5c",
+      "alias": "reader-148",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "dceb1ca3-2c5f-4dec-ad8e-421da999fbd6",
+      "alias": "reader-149",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "7b083433-aa88-46e7-8db8-0aa3815f6fca",
+      "alias": "reader-150",
+      "kind": "reader",
+      "sectorId": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "sectorIds": [
+        "ee2a6636-4621-4f09-8e44-cb7bef090922"
+      ]
+    },
+    {
+      "id": "5ac822e7-213b-4545-a6ff-4c81a95aa2cb",
+      "alias": "reader-151",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "3e5eaac4-acdc-4c46-bfb9-cc8c1555177d",
+      "alias": "reader-152",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "f236c757-3d28-494b-99f5-abf16102f22c",
+      "alias": "reader-153",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "d89c8a13-79ae-449c-bef8-bd521a94154b",
+      "alias": "reader-154",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "4ebb8745-1da6-4ec9-82d6-fe9bef4dca6b",
+      "alias": "reader-155",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "773c54e4-390d-4021-a9ec-71b33f71fd24",
+      "alias": "reader-156",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "2ac6103a-06bc-4f6c-a25d-423ecb7b580e",
+      "alias": "reader-157",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "33ac05ff-a6e1-47d5-8047-820e9524d2ed",
+      "alias": "reader-158",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "3d94e960-7c80-4b6b-a4db-e0af192ddd0b",
+      "alias": "reader-159",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "dd4384e8-43e4-4b5a-b907-1d66b4ddbf1b",
+      "alias": "reader-160",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "98f1d994-1f92-46f0-804e-c3843793c5b7",
+      "alias": "reader-161",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "ed89e0a9-9c87-47f2-8fd2-54ce57855257",
+      "alias": "reader-162",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "77905237-24d8-4231-be64-18da0dde4183",
+      "alias": "reader-163",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "56c9de8a-a2be-47f3-bce9-2b0148e6926a",
+      "alias": "reader-164",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "7ca058bd-64ee-44fb-8be3-7acd66bd71d2",
+      "alias": "reader-165",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "18a66ffe-d756-4f2b-bdaf-66b1d892afa3",
+      "alias": "reader-166",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "32e6f718-df34-4972-a601-450a711b766b",
+      "alias": "reader-167",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "ba7422cc-caaf-4c0f-9565-994d7fecccb1",
+      "alias": "reader-168",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "07e4b03a-1510-4024-acd6-c31dc843f571",
+      "alias": "reader-169",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "38c049d3-a68b-4f5b-a5b6-252db56799e6",
+      "alias": "reader-170",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "7899e29e-2622-4fdc-97ea-f87af8f4a2c3",
+      "alias": "reader-171",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "92f4afff-b0b3-4ae7-a866-7ff9daf7b553",
+      "alias": "reader-172",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "3f2d4fa5-bfb6-42b9-b3f2-68f575b32ffa",
+      "alias": "reader-173",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "35a64b54-ba23-497b-9aa0-310bde681db8",
+      "alias": "reader-174",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "63a901b1-18b5-40fe-84cd-c7205f3f9564",
+      "alias": "reader-175",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "e6cfe0a4-994d-4084-af94-a1e371dafd51",
+      "alias": "reader-176",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "bed648d0-cd77-4a2c-bf97-1b98a9b1d474",
+      "alias": "reader-177",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "d6651134-c197-4095-a3cf-f10f7bf04d8a",
+      "alias": "reader-178",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "5c553604-ff91-4a16-8bde-dc674d26ff0e",
+      "alias": "reader-179",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "bd0b2b2e-f249-4551-b755-d022bffd0275",
+      "alias": "reader-180",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "f46c704e-8a29-4406-b65b-57c51297d803",
+      "alias": "reader-181",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "af416812-69d4-4932-b137-bf60e4231fc1",
+      "alias": "reader-182",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "55f08ec7-a499-491e-9487-5dc8595a4a7f",
+      "alias": "reader-183",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "3ed68e2c-558f-4c08-9781-6888d550e16f",
+      "alias": "reader-184",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "6d042b20-ddbd-4131-8d04-c8dc5d7628ff",
+      "alias": "reader-185",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "923a20eb-9851-4c7a-b830-e622cd12d127",
+      "alias": "reader-186",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "34b0498c-7eff-49de-b0a6-65c9ff2f766a",
+      "alias": "reader-187",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "d32f69aa-94ce-4505-890d-e1cfa38f2870",
+      "alias": "reader-188",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "cf965a47-b708-4ea1-9233-fcc162d1dfea",
+      "alias": "reader-189",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "e09819cb-ab7d-42a1-aecf-d95986f90f30",
+      "alias": "reader-190",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "7beb588a-cfa2-41cb-ad5b-355da2c58cd4",
+      "alias": "reader-191",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "bab63109-5e1a-442a-a4ce-c822d19e8aee",
+      "alias": "reader-192",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "73275f06-acbc-4e23-8404-e2ef54c1c7ba",
+      "alias": "reader-193",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "f7fe5b4e-eebe-42a8-8828-62c707ac6f05",
+      "alias": "reader-194",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "bb495df4-477b-4636-88b4-b7797ef6c78b",
+      "alias": "reader-195",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "d5665983-30e1-49af-bedf-6dd5b72e3950",
+      "alias": "reader-196",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "1e8108e2-0acd-4a6a-b191-f2f90dad35b6",
+      "alias": "reader-197",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "a3ffc385-6ba5-455d-ab81-ce280aa8b51d",
+      "alias": "reader-198",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "c89a0dbb-9abc-4496-8178-27d9a6529e86",
+      "alias": "reader-199",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    },
+    {
+      "id": "c4e705e5-7942-4857-ae96-fa1b3e5e7ae6",
+      "alias": "reader-200",
+      "kind": "reader",
+      "sectorId": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "sectorIds": [
+        "245d5758-7f36-460b-a717-1eaaef2d9430"
+      ]
+    }
+  ],
+  "independent_auth_verified": 209,
+  "administrators": 0,
+  "readonly_readers": 200,
+  "pcp_writers": 4,
+  "csv_writers": 4,
+  "observer": 1,
+  "grants_applied": true,
+  "production_writes": false,
+  "credentials_committed": false
+}

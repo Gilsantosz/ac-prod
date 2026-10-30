@@ -1,0 +1,12 @@
+{
+  "checks": 16,
+  "volume": 20000,
+  "timings": {
+    "original_features": 22026.06015399999,
+    "original_full_dto": 20720.654523999998,
+    "candidate_features": 675.380474000005,
+    "candidate_full_dto": 9515.265509999997
+  },
+  "engine": "PGlite/PostgreSQL",
+  "scope": "real captured workspace functions/views with synthetic Auth subjects and rows; no concurrency SLO claim"
+}

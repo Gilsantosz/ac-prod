@@ -1,89 +1,50 @@
 {
-  "checks": 45,
+  "checks": 115,
   "engine": "PGlite/PostgreSQL",
   "scope": "synthetic RLS and live-compatible schema fixture; not a 100-session deployment certificate",
   "migration": "20261030024837_leoflow_consultation_paging_v2.sql",
-  "volumes": [
+  "initial_golden": [
     {
-      "rows": 10000,
-      "seed_with_enabled_revision_triggers_ms": 41733.215993000005,
-      "v1_full": {
-        "ms": 934.7963880000025,
-        "bytes": 11187907
-      },
-      "v2_summary": {
-        "ms": 1129.5399949999992,
-        "bytes": 2191
-      },
-      "v2_first_with_exact_totals": {
-        "ms": 1482.0278799999942,
-        "bytes": 56619
-      },
-      "v2_next_without_recount": {
-        "ms": 27.259141000002273,
-        "bytes": 56609
-      },
-      "v2_revision": {
-        "ms": 1.893686000003072,
-        "bytes": 129
-      },
-      "missing": {
-        "source_rows": 10000,
-        "preparation_ms": 10051.806738,
-        "summary": {
-          "ms": 1900.3049119999996,
-          "bytes": 3186
-        },
-        "first_with_exact_totals": {
-          "ms": 315.6992590000009,
-          "bytes": 60693
-        },
-        "next_without_recount": {
-          "ms": 7.085107999999309,
-          "bytes": 60741
-        }
-      }
+      "rows": 1000,
+      "kind": "general_lot",
+      "golden_ms": 263.9291490000005,
+      "initial_bytes": 56920,
+      "equal_summary_and_page": true
+    },
+    {
+      "rows": 1000,
+      "kind": "lot",
+      "golden_ms": 260.3598689999999,
+      "initial_bytes": 57056,
+      "equal_summary_and_page": true
+    },
+    {
+      "rows": 1000,
+      "kind": "order",
+      "golden_ms": 257.5037689999999,
+      "initial_bytes": 56892,
+      "equal_summary_and_page": true
     },
     {
       "rows": 20000,
-      "seed_with_enabled_revision_triggers_ms": 81755.517453,
-      "v1_full": {
-        "ms": 1922.0798800000048,
-        "bytes": 22374571
-      },
-      "v2_summary": {
-        "ms": 2299.8549369999964,
-        "bytes": 2191
-      },
-      "v2_first_with_exact_totals": {
-        "ms": 2922.073596000002,
-        "bytes": 56683
-      },
-      "v2_next_without_recount": {
-        "ms": 25.858338999998523,
-        "bytes": 56673
-      },
-      "v2_revision": {
-        "ms": 1.510192999994615,
-        "bytes": 129
-      },
-      "missing": {
-        "source_rows": 20000,
-        "preparation_ms": 23023.87354099998,
-        "summary": {
-          "ms": 3893.603040999995,
-          "bytes": 3186
-        },
-        "first_with_exact_totals": {
-          "ms": 614.0147410000209,
-          "bytes": 60693
-        },
-        "next_without_recount": {
-          "ms": 6.895312999986345,
-          "bytes": 60741
-        }
-      }
+      "kind": "general_lot",
+      "golden_ms": 4780.821629999999,
+      "initial_bytes": 57104,
+      "equal_summary_and_page": true
+    },
+    {
+      "rows": 20000,
+      "kind": "lot",
+      "golden_ms": 4640.225406999998,
+      "initial_bytes": 57241,
+      "equal_summary_and_page": true
+    },
+    {
+      "rows": 20000,
+      "kind": "order",
+      "golden_ms": 4848.796666000002,
+      "initial_bytes": 57077,
+      "equal_summary_and_page": true
     }
-  ],
-  "performance_limit": "Single-process local WASM PostgreSQL. No network, pool, mixed jobs or authenticated-session concurrency. Not a deployment SLO."
+  ]
 }

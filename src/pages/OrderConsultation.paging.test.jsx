@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
@@ -11,7 +11,7 @@ const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const sector = { id: id(900), accountId: id(901), generation: 1, name: 'LSM' };
 vi.mock('@/components/sectors/SectorWorkspace', () => ({ useSectorWorkspace: () => ({ context: sector }) }));
 vi.mock('@/lib/orderConsultationService', () => ({
-  loadOrderConsultationSummary: mocks.summary, loadOrderConsultationPage: mocks.page,
+  loadOrderConsultationSummary: mocks.summary, loadOrderConsultationInitial: mocks.summary, loadOrderConsultationPage: mocks.page,
   loadOrderConsultationMissingPage: mocks.missing, assertOrderConsultationRevision: mocks.revision,
   loadOrderConsultation: mocks.full, searchOrderConsultation: vi.fn(),
   listOngoingConsultationLots: async () => ({ options: [], has_more: false }),
@@ -59,6 +59,21 @@ it('shows canonical global totals and fetches cursor pages without the complete 
   expect(mocks.page.mock.calls.at(-1)[0]).toMatchObject({ after: id(50), includeTotals: false });
   expect(screen.getByText('123 peças · 123 registros no filtro')).toBeInTheDocument();
   expect(mocks.full).not.toHaveBeenCalled();
+});
+
+it('uses the initial authorized page from the same response without another first-page request', async () => {
+  const user = userEvent.setup();
+  mocks.summary.mockResolvedValue({ ...summary('1'), initial_missing: false, initial_page: {
+    version: 2, revision: '1', sector_id: sector.id, rows: rows.slice(0, 50), has_more: true,
+    next_after: rows[49].id, filtered_records: 123, filtered_quantity: 123,
+  } });
+  start(); await screen.findByLabelText('Selecionar peça 00000001');
+  expect(mocks.summary).toHaveBeenCalledOnce(); expect(mocks.page).not.toHaveBeenCalled();
+  expect(screen.getByText('123 peças · 123 registros no filtro')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Próxima', exact: true }));
+  await screen.findByLabelText('Selecionar peça 00000051');
+  expect(mocks.page).toHaveBeenCalledOnce();
+  expect(mocks.page.mock.calls[0][0]).toMatchObject({ after: rows[49].id, revision: '1', includeTotals: false });
 });
 
 it('selects the entire filter by revision, supports exclusions and loads full data only on export', async () => {
@@ -117,4 +132,48 @@ it('does not export when the authoritative revision guard detects a newer compos
   await user.click(screen.getByRole('button', { name: 'Baixar PDF', exact: true }));
   await screen.findByText('CONSULTATION_REVISION_CHANGED');
   expect(mocks.full).not.toHaveBeenCalled(); expect(mocks.pdf).not.toHaveBeenCalled();
+});
+
+it('closes an open detail on a new revision without automatically downloading the composition again', async () => {
+  const user = userEvent.setup(); start();
+  await user.click(await screen.findByRole('button', { name: 'Ver detalhes da peça 00000001', exact: true }));
+  await waitFor(() => expect(mocks.full).toHaveBeenCalledOnce());
+  expect(screen.getByRole('dialog')).toBeInTheDocument();
+  const detailKey = client.getQueryCache().findAll({ queryKey: ['order-consultation'] })[0].queryKey;
+  await act(async () => { client.setQueryData(detailKey, summary('2')); });
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(mocks.full).toHaveBeenCalledOnce();
+  await user.click(await screen.findByRole('button', { name: 'Ver detalhes da peça 00000001', exact: true }));
+  await waitFor(() => expect(mocks.full).toHaveBeenCalledTimes(2));
+});
+
+it('reserves the print tab before a slow snapshot read and passes that tab to the PDF exporter', async () => {
+  const user = userEvent.setup(); let release;
+  const viewer = { closed: false, close: vi.fn(), document: { title: '', body: { textContent: '' } }, opener: {} };
+  const open = vi.spyOn(window, 'open').mockReturnValue(viewer);
+  try {
+    start(); await screen.findByLabelText('Selecionar peça 00000001');
+    mocks.full.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+    await user.click(screen.getByRole('button', { name: 'Imprimir PDF', exact: true }));
+    expect(open).toHaveBeenCalledOnce(); expect(viewer.opener).toBeNull();
+    await waitFor(() => expect(mocks.full).toHaveBeenCalledOnce());
+    expect(mocks.pdf).not.toHaveBeenCalled();
+    await act(async () => { release(full); });
+    await waitFor(() => expect(mocks.pdf).toHaveBeenCalledOnce());
+    expect(mocks.pdf.mock.calls[0][1]).toEqual({ print: true, viewer });
+    expect(viewer.close).not.toHaveBeenCalled();
+  } finally { open.mockRestore(); }
+});
+
+it('closes the reserved tab when the authoritative snapshot read fails', async () => {
+  const user = userEvent.setup();
+  const viewer = { closed: false, close: vi.fn(), document: { title: '', body: { textContent: '' } } };
+  const open = vi.spyOn(window, 'open').mockReturnValue(viewer);
+  try {
+    start(); await screen.findByLabelText('Selecionar peça 00000001');
+    mocks.full.mockRejectedValueOnce(new Error('A composição não está disponível.'));
+    await user.click(screen.getByRole('button', { name: 'Imprimir PDF', exact: true }));
+    await screen.findByText('A composição não está disponível.');
+    expect(viewer.close).toHaveBeenCalledOnce(); expect(mocks.pdf).not.toHaveBeenCalled();
+  } finally { open.mockRestore(); }
 });

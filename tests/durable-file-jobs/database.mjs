@@ -5,7 +5,18 @@ import { setup, read, migrationNames, owner, family, id, rpc, value, SECTOR, OTH
 import { installPcpSchema } from './pcp-schema.mjs';
 import { installCollectionContracts } from './collection-schema.mjs';
 
+const extraReadableMigration=process.env.LEOFLOW_READABLE_PLAN_MIGRATION;
+const extraReadableRollback=process.env.LEOFLOW_READABLE_PLAN_ROLLBACK;
+const extraOrdersMigration=process.env.LEOFLOW_READABLE_ORDERS_MIGRATION;
+const extraOrdersRollback=process.env.LEOFLOW_READABLE_ORDERS_ROLLBACK;
+if(Boolean(extraReadableMigration)!==Boolean(extraReadableRollback)
+ || extraReadableMigration&&!/^supabase\/migrations\/[0-9]{14}_[a-z0-9_]+\.sql$/.test(extraReadableMigration)
+ || extraReadableRollback&&!/^supabase\/rollbacks\/[0-9]{14}_[a-z0-9_]+\.sql$/.test(extraReadableRollback))throw new Error('Explicit paired repository migration/rollback paths required.');
+if(Boolean(extraOrdersMigration)!==Boolean(extraOrdersRollback)
+ || extraOrdersMigration&&!/^supabase\/migrations\/[0-9]{14}_[a-z0-9_]+\.sql$/.test(extraOrdersMigration)
+ || extraOrdersRollback&&!/^supabase\/rollbacks\/[0-9]{14}_[a-z0-9_]+\.sql$/.test(extraOrdersRollback))throw new Error('Explicit paired orders migration/rollback paths required.');
 const db = await setup();
+await db.exec(await read('tests/durable-file-jobs/fixtures/auth-role-before.sql'));
 let checks = 0;
 const same = (actual, expected, label) => { assert.deepEqual(actual, expected, label); checks += 1; };
 const reject = async (action, pattern) => { await db.exec('SAVEPOINT expected_failure');try{await assert.rejects(action, pattern);checks+=1;}finally{await db.exec('ROLLBACK TO SAVEPOINT expected_failure;RELEASE SAVEPOINT expected_failure');} };
@@ -17,7 +28,7 @@ const actor = async (uid = ADMIN, sector = SECTOR) => {
 };
 const worker = async () => {
  await owner(db);
- await db.exec("SELECT set_config('request.jwt.claim.sub','',false),set_config('request.jwt.claim.role','',false),set_config('request.headers','{}',false)");
+ await db.exec("SELECT set_config('request.jwt.claim.sub','',false),set_config('request.jwt.claim.role','',false),set_config('request.jwt.claims','{}',false),set_config('request.headers','{}',false)");
  return value(db, 'SELECT private.process_file_job_v1()');
 };
 const scenario = async (name, action) => {
@@ -46,6 +57,15 @@ try {
  await db.exec('DROP FUNCTION public.has_permission(text);DROP FUNCTION private.sector_can_read(uuid)');
  for (const item of baseline) await db.exec(item.definition);
  await db.exec(await read('tests/durable-file-jobs/fixtures/get-before.sql'));
+ // Older fixture parameter names differ; preserve its three dependent views
+ // explicitly while installing the exact production signature, without CASCADE.
+ const dependentViews=[];
+ for(const name of ['sector_workspace.promob_import_batches','public.active_traceability_lots','public.active_traceability_pieces']) {
+  const view=(await db.query('SELECT pg_get_viewdef(c.oid,true) definition,c.reloptions options FROM pg_class c WHERE c.oid=$1::regclass',[name])).rows[0];dependentViews.push({name,...view});
+ }
+ await db.exec('DROP VIEW public.active_traceability_pieces;DROP VIEW public.active_traceability_lots;DROP VIEW sector_workspace.promob_import_batches;DROP FUNCTION private.ws_matches_in_sector(uuid,text,jsonb)');
+ for(const item of JSON.parse(await read('tests/durable-file-jobs/fixtures/worker-principal-dependencies.json')).functions)await db.exec(item.definition);
+ for(const view of dependentViews)await db.exec(`CREATE VIEW ${view.name} ${view.options?.length?'WITH('+view.options.join(',')+')':''} AS ${view.definition};GRANT SELECT ON ${view.name} TO authenticated`);
  await installPcpSchema(db);
  await installCollectionContracts(db);
  same(await value(db,'SELECT private.collection_piece_status_contract_valid_v1()'),false,'known exact live baseline seal mismatch reproduced');
@@ -59,6 +79,15 @@ try {
  const originalAuth = await value(db, "SELECT pg_get_functiondef('auth.uid()'::regprocedure)");
  const migration = await read('supabase/migrations/20261030024759_durable_file_jobs_v1.sql');
  await db.exec(migration);
+ await db.exec(await read('supabase/migrations/20261030034415_durable_worker_principal_dependencies_v1.sql'));
+ await db.exec(await read('supabase/migrations/20261030035611_durable_job_audit_history_v1.sql'));
+ if(extraReadableMigration)await db.exec(await read(extraReadableMigration));
+ if(extraOrdersMigration)await db.exec(await read(extraOrdersMigration));
+ await db.exec(await read('supabase/migrations/20261030140421_durable_job_monitor_priority_v1.sql'));
+ await db.exec(await read('supabase/migrations/20261030142355_durable_monitor_completion_window_v1.sql'));
+ await db.exec(`CREATE TABLE private.ws_edges(relation_name text,column_name text,parent_relation text);
+  ALTER TABLE public.system_audit_logs ADD CONSTRAINT durable_real_audit_user_fk FOREIGN KEY(user_id) REFERENCES auth.users(id) ON DELETE SET NULL;
+  CREATE TRIGGER durable_real_audit_workspace_guard BEFORE INSERT OR UPDATE OR DELETE ON public.system_audit_logs FOR EACH ROW EXECUTE FUNCTION private.ws_guard_write()`);
  same(await value(db,'SELECT private.collection_piece_status_contract_valid_v1()'),true,'current real status validator accepts versioned principal dependencies');
  same(await value(db,'SELECT private.collection_piece_details_contract_valid_v1()'),true,'current real detail validator preserved');
  same(await value(db, "SELECT pg_get_functiondef('auth.uid()'::regprocedure)"), originalAuth, 'auth.uid untouched');
@@ -73,9 +102,10 @@ try {
  await owner(db);
  await db.exec('UPDATE private.file_job_settings_v1 SET consumer_enabled=true,external_enabled=true,pcp_enabled=true');
  for (const role of ['anon','authenticated','service_role']) {
-  for (const name of ['private.file_job_context_v1','private.file_jobs_v1','private.file_job_parts_v1'])
+  for (const name of ['private.file_job_context_v1','private.file_jobs_v1','private.file_job_parts_v1','private.file_job_events_v1'])
    same(await value(db, 'SELECT has_table_privilege($1,$2,\'SELECT,INSERT,UPDATE,DELETE\')', [role,name]), false, `${role} no private queue data`);
   same(await value(db, "SELECT has_function_privilege($1,'private.process_file_job_v1()','EXECUTE')",[role]), false, `${role} cannot consume`);
+  same(await value(db, "SELECT has_function_privilege($1,'private.file_job_append_event_v1(uuid,text,text,text)','EXECUTE')",[role]), false, `${role} cannot forge history`);
  }
  await scenario('server confirmation finishes after the browser leaves; original canonical effects only', async () => {
   const f=await seed(701,3);await actor();const p=await preview(f);same(p.can_apply,true,'valid preview');
@@ -169,6 +199,28 @@ try {
   same(await value(db,"SELECT original_bytes=$2::bytea AND file_hash=encode(sha256(original_bytes),'hex') FROM private.file_jobs_v1 WHERE id=$1",[queued.job_id,original]),true,'immutable original retained with verified hash');
   same(await value(db,'SELECT count(*)::int FROM production_entries'),0,'no operator production fabricated');
  });
+ await scenario('monitoring keeps accepted active work ahead of 25 future uploads and 25 completed records',async()=>{
+  const original=Buffer.from('synthetic monitor original'),hash=createHash('sha256').update(original).digest('hex');
+  const create=async(n,accept)=>{
+   await actor();const f=await seed(n,0);await owner(db);await db.query("UPDATE promob_import_batches SET imported_by=$2,status='pending',file_size=$3,raw_xml_storage_path=$4 WHERE id=$1",[f.batch,ADMIN,original.length,`synthetic/monitor-${n}.csv`]);
+   await actor();const job=await rpc(db,'begin_pcp_file_job_v1',[f.batch,hash,original.length,1,{order_code:`PCP-${n}`,lot_code:`TEST-${n}`,customer:'SYNTHETIC',project_name:'SYNTHETIC'}]);
+   if(!accept)return job;
+   await rpc(db,'stage_pcp_file_job_part_v1',[job.job_id,'original',0,original.toString('base64'),null]);
+   const row={row_number:1,generalLotCode:`TEST-${n}`,clientLotCode:`PCP-LOT-${n}`,orderCode:`PCP-${n}`,customer:'SYNTHETIC',projectName:'SYNTHETIC',barcode:`000${n}-1`,physicalBarcode:`000${n}-1`,pieceCode:'000123.USI',pieceName:'Lateral',quantity:1,route:'CORTAR-BORDEAR',sourceFormat:'csv',raw_cells:[]};
+   await rpc(db,'stage_pcp_file_job_part_v1',[job.job_id,'rows',0,null,[row]]);return rpc(db,'accept_pcp_file_job_v1',[job.job_id]);
+  };
+  const oldest=await create(720,true);await owner(db);await db.query("UPDATE private.file_jobs_v1 SET next_attempt_at=clock_timestamp()+interval '1 day' WHERE id=$1",[oldest.job_id]);
+  for(let n=721;n<=745;n++)await create(n,false);
+  const completed=[];for(let n=746;n<=770;n++){const job=await create(n,true);same((await worker()).state,'completed','real canonical terminal fixture '+n);completed.push(job.job_id);}
+  await owner(db);await db.query("UPDATE private.file_jobs_v1 SET updated_at=updated_at-interval '6 minutes',completed_at=completed_at-interval '6 minutes' WHERE id=ANY($1::uuid[])",[completed]);
+  await actor();const first=await rpc(db,'list_pcp_file_jobs_v1',[null,20]);same(first.jobs[0].job_id,oldest.job_id,'old accepted work remains on first monitoring page');
+  same(first.jobs.slice(1).every(job=>job.state==='receiving'),true,'future receiving metadata follows accepted work');
+  const extended=await rpc(db,'list_pcp_file_jobs_v1',[null,50]);same(extended.jobs.filter(job=>job.state==='completed').length,24,'bounded list puts terminal history after receiving');same(extended.jobs[26].job_id,completed.at(-1),'terminal history is recent first');
+  await create(772,false);const recent=await create(771,true);same((await worker()).state,'completed','new terminal publishes after 26 future receiving records');
+  await actor();same((await rpc(db,'list_pcp_file_jobs_v1',[null,20])).jobs.slice(0,2).map(job=>job.job_id),[oldest.job_id,recent.job_id],'fresh completion remains immediately visible before receiving backlog');
+  await actor(ADMIN2);same((await rpc(db,'list_pcp_file_jobs_v1',[null,20])).jobs,[],'priority does not widen account discovery');
+  await actor(ADMIN,OTHER_SECTOR);same((await rpc(db,'list_pcp_file_jobs_v1',[null,20])).jobs,[],'priority does not widen sector discovery');
+ });
  await scenario('stale execution token and expired lease cannot apply a canonical decision',async()=>{
   const f=await seed(709,3);await actor();const p=await preview(f);const queued=await rpc(db,'queue_external_packaging_v1',[p.id,'TEST-709']);await worker();
   await owner(db);await db.query("UPDATE private.file_jobs_v1 SET state='processing',execution_token=10,lease_until=clock_timestamp()+interval '60 seconds' WHERE id=$1",[queued.job_id]);
@@ -188,6 +240,16 @@ try {
   const stopped=await rpc(db,'stop_file_job_v1',[queued.job_id]);same(stopped.error_code,'USER_STOPPED','explicit intervention releases work safely');
   await owner(db);same(await value(db,'SELECT count(*)::int FROM private.external_packaging_decisions WHERE import_id=$1 AND processed',[p.id]),25,'confirmed partial not undone');
  });
+ await scenario('ordinary authenticated caller keeps its principal and selected sector despite a private job context',async()=>{
+  const f=await seed(715,3);await actor(ADMIN);const p=await preview(f);const queued=await rpc(db,'queue_external_packaging_v1',[p.id,'TEST-715']);await worker();await owner(db);
+  await db.query("UPDATE private.file_jobs_v1 SET state='processing',execution_token=9,lease_until=clock_timestamp()+interval '60 seconds' WHERE id=$1",[queued.job_id]);
+  await db.query('INSERT INTO private.file_job_context_v1 VALUES(txid_current(),$1,9)',[queued.job_id]);
+  await actor(OPERATOR,OTHER_SECTOR);
+  same(await value(db,'SELECT private.file_job_actor_v1()'),OPERATOR,'real JWT subject takes precedence over job author');
+  await reject(()=>value(db,'SELECT private.ws_requested_sector()'),/WORKSPACE_ACCESS_DENIED/);
+  same(await value(db,'SELECT public.get_my_role()'),'operator','browser never inherits job admin role');
+  await owner(db);same(await value(db,'SELECT private.file_job_sector_v1()'),null,'job sector unavailable with a real JWT subject');
+ });
  await scenario('private context metadata drift cannot elevate a browser principal',async()=>{
   const f=await seed(714,3);await actor(ADMIN);const p=await preview(f);const queued=await rpc(db,'queue_external_packaging_v1',[p.id,'TEST-714']);await worker();await owner(db);
   await db.query("UPDATE private.file_jobs_v1 SET state='processing',execution_token=9,lease_until=clock_timestamp()+interval '60 seconds' WHERE id=$1",[queued.job_id]);
@@ -198,6 +260,36 @@ try {
   await owner(db);same(await value(db,'SELECT private.file_job_sector_v1()'),null,'forged sector context ignored when private ACL changes');await actor(OPERATOR);
   await reject(()=>rpc(db,'apply_external_packaging_chunk_v1',[p.id]),/contrato privado do executor mudou/);
   await owner(db);same(await value(db,'SELECT count(*)::int FROM private.external_packaging_decisions WHERE import_id=$1 AND processed',[p.id]),0,'no industrial effects under forged context');
+ });
+ await scenario('automatic retry retains an authoritative failure event after successful completion',async()=>{
+  const f=await seed(716,3);await actor(OPERATOR);const p=await preview(f);const queued=await rpc(db,'queue_external_packaging_v1',[p.id,'TEST-716']);await worker();await owner(db);
+  await reject(()=>value(db,"SELECT private.file_job_append_event_v1($1,'completed')",[queued.job_id]),/FILE_JOB_EVENT_STATE_MISMATCH/);
+  const canonical=await value(db,"SELECT pg_get_functiondef('private.external_packaging_apply(uuid)'::regprocedure)");
+  await db.exec("CREATE OR REPLACE FUNCTION private.external_packaging_apply(p_import_id uuid) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$BEGIN RAISE EXCEPTION 'SYNTHETIC RAW ERROR MUST NEVER BE STORED' USING errcode='57014';END$$");
+  same((await worker()).state,'recoverable','failure receipt persists');await owner(db);
+  same(await value(db,"SELECT count(*)::int FROM private.file_job_events_v1 WHERE job_id=$1 AND event_type='checkpoint_failed' AND error_code='57014'",[queued.job_id]),1,'bounded failure appended');
+  await db.exec(canonical);await db.query("UPDATE private.file_jobs_v1 SET next_attempt_at=clock_timestamp()-interval '1 second' WHERE id=$1",[queued.job_id]);
+  const completed=await worker();same(completed.state,'completed','same work retries successfully');same(completed.error_code,null,'current receipt clears resolved error');await owner(db);
+  const history=(await db.query('SELECT event_type,error_code,event_actor_id,processed FROM private.file_job_events_v1 WHERE job_id=$1 ORDER BY event_sequence',[queued.job_id])).rows;
+  same(history.map(event=>event.event_type),['checkpoint_failed','completed'],'history survives latest-error reset');same(history[0].error_code,'57014','original failure preserved');same(history[1].event_actor_id,OPERATOR,'headless completion actor derives from job');same(history[1].processed,3,'completion records only canonical processed pieces');
+  const audit=(await db.query("SELECT user_id,metadata FROM public.system_audit_logs WHERE metadata->>'job_id'=$1 ORDER BY created_at,id",[queued.job_id])).rows;
+  same(audit.length,2,'admin audit receives both event projections');same(audit.every(row=>row.user_id===OPERATOR),true,'real persisted author retained');same(JSON.stringify(audit).includes('SYNTHETIC RAW ERROR'),false,'raw database error excluded');
+  same(await value(db,"SELECT count(*)::int FROM private.file_job_events_v1 e JOIN private.ws_ownership w ON w.relation_name='system_audit_logs' AND w.resource_id=e.id::text AND w.sector_id=e.sector_id WHERE e.job_id=$1",[queued.job_id]),2,'audit history linked to actual job sector');
+ });
+ await scenario('explicit stop preserves previous failure and records the current stopping actor once',async()=>{
+  const f=await seed(717,3);await actor(OPERATOR);const p=await preview(f);const queued=await rpc(db,'queue_external_packaging_v1',[p.id,'TEST-717']);await worker();await owner(db);
+  await db.exec("CREATE OR REPLACE FUNCTION private.external_packaging_apply(p_import_id uuid) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$BEGIN RAISE EXCEPTION 'synthetic' USING errcode='57014';END$$");
+  await worker();await actor(ADMIN);const stopped=await rpc(db,'stop_file_job_v1',[queued.job_id]);same(stopped.error_code,'USER_STOPPED','receipt shows explicit stop');await rpc(db,'stop_file_job_v1',[queued.job_id]);await owner(db);
+  const history=(await db.query("SELECT * FROM private.file_job_events_v1 WHERE job_id=$1 AND event_type='explicit_stop'",[queued.job_id])).rows;
+  same(history.length,1,'idempotent stop adds one event');same(history[0].previous_error_code,'57014','stopping never erases prior failure');same(history[0].previous_state,'recoverable','previous disposition retained');same(history[0].event_actor_id,ADMIN,'current stopping actor audited');same(history[0].job_actor_id,OPERATOR,'original author retained separately');
+ });
+ await scenario('deleted Auth author stops safely while event identity remains in private history',async()=>{
+  const f=await seed(718,3);await actor(OPERATOR);const p=await preview(f);const queued=await rpc(db,'queue_external_packaging_v1',[p.id,'TEST-718']);await worker();await owner(db);
+  await db.query('DELETE FROM private.test_sector_grants WHERE profile_id=$1',[OPERATOR]);await db.query('DELETE FROM public.profiles WHERE id=$1',[OPERATOR]);await db.query('DELETE FROM auth.users WHERE id=$1',[OPERATOR]);
+  const stopped=await worker();same(stopped.state,'stopped','missing author stops next checkpoint');same(stopped.error_code,'42501','explicit missing-author authority failure');await owner(db);
+  same(await value(db,'SELECT event_actor_id FROM private.file_job_events_v1 WHERE job_id=$1',[queued.job_id]),OPERATOR,'historical actor survives Auth deletion');
+  same(await value(db,"SELECT a.user_id FROM public.system_audit_logs a JOIN private.file_job_events_v1 e ON e.id=a.id WHERE e.job_id=$1",[queued.job_id]),null,'existing audit foreign key contract preserved');
+  same(await value(db,'SELECT count(*)::int FROM private.external_packaging_decisions WHERE import_id=$1 AND processed',[p.id]),0,'no industrial mutation after actor disappears');
  });
  await scenario('derived consultation preparation commits before any industrial checkpoint',async()=>{
   const f=await seed(711,3);await actor();const p=await preview(f);await rpc(db,'queue_external_packaging_v1',[p.id,'TEST-711']);await worker();await owner(db);
@@ -216,11 +308,18 @@ try {
   const f=await seed(712,3);await actor();const p=await preview(f);const queued=await rpc(db,'queue_external_packaging_v1',[p.id,'TEST-712']);
   await owner(db);await reject(()=>db.exec(rollback),/DRAIN_OR_EXPLICIT_STOP_REQUIRED/);
   await actor();await rpc(db,'stop_file_job_v1',[queued.job_id]);await owner(db);
+  const dependencyRollback=(await read('supabase/rollbacks/20261030034415_durable_worker_principal_dependencies_v1.sql')).replace(/^BEGIN;\n/,'').replace(/COMMIT;\s*$/,'');
+  await db.exec((await read('supabase/rollbacks/20261030142355_durable_monitor_completion_window_v1.sql')).replace(/^BEGIN;\n/,'').replace(/COMMIT;\s*$/,''));
+  await db.exec((await read('supabase/rollbacks/20261030140421_durable_job_monitor_priority_v1.sql')).replace(/^BEGIN;\n/,'').replace(/COMMIT;\s*$/,''));
+  if(extraOrdersRollback)await db.exec((await read(extraOrdersRollback)).replace(/^BEGIN;\n/,'').replace(/COMMIT;\s*$/,''));
+  if(extraReadableRollback)await db.exec((await read(extraReadableRollback)).replace(/^BEGIN;\n/,'').replace(/COMMIT;\s*$/,''));
+  await db.exec((await read('supabase/rollbacks/20261030035611_durable_job_audit_history_v1.sql')).replace(/^BEGIN;\n/,'').replace(/COMMIT;\s*$/,''));
+  await db.exec(dependencyRollback);
   await db.exec('SAVEPOINT acl_drift');await db.exec('GRANT EXECUTE ON FUNCTION public.get_my_role() TO anon');
   await reject(()=>db.exec(rollback),/FUNCTION_DRIFT/);await db.exec('ROLLBACK TO SAVEPOINT acl_drift;RELEASE SAVEPOINT acl_drift');
-  const before=await value(db,"SELECT jsonb_build_object('jobs',(SELECT jsonb_agg(to_jsonb(j) ORDER BY id) FROM private.file_jobs_v1 j),'imports',(SELECT jsonb_agg(to_jsonb(i) ORDER BY id) FROM private.external_packaging_imports i))");
+  const before=await value(db,"SELECT jsonb_build_object('jobs',(SELECT jsonb_agg(to_jsonb(j) ORDER BY id) FROM private.file_jobs_v1 j),'imports',(SELECT jsonb_agg(to_jsonb(i) ORDER BY id) FROM private.external_packaging_imports i),'events',(SELECT jsonb_agg(to_jsonb(e) ORDER BY event_sequence) FROM private.file_job_events_v1 e),'audit',(SELECT jsonb_agg(to_jsonb(a) ORDER BY id) FROM public.system_audit_logs a))");
   await db.exec(rollback);
-  same(await value(db,"SELECT jsonb_build_object('jobs',(SELECT jsonb_agg(to_jsonb(j) ORDER BY id) FROM private.file_jobs_v1 j),'imports',(SELECT jsonb_agg(to_jsonb(i) ORDER BY id) FROM private.external_packaging_imports i))"),before,'all files, receipts and effects retained');
+  same(await value(db,"SELECT jsonb_build_object('jobs',(SELECT jsonb_agg(to_jsonb(j) ORDER BY id) FROM private.file_jobs_v1 j),'imports',(SELECT jsonb_agg(to_jsonb(i) ORDER BY id) FROM private.external_packaging_imports i),'events',(SELECT jsonb_agg(to_jsonb(e) ORDER BY event_sequence) FROM private.file_job_events_v1 e),'audit',(SELECT jsonb_agg(to_jsonb(a) ORDER BY id) FROM public.system_audit_logs a))"),before,'all files, receipts and effects retained');
   same(await value(db,"SELECT bool_and(md5(pg_get_functiondef(to_regprocedure(identity)))=before_hash) FROM private.file_job_function_journal_v1"),true,'all original definitions restored exactly');
   same(await value(db,'SELECT external_enabled OR pcp_enabled OR consumer_enabled FROM private.file_job_settings_v1'),false,'admission and consumer disabled');
   same(await value(db,"SELECT (SELECT to_jsonb(c) FROM private.collection_piece_status_scope_contract_v1 c WHERE singleton)=(SELECT before_snapshot FROM private.file_job_contract_journal_v1 WHERE name='collection_piece_status_scope_contract_v1')"),true,'historical contract snapshot restored byte for byte');

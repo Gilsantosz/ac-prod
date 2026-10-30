@@ -1,0 +1,135 @@
+{
+  "format": "leoflow-capacity-planning-only-v2",
+  "recorded_at": "2026-10-30T13:47:56.244Z",
+  "remote_writes": false,
+  "assumptions": [
+    "PCP and CSV share the same arrival batch; no second CSV composition is seeded.",
+    "Each arrival has a unique source/target binding; these are planned populations, not executed capacity.",
+    "Original and image bytes exclude durable duplicate bytes/parts, database tuples, indexes, features and evidence.",
+    "Existing service quotas must be reviewed before remote preparation or load; no paid service is created."
+  ],
+  "files": [
+    {
+      "volume": 1000,
+      "pcp_bytes": 228779,
+      "all_missing_csv_bytes": 68026,
+      "row_parts": 20,
+      "images": [
+        {
+          "width": 640,
+          "height": 480,
+          "bytes": 4050
+        },
+        {
+          "width": 640,
+          "height": 480,
+          "bytes": 773603
+        }
+      ]
+    },
+    {
+      "volume": 5000,
+      "pcp_bytes": 1160779,
+      "all_missing_csv_bytes": 344026,
+      "row_parts": 100,
+      "images": [
+        {
+          "width": 640,
+          "height": 480,
+          "bytes": 4050
+        },
+        {
+          "width": 640,
+          "height": 480,
+          "bytes": 773603
+        }
+      ]
+    },
+    {
+      "volume": 10000,
+      "pcp_bytes": 2325783,
+      "all_missing_csv_bytes": 689027,
+      "row_parts": 200,
+      "images": [
+        {
+          "width": 640,
+          "height": 480,
+          "bytes": 4050
+        },
+        {
+          "width": 640,
+          "height": 480,
+          "bytes": 773603
+        }
+      ]
+    },
+    {
+      "volume": 20000,
+      "pcp_bytes": 4695783,
+      "all_missing_csv_bytes": 1389027,
+      "row_parts": 400,
+      "images": [
+        {
+          "width": 640,
+          "height": 480,
+          "bytes": 4050
+        },
+        {
+          "width": 640,
+          "height": 480,
+          "bytes": 773603
+        }
+      ]
+    }
+  ],
+  "runs": [
+    {
+      "minutes": 30,
+      "producer_period_seconds": 60,
+      "pcp_files": 120,
+      "csv_files": 120,
+      "paired_batches": 120,
+      "potential_original_pieces_cycled": 1080000,
+      "original_bytes_cycled": 252333720,
+      "images": 240,
+      "image_bytes": 93318360,
+      "industrial_effects_before_load": 0
+    },
+    {
+      "minutes": 30,
+      "producer_period_seconds": 300,
+      "pcp_files": 24,
+      "csv_files": 24,
+      "paired_batches": 24,
+      "potential_original_pieces_cycled": 216000,
+      "original_bytes_cycled": 50466744,
+      "images": 48,
+      "image_bytes": 18663672,
+      "industrial_effects_before_load": 0
+    },
+    {
+      "minutes": 60,
+      "producer_period_seconds": 60,
+      "pcp_files": 240,
+      "csv_files": 240,
+      "paired_batches": 240,
+      "potential_original_pieces_cycled": 2160000,
+      "original_bytes_cycled": 504667440,
+      "images": 480,
+      "image_bytes": 186636720,
+      "industrial_effects_before_load": 0
+    },
+    {
+      "minutes": 60,
+      "producer_period_seconds": 300,
+      "pcp_files": 48,
+      "csv_files": 48,
+      "paired_batches": 48,
+      "potential_original_pieces_cycled": 432000,
+      "original_bytes_cycled": 100933488,
+      "images": 96,
+      "image_bytes": 37327344,
+      "industrial_effects_before_load": 0
+    }
+  ]
+}

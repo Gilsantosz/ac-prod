@@ -8,6 +8,14 @@ test.use({ trace: 'off', video: 'off', screenshot: 'off', serviceWorkers: 'block
 const stage = 'smnsihksrhzbkhcbdjfu';
 const enabled = process.env.LEOFLOW_STAGE_BROWSER_CONFIRM === `staging:${stage}`;
 const percentile = (values, q) => values.length ? [...values].sort((a, b) => a - b)[Math.ceil(values.length * q) - 1] : null;
+const diagnostics = new Map();
+test.afterEach(async ({ page }, info) => {
+  if (!enabled || info.status === info.expectedStatus) return;
+  const width = page.viewportSize()?.width || (info.title.includes('390') ? 390 : 1280);
+  await mkdir(process.env.LEOFLOW_STAGE_BROWSER_OUTPUT, { recursive: true });
+  await writeFile(`${process.env.LEOFLOW_STAGE_BROWSER_OUTPUT}/diagnostic-${width}.json`,
+    `${JSON.stringify({ width, status: info.status, requests: diagnostics.get(width) || [] }, null, 2)}\n`);
+});
 
 for (const [width, alias, batchVariable] of [[1280, 'reader-101', 'LEOFLOW_STAGE_BATCH_A'], [390, 'reader-151', 'LEOFLOW_STAGE_BATCH_B']]) {
   test(`homologação real ${width}: consulta, cursor e interação sob carga`, async ({ page, baseURL }) => {
@@ -24,6 +32,7 @@ for (const [width, alias, batchVariable] of [[1280, 'reader-101', 'LEOFLOW_STAGE
     expect(batch).toMatch(/^[0-9a-f-]{36}$/);
     expect(sector?.id).toBeTruthy();
     const requests = [], errors = [], pendingBodies = [];
+    diagnostics.set(width, requests);
     await page.setViewportSize({ width, height: 844 });
     await page.route('**/*', route => {
       const url = new URL(route.request().url());
@@ -34,9 +43,20 @@ for (const [width, alias, batchVariable] of [[1280, 'reader-101', 'LEOFLOW_STAGE
     page.on('response', response => {
       const url = new URL(response.url());
       if (url.origin !== origin || !url.pathname.startsWith('/rest/v1/')) return;
-      const record = { endpoint: url.pathname.split('/').pop(), status: response.status(), bytes: null };
+      const record = { endpoint: url.pathname.split('/').pop(), status: response.status(), bytes: null, duration_ms: null };
       requests.push(record);
-      pendingBodies.push(response.body().then(body => { record.bytes = body.length; }).catch(() => {}));
+      pendingBodies.push(response.body().then(body => {
+        record.bytes = body.length;
+        const timing = response.request().timing();
+        record.started_at = new Date(timing.startTime).toISOString();
+        record.duration_ms = timing.responseEnd >= 0 ? timing.responseEnd : timing.responseStart;
+        if (response.status() >= 400) {
+          try { const payload = JSON.parse(body.toString());
+            record.error_code = /^[A-Z0-9]{5,10}$/.test(payload.code || '') ? payload.code : null;
+            record.revision_changed = /CONSULTATION_REVISION_CHANGED/.test(payload.message || '');
+          } catch { /* The status remains recorded without disclosing a body. */ }
+        }
+      }).catch(() => {}));
     });
     await page.goto('login');
     await page.getByLabel(/E-mail Corporativo/i).fill(accounts[alias].email);
@@ -53,7 +73,13 @@ for (const [width, alias, batchVariable] of [[1280, 'reader-101', 'LEOFLOW_STAGE
     expect(subjects?.subject).toBe(actor.id);
     expect(subjects?.session).toMatch(/^[0-9a-f-]{36}$/);
     const openedAt = Date.now();
-    await page.goto(`consulta-pedidos?kind=general_lot&id=${batch}`);
+    // Keep the authenticated app/sector alive, as in an in-app navigation.
+    // A hard reload would additionally measure login/scope restoration and
+    // development-module loading before this consultation action.
+    await page.evaluate(path => {
+      history.pushState({ ...history.state, idx: (history.state?.idx || 0) + 1 }, '', path);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }, new URL(`consulta-pedidos?kind=general_lot&id=${batch}`, baseURL).href);
     const first = page.getByLabel(/^Selecionar peça /).first();
     await expect(first).toBeVisible({ timeout: 60000 });
     const firstScreenMs = Date.now() - openedAt;
@@ -74,6 +100,11 @@ for (const [width, alias, batchVariable] of [[1280, 'reader-101', 'LEOFLOW_STAGE
       const next = page.getByRole('button', { name: 'Próxima', exact: true });
       if (await next.isEnabled()) {
         await next.click();
+        // An authority change from a concurrent fault probe deliberately
+        // invalidates cursors. The UI must visibly restart before retrying.
+        const notice = page.getByText('A composição mudou. A consulta foi reiniciada para conferir a nova revisão.', { exact: true });
+        await expect.poll(async () => (await page.getByRole('button', { name: 'Anterior', exact: true }).isEnabled()) || await notice.isVisible()).toBe(true);
+        if (!(await page.getByRole('button', { name: 'Anterior', exact: true }).isEnabled())) await next.click();
         await expect(page.getByRole('button', { name: 'Anterior', exact: true })).toBeEnabled();
         await page.getByRole('button', { name: 'Anterior', exact: true }).click();
       }
@@ -89,6 +120,10 @@ for (const [width, alias, batchVariable] of [[1280, 'reader-101', 'LEOFLOW_STAGE
     const report = { format: 'leoflow-integrated-browser-v1', recorded_at: new Date().toISOString(),
       project_ref: stage, alias, ...subjects, batch_id: batch, sector_id: sector.id, width,
       run_id: process.env.LEOFLOW_STAGE_BROWSER_RUN_ID || 'standalone',
+      source_sha: process.env.LEOFLOW_STAGE_BROWSER_SOURCE_SHA || null,
+      source_tree_dirty: process.env.LEOFLOW_STAGE_BROWSER_TREE_DIRTY !== 'false',
+      source_fingerprint: process.env.LEOFLOW_STAGE_BROWSER_SOURCE_FINGERPRINT || null,
+      frontend_mode: process.env.LEOFLOW_STAGE_BROWSER_DIST ? 'compiled_static_preview' : 'development_server',
       real_authenticated_api: true, intercepted_backend: false, production_writes: false,
       simultaneous_load_report: process.env.LEOFLOW_STAGE_BROWSER_LOAD_REPORT || null,
       observed_duration_ms: Date.now() - began, iterations, first_screen_ms: firstScreenMs,

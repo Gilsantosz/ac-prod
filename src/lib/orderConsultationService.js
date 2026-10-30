@@ -88,9 +88,7 @@ function decoratePagedRows(rows) {
       progress: { state: 'pending', required_steps: [], pending_steps: [], source: 'official_missing_csv' } };
   });
 }
-export async function loadOrderConsultationSummary({ kind, id, source }, sectorId, signal) {
-  pagedTarget(kind, id);
-  const result = await pagedRead('get_order_consultation_summary_v2', { p_kind: kind, p_target_id: id }, sectorId, signal);
+function normalizedPagedSummary(result, { kind, id, source }, sectorId, signal) {
   if (!result.found) return result;
   const c = result.context;
   if (!c || c.kind !== kind || c.id !== id || c.record?.id !== id
@@ -102,6 +100,39 @@ export async function loadOrderConsultationSummary({ kind, id, source }, sectorI
     || !isCount(result.official_import.source_quantity_total))) throw new Error('O servidor não confirmou a origem oficial dos faltantes.');
   const snapshot = consultationSnapshot({ kind, id, source, record: c.record, lots: c.lots, orders: c.orders, batches: c.batches, pieces: [], asOf: result.as_of }, sectorId, signal);
   return { ...result, ...snapshot, revision: result.revision };
+}
+export async function loadOrderConsultationSummary({ kind, id, source }, sectorId, signal) {
+  pagedTarget(kind, id);
+  const result = await pagedRead('get_order_consultation_summary_v2', { p_kind: kind, p_target_id: id }, sectorId, signal);
+  return normalizedPagedSummary(result, { kind, id, source }, sectorId, signal);
+}
+/** Default original/all initial state, one statement and one authorized feature
+ * scan for the physical view. Filtered cursors continue using normal loaders. */
+export async function loadOrderConsultationInitial({ kind, id, source }, sectorId, signal) {
+  pagedTarget(kind, id);
+  const result = await pagedRead('get_order_consultation_initial_v2', {
+    p_kind: kind, p_target_id: id, p_limit: 50, p_missing_limit: 3,
+  }, sectorId, signal);
+  if (typeof result.initial_missing !== 'boolean' || !result.found && (result.initial_page !== null || result.initial_missing)) {
+    throw new Error('O servidor não confirmou a página inicial da consulta.');
+  }
+  const summary = normalizedPagedSummary(result, { kind, id, source }, sectorId, signal);
+  if (!summary.found) return { ...summary, initial_page: null, initial_missing: false };
+  const expectedMissing = kind === 'general_lot' && Boolean(summary.official_import)
+    && !summary.missing_access_denied && summary.missing_summary_by_population !== null;
+  const page = result.initial_page, size = result.initial_missing ? 3 : 50;
+  if (result.initial_missing !== expectedMissing || !page || page.version !== 2 || page.sector_id !== sectorId) {
+    throw new Error('O servidor não confirmou a página inicial da consulta.');
+  }
+  validatePage(page, result.revision, size, true);
+  if (page.next_after && !(result.initial_missing
+    ? /^(source:[0-9]{10}|replacement:[0-9a-f-]{36})$/.test(page.next_after)
+    : isConsultationTarget('piece', page.next_after))) throw new Error('O servidor não confirmou o cursor da consulta.');
+  const totals = (result.initial_missing ? summary.missing_summary_by_population : summary.summary_by_population).original;
+  if (page.filtered_records !== totals.records || page.filtered_quantity !== totals.quantity) {
+    throw new Error('O servidor não confirmou os totais da página inicial.');
+  }
+  return { ...summary, initial_page: { ...page, rows: decoratePagedRows(page.rows) }, initial_missing: result.initial_missing };
 }
 export async function loadOrderConsultationPage({ kind, id, revision, after = null, pageSize = 50, filters = {}, includeTotals = true }, sectorId, signal) {
   pagedTarget(kind, id);

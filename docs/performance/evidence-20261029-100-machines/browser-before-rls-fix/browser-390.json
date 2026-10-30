@@ -1,0 +1,173 @@
+{
+  "format": "leoflow-integrated-browser-v1",
+  "recorded_at": "2026-10-30T03:47:35.078Z",
+  "project_ref": "smnsihksrhzbkhcbdjfu",
+  "alias": "reader-151",
+  "subject": "5ac822e7-213b-4545-a6ff-4c81a95aa2cb",
+  "session": "1c582958-448d-48ab-bd2d-3d5fa1950768",
+  "batch_id": "f8bd774a-c920-45f4-b4d4-4cfaaa590cbc",
+  "sector_id": "245d5758-7f36-460b-a717-1eaaef2d9430",
+  "width": 390,
+  "run_id": "browser-spa-preflight",
+  "real_authenticated_api": true,
+  "intercepted_backend": false,
+  "production_writes": false,
+  "simultaneous_load_report": null,
+  "observed_duration_ms": 10376,
+  "iterations": 1,
+  "first_screen_ms": 8548,
+  "interaction_measurement": "DOM event to second animation frame; includes local update/paint, excludes remote-result completion",
+  "interaction_samples_ms": [
+    31.69999999552965,
+    5.199999995529652,
+    29.69999999552965,
+    4.399999998509884,
+    30.899999998509884,
+    3.7999999970197678,
+    29,
+    5.200000002980232,
+    44.19999999552965,
+    57.100000001490116
+  ],
+  "interaction_p95_ms": 57.100000001490116,
+  "long_tasks_ms": [
+    54
+  ],
+  "heap_bytes": 45345975,
+  "viewport_overflow": false,
+  "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.7827.55 Safari/537.36",
+  "requests": [
+    {
+      "endpoint": "profiles",
+      "status": 200,
+      "bytes": 939,
+      "duration_ms": 87.137,
+      "started_at": "2026-10-30T03:47:15.398Z"
+    },
+    {
+      "endpoint": "system_settings",
+      "status": 200,
+      "bytes": 2,
+      "duration_ms": 56.066,
+      "started_at": "2026-10-30T03:47:15.490Z"
+    },
+    {
+      "endpoint": "list_sectors_v1",
+      "status": 200,
+      "bytes": 747,
+      "duration_ms": 53.856,
+      "started_at": "2026-10-30T03:47:15.563Z"
+    },
+    {
+      "endpoint": "get_workspace_release_v1",
+      "status": 200,
+      "bytes": 1875,
+      "duration_ms": 54.597,
+      "started_at": "2026-10-30T03:47:15.621Z"
+    },
+    {
+      "endpoint": "get_active_sector_context_v1",
+      "status": 200,
+      "bytes": 535,
+      "duration_ms": 58.014,
+      "started_at": "2026-10-30T03:47:15.677Z"
+    },
+    {
+      "endpoint": "get_production_refresh_transport_v1",
+      "status": 200,
+      "bytes": 33,
+      "duration_ms": 205.542,
+      "started_at": "2026-10-30T03:47:15.920Z"
+    },
+    {
+      "endpoint": "get_mes_dashboard_alerts_v1",
+      "status": 200,
+      "bytes": 0,
+      "duration_ms": 199.608,
+      "started_at": "2026-10-30T03:47:15.921Z"
+    },
+    {
+      "endpoint": "get_sector_access_status_v1",
+      "status": 200,
+      "bytes": 188,
+      "duration_ms": 55.38,
+      "started_at": "2026-10-30T03:47:16.161Z"
+    },
+    {
+      "endpoint": "list_sectors_v1",
+      "status": 200,
+      "bytes": 747,
+      "duration_ms": 84.87,
+      "started_at": "2026-10-30T03:47:16.251Z"
+    },
+    {
+      "endpoint": "get_external_packaging_status_v2",
+      "status": 200,
+      "bytes": 277,
+      "duration_ms": 85.851,
+      "started_at": "2026-10-30T03:47:16.377Z"
+    },
+    {
+      "endpoint": "get_order_consultation_summary_v2",
+      "status": 200,
+      "bytes": 2440,
+      "duration_ms": 3842.831,
+      "started_at": "2026-10-30T03:47:16.379Z"
+    },
+    {
+      "endpoint": "can_view_order_consultation",
+      "status": 200,
+      "bytes": 4,
+      "duration_ms": 53.695,
+      "started_at": "2026-10-30T03:47:20.280Z"
+    },
+    {
+      "endpoint": "get_external_packaging_status_v2",
+      "status": 200,
+      "bytes": 277,
+      "duration_ms": 121.697,
+      "started_at": "2026-10-30T03:47:20.278Z"
+    },
+    {
+      "endpoint": "get_order_consultation_revision_v2",
+      "status": 200,
+      "bytes": 136,
+      "duration_ms": 271.501,
+      "started_at": "2026-10-30T03:47:20.283Z"
+    },
+    {
+      "endpoint": "can_request_consultation_replacements_v1",
+      "status": 200,
+      "bytes": 4,
+      "duration_ms": 459.166,
+      "started_at": "2026-10-30T03:47:20.287Z"
+    },
+    {
+      "endpoint": "list_order_consultation_lots_v1",
+      "status": 200,
+      "bytes": 163,
+      "duration_ms": 639.112,
+      "started_at": "2026-10-30T03:47:20.335Z"
+    },
+    {
+      "endpoint": "list_order_consultation_pieces_v2",
+      "status": 200,
+      "bytes": 66163,
+      "duration_ms": 4084.904,
+      "started_at": "2026-10-30T03:47:20.284Z"
+    },
+    {
+      "endpoint": "list_order_consultation_pieces_v2",
+      "status": 200,
+      "bytes": 66153,
+      "duration_ms": 3933.35,
+      "started_at": "2026-10-30T03:47:25.027Z"
+    }
+  ],
+  "page_errors": [],
+  "eager_full_reads": 0,
+  "capacity_certified": false,
+  "source_sha": "5a900369848642d4613e85975b2d11d70df53e3e",
+  "source_tree_dirty": true,
+  "source_tree_note": "Uncommitted browser diagnostic changes only; backend 34415 had not been applied yet."
+}

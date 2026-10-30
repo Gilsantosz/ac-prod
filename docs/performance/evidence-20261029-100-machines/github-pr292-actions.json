@@ -1,0 +1,31 @@
+{
+  "recorded_at": "2026-10-30T03:52:26.441Z",
+  "source_sha": "5a900369848642d4613e85975b2d11d70df53e3e",
+  "pull_request": "https://github.com/Gilsantosz/ac-prod/pull/292",
+  "workflow_run": {
+    "id": 40998645437,
+    "url": "https://github.com/Gilsantosz/ac-prod/actions/runs/40998645437",
+    "event": "pull_request",
+    "conclusion": "failure"
+  },
+  "contract_job": {
+    "id": 123877613596,
+    "name": "Contrato estático do rollout",
+    "conclusion": "failure",
+    "steps": 0,
+    "runner_name": "",
+    "started_at": "2026-10-30T03:40:01Z",
+    "completed_at": "2026-10-30T03:40:03Z"
+  },
+  "annotation": {
+    "level": "failure",
+    "message": "The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the Billing & plans section in your settings"
+  },
+  "downstream": {
+    "quality": "skipped",
+    "database": "skipped",
+    "build": "skipped",
+    "publish": "skipped"
+  },
+  "interpretation": "Infrastructure/account block before runner; no code execution or successful release gate inferred."
+}

@@ -26,7 +26,10 @@ Expedição, produção de operador, horas e OEE não são inferidos por esta fi
   trabalho durável. Blocos reenviados precisam ter o mesmo hash.
 - `list_pcp_file_jobs_v1`: descoberta por conta e setor em outro dispositivo, sem
   depender de um job ID guardado localmente. Um lote explícito usa a autorização
-  atual desse lote; nenhum original é transferido na listagem.
+  atual desse lote; nenhum original é transferido na listagem. A migration
+  `20261030140421_durable_job_monitor_priority_v1` mantém aceitos pendentes
+  antigos à frente de uploads ainda recebendo e de histórico terminal recente.
+  Assim, preparar mais de 20 arquivos futuros não esconde o job já aceito.
 - `get_file_job_v1`, `stop_file_job_v1`, `resume_file_job_v1`: progresso leve,
   interrupção explícita e retomada limitada a falhas transitórias ou autoridade
   restaurada. Conflitos industriais exigem revisão/nova prévia.
@@ -79,6 +82,23 @@ aceita apenas essas três transições de hash conhecidas, exigindo toda a metad
 idêntica, registra o snapshot histórico completo e exige os validadores reais de
 status e detalhes verdadeiros antes e depois da ponte. Qualquer outra deriva
 interrompe a instalação. A reparação não altera corpo de view ou permissões.
+
+A migration corretiva `20261030034415_durable_worker_principal_dependencies_v1`
+completa o grafo real de execução: adapta cinco funções e a view privada
+`ws_authorized_ownership_v2`, preservando integralmente owner, ACLs e options. O
+primeiro ensaio real identificou que o helper de ownership e a view ainda
+exigiam `auth.uid()` apesar do contexto válido; os três trabalhos interrompidos
+42501 foram preservados e retomados explicitamente pelo autor após a correção.
+Não foram reenviados como novas importações.
+
+O UID de uma sessão real tem precedência sobre qualquer contexto interno. Para
+um browser autenticado, o getter não consulta a fila nem herda o setor/autor de
+um job. Apenas um consumidor sem UID de requisição pode resolver o principal
+persistido. Checks existentes de service role, cache de projeção e fechamento
+administrativo continuam usando o papel real; nenhum papel JWT é simulado.
+O inventário completo das dependências reais, views, triggers e uso direto de
+Auth fica em `docs/performance/evidence-20261029-100-machines/` no arquivo
+`durable-worker-auth-dependency-inventory.json`.
 
 Sair da conta ou trocar de setor encerra o acompanhamento desse browser e
 invalida respostas antigas na interface. Um job já autorizado continua com o
@@ -141,6 +161,21 @@ concluído, conflito, interrompido e falha que exige revisão. O arquivo vigente
 muda após o fechamento canônico. Uma aplicação parcial nunca é anunciada como
 arquivo integral concluído.
 
+A migration `20261030035611_durable_job_audit_history_v1` acrescenta histórico
+privado em `private.file_job_events_v1`. Cada checkpoint falho, parada explícita e
+conclusão final produz uma linha com job, lote, setor, autor original, ator da
+ação, token, contadores, código e horário. A parada conserva estado/código
+anteriores; sucesso posterior pode limpar o erro corrente sem apagar eventos.
+Não há evento por peça, CSV, corpo de erro, nome de cliente ou credencial.
+
+O histórico não tem grants de leitura/escrita aos papéis da API. Uma projeção
+sanitizada aparece em `system_audit_logs`, vinculada pelo mesmo UUID e pelo setor
+real do job. A tabela de audit existente permite INSERT próprio da aplicação;
+por isso o vínculo com o evento privado é a fonte autoritativa para esta fila.
+Se o autor Auth for excluído, sua identidade continua no evento privado e o FK
+legado do audit recebe NULL. Não há backfill inventado para jobs que terminaram
+antes da instalação dessa migration.
+
 Falhas de lock/deadlock/statement timeout têm backoff exponencial com jitter e
 até cinco falhas consecutivas. Avanço confirmado reinicia o orçamento consecutivo.
 `query_canceled` é capturado explicitamente porque `WHEN OTHERS` não o captura.
@@ -167,6 +202,18 @@ tentativa. Para conflito, gere/revise outra prévia. Para excluir lote, use o fl
 oficial: o consumidor revalida e trava o registro atual antes de mutar, não recria
 um lote ausente, e seus arquivos/recibos privados continuam disponíveis à auditoria.
 
+O histórico pode ser conferido sem transferir arquivos:
+
+```sql
+SELECT e.event_sequence,e.job_id,e.event_type,e.state,e.error_code,
+       e.previous_state,e.previous_error_code,e.processed,e.total,
+       e.event_actor_id,e.job_actor_id,e.execution_token,e.occurred_at,
+       a.id IS NOT NULL AS audit_projection_present
+FROM private.file_job_events_v1 e
+LEFT JOIN public.system_audit_logs a ON a.id=e.id
+WHERE e.job_id=:job_id ORDER BY e.event_sequence;
+```
+
 ## Recuo sem perda
 
 ```sql
@@ -185,6 +232,15 @@ interrompidos explicitamente e hashes posteriores ainda idênticos. Se alguma
 definição/ACL/proprietário tiver mudado, pare a restauração e reconcilie a mudança;
 não sobreponha uma migration posterior.
 
+Se a migration 35611 estiver instalada, execute primeiro
+`supabase/rollbacks/20261030035611_durable_job_audit_history_v1.sql`. Ela fecha o
+consumidor, verifica corpos/metadata e conserva eventos e projeções de audit.
+Depois, se a corretiva 34415 estiver instalada, execute seu rollback
+`supabase/rollbacks/20261030034415_durable_worker_principal_dependencies_v1.sql`.
+Ele verifica os cinco corpos/metadata e a view, restaura o seal anterior e
+preserva o journal suplementar. Só então o rollback 24759 aceita a restauração
+original; a cadeia inteira foi testada com outerROLLBACK no staging.
+
 O arquivo `supabase/rollbacks/20261030024759_durable_file_jobs_v1.sql` implementa
 essa restauração: verifica definição, proprietário, ACL e demais metadados,
 desagenda o consumidor e preserva todas as tabelas/bytes/recibos. Um trabalho
@@ -194,10 +250,23 @@ Isso inclui seu estado anterior conhecido de status inválido; não mascara essa
 condição preexistente. O rollback é testado isoladamente e não foi executado em
 produção.
 
+A ordenação do monitor tem rollback próprio, sem drenar ou alterar trabalhos:
+`supabase/rollbacks/20261030140421_durable_job_monitor_priority_v1.sql`.
+Ele restaura só o corpo auditado da listagem, com o catálogo/ACL anterior intacto.
+Os atributos DOM `data-file-job-*` apenas refletem job, estado, fase, token,
+progresso e timestamps já retornados ao usuário autorizado; não geram progresso
+ou horário no cliente.
+
 ## Limites da evidência
 
 `node tests/durable-file-jobs/database.mjs` executa funções canônicas capturadas em
-PostgreSQL PGlite isolado com dados sintéticos. Os limites de Auth, enrollment de
+PostgreSQL PGlite isolado com dados sintéticos. O resultado atual é 204
+verificações em 19 matrizes, incluindo a view e o guard reais que demonstraram
+a falha headless no staging antes da corretiva. Também usa a definição real de
+`auth.role()`, o trigger de workspace real no audit e o FK Auth com ON DELETE SET
+NULL. Retentativa automática seguida de sucesso, parada por outro ator,
+idempotência da parada, exclusão do autor e a cadeia dos três rollbacks preservam
+o histórico e os efeitos confirmados. Os limites de Auth, enrollment de
 ownership e geração de capas são seams explícitas do fixture; Storage remoto,
 cron real, pool, gateway, custos e capacidade sustentada não são medidos por esse
 teste. Os testes de frontend verificam transferência, recibos, retomada e a
@@ -205,3 +274,34 @@ preservação do fluxo legado. As definições reais dos validadores e leitores 
 coleta são exercitadas antes/depois da ponte, com comparação integral dos
 payloads e negativas de setor. A aceitação das 100 máquinas depende do harness de
 homologação e de ensaios autenticados independentes de 30 e 60 minutos.
+
+O canário funcional real está registrado em
+`docs/performance/evidence-20261029-100-machines/durable-functional-canary.json`.
+Ele conserva 3 lotes/18 peças, 15 complementos concluídos e 3 faltantes/pedidos,
+sem leituras de operador, produção, Expedição, substitutas físicas ou UID
+repetido. Oito jobs terminaram (3 PCP e 5 revisões CSV), com 6 eventos privados e
+6 projeções de audit. Inclui duas sessões/autores para a mesma confirmação,
+negação do runner legado/setor alheio, lease/token, revogação efetiva e retomada,
+ACK cujo corpo foi descartado antes de leitura e recuperação do recibo pelo lote.
+O namespace `/fault-` é separado explicitamente do ensaio nominal antes de seu
+início; originais, versões, recibos e efeitos permanecem no staging. Esses testes
+funcionais não certificam capacidade sustentada nem latência de renderização.
+
+A regressão de monitoramento semeia 25 trabalhos ainda recebendo e conclui outros
+25 pelo motor PCP real do fixture. O job aceito antigo permanece no topo da
+primeira página, mantendo isolamento por conta/setor. A suíte também pode
+incluir as otimizações de leitura sem modificar seus arquivos:
+
+```sh
+LEOFLOW_READABLE_PLAN_MIGRATION=supabase/migrations/20261030134618_consultation_readable_lots_plan_v2.sql \
+LEOFLOW_READABLE_PLAN_ROLLBACK=supabase/rollbacks/20261030134618_consultation_readable_lots_plan_v2.sql \
+LEOFLOW_READABLE_ORDERS_MIGRATION=supabase/migrations/20261030141636_consultation_readable_orders_plan_v2.sql \
+LEOFLOW_READABLE_ORDERS_ROLLBACK=supabase/rollbacks/20261030141636_consultation_readable_orders_plan_v2.sql \
+node tests/durable-file-jobs/database.mjs
+```
+
+Essa combinação passou 204 verificações, incluindo os suplementos de journal,
+as alterações explícitas de proconfig e a restauração de todos os contratos na
+ordem inversa. As migrations aplicadas continuam imutáveis; os números de versão
+produzidos pelo plugin de implantação estão mapeados ao SHA de cada arquivo no
+artefato do canário. Nenhuma dessas alterações foi aplicada à produção.

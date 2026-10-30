@@ -16,17 +16,24 @@ export function usePagedConsultation({ enabled, sector, kind, id, summary, missi
   const canonicalTotals = filters.category === 'all' && filters.status === 'all'
     && !String(filters.measureSearch || '').trim() && !String(filters.descriptionSearch || '').trim();
   const includeTotals = page === 1 && !canonicalTotals;
+  const seededPage = enabled && page === 1 && canonicalTotals && filters.population === 'original'
+    && summary?.initial_missing === Boolean(missingOnly) && pageSize === (missingOnly ? 3 : 50)
+    && summary?.initial_page?.revision === summary.revision ? summary.initial_page : undefined;
   const queryKey = ['order-consultation-page', scope, after];
   const revisionQuery = useQuery({
     queryKey: ['order-consultation-revision', sector?.accountId, sector?.id, sector?.generation, kind, id, summary?.revision],
     queryFn: async ({ signal }) => { await assertOrderConsultationRevision({ kind, id, revision: summary.revision }, sector.id, signal); return true; },
     enabled: Boolean(enabled && summary?.found && summary.revision != null), retry: false,
+    // Resource revisions are the bounded fallback when a realtime message is
+    // lost. Poll only this small contract; pages and summaries stay demand-led.
     staleTime: 30000, gcTime: 120000, refetchOnWindowFocus: false,
+    refetchInterval: refreshBudget, refetchIntervalInBackground: false,
     meta: { revisionTracked: true, minRefreshIntervalMs: refreshBudget, recoveryStaleTimeMs: 15000,
       consultationRevision: { kind, id, sectorId: sector?.id } },
   });
   const query = useQuery({
     queryKey,
+    initialData: seededPage,
     queryFn: ({ signal }) => missingOnly
       ? loadOrderConsultationMissingPage({ id, revision: summary.revision, after, pageSize, filters, includeTotals }, sector.id, signal)
       : loadOrderConsultationPage({ kind, id, revision: summary.revision, after, pageSize, filters, includeTotals }, sector.id, signal),

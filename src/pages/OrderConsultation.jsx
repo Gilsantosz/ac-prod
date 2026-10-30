@@ -15,11 +15,12 @@ import {
   isConsultationTarget,
   buildConsultationView, filterConsultationRows,
 } from '@/lib/orderConsultationModel.mjs';
-import { searchOrderConsultation, loadOrderConsultation, loadOrderConsultationSummary, listOngoingConsultationLots } from '@/lib/orderConsultationService';
+import { searchOrderConsultation, loadOrderConsultation, loadOrderConsultationInitial, listOngoingConsultationLots } from '@/lib/orderConsultationService';
 import { usePagedConsultation } from '@/hooks/usePagedConsultation';
 import { loadConsultationRevisionDocument } from '@/lib/consultationRevisionDocument';
 import { exportOrderConsultationPdf } from '@/lib/exportOrderConsultation';
 import { exportPieceLabels } from '@/lib/exportPieceLabels';
+import { reserveConsultationPdfViewer } from '@/lib/consultationPdfViewer';
 import ExternalPackagingPanel from '@/components/consultation/ExternalPackagingPanel';
 import ConsultationBatchCompletion from '@/components/consultation/ConsultationBatchCompletion';
 import { PIECE_LABEL_FORMAT } from '@/lib/pieceLabelFormat.mjs';
@@ -82,6 +83,7 @@ export default function OrderConsultation() {
   const [selectedPopulation, setPopulation] = useState('original');
   const [page, setPage] = useState(1);
   const [pieceId, setPieceId] = useState(null);
+  const [pieceDetailRevision, setPieceDetailRevision] = useState(null);
   const autoDetail = useRef(null);
   const [selection, setSelection] = useState({ scope: null, ids: [] });
   const [exporting, setExporting] = useState(false);
@@ -146,7 +148,7 @@ export default function OrderConsultation() {
   });
   const detail = useQuery({
     queryKey: ['order-consultation', sector?.id, sector?.generation, kind, id, ...(fromPcp ? ['pcp'] : []), ...(pagedReads ? ['paged-v2', sector?.accountId] : [])],
-    queryFn: ({ signal }) => (pagedReads ? loadOrderConsultationSummary : loadOrderConsultation)({kind,id,...(fromPcp ? {source:'pcp'} : {})}, sector.id, signal),
+    queryFn: ({ signal }) => (pagedReads ? loadOrderConsultationInitial : loadOrderConsultation)({kind,id,...(fromPcp ? {source:'pcp'} : {})}, sector.id, signal),
     enabled: Boolean(sector?.id && validTarget), retry: retryConsultationRead, retryDelay: consultationReadRetryDelay, staleTime: 15000, gcTime: 120000,
     refetchOnWindowFocus: false,
     meta: { manualRecoveryOnError: true, minRefreshIntervalMs: 10_000 },
@@ -230,9 +232,13 @@ export default function OrderConsultation() {
     queryFn: ({ signal }) => loadConsultationRevisionDocument({ target: { kind, id, ...(fromPcp ? { source: 'pcp' } : {}) },
       sectorId: sector.id, revision: detail.data.revision, missingOnly, importId: missingSelection?.import_id,
       filters: { category, status, population, measureSearch, descriptionSearch }, selection: [pieceId] }, signal),
-    enabled: Boolean(pagedReads && pieceId && detail.data?.found), retry: false, staleTime: 0, gcTime: 0,
+    enabled: Boolean(pagedReads && pieceId && detail.data?.found && pieceDetailRevision === detail.data.revision), retry: false, staleTime: 0, gcTime: 0,
   });
-  const selectedPiece = fullPiece.data?.snapshot.rows.find(row => row.id === pieceId) || rows.find(row => row.id === pieceId);
+  const detailRevisionMatches = !pagedReads || pieceDetailRevision === detail.data?.revision;
+  const selectedPiece = detailRevisionMatches ? fullPiece.data?.snapshot.rows.find(row => row.id === pieceId) || rows.find(row => row.id === pieceId) : null;
+  useEffect(() => {
+    if (pagedReads && pieceId && !detailRevisionMatches) setPieceId(null);
+  }, [pagedReads, pieceId, detailRevisionMatches]);
   useEffect(() => {
     const request = `${sector?.id}:${sector?.generation}:${kind}:${id}`;
     if (params.get('detail') !== '1' || kind !== 'piece' || !snapshotMatchesTarget || !rows.some(row => row.id === id) || autoDetail.current === request) return;
@@ -382,20 +388,28 @@ export default function OrderConsultation() {
   const exportPdf = async (print, ids = null) => {
     if (!canExport || exportLock.current) return;
     const operationScope = selectionScope;
+    const viewer = print ? reserveConsultationPdfViewer() : null;
+    let viewerPassed = false;
     exportLock.current = true; setExporting(true); setExportFeedback(null);
     try {
       const complete = await resolveDocument(ids);
       if (operationScope !== currentSelectionScope.current) return;
-      const result = await exportOrderConsultationPdf(documentInput(complete, complete.ids), { print });
+      const result = await exportOrderConsultationPdf(documentInput(complete, complete.ids), { print, ...(print ? { viewer } : {}) });
+      viewerPassed = true;
       if (operationScope !== currentSelectionScope.current) return;
       setExportFeedback({ message: `PDF A4 vertical com ${number(result.records)} registros ${ids === null ? 'do filtro' : 'selecionados'}. ${result.printed ? 'Aberto para impressão.' : print ? 'A janela de impressão foi bloqueada ou fechada. O PDF foi baixado para impressão.' : 'Download concluído.'}` });
     } catch (error) {
       if (operationScope === currentSelectionScope.current) setExportFeedback({ error: true, message: error?.message || 'Não foi possível gerar o PDF. Tente novamente.' });
-    } finally { exportLock.current = false; setExporting(false); }
+    } finally {
+      if (viewer && !viewer.closed && !viewerPassed) viewer.close();
+      exportLock.current = false; setExporting(false);
+    }
   };
   const exportLabels = async (print, ids = null, review = null) => {
     if (!canExport || exportLock.current) return;
     const operationScope = selectionScope;
+    const viewer = print ? reserveConsultationPdfViewer() : null;
+    let viewerPassed = false;
     exportLock.current = true; setExporting(true); setExportFeedback(null);
     try {
       const complete = await resolveDocument(ids);
@@ -417,13 +431,18 @@ export default function OrderConsultation() {
         return;
       }
       const result = await exportPieceLabels(input, { start, end, print, feedOrientation,
+        ...(print ? { viewer } : {}),
         ...(referenceRows.length ? { allowDocumentedReferences: true, referenceMeasurements: review.measurements } : {}) });
+      viewerPassed = true;
       if (operationScope !== currentSelectionScope.current) return;
       const pageFormat = result.pageFormat || pieceLabelPageFormat(feedOrientation);
       setExportFeedback({ message: `${number(result.records)} etiqueta(s) vetorial(is) de ${PIECE_LABEL_FORMAT.label}. ${result.printed ? `PDF aberto em nova aba, uma etiqueta por página de ${pageFormat.label}. No PDF, clique em Imprimir e escolha a Zebra, o papel correspondente e Tamanho real / 100%, sem rotação adicional.` : 'Download concluído.'}${result.warnings?.length ? ` Atenção: ${result.warnings.length} aviso(s) de desenho; foi usado esquema dimensional nas peças sem desenho disponível.` : ''}` });
     } catch (error) {
       if (operationScope === currentSelectionScope.current) setExportFeedback({ error: true, message: error?.message || 'Não foi possível gerar as etiquetas. Tente novamente.' });
-    } finally { exportLock.current = false; setExporting(false); }
+    } finally {
+      if (viewer && !viewer.closed && !viewerPassed) viewer.close();
+      exportLock.current = false; setExporting(false);
+    }
   };
   const openLabels = async () => {
     if (!canExport || exportLock.current) return;
@@ -627,7 +646,7 @@ export default function OrderConsultation() {
             <td className="block px-4 py-2 text-xs md:table-cell md:whitespace-nowrap md:py-3">{formatConsultationMeasures(piece)}<p className="mt-1 text-muted-foreground">Qtd.: {piece.quantity ?? '—'}</p></td>
             <td className="block min-w-0 px-4 py-2 md:table-cell md:max-w-xs md:py-3"><PieceTags piece={piece} /></td>
             <td className="block px-4 py-2 md:table-cell md:py-3"><Badge variant="outline" className={cn('whitespace-nowrap',piece.progress.state==='blocked' && 'border-destructive/30 text-destructive',piece.progress.state==='completed' && 'border-emerald-500/30 text-emerald-700 dark:text-emerald-300')}>{piece.is_documented_missing ? 'Faltante informado no CSV' : STATE_LABELS[piece.progress.state]}</Badge></td>
-            <td className="block px-4 py-2 text-right md:table-cell md:py-3 md:text-left"><Button variant="ghost" size="sm" aria-label={`Ver detalhes da peça ${piece.is_documented_missing ? `${piece.source_item_code || 'CSV'} · linha ${piece.source_row}` : piece.traceability_code || piece.id}`} onClick={() => { setPieceId(piece.id); setExportFeedback(null); }}>Detalhes<ArrowUpRight className="ml-1 h-3.5 w-3.5" /></Button></td>
+            <td className="block px-4 py-2 text-right md:table-cell md:py-3 md:text-left"><Button variant="ghost" size="sm" aria-label={`Ver detalhes da peça ${piece.is_documented_missing ? `${piece.source_item_code || 'CSV'} · linha ${piece.source_row}` : piece.traceability_code || piece.id}`} onClick={() => { setPieceDetailRevision(detail.data?.revision ?? null); setPieceId(piece.id); setExportFeedback(null); }}>Detalhes<ArrowUpRight className="ml-1 h-3.5 w-3.5" /></Button></td>
           </tr>)}</tbody>
         </table></div>
         {!rows.length && <p role="status" className="p-8 text-center text-sm text-muted-foreground">{data.page_pending ? 'Conferindo os resultados deste filtro na revisão selecionada…' : 'Nenhuma peça ativa neste filtro. Os totais acima consideram toda a composição selecionada.'}</p>}

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks=vi.hoisted(()=>({rpc:vi.fn(),scope:{id:'10000000-0000-4000-8000-000000009002',accountId:'account-a',generation:1},reply:null}));
 vi.mock('@/lib/supabaseClient',()=>({supabase:{rpc:mocks.rpc}}));
 vi.mock('@/lib/sectorWorkspaceRuntime.mjs',()=>({getWorkspaceContext:()=>mocks.scope}));
-import { assertOrderConsultationRevision,loadOrderConsultationMissingPage,loadOrderConsultationPage,loadOrderConsultationSummary } from './orderConsultationService.js';
+import { assertOrderConsultationRevision,loadOrderConsultationInitial,loadOrderConsultationMissingPage,loadOrderConsultationPage,loadOrderConsultationSummary } from './orderConsultationService.js';
 const id=n=>'10000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const sector=id(9002),batch=id(9001),revision='12.2.actor-sector-hash';
 const base=()=>({version:2,found:true,sector_id:sector,revision});
@@ -18,6 +18,43 @@ describe('server-paginated consultation contracts',()=>{
   expect(result.target).toMatchObject({kind:'general_lot',id:batch,code:'015940'});expect(result.rows).toEqual([]);
   expect(result.summary_by_population.original.quantity).toBe(1);expect(mocks.rpc).toHaveBeenCalledTimes(1);
   expect(mocks.rpc).toHaveBeenCalledWith('get_order_consultation_summary_v2',{p_kind:'general_lot',p_target_id:batch});
+ });
+ it('loads the normalized summary and default physical first page in one revision-bound RPC',async()=>{
+  const piece={id:id(1),piece_name:'RÉGUA 500X150X18MM',quantity:1,is_active:true,is_replacement:false};
+  mocks.reply={data:{...base(),context:{kind:'general_lot',id:batch,record:{id:batch,general_lot_code:'015940'},lots:[],orders:[],batches:[]},
+   summary_by_population:{original:summary(),replacement:summary()},missing_summary_by_population:null,official_import:null,
+   initial_missing:false,initial_page:{...base(),rows:[piece],has_more:false,next_after:null,filtered_records:1,filtered_quantity:1}}};
+  const result=await loadOrderConsultationInitial({kind:'general_lot',id:batch},sector);
+  expect(result.target.code).toBe('015940');expect(result.initial_page.rows[0].classification).toBeTruthy();
+  expect(result.initial_page.revision).toBe(result.revision);expect(result.rows).toEqual([]);
+  expect(mocks.rpc).toHaveBeenCalledTimes(1);
+  expect(mocks.rpc).toHaveBeenCalledWith('get_order_consultation_initial_v2',{p_kind:'general_lot',p_target_id:batch,p_limit:50,p_missing_limit:3});
+ });
+ it('opens an official zero-row missing declaration from metadata and its small empty initial page',async()=>{
+  const zero={...summary(),quantity:0,records:0,original_quantity:0};
+  mocks.reply={data:{...base(),context:{kind:'general_lot',id:batch,record:{id:batch},lots:[],orders:[],batches:[]},
+   summary_by_population:{original:summary(),replacement:summary()},missing_summary_by_population:{original:zero,replacement:zero},
+   official_import:{id:id(9007),state:'completed',source_item_count:0,source_quantity_total:0},missing_access_denied:false,
+   initial_missing:true,initial_page:{...base(),rows:[],has_more:false,next_after:null,filtered_records:0,filtered_quantity:0}}};
+  const result=await loadOrderConsultationInitial({kind:'general_lot',id:batch},sector);
+  expect(result.initial_missing).toBe(true);expect(result.initial_page.rows).toEqual([]);expect(mocks.rpc).toHaveBeenCalledTimes(1);
+ });
+ it('rejects an initial page from another revision or inconsistent global totals',async()=>{
+  const data={...base(),context:{kind:'general_lot',id:batch,record:{id:batch},lots:[],orders:[],batches:[]},
+   summary_by_population:{original:summary(),replacement:summary()},missing_summary_by_population:null,official_import:null,
+   initial_missing:false,initial_page:{...base(),revision:'stale',rows:[],has_more:false,next_after:null,filtered_records:1,filtered_quantity:1}};
+  mocks.reply={data};await expect(loadOrderConsultationInitial({kind:'general_lot',id:batch},sector)).rejects.toThrow('página');
+  data.initial_page.revision=revision;data.initial_page.filtered_quantity=2;
+  await expect(loadOrderConsultationInitial({kind:'general_lot',id:batch},sector)).rejects.toThrow('totais');
+ });
+ it('keeps not-found and closed-history results without an initial page',async()=>{
+  mocks.reply={data:{version:2,found:false,sector_id:sector,initial_missing:false,initial_page:null}};
+  expect((await loadOrderConsultationInitial({kind:'general_lot',id:batch},sector)).initial_page).toBeNull();
+  mocks.reply={data:{...base(),context:{kind:'general_lot',id:batch,record:{id:batch,production_closed_at:'2026-10-29T12:00:00Z'},lots:[],orders:[],batches:[]},
+   summary_by_population:{original:summary(),replacement:summary()},missing_summary_by_population:null,official_import:null,
+   initial_missing:false,initial_page:{...base(),rows:[],has_more:false,next_after:null,filtered_records:1,filtered_quantity:1}}};
+  const closed=await loadOrderConsultationInitial({kind:'general_lot',id:batch},sector);
+  expect(closed.found).toBe(false);expect(closed.initial_page).toBeNull();
  });
  it('keeps UUID cursor order and tells subsequent pages to skip repeated exact totals',async()=>{
   const piece=n=>({id:id(n),traceability_code:String(100-n).padStart(8,'0'),piece_name:'RÉGUA 500X150.75X18MM',quantity:1,is_active:true,route_steps:['cut'],completed_steps:[],is_replacement:false});

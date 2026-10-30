@@ -441,6 +441,19 @@
       }
     ]
   },
+  "staging_follow_up": {
+    "checked_at": "2026-10-30T13:26:31.991475Z",
+    "project_ref": "smnsihksrhzbkhcbdjfu",
+    "branch_name": "capacity-test",
+    "generation": 1,
+    "enabled": true,
+    "capture_enabled": true,
+    "pieces": 53142,
+    "features": 53142,
+    "historical_management_404_resolved_by_direct_sql": true,
+    "production_changed": false,
+    "capacity_status": "NO-GO pending new authenticated and mixed tests; earlier 10-reader diagnostic had 120 summary timeouts."
+  },
   "limitations": [
     "Historical logs span deployments and do not identify concurrent authenticated-session counts.",
     "Point activity is not historical lock evidence or capacity certification.",

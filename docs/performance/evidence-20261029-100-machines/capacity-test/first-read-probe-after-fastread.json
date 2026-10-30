@@ -1,0 +1,116 @@
+{
+  "project_ref": "smnsihksrhzbkhcbdjfu",
+  "implementation_sha": "5a900369848642d4613e85975b2d11d70df53e3e",
+  "recorded_at": "2026-10-30T13:40:41.063Z",
+  "profile": "first_single_reader_smoke_after_fastread_page50",
+  "original_pieces_per_sector": 1000,
+  "concurrency": 1,
+  "results": [
+    {
+      "operation": "get_order_consultation_summary_v2",
+      "http_status": 200,
+      "ms": 2404.93,
+      "response_bytes": 2435,
+      "server_code": null,
+      "actor": "reader-001",
+      "sector": "A",
+      "original_records": 1000,
+      "original_quantity": 1000
+    },
+    {
+      "operation": "list_order_consultation_pieces_v2",
+      "http_status": 200,
+      "ms": 2178.33,
+      "response_bytes": 66152,
+      "server_code": null,
+      "actor": "reader-001",
+      "sector": "A",
+      "rows": 50,
+      "same_revision": true
+    },
+    {
+      "operation": "list_order_consultation_missing_v2",
+      "http_status": 200,
+      "ms": 291.13,
+      "response_bytes": 240,
+      "server_code": null,
+      "actor": "reader-001",
+      "sector": "A",
+      "rows": 0,
+      "same_revision": true
+    },
+    {
+      "operation": "get_order_consultation_summary_v2",
+      "http_status": 200,
+      "ms": 207.45,
+      "response_bytes": 83,
+      "server_code": null,
+      "actor": "reader-001",
+      "sector": "A",
+      "expected_other_sector_denial": true,
+      "denied": true
+    },
+    {
+      "operation": "get_order_consultation_summary_v2",
+      "http_status": 200,
+      "ms": 1822,
+      "response_bytes": 2440,
+      "server_code": null,
+      "actor": "reader-051",
+      "sector": "B",
+      "original_records": 1000,
+      "original_quantity": 1000
+    },
+    {
+      "operation": "list_order_consultation_pieces_v2",
+      "http_status": 200,
+      "ms": 1977.75,
+      "response_bytes": 66163,
+      "server_code": null,
+      "actor": "reader-051",
+      "sector": "B",
+      "rows": 50,
+      "same_revision": true
+    },
+    {
+      "operation": "list_order_consultation_missing_v2",
+      "http_status": 200,
+      "ms": 246.3,
+      "response_bytes": 240,
+      "server_code": null,
+      "actor": "reader-051",
+      "sector": "B",
+      "rows": 0,
+      "same_revision": true
+    },
+    {
+      "operation": "get_order_consultation_summary_v2",
+      "http_status": 200,
+      "ms": 180.84,
+      "response_bytes": 83,
+      "server_code": null,
+      "actor": "reader-051",
+      "sector": "B",
+      "expected_other_sector_denial": true,
+      "denied": true
+    }
+  ],
+  "production_writes": false,
+  "capacity_certification": false,
+  "limitations": [
+    "Isolated point measurements after staging fast-read migrations; not a sustained baseline or a 100-session capacity claim. Implementation SHA is the committed base; schema corrections are recorded separately."
+  ],
+  "source_tree_dirty": true,
+  "probe_script_sha256": "ba3f250eb0531a3f0a855ea73ae16518bee0ccc42577c37e8c0b403cf972d7b6",
+  "installed_schema_corrections": [
+    {
+      "path": "supabase/migrations/20261030132926_consultation_parent_reads_v2.sql",
+      "sha256": "49787f97f2d3f4ee0a2adab0b9d1a25f243fc2c72f133a8c134e33653f2b2732"
+    },
+    {
+      "path": "supabase/migrations/20261030133315_consultation_workspace_predicate_v2.sql",
+      "sha256": "80a485613ae40532476add91f324006718f811ed84cfbea7eb67867650e968db"
+    }
+  ],
+  "isolation_window": "Supabase agent held EXPLAIN and no load generator or producer was active; point measurements only."
+}

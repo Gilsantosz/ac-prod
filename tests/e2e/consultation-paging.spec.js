@@ -27,12 +27,16 @@ for (const width of [1280, 390]) test(`consulta paginada ${width}: totais, curso
     if (name === 'file_processing_capabilities_v1') return json({ contract_version: 1, external: false, pcp: false });
     if (['get_external_packaging_v1', 'get_external_packaging_status_v2'].includes(name)) return json({ batch_id: batch, sector_id: LSM, latest: null, active: null, history: [], rows: [], can_mutate: false });
     if (name === 'get_order_consultation_revision_v2') return json({ version: 2, found: true, sector_id: LSM, revision: '1.0.synthetic' });
-    if (name === 'get_order_consultation_summary_v2') {
+    if (['get_order_consultation_summary_v2', 'get_order_consultation_initial_v2'].includes(name)) {
       calls.push({ name });
       const record = { id: batch, general_lot_code: 'SYNTH-100', file_name: 'synthetic.csv' };
       return json({ version: 2, found: true, sector_id: LSM, revision: '1.0.synthetic', as_of: '2026-10-29T20:00:00Z',
         context: { kind: 'general_lot', id: batch, record, lots: [], orders: [], batches: [record] },
-        summary_by_population: summaries, missing_summary_by_population: null, official_import: null });
+        summary_by_population: summaries, missing_summary_by_population: null, official_import: null,
+        ...(name === 'get_order_consultation_initial_v2' ? { initial_missing: false, initial_page: {
+          version: 2, found: true, sector_id: LSM, revision: '1.0.synthetic', rows: pieces.slice(0, 50),
+          filtered_records: pieces.length, filtered_quantity: pieces.length, has_more: true, next_after: id(50),
+        } } : {}) });
     }
     if (name === 'list_order_consultation_pieces_v2') {
       calls.push({ name, args });
@@ -52,6 +56,8 @@ for (const width of [1280, 390]) test(`consulta paginada ${width}: totais, curso
   });
   await page.goto(`consulta-pedidos?kind=general_lot&id=${batch}`);
   await expect(page.getByLabel('Selecionar peça 00000001', { exact: true })).toBeVisible();
+  expect(calls.filter(call => call.name === 'get_order_consultation_initial_v2')).toHaveLength(1);
+  expect(calls.filter(call => call.name === 'list_order_consultation_pieces_v2')).toHaveLength(0);
   await page.evaluate(() => {
     window.__consultationLongTasks = [];
     new PerformanceObserver(list => { window.__consultationLongTasks.push(...list.getEntries().map(entry => entry.duration)); }).observe({ type: 'longtask', buffered: false });

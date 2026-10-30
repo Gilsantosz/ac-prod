@@ -1,0 +1,14 @@
+{
+  "checked_at": "2026-10-30 13:55:44.456447+00",
+  "source_md5": "3c19c05c4214818324065c6a5645a445",
+  "definition_md5": "3f9fb788cba948304eb7bb7babb500b6",
+  "configuration": [
+    "search_path=pg_catalog, public",
+    "plan_cache_mode=force_generic_plan"
+  ],
+  "worker_contract": true,
+  "status_contract": true,
+  "details_contract": true,
+  "parent_journal_reconciled": true,
+  "supplemental_snapshots_preserved": true
+}

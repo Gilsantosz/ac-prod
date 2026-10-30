@@ -268,6 +268,15 @@ describe('Etiquetas PDF vetoriais', () => {
     expect(preview.body.textContent).not.toContain('<img');
     expect(pdfPage(mocks.docs[0])).toContain('<img src=x onerror=alert\\(1\\)>');
   });
+  it('uses a click-reserved tab without attempting another popup after the asynchronous source read', async () => {
+    const viewer = { document: document.implementation.createHTMLDocument('reserved'), closed: false,
+      close: vi.fn(), location: { replace: vi.fn() } };
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    const result = await exportPieceLabels(input(), { print: true, viewer });
+    expect(result.printed).toBe(true); expect(open).not.toHaveBeenCalled();
+    expect(viewer.location.replace).toHaveBeenCalledWith('blob:http://localhost/etiquetas');
+    expect(mocks.docs[0].save).not.toHaveBeenCalled();
+  });
   it('refuses to open the PDF if the sector changes while it is generated', async () => {
     sectorRuntime.enable(); const context = sectorRuntime.activate(sector);
     const preview = document.implementation.createHTMLDocument('preview');

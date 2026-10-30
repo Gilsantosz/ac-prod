@@ -227,14 +227,16 @@ export async function createPieceLabelPrintPages(labels, documentRef) {
   return pages;
 }
 
-export async function exportPieceLabels(input, { start = 1, end, print = false, feedOrientation = 'wide', allowDocumentedReferences = false, referenceMeasurements = {} } = {}) {
+export async function exportPieceLabels(input, { start = 1, end, print = false, feedOrientation = 'wide', allowDocumentedReferences = false, referenceMeasurements = {}, viewer: reservedViewer } = {}) {
   const assertWorkspace = beginWorkspaceExport();
   const context = getWorkspaceContext();
   if (context && (context.id !== input.sector?.id || context.generation !== input.sector?.generation)) throw workspaceError();
   const pageFormat = pieceLabelPageFormat(feedOrientation);
   const selection = selectPieceLabels(input, { start, end, allowDocumentedReferences, referenceMeasurements });
   const filename = selection.filename.replace(`etiquetas-${PIECE_LABEL_FORMAT.width}x${PIECE_LABEL_FORMAT.height}-`, `etiquetas-${pageFormat.width}x${pageFormat.height}-`);
-  const viewer = print && typeof window !== 'undefined' ? window.open('about:blank', '_blank') : null;
+  const viewer = print ? reservedViewer === undefined
+    ? typeof window !== 'undefined' ? window.open('about:blank', '_blank') : null
+    : reservedViewer : null;
   try {
     if (print && !viewer) throw new Error('Permita a abertura da nova aba com o PDF para escolher a impressora. Nenhum arquivo foi baixado.');
     if (viewer) { viewer.opener = null; viewer.document.title = `Preparando PDF de etiquetas ${PIECE_LABEL_FORMAT.label}`; viewer.document.body.textContent = 'Preparando PDF com os dados reais das peças…'; }

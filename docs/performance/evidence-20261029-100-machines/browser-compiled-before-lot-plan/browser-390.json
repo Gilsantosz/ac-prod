@@ -1,0 +1,186 @@
+{
+  "format": "leoflow-integrated-browser-v1",
+  "recorded_at": "2026-10-30T13:49:33.371Z",
+  "project_ref": "smnsihksrhzbkhcbdjfu",
+  "alias": "reader-151",
+  "subject": "5ac822e7-213b-4545-a6ff-4c81a95aa2cb",
+  "session": "00c323f0-ec06-4561-a0a6-1ada294f0c12",
+  "batch_id": "f8bd774a-c920-45f4-b4d4-4cfaaa590cbc",
+  "sector_id": "245d5758-7f36-460b-a717-1eaaef2d9430",
+  "width": 390,
+  "run_id": "compiled-read-probe",
+  "source_sha": "5a900369848642d4613e85975b2d11d70df53e3e",
+  "source_tree_dirty": true,
+  "source_fingerprint": "fa31d2c900f021baa3aebd799eafcbb5ebe7bcf2ff39d417a72b77e3544e3025",
+  "frontend_mode": "compiled_static_preview",
+  "real_authenticated_api": true,
+  "intercepted_backend": false,
+  "production_writes": false,
+  "simultaneous_load_report": null,
+  "observed_duration_ms": 8460,
+  "iterations": 1,
+  "first_screen_ms": 4506,
+  "interaction_measurement": "DOM event to second animation frame; includes local update/paint, excludes remote-result completion",
+  "interaction_samples_ms": [
+    23.899999998509884,
+    10.799999997019768,
+    29.099999994039536,
+    17.5,
+    28.100000001490116,
+    15.799999997019768,
+    111.70000000298023,
+    101.10000000149012,
+    26.19999999552965,
+    46.100000001490116
+  ],
+  "interaction_p95_ms": 111.70000000298023,
+  "long_tasks_ms": [],
+  "heap_bytes": 17324266,
+  "viewport_overflow": false,
+  "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.7827.55 Safari/537.36",
+  "requests": [
+    {
+      "endpoint": "profiles",
+      "status": 200,
+      "bytes": 939,
+      "duration_ms": 206.202,
+      "started_at": "2026-10-30T13:49:19.018Z"
+    },
+    {
+      "endpoint": "system_settings",
+      "status": 200,
+      "bytes": 2,
+      "duration_ms": 173.97,
+      "started_at": "2026-10-30T13:49:19.229Z"
+    },
+    {
+      "endpoint": "list_sectors_v1",
+      "status": 200,
+      "bytes": 747,
+      "duration_ms": 176.948,
+      "started_at": "2026-10-30T13:49:19.422Z"
+    },
+    {
+      "endpoint": "get_workspace_release_v1",
+      "status": 200,
+      "bytes": 1875,
+      "duration_ms": 162.515,
+      "started_at": "2026-10-30T13:49:19.606Z"
+    },
+    {
+      "endpoint": "get_active_sector_context_v1",
+      "status": 200,
+      "bytes": 535,
+      "duration_ms": 168.352,
+      "started_at": "2026-10-30T13:49:19.778Z"
+    },
+    {
+      "endpoint": "get_mes_dashboard_alerts_v1",
+      "status": 200,
+      "bytes": 0,
+      "duration_ms": 267.376,
+      "started_at": "2026-10-30T13:49:20.086Z"
+    },
+    {
+      "endpoint": "get_production_refresh_transport_v1",
+      "status": 200,
+      "bytes": 33,
+      "duration_ms": 287.179,
+      "started_at": "2026-10-30T13:49:20.085Z"
+    },
+    {
+      "endpoint": "get_sector_access_status_v1",
+      "status": 200,
+      "bytes": 188,
+      "duration_ms": 188.958,
+      "started_at": "2026-10-30T13:49:20.154Z"
+    },
+    {
+      "endpoint": "list_sectors_v1",
+      "status": 200,
+      "bytes": 747,
+      "duration_ms": 163.849,
+      "started_at": "2026-10-30T13:49:20.353Z"
+    },
+    {
+      "endpoint": "get_external_packaging_status_v2",
+      "status": 200,
+      "bytes": 277,
+      "duration_ms": 181.853,
+      "started_at": "2026-10-30T13:49:20.578Z"
+    },
+    {
+      "endpoint": "get_order_consultation_summary_v2",
+      "status": 200,
+      "bytes": 2440,
+      "duration_ms": 1697.827,
+      "started_at": "2026-10-30T13:49:20.579Z"
+    },
+    {
+      "endpoint": "can_view_order_consultation",
+      "status": 200,
+      "bytes": 4,
+      "duration_ms": 171.094,
+      "started_at": "2026-10-30T13:49:22.345Z"
+    },
+    {
+      "endpoint": "get_external_packaging_status_v2",
+      "status": 200,
+      "bytes": 277,
+      "duration_ms": 206.964,
+      "started_at": "2026-10-30T13:49:22.338Z"
+    },
+    {
+      "endpoint": "get_order_consultation_revision_v2",
+      "status": 200,
+      "bytes": 136,
+      "duration_ms": 380.698,
+      "started_at": "2026-10-30T13:49:22.350Z"
+    },
+    {
+      "endpoint": "list_order_consultation_lots_v1",
+      "status": 200,
+      "bytes": 689,
+      "duration_ms": 834.66,
+      "started_at": "2026-10-30T13:49:22.517Z"
+    },
+    {
+      "endpoint": "can_request_consultation_replacements_v1",
+      "status": 200,
+      "bytes": 4,
+      "duration_ms": 1117.699,
+      "started_at": "2026-10-30T13:49:22.355Z"
+    },
+    {
+      "endpoint": "list_order_consultation_pieces_v2",
+      "status": 200,
+      "bytes": 66163,
+      "duration_ms": 2382.009,
+      "started_at": "2026-10-30T13:49:22.353Z"
+    },
+    {
+      "endpoint": "get_order_consultation_revision_v2",
+      "status": 200,
+      "bytes": 136,
+      "duration_ms": 257.888,
+      "started_at": "2026-10-30T13:49:26.865Z"
+    },
+    {
+      "endpoint": "list_order_consultation_pieces_v2",
+      "status": 200,
+      "bytes": 66153,
+      "duration_ms": 1905.205,
+      "started_at": "2026-10-30T13:49:25.275Z"
+    },
+    {
+      "endpoint": "get_order_consultation_revision_v2",
+      "status": 200,
+      "bytes": 136,
+      "duration_ms": 246.239,
+      "started_at": "2026-10-30T13:49:31.263Z"
+    }
+  ],
+  "page_errors": [],
+  "eager_full_reads": 0,
+  "capacity_certified": false
+}

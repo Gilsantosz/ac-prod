@@ -235,6 +235,15 @@ describe('PDF da consulta com os filtros da página', () => {
     expect(downloaded.printed).toBe(false);
     expect(mocks.docs[1].save).toHaveBeenCalledWith(downloaded.filename);
   });
+  it('uses a tab reserved by the click without opening another popup after the snapshot read', async () => {
+    const viewer = { document: { body: {} }, closed: false, close: vi.fn(), location: { replace: vi.fn() } };
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    vi.stubGlobal('URL', Object.assign(class extends URL {}, { createObjectURL: vi.fn(() => 'blob:reserved-report'), revokeObjectURL: vi.fn() }));
+    const result = await exportOrderConsultationPdf(input(), { print: true, viewer });
+    expect(result.printed).toBe(true); expect(open).not.toHaveBeenCalled();
+    expect(viewer.location.replace).toHaveBeenCalledWith('blob:reserved-report');
+    expect(mocks.docs[0].save).not.toHaveBeenCalled();
+  });
 });
 
 it('mantém código de usinagem separado e não imprime identificação interna como etiqueta física',()=>{

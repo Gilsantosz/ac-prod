@@ -1,0 +1,17 @@
+{
+  "project_ref": "smnsihksrhzbkhcbdjfu",
+  "migration_file": "20261030132926_consultation_parent_reads_v2.sql",
+  "file_sha256": "49787f97f2d3f4ee0a2adab0b9d1a25f243fc2c72f133a8c134e33653f2b2732",
+  "live_version": "20261030133036",
+  "live_name": "consultation_parent_reads_v2",
+  "application": "success",
+  "rollback_preflight": "passed",
+  "status_contract_before_and_after": true,
+  "details_contract_before_and_after": true,
+  "definition_md5_after": "70292293568f53c9b98de07a1a5edf73",
+  "changes_public_rls": false,
+  "keeps_full_unbounded_legacy_path": true,
+  "production_applied": false,
+  "local_sql_checks": 68,
+  "capacity_certified": false
+}

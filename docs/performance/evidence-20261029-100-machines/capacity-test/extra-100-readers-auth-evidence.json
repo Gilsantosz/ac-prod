@@ -1,0 +1,424 @@
+{
+  "project_ref": "smnsihksrhzbkhcbdjfu",
+  "run_tag": "cap100-20261030-extra",
+  "count": 100,
+  "seed_method": "controlled_sql_fixture",
+  "artifact_sha256": {
+    "guard": "b957f10dae0c819c7561af83e7952b0850be3740ca8129bd36d7c166ddf82190",
+    "seed_auth": "94527280bee8d61843254359038095fcf35ebade050945c7e928e653f5c9bb26",
+    "accounts_private": "b977a40091facfa4706cfbec9df51be70133dec222bdd48ca80161fd316ffcd4"
+  },
+  "actors": [
+    {
+      "id": "abd72f08-0023-436e-9f2d-165e60c1d849",
+      "alias": "reader-101"
+    },
+    {
+      "id": "40e08737-bbb3-4450-9819-00173690394c",
+      "alias": "reader-102"
+    },
+    {
+      "id": "ceb98d69-9855-415f-9733-1820f205c624",
+      "alias": "reader-103"
+    },
+    {
+      "id": "47b2b75c-29b1-49d5-91d5-c258203f45fa",
+      "alias": "reader-104"
+    },
+    {
+      "id": "e7144976-9689-41be-84b2-61716b6fef7c",
+      "alias": "reader-105"
+    },
+    {
+      "id": "7d8e15cb-73e3-421c-a9d5-75f3118401a1",
+      "alias": "reader-106"
+    },
+    {
+      "id": "996d1540-3ae4-4a9f-956f-b45e5cfd6633",
+      "alias": "reader-107"
+    },
+    {
+      "id": "5f234c27-fbbd-4d1f-81fc-96f1154b7f5e",
+      "alias": "reader-108"
+    },
+    {
+      "id": "0e41499e-af77-4497-8259-e48313e9cc08",
+      "alias": "reader-109"
+    },
+    {
+      "id": "de48b45c-ef24-4066-ad24-aa3dc624910f",
+      "alias": "reader-110"
+    },
+    {
+      "id": "d63c272c-0e08-4d4b-8dbb-afb409fe4a89",
+      "alias": "reader-111"
+    },
+    {
+      "id": "83f76048-1a98-4c72-9948-55b2d28c16db",
+      "alias": "reader-112"
+    },
+    {
+      "id": "1b52932f-c39f-4b07-9e0d-645a359d86c7",
+      "alias": "reader-113"
+    },
+    {
+      "id": "018e3601-83e6-4307-ba0e-649f772c7095",
+      "alias": "reader-114"
+    },
+    {
+      "id": "530e4ec2-291a-4023-9332-04ba75d876bb",
+      "alias": "reader-115"
+    },
+    {
+      "id": "b9932859-c439-43ea-9d74-81e6c7ec3cc1",
+      "alias": "reader-116"
+    },
+    {
+      "id": "d86b89ae-5c5e-4120-8e40-2537acf5f5a8",
+      "alias": "reader-117"
+    },
+    {
+      "id": "95dac764-062b-48ae-a28f-2fadf72af370",
+      "alias": "reader-118"
+    },
+    {
+      "id": "ce52f2be-563a-495c-8fe8-6637f4d0fdc5",
+      "alias": "reader-119"
+    },
+    {
+      "id": "fb7abd1b-7711-4d60-b993-b120a91022b1",
+      "alias": "reader-120"
+    },
+    {
+      "id": "8801a1bc-2c27-47ac-845b-2f73f3b16d7b",
+      "alias": "reader-121"
+    },
+    {
+      "id": "e88739ad-6358-483f-955a-3961ccbc4738",
+      "alias": "reader-122"
+    },
+    {
+      "id": "2f74852c-4e08-4adb-952d-7a5724454cf3",
+      "alias": "reader-123"
+    },
+    {
+      "id": "98e27a74-93d8-414f-8919-f0d520fbf49e",
+      "alias": "reader-124"
+    },
+    {
+      "id": "7d7c5bc6-ffbd-4586-b2f3-38a7620a214b",
+      "alias": "reader-125"
+    },
+    {
+      "id": "f4f3b6e0-1f09-4143-b1b3-ef9c5f9a5e7b",
+      "alias": "reader-126"
+    },
+    {
+      "id": "0effdda7-3038-4bbb-81ad-48072128eb6d",
+      "alias": "reader-127"
+    },
+    {
+      "id": "2587532a-b99d-4779-99d9-ce49fa0b922e",
+      "alias": "reader-128"
+    },
+    {
+      "id": "d1c35622-8a02-470c-81c8-698616bab935",
+      "alias": "reader-129"
+    },
+    {
+      "id": "14cfd36c-6c19-4b2b-98ac-a1864fe3cb0a",
+      "alias": "reader-130"
+    },
+    {
+      "id": "162a3a75-a738-462a-8e31-91f8a4fa0256",
+      "alias": "reader-131"
+    },
+    {
+      "id": "57ce1f12-1bf3-4eed-af4c-8395a54ef9bf",
+      "alias": "reader-132"
+    },
+    {
+      "id": "d34382ac-7fdd-4d9a-89fd-5b66e0803116",
+      "alias": "reader-133"
+    },
+    {
+      "id": "6205a600-09d0-47c8-9257-eb295c6f746d",
+      "alias": "reader-134"
+    },
+    {
+      "id": "0e14b95f-e08f-42b0-80ed-e4094d15e48b",
+      "alias": "reader-135"
+    },
+    {
+      "id": "1b2a8f5a-5514-4e95-bfa9-b964f984894f",
+      "alias": "reader-136"
+    },
+    {
+      "id": "e16ec272-137e-4cc0-9663-f582f0d3fc84",
+      "alias": "reader-137"
+    },
+    {
+      "id": "ecee0f26-6656-473a-92af-73b7ca440e36",
+      "alias": "reader-138"
+    },
+    {
+      "id": "6b3ba504-2253-4aa4-be61-c7dafbd7ef84",
+      "alias": "reader-139"
+    },
+    {
+      "id": "f9a71d47-1c75-46e4-b025-df867c7724bd",
+      "alias": "reader-140"
+    },
+    {
+      "id": "c46f8b5b-300b-4e9e-9b59-24cb0852df6f",
+      "alias": "reader-141"
+    },
+    {
+      "id": "d10998b9-20e3-4f1d-88ab-5d1412288092",
+      "alias": "reader-142"
+    },
+    {
+      "id": "e1f47c6b-1b59-4448-9b47-a84b4831ee6d",
+      "alias": "reader-143"
+    },
+    {
+      "id": "4efb8fd2-9faf-435c-b310-cb156c183359",
+      "alias": "reader-144"
+    },
+    {
+      "id": "5d0ed42b-5b37-49fc-b61c-cc46fec520fc",
+      "alias": "reader-145"
+    },
+    {
+      "id": "acaafdfd-3ee2-47e8-870a-5ebbbc5aada6",
+      "alias": "reader-146"
+    },
+    {
+      "id": "489074ad-ef76-45bf-be14-d44f8c459745",
+      "alias": "reader-147"
+    },
+    {
+      "id": "958ef42f-c960-4ee1-b6da-bc6c81a5de5c",
+      "alias": "reader-148"
+    },
+    {
+      "id": "dceb1ca3-2c5f-4dec-ad8e-421da999fbd6",
+      "alias": "reader-149"
+    },
+    {
+      "id": "7b083433-aa88-46e7-8db8-0aa3815f6fca",
+      "alias": "reader-150"
+    },
+    {
+      "id": "5ac822e7-213b-4545-a6ff-4c81a95aa2cb",
+      "alias": "reader-151"
+    },
+    {
+      "id": "3e5eaac4-acdc-4c46-bfb9-cc8c1555177d",
+      "alias": "reader-152"
+    },
+    {
+      "id": "f236c757-3d28-494b-99f5-abf16102f22c",
+      "alias": "reader-153"
+    },
+    {
+      "id": "d89c8a13-79ae-449c-bef8-bd521a94154b",
+      "alias": "reader-154"
+    },
+    {
+      "id": "4ebb8745-1da6-4ec9-82d6-fe9bef4dca6b",
+      "alias": "reader-155"
+    },
+    {
+      "id": "773c54e4-390d-4021-a9ec-71b33f71fd24",
+      "alias": "reader-156"
+    },
+    {
+      "id": "2ac6103a-06bc-4f6c-a25d-423ecb7b580e",
+      "alias": "reader-157"
+    },
+    {
+      "id": "33ac05ff-a6e1-47d5-8047-820e9524d2ed",
+      "alias": "reader-158"
+    },
+    {
+      "id": "3d94e960-7c80-4b6b-a4db-e0af192ddd0b",
+      "alias": "reader-159"
+    },
+    {
+      "id": "dd4384e8-43e4-4b5a-b907-1d66b4ddbf1b",
+      "alias": "reader-160"
+    },
+    {
+      "id": "98f1d994-1f92-46f0-804e-c3843793c5b7",
+      "alias": "reader-161"
+    },
+    {
+      "id": "ed89e0a9-9c87-47f2-8fd2-54ce57855257",
+      "alias": "reader-162"
+    },
+    {
+      "id": "77905237-24d8-4231-be64-18da0dde4183",
+      "alias": "reader-163"
+    },
+    {
+      "id": "56c9de8a-a2be-47f3-bce9-2b0148e6926a",
+      "alias": "reader-164"
+    },
+    {
+      "id": "7ca058bd-64ee-44fb-8be3-7acd66bd71d2",
+      "alias": "reader-165"
+    },
+    {
+      "id": "18a66ffe-d756-4f2b-bdaf-66b1d892afa3",
+      "alias": "reader-166"
+    },
+    {
+      "id": "32e6f718-df34-4972-a601-450a711b766b",
+      "alias": "reader-167"
+    },
+    {
+      "id": "ba7422cc-caaf-4c0f-9565-994d7fecccb1",
+      "alias": "reader-168"
+    },
+    {
+      "id": "07e4b03a-1510-4024-acd6-c31dc843f571",
+      "alias": "reader-169"
+    },
+    {
+      "id": "38c049d3-a68b-4f5b-a5b6-252db56799e6",
+      "alias": "reader-170"
+    },
+    {
+      "id": "7899e29e-2622-4fdc-97ea-f87af8f4a2c3",
+      "alias": "reader-171"
+    },
+    {
+      "id": "92f4afff-b0b3-4ae7-a866-7ff9daf7b553",
+      "alias": "reader-172"
+    },
+    {
+      "id": "3f2d4fa5-bfb6-42b9-b3f2-68f575b32ffa",
+      "alias": "reader-173"
+    },
+    {
+      "id": "35a64b54-ba23-497b-9aa0-310bde681db8",
+      "alias": "reader-174"
+    },
+    {
+      "id": "63a901b1-18b5-40fe-84cd-c7205f3f9564",
+      "alias": "reader-175"
+    },
+    {
+      "id": "e6cfe0a4-994d-4084-af94-a1e371dafd51",
+      "alias": "reader-176"
+    },
+    {
+      "id": "bed648d0-cd77-4a2c-bf97-1b98a9b1d474",
+      "alias": "reader-177"
+    },
+    {
+      "id": "d6651134-c197-4095-a3cf-f10f7bf04d8a",
+      "alias": "reader-178"
+    },
+    {
+      "id": "5c553604-ff91-4a16-8bde-dc674d26ff0e",
+      "alias": "reader-179"
+    },
+    {
+      "id": "bd0b2b2e-f249-4551-b755-d022bffd0275",
+      "alias": "reader-180"
+    },
+    {
+      "id": "f46c704e-8a29-4406-b65b-57c51297d803",
+      "alias": "reader-181"
+    },
+    {
+      "id": "af416812-69d4-4932-b137-bf60e4231fc1",
+      "alias": "reader-182"
+    },
+    {
+      "id": "55f08ec7-a499-491e-9487-5dc8595a4a7f",
+      "alias": "reader-183"
+    },
+    {
+      "id": "3ed68e2c-558f-4c08-9781-6888d550e16f",
+      "alias": "reader-184"
+    },
+    {
+      "id": "6d042b20-ddbd-4131-8d04-c8dc5d7628ff",
+      "alias": "reader-185"
+    },
+    {
+      "id": "923a20eb-9851-4c7a-b830-e622cd12d127",
+      "alias": "reader-186"
+    },
+    {
+      "id": "34b0498c-7eff-49de-b0a6-65c9ff2f766a",
+      "alias": "reader-187"
+    },
+    {
+      "id": "d32f69aa-94ce-4505-890d-e1cfa38f2870",
+      "alias": "reader-188"
+    },
+    {
+      "id": "cf965a47-b708-4ea1-9233-fcc162d1dfea",
+      "alias": "reader-189"
+    },
+    {
+      "id": "e09819cb-ab7d-42a1-aecf-d95986f90f30",
+      "alias": "reader-190"
+    },
+    {
+      "id": "7beb588a-cfa2-41cb-ad5b-355da2c58cd4",
+      "alias": "reader-191"
+    },
+    {
+      "id": "bab63109-5e1a-442a-a4ce-c822d19e8aee",
+      "alias": "reader-192"
+    },
+    {
+      "id": "73275f06-acbc-4e23-8404-e2ef54c1c7ba",
+      "alias": "reader-193"
+    },
+    {
+      "id": "f7fe5b4e-eebe-42a8-8828-62c707ac6f05",
+      "alias": "reader-194"
+    },
+    {
+      "id": "bb495df4-477b-4636-88b4-b7797ef6c78b",
+      "alias": "reader-195"
+    },
+    {
+      "id": "d5665983-30e1-49af-bedf-6dd5b72e3950",
+      "alias": "reader-196"
+    },
+    {
+      "id": "1e8108e2-0acd-4a6a-b191-f2f90dad35b6",
+      "alias": "reader-197"
+    },
+    {
+      "id": "a3ffc385-6ba5-455d-ab81-ce280aa8b51d",
+      "alias": "reader-198"
+    },
+    {
+      "id": "c89a0dbb-9abc-4496-8178-27d9a6529e86",
+      "alias": "reader-199"
+    },
+    {
+      "id": "c4e705e5-7942-4857-ae96-fa1b3e5e7ae6",
+      "alias": "reader-200"
+    }
+  ],
+  "real_auth_verification": {
+    "project_ref": "smnsihksrhzbkhcbdjfu",
+    "run_tag": "cap100-20261030-extra",
+    "expected_accounts": 100,
+    "verified_independent_accounts": 100,
+    "failures": [],
+    "passed": true,
+    "production_writes": false,
+    "credentials_disclosed": false
+  },
+  "credentials_committed": false
+}

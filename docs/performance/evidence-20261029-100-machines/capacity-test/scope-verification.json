@@ -1,0 +1,57 @@
+{
+  "project_ref": "smnsihksrhzbkhcbdjfu",
+  "run_tag": "cap100-20261030-run1",
+  "synthetic_sectors": 2,
+  "synthetic_cells": 8,
+  "verified_actor_classes": 5,
+  "checks": [
+    {
+      "alias": "reader-001",
+      "list_status": 200,
+      "list_error_code": null,
+      "own_context_status": 200,
+      "allowed_scope_matches": true,
+      "other_sector_status": 403,
+      "passed": true
+    },
+    {
+      "alias": "reader-051",
+      "list_status": 200,
+      "list_error_code": null,
+      "own_context_status": 200,
+      "allowed_scope_matches": true,
+      "other_sector_status": 403,
+      "passed": true
+    },
+    {
+      "alias": "pcp-1",
+      "list_status": 200,
+      "list_error_code": null,
+      "own_context_status": 200,
+      "allowed_scope_matches": true,
+      "other_sector_status": 403,
+      "passed": true
+    },
+    {
+      "alias": "csv-1",
+      "list_status": 200,
+      "list_error_code": null,
+      "own_context_status": 200,
+      "allowed_scope_matches": true,
+      "other_sector_status": 403,
+      "passed": true
+    },
+    {
+      "alias": "canonical-observer",
+      "list_status": 200,
+      "list_error_code": null,
+      "own_context_status": 200,
+      "allowed_scope_matches": true,
+      "other_sector_status": null,
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "production_writes": false,
+  "credentials_disclosed": false
+}

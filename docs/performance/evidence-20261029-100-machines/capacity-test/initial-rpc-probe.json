@@ -1,0 +1,59 @@
+{
+  "recorded_at": "2026-10-30T14:07:07.294Z",
+  "project_ref": "smnsihksrhzbkhcbdjfu",
+  "committed_base_sha": "5a900369848642d4613e85975b2d11d70df53e3e",
+  "source_tree_dirty": true,
+  "profile": "isolated_single_reader_initial_rpc",
+  "pieces_per_sector": 1000,
+  "page_size": 50,
+  "results": [
+    {
+      "sector": "A",
+      "status": 200,
+      "elapsed_ms": 1966.87,
+      "response_bytes": 68632,
+      "found": true,
+      "original_records": 1000,
+      "original_quantity": 1000,
+      "initial_missing": false,
+      "rows": 50,
+      "same_revision": true,
+      "revision": "1.4.1.f433fe1480f2b4dcc2af13a85d638e3e",
+      "sector_matches": true,
+      "has_more": true,
+      "next_after_present": true,
+      "success": true
+    },
+    {
+      "sector": "B",
+      "status": 200,
+      "elapsed_ms": 1959.95,
+      "response_bytes": 68646,
+      "found": true,
+      "original_records": 1000,
+      "original_quantity": 1000,
+      "initial_missing": false,
+      "rows": 50,
+      "same_revision": true,
+      "revision": "1.4.1.a0780ecaf01544ba37e5e2c5c5807097",
+      "sector_matches": true,
+      "has_more": true,
+      "next_after_present": true,
+      "success": true
+    }
+  ],
+  "production_writes": false,
+  "capacity_certification": false,
+  "limitations": [
+    "Point measurements of the real initial request after staging140009; not a sustained or100-session capacity result.",
+    "Source5a is the committed base; applied SQL corrections are bound separately.",
+    "No active officialCSV on these two batches: initial page exercises physical composition, not the missing-source path."
+  ],
+  "probe_script_sha256": "a0294fbb5191b28462f663615aa339321e755aed19108cc53bb9d03ecc94e5dd",
+  "initial_rpc_migration": [
+    {
+      "path": "supabase/migrations/20261030140009_consultation_initial_page_v2.sql",
+      "sha256": "5c5e55fcc0e7fd88f7016252c2cca0dffea2851463551fca80dab7c950028dec"
+    }
+  ]
+}

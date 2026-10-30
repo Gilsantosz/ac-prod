@@ -1,4 +1,3 @@
-const FIXTURE_SQL = "\nCREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$SELECT nullif(current_setting('test.actor',true),'')::uuid$$;\nCREATE FUNCTION public.can_view_order_consultation() RETURNS boolean LANGUAGE sql STABLE AS $$SELECT auth.uid() IS NOT NULL AND coalesce(nullif(current_setting('test.authorized',true),''),'true')::boolean$$;\nCREATE FUNCTION private.ws_requested_sector() RETURNS uuid LANGUAGE sql STABLE AS $$SELECT nullif(current_setting('test.sector',true),'')::uuid$$;\nCREATE FUNCTION private.sector_can_read(uuid) RETURNS boolean LANGUAGE sql STABLE AS $$SELECT $1=private.ws_requested_sector() AND public.can_view_order_consultation()$$;\nCREATE FUNCTION private.ws_matches_in_sector(uuid,text,jsonb) RETURNS boolean LANGUAGE sql STABLE AS $$SELECT $1=(($3)->>'test_sector')::uuid AND private.sector_can_read($1)$$;\nCREATE TABLE public.production_pieces(__PIECE_COLUMNS__,test_sector uuid NOT NULL);\nCREATE TABLE public.promob_import_batches(id uuid PRIMARY KEY,general_lot_code text,file_name text,created_at timestamptz,production_archived boolean DEFAULT false,production_closed_at timestamptz,documented_missing_parts bigint DEFAULT 0,test_sector uuid NOT NULL);\nCREATE TABLE public.production_lots(id uuid PRIMARY KEY,lot_code text,order_number text,production_order_id uuid,order_id uuid,pcp_import_batch_id uuid,general_lot_code text,customer_name text,created_at timestamptz,detail_archived_at timestamptz,status text,current_status text,test_sector uuid NOT NULL);\nCREATE TABLE public.production_orders(id uuid PRIMARY KEY,order_code text,order_number text,customer_order_number text,system_order_number text,customer_name text,created_at timestamptz,test_sector uuid NOT NULL);\nCREATE TABLE public.production_lot_items(id uuid PRIMARY KEY,lot_id uuid,product_code text);\nCREATE TABLE public.profiles(id uuid PRIMARY KEY,active boolean,role text,permissions jsonb);\nCREATE TABLE private.ws_ownership(relation_name text,resource_id text,sector_id uuid,PRIMARY KEY(relation_name,resource_id));\nCREATE TABLE private.external_packaging_imports(id uuid PRIMARY KEY,batch_id uuid,sector_id uuid,file_name text,state text,created_at timestamptz DEFAULT now(),completed_at timestamptz,summary jsonb,is_active boolean,source_kind text);\nCREATE TABLE private.external_packaging_decisions(id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,import_id uuid,root_piece_id uuid,piece_id uuid,source_row integer,identifier text,source_machining text,source_description text,source_customer text,source_quantity integer,match_method text,action text,processed boolean,result text,match_context jsonb);\nCREATE FUNCTION private.external_packaging_authorize(uuid,boolean) RETURNS uuid LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$\nDECLARE selected uuid:=private.ws_requested_sector(); BEGIN\n IF NOT public.can_view_order_consultation() OR selected IS NULL OR NOT EXISTS(SELECT 1 FROM public.promob_import_batches b WHERE b.id=$1 AND b.test_sector=selected)\n THEN RAISE EXCEPTION 'ACCESS_DENIED' USING errcode='42501'; END IF; RETURN selected; END$$;\nGRANT USAGE ON SCHEMA public,private,auth TO authenticated;\nGRANT SELECT ON ALL TABLES IN SCHEMA public TO authenticated;\n";
 import assert from 'node:assert/strict';
 import { readFile, readdir, mkdir, writeFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
@@ -9,7 +8,22 @@ const migrationName = (await readdir(new URL('../../supabase/migrations/', impor
 const migration = await readFile(new URL('../../supabase/migrations/' + migrationName, import.meta.url), 'utf8');
 const zeroSourceName=(await readdir(new URL('../../supabase/migrations/',import.meta.url))).find(name=>name.endsWith('_consultation_zero_source_projection_v2.sql'));
 const zeroSourceMigration=await readFile(new URL('../../supabase/migrations/'+zeroSourceName,import.meta.url),'utf8');
+const parentReadName=(await readdir(new URL('../../supabase/migrations/',import.meta.url))).find(name=>name.endsWith('_consultation_parent_reads_v2.sql'));
+const parentReadMigration=await readFile(new URL('../../supabase/migrations/'+parentReadName,import.meta.url),'utf8');
+const parentReadRollback=await readFile(new URL('../../supabase/rollbacks/'+parentReadName,import.meta.url),'utf8');
+const workspaceReadName=(await readdir(new URL('../../supabase/migrations/',import.meta.url))).find(name=>name.endsWith('_consultation_workspace_predicate_v2.sql'));
+const workspaceReadMigration=await readFile(new URL('../../supabase/migrations/'+workspaceReadName,import.meta.url),'utf8');
+const arrayReadName=(await readdir(new URL('../../supabase/migrations/',import.meta.url))).find(name=>name.endsWith('_consultation_parent_id_arrays_v2.sql'));
+const arrayReadMigration=await readFile(new URL('../../supabase/migrations/'+arrayReadName,import.meta.url),'utf8');
+const arrayReadRollback=await readFile(new URL('../../supabase/rollbacks/'+arrayReadName,import.meta.url),'utf8');
+const initialName=(await readdir(new URL('../../supabase/migrations/',import.meta.url))).find(name=>name.endsWith('_consultation_initial_page_v2.sql'));
+const initialMigration=await readFile(new URL('../../supabase/migrations/'+initialName,import.meta.url),'utf8');
+const initialRollback=await readFile(new URL('../../supabase/rollbacks/'+initialName,import.meta.url),'utf8');
+const contextName=(await readdir(new URL('../../supabase/migrations/',import.meta.url))).find(name=>name.endsWith('_consultation_context_id_arrays_v2.sql'));
+const contextMigration=await readFile(new URL('../../supabase/migrations/'+contextName,import.meta.url),'utf8');
+const contextRollback=await readFile(new URL('../../supabase/rollbacks/'+contextName,import.meta.url),'utf8');
 const db = new PGlite();
+const FIXTURE_SQL=await readFile(new URL('./fixtures/leoflow-consultation-core.sql',import.meta.url),'utf8');
 const id = n => '10000000-0000-4000-8000-' + String(n).padStart(12, '0');
 const batch=id(9001), sector=id(9002), otherSector=id(9003), lot=id(9004), order=id(9005), actor=id(9006), official=id(9007);
 let checks=0;
@@ -51,7 +65,55 @@ await assert.rejects(value('SELECT private.activate_consultation_paging_v2()'), 
 await db.exec('SELECT private.backfill_consultation_projection_v2(250)');
 await db.exec('SELECT private.activate_consultation_paging_v2()');
 await db.exec('SET ROLE authenticated');
+// Capture the complete DTO through the original body for every supported target,
+// including the unchanged full path. The correction only batches parent reads.
+const parentCases=['general_lot','lot','order'].flatMap(kind=>[null,[id(1),id(2),id(120)]].map(ids=>({kind,target:kind==='general_lot'?batch:kind==='lot'?lot:order,ids})));
+const physicalRows=async item=>(await db.query('SELECT piece_id,body FROM private.consultation_physical_rows_v2($1,$2,$3) ORDER BY piece_id',[item.kind,item.target,item.ids])).rows;
+const originalParentRows=await Promise.all(parentCases.map(physicalRows));
+await db.exec('RESET ROLE');
+const originalParentMetadata=await value("SELECT to_jsonb(p)-'prosrc' FROM pg_proc p WHERE oid='private.consultation_physical_rows_v2(text,uuid,uuid[])'::regprocedure");
+await db.exec(parentReadMigration);await db.exec(parentReadMigration);
+eq(await value("SELECT to_jsonb(p)-'prosrc' FROM pg_proc p WHERE oid='private.consultation_physical_rows_v2(text,uuid,uuid[])'::regprocedure"),originalParentMetadata,'parent read correction preserves ACL/owner/invoker/metadata');
+await db.exec('SET ROLE authenticated');
+for(const [index,item] of parentCases.entries()) eq(await physicalRows(item),originalParentRows[index],'all parent DTO values preserved '+item.kind+' '+(item.ids?'bounded':'full'));
+await db.query("SELECT set_config('test.sector',$1,false)",[otherSector]);
+eq(await physicalRows(parentCases[1]),[],'batched parents preserve current selected-sector RLS');
+await db.query("SELECT set_config('test.sector',$1,false),set_config('test.authorized','false',false)",[sector]);
+eq(await physicalRows(parentCases[1]),[],'batched parents preserve revocation RLS');
+await db.query("SELECT set_config('test.authorized','true',false)");
+await db.exec('RESET ROLE');
+await db.exec(parentReadRollback);await db.exec(parentReadRollback);
+eq(await value("SELECT md5(prosrc) FROM pg_proc WHERE oid='private.consultation_physical_rows_v2(text,uuid,uuid[])'::regprocedure"),'2432dd664f411600a41072fce6cc1082','parent read rollback restores exact original body');
+await db.exec(parentReadMigration);
+await db.exec(workspaceReadMigration);await db.exec(workspaceReadMigration);
+await db.exec(arrayReadMigration);await db.exec(arrayReadMigration);
+await db.exec(arrayReadRollback);await db.exec(arrayReadRollback);await db.exec(arrayReadMigration);
+await db.exec(initialMigration);await db.exec(initialMigration);
+await db.exec('SET ROLE authenticated');
+const contextCases=[['general_lot',batch],['lot',lot],['order',order]];
+const contextsBefore=[];
+for(const[k,target]of contextCases)contextsBefore.push(await value('SELECT private.consultation_context_v2($1,$2)',[k,target]));
+await db.exec('RESET ROLE');await db.exec(contextMigration);await db.exec(contextMigration);
+await db.exec(contextRollback);await db.exec(contextRollback);await db.exec(contextMigration);
+await db.exec('SET ROLE authenticated');
+for(const[index,[k,target]]of contextCases.entries())eq(await value('SELECT private.consultation_context_v2($1,$2)',[k,target]),contextsBefore[index],'all context header values preserved '+k);
+eq(await value('SELECT private.consultation_piece_workspace_proven_v2()'),false,'simplified fixture fails closed to the original workspace predicate');
+for(const [index,item] of parentCases.entries()) eq(await physicalRows(item),originalParentRows[index],'parent ID arrays preserve every original DTO '+item.kind+' '+(item.ids?'bounded':'full'));
 const summary = await value("SELECT public.get_order_consultation_summary_v2('general_lot',$1)",[batch]);
+const initialGolden=async(kind,target,expectMissing=false)=>{
+ const initial=await value('SELECT public.get_order_consultation_initial_v2($1,$2)',[kind,target]);
+ const old=await value('SELECT public.get_order_consultation_summary_v2($1,$2)',[kind,target]);
+ const {initial_page,initial_missing,as_of,...header}=initial;
+ const {as_of:oldAsOf,...oldHeader}=old;assert.ok(as_of&&oldAsOf);
+ eq(header,oldHeader,'initial retains complete canonical summary '+kind);
+ eq(initial_missing,expectMissing,'initial default view follows official source metadata');
+ const expected=expectMissing
+  ?await value("SELECT public.list_order_consultation_missing_v2($1,$2,NULL,3,'{}',true)",[target,initial.revision])
+  :await value("SELECT public.list_order_consultation_pieces_v2($1,$2,$3,NULL,50,'{}',true)",[kind,target,initial.revision]);
+ eq(initial_page,expected,'initial first page is exactly canonical '+kind);
+ return initial;
+};
+for(const[k,target]of [['general_lot',batch],['lot',lot],['order',order]])await initialGolden(k,target);
 eq(summary.found,true,'authorized batch');
 eq(summary.context.record.general_lot_code,'015940','codes retain zero prefix');
 for(const population of ['original','replacement']) {
@@ -88,6 +150,8 @@ eq(preparationTwo.prepared,2);eq(preparationTwo.remaining,0);eq(preparationTwo.r
 await db.query("SELECT set_config('test.actor',$1,false)",[actor]);
 await db.exec('SET ROLE authenticated');
 const officialSummary=await value("SELECT public.get_order_consultation_summary_v2('general_lot',$1)",[batch]);
+const officialInitial=await initialGolden('general_lot',batch,true);
+eq(officialInitial.initial_page.rows.reduce((n,row)=>n+row.source_quantity,0),4,'initial official page preserves source-only documented quantity');
 eq(officialSummary.official_import.id,official);
 eq(officialSummary.missing_summary_by_population.original.quantity,4,'documented quantities counted once, outside PCP retained');
 eq(officialSummary.missing_summary_by_population.original.records,2,'source rows kept distinct from physical units');
@@ -141,15 +205,43 @@ const zeroSummary=await value("SELECT public.get_order_consultation_summary_v2('
 eq(zeroSummary.missing_summary_by_population.original.quantity,0);eq(zeroSummary.missing_summary_by_population.original.records,0);
 const zeroPage=await value("SELECT public.list_order_consultation_missing_v2($1,$2,NULL,50,'{}',true)",[batch,zeroSummary.revision]);
 eq(zeroPage.rows,[]);eq(zeroPage.filtered_records,0);eq(zeroPage.filtered_quantity,0);
+await initialGolden('general_lot',batch,true);
+await assert.rejects(value("SELECT public.get_order_consultation_initial_v2('general_lot',$1,0,3)",[batch]),/CONSULTATION_PAGE_INVALID/);checks++;
+await assert.rejects(value("SELECT public.get_order_consultation_initial_v2('general_lot',$1,50,0)",[batch]),/CONSULTATION_PAGE_INVALID/);checks++;
 await db.query("SELECT set_config('test.sector',$1,false)",[otherSector]);
 eq((await value("SELECT public.get_order_consultation_summary_v2('general_lot',$1)",[batch])).found,false,'different sector denied');
+const foreignInitial=await value("SELECT public.get_order_consultation_initial_v2('general_lot',$1)",[batch]);
+eq(foreignInitial.found,false);eq(foreignInitial.initial_page,null,'foreign target cannot have an initial page');
 await assert.rejects(value('SELECT public.list_order_consultation_missing_v2($1,$2)',[batch,officialSummary.revision]),/CONSULTATION_REVISION_CHANGED/);checks++;
 await db.query("SELECT set_config('test.sector',$1,false),set_config('test.authorized','false',false)",[sector]);
 await assert.rejects(value("SELECT public.get_order_consultation_summary_v2('general_lot',$1)",[batch]),/ORDER_CONSULTATION_ACCESS_DENIED/);checks++;
 await db.exec('RESET ROLE');
+const beforeInitialRollback=await value('SELECT to_jsonb(c) FROM private.consultation_paging_config_v2 c');
+await db.exec(initialRollback);await db.exec(initialRollback);
+eq(await value("SELECT has_function_privilege('authenticated','public.get_order_consultation_initial_v2(text,uuid,integer,integer)','EXECUTE')"),false,'initial rollback disables only its new read entry point');
+await db.exec(initialMigration);await db.exec(initialMigration);
+eq(await value('SELECT to_jsonb(c) FROM private.consultation_paging_config_v2 c'),beforeInitialRollback,'initial reapply preserves generation, capture and paging flags');
 const leaks=await db.query("SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname IN('private','public') AND p.proname LIKE '%consultation%v2' AND has_function_privilege('anon',p.oid,'EXECUTE')");
 eq(leaks.rows,[],'anon cannot call any V2 helper or RPC');
-const evidence={checks,engine:'PGlite/PostgreSQL',scope:'synthetic RLS and live-compatible schema fixture; not a 100-session deployment certificate',migration:migrationName};
+const evidence={checks,engine:'PGlite/PostgreSQL',scope:'synthetic RLS and live-compatible schema fixture; not a 100-session deployment certificate',migration:migrationName,applied_migrations:[migrationName,zeroSourceName,parentReadName,workspaceReadName,arrayReadName,initialName,contextName]};
+if(process.env.LEOFLOW_INITIAL_GOLDEN==='1'){
+ await db.query("SELECT set_config('test.authorized','true',false),set_config('test.sector',$1,false)",[sector]);
+ evidence.initial_golden=[];
+ for(const count of [1000,20000]){
+  const b=id(500000+count),l=id(600000+count),o=id(700000+count);
+  await db.query("INSERT INTO public.promob_import_batches(id,general_lot_code,file_name,created_at,test_sector) VALUES($1,$2,'synthetic.csv',now(),$3)",[b,String(count),sector]);
+  await db.query("INSERT INTO public.production_orders(id,order_number,created_at,test_sector) VALUES($1,$2,now(),$3)",[o,String(count),sector]);
+  await db.query("INSERT INTO public.production_lots(id,lot_code,production_order_id,pcp_import_batch_id,created_at,test_sector) VALUES($1,$2,$3,$4,now(),$5)",[l,String(count),o,b,sector]);
+  await db.query("INSERT INTO public.production_pieces(id,piece_name,length,width,thickness,quantity,is_active,is_replacement,route_steps,completed_steps,lot_id,production_order_id,pcp_import_batch_id,test_sector) SELECT md5($1::text||n::text)::uuid,'SORRENTO 500X150X18MM',500,150,18,1,true,n%20=0,ARRAY['cut','packaging'],ARRAY['cut'],$2::uuid,$3::uuid,$1::uuid,$4::uuid FROM generate_series(1,$5::integer)n",[b,l,o,sector,count]);
+  console.log(JSON.stringify({initial_golden_rows:count,step:'seeded'}));
+  await db.exec('SET ROLE authenticated');
+  for(const[k,target]of [['general_lot',b],['lot',l],['order',o]]){
+   const started=performance.now(),initial=await initialGolden(k,target);
+   evidence.initial_golden.push({rows:count,kind:k,golden_ms:performance.now()-started,initial_bytes:Buffer.byteLength(JSON.stringify(initial)),equal_summary_and_page:true});
+  }
+  await db.exec('RESET ROLE');
+ }
+}
 if(process.env.LEOFLOW_BENCHMARK==='1') {
  await db.exec(await readFile(new URL('../../supabase/tests/fixtures/general_lot_consultation_before.sql',import.meta.url),'utf8'));
  await db.query("SELECT set_config('test.authorized','true',false)");

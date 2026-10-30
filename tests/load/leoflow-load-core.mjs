@@ -5,6 +5,14 @@ import { resolve, dirname } from 'node:path';
 const PRODUCTION_REF = 'uozuzdfvnufsjsonswag';
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const MATRIX = [1, 10, 25, 50, 100, 150, 200];
+export const REQUIRED_READ_OPERATIONS=['summary','first_page','missing'];
+export function readOperation(path,body={}){
+  if(path==='/rest/v1/rpc/get_order_consultation_initial_v2')return 'initial';
+  if(path==='/rest/v1/rpc/get_order_consultation_summary_v2')return 'summary';
+  if(path==='/rest/v1/rpc/list_order_consultation_pieces_v2'&&body?.p_after==null)return 'first_page';
+  if(path==='/rest/v1/rpc/list_order_consultation_missing_v2')return 'missing';
+  return null;
+}
 export const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 export const digest = value => createHash('sha256').update(value).digest('hex');
 export const field = (value, path) => String(path || '').split('.').filter(Boolean).reduce((current, key) => current?.[key], value);
@@ -64,6 +72,7 @@ export function validatePlan(plan, readOnly = false) {
     if (!Number.isInteger(step.expect?.status)) throw new Error('Every request requires an exact expected HTTP status.');
     if (readOnly && step.expect.status !== 200) throw new Error('Nominal read actions must expect HTTP 200.');
     if (step.poll && (!step.poll.path || !Object.hasOwn(step.poll, 'equals') || !(step.poll.maxMs > 0 && step.poll.maxMs <= 900000))) throw new Error('A bounded poll with a terminal condition is required.');
+    if(step.checkpoint&&step.path!=='/rest/v1/rpc/get_file_job_v1')throw new Error('Checkpoint telemetry is restricted to the real job status contract.');
     if (step.rawFile && !/^[a-f0-9]{64}$/.test(step.sha256 || '') && !(step.sha256 && typeof step.sha256==='object' && typeof step.sha256.$value==='string')) throw new Error('Uploaded fixtures require a verified SHA-256.');
   }
 }
@@ -90,6 +99,7 @@ export function assertPayload(payload, assertions = [], before = {}) {
   for (const rule of assertions) {
     const actual = field(payload, rule.path);
     if (Object.hasOwn(rule, 'equals') && JSON.stringify(actual) !== JSON.stringify(rule.equals)) throw new Error('Canonical response assertion failed.');
+    if(rule.sameAs&&(actual===undefined||JSON.stringify(actual)!==JSON.stringify(field(payload,rule.sameAs))))throw new Error('Canonical response revision/scope fields disagree.');
     if (rule.exists && actual === undefined) throw new Error('Canonical response field is missing.');
     if (Object.hasOwn(rule, 'maximumLength') && (!Array.isArray(actual) || actual.length > rule.maximumLength)) throw new Error('Canonical page bound assertion failed.');
     if (Object.hasOwn(rule, 'minimum') && !(typeof actual === 'number' && actual >= rule.minimum)) throw new Error('Canonical minimum assertion failed.');
@@ -98,10 +108,11 @@ export function assertPayload(payload, assertions = [], before = {}) {
   }
 }
 
-export function arrivalSchedule({ sessions, durationMs, periodMs = 5000, burst = true, pcp = 0, csv = 0, producerPeriodMs = 60000 }) {
+export function arrivalSchedule({ sessions, durationMs, periodMs = 5000, burst = true, pcp = 0, csv = 0, producerPeriodMs = 60000, revisionPollMs = 0, revisionPollJitterMs = 0 }) {
   if (!Number.isInteger(sessions) || sessions < 1 || sessions > 200 || !(durationMs > 0 && durationMs <= 7200000) || !(periodMs >= 100)) throw new Error('Invalid bounded arrival profile.');
   if (![pcp,csv].every(value=>Number.isInteger(value)&&value>=0&&value<=100) || !(producerPeriodMs >= 100)) throw new Error('Invalid producer profile.');
-  const upperBound=(burst?sessions:0)+Math.ceil(durationMs/periodMs)*sessions+Math.ceil(durationMs/producerPeriodMs)*(pcp+csv);
+  if(revisionPollMs!==0&&(!(revisionPollMs>=4000)||!(revisionPollJitterMs>=0)||revisionPollMs+revisionPollJitterMs>4200))throw new Error('Resource revision polling must retain the real 4.0–4.2 second browser budget.');
+  const upperBound=(burst?sessions:0)+Math.ceil(durationMs/periodMs)*sessions+Math.ceil(durationMs/producerPeriodMs)*(pcp+csv)+(revisionPollMs?Math.ceil(durationMs/revisionPollMs)*sessions:0);
   if(upperBound>2_000_000)throw new Error('Profile exceeds the bounded generator budget.');
   const out = [];
   if (burst) for (let slot = 0; slot < sessions; slot += 1) out.push({ kind:'read', phase:'burst', slot, sequence:0, dueMs:0 });
@@ -112,6 +123,10 @@ export function arrivalSchedule({ sessions, durationMs, periodMs = 5000, burst =
   }
   for (const [kind, count] of [['pcp',pcp],['csv',csv]]) for (let slot=0;slot<count;slot+=1) {
     for(let sequence=0,dueMs=0;dueMs<durationMs;sequence+=1,dueMs=sequence*producerPeriodMs) out.push({kind,phase:'mixed',slot,sequence,dueMs});
+  }
+  if(revisionPollMs)for(let slot=0;slot<sessions;slot+=1){
+    const interval=revisionPollMs+Math.floor(revisionPollJitterMs*(slot+0.5)/sessions);
+    for(let sequence=1,dueMs=interval;dueMs<durationMs;sequence+=1,dueMs=sequence*interval)out.push({kind:'revision',phase:'resource-revision',slot,sequence,dueMs});
   }
   if (out.length > 2_000_000) throw new Error('Profile exceeds the bounded generator budget.');
   return out.sort((a,b)=>a.dueMs-b.dueMs);
@@ -184,11 +199,11 @@ export async function createSession({ origin, key, credential, sectorId, fetcher
 }
 
 export async function executePlan(plan, { origin,key,session,context={},baseDir='.',fetcher=fetch,readOnly=false,before={},timeoutMs=15000 }) {
-  const metrics={success:false,requests:0,requestBytes:0,responseBytes:0,http429:0,retries:0,operations:[]};
+  const metrics={success:false,requests:0,requestBytes:0,responseBytes:0,http429:0,retries:0,operations:[],receipts:[],checkpoints:[]};
   const captured={...context,sectorId:session.sectorId,actorId:session.subject,requestKey:context.requestKey||randomUUID()};
   metrics.context=captured;
-  const planStarted=performance.now();let transferCompletedAt=null;
-  const signal=AbortSignal.timeout(plan.timeoutMs||timeoutMs);
+  const planStarted=performance.now();let transferCompletedAt=null,pendingOperationStartedAt=null;
+  const signal=AbortSignal.timeout(readOnly?Math.min(plan.timeoutMs||timeoutMs,timeoutMs):plan.timeoutMs||timeoutMs);
   try {
     await session.refresh();
     const queue=plan.steps.map(step=>({step,locals:{}}));
@@ -212,22 +227,36 @@ export async function executePlan(plan, { origin,key,session,context={},baseDir=
           if(digest(body)!==template(step.sha256,localContext))throw new Error('fixture_hash');
         }
         metrics.requests+=1;metrics.requestBytes+=body?Buffer.byteLength(body):0;
-        const operation={name:step.name||`${plan.name}:${plan.steps.indexOf(step)+1}`,started:true,finished:false,success:false,requestBytes:body?Buffer.byteLength(body):0,responseBytes:0,latencyMs:0};
-        const operationStarted=performance.now();metrics.operations.push(operation);
+        const operation={name:step.name||`${plan.name}:${plan.steps.indexOf(step)+1}`,readOperation:readOperation(request.path,step.rawFile?{}:template(step.body||{},localContext)),started:true,finished:false,success:false,requests:1,requestBytes:body?Buffer.byteLength(body):0,responseBytes:0,latencyMs:0};
+        const operationStarted=performance.now(),requestSentAt=new Date().toISOString();pendingOperationStartedAt=operationStarted;metrics.operations.push(operation);
         const response=await fetcher(`${origin}${request.path}`,{method:step.method||'POST',redirect:'error',signal,
           headers:{apikey:key,Authorization:`Bearer ${session.accessToken}`,'Content-Type':step.contentType||'application/json','x-client-info':`acprod-workspace/1/${session.sectorId}`},...(body===undefined?{}:{body})});
         const bytes=Buffer.from(await response.arrayBuffer());metrics.responseBytes+=bytes.length;
         operation.finished=true;operation.latencyMs=performance.now()-operationStarted;operation.status=response.status;operation.responseBytes=bytes.length;
-        if(response.status===429){metrics.http429+=1;metrics.retryAfter=response.headers.get('retry-after');}
-        if(response.status!==step.expect.status){metrics.code=`http_${response.status}`;try{const failure=JSON.parse(bytes.toString());if(/^[A-Z0-9_]{1,20}$/.test(failure.code||''))metrics.serverCode=failure.code;}catch{}return metrics;}
+        if(response.status===429){metrics.http429+=1;operation.http429=1;metrics.retryAfter=response.headers.get('retry-after');}
+        if(response.status!==step.expect.status){metrics.code=`http_${response.status}`;operation.code=metrics.code;try{const failure=JSON.parse(bytes.toString());if(/^[A-Z0-9_]{1,20}$/.test(failure.code||'')){metrics.serverCode=failure.code;operation.serverCode=failure.code;}metrics.revisionChanged=failure.code==='40001'&&/CONSULTATION_REVISION_CHANGED/.test(failure.message||'');}catch{}return metrics;}
         if(step.rawFile){metrics.uploadedBytes=(metrics.uploadedBytes||0)+body.length;transferCompletedAt=performance.now();}
         if(step.transferPart)transferCompletedAt=performance.now();
-        if(step.receipt){metrics.receiptMs=performance.now()-(transferCompletedAt??operationStarted);transferCompletedAt=null;}
+        if(step.receipt){
+          operation.receipt=true;operation.receiptMs=performance.now()-(transferCompletedAt??operationStarted);
+          metrics.receipts.push({name:operation.name,latencyMs:operation.receiptMs,requestBytes:operation.requestBytes,responseBytes:operation.responseBytes});
+          // The compatibility field is conservative across all phases. A fast
+          // apply receipt must not hide a slow preparation receipt.
+          metrics.receiptMs=Math.max(metrics.receiptMs??0,operation.receiptMs);transferCompletedAt=null;
+        }
         let payload=null;
         if(bytes.length){try{payload=JSON.parse(bytes.toString());}catch{if(step.expect.assertions?.length||step.capture||step.poll)throw new Error('invalid_json');}}
         assertPayload(payload,template(step.expect.assertions||[],localContext),before);
-        operation.success=true;
+        if(step.responseSha256&&digest(bytes)!==template(step.responseSha256,localContext))throw new Error('fixture_hash');
+        if(step.checkpoint){
+          if(!uuid.test(payload?.job_id||'')||!['pcp','external','external_preview'].includes(payload.kind)||!Number.isSafeInteger(payload.processed)||!Number.isFinite(Date.parse(payload.updated_at)))throw new Error('invalid_job_checkpoint');
+          metrics.checkpoints.push({job_id:payload.job_id,kind:payload.kind,state:payload.state,processed:payload.processed,total:payload.total,
+            phase:typeof payload.phase==='string'&&/^[a-z_]{1,32}$/.test(payload.phase)?payload.phase:null,
+            execution_token:/^[0-9]{1,20}$/.test(String(payload.execution_token??''))?String(payload.execution_token):null,
+            server_accepted_at:payload.accepted_at??null,server_updated_at:payload.updated_at,server_completed_at:payload.completed_at??null,request_sent_at:requestSentAt,received_at:new Date().toISOString()});
+        }
         for(const [name,path] of Object.entries(step.capture||{})){const value=field(payload,path);if(value===undefined)throw new Error('missing_capture');captured[name]=value;localContext[name]=value;}
+        operation.success=true;
         if(!step.poll || JSON.stringify(field(payload,step.poll.path))===JSON.stringify(step.poll.equals))break;
         if((step.poll.terminalFailures||[]).includes(field(payload,step.poll.path)))throw new Error('job_terminal_failure');
         if(performance.now()-pollStarted>=step.poll.maxMs)throw new Error('job_poll_timeout');
@@ -238,7 +267,7 @@ export async function executePlan(plan, { origin,key,session,context={},baseDir=
     metrics.success=true;metrics.context=captured;metrics.durationMs=performance.now()-planStarted;return metrics;
   } catch(error) {
     metrics.code=error.name==='AbortError'||error.name==='TimeoutError'?'timeout': ['fixture_hash','fixture_too_large','invalid_json','missing_capture','job_terminal_failure','job_poll_timeout'].includes(error.message)?error.message:'assertion_or_transport';
-    const pending=metrics.operations.at(-1);if(pending&&!pending.finished){pending.finished=true;pending.latencyMs=performance.now()-planStarted;pending.code=metrics.code;}
+    const pending=metrics.operations.at(-1);if(pending&&!pending.finished){pending.finished=true;pending.latencyMs=performance.now()-(pendingOperationStartedAt??planStarted);pending.code=metrics.code;}
     return metrics;
   }
 }

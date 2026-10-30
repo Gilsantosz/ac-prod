@@ -1,0 +1,165 @@
+{
+  "recorded_at": "2026-10-30T13:56:22.276Z",
+  "project_ref": "smnsihksrhzbkhcbdjfu",
+  "committed_base_sha": "5a900369848642d4613e85975b2d11d70df53e3e",
+  "source_tree_dirty": true,
+  "profile": "isolated_single_reader_after_static_readable_lots",
+  "page_size": 50,
+  "pieces_per_sector": 1000,
+  "operations": [
+    {
+      "sector": "A",
+      "operation": "get_order_consultation_summary_v2",
+      "status": 200,
+      "elapsed_ms": 1196.46,
+      "bytes": 2436,
+      "rows": null,
+      "revision": "1.4.1.f433fe1480f2b4dcc2af13a85d638e3e",
+      "original_records": 1000
+    },
+    {
+      "sector": "A",
+      "operation": "list_order_consultation_pieces_v2",
+      "status": 200,
+      "elapsed_ms": 868.57,
+      "bytes": 66152,
+      "rows": 50,
+      "revision": "1.4.1.f433fe1480f2b4dcc2af13a85d638e3e",
+      "original_records": null
+    },
+    {
+      "sector": "A",
+      "operation": "get_order_consultation_summary_v2",
+      "status": 200,
+      "elapsed_ms": 984.9,
+      "bytes": 2436,
+      "rows": null,
+      "revision": "1.4.1.f433fe1480f2b4dcc2af13a85d638e3e",
+      "original_records": 1000
+    },
+    {
+      "sector": "A",
+      "operation": "list_order_consultation_missing_v2",
+      "status": 200,
+      "elapsed_ms": 240.44,
+      "bytes": 240,
+      "rows": 0,
+      "revision": "1.4.1.f433fe1480f2b4dcc2af13a85d638e3e",
+      "original_records": null
+    },
+    {
+      "sector": "A",
+      "operation": "get_order_consultation_summary_v2",
+      "status": 200,
+      "elapsed_ms": 168.04,
+      "bytes": 83,
+      "rows": null,
+      "revision": null,
+      "original_records": null,
+      "cross_sector_denied": true
+    },
+    {
+      "sector": "B",
+      "operation": "get_order_consultation_summary_v2",
+      "status": 200,
+      "elapsed_ms": 1218.02,
+      "bytes": 2440,
+      "rows": null,
+      "revision": "1.4.1.a0780ecaf01544ba37e5e2c5c5807097",
+      "original_records": 1000
+    },
+    {
+      "sector": "B",
+      "operation": "list_order_consultation_pieces_v2",
+      "status": 200,
+      "elapsed_ms": 992.24,
+      "bytes": 66163,
+      "rows": 50,
+      "revision": "1.4.1.a0780ecaf01544ba37e5e2c5c5807097",
+      "original_records": null
+    },
+    {
+      "sector": "B",
+      "operation": "get_order_consultation_summary_v2",
+      "status": 200,
+      "elapsed_ms": 1158.03,
+      "bytes": 2440,
+      "rows": null,
+      "revision": "1.4.1.a0780ecaf01544ba37e5e2c5c5807097",
+      "original_records": 1000
+    },
+    {
+      "sector": "B",
+      "operation": "list_order_consultation_missing_v2",
+      "status": 200,
+      "elapsed_ms": 221.87,
+      "bytes": 240,
+      "rows": 0,
+      "revision": "1.4.1.a0780ecaf01544ba37e5e2c5c5807097",
+      "original_records": null
+    },
+    {
+      "sector": "B",
+      "operation": "get_order_consultation_summary_v2",
+      "status": 200,
+      "elapsed_ms": 176.9,
+      "bytes": 83,
+      "rows": null,
+      "revision": null,
+      "original_records": null,
+      "cross_sector_denied": true
+    }
+  ],
+  "actions": [
+    {
+      "sector": "A",
+      "name": "summary-first-page",
+      "elapsed_ms": 2065.32,
+      "success": true
+    },
+    {
+      "sector": "A",
+      "name": "summary-missing",
+      "elapsed_ms": 1225.41,
+      "success": true
+    },
+    {
+      "sector": "B",
+      "name": "summary-first-page",
+      "elapsed_ms": 2210.31,
+      "success": true
+    },
+    {
+      "sector": "B",
+      "name": "summary-missing",
+      "elapsed_ms": 1379.97,
+      "success": true
+    }
+  ],
+  "production_writes": false,
+  "capacity_certification": false,
+  "limitations": [
+    "Point observations after staging corrections; no percentile or sustained capacity certification.",
+    "Actor IDs independently confirmed by real password Auth and /user.",
+    "SQL profiling was paused during the probe."
+  ],
+  "probe_script_sha256": "b11caeee55315b832bda7c25dc6d66d8f3508471bdc0bfdda4066a2b7ce6e1d0",
+  "installed_schema_corrections": [
+    {
+      "path": "supabase/migrations/20261030132926_consultation_parent_reads_v2.sql",
+      "sha256": "49787f97f2d3f4ee0a2adab0b9d1a25f243fc2c72f133a8c134e33653f2b2732"
+    },
+    {
+      "path": "supabase/migrations/20261030133315_consultation_workspace_predicate_v2.sql",
+      "sha256": "80a485613ae40532476add91f324006718f811ed84cfbea7eb67867650e968db"
+    },
+    {
+      "path": "supabase/migrations/20261030134335_consultation_parent_id_arrays_v2.sql",
+      "sha256": "e1c73554089837cdc25f6ee6e8974d5f7e781dfdcd7b84d2ad39d45492685b20"
+    },
+    {
+      "path": "supabase/migrations/20261030134618_consultation_readable_lots_plan_v2.sql",
+      "sha256": "2340e41a37a572f4b4d0f383873b2078fc267bd1cb4b45a4a4b32cec783360f2"
+    }
+  ]
+}

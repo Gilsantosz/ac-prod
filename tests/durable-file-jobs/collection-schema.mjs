@@ -8,11 +8,21 @@ export async function installCollectionContracts(db) {
  const baseline=JSON.parse(await read('tests/durable-file-jobs/fixtures/collection-contract-baseline.json'));
  const functions=JSON.parse(await read('tests/durable-file-jobs/fixtures/collection-functions.json'));
  const dependencies=JSON.parse(await read('tests/durable-file-jobs/fixtures/collection-actor-dependencies.json'));
+ const worker=JSON.parse(await read('tests/durable-file-jobs/fixtures/worker-principal-dependencies.json'));
+ // Production ownership IDs are text. Older fixture helpers compare UUIDs;
+ // these fixture-only equality operators preserve that seam while installing
+ // the exact real view and real actor guard, rather than mocking either.
+ await db.exec(`CREATE FUNCTION private.fixture_uuid_text_equal(uuid,text) RETURNS boolean LANGUAGE sql IMMUTABLE STRICT AS $$SELECT $1::text=$2$$;
+  CREATE FUNCTION private.fixture_text_uuid_equal(text,uuid) RETURNS boolean LANGUAGE sql IMMUTABLE STRICT AS $$SELECT $1=$2::text$$;
+  CREATE OPERATOR pg_catalog.=(LEFTARG=uuid,RIGHTARG=text,PROCEDURE=private.fixture_uuid_text_equal);
+  CREATE OPERATOR pg_catalog.=(LEFTARG=text,RIGHTARG=uuid,PROCEDURE=private.fixture_text_uuid_equal);
+  ALTER TABLE private.ws_ownership ALTER COLUMN resource_id TYPE text USING resource_id::text;`);
+ for(const item of worker.functions)await db.exec(item.definition);
  await db.exec(`CREATE TABLE public.sector_cells(sector_id uuid,cell_id uuid);
   CREATE TABLE public.production_routes(id uuid DEFAULT gen_random_uuid(),lot_id uuid,cell_name text);
   CREATE TABLE public.production_collection_events(id uuid DEFAULT gen_random_uuid(),lot_id uuid,piece_id uuid,cell_name text);
   CREATE FUNCTION private.sector_access_is_enforced() RETURNS boolean LANGUAGE sql STABLE AS $$SELECT true$$;
-  CREATE VIEW private.ws_authorized_ownership_v2 WITH(security_barrier=true) AS SELECT relation_name,resource_id::text,sector_id FROM private.ws_ownership WHERE sector_id=private.ws_requested_sector() AND private.sector_can_read(sector_id);
+  CREATE VIEW private.ws_authorized_ownership_v2 WITH(security_barrier=true,security_invoker=false) AS ${worker.view.definition};
   CREATE VIEW private.ws_authorized_unowned_v2 WITH(security_barrier=true) AS SELECT NULL::text relation_name,NULL::uuid resource_id WHERE false;
   GRANT SELECT ON private.ws_authorized_ownership_v2,private.ws_authorized_unowned_v2 TO authenticated;
   CREATE TABLE private.collection_piece_status_scope_contract_v1(singleton boolean PRIMARY KEY,contract jsonb,envelope jsonb);

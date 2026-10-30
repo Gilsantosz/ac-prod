@@ -1,0 +1,27 @@
+{
+  "recorded_at": "2026-10-30T03:52:53.490Z",
+  "project_ref": "smnsihksrhzbkhcbdjfu",
+  "reader_sector": "A",
+  "transport_rpc_success": true,
+  "transport_contract": {
+    "transport": "postgres_changes"
+  },
+  "postgres_changes_join": "SUBSCRIBED",
+  "statuses": [
+    "SUBSCRIBED",
+    "CLOSED"
+  ],
+  "publication_tables": [
+    "production_pieces",
+    "production_lots",
+    "production_orders",
+    "promob_import_batches",
+    "replacement_orders",
+    "lot_step_events"
+  ],
+  "limitations": [
+    "Channel join verifies connectivity only; no row mutation was introduced to measure event delivery or propagation.",
+    "Visible resource revision polling is required independently of realtime connectivity."
+  ],
+  "publication_verified_by": "pg_publication_tables pubname=supabase_realtime schema=public"
+}
