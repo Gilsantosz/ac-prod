@@ -75,6 +75,8 @@ jobs:
           node --check edge-worker/src/index.mjs
       - name: Testes unitários
         run: npm run test:unit
+      - name: Verificar gates de publicação do Cloudflare
+        run: node --test tests/load/leoflow-release-gates.test.mjs
       - name: Verificar equivalência dos SQLs de lotes em Postgres isolado
         run: node tests/lot-tracking/database.mjs
       - name: Verificar ciclo e isolamento dos alertas em Postgres isolado
