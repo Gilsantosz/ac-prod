@@ -28,6 +28,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useOperatorSession } from '@/hooks/useOperatorSession';
 import { useCollectionQueue } from '@/hooks/useCollectionQueue';
+import { useAuth } from '@/lib/AuthContext';
+import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
 import {
   clearOperatorSession,
   detachOperatorSession,
@@ -43,7 +45,9 @@ import {
   dispatchCollectionEvent,
 } from '@/lib/collectionEventDispatcher';
 
-const EMPTY_QUEUE = { available: [], on_way: [], completed: [], summary: {} };
+const EMPTY_QUEUE = { available: [], awaiting_release: [], on_way: [], completed: [], summary: {} };
+const QUEUE_REFRESH_MS = 60_000;
+const QUEUE_TIMEOUT_MS = 15_000;
 
 function ContextSelector({ session, onConfirm, loading }) {
   const cells = session?.cells || [];
@@ -110,12 +114,23 @@ function ContextSelector({ session, onConfirm, loading }) {
 
 function ReplacementStation() {
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const workspace = useSectorWorkspace();
   const {
     session, token, operatorName, registration, shift, cells, machines,
     selectedCellId, selectedCellName, selectedMachineId, selectedMachineName,
     loading: sessionLoading, logout, setContext,
   } = useOperatorSession();
-  const [queue, setQueue] = useState(EMPTY_QUEUE);
+  const queueScope = JSON.stringify([token, selectedCellId, selectedMachineId, user?.id,
+    user?.permission_version, workspace?.context?.id, workspace?.context?.generation]);
+  const [pendingOffset, setPendingOffset] = useState(0);
+  const [pendingSearch, setPendingSearch] = useState({ search: '', searchMode: 'all' });
+  const [pendingQuery, setPendingQuery] = useState({ search: '', searchMode: 'all' });
+  const queueRequestScope = JSON.stringify([queueScope, pendingOffset, pendingQuery.search, pendingQuery.searchMode]);
+  const [queueState, setQueueState] = useState({ scope: null, data: EMPTY_QUEUE });
+  const [queueError, setQueueError] = useState(null);
+  const queueKnown = queueState.scope === queueScope;
+  const queue = queueKnown ? queueState.data : EMPTY_QUEUE;
   const [loadingQueue, setLoadingQueue] = useState(false);
   const [barcode, setBarcode] = useState('');
   const [processing, setProcessing] = useState(false);
@@ -126,6 +141,11 @@ function ReplacementStation() {
   const focusTimerRef = useRef(null);
   const scanTimerRef = useRef(null);
   const requestRef = useRef(0);
+  const queueRequestRef = useRef(null);
+  const queueScopeRef = useRef(queueScope);
+  queueScopeRef.current = queueScope;
+  const queueRequestScopeRef = useRef(queueRequestScope);
+  queueRequestScopeRef.current = queueRequestScope;
   const mountedRef = useRef(true);
   const audioContextRef = useRef(null);
   const cleanupRef = useRef({ flush: null, unsyncedCount: 0 });
@@ -137,6 +157,37 @@ function ReplacementStation() {
     eventKind: COLLECTION_EVENT_KINDS.REPLACEMENT_STAGE,
   });
   const unsyncedCount = stats.pending + stats.processing + stats.error;
+
+  useEffect(() => {
+    if (pendingSearch.search === pendingQuery.search && pendingSearch.searchMode === pendingQuery.searchMode) return undefined;
+    const timer = window.setTimeout(() => {
+      setPendingQuery(pendingSearch);
+      setPendingOffset(0);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [pendingSearch, pendingQuery.search, pendingQuery.searchMode]);
+
+  const handlePendingSearch = useCallback(({ search, searchMode }) => {
+    setPendingSearch({ search, searchMode });
+  }, []);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      requestRef.current += 1;
+      queueRequestRef.current?.controller.abort();
+      queueRequestRef.current = null;
+      window.clearTimeout(focusTimerRef.current);
+      window.clearTimeout(scanTimerRef.current);
+      const { flush: flushLatest, unsyncedCount: pendingLatest } = cleanupRef.current;
+      if (navigator.onLine && pendingLatest > 0) flushLatest?.();
+      if (pendingLatest === 0) clearOperatorSession({ notifyServer: true });
+      else detachOperatorSession();
+      audioContextRef.current?.close?.();
+      audioContextRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     cleanupRef.current = { flush, unsyncedCount };
@@ -160,22 +211,71 @@ function ReplacementStation() {
   }, []);
 
   const loadQueue = useCallback(async ({ silent = false } = {}) => {
-    if (!token || !selectedCellId) return;
+    if (!mountedRef.current || queueRequestScopeRef.current !== queueRequestScope) return;
+    if (!token || !selectedCellId || !navigator.onLine) return;
+    if (silent && document.visibilityState === 'hidden') return;
+    if (queueRequestRef.current?.scope === queueRequestScope) return queueRequestRef.current.promise;
+    queueRequestRef.current?.controller.abort();
     const requestId = ++requestRef.current;
+    const operation = { scope: queueRequestScope, controller: new AbortController(), promise: null };
+    queueRequestRef.current = operation;
+    const isCurrent = () => mountedRef.current && requestRef.current === requestId
+      && queueRequestScopeRef.current === queueRequestScope && queueRequestRef.current === operation;
     if (!silent) setLoadingQueue(true);
-    try {
-      const data = await getReplacementStationQueue(token);
-      if (mountedRef.current && requestRef.current === requestId) setQueue(data);
-    } catch (error) {
-      if (mountedRef.current) toast.error(error.message || 'Falha ao carregar a fila do posto.');
-    } finally {
-      if (mountedRef.current && requestRef.current === requestId) setLoadingQueue(false);
-    }
-  }, [token, selectedCellId]);
+    let timeout;
+    let timedOut = false;
+    operation.promise = (async () => {
+      try {
+        const data = await Promise.race([
+          getReplacementStationQueue(token, { signal: operation.controller.signal, pendingLimit: 50,
+            pendingOffset, search: pendingQuery.search || null, searchMode: pendingQuery.searchMode }),
+          new Promise((_, reject) => {
+            timeout = window.setTimeout(() => {
+              timedOut = true;
+              operation.controller.abort();
+              reject(new Error('Tempo limite ao carregar a fila. Tente novamente.'));
+            }, QUEUE_TIMEOUT_MS);
+          }),
+        ]);
+        if (isCurrent()) {
+          setQueueState({ scope: queueScope, requestScope: queueRequestScope, data });
+          setQueueError(null);
+        }
+      } catch (error) {
+        if (isCurrent() && (timedOut || !operation.controller.signal.aborted)) {
+          const message = error.message || 'Falha ao carregar a fila do posto.';
+          setQueueError({ scope: queueScope, message });
+          if (!silent) toast.error(message);
+        }
+      } finally {
+        window.clearTimeout(timeout);
+        if (isCurrent()) {
+          setLoadingQueue(false);
+          queueRequestRef.current = null;
+        }
+      }
+    })();
+    return operation.promise;
+  }, [token, selectedCellId, queueScope, queueRequestScope, pendingOffset, pendingQuery.search, pendingQuery.searchMode]);
+
+  useEffect(() => {
+    setQueueError(null);
+    setLastResult(null);
+    setBarcode('');
+    setProcessing(false);
+    setPendingOffset(0);
+    setPendingSearch({ search: '', searchMode: 'all' });
+    setPendingQuery({ search: '', searchMode: 'all' });
+  }, [queueScope]);
 
   useEffect(() => {
     if (selectedCellId) loadQueue();
-  }, [selectedCellId, selectedMachineId, loadQueue]);
+    return () => {
+      requestRef.current += 1;
+      queueRequestRef.current?.controller.abort();
+      queueRequestRef.current = null;
+    };
+  }, [selectedCellId, loadQueue]);
 
   useEffect(() => {
     if (!selectedCellId) return undefined;
@@ -183,6 +283,7 @@ function ReplacementStation() {
       cellId: selectedCellId,
       onStatus: setRealtimeStatus,
       onMessage: (message) => {
+        if (!mountedRef.current || queueScopeRef.current !== queueScope) return;
         loadQueue({ silent: true });
         const notification = message?.payload?.message;
         if (notification) {
@@ -192,10 +293,10 @@ function ReplacementStation() {
       },
     });
     return () => { unsubscribeFromReplacementCell(channel); };
-  }, [selectedCellId, loadQueue, playFeedback]);
+  }, [selectedCellId, loadQueue, playFeedback, queueScope]);
 
   useEffect(() => {
-    const handleOnline = () => { setOnline(true); flush(); };
+    const handleOnline = () => { setOnline(true); flush(); loadQueue({ silent: true }); };
     const handleOffline = () => setOnline(false);
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
@@ -203,7 +304,22 @@ function ReplacementStation() {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
-  }, [flush]);
+  }, [flush, loadQueue]);
+
+  useEffect(() => {
+    if (!selectedCellId) return undefined;
+    // Realtime may disconnect or miss a broadcast. Refresh only this visible,
+    // online station; overlapping triggers share the in-flight request.
+    const refresh = () => {
+      if (navigator.onLine && document.visibilityState !== 'hidden') loadQueue({ silent: true });
+    };
+    const timer = window.setInterval(refresh, QUEUE_REFRESH_MS);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [selectedCellId, loadQueue]);
 
   useEffect(() => {
     if (!selectedCellId) return undefined;
@@ -214,6 +330,8 @@ function ReplacementStation() {
   const submitScan = useCallback(async (rawBarcode) => {
     const code = String(rawBarcode || '').replace(/[\r\n]/g, '').trim();
     if (!code || processing || !selectedCellId) return;
+    const scanScope = queueScope;
+    const isCurrentScan = () => mountedRef.current && queueScopeRef.current === scanScope;
     setProcessing(true);
     setBarcode('');
     const createdAtClient = new Date().toISOString();
@@ -236,19 +354,20 @@ function ReplacementStation() {
       }, { autoFlush: false });
 
       if (!navigator.onLine) {
+        if (!isCurrentScan()) return;
         setLastResult({ success: false, result_status: 'offline_queued', message: 'Leitura salva, aguardando sincronização.', barcode: code });
         toast.info('Leitura salva, aguardando sincronização.');
         return;
       }
 
       const result = await processNow(clientEventId);
-      if (!mountedRef.current) return;
+      if (!isCurrentScan()) return;
       setLastResult({ ...result, barcode: code });
       playFeedback(true);
       toast.success(result.message || 'Baixa confirmada pelo servidor.');
       await loadQueue({ silent: true });
     } catch (error) {
-      if (!mountedRef.current) return;
+      if (!isCurrentScan()) return;
       const result = error.result || {
         success: false,
         result_status: 'error',
@@ -259,12 +378,12 @@ function ReplacementStation() {
       playFeedback(false);
       toast.error(result.message);
     } finally {
-      if (mountedRef.current) setProcessing(false);
+      if (isCurrentScan()) setProcessing(false);
     }
   }, [
     enqueue, loadQueue, operatorName, playFeedback, processNow, processing,
     selectedCellId, selectedCellName, selectedMachineId, selectedMachineName,
-    shift, token,
+    shift, token, queueScope,
   ]);
 
   const handleBarcodeChange = (event) => {
@@ -274,19 +393,6 @@ function ReplacementStation() {
     if (/\r|\n/.test(value)) submitScan(value);
     else if (value.trim().length >= 6) scanTimerRef.current = window.setTimeout(() => submitScan(value), 220);
   };
-
-  useEffect(() => () => {
-    mountedRef.current = false;
-    requestRef.current += 1;
-    window.clearTimeout(focusTimerRef.current);
-    window.clearTimeout(scanTimerRef.current);
-    const { flush: flushLatest, unsyncedCount: pendingLatest } = cleanupRef.current;
-    if (navigator.onLine && pendingLatest > 0) flushLatest?.();
-    if (pendingLatest === 0) clearOperatorSession({ notifyServer: true });
-    else detachOperatorSession();
-    audioContextRef.current?.close?.();
-    audioContextRef.current = null;
-  }, []);
 
   const handleContext = useCallback(async (cellId, machineId) => {
     try {
@@ -336,10 +442,11 @@ function ReplacementStation() {
         </div>
       </header>
 
-      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-        <StatusCard icon={PackageCheck} label="Disponíveis agora" value={queue.summary?.available ?? queue.available?.length ?? 0} caption="Prontas nesta célula" tone="emerald" />
-        <StatusCard icon={Truck} label="A caminho" value={queue.summary?.on_way ?? queue.on_way?.length ?? 0} caption="Etapas anteriores pendentes" tone="blue" />
-        <StatusCard icon={CheckCircle2} label="Concluídas no turno" value={queue.summary?.completed ?? queue.completed?.length ?? 0} caption="Baixas confirmadas" tone="violet" />
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
+        <StatusCard icon={PackageCheck} label="Disponíveis agora" value={queueKnown ? queue.summary?.available ?? queue.available?.length ?? 0 : '—'} caption="Prontas nesta célula" tone="emerald" />
+        <StatusCard icon={RotateCcw} label="Solicitadas" value={queueKnown ? queue.summary?.awaiting_release ?? queue.awaiting_release?.length ?? 0 : '—'} caption="Aguardando aprovação/liberação" tone="amber" />
+        <StatusCard icon={Truck} label="A caminho" value={queueKnown ? queue.summary?.on_way ?? queue.on_way?.length ?? 0 : '—'} caption="Etapas anteriores pendentes" tone="blue" />
+        <StatusCard icon={CheckCircle2} label="Concluídas no turno" value={queueKnown ? queue.summary?.completed ?? queue.completed?.length ?? 0 : '—'} caption="Baixas confirmadas" tone="violet" />
         <StatusCard icon={RefreshCw} label="Fila local pendente" value={unsyncedCount} caption={unsyncedCount ? 'Aguardando sincronização' : 'Tudo sincronizado'} tone={unsyncedCount ? 'amber' : 'slate'} spin={flushing} />
         <StatusCard icon={BellRing} label="Realtime da célula" value={realtimeStatus === 'SUBSCRIBED' ? 'Ativo' : 'Conectando'} caption="Atualização entre computadores" tone={realtimeStatus === 'SUBSCRIBED' ? 'emerald' : 'amber'} />
       </section>
@@ -390,7 +497,17 @@ function ReplacementStation() {
         </div>
       </section>
 
-      <ReplacementQueueWorkspace queue={queue} loading={loadingQueue} />
+      {queueError?.scope === queueScope && <section role="alert" className="rounded-2xl border border-rose-500/30 bg-rose-500/5 p-4">
+        <p className="font-semibold text-rose-700 dark:text-rose-300">Não foi possível atualizar as peças do posto</p>
+        <p className="mt-1 text-sm text-muted-foreground">{queueError.message} A fila pode estar desatualizada.</p>
+        <Button variant="outline" className="mt-3" disabled={loadingQueue} onClick={() => loadQueue()}>Tentar carregar fila novamente</Button>
+      </section>}
+      {(queueError?.scope !== queueScope || queueKnown) && <ReplacementQueueWorkspace key={queueScope} queue={queue} loading={loadingQueue}
+        detailScope={JSON.stringify([user?.id, user?.permission_version, workspace?.context?.id,
+          workspace?.context?.generation, session?.session_id, selectedCellId, selectedMachineId])}
+        pendingOffset={pendingOffset}
+        pendingLoading={loadingQueue || queueState.requestScope !== queueRequestScope}
+        onSearchChange={handlePendingSearch} onPendingPageChange={setPendingOffset} />}
 
     </div>
   );
@@ -459,3 +576,4 @@ function ContextDetail({ icon: Icon, title, text }) {
 }
 
 export default FreshReplacementStation;
+

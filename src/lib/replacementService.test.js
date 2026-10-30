@@ -5,10 +5,47 @@ const { rpc } = vi.hoisted(() => ({ rpc: vi.fn() }));
 vi.mock('@/lib/supabaseClient', () => ({ supabase: { rpc } }));
 vi.mock('@/lib/operatorSessionService', () => ({ getDeviceId: () => 'browser-device' }));
 
-import { calculateReplacementAdminSummary, collectReplacementStageV2 } from '@/lib/replacementService';
+import { calculateReplacementAdminSummary, collectReplacementStageV2, getReplacementStationQueue } from '@/lib/replacementService';
 
 describe('replacementService', () => {
   beforeEach(() => vi.clearAllMocks());
+
+  it('consulta a fila autorizada com cancelamento sem fallback ou consulta global', async () => {
+    const data = { success: true, available: [{ replacement_order_id: 'order-a' }], awaiting_release: [], on_way: [], completed: [] };
+    const abortSignal = vi.fn().mockResolvedValue({ data, error: null });
+    rpc.mockReturnValue({ abortSignal });
+    const controller = new AbortController();
+    expect(await getReplacementStationQueue('replacement-session', { signal: controller.signal })).toBe(data);
+    expect(rpc).toHaveBeenCalledExactlyOnceWith('get_replacement_station_queue_v4', {
+      p_session_token: 'replacement-session', p_device_id: 'browser-device',
+      p_pending_limit: 50, p_pending_offset: 0, p_search: null, p_search_mode: 'all',
+    });
+    expect(abortSignal).toHaveBeenCalledExactlyOnceWith(controller.signal);
+  });
+
+  it('envia página e busca de todas as solicitações para o servidor antes de paginar', async () => {
+    rpc.mockResolvedValueOnce({ data: { success: true, awaiting_release: [], awaiting_release_page: { offset: 250 } }, error: null });
+    await getReplacementStationQueue('replacement-session', { pendingLimit: 50, pendingOffset: 250, search: 'FUNDO', searchMode: 'name' });
+    expect(rpc).toHaveBeenCalledExactlyOnceWith('get_replacement_station_queue_v4', {
+      p_session_token: 'replacement-session', p_device_id: 'browser-device',
+      p_pending_limit: 50, p_pending_offset: 250, p_search: 'FUNDO', p_search_mode: 'name',
+    });
+  });
+
+  it('mantém compatibilidade com chamada de fila sem signal e mostra bloqueios do servidor', async () => {
+    rpc.mockResolvedValueOnce({ data: { success: true, available: [] }, error: null });
+    expect(await getReplacementStationQueue('replacement-session')).toMatchObject({ success: true });
+    rpc.mockResolvedValueOnce({ data: { success: false, message: 'Sessão expirada.' }, error: null });
+    await expect(getReplacementStationQueue('replacement-session')).rejects.toThrow('Sessão expirada.');
+  });
+
+  it('normaliza espaços colados na busca para corresponder ao estado da página', async () => {
+    rpc.mockResolvedValue({ data: { success: true, awaiting_release: [] }, error: null });
+    await getReplacementStationQueue('replacement-session', { search: '\t\u00a0 FUNDO\u00a0\n', searchMode: 'name' });
+    expect(rpc).toHaveBeenLastCalledWith('get_replacement_station_queue_v4', expect.objectContaining({ p_search: 'FUNDO', p_search_mode: 'name' }));
+    await getReplacementStationQueue('replacement-session', { search: '\t\u00a0\n' });
+    expect(rpc).toHaveBeenLastCalledWith('get_replacement_station_queue_v4', expect.objectContaining({ p_search: null }));
+  });
 
   it('usa somente a RPC v3 autorizada e preserva o contrato idempotente', async () => {
     rpc.mockResolvedValue({ data: { success: true, result_status: 'approved' }, error: null });
@@ -44,3 +81,4 @@ describe('replacementService', () => {
     expect(summary).toMatchObject({ available: 1, inProduction: 1, delayed: 1, completedThisShift: 1 });
   });
 });
+

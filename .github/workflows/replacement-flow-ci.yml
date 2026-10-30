@@ -41,3 +41,7 @@ jobs:
 
       - name: Piece-name search, RLS, pagination and rollback
         run: node tests/quality/replacement-name-search.test.mjs
+
+      - name: Station queue visibility, pagination, search and rollback
+        run: node supabase/tests/replacement_station_queue_paging_v4.test.mjs
+

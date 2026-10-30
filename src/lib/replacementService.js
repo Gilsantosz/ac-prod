@@ -325,11 +325,21 @@ export async function getReplacementHistory(orderId = null) {
   return { prints: prints.data || [], audits: audits.data || [] };
 }
 
-export async function getReplacementStationQueue(sessionToken) {
-  const { data, error } = await supabase.rpc('get_replacement_station_queue_v3', {
+export async function getReplacementStationQueue(sessionToken, {
+  signal, pendingLimit = 50, pendingOffset = 0, search = null, searchMode = 'all',
+} = {}) {
+  const assertWorkspace = beginWorkspaceExport();
+  let request = supabase.rpc('get_replacement_station_queue_v4', {
     p_session_token: sessionToken,
     p_device_id: getDeviceId(),
+    p_pending_limit: pendingLimit,
+    p_pending_offset: pendingOffset,
+    p_search: String(search ?? '').trim() || null,
+    p_search_mode: searchMode,
   });
+  if (signal) request = request.abortSignal(signal);
+  const { data, error } = await request;
+  assertWorkspace();
   if (error) throw error;
   return requireSuccess(data, 'Não foi possível carregar a fila do posto.');
 }
@@ -432,3 +442,4 @@ export async function grantOperatorWorkstationAuthorization({
   if (error) throw error;
   return data;
 }
+

@@ -1,10 +1,11 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 const mocks = vi.hoisted(() => ({ context: vi.fn(), drawing: vi.fn() }));
 vi.mock('@/lib/replacementCanonicalService', () => ({ getCanonicalReplacementOrder: mocks.context }));
 vi.mock('@/lib/replacementPieceDrawingService', () => ({ loadReplacementPieceDrawing: mocks.drawing }));
+vi.mock('@/components/sectors/SectorWorkspace', () => ({ useSectorWorkspace: () => ({ context: { id: 'sector-lsm', generation: 1 } }) }));
 vi.mock('@/components/replacement/ReplacementLabelPreviewModal', () => ({ default: () => <div>Impressão solicitada</div> }));
 import ReplacementQueueWorkspace from './ReplacementQueueWorkspace';
 const records = [0,1].map(n => ({ id: `o${n}`, replacement_order_id: `o${n}`, replacement_code: `REP-${n}`, canonical_barcode: `1009311${n+6}`, general_lot_code: '15921', order_number: '146390', status: 'released', current_step: 'edge', completed_steps: ['cut'], route_steps: ['cut','edge'], original_piece: { id: `p${n}`, traceability_code: `1009311${n+6}`, piece_code: 'FUN01.000232339', machining_side_a: 'SHARED_PROGRAM_A', machining_side_b: 'SHARED_PROGRAM_B', piece_name: `FUNDO ${n}`, length: 2500, width: 986.5, thickness: 6, material: 'MDF OFF WHITE 2750X1850X6MM' } }));
@@ -28,8 +29,9 @@ describe('ficha de reposição na própria página', () => {
     render(<QueryClientProvider client={client}><ReplacementQueueWorkspace queue={{ available: [], awaiting_release: [{ ...records[0], status: 'requested' }], summary: { awaiting_release: 250 } }} /></QueryClientProvider>);
     expect(await screen.findByRole('heading', { name: 'FUNDO 0', exact: true })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Solicitadas · aguardando liberação 1/ })).toHaveAttribute('aria-pressed','true');
-    expect(screen.getByRole('status')).toHaveTextContent('aguardam aprovação/liberação para produzir');
-    expect(screen.getByRole('status')).toHaveTextContent('Exibindo 1 de 250 solicitações');
+    const notice = screen.getByText(/Estas peças já têm solicitação de reposição/);
+    expect(notice).toHaveTextContent('aguardam aprovação/liberação para produzir');
+    expect(notice).toHaveTextContent('Exibindo 1 de 250 solicitações');
     expect(screen.queryByRole('button', { name: /Aprovar|Liberar|Dar baixa/ })).not.toBeInTheDocument();
     client.clear();
   });
@@ -64,4 +66,93 @@ describe('ficha de reposição na própria página', () => {
     expect(screen.queryByText('6 mm')).not.toBeInTheDocument();
     client.clear();
   });
+
+  it('permite navegar nas solicitações além da primeira página e mantém o total autorizado', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const onPendingPageChange = vi.fn();
+    const queue = { available: [], awaiting_release: [records[0]], summary: { awaiting_release: 759 },
+      awaiting_release_page: { offset: 0, limit: 50, total: 759, has_more: true, search: null, search_mode: 'all' } };
+    const view = render(<QueryClientProvider client={client}><ReplacementQueueWorkspace queue={queue} pendingOffset={0} onPendingPageChange={onPendingPageChange} /></QueryClientProvider>);
+    expect(await screen.findByRole('heading', { name: 'FUNDO 0', exact: true })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Solicitadas · aguardando liberação 759/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText(/de 759 solicitações encontradas/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Anterior' })).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Próxima' }));
+    expect(onPendingPageChange).toHaveBeenLastCalledWith(50);
+    const next = { ...queue, awaiting_release: [records[1]], awaiting_release_page: { ...queue.awaiting_release_page, offset: 50 } };
+    view.rerender(<QueryClientProvider client={client}><ReplacementQueueWorkspace queue={next} pendingOffset={50} onPendingPageChange={onPendingPageChange} /></QueryClientProvider>);
+    expect(await screen.findByRole('heading', { name: 'FUNDO 1', exact: true })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'FUNDO 0', exact: true })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Anterior' }));
+    expect(onPendingPageChange).toHaveBeenLastCalledWith(0);
+    const last = { ...next, awaiting_release_page: { ...next.awaiting_release_page, offset: 750, has_more: false } };
+    view.rerender(<QueryClientProvider client={client}><ReplacementQueueWorkspace queue={last} pendingOffset={750} onPendingPageChange={onPendingPageChange} /></QueryClientProvider>);
+    expect(screen.getByRole('button', { name: 'Próxima' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Anterior' })).toBeEnabled();
+    const shrunk = { ...last, awaiting_release: [], awaiting_release_page: { ...last.awaiting_release_page, total: 700 } };
+    view.rerender(<QueryClientProvider client={client}><ReplacementQueueWorkspace queue={shrunk} pendingOffset={750} onPendingPageChange={onPendingPageChange} /></QueryClientProvider>);
+    expect(screen.getByText(/Nenhuma solicitação nesta página. Volte à página anterior./)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Anterior' })).toBeEnabled();
+    client.clear();
+  });
+
+  it('pesquisa todas as solicitações no servidor e não refiltra a página recebida', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const onSearchChange = vi.fn();
+    const queue = { available: [], awaiting_release: [records[0]], summary: { awaiting_release: 759 },
+      awaiting_release_page: { offset: 0, limit: 50, total: 759, has_more: true, search: '', search_mode: 'all' } };
+    const view = render(<QueryClientProvider client={client}><ReplacementQueueWorkspace queue={queue} onSearchChange={onSearchChange} /></QueryClientProvider>);
+    expect(await screen.findByRole('heading', { name: 'FUNDO 0', exact: true })).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText('Busca de peças para reposição'), 'defeito oculto');
+    expect(onSearchChange).toHaveBeenLastCalledWith({ search: 'defeito oculto', searchMode: 'all' });
+    expect(screen.queryByRole('heading', { name: 'FUNDO 0', exact: true })).not.toBeInTheDocument();
+    expect(screen.getByText('Carregando peças…')).toBeInTheDocument();
+    const found = { ...queue, awaiting_release: [{ ...records[1], reason: 'defeito oculto' }],
+      awaiting_release_page: { ...queue.awaiting_release_page, total: 1, has_more: false, search: 'defeito oculto' } };
+    view.rerender(<QueryClientProvider client={client}><ReplacementQueueWorkspace queue={found} onSearchChange={onSearchChange} /></QueryClientProvider>);
+    // The server may match an authorized field such as the rejection reason.
+    // Local filtering of the returned display fields would lose that match.
+    expect(await screen.findByRole('heading', { name: 'FUNDO 1', exact: true })).toBeInTheDocument();
+    expect(screen.getByText(/de 1 solicitações encontradas. Total da célula: 759/)).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Pesquisar reposição por'), 'name');
+    expect(onSearchChange).toHaveBeenLastCalledWith({ search: 'defeito oculto', searchMode: 'name' });
+    expect(screen.queryByRole('heading', { name: 'FUNDO 1', exact: true })).not.toBeInTheDocument();
+    client.clear();
+  });
+
+  it('mantém o grupo solicitado quando a busca não encontra peças e bloqueia paginação durante carga', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const queue = { available: [], awaiting_release: [], summary: { awaiting_release: 759 },
+      awaiting_release_page: { offset: 0, limit: 50, total: 0, has_more: false, search: '', search_mode: 'all' } };
+    const view = render(<QueryClientProvider client={client}><ReplacementQueueWorkspace queue={queue} onPendingPageChange={vi.fn()} /></QueryClientProvider>);
+    expect(screen.getByRole('button', { name: /Solicitadas · aguardando liberação 759/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('Nenhuma peça corresponde à busca neste grupo.')).toBeInTheDocument();
+    expect(screen.getByText(/Nenhuma solicitação encontrada nesta busca/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Próxima' })).toBeDisabled();
+    const pending = { ...queue, awaiting_release: [records[0]], awaiting_release_page: { ...queue.awaiting_release_page, offset: 50, total: 759, has_more: true } };
+    view.rerender(<QueryClientProvider client={client}><ReplacementQueueWorkspace queue={pending} pendingOffset={50} loading onPendingPageChange={vi.fn()} /></QueryClientProvider>);
+    expect(screen.getByRole('button', { name: 'Anterior' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Próxima' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /Aprovar|Liberar|Dar baixa/ })).not.toBeInTheDocument();
+    client.clear();
+  });
+
+  it('consulta novamente os detalhes quando muda o escopo operacional ou a versão de permissões', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const queue = { available: [records[0]] };
+    const view = render(<QueryClientProvider client={client}><ReplacementQueueWorkspace queue={queue} detailScope="account-a:permissions-1" /></QueryClientProvider>);
+    expect(await screen.findByRole('heading', { name: 'FUNDO 0', exact: true })).toBeInTheDocument();
+    expect(mocks.context).toHaveBeenCalledTimes(1);
+    let resolveFresh;
+    mocks.context.mockImplementationOnce(() => new Promise(resolve => { resolveFresh = resolve; }));
+    view.rerender(<QueryClientProvider client={client}><ReplacementQueueWorkspace queue={queue} detailScope="account-a:permissions-2" /></QueryClientProvider>);
+    expect(screen.getByText('Carregando dados da peça…')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'FUNDO 0', exact: true })).not.toBeInTheDocument();
+    await act(async () => resolveFresh({ ...records[0], original_piece: { ...records[0].original_piece, piece_name: 'Ficha renovada' } }));
+    expect(await screen.findByRole('heading', { name: 'Ficha renovada', exact: true })).toBeInTheDocument();
+    expect(mocks.context).toHaveBeenCalledTimes(2);
+    client.clear();
+  });
 });
+
