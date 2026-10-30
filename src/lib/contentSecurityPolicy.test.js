@@ -11,6 +11,16 @@ function contentSecurityPolicy() {
 }
 
 describe('Content Security Policy', () => {
+  it('permite a prévia local do PDF sem autorizar molduras remotas', () => {
+    const directives = new Map(contentSecurityPolicy().split(';').map(part => {
+      const [name, ...sources] = part.trim().split(/\s+/);
+      return [name, sources];
+    }));
+    expect(directives.get('frame-src')).toEqual(['blob:']);
+    expect(directives.get('object-src')).toEqual(["'none'"]);
+    expect(directives.get('script-src')).not.toContain('blob:');
+  });
+
   it.each([
     ['produção', PRODUCTION_PROJECT_REF],
     ['teste isolado', TEST_PROJECT_REF],
@@ -21,3 +31,4 @@ describe('Content Security Policy', () => {
     expect(policy).toContain(`wss://${projectRef}.supabase.co`);
   });
 });
+

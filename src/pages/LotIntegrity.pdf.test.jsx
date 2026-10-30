@@ -4,11 +4,12 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
-const mocks = vi.hoisted(() => ({ colors: vi.fn(), pdf: vi.fn(), user: { id: 'user-a', permission_version: 1 }, sector: { id: 'sector-a', name: 'LSM' } }));
+const mocks = vi.hoisted(() => ({ colors: vi.fn(), pdf: vi.fn(), prepare: vi.fn(), user: { id: 'user-a', permission_version: 1 }, sector: { id: 'sector-a', name: 'LSM' } }));
+vi.mock('@/lib/supabaseClient', () => ({ supabase: { from: vi.fn(), rpc: vi.fn() } }));
 vi.mock('@/lib/AuthContext', () => ({ useAuth: () => ({ user: mocks.user }) }));
 vi.mock('@/components/sectors/SectorWorkspace', () => ({ useSectorWorkspace: () => ({ context: mocks.sector }) }));
 vi.mock('@/lib/lotIntegrityReportData', () => ({ fetchLotIntegrityReportColors: mocks.colors }));
-vi.mock('@/lib/exportLotIntegrity', () => ({ exportLotIntegrityPdf: mocks.pdf }));
+vi.mock('@/lib/exportLotIntegrity', () => ({ exportLotIntegrityPdf: mocks.pdf, prepareLotIntegrityPdf: mocks.prepare }));
 vi.mock('@/lib/lotTrackingService', () => ({
   calculateLotBalance: lot => lot.balance,
   findTrackingBatch: async () => 'batch-a',
@@ -37,6 +38,8 @@ beforeEach(() => {
   mocks.sector = { id: 'sector-a', name: 'LSM' };
   mocks.colors.mockReset().mockResolvedValue({ 'lot-a': [{ color: 'Branco', material: 'MDF Branco', quantity: 10 }] });
   mocks.pdf.mockReset().mockResolvedValue({ records: 1 });
+  mocks.prepare.mockReset().mockResolvedValue({ blob: new Blob(['%PDF-1.3'], { type: 'application/pdf' }), filename: 'integridade-filtrada.pdf', records: 1 });
+  vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:integridade-1'), revokeObjectURL: vi.fn() }));
 });
 afterEach(() => { cleanup(); queryClient?.clear(); });
 
@@ -101,4 +104,61 @@ describe('PDF da integridade com os pedidos filtrados', () => {
     await act(async () => resolveColors({ 'lot-a': [{ color: 'Branco', quantity: 10 }] }));
     expect(mocks.pdf).not.toHaveBeenCalled();
   });
+
+  it('abre a prévia na própria página, sem baixar, e oferece o mesmo arquivo para download opcional', async () => {
+    await setup();
+    await userEvent.type(screen.getByPlaceholderText('Ex: Alexandre, 143345...'), 'Ana');
+    await userEvent.click(screen.getByRole('button', { name: 'Visualizar PDF' }));
+    const preview = await screen.findByTitle('Prévia do PDF de integridade do lote');
+    expect(preview).toHaveAttribute('src', 'blob:integridade-1');
+    expect(screen.getByRole('dialog')).toHaveAccessibleName('Visualização do relatório de integridade');
+    expect(mocks.prepare.mock.calls[0][0].clientLots.map(lot => lot.lot_id)).toEqual(['lot-a']);
+    expect(mocks.pdf).not.toHaveBeenCalled();
+    const download = screen.getByRole('link', { name: 'Baixar este PDF' });
+    expect(download).toHaveAttribute('href', 'blob:integridade-1');
+    expect(download).toHaveAttribute('download', 'integridade-filtrada.pdf');
+    await userEvent.click(screen.getByRole('button', { name: 'Fechar visualização' }));
+    expect(screen.queryByTitle('Prévia do PDF de integridade do lote')).not.toBeInTheDocument();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:integridade-1');
+  });
+
+  it.each(['setor', 'usuário', 'permissões', 'desmontagem'])('fecha a prévia e libera a URL após mudança de %s', async change => {
+    await setup();
+    await userEvent.click(screen.getByRole('button', { name: 'Visualizar PDF' }));
+    await screen.findByTitle('Prévia do PDF de integridade do lote');
+    if (change === 'desmontagem') mounted.unmount();
+    else {
+      if (change === 'setor') mocks.sector = { id: 'sector-b', name: 'Outro' };
+      if (change === 'usuário') mocks.user = { ...mocks.user, id: 'user-b' };
+      if (change === 'permissões') mocks.user = { ...mocks.user, permission_version: 2 };
+      mounted.rerender(app());
+    }
+    expect(screen.queryByTitle('Prévia do PDF de integridade do lote')).not.toBeInTheDocument();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:integridade-1');
+    expect(mocks.pdf).not.toHaveBeenCalled();
+  });
+
+  it('não abre uma prévia antiga quando os filtros mudam durante a geração', async () => {
+    let finish;
+    mocks.prepare.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    await setup();
+    await userEvent.click(screen.getByRole('button', { name: 'Visualizar PDF' }));
+    await waitFor(() => expect(mocks.prepare).toHaveBeenCalledOnce());
+    await userEvent.type(screen.getByPlaceholderText('Ex: Alexandre, 143345...'), 'Ana');
+    await act(async () => finish({ blob: new Blob(['%PDF']), filename: 'antigo.pdf' }));
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+    expect(mocks.pdf).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('permite tentar novamente se a preparação da prévia falhar', async () => {
+    mocks.prepare.mockRejectedValueOnce(new Error('Não foi possível preparar o PDF.'));
+    await setup();
+    await userEvent.click(screen.getByRole('button', { name: 'Visualizar PDF' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível preparar o PDF.');
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Visualizar PDF' }));
+    expect(await screen.findByTitle('Prévia do PDF de integridade do lote')).toBeInTheDocument();
+  });
 });
+
