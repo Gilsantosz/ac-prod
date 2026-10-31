@@ -83,6 +83,10 @@ export async function pageInteractivityFixture(page, baseURL) {
       return json(route,{code:'SMOKE_MUTATION_DENIED',message:'Function mutation forbidden in route smoke.'},403);
     }
     if (isRpc) {
+      if (name === 'saved_piece_labels_v1' && args.p_action === 'list') return json(route, {
+        sector_id: LSM, rows: [], has_more: false, saved_count: 0, shared_count: 0, removed_count: 0,
+        format: { width_mm: 105, height_mm: 90 },
+      });
       if (name === 'get_replacement_kpis_v1') return json(route, { version: 1, complete: true,
         as_of: '2026-10-20T15:00:00Z', total: 0, active: 0, closed: 0, requested: 0,
         underReview: 0, approved: 0, released: 0, inProduction: 0, completed: 0,

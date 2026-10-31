@@ -1,0 +1,76 @@
+{
+  "recorded_at": "2026-10-31T23:29:37.782989+00:00",
+  "tested_product_source_sha": "1169a20648e7a9f44d2d2a8ff7e9314557f90ad2",
+  "main_reconciled": "c61c74af530e6dacbd40e86ef8e0131d98339f48",
+  "scope": "Partial validated frontend release; new consultation/durable flags OFF in production; no new production migration or capacity load",
+  "changes": {
+    "people_sync": "Use the existing collection-route policy for people Realtime too; keep interval/storage/focus/online recovery and existing Auth 30s permission revalidation",
+    "browser_fixtures": "Match active traceability views, scoped employee directory, current routes, accessible PCP controls, twelve Kanban stages and current copy; preserve domain/integrity/write assertions",
+    "browser_flag_split": {
+      "total_cases": 149,
+      "production_flags_off": 147,
+      "paging_flag_on": 2,
+      "cases_omitted": 0,
+      "duplicates": 0,
+      "all_cases_preserved": true
+    }
+  },
+  "validation": {
+    "pcp_image_merge_vitest": {
+      "pass": 55,
+      "fail": 0,
+      "files": 4
+    },
+    "pcp_import_vitest": {
+      "pass": 16,
+      "fail": 0,
+      "files": 3
+    },
+    "collection_people_route_vitest": {
+      "pass": 30,
+      "fail": 0,
+      "files": 4
+    },
+    "historically_failing_browser_cases": {
+      "distinct_pass": 12,
+      "across_runs": true,
+      "first_corrected_run_pass": 7,
+      "following_retest_pass": 3,
+      "final_retest_pass": 2,
+      "old_failures_preserved": true
+    },
+    "paging_browser": {
+      "pass": 2,
+      "fail": 0,
+      "widths": [
+        1280,
+        390
+      ],
+      "feature_flag": "ON only in isolated test server"
+    },
+    "route_browser_smoke": "Final run pending when this evidence was prepared",
+    "typecheck": "PASS",
+    "changed_file_eslint": "PASS",
+    "secretlint": "PASS",
+    "static_rollout_audit": "PASS",
+    "production_validation_build": "PASS, placeholder public config and flags OFF",
+    "page_loading_budget": {
+      "entry_bytes": 774055,
+      "initial_bytes": 1611885,
+      "gzip_initial_bytes": 478478,
+      "entry_budget": 800000,
+      "initial_budget": 1700000
+    }
+  },
+  "cloudflare_github_token": {
+    "secret_present": true,
+    "secret_value_hidden": true,
+    "authentication_verified": true,
+    "official_build": "203ae0b8-4cc1-4d77-a1b1-196d9682d096",
+    "build_failed_on_exact_sha_ci_gates": true,
+    "github_auth_error": false,
+    "credentials_in_evidence": false
+  },
+  "publication": "Pending exact final PR/main CI and served artifact proof",
+  "capacity100": "Not certified; future load protocol awaits user guidelines"
+}
