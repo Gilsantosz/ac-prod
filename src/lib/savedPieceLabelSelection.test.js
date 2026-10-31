@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ load: vi.fn(), context: { id: '00000000-0000-4000-8000-000000000900', accountId: '00000000-0000-4000-8000-000000000901', generation: 1 } }));
+vi.mock('@/lib/supabaseClient', () => ({ supabase: {} }));
 vi.mock('@/lib/orderConsultationService', () => ({ loadOrderConsultationSelection: mocks.load }));
 vi.mock('@/lib/sectorWorkspaceRuntime.mjs', async original => ({ ...(await original()), getWorkspaceContext: () => mocks.context, workspaceError: () => Object.assign(new Error('Setor alterado'), { code: 'SECTOR_CONTEXT_CHANGED' }) }));
 import { loadSavedPieceLabelSelection, withLabelDeadline } from './savedPieceLabelSelection';

@@ -251,3 +251,12 @@ A publicação continua exigindo os checks da ponta efetivamente enviada ao PR29
 
 
 Os checks de359ce8b detectaram uma corrida no teste de edição do operador (salvar antes da consulta assíncrona da empresa) e texto antigo no smoke MES. O teste agora aguarda a empresa; o smoke fornece configuração de regras sintética válida e procura o texto atual. Passaram12 testes de operador/vínculo,455 testes de domínio de Pessoas em36 arquivos e o smoke MES completo em390/1280px. O smoke de rotas terminou aprovado com42 observações e zero escritas de negócio. Os checks remotos do próximo SHA continuam obrigatórios.
+
+
+## Novas diretrizes de capacidade recebidas em31/10/2026
+
+O usuário definiu100 máquinas autenticadas com consultas simultâneas e10 dessas100 também enviando arquivos;3 enviam PCP de até3.500 peças por lote. O tipo dos arquivos das outras7 máquinas está em esclarecimento (CSV é a hipótese pelo cenário anterior). Mantém-se o ritmo autorizado de1 arquivo novo a cada10 minutos por usuário salvo nova revisão. A execução deve usar apenas o plano atual do Supabase, sem contratar créditos ou infraestrutura paga. Corrigir problemas reais, validar e publicar as correções está autorizado.
+
+Essas diretrizes substituem a espera por orientações registrada acima. A sequência permanece concluir a publicação atual, adaptar o protocolo existente, comprovar os gates inferiores/segurança e então ampliar a carga no capacity-test isolado, sem usar produção para gravações sintéticas. O SHA de main04e7e0c foi conciliado preservando suas melhorias de fixtures e dois shards; a divisão OFF/ON conserva149 casos (80+67+2), sem omissões ou duplicação.107 testes dos11 arquivos de merge passaram; o teste de revisões agora simula mudanças reais e mantém o orçamento de atualização e o bloqueio de duplicações.
+
+O usuário confirmou3 máquinas PCP e7 CSV, mas escolheu outro intervalo de chegada. O intervalo anterior de10 minutos está substituído; o valor novo foi solicitado e ainda é necessário para programar as chegadas. Não iniciar um ensaio misto usando o intervalo anterior por suposição.

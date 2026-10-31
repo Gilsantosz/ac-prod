@@ -42,15 +42,16 @@ test('o sino conta além de 100 e troca apenas para as pendências do setor esco
  await expect(page.getByRole('button',{name:'Abrir Alertas MES: 7 pendentes'})).toBeVisible();
  expect(state.requests.filter(r=>r.name==='get_mes_dashboard_alerts_v1').every(r=>r.prefer.includes('count=exact'))).toBe(true);
 });
-test('o sino preserva leitura leve e a central diagnostica sem zerar pendências em falhas',async({page})=>{
+test('o sino preserva a leitura leve e a central diagnostica sem zerar pendências quando falha',async({page})=>{
  const state=await setup(page);
  await expect(page.getByRole('button',{name:'Abrir Alertas MES: 1205 pendentes'})).toBeVisible();
+ // The application shell reads the recorded count; opening another tab must
+ // not scan every production piece. The authorized MES page owns diagnostics.
  expect(state.diagnostics).toBe(0);
  expect(state.pieceSnapshots).toBe(0);
  await page.getByRole('button',{name:'Abrir Alertas MES: 1205 pendentes'}).click();
- await expect.poll(()=>state.diagnostics).toBe(1);
  await expect(page.getByText('1205 alerta(s) · Página 1 de 31')).toBeVisible();
- expect(state.diagnostics).toBe(1);
+ await expect.poll(()=>state.diagnostics).toBe(1);
  expect(state.pieceSnapshots).toBe(1);
  await expect(page.getByText(/Detecção automática a cada 5 min/)).toBeVisible();
  state.failDiag=true;await page.getByRole('button',{name:'Rodar Diagnóstico e Atualizar',exact:true}).click();

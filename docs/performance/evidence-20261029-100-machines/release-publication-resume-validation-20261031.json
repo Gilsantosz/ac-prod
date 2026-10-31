@@ -1,7 +1,7 @@
 {
   "recorded_at": "2026-10-31T23:29:37.782989+00:00",
   "tested_product_source_sha": "1169a20648e7a9f44d2d2a8ff7e9314557f90ad2",
-  "main_reconciled": "c61c74af530e6dacbd40e86ef8e0131d98339f48",
+  "main_reconciled": "04e7e0c9dd26c589da87ee4e7f37e7b49a29fc82",
   "scope": "Partial validated frontend release; new consultation/durable flags OFF in production; no new production migration or capacity load",
   "changes": {
     "people_sync": "Use the existing collection-route policy for people Realtime too; keep interval/storage/focus/online recovery and existing Auth 30s permission revalidation",
@@ -12,7 +12,10 @@
       "paging_flag_on": 2,
       "cases_omitted": 0,
       "duplicates": 0,
-      "all_cases_preserved": true
+      "all_cases_preserved": true,
+      "production_flags_off_shard1": 80,
+      "production_flags_off_shard2": 67,
+      "paging_flag_on_only_shard1": 2
     }
   },
   "validation": {
@@ -84,6 +87,23 @@
       "real_pages": true,
       "synthetic_data": true,
       "external_requests_blocked": true
+    },
+    "main04_merge_unit": {
+      "pass": 107,
+      "fail": 0,
+      "files": 11
+    },
+    "main04_merge_browser": {
+      "distinct_pass": 5,
+      "cases": [
+        "multi-station concurrency with mocked websocket subscription positive control",
+        "45-route catalog",
+        "serialized dashboard poll/revision/manual recovery",
+        "scope cancellation and queued reads discarded",
+        "42-route full smoke including settings redirects"
+      ],
+      "across_runs": true,
+      "prior_failed_dashboard_fixture_run_preserved": true
     }
   },
   "cloudflare_github_token": {
@@ -96,7 +116,7 @@
     "credentials_in_evidence": false
   },
   "publication": "Pending exact final PR/main CI and served artifact proof",
-  "capacity100": "Not certified; future load protocol awaits user guidelines",
+  "capacity100": "New user protocol:100 authenticated machines querying concurrently,10 also uploading:3 PCP with up to3500 pieces/lot and7 CSV; exact new arrival interval pending; current Supabase plan only; no paid credits",
   "ci_followup_359ce8b": {
     "fixed": "Wait for async employer data before save and update MES rules read fixture/current wording",
     "unchanged": "All behavioral assertions and production safety gates preserved",

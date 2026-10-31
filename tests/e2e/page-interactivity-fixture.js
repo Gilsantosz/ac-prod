@@ -14,20 +14,22 @@ export const PAGE_ROUTES = [
   ['/capacidade-pessoas', 'Capacidade e cobertura'], ['/usuarios', 'Controle Operacional & Acessos'],
   ['/envio-relatorios', 'Envio de relatórios'], ['/relatorios', 'Relatórios Analíticos'],
   ['/ia-operacional', 'Leo Flow Copilot Industrial'], ['/rastreabilidade', 'Kanban'],
-  ['/consulta-pedidos', 'Consulta de Lotes e Pedidos'], ['/pcp', 'PCP / Retaguarda'],
+  ['/consulta-pedidos', 'Consulta de Lotes e Pedidos'], ['/consulta-mobile', 'Localizar peça'],
+  ['/etiquetas-salvas', 'Etiquetas salvas'], ['/pcp', 'PCP / Retaguarda'],
   ['/coleta', 'Coleta / Bipagem'], ['/alertas-mes', 'Alertas MES Chão de Fábrica'],
   ['/alertas-mes/dashboard', 'Dashboard de Alertas MES'], ['/reposicao', 'Reposição MES'],
   ['/reposicao/posto', 'Posto de Reposição'], ['/qualidade', /Qualidade/],
   ['/rotas-produtivas', 'Rotas Produtivas MES'], ['/marcenaria', 'Marcenaria'],
   ['/integridade-lote', 'Painel de Integridade de Lote'],
   ['/acompanhamento-lotes', 'Acompanhamento e Previsão de Lotes'],
-  ['/logs-integridade', 'Logs de Integridade e Rastreabilidade'],
-  ['/logs-sistema', 'Logs do Sistema'], ['/configuracoes', 'Configurações'],
-  ['/downloads-backups', 'Downloads & Backups'], ['/backups', 'Downloads & Backups'],
-  ['/consulta-mobile', 'Localizar peça'], ['/etiquetas-salvas', 'Etiquetas salvas'],
+  ['/configuracoes', 'Configurações'],
 ];
 export const PUBLIC_ROUTES = ['/login', '/forgot-password', '/reset-password'];
 export const STANDBY_ROUTES = ['/baixa-manual', '/embalagem', '/expedicao'];
+export const SETTINGS_REDIRECT_ROUTES = [
+  ['/logs-integridade', 'integrity-logs'], ['/logs-sistema', 'system-logs'],
+  ['/downloads-backups', 'backups'], ['/backups', 'backups'],
+];
 export const REDIRECT_ROUTES = [
   ['/register','/login'],['/painel','/'],['/coleta-rastreabilidade','/entrada?modo=coleta'],
   ['/analise-paradas','/ocorrencias'],['/analise-tendencia','/relatorios?tab=trend'],
@@ -84,8 +86,8 @@ export async function pageInteractivityFixture(page, baseURL) {
     }
     if (isRpc) {
       if (name === 'saved_piece_labels_v1' && args.p_action === 'list') return json(route, {
-        sector_id: LSM, rows: [], has_more: false, saved_count: 0, shared_count: 0, removed_count: 0,
-        format: { width_mm: 105, height_mm: 90 },
+        sector_id: LSM, rows: [], has_more: false, format: { width_mm: 105, height_mm: 90 },
+        saved_count: 0, shared_count: 0, removed_count: 0,
       });
       if (name === 'get_replacement_kpis_v1') return json(route, { version: 1, complete: true,
         as_of: '2026-10-20T15:00:00Z', total: 0, active: 0, closed: 0, requested: 0,

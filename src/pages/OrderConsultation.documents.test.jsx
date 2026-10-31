@@ -16,12 +16,12 @@ vi.mock('@/lib/consultationReplacementService', () => ({ canRequestConsultationR
 vi.mock('@/lib/pieceLabelModel', () => ({ MAX_PIECE_LABELS: 200 }));
 vi.mock('@/lib/consultationDrawingService', () => ({ loadConsultationPieceDrawing: mocks.drawing }));
 const sectorId = '00000000-0000-4000-8000-000000000900';
+const batchId = '00000000-0000-4000-8000-000000000700';
 const orderId = '00000000-0000-4000-8000-000000000100';
 const piece = (n, extra = {}) => ({ id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
   traceability_code: String(n).padStart(8, '0'), piece_name: `Painel ${n}`, machining_code: '590821160100',
   length: 560, width: 169, thickness: 18, material: 'MDF Branco', color: 'Branco', quantity: 1,
-  pcp_import_batch_id: '00000000-0000-4000-8000-000000000800',
-  is_active: true, route_steps: ['cut', 'cnc'], completed_steps: ['cut'], order_number: '143364', ...extra });
+  pcp_import_batch_id: batchId, is_active: true, route_steps: ['cut', 'cnc'], completed_steps: ['cut'], order_number: '143364', ...extra });
 const snapshot = (count = 61, extra = {}) => ({ found: true, sector_id: sectorId, as_of: '2026-10-17T12:00:00Z',
   target: { kind: 'order', id: orderId, code: '143364', description: 'Pedido de teste' },
   rows: decorateConsultationPieces(Array.from({ length: count }, (_, i) => piece(i + 1, extra))) });
@@ -32,7 +32,6 @@ function renderPage() {
   return render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/consulta-pedidos?kind=order&id=${orderId}`]}><OrderConsultation /></MemoryRouter></QueryClientProvider>);
 }
 beforeEach(() => {
-  vi.spyOn(window, 'open').mockReturnValue(null);
   mocks.workspace.context = { id: sectorId, generation: 1, name: 'LSM' };
   mocks.load.mockReset().mockResolvedValue(snapshot());
   mocks.pdf.mockReset().mockResolvedValue({ records: 2, printed: false });
@@ -51,7 +50,7 @@ it('exports exactly the checked IDs across table pages and keeps zeroes', async 
   expect(mocks.pdf.mock.calls[0][0].snapshot.target.description).toContain('somente as peças selecionadas');
   await user.click(screen.getByRole('button', { name: 'Imprimir etiquetas selecionadas', exact: true }));
   expect(mocks.labels.mock.calls[0][0].snapshot.rows.map(row => row.id)).toEqual([piece(1).id, piece(52).id]);
-  expect(mocks.labels.mock.calls[0][1]).toEqual({ start: 1, end: 2, print: true, feedOrientation: 'wide', viewer: null });
+  expect(mocks.labels.mock.calls[0][1]).toEqual({ start: 1, end: 2, print: true, feedOrientation: 'wide' });
 });
 it('detail drawing and print actions belong only to the viewed piece, not the checked set', async () => {
   const user = userEvent.setup(); renderPage();
@@ -69,7 +68,7 @@ it('detail drawing and print actions belong only to the viewed piece, not the ch
   expect(codes.getAllByRole('img')).toHaveLength(2);
   await user.click(modal.getByRole('button', { name: 'Imprimir etiqueta', exact: true }));
   expect(mocks.labels.mock.calls[0][0].snapshot.rows.map(row => row.id)).toEqual([piece(5).id]);
-  expect(mocks.labels.mock.calls[0][1]).toEqual({ start: 1, end: 1, print: true, feedOrientation: 'wide', viewer: null });
+  expect(mocks.labels.mock.calls[0][1]).toEqual({ start: 1, end: 1, print: true, feedOrientation: 'wide' });
   await user.click(modal.getByRole('button', { name: 'Relatório PDF da peça', exact: true }));
   expect(mocks.pdf.mock.calls[0][0].snapshot.rows.map(row => row.id)).toEqual([piece(5).id]);
   await user.click(modal.getByRole('button', { name: 'Fechar detalhes', exact: true }));
@@ -122,8 +121,9 @@ it('ignores a late drawing response after switching the previewed piece', async 
     .mockResolvedValueOnce({ label: null, warnings: [] });
   const first = piece(1), second = piece(2), sector = mocks.workspace.context;
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } }); clients.push(client);
-  const view = render(<QueryClientProvider client={client}><PieceDrawingPreview piece={first} sector={sector} /></QueryClientProvider>);
-  view.rerender(<QueryClientProvider client={client}><PieceDrawingPreview piece={second} sector={sector} /></QueryClientProvider>);
+  const preview = piece => <QueryClientProvider client={client}><PieceDrawingPreview piece={piece} sector={sector} /></QueryClientProvider>;
+  const view = render(preview(first));
+  view.rerender(preview(second));
   await waitFor(() => expect(mocks.drawing).toHaveBeenCalledTimes(2));
   expect(mocks.drawing.mock.calls[0][2].aborted).toBe(true);
   resolveFirst({ label: { DESENHO_VETOR: vector }, warnings: [] });

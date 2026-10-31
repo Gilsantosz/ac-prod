@@ -8,9 +8,9 @@ vi.mock('@/lib/AuthContext', () => ({ useAuth: () => ({ user: null }) }));
 vi.mock('@/components/sectors/SectorWorkspace', () => ({ SectorSwitcher: () => null }));
 vi.mock('@/lib/sectorWorkspaceRuntime.mjs', () => ({ getWorkspaceContext: () => ({ id: 'lsm', name: 'LSM', generation: 1, cells: [] }) }));
 vi.mock('@/hooks/usePeopleWorkspace', () => ({ usePeopleWorkspace: options => { mocks.reads.push(options); if (mocks.failure) return {data:undefined,error:mocks.failure,refetch:vi.fn()}; return { data: { sector_id: 'lsm', control_mode: true, from: options.from, to: options.to, permissions: { manage_hr_records: true, manage_schedules: true, view_capacity: true }, config: { pilot_enabled: true }, employees: [], employments: [], allocations: [], schedules: [], vacations: [], absences: [], capacity_models: [], scenarios: [], vacation_periods: [] }, refetch: vi.fn() }; } }));
+vi.mock('@/hooks/usePeopleCapacityAnalysis', () => ({ usePeopleCapacityAnalysis: options => { mocks.analysis(options); return { data: undefined, isLoading: false, error: null, retry: vi.fn() }; } }));
 vi.mock('@/hooks/usePeopleDashboardSources', () => ({ usePeopleDashboardSources: options => { mocks.sources(options); return { sources: { production: { state: 'unavailable' }, pcp: { state: 'unavailable' } }, refetch: vi.fn() }; } }));
 vi.mock('@/hooks/usePeopleLsmSource', () => ({ usePeopleLsmSource: () => ({ data: { available: false } }), fetchPeopleLsmSource: vi.fn() }));
-vi.mock('@/hooks/usePeopleCapacityAnalysis', () => ({ usePeopleCapacityAnalysis: options => { mocks.analysis(options); return {}; } }));
 vi.mock('@/components/people/PeopleCapacityExport', () => ({ default: () => null }));
 import Overview from '@/pages/people/PeopleOverview';
 import Planning from '@/pages/people/VacationPlanning';
@@ -43,13 +43,11 @@ describe('five control pages use lightweight loading', () => {
   });
   it('requests the detailed capacity calculation only when selected', () => {
     open(Capacity);
-    expect(mocks.analysis.mock.lastCall[0].advanced).toBe(false);
+    expect(mocks.analysis.mock.lastCall[0]).toMatchObject({ advanced: false });
     fireEvent.click(screen.getByRole('button', { name: 'Analisar horas, metas e modelos' }));
-    // The page computes advanced capacity in its Worker; its data hook keeps
-    // fetching the raw DTO instead of repeating that calculation on the UI.
+    // Detailed DTO loading stays separate from the worker-only calculation.
     expect(mocks.reads.at(-1)).toMatchObject({ capacity: false, goals: true, detail: true });
-    expect(mocks.analysis.mock.lastCall[0].advanced).toBe(true);
+    expect(mocks.analysis.mock.lastCall[0]).toMatchObject({ advanced: true });
     expect(screen.getByRole('button', { name: 'Fechar análise detalhada' })).toBeInTheDocument();
   });
 });
-

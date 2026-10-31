@@ -3,7 +3,7 @@ import { pageInteractivityFixture } from './page-interactivity-fixture';
 test.use({ serviceWorkers:'block' });
 
 test('Kanban identifica a peça exata e lista programas repetidos com lote, pedido e etapas próprios', async ({page,baseURL}) => {
-  const state=await pageInteractivityFixture(page,baseURL), errors=[];
+  const state=await pageInteractivityFixture(page,baseURL), errors=[], relations=[];
   page.on('pageerror',error=>errors.push(error.message));
   const piece=(id,code,name,lot,order,batch)=>({id,traceability_code:code,piece_uid:code,piece_name:name,is_active:true,
     lot_id:lot,production_order_id:order,pcp_import_batch_id:batch,status:'in_progress',current_stage:'edge',
@@ -14,7 +14,9 @@ test('Kanban identifica a peça exata e lista programas repetidos com lote, pedi
     promob_import_batches:[{id:'batch-1',general_lot_code:'15921'},{id:'batch-2',general_lot_code:'15924'}],
     production_stage_readings:[{id:'reading-1',piece_id:'piece-1',step_name:'edge',status:'approved',cell_name:'Bordo',created_at:'2026-10-20T12:00:00Z'}]};
   await page.route('**://*.supabase.co/rest/v1/*',async route=>{
-    const url=new URL(route.request().url()),table=url.pathname.split('/').pop().replace(/^ws_data_/,'').replace(/^active_traceability_pieces$/, 'production_pieces');
+    const url=new URL(route.request().url()),relation=url.pathname.split('/').pop().replace(/^ws_data_/,'');
+    relations.push(relation);
+    const table=relation.replace(/^active_traceability_(lots|pieces)$/, 'production_$1');
     const selected=url.searchParams.get('select');
     if(!tables[table] || selected==='*') return route.fallback();
     let rows=tables[table].filter(row=>[...url.searchParams.entries()].every(([field,filter])=>{
@@ -44,5 +46,6 @@ test('Kanban identifica a peça exata e lista programas repetidos com lote, pedi
   await page.getByLabel('Filtrar peças pelo pedido').fill('146391');
   await expect(page.getByText(/Nenhum resultado encontrado/)).toBeVisible();
   await expect(page.getByRole('article')).toHaveCount(0);
+  expect(relations).toContain('active_traceability_pieces');
   expect(state.businessWrites).toEqual([]);expect(errors).toEqual([]);
 });

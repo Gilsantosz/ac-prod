@@ -50,15 +50,17 @@ it('separates a plan and images from one selection, shows validation and avoids 
   const plan=file('mixed.csv'), image=file('00012345.PNG');
   fireEvent.change(screen.getByLabelText('Selecionar plano e imagens'), { target:{files:[plan,image]} });
   await waitFor(() => expect(workers).toHaveLength(1));
-  expect(screen.getByRole('progressbar',{name:'Preparando arquivos'})).not.toHaveAttribute('aria-valuenow');
+  expect(await screen.findByRole('progressbar',{name:'Preparando arquivos'})).not.toHaveAttribute('aria-valuenow');
   expect(mock.session.getSnapshot().files).toEqual([plan]);
   expect(mock.session.getSnapshot().images).toEqual([image]);
   const imported=rows(); imported[0][23]='00012345.PNG';
   await answer(workers[0],imported);
-  await screen.findByRole('button',{name:/Importar 1 Arquivo.*1 Peças/});
+  const importButton = await screen.findByRole('button',{name:/Importar 1 Arquivo.*1 Peças/});
+  await waitFor(() => expect(importButton).toBeEnabled());
   expect(screen.getByText(/2 arquivo\(s\) selecionado\(s\) · 1 imagem\(ns\) vinculada\(s\)/)).toBeVisible();
   expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('Selecionar plano e imagens'),{target:{files:[image]}});
+  await waitFor(() => expect(screen.getByLabelText('Selecionar plano e imagens')).toBeEnabled());
   expect(mock.session.getSnapshot().images).toEqual([image]);
   expect(workers).toHaveLength(1);
 });
@@ -67,7 +69,7 @@ it('accepts images before a plan and never parses images or an unsupported file 
   render(<PcpImportTab />);
   fireEvent.drop(screen.getByText('Arraste o plano de corte e as imagens aqui').parentElement.parentElement,
     {dataTransfer:{files:[file('drawing.webp'),file('ignored.pdf')]}});
-  await waitFor(()=>expect(mock.session.getSnapshot().images.map(x=>x.name)).toEqual(['drawing.webp']));
+  await waitFor(() => expect(mock.session.getSnapshot().images.map(x=>x.name)).toEqual(['drawing.webp']));
   expect(mock.session.getSnapshot().files).toEqual([]);
   expect(mock.requests).not.toHaveBeenCalled();
   expect(workers).toHaveLength(0);
@@ -79,7 +81,7 @@ it('keeps an existing-lot image upload separate from a new plan import', async (
   fireEvent.click(screen.getByRole('button',{name:'Lote já importado'}));
   fireEvent.change(screen.getByLabelText('Selecionar plano e imagens'),{target:{files:[file('new.csv'),file('drawing.bmp')]}});
   expect(mock.session.getSnapshot().files).toEqual([]);
-  await waitFor(()=>expect(mock.session.getSnapshot().images.map(x=>x.name)).toEqual(['drawing.bmp']));
+  await waitFor(() => expect(mock.session.getSnapshot().images.map(x=>x.name)).toEqual(['drawing.bmp']));
   expect(workers).toHaveLength(0);
   expect(screen.getByRole('button',{name:'Lote já importado'})).toHaveAttribute('aria-pressed','true');
 });
