@@ -476,7 +476,7 @@
     "validation": "docs/performance/evidence-20261029-100-machines/local-validation.json",
     "roadmap": "/Users/gil/Downloads/Prompt_Codex_LeoFlow_100_Maquinas_2026-10-29.md"
   },
-  "updated_at": "2026-10-30T16:48:50.472743+00:00",
+  "updated_at": "2026-10-31T23:17:00.432371+00:00",
   "application_validation": {
     "verified_at": "2026-10-30T16:23:51.277224+00:00",
     "tested_application_sha": "1383b71f4a5514e252989b5297e505c72f7f2771",
@@ -604,5 +604,60 @@
     "new_durable_settings_present": false,
     "promob_policy_original_qual_md5": "88325deb16bc7841136b2e5c98b704e4",
     "production_writes": false
+  },
+  "release_finalization": {
+    "development_paused": true,
+    "latest_verified_weekly_remaining_percent": 25,
+    "remote_candidate_before_finalization": "da129081615001e52cdbd4b89c2881c50c9759da",
+    "main_reconciled": "d257bf1069b51a1ece6b1cf6fb3a1573430cc927",
+    "main_merge_local": "eea0610",
+    "principal_pr_workflow": {
+      "run_id": 41096960847,
+      "conclusion": "success",
+      "production_database_job_not_run_for_pr": true
+    },
+    "sector_browser_gate": {
+      "run_id": 41096960701,
+      "job_id": 124205051835,
+      "conclusion": "cancelled",
+      "failed_before_cancel": 15,
+      "suite_tests": 149,
+      "original_job_timeout_minutes": 25,
+      "fully_approved": false
+    },
+    "known_compatibility_fixes": [
+      "ci-private-tmp-fix-validation.json",
+      "release-pwa-source-validation.json",
+      "release-smoke-conformance.json",
+      "release-people-artifact-portability.json",
+      "release-closure-fixture-host.json"
+    ],
+    "combined_harness_tests": {
+      "passed": 62,
+      "failed": 0,
+      "skipped": 0,
+      "duration_ms": 10500.512618
+    },
+    "new_frontend_flags_production": "OFF; no feature activation authorized during pause",
+    "migrations_applied_by_this_finalization": false,
+    "merged_or_deployed_by_this_finalization": false,
+    "public_sha_observed": "f86e440dc1dd000c90e42613aed2b24c5123114a",
+    "final_pushed_sha_and_gate_result": "Recorded after push in durable quota policy, without changing approved source just to update status",
+    "resume_order": [
+      "Confirm weekly remaining>80 and repository/runtime identities",
+      "Resolve outstanding exact-SHA release checks and verify served artifact if approved",
+      "Resume frozen real-RLS/cache unit before lower capacity gates and any remote load"
+    ]
+  },
+  "manual_resume": {
+    "user_authorized": true,
+    "date": "2026-10-31",
+    "weekly_remaining_percent": 22,
+    "priority": "Publish validated system update to GitHub and Cloudflare",
+    "new_capacity_tests": "Await user future guidelines",
+    "cloudflare_build_token_secret_saved": true,
+    "cloudflare_auth_verification_build": "203ae0b8-4cc1-4d77-a1b1-196d9682d096",
+    "current_main_to_reconcile": "c61c74af530e6dacbd40e86ef8e0131d98339f48",
+    "no_credit_reset_consumed": true
   }
 }
