@@ -503,11 +503,11 @@ for(const width of [390,1280])test(`invites and prepares a new group member in p
  const connection=group.getByRole('region',{name:'Preparar Telegram de Pessoa convidada'});
  await connection.getByRole('button',{name:'Copiar link de ativação',exact:true}).click();
  await expect(connection.getByRole('status')).toContainText('Link de ativação pronto');
+ await expect(connection.getByRole('button',{name:'Copiar link de ativação novamente'})).toBeEnabled();
  expect(state.telegramActions.find(a=>a.action==='create_link')).toMatchObject({contactId:'external-created'});
  expect(state.telegramActions.some(a=>a.action==='test_recipient' || a.action==='send' || a.action==='configure_bot')).toBe(false);
  // Simulate the recipient's confirmed contact arriving through the webhook.
  state.reportPrivateDestinations=[{id:'confirmed-contact',contact_id:'external-created',token_version:1,link_verified_at:'2026-10-11T00:00:00Z',verified_at:'2026-10-11T00:00:00Z',active:false,tested_at:null}];
- await expect(connection.getByRole('button',{name:'Copiar link de ativação novamente'})).toBeEnabled();
  await connection.getByRole('button',{name:'Atualizar confirmação'}).click();
  await connection.getByRole('button',{name:'Enviar teste e liberar'}).click();
  await expect(group.getByText('Todos os contatos estão prontos para Telegram')).toBeVisible();

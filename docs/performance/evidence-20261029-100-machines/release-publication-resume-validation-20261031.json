@@ -116,7 +116,30 @@
       "mounted_page_preserved": true,
       "next_release_updated_after_navigation": true
     },
-    "pwa_production_worker_sha256_unchanged": "4acfe4d19e3d7565c532f4278d7aab5756c3e3dc70f8efb515308be805896d96"
+    "pwa_production_worker_sha256_unchanged": "4acfe4d19e3d7565c532f4278d7aab5756c3e3dc70f8efb515308be805896d96",
+    "sector_switching_directory_followup": {
+      "pass": 4,
+      "fail": 0,
+      "scope": "Close edit, delayed old response and revocation, desktop/kiosk/mobile selector, legacy foreign cells; scoped employee directory read fixture supplied"
+    },
+    "telegram_invite_order_followup": {
+      "pass": 4,
+      "fail": 0,
+      "widths": [
+        390,
+        1280
+      ],
+      "repetitions_each": 2,
+      "preserved": "No real send/configuration and only one intended synthetic test action"
+    },
+    "pcp30k_single_parse_after_merge": {
+      "pass": 1,
+      "fail": 0,
+      "rows": 30000,
+      "worker_parse_requests": 1,
+      "business_writes": 0,
+      "retains_navigation_and_resume": true
+    }
   },
   "cloudflare_github_token": {
     "secret_present": true,
@@ -139,5 +162,14 @@
     "failure": "PWA upgrade smoke still expected automatic reload of a mounted page",
     "fix": "Real waiting-worker lifecycle, no mounted reload; next navigation fresh; auth, query and pending queue retained",
     "production_pwa_runtime_changed": false
+  },
+  "ci_followup_e879_browser": {
+    "hard_failures_fixed": [
+      "4 sector-switching cases missing the current directory RPC fixture",
+      "PCP preview had an old second-parse expectation restored by merge"
+    ],
+    "flaky_case_fixed": "Telegram confirmation was injected before the previous action had settled; wait before injecting it",
+    "production_runtime_changed": false,
+    "failures_preserved": true
   }
 }

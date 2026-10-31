@@ -188,7 +188,8 @@ test('prévia PCP de 30.000 peças usa Worker real, libera a navegação e retom
     const importButton=page.getByRole('button',{name:/Importar 1 Arquivo\(s\) \(30000 Peças\) para Produção/});
     await expect(importButton).toBeVisible({timeout:60_000});
     await expect(importButton).toBeEnabled();
-    expect(workerRequests).toBeGreaterThanOrEqual(2);
+    // Preparation belongs to the session and survives route changes: no second parse.
+    expect(workerRequests).toBe(1);
     expect(workers.some(url=>url.includes('pcpFileParserWorker.js'))).toBe(true);
     expect(state.businessWrites).toEqual([]);
     expect(errors).toEqual([]);
