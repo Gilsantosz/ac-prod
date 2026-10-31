@@ -260,3 +260,8 @@ O usuário definiu100 máquinas autenticadas com consultas simultâneas e10 dess
 Essas diretrizes substituem a espera por orientações registrada acima. A sequência permanece concluir a publicação atual, adaptar o protocolo existente, comprovar os gates inferiores/segurança e então ampliar a carga no capacity-test isolado, sem usar produção para gravações sintéticas. O SHA de main04e7e0c foi conciliado preservando suas melhorias de fixtures e dois shards; a divisão OFF/ON conserva149 casos (80+67+2), sem omissões ou duplicação.107 testes dos11 arquivos de merge passaram; o teste de revisões agora simula mudanças reais e mantém o orçamento de atualização e o bloqueio de duplicações.
 
 O usuário confirmou3 máquinas PCP e7 CSV, mas escolheu outro intervalo de chegada. O intervalo anterior de10 minutos está substituído; o valor novo foi solicitado e ainda é necessário para programar as chegadas. Não iniciar um ensaio misto usando o intervalo anterior por suposição.
+
+
+O usuário respondeu ao intervalo: “30 min, 1h, ou 20 por dia”. Ficou registrado30 minutos por máquina como cenário mais exigente,1 hora como comparação e20 arquivos/dia por máquina como referência de volume; a política durável e a descrição do PR contêm esse protocolo atualizado.
+
+O SHAe879dcd aprovou o painel MES e os alertas no CI; a falha seguinte era o smoke antigo de PWA que exigia recarga automática de uma página já montada. O smoke agora usa uma versão nova em espera, verifica zero mudanças do controlador e preservação da página aberta, e depois confirma versão nova na navegação, sessão, query e IndexedDB pendente. O teste local passou. O runtime PWA de produção e seu service worker não foram alterados por essa correção. Checks remotos do candidato final continuam obrigatórios.

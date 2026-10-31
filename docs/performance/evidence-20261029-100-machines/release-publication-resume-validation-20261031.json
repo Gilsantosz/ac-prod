@@ -104,7 +104,19 @@
       ],
       "across_runs": true,
       "prior_failed_dashboard_fixture_run_preserved": true
-    }
+    },
+    "pwa_upgrade_smoke": {
+      "legacy_failure_reproduced": true,
+      "automatic_migration": true,
+      "query_preserved": true,
+      "auth_preserved": true,
+      "pending_collection_preserved": true,
+      "next_release_detected": true,
+      "waiting_worker_installed": true,
+      "mounted_page_preserved": true,
+      "next_release_updated_after_navigation": true
+    },
+    "pwa_production_worker_sha256_unchanged": "4acfe4d19e3d7565c532f4278d7aab5756c3e3dc70f8efb515308be805896d96"
   },
   "cloudflare_github_token": {
     "secret_present": true,
@@ -116,10 +128,16 @@
     "credentials_in_evidence": false
   },
   "publication": "Pending exact final PR/main CI and served artifact proof",
-  "capacity100": "New user protocol:100 authenticated machines querying concurrently,10 also uploading:3 PCP with up to3500 pieces/lot and7 CSV; exact new arrival interval pending; current Supabase plan only; no paid credits",
+  "capacity100": "User protocol:100 authenticated machines querying concurrently,10 also uploading:3 PCP with up to3500 pieces/lot and7 CSV;30min per-machine demanding scenario,1h comparison,20files/day/machine volume reference; current Supabase plan only, no paid credits; execution follows existing safety/lower gates",
   "ci_followup_359ce8b": {
     "fixed": "Wait for async employer data before save and update MES rules read fixture/current wording",
     "unchanged": "All behavioral assertions and production safety gates preserved",
     "other_checks": "Pending remote completion at this followup"
+  },
+  "ci_followup_e879dcd": {
+    "mes_panel_and_alerts": "PASS in CI",
+    "failure": "PWA upgrade smoke still expected automatic reload of a mounted page",
+    "fix": "Real waiting-worker lifecycle, no mounted reload; next navigation fresh; auth, query and pending queue retained",
+    "production_pwa_runtime_changed": false
   }
 }
