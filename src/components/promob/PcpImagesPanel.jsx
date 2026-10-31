@@ -65,14 +65,17 @@ function ImageUploadReport({ report }) {
   </div>;
 }
 
-export default function PcpImagesPanel({ preview, images, setImages, busy, onBusyChange, onImagesSaved = NOOP, selectionMode, onModeChange, imageUpload, planPreparing = false, preparedMatches = null }) {
+export default function PcpImagesPanel({ preview, images, setImages, busy, onBusyChange, onImagesSaved = NOOP, selectionMode, onModeChange, imageUpload, planPreparing = false, preparedMatches = null, existingBatch = null }) {
   const imageRef = useRef(null), folderRef = useRef(null), request = useRef(0), searchRequest = useRef(0);
   const [localMode, setLocalMode] = useState('current');
-  const mode = selectionMode ?? localMode;
+  const mode = existingBatch ? 'existing' : selectionMode ?? localMode;
   const setMode = value => onModeChange ? onModeChange(value) : setLocalMode(value);
   const [lot, setLot] = useState('');
   const [batches, setBatches] = useState([]);
   const [chosen, setChosen] = useState(null);
+  const selectedBatch = existingBatch || chosen;
+  const mounted = useRef(true);
+  const assetRequest = useRef(0);
   const [storedRows, setStoredRows] = useState([]);
   const [saved, setSaved] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -90,13 +93,24 @@ export default function PcpImagesPanel({ preview, images, setImages, busy, onBus
   const [selectionProgress, setSelectionProgress] = useState(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const selectionRequest = useRef(null);
-  const batchId = mode === 'existing' ? chosen?.id : preview?.import_batch_id;
+  const batchId = mode === 'existing' ? selectedBatch?.id : preview?.import_batch_id;
   const rows = mode === 'existing' ? storedRows : preview?.validRows || EMPTY_ROWS;
   const uploadState = imageUpload?.state;
   const uploadPending = Boolean(uploadState?.fileItems.length && ['paused','failed'].includes(uploadState.status));
-  const disabled = busy || saving || loading || uploadState?.importing || uploadPending || Boolean(selectionProgress);
+  const disabled = busy || saving || loading || uploadState?.restoring || uploadState?.importing || uploadPending || Boolean(selectionProgress);
   const context = getWorkspaceContext();
   const scopeKey = JSON.stringify([context?.accountId, context?.id, context?.generation]);
+  const targetKey = JSON.stringify([scopeKey, batchId]);
+  const currentTarget = useRef(targetKey);
+  currentTarget.current = targetKey;
+  const isCurrentTarget = () => mounted.current && currentTarget.current === targetKey;
+  const uploadTargetsBatch = !existingBatch || !uploadState?.fileItems.length
+    || uploadState.fileItems.every(item => item.preview?.import_batch_id === batchId);
+  const visibleUploadState = uploadTargetsBatch ? uploadState : null;
+  const visibleCompletion = !existingBatch || uploadState?.lastCompletion?.batches?.some(batch => batch.id === batchId) ? uploadState?.lastCompletion : null;
+  const observedCompletion = useRef({ targetKey, receipt: visibleCompletion });
+  const pendingReport = existingBatch && uploadTargetsBatch
+    ? uploadState?.fileItems.find(item => item.preview?.import_batch_id === batchId)?.preview?.image_upload_result : null;
   const reusePrepared = mode === 'current' && preparedMatches?.scopeKey === scopeKey && preparedMatches?.rows === rows && preparedMatches?.images === images && !saved.length;
   const localMatches = usePcpImageUiMatches(rows, images, saved, { enabled: !planPreparing && !reusePrepared, scopeKey });
   const matchingState = reusePrepared ? preparedMatches : localMatches;
@@ -121,18 +135,38 @@ export default function PcpImagesPanel({ preview, images, setImages, busy, onBus
   useEffect(() => { setPage(0); }, [images, batchId, mode]);
   useEffect(() => { setDetailsOpen(false); setAnalyzeAll(false); }, [batchId, mode, context]);
   useEffect(() => {
-    const token = ++request.current;
+    const token = ++request.current, assetToken = ++assetRequest.current;
     setSaved([]); setResult(null); setError('');
     if (mode === 'existing') setStoredRows([]);
     if (!batchId || mode === 'current' && planPreparing) { setLoading(false); return; }
     setLoading(true);
     Promise.all([loadPcpImages(batchId), mode === 'existing' ? loadPcpImageRows(batchId) : Promise.resolve([])])
-      .then(([assets, importedRows]) => { if (request.current === token) { setSaved(assets); if (mode === 'existing') setStoredRows(importedRows); } })
+      .then(([assets, importedRows]) => { if (request.current === token) { if (assetRequest.current === assetToken) setSaved(assets); if (mode === 'existing') setStoredRows(importedRows); } })
       .catch(e => { if (request.current === token) setError(e.message); })
       .finally(() => { if (request.current === token) setLoading(false); });
     return () => { request.current++; };
   }, [batchId, mode, preview?.image_upload_result, context, planPreparing]);
-  useEffect(() => () => { request.current++; searchRequest.current++; selectionRequest.current?.abort(); }, []);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; request.current++; searchRequest.current++; selectionRequest.current?.abort(); };
+  }, []);
+  // A reopened History dialog observes the shared job even when another,
+  // already-disposed view owns its original completion callback.
+  useEffect(() => {
+    const observed = observedCompletion.current;
+    if (!existingBatch || observed.targetKey !== targetKey) {
+      observedCompletion.current = { targetKey, receipt: visibleCompletion };
+      return;
+    }
+    if (observed.receipt === visibleCompletion) return;
+    observedCompletion.current = { targetKey, receipt: visibleCompletion };
+    if (!visibleCompletion) return;
+    setImages([]);
+    const token = ++assetRequest.current;
+    void loadPcpImages(batchId).then(assets => {
+      if (isCurrentTarget() && assetRequest.current === token) setSaved(assets);
+    }).catch(failure => { if (isCurrentTarget() && assetRequest.current === token) setError(failure.message); });
+  }, [visibleCompletion, targetKey, existingBatch, setImages]);
   useEffect(() => {
     const cancel = () => setPickerOpen(false), inputs = [imageRef.current, folderRef.current].filter(Boolean);
     for (const input of inputs) input.addEventListener('cancel', cancel);
@@ -172,29 +206,38 @@ export default function PcpImagesPanel({ preview, images, setImages, busy, onBus
     finally { if (searchRequest.current === token) setLoading(false); }
   }
   async function upload() {
-    if (!batchId || !matches.matched.length) return;
-    if (imageUpload?.session.getSnapshot().importing || uploadPending) return;
+    if (!batchId || !matches.matched.length || uploadDisabled || !isCurrentTarget()) return;
+    const activeUpload = imageUpload?.session.getSnapshot();
+    if (activeUpload?.restoring || activeUpload?.importing || activeUpload?.fileItems.length && ['paused', 'failed'].includes(activeUpload.status)) return;
     if (imageUpload) {
       imageUpload.session.set('files', []);
       imageUpload.session.set('images', [...images]);
-      imageUpload.session.set('fileItems', [{id:batchId,file:{name:`Imagens do lote ${chosen?.general_lot_code || preview?.general_lot_code || batchId}`},
+      imageUpload.session.set('fileItems', [{id:batchId,file:{name:`Imagens do lote ${selectedBatch?.general_lot_code || preview?.general_lot_code || batchId}`},
         preview:{validRows:rows,committed:true,import_batch_id:batchId}}]);
       return resumeImageUpload();
     }
     setSaving(true); onBusyChange(true); setError(''); setResult(null);
     try {
-      const report = await savePcpImages(batchId, rows, images, setProgress);
+      const report = await savePcpImages(batchId, rows, images, value => { if (isCurrentTarget()) setProgress(value); }, { assertCurrent: () => {
+        if (!isCurrentTarget()) throw Object.assign(new Error('O lote ou o acesso mudou. Abra novamente as imagens no Histórico.'), { code: 'SECTOR_CONTEXT_CHANGED' });
+      } });
+      if (!isCurrentTarget()) return;
       setResult(report);
       if (report.saved + report.unchanged > 0) void Promise.resolve(onImagesSaved(batchId)).catch(error => console.warn('Imagens salvas; atualização do histórico pendente.', error));
-      setSaved(await loadPcpImages(batchId));
+      const refreshed = await loadPcpImages(batchId);
+      if (!isCurrentTarget()) return;
+      setSaved(refreshed);
       if (report.failures.length) toast.warning('Algumas imagens não foram salvas. Veja os detalhes e tente novamente.');
       else toast.success(`${report.saved} imagem(ns) salva(s); ${report.unchanged} já existente(s).`);
-    } catch (e) { setError(e.message); }
-    finally { setSaving(false); onBusyChange(false); setProgress(null); }
+    } catch (e) { if (isCurrentTarget()) setError(e.message); }
+    finally { if (isCurrentTarget()) { setSaving(false); onBusyChange(false); setProgress(null); } }
   }
   async function resumeImageUpload() {
+    if (!imageUpload || !uploadTargetsBatch || !isCurrentTarget()) return;
     await imageUpload.session.start(imageUpload.scope, {onImagesSaved,onComplete:receipt=>{
-      setImages([]);setChosen(null);setLot('');setBatches([]);setResult(null);
+      if (!existingBatch && isCurrentTarget()) {
+        setImages([]); setChosen(null); setLot(''); setBatches([]); setResult(null);
+      }
       notifyPcpImportComplete(receipt);
     }});
   }
@@ -247,17 +290,20 @@ export default function PcpImagesPanel({ preview, images, setImages, busy, onBus
   const analyses = useMemo(() => Object.fromEntries(visibleGallery.map(item => [item.key, analysisSession.values.get(item.key)])), [visibleGallery, analysisSession, analysisRevision]);
   const edgeTotals = { meters: analysisSession.meters, pieces: analysisSession.pieces };
   const refreshImages = useCallback(async () => {
-    setSaved(await loadPcpImages(batchId));
+    const refreshed = await loadPcpImages(batchId);
+    if (!isCurrentTarget()) return;
+    setSaved(refreshed);
     void Promise.resolve(onImagesSaved(batchId)).catch(error => console.warn('Imagem atualizada; atualização do histórico pendente.', error));
   }, [batchId, onImagesSaved]);
-  const report = result || (mode === 'current' ? preview?.image_upload_result : null);
+  const report = result || (mode === 'current' ? preview?.image_upload_result : pendingReport || visibleCompletion?.batches.find(batch => batch.id === batchId)?.imageReport);
   return <><Card className="min-w-0 space-y-4 rounded-2xl border border-border bg-card p-4 sm:p-5">
     <h4 className="flex flex-wrap items-center gap-2 font-semibold"><ImagePlus className="size-5" />Imagens das peças <span className="rounded-full bg-muted px-3 py-1 text-xs font-medium text-muted-foreground">Opcional</span></h4>
-    {selectionMode === undefined && <div className="flex flex-wrap gap-2">
+    {!existingBatch && selectionMode === undefined && <div className="flex flex-wrap gap-2">
       <Button type="button" size="sm" variant={mode === 'current' ? 'default' : 'outline'} disabled={disabled} onClick={() => { setMode('current'); setChosen(null); }}>Plano selecionado</Button>
       <Button type="button" size="sm" variant={mode === 'existing' ? 'default' : 'outline'} disabled={disabled} onClick={() => setMode('existing')}>Lote já importado</Button>
     </div>}
-    {mode === 'existing' && <div className="space-y-2">
+    {existingBatch && <p className="text-sm">Lote <strong>{existingBatch.general_lot_code || existingBatch.id}</strong> · {existingBatch.file_name}. As imagens serão vinculadas às peças já importadas.</p>}
+    {mode === 'existing' && !existingBatch && <div className="space-y-2">
       <div className="flex flex-wrap gap-2"><input aria-label="Lote das imagens" className="min-w-0 flex-1 rounded-xl border border-border bg-background px-3 py-2 text-sm" placeholder="Número do lote" value={lot} disabled={disabled} onChange={e => setLot(e.target.value)} onKeyDown={e => { if(e.key === 'Enter' && lot.trim() && !disabled) searchLot(); }} /><Button size="sm" variant="outline" disabled={disabled || !lot.trim()} onClick={searchLot}><Search className="mr-2 size-4" />Buscar lote</Button></div>
       {batches.length > 0 && <select aria-label="Importação das imagens" className="w-full rounded-xl border border-border bg-background p-2 text-sm" value={chosen?.id || ''} disabled={disabled} onChange={e => setChosen(batches.find(b => b.id === e.target.value) || null)}><option value="">Selecione a importação do lote</option>{batches.map(b => <option key={b.id} value={b.id}>{b.general_lot_code} — {b.file_name} — {new Date(b.created_at).toLocaleString('pt-BR')}</option>)}</select>}
     </div>}
@@ -288,9 +334,10 @@ export default function PcpImagesPanel({ preview, images, setImages, busy, onBus
     {matchingState.error && <p role="alert" className="text-xs text-destructive">{matchingState.error}</p>}
     {loading && <UploadProgress title="Consultando imagens e peças" description="Conferindo os desenhos já salvos neste lote." />}
     {saving && <UploadProgress title={progress?.phase === 'analysis' ? 'Conferindo bordos das imagens' : 'Enviando imagens'} completed={progress?.phase === 'analysis' ? progress?.analyzed : progress?.uploaded ?? progress?.completed} total={progress?.total} description={progress ? `${progress.uploaded ?? progress.completed} / ${progress.total} imagens enviadas · ${progress.analyzed ?? 0} / ${progress.total} bordos conferidos` : 'Preparando os desenhos para envio.'} />}
-    {uploadState?.importing && <UploadProgress title={uploadState.importProgress.imagePhase === 'analysis' ? 'Conferindo bordos em segundo plano' : 'Enviando imagens em segundo plano'} completed={uploadState.importProgress.imagePhase === 'analysis' ? uploadState.importProgress.imagesAnalyzed : uploadState.importProgress.imagesUploaded ?? uploadState.importProgress.imagesProcessed} total={uploadState.importProgress.imagesTotal} description={`${uploadState.importProgress.imagesUploaded ?? uploadState.importProgress.imagesProcessed ?? 0} / ${uploadState.importProgress.imagesTotal || 0} imagens enviadas · ${uploadState.importProgress.imagesAnalyzed ?? 0} / ${uploadState.importProgress.imagesTotal || 0} bordos conferidos. Você pode acessar outras páginas do sistema.`}><Button size="sm" variant="outline" onClick={()=>imageUpload.session.pause()}>Pausar envio de imagens</Button></UploadProgress>}
-    {uploadPending && <div role="status" className="space-y-2 rounded-xl border border-amber-500/30 p-3 text-sm"><p>{uploadState.error || 'Há um envio de imagens preservado para retomada.'}</p><div className="flex flex-wrap gap-2"><Button size="sm" disabled={busy || saving || loading} onClick={resumeImageUpload}>Retomar envio de imagens</Button><Button size="sm" variant="outline" disabled={busy || saving || loading} onClick={async()=>{try{await imageUpload.session.clear();}catch(e){setError(e.message);}}}>Limpar envio preservado</Button></div></div>}
-    {uploadState?.lastCompletion && !images.length && <p role="status" className="rounded-xl border border-emerald-600/30 bg-emerald-500/5 p-3 text-sm">Carregamento completo. As imagens foram confirmadas. Selecione outra pasta para iniciar um novo envio.</p>}
+    {visibleUploadState?.importing && <UploadProgress title={uploadState.importProgress.imagePhase === 'analysis' ? 'Conferindo bordos em segundo plano' : 'Enviando imagens em segundo plano'} completed={uploadState.importProgress.imagePhase === 'analysis' ? uploadState.importProgress.imagesAnalyzed : uploadState.importProgress.imagesUploaded ?? uploadState.importProgress.imagesProcessed} total={uploadState.importProgress.imagesTotal} description={`${uploadState.importProgress.imagesUploaded ?? uploadState.importProgress.imagesProcessed ?? 0} / ${uploadState.importProgress.imagesTotal || 0} imagens enviadas · ${uploadState.importProgress.imagesAnalyzed ?? 0} / ${uploadState.importProgress.imagesTotal || 0} bordos conferidos. Você pode acessar outras páginas do sistema.`}><Button size="sm" variant="outline" onClick={()=>imageUpload.session.pause()}>Pausar envio de imagens</Button></UploadProgress>}
+    {uploadPending && uploadTargetsBatch && <div role="status" className="space-y-2 rounded-xl border border-amber-500/30 p-3 text-sm"><p>{uploadState.error || 'Há um envio de imagens preservado para retomada.'}</p><div className="flex flex-wrap gap-2"><Button size="sm" disabled={busy || saving || loading} onClick={resumeImageUpload}>Retomar envio de imagens</Button><Button size="sm" variant="outline" disabled={busy || saving || loading} onClick={async()=>{try{await imageUpload.session.clear();}catch(e){setError(e.message);}}}>Limpar envio preservado</Button></div></div>}
+    {!uploadTargetsBatch && (uploadState?.importing || uploadPending) && <p role="status" className="text-sm text-muted-foreground">Há um envio de imagens de outro lote em andamento ou preservado. Conclua esse envio na aba Importar arquivos antes de iniciar este lote.</p>}
+    {visibleCompletion && !images.length && <p role="status" className="rounded-xl border border-emerald-600/30 bg-emerald-500/5 p-3 text-sm">Carregamento completo. As imagens foram confirmadas. Selecione outra pasta para iniciar um novo envio.</p>}
     {error && <p role="alert" className="rounded-xl border border-destructive/30 p-3 text-sm text-destructive break-words">{error}</p>}
     {batchId && <Button disabled={uploadDisabled || !matches.matched.length || Boolean(error)} onClick={upload}><Upload className="mr-2 size-4" />Salvar imagens neste lote</Button>}
     {report && <ImageUploadReport report={report} />}
@@ -309,4 +356,5 @@ export default function PcpImagesPanel({ preview, images, setImages, busy, onBus
     </details>}
   </>;
 }
+
 

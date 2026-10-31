@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { lazy, Suspense, useState, useEffect, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { deletePcpImportBatch, getPendingPcpCleanupBatchIds, refreshAfterPcpBatchDeletion, resumePcpBatchCleanup } from '@/lib/pcpBatchDeletionService';
@@ -16,7 +16,7 @@ import { supabase } from '@/lib/supabaseClient';
 import { downloadBlob } from '@/lib/reportBranding';
 import {
   Upload, Plug, History, FileText, Database, Shield, Settings, Download, Search,
-  RefreshCw, Trash2, Check, Lock, Cloud
+  RefreshCw, Trash2, Check, Lock, Cloud, ImagePlus
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
@@ -38,6 +38,11 @@ import ApiConfigTab from '@/components/promob/ApiConfigTab';
 import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
 import { pcpConsultationHref } from '@/lib/orderConsultationLifecycle.mjs';
 
+const PcpHistoryImageUploadDialog = lazy(() => import('@/components/promob/PcpHistoryImageUploadDialog'));
+const PCP_IMAGE_IMPORT_STATUSES = new Set(['processed', 'completed', 'imported']);
+const needsHistoryImages = (batch, summary, unavailable) => PCP_IMAGE_IMPORT_STATUSES.has(batch.status)
+  && Number(batch.total_parts) > 0 && (unavailable || !summary
+    || Number(summary.missing_images) > 0 || Number(summary.saved_images) === 0);
 
 export default function PromobIntegration() {
   const { canEdit } = usePageAccess('/pcp');
@@ -63,16 +68,28 @@ export default function PromobIntegration() {
   const [preselectedPcpFile, setPreselectedPcpFile] = useState(null);
   const [preselectedPcpImport, setPreselectedPcpImport] = useState(null);
   const [preparingResume, setPreparingResume] = useState(null);
+  const [imageUploadTarget, setImageUploadTarget] = useState(null);
+  const imageUploadIdentity = JSON.stringify([user?.id, user?.permission_version, user?.active,
+    canEdit, workspace?.context?.id, workspace?.context?.generation, workspace?.context?.accountId]);
+  const currentImageUploadIdentity = useRef(imageUploadIdentity);
+  currentImageUploadIdentity.current = imageUploadIdentity;
+  const canUploadHistoryImages = canEdit && Boolean(user?.id) && user.active !== false
+    && Boolean(workspace?.context?.id) && (!workspace.context.accountId || workspace.context.accountId === user.id);
+  useEffect(() => { setImageUploadTarget(null); }, [imageUploadIdentity, activeTab]);
   
   // Estados para o Histórico de Importações
   const [batches, setBatches] = useState([]);
+  const [batchesIdentity, setBatchesIdentity] = useState(null);
   const [batchesCount, setBatchesCount] = useState(0);
   const [batchPage, setBatchPage] = useState(0);
   const [batchSearch, setBatchSearch] = useState(() => searchParams.get('historySearch') || '');
   const [batchStatusFilter, setBatchStatusFilter] = useState('');
   const [loadingBatches, setLoadingBatches] = useState(false);
+  const visibleBatches = batchesIdentity === imageUploadIdentity ? batches : [];
+  const imageTargetBatch = imageUploadTarget?.identity === imageUploadIdentity
+    ? visibleBatches.find(batch => batch.id === imageUploadTarget.batch.id && PCP_IMAGE_IMPORT_STATUSES.has(batch.status)) : null;
   const imageHistory = useQuery(pcpImageHistoryQueryOptions({
-    active: activeTab === 'history', user, context: workspace?.context, batches,
+    active: activeTab === 'history', user, context: workspace?.context, batches: visibleBatches,
   }));
   const imagesByBatch = new Map((imageHistory.data || []).map(item => [item.batch_id, item]));
 
@@ -139,7 +156,7 @@ export default function PromobIntegration() {
     if (activeTab === 'logs') fetchPcpLogs();
     if (activeTab === 'backup') fetchBackups();
     if (activeTab === 'settings') fetchSettings();
-  }, [activeTab, batchPage, batchSearch, batchStatusFilter, orderPage, orderSearch, orderStatusFilter, logPage, logSeverityFilter, backupPage]);
+  }, [activeTab, batchPage, batchSearch, batchStatusFilter, orderPage, orderSearch, orderStatusFilter, logPage, logSeverityFilter, backupPage, imageUploadIdentity]);
 
   // Atualiza o histórico em tempo real somente enquanto ele estiver aberto.
   useEffect(() => {
@@ -154,10 +171,11 @@ export default function PromobIntegration() {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [activeTab]);
+  }, [activeTab, imageUploadIdentity]);
 
   // ─── 1. Histórico de Importações ────────────────────────────────
   const fetchBatches = async ({ strict = false } = {}) => {
+    const identity = imageUploadIdentity;
     setLoadingBatches(true);
     try {
       let query = supabase
@@ -174,17 +192,20 @@ export default function PromobIntegration() {
       }
 
       const { data, count, error } = await query;
+      if (!deleteMounted.current || currentImageUploadIdentity.current !== identity) return;
       if (error) throw error;
       setBatches(data || []);
+      setBatchesIdentity(identity);
       setBatchesCount(count || 0);
       const lastPage = Math.max(0, Math.ceil((count || 0) / PAGE_SIZE) - 1);
       if (batchPage > lastPage) setBatchPage(lastPage);
       return { rows: data || [], count: count || 0 };
     } catch (err) {
+      if (!deleteMounted.current || currentImageUploadIdentity.current !== identity) return;
       if (strict) throw err;
       toast.error(`Erro ao carregar histórico: ${err.message}`);
     } finally {
-      setLoadingBatches(false);
+      if (deleteMounted.current && currentImageUploadIdentity.current === identity) setLoadingBatches(false);
     }
   };
 
@@ -667,7 +688,7 @@ export default function PromobIntegration() {
                 <div className="flex items-center justify-center gap-3 py-16 text-muted-foreground">
                   <RefreshCw className="w-5 h-5 animate-spin" /> Carregando histórico...
                 </div>
-              ) : batches.length === 0 ? (
+              ) : visibleBatches.length === 0 ? (
                 <div className="text-center py-16 text-muted-foreground space-y-2">
                   <History className="w-8 h-8 mx-auto mb-2 opacity-40" />
                   <p>Nenhum registro encontrado</p>
@@ -684,7 +705,7 @@ export default function PromobIntegration() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/40">
-                    {batches.map(batch => (
+                    {visibleBatches.map(batch => (
                       <tr key={batch.id} className="hover:bg-secondary/20 transition-colors">
                         <td className="px-4 py-3 whitespace-nowrap text-xs text-muted-foreground">
                           {new Date(batch.created_at).toLocaleString('pt-BR')}
@@ -721,6 +742,12 @@ export default function PromobIntegration() {
                         </td>
                         <td className="px-4 py-3 text-[10px] text-muted-foreground">
                           <PcpHistoryImageStatus summary={imagesByBatch.get(batch.id)} loading={imageHistory.isPending} failed={Boolean(imageHistory.error)} />
+                          {canUploadHistoryImages && batchesIdentity === imageUploadIdentity && needsHistoryImages(batch, imagesByBatch.get(batch.id), Boolean(imageHistory.error)) && (
+                            <Button size="sm" variant="outline" className="mt-2" aria-label={`Carregar imagens do lote ${batch.general_lot_code || batch.file_name}`}
+                              onClick={() => setImageUploadTarget({ batch, identity: imageUploadIdentity })}>
+                              <ImagePlus className="mr-1.5 h-4 w-4" />Carregar imagens
+                            </Button>
+                          )}
                         </td>
                         <td className="px-4 py-3 text-[10px] text-muted-foreground">
                           {batch.retention_until ? new Date(batch.retention_until).toLocaleDateString('pt-BR') : '—'}
@@ -1279,6 +1306,12 @@ export default function PromobIntegration() {
         </TabsContent>
       </Tabs>
 
+      {activeTab === 'history' && canUploadHistoryImages && imageTargetBatch && (
+        <Suspense fallback={<p role="status" className="text-sm text-muted-foreground">Preparando o carregamento de imagens…</p>}>
+          <PcpHistoryImageUploadDialog key={`${imageUploadIdentity}:${imageTargetBatch.id}`}
+            batch={imageTargetBatch} onClose={() => setImageUploadTarget(null)} />
+        </Suspense>
+      )}
 
       {/* Dialog de Confirmação de Exclusão com Senha */}
       <Dialog open={isDeleteModalOpen} onOpenChange={open => { if (!deleteLock.current) { setIsDeleteModalOpen(open); if (!open) setDeletePassword(''); } }}>
@@ -1348,4 +1381,5 @@ export default function PromobIntegration() {
     </div>
   );
 }
+
 

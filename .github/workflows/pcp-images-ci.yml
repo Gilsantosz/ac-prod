@@ -1,10 +1,10 @@
 name: Imagens do plano de corte
 on:
   pull_request:
-    paths: ['src/lib/pcpImage*', 'src/lib/pcpDiagram*', 'src/lib/pcpImport*', 'src/lib/pcpFileParser*', 'src/hooks/usePcpImageUiMatches.js', 'src/components/promob/PcpImage*', 'src/components/promob/PcpImportTab*', 'tests/pcp-images/**', 'supabase/migrations/*pcp_image_membership*', 'supabase/tests/pcp_image_membership*', 'supabase/tests/fixtures/pcp_image_membership*', '.github/workflows/pcp-images-ci.yml']
+    paths: ['src/lib/pcpImage*', 'src/lib/pcpDiagram*', 'src/lib/pcpImport*', 'src/lib/pcpFileParser*', 'src/hooks/usePcpImageUiMatches.js', 'src/components/promob/PcpImage*', 'src/components/promob/PcpImportTab*', 'src/components/promob/PcpHistoryImage*', 'src/pages/PromobIntegration*', 'tests/pcp-images/**', 'supabase/migrations/*pcp_image_membership*', 'supabase/tests/pcp_image_membership*', 'supabase/tests/fixtures/pcp_image_membership*', '.github/workflows/pcp-images-ci.yml']
   push:
     branches: [main, 'codex/pcp-piece-images']
-    paths: ['src/lib/pcpImage*', 'src/lib/pcpDiagram*', 'src/lib/pcpImport*', 'src/lib/pcpFileParser*', 'src/hooks/usePcpImageUiMatches.js', 'src/components/promob/PcpImage*', 'src/components/promob/PcpImportTab*', 'tests/pcp-images/**', 'supabase/migrations/*pcp_image_membership*', 'supabase/tests/pcp_image_membership*', 'supabase/tests/fixtures/pcp_image_membership*', '.github/workflows/pcp-images-ci.yml']
+    paths: ['src/lib/pcpImage*', 'src/lib/pcpDiagram*', 'src/lib/pcpImport*', 'src/lib/pcpFileParser*', 'src/hooks/usePcpImageUiMatches.js', 'src/components/promob/PcpImage*', 'src/components/promob/PcpImportTab*', 'src/components/promob/PcpHistoryImage*', 'src/pages/PromobIntegration*', 'tests/pcp-images/**', 'supabase/migrations/*pcp_image_membership*', 'supabase/tests/pcp_image_membership*', 'supabase/tests/fixtures/pcp_image_membership*', '.github/workflows/pcp-images-ci.yml']
 permissions:
   contents: read
 jobs:
@@ -24,9 +24,10 @@ jobs:
           ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
       - name: Pipeline, retomada e preparação de imagens e CSV
-        run: npx vitest run src/lib/pcpImageService.scope.test.js src/lib/pcpDiagramClient.test.js src/lib/pcpDiagramProcessor.test.js src/lib/pcpImportSession.test.js src/lib/pcpImportJob.test.js src/lib/pcpImageUploadSession.test.js src/lib/pcpImageUiPreparation.test.js src/lib/pcpFileParserClient.test.js src/components/promob/PcpImagesPanel.performance.test.jsx src/components/promob/PcpImportTab.performance.test.jsx
+        run: npx vitest run src/lib/pcpImageService.scope.test.js src/lib/pcpDiagramClient.test.js src/lib/pcpDiagramProcessor.test.js src/lib/pcpImportSession.test.js src/lib/pcpImportJob.test.js src/lib/pcpImageUploadSession.test.js src/lib/pcpImageUiPreparation.test.js src/lib/pcpFileParserClient.test.js src/components/promob/PcpImagesPanel.performance.test.jsx src/components/promob/PcpImagesPanel.existing-batch.test.jsx src/components/promob/PcpHistoryImageUploadDialog.test.jsx src/pages/PromobIntegration.image-history.test.jsx src/components/promob/PcpImportTab.performance.test.jsx
       - name: Autorização, equivalência e plano de leitura das imagens
         run: node supabase/tests/pcp_image_membership_stored_hash.test.mjs
       - name: Equivalência do preparo cooperativo de pastas
         run: node tests/pcp-images/ui-preparation-benchmark.mjs
+
 
