@@ -96,6 +96,8 @@ test('fontes lentas do Painel são serializadas no início, no ciclo de 60 s, na
     await expect.poll(() => count('external:')).toBeGreaterThan(beforePoll);
     await expect.poll(() => state.active.size).toBe(0);
     const beforeRecovery = count('production');
+    // Make the confirmed read stale without firing another periodic poll first.
+    await page.clock.setSystemTime(await page.evaluate(() => Date.now()) + 61_000);
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     await page.clock.fastForward(1_000);
     await expect.poll(() => count('production')).toBeGreaterThan(beforeRecovery);
@@ -122,14 +124,14 @@ test('fontes lentas do Painel são serializadas no início, no ciclo de 60 s, na
 
     state.failExternal = true;
     await page.getByRole('button', { name: 'Atualizar produção e metas', exact: true }).click();
-    await expect(page.getByText(/Não foi possível confirmar as conclusões por CSV/)).toBeVisible();
+    await expect(page.getByText(/Não foi possível confirmar as baixas confirmadas/)).toBeVisible();
     await expect(page.getByRole('button', { name: 'Atualizar produção e metas', exact: true })).toBeEnabled();
     const afterError = count(state.failedFamily);
     await page.clock.fastForward(121_000);
     await expect.poll(() => state.active.size).toBe(0);
     expect(count(state.failedFamily)).toBe(afterError);
     await page.getByRole('button', { name: 'Atualizar produção e metas', exact: true }).click();
-    await expect(page.getByText(/Não foi possível confirmar as conclusões por CSV/)).toHaveCount(0);
+    await expect(page.getByText(/Não foi possível confirmar as baixas confirmadas/)).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Atualizar produção e metas', exact: true })).toBeEnabled();
     expect(state.maxFamilies).toBe(1);
     expect(state.maxRequests).toBe(1);
@@ -153,7 +155,7 @@ test('troca de setor cancela a fonte lenta e descarta consultas enfileiradas do 
     state.hold = item => item.family === 'production' && item.sector === LSM;
     await page.getByRole('button', { name: 'Atualizar produção e metas', exact: true }).click();
     await expect.poll(() => state.held.length).toBe(1);
-    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
     await page.clock.fastForward(1_000);
     await page.getByLabel('Trocar setor', { exact: true }).selectOption(CS);
     await expect(page.getByLabel('Trocar setor', { exact: true })).toHaveValue(CS);

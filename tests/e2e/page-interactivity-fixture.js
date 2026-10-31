@@ -23,7 +23,8 @@ export const PAGE_ROUTES = [
   ['/acompanhamento-lotes', 'Acompanhamento e Previsão de Lotes'],
   ['/logs-integridade', 'Logs de Integridade e Rastreabilidade'],
   ['/logs-sistema', 'Logs do Sistema'], ['/configuracoes', 'Configurações'],
-  ['/downloads-backups', 'Downloads & Backups'],
+  ['/downloads-backups', 'Downloads & Backups'], ['/backups', 'Downloads & Backups'],
+  ['/consulta-mobile', 'Localizar peça'], ['/etiquetas-salvas', 'Etiquetas salvas'],
 ];
 export const PUBLIC_ROUTES = ['/login', '/forgot-password', '/reset-password'];
 export const STANDBY_ROUTES = ['/baixa-manual', '/embalagem', '/expedicao'];
@@ -37,7 +38,7 @@ export const REDIRECT_ROUTES = [
   ['/rastreabilidade/alertas','/alertas-mes'],['/pcp/importar','/pcp?tab=import'],
   ['/pcp/historico','/pcp?tab=history'],['/pcp/ordens','/pcp?tab=orders'],['/pcp/logs','/pcp?tab=logs'],
   ['/pcp/backups','/pcp?tab=backup'],['/pcp/configuracoes','/pcp?tab=settings'],['/mes','/'],
-  ['/integracoes/promob','/pcp'],['/backups','/downloads-backups'],['/ordens-producao','/pcp?tab=orders'],
+  ['/integracoes/promob','/pcp'],['/ordens-producao','/pcp?tab=orders'],
   ['/coleta-codigo-rfid','/coleta'],['/entrada-manual','/baixa-manual'],
   ['/lancamento-manual','/baixa-manual'],['/pcp/manual','/baixa-manual'],
 ];

@@ -9,8 +9,24 @@ import { usePeopleDataSync } from './usePeopleDataSync';
 import { PEOPLE_REFRESH_STORAGE_KEY } from '@/lib/peopleRefresh';
 beforeEach(()=>{vi.useFakeTimers();state.user={id:'admin'};state.scope={id:'lsm',accountId:'admin',generation:1,active:true};state.listeners=[];state.removed.mockClear();});
 afterEach(()=>vi.useRealTimers());
-function mount(){const client=new QueryClient();const invalidate=vi.spyOn(client,'invalidateQueries');const hook=renderHook(usePeopleDataSync,{wrapper:({children})=><QueryClientProvider client={client}>{children}</QueryClientProvider>});return{...hook,invalidate};}
+function mount(options={}){const client=new QueryClient();const invalidate=vi.spyOn(client,'invalidateQueries');const hook=renderHook(props=>usePeopleDataSync(props),{initialProps:options,wrapper:({children})=><QueryClientProvider client={client}>{children}</QueryClientProvider>});return{...hook,invalidate};}
 describe('automatic people directory synchronization',()=>{
+ it('keeps timed and cross-tab recovery without opening a socket on collection routes',async()=>{
+  const {invalidate,unmount}=mount({realtimeEnabled:false});
+  expect(state.listeners).toEqual([]);
+  await act(async()=>vi.advanceTimersByTimeAsync(30000));expect(invalidate).toHaveBeenCalled();
+  invalidate.mockClear();
+  await act(async()=>window.dispatchEvent(new StorageEvent('storage',{key:PEOPLE_REFRESH_STORAGE_KEY,newValue:JSON.stringify({sectorId:'lsm',nonce:'confirmed-write'})})));
+  expect(invalidate).toHaveBeenCalled();
+  unmount();expect(state.removed).not.toHaveBeenCalled();
+ });
+ it('retires the socket on entry to collection and restores it when leaving',async()=>{
+  const {rerender,unmount}=mount({realtimeEnabled:true});
+  expect(state.listeners).toHaveLength(2);
+  rerender({realtimeEnabled:false});expect(state.removed).toHaveBeenCalledOnce();
+  state.listeners=[];rerender({realtimeEnabled:true});expect(state.listeners).toHaveLength(2);
+  unmount();expect(state.removed).toHaveBeenCalledTimes(2);
+ });
  it('receives saved team hints from another tab and refreshes the complete roster family',async()=>{
   const {invalidate,unmount}=mount();
   await act(async()=>window.dispatchEvent(new StorageEvent('storage',{key:PEOPLE_REFRESH_STORAGE_KEY,newValue:JSON.stringify({sectorId:'lsm',profileId:'supervisor',nonce:'confirmed-write'})})));

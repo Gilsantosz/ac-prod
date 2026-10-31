@@ -163,7 +163,7 @@ async function fixture(page) {
         latest_approved: [],
         piece_count: 0,
       });
-    if (name === 'production_lots')
+    if (['production_lots', 'active_traceability_lots'].includes(name))
       return state.boardDenied
         ? respond({ message: 'Falha sintética do quadro', code: 'XX000' }, 500)
         : respond(sector === CS ? [] : lots);
@@ -246,7 +246,7 @@ for (const width of [390, 1280, 1586]) {
     const board = page.getByRole('region', {
       name: 'Colunas das etapas de produção',
     });
-    await expect(board.locator('[data-stage]')).toHaveCount(11);
+    await expect(board.locator('[data-stage]')).toHaveCount(12);
     await page.screenshot({
       path: test.info().outputPath(`kanban-${width}.png`),
       fullPage: true,

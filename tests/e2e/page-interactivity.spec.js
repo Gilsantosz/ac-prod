@@ -10,7 +10,7 @@ test('o catálogo smoke enumera todas as páginas reais do Router, sem substitui
     .filter(([,path,element]) => path !== '*' && !/<(?:Navigate|AcProdRedirect)\b/.test(element))
     .map(([,path]) => path).sort();
   expect([...PAGE_ROUTES.map(([path]) => path),...PUBLIC_ROUTES,...STANDBY_ROUTES].sort()).toEqual(paths);
-  expect(paths).toHaveLength(42);
+  expect(paths).toHaveLength(45);
   const redirects=[...source.matchAll(/<Route path="([^"]+)" element=\{<Navigate to="([^"]+)"/g)]
     .map(([,from,to])=>[from,to]);
   expect(redirects).toEqual(REDIRECT_ROUTES);
@@ -155,10 +155,10 @@ test('prévia PCP de 30.000 peças usa Worker real, libera a navegação e retom
     window.__pcpSmokeTicker=setInterval(()=>{window.__pcpSmokeTicks++;},10);
   });
   try {
-    await page.locator('input[type="file"][accept=".xlsx,.xls,.csv,.tsv,.txt,.html,.htm,.xml"]')
+    await page.getByLabel('Selecionar plano e imagens', { exact: true })
       .setInputFiles({name:'PCP_SINTETICO_30000.tsv',mimeType:'text/tab-separated-values',buffer:Buffer.from(rows)});
     await expect.poll(()=>workerRequests).toBe(1);
-    await expect(page.getByText('Processando e validando arquivos do PCP...',{exact:true})).toBeVisible();
+    await expect(page.getByRole('progressbar',{name:'Preparando arquivos',exact:true})).toBeVisible();
     const ticksBefore=await page.evaluate(()=>window.__pcpSmokeTicks);
     await expect.poll(()=>page.evaluate(()=>window.__pcpSmokeTicks)).toBeGreaterThan(ticksBefore+2);
     const sidebar=page.getByRole('complementary',{name:'Navegação principal'});
@@ -176,7 +176,8 @@ test('prévia PCP de 30.000 peças usa Worker real, libera a navegação e retom
     const importButton=page.getByRole('button',{name:/Importar 1 Arquivo\(s\) \(30000 Peças\) para Produção/});
     await expect(importButton).toBeVisible({timeout:60_000});
     await expect(importButton).toBeEnabled();
-    expect(workerRequests).toBeGreaterThanOrEqual(2);
+    // Preparation belongs to the session, so returning must reuse its result.
+    expect(workerRequests).toBe(1);
     expect(workers.some(url=>url.includes('pcpFileParserWorker.js'))).toBe(true);
     expect(state.businessWrites).toEqual([]);
     expect(errors).toEqual([]);

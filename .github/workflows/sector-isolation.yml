@@ -54,10 +54,17 @@ jobs:
           VITE_APP_BASE: /ac-prod/
           VITE_SUPABASE_URL: https://uozuzdfvnufsjsonswag.supabase.co
           VITE_SUPABASE_ANON_KEY: public-e2e-test-only
-      - run: npx playwright test --workers=1
+      - name: Browser regression with production feature flags off
+        run: npx playwright test --workers=1 --grep-invert 'consulta paginada'
         env:
           VITE_SUPABASE_URL: https://uozuzdfvnufsjsonswag.supabase.co
           VITE_SUPABASE_ANON_KEY: public-e2e-test-only
+      - name: Paged consultation browser regression with isolated feature flag
+        run: npx playwright test tests/e2e/consultation-paging.spec.js --workers=1
+        env:
+          VITE_SUPABASE_URL: https://uozuzdfvnufsjsonswag.supabase.co
+          VITE_SUPABASE_ANON_KEY: public-e2e-test-only
+          VITE_CONSULTATION_PAGING_V2: 'true'
       - uses: actions/upload-artifact@v4
         if: always()
         with:

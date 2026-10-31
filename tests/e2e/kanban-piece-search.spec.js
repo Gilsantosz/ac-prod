@@ -14,7 +14,7 @@ test('Kanban identifica a peça exata e lista programas repetidos com lote, pedi
     promob_import_batches:[{id:'batch-1',general_lot_code:'15921'},{id:'batch-2',general_lot_code:'15924'}],
     production_stage_readings:[{id:'reading-1',piece_id:'piece-1',step_name:'edge',status:'approved',cell_name:'Bordo',created_at:'2026-10-20T12:00:00Z'}]};
   await page.route('**://*.supabase.co/rest/v1/*',async route=>{
-    const url=new URL(route.request().url()),table=url.pathname.split('/').pop().replace(/^ws_data_/,'');
+    const url=new URL(route.request().url()),table=url.pathname.split('/').pop().replace(/^ws_data_/,'').replace(/^active_traceability_pieces$/, 'production_pieces');
     const selected=url.searchParams.get('select');
     if(!tables[table] || selected==='*') return route.fallback();
     let rows=tables[table].filter(row=>[...url.searchParams.entries()].every(([field,filter])=>{
