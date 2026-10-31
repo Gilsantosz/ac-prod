@@ -25,6 +25,7 @@ const piece = { id:'p1', piece_uid:'INTERNO-1', traceability_code:'09907624', pi
 window.mesFixture = { fail:false, queries:[], alerts:Array.from({length:83},(_,i)=>({ id:String(i).padStart(5,'0'), triggered_at:now, cell:i===82?'Corte':'Borda', severity:i===0?'critical':'warning', resolved:i===82, signature:(i===80?'high_duplicates':i===81?'collection_error':'stuck_pieces_group')+':'+i, message:'Lote do Cliente PED-'+(i===82?'999':'123')+' · Alerta '+i, metadata:{ type:i===80?'high_duplicates':i===81?'collection_error':'stuck_pieces_group', piece_count:i<80?1:0, piece_ids:i<80?['p1']:[], general_lot_code:'CARGA-1', client_lot_code:i===82?'PED-999':'PED-123', customer_name:'Cliente teste' } })) };
 function filtered(f={}) { return window.mesFixture.alerts.filter(a=> (!f.cell||a.cell===f.cell)&&(!f.severity||a.severity===f.severity)&&(!f.type||a.metadata.type===f.type)&&(!f.lot||a.metadata.general_lot_code===f.lot)&&(f.resolved==null||a.resolved===f.resolved)&&(!f.search||JSON.stringify([a.message,a.metadata]).toLowerCase().includes(f.search.toLowerCase()))); }
 export const supabase = { rpc(name, {p_filters:f={}}={}) {
+ if(name==='get_mes_alert_configuration_v1')return Promise.resolve({data:{complete:true,rules:[],count:0,rules_version:1},error:null});
  let offset=0,to=39;
  const q={select(){return q},order(){return q},range(a,b){offset=a;to=b;return q},abortSignal(){return q},then(resolve){
   if(window.mesFixture.fail){resolve({error:new Error('Falha sintética')});return;}
@@ -75,7 +76,7 @@ try {
     const overview=page.getByRole('region',{name:'Resumo das peças e alertas'});
     assert.match(await overview.innerText(),/80/);
     await page.getByText('Como interpretar os alertas e quais regras estão em uso',{exact:true}).click();
-    await page.getByText(/São horas corridas desde a última atualização da peça/).waitFor();
+    await page.getByText(/Os prazos de retenção são horas corridas desde a última atualização da peça/).waitFor();
     await page.getByText('Como interpretar os alertas e quais regras estão em uso',{exact:true}).click();
     await overview.getByRole('button',{name:/Lote CARGA-1/}).click();
     await page.getByLabel('Tipo de Alerta',{exact:true}).selectOption('stuck_pieces_group');

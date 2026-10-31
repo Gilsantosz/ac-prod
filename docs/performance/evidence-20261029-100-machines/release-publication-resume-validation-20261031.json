@@ -48,7 +48,11 @@
       ],
       "feature_flag": "ON only in isolated test server"
     },
-    "route_browser_smoke": "Final run pending when this evidence was prepared",
+    "route_browser_smoke": {
+      "result": "PASS",
+      "route_observations": 42,
+      "business_writes": 0
+    },
     "typecheck": "PASS",
     "changed_file_eslint": "PASS",
     "secretlint": "PASS",
@@ -60,6 +64,26 @@
       "gzip_initial_bytes": 478478,
       "entry_budget": 800000,
       "initial_budget": 1700000
+    },
+    "operator_wait_and_linkage": {
+      "pass": 12,
+      "fail": 0,
+      "files": 4
+    },
+    "people_remaining_domain_suite": {
+      "pass": 455,
+      "fail": 0,
+      "files": 36
+    },
+    "mes_dashboard_smoke": {
+      "result": "PASS",
+      "widths": [
+        390,
+        1280
+      ],
+      "real_pages": true,
+      "synthetic_data": true,
+      "external_requests_blocked": true
     }
   },
   "cloudflare_github_token": {
@@ -72,5 +96,10 @@
     "credentials_in_evidence": false
   },
   "publication": "Pending exact final PR/main CI and served artifact proof",
-  "capacity100": "Not certified; future load protocol awaits user guidelines"
+  "capacity100": "Not certified; future load protocol awaits user guidelines",
+  "ci_followup_359ce8b": {
+    "fixed": "Wait for async employer data before save and update MES rules read fixture/current wording",
+    "unchanged": "All behavioral assertions and production safety gates preserved",
+    "other_checks": "Pending remote completion at this followup"
+  }
 }

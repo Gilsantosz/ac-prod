@@ -23,6 +23,7 @@ describe('HR selection in the real operator form', () => {
     expect(screen.getByLabelText('Máquina Principal')).toHaveValue('');
     expect(screen.getByRole('checkbox',{name:'Projepack'})).toBeChecked();
     expect(screen.getByLabelText(/PIN de acesso/)).toHaveValue('');
+    await waitFor(()=>expect(screen.getByLabelText('Empresa')).toHaveValue('fixture-employer'));
     await userEvent.click(screen.getByRole('button',{name:'Salvar Alterações'}));
     expect(submit).toHaveBeenCalledWith(expect.objectContaining({
       primary_machine_id:null,machine_ids:['machine'],cell_ids:['pack'],
