@@ -1,6 +1,6 @@
 import { expect, test } from 'playwright/test';
 import { readFile, writeFile } from 'node:fs/promises';
-import { localNetworkFence, pageInteractivityFixture, PAGE_ROUTES, PUBLIC_ROUTES, STANDBY_ROUTES, REDIRECT_ROUTES } from './page-interactivity-fixture';
+import { localNetworkFence, pageInteractivityFixture, PAGE_ROUTES, PUBLIC_ROUTES, STANDBY_ROUTES, REDIRECT_ROUTES, SETTINGS_REDIRECT_ROUTES } from './page-interactivity-fixture';
 
 test.use({ serviceWorkers:'block' });
 
@@ -9,11 +9,14 @@ test('o catálogo smoke enumera todas as páginas reais do Router, sem substitui
   const paths = [...source.matchAll(/<Route path="([^"]+)" element=\{(.*?)\s*\/>/gs)]
     .filter(([,path,element]) => path !== '*' && !/<(?:Navigate|AcProdRedirect)\b/.test(element))
     .map(([,path]) => path).sort();
-  expect([...PAGE_ROUTES.map(([path]) => path),...PUBLIC_ROUTES,...STANDBY_ROUTES].sort()).toEqual(paths);
-  expect(paths).toHaveLength(42);
+  expect([...PAGE_ROUTES.map(([path]) => path),...PUBLIC_ROUTES,...STANDBY_ROUTES,...SETTINGS_REDIRECT_ROUTES.map(([path])=>path)].sort()).toEqual(paths);
+  expect(paths).toHaveLength(45);
   const redirects=[...source.matchAll(/<Route path="([^"]+)" element=\{<Navigate to="([^"]+)"/g)]
     .map(([,from,to])=>[from,to]);
   expect(redirects).toEqual(REDIRECT_ROUTES);
+  const settingsRedirects=[...source.matchAll(/<Route path="([^"]+)" element=\{<SettingsPageRedirect tab="([^"]+)"/g)]
+    .map(([,from,tab])=>[from,tab]);
+  expect(settingsRedirects).toEqual(SETTINGS_REDIRECT_ROUTES);
   expect(source).toContain('<Route path="/ac-prod/*" element={<AcProdRedirect />} />');
 });
 
@@ -72,6 +75,15 @@ test('todas as páginas operacionais e administrativas renderizam o componente r
       await expect(page.getByRole('heading',{name:'Painéis de Produtividade',exact:true})).toBeVisible();
       await expect(page).toHaveURL(new RegExp('/ac-prod/?$'));
       evidence.push({path,standbyRedirectVerified:true});
+    });
+  }
+  for(const [path,tab] of SETTINGS_REDIRECT_ROUTES) {
+    await test.step(`${path} abre a aba de configurações`,async()=>{
+      await page.goto(`${path.slice(1)}?source=route-smoke`);
+      await expect(page.getByRole('heading',{name:'Configurações',exact:true})).toBeVisible();
+      await expect(page).toHaveURL(url=>url.pathname==='/ac-prod/configuracoes'
+        && url.searchParams.get('tab')===tab && url.searchParams.get('source')==='route-smoke');
+      evidence.push({path,settingsRedirectVerified:true,tab});
     });
   }
   const evidencePath=testInfo.outputPath('all-route-smoke.json');
@@ -155,10 +167,10 @@ test('prévia PCP de 30.000 peças usa Worker real, libera a navegação e retom
     window.__pcpSmokeTicker=setInterval(()=>{window.__pcpSmokeTicks++;},10);
   });
   try {
-    await page.locator('input[type="file"][accept=".xlsx,.xls,.csv,.tsv,.txt,.html,.htm,.xml"]')
+    await page.getByLabel('Selecionar plano e imagens',{exact:true})
       .setInputFiles({name:'PCP_SINTETICO_30000.tsv',mimeType:'text/tab-separated-values',buffer:Buffer.from(rows)});
     await expect.poll(()=>workerRequests).toBe(1);
-    await expect(page.getByText('Processando e validando arquivos do PCP...',{exact:true})).toBeVisible();
+    await expect(page.getByRole('progressbar',{name:'Preparando arquivos',exact:true})).toBeVisible();
     const ticksBefore=await page.evaluate(()=>window.__pcpSmokeTicks);
     await expect.poll(()=>page.evaluate(()=>window.__pcpSmokeTicks)).toBeGreaterThan(ticksBefore+2);
     const sidebar=page.getByRole('complementary',{name:'Navegação principal'});
@@ -190,3 +202,4 @@ test('prévia PCP de 30.000 peças usa Worker real, libera a navegação e retom
     await page.evaluate(()=>clearInterval(window.__pcpSmokeTicker)).catch(()=>{});
   }
 });
+

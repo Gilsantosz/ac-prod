@@ -26,6 +26,7 @@ it.each(['csv','xlsx'])('o fluxo real de %s envia os seis produtos sem etiqueta 
  else {const book=XLSX.utils.book_new();XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet(rows),'PCP');content=XLSX.write(book,{type:'array',bookType:'xlsx'});}
  render(<PcpImportTab preselectedFile={file('fixture.'+extension,content)} clearPreselected={vi.fn()}/>);
  const button=await screen.findByRole('button',{name:/Importar 1 Arquivo.*6 Peças/});
+ await waitFor(()=>expect(button).toBeEnabled());
  fireEvent.click(button);await waitFor(()=>expect(mock.rpc).toHaveBeenCalledTimes(2));
  expect(mock.rpc.mock.calls[0][0]).toBe('create_pcp_import_batch');
  const [name,payload]=mock.rpc.mock.calls[1];expect(name).toBe('commit_pcp_import');
@@ -38,7 +39,9 @@ it.each(['csv','xlsx'])('o fluxo real de %s envia os seis produtos sem etiqueta 
 it('impede uma nova importação de uma peça já existente com a identificação manual antiga',async()=>{
  mock.existing=[{piece_uid:'MARCENARIA-15587-143364-000123-USI'}];
  render(<PcpImportTab preselectedFile={file('fixture.csv',new TextEncoder().encode(cells('PaiLeo').join(';')).buffer)} clearPreselected={vi.fn()}/>);
+ fireEvent.click(await screen.findByText('Pedidos, peças e validação do plano'));
  await screen.findByText(/já cadastrado.*MARCENARIA/);
+ expect(screen.getByRole('button',{name:/Importar 1 Arquivo.*0 Peças/})).toBeDisabled();
  expect(mock.rpc).not.toHaveBeenCalled();
 });
 it('exibe erro da consulta de códigos sem iniciar uma importação',async()=>{
@@ -54,7 +57,9 @@ it('adota parcial legado pelo mesmo batch e reapresenta o original desde a prime
  render(<PcpImportTab preselectedFile={file('legacy.csv',new TextEncoder().encode(row.join(';')).buffer)}
   preselectedImport={{batchId,rawXmlStoragePath:'original/legacy.csv',accountId:`test-actor-${mock.actor}`,sectorId:'legacy',generation:undefined}}
   clearPreselected={vi.fn()}/>);
- fireEvent.click(await screen.findByRole('button',{name:/Importar 1 Arquivo.*1 Peças/}));
+ const button=await screen.findByRole('button',{name:/Importar 1 Arquivo.*1 Peças/});
+ await waitFor(()=>expect(button).toBeEnabled());
+ fireEvent.click(button);
  await screen.findByText('Importado');
  expect(mock.rpc).toHaveBeenCalledTimes(1);
  expect(mock.rpc).toHaveBeenCalledWith('commit_pcp_import',expect.objectContaining({p_batch_id:batchId,p_finalize:true,p_rows:[expect.objectContaining({row_number:1})]}));
@@ -65,5 +70,9 @@ it('retomada conhecida não libera códigos pertencentes a outro lote',async()=>
  render(<PcpImportTab preselectedFile={file('legacy.csv',new TextEncoder().encode(row.join(';')).buffer)}
   preselectedImport={{batchId,rawXmlStoragePath:'original/legacy.csv',accountId:`test-actor-${mock.actor}`,sectorId:'legacy',generation:undefined}}
   clearPreselected={vi.fn()}/>);
- await screen.findByText(/já cadastrado/); expect(mock.rpc).not.toHaveBeenCalled();
+ fireEvent.click(await screen.findByText('Pedidos, peças e validação do plano'));
+ await screen.findByText(/já cadastrado/);
+ expect(screen.getByRole('button',{name:/Importar 1 Arquivo.*0 Peças/})).toBeDisabled();
+ expect(mock.rpc).not.toHaveBeenCalled();
 });
+

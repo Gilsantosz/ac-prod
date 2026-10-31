@@ -69,6 +69,7 @@ async function fixture(page) {
     'released',
     'cut',
     'edge',
+    'drill',
     'cnc',
     'joinery',
     'separation',
@@ -163,7 +164,7 @@ async function fixture(page) {
         latest_approved: [],
         piece_count: 0,
       });
-    if (name === 'production_lots')
+    if (['production_lots', 'active_traceability_lots'].includes(name))
       return state.boardDenied
         ? respond({ message: 'Falha sintética do quadro', code: 'XX000' }, 500)
         : respond(sector === CS ? [] : lots);
@@ -241,12 +242,14 @@ for (const width of [390, 1280, 1586]) {
     await page.emulateMedia({
       reducedMotion: width === 390 ? 'reduce' : 'no-preference',
     });
-    await fixture(page);
+    const state = await fixture(page);
     await page.goto('rastreabilidade');
     const board = page.getByRole('region', {
       name: 'Colunas das etapas de produção',
     });
-    await expect(board.locator('[data-stage]')).toHaveCount(11);
+    await expect(board.locator('[data-stage]')).toHaveCount(12);
+    await expect(board.locator('[data-stage="drill"]')).toContainText('Furação');
+    expect(state.requests.some(request => request.name === 'active_traceability_lots')).toBe(true);
     await page.screenshot({
       path: test.info().outputPath(`kanban-${width}.png`),
       fullPage: true,
@@ -426,3 +429,4 @@ test('Gamificação permanece legível no celular e no modo escuro', async ({
     page.getByRole('table', { name: 'Ranking de metas vigentes' }),
   ).toContainText('100%');
 });
+

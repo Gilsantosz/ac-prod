@@ -16,11 +16,12 @@ vi.mock('@/lib/consultationReplacementService', () => ({ canRequestConsultationR
 vi.mock('@/lib/pieceLabelModel', () => ({ MAX_PIECE_LABELS: 200 }));
 vi.mock('@/lib/consultationDrawingService', () => ({ loadConsultationPieceDrawing: mocks.drawing }));
 const sectorId = '00000000-0000-4000-8000-000000000900';
+const batchId = '00000000-0000-4000-8000-000000000700';
 const orderId = '00000000-0000-4000-8000-000000000100';
 const piece = (n, extra = {}) => ({ id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
   traceability_code: String(n).padStart(8, '0'), piece_name: `Painel ${n}`, machining_code: '590821160100',
   length: 560, width: 169, thickness: 18, material: 'MDF Branco', color: 'Branco', quantity: 1,
-  is_active: true, route_steps: ['cut', 'cnc'], completed_steps: ['cut'], order_number: '143364', ...extra });
+  pcp_import_batch_id: batchId, is_active: true, route_steps: ['cut', 'cnc'], completed_steps: ['cut'], order_number: '143364', ...extra });
 const snapshot = (count = 61, extra = {}) => ({ found: true, sector_id: sectorId, as_of: '2026-10-17T12:00:00Z',
   target: { kind: 'order', id: orderId, code: '143364', description: 'Pedido de teste' },
   rows: decorateConsultationPieces(Array.from({ length: count }, (_, i) => piece(i + 1, extra))) });
@@ -119,11 +120,14 @@ it('ignores a late drawing response after switching the previewed piece', async 
   mocks.drawing.mockImplementationOnce(() => new Promise(resolve => { resolveFirst = resolve; }))
     .mockResolvedValueOnce({ label: null, warnings: [] });
   const first = piece(1), second = piece(2), sector = mocks.workspace.context;
-  const view = render(<PieceDrawingPreview piece={first} sector={sector} />);
-  view.rerender(<PieceDrawingPreview piece={second} sector={sector} />);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } }); clients.push(client);
+  const preview = piece => <QueryClientProvider client={client}><PieceDrawingPreview piece={piece} sector={sector} /></QueryClientProvider>;
+  const view = render(preview(first));
+  view.rerender(preview(second));
   await waitFor(() => expect(mocks.drawing).toHaveBeenCalledTimes(2));
   expect(mocks.drawing.mock.calls[0][2].aborted).toBe(true);
   resolveFirst({ label: { DESENHO_VETOR: vector }, warnings: [] });
   await waitFor(() => expect(screen.getByText(/Desenho técnico indisponível/)).toBeInTheDocument());
   expect(screen.queryByRole('img', { name: 'Desenho real da peça importado no PCP' })).not.toBeInTheDocument();
 });
+

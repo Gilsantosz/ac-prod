@@ -13,7 +13,7 @@ async function dashboardFixture(page, baseURL) {
   const fence = await localNetworkFence(page, baseURL);
   const fixture = await pcpFixture(page);
   const state = { starts: [], active: new Map(), maxFamilies: 0, maxRequests: 0,
-    hold: null, held: [], failExternal: false, failedFamily: null };
+    hold: null, held: [], failExternal: false, failedFamily: null, revision: 1, revisionReads: [] };
   let sequence = 0;
   const end = request => state.active.delete(request);
   page.on('requestfailed', end);
@@ -27,6 +27,11 @@ async function dashboardFixture(page, baseURL) {
     const name = url.pathname.split('/').pop(), select = url.searchParams.get('select') || '';
     const args = request.method() === 'POST' ? request.postDataJSON() : {};
     const sector = request.headers()['x-client-info']?.replace('acprod-workspace/1/', '');
+    if (name === 'get_production_refresh_revision_v1') {
+      state.revisionReads.push({ sector, revision: state.revision });
+      return json(route, { version: 1, sector_id: sector, enabled: true,
+        tables: { production_entries: state.revision } });
+    }
     let family;
     if (name === 'production_entries' && select.includes('covers_quantity')) family = 'production';
     else if (name === 'production_entries' && select === 'date') family = 'years';
@@ -95,7 +100,15 @@ test('fontes lentas do Painel são serializadas no início, no ciclo de 60 s, na
     await page.clock.fastForward(61_000);
     await expect.poll(() => count('external:')).toBeGreaterThan(beforePoll);
     await expect.poll(() => state.active.size).toBe(0);
-    const beforeRecovery = count('production');
+    const beforeRecovery = count('production'), beforeRevision = state.revisionReads.length;
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await page.clock.fastForward(1_000);
+    await expect.poll(() => state.revisionReads.length).toBeGreaterThan(beforeRevision);
+    await expect.poll(() => state.active.size).toBe(0);
+    // An unchanged revision after the 60 s refresh must not duplicate the
+    // expensive source reads. A real remote change still recovers immediately.
+    expect(count('production')).toBe(beforeRecovery);
+    state.revision++;
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     await page.clock.fastForward(1_000);
     await expect.poll(() => count('production')).toBeGreaterThan(beforeRecovery);
@@ -169,3 +182,4 @@ test('troca de setor cancela a fonte lenta e descarta consultas enfileiradas do 
     expect(fence.blocked.filter(row => !/^https:\/\/fonts\.(googleapis|gstatic)\.com$/.test(row.origin))).toEqual([]);
   } finally { release(); }
 });
+

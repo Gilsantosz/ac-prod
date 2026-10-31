@@ -991,14 +991,12 @@ describe("distribuição nativa na cobertura", () => {
   it("abre metas planejadas por pessoa sem coluna de produção individual", async () => {
     const user = userEvent.setup();
     nativeTeam();
-    const coverage = (await screen.findByRole('heading', { name: 'Cobertura por dia, turno e célula' })).closest('section');
-    const header = within(coverage).getByRole('columnheader', { name: 'Meta vigente' });
-    const table = header.closest("table");
-    await waitFor(() =>
-      expect(
-        within(table).getByRole("cell", { name: "901" }),
-      ).toBeInTheDocument(),
-    );
+    await screen.findByRole('heading', { name: 'Cobertura por dia, turno e célula' });
+    // Worker results clear and replace the table while goals finish loading.
+    // Resolve the current table on every retry instead of retaining a detached one.
+    const coverageTable = () => within(screen.getByRole('heading', { name: 'Cobertura por dia, turno e célula' }).closest('section')).getByRole('table');
+    await waitFor(() => expect(within(coverageTable()).getByRole('cell', { name: '901' })).toBeInTheDocument());
+    const table = coverageTable();
     await user.click(
       within(table).getByRole("button", { name: "Ver metas por pessoa" }),
     );
@@ -1021,14 +1019,12 @@ describe("distribuição nativa na cobertura", () => {
   it("falta de jornada mostra distribuição indisponível sem inventar metas individuais zero", async () => {
     const user = userEvent.setup();
     nativeTeam({ withoutSchedule: true });
-    const coverage = (await screen.findByRole('heading', { name: 'Cobertura por dia, turno e célula' })).closest('section');
-    const header = within(coverage).getByRole('columnheader', { name: 'Meta vigente' });
-    const table = header.closest("table");
-    await waitFor(() =>
-      expect(
-        within(table).getByRole("cell", { name: "901" }),
-      ).toBeInTheDocument(),
-    );
+    await screen.findByRole('heading', { name: 'Cobertura por dia, turno e célula' });
+    // Worker results clear and replace the table while goals finish loading.
+    // Resolve the current table on every retry instead of retaining a detached one.
+    const coverageTable = () => within(screen.getByRole('heading', { name: 'Cobertura por dia, turno e célula' }).closest('section')).getByRole('table');
+    await waitFor(() => expect(within(coverageTable()).getByRole('cell', { name: '901' })).toBeInTheDocument());
+    const table = coverageTable();
     await user.click(
       within(table).getByRole("button", { name: "Ver metas por pessoa" }),
     );
@@ -1047,14 +1043,12 @@ describe("distribuição nativa na cobertura", () => {
   it("modelo pausado durante atualização não mantém diálogo de distribuição antiga", async () => {
     const user = userEvent.setup(),
       { client } = nativeTeam();
-    const coverage = (await screen.findByRole('heading', { name: 'Cobertura por dia, turno e célula' })).closest('section');
-    const header = within(coverage).getByRole('columnheader', { name: 'Meta vigente' });
-    const table = header.closest("table");
-    await waitFor(() =>
-      expect(
-        within(table).getByRole("cell", { name: "901" }),
-      ).toBeInTheDocument(),
-    );
+    await screen.findByRole('heading', { name: 'Cobertura por dia, turno e célula' });
+    // Worker results clear and replace the table while goals finish loading.
+    // Resolve the current table on every retry instead of retaining a detached one.
+    const coverageTable = () => within(screen.getByRole('heading', { name: 'Cobertura por dia, turno e célula' }).closest('section')).getByRole('table');
+    await waitFor(() => expect(within(coverageTable()).getByRole('cell', { name: '901' })).toBeInTheDocument());
+    const table = coverageTable();
     await user.click(
       within(table).getByRole("button", { name: "Ver metas por pessoa" }),
     );
@@ -1195,4 +1189,5 @@ describe('referências chegam antes das metas',()=>{
     expect(screen.getAllByRole('link',{name:'—'}).length).toBeGreaterThan(0);
   });
 });
+
 

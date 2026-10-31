@@ -48,21 +48,39 @@ jobs:
           PGLITE_MODULE: /tmp/sector-test-engine/node_modules/@electric-sql/pglite/dist/index.js
       - run: npx vitest run src/components/sectors/SectorWorkspace.test.jsx src/lib/workspaceExportGuard.test.js src/lib/sectorWorkspaceRealtime.test.js --testTimeout=15000
       - run: npm run lint && npm run typecheck
+  browser:
+    needs: sector-boundaries
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run build
         env:
           VITE_APP_BASE: /ac-prod/
           VITE_SUPABASE_URL: https://uozuzdfvnufsjsonswag.supabase.co
           VITE_SUPABASE_ANON_KEY: public-e2e-test-only
-      - run: npx playwright test --workers=1
+      - run: npx playwright test --workers=1 --shard=${{ matrix.shard }}/2
         env:
           VITE_SUPABASE_URL: https://uozuzdfvnufsjsonswag.supabase.co
           VITE_SUPABASE_ANON_KEY: public-e2e-test-only
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: sector-browser-evidence
+          name: sector-browser-evidence-${{ matrix.shard }}
           path: |
             test-results
             playwright-report
           retention-days: 3
+

@@ -3,6 +3,7 @@ import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import path from 'node:path';
 import { build } from 'vite';
+import react from '@vitejs/plugin-react';
 import { chromium } from 'playwright';
 
 // Real login gate, session service/hook, history enrichment/card and complete
@@ -67,7 +68,9 @@ createRoot(document.getElementById('root')).render(<App/>);
 const capture=async name=>{await page.screenshot({path:path.join(artifacts,name+'.png'),fullPage:true,animations:'disabled'});};
 try {
  process.env.VITE_APP_BASE='/';
- await build({configFile:path.join(repo,'vite.config.js'),root,publicDir:path.join(repo,'public'),resolve:{alias:[
+ // This entry point mounts the real components inside a synthetic transport.
+ // Do not inherit the application's PWA entry, which belongs to the app root.
+ await build({configFile:false,plugins:[react()],root,publicDir:path.join(repo,'public'),resolve:{alias:[
   {find:'@/lib/supabaseClient',replacement:path.join(root,'transport.js')},{find:'@/lib/AuthContext',replacement:path.join(root,'auth.js')},{find:'@/lib/localDb',replacement:path.join(root,'db.js')},{find:'@',replacement:path.join(repo,'src')}
  ]},build:{outDir:out,emptyOutDir:true},logLevel:'warn'});
  server=createServer(async(req,res)=>{const file=path.resolve(out,decodeURIComponent(new URL(req.url,'http://localhost').pathname).slice(1)||'index.html');if(!file.startsWith(out+path.sep)){res.writeHead(404);res.end();return;}try{const data=await readFile(file);res.writeHead(200,{'Content-Type':({'.html':'text/html','.js':'text/javascript','.css':'text/css','.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml'})[path.extname(file)]||'application/octet-stream'});res.end(data);}catch{res.writeHead(404);res.end();}});
@@ -111,3 +114,4 @@ try {
  await writeFile(path.join(artifacts,'results.json'),JSON.stringify({passed:true,scenarios:results},null,2));console.log('COLLECTION_TEAMS_BROWSER_PASS',results.length);
 }catch(error){if(page&&!page.isClosed())await capture('failure').catch(()=>{});throw error;}
 finally{await browser?.close();if(server)await new Promise(resolve=>server.close(resolve));await rm(root,{recursive:true,force:true});}
+

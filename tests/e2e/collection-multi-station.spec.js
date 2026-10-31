@@ -1,5 +1,6 @@
 import { sectorFixture } from './sector-fixture';
 import { expect, test } from 'playwright/test';
+import { PRODUCTION_REALTIME_TABLES } from '../../src/lib/productionRealtimePolicy.js';
 
 test.setTimeout(60_000);
 
@@ -80,7 +81,8 @@ function createSharedBackend() {
     maxInFlightByProfile: new Map(),
     queryCounts: { snapshot: 0, history: 0, historyCount: 0, shiftKpis: 0 },
     queryCountsByPage: new Map(),
-    realtimeWebSockets: [],
+    realtimeSubscriptions: new Map(),
+    realtimeJoins: [],
   };
 
   const beginIngress = (profile) => {
@@ -249,19 +251,47 @@ async function installBrowserObservers(context) {
   });
 }
 
-function trackRealtimeWebSockets(page, backend, station) {
-  page.on('websocket', (socket) => {
-    if (/supabase[.]co\/realtime\/v1\/websocket/i.test(socket.url())) {
-      backend.state.realtimeWebSockets.push({
-        station,
-        pageUrl: page.url(),
-      });
-    }
+async function trackRealtimeSubscriptions(page, backend, station) {
+  // Mock the transport locally so join/leave requests are observable, without
+  // opening a connection to production. Socket creation alone is not a
+  // production subscription: a login-route socket can finish opening after
+  // navigation and authorized profile/workspace channels may share it.
+  await page.routeWebSocket('**supabase.co/realtime/v1/websocket*', socket => {
+    const connection = Symbol(station);
+    socket.onMessage(message => {
+      let frame;
+      try { frame = JSON.parse(String(message)); } catch { return; }
+      const arrayFrame = Array.isArray(frame);
+      const [joinRef, ref, topic, event, payload] = arrayFrame
+        ? frame : [frame.join_ref, frame.ref, frame.topic, frame.event, frame.payload];
+      const key = `${station}:${topic}`;
+      if (event === 'phx_join') {
+        backend.state.realtimeJoins.push({ station, topic });
+        backend.state.realtimeSubscriptions.set(key, {
+          station, page, topic, connection, postgresChanges: payload?.config?.postgres_changes || [],
+        });
+      }
+      if (event === 'phx_leave') backend.state.realtimeSubscriptions.delete(key);
+      if (!['phx_join', 'phx_leave', 'heartbeat'].includes(event)) return;
+      const response = event === 'phx_join' ? { postgres_changes: (payload?.config?.postgres_changes || [])
+        .map((binding, index) => ({ ...binding, id: index + 1 })) } : {};
+      const reply = { status: 'ok', response };
+      socket.send(JSON.stringify(arrayFrame ? [joinRef, ref, topic, 'phx_reply', reply]
+        : { join_ref: joinRef, ref, topic, event: 'phx_reply', payload: reply }));
+    });
+    socket.onClose(() => {
+      for (const [key, subscription] of backend.state.realtimeSubscriptions)
+        if (subscription.connection === connection) backend.state.realtimeSubscriptions.delete(key);
+    });
   });
 }
 
-function collectionRealtimeWebSockets(backend) {
-  return backend.state.realtimeWebSockets.filter(({ pageUrl }) => /\/coleta(?:[/?#]|$)/.test(pageUrl));
+function collectionRealtimeSubscriptions(backend) {
+  return [...backend.state.realtimeSubscriptions.values()]
+    .filter(({ page, topic, postgresChanges }) => /\/coleta(?:[/?#]|$)/.test(page.url())
+      && (/^realtime:(?:production-realtime-sync|production:sector:|collection:)/.test(topic)
+        || postgresChanges.some(binding => PRODUCTION_REALTIME_TABLES.includes(binding.table))))
+    .map(({ station, topic, postgresChanges }) => ({ station, topic, postgresChanges }));
 }
 
 async function installSupabaseMock(context, backend, persona, browserProfile) {
@@ -511,18 +541,22 @@ test('múltiplas estações isolam contexto, sincronizam lotes e não duplicam f
     await installSupabaseMock(bordoContext, backend, PERSONAS.bordo, 'workstation-bordo');
 
     const corteA = await corteContext.newPage();
-    trackRealtimeWebSockets(corteA, backend, 'corte-a');
+    await trackRealtimeSubscriptions(corteA, backend, 'corte-a');
     await loginSystem(corteA, PERSONAS.corte);
+    // Positive control: the same observer sees the global production channel
+    // on the dashboard before proving that collection releases it.
+    await expect.poll(() => backend.state.realtimeJoins.filter(join => join.station === 'corte-a'
+      && /^realtime:production-realtime-sync/.test(join.topic)).length).toBeGreaterThan(0);
     const corteScannerA = await loginOperator(corteA, PERSONAS.corte);
 
     // Uma segunda aba do mesmo perfil compartilha device/localStorage/IndexedDB,
     // mas mantém uma sessão operacional própria em sessionStorage.
     const corteB = await corteContext.newPage();
-    trackRealtimeWebSockets(corteB, backend, 'corte-b');
+    await trackRealtimeSubscriptions(corteB, backend, 'corte-b');
     const corteScannerB = await loginOperator(corteB, PERSONAS.corte);
 
     const bordo = await bordoContext.newPage();
-    trackRealtimeWebSockets(bordo, backend, 'bordo');
+    await trackRealtimeSubscriptions(bordo, backend, 'bordo');
     await loginSystem(bordo, PERSONAS.bordo);
     const bordoScanner = await loginOperator(bordo, PERSONAS.bordo);
 
@@ -546,7 +580,8 @@ test('múltiplas estações isolam contexto, sincronizam lotes e não duplicam f
     // Aguarda os efeitos de montagem/assinatura. O tráfego medido a seguir
     // pertence somente às decisões de coleta.
     await corteA.waitForTimeout(1_000);
-    expect(collectionRealtimeWebSockets(backend)).toEqual([]);
+    expect(backend.state.realtimeJoins.length).toBeGreaterThan(0);
+    expect(collectionRealtimeSubscriptions(backend)).toEqual([]);
     const queriesBeforeCollection = { ...backend.state.queryCounts };
 
     const capturedAt = performance.now();
@@ -704,8 +739,9 @@ test('múltiplas estações isolam contexto, sincronizam lotes e não duplicam f
 
     // O contexto da outra célula não sofre vazamento quando Corte troca lote.
     await expectLot(bordo, PERSONAS.bordo.activeContext);
-    expect(collectionRealtimeWebSockets(backend)).toEqual([]);
+    expect(collectionRealtimeSubscriptions(backend)).toEqual([]);
   } finally {
     await Promise.allSettled([corteContext.close(), bordoContext.close()]);
   }
 });
+

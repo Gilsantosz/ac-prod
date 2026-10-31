@@ -14,19 +14,22 @@ export const PAGE_ROUTES = [
   ['/capacidade-pessoas', 'Capacidade e cobertura'], ['/usuarios', 'Controle Operacional & Acessos'],
   ['/envio-relatorios', 'Envio de relatórios'], ['/relatorios', 'Relatórios Analíticos'],
   ['/ia-operacional', 'Leo Flow Copilot Industrial'], ['/rastreabilidade', 'Kanban'],
-  ['/consulta-pedidos', 'Consulta de Lotes e Pedidos'], ['/pcp', 'PCP / Retaguarda'],
+  ['/consulta-pedidos', 'Consulta de Lotes e Pedidos'], ['/consulta-mobile', 'Localizar peça'],
+  ['/etiquetas-salvas', 'Etiquetas salvas'], ['/pcp', 'PCP / Retaguarda'],
   ['/coleta', 'Coleta / Bipagem'], ['/alertas-mes', 'Alertas MES Chão de Fábrica'],
   ['/alertas-mes/dashboard', 'Dashboard de Alertas MES'], ['/reposicao', 'Reposição MES'],
   ['/reposicao/posto', 'Posto de Reposição'], ['/qualidade', /Qualidade/],
   ['/rotas-produtivas', 'Rotas Produtivas MES'], ['/marcenaria', 'Marcenaria'],
   ['/integridade-lote', 'Painel de Integridade de Lote'],
   ['/acompanhamento-lotes', 'Acompanhamento e Previsão de Lotes'],
-  ['/logs-integridade', 'Logs de Integridade e Rastreabilidade'],
-  ['/logs-sistema', 'Logs do Sistema'], ['/configuracoes', 'Configurações'],
-  ['/downloads-backups', 'Downloads & Backups'],
+  ['/configuracoes', 'Configurações'],
 ];
 export const PUBLIC_ROUTES = ['/login', '/forgot-password', '/reset-password'];
 export const STANDBY_ROUTES = ['/baixa-manual', '/embalagem', '/expedicao'];
+export const SETTINGS_REDIRECT_ROUTES = [
+  ['/logs-integridade', 'integrity-logs'], ['/logs-sistema', 'system-logs'],
+  ['/downloads-backups', 'backups'], ['/backups', 'backups'],
+];
 export const REDIRECT_ROUTES = [
   ['/register','/login'],['/painel','/'],['/coleta-rastreabilidade','/entrada?modo=coleta'],
   ['/analise-paradas','/ocorrencias'],['/analise-tendencia','/relatorios?tab=trend'],
@@ -37,7 +40,7 @@ export const REDIRECT_ROUTES = [
   ['/rastreabilidade/alertas','/alertas-mes'],['/pcp/importar','/pcp?tab=import'],
   ['/pcp/historico','/pcp?tab=history'],['/pcp/ordens','/pcp?tab=orders'],['/pcp/logs','/pcp?tab=logs'],
   ['/pcp/backups','/pcp?tab=backup'],['/pcp/configuracoes','/pcp?tab=settings'],['/mes','/'],
-  ['/integracoes/promob','/pcp'],['/backups','/downloads-backups'],['/ordens-producao','/pcp?tab=orders'],
+  ['/integracoes/promob','/pcp'],['/ordens-producao','/pcp?tab=orders'],
   ['/coleta-codigo-rfid','/coleta'],['/entrada-manual','/baixa-manual'],
   ['/lancamento-manual','/baixa-manual'],['/pcp/manual','/baixa-manual'],
 ];
@@ -82,6 +85,10 @@ export async function pageInteractivityFixture(page, baseURL) {
       return json(route,{code:'SMOKE_MUTATION_DENIED',message:'Function mutation forbidden in route smoke.'},403);
     }
     if (isRpc) {
+      if (name === 'saved_piece_labels_v1' && args.p_action === 'list') return json(route, {
+        sector_id: LSM, rows: [], has_more: false, format: { width_mm: 105, height_mm: 90 },
+        saved_count: 0, shared_count: 0, removed_count: 0,
+      });
       if (name === 'get_replacement_kpis_v1') return json(route, { version: 1, complete: true,
         as_of: '2026-10-20T15:00:00Z', total: 0, active: 0, closed: 0, requested: 0,
         underReview: 0, approved: 0, released: 0, inProduction: 0, completed: 0,
@@ -110,3 +117,4 @@ export async function pageInteractivityFixture(page, baseURL) {
   await choosePcpSector(page,LSM);
   return { ...state, ...fence, businessWrites, extraReads };
 }
+

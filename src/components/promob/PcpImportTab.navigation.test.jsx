@@ -34,13 +34,15 @@ it('navegar durante um bloco mantém a importação e a volta recupera progresso
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const tree = props => <QueryClientProvider client={client}><PcpImportTab {...props} /></QueryClientProvider>;
   const first = render(tree({ preselectedFile: file, clearPreselected: vi.fn() }));
-  fireEvent.click(await screen.findByRole('button', { name: /Importar 1 Arquivo.*120 Peças/ }));
+  const importButton = await screen.findByRole('button', { name: /Importar 1 Arquivo.*120 Peças/ });
+  await waitFor(() => expect(importButton).toBeEnabled());
+  fireEvent.click(importButton);
   await waitFor(() => expect(pending).toHaveLength(1));
   first.unmount(); // navigation away: the route owns no runner cancellation.
   pending[0]();
   await waitFor(() => expect(pending).toHaveLength(2));
   const second = render(tree({}));
-  expect(screen.getByText(/50 \/ 120 peças/)).toBeInTheDocument();
+  expect(await screen.findByText(/50 \/ 120 peças/)).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Importando para Produção...' })).toBeDisabled();
   pending[1](); await waitFor(() => expect(pending).toHaveLength(3));
   pending[2]();
@@ -50,3 +52,4 @@ it('navegar durante um bloco mantém a importação e a volta recupera progresso
   expect(screen.queryByText('Importando para Produção...')).not.toBeInTheDocument();
   second.unmount(); client.clear();
 });
+

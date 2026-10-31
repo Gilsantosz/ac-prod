@@ -112,7 +112,7 @@ describe('filtros conectados aos indicadores e gráficos', () => {
     expect(screen.getByTestId('executive-kpis').querySelector('[data-kpi="attainment"]')).toHaveTextContent('Baixa sem turno informado');
     expect(screen.getByLabelText('Origem das baixas confirmadas')).toHaveTextContent('hora indicam a confirmação');
     const query = client.getQueryCache().findAll({ queryKey: ['dashboard-external-completion'], type: 'active' })[0];
-    expect(query.meta).toEqual({ manualRecoveryOnError: true, minRefreshIntervalMs: 60_000 });
+    expect(query.meta).toEqual({ revisionTracked: true, recoveryStaleTimeMs: 60_000, manualRecoveryOnError: true, minRefreshIntervalMs: 60_000 });
     // The selected day and the earlier history are separate active projections.
     const activeCsvQueries = client.getQueryCache().findAll({ queryKey: ['dashboard-external-completion'], type: 'active' });
     expect(activeCsvQueries.map(active => active.queryKey[1]).sort()).toEqual(['history', 'selected-period']);
@@ -355,3 +355,4 @@ describe('filtros conectados aos indicadores e gráficos', () => {
     expect(plotted[0].Corte).toBe(50);
   });
 });
+
