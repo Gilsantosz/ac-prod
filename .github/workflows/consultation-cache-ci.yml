@@ -38,6 +38,7 @@ jobs:
           psql --version
           node tests/consultation-cache/build-guarded-candidate.mjs --check
           node tests/consultation-cache/build-staging-release.mjs --check
+          node tests/consultation-cache/build-safeupdate-upgrade.mjs --check
           node tests/consultation-cache/check-catalog.mjs
           node tests/consultation-cache/run-all.mjs --suite '${{ matrix.suite }}'
         env:

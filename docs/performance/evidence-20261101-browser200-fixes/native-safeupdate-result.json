@@ -1,0 +1,15 @@
+{
+  "phase": "PASS",
+  "remote_calls": 0,
+  "capacity_claim": false,
+  "checks": [
+    "original-authority-invalidation-reproduces-21000-with-real-safeupdate",
+    "authority-invalidation-correct-with-protection-enabled",
+    "target-invalidation-correct-with-protection-enabled",
+    "truncate-invalidation-correct-with-protection-enabled"
+  ],
+  "extension_source": "eradman/pg-safeupdate@37dbc9c4acf5e2504adf2b218e9c6b41751022f3",
+  "invalidator_body_md5": "cc0686652727345481e25f2f28e0c3c7",
+  "candidate_sha256": "f7ac8fc89b04e7135ecc8fccabed5a729c45c1db7da52c01b8c9fc2fc64cbd83",
+  "all_clusters_stopped": true
+}

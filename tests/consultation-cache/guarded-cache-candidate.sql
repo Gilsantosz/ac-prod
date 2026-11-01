@@ -274,8 +274,8 @@ CREATE FUNCTION private.consultation_cache_invalidate_v3() RETURNS trigger
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog AS $f$
 BEGIN
  IF NOT EXISTS(SELECT 1 FROM private.consultation_cache_settings_v3 WHERE singleton AND capture_enabled) THEN RETURN NULL;END IF;
- IF TG_OP='TRUNCATE' THEN PERFORM private.bump_consultation_revision_v2('authority','00000000-0000-0000-0000-000000000000');DELETE FROM private.consultation_cache_entries_v3;RETURN NULL;END IF;
- IF EXISTS(SELECT 1 FROM private.consultation_resource_revisions_v2 r WHERE r.transaction_id=txid_current() AND r.kind='authority') THEN DELETE FROM private.consultation_cache_entries_v3;
+ IF TG_OP='TRUNCATE' THEN PERFORM private.bump_consultation_revision_v2('authority','00000000-0000-0000-0000-000000000000');DELETE FROM private.consultation_cache_entries_v3 WHERE kind IN('general_lot','lot','order');RETURN NULL;END IF;
+ IF EXISTS(SELECT 1 FROM private.consultation_resource_revisions_v2 r WHERE r.transaction_id=txid_current() AND r.kind='authority') THEN DELETE FROM private.consultation_cache_entries_v3 WHERE kind IN('general_lot','lot','order');
  ELSE DELETE FROM private.consultation_cache_entries_v3 c USING private.consultation_resource_revisions_v2 r WHERE r.transaction_id=txid_current() AND r.kind=c.kind AND r.target_id=c.target_id;END IF;
  RETURN NULL;
 END $f$;
@@ -314,7 +314,7 @@ BEGIN
  IF (SELECT array_agg(tgname ORDER BY tgname) FROM pg_trigger WHERE tgrelid='private.consultation_cache_entries_v3'::regclass AND NOT tgisinternal)
  IS DISTINCT FROM ARRAY['consultation_cache_fill_v3','consultation_cache_no_client_update_v3']::name[] THEN RAISE EXCEPTION 'CONSULTATION_CACHE_TRIGGER_DRIFT';END IF;
  PERFORM private.bump_consultation_revision_v2('authority','00000000-0000-0000-0000-000000000000');
- DELETE FROM private.consultation_cache_entries_v3;
+ DELETE FROM private.consultation_cache_entries_v3 WHERE kind IN('general_lot','lot','order');
  UPDATE private.consultation_cache_settings_v3 SET enabled=true,capture_enabled=true WHERE singleton;
  UPDATE private.consultation_cache_contract_v3 SET expected=private.consultation_cache_catalog_v3() WHERE singleton;
 END $f$;

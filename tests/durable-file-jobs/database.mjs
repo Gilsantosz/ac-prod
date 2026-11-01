@@ -123,6 +123,32 @@ try {
    same(await capture(),exact,'all negative tests restore exact complete snapshot');
   });
  }
+ const contextPlanMigration='supabase/migrations/20261101210000_durable_context_plan_reuse_v1.sql';
+ const contextPlanRollback='supabase/rollbacks/20261101210000_durable_context_plan_reuse_v1.sql';
+ const contextPlanBody=(await read(contextPlanMigration)).replace(/^BEGIN;\r?\n/m,'').replace(/COMMIT;\s*$/,'');
+ const contextRollbackBody=(await read(contextPlanRollback)).replace(/^BEGIN;\r?\n/m,'').replace(/COMMIT;\s*$/,'');
+ if(process.env.LEOFLOW_CONTEXT_PLAN_BASELINE!=='1'){
+  await db.exec(await read(contextPlanMigration));
+  await scenario('context plan reuse preserves fresh ACL and RLS checks, exact rollback, and rejects drift',async()=>{
+   const capture=()=>value(db,`SELECT jsonb_build_object('function',(SELECT to_jsonb(p) FROM pg_proc p WHERE oid='private.file_job_context_trusted_v1()'::regprocedure),'status',(SELECT to_jsonb(c) FROM private.collection_piece_status_scope_contract_v1 c WHERE singleton),'journal',(SELECT to_jsonb(j) FROM private.file_job_contract_journal_v1 j WHERE name='context_plan_reuse_v1'))`);
+   const exact=await capture();await db.exec(contextPlanBody);await db.exec(contextPlanBody);same(await capture(),exact,'idempotent exact after snapshot');
+   await db.exec(contextRollbackBody);await db.exec(contextRollbackBody);await db.exec(contextPlanBody);same(await capture(),exact,'rollback/reapply restores exact snapshot');
+   for(const [name,mutation] of [
+    ['acl','GRANT SELECT ON private.file_job_context_v1 TO service_role'],
+    ['rls','ALTER TABLE private.file_job_parts_v1 DISABLE ROW LEVEL SECURITY'],
+    ['policy','CREATE POLICY unexpected_context_plan ON private.file_job_settings_v1 USING(true)']
+   ]){
+    await db.exec('SAVEPOINT context_'+name);await db.exec(mutation);
+    same(await value(db,'SELECT private.file_job_context_trusted_v1()'),false,'fresh catalog rejects '+name+' after warm calls');
+    await reject(()=>db.exec(contextPlanBody),/CONTEXT_PLAN_REAPPLY_DRIFT|CONTEXT_PLAN_BASELINE_DRIFT/);
+    await db.exec('ROLLBACK TO SAVEPOINT context_'+name+';RELEASE SAVEPOINT context_'+name);
+    same(await value(db,'SELECT private.file_job_context_trusted_v1()'),true,'recovered catalog accepted '+name);
+   }
+   await db.exec('SAVEPOINT context_source');await db.exec("CREATE OR REPLACE FUNCTION private.file_job_context_trusted_v1() RETURNS boolean LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$BEGIN RETURN true;END$$");
+   await reject(()=>db.exec(contextRollbackBody),/CONTEXT_PLAN_ROLLBACK_DRIFT/);await db.exec('ROLLBACK TO SAVEPOINT context_source;RELEASE SAVEPOINT context_source');
+   same(await capture(),exact,'negative cases preserve original after snapshot');
+  });
+ }
  await db.exec(`CREATE TABLE private.ws_edges(relation_name text,column_name text,parent_relation text);
   ALTER TABLE public.system_audit_logs ADD CONSTRAINT durable_real_audit_user_fk FOREIGN KEY(user_id) REFERENCES auth.users(id) ON DELETE SET NULL;
   CREATE TRIGGER durable_real_audit_workspace_guard BEFORE INSERT OR UPDATE OR DELETE ON public.system_audit_logs FOR EACH ROW EXECUTE FUNCTION private.ws_guard_write()`);
@@ -355,6 +381,7 @@ try {
   await owner(db);await reject(()=>db.exec(rollback),/DRAIN_OR_EXPLICIT_STOP_REQUIRED/);
   await actor();await rpc(db,'stop_file_job_v1',[queued.job_id]);await owner(db);
   const dependencyRollback=(await read('supabase/rollbacks/20261030034415_durable_worker_principal_dependencies_v1.sql')).replace(/^BEGIN;\n/,'').replace(/COMMIT;\s*$/,'');
+  if(process.env.LEOFLOW_CONTEXT_PLAN_BASELINE!=='1')await db.exec(contextRollbackBody);
   if(extraActorRollback)await db.exec((await read(extraActorRollback)).replace(/^BEGIN;\r?\n/m,'').replace(/COMMIT;\s*$/,''));
   await db.exec((await read('supabase/rollbacks/20261030142355_durable_monitor_completion_window_v1.sql')).replace(/^BEGIN;\n/,'').replace(/COMMIT;\s*$/,''));
   await db.exec((await read('supabase/rollbacks/20261030140421_durable_job_monitor_priority_v1.sql')).replace(/^BEGIN;\n/,'').replace(/COMMIT;\s*$/,''));

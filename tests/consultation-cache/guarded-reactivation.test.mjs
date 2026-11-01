@@ -5,6 +5,8 @@ import {createNativeRealCore,clusters} from './native-real-core-factory.mjs';
 import {createRealRlsCoreFixture} from './leoflow-real-rls-core-seed.mjs';
 import {guardedCandidate} from './build-guarded-candidate.mjs';
 import {stagingRelease} from './build-staging-release.mjs';
+import {safeupdateUpgrade} from './build-safeupdate-upgrade.mjs';
+import {CACHE_CLEAR_SQL} from './build-cache-hot-path.mjs';
 import {proofPath} from './proof-paths.mjs';
 import {assertInstalledHotPath} from './build-cache-hot-path.mjs';
 const report={phase:'starting',remote_calls:0,capacity_claim:false,industrial_write_equivalence:false,checks:[]};
@@ -62,6 +64,16 @@ try{
  await call('private.start_consultation_projection_v2');await call('private.backfill_consultation_projection_v2',[1000]);await call('private.activate_consultation_paging_v2');
  const source=await guardedCandidate();report.guarded_candidate_sha256=createHash('sha256').update(source).digest('hex');await c.db.exec(source);report.hot_path=await assertInstalledHotPath(c.db);await c.db.exec((await stagingRelease()).new_function_guard);record('compiled27-functions-match-full-manifest');await c.db.exec(release.cache_trigger_guard);record('all84-invalidation-and2-entry-triggers-match-manifest');
  assert.deepEqual(await c.value('SELECT jsonb_build_array(enabled,capture_enabled) FROM private.consultation_cache_settings_v3'),[false,false]);assert.equal(await call('private.consultation_cache_proven_v3'),true);record('installation-is-sealed-with-flags-off');
+ await c.db.exec('BEGIN');try{
+  for(const name of ['consultation_cache_invalidate_v3','consultation_cache_activate_v3']){
+   const fn=source.match(new RegExp('CREATE FUNCTION private\\.'+name+'\\(\\)[\\s\\S]*?\\$f\\$;','g'));assert.equal(fn?.length,1);
+   await c.db.exec(fn[0].replace('CREATE FUNCTION','CREATE OR REPLACE FUNCTION').replaceAll(CACHE_CLEAR_SQL,'DELETE FROM private.consultation_cache_entries_v3;'));
+  }
+  await c.db.exec('UPDATE private.consultation_cache_contract_v3 SET expected=private.consultation_cache_catalog_v3() WHERE singleton');
+  await c.db.exec(await safeupdateUpgrade());await c.db.exec(release.new_function_guard);
+  assert.equal(await call('private.consultation_cache_proven_v3'),true);
+ }finally{await c.db.exec('ROLLBACK');}
+ record('safeupdate-upgrade-changes-only-two-approved-bodies-and-preserves-complete-sealed-catalog');
  const actors=[[c.actor,c.sector,c.batch],[c.otherActor,c.otherSector,c.otherBatch]],classes=[];for(const [actor,sector]of actors){await c.scope(actor,sector);classes.push(await call('private.consultation_cache_actor_class_v3'));}
  await owner();await c.db.query('UPDATE private.consultation_cache_settings_v3 SET target_ids=$1::uuid[],target_sectors=$2::jsonb,approved_classes=$3::jsonb',[[c.batch,c.otherBatch],JSON.stringify({[c.batch]:c.sector,[c.otherBatch]:c.otherSector}),JSON.stringify(classes)]);await call('private.consultation_cache_activate_v3');
  const equalAll=async()=>{for(const [actor,sector,batch]of actors){await c.scope(actor,sector);const initial=await call('public.get_order_consultation_initial_v2',['general_lot',batch]);for(const [name,args]of [['get_order_consultation_initial',['general_lot',batch]],['get_order_consultation_summary',['general_lot',batch]],['list_order_consultation_pieces',['general_lot',batch,initial.revision,null,50,{},true]],['list_order_consultation_missing',[batch,initial.revision,null,3,{},true]]])assert.deepEqual(clean(await call('public.'+name+'_cached_v3',args)),clean(await call('public.'+name+'_v2',args)));}await owner();};
@@ -103,7 +115,7 @@ try{
  await owner();const before=await c.value("SELECT pg_get_functiondef('private.consultation_cache_args_v3(text,jsonb)'::regprocedure)");await c.db.exec(before);assert.equal(await call('private.consultation_cache_proven_v3'),false);await call('private.consultation_cache_activate_v3');assert.equal(await call('private.consultation_cache_proven_v3'),true);assert.equal(await c.value('SELECT count(*) FROM private.consultation_cache_entries_v3'),0);await equalAll();record('identical-function-recreate-rearms-only-same-semantics');
  await owner();await c.db.exec('ALTER TABLE public.production_pieces DISABLE TRIGGER zzz_consultation_cache_update_v3;ALTER TABLE public.production_pieces ENABLE TRIGGER zzz_consultation_cache_update_v3');assert.equal(await call('private.consultation_cache_proven_v3'),false);await call('private.consultation_cache_activate_v3');assert.equal(await call('private.consultation_cache_proven_v3'),true);await equalAll();record('identical-trigger-restore-rearms-only-same-semantics');
  for(const op of ['ANALYZE private.consultation_cache_entries_v3','VACUUM private.consultation_cache_entries_v3']){await owner();await c.db.exec(op);assert.equal(await call('private.consultation_cache_proven_v3'),true);await equalAll();record(op);}
- report.role_parity=globalThis.__LEOFLOW_ROLE_PARITY_RESULTS;assert.ok(report.role_parity.every(r=>r.membership_options_parity&&r.membership_count===28));assert.equal(report.checks.length,22);report.phase='PASS';
+ report.role_parity=globalThis.__LEOFLOW_ROLE_PARITY_RESULTS;assert.ok(report.role_parity.every(r=>r.membership_options_parity&&r.membership_count===28));assert.equal(report.checks.length,23);report.phase='PASS';
 }catch(e){report.phase='FAIL';report.error={code:e.code,message:e.message};process.exitCode=1;}
 finally{delete globalThis.__LEOFLOW_REAL_CORE_FACTORY;await c?.db.close().catch(e=>{report.phase='FAIL';report.close_error=e.message;process.exitCode=1;});report.clusters=clusters;report.all_clusters_stopped=clusters.every(c=>c.stopped);await writeFile(proofPath('guarded-reactivation-result.json'),JSON.stringify(report,null,2)+'\n',{mode:0o600});}
 console.log(JSON.stringify({phase:report.phase,checks:report.checks.length,all_clusters_stopped:report.all_clusters_stopped,error:report.error}));

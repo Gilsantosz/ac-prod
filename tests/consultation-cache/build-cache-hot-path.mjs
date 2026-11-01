@@ -4,6 +4,10 @@ import {createHash} from 'node:crypto';
 
 const hash=(value,algorithm='sha256')=>createHash(algorithm).update(value).digest('hex');
 export const HISTORICAL_CANDIDATE_SHA256='b238557a78a7a0089610943558e1a7329b06562f8d765361bc37f3f1513eddb8';
+// The Supabase REST role loads pg-safeupdate. Global derived-cache eviction
+// must name the allowed resource kinds even when an authority revision changes.
+// This preserves complete eviction under the table's existing CHECK constraint.
+export const CACHE_CLEAR_SQL="DELETE FROM private.consultation_cache_entries_v3 WHERE kind IN('general_lot','lot','order');";
 const catalogPattern=/CREATE FUNCTION private\.consultation_cache_catalog_v3\([\s\S]*?\$f\$;/g;
 const one=(source,pattern,label)=>{const values=source.match(pattern)||[];assert.equal(values.length,1,'Expected exactly one '+label);return values[0];};
 const historicalSource=await readFile(new URL('./consultation-cache-workspace-candidate.sql',import.meta.url),'utf8');
@@ -116,7 +120,9 @@ export async function cacheHotPathCandidate(){
  const oldRead=one(source,readPattern,'historical cache read function');
  const oldRevision=one(source,revisionPattern,'historical cache revision function');
  const oldCatalog=one(source,catalogPattern,'historical cache catalog function');
- const sql=source.replace(oldPolicy,HOT_PATH_POLICY_SQL).replace(oldRead,HOT_PATH_READ_SQL).replace(oldRevision,HOT_PATH_REVISION_SQL).replace(oldCatalog,HOT_PATH_CATALOG_SQL);
+ assert.equal(source.split('DELETE FROM private.consultation_cache_entries_v3;').length,4,'Expected exactly three global cache eviction statements');
+ const sql=source.replace(oldPolicy,HOT_PATH_POLICY_SQL).replace(oldRead,HOT_PATH_READ_SQL).replace(oldRevision,HOT_PATH_REVISION_SQL).replace(oldCatalog,HOT_PATH_CATALOG_SQL)
+  .replaceAll('DELETE FROM private.consultation_cache_entries_v3;',CACHE_CLEAR_SQL);
  assertHotPathSql(sql);
  return{sql,hot_path_sha256:HOT_PATH_SHA256,candidate_sha256:hash(sql)};
 }
