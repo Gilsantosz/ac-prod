@@ -6,12 +6,12 @@ for (const width of [1280,390]) test(`atalhos de lotes ${width}: troca direta, d
   await page.setViewportSize({width,height:844});
   await page.routeWebSocket('**supabase.co**', socket => socket.close());
   await pcpFixture(page); await choosePcpSector(page,LSM);
-  const loads=[];
+  const loads=[],catalog=[];
   await page.route('**/rest/v1/**',async route=>{
     const req=route.request(),url=new URL(req.url()),name=url.pathname.split('/').pop();
     const json=(data,total=Array.isArray(data)?data.length:1)=>route.fulfill({contentType:'application/json',headers:{'content-range':total?`0-${total-1}/${total}`:'*/0','access-control-expose-headers':'content-range'},body:req.method()==='HEAD'?'':JSON.stringify(data)});
     if(name==='can_view_order_consultation')return json(true);
-    if(name==='list_order_consultation_lots_v1')return json([1,2].map(n=>({kind:'general_lot',id:id(n),code:n===1?'15944':'15945',context:`Arquivo sintético ${n}.csv`,created_at:'2026-10-25T12:00:00Z'})));
+    if(name==='list_order_consultation_lots_v1'){catalog.push(name);return json([1,2].map(n=>({kind:'general_lot',id:id(n),code:n===1?'15944':'15945',context:`Arquivo sintético ${n}.csv`,created_at:'2026-10-25T12:00:00Z'})));}
     if(name==='get_external_packaging_v1')return json({batch_id:req.postDataJSON().p_batch_id,latest:null,history:[],selection:null});
     if(name==='get_general_lot_consultation_v1'){
       const key=req.postDataJSON().p_batch_id,n=key===id(2)?2:1;loads.push(key);
@@ -31,7 +31,10 @@ for (const width of [1280,390]) test(`atalhos de lotes ${width}: troca direta, d
   const selected=page.getByRole('button',{name:'Lote 15944 · em visualização',exact:true});
   await expect(selected).toHaveAttribute('aria-pressed','true');
   await expect(selected).toHaveClass(/bg-blue-50/);
+  expect(catalog).toHaveLength(0);
+  await page.getByRole('button',{name:'Mostrar outros lotes',exact:true}).click();
   await page.getByRole('button',{name:'Lote 15945',exact:true}).click();
+  expect(catalog).toHaveLength(1);
   await expect(page.getByRole('heading',{name:'Lote geral / carga 15945',exact:true})).toBeVisible();
   await expect(page.getByRole('button',{name:'Lote 15945 · em visualização',exact:true})).toHaveAttribute('aria-pressed','true');
   await expect(page.getByRole('button',{name:'Lote 15944',exact:true})).toHaveAttribute('aria-pressed','false');
