@@ -485,7 +485,7 @@
     "language": "plpgsql",
     "volatility": "v",
     "definer": false,
-    "body_md5": "e49dba5cd42840f40678eaf7858bca0e",
+    "body_md5": "5d2005243beffc8c6d708efa77b51a75",
     "acl": [
       [
         "postgres",

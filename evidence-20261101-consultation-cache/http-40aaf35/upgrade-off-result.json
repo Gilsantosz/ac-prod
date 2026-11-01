@@ -1,0 +1,30 @@
+{
+  "settings": {
+    "enabled": false,
+    "max_bytes": 8388608,
+    "singleton": true,
+    "target_ids": [],
+    "max_entries": 32,
+    "target_sectors": {},
+    "capture_enabled": false,
+    "approved_classes": []
+  },
+  "migration": [
+    {
+      "name": "leoflow_cache_hot_path_capacity_roundtrip_off_40aaf35",
+      "version": "20261101142558"
+    }
+  ],
+  "job_leases": 0,
+  "observed_at": "2026-11-01T14:26:23.771554+00:00",
+  "cache_proven": true,
+  "job_contexts": 0,
+  "resolver_md5": "1ec06e5c6b4fb7ff457b07415cd20bc6",
+  "cache_entries": 0,
+  "read_body_md5": "e49dba5cd42840f40678eaf7858bca0e",
+  "paging_enabled": true,
+  "nonterminal_jobs": 0,
+  "collection_leases": 0,
+  "revision_body_md5": "decdfe0845c97b8a7f99f49b31333783",
+  "policy_compiled_md5": "6d033b1d4461eeb7ceaa15add2362f9c"
+}

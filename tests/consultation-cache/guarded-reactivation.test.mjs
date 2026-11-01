@@ -32,6 +32,9 @@ try{
  globalThis.__LEOFLOW_ROLE_PARITY_RESULTS=[];globalThis.__LEOFLOW_REAL_CORE_FACTORY=createNativeRealCore;c=await createRealRlsCoreFixture();delete globalThis.__LEOFLOW_REAL_CORE_FACTORY;
  const owner=()=>c.db.exec('SET SESSION AUTHORIZATION postgres;RESET ROLE');await owner();
  const call=(name,args=[])=>c.value('SELECT '+name+'('+args.map((_,i)=>'$'+(i+1)).join(',')+')',args);
+ // This active member keeps legitimate workspace access but lacks consultation
+ // permission. Prepare it before warming cache so revocation cannot flush rows.
+ await c.db.query("UPDATE public.profiles SET permissions=jsonb_set(coalesce(permissions,'{}'::jsonb),'{view_order_consultation}','false'::jsonb) WHERE id=$1",[c.cohortActor]);
  const release=await stagingRelease(),captured=JSON.parse(await readFile(new URL('./catalog/leoflow-real-rls-functions-with-policies.json',import.meta.url),'utf8')).functions;
  const originalScope=captured.find(f=>f.name==='consultation_scope_keys_v2');assert.ok(originalScope);
  const legacyInstall=withoutFunctionTerminator(release.install,await readFile(new URL('./complete-scope-fix.sql',import.meta.url),'utf8'));
@@ -77,7 +80,20 @@ try{
  report.revision_hot_path_checks.push('absent resource revision admits canonical zero stamp and warm cached DTO under INVOKER RLS');
  await c.db.exec('BEGIN');try{await c.scope(c.actor,c.sector);const old=await call('public.get_order_consultation_revision_cached_v3',['general_lot',c.batch]);await owner();await c.db.exec('CREATE POLICY hot_path_revision_restrictive ON private.consultation_resource_revisions_v2 AS RESTRICTIVE FOR SELECT TO authenticated USING(false)');assert.equal(await call('private.consultation_cache_proven_v3'),false);await c.scope(c.actor,c.sector);assert.equal(await call('private.consultation_cache_scope_v3'),null);assert.deepEqual(clean(await call('public.get_order_consultation_initial_cached_v3',['general_lot',c.batch])),clean(await call('public.get_order_consultation_initial_v2',['general_lot',c.batch])));assert.deepEqual(await call('public.get_order_consultation_revision_cached_v3',['general_lot',c.batch]),await call('public.get_order_consultation_revision_v2',['general_lot',c.batch]));assert.equal(await failedRpc('public.list_order_consultation_pieces_cached_v3',['general_lot',c.batch,old.revision,null,50,{},true]),'40001');}finally{await c.db.exec('ROLLBACK');await owner();}
  report.revision_hot_path_checks.push('restrictive revision policy drift blocks cache scope and preserves canonical fallback and stale-token rejection');
- await equalAll();record('sealed-cold-warm-all4-dtos-2actors-equal',{revision_hot_path_checks:report.revision_hot_path_checks.length});
+ report.cache_surface_drift_checks=[];
+ await equalAll();assert.equal(await c.value('SELECT count(*) FROM private.consultation_cache_entries_v3'),8);
+ await c.scope(c.actor,c.sector);const deniedActorToken=(await call('public.get_order_consultation_revision_v2',['general_lot',c.batch])).revision;await owner();
+ const deniedReads=[['get_order_consultation_initial',['general_lot',c.batch]],['get_order_consultation_summary',['general_lot',c.batch]],['list_order_consultation_pieces',['general_lot',c.batch,deniedActorToken,null,50,{},true]],['list_order_consultation_missing',[c.batch,deniedActorToken,null,3,{},true]],['get_order_consultation_revision',['general_lot',c.batch]]];
+ const deniedConsultation=async()=>{
+  await c.scope(c.cohortActor,c.sector);assert.equal(await call('private.ws_requested_sector'),c.sector);assert.equal(await call('private.sector_can_read',[c.sector]),true);assert.equal(await call('public.can_view_order_consultation'),false);
+  for(const [name,args]of deniedReads){assert.equal(await failedRpc('public.'+name+'_v2',args),'42501','Canonical consultation must deny this active workspace member');assert.equal(await failedRpc('public.'+name+'_cached_v3',args),'42501','Cached RPC must not bypass denial even when its own policy is open');}
+ };
+ await c.db.exec('BEGIN');try{await deniedConsultation();}finally{await c.db.exec('ROLLBACK');await owner();}
+ for(const [name,change]of [['cache-select-policy-open','ALTER POLICY consultation_cache_read_v3 ON private.consultation_cache_entries_v3 USING(true)'],['cache-rls-disabled','ALTER TABLE private.consultation_cache_entries_v3 DISABLE ROW LEVEL SECURITY']]){
+  await c.db.exec('BEGIN');try{await c.db.exec(change);assert.equal(await call('private.consultation_cache_proven_v3'),false);await deniedConsultation();assert.equal(await call('private.consultation_cache_scope_v3'),null);await equalAll();assert.equal(await c.value('SELECT count(*) FROM private.consultation_cache_entries_v3'),8,'Denied/fallback RPCs must preserve the warmed derived rows');}finally{await c.db.exec('ROLLBACK');await owner();}
+  assert.equal(await call('private.consultation_cache_proven_v3'),true);assert.equal(await c.value('SELECT count(*) FROM private.consultation_cache_entries_v3'),8);report.cache_surface_drift_checks.push(name+' denies all4 cached DTO APIs and revision for an active workspace member without consultation permission; authorized fallback remains canonical');
+ }
+ await equalAll();record('sealed-cold-warm-all4-dtos-2actors-equal',{revision_hot_path_checks:report.revision_hot_path_checks.length,cache_surface_drift_checks:report.cache_surface_drift_checks.length});
  const definitions=JSON.parse(await readFile(new URL('./catalog/leoflow-real-rls-functions-with-policies.json',import.meta.url),'utf8')).functions;
  const scope=definitions.find(f=>f.name==='consultation_scope_keys_v2');assert.ok(scope);const altered=scope.definition.replace('BEGIN\n','BEGIN\n PERFORM 1;\n');assert.notEqual(altered,scope.definition);
  const semantic=await c.value("SELECT pg_get_functiondef('private.consultation_cache_semantic_v3(jsonb)'::regprocedure)");

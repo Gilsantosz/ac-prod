@@ -1,0 +1,2052 @@
+{
+  "format": "leoflow-http40-durable-evidence-summary-v1",
+  "created_at": "2026-11-01T14:41:39.181834+00:00",
+  "source_sha": "40aaf35d8f421e54f70bf712a8676e1bb53c666f",
+  "fixture_marker_sha": "1383b71f4a5514e252989b5297e505c72f7f2771",
+  "project_ref": "smnsihksrhzbkhcbdjfu",
+  "diagnostic_only": true,
+  "same_sha_integrated_certification": false,
+  "capacity_certified": false,
+  "ten_initial_slo_passed": false,
+  "archive": {
+    "filename": "leoflow-cache-http-runtime-40aaf35-20261101.tar.gz",
+    "sha256": "9bdab50f22274d32399a9539f63278d7fe4af1993c4a4134add0f810c37efaef",
+    "bytes": 272055,
+    "verified_files": 38,
+    "post_extraction_hashes_verified": true,
+    "secret_pattern_matches": 0
+  },
+  "cases": {
+    "one-a": {
+      "recorded_at": "2026-11-01T14:31:08.366Z",
+      "read": {
+        "scheduled": 12,
+        "started": 12,
+        "completed": 12,
+        "succeeded": 12,
+        "failed": 0,
+        "dropped": 0,
+        "delayed": 0,
+        "timeouts": 0,
+        "p95_ms": 1350.21,
+        "p99_ms": 1350.21,
+        "p95_unbounded": false,
+        "p99_unbounded": false,
+        "observed_all_started_p95_ms": 1350.21,
+        "observed_all_started_p99_ms": 1350.21,
+        "request_count": 12,
+        "request_bytes": 1837,
+        "response_bytes": 341508,
+        "http_429": 0,
+        "retry_count": 0,
+        "codes": {}
+      },
+      "revision": {
+        "scheduled": 14,
+        "started": 14,
+        "completed": 14,
+        "succeeded": 14,
+        "failed": 0,
+        "dropped": 0,
+        "delayed": 0,
+        "timeouts": 0,
+        "p95_ms": 134.94,
+        "p99_ms": 134.94,
+        "p95_unbounded": false,
+        "p99_unbounded": false,
+        "observed_all_started_p95_ms": 134.94,
+        "observed_all_started_p99_ms": 134.94,
+        "request_count": 14,
+        "request_bytes": 1078,
+        "response_bytes": 1904,
+        "http_429": 0,
+        "retry_count": 0,
+        "codes": {}
+      },
+      "required_read_slos": {
+        "passed": true,
+        "actions": {
+          "summary": true,
+          "first-composition-page": true,
+          "documented-and-physical-missing": true,
+          "open-initial-snapshot": true
+        },
+        "operations": {
+          "summary": true,
+          "first_page": true,
+          "missing": true,
+          "initial": true
+        }
+      },
+      "initial_operations": {
+        "initial": {
+          "scheduled": 1,
+          "started": 1,
+          "completed": 1,
+          "succeeded": 1,
+          "failed": 0,
+          "dropped": 0,
+          "delayed": 0,
+          "timeouts": 0,
+          "p95_ms": 1350.21,
+          "p99_ms": 1350.21,
+          "p95_unbounded": false,
+          "p99_unbounded": false,
+          "observed_all_started_p95_ms": 1350.21,
+          "observed_all_started_p99_ms": 1350.21,
+          "request_count": 1,
+          "request_bytes": 110,
+          "response_bytes": 68632,
+          "http_429": 0,
+          "retry_count": 0,
+          "codes": {}
+        }
+      },
+      "api_profile_passed": true,
+      "integrity": {
+        "baseline_passed": true,
+        "final_passed": true,
+        "baseline": {
+          "success": true,
+          "code": null,
+          "server_code": null,
+          "elapsed_ms": 646,
+          "requests": 1,
+          "operations": [
+            {
+              "index": 0,
+              "success": true,
+              "status": 200,
+              "code": null,
+              "server_code": null,
+              "elapsed_ms": 646
+            }
+          ]
+        },
+        "final": {
+          "success": true,
+          "code": null,
+          "server_code": null,
+          "elapsed_ms": 110,
+          "requests": 1,
+          "operations": [
+            {
+              "index": 0,
+              "success": true,
+              "status": 200,
+              "code": null,
+              "server_code": null,
+              "elapsed_ms": 110
+            }
+          ]
+        }
+      },
+      "execution_provenance": {
+        "executed_source_sha": "40aaf35d8f421e54f70bf712a8676e1bb53c666f",
+        "fixture_marker_sha": "1383b71f4a5514e252989b5297e505c72f7f2771",
+        "cache_install_sha256": "fd394d4e9286cf9d81f72c17786e47611f7dab112b02750131a86213cb67acdb",
+        "diagnostic_only": true,
+        "same_sha_integrated_certification": false,
+        "capacity_certified": false
+      },
+      "isolation": {
+        "before": [
+          {
+            "name": "reader-001-foreign-paged-v2",
+            "passed": true,
+            "requests": 1,
+            "code": null
+          },
+          {
+            "name": "reader-001-foreign-cached-v3",
+            "passed": true,
+            "requests": 1,
+            "code": null
+          }
+        ],
+        "after": [
+          {
+            "name": "reader-001-foreign-paged-v2",
+            "passed": true,
+            "requests": 1,
+            "code": null
+          },
+          {
+            "name": "reader-001-foreign-cached-v3",
+            "passed": true,
+            "requests": 1,
+            "code": null
+          }
+        ]
+      },
+      "full_report_path": "one-a.report.json",
+      "postflight_proof_path": "one-a.postflight.json"
+    },
+    "ten-a": {
+      "recorded_at": "2026-11-01T14:35:00.904Z",
+      "read": {
+        "scheduled": 120,
+        "started": 120,
+        "completed": 120,
+        "succeeded": 120,
+        "failed": 0,
+        "dropped": 0,
+        "delayed": 1,
+        "timeouts": 0,
+        "p95_ms": 2912.77,
+        "p99_ms": 3515.58,
+        "p95_unbounded": false,
+        "p99_unbounded": false,
+        "observed_all_started_p95_ms": 2912.77,
+        "observed_all_started_p99_ms": 3515.58,
+        "request_count": 120,
+        "request_bytes": 17710,
+        "response_bytes": 3230520,
+        "http_429": 0,
+        "retry_count": 0,
+        "codes": {}
+      },
+      "revision": {
+        "scheduled": 140,
+        "started": 140,
+        "completed": 140,
+        "succeeded": 140,
+        "failed": 0,
+        "dropped": 0,
+        "delayed": 2,
+        "timeouts": 0,
+        "p95_ms": 225.19,
+        "p99_ms": 273.61,
+        "p95_unbounded": false,
+        "p99_unbounded": false,
+        "observed_all_started_p95_ms": 225.19,
+        "observed_all_started_p99_ms": 273.61,
+        "request_count": 140,
+        "request_bytes": 10780,
+        "response_bytes": 19040,
+        "http_429": 0,
+        "retry_count": 0,
+        "codes": {}
+      },
+      "required_read_slos": {
+        "passed": false,
+        "actions": {
+          "summary": true,
+          "first-composition-page": true,
+          "documented-and-physical-missing": true,
+          "open-initial-snapshot": false
+        },
+        "operations": {
+          "summary": true,
+          "first_page": true,
+          "missing": true,
+          "initial": false
+        }
+      },
+      "initial_operations": {
+        "initial": {
+          "scheduled": 10,
+          "started": 10,
+          "completed": 10,
+          "succeeded": 10,
+          "failed": 0,
+          "dropped": 0,
+          "delayed": 0,
+          "timeouts": 0,
+          "p95_ms": 3621.07,
+          "p99_ms": 3621.07,
+          "p95_unbounded": false,
+          "p99_unbounded": false,
+          "observed_all_started_p95_ms": 3621.07,
+          "observed_all_started_p99_ms": 3621.07,
+          "request_count": 10,
+          "request_bytes": 1100,
+          "response_bytes": 686320,
+          "http_429": 0,
+          "retry_count": 0,
+          "codes": {}
+        }
+      },
+      "api_profile_passed": false,
+      "integrity": {
+        "baseline_passed": true,
+        "final_passed": true,
+        "baseline": {
+          "success": true,
+          "code": null,
+          "server_code": null,
+          "elapsed_ms": 151,
+          "requests": 1,
+          "operations": [
+            {
+              "index": 0,
+              "success": true,
+              "status": 200,
+              "code": null,
+              "server_code": null,
+              "elapsed_ms": 151
+            }
+          ]
+        },
+        "final": {
+          "success": true,
+          "code": null,
+          "server_code": null,
+          "elapsed_ms": 108,
+          "requests": 1,
+          "operations": [
+            {
+              "index": 0,
+              "success": true,
+              "status": 200,
+              "code": null,
+              "server_code": null,
+              "elapsed_ms": 108
+            }
+          ]
+        }
+      },
+      "execution_provenance": {
+        "executed_source_sha": "40aaf35d8f421e54f70bf712a8676e1bb53c666f",
+        "fixture_marker_sha": "1383b71f4a5514e252989b5297e505c72f7f2771",
+        "cache_install_sha256": "fd394d4e9286cf9d81f72c17786e47611f7dab112b02750131a86213cb67acdb",
+        "diagnostic_only": true,
+        "same_sha_integrated_certification": false,
+        "capacity_certified": false
+      },
+      "isolation": {
+        "before": [
+          {
+            "name": "reader-001-foreign-paged-v2",
+            "passed": true,
+            "requests": 1,
+            "code": null
+          },
+          {
+            "name": "reader-001-foreign-cached-v3",
+            "passed": true,
+            "requests": 1,
+            "code": null
+          },
+          {
+            "name": "reader-002-foreign-paged-v2",
+            "passed": true,
+            "requests": 1,
+            "code": null
+          },
+          {
+            "name": "reader-002-foreign-cached-v3",
+            "passed": true,
+            "requests": 1,
+            "code": null
+          }
+        ],
+        "after": [
+          {
+            "name": "reader-001-foreign-paged-v2",
+            "passed": true,
+            "requests": 1,
+            "code": null
+          },
+          {
+            "name": "reader-001-foreign-cached-v3",
+            "passed": true,
+            "requests": 1,
+            "code": null
+          },
+          {
+            "name": "reader-002-foreign-paged-v2",
+            "passed": true,
+            "requests": 1,
+            "code": null
+          },
+          {
+            "name": "reader-002-foreign-cached-v3",
+            "passed": true,
+            "requests": 1,
+            "code": null
+          }
+        ]
+      },
+      "full_report_path": "ten-a.report.json",
+      "postflight_proof_path": "ten-a.postflight.json"
+    },
+    "one-b": {
+      "recorded_at": "2026-11-01T14:38:40.131Z",
+      "read": {
+        "scheduled": 12,
+        "started": 12,
+        "completed": 12,
+        "succeeded": 12,
+        "failed": 0,
+        "dropped": 0,
+        "delayed": 1,
+        "timeouts": 0,
+        "p95_ms": 1773.04,
+        "p99_ms": 1773.04,
+        "p95_unbounded": false,
+        "p99_unbounded": false,
+        "observed_all_started_p95_ms": 1773.04,
+        "observed_all_started_p99_ms": 1773.04,
+        "request_count": 12,
+        "request_bytes": 1837,
+        "response_bytes": 341579,
+        "http_429": 0,
+        "retry_count": 0,
+        "codes": {}
+      },
+      "revision": {
+        "scheduled": 14,
+        "started": 14,
+        "completed": 14,
+        "succeeded": 14,
+        "failed": 0,
+        "dropped": 0,
+        "delayed": 0,
+        "timeouts": 0,
+        "p95_ms": 150.79,
+        "p99_ms": 150.79,
+        "p95_unbounded": false,
+        "p99_unbounded": false,
+        "observed_all_started_p95_ms": 150.79,
+        "observed_all_started_p99_ms": 150.79,
+        "request_count": 14,
+        "request_bytes": 1078,
+        "response_bytes": 1904,
+        "http_429": 0,
+        "retry_count": 0,
+        "codes": {}
+      },
+      "required_read_slos": {
+        "passed": true,
+        "actions": {
+          "summary": true,
+          "first-composition-page": true,
+          "documented-and-physical-missing": true,
+          "open-initial-snapshot": true
+        },
+        "operations": {
+          "summary": true,
+          "first_page": true,
+          "missing": true,
+          "initial": true
+        }
+      },
+      "initial_operations": {
+        "initial": {
+          "scheduled": 1,
+          "started": 1,
+          "completed": 1,
+          "succeeded": 1,
+          "failed": 0,
+          "dropped": 0,
+          "delayed": 0,
+          "timeouts": 0,
+          "p95_ms": 1773.04,
+          "p99_ms": 1773.04,
+          "p95_unbounded": false,
+          "p99_unbounded": false,
+          "observed_all_started_p95_ms": 1773.04,
+          "observed_all_started_p99_ms": 1773.04,
+          "request_count": 1,
+          "request_bytes": 110,
+          "response_bytes": 68647,
+          "http_429": 0,
+          "retry_count": 0,
+          "codes": {}
+        }
+      },
+      "api_profile_passed": true,
+      "integrity": {
+        "baseline_passed": true,
+        "final_passed": true,
+        "baseline": {
+          "success": true,
+          "code": null,
+          "server_code": null,
+          "elapsed_ms": 164,
+          "requests": 1,
+          "operations": [
+            {
+              "index": 0,
+              "success": true,
+              "status": 200,
+              "code": null,
+              "server_code": null,
+              "elapsed_ms": 164
+            }
+          ]
+        },
+        "final": {
+          "success": true,
+          "code": null,
+          "server_code": null,
+          "elapsed_ms": 131,
+          "requests": 1,
+          "operations": [
+            {
+              "index": 0,
+              "success": true,
+              "status": 200,
+              "code": null,
+              "server_code": null,
+              "elapsed_ms": 131
+            }
+          ]
+        }
+      },
+      "execution_provenance": {
+        "executed_source_sha": "40aaf35d8f421e54f70bf712a8676e1bb53c666f",
+        "fixture_marker_sha": "1383b71f4a5514e252989b5297e505c72f7f2771",
+        "cache_install_sha256": "fd394d4e9286cf9d81f72c17786e47611f7dab112b02750131a86213cb67acdb",
+        "diagnostic_only": true,
+        "same_sha_integrated_certification": false,
+        "capacity_certified": false
+      },
+      "isolation": {
+        "before": [
+          {
+            "name": "reader-051-foreign-paged-v2",
+            "passed": true,
+            "requests": 1,
+            "code": null
+          },
+          {
+            "name": "reader-051-foreign-cached-v3",
+            "passed": true,
+            "requests": 1,
+            "code": null
+          }
+        ],
+        "after": [
+          {
+            "name": "reader-051-foreign-paged-v2",
+            "passed": true,
+            "requests": 1,
+            "code": null
+          },
+          {
+            "name": "reader-051-foreign-cached-v3",
+            "passed": true,
+            "requests": 1,
+            "code": null
+          }
+        ]
+      },
+      "full_report_path": "one-b.report.json",
+      "postflight_proof_path": "one-b.postflight.json"
+    }
+  },
+  "ten_a_local_decomposition": {
+    "purpose": "Local diagnostic decomposition only; report samples are rounded to milliseconds; primary SLOs use full-precision original report",
+    "source_sha": "40aaf35d8f421e54f70bf712a8676e1bb53c666f",
+    "report_recorded_at": "2026-11-01T14:35:00.904Z",
+    "initial_burst": {
+      "count": 10,
+      "p95_ms": 3621,
+      "p99_ms": 3621,
+      "max_ms": 3621
+    },
+    "subsequent_read_actions": {
+      "count": 110,
+      "p95_ms": 375,
+      "p99_ms": 1818,
+      "max_ms": 2724
+    },
+    "scheduled_at_least_10s_after_start": {
+      "count": 100,
+      "p95_ms": 145,
+      "p99_ms": 176,
+      "max_ms": 251
+    },
+    "scheduled_at_least_30s_after_start": {
+      "count": 60,
+      "p95_ms": 146,
+      "p99_ms": 251,
+      "max_ms": 251
+    },
+    "capacity_certified": false
+  },
+  "final_idle": {
+    "job_leases": 0,
+    "observed_at": "2026-11-01T14:39:04.449081+00:00",
+    "cache_proven": true,
+    "job_contexts": 0,
+    "worker_leases": 0,
+    "derived_entries": 8,
+    "nonterminal_jobs": 0,
+    "project_registry": "smnsihksrhzbkhcbdjfu",
+    "database_size_bytes": 1085721747
+  },
+  "files": [
+    {
+      "path": "reports/one-a.report.json",
+      "bytes": 51146,
+      "sha256": "8f3532f1575f5796f7272c85d4dc52274e9c0725de6c63f230f0767d8e9e5dec",
+      "original_sha256": "8f3532f1575f5796f7272c85d4dc52274e9c0725de6c63f230f0767d8e9e5dec",
+      "original_bytes": 51146,
+      "byte_identical": true,
+      "mode": "exact",
+      "role": "completed_diagnostic_report"
+    },
+    {
+      "path": "profiles/one-a.profile.json",
+      "bytes": 191,
+      "sha256": "1c4a28647e72bacbb195207bbe58edb60208f25d84c7d3e2f2b5524ab99bc60a",
+      "original_sha256": "1c4a28647e72bacbb195207bbe58edb60208f25d84c7d3e2f2b5524ab99bc60a",
+      "original_bytes": 191,
+      "byte_identical": true,
+      "mode": "exact",
+      "role": "diagnostic_profile"
+    },
+    {
+      "path": "manifests/one-a.bound.sanitized.json",
+      "bytes": 16119,
+      "sha256": "382d816befb0b6fc0965e809f988624c292a6b93b22ba820621ebb7c25c45e4d",
+      "original_sha256": "bf3de591dbcf4567f48c3422a66a06fd10997eda33d4b3d141ced85eb6cdfbc5",
+      "original_bytes": 14985,
+      "byte_identical": false,
+      "mode": "sanitized_manifest",
+      "role": "non_executable_sanitized_binding"
+    },
+    {
+      "path": "reports/ten-a.report.json",
+      "bytes": 208773,
+      "sha256": "72b5bb9fa568b93b6a33f2ff3cefcd92c77d808521b98b897ace230e9a214d85",
+      "original_sha256": "72b5bb9fa568b93b6a33f2ff3cefcd92c77d808521b98b897ace230e9a214d85",
+      "original_bytes": 208773,
+      "byte_identical": true,
+      "mode": "exact",
+      "role": "completed_diagnostic_report"
+    },
+    {
+      "path": "profiles/ten-a.profile.json",
+      "bytes": 192,
+      "sha256": "27df4faff644021ae04d512968c46552f1cf800a49ea850c3c9e406cd166d247",
+      "original_sha256": "27df4faff644021ae04d512968c46552f1cf800a49ea850c3c9e406cd166d247",
+      "original_bytes": 192,
+      "byte_identical": true,
+      "mode": "exact",
+      "role": "diagnostic_profile"
+    },
+    {
+      "path": "manifests/ten-a.bound.sanitized.json",
+      "bytes": 19613,
+      "sha256": "db94580945ba78ec4272481d6c485ae0a15dfe78df1be8da83fcafe99e02c79f",
+      "original_sha256": "c6dfa7bc9ffd09f6e8dac9da2b79efa7ab5f85987df8bb9a65894b031f830662",
+      "original_bytes": 18579,
+      "byte_identical": false,
+      "mode": "sanitized_manifest",
+      "role": "non_executable_sanitized_binding"
+    },
+    {
+      "path": "reports/one-b.report.json",
+      "bytes": 51132,
+      "sha256": "8080eec2debee36f445a3b597de26c0cfd9b1ebb02716b01cf9a5cbb3889c36f",
+      "original_sha256": "8080eec2debee36f445a3b597de26c0cfd9b1ebb02716b01cf9a5cbb3889c36f",
+      "original_bytes": 51132,
+      "byte_identical": true,
+      "mode": "exact",
+      "role": "completed_diagnostic_report"
+    },
+    {
+      "path": "profiles/one-b.profile.json",
+      "bytes": 191,
+      "sha256": "1c4a28647e72bacbb195207bbe58edb60208f25d84c7d3e2f2b5524ab99bc60a",
+      "original_sha256": "1c4a28647e72bacbb195207bbe58edb60208f25d84c7d3e2f2b5524ab99bc60a",
+      "original_bytes": 191,
+      "byte_identical": true,
+      "mode": "exact",
+      "role": "diagnostic_profile"
+    },
+    {
+      "path": "manifests/one-b.bound.sanitized.json",
+      "bytes": 16119,
+      "sha256": "742e6e9bba2ad4d886fa4bf36126805b2378bd225a94e2a322b04c9d93a61052",
+      "original_sha256": "fdffd22c82124d47f7d1dc812b29aebee8042db4e4b0d68679afdadb607867d2",
+      "original_bytes": 14985,
+      "byte_identical": false,
+      "mode": "sanitized_manifest",
+      "role": "non_executable_sanitized_binding"
+    },
+    {
+      "path": "before/runtime-bf2f70d.json",
+      "bytes": 80744,
+      "sha256": "891525d8fed692ffcfa48685823278bf47751b8d8e9aab97db0996ddd421e1ea",
+      "original_sha256": "891525d8fed692ffcfa48685823278bf47751b8d8e9aab97db0996ddd421e1ea",
+      "original_bytes": 80744,
+      "byte_identical": true,
+      "mode": "exact",
+      "role": "before_upgrade_baseline"
+    },
+    {
+      "path": "before/ui-gate.json",
+      "bytes": 580,
+      "sha256": "04beb86e66551d7cbeccdc91f1e3ae37deb4f9bc5a6d736bb23060492f99846a",
+      "original_sha256": "04beb86e66551d7cbeccdc91f1e3ae37deb4f9bc5a6d736bb23060492f99846a",
+      "original_bytes": 580,
+      "byte_identical": true,
+      "mode": "exact",
+      "role": "before_upgrade_gate"
+    },
+    {
+      "path": "runtime/upgrade-off-result.json",
+      "bytes": 807,
+      "sha256": "0167eed77b4531ae2fd83c26b91ddb94e69145b7c59b145153ee735411fb14d0",
+      "original_sha256": "0167eed77b4531ae2fd83c26b91ddb94e69145b7c59b145153ee735411fb14d0",
+      "original_bytes": 807,
+      "byte_identical": true,
+      "mode": "exact",
+      "role": "upgrade_postflight"
+    },
+    {
+      "path": "runtime/activation-runtime.json",
+      "bytes": 5324,
+      "sha256": "d850f7483a39d31825daa4ce0fd8ea43f33e2f5948f1cbd64aa2253d1e6c1c5e",
+      "original_sha256": "d850f7483a39d31825daa4ce0fd8ea43f33e2f5948f1cbd64aa2253d1e6c1c5e",
+      "original_bytes": 5324,
+      "byte_identical": true,
+      "mode": "exact",
+      "role": "activated_runtime"
+    },
+    {
+      "path": "proofs/one-a-postflight.json",
+      "bytes": 2375,
+      "sha256": "69c5538df7ef833d66abcdae027c3adb077bad861ce4dc321473f0b2cfc26dbf",
+      "original_sha256": "69c5538df7ef833d66abcdae027c3adb077bad861ce4dc321473f0b2cfc26dbf",
+      "original_bytes": 2375,
+      "byte_identical": true,
+      "mode": "exact",
+      "role": "postflight"
+    },
+    {
+      "path": "proofs/ten-a-preflight.json",
+      "bytes": 9645,
+      "sha256": "cc91445d06c08f33006606b5de13217c8e17525bc54fb9947f3f0d9cd8505690",
+      "original_sha256": "cc91445d06c08f33006606b5de13217c8e17525bc54fb9947f3f0d9cd8505690",
+      "original_bytes": 9645,
+      "byte_identical": true,
+      "mode": "exact",
+      "role": "preflight"
+    },
+    {
+      "path": "proofs/ten-a-postflight.json",
+      "bytes": 22455,
+      "sha256": "1e8feabcfb2690084bc05f5fbf772160e18ce70d58133ba11c518ad81e809e00",
+      "original_sha256": "1e8feabcfb2690084bc05f5fbf772160e18ce70d58133ba11c518ad81e809e00",
+      "original_bytes": 22455,
+      "byte_identical": true,
+      "mode": "exact",
+      "role": "postflight"
+    },
+    {
+      "path": "proofs/one-b-preflight.json",
+      "bytes": 1227,
+      "sha256": "bf9c680ab950bc0cbb7495370d4c72223a850ae7a799fc599273f9a8b351cf93",
+      "original_sha256": "bf9c680ab950bc0cbb7495370d4c72223a850ae7a799fc599273f9a8b351cf93",
+      "original_bytes": 1227,
+      "byte_identical": true,
+      "mode": "exact",
+      "role": "preflight"
+    },
+    {
+      "path": "proofs/one-b-postflight.json",
+      "bytes": 2376,
+      "sha256": "8378e5cefc3b20a46f0762ff7304879ff49d0f0c7103bcad2df50aecb7e5831a",
+      "original_sha256": "8378e5cefc3b20a46f0762ff7304879ff49d0f0c7103bcad2df50aecb7e5831a",
+      "original_bytes": 2376,
+      "byte_identical": true,
+      "mode": "exact",
+      "role": "postflight"
+    },
+    {
+      "path": "runtime/lower-end-idle.json",
+      "bytes": 274,
+      "sha256": "63ef1f2deab155310502485adee30cc3a02ed3f60f46719f5724846059f50fe6",
+      "original_sha256": "63ef1f2deab155310502485adee30cc3a02ed3f60f46719f5724846059f50fe6",
+      "original_bytes": 274,
+      "byte_identical": true,
+      "mode": "exact",
+      "role": "final_idle_snapshot"
+    },
+    {
+      "path": "migration/roundtrip-off.manifest.sanitized.json",
+      "bytes": 2880,
+      "sha256": "a8bfb685636261e36f3402d7f184ac783831a017be24a9d6c7b26ffb98504f78",
+      "original_sha256": "51ecfa956cb3e3faab574c219f99c41772ed8f4ce8237c4738f803a88525d635",
+      "original_bytes": 2751,
+      "byte_identical": false,
+      "mode": "sanitized_manifest",
+      "role": "migration_provenance"
+    },
+    {
+      "path": "migration/roundtrip-off.sql",
+      "bytes": 629464,
+      "sha256": "0a00524f5480a7a852b26b664ca3f4e4640bf8b1cd1d7b02a3455100c6cd7fa7",
+      "original_sha256": "0a00524f5480a7a852b26b664ca3f4e4640bf8b1cd1d7b02a3455100c6cd7fa7",
+      "original_bytes": 629464,
+      "byte_identical": true,
+      "mode": "exact",
+      "role": "reviewed_roundtrip_sql"
+    },
+    {
+      "path": "ci/final-40aaf35.sanitized.json",
+      "bytes": 27982,
+      "sha256": "eeecae51db0f322c3422a60d9933c090b0afa85a37d2b84b6db91664f0d73f4c",
+      "original_sha256": "3c2016f2c652bf93d9cd7dbab132d1ac643fc64215dcce961f649644a210ab26",
+      "original_bytes": 39619,
+      "byte_identical": false,
+      "mode": "ci_summary",
+      "role": "ci_gate_summary"
+    },
+    {
+      "path": "activation/actual-class-capture.json",
+      "bytes": 2297,
+      "sha256": "0197ba381161a6f9c25d934396f1f1d364811846559ea2e50d50479358578c8a",
+      "original_sha256": "0197ba381161a6f9c25d934396f1f1d364811846559ea2e50d50479358578c8a",
+      "original_bytes": 2297,
+      "byte_identical": true,
+      "mode": "exact",
+      "role": "activation_execution_evidence"
+    },
+    {
+      "path": "activation/actual-off-configuration.json",
+      "bytes": 3899,
+      "sha256": "c42802f95eb144a19f52d2e79909f1723be54d78912f3e325693f6f6bfe52416",
+      "original_sha256": "c42802f95eb144a19f52d2e79909f1723be54d78912f3e325693f6f6bfe52416",
+      "original_bytes": 3899,
+      "byte_identical": true,
+      "mode": "exact",
+      "role": "activation_execution_evidence"
+    },
+    {
+      "path": "activation/actual-activation.json",
+      "bytes": 5324,
+      "sha256": "d850f7483a39d31825daa4ce0fd8ea43f33e2f5948f1cbd64aa2253d1e6c1c5e",
+      "original_sha256": "d850f7483a39d31825daa4ce0fd8ea43f33e2f5948f1cbd64aa2253d1e6c1c5e",
+      "original_bytes": 5324,
+      "byte_identical": true,
+      "mode": "exact",
+      "role": "activation_execution_evidence"
+    },
+    {
+      "path": "activation/sql/00-capture-classes.reviewed.sql",
+      "bytes": 91377,
+      "sha256": "48ab37e65af01a25a78436ad62a2ab694c8d2af8f47dc1229f50763d1359d3e9",
+      "original_sha256": "48ab37e65af01a25a78436ad62a2ab694c8d2af8f47dc1229f50763d1359d3e9",
+      "original_bytes": 91377,
+      "byte_identical": true,
+      "mode": "exact",
+      "role": "reviewed_sql_not_reexecuted_by_archive"
+    },
+    {
+      "path": "activation/sql/10-configure-off.reviewed.sql",
+      "bytes": 94216,
+      "sha256": "6452ec75d158e2732d83e0f70cd225c61ccd1560604086476a613d7340512df3",
+      "original_sha256": "6452ec75d158e2732d83e0f70cd225c61ccd1560604086476a613d7340512df3",
+      "original_bytes": 94216,
+      "byte_identical": true,
+      "mode": "exact",
+      "role": "reviewed_sql_not_reexecuted_by_archive"
+    },
+    {
+      "path": "activation/sql/20-activate.reviewed.sql",
+      "bytes": 94562,
+      "sha256": "58d97805c068f0b23ba45ba10466b89445c3683270ef2a4adf00e31a8a18e1ba",
+      "original_sha256": "58d97805c068f0b23ba45ba10466b89445c3683270ef2a4adf00e31a8a18e1ba",
+      "original_bytes": 94562,
+      "byte_identical": true,
+      "mode": "exact",
+      "role": "reviewed_sql_not_reexecuted_by_archive"
+    },
+    {
+      "path": "activation/sql/activation-preflight.40aaf35.sql",
+      "bytes": 84559,
+      "sha256": "3ff8e415cad379c122606ce4d1cff76b72040b396c84c8c01c319d716a96544b",
+      "original_sha256": "3ff8e415cad379c122606ce4d1cff76b72040b396c84c8c01c319d716a96544b",
+      "original_bytes": 84559,
+      "byte_identical": true,
+      "mode": "exact",
+      "role": "reviewed_sql_not_reexecuted_by_archive"
+    },
+    {
+      "path": "runtime/binding-evidence.sanitized.json",
+      "bytes": 8401,
+      "sha256": "cb2cca58beb266989ddc31673694bc23667f613dc82c3b604507836a479db483",
+      "original_sha256": "da93814e9a1e531a7d31bbaa1fcfa01d0499c8ba90e3cc7217b7662dfd598a49",
+      "original_bytes": 7784,
+      "byte_identical": false,
+      "mode": "sanitized_manifest",
+      "role": "binding_attestation"
+    },
+    {
+      "path": "runtime/ten-a-binding-review.sanitized.json",
+      "bytes": 3861,
+      "sha256": "41aeb49ddcc4cd3f3e7607e3663388b390aa4923df4af6dd0e27f17db9850986",
+      "original_sha256": "fc45f9463f08ce65fc48b3c4dd97f44a25b7668770b609e43028c7eb67d60f37",
+      "original_bytes": 3822,
+      "byte_identical": false,
+      "mode": "sanitized_manifest",
+      "role": "local_binding_review"
+    },
+    {
+      "path": "manifests/preparation.pending.sanitized.json",
+      "bytes": 12974,
+      "sha256": "0363f718f6b83152bb495c5f3136828357902e6f484d0ce178a3cad4601474a2",
+      "original_sha256": "08617c5fedab33a0046d530fcc5e1f72abf91595caa3967345ef7637bd3f7113",
+      "original_bytes": 12899,
+      "byte_identical": false,
+      "mode": "sanitized_manifest",
+      "role": "historical_preparation_not_execution"
+    },
+    {
+      "path": "migration/staging-install.sql",
+      "bytes": 174009,
+      "sha256": "fd394d4e9286cf9d81f72c17786e47611f7dab112b02750131a86213cb67acdb",
+      "original_sha256": "fd394d4e9286cf9d81f72c17786e47611f7dab112b02750131a86213cb67acdb",
+      "original_bytes": 174009,
+      "byte_identical": true,
+      "mode": "exact",
+      "role": "frozen40_generated_sql"
+    },
+    {
+      "path": "migration/staging-rollback.sql",
+      "bytes": 140101,
+      "sha256": "babd32b31ba675e183b15cdb502d416bc5a56a9ec39201347233fae59a729998",
+      "original_sha256": "babd32b31ba675e183b15cdb502d416bc5a56a9ec39201347233fae59a729998",
+      "original_bytes": 140101,
+      "byte_identical": true,
+      "mode": "exact",
+      "role": "frozen40_generated_sql"
+    },
+    {
+      "path": "README.md",
+      "bytes": 2875,
+      "sha256": "cfaab05101e47a7a1dfb9fe8291ee983aef78796f92a791c31a2e9a432add4ed",
+      "mode": "generated_archive_metadata"
+    },
+    {
+      "path": "diagnostic-summary.json",
+      "bytes": 12165,
+      "sha256": "41ba8d45d463966b3f81272cb27aeb4178b4f4674d09f6603b90bfcdaac58437",
+      "mode": "generated_archive_metadata"
+    },
+    {
+      "path": "analysis/ten-a.local-decomposition.json",
+      "bytes": 746,
+      "sha256": "d5557806700111297daab54ff4ef52a4c5ab14f304ae800ca50590749cfa805a",
+      "original_sha256": "d5557806700111297daab54ff4ef52a4c5ab14f304ae800ca50590749cfa805a",
+      "original_bytes": 746,
+      "byte_identical": true,
+      "mode": "exact",
+      "role": "rounded_local_decomposition_not_new_measurement"
+    }
+  ],
+  "limitations": [
+    "Read-only lower diagnostics, not100-reader or mixed sustained certification",
+    "10Ainitialp953621.07ms fails; zero transport errors do not override SLO",
+    "Rounded warm subsets do not replace complete-run metrics",
+    "Bound manifests are sanitized non-executable views; originals unchanged",
+    "No subsequent development/lock optimization is included"
+  ],
+  "ci_snapshot_before_upgrade": {
+    "source_head": "40aaf35d8f421e54f70bf712a8676e1bb53c666f",
+    "base": "9e903c6fcd251bc595d9c5174de3296c6c2218b6",
+    "tested_merge": "967d29aef9617428abde165504517cbc008257ff",
+    "upgrade_query_sha256": "0a00524f5480a7a852b26b664ca3f4e4640bf8b1cd1d7b02a3455100c6cd7fa7",
+    "capacity_certified": false,
+    "remote_upgrade_executed": false,
+    "workflow_runs": [
+      {
+        "id": 41313254319,
+        "name": "Security Checks",
+        "status": "completed",
+        "conclusion": "success",
+        "run_number": 846,
+        "workflow_id": 332145134
+      },
+      {
+        "id": 41313254335,
+        "name": "Mobile consultation, saved labels and manual reports",
+        "status": "completed",
+        "conclusion": "success",
+        "run_number": 42,
+        "workflow_id": 394179103
+      },
+      {
+        "id": 41313254342,
+        "name": "Validate replacement flow",
+        "status": "completed",
+        "conclusion": "success",
+        "run_number": 506,
+        "workflow_id": 320509187
+      },
+      {
+        "id": 41313254314,
+        "name": "Deploy AC.Prod2 — contrato banco/front no mesmo release",
+        "status": "completed",
+        "conclusion": "success",
+        "run_number": 1042,
+        "workflow_id": 286925407
+      },
+      {
+        "id": 41313254289,
+        "name": "Branding and export browser regression",
+        "status": "completed",
+        "conclusion": "success",
+        "run_number": 369,
+        "workflow_id": 363849433
+      },
+      {
+        "id": 41313254269,
+        "name": "Consulta de lotes e acesso rápido",
+        "status": "completed",
+        "conclusion": "success",
+        "run_number": 77,
+        "workflow_id": 387812251
+      },
+      {
+        "id": 41313254297,
+        "name": "Collection teams and production ranking",
+        "status": "completed",
+        "conclusion": "success",
+        "run_number": 489,
+        "workflow_id": 368738156
+      },
+      {
+        "id": 41313254251,
+        "name": "Replacement and quality closure regression",
+        "status": "completed",
+        "conclusion": "success",
+        "run_number": 480,
+        "workflow_id": 372348390
+      },
+      {
+        "id": 41313254260,
+        "name": "MES alerts dashboard interaction",
+        "status": "completed",
+        "conclusion": "success",
+        "run_number": 58,
+        "workflow_id": 368460032
+      },
+      {
+        "id": 41313254247,
+        "name": "Encerramento administrativo de lotes",
+        "status": "completed",
+        "conclusion": "success",
+        "run_number": 28,
+        "workflow_id": 391262792
+      },
+      {
+        "id": 41313254281,
+        "name": "Selected sector isolation",
+        "status": "completed",
+        "conclusion": "success",
+        "run_number": 481,
+        "workflow_id": 372299005
+      },
+      {
+        "id": 41313254244,
+        "name": "Telegram reports CI",
+        "status": "completed",
+        "conclusion": "success",
+        "run_number": 442,
+        "workflow_id": 378631592
+      },
+      {
+        "id": 41313254276,
+        "name": "Consultation cache native regression",
+        "status": "completed",
+        "conclusion": "success",
+        "run_number": 5,
+        "workflow_id": 403316939
+      }
+    ],
+    "native_jobs": [
+      {
+        "id": 124867868464,
+        "name": "Native cache maintenance-truncate-c",
+        "status": "completed",
+        "conclusion": "success",
+        "run_id": 41313254276,
+        "steps": [
+          {
+            "number": 1,
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 2,
+            "name": "Initialize containers",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 3,
+            "name": "Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 4,
+            "name": "Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 5,
+            "name": "Run npm ci",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 6,
+            "name": "Verify fixture metadata and owned native PostgreSQL",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 7,
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 12,
+            "name": "Post Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 13,
+            "name": "Post Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 14,
+            "name": "Stop containers",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 15,
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
+      },
+      {
+        "id": 124867868628,
+        "name": "Native cache scaled",
+        "status": "completed",
+        "conclusion": "success",
+        "run_id": 41313254276,
+        "steps": [
+          {
+            "number": 1,
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 2,
+            "name": "Initialize containers",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 3,
+            "name": "Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 4,
+            "name": "Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 5,
+            "name": "Run npm ci",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 6,
+            "name": "Verify fixture metadata and owned native PostgreSQL",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 7,
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 12,
+            "name": "Post Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 13,
+            "name": "Post Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 14,
+            "name": "Stop containers",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 15,
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
+      },
+      {
+        "id": 124867868651,
+        "name": "Native cache maintenance-truncate-b",
+        "status": "completed",
+        "conclusion": "success",
+        "run_id": 41313254276,
+        "steps": [
+          {
+            "number": 1,
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 2,
+            "name": "Initialize containers",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 3,
+            "name": "Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 4,
+            "name": "Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 5,
+            "name": "Run npm ci",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 6,
+            "name": "Verify fixture metadata and owned native PostgreSQL",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 7,
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 12,
+            "name": "Post Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 13,
+            "name": "Post Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 14,
+            "name": "Stop containers",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 15,
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
+      },
+      {
+        "id": 124867868655,
+        "name": "Native cache late-fill",
+        "status": "completed",
+        "conclusion": "success",
+        "run_id": 41313254276,
+        "steps": [
+          {
+            "number": 1,
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 2,
+            "name": "Initialize containers",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 3,
+            "name": "Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 4,
+            "name": "Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 5,
+            "name": "Run npm ci",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 6,
+            "name": "Verify fixture metadata and owned native PostgreSQL",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 7,
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 12,
+            "name": "Post Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 13,
+            "name": "Post Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 14,
+            "name": "Stop containers",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 15,
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
+      },
+      {
+        "id": 124867868680,
+        "name": "Native cache ownership",
+        "status": "completed",
+        "conclusion": "success",
+        "run_id": 41313254276,
+        "steps": [
+          {
+            "number": 1,
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 2,
+            "name": "Initialize containers",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 3,
+            "name": "Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 4,
+            "name": "Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 5,
+            "name": "Run npm ci",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 6,
+            "name": "Verify fixture metadata and owned native PostgreSQL",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 7,
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 12,
+            "name": "Post Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 13,
+            "name": "Post Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 14,
+            "name": "Stop containers",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 15,
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
+      },
+      {
+        "id": 124867868690,
+        "name": "Native cache auxiliary",
+        "status": "completed",
+        "conclusion": "success",
+        "run_id": 41313254276,
+        "steps": [
+          {
+            "number": 1,
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 2,
+            "name": "Initialize containers",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 3,
+            "name": "Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 4,
+            "name": "Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 5,
+            "name": "Run npm ci",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 6,
+            "name": "Verify fixture metadata and owned native PostgreSQL",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 7,
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 12,
+            "name": "Post Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 13,
+            "name": "Post Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 14,
+            "name": "Stop containers",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 15,
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
+      },
+      {
+        "id": 124867868691,
+        "name": "Native cache maintenance-truncate-a",
+        "status": "completed",
+        "conclusion": "success",
+        "run_id": 41313254276,
+        "steps": [
+          {
+            "number": 1,
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 2,
+            "name": "Initialize containers",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 3,
+            "name": "Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 4,
+            "name": "Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 5,
+            "name": "Run npm ci",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 6,
+            "name": "Verify fixture metadata and owned native PostgreSQL",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 7,
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 12,
+            "name": "Post Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 13,
+            "name": "Post Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 14,
+            "name": "Stop containers",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 15,
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
+      },
+      {
+        "id": 124867868696,
+        "name": "Native cache guarded",
+        "status": "completed",
+        "conclusion": "success",
+        "run_id": 41313254276,
+        "steps": [
+          {
+            "number": 1,
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 2,
+            "name": "Initialize containers",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 3,
+            "name": "Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 4,
+            "name": "Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 5,
+            "name": "Run npm ci",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 6,
+            "name": "Verify fixture metadata and owned native PostgreSQL",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 7,
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 12,
+            "name": "Post Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 13,
+            "name": "Post Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 14,
+            "name": "Stop containers",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 15,
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
+      },
+      {
+        "id": 124867868749,
+        "name": "Native cache maintenance-base",
+        "status": "completed",
+        "conclusion": "success",
+        "run_id": 41313254276,
+        "steps": [
+          {
+            "number": 1,
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 2,
+            "name": "Initialize containers",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 3,
+            "name": "Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 4,
+            "name": "Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 5,
+            "name": "Run npm ci",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 6,
+            "name": "Verify fixture metadata and owned native PostgreSQL",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 7,
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 12,
+            "name": "Post Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 13,
+            "name": "Post Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 14,
+            "name": "Stop containers",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 15,
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
+      },
+      {
+        "id": 124867868773,
+        "name": "Native cache unmapped",
+        "status": "completed",
+        "conclusion": "success",
+        "run_id": 41313254276,
+        "steps": [
+          {
+            "number": 1,
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 2,
+            "name": "Initialize containers",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 3,
+            "name": "Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 4,
+            "name": "Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 5,
+            "name": "Run npm ci",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 6,
+            "name": "Verify fixture metadata and owned native PostgreSQL",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 7,
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 12,
+            "name": "Post Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 13,
+            "name": "Post Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 14,
+            "name": "Stop containers",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 15,
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
+      },
+      {
+        "id": 124867868805,
+        "name": "Native cache guards",
+        "status": "completed",
+        "conclusion": "success",
+        "run_id": 41313254276,
+        "steps": [
+          {
+            "number": 1,
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 2,
+            "name": "Initialize containers",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 3,
+            "name": "Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 4,
+            "name": "Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 5,
+            "name": "Run npm ci",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 6,
+            "name": "Verify fixture metadata and owned native PostgreSQL",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 7,
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 12,
+            "name": "Post Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 13,
+            "name": "Post Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 14,
+            "name": "Stop containers",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 15,
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
+      },
+      {
+        "id": 124867868855,
+        "name": "Native cache configuration",
+        "status": "completed",
+        "conclusion": "success",
+        "run_id": 41313254276,
+        "steps": [
+          {
+            "number": 1,
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 2,
+            "name": "Initialize containers",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 3,
+            "name": "Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 4,
+            "name": "Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 5,
+            "name": "Run npm ci",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 6,
+            "name": "Verify fixture metadata and owned native PostgreSQL",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 7,
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 12,
+            "name": "Post Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 13,
+            "name": "Post Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 14,
+            "name": "Stop containers",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 15,
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
+      },
+      {
+        "id": 124872761842,
+        "name": "Complete maintenance coverage",
+        "status": "completed",
+        "conclusion": "success",
+        "run_id": 41313254276,
+        "steps": [
+          {
+            "number": 1,
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 2,
+            "name": "Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 3,
+            "name": "Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 4,
+            "name": "Run actions/download-artifact@v4",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 5,
+            "name": "Run node --test tests/consultation-cache/hot-path-proof.test.mjs tests/consultation-cache/maintenance-coverage.test.mjs tests/consultation-cache/native-hot-path-coverage.test.mjs",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 6,
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 11,
+            "name": "Post Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 12,
+            "name": "Post Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "number": 13,
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
+      }
+    ],
+    "archive_view": "sanitized_ci_gate_summary",
+    "original_sha256": "3c2016f2c652bf93d9cd7dbab132d1ac643fc64215dcce961f649644a210ab26"
+  },
+  "upgrade_applied_proof": {
+    "evidence_path": "upgrade-off-result.json",
+    "sha256": "0167eed77b4531ae2fd83c26b91ddb94e69145b7c59b145153ee735411fb14d0",
+    "migration_version": "20261101142558",
+    "observed_at": "2026-11-01T14:26:23.771554+00:00",
+    "cache_proven": true,
+    "historical_snapshot": "Post-upgrade flagsOFF snapshot before later guarded activation, not the final runtime flag state"
+  },
+  "repository_evidence_derivation": {
+    "original_companion_label": "leoflow-cache-http-runtime-40aaf35-20261101.committable-summary.json",
+    "original_companion_sha256": "0718b9c688985b694256885a3a09094c7939ad8f2d7c9d69fca0eed07e06e636",
+    "archive_unchanged": true,
+    "changes": [
+      "Renamed ci to ci_snapshot_before_upgrade without changing historical remote_upgrade_executed=false",
+      "Added exact subsequently applied upgrade proof20261101142558",
+      "Added isolation fields and links to full exact reports and postflight proofs"
+    ],
+    "generated_at": "2026-11-01T14:43:23.314822+00:00"
+  }
+}

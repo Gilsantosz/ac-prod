@@ -216,16 +216,42 @@ END $f$;
 CREATE FUNCTION private.consultation_cache_read_v3(operation text,kind text,target_id uuid,request jsonb,expected_revision text DEFAULT NULL) RETURNS jsonb
 LANGUAGE plpgsql VOLATILE SECURITY INVOKER SET search_path=pg_catalog AS $f$
 DECLARE result jsonb;before_scope jsonb;current_scope jsonb;actual_prefix text;actual_payload jsonb;normalized jsonb;
+ target_lock_key bigint;barrier_acquired boolean:=false;barrier_message text;barrier_detail text;
 BEGIN
  normalized:=private.consultation_cache_args_v3(operation,request);
  IF NOT private.consultation_cache_target_v3(kind,target_id) THEN RETURN private.consultation_cache_canonical_v3(operation,kind,target_id,normalized,expected_revision);END IF;
+ -- Public RPC admission must remain fail-closed even if the cache's own RLS
+ -- policy or table RLS is altered. Do not rely solely on a policy for this proof.
+ before_scope:=private.consultation_cache_scope_v3();
+ IF before_scope IS NULL THEN RETURN private.consultation_cache_canonical_v3(operation,kind,target_id,normalized,expected_revision);END IF;
  result:=private.consultation_cache_lookup_v3(operation,kind,target_id,normalized);
  IF result IS NULL THEN
   IF operation IN('pieces','missing') AND (private.consultation_cache_revision_v3(kind,target_id)->>'revision') IS DISTINCT FROM expected_revision THEN RAISE EXCEPTION 'CONSULTATION_REVISION_CHANGED' USING errcode='40001';END IF;
   before_scope:=private.consultation_cache_scope_v3();
   IF before_scope IS NULL OR pg_column_size(normalized)>1536 THEN RETURN private.consultation_cache_canonical_v3(operation,kind,target_id,normalized,expected_revision);END IF;
-  PERFORM pg_advisory_xact_lock(hashtextextended('consultation-cache-v3/'||kind||'/'||target_id,0));
-  result:=private.consultation_cache_lookup_v3(operation,kind,target_id,normalized);
+  target_lock_key:=hashtextextended('consultation-cache-v3/'||kind||'/'||target_id,0);
+  IF NOT pg_try_advisory_xact_lock(target_lock_key) THEN
+   -- Wait for the existing publisher, then roll back only this lock acquisition.
+   -- The fresh protected hit lookup must not serialize all waiting readers.
+   barrier_acquired:=false;
+   BEGIN
+    PERFORM pg_advisory_xact_lock(target_lock_key);
+    barrier_acquired:=true;
+    RAISE EXCEPTION USING ERRCODE='ZC001',MESSAGE='CONSULTATION_CACHE_WAIT_BARRIER_RELEASE',DETAIL='consultation-cache-v3/subtransaction-wait/v1';
+   EXCEPTION WHEN SQLSTATE 'ZC001' THEN
+    GET STACKED DIAGNOSTICS barrier_message=MESSAGE_TEXT,barrier_detail=PG_EXCEPTION_DETAIL;
+    IF NOT barrier_acquired OR barrier_message IS DISTINCT FROM 'CONSULTATION_CACHE_WAIT_BARRIER_RELEASE' OR barrier_detail IS DISTINCT FROM 'consultation-cache-v3/subtransaction-wait/v1' THEN RAISE;END IF;
+   END;
+   result:=private.consultation_cache_lookup_v3(operation,kind,target_id,normalized);
+   IF result IS NULL THEN
+    -- A different request, failed publisher or invalidated entry is still a miss.
+    -- Reacquire the outer transaction mutex before admission/pruning/filling.
+    PERFORM pg_advisory_xact_lock(target_lock_key);
+    result:=private.consultation_cache_lookup_v3(operation,kind,target_id,normalized);
+   END IF;
+  ELSE
+   result:=private.consultation_cache_lookup_v3(operation,kind,target_id,normalized);
+  END IF;
   IF result IS NULL THEN
    current_scope:=private.consultation_cache_scope_v3();
    IF current_scope IS DISTINCT FROM before_scope OR NOT private.consultation_cache_admit_v3(kind,target_id,0)

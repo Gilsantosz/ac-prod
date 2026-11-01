@@ -1,0 +1,73 @@
+{
+  "proven": true,
+  "sector": "245d5758-7f36-460b-a717-1eaaef2d9430",
+  "entries": {
+    "rows": [
+      {
+        "operation": "initial",
+        "created_at": "2026-11-01T14:37:39.111184+00:00",
+        "scope_hash": "11877d1ca1faa3d417d6a9b8543b5314",
+        "request_hash": "9ff894fc47ce03b8764d87a9a1b99bcc",
+        "current_entry": true,
+        "payload_bytes": 68539
+      },
+      {
+        "operation": "missing",
+        "created_at": "2026-11-01T14:37:49.087983+00:00",
+        "scope_hash": "11877d1ca1faa3d417d6a9b8543b5314",
+        "request_hash": "8f83a9e6679838c9d32b0fa6cecb61f0",
+        "current_entry": true,
+        "payload_bytes": 186
+      },
+      {
+        "operation": "pieces",
+        "created_at": "2026-11-01T14:37:44.324419+00:00",
+        "scope_hash": "11877d1ca1faa3d417d6a9b8543b5314",
+        "request_hash": "8f83a9e6679838c9d32b0fa6cecb61f0",
+        "current_entry": true,
+        "payload_bytes": 66109
+      },
+      {
+        "operation": "summary",
+        "created_at": "2026-11-01T14:37:54.096926+00:00",
+        "scope_hash": "11877d1ca1faa3d417d6a9b8543b5314",
+        "request_hash": "99914b932bd37a50b983c5e7c90ae93b",
+        "current_entry": true,
+        "payload_bytes": 2386
+      }
+    ],
+    "count": 4,
+    "all_current": true,
+    "current_count": 4,
+    "payload_bytes": 137220
+  },
+  "lookups": {
+    "pieces": true,
+    "initial": true,
+    "missing": true,
+    "summary": true
+  },
+  "actor_id": "f85a8c66-a17a-4d1e-b1c6-0e226e3c1fe5",
+  "auth_role": "authenticated",
+  "target_id": "f8bd774a-c920-45f4-b4d4-4cfaaa590cbc",
+  "scope_hash": "11877d1ca1faa3d417d6a9b8543b5314",
+  "actor_alias": "reader-051",
+  "observed_at": "2026-11-01T14:38:52.398185+00:00",
+  "current_user": "authenticated",
+  "scope_nonnull": true,
+  "diagnostic_case": "one-b",
+  "scope_authority": 6,
+  "target_eligible": true,
+  "runtime_contract": {
+    "read_body_md5": "e49dba5cd42840f40678eaf7858bca0e",
+    "revision_body_md5": "decdfe0845c97b8a7f99f49b31333783",
+    "read_attributes_ok": true,
+    "policy_compiled_md5": "6d033b1d4461eeb7ceaa15add2362f9c",
+    "policy_attributes_ok": true,
+    "revision_attributes_ok": true
+  },
+  "scope_generation": 1,
+  "fixture_marker_sha": "1383b71f4a5514e252989b5297e505c72f7f2771",
+  "executed_source_sha": "40aaf35d8f421e54f70bf712a8676e1bb53c666f",
+  "transaction_read_only": "on"
+}
