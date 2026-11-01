@@ -128,8 +128,7 @@ BEGIN
  RETURN QUERY SELECT 'lot'::text,lot::uuid WHERE lot IS NOT NULL;
  RETURN QUERY SELECT 'order'::text,ord::uuid WHERE ord IS NOT NULL;
  RETURN QUERY SELECT 'general_lot'::text,batch::uuid WHERE batch IS NOT NULL;
-END $function$
-
+END $function$;
 CREATE TRIGGER consultation_revision_delete_v2 AFTER DELETE ON private.ws_edges REFERENCING OLD TABLE AS consultation_old_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2();
 CREATE TRIGGER consultation_revision_insert_v2 AFTER INSERT ON private.ws_edges REFERENCING NEW TABLE AS consultation_new_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2();
 CREATE TRIGGER consultation_revision_update_v2 AFTER UPDATE ON private.ws_edges REFERENCING OLD TABLE AS consultation_old_rows NEW TABLE AS consultation_new_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2();
