@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
-import { format, subDays } from 'date-fns';
+import { format } from 'date-fns';
 import { useAuth } from '@/lib/AuthContext';
-import { resolveDashboardPeriod } from '@/lib/dashboardPeriod';
+import { getDashboardWeekPeriod, resolveDashboardPeriod } from '@/lib/dashboardPeriod';
 import { createProductionAnalysisReport } from '@/lib/reports/productionAnalysisReport';
 import { filterProductionUnit } from '@/lib/productionSelection';
 import ExportReportMenu from '@/components/reports/ExportReportMenu';
@@ -16,10 +16,9 @@ export default function ExportMenu({ entries, allEntries, filters, goalContext }
   const selected = useMemo(() => resolveDashboardPeriod(filters), [filters]);
   const annualMode = selected.mode === 'year';
   const period = useMemo(() => selected.valid ? { from: selected.from, to: selected.to }
-    : { from: filters.date, to: filters.date }, [selected, filters.date]);
-  const weeklyPeriod = useMemo(() => selected.mode !== 'day' ? null : ({
-    from: format(subDays(new Date(`${filters.date}T12:00:00`), 6), 'yyyy-MM-dd'), to: filters.date,
-  }), [selected.mode, filters.date]);
+    : null, [selected]);
+  const weeklyPeriod = useMemo(() => selected.valid && selected.mode === 'day'
+    ? getDashboardWeekPeriod(filters.date) : null, [selected.valid, selected.mode, filters.date]);
   const weeklyEntries = useMemo(() => !weeklyPeriod ? [] : filterProductionUnit(
     allEntries.filter((entry) => entry.date >= weeklyPeriod.from && entry.date <= weeklyPeriod.to
       && (filters.cell === 'all' || entry.cell === filters.cell)
@@ -32,7 +31,7 @@ export default function ExportMenu({ entries, allEntries, filters, goalContext }
     comparisonPeriod: null, entries: goalContext ? allEntries : filterProductionUnit(source, filters.metric_unit),
     goalContext, filters, fetchedRowCount: source.length,
   }, { generatedBy: user?.name || user?.email || '' });
-  const report = useMemo(() => buildReport(entries, period), [entries, allEntries, period, filters, goalContext, user?.name, user?.email]);
+  const report = useMemo(() => period ? buildReport(entries, period) : null, [entries, allEntries, period, filters, goalContext, user?.name, user?.email]);
   const weeklyReport = useMemo(() => weeklyPeriod && goalContext ? buildReport(allEntries, weeklyPeriod) : null,
     [allEntries, weeklyPeriod, goalContext, filters, user?.name, user?.email]);
   const unavailable = !selected.valid || (goalContext && goalContext.status !== 'ready');
@@ -40,7 +39,7 @@ export default function ExportMenu({ entries, allEntries, filters, goalContext }
   const reportGroups = [{
     id: 'selected-period',
     label: annualMode ? `Ano de ${filters.year}` : 'Período selecionado',
-    description: describePeriod(period),
+    description: period ? describePeriod(period) : 'Período inválido',
     report,
     disabled: Boolean(unavailable) || empty(report),
   }];
