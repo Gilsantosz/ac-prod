@@ -2,6 +2,7 @@ import { expect, test } from 'playwright/test';
 import { writeFile } from 'node:fs/promises';
 import { localNetworkFence } from './page-interactivity-fixture';
 import { choosePcpSector, CS, LSM, pcpFixture } from './pcp-fixture';
+import { batchManifest, batchPart, singleSourceMetrics, TEST_BATCH_A } from '../admin-completion-metrics/partition-fixtures.mjs';
 
 test.use({ serviceWorkers: 'block', bypassCSP: true });
 
@@ -36,7 +37,7 @@ async function dashboardFixture(page, baseURL) {
     else if (name === 'production_entries' && select === 'date') family = 'years';
     else if (name === 'production_daily_goals' && select.includes('metric_unit,target,capacity')) family = 'goals';
     else if (name === 'workday_calendar') family = 'goals';
-    else if (name === 'get_dashboard_external_completion_metrics_v1') family = `external:${args.p_from}/${args.p_to}`;
+    else if (['get_dashboard_external_completion_manifest_v2','get_dashboard_external_completion_batch_v2'].includes(name)) family = `external:${args.p_from}/${args.p_to}`;
     else if (name === 'quality_nonconformities' && select.includes('detected_at')) family = 'quality';
     else if (name === 'promob_import_batches' && select.includes('completed_parts')) family = 'lots';
     if (!family) {
@@ -58,9 +59,12 @@ async function dashboardFixture(page, baseURL) {
           state.failedFamily = family;
           return await json(route, { code: '57014', message: 'canceling statement due to statement timeout (synthetic)' }, 500);
         }
-        return await json(route, { version: 1, entries: [{ id: `csv:${sector}:${args.p_to}`, source: 'official_missing_csv',
+        const manifest=batchManifest({from:args.p_from,to:args.p_to,sectorId:sector});
+        if(name==='get_dashboard_external_completion_manifest_v2')return await json(route,manifest);
+        const metrics=singleSourceMetrics({from:args.p_from,to:args.p_to,sectorId:sector,entries: [{ id: `csv:${sector}:${args.p_to}`, source: 'official_missing_csv',
           is_additive: true, date: args.p_to, hour: '12:00', cell, process_step: 'cut', metric_unit: 'pieces',
-          produced: sector === CS ? 70 : 7, pieces_quantity: sector === CS ? 70 : 7 }], cutting: [], coverage: {}, warnings: [] });
+          produced: sector === CS ? 70 : 7, pieces_quantity: sector === CS ? 70 : 7 }]});
+        return await json(route,batchPart(manifest,TEST_BATCH_A,metrics));
       }
       if (family === 'production') return await json(route, [{ id: `physical:${sector}`, date: '2026-10-20',
         created_at: '2026-10-20T12:00:00Z', shift: '1º Turno', cell, hour: '12:00', produced: sector === CS ? 30 : 3,

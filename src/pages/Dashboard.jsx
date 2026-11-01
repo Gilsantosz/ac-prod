@@ -156,13 +156,15 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
   const { data: externalMetrics, isFetching: externalFetching, isFetched: externalFetched, isError: externalError,
     dataUpdatedAt: externalUpdatedAt, refetch: refetchExternal } = useQuery({
     queryKey: [DASHBOARD_EXTERNAL_COMPLETION_QUERY_ROOT, 'selected-period', userId, scope.id, scope.cellNames, externalRanges.active],
-    queryFn: ({ signal }) => scheduled('external', signal, () => fetchDashboardExternalCompletionMetrics(filters.date, filters.year, { ...periodOptions, dateRange: externalRanges.active, signal })),
+    queryFn: ({ signal }) => fetchDashboardExternalCompletionMetrics(filters.date, filters.year, { ...periodOptions, dateRange: externalRanges.active, signal,
+      partitioned: true, runPartition: read => scheduled('external', signal, read) }),
     enabled: selectedPeriod.valid && mainFetched && needsExternal,
     ...dashboardExternalCompletionRefreshOptions({ annualMode }),
   });
   const { data: externalHistory, isError: historyError, dataUpdatedAt: historyUpdatedAt, refetch: refetchHistory } = useQuery({
     queryKey: [DASHBOARD_EXTERNAL_COMPLETION_QUERY_ROOT, 'history', userId, scope.id, scope.cellNames, externalRanges.history],
-    queryFn: ({ signal }) => scheduled('history', signal, () => fetchDashboardExternalCompletionMetrics(filters.date, filters.year, { ...periodOptions, dateRange: externalRanges.history, signal })),
+    queryFn: ({ signal }) => fetchDashboardExternalCompletionMetrics(filters.date, filters.year, { ...periodOptions, dateRange: externalRanges.history, signal,
+      partitioned: true, runPartition: read => scheduled('history', signal, read) }),
     enabled: selectedPeriod.valid && mainFetched && needsExternal && Boolean(externalRanges.history) && externalUpdatedAt > 0,
     ...dashboardExternalCompletionRefreshOptions({ annualMode }),
   });

@@ -19,7 +19,11 @@ const actor=async(uid=ROOT,sector=SECTOR,role='authenticated')=>{
  await own();await db.query("SELECT set_config('request.jwt.claim.sub',$1,false),set_config('request.jwt.claim.role',$2,false),set_config('test.sector',$3,false)",[uid||'',role,sector||'']);
  await db.exec(`SET ROLE ${role}`);
 };
-const rpc=(from='2026-10-17',to=from)=>scalar('SELECT public.get_dashboard_external_completion_metrics_v1($1::date,$2::date) value',[from,to]);
+const batchComparison=process.env.LEOFLOW_DASHBOARD_BATCH_COMPARISON==='1' ? await (await import('./batch-comparison.mjs')).createBatchComparison(db) : null;
+const rpc=(from='2026-10-17',to=from)=>{
+ const run=()=>scalar('SELECT public.get_dashboard_external_completion_metrics_v1($1::date,$2::date) value',[from,to]);
+ return batchComparison?batchComparison(run,{from,to}):run();
+};
 const tx=async run=>{await own();await db.exec('BEGIN');try {await run();} finally {await db.exec('ROLLBACK');await own();}};
 const denied=async promise=>{await assert.rejects(promise,e=>e.code==='42501'||/permission denied/i.test(e.message));checks++;};
 const periods=[['2026-10-17','2026-10-17'],['2026-10-18','2026-10-18'],['2026-10-01','2026-10-31'],['2026-09-24','2026-10-19'],['2026-09-01','2026-09-30'],['2026-10-17','2026-10-18']];
@@ -264,6 +268,7 @@ try {
  same(await proc('private.dashboard_external_completion_metrics_v1(date,date)'),procedureBefore,'blocked rollback preserves all function metadata');
  same(await proc('public.get_dashboard_external_completion_metrics_v1(date,date)'),wrapperBefore,'blocked rollback leaves wrapper intact');
  same(await facts(),finalFacts,'blocked rollback never removes audited business/evidence/cache facts');
+ if(batchComparison)console.log(JSON.stringify({suite:'dashboard-batch-comparison',...batchComparison.stats,status:'PASS'}));
  console.log(JSON.stringify({suite:'admin-completion-metrics',checks,status:'PASS',beforeBody:contract.beforeBody,afterBody:contract.afterBody,synthetic:true}));
 } finally {await db.close();}
 

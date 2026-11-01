@@ -530,6 +530,12 @@ jobs:
           SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
         run: node scripts/assertPeopleRelease.mjs
 
+      - name: Validar contrato das leituras do histórico por lote
+        env:
+          SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: node scripts/assertDashboardAuditBatchRelease.mjs
+
   build:
     name: Gerar artefato do release comprovado
     if: github.event_name != 'pull_request'

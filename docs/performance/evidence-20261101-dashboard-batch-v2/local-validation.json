@@ -1,0 +1,21 @@
+{
+  "status": "PASS",
+  "scope": "Local synthetic calculations and fixture Auth only; no production capacity or industrial write equivalence",
+  "unit_tests": 40,
+  "batch_contract_checks": 58,
+  "existing_scenario_checks": 170,
+  "full_json_comparisons": 110,
+  "denied_sqlstate_comparisons": 7,
+  "interrupted_engine_checks": 13,
+  "browser_scheduling_cases": 2,
+  "browser_max_requests": 1,
+  "business_writes": 0,
+  "new_remote_functions": false,
+  "new_remote_load": false,
+  "lint": "PASS",
+  "typecheck": "PASS",
+  "migration_sha256": "546a09612a759c238f8652831963dc8285ee371ce4a22be449dc267e6b7b5261",
+  "marker_body_md5": "dad937f53e80b5aa50c7e12c2e73534f",
+  "build": "PASS",
+  "build_flags": "Public placeholders; new capacity/consumer flags OFF"
+}

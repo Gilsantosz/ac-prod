@@ -1,0 +1,84 @@
+[
+  {
+    "signature": "private.dashboard_external_completion_metrics_v1(date,date)",
+    "body_md5": "922d2731ecb1823d871bf0a59d3bb6cf",
+    "language": "plpgsql",
+    "prosecdef": true,
+    "provolatile": "s",
+    "proisstrict": false,
+    "proretset": false,
+    "proparallel": "u",
+    "proconfig": [
+      "search_path=pg_catalog",
+      "statement_timeout=20s",
+      "plan_cache_mode=force_generic_plan"
+    ],
+    "owner": "postgres",
+    "acl": "{postgres=X/postgres,authenticated=X/postgres}",
+    "returns": "jsonb"
+  },
+  {
+    "signature": "get_dashboard_external_completion_metrics_v1(date,date)",
+    "body_md5": "3120cbcdd9f6b80fdc6869b258b6a95b",
+    "language": "sql",
+    "prosecdef": false,
+    "provolatile": "s",
+    "proisstrict": false,
+    "proretset": false,
+    "proparallel": "u",
+    "proconfig": [
+      "search_path=pg_catalog"
+    ],
+    "owner": "postgres",
+    "acl": "{postgres=X/postgres,authenticated=X/postgres}",
+    "returns": "jsonb"
+  },
+  {
+    "signature": "private.external_completion_snapshot_projection_v1(jsonb,boolean)",
+    "body_md5": "eaade13ed0c5e3be1730d91025f62fb0",
+    "language": "sql",
+    "prosecdef": false,
+    "provolatile": "i",
+    "proisstrict": false,
+    "proretset": false,
+    "proparallel": "s",
+    "proconfig": [
+      "search_path=pg_catalog"
+    ],
+    "owner": "postgres",
+    "acl": "{postgres=X/postgres}",
+    "returns": "jsonb"
+  },
+  {
+    "signature": "private.refresh_external_completion_decision_projection_v1()",
+    "body_md5": "0731f6581b6bb22e8beab4692416f5fa",
+    "language": "plpgsql",
+    "prosecdef": true,
+    "provolatile": "v",
+    "proisstrict": false,
+    "proretset": false,
+    "proparallel": "u",
+    "proconfig": [
+      "search_path=pg_catalog"
+    ],
+    "owner": "postgres",
+    "acl": "{postgres=X/postgres}",
+    "returns": "trigger"
+  },
+  {
+    "signature": "private.external_completion_audit_projection_v1(uuid,text[],jsonb,jsonb)",
+    "body_md5": "e35642feeae5f4cede589f58abe64427",
+    "language": "sql",
+    "prosecdef": false,
+    "provolatile": "i",
+    "proisstrict": false,
+    "proretset": true,
+    "proparallel": "s",
+    "proconfig": [
+      "search_path=pg_catalog"
+    ],
+    "owner": "postgres",
+    "acl": "{postgres=X/postgres}",
+    "returns": "record"
+  }
+]

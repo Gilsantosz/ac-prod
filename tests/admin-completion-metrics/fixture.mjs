@@ -16,8 +16,8 @@ export const extractFunction = (source, signature, tag = 'function') => {
 
 // This fixture models authorization inputs, never production credentials or data.
 // Calculation, snapshot helpers and cache trigger are the actual shipped SQL sources.
-export async function createFixture(contract) {
- const db = new PGlite();
+export async function createFixture(contract, database) {
+ const db = database || new PGlite();
  await db.exec(`
  CREATE ROLE authenticated; CREATE ROLE anon; CREATE ROLE service_role BYPASSRLS;
  CREATE SCHEMA auth; CREATE SCHEMA private;
@@ -48,6 +48,7 @@ export async function createFixture(contract) {
  CREATE TABLE private.external_packaging_imports(id uuid PRIMARY KEY,batch_id uuid,sector_id uuid,state text,completed_at timestamptz,
   source_kind text NOT NULL DEFAULT 'official_csv' CHECK(source_kind IN('official_csv','admin_confirmation')),confirmed_at timestamptz);
  CREATE TABLE private.external_packaging_decisions(id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,import_id uuid,piece_id uuid,root_piece_id uuid,processed boolean,action text,result text,apply_before_state jsonb,after_state jsonb,route_prefix text[],match_context jsonb DEFAULT '{}',identifier text,processed_at timestamptz);
+ CREATE INDEX external_packaging_history_piece ON private.external_packaging_decisions(piece_id,processed_at,id) WHERE processed AND action IN('complete','missing');
  CREATE TABLE private.external_packaging_evidence(import_id uuid,piece_id uuid,step_code text,proven boolean NOT NULL DEFAULT false);
  GRANT USAGE ON SCHEMA public,auth,private TO authenticated,anon,service_role;
  `);

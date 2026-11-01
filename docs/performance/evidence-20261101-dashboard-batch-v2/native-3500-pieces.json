@@ -1,0 +1,33 @@
+{
+  "suite": "dashboard-batch-native",
+  "scope": "Synthetic PostgreSQL17 calculation, scope and source fencing; no production RLS, HTTP or capacity claim",
+  "remote_calls": 0,
+  "pieces": 7000,
+  "pieces_per_lot": 3500,
+  "programmed_steps": 7,
+  "runs": [
+    {
+      "label": "original-v1",
+      "ms": 14074.231332,
+      "operations": 31500
+    },
+    {
+      "label": "complete-batch-v2",
+      "ms": 8949.345082,
+      "request_ms": [
+        213.32834699999876,
+        4230.344904000001,
+        4278.3782820000015,
+        223.78243600000133
+      ],
+      "batches": 2,
+      "full_json_equal": true,
+      "outer_statement_timeout": "8s"
+    }
+  ],
+  "status": "PASS",
+  "committed_timestamp_fence": true,
+  "committed_scope_flap_fence": true,
+  "rollback_reapply": true,
+  "cluster_stopped": true
+}
