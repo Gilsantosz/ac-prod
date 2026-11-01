@@ -12,14 +12,14 @@ const projectionAfter=await read('./fixtures/collection-final-projection-optimiz
 const relayBlock=await read('./fixtures/collection-final-relay-block.sql');
 const actor='00000000-0000-0000-0000-000000000002',device='aaaaaaaa-1111-1111-1111-111111111111';
 const committed='2026-10-14T14:00:00.123456-03:00';
-let checks=0;const eq=(a,b)=>{assert.deepEqual(a,b);checks++;};
+let failed=false;let checks=0;const eq=(a,b)=>{assert.deepEqual(a,b);checks++;};
 const processorSignature='private.process_collection_batch_v3(text,jsonb)';
 const projectionSignature='private.process_collection_projection_batch_v3(text,jsonb)';
 async function maintenance(){await db.query("SELECT set_config('request.jwt.claim.sub','',false),set_config('request.jwt.claim.role','service_role',false)");}
 try{
  let core=processorAfter.replace('  v_defer_final_broadcast boolean := false;\n','').replace("\n\n  -- Eligibility is captured with the canonical decision; it is not a grant.\n  v_defer_final_broadcast := coalesce(v_broadcast_enabled, false)\n    AND private.collection_immediate_context_active_v3()\n    AND to_regprocedure('realtime.send(jsonb,text,text,boolean)') IS NOT NULL;",'').replace(")) || CASE WHEN v_defer_final_broadcast\n          THEN jsonb_build_object('deferred_final_broadcast', true)\n          ELSE '{}'::jsonb END","))").replace('         AND NOT v_defer_final_broadcast\n','');
  eq(core,processorBefore);
- eq(projectionAfter.replace('  v_final_broadcast_payload jsonb;\n  v_final_receipt record;\n','').replace(relayBlock,''),projectionBefore);
+ eq(projectionAfter.replace('  v_final_broadcast_payload jsonb;\n  v_final_receipt record;\n','').replace(relayBlock+'\n',''),projectionBefore);
  assert.ok(relayBlock.includes('FOR UPDATE'));checks++;
  assert.ok(!relayBlock.includes('current_stage')&&!relayBlock.includes('production_pieces'));checks++;
  const fixture=await readRepo('tests/sectors/workspace-fixture.sql');await db.exec(fixture);
@@ -140,5 +140,5 @@ try{
  await db.query("SELECT fixture_project(ARRAY['PENDING'])");eq((await relays('PENDING')).length,2);
  await db.query("SELECT fixture_project(ARRAY['PENDING'])");eq((await relays('PENDING')).length,2);
  console.log(JSON.stringify({passed:true,checks,decisionCoreUnchanged:true,projectionCoreUnchanged:true,canonicalMetadataAndRollback:true,onlyProtectedImmediateDeferred:true,immutableFinalPayloadExact:true,nullableReadingPreserved:true,atomicSecondSendFailure:true,committedDecisionSurvivesRelayFailure:true,jobOffThenRecovery:true,snapshotFailurePending:true,projectedReplayRepair:true,noDuplicateRelaysOrEffects:true,asyncAndBusOffPreserved:true}));
-}catch(error){console.error(JSON.stringify({passed:false,checks,message:error.message,code:error.code,detail:error.detail,where:error.where,query:error.query?.slice(-700),stack:error.code?undefined:error.stack}));process.exitCode=1;}
-finally{await db.close();}
+}catch(error){console.error(JSON.stringify({passed:false,checks,message:error.message,code:error.code,detail:error.detail,where:error.where,query:error.query?.slice(-700),stack:error.code?undefined:error.stack}));failed=true;}
+finally{await db.close();if(failed)process.exitCode=1;}
