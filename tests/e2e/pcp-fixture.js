@@ -80,6 +80,7 @@ export async function pcpFixture(page) {
     if (name === 'logout_operator_session') return respond({ success: true });
     if (url.pathname.includes('/functions/v1/')) return respond({ success: true });
     if (name === 'cells') return respond(sectors.find((s) => s.id === id)?.cells || []);
+    if (name === 'get_operator_employee_candidates_v1') return respond({ sector_id: id, candidates: [] });
     if (name === 'operators') {
       if (id === LSM && state.delayLSM) await state.delayLSM;
       const sector = sectors.find((s) => s.id === id);

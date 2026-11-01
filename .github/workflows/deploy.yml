@@ -46,11 +46,36 @@ jobs:
       - name: Auditar coleta rápida, Realtime, reposição e workflow
         run: python3 scripts/audit_collection_rollout.py --repo .
 
+  unit-tests:
+    name: Testes unitários (${{ matrix.shard }}/4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: [contract]
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - name: Instalar dependências reproduzíveis
+        run: npm ci
+      - name: Testes unitários do shard
+        run: npm run test:unit -- --shard=${{ matrix.shard }}/4 --maxWorkers=1 --minWorkers=1
+
   quality:
     name: Lint, tipos, testes, segurança e build de validação
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    needs: [contract]
+    needs: [contract, unit-tests]
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -73,8 +98,6 @@ jobs:
           node --check edge-worker/src/durableMemoryQueue.mjs
           node --check edge-worker/src/supabaseBatchSink.mjs
           node --check edge-worker/src/index.mjs
-      - name: Testes unitários
-        run: npm run test:unit
       - name: Verificar gates de publicação do Cloudflare
         run: node --test tests/load/leoflow-release-gates.test.mjs
       - name: Verificar equivalência dos SQLs de lotes em Postgres isolado
@@ -117,6 +140,14 @@ jobs:
     timeout-minutes: 5
     needs: [quality]
     steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
       - name: Validar configuração pública obrigatória
         env:
           SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
@@ -559,4 +590,5 @@ jobs:
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v5
+
 

@@ -178,6 +178,10 @@ async function fixture(page) {
       return respond(
         sectors.find((s) => s.id === req.postDataJSON()?.p_sector_id),
       );
+    // These fixtures contain legacy operators without linked People records.
+    // The editor still requires a valid directory response for the chosen sector.
+    if (name === 'get_operator_employee_candidates_v1')
+      return respond({ sector_id: sector, available: false, candidates: [] });
     if (name === 'logout_operator_session') return respond({ success: true });
     if (url.pathname.includes('/functions/v1/'))
       return respond({ success: true });
@@ -491,6 +495,7 @@ test('vínculos, filtros de operadores, edição e ações continuam no setor es
           'operators',
           'production_machines',
           'production_daily_goals',
+          'get_operator_employee_candidates_v1',
         ].includes(r.name),
       )
       .every((r) => [LSM, CS].includes(r.sector)),
