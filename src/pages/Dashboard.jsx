@@ -58,6 +58,7 @@ import {
   ANNUAL_FILTER_DISABLED,
   buildDashboardYearOptions,
   getDashboardPeriodRange,
+  getDashboardWeekPeriod,
   resolveDashboardPeriod,
 } from '@/lib/dashboardPeriod';
 import {
@@ -319,7 +320,9 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
   const explicitHourlyEntries = useMemo(() => physicalAnalysis.entries.filter((e) => e.source !== 'manual_daily_report' && !e.client_event_id && !e._reportedUnit && e.target > 0), [physicalAnalysis]);
   const effDrop = useMemo(() => detectEfficiencyDrop(!dayMode || physicalAnalysisStatus !== 'ready' ? [] : explicitHourlyEntries, 3, 10), [dayMode, physicalAnalysisStatus, explicitHourlyEntries]);
   const historyAnalysis = useMemo(() => buildDashboardGoalAnalysis(historyVolumeEntries, goals, {
-    ...goalContext, status: historyStatus, period: { from: getDashboardPeriodRange(filters.date, filters.year, selectedPeriod.valid ? selectedPeriod : undefined).startDate, to: period.to },
+    ...goalContext, status: historyStatus, period: selectedPeriod.valid
+      ? { from: getDashboardPeriodRange(filters.date, filters.year, selectedPeriod).startDate, to: period.to }
+      : period,
     filters: { ...scopeFilters, metric_unit: chartUnit?.key },
   }), [historyVolumeEntries, goals, goalContext, historyStatus, filters.date, filters.year, selectedPeriod, period.to, scopeFilters, chartUnit?.key]);
   const monthAnalysis = useMemo(() => buildDashboardGoalAnalysis(historyVolumeEntries, goals, {
@@ -328,13 +331,14 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
   }), [historyVolumeEntries, goals, goalContext, historyStatus, period, dayMode, scopeFilters, chartUnit?.key]);
   const weeklyTrend = useMemo(() => {
     const groups = aggregateGoalBuckets(historyAnalysis.goalBuckets, (b) => b.date);
+    const week = getDashboardWeekPeriod(filters.date) || getDashboardWeekPeriod(period.to);
     return Array.from({ length: 7 }, (_, i) => {
-      const date = format(subDays(new Date(`${filters.date}T12:00:00`), 6 - i), 'yyyy-MM-dd');
+      const date = format(subDays(new Date(`${week.to}T12:00:00`), 6 - i), 'uuuu-MM-dd');
       const group = groups.find((g) => g.key === date);
       return { date, label: date.slice(8) + '/' + date.slice(5, 7), produced: group?.produced ?? null,
         target: group?.target ?? null, efficiency: group?.attainment ?? null };
-    });
-  }, [historyAnalysis, filters.date]);
+    }).filter((entry) => entry.date >= week.from);
+  }, [historyAnalysis, filters.date, period.to]);
   const weeklyTrendLabel = `${activeCell === 'all' ? 'Todas as células' : activeCell} · ${chartUnit?.unitLabel || ''} · metas vigentes`;
   const goalProgress = useMemo(() => !dayMode ? [] : analysis.goalBuckets
     .filter((b) => b.target > 0 && !b.measurementPending && !b.unavailable), [dayMode, analysis]);

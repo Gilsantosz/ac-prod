@@ -1,0 +1,34 @@
+[
+  {
+    "width": 390,
+    "kpiTarget": 3000,
+    "readings": 2,
+    "targetCountedOnce": true,
+    "attainment": 33.33333333333333,
+    "registryInvalidation": true,
+    "queryFailureSafe": true,
+    "piecesNotMeters": true,
+    "productionUnitSelectedByDefault": true,
+    "sectorWrapperRendered": true,
+    "dateEditingSafe": true,
+    "annualRender": true,
+    "exportedTarget": 3000,
+    "noHorizontalOverflow": true
+  },
+  {
+    "width": 1280,
+    "kpiTarget": 3000,
+    "readings": 2,
+    "targetCountedOnce": true,
+    "attainment": 33.33333333333333,
+    "registryInvalidation": true,
+    "queryFailureSafe": true,
+    "piecesNotMeters": true,
+    "productionUnitSelectedByDefault": true,
+    "sectorWrapperRendered": true,
+    "dateEditingSafe": true,
+    "annualRender": true,
+    "exportedTarget": 3000,
+    "noHorizontalOverflow": true
+  }
+]

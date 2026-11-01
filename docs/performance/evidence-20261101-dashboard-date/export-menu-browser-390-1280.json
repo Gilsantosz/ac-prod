@@ -1,0 +1,50 @@
+[
+  {
+    "width": 390,
+    "scope": "Período selecionado",
+    "singleButton": true,
+    "download": true,
+    "quantities": [
+      875
+    ]
+  },
+  {
+    "width": 390,
+    "scope": "Últimos 7 dias",
+    "singleButton": true,
+    "download": true,
+    "quantities": [
+      25,
+      875
+    ]
+  },
+  {
+    "width": 390,
+    "annualMode": true,
+    "singleButton": true
+  },
+  {
+    "width": 1280,
+    "scope": "Período selecionado",
+    "singleButton": true,
+    "download": true,
+    "quantities": [
+      875
+    ]
+  },
+  {
+    "width": 1280,
+    "scope": "Últimos 7 dias",
+    "singleButton": true,
+    "download": true,
+    "quantities": [
+      25,
+      875
+    ]
+  },
+  {
+    "width": 1280,
+    "annualMode": true,
+    "singleButton": true
+  }
+]

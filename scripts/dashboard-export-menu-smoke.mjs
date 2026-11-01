@@ -87,8 +87,20 @@ try {
    const workbook=new ExcelJS.Workbook();
    await workbook.xlsx.load(await readFile(await download.path()));
    const sheet=workbook.getWorksheet('DADOS');
+   const producedColumns=[],unitColumns=[];
+   sheet.getRow(1).eachCell((cell,index)=>{
+    if(cell.value==='Produzido')producedColumns.push(index);
+    if(cell.value==='Unidade')unitColumns.push(index);
+   });
+   assert.equal(producedColumns.length,1,'Exactly one produced quantity header');
+   assert.equal(unitColumns.length,1,'Exactly one unit header');
    const quantities=[];
-   sheet.eachRow((row,index)=>{if(index>1) quantities.push(row.getCell(6).value);});
+   sheet.eachRow((row,index)=>{if(index>1){
+    const quantity=row.getCell(producedColumns[0]).value;
+    assert.equal(typeof quantity,'number','Produced quantity is numeric');
+    assert.equal(row.getCell(unitColumns[0]).value,'metros');
+    quantities.push(quantity);
+   }});
    assert.deepEqual(quantities.sort((a,b)=>a-b),expected);
    results.push({width:viewport.width,scope,singleButton:true,download:true,quantities});
    await page.waitForFunction(()=>!document.querySelector('button[aria-haspopup="menu"]')?.disabled);

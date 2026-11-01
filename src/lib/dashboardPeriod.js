@@ -5,6 +5,7 @@ export const ANNUAL_FILTER_DISABLED = 'disabled';
 
 export function isCalendarDate(value) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value || '')) return false;
+  if (value.startsWith('0000-')) return false;
   const date = new Date(`${value}T12:00:00Z`);
   return Number.isFinite(+date) && date.toISOString().slice(0, 10) === value;
 }
@@ -13,6 +14,13 @@ export function nextCalendarDate(value) {
   const date = new Date(`${value}T12:00:00Z`);
   date.setUTCDate(date.getUTCDate() + 1);
   return date.toISOString().slice(0, 10);
+}
+
+export function getDashboardWeekPeriod(referenceDate) {
+  if (!isCalendarDate(referenceDate)) return null;
+  const from = new Date(`${referenceDate}T12:00:00Z`);
+  from.setUTCDate(from.getUTCDate() - 6);
+  return { from: from.getUTCFullYear() < 1 ? '0001-01-01' : from.toISOString().slice(0, 10), to: referenceDate };
 }
 
 // Inclusive dates used consistently by cards, charts, queries and exports.
@@ -73,15 +81,21 @@ export function getDashboardPeriodRange(referenceDate, year, selectedPeriod) {
   }
 
   const reference = new Date(`${referenceDate}T12:00:00`);
-  const safeReference = Number.isNaN(reference.getTime()) ? new Date() : reference;
-  const rangeStart = new Date(safeReference.getFullYear(), safeReference.getMonth(), 1);
+  const safeReference = isCalendarDate(referenceDate) ? reference : new Date();
+  // Clone the parsed date: the numeric Date constructor maps years 0..99 to
+  // 1900..1999, which reverses the history interval while typing a year.
+  const rangeStart = new Date(safeReference);
+  rangeStart.setDate(1);
   rangeStart.setDate(rangeStart.getDate() - 7);
-  const rangeEnd = new Date(safeReference.getFullYear(), safeReference.getMonth() + 1, 1);
+  if (rangeStart.getFullYear() < 1) rangeStart.setFullYear(1, 0, 1);
+  const rangeEnd = new Date(safeReference);
+  rangeEnd.setDate(1);
+  rangeEnd.setMonth(rangeEnd.getMonth() + 1);
   rangeEnd.setDate(rangeEnd.getDate() + 1);
 
   return {
-    startDate: format(rangeStart, 'yyyy-MM-dd'),
-    endDate: format(rangeEnd, 'yyyy-MM-dd'),
+    startDate: format(rangeStart, 'uuuu-MM-dd'),
+    endDate: format(rangeEnd, 'uuuu-MM-dd'),
   };
 }
 

@@ -80,8 +80,25 @@ try {
     await context.route('**/*.supabase.co/**',emptyDashboardAuditHttpFixture);
     const page=await context.newPage();
     const pageErrors=[];
-    page.on('pageerror',error=>pageErrors.push(error.message));
+    page.on('pageerror',error=>{pageErrors.push(error.message);console.error('DASHBOARD_PAGE_ERROR',error.stack);});
     await page.goto(`http://127.0.0.1:${server.address().port}/ac-prod/`);
+    // Native date editing emits intermediate four-digit years such as 0003.
+    // The actual dashboard must survive the change and accept the final date.
+    for (const date of ['0003-10-31', '0099-01-02', '0001-01-01']) {
+      await page.getByLabel('Data do painel').fill(date);
+      await page.waitForFunction(value => window.goalQueryClient.getQueryCache().getAll().some(query =>
+        query.queryKey[0] === 'production' && query.queryKey.includes(value) && query.state.status === 'success'), date);
+      assert.equal(await page.getByRole('heading', {name:'Painéis de Produtividade',exact:true}).count(),1);
+      assert.deepEqual(pageErrors,[]);
+    }
+    await page.getByRole('combobox',{name:'Período do painel'}).click();
+    await page.getByRole('option',{name:'Período personalizado',exact:true}).click();
+    await page.getByLabel('Data inicial do painel').fill('2030-01-01');
+    await page.getByRole('alert').filter({hasText:'A data final deve ser igual ou posterior'}).waitFor();
+    assert.equal(await page.getByRole('heading',{name:'Painéis de Produtividade',exact:true}).count(),1);
+    assert.deepEqual(pageErrors,[]);
+    await page.getByRole('combobox',{name:'Período do painel'}).click();
+    await page.getByRole('option',{name:'Dia',exact:true}).click();
     await page.getByLabel('Data do painel').fill('2026-09-21');
     await page.waitForFunction(()=>document.querySelector('[data-kpi="target"]')?.textContent.includes('3.000'));
     await page.waitForFunction(()=>document.querySelector('[data-kpi="attainment"]')?.textContent.includes('33,3%'));
@@ -157,7 +174,7 @@ try {
     await noOverflow();
     assert.deepEqual(pageErrors,[]);
     results.push({width,kpiTarget:3000,readings:2,targetCountedOnce:true,attainment:33.33333333333333,
-      registryInvalidation:true,queryFailureSafe:true,piecesNotMeters:true,productionUnitSelectedByDefault:true,sectorWrapperRendered:true,annualRender:true,exportedTarget,noHorizontalOverflow:true});
+      registryInvalidation:true,queryFailureSafe:true,piecesNotMeters:true,productionUnitSelectedByDefault:true,sectorWrapperRendered:true,dateEditingSafe:true,annualRender:true,exportedTarget,noHorizontalOverflow:true});
     await context.close();
   }
   await writeFile(path.join(artifacts,'results.json'),JSON.stringify(results,null,2));

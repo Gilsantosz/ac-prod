@@ -1,0 +1,29 @@
+{
+  "sha": "355f9269fd8211d12893ac1f1b8e21d750be9281",
+  "built_at": "2026-11-01T03:48:15.005Z",
+  "build_uuid": "7b605076-c941-4aca-a812-fda184284b2f",
+  "deployment_id": "63e01705-4956-47cc-ac62-44ffabb0553a",
+  "version_id": "dc0beb6a-d44f-47c3-8cf5-9dcfdd6c447c",
+  "traffic_percentage": 100,
+  "domain": "https://leoflow.net",
+  "loaded_entry": "/assets/index-C4lPUy3R.js",
+  "entry_matches_cloudflare_build": true,
+  "sector": "LSM",
+  "selected_date": "2026-10-31",
+  "history_status": "Completed, no history failure/loading text",
+  "daily_registered_pieces": 724,
+  "previous_monthly_without_audit": 21936,
+  "monthly_registered_pieces": 135536,
+  "monthly_reference_pieces": 130768,
+  "go100_claim": false,
+  "verified_at": "2026-11-01T03:52:49.038820+00:00",
+  "postpublish_checks": {
+    "lot_browser_run": 41270340315,
+    "lot_browser_job": 124742637660,
+    "branding_run": 41270340349,
+    "branding_job": 124742644795,
+    "attempt": 2,
+    "status": "PASS",
+    "initial_failures": "Old published SHA before Cloudflare propagation; retained"
+  }
+}
