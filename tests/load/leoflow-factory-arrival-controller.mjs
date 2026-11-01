@@ -1,6 +1,7 @@
 import { CAPACITY_PROJECT_REF } from './leoflow-capacity-auth-fixture.mjs';
 import { executePlan, assertPublicKey } from './leoflow-load-core.mjs';
 import { pairedArrivalPcpPlan } from './leoflow-paired-arrival-controller.mjs';
+import { sourceExpectation } from './leoflow-capacity-prepare-run.mjs';
 
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const failed = code => ({ success: false, code, requests: 0, requestBytes: 0, responseBytes: 0,
@@ -52,7 +53,7 @@ export function createFactoryArrivalController({ fixtureId, parentFixture, schem
     let live = { ...context, requestKey: arrivalKey };
     const record = async (phase, values = {}) => journal({ ...audit, phase, ...values, at: new Date().toISOString() });
     const run = async steps => {
-      if (blocked) return failed('factory_admission_blocked');
+      if (blocked && !uuid.test(live.jobId || '')) return failed('factory_admission_blocked');
       const remaining = Math.ceil(Math.min(plan.timeoutMs || 900000, 900000) - (performance.now() - began));
       if (remaining <= 0) return failed('timeout');
       return executePlan({ ...plan, steps, timeoutMs: remaining }, { origin, key, session,
@@ -73,6 +74,13 @@ export function createFactoryArrivalController({ fixtureId, parentFixture, schem
           }
         }
         live = { ...live, resource: { ...resource, id: live.batchId, jobId: live.jobId } };
+        const expectation={...sourceExpectation(live.resource,{sourceSha:schemaSha,scenario:'all_missing'}),expectation_mode:'pcp_only'};
+        const registered=await executePlan({name:'register-factory-pcp-source',timeoutMs:25000,steps:[{
+          path:'/rest/v1/rpc/register_leoflow_load_batch_v1',body:{p_fixture_id:fixtureId,p_batch_id:live.batchId,p_expectation:expectation},expect:{status:200}
+        }]},{origin,key,session:observerSession,context:{fixtureId,schemaSha},baseDir,fetcher});
+        registered.operations=registered.operations.map(operation=>({...operation,controller:true}));results.push(registered);
+        await record('registered',{success:registered.success,batch_id:live.batchId,job_id:live.jobId,code:registered.code||null});
+        if(!registered.success){blocked=true;return combine(results,began);}
         results.push(await run(plan.steps.slice(3)));
       } else {
         results.push(await run(plan.steps));

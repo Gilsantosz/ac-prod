@@ -23,12 +23,13 @@ test('paired preparation has explicit quotas, unique arrivals and no duplicated 
   assert.throws(()=>durablePcpPlan({originalPrearchived:true}),/prepared canary/);
 });
 
-test('only registered staging batches publish routes atomically; forged actors, foreign batches and cleanup drift fail closed',async()=>{
+for(const volume of [1000,3500])test(`registered${volume} staging batches publish exact routes; forged actors, foreign batches and cleanup drift fail closed`,async()=>{
+  const pcpOnly=volume===3500,arrivalKey=pcpOnly?'factory-p1-n0001':'nominal-p1-n0001';
   const db=new PGlite(),folder=await mkdtemp('/private/tmp/leoflow-paired-unit-'),project='smnsihksrhzbkhcbdjfu',source='b'.repeat(40),parent='capacity-parent',run=parent+'-unit';
   const observer=randomUUID(),producer=randomUUID(),foreignActor=randomUUID(),sector=randomUUID(),batch=randomUUID(),job=randomUUID(),lot=randomUUID();
   try{
-    const files=await writeSyntheticFiles({directory:join(folder,'bytes'),runTag:run,volumes:[1000]});const context=JSON.parse(await readFile(files.volumes[0].context_file,'utf8'));
-    const expectation=sourceExpectation({...context,id:batch,arrivalKey:'nominal-p1-n0001'},{sourceSha:source,scenario:'few_missing'}),original=await readFile(context.originalFile);
+    const files=await writeSyntheticFiles({directory:join(folder,'bytes'),runTag:run,volumes:[volume]});const context=JSON.parse(await readFile(files.volumes[0].context_file,'utf8'));
+    const expectation={...sourceExpectation({...context,id:batch,arrivalKey},{sourceSha:source,scenario:pcpOnly?'all_missing':'few_missing'}),...(pcpOnly?{expectation_mode:'pcp_only'}:{})},original=await readFile(context.originalFile);
     const cells=['cut','edge','separation','packaging'].map((stage,index)=>({name:'unit-'+stage,stage,step:index+1}));
     await db.exec(`CREATE ROLE anon;CREATE ROLE authenticated;CREATE ROLE service_role;CREATE SCHEMA auth;CREATE SCHEMA private;
       CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$SELECT nullif(current_setting('fixture.uid',true),'')::uuid$$;
@@ -52,24 +53,26 @@ test('only registered staging batches publish routes atomically; forged actors, 
     for(const role of ['authenticated','service_role']){assert.equal((await db.query("SELECT has_function_privilege($1,'private.leoflow_capacity_publish_registered_batch_v1()','EXECUTE') allowed",[role])).rows[0].allowed,false);assert.equal((await db.query("SELECT has_table_privilege($1,'private.leoflow_capacity_file_expectations_v1','SELECT,INSERT,UPDATE,DELETE') allowed",[role])).rows[0].allowed,false);}
     await db.query("SELECT set_config('fixture.uid',$1,false),set_config('fixture.sector',$2,false)",[observer,sector]);
     await db.query('SELECT public.register_leoflow_load_run_v1($1,$2,$3)',[parent,run,source]);
-    await db.query("INSERT INTO public.promob_import_batches VALUES($1,$2,'pending',$3,$4,0)",[batch,producer,run+'/nominal-p1-n0001/composition.tsv',original.length]);
-    await db.query("INSERT INTO private.file_jobs_v1(id,kind,batch_id,created_by,sector_id,state,original_path,file_hash,total,original_bytes) VALUES($1,'pcp',$2,$3,$4,'receiving',$5,$6,1000,$7)",[job,batch,producer,sector,run+'/nominal-p1-n0001/composition.tsv',sha(original),original]);
+    await db.query("INSERT INTO public.promob_import_batches VALUES($1,$2,'pending',$3,$4,0)",[batch,producer,run+'/'+arrivalKey+'/composition.tsv',original.length]);
+    await db.query("INSERT INTO private.file_jobs_v1(id,kind,batch_id,created_by,sector_id,state,original_path,file_hash,total,original_bytes) VALUES($1,'pcp',$2,$3,$4,'receiving',$5,$6,$8,$7)",[job,batch,producer,sector,run+'/'+arrivalKey+'/composition.tsv',sha(original),original,volume]);
     await db.query("INSERT INTO private.ws_ownership VALUES('promob_import_batches',$1,$2)",[batch,sector]);
     const register=()=>db.query('SELECT public.register_leoflow_load_batch_v1($1,$2,$3::jsonb)',[run,batch,JSON.stringify(expectation)]);
     await db.query("SELECT set_config('fixture.uid',$1,false)",[producer]);await assert.rejects(register(),e=>e.code==='42501');
     await db.query("SELECT set_config('fixture.uid',$1,false)",[observer]);
     await db.query("UPDATE public.promob_import_batches SET raw_xml_storage_path='foreign/real.tsv' WHERE id=$1",[batch]);await assert.rejects(register(),e=>e.code==='42501');
-    await db.query('UPDATE public.promob_import_batches SET raw_xml_storage_path=$2 WHERE id=$1',[batch,run+'/nominal-p1-n0001/composition.tsv']);
+    await db.query('UPDATE public.promob_import_batches SET raw_xml_storage_path=NULL WHERE id=$1',[batch]);await assert.rejects(register(),e=>e.code==='42501');
+    await db.query('UPDATE public.promob_import_batches SET raw_xml_storage_path=$2 WHERE id=$1',[batch,run+'/'+arrivalKey+'/composition.tsv']);
     await register();await register();assert.equal((await db.query('SELECT count(*) n FROM private.leoflow_capacity_expected_batches_v1')).rows[0].n,1);
-    await db.query('INSERT INTO public.production_lots VALUES($1,$2,NULL)',[lot,batch]);await db.query('INSERT INTO public.production_pieces SELECT gen_random_uuid(),$1 FROM generate_series(1,1000)',[batch]);
-    await db.query("SELECT set_config('fixture.uid',$1,false)",[foreignActor]);await assert.rejects(db.query("UPDATE public.promob_import_batches SET status='processed',total_parts=1000 WHERE id=$1",[batch]),e=>e.code==='42501');
+    const expected=(await db.query('SELECT expected_replacements,expected_file_hash FROM private.leoflow_capacity_expected_batches_v1')).rows[0];assert.equal(expected.expected_replacements,pcpOnly?0:expectation.expected_missing);if(pcpOnly)assert.equal(expected.expected_file_hash,null);
+    await db.query('INSERT INTO public.production_lots VALUES($1,$2,NULL)',[lot,batch]);await db.query('INSERT INTO public.production_pieces SELECT gen_random_uuid(),$1 FROM generate_series(1,$2)',[batch,volume]);
+    await db.query("SELECT set_config('fixture.uid',$1,false)",[foreignActor]);await assert.rejects(db.query("UPDATE public.promob_import_batches SET status='processed',total_parts=$2 WHERE id=$1",[batch,volume]),e=>e.code==='42501');
     assert.equal((await db.query('SELECT count(*) n FROM public.production_routes')).rows[0].n,0);
     await db.query("SELECT set_config('fixture.uid',$1,false)",[producer]);
-    await assert.rejects(db.query("UPDATE public.promob_import_batches SET status='processed',total_parts=1000 WHERE id=$1",[batch]),e=>e.code==='42501');
+    await assert.rejects(db.query("UPDATE public.promob_import_batches SET status='processed',total_parts=$2 WHERE id=$1",[batch,volume]),e=>e.code==='42501');
     await db.query("SELECT set_config('fixture.worker','true',false)");await db.query("UPDATE private.file_jobs_v1 SET state='processing',accepted_at=now(),lease_until=now()+interval '1 minute' WHERE id=$1",[job]);
-    await db.query("UPDATE private.file_jobs_v1 SET original_bytes='bad'::bytea WHERE id=$1",[job]);await assert.rejects(db.query("UPDATE public.promob_import_batches SET status='processed',total_parts=1000 WHERE id=$1",[batch]),e=>e.code==='42501');
+    await db.query("UPDATE private.file_jobs_v1 SET original_bytes='bad'::bytea WHERE id=$1",[job]);await assert.rejects(db.query("UPDATE public.promob_import_batches SET status='processed',total_parts=$2 WHERE id=$1",[batch,volume]),e=>e.code==='42501');
     await db.query('UPDATE private.file_jobs_v1 SET original_bytes=$2 WHERE id=$1',[job,original]);
-    await db.query("UPDATE public.promob_import_batches SET status='processed',total_parts=1000 WHERE id=$1",[batch]);
+    await db.query("UPDATE public.promob_import_batches SET status='processed',total_parts=$2 WHERE id=$1",[batch,volume]);
     assert.equal((await db.query('SELECT count(*) n FROM public.production_routes')).rows[0].n,4);assert.equal((await db.query('SELECT current_cell FROM public.production_lots')).rows[0].current_cell,'unit-cut');
     const unrelated=randomUUID();await db.query("INSERT INTO public.promob_import_batches VALUES($1,$2,'pending','existing-unrelated/file.tsv',1,0)",[unrelated,foreignActor]);await db.query("UPDATE public.promob_import_batches SET status='processed' WHERE id=$1",[unrelated]);assert.equal((await db.query('SELECT count(*) n FROM public.production_routes')).rows[0].n,4);
     await assert.rejects(db.exec(capacityPairingCleanupSql({sourceSha:source})),/CAPACITY_ACTIVE_JOBS_PRESERVED/);await db.exec('ROLLBACK');
@@ -77,7 +80,7 @@ test('only registered staging batches publish routes atomically; forged actors, 
     const definition=(await db.query("SELECT pg_get_functiondef('private.leoflow_capacity_publish_registered_batch_v1()'::regprocedure) definition")).rows[0].definition;
     await db.exec("CREATE OR REPLACE FUNCTION private.leoflow_capacity_publish_registered_batch_v1() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RETURN NEW;END$$;");
     await assert.rejects(db.exec(capacityPairingCleanupSql({sourceSha:source})),/CAPACITY_INSTRUMENTATION_CLEANUP_DRIFT/);await db.exec('ROLLBACK');await db.exec(definition);
-    await db.exec(capacityPairingCleanupSql({sourceSha:source}));assert.equal((await db.query('SELECT count(*) n FROM public.production_pieces')).rows[0].n,1000);assert.equal((await db.query('SELECT count(*) n FROM public.production_routes')).rows[0].n,4);
+    await db.exec(capacityPairingCleanupSql({sourceSha:source}));assert.equal((await db.query('SELECT count(*) n FROM public.production_pieces')).rows[0].n,volume);assert.equal((await db.query('SELECT count(*) n FROM public.production_routes')).rows[0].n,4);
     assert.equal((await db.query("SELECT to_regprocedure('private.leoflow_capacity_publish_registered_batch_v1()') f")).rows[0].f,null);
   }finally{await db.close();await rm(folder,{recursive:true,force:true});}
 });

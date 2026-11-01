@@ -36,3 +36,13 @@ test('successive CSV arrivals preserve one composition and make distinct irrever
   assert.throws(() => factoryCsvVersions(source, 5));
   assert.throws(() => factoryCsvVersions({ ...source, normalized: [] }, 1));
 });
+
+test('the requested200-machine15-minute profile offers exactly3PCP and7CSV at the same instant',()=>{
+ const p=factorySourcePlan({machines:200,durationMs:900000});
+ const events=arrivalSchedule({sessions:p.machines,pcp:p.pcp,csv:p.csv,durationMs:p.durationMs,producerPeriodMs:p.producerPeriodMs,periodMs:5000});
+ const offered=events.filter(e=>e.kind==='pcp'||e.kind==='csv');
+ assert.equal(p.measurementProfile,'simultaneous-200-15m-v1');
+ assert.equal(offered.length,10);assert.ok(offered.every(e=>e.dueMs===0&&e.sequence===0));
+ assert.equal(p.pcpFiles,3);assert.equal(p.csvFiles,7);assert.equal(p.maximumPhysicalPieces,35000);
+ for(const bad of [{machines:200,durationMs:1800000},{machines:200,durationMs:900000,producerPeriodMs:3600000},{machines:210,durationMs:900000},{machines:100,durationMs:900000}])assert.throws(()=>factorySourcePlan(bad));
+});

@@ -1,0 +1,326 @@
+[
+  {
+    "evidence": {
+      "actors": [
+        {
+          "proven": true,
+          "sector": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+          "entries": {
+            "rows": [],
+            "count": 0,
+            "all_current": null,
+            "current_count": 0,
+            "payload_bytes": 0
+          },
+          "lookups": {
+            "pieces": false,
+            "initial": false,
+            "missing": false,
+            "summary": false
+          },
+          "actor_id": "ec9340d1-114f-4f11-a33b-7b796b609014",
+          "auth_role": "authenticated",
+          "target_id": "d457d08f-52a1-4685-98c4-2dd293981fb2",
+          "scope_hash": "f8dae9c9427eb57906390b947fc3d6e2",
+          "actor_alias": "reader-001",
+          "observed_at": "2026-11-01T19:43:45.391531+00:00",
+          "current_user": "authenticated",
+          "scope_nonnull": true,
+          "diagnostic_case": "ten-a",
+          "scope_authority": 8,
+          "target_eligible": true,
+          "scope_generation": 1,
+          "transaction_read_only": "on"
+        },
+        {
+          "proven": true,
+          "sector": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+          "entries": {
+            "rows": [],
+            "count": 0,
+            "all_current": null,
+            "current_count": 0,
+            "payload_bytes": 0
+          },
+          "lookups": {
+            "pieces": false,
+            "initial": false,
+            "missing": false,
+            "summary": false
+          },
+          "actor_id": "ebc25277-140f-4243-8f69-242c349fe3ed",
+          "auth_role": "authenticated",
+          "target_id": "d457d08f-52a1-4685-98c4-2dd293981fb2",
+          "scope_hash": "f8dae9c9427eb57906390b947fc3d6e2",
+          "actor_alias": "reader-002",
+          "observed_at": "2026-11-01T19:43:45.391531+00:00",
+          "current_user": "authenticated",
+          "scope_nonnull": true,
+          "diagnostic_case": "ten-a",
+          "scope_authority": 8,
+          "target_eligible": true,
+          "scope_generation": 1,
+          "transaction_read_only": "on"
+        },
+        {
+          "proven": true,
+          "sector": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+          "entries": {
+            "rows": [],
+            "count": 0,
+            "all_current": null,
+            "current_count": 0,
+            "payload_bytes": 0
+          },
+          "lookups": {
+            "pieces": false,
+            "initial": false,
+            "missing": false,
+            "summary": false
+          },
+          "actor_id": "42c51dad-5199-4dc4-a036-9993e7d9893d",
+          "auth_role": "authenticated",
+          "target_id": "d457d08f-52a1-4685-98c4-2dd293981fb2",
+          "scope_hash": "f8dae9c9427eb57906390b947fc3d6e2",
+          "actor_alias": "reader-003",
+          "observed_at": "2026-11-01T19:43:45.391531+00:00",
+          "current_user": "authenticated",
+          "scope_nonnull": true,
+          "diagnostic_case": "ten-a",
+          "scope_authority": 8,
+          "target_eligible": true,
+          "scope_generation": 1,
+          "transaction_read_only": "on"
+        },
+        {
+          "proven": true,
+          "sector": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+          "entries": {
+            "rows": [],
+            "count": 0,
+            "all_current": null,
+            "current_count": 0,
+            "payload_bytes": 0
+          },
+          "lookups": {
+            "pieces": false,
+            "initial": false,
+            "missing": false,
+            "summary": false
+          },
+          "actor_id": "485ef9c2-08c9-424e-a0d6-c3c63a4a8cfa",
+          "auth_role": "authenticated",
+          "target_id": "d457d08f-52a1-4685-98c4-2dd293981fb2",
+          "scope_hash": "f8dae9c9427eb57906390b947fc3d6e2",
+          "actor_alias": "reader-004",
+          "observed_at": "2026-11-01T19:43:45.391531+00:00",
+          "current_user": "authenticated",
+          "scope_nonnull": true,
+          "diagnostic_case": "ten-a",
+          "scope_authority": 8,
+          "target_eligible": true,
+          "scope_generation": 1,
+          "transaction_read_only": "on"
+        },
+        {
+          "proven": true,
+          "sector": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+          "entries": {
+            "rows": [],
+            "count": 0,
+            "all_current": null,
+            "current_count": 0,
+            "payload_bytes": 0
+          },
+          "lookups": {
+            "pieces": false,
+            "initial": false,
+            "missing": false,
+            "summary": false
+          },
+          "actor_id": "e1e11b26-af9d-41de-a249-16d2d3bbfd3b",
+          "auth_role": "authenticated",
+          "target_id": "d457d08f-52a1-4685-98c4-2dd293981fb2",
+          "scope_hash": "f8dae9c9427eb57906390b947fc3d6e2",
+          "actor_alias": "reader-005",
+          "observed_at": "2026-11-01T19:43:45.391531+00:00",
+          "current_user": "authenticated",
+          "scope_nonnull": true,
+          "diagnostic_case": "ten-a",
+          "scope_authority": 8,
+          "target_eligible": true,
+          "scope_generation": 1,
+          "transaction_read_only": "on"
+        },
+        {
+          "proven": true,
+          "sector": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+          "entries": {
+            "rows": [],
+            "count": 0,
+            "all_current": null,
+            "current_count": 0,
+            "payload_bytes": 0
+          },
+          "lookups": {
+            "pieces": false,
+            "initial": false,
+            "missing": false,
+            "summary": false
+          },
+          "actor_id": "fd4bcbb0-6269-4db7-8fb2-e018dac301c1",
+          "auth_role": "authenticated",
+          "target_id": "d457d08f-52a1-4685-98c4-2dd293981fb2",
+          "scope_hash": "f8dae9c9427eb57906390b947fc3d6e2",
+          "actor_alias": "reader-006",
+          "observed_at": "2026-11-01T19:43:45.391531+00:00",
+          "current_user": "authenticated",
+          "scope_nonnull": true,
+          "diagnostic_case": "ten-a",
+          "scope_authority": 8,
+          "target_eligible": true,
+          "scope_generation": 1,
+          "transaction_read_only": "on"
+        },
+        {
+          "proven": true,
+          "sector": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+          "entries": {
+            "rows": [],
+            "count": 0,
+            "all_current": null,
+            "current_count": 0,
+            "payload_bytes": 0
+          },
+          "lookups": {
+            "pieces": false,
+            "initial": false,
+            "missing": false,
+            "summary": false
+          },
+          "actor_id": "498b7d01-4292-42ad-a571-aff5da8d167a",
+          "auth_role": "authenticated",
+          "target_id": "d457d08f-52a1-4685-98c4-2dd293981fb2",
+          "scope_hash": "f8dae9c9427eb57906390b947fc3d6e2",
+          "actor_alias": "reader-007",
+          "observed_at": "2026-11-01T19:43:45.391531+00:00",
+          "current_user": "authenticated",
+          "scope_nonnull": true,
+          "diagnostic_case": "ten-a",
+          "scope_authority": 8,
+          "target_eligible": true,
+          "scope_generation": 1,
+          "transaction_read_only": "on"
+        },
+        {
+          "proven": true,
+          "sector": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+          "entries": {
+            "rows": [],
+            "count": 0,
+            "all_current": null,
+            "current_count": 0,
+            "payload_bytes": 0
+          },
+          "lookups": {
+            "pieces": false,
+            "initial": false,
+            "missing": false,
+            "summary": false
+          },
+          "actor_id": "c805e821-813e-4b3d-8d2a-953902664ba4",
+          "auth_role": "authenticated",
+          "target_id": "d457d08f-52a1-4685-98c4-2dd293981fb2",
+          "scope_hash": "f8dae9c9427eb57906390b947fc3d6e2",
+          "actor_alias": "reader-008",
+          "observed_at": "2026-11-01T19:43:45.391531+00:00",
+          "current_user": "authenticated",
+          "scope_nonnull": true,
+          "diagnostic_case": "ten-a",
+          "scope_authority": 8,
+          "target_eligible": true,
+          "scope_generation": 1,
+          "transaction_read_only": "on"
+        },
+        {
+          "proven": true,
+          "sector": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+          "entries": {
+            "rows": [],
+            "count": 0,
+            "all_current": null,
+            "current_count": 0,
+            "payload_bytes": 0
+          },
+          "lookups": {
+            "pieces": false,
+            "initial": false,
+            "missing": false,
+            "summary": false
+          },
+          "actor_id": "bca28ea0-eee0-4add-b527-aafbe53fb1aa",
+          "auth_role": "authenticated",
+          "target_id": "d457d08f-52a1-4685-98c4-2dd293981fb2",
+          "scope_hash": "f8dae9c9427eb57906390b947fc3d6e2",
+          "actor_alias": "reader-009",
+          "observed_at": "2026-11-01T19:43:45.391531+00:00",
+          "current_user": "authenticated",
+          "scope_nonnull": true,
+          "diagnostic_case": "ten-a",
+          "scope_authority": 8,
+          "target_eligible": true,
+          "scope_generation": 1,
+          "transaction_read_only": "on"
+        },
+        {
+          "proven": true,
+          "sector": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+          "entries": {
+            "rows": [],
+            "count": 0,
+            "all_current": null,
+            "current_count": 0,
+            "payload_bytes": 0
+          },
+          "lookups": {
+            "pieces": false,
+            "initial": false,
+            "missing": false,
+            "summary": false
+          },
+          "actor_id": "ded969d7-bf6c-4944-a2b5-555e7dee9419",
+          "auth_role": "authenticated",
+          "target_id": "d457d08f-52a1-4685-98c4-2dd293981fb2",
+          "scope_hash": "f8dae9c9427eb57906390b947fc3d6e2",
+          "actor_alias": "reader-010",
+          "observed_at": "2026-11-01T19:43:45.391531+00:00",
+          "current_user": "authenticated",
+          "scope_nonnull": true,
+          "diagnostic_case": "ten-a",
+          "scope_authority": 8,
+          "target_eligible": true,
+          "scope_generation": 1,
+          "transaction_read_only": "on"
+        }
+      ],
+      "observed_at": "2026-11-01T19:43:45.391531+00:00",
+      "project_ref": "smnsihksrhzbkhcbdjfu",
+      "diagnostic_case": "ten-a",
+      "runtime_contract": {
+        "read_body_md5": "bbb9f7c3ff2c9c8bc8174e468c366de0",
+        "catalog_body_md5": "b8117d10b844e7a1b4fb4c4c852c282d",
+        "revision_body_md5": "decdfe0845c97b8a7f99f49b31333783",
+        "read_attributes_ok": true,
+        "policy_compiled_md5": "6d033b1d4461eeb7ceaa15add2362f9c",
+        "policy_attributes_ok": true,
+        "catalog_attributes_ok": true,
+        "revision_attributes_ok": true
+      },
+      "fixture_marker_sha": "1383b71f4a5514e252989b5297e505c72f7f2771",
+      "executed_source_sha": "0e729039164b86bed66f8334f97c3355cc2051b8",
+      "expected_actor_count": 10,
+      "observed_actor_count": 10,
+      "transaction_read_only": "on"
+    }
+  }
+]

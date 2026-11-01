@@ -46,14 +46,16 @@ GRANT EXECUTE ON FUNCTION public.register_leoflow_load_run_v1(text,text,text) TO
 
 CREATE OR REPLACE FUNCTION public.register_leoflow_load_batch_v1(p_fixture_id text,p_batch_id uuid,p_expectation jsonb) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $fn$
-DECLARE scope private.leoflow_capacity_app_scopes_v1; batch public.promob_import_batches; job private.file_jobs_v1; owner_sector uuid; requested integer; population integer; scenario text; originals jsonb; missing jsonb; groups jsonb;
+DECLARE scope private.leoflow_capacity_app_scopes_v1; batch public.promob_import_batches; job private.file_jobs_v1; owner_sector uuid; requested integer; population integer; scenario text; originals jsonb; missing jsonb; groups jsonb; pcp_only boolean;
 BEGIN
  PERFORM public.get_leoflow_load_environment_v1(p_fixture_id);
  SELECT * INTO scope FROM private.leoflow_capacity_app_scopes_v1 WHERE run_tag=p_fixture_id AND project_ref=${q(projectRef)};
  IF p_expectation->>'source_sha' IS DISTINCT FROM scope.source_sha THEN RAISE EXCEPTION 'CAPACITY_SOURCE_SHA_MISMATCH' USING errcode='22023';END IF;
  population:=(p_expectation->>'volume')::integer;requested:=(p_expectation->>'expected_missing')::integer;scenario:=p_expectation->>'scenario';
  originals:=p_expectation->'original_uids';missing:=p_expectation->'missing_uids';groups:=p_expectation->'group_uids';
- IF population IS NULL OR requested IS NULL OR scenario IS NULL OR population NOT IN(1000,5000,10000,20000) OR scenario NOT IN('few_missing','all_missing','zero_missing','equivalent_quantity')
+ pcp_only:=coalesce(p_expectation->>'expectation_mode','paired_csv')='pcp_only';
+ IF population IS NULL OR requested IS NULL OR scenario IS NULL OR population NOT IN(1000,3500,5000,10000,20000) OR scenario NOT IN('few_missing','all_missing','zero_missing','equivalent_quantity')
+ OR coalesce(p_expectation->>'expectation_mode','paired_csv') NOT IN('paired_csv','pcp_only') OR (pcp_only AND (scenario<>'all_missing' OR population<>3500))
  OR requested NOT BETWEEN 0 AND population OR jsonb_typeof(originals) IS DISTINCT FROM 'array' OR jsonb_array_length(originals)<>population
  OR (SELECT count(DISTINCT value) FROM jsonb_array_elements_text(originals))<>population
  OR jsonb_typeof(missing) IS DISTINCT FROM 'array' OR jsonb_typeof(groups) IS DISTINCT FROM 'array'
@@ -71,7 +73,7 @@ BEGIN
  OR EXISTS(SELECT 1 FROM jsonb_array_elements(p_expectation->'images') e WHERE NOT coalesce((e->>'sha256')~'^[a-f0-9]{64}$' AND (e->>'width')::integer=640 AND (e->>'height')::integer=480 AND e->'analysis'->>'status'='detected' AND e->'analysis'->'sides'='["top"]'::jsonb AND e->'analysis'->>'horizontal_axis'='0' AND e->>'fileKey' IN('FIXTURE-IMAGE.PNG','FIXTURE-IMAGE-HEAVY.PNG') AND (e->>'bytes')::bigint BETWEEN 1 AND 1048576,false))
  THEN RAISE EXCEPTION 'CAPACITY_EXPECTATION_INVALID' USING errcode='22023';END IF;
  SELECT * INTO batch FROM public.promob_import_batches WHERE id=p_batch_id FOR SHARE;
- IF NOT FOUND OR NOT starts_with(coalesce(batch.raw_xml_storage_path,''),p_fixture_id||'/nominal-') OR batch.status NOT IN('pending','processing','parsed')
+ IF NOT FOUND OR NOT (starts_with(coalesce(batch.raw_xml_storage_path,''),p_fixture_id||'/nominal-') OR (pcp_only AND coalesce(substring(batch.raw_xml_storage_path FROM length(p_fixture_id)+1)~'^/factory-p[1-3]-n[0-9]{4}/composition[.]tsv$',false))) OR (pcp_only AND NOT coalesce(substring(batch.raw_xml_storage_path FROM length(p_fixture_id)+1)~'^/factory-p[1-3]-n[0-9]{4}/composition[.]tsv$',false)) OR batch.status NOT IN('pending','processing','parsed')
  OR batch.file_size IS DISTINCT FROM (p_expectation->>'original_bytes')::bigint THEN RAISE EXCEPTION 'CAPACITY_BATCH_NOT_RECEIVING' USING errcode='42501';END IF;
  SELECT (a->>'sectorId')::uuid INTO owner_sector FROM jsonb_array_elements(scope.payload->'actors') a WHERE a->>'kind'='pcp' AND (a->>'id')::uuid=batch.imported_by;
  IF owner_sector IS NULL OR NOT EXISTS(SELECT 1 FROM private.ws_ownership WHERE relation_name='promob_import_batches' AND resource_id=batch.id::text AND sector_id=owner_sector)
@@ -86,7 +88,7 @@ BEGIN
  IF NOT EXISTS(SELECT 1 FROM private.leoflow_capacity_file_expectations_v1 WHERE batch_id=batch.id AND run_tag=p_fixture_id AND expectation=p_expectation AND producer_id=batch.imported_by)
  THEN RAISE EXCEPTION 'CAPACITY_EXISTING_EXPECTATION_PRESERVED' USING errcode='40001';END IF;
  INSERT INTO private.leoflow_capacity_expected_batches_v1(run_tag,batch_id,sector_id,scenario,volume,expected_missing,expected_replacements,expected_missing_uids,group_uids,expected_file_hash)
- VALUES(p_fixture_id,batch.id,owner_sector,scenario,population,requested,requested,missing,groups,p_expectation->>'official_sha256') ON CONFLICT(run_tag,batch_id) DO NOTHING;
+ VALUES(p_fixture_id,batch.id,owner_sector,scenario,population,requested,CASE WHEN pcp_only THEN 0 ELSE requested END,missing,groups,CASE WHEN pcp_only THEN NULL ELSE p_expectation->>'official_sha256' END) ON CONFLICT(run_tag,batch_id) DO NOTHING;
  RETURN jsonb_build_object('registered',true,'batch_id',batch.id,'job_id',job.id,'sector_id',owner_sector,'source_sha',scope.source_sha);
 END $fn$;
 REVOKE ALL ON FUNCTION public.register_leoflow_load_batch_v1(text,uuid,jsonb) FROM PUBLIC,anon,service_role;
@@ -107,7 +109,7 @@ BEGIN
  OR private.ws_requested_sector() IS DISTINCT FROM planned.sector_id
  OR job.state IS DISTINCT FROM 'processing' OR job.accepted_at IS NULL OR job.lease_until IS NULL OR job.lease_until<=clock_timestamp()
  OR private.file_job_sector_v1() IS DISTINCT FROM planned.sector_id
- OR NOT starts_with(coalesce(NEW.raw_xml_storage_path,''),planned.run_tag||'/nominal-')
+ OR NOT (starts_with(coalesce(NEW.raw_xml_storage_path,''),planned.run_tag||'/nominal-') OR (coalesce(planned.expectation->>'expectation_mode'='pcp_only',false) AND coalesce(substring(NEW.raw_xml_storage_path FROM length(planned.run_tag)+1)~'^/factory-p[1-3]-n[0-9]{4}/composition[.]tsv$',false)))
  OR NEW.raw_xml_storage_path IS DISTINCT FROM job.original_path OR NEW.file_size IS DISTINCT FROM (planned.expectation->>'original_bytes')::bigint
  OR job.file_hash IS DISTINCT FROM planned.expectation->>'original_sha256' OR job.original_bytes IS NULL
  OR encode(sha256(job.original_bytes),'hex') IS DISTINCT FROM planned.expectation->>'original_sha256'

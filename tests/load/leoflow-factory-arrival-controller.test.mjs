@@ -65,6 +65,7 @@ test('independent CSV starts without a PCP arrival; fresh3500 PCP admission jour
         return response({ job_id: body.p_job_id, batch_id: pcp ? id(20) : id(30), kind: pcp ? 'pcp' : preview ? 'external_preview' : 'external',
           resource_id: id(33), state: 'completed', processed: 3500, total: 3500, updated_at: new Date().toISOString() });
       }
+      if(path.endsWith('register_leoflow_load_batch_v1')){assert.equal(body.p_batch_id,id(20));assert.equal(body.p_expectation.volume,3500);assert.equal(body.p_expectation.expectation_mode,'pcp_only');assert.equal(body.p_expectation.scenario,'all_missing');return response({registered:true});}
       throw new Error('Unexpected fixture endpoint');
     };
     const controller = createFactoryArrivalController({ ...options, fetcher, onReceipt: async record => journal.push(record) });
@@ -78,6 +79,7 @@ test('independent CSV starts without a PCP arrival; fresh3500 PCP admission jour
     assert.equal(pcp.success, true, pcp.code);assert.equal(controller.admissionsBlocked(), false);
     assert.equal(calls.filter(path => path.endsWith('create_pcp_import_batch')).length, 1);
     assert.equal(calls.filter(path => path.endsWith('stage_pcp_file_job_part_v1')).length, 74);
+    assert.ok(calls.findIndex(path=>path.endsWith('register_leoflow_load_batch_v1'))<calls.findIndex(path=>path.endsWith('stage_pcp_file_job_part_v1')));
     assert.equal(journal.at(-1).job_id, id(21));
     assert.equal(journal[1].preview_job_id, id(31));assert.equal(journal[1].apply_job_id, id(32));
     assert.equal(JSON.stringify(journal).includes('synthetic-own-session'), false);

@@ -38,8 +38,9 @@ export function validateManifest(manifest, profile) {
   }
   if(manifest.factoryArrival){
     const options=manifest.factoryArrival;
+    const requested200=options.measurementProfile==='simultaneous-200-15m-v1'&&profile.sessions===200&&profile.durationMs===900000&&profile.producerPeriodMs===1800000;
     if(options.version!==1||options.finalOracleRequired!==true||typeof options.receiptFile!=='string'||manifest.originalArchiveMeasured!==true
-      ||manifest.machineTopology!==SHARED_MACHINE_TOPOLOGY||profile.sessions!==100||profile.pcp!==3||profile.csv!==7)throw new Error('Factory arrivals require100 machines including3PCP+7CSV, measured originals, a receipt journal and an independent final oracle.');
+      ||manifest.machineTopology!==SHARED_MACHINE_TOPOLOGY||!(profile.sessions===100&&!options.measurementProfile||requested200)||profile.pcp!==3||profile.csv!==7)throw new Error('Factory arrivals require100 machines or the explicit200-machine/15-minute single burst, including3PCP+7CSV, measured originals, a receipt journal and an independent final oracle.');
     const arrivals=Math.ceil(profile.durationMs/profile.producerPeriodMs),csvTargets=[];
     for(const kind of ['pcp','csv'])for(let slot=0;slot<(kind==='pcp'?3:7);slot++){
       const actor=manifest.producers?.[kind]?.actors?.[slot];

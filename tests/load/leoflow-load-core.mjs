@@ -185,6 +185,10 @@ export async function createSession({ origin, key, credential, sectorId, fetcher
   const session={...identity,sectorId,accessToken:login.access_token,refreshToken:login.refresh_token,expiresAt:Date.now()+Number(login.expires_in||3600)*1000,refreshing:null};
   const user=await auth('/auth/v1/user');
   if(user.id!==session.subject)throw new Error('Auth API identity verification failed.');
+  // The browser and its uploader use this same real session. Never serialize
+  // this payload in evidence, traces, command arguments or repository files.
+  session.browserStorage=()=>({access_token:session.accessToken,refresh_token:session.refreshToken,
+    expires_at:Math.floor(session.expiresAt/1000),expires_in:Math.max(0,Math.floor((session.expiresAt-Date.now())/1000)),token_type:'bearer',user});
   session.refresh=async()=>{
     if(session.expiresAt-Date.now()>60000)return;
     if(!session.refreshing)session.refreshing=(async()=>{

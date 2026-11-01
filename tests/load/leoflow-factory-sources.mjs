@@ -3,14 +3,15 @@ import { digest } from './leoflow-load-core.mjs';
 
 // This is a bounded local plan. Storage/database admission happens separately,
 // after the lower gates and the current-plan budget have been checked.
-export function factorySourcePlan({ durationMs = 1800000, producerPeriodMs = 1800000, volume = 3500 } = {}) {
+export function factorySourcePlan({ durationMs = 1800000, producerPeriodMs = 1800000, volume = 3500, machines = 100 } = {}) {
+  const singleBurst200 = machines === 200 && durationMs === 900000 && producerPeriodMs === 1800000;
   if (![1800000, 3600000].includes(producerPeriodMs) || !Number.isSafeInteger(durationMs)
-    || durationMs < 1800000 || durationMs > 7200000 || volume !== 3500) {
-    throw new Error('Factory sources require3500 pieces,30/60-minute arrivals and30–120 minutes of measurement.');
+    || ![100, 200].includes(machines) || !singleBurst200 && (machines !== 100 || durationMs < 1800000 || durationMs > 7200000) || volume !== 3500) {
+    throw new Error('Factory sources require3500 pieces:100 machines/30–120 minutes or the explicit200-machine single burst/15minutes.');
   }
   const arrivals = Math.ceil(durationMs / producerPeriodMs);
   return { format: 'leoflow-factory-source-plan-v1', machineTopology: 'producers-within-readers',
-    machines: 100, pcp: 3, csv: 7, volume, durationMs, producerPeriodMs, arrivalsPerMachine: arrivals,
+    machines, ...(singleBurst200 ? { measurementProfile: 'simultaneous-200-15m-v1' } : {}), pcp: 3, csv: 7, volume, durationMs, producerPeriodMs, arrivalsPerMachine: arrivals,
     pcpFiles: 3 * arrivals, csvFiles: 7 * arrivals, csvSeedBatches: 7,
     seedPieces: 7 * volume, nominalPcpPieces: 3 * arrivals * volume,
     maximumPhysicalPieces: (7 + 3 * arrivals) * volume,
