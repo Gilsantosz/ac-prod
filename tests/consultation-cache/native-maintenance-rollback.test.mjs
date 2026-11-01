@@ -1,10 +1,12 @@
+import {cacheHotPathCandidate,assertInstalledHotPath} from './build-cache-hot-path.mjs';
+import {commonHotPathProof} from './hot-path-proof.mjs';
 import assert from 'node:assert/strict';
 import {readFile,writeFile} from 'node:fs/promises';
 import {proofPath} from './proof-paths.mjs';
 import {createHash} from 'node:crypto';
 import {createNativeRealCore,clusters} from './native-real-core-factory.mjs';
 import {createRealRlsCoreFixture} from './leoflow-real-rls-core-seed.mjs';
-const report={phase:'starting',remote_calls:0,capacity_claim:false,industrial_write_equivalence:false,auth:'synthetic claims with captured Auth functions and full read RLS',checks:[]};
+const report={phase:'starting',remote_calls:0,capacity_claim:false,industrial_write_equivalence:false,auth:'synthetic claims with captured Auth functions and full read RLS',checks:[],hot_path_fixtures:[]};
 const record=(name,extra={})=>{report.checks.push({case:name,status:'PASS',...extra});console.log(JSON.stringify(report.checks.at(-1)));};
 const clean=(x,omitted=['as_of'])=>x===null||typeof x!=='object'?x:Array.isArray(x)?x.map(y=>clean(y,omitted)):Object.fromEntries(Object.entries(x).filter(([k])=>!omitted.includes(k)).map(([k,v])=>[k,clean(v,omitted)]));
 const hash=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
@@ -47,10 +49,10 @@ try{
  const functionCapture=JSON.parse(await readFile(new URL('./catalog/leoflow-real-rls-functions-with-policies.json',import.meta.url),'utf8'));
  const originalResolver=functionCapture.functions.find(f=>f.identity.startsWith('private.consultation_scope_keys_v2(')).definition;
  const scopeFix=await readFile(new URL('./complete-scope-fix.sql',import.meta.url),'utf8');
- const prototype=await readFile(new URL('./consultation-cache-workspace-candidate.sql',import.meta.url),'utf8');
+ const hotPathCandidate=await cacheHotPathCandidate(),prototype=hotPathCandidate.sql;report.candidate_sha256=hotPathCandidate.candidate_sha256;
  const extraTables=['private.ws_edges','private.ws_relations','private.sector_access_control','private.external_packaging_evidence'];
  const triggers=JSON.parse(await readFile(new URL('./catalog/revision-trigger-catalog.json',import.meta.url),'utf8')).triggers.filter(t=>t.definition.includes('ON public.production_entries ')&&/^consultation_revision_(insert|update|delete)_v2$/.test(t.name));assert.equal(triggers.length,3);
- const install=async()=>{await owner();await db.exec(scopeFix);for(const table of extraTables)for(const t of triggers)await db.exec(t.definition.replace('ON public.production_entries ','ON '+table+' '));await db.exec(prototype);};
+ const install=async()=>{await owner();await db.exec(scopeFix);for(const table of extraTables)for(const t of triggers)await db.exec(t.definition.replace('ON public.production_entries ','ON '+table+' '));await db.exec(prototype);report.hot_path_fixtures.push(await assertInstalledHotPath(db));report.hot_path=commonHotPathProof(report.hot_path_fixtures,{expectedHotPathSha:hotPathCandidate.hot_path_sha256});};
  assert.equal(await value("SELECT to_regclass('private.consultation_revision_transaction_v3')"),null);
  await install();
  assert.deepEqual(await value('SELECT jsonb_build_array(enabled,capture_enabled) FROM private.consultation_cache_settings_v3'),[false,false]);record('candidate-installs-disabled');

@@ -1,3 +1,4 @@
+import {cacheHotPathCandidate,assertInstalledHotPath} from './build-cache-hot-path.mjs';
 import assert from 'node:assert/strict';
 import {readFile,writeFile} from 'node:fs/promises';
 import {proofPath} from './proof-paths.mjs';
@@ -79,7 +80,7 @@ try{
  report.checks.push('the official external ledger is the sole access path');
  await c.owner();
  report.phase='cache-install';
- await c.db.exec(await readFile(new URL('./consultation-cache-workspace-candidate.sql',import.meta.url),'utf8'));
+ const hotPathCandidate=await cacheHotPathCandidate();report.candidate_sha256=hotPathCandidate.candidate_sha256;await c.db.exec(hotPathCandidate.sql);report.hot_path=await assertInstalledHotPath(c.db);
 
  const cleanDto=x=>x===null||typeof x!=='object'?x:Array.isArray(x)?x.map(cleanDto):Object.fromEntries(Object.entries(x).filter(([k])=>k!=='as_of').map(([k,v])=>[k,cleanDto(v)]));
  const allDto=async(batch,cached)=>{

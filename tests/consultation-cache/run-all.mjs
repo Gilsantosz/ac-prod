@@ -1,3 +1,5 @@
+import {cacheHotPathCandidate} from './build-cache-hot-path.mjs';
+import {commonHotPathProof} from './hot-path-proof.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {execFileSync} from 'node:child_process';
@@ -12,15 +14,16 @@ for(const partition of ['base','truncate-a','truncate-b','truncate-c']){
  suites['maintenance-'+partition]=['native-maintenance-rollback.test.mjs','native-maintenance-rollback-result.json',r=>r.phase==='PASS'&&r.partition===partition&&r.checks.length===(partition==='base'?17:15)&&r.truncate_catalog.length===21&&r.truncate_partition.length===(partition==='base'?0:7),{LEOFLOW_CACHE_MAINTENANCE_PART:partition}];
 }
 const args=process.argv.slice(2);assert.ok(args.length===0||args.length===2&&args[0]==='--suite'&&Object.hasOwn(suites,args[1]),'Use --suite with a known cache proof suite');
-const selected=args.length?[args[1]]:defaultSuites;const catalog=await checkCatalog();
-const summary={status:'running',repository:'Gilsantosz/ac-prod',domain_target:'https://leoflow.net',git_head:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),worktree_dirty:Boolean(execFileSync('git',['status','--porcelain'],{encoding:'utf8'}).trim()),input_manifest_sha256:catalog.input_manifest_sha256,proof_directory:proofDirectory,remote_calls:0,capacity_claim:false,suites:[]};
+const selected=args.length?[args[1]]:defaultSuites;const catalog=await checkCatalog(),hotPathCandidate=await cacheHotPathCandidate();
+const summary={status:'running',repository:'Gilsantosz/ac-prod',domain_target:'https://leoflow.net',git_head:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),worktree_dirty:Boolean(execFileSync('git',['status','--porcelain'],{encoding:'utf8'}).trim()),input_manifest_sha256:catalog.input_manifest_sha256,proof_directory:proofDirectory,remote_calls:0,capacity_claim:false,hot_path_source_sha256:hotPathCandidate.hot_path_sha256,suites:[]};
 await writeFile(join(proofDirectory,'inputs.json'),JSON.stringify(catalog,null,2)+'\n',{mode:0o600});
 try{for(const name of selected){
  const [script,resultFile,valid,envOverrides={}]=suites[name],output=join(proofDirectory,name);await mkdir(output,{recursive:true,mode:0o700});console.log(JSON.stringify({suite:name,phase:'starting'}));
  const code=await new Promise((resolve,reject)=>{const p=spawn(process.execPath,[fileURLToPath(new URL(script,import.meta.url))],{stdio:'inherit',env:{...process.env,...envOverrides,LEOFLOW_CACHE_PROOF_OUTPUT:output}});p.on('error',reject);p.on('exit',resolve);});
  assert.equal(code,0,'native suite failed: '+name);const result=JSON.parse(await readFile(join(output,resultFile),'utf8'));assert.ok(valid(result),'native result incomplete: '+name);
  assert.ok(result.all_clusters_stopped??result.clusters?.every(c=>c.stopped),'owned fixture was not fully closed');
- const row={suite:name,status:'PASS',all_clusters_stopped:true,result_file:join(output,resultFile)};summary.suites.push(row);console.log(JSON.stringify(row));
+ let hot_path=null;if(name!=='guards'){hot_path=commonHotPathProof([result.hot_path],{expectedHotPathSha:hotPathCandidate.hot_path_sha256});summary.hot_path=commonHotPathProof([...(summary.hot_path?[summary.hot_path]:[]),hot_path],{expectedHotPathSha:hotPathCandidate.hot_path_sha256});}
+ const row={hot_path,catalog_only:name==='guards',suite:name,status:'PASS',all_clusters_stopped:true,result_file:join(output,resultFile)};summary.suites.push(row);console.log(JSON.stringify(row));
 }summary.status='PASS';}catch(e){summary.status='FAIL';summary.error=e.message;process.exitCode=1;}
 finally{await writeFile(join(proofDirectory,'summary.json'),JSON.stringify(summary,null,2)+'\n',{mode:0o600});}
 console.log(JSON.stringify(summary));

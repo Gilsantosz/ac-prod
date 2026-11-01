@@ -1,3 +1,4 @@
+import {cacheHotPathCandidate,assertInstalledHotPath} from './build-cache-hot-path.mjs';
 import {proofPath} from './proof-paths.mjs';
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -47,9 +48,9 @@ try {
   await c.owner();
   report.phase='install-local-prototype';
   report.prototype_owner=(await c.db.query("SELECT current_user,session_user,has_schema_privilege(current_user,'private','USAGE') AS private_usage")).rows[0];
-  const prototype=await readFile(new URL('./consultation-cache-workspace-candidate.sql',import.meta.url),'utf8');
+  const hotPathCandidate=await cacheHotPathCandidate(),prototype=hotPathCandidate.sql;report.candidate_sha256=hotPathCandidate.candidate_sha256;
   report.prototype_sha256=createHash('sha256').update(prototype).digest('hex');
-  await c.db.exec(prototype);
+  await c.db.exec(prototype);report.hot_path=await assertInstalledHotPath(c.db);
   report.phase='derive-authenticated-cache-class';
   await c.scope(c.actor,c.sector);
   report.prototype_authenticated=(await c.db.query("SELECT current_user,session_user,has_schema_privilege(current_user,'private','USAGE') AS private_usage")).rows[0];

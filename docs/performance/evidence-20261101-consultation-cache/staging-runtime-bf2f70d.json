@@ -1,0 +1,2707 @@
+{
+  "format": "leoflow-cache-staging-runtime-gates-v1",
+  "source_head": "bf2f70d0e254ac10fa1afe033f6581ebc151afbe",
+  "tested_merge": "a432719f4391aaaca2231b2fb2f4265c69be1637",
+  "project_ref": "smnsihksrhzbkhcbdjfu",
+  "parent_ref": "uozuzdfvnufsjsonswag",
+  "official_ci": {
+    "source_head": "bf2f70d0e254ac10fa1afe033f6581ebc151afbe",
+    "tested_merge": "a432719f4391aaaca2231b2fb2f4265c69be1637",
+    "workflow_runs": [
+      {
+        "id": 41309810639,
+        "name": "Branding and export browser regression",
+        "status": "completed",
+        "conclusion": "success",
+        "run_number": 368,
+        "jobs_url": "https://api.github.com/repos/Gilsantosz/ac-prod/actions/runs/41309810639/jobs",
+        "logs_url": "https://api.github.com/repos/Gilsantosz/ac-prod/actions/runs/41309810639/logs",
+        "workflow_id": 363849433
+      },
+      {
+        "id": 41309810515,
+        "name": "Consulta de lotes e acesso r\u00e1pido",
+        "status": "completed",
+        "conclusion": "success",
+        "run_number": 76,
+        "jobs_url": "https://api.github.com/repos/Gilsantosz/ac-prod/actions/runs/41309810515/jobs",
+        "logs_url": "https://api.github.com/repos/Gilsantosz/ac-prod/actions/runs/41309810515/logs",
+        "workflow_id": 387812251
+      },
+      {
+        "id": 41309810500,
+        "name": "Security Checks",
+        "status": "completed",
+        "conclusion": "success",
+        "run_number": 845,
+        "jobs_url": "https://api.github.com/repos/Gilsantosz/ac-prod/actions/runs/41309810500/jobs",
+        "logs_url": "https://api.github.com/repos/Gilsantosz/ac-prod/actions/runs/41309810500/logs",
+        "workflow_id": 332145134
+      },
+      {
+        "id": 41309810520,
+        "name": "Collection teams and production ranking",
+        "status": "completed",
+        "conclusion": "success",
+        "run_number": 488,
+        "jobs_url": "https://api.github.com/repos/Gilsantosz/ac-prod/actions/runs/41309810520/jobs",
+        "logs_url": "https://api.github.com/repos/Gilsantosz/ac-prod/actions/runs/41309810520/logs",
+        "workflow_id": 368738156
+      },
+      {
+        "id": 41309810539,
+        "name": "MES alerts dashboard interaction",
+        "status": "completed",
+        "conclusion": "success",
+        "run_number": 57,
+        "jobs_url": "https://api.github.com/repos/Gilsantosz/ac-prod/actions/runs/41309810539/jobs",
+        "logs_url": "https://api.github.com/repos/Gilsantosz/ac-prod/actions/runs/41309810539/logs",
+        "workflow_id": 368460032
+      },
+      {
+        "id": 41309810636,
+        "name": "Replacement and quality closure regression",
+        "status": "completed",
+        "conclusion": "success",
+        "run_number": 479,
+        "jobs_url": "https://api.github.com/repos/Gilsantosz/ac-prod/actions/runs/41309810636/jobs",
+        "logs_url": "https://api.github.com/repos/Gilsantosz/ac-prod/actions/runs/41309810636/logs",
+        "workflow_id": 372348390
+      },
+      {
+        "id": 41309810536,
+        "name": "Encerramento administrativo de lotes",
+        "status": "completed",
+        "conclusion": "success",
+        "run_number": 27,
+        "jobs_url": "https://api.github.com/repos/Gilsantosz/ac-prod/actions/runs/41309810536/jobs",
+        "logs_url": "https://api.github.com/repos/Gilsantosz/ac-prod/actions/runs/41309810536/logs",
+        "workflow_id": 391262792
+      },
+      {
+        "id": 41309810598,
+        "name": "Mobile consultation, saved labels and manual reports",
+        "status": "completed",
+        "conclusion": "success",
+        "run_number": 41,
+        "jobs_url": "https://api.github.com/repos/Gilsantosz/ac-prod/actions/runs/41309810598/jobs",
+        "logs_url": "https://api.github.com/repos/Gilsantosz/ac-prod/actions/runs/41309810598/logs",
+        "workflow_id": 394179103
+      },
+      {
+        "id": 41309810484,
+        "name": "Telegram reports CI",
+        "status": "completed",
+        "conclusion": "success",
+        "run_number": 441,
+        "jobs_url": "https://api.github.com/repos/Gilsantosz/ac-prod/actions/runs/41309810484/jobs",
+        "logs_url": "https://api.github.com/repos/Gilsantosz/ac-prod/actions/runs/41309810484/logs",
+        "workflow_id": 378631592
+      },
+      {
+        "id": 41309810516,
+        "name": "Validate replacement flow",
+        "status": "completed",
+        "conclusion": "success",
+        "run_number": 505,
+        "jobs_url": "https://api.github.com/repos/Gilsantosz/ac-prod/actions/runs/41309810516/jobs",
+        "logs_url": "https://api.github.com/repos/Gilsantosz/ac-prod/actions/runs/41309810516/logs",
+        "workflow_id": 320509187
+      },
+      {
+        "id": 41309810638,
+        "name": "Deploy AC.Prod2 \u2014 contrato banco/front no mesmo release",
+        "status": "completed",
+        "conclusion": "success",
+        "run_number": 1041,
+        "jobs_url": "https://api.github.com/repos/Gilsantosz/ac-prod/actions/runs/41309810638/jobs",
+        "logs_url": "https://api.github.com/repos/Gilsantosz/ac-prod/actions/runs/41309810638/logs",
+        "workflow_id": 286925407
+      },
+      {
+        "id": 41309810669,
+        "name": "Selected sector isolation",
+        "status": "completed",
+        "conclusion": "success",
+        "run_number": 480,
+        "jobs_url": "https://api.github.com/repos/Gilsantosz/ac-prod/actions/runs/41309810669/jobs",
+        "logs_url": "https://api.github.com/repos/Gilsantosz/ac-prod/actions/runs/41309810669/logs",
+        "workflow_id": 372299005
+      },
+      {
+        "id": 41309810505,
+        "name": "Consultation cache native regression",
+        "status": "completed",
+        "conclusion": "success",
+        "run_number": 4,
+        "jobs_url": "https://api.github.com/repos/Gilsantosz/ac-prod/actions/runs/41309810505/jobs",
+        "logs_url": "https://api.github.com/repos/Gilsantosz/ac-prod/actions/runs/41309810505/logs",
+        "workflow_id": 403316939
+      }
+    ],
+    "native_jobs": [
+      {
+        "id": 124857623129,
+        "name": "Native cache maintenance-base",
+        "status": "completed",
+        "conclusion": "success",
+        "run_id": 41309810505,
+        "logs_url": null,
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1
+          },
+          {
+            "name": "Initialize containers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2
+          },
+          {
+            "name": "Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3
+          },
+          {
+            "name": "Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4
+          },
+          {
+            "name": "Run npm ci",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5
+          },
+          {
+            "name": "Verify fixture metadata and owned native PostgreSQL",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 6
+          },
+          {
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 7
+          },
+          {
+            "name": "Post Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 12
+          },
+          {
+            "name": "Post Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 13
+          },
+          {
+            "name": "Stop containers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 14
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 15
+          }
+        ]
+      },
+      {
+        "id": 124857623322,
+        "name": "Native cache maintenance-truncate-a",
+        "status": "completed",
+        "conclusion": "success",
+        "run_id": 41309810505,
+        "logs_url": null,
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1
+          },
+          {
+            "name": "Initialize containers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2
+          },
+          {
+            "name": "Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3
+          },
+          {
+            "name": "Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4
+          },
+          {
+            "name": "Run npm ci",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5
+          },
+          {
+            "name": "Verify fixture metadata and owned native PostgreSQL",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 6
+          },
+          {
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 7
+          },
+          {
+            "name": "Post Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 12
+          },
+          {
+            "name": "Post Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 13
+          },
+          {
+            "name": "Stop containers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 14
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 15
+          }
+        ]
+      },
+      {
+        "id": 124857623400,
+        "name": "Native cache maintenance-truncate-b",
+        "status": "completed",
+        "conclusion": "success",
+        "run_id": 41309810505,
+        "logs_url": null,
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1
+          },
+          {
+            "name": "Initialize containers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2
+          },
+          {
+            "name": "Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3
+          },
+          {
+            "name": "Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4
+          },
+          {
+            "name": "Run npm ci",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5
+          },
+          {
+            "name": "Verify fixture metadata and owned native PostgreSQL",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 6
+          },
+          {
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 7
+          },
+          {
+            "name": "Post Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 12
+          },
+          {
+            "name": "Post Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 13
+          },
+          {
+            "name": "Stop containers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 14
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 15
+          }
+        ]
+      },
+      {
+        "id": 124857623423,
+        "name": "Native cache guarded",
+        "status": "completed",
+        "conclusion": "success",
+        "run_id": 41309810505,
+        "logs_url": null,
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1
+          },
+          {
+            "name": "Initialize containers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2
+          },
+          {
+            "name": "Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3
+          },
+          {
+            "name": "Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4
+          },
+          {
+            "name": "Run npm ci",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5
+          },
+          {
+            "name": "Verify fixture metadata and owned native PostgreSQL",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 6
+          },
+          {
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 7
+          },
+          {
+            "name": "Post Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 12
+          },
+          {
+            "name": "Post Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 13
+          },
+          {
+            "name": "Stop containers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 14
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 15
+          }
+        ]
+      },
+      {
+        "id": 124857623425,
+        "name": "Native cache auxiliary",
+        "status": "completed",
+        "conclusion": "success",
+        "run_id": 41309810505,
+        "logs_url": null,
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1
+          },
+          {
+            "name": "Initialize containers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2
+          },
+          {
+            "name": "Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3
+          },
+          {
+            "name": "Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4
+          },
+          {
+            "name": "Run npm ci",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5
+          },
+          {
+            "name": "Verify fixture metadata and owned native PostgreSQL",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 6
+          },
+          {
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 7
+          },
+          {
+            "name": "Post Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 12
+          },
+          {
+            "name": "Post Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 13
+          },
+          {
+            "name": "Stop containers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 14
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 15
+          }
+        ]
+      },
+      {
+        "id": 124857623431,
+        "name": "Native cache configuration",
+        "status": "completed",
+        "conclusion": "success",
+        "run_id": 41309810505,
+        "logs_url": null,
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1
+          },
+          {
+            "name": "Initialize containers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2
+          },
+          {
+            "name": "Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3
+          },
+          {
+            "name": "Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4
+          },
+          {
+            "name": "Run npm ci",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5
+          },
+          {
+            "name": "Verify fixture metadata and owned native PostgreSQL",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 6
+          },
+          {
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 7
+          },
+          {
+            "name": "Post Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 12
+          },
+          {
+            "name": "Post Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 13
+          },
+          {
+            "name": "Stop containers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 14
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 15
+          }
+        ]
+      },
+      {
+        "id": 124857623462,
+        "name": "Native cache guards",
+        "status": "completed",
+        "conclusion": "success",
+        "run_id": 41309810505,
+        "logs_url": null,
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1
+          },
+          {
+            "name": "Initialize containers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2
+          },
+          {
+            "name": "Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3
+          },
+          {
+            "name": "Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4
+          },
+          {
+            "name": "Run npm ci",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5
+          },
+          {
+            "name": "Verify fixture metadata and owned native PostgreSQL",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 6
+          },
+          {
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 7
+          },
+          {
+            "name": "Post Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 12
+          },
+          {
+            "name": "Post Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 13
+          },
+          {
+            "name": "Stop containers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 14
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 15
+          }
+        ]
+      },
+      {
+        "id": 124857623492,
+        "name": "Native cache late-fill",
+        "status": "completed",
+        "conclusion": "success",
+        "run_id": 41309810505,
+        "logs_url": null,
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1
+          },
+          {
+            "name": "Initialize containers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2
+          },
+          {
+            "name": "Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3
+          },
+          {
+            "name": "Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4
+          },
+          {
+            "name": "Run npm ci",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5
+          },
+          {
+            "name": "Verify fixture metadata and owned native PostgreSQL",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 6
+          },
+          {
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 7
+          },
+          {
+            "name": "Post Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 12
+          },
+          {
+            "name": "Post Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 13
+          },
+          {
+            "name": "Stop containers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 14
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 15
+          }
+        ]
+      },
+      {
+        "id": 124857623516,
+        "name": "Native cache maintenance-truncate-c",
+        "status": "completed",
+        "conclusion": "success",
+        "run_id": 41309810505,
+        "logs_url": null,
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1
+          },
+          {
+            "name": "Initialize containers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2
+          },
+          {
+            "name": "Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3
+          },
+          {
+            "name": "Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4
+          },
+          {
+            "name": "Run npm ci",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5
+          },
+          {
+            "name": "Verify fixture metadata and owned native PostgreSQL",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 6
+          },
+          {
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 7
+          },
+          {
+            "name": "Post Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 12
+          },
+          {
+            "name": "Post Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 13
+          },
+          {
+            "name": "Stop containers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 14
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 15
+          }
+        ]
+      },
+      {
+        "id": 124857623527,
+        "name": "Native cache scaled",
+        "status": "completed",
+        "conclusion": "success",
+        "run_id": 41309810505,
+        "logs_url": null,
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1
+          },
+          {
+            "name": "Initialize containers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2
+          },
+          {
+            "name": "Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3
+          },
+          {
+            "name": "Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4
+          },
+          {
+            "name": "Run npm ci",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5
+          },
+          {
+            "name": "Verify fixture metadata and owned native PostgreSQL",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 6
+          },
+          {
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 7
+          },
+          {
+            "name": "Post Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 12
+          },
+          {
+            "name": "Post Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 13
+          },
+          {
+            "name": "Stop containers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 14
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 15
+          }
+        ]
+      },
+      {
+        "id": 124857623528,
+        "name": "Native cache unmapped",
+        "status": "completed",
+        "conclusion": "success",
+        "run_id": 41309810505,
+        "logs_url": null,
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1
+          },
+          {
+            "name": "Initialize containers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2
+          },
+          {
+            "name": "Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3
+          },
+          {
+            "name": "Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4
+          },
+          {
+            "name": "Run npm ci",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5
+          },
+          {
+            "name": "Verify fixture metadata and owned native PostgreSQL",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 6
+          },
+          {
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 7
+          },
+          {
+            "name": "Post Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 12
+          },
+          {
+            "name": "Post Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 13
+          },
+          {
+            "name": "Stop containers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 14
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 15
+          }
+        ]
+      },
+      {
+        "id": 124857623645,
+        "name": "Native cache ownership",
+        "status": "completed",
+        "conclusion": "success",
+        "run_id": 41309810505,
+        "logs_url": null,
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1
+          },
+          {
+            "name": "Initialize containers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2
+          },
+          {
+            "name": "Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3
+          },
+          {
+            "name": "Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4
+          },
+          {
+            "name": "Run npm ci",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5
+          },
+          {
+            "name": "Verify fixture metadata and owned native PostgreSQL",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 6
+          },
+          {
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 7
+          },
+          {
+            "name": "Post Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 12
+          },
+          {
+            "name": "Post Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 13
+          },
+          {
+            "name": "Stop containers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 14
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 15
+          }
+        ]
+      },
+      {
+        "id": 124861934282,
+        "name": "Complete maintenance coverage",
+        "status": "completed",
+        "conclusion": "success",
+        "run_id": 41309810505,
+        "logs_url": null,
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1
+          },
+          {
+            "name": "Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2
+          },
+          {
+            "name": "Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3
+          },
+          {
+            "name": "Run actions/download-artifact@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4
+          },
+          {
+            "name": "Run node tests/consultation-cache/check-maintenance-coverage.mjs '/home/runner/work/_temp/maintenance-coverage' 'a432719f4391aaaca2231b2fb2f4265c69be1637'",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5
+          },
+          {
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 6
+          },
+          {
+            "name": "Post Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 11
+          },
+          {
+            "name": "Post Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 12
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 13
+          }
+        ]
+      }
+    ]
+  },
+  "roundtrip": {
+    "source_head": "bf2f70d0e254ac10fa1afe033f6581ebc151afbe",
+    "tested_merge": "a432719f4391aaaca2231b2fb2f4265c69be1637",
+    "workflow_runs": [
+      {
+        "id": 41309810639,
+        "name": "Branding and export browser regression",
+        "status": "completed",
+        "conclusion": "success",
+        "run_number": 368,
+        "jobs_url": "https://api.github.com/repos/Gilsantosz/ac-prod/actions/runs/41309810639/jobs",
+        "logs_url": "https://api.github.com/repos/Gilsantosz/ac-prod/actions/runs/41309810639/logs",
+        "workflow_id": 363849433
+      },
+      {
+        "id": 41309810515,
+        "name": "Consulta de lotes e acesso r\u00e1pido",
+        "status": "completed",
+        "conclusion": "success",
+        "run_number": 76,
+        "jobs_url": "https://api.github.com/repos/Gilsantosz/ac-prod/actions/runs/41309810515/jobs",
+        "logs_url": "https://api.github.com/repos/Gilsantosz/ac-prod/actions/runs/41309810515/logs",
+        "workflow_id": 387812251
+      },
+      {
+        "id": 41309810500,
+        "name": "Security Checks",
+        "status": "completed",
+        "conclusion": "success",
+        "run_number": 845,
+        "jobs_url": "https://api.github.com/repos/Gilsantosz/ac-prod/actions/runs/41309810500/jobs",
+        "logs_url": "https://api.github.com/repos/Gilsantosz/ac-prod/actions/runs/41309810500/logs",
+        "workflow_id": 332145134
+      },
+      {
+        "id": 41309810520,
+        "name": "Collection teams and production ranking",
+        "status": "completed",
+        "conclusion": "success",
+        "run_number": 488,
+        "jobs_url": "https://api.github.com/repos/Gilsantosz/ac-prod/actions/runs/41309810520/jobs",
+        "logs_url": "https://api.github.com/repos/Gilsantosz/ac-prod/actions/runs/41309810520/logs",
+        "workflow_id": 368738156
+      },
+      {
+        "id": 41309810539,
+        "name": "MES alerts dashboard interaction",
+        "status": "completed",
+        "conclusion": "success",
+        "run_number": 57,
+        "jobs_url": "https://api.github.com/repos/Gilsantosz/ac-prod/actions/runs/41309810539/jobs",
+        "logs_url": "https://api.github.com/repos/Gilsantosz/ac-prod/actions/runs/41309810539/logs",
+        "workflow_id": 368460032
+      },
+      {
+        "id": 41309810636,
+        "name": "Replacement and quality closure regression",
+        "status": "completed",
+        "conclusion": "success",
+        "run_number": 479,
+        "jobs_url": "https://api.github.com/repos/Gilsantosz/ac-prod/actions/runs/41309810636/jobs",
+        "logs_url": "https://api.github.com/repos/Gilsantosz/ac-prod/actions/runs/41309810636/logs",
+        "workflow_id": 372348390
+      },
+      {
+        "id": 41309810536,
+        "name": "Encerramento administrativo de lotes",
+        "status": "completed",
+        "conclusion": "success",
+        "run_number": 27,
+        "jobs_url": "https://api.github.com/repos/Gilsantosz/ac-prod/actions/runs/41309810536/jobs",
+        "logs_url": "https://api.github.com/repos/Gilsantosz/ac-prod/actions/runs/41309810536/logs",
+        "workflow_id": 391262792
+      },
+      {
+        "id": 41309810598,
+        "name": "Mobile consultation, saved labels and manual reports",
+        "status": "completed",
+        "conclusion": "success",
+        "run_number": 41,
+        "jobs_url": "https://api.github.com/repos/Gilsantosz/ac-prod/actions/runs/41309810598/jobs",
+        "logs_url": "https://api.github.com/repos/Gilsantosz/ac-prod/actions/runs/41309810598/logs",
+        "workflow_id": 394179103
+      },
+      {
+        "id": 41309810484,
+        "name": "Telegram reports CI",
+        "status": "completed",
+        "conclusion": "success",
+        "run_number": 441,
+        "jobs_url": "https://api.github.com/repos/Gilsantosz/ac-prod/actions/runs/41309810484/jobs",
+        "logs_url": "https://api.github.com/repos/Gilsantosz/ac-prod/actions/runs/41309810484/logs",
+        "workflow_id": 378631592
+      },
+      {
+        "id": 41309810516,
+        "name": "Validate replacement flow",
+        "status": "completed",
+        "conclusion": "success",
+        "run_number": 505,
+        "jobs_url": "https://api.github.com/repos/Gilsantosz/ac-prod/actions/runs/41309810516/jobs",
+        "logs_url": "https://api.github.com/repos/Gilsantosz/ac-prod/actions/runs/41309810516/logs",
+        "workflow_id": 320509187
+      },
+      {
+        "id": 41309810638,
+        "name": "Deploy AC.Prod2 \u2014 contrato banco/front no mesmo release",
+        "status": "completed",
+        "conclusion": "success",
+        "run_number": 1041,
+        "jobs_url": "https://api.github.com/repos/Gilsantosz/ac-prod/actions/runs/41309810638/jobs",
+        "logs_url": "https://api.github.com/repos/Gilsantosz/ac-prod/actions/runs/41309810638/logs",
+        "workflow_id": 286925407
+      },
+      {
+        "id": 41309810669,
+        "name": "Selected sector isolation",
+        "status": "completed",
+        "conclusion": "success",
+        "run_number": 480,
+        "jobs_url": "https://api.github.com/repos/Gilsantosz/ac-prod/actions/runs/41309810669/jobs",
+        "logs_url": "https://api.github.com/repos/Gilsantosz/ac-prod/actions/runs/41309810669/logs",
+        "workflow_id": 372299005
+      },
+      {
+        "id": 41309810505,
+        "name": "Consultation cache native regression",
+        "status": "completed",
+        "conclusion": "success",
+        "run_number": 4,
+        "jobs_url": "https://api.github.com/repos/Gilsantosz/ac-prod/actions/runs/41309810505/jobs",
+        "logs_url": "https://api.github.com/repos/Gilsantosz/ac-prod/actions/runs/41309810505/logs",
+        "workflow_id": 403316939
+      }
+    ],
+    "native_jobs": [
+      {
+        "id": 124857623129,
+        "name": "Native cache maintenance-base",
+        "status": "completed",
+        "conclusion": "success",
+        "run_id": 41309810505,
+        "logs_url": null,
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1
+          },
+          {
+            "name": "Initialize containers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2
+          },
+          {
+            "name": "Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3
+          },
+          {
+            "name": "Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4
+          },
+          {
+            "name": "Run npm ci",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5
+          },
+          {
+            "name": "Verify fixture metadata and owned native PostgreSQL",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 6
+          },
+          {
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 7
+          },
+          {
+            "name": "Post Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 12
+          },
+          {
+            "name": "Post Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 13
+          },
+          {
+            "name": "Stop containers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 14
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 15
+          }
+        ]
+      },
+      {
+        "id": 124857623322,
+        "name": "Native cache maintenance-truncate-a",
+        "status": "completed",
+        "conclusion": "success",
+        "run_id": 41309810505,
+        "logs_url": null,
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1
+          },
+          {
+            "name": "Initialize containers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2
+          },
+          {
+            "name": "Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3
+          },
+          {
+            "name": "Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4
+          },
+          {
+            "name": "Run npm ci",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5
+          },
+          {
+            "name": "Verify fixture metadata and owned native PostgreSQL",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 6
+          },
+          {
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 7
+          },
+          {
+            "name": "Post Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 12
+          },
+          {
+            "name": "Post Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 13
+          },
+          {
+            "name": "Stop containers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 14
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 15
+          }
+        ]
+      },
+      {
+        "id": 124857623400,
+        "name": "Native cache maintenance-truncate-b",
+        "status": "completed",
+        "conclusion": "success",
+        "run_id": 41309810505,
+        "logs_url": null,
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1
+          },
+          {
+            "name": "Initialize containers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2
+          },
+          {
+            "name": "Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3
+          },
+          {
+            "name": "Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4
+          },
+          {
+            "name": "Run npm ci",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5
+          },
+          {
+            "name": "Verify fixture metadata and owned native PostgreSQL",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 6
+          },
+          {
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 7
+          },
+          {
+            "name": "Post Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 12
+          },
+          {
+            "name": "Post Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 13
+          },
+          {
+            "name": "Stop containers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 14
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 15
+          }
+        ]
+      },
+      {
+        "id": 124857623423,
+        "name": "Native cache guarded",
+        "status": "completed",
+        "conclusion": "success",
+        "run_id": 41309810505,
+        "logs_url": null,
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1
+          },
+          {
+            "name": "Initialize containers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2
+          },
+          {
+            "name": "Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3
+          },
+          {
+            "name": "Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4
+          },
+          {
+            "name": "Run npm ci",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5
+          },
+          {
+            "name": "Verify fixture metadata and owned native PostgreSQL",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 6
+          },
+          {
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 7
+          },
+          {
+            "name": "Post Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 12
+          },
+          {
+            "name": "Post Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 13
+          },
+          {
+            "name": "Stop containers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 14
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 15
+          }
+        ]
+      },
+      {
+        "id": 124857623425,
+        "name": "Native cache auxiliary",
+        "status": "completed",
+        "conclusion": "success",
+        "run_id": 41309810505,
+        "logs_url": null,
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1
+          },
+          {
+            "name": "Initialize containers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2
+          },
+          {
+            "name": "Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3
+          },
+          {
+            "name": "Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4
+          },
+          {
+            "name": "Run npm ci",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5
+          },
+          {
+            "name": "Verify fixture metadata and owned native PostgreSQL",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 6
+          },
+          {
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 7
+          },
+          {
+            "name": "Post Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 12
+          },
+          {
+            "name": "Post Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 13
+          },
+          {
+            "name": "Stop containers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 14
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 15
+          }
+        ]
+      },
+      {
+        "id": 124857623431,
+        "name": "Native cache configuration",
+        "status": "completed",
+        "conclusion": "success",
+        "run_id": 41309810505,
+        "logs_url": null,
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1
+          },
+          {
+            "name": "Initialize containers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2
+          },
+          {
+            "name": "Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3
+          },
+          {
+            "name": "Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4
+          },
+          {
+            "name": "Run npm ci",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5
+          },
+          {
+            "name": "Verify fixture metadata and owned native PostgreSQL",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 6
+          },
+          {
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 7
+          },
+          {
+            "name": "Post Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 12
+          },
+          {
+            "name": "Post Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 13
+          },
+          {
+            "name": "Stop containers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 14
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 15
+          }
+        ]
+      },
+      {
+        "id": 124857623462,
+        "name": "Native cache guards",
+        "status": "completed",
+        "conclusion": "success",
+        "run_id": 41309810505,
+        "logs_url": null,
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1
+          },
+          {
+            "name": "Initialize containers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2
+          },
+          {
+            "name": "Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3
+          },
+          {
+            "name": "Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4
+          },
+          {
+            "name": "Run npm ci",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5
+          },
+          {
+            "name": "Verify fixture metadata and owned native PostgreSQL",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 6
+          },
+          {
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 7
+          },
+          {
+            "name": "Post Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 12
+          },
+          {
+            "name": "Post Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 13
+          },
+          {
+            "name": "Stop containers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 14
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 15
+          }
+        ]
+      },
+      {
+        "id": 124857623492,
+        "name": "Native cache late-fill",
+        "status": "completed",
+        "conclusion": "success",
+        "run_id": 41309810505,
+        "logs_url": null,
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1
+          },
+          {
+            "name": "Initialize containers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2
+          },
+          {
+            "name": "Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3
+          },
+          {
+            "name": "Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4
+          },
+          {
+            "name": "Run npm ci",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5
+          },
+          {
+            "name": "Verify fixture metadata and owned native PostgreSQL",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 6
+          },
+          {
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 7
+          },
+          {
+            "name": "Post Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 12
+          },
+          {
+            "name": "Post Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 13
+          },
+          {
+            "name": "Stop containers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 14
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 15
+          }
+        ]
+      },
+      {
+        "id": 124857623516,
+        "name": "Native cache maintenance-truncate-c",
+        "status": "completed",
+        "conclusion": "success",
+        "run_id": 41309810505,
+        "logs_url": null,
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1
+          },
+          {
+            "name": "Initialize containers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2
+          },
+          {
+            "name": "Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3
+          },
+          {
+            "name": "Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4
+          },
+          {
+            "name": "Run npm ci",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5
+          },
+          {
+            "name": "Verify fixture metadata and owned native PostgreSQL",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 6
+          },
+          {
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 7
+          },
+          {
+            "name": "Post Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 12
+          },
+          {
+            "name": "Post Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 13
+          },
+          {
+            "name": "Stop containers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 14
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 15
+          }
+        ]
+      },
+      {
+        "id": 124857623527,
+        "name": "Native cache scaled",
+        "status": "completed",
+        "conclusion": "success",
+        "run_id": 41309810505,
+        "logs_url": null,
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1
+          },
+          {
+            "name": "Initialize containers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2
+          },
+          {
+            "name": "Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3
+          },
+          {
+            "name": "Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4
+          },
+          {
+            "name": "Run npm ci",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5
+          },
+          {
+            "name": "Verify fixture metadata and owned native PostgreSQL",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 6
+          },
+          {
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 7
+          },
+          {
+            "name": "Post Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 12
+          },
+          {
+            "name": "Post Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 13
+          },
+          {
+            "name": "Stop containers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 14
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 15
+          }
+        ]
+      },
+      {
+        "id": 124857623528,
+        "name": "Native cache unmapped",
+        "status": "completed",
+        "conclusion": "success",
+        "run_id": 41309810505,
+        "logs_url": null,
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1
+          },
+          {
+            "name": "Initialize containers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2
+          },
+          {
+            "name": "Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3
+          },
+          {
+            "name": "Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4
+          },
+          {
+            "name": "Run npm ci",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5
+          },
+          {
+            "name": "Verify fixture metadata and owned native PostgreSQL",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 6
+          },
+          {
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 7
+          },
+          {
+            "name": "Post Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 12
+          },
+          {
+            "name": "Post Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 13
+          },
+          {
+            "name": "Stop containers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 14
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 15
+          }
+        ]
+      },
+      {
+        "id": 124857623645,
+        "name": "Native cache ownership",
+        "status": "completed",
+        "conclusion": "success",
+        "run_id": 41309810505,
+        "logs_url": null,
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1
+          },
+          {
+            "name": "Initialize containers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2
+          },
+          {
+            "name": "Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3
+          },
+          {
+            "name": "Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4
+          },
+          {
+            "name": "Run npm ci",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5
+          },
+          {
+            "name": "Verify fixture metadata and owned native PostgreSQL",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 6
+          },
+          {
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 7
+          },
+          {
+            "name": "Post Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 12
+          },
+          {
+            "name": "Post Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 13
+          },
+          {
+            "name": "Stop containers",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 14
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 15
+          }
+        ]
+      },
+      {
+        "id": 124861934282,
+        "name": "Complete maintenance coverage",
+        "status": "completed",
+        "conclusion": "success",
+        "run_id": 41309810505,
+        "logs_url": null,
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 1
+          },
+          {
+            "name": "Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 2
+          },
+          {
+            "name": "Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 3
+          },
+          {
+            "name": "Run actions/download-artifact@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 4
+          },
+          {
+            "name": "Run node tests/consultation-cache/check-maintenance-coverage.mjs '/home/runner/work/_temp/maintenance-coverage' 'a432719f4391aaaca2231b2fb2f4265c69be1637'",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 5
+          },
+          {
+            "name": "Run actions/upload-artifact@v4",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 6
+          },
+          {
+            "name": "Post Run actions/setup-node@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 11
+          },
+          {
+            "name": "Post Run actions/checkout@v6",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 12
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success",
+            "number": 13
+          }
+        ]
+      }
+    ],
+    "roundtrip_query_sha256": "036232a31b632c7c71465732d080fc48bb5326be0bcbbab5fc5b1c5c7286c7e4",
+    "install_sha256": "f371175b3b6c6364117a8ff064bd6ec370a2d9ee42608cc11d3e54964678af21",
+    "rollback_sha256": "418e9816a60e67a349310765a094453e91de18c418e524d6d6d3d5f51c4d671c",
+    "roundtrip_result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"success\":true}"
+        }
+      ],
+      "structuredContent": null,
+      "isError": false
+    },
+    "reconciled": {
+      "function": [
+        {
+          "baseline": {
+            "matched": 86,
+            "functions": 86,
+            "differences": [],
+            "unexpected_overloads": []
+          }
+        }
+      ],
+      "relation": [
+        {
+          "baseline": {
+            "matched": 57,
+            "relations": 57,
+            "differences": [],
+            "invalid_or_unready_indexes": 0
+          }
+        }
+      ],
+      "trigger": [
+        {
+          "baseline": {
+            "matched": 51,
+            "triggers": 51,
+            "unexpected": [],
+            "differences": []
+          }
+        }
+      ],
+      "restored": [
+        {
+          "observed_at": "2026-11-01 13:30:26.865275+00",
+          "new_relations_absent": true,
+          "cache_functions": 0,
+          "resolver_md5": "c030e33ab3223b60e6c187bbdeeee6b8",
+          "migration": [
+            {
+              "name": "leoflow_consultation_cache_v3_capacity_roundtrip_bf2f70d",
+              "version": "20261101133010"
+            }
+          ],
+          "nonterminal_jobs": 0
+        }
+      ]
+    }
+  },
+  "installed_off": {
+    "observed_at": "2026-11-01 13:31:09.152213+00",
+    "settings": {
+      "enabled": false,
+      "max_bytes": 8388608,
+      "singleton": true,
+      "target_ids": [],
+      "max_entries": 32,
+      "target_sectors": {},
+      "capture_enabled": false,
+      "approved_classes": []
+    },
+    "proven": true,
+    "paging_enabled": true,
+    "cache_entries": 0,
+    "resolver_md5": "1ec06e5c6b4fb7ff457b07415cd20bc6",
+    "migration": [
+      {
+        "name": "leoflow_consultation_cache_v3_capacity_off_bf2f70d",
+        "version": "20261101133057"
+      }
+    ]
+  },
+  "capture": {
+    "entries": 0,
+    "captured": [
+      {
+        "alias": "reader-001",
+        "actor_id": "ec9340d1-114f-4f11-a33b-7b796b609014",
+        "sector_id": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+        "target_id": "d457d08f-52a1-4685-98c4-2dd293981fb2",
+        "actor_class": {
+          "cell": "",
+          "role": "operator",
+          "cells": [
+            "cap100-20261030-run1-A-cut",
+            "cap100-20261030-run1-A-edge",
+            "cap100-20261030-run1-A-packaging",
+            "cap100-20261030-run1-A-separation"
+          ],
+          "active": true,
+          "global": false,
+          "sector": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+          "permissions": {
+            "view_order_consultation": true
+          },
+          "managed_cells": [
+            "cap100-20261030-run1-A-cut",
+            "cap100-20261030-run1-A-edge",
+            "cap100-20261030-run1-A-separation",
+            "cap100-20261030-run1-A-packaging"
+          ]
+        },
+        "own_visible": true,
+        "foreign_visible": false
+      },
+      {
+        "alias": "reader-051",
+        "actor_id": "f85a8c66-a17a-4d1e-b1c6-0e226e3c1fe5",
+        "sector_id": "245d5758-7f36-460b-a717-1eaaef2d9430",
+        "target_id": "f8bd774a-c920-45f4-b4d4-4cfaaa590cbc",
+        "actor_class": {
+          "cell": "",
+          "role": "operator",
+          "cells": [
+            "cap100-20261030-run1-B-cut",
+            "cap100-20261030-run1-B-edge",
+            "cap100-20261030-run1-B-packaging",
+            "cap100-20261030-run1-B-separation"
+          ],
+          "active": true,
+          "global": false,
+          "sector": "245d5758-7f36-460b-a717-1eaaef2d9430",
+          "permissions": {
+            "view_order_consultation": true
+          },
+          "managed_cells": [
+            "cap100-20261030-run1-B-cut",
+            "cap100-20261030-run1-B-edge",
+            "cap100-20261030-run1-B-separation",
+            "cap100-20261030-run1-B-packaging"
+          ]
+        },
+        "own_visible": true,
+        "foreign_visible": false
+      }
+    ],
+    "settings": {
+      "enabled": false,
+      "max_bytes": 8388608,
+      "target_ids": [],
+      "max_entries": 32,
+      "target_sectors": {},
+      "capture_enabled": false,
+      "approved_classes": []
+    },
+    "source_sha": "bf2f70d0e254ac10fa1afe033f6581ebc151afbe",
+    "project_ref": "smnsihksrhzbkhcbdjfu",
+    "paging_enabled": true,
+    "runtime_proven": true
+  },
+  "configuration_off": {
+    "entries": 0,
+    "captured": [
+      {
+        "alias": "reader-001",
+        "actor_id": "ec9340d1-114f-4f11-a33b-7b796b609014",
+        "sector_id": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+        "target_id": "d457d08f-52a1-4685-98c4-2dd293981fb2",
+        "actor_class": {
+          "cell": "",
+          "role": "operator",
+          "cells": [
+            "cap100-20261030-run1-A-cut",
+            "cap100-20261030-run1-A-edge",
+            "cap100-20261030-run1-A-packaging",
+            "cap100-20261030-run1-A-separation"
+          ],
+          "active": true,
+          "global": false,
+          "sector": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+          "permissions": {
+            "view_order_consultation": true
+          },
+          "managed_cells": [
+            "cap100-20261030-run1-A-cut",
+            "cap100-20261030-run1-A-edge",
+            "cap100-20261030-run1-A-separation",
+            "cap100-20261030-run1-A-packaging"
+          ]
+        },
+        "own_visible": true,
+        "foreign_visible": false
+      },
+      {
+        "alias": "reader-051",
+        "actor_id": "f85a8c66-a17a-4d1e-b1c6-0e226e3c1fe5",
+        "sector_id": "245d5758-7f36-460b-a717-1eaaef2d9430",
+        "target_id": "f8bd774a-c920-45f4-b4d4-4cfaaa590cbc",
+        "actor_class": {
+          "cell": "",
+          "role": "operator",
+          "cells": [
+            "cap100-20261030-run1-B-cut",
+            "cap100-20261030-run1-B-edge",
+            "cap100-20261030-run1-B-packaging",
+            "cap100-20261030-run1-B-separation"
+          ],
+          "active": true,
+          "global": false,
+          "sector": "245d5758-7f36-460b-a717-1eaaef2d9430",
+          "permissions": {
+            "view_order_consultation": true
+          },
+          "managed_cells": [
+            "cap100-20261030-run1-B-cut",
+            "cap100-20261030-run1-B-edge",
+            "cap100-20261030-run1-B-separation",
+            "cap100-20261030-run1-B-packaging"
+          ]
+        },
+        "own_visible": true,
+        "foreign_visible": false
+      }
+    ],
+    "settings": {
+      "enabled": false,
+      "max_bytes": 8388608,
+      "target_ids": [
+        "d457d08f-52a1-4685-98c4-2dd293981fb2",
+        "f8bd774a-c920-45f4-b4d4-4cfaaa590cbc"
+      ],
+      "max_entries": 32,
+      "target_sectors": {
+        "d457d08f-52a1-4685-98c4-2dd293981fb2": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+        "f8bd774a-c920-45f4-b4d4-4cfaaa590cbc": "245d5758-7f36-460b-a717-1eaaef2d9430"
+      },
+      "capture_enabled": false,
+      "approved_classes": [
+        {
+          "cell": "",
+          "role": "operator",
+          "cells": [
+            "cap100-20261030-run1-A-cut",
+            "cap100-20261030-run1-A-edge",
+            "cap100-20261030-run1-A-packaging",
+            "cap100-20261030-run1-A-separation"
+          ],
+          "active": true,
+          "global": false,
+          "sector": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+          "permissions": {
+            "view_order_consultation": true
+          },
+          "managed_cells": [
+            "cap100-20261030-run1-A-cut",
+            "cap100-20261030-run1-A-edge",
+            "cap100-20261030-run1-A-separation",
+            "cap100-20261030-run1-A-packaging"
+          ]
+        },
+        {
+          "cell": "",
+          "role": "operator",
+          "cells": [
+            "cap100-20261030-run1-B-cut",
+            "cap100-20261030-run1-B-edge",
+            "cap100-20261030-run1-B-packaging",
+            "cap100-20261030-run1-B-separation"
+          ],
+          "active": true,
+          "global": false,
+          "sector": "245d5758-7f36-460b-a717-1eaaef2d9430",
+          "permissions": {
+            "view_order_consultation": true
+          },
+          "managed_cells": [
+            "cap100-20261030-run1-B-cut",
+            "cap100-20261030-run1-B-edge",
+            "cap100-20261030-run1-B-separation",
+            "cap100-20261030-run1-B-packaging"
+          ]
+        }
+      ]
+    },
+    "source_sha": "bf2f70d0e254ac10fa1afe033f6581ebc151afbe",
+    "project_ref": "smnsihksrhzbkhcbdjfu",
+    "paging_enabled": true,
+    "runtime_proven": true
+  },
+  "activation": {
+    "active": {
+      "entries": 0,
+      "captured": [
+        {
+          "alias": "reader-001",
+          "actor_id": "ec9340d1-114f-4f11-a33b-7b796b609014",
+          "sector_id": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+          "target_id": "d457d08f-52a1-4685-98c4-2dd293981fb2",
+          "actor_class": {
+            "cell": "",
+            "role": "operator",
+            "cells": [
+              "cap100-20261030-run1-A-cut",
+              "cap100-20261030-run1-A-edge",
+              "cap100-20261030-run1-A-packaging",
+              "cap100-20261030-run1-A-separation"
+            ],
+            "active": true,
+            "global": false,
+            "sector": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+            "permissions": {
+              "view_order_consultation": true
+            },
+            "managed_cells": [
+              "cap100-20261030-run1-A-cut",
+              "cap100-20261030-run1-A-edge",
+              "cap100-20261030-run1-A-separation",
+              "cap100-20261030-run1-A-packaging"
+            ]
+          },
+          "own_visible": true,
+          "foreign_visible": false
+        },
+        {
+          "alias": "reader-051",
+          "actor_id": "f85a8c66-a17a-4d1e-b1c6-0e226e3c1fe5",
+          "sector_id": "245d5758-7f36-460b-a717-1eaaef2d9430",
+          "target_id": "f8bd774a-c920-45f4-b4d4-4cfaaa590cbc",
+          "actor_class": {
+            "cell": "",
+            "role": "operator",
+            "cells": [
+              "cap100-20261030-run1-B-cut",
+              "cap100-20261030-run1-B-edge",
+              "cap100-20261030-run1-B-packaging",
+              "cap100-20261030-run1-B-separation"
+            ],
+            "active": true,
+            "global": false,
+            "sector": "245d5758-7f36-460b-a717-1eaaef2d9430",
+            "permissions": {
+              "view_order_consultation": true
+            },
+            "managed_cells": [
+              "cap100-20261030-run1-B-cut",
+              "cap100-20261030-run1-B-edge",
+              "cap100-20261030-run1-B-separation",
+              "cap100-20261030-run1-B-packaging"
+            ]
+          },
+          "own_visible": true,
+          "foreign_visible": false
+        }
+      ],
+      "settings": {
+        "enabled": true,
+        "max_bytes": 8388608,
+        "target_ids": [
+          "d457d08f-52a1-4685-98c4-2dd293981fb2",
+          "f8bd774a-c920-45f4-b4d4-4cfaaa590cbc"
+        ],
+        "max_entries": 32,
+        "target_sectors": {
+          "d457d08f-52a1-4685-98c4-2dd293981fb2": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+          "f8bd774a-c920-45f4-b4d4-4cfaaa590cbc": "245d5758-7f36-460b-a717-1eaaef2d9430"
+        },
+        "capture_enabled": true,
+        "approved_classes": [
+          {
+            "cell": "",
+            "role": "operator",
+            "cells": [
+              "cap100-20261030-run1-A-cut",
+              "cap100-20261030-run1-A-edge",
+              "cap100-20261030-run1-A-packaging",
+              "cap100-20261030-run1-A-separation"
+            ],
+            "active": true,
+            "global": false,
+            "sector": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+            "permissions": {
+              "view_order_consultation": true
+            },
+            "managed_cells": [
+              "cap100-20261030-run1-A-cut",
+              "cap100-20261030-run1-A-edge",
+              "cap100-20261030-run1-A-separation",
+              "cap100-20261030-run1-A-packaging"
+            ]
+          },
+          {
+            "cell": "",
+            "role": "operator",
+            "cells": [
+              "cap100-20261030-run1-B-cut",
+              "cap100-20261030-run1-B-edge",
+              "cap100-20261030-run1-B-packaging",
+              "cap100-20261030-run1-B-separation"
+            ],
+            "active": true,
+            "global": false,
+            "sector": "245d5758-7f36-460b-a717-1eaaef2d9430",
+            "permissions": {
+              "view_order_consultation": true
+            },
+            "managed_cells": [
+              "cap100-20261030-run1-B-cut",
+              "cap100-20261030-run1-B-edge",
+              "cap100-20261030-run1-B-separation",
+              "cap100-20261030-run1-B-packaging"
+            ]
+          }
+        ]
+      },
+      "source_sha": "bf2f70d0e254ac10fa1afe033f6581ebc151afbe",
+      "project_ref": "smnsihksrhzbkhcbdjfu",
+      "paging_enabled": true,
+      "runtime_proven": true
+    },
+    "marker": {
+      "observed_at": "2026-11-01 13:32:27.476828+00",
+      "project_ref": "smnsihksrhzbkhcbdjfu",
+      "fixture_source_sha": "1383b71f4a5514e252989b5297e505c72f7f2771",
+      "payload_schema_sha": "1383b71f4a5514e252989b5297e505c72f7f2771",
+      "journal_source_sha": "1383b71f4a5514e252989b5297e505c72f7f2771",
+      "instrumentation_function_matches": true,
+      "instrumentation_trigger_matches": true,
+      "cache_proven": true,
+      "nonterminal_jobs": 0
+    },
+    "ci_proof": "leoflow-cache-ci-and-roundtrip-bf2f70d-20261101.json",
+    "source_head": "bf2f70d0e254ac10fa1afe033f6581ebc151afbe",
+    "production_changed": false
+  },
+  "first_cold": {
+    "diagnostic_case": "one-a",
+    "emptied_at": "2026-11-01 13:33:30.892955+00",
+    "derived_entries": 0
+  },
+  "first_actor_before": {
+    "proven": true,
+    "sector": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+    "entries": {
+      "rows": [],
+      "count": 0,
+      "all_current": null,
+      "current_count": 0,
+      "payload_bytes": 0
+    },
+    "lookups": {
+      "pieces": false,
+      "initial": false,
+      "missing": false,
+      "summary": false
+    },
+    "actor_id": "ec9340d1-114f-4f11-a33b-7b796b609014",
+    "auth_role": "authenticated",
+    "target_id": "d457d08f-52a1-4685-98c4-2dd293981fb2",
+    "scope_hash": "a1bcc3ffc21f69d4e3f37970fd3d2dea",
+    "actor_alias": "reader-001",
+    "observed_at": "2026-11-01T13:34:27.244392+00:00",
+    "current_user": "authenticated",
+    "scope_nonnull": true,
+    "diagnostic_case": "one-a",
+    "scope_authority": 5,
+    "target_eligible": true,
+    "scope_generation": 1,
+    "transaction_read_only": "on"
+  },
+  "capacity_certified": false,
+  "production_cache_enabled": false
+}

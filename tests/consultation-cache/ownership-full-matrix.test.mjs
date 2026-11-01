@@ -1,3 +1,5 @@
+import {cacheHotPathCandidate,assertInstalledHotPath} from './build-cache-hot-path.mjs';
+import {commonHotPathProof} from './hot-path-proof.mjs';
 import {proofPath} from './proof-paths.mjs';
 import assert from 'node:assert/strict';
 import {readFile,writeFile} from 'node:fs/promises';
@@ -5,12 +7,12 @@ import {createHash} from 'node:crypto';
 import {createRealRlsCoreFixture} from './leoflow-real-rls-core-seed.mjs';
 
 // Local derived-state proof only. Industrial mutation triggers remain omitted.
-const report={phase:'running',remote_calls:0,capacity_claim:false,industrial_write_equivalence:false,cases:[]};
+const report={phase:'running',remote_calls:0,capacity_claim:false,industrial_write_equivalence:false,cases:[],hot_path_fixtures:[]};
 const source=await readFile(new URL('./catalog/revision-trigger-catalog.json',import.meta.url),'utf8');
 report.trigger_catalog_sha256=createHash('sha256').update(source).digest('hex');
 const triggers=JSON.parse(source).triggers.filter(t=>/^consultation_revision_(insert|update|delete)_v2$/.test(t.name)&&t.definition.endsWith('EXECUTE FUNCTION private.track_consultation_revision_v2()'));
 assert.equal(triggers.length,51);
-const prototype=await readFile(new URL('./consultation-cache-workspace-candidate.sql',import.meta.url),'utf8');
+const hotPathCandidate=await cacheHotPathCandidate(),prototype=hotPathCandidate.sql;report.candidate_sha256=hotPathCandidate.candidate_sha256;
 report.prototype_sha256=createHash('sha256').update(prototype).digest('hex');
 const relation=process.env.LEOFLOW_LOCAL_EVIDENCE_RELATION||'production_entries';
 assert.ok(['production_entries','production_stage_readings','production_collection_events'].includes(relation));
@@ -57,7 +59,7 @@ for(const name of scenarios){
  }
 
   await call('private.start_consultation_projection_v2');await call('private.backfill_consultation_projection_v2',[1000]);await call('private.activate_consultation_paging_v2');
-  await c.db.exec(prototype);
+  await c.db.exec(prototype);result.hot_path=await assertInstalledHotPath(c.db);report.hot_path_fixtures.push(result.hot_path);
   const classes=[];for(const [user,sector]of[[c.actor,c.sector],[c.otherActor,c.otherSector]]){await c.scope(user,sector);classes.push(await call('private.consultation_cache_actor_class_v3'));}
   await c.owner();await c.db.query('UPDATE private.consultation_cache_settings_v3 SET target_ids=$1::uuid[],target_sectors=$2::jsonb,approved_classes=$3::jsonb',[[c.batch,cb],JSON.stringify({[c.batch]:c.sector,[cb]:c.otherSector}),JSON.stringify(classes)]);
   await call('private.consultation_cache_activate_v3');
@@ -114,6 +116,7 @@ for(const name of scenarios){
  console.log(JSON.stringify(result));
  if(process.exitCode)break;
 }
+if(!process.exitCode)report.hot_path=commonHotPathProof(report.hot_path_fixtures,{expectedHotPathSha:hotPathCandidate.hot_path_sha256});
 report.phase=process.exitCode?'failed':'local-evidence-ownership-full-matrix-pass';
 await writeFile(proofPath('ownership-full-matrix-result.json'),JSON.stringify(report,null,2)+'\n',{mode:0o600});
 console.log(JSON.stringify({phase:report.phase,pass:report.cases.filter(c=>c.status==='pass').length,total:report.cases.length}));

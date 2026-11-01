@@ -1,0 +1,108 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+
+const hash=(value,algorithm='sha256')=>createHash(algorithm).update(value).digest('hex');
+export const HISTORICAL_CANDIDATE_SHA256='b238557a78a7a0089610943558e1a7329b06562f8d765361bc37f3f1513eddb8';
+
+// Keep the full scope/catalog proof in the uncorrelated RLS initplan. The
+// correlated stamp read stays INVOKER and uses the revision table's own RLS.
+export const HOT_PATH_POLICY_SQL=`CREATE POLICY consultation_cache_read_v3 ON private.consultation_cache_entries_v3 FOR SELECT TO authenticated USING(
+ CASE WHEN private.consultation_cache_target_v3(consultation_cache_entries_v3.kind,consultation_cache_entries_v3.target_id)
+  AND consultation_cache_entries_v3.scope=(SELECT private.consultation_cache_scope_v3())
+ THEN consultation_cache_entries_v3.resource_prefix IS NOT NULL
+  AND consultation_cache_entries_v3.resource_prefix=(
+   coalesce((SELECT r.revision::text FROM private.consultation_resource_revisions_v2 r
+    WHERE r.kind=consultation_cache_entries_v3.kind AND r.target_id=consultation_cache_entries_v3.target_id),
+    CASE WHEN private.consultation_target_exists_v2(consultation_cache_entries_v3.kind,consultation_cache_entries_v3.target_id) THEN '0'::text END)
+   ||'.'||(consultation_cache_entries_v3.scope->>'authority')||'.'||(consultation_cache_entries_v3.scope->>'generation'))
+ ELSE false END);`;
+
+export const HOT_PATH_READ_BODY=`
+DECLARE result jsonb;before_scope jsonb;current_scope jsonb;actual_prefix text;actual_payload jsonb;normalized jsonb;
+BEGIN
+ normalized:=private.consultation_cache_args_v3(operation,request);
+ IF NOT private.consultation_cache_target_v3(kind,target_id) THEN RETURN private.consultation_cache_canonical_v3(operation,kind,target_id,normalized,expected_revision);END IF;
+ result:=private.consultation_cache_lookup_v3(operation,kind,target_id,normalized);
+ IF result IS NULL THEN
+  IF operation IN('pieces','missing') AND (private.consultation_cache_revision_v3(kind,target_id)->>'revision') IS DISTINCT FROM expected_revision THEN RAISE EXCEPTION 'CONSULTATION_REVISION_CHANGED' USING errcode='40001';END IF;
+  before_scope:=private.consultation_cache_scope_v3();
+  IF before_scope IS NULL OR pg_column_size(normalized)>1536 THEN RETURN private.consultation_cache_canonical_v3(operation,kind,target_id,normalized,expected_revision);END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended('consultation-cache-v3/'||kind||'/'||target_id,0));
+  result:=private.consultation_cache_lookup_v3(operation,kind,target_id,normalized);
+  IF result IS NULL THEN
+   current_scope:=private.consultation_cache_scope_v3();
+   IF current_scope IS DISTINCT FROM before_scope OR NOT private.consultation_cache_admit_v3(kind,target_id,0)
+   THEN RETURN private.consultation_cache_canonical_v3(operation,kind,target_id,normalized,expected_revision);END IF;
+   PERFORM private.consultation_cache_prune_v3(kind,target_id);
+   BEGIN
+    INSERT INTO private.consultation_cache_entries_v3(operation,kind,target_id,request) VALUES(operation,kind,target_id,normalized) ON CONFLICT DO NOTHING;
+   EXCEPTION WHEN SQLSTATE 'P0004' THEN RETURN private.consultation_cache_canonical_v3(operation,kind,target_id,normalized,expected_revision);
+   END;
+   -- A second command gets a fresh snapshot after publication. A stale fill
+   -- that raced a committed business mutation is invisible under its stamp.
+   result:=private.consultation_cache_lookup_v3(operation,kind,target_id,normalized);
+   IF result IS NULL THEN RETURN private.consultation_cache_canonical_v3(operation,kind,target_id,normalized,expected_revision);END IF;
+  END IF;
+ END IF;
+ IF operation IN('pieces','missing') AND result->>'revision' IS DISTINCT FROM expected_revision THEN RAISE EXCEPTION 'CONSULTATION_REVISION_CHANGED' USING errcode='40001';END IF;
+ RETURN result;
+END `;
+
+export const HOT_PATH_READ_SQL=`CREATE FUNCTION private.consultation_cache_read_v3(operation text,kind text,target_id uuid,request jsonb,expected_revision text DEFAULT NULL) RETURNS jsonb
+LANGUAGE plpgsql VOLATILE SECURITY INVOKER SET search_path=pg_catalog AS $f$${HOT_PATH_READ_BODY}$f$;`;
+export const HOT_PATH_REVISION_BODY=`
+BEGIN
+ RETURN public.get_order_consultation_revision_v2(kind,target_id);
+END `;
+export const HOT_PATH_REVISION_SQL=`CREATE FUNCTION private.consultation_cache_revision_v3(kind text,target_id uuid) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path=pg_catalog AS $f$${HOT_PATH_REVISION_BODY}$f$;`;
+export const HOT_PATH_SHA256=hash(HOT_PATH_POLICY_SQL+'\n'+HOT_PATH_READ_SQL+'\n'+HOT_PATH_REVISION_SQL);
+export const HOT_PATH_READ_BODY_MD5=hash(HOT_PATH_READ_BODY,'md5');
+export const HOT_PATH_REVISION_BODY_MD5=hash(HOT_PATH_REVISION_BODY,'md5');
+// Canonical pg_get_expr output from PostgreSQL17 under search_path=pg_catalog.
+export const HOT_PATH_POLICY_COMPILED_MD5='6d033b1d4461eeb7ceaa15add2362f9c';
+
+const policyPattern=/CREATE POLICY consultation_cache_read_v3 ON private\.consultation_cache_entries_v3[\s\S]*?;/g;
+const readPattern=/CREATE FUNCTION private\.consultation_cache_read_v3\([\s\S]*?\$f\$;/g;
+const revisionPattern=/CREATE FUNCTION private\.consultation_cache_revision_v3\([\s\S]*?\$f\$;/g;
+const one=(source,pattern,label)=>{const values=source.match(pattern)||[];assert.equal(values.length,1,'Expected exactly one '+label);return values[0];};
+export function assertHotPathSql(source){
+ assert.equal(one(source,policyPattern,'cache SELECT policy'),HOT_PATH_POLICY_SQL,'Candidate policy differs from shared hot path');
+ assert.equal(one(source,readPattern,'cache read function'),HOT_PATH_READ_SQL,'Candidate read RPC differs from shared hot path');
+ assert.equal(one(source,revisionPattern,'cache revision function'),HOT_PATH_REVISION_SQL,'Candidate revision RPC differs from shared hot path');
+ return HOT_PATH_SHA256;
+}
+export async function cacheHotPathCandidate(){
+ const source=await readFile(new URL('./consultation-cache-workspace-candidate.sql',import.meta.url),'utf8');
+ assert.equal(hash(source),HISTORICAL_CANDIDATE_SHA256,'Historical prototype changed');
+ const oldPolicy=one(source,policyPattern,'historical cache SELECT policy');
+ const oldRead=one(source,readPattern,'historical cache read function');
+ const oldRevision=one(source,revisionPattern,'historical cache revision function');
+ const sql=source.replace(oldPolicy,HOT_PATH_POLICY_SQL).replace(oldRead,HOT_PATH_READ_SQL).replace(oldRevision,HOT_PATH_REVISION_SQL);
+ assertHotPathSql(sql);
+ return{sql,hot_path_sha256:HOT_PATH_SHA256,candidate_sha256:hash(sql)};
+}
+
+// Native suites verify installed bodies and the canonical compiled policy, not
+// just the source selected by a fixture. The local GUC is only a deparse context;
+// it stores no proof, actor, scope, authorization decision or cached result.
+export async function assertInstalledHotPath(db){
+ const {rows}=await db.query(`WITH deparse_context AS MATERIALIZED(SELECT pg_catalog.set_config('search_path','pg_catalog',true) setting)
+ SELECT pg_catalog.md5(p.prosrc) AS read_body_md5,pg_catalog.md5(rev.prosrc) AS revision_body_md5,pg_catalog.md5(pg_catalog.pg_get_expr(pol.polqual,pol.polrelid)) AS policy_compiled_md5,
+  p.prosecdef=false AND p.provolatile='v' AND p.proconfig=ARRAY['search_path=pg_catalog']::text[] AS read_attributes_ok,
+  rev.prosecdef=false AND rev.provolatile='s' AND rev.proconfig=ARRAY['search_path=pg_catalog']::text[] AS revision_attributes_ok,
+  pol.polcmd='r' AND pol.polpermissive AND pol.polwithcheck IS NULL AND pol.polroles=ARRAY[(SELECT oid FROM pg_catalog.pg_roles WHERE rolname='authenticated')] AS policy_attributes_ok
+ FROM deparse_context,pg_catalog.pg_proc p,pg_catalog.pg_proc rev,pg_catalog.pg_policy pol
+ WHERE p.oid=pg_catalog.to_regprocedure('private.consultation_cache_read_v3(text,text,uuid,jsonb,text)')
+ AND rev.oid=pg_catalog.to_regprocedure('private.consultation_cache_revision_v3(text,uuid)')
+ AND pol.polrelid=pg_catalog.to_regclass('private.consultation_cache_entries_v3') AND pol.polname='consultation_cache_read_v3'`);
+ assert.equal(rows.length,1,'Shared hot path is not installed exactly once');
+ const row=rows[0];assert.equal(row.read_body_md5,HOT_PATH_READ_BODY_MD5,'Installed cache read body differs from shared candidate');
+ assert.equal(row.revision_body_md5,HOT_PATH_REVISION_BODY_MD5,'Installed cache revision body differs from shared candidate');
+ assert.equal(row.policy_compiled_md5,HOT_PATH_POLICY_COMPILED_MD5,'Installed cache SELECT policy differs from shared candidate');
+ assert.equal(row.read_attributes_ok,true,'Cache read must retain INVOKER, VOLATILE and fixed search_path');
+ assert.equal(row.revision_attributes_ok,true,'Cache revision must retain INVOKER, STABLE and fixed search_path');
+ assert.equal(row.policy_attributes_ok,true,'Cache SELECT policy scope/command changed');
+ return{hot_path_sha256:HOT_PATH_SHA256,read_body_md5:row.read_body_md5,revision_body_md5:row.revision_body_md5,policy_compiled_md5:row.policy_compiled_md5};
+}

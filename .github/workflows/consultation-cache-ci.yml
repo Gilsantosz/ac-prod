@@ -65,9 +65,11 @@ jobs:
         with: { node-version: 22 }
       - uses: actions/download-artifact@v4
         with:
-          pattern: consultation-cache-maintenance-*
+          pattern: consultation-cache-*
           path: ${{ runner.temp }}/maintenance-coverage
-      - run: node tests/consultation-cache/check-maintenance-coverage.mjs '${{ runner.temp }}/maintenance-coverage' '${{ github.sha }}'
+      - run: |
+          node --test tests/consultation-cache/hot-path-proof.test.mjs tests/consultation-cache/maintenance-coverage.test.mjs tests/consultation-cache/native-hot-path-coverage.test.mjs
+          node tests/consultation-cache/check-maintenance-coverage.mjs '${{ runner.temp }}/maintenance-coverage' '${{ github.sha }}'
       - uses: actions/upload-artifact@v4
         if: always()
         with:

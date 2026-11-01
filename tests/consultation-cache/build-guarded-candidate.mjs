@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import {readFile,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
+import {cacheHotPathCandidate,assertHotPathSql} from './build-cache-hot-path.mjs';
 export async function guardedCandidate(){
- const source=await readFile(new URL('./consultation-cache-workspace-candidate.sql',import.meta.url),'utf8');
- assert.equal(createHash('sha256').update(source).digest('hex'),'b238557a78a7a0089610943558e1a7329b06562f8d765361bc37f3f1513eddb8');
+ const {sql:source}=await cacheHotPathCandidate();
  const helper=`CREATE FUNCTION private.consultation_cache_semantic_v3(document jsonb) RETURNS jsonb
 LANGUAGE plpgsql IMMUTABLE SECURITY INVOKER SET search_path=pg_catalog AS $f$
 BEGIN
@@ -26,6 +26,7 @@ END $f$;
  assert.equal(result.split(before).length,2);
  result=result.replace(before,"BEGIN\n IF (SELECT md5(prosrc) FROM pg_proc WHERE oid='private.consultation_cache_semantic_v3(jsonb)'::regprocedure) IS DISTINCT FROM '"+helperMd5+"' THEN RAISE EXCEPTION 'CONSULTATION_CACHE_DEPLOYMENT_DRIFT';END IF;\n IF NOT EXISTS(SELECT 1 FROM private.consultation_cache_contract_v3 WHERE singleton AND expected IS NOT NULL AND private.consultation_cache_semantic_v3(expected)=private.consultation_cache_semantic_v3(private.consultation_cache_catalog_v3())) THEN RAISE EXCEPTION 'CONSULTATION_CACHE_DEPLOYMENT_DRIFT';END IF;\n IF (SELECT array_agg(tgname ORDER BY tgname) FROM pg_trigger WHERE tgrelid='private.consultation_cache_entries_v3'::regclass AND NOT tgisinternal)");
  result+='\n-- Installation seals only this known candidate, while flags remain OFF.\nUPDATE private.consultation_cache_contract_v3 SET expected=private.consultation_cache_catalog_v3() WHERE singleton;\n';
+ assertHotPathSql(result);
  return result;
 }
 if(process.argv[1]===fileURLToPath(import.meta.url)){

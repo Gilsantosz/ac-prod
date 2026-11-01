@@ -129,7 +129,16 @@ BEGIN
  SELECT coalesce((SELECT revision::text FROM private.consultation_resource_revisions_v2 r WHERE r.kind=$1 AND r.target_id=$2),'0')||'.'||(actual_scope->>'authority')||'.'||(actual_scope->>'generation') INTO actual_prefix;
  DELETE FROM private.consultation_cache_entries_v3 c WHERE c.kind=$1 AND c.target_id=$2 AND c.resource_prefix IS DISTINCT FROM actual_prefix;
 END $f$;
-CREATE POLICY consultation_cache_read_v3 ON private.consultation_cache_entries_v3 FOR SELECT TO authenticated USING(CASE WHEN private.consultation_cache_target_v3(kind,target_id) AND scope=(SELECT private.consultation_cache_scope_v3()) THEN private.consultation_cache_entry_current_v3(kind,target_id,resource_prefix,scope) ELSE false END);
+CREATE POLICY consultation_cache_read_v3 ON private.consultation_cache_entries_v3 FOR SELECT TO authenticated USING(
+ CASE WHEN private.consultation_cache_target_v3(consultation_cache_entries_v3.kind,consultation_cache_entries_v3.target_id)
+  AND consultation_cache_entries_v3.scope=(SELECT private.consultation_cache_scope_v3())
+ THEN consultation_cache_entries_v3.resource_prefix IS NOT NULL
+  AND consultation_cache_entries_v3.resource_prefix=(
+   coalesce((SELECT r.revision::text FROM private.consultation_resource_revisions_v2 r
+    WHERE r.kind=consultation_cache_entries_v3.kind AND r.target_id=consultation_cache_entries_v3.target_id),
+    CASE WHEN private.consultation_target_exists_v2(consultation_cache_entries_v3.kind,consultation_cache_entries_v3.target_id) THEN '0'::text END)
+   ||'.'||(consultation_cache_entries_v3.scope->>'authority')||'.'||(consultation_cache_entries_v3.scope->>'generation'))
+ ELSE false END);
 CREATE POLICY consultation_cache_insert_v3 ON private.consultation_cache_entries_v3 FOR INSERT TO authenticated WITH CHECK(scope=(SELECT private.consultation_cache_scope_v3()));
 
 CREATE FUNCTION private.consultation_cache_args_v3(operation text,request jsonb) RETURNS jsonb
@@ -201,10 +210,7 @@ LANGUAGE sql STABLE SECURITY INVOKER SET search_path=pg_catalog AS $f$
 $f$;
 CREATE FUNCTION private.consultation_cache_revision_v3(kind text,target_id uuid) RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path=pg_catalog AS $f$
-DECLARE prefix text;
 BEGIN
- SELECT c.resource_prefix INTO prefix FROM private.consultation_cache_entries_v3 c WHERE c.kind=$1 AND c.target_id=$2 AND c.resource_prefix IS NOT NULL LIMIT 1;
- IF prefix IS NOT NULL THEN RETURN jsonb_build_object('version',2,'found',true,'sector_id',private.ws_requested_sector(),'revision',private.consultation_cache_token_v3(prefix));END IF;
  RETURN public.get_order_consultation_revision_v2(kind,target_id);
 END $f$;
 CREATE FUNCTION private.consultation_cache_read_v3(operation text,kind text,target_id uuid,request jsonb,expected_revision text DEFAULT NULL) RETURNS jsonb
@@ -213,9 +219,9 @@ DECLARE result jsonb;before_scope jsonb;current_scope jsonb;actual_prefix text;a
 BEGIN
  normalized:=private.consultation_cache_args_v3(operation,request);
  IF NOT private.consultation_cache_target_v3(kind,target_id) THEN RETURN private.consultation_cache_canonical_v3(operation,kind,target_id,normalized,expected_revision);END IF;
- IF operation IN('pieces','missing') AND (private.consultation_cache_revision_v3(kind,target_id)->>'revision') IS DISTINCT FROM expected_revision THEN RAISE EXCEPTION 'CONSULTATION_REVISION_CHANGED' USING errcode='40001';END IF;
  result:=private.consultation_cache_lookup_v3(operation,kind,target_id,normalized);
  IF result IS NULL THEN
+  IF operation IN('pieces','missing') AND (private.consultation_cache_revision_v3(kind,target_id)->>'revision') IS DISTINCT FROM expected_revision THEN RAISE EXCEPTION 'CONSULTATION_REVISION_CHANGED' USING errcode='40001';END IF;
   before_scope:=private.consultation_cache_scope_v3();
   IF before_scope IS NULL OR pg_column_size(normalized)>1536 THEN RETURN private.consultation_cache_canonical_v3(operation,kind,target_id,normalized,expected_revision);END IF;
   PERFORM pg_advisory_xact_lock(hashtextextended('consultation-cache-v3/'||kind||'/'||target_id,0));

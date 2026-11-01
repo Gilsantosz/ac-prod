@@ -1,3 +1,5 @@
+import {cacheHotPathCandidate,assertInstalledHotPath} from './build-cache-hot-path.mjs';
+import {commonHotPathProof} from './hot-path-proof.mjs';
 import assert from 'node:assert/strict';
 import {readFile,writeFile} from 'node:fs/promises';
 import {proofPath} from './proof-paths.mjs';
@@ -33,13 +35,13 @@ try{
  const templates=triggers.filter(t=>t.definition.includes('ON public.production_entries '));assert.equal(templates.length,3);
  for(const table of ['private.ws_edges','private.ws_relations','private.sector_access_control','private.external_packaging_evidence'])for(const t of templates)await c.db.exec(t.definition.replace('ON public.production_entries ','ON '+table+' '));
  await call('private.start_consultation_projection_v2');await call('private.backfill_consultation_projection_v2',[1000]);await call('private.activate_consultation_paging_v2');
- await c.db.exec(await readFile(new URL('./consultation-cache-workspace-candidate.sql',import.meta.url),'utf8'));
+ const hotPathCandidate=await cacheHotPathCandidate();report.candidate_sha256=hotPathCandidate.candidate_sha256;await c.db.exec(hotPathCandidate.sql);report.hot_path=await assertInstalledHotPath(c.db);report.hot_path_fixtures=[report.hot_path];
  const classes=[];for(const [user,sector]of[[c.actor,c.sector],[c.otherActor,c.otherSector]]){await c.scope(user,sector);classes.push(await call('private.consultation_cache_actor_class_v3'));}
  await c.owner();await c.db.query('UPDATE private.consultation_cache_settings_v3 SET target_ids=$1::uuid[],target_sectors=$2::jsonb,approved_classes=$3::jsonb',[[c.batch,c.otherBatch],JSON.stringify({[c.batch]:c.sector,[c.otherBatch]:c.otherSector}),JSON.stringify(classes)]);
  const original=await c.value("SELECT pg_get_functiondef('private.consultation_cache_canonical_v3(text,text,uuid,jsonb,text)'::regprocedure)");
  const marker='BEGIN\n CASE operation';assert.equal(original.split(marker).length,2);
  const timed=original.replace(marker,"BEGIN\n IF current_setting('test.cache_pause',true)='on' THEN PERFORM pg_advisory_xact_lock(913039108::bigint); END IF;\n CASE operation");
- await c.db.exec(timed);report.instrumentation='Only a deterministic advisory pause in the local cache canonical wrapper; captured Auth/RLS/canonical SQL unchanged';
+ await c.db.exec(timed);report.hot_path_fixtures.push(await assertInstalledHotPath(c.db));report.hot_path=commonHotPathProof(report.hot_path_fixtures,{expectedHotPathSha:hotPathCandidate.hot_path_sha256});report.instrumented_canonical_body_md5=await c.value("SELECT md5(prosrc) FROM pg_proc WHERE oid='private.consultation_cache_canonical_v3(text,text,uuid,jsonb,text)'::regprocedure");report.instrumentation='Only a deterministic advisory pause in the local cache canonical wrapper; captured Auth/RLS/canonical SQL unchanged';
  for(const type of ['order-entry-update','evidence-ownership-update','machine-ownership-update','control-update','control-insert','control-delete','graph-edge-insert','graph-edge-update','graph-edge-delete','relation-insert','relation-update','relation-delete']) for(const operation of ['initial','summary','pieces','missing']){
   const row={type,operation,status:'running'};report.races.push(row);report.phase=type;
   await b.query("UPDATE public.production_entries SET cell='CELL_A' WHERE id=$1",[entry]);
