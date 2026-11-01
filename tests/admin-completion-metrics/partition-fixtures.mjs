@@ -37,3 +37,14 @@ export function batchPart(manifest,batchId,metrics,{observedSources,decimal}={})
   scope_token:manifest.batches.find(batch=>batch.id===batchId)?.scope,observed_sources:sources,
   edge_meters_decimal:decimal??(metrics.coverage.edge_meters===null?null:String(metrics.coverage.edge_meters)),metrics};
 }
+
+// Isolated KPI/theme pages use no audit facts. Retain the real client and queue;
+// intercept this read contract and abort every other database request.
+export function emptyDashboardAuditHttpFixture(route){
+ const request=route.request(),url=new URL(request.url());
+ if(url.pathname==='/rest/v1/rpc/get_dashboard_external_completion_manifest_v2'&&request.method()==='POST'){
+  const args=request.postDataJSON();
+  return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(batchManifest({from:args.p_from,to:args.p_to,batchIds:[]}))});
+ }
+ return route.abort();
+}

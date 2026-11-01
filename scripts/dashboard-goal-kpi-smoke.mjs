@@ -5,6 +5,7 @@ import { createServer } from 'node:http';
 import { build } from 'vite';
 import { chromium } from 'playwright';
 import ExcelJS from 'exceljs';
+import {emptyDashboardAuditHttpFixture} from '../tests/admin-completion-metrics/partition-fixtures.mjs';
 
 // Real Dashboard, queries, KPI components, charts and export engine.
 // Only remote data/auth/layout persistence and unrelated lot polling are stubbed.
@@ -28,7 +29,7 @@ await stub('@/hooks/useDashboardLayout', 'export const useDashboardLayout=(ids)=
 await stub('@/hooks/useLowEfficiencyAlert', 'export const useLowEfficiencyAlert=()=>({open:false,alerts:[],dismiss:()=>{}});');
 await stub('@/hooks/usePerformanceAlert', 'export const usePerformanceAlert=()=>{};');
 await stub('@/hooks/useEfficiencyDropAlert', 'export const useEfficiencyDropAlert=()=>{};');
-await stub('@/components/dashboard/GeneralLotProgressPanel', 'export default function UnrelatedLotFixture(){return null;}');
+await stub('@/components/dashboard/GeneralLotProgressPanel', `export {canShowOperationalLotProgress} from ${JSON.stringify(path.join(repo,'src/components/dashboard/GeneralLotProgressPanel.jsx'))}; export default function UnrelatedLotFixture(){return null;}`);
 await stub('@/lib/dashboardData', `
 const day = '2026-09-21';
 const row = {date:day,cell:'Bordo',shift:'1º Turno',hour:'14:00',metric_unit:'meters',target:0,scrap:0,downtime:0,approval_status:'valid'};
@@ -58,6 +59,9 @@ let server, browser;
 const results=[];
 try {
   process.env.VITE_APP_BASE='/ac-prod/';
+  // Keep the real CSP allowlist; every request is fulfilled/aborted locally.
+  process.env.VITE_SUPABASE_URL='https://uozuzdfvnufsjsonswag.supabase.co';
+  process.env.VITE_SUPABASE_ANON_KEY='sb_publishable_fixture';
   await build({configFile:path.join(repo,'vite.config.js'),root,publicDir:path.join(repo,'public'),resolve:{alias:aliases},build:{outDir:out,emptyOutDir:true},logLevel:'warn'});
   server=createServer(async(req,res)=>{
     const pathname=decodeURIComponent(new URL(req.url,'http://localhost').pathname);
@@ -73,13 +77,14 @@ try {
   browser=await chromium.launch();
   for(const width of [390,1280]){
     const context=await browser.newContext({viewport:{width,height:1000},acceptDownloads:true});
-    await context.route('**/*.supabase.co/**',route=>route.abort());
+    await context.route('**/*.supabase.co/**',emptyDashboardAuditHttpFixture);
     const page=await context.newPage();
     const pageErrors=[];
     page.on('pageerror',error=>pageErrors.push(error.message));
     await page.goto(`http://127.0.0.1:${server.address().port}/ac-prod/`);
     await page.getByLabel('Data do painel').fill('2026-09-21');
     await page.waitForFunction(()=>document.querySelector('[data-kpi="target"]')?.textContent.includes('3.000'));
+    await page.waitForFunction(()=>document.querySelector('[data-kpi="attainment"]')?.textContent.includes('33,3%'));
     const kpi=(field)=>page.locator(`[data-kpi="${field}"]`);
     assert.match(await kpi('produced').innerText(),/1\.000/);
     assert.match(await kpi('attainment').innerText(),/33,3%/);
@@ -144,6 +149,8 @@ try {
     await noOverflow();
     await page.locator('[data-testid="executive-kpis"]').screenshot({path:path.join(artifacts,`pecas-${width}.png`)});
     // Annual filter uses per-date goal history and keeps the single export menu.
+    await page.getByRole('combobox',{name:'Período do painel'}).click();
+    await page.getByRole('option',{name:'Ano',exact:true}).click();
     await page.getByRole('combobox',{name:'Filtro de ano'}).click();
     await page.getByRole('option',{name:'Resumo anual · 2026'}).click();
     await page.getByText('Resumo Anual de Produção — 2026',{exact:true}).waitFor();
@@ -155,6 +162,12 @@ try {
   }
   await writeFile(path.join(artifacts,'results.json'),JSON.stringify(results,null,2));
   console.log('DASHBOARD_GOAL_KPI_PASS',JSON.stringify(results));
+}catch(error){
+  for(const context of browser?.contexts()||[])for(const page of context.pages()){
+    console.error('DASHBOARD_GOAL_FAILURE',JSON.stringify(await page.evaluate(()=>({text:document.body.innerText.slice(0,3500),queries:window.goalQueryClient?.getQueryCache().getAll().map(q=>({key:q.queryKey,status:q.state.status,fetch:q.state.fetchStatus,error:q.state.error?.message}))}))));
+    await page.screenshot({path:path.join(artifacts,'failure.png'),fullPage:true});
+  }
+  throw error;
 }finally{
   await browser?.close();
   if(server)await new Promise(resolve=>server.close(resolve));

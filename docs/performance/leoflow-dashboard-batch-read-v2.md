@@ -31,6 +31,10 @@ O ensaio PostgreSQL17 local com2 lotes de3500 peças,3500 apontamentos aprovados
 
 Rollback operacional: primeiro publicar um revert validado do cliente para a consulta v1 pelo fluxo oficial; só então executar o rollback aditivo do banco. O rollback SQL exige os hashes/ACL/configurações esperados e não usaCASCADE, não remove dados nem altera a função v1.
 
+As provas de metas/Excel/recuperação e visão anual passaram em390/1280px. As de setor/revogação/edição e modoTV passaram em390/1280/1920px, temas claro/escuro e todas as páginasTV. As fixtures reutilizam a função real de autorização, respondem com manifesto vazio auditável e abortam as demais chamadas de banco; a CSP permanece a do produto. Resultados sanitizados estão na mesma pasta de evidência.
+
+O CI PostgreSQL17 do PR293, job124730943759, repetiu a prova nativa comPASS: v1 6137ms, ciclo4061ms, cada request100–1965ms. Os demais checks devem ser confirmados para o SHA final após o ajuste das fixtures.
+
 ## Estado durável
 
 Fontes, planos, falhas e logs locais estão no diretório privado `leoflow-production-history-20261101` sob a raiz de visualizações deste chat. Os protótipos SQL são experimentais e estão fora de migrations. A prova anterior de RLS/cache está congelada em `leoflow-real-core-cache-proof-20261101T0053Z.tar.gz`, SHA256 `77cca3d8513cca801d084bdeff781af5ed02f5bc709be5ecd9b9e93831dcd829`.

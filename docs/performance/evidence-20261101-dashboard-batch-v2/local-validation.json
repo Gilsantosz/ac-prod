@@ -17,5 +17,8 @@
   "migration_sha256": "546a09612a759c238f8652831963dc8285ee371ce4a22be449dc267e6b7b5261",
   "marker_body_md5": "dad937f53e80b5aa50c7e12c2e73534f",
   "build": "PASS",
-  "build_flags": "Public placeholders; new capacity/consumer flags OFF"
+  "build_flags": "Public placeholders; new capacity/consumer flags OFF",
+  "goal_kpi_browser": "PASS:390/1280px, Excel values reopened, goal invalidation/failure/recovery, pieces/meters, annual view",
+  "sector_tv_browser": "PASS:390/1280px, revocation and sector editing;1920px TV pages; light/dark and mobile editor",
+  "csp": "Production CSP preserved; public fixture key; all database requests fulfilled or aborted locally"
 }
