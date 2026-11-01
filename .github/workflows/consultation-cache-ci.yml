@@ -1,0 +1,55 @@
+name: Consultation cache native regression
+on:
+  pull_request:
+    branches: [main]
+    paths: ['tests/consultation-cache/**', 'tests/hr/postgres-client.mjs', 'supabase/migrations/*consultation_cache*', 'supabase/rollbacks/*consultation_cache*', '.github/workflows/consultation-cache-ci.yml']
+  push:
+    branches: [main]
+    paths: ['tests/consultation-cache/**', 'tests/hr/postgres-client.mjs', 'supabase/migrations/*consultation_cache*', 'supabase/rollbacks/*consultation_cache*', '.github/workflows/consultation-cache-ci.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    name: Native cache ${{ matrix.suite }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [ownership, configuration, scaled, late-fill, maintenance, auxiliary, guards, guarded, unmapped]
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: hr_test_owner
+          POSTGRES_DB: postgres
+          POSTGRES_PASSWORD: cache-fixture-only
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U hr_test_owner -d postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v6
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Verify fixture metadata and owned native PostgreSQL
+        run: |
+          psql --version
+          node tests/consultation-cache/build-guarded-candidate.mjs --check
+          node tests/consultation-cache/build-staging-release.mjs --check
+          node tests/consultation-cache/check-catalog.mjs
+          node tests/consultation-cache/run-all.mjs --suite '${{ matrix.suite }}'
+        env:
+          HR_TEST_PGHOST: localhost
+          HR_TEST_PGPORT: '5432'
+          HR_TEST_PGUSER: hr_test_owner
+          HR_TEST_PGDATABASE: hr_fixture
+          HR_TEST_PGPASSWORD: cache-fixture-only
+          LEOFLOW_CACHE_PROOF_OUTPUT: ${{ runner.temp }}/consultation-cache-${{ matrix.suite }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: consultation-cache-${{ matrix.suite }}
+          path: ${{ runner.temp }}/consultation-cache-${{ matrix.suite }}/
+          retention-days: 14

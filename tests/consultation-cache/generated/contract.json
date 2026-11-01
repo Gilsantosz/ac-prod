@@ -1,0 +1,20 @@
+{
+  "purpose": "Staging candidate only; current production app unchanged",
+  "project_ref": "smnsihksrhzbkhcbdjfu",
+  "parent_project_ref": "uozuzdfvnufsjsonswag",
+  "guarded_candidate_sha256": "fb10be24c05d21b1f8674b73c3d78edd72af2151b4b2671731adfa589edf8ac3",
+  "install_sha256": "e93d384af1936cb21c4f2ff776ff64558a7973a3e4958a1fb9c807e4adf9b5c9",
+  "rollback_sha256": "1fb3670fe5c91c7f2fe5d78e59900f9c9236e158d6a2f2cecd693d7e18cf4d53",
+  "baseline_functions": 86,
+  "baseline_relations": 57,
+  "baseline_triggers": 51,
+  "role_flags": 34,
+  "memberships": 28,
+  "resolver_body_md5": "1ec06e5c6b4fb7ff457b07415cd20bc6",
+  "resolver_source_sha256": "8221dafd7fa273d1973ef5f363e487ac4198176f0115b83e4b6545b1d44184e1",
+  "new_functions": 27,
+  "extra_revision_triggers": 12,
+  "new_cache_invalidation_triggers": 84,
+  "installed_flags": "OFF",
+  "remote_application": false
+}

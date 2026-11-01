@@ -1,0 +1,10 @@
+{
+  "purpose": "Captured metadata only; no business or Auth service rows, credentials or keys",
+  "files": {
+    "catalog/leoflow-cache-proof-dependency-config.json": "d166b1f7d740ba36d4fbe88464cfbcf583bf4382a769a989e6ac4bbbab3bfa79",
+    "catalog/leoflow-real-rls-schema-complete.json": "daed12a45678f5988a1db601db58b503e4c95d4875f7fd072d6c015f75fa729b",
+    "catalog/leoflow-real-rls-workspace-relations.json": "4ff678ba5e8d8a085ac308dbde8e14cbf37af3337c09dbe08cb3fc8124a146bf",
+    "catalog/revision-trigger-catalog.json": "584bea2d5e5df4e12be6570b3ac00deec6084474455294c43fd670e0a7948275",
+    "catalog/leoflow-real-rls-functions-with-policies.json": "ffb48ee0359d3ce2acbfd90bc8198bc675b9136e49e9df307a1a05c964fce40f"
+  }
+}

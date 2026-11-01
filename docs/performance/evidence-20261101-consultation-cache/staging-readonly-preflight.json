@@ -1,0 +1,31 @@
+{
+  "project_ref": "smnsihksrhzbkhcbdjfu",
+  "parent_project_ref": "uozuzdfvnufsjsonswag",
+  "branch": "capacity-test",
+  "at": "2026-11-01T05:10:24.697114+00:00",
+  "read_only": true,
+  "cache_installed": false,
+  "function_guard": {
+    "matched": 86,
+    "functions": 86,
+    "differences": [],
+    "unexpected_overloads": []
+  },
+  "relation_guard": {
+    "matched": 57,
+    "relations": 57,
+    "differences": [],
+    "invalid_or_unready_indexes": 0
+  },
+  "trigger_guard": {
+    "matched": 51,
+    "triggers": 51,
+    "unexpected": [],
+    "differences": []
+  },
+  "role_flags_matched": 34,
+  "membership_options_matched": 28,
+  "authenticated_effective": [
+    "authenticated"
+  ]
+}

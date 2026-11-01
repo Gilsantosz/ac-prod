@@ -1,0 +1,81 @@
+{
+  "status": "PASS",
+  "guarded_candidate_sha256": "fb10be24c05d21b1f8674b73c3d78edd72af2151b4b2671731adfa589edf8ac3",
+  "baseline_resolver_md5": "39eef1a01aa93910f0672c6016bf21ba",
+  "checks": [
+    {
+      "case": "complete-installer-rejects-partial-native-schema-before-DDL",
+      "status": "PASS"
+    },
+    {
+      "case": "compiled27-functions-match-full-manifest",
+      "status": "PASS"
+    },
+    {
+      "case": "all84-invalidation-and2-entry-triggers-match-manifest",
+      "status": "PASS"
+    },
+    {
+      "case": "installation-is-sealed-with-flags-off",
+      "status": "PASS"
+    },
+    {
+      "case": "sealed-cold-warm-all4-dtos-2actors-equal",
+      "status": "PASS"
+    },
+    {
+      "case": "authorization-function-body-rejects-owner-rearm-and-rolls-back",
+      "status": "PASS"
+    },
+    {
+      "case": "function-search-path-rejects-owner-rearm-and-rolls-back",
+      "status": "PASS"
+    },
+    {
+      "case": "production-rls-off-rejects-owner-rearm-and-rolls-back",
+      "status": "PASS"
+    },
+    {
+      "case": "payload-update-grant-rejects-owner-rearm-and-rolls-back",
+      "status": "PASS"
+    },
+    {
+      "case": "cache-trigger-disabled-rejects-owner-rearm-and-rolls-back",
+      "status": "PASS"
+    },
+    {
+      "case": "unexpected-trigger-rejects-owner-rearm-and-rolls-back",
+      "status": "PASS"
+    },
+    {
+      "case": "semantic-helper-replaced-rejects-owner-rearm-and-rolls-back",
+      "status": "PASS"
+    },
+    {
+      "case": "missing-trusted-seal-rejects-owner-rearm-and-rolls-back",
+      "status": "PASS"
+    },
+    {
+      "case": "identical-function-recreate-rearms-only-same-semantics",
+      "status": "PASS"
+    },
+    {
+      "case": "identical-trigger-restore-rearms-only-same-semantics",
+      "status": "PASS"
+    },
+    {
+      "case": "ANALYZE private.consultation_cache_entries_v3",
+      "status": "PASS"
+    },
+    {
+      "case": "VACUUM private.consultation_cache_entries_v3",
+      "status": "PASS"
+    }
+  ],
+  "roles": 34,
+  "membership_options": 28,
+  "all_clusters_stopped": true,
+  "remote_calls": 0,
+  "capacity_claim": false,
+  "note": "Final resolver1ec06e is separate; official final-source CI is required."
+}

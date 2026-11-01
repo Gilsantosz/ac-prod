@@ -1,0 +1,42 @@
+# Provas nativas do cache de consultas do LeoFlow
+
+O produto de destino é `https://leoflow.net`, repositório `Gilsantosz/ac-prod`, Worker `ac-prod2`. Estes scripts exercitam um candidato local; não instalam ou ativam recursos no Supabase. GO100 exige depois os gates HTTP e o ensaio misto do mesmo SHA.
+
+O catálogo contém somente metadados capturados:86 funções,57 relações,125 policies,34 papéis e o grafo de autorização. As funções reais de Auth, views e policies de leitura são restauradas; os registros e claims são sintéticos. O bootstrap usa privilégios temporários somente para criar a fixture e restaura os atributos dos34 papéis, as28 memberships com opções ADMIN/INHERIT/SET e o dono do banco antes de inserir/consultar. A herança efetiva de `authenticated` deve conter somente o próprio papel. Os leitores executam como `authenticator`/`authenticated`; o escritor executa como `postgres` sem SUPERUSER e com BYPASSRLS, conforme o recorte capturado. O observador das corridas usa o transporte da fixture somente para enxergar a espera.
+
+O bootstrap omite24 FKs para dependências externas,1 constraint trigger industrial e os índices que não são de constraints. As provas não certificam escritas industriais ou paridade integral das57 relações nativas. O guard de relações testa dois objetos completos com os mesmos hashes imutáveis usados no preflight real de57 relações/125 policies. Os guards completos são para leitura/validação na homologação real.
+
+O candidato SQL permanece com `enabled=false` e `capture_enabled=false` após a instalação local. Os testes autorizam explicitamente alvos/classes sintéticos e só então ativam a fixture. O arquivo é experimental e fica fora de `supabase/migrations`; sua presença no repositório não autoriza um deploy automático de banco.
+
+| Suite | Critério |
+| --- | --- |
+| `ownership` |12 casos de posse I/U/D/OLD-NEW,4 respostas,2 atores e recurso independente |
+| `configuration` |9 casos I/U/D de controle, grafo e `ws_relations`,4 respostas,2 atores |
+| `scaled` |38 verificações com1.000/20.000 peças, composição exata e ator independente |
+| `late-fill` |48 corridas:4 respostas×12 mutações; tokens antigos rejeitados e publicação atrasada protegida |
+| `maintenance` |38 verificações: manutenção, tentativa de alterar payload,21 TRUNCATEs com rollback, reversão integral e reaplicação OFF |
+| `auxiliary` |32 pares canônico/cache: evidência CSV e posse de volume,4 respostas,2 atores, antes/depois |
+| `unmapped` |4 mudanças de posse sem mapeamento específico,64 pares de DTOs e invalidação global conservadora |
+| `guarded` |17 verificações de reativação com catálogo previamente selado e manifesto completo dos27 novos helpers/APIs |
+| `guards` |81 verificações:27 de funções,36 de relações,18 de triggers, incluindo rollback e índice inválido |
+
+As respostas são comparadas integralmente, exceto o relógio `as_of`. Erros usam SQLSTATE e a mensagem primária; CONTEXT diagnóstico pode diferir entre wrappers. Uma página com revisão obsoleta aborta com40001 e seu INSERT de cache é revertido na mesma transação. Os TRUNCATEs usam savepoints por RPC para comparar erros sem contaminar as chamadas seguintes. O rollback exige o mesmo catálogo semântico instalado e restaura funções, ACL/RLS, views, colunas, constraints, índices e triggers, sem alterar registros de negócio da fixture.
+
+É necessário Node e PostgreSQL17 (`initdb`, `pg_ctl`, `psql`). O modo local cria clusters próprios em `/private/tmp`, só com Unix socket e TCP desativado, e encerra cada um ao terminar. Escolha um diretório de evidência novo e absoluto:
+
+```sh
+node tests/consultation-cache/check-catalog.mjs
+LEOFLOW_CACHE_PROOF_OUTPUT=/private/tmp/leoflow-cache-proof-run \
+  node tests/consultation-cache/run-all.mjs
+# Ou uma suite:
+LEOFLOW_CACHE_PROOF_OUTPUT=/private/tmp/leoflow-cache-proof-scaled \
+  node tests/consultation-cache/run-all.mjs --suite scaled
+```
+
+No CI, somente o serviço dedicado local, usuário `hr_test_owner`, banco de controle vazio `postgres` e banco novo `hr_fixture` são aceitos. O runner falha se `hr_fixture` já existir e só remove o banco que criou, sem FORCE. O serviço usa uma senha de fixture conhecida; não recebe segredos Supabase. Os atributos dos papéis são conferidos novamente em cada bootstrap, inclusive quando o serviço reutiliza papéis entre duas fixtures. A simulação local desse caminho não substitui a execução oficial do GitHub Actions.
+
+`inputs.json` registra hashes do código/metadados e do cliente PostgreSQL; `summary.json` distingue HEAD, árvore suja e resultados efetivamente produzidos. Os diretórios de evidência ficam fora dos inputs do repositório. Timings nativos locais não são SLO HTTP nem prova de100 máquinas. O próximo ensaio deve ter100 contas distintas, consultas simultâneas e10 produtoras dentre elas:3 PCP de até3.500 peças e7 CSV;1.800s/3.600s por chegada e20 arquivos/dia como referência, dentro do plano atual do Supabase.
+
+O gerador `build-staging-release.mjs` produz instalação/rollback somente para a homologação, fora das migrations de produção. Ele valida86 funções,57 relações,51 triggers,34 papéis e28 memberships antes; depois exige o resolver1ec06e, os mesmos objetos existentes, o único índice adicional,12 triggers de revisão e27 funções novas com assinatura/defaults/ACL/corpo completos. O selo inicial só é gravado depois dessas pós-condições, com flags OFF. A reativação só aceita o mesmo catálogo semântico do selo anterior; alterações de xmin por manutenção idêntica são permitidas. O helper semântico também tem seu corpo fixado por hash. Uma fixture nativa parcial deve rejeitar o instalador completo; isso não autoriza trocar o manifesto real por um manifesto permissivo.
+
+A correção final de escopo é `complete-scope-fix.sql`, MD5 do corpo `1ec06e5c6b4fb7ff457b07415cd20bc6`; a versão39eef fica como referência histórica. O contraexemplo de sessão do operador mostrou perda de acesso na API canônica e resposta antiga no cache, com catálogo ainda válido e revisão sem mudança. Para posses não mapeadas, a correção avança a autoridade global uma vez por transação, sem varredura do grafo por linha. Os casos conhecidos continuam usando invalidação por recurso. Quatro casos I/U/D/troca de ID passaram,4 respostas×2 atores×antes/depois=64 pares, com tokens antigos rejeitados. Medir o custo dessa invalidação conservadora nos gates HTTP/mistos antes de promover.

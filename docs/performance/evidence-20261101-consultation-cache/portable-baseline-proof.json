@@ -1,0 +1,60 @@
+{
+  "status": "PASS",
+  "scope": "Local CI-transport simulation, not official GitHub Actions",
+  "input_manifest_sha256": "2a977ee6de66d2153cd4f20257b22cfdd83217d722c5d9e8262ead9bef340442",
+  "baseline_resolver_md5": "39eef1a01aa93910f0672c6016bf21ba",
+  "baseline_cache_sql_sha256": "b238557a78a7a0089610943558e1a7329b06562f8d765361bc37f3f1513eddb8",
+  "roles": 34,
+  "membership_options": 28,
+  "source_tree_was_dirty": true,
+  "suites": [
+    {
+      "suite": "ownership",
+      "status": "PASS",
+      "all_clusters_stopped": true
+    },
+    {
+      "suite": "configuration",
+      "status": "PASS",
+      "all_clusters_stopped": true
+    },
+    {
+      "suite": "scaled",
+      "status": "PASS",
+      "all_clusters_stopped": true
+    },
+    {
+      "suite": "late-fill",
+      "status": "PASS",
+      "all_clusters_stopped": true
+    },
+    {
+      "suite": "maintenance",
+      "status": "PASS",
+      "all_clusters_stopped": true
+    },
+    {
+      "suite": "auxiliary",
+      "status": "PASS",
+      "all_clusters_stopped": true
+    },
+    {
+      "suite": "guards",
+      "status": "PASS",
+      "all_clusters_stopped": true
+    }
+  ],
+  "counts": {
+    "ownership": 12,
+    "configuration": 9,
+    "scaled": 38,
+    "late_fill": 48,
+    "maintenance_rollback": 38,
+    "auxiliary_dto_pairs": 32,
+    "baseline_guards": 81
+  },
+  "all_clusters_stopped": true,
+  "remote_calls": 0,
+  "capacity_claim": false,
+  "note": "Later unmapped-ownership correction1ec06e is proven separately by64 DTO pairs. Official final-source CI remains required."
+}

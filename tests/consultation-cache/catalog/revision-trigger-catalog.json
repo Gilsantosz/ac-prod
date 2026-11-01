@@ -1,0 +1,3485 @@
+{
+  "views": [
+    {
+      "acl": "{postgres=a*r*w*d*D*x*t*m/postgres,authenticated=r/postgres,service_role=r/postgres}",
+      "name": "sector_workspace.production_collection_events",
+      "owner": "postgres",
+      "options": [
+        "security_barrier=true",
+        "security_invoker=true"
+      ],
+      "definition": " SELECT id,\n    client_event_id,\n    raw_value,\n    normalized_value,\n    reader_type,\n    operator_id,\n    operator_name,\n    cell_name,\n    shift,\n    date,\n    hour,\n    status,\n    result_status,\n    reading_id,\n    production_entry_id,\n    lot_id,\n    production_order_id,\n    error_message,\n    payload,\n    created_at_client,\n    created_at,\n    processed_at,\n    registration,\n    operation_name,\n    order_item_id,\n    lot_code,\n    load_number,\n    order_number,\n    customer_name,\n    environment_name,\n    piece_code,\n    machine_id,\n    machine_name,\n    station_name,\n    enqueue_duration_ms,\n    sync_started_at,\n    sync_finished_at,\n    sync_duration_ms,\n    updated_at,\n    piece_id,\n    device_id,\n    pcp_import_batch_id,\n    result_payload,\n    attempt_count,\n    last_attempt_at,\n    operator_session_id,\n    cell_id,\n    operator_registration_snapshot,\n    machine_name_snapshot,\n    station_name_snapshot,\n    shift_snapshot,\n    server_received_at,\n    operator_name_snapshot,\n    entry_type,\n    traceability_type,\n    is_manual,\n    unit_of_measure,\n    general_lot_code,\n    lot_state_version,\n    broadcasted_at,\n    broadcast_error,\n    occurred_at,\n    timestamp_adjusted,\n    reason_code,\n    pipeline_version,\n    decision_committed_at,\n    projected_at,\n    final_reason_code\n   FROM production_collection_events r\n  WHERE\n        CASE\n            WHEN ((( SELECT private.ws_requested_sector() AS ws_requested_sector) IS NULL) AND ((( SELECT auth.role() AS role) = 'service_role'::text) OR ((( SELECT auth.role() AS role) IS NULL) AND (( SELECT auth.uid() AS uid) IS NULL)))) THEN true\n            ELSE ((EXISTS ( SELECT 1\n               FROM private.ws_authorized_ownership_v2 a\n              WHERE ((a.relation_name = 'production_collection_events'::text) AND (a.resource_id = (r.id)::text)))) OR (EXISTS ( SELECT 1\n               FROM private.ws_authorized_unowned_v2 u\n              WHERE ((u.relation_name = 'production_collection_events'::text) AND (u.resource_id = r.id)))))\n        END;"
+    },
+    {
+      "acl": "{postgres=a*r*w*d*D*x*t*m/postgres,authenticated=r/postgres,service_role=r/postgres}",
+      "name": "sector_workspace.production_entries",
+      "owner": "postgres",
+      "options": [
+        "security_barrier=true",
+        "security_invoker=true"
+      ],
+      "definition": " SELECT id,\n    date,\n    shift,\n    cell,\n    hour,\n    produced,\n    target,\n    scrap,\n    downtime,\n    operator,\n    notes,\n    created_by,\n    created_at,\n    order_id,\n    lot_id,\n    lot_item_id,\n    step_code,\n    route_step_id,\n    work_center_id,\n    order_number,\n    lot_code,\n    product_code,\n    product_name,\n    customer_name,\n    process_step,\n    station_name,\n    entry_mode,\n    source,\n    occurrence_id,\n    approval_status,\n    correction_of,\n    correction_reason,\n    corrected_by,\n    corrected_at,\n    production_order_id,\n    order_item_id,\n    system_order_number,\n    customer_order_number,\n    load_number,\n    customer_code,\n    customer_legal_name,\n    customer_trade_name,\n    cnpj,\n    product_description,\n    route_code,\n    route_name,\n    finalization_date,\n    city,\n    state,\n    delivery_region,\n    mirror_quantity,\n    pallet_number,\n    traceability_status,\n    client_event_id,\n    operator_id,\n    environment_name,\n    operation_name,\n    metric_unit,\n    metric_unit_label,\n    metric_name,\n    planned_capacity,\n    planned_target,\n    realized_quantity,\n    difference_quantity,\n    efficiency_percent,\n    sheet_count,\n    edge_meters,\n    pieces_quantity,\n    covers_quantity,\n    machine_id,\n    machine_name,\n    is_rework,\n    rework_of_reading_id,\n    rework_reason,\n    pcp_import_batch_id,\n    operator_name_snapshot,\n    is_manual,\n    unit_of_measure,\n    updated_at\n   FROM production_entries r\n  WHERE\n        CASE\n            WHEN ((( SELECT private.ws_requested_sector() AS ws_requested_sector) IS NULL) AND ((( SELECT auth.role() AS role) = 'service_role'::text) OR ((( SELECT auth.role() AS role) IS NULL) AND (( SELECT auth.uid() AS uid) IS NULL)))) THEN true\n            ELSE ((EXISTS ( SELECT 1\n               FROM private.ws_authorized_ownership_v2 a\n              WHERE ((a.relation_name = 'production_entries'::text) AND (a.resource_id = (r.id)::text)))) OR (EXISTS ( SELECT 1\n               FROM private.ws_authorized_unowned_v2 u\n              WHERE ((u.relation_name = 'production_entries'::text) AND (u.resource_id = r.id)))))\n        END;"
+    },
+    {
+      "acl": "{postgres=a*r*w*d*D*x*t*m/postgres,authenticated=r/postgres,service_role=r/postgres}",
+      "name": "sector_workspace.production_lot_items",
+      "owner": "postgres",
+      "options": [
+        "security_barrier=true",
+        "security_invoker=true"
+      ],
+      "definition": " SELECT id,\n    lot_id,\n    source_lot_item_id,\n    item_code,\n    product_code,\n    product_name,\n    current_step,\n    current_cell,\n    status,\n    created_at,\n    updated_at,\n    lot_code,\n    load_number,\n    order_number,\n    customer_name,\n    environment_name,\n    sheet_count,\n    edge_meters,\n    pieces_quantity,\n    covers_quantity,\n    rework_count,\n    last_rejection_reading_id,\n    last_rejection_reason\n   FROM production_lot_items r\n  WHERE private.ws_matches_in_sector(( SELECT private.ws_requested_sector() AS ws_requested_sector), 'production_lot_items'::text, to_jsonb(r.*));"
+    },
+    {
+      "acl": "{postgres=a*r*w*d*D*x*t*m/postgres,authenticated=r/postgres,service_role=r/postgres}",
+      "name": "sector_workspace.production_lots",
+      "owner": "postgres",
+      "options": [
+        "security_barrier=true",
+        "security_invoker=true"
+      ],
+      "definition": " SELECT id,\n    order_id,\n    lot_code,\n    lot_sequence,\n    current_stage,\n    status,\n    priority,\n    planned_start,\n    planned_end,\n    actual_start,\n    actual_end,\n    progress_percent,\n    missing_count,\n    rework_count,\n    scrap_count,\n    blocked_reason,\n    created_at,\n    updated_at,\n    order_number,\n    product_code,\n    product_name,\n    customer_name,\n    planned_quantity,\n    current_status,\n    production_order_id,\n    product_description,\n    produced_quantity,\n    approved_quantity,\n    rejected_quantity,\n    pending_quantity,\n    current_step,\n    current_cell,\n    created_by,\n    pcp_import_batch_id,\n    customer_cover_id,\n    general_lot_code,\n    state_version,\n    closed_at,\n    retention_until,\n    legal_hold,\n    detail_archived_at,\n    archive_manifest_id,\n    archive_storage_path\n   FROM production_lots r\n  WHERE\n        CASE\n            WHEN ((( SELECT private.ws_requested_sector() AS ws_requested_sector) IS NULL) AND ((( SELECT auth.role() AS role) = 'service_role'::text) OR ((( SELECT auth.role() AS role) IS NULL) AND (( SELECT auth.uid() AS uid) IS NULL)))) THEN true\n            ELSE ((EXISTS ( SELECT 1\n               FROM private.ws_authorized_ownership_v2 a\n              WHERE ((a.relation_name = 'production_lots'::text) AND (a.resource_id = (r.id)::text)))) OR (EXISTS ( SELECT 1\n               FROM private.ws_authorized_unowned_v2 u\n              WHERE ((u.relation_name = 'production_lots'::text) AND (u.resource_id = r.id)))))\n        END;"
+    },
+    {
+      "acl": "{postgres=a*r*w*d*D*x*t*m/postgres,authenticated=r/postgres,service_role=r/postgres}",
+      "name": "sector_workspace.production_orders",
+      "owner": "postgres",
+      "options": [
+        "security_barrier=true",
+        "security_invoker=true"
+      ],
+      "definition": " SELECT id,\n    order_code,\n    customer_name,\n    customer_document,\n    promob_project_id,\n    promob_project_name,\n    source,\n    delivery_date,\n    priority,\n    status,\n    notes,\n    created_by,\n    created_at,\n    updated_at,\n    system_order_number,\n    customer_order_number,\n    order_number,\n    load_number,\n    customer_code,\n    customer_legal_name,\n    customer_trade_name,\n    cnpj,\n    city,\n    state,\n    delivery_region,\n    finalization_date\n   FROM production_orders r\n  WHERE private.ws_matches_in_sector(( SELECT private.ws_requested_sector() AS ws_requested_sector), 'production_orders'::text, to_jsonb(r.*));"
+    },
+    {
+      "acl": "{postgres=a*r*w*d*D*x*t*m/postgres,authenticated=r/postgres,service_role=r/postgres}",
+      "name": "sector_workspace.production_pieces",
+      "owner": "postgres",
+      "options": [
+        "security_barrier=true",
+        "security_invoker=true"
+      ],
+      "definition": " SELECT id,\n    piece_uid,\n    traceability_code,\n    production_order_id,\n    lot_id,\n    module_name,\n    environment,\n    piece_name,\n    description,\n    material,\n    color,\n    thickness,\n    width,\n    height,\n    length,\n    grain_direction,\n    edge_front,\n    edge_back,\n    edge_left,\n    edge_right,\n    requires_cut,\n    requires_edge,\n    requires_cnc,\n    requires_joinery,\n    requires_separation,\n    requires_packaging,\n    current_stage,\n    status,\n    source_origin,\n    cut_plan_id,\n    cut_plan_item_id,\n    optimizer_reference,\n    original_piece_id,\n    is_replacement,\n    is_blocked,\n    block_reason,\n    blocked_at,\n    blocked_by,\n    legacy_lot_item_id,\n    legacy_production_lot_item_id,\n    created_by,\n    created_at,\n    updated_at,\n    route_template_id,\n    route_steps,\n    completed_steps,\n    rework_status,\n    replacement_status,\n    packaging_status,\n    volume_id,\n    quantity,\n    pcp_import_batch_id,\n    manual_joinery,\n    manual_joinery_reason,\n    is_rework,\n    lot_code,\n    order_number,\n    customer_name,\n    environment_name,\n    production_status,\n    lot_item_id,\n    item_id,\n    piece_code,\n    sequence_number,\n    total_in_lot,\n    is_active,\n    general_lot_code,\n    machining_side_a,\n    machining_side_b,\n    machining_code,\n    machining_source\n   FROM production_pieces r\n  WHERE\n        CASE\n            WHEN ((( SELECT private.ws_requested_sector() AS ws_requested_sector) IS NULL) AND ((( SELECT auth.role() AS role) = 'service_role'::text) OR ((( SELECT auth.role() AS role) IS NULL) AND (( SELECT auth.uid() AS uid) IS NULL)))) THEN true\n            ELSE ((EXISTS ( SELECT 1\n               FROM private.ws_authorized_ownership_v2 a\n              WHERE ((a.relation_name = 'production_pieces'::text) AND (a.resource_id = (r.id)::text)))) OR (EXISTS ( SELECT 1\n               FROM private.ws_authorized_unowned_v2 u\n              WHERE ((u.relation_name = 'production_pieces'::text) AND (u.resource_id = r.id)))))\n        END;"
+    },
+    {
+      "acl": "{postgres=a*r*w*d*D*x*t*m/postgres,authenticated=r/postgres,service_role=r/postgres}",
+      "name": "sector_workspace.production_routes",
+      "owner": "postgres",
+      "options": [
+        "security_barrier=true",
+        "security_invoker=true"
+      ],
+      "definition": " SELECT id,\n    lot_id,\n    step_order,\n    step_name,\n    cell_name,\n    required,\n    created_at,\n    order_item_id,\n    status,\n    started_at,\n    finished_at,\n    updated_at\n   FROM production_routes r\n  WHERE private.ws_matches_in_sector(( SELECT private.ws_requested_sector() AS ws_requested_sector), 'production_routes'::text, to_jsonb(r.*));"
+    },
+    {
+      "acl": "{postgres=a*r*w*d*D*x*t*m/postgres,authenticated=r/postgres,service_role=r/postgres}",
+      "name": "sector_workspace.production_stage_readings",
+      "owner": "postgres",
+      "options": [
+        "security_barrier=true",
+        "security_invoker=true"
+      ],
+      "definition": " SELECT id,\n    lot_id,\n    item_id,\n    tag_id,\n    tag_value,\n    reader_type,\n    reader_id,\n    reader_name,\n    station_id,\n    station_name,\n    step_name,\n    cell_name,\n    operator,\n    user_id,\n    shift,\n    date,\n    hour,\n    status,\n    event_type,\n    quantity,\n    occurrence_id,\n    notes,\n    rssi,\n    antenna_port,\n    read_count,\n    first_seen_at,\n    last_seen_at,\n    created_at,\n    production_order_id,\n    order_item_id,\n    client_event_id,\n    production_entry_id,\n    operator_id,\n    lot_code,\n    load_number,\n    order_number,\n    customer_name,\n    environment_name,\n    operation_name,\n    piece_code,\n    machine_id,\n    machine_name,\n    is_rework,\n    rework_of_reading_id,\n    rework_reason,\n    piece_id,\n    production_cycle,\n    tag_type,\n    operator_name_snapshot,\n    entry_type,\n    traceability_type,\n    is_manual,\n    unit_of_measure,\n    general_lot_code,\n    lot_state_version,\n    raw_value,\n    traceability_code,\n    pipeline_version\n   FROM production_stage_readings r\n  WHERE\n        CASE\n            WHEN ((( SELECT private.ws_requested_sector() AS ws_requested_sector) IS NULL) AND ((( SELECT auth.role() AS role) = 'service_role'::text) OR ((( SELECT auth.role() AS role) IS NULL) AND (( SELECT auth.uid() AS uid) IS NULL)))) THEN true\n            ELSE ((EXISTS ( SELECT 1\n               FROM private.ws_authorized_ownership_v2 a\n              WHERE ((a.relation_name = 'production_stage_readings'::text) AND (a.resource_id = (r.id)::text)))) OR (EXISTS ( SELECT 1\n               FROM private.ws_authorized_unowned_v2 u\n              WHERE ((u.relation_name = 'production_stage_readings'::text) AND (u.resource_id = r.id)))))\n        END;"
+    },
+    {
+      "acl": "{postgres=arwdDxtm/postgres,authenticated=r/postgres,service_role=r/postgres}",
+      "name": "sector_workspace.promob_import_batches",
+      "owner": "postgres",
+      "options": null,
+      "definition": " SELECT id,\n    integration_id,\n    source_type,\n    file_name,\n    file_hash,\n    promob_project_code,\n    promob_project_name,\n    customer_name,\n    order_code,\n    raw_xml_storage_path,\n    raw_json_storage_path,\n    status,\n    error_message,\n    imported_by,\n    imported_at,\n    created_at,\n    file_size,\n    total_parts,\n    total_errors,\n    total_warnings,\n    validated_at,\n    generated_op_id,\n    retention_until,\n    backup_status,\n    notes,\n    source_format,\n    mapping_profile,\n    mapping_version,\n    total_lines,\n    valid_lines,\n    empty_lines,\n    duplicate_lines,\n    error_details,\n    general_lot_code,\n    completed_parts,\n    pending_parts,\n    progress_percent,\n    total_operations,\n    completed_operations,\n    client_lots_count,\n    customers_count,\n    original_storage_path,\n    normalized_storage_prefix,\n    manifest_storage_path,\n    parser_version,\n    backup_verified_at,\n    collection_snapshot_updated_at,\n    production_closed_at,\n    production_closed_by,\n    production_closed_reason,\n    production_closure_pending,\n    production_archived,\n    documented_missing_parts\n   FROM promob_import_batches r\n  WHERE private.ws_matches_in_sector(( SELECT private.ws_requested_sector() AS ws_requested_sector), 'promob_import_batches'::text, to_jsonb(r.*));"
+    }
+  ],
+  "policies": [
+    {
+      "name": "cells_permission_write",
+      "qual": "( SELECT has_permission('manage_cells'::text) AS has_permission)",
+      "table": "cells",
+      "catalog": {
+        "oid": "92664",
+        "polcmd": "*",
+        "polname": "cells_permission_write",
+        "polrelid": "86516",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": true
+      },
+      "with_check": "has_permission('manage_cells'::text)"
+    },
+    {
+      "name": "cells_scoped_read",
+      "qual": "\nCASE\n    WHEN ( SELECT private.sector_access_is_enforced() AS sector_access_is_enforced) THEN (( SELECT private.sector_is_admin() AS sector_is_admin) OR (lower(regexp_replace(btrim(name), '\\s+'::text, ' '::text, 'g'::text)) IN ( SELECT private.sector_readable_cell_keys() AS sector_readable_cell_keys)))\n    ELSE ((( SELECT current_profile_has_unrestricted_entry_access() AS current_profile_has_unrestricted_entry_access) AND (NULLIF(btrim(name), ''::text) IS NOT NULL)) OR (name IN ( SELECT current_profile_readable_cell_names() AS current_profile_readable_cell_names)) OR ( SELECT has_permission('view_cells'::text) AS has_permission) OR ( SELECT has_permission('manage_cells'::text) AS has_permission))\nEND",
+      "table": "cells",
+      "catalog": {
+        "oid": "92665",
+        "polcmd": "r",
+        "polname": "cells_scoped_read",
+        "polrelid": "86516",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": true
+      },
+      "with_check": null
+    },
+    {
+      "name": "page_action_delete_guard",
+      "qual": "( SELECT current_profile_page_action_not_denied('view_cells'::text, 'manage_cells'::text) AS current_profile_page_action_not_denied)",
+      "table": "cells",
+      "catalog": {
+        "oid": "338625",
+        "polcmd": "d",
+        "polname": "page_action_delete_guard",
+        "polrelid": "86516",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": false
+      },
+      "with_check": null
+    },
+    {
+      "name": "page_action_insert_guard",
+      "qual": null,
+      "table": "cells",
+      "catalog": {
+        "oid": "338623",
+        "polcmd": "a",
+        "polname": "page_action_insert_guard",
+        "polrelid": "86516",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": false
+      },
+      "with_check": "( SELECT current_profile_page_action_not_denied('view_cells'::text, 'manage_cells'::text) AS current_profile_page_action_not_denied)"
+    },
+    {
+      "name": "page_action_update_guard",
+      "qual": "( SELECT current_profile_page_action_not_denied('view_cells'::text, 'manage_cells'::text) AS current_profile_page_action_not_denied)",
+      "table": "cells",
+      "catalog": {
+        "oid": "338624",
+        "polcmd": "w",
+        "polname": "page_action_update_guard",
+        "polrelid": "86516",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": false
+      },
+      "with_check": "( SELECT current_profile_page_action_not_denied('view_cells'::text, 'manage_cells'::text) AS current_profile_page_action_not_denied)"
+    },
+    {
+      "name": "sector_read_boundary",
+      "qual": "((NOT ( SELECT private.sector_access_is_enforced() AS sector_access_is_enforced)) OR ( SELECT private.sector_is_admin() AS sector_is_admin) OR (lower(regexp_replace(btrim(name), '\\s+'::text, ' '::text, 'g'::text)) IN ( SELECT private.sector_readable_cell_keys() AS sector_readable_cell_keys)))",
+      "table": "cells",
+      "catalog": {
+        "oid": "92666",
+        "polcmd": "r",
+        "polname": "sector_read_boundary",
+        "polrelid": "86516",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": false
+      },
+      "with_check": null
+    },
+    {
+      "name": "workspace_selected_read",
+      "qual": "private.ws_matches_in_sector(( SELECT private.ws_requested_sector() AS ws_requested_sector), 'cells'::text, to_jsonb(cells.*))",
+      "table": "cells",
+      "catalog": {
+        "oid": "92667",
+        "polcmd": "r",
+        "polname": "workspace_selected_read",
+        "polrelid": "86516",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": false
+      },
+      "with_check": null
+    },
+    {
+      "name": "collection_events_scoped_insert",
+      "qual": null,
+      "table": "production_collection_events",
+      "catalog": {
+        "oid": "92659",
+        "polcmd": "a",
+        "polname": "collection_events_scoped_insert",
+        "polrelid": "86864",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": true
+      },
+      "with_check": "(profile_can_access_cell(cell_name) AND has_permission('traceability_collect'::text))"
+    },
+    {
+      "name": "collection_events_scoped_read",
+      "qual": "profile_can_access_cell(cell_name)",
+      "table": "production_collection_events",
+      "catalog": {
+        "oid": "92660",
+        "polcmd": "r",
+        "polname": "collection_events_scoped_read",
+        "polrelid": "86864",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": true
+      },
+      "with_check": null
+    },
+    {
+      "name": "collection_events_scoped_update",
+      "qual": "(profile_can_access_cell(cell_name) AND (has_permission('traceability_collect'::text) OR (get_my_role() = ANY (ARRAY['admin'::text, 'manager'::text, 'supervisor'::text]))))",
+      "table": "production_collection_events",
+      "catalog": {
+        "oid": "92661",
+        "polcmd": "w",
+        "polname": "collection_events_scoped_update",
+        "polrelid": "86864",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": true
+      },
+      "with_check": "(profile_can_access_cell(cell_name) AND (has_permission('traceability_collect'::text) OR (get_my_role() = ANY (ARRAY['admin'::text, 'manager'::text, 'supervisor'::text]))))"
+    },
+    {
+      "name": "sector_read_boundary",
+      "qual": "((NOT ( SELECT private.sector_access_is_enforced() AS sector_access_is_enforced)) OR ( SELECT private.sector_is_admin() AS sector_is_admin) OR (lower(regexp_replace(btrim(cell_name), '\\s+'::text, ' '::text, 'g'::text)) IN ( SELECT private.sector_readable_cell_keys() AS sector_readable_cell_keys)))",
+      "table": "production_collection_events",
+      "catalog": {
+        "oid": "92662",
+        "polcmd": "r",
+        "polname": "sector_read_boundary",
+        "polrelid": "86864",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": false
+      },
+      "with_check": null
+    },
+    {
+      "name": "workspace_selected_read",
+      "qual": "((EXISTS ( SELECT 1\n   FROM private.ws_authorized_ownership_v2 a\n  WHERE ((a.relation_name = 'production_collection_events'::text) AND (a.resource_id = (production_collection_events.id)::text)))) OR (EXISTS ( SELECT 1\n   FROM private.ws_authorized_unowned_v2 u\n  WHERE ((u.relation_name = 'production_collection_events'::text) AND (u.resource_id = production_collection_events.id)))))",
+      "table": "production_collection_events",
+      "catalog": {
+        "oid": "92663",
+        "polcmd": "r",
+        "polname": "workspace_selected_read",
+        "polrelid": "86864",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": false
+      },
+      "with_check": null
+    },
+    {
+      "name": "production_entries_scoped_delete",
+      "qual": "(profile_can_access_cell(cell) AND (get_my_role() = ANY (ARRAY['admin'::text, 'manager'::text])))",
+      "table": "production_entries",
+      "catalog": {
+        "oid": "92795",
+        "polcmd": "d",
+        "polname": "production_entries_scoped_delete",
+        "polrelid": "86874",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": true
+      },
+      "with_check": null
+    },
+    {
+      "name": "production_entries_scoped_insert",
+      "qual": null,
+      "table": "production_entries",
+      "catalog": {
+        "oid": "92796",
+        "polcmd": "a",
+        "polname": "production_entries_scoped_insert",
+        "polrelid": "86874",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": true
+      },
+      "with_check": "(profile_can_access_cell(cell) AND (has_permission('register_production'::text) OR has_permission('register_manual_production'::text) OR has_permission('traceability_collect'::text)) AND ((created_by = auth.uid()) OR (get_my_role() = ANY (ARRAY['admin'::text, 'manager'::text]))))"
+    },
+    {
+      "name": "production_entries_scoped_read",
+      "qual": "\nCASE\n    WHEN ( SELECT private.sector_access_is_enforced() AS sector_access_is_enforced) THEN (( SELECT private.sector_is_admin() AS sector_is_admin) OR (lower(regexp_replace(btrim(cell), '\\s+'::text, ' '::text, 'g'::text)) IN ( SELECT private.sector_readable_cell_keys() AS sector_readable_cell_keys)))\n    ELSE ((( SELECT current_profile_has_unrestricted_entry_access() AS current_profile_has_unrestricted_entry_access) AND (NULLIF(btrim(cell), ''::text) IS NOT NULL)) OR (cell IN ( SELECT current_profile_readable_cell_names() AS current_profile_readable_cell_names)))\nEND",
+      "table": "production_entries",
+      "catalog": {
+        "oid": "92797",
+        "polcmd": "r",
+        "polname": "production_entries_scoped_read",
+        "polrelid": "86874",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": true
+      },
+      "with_check": null
+    },
+    {
+      "name": "production_entries_scoped_update",
+      "qual": "(profile_can_access_cell(cell) AND (has_permission('register_production'::text) OR has_permission('register_manual_production'::text)))",
+      "table": "production_entries",
+      "catalog": {
+        "oid": "92798",
+        "polcmd": "w",
+        "polname": "production_entries_scoped_update",
+        "polrelid": "86874",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": true
+      },
+      "with_check": "(profile_can_access_cell(cell) AND (has_permission('register_production'::text) OR has_permission('register_manual_production'::text)))"
+    },
+    {
+      "name": "sector_read_boundary",
+      "qual": "((NOT ( SELECT private.sector_access_is_enforced() AS sector_access_is_enforced)) OR ( SELECT private.sector_is_admin() AS sector_is_admin) OR (lower(regexp_replace(btrim(cell), '\\s+'::text, ' '::text, 'g'::text)) IN ( SELECT private.sector_readable_cell_keys() AS sector_readable_cell_keys)))",
+      "table": "production_entries",
+      "catalog": {
+        "oid": "92799",
+        "polcmd": "r",
+        "polname": "sector_read_boundary",
+        "polrelid": "86874",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": false
+      },
+      "with_check": null
+    },
+    {
+      "name": "workspace_selected_read",
+      "qual": "((EXISTS ( SELECT 1\n   FROM private.ws_authorized_ownership_v2 a\n  WHERE ((a.relation_name = 'production_entries'::text) AND (a.resource_id = (production_entries.id)::text)))) OR (EXISTS ( SELECT 1\n   FROM private.ws_authorized_unowned_v2 u\n  WHERE ((u.relation_name = 'production_entries'::text) AND (u.resource_id = production_entries.id)))))",
+      "table": "production_entries",
+      "catalog": {
+        "oid": "92800",
+        "polcmd": "r",
+        "polname": "workspace_selected_read",
+        "polrelid": "86874",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": false
+      },
+      "with_check": null
+    },
+    {
+      "name": "production_lot_items_scoped_delete",
+      "qual": "((get_my_role() = ANY (ARRAY['admin'::text, 'manager'::text])) AND (current_profile_has_global_cell_access() OR profile_can_access_cell(current_cell) OR ((NULLIF(btrim(current_cell), ''::text) IS NULL) AND can_access_production_lot(lot_id))))",
+      "table": "production_lot_items",
+      "catalog": {
+        "oid": "92801",
+        "polcmd": "d",
+        "polname": "production_lot_items_scoped_delete",
+        "polrelid": "86884",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": true
+      },
+      "with_check": null
+    },
+    {
+      "name": "production_lot_items_scoped_insert",
+      "qual": null,
+      "table": "production_lot_items",
+      "catalog": {
+        "oid": "92802",
+        "polcmd": "a",
+        "polname": "production_lot_items_scoped_insert",
+        "polrelid": "86884",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": true
+      },
+      "with_check": "((get_my_role() = ANY (ARRAY['admin'::text, 'manager'::text, 'operator'::text])) AND (current_profile_has_global_cell_access() OR profile_can_access_cell(current_cell) OR ((NULLIF(btrim(current_cell), ''::text) IS NULL) AND can_access_production_lot(lot_id))))"
+    },
+    {
+      "name": "production_lot_items_scoped_read",
+      "qual": "\nCASE\n    WHEN ( SELECT can_view_order_consultation() AS can_view_order_consultation) THEN (( SELECT current_profile_has_global_cell_access() AS current_profile_has_global_cell_access) OR profile_can_access_cell(current_cell) OR (lot_id IN ( SELECT current_profile_readable_lot_ids() AS current_profile_readable_lot_ids)))\n    ELSE (current_profile_has_global_cell_access() OR profile_can_access_cell(current_cell) OR ((NULLIF(btrim(current_cell), ''::text) IS NULL) AND can_access_production_lot(lot_id)))\nEND",
+      "table": "production_lot_items",
+      "catalog": {
+        "oid": "92803",
+        "polcmd": "r",
+        "polname": "production_lot_items_scoped_read",
+        "polrelid": "86884",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": true
+      },
+      "with_check": null
+    },
+    {
+      "name": "production_lot_items_scoped_update",
+      "qual": "((get_my_role() = ANY (ARRAY['admin'::text, 'manager'::text, 'operator'::text])) AND (current_profile_has_global_cell_access() OR profile_can_access_cell(current_cell) OR ((NULLIF(btrim(current_cell), ''::text) IS NULL) AND can_access_production_lot(lot_id))))",
+      "table": "production_lot_items",
+      "catalog": {
+        "oid": "92804",
+        "polcmd": "w",
+        "polname": "production_lot_items_scoped_update",
+        "polrelid": "86884",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": true
+      },
+      "with_check": "((get_my_role() = ANY (ARRAY['admin'::text, 'manager'::text, 'operator'::text])) AND (current_profile_has_global_cell_access() OR profile_can_access_cell(current_cell) OR ((NULLIF(btrim(current_cell), ''::text) IS NULL) AND can_access_production_lot(lot_id))))"
+    },
+    {
+      "name": "workspace_selected_read",
+      "qual": "private.ws_matches_in_sector(( SELECT private.ws_requested_sector() AS ws_requested_sector), 'production_lot_items'::text, to_jsonb(production_lot_items.*))",
+      "table": "production_lot_items",
+      "catalog": {
+        "oid": "92805",
+        "polcmd": "r",
+        "polname": "workspace_selected_read",
+        "polrelid": "86884",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": false
+      },
+      "with_check": null
+    },
+    {
+      "name": "lots_delete_admin",
+      "qual": "(get_my_role() = 'admin'::text)",
+      "table": "production_lots",
+      "catalog": {
+        "oid": "92943",
+        "polcmd": "d",
+        "polname": "lots_delete_admin",
+        "polrelid": "86899",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": true
+      },
+      "with_check": null
+    },
+    {
+      "name": "lots_insert_admin_manager",
+      "qual": null,
+      "table": "production_lots",
+      "catalog": {
+        "oid": "92944",
+        "polcmd": "a",
+        "polname": "lots_insert_admin_manager",
+        "polrelid": "86899",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": true
+      },
+      "with_check": "(get_my_role() = ANY (ARRAY['admin'::text, 'manager'::text]))"
+    },
+    {
+      "name": "lots_update_admin_manager_operator",
+      "qual": "(get_my_role() = ANY (ARRAY['admin'::text, 'manager'::text, 'operator'::text]))",
+      "table": "production_lots",
+      "catalog": {
+        "oid": "92945",
+        "polcmd": "w",
+        "polname": "lots_update_admin_manager_operator",
+        "polrelid": "86899",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": true
+      },
+      "with_check": null
+    },
+    {
+      "name": "production_lots_scoped_read",
+      "qual": "(id IN ( SELECT current_profile_readable_lot_ids() AS current_profile_readable_lot_ids))",
+      "table": "production_lots",
+      "catalog": {
+        "oid": "92946",
+        "polcmd": "r",
+        "polname": "production_lots_scoped_read",
+        "polrelid": "86899",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": true
+      },
+      "with_check": null
+    },
+    {
+      "name": "workspace_selected_read",
+      "qual": "((EXISTS ( SELECT 1\n   FROM private.ws_authorized_ownership_v2 a\n  WHERE ((a.relation_name = 'production_lots'::text) AND (a.resource_id = (production_lots.id)::text)))) OR (EXISTS ( SELECT 1\n   FROM private.ws_authorized_unowned_v2 u\n  WHERE ((u.relation_name = 'production_lots'::text) AND (u.resource_id = production_lots.id)))))",
+      "table": "production_lots",
+      "catalog": {
+        "oid": "92947",
+        "polcmd": "r",
+        "polname": "workspace_selected_read",
+        "polrelid": "86899",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": false
+      },
+      "with_check": null
+    },
+    {
+      "name": "po_delete_admin_manager",
+      "qual": "(get_my_role() = ANY (ARRAY['admin'::text, 'manager'::text]))",
+      "table": "production_orders",
+      "catalog": {
+        "oid": "92957",
+        "polcmd": "d",
+        "polname": "po_delete_admin_manager",
+        "polrelid": "86914",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": true
+      },
+      "with_check": null
+    },
+    {
+      "name": "po_insert_admin_manager",
+      "qual": null,
+      "table": "production_orders",
+      "catalog": {
+        "oid": "92958",
+        "polcmd": "a",
+        "polname": "po_insert_admin_manager",
+        "polrelid": "86914",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": true
+      },
+      "with_check": "(get_my_role() = ANY (ARRAY['admin'::text, 'manager'::text]))"
+    },
+    {
+      "name": "po_update_admin_manager",
+      "qual": "(get_my_role() = ANY (ARRAY['admin'::text, 'manager'::text]))",
+      "table": "production_orders",
+      "catalog": {
+        "oid": "92959",
+        "polcmd": "w",
+        "polname": "po_update_admin_manager",
+        "polrelid": "86914",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": true
+      },
+      "with_check": null
+    },
+    {
+      "name": "production_orders_scoped_read",
+      "qual": "(id IN ( SELECT current_profile_readable_order_ids() AS current_profile_readable_order_ids))",
+      "table": "production_orders",
+      "catalog": {
+        "oid": "92960",
+        "polcmd": "r",
+        "polname": "production_orders_scoped_read",
+        "polrelid": "86914",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": true
+      },
+      "with_check": null
+    },
+    {
+      "name": "workspace_selected_read",
+      "qual": "private.ws_matches_in_sector(( SELECT private.ws_requested_sector() AS ws_requested_sector), 'production_orders'::text, to_jsonb(production_orders.*))",
+      "table": "production_orders",
+      "catalog": {
+        "oid": "92961",
+        "polcmd": "r",
+        "polname": "workspace_selected_read",
+        "polrelid": "86914",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": false
+      },
+      "with_check": null
+    },
+    {
+      "name": "pieces_insert_rpc_only",
+      "qual": null,
+      "table": "production_pieces",
+      "catalog": {
+        "oid": "92962",
+        "polcmd": "a",
+        "polname": "pieces_insert_rpc_only",
+        "polrelid": "86919",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": true
+      },
+      "with_check": "false"
+    },
+    {
+      "name": "pieces_update_rpc_only",
+      "qual": "false",
+      "table": "production_pieces",
+      "catalog": {
+        "oid": "92963",
+        "polcmd": "w",
+        "polname": "pieces_update_rpc_only",
+        "polrelid": "86919",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": true
+      },
+      "with_check": null
+    },
+    {
+      "name": "production_pieces_scoped_read",
+      "qual": "((( SELECT auth.uid() AS uid) IS NOT NULL) AND (( SELECT current_profile_has_global_cell_access() AS current_profile_has_global_cell_access) OR (lot_id IN ( SELECT current_profile_readable_lot_ids() AS current_profile_readable_lot_ids)) OR (production_order_id IN ( SELECT current_profile_readable_order_ids() AS current_profile_readable_order_ids)) OR (id IN ( SELECT current_profile_readable_recorded_piece_ids() AS current_profile_readable_recorded_piece_ids))))",
+      "table": "production_pieces",
+      "catalog": {
+        "oid": "92964",
+        "polcmd": "r",
+        "polname": "production_pieces_scoped_read",
+        "polrelid": "86919",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": true
+      },
+      "with_check": null
+    },
+    {
+      "name": "workspace_selected_read",
+      "qual": "((EXISTS ( SELECT 1\n   FROM private.ws_authorized_ownership_v2 a\n  WHERE ((a.relation_name = 'production_pieces'::text) AND (a.resource_id = (production_pieces.id)::text)))) OR (EXISTS ( SELECT 1\n   FROM private.ws_authorized_unowned_v2 u\n  WHERE ((u.relation_name = 'production_pieces'::text) AND (u.resource_id = production_pieces.id)))))",
+      "table": "production_pieces",
+      "catalog": {
+        "oid": "92965",
+        "polcmd": "r",
+        "polname": "workspace_selected_read",
+        "polrelid": "86919",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": false
+      },
+      "with_check": null
+    },
+    {
+      "name": "production_routes_scoped_delete",
+      "qual": "(((get_my_role() = ANY (ARRAY['admin'::text, 'manager'::text])) OR has_permission('manage_routes'::text)) AND (current_profile_has_global_cell_access() OR profile_can_access_cell(cell_name)))",
+      "table": "production_routes",
+      "catalog": {
+        "oid": "92974",
+        "polcmd": "d",
+        "polname": "production_routes_scoped_delete",
+        "polrelid": "86929",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": true
+      },
+      "with_check": null
+    },
+    {
+      "name": "production_routes_scoped_insert",
+      "qual": null,
+      "table": "production_routes",
+      "catalog": {
+        "oid": "92975",
+        "polcmd": "a",
+        "polname": "production_routes_scoped_insert",
+        "polrelid": "86929",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": true
+      },
+      "with_check": "(((get_my_role() = ANY (ARRAY['admin'::text, 'manager'::text])) OR has_permission('manage_routes'::text)) AND (current_profile_has_global_cell_access() OR profile_can_access_cell(cell_name)))"
+    },
+    {
+      "name": "production_routes_scoped_read",
+      "qual": "(current_profile_has_global_cell_access() OR profile_can_access_cell(cell_name))",
+      "table": "production_routes",
+      "catalog": {
+        "oid": "92976",
+        "polcmd": "r",
+        "polname": "production_routes_scoped_read",
+        "polrelid": "86929",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": true
+      },
+      "with_check": null
+    },
+    {
+      "name": "production_routes_scoped_update",
+      "qual": "(((get_my_role() = ANY (ARRAY['admin'::text, 'manager'::text])) OR has_permission('manage_routes'::text)) AND (current_profile_has_global_cell_access() OR profile_can_access_cell(cell_name)))",
+      "table": "production_routes",
+      "catalog": {
+        "oid": "92977",
+        "polcmd": "w",
+        "polname": "production_routes_scoped_update",
+        "polrelid": "86929",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": true
+      },
+      "with_check": "(((get_my_role() = ANY (ARRAY['admin'::text, 'manager'::text])) OR has_permission('manage_routes'::text)) AND (current_profile_has_global_cell_access() OR profile_can_access_cell(cell_name)))"
+    },
+    {
+      "name": "sector_read_boundary",
+      "qual": "((NOT ( SELECT private.sector_access_is_enforced() AS sector_access_is_enforced)) OR ( SELECT private.sector_is_admin() AS sector_is_admin) OR (lower(regexp_replace(btrim(cell_name), '\\s+'::text, ' '::text, 'g'::text)) IN ( SELECT private.sector_readable_cell_keys() AS sector_readable_cell_keys)))",
+      "table": "production_routes",
+      "catalog": {
+        "oid": "92978",
+        "polcmd": "r",
+        "polname": "sector_read_boundary",
+        "polrelid": "86929",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": false
+      },
+      "with_check": null
+    },
+    {
+      "name": "workspace_selected_read",
+      "qual": "private.ws_matches_in_sector(( SELECT private.ws_requested_sector() AS ws_requested_sector), 'production_routes'::text, to_jsonb(production_routes.*))",
+      "table": "production_routes",
+      "catalog": {
+        "oid": "92979",
+        "polcmd": "r",
+        "polname": "workspace_selected_read",
+        "polrelid": "86929",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": false
+      },
+      "with_check": null
+    },
+    {
+      "name": "production_stage_readings_scoped_read",
+      "qual": "(( SELECT current_profile_has_global_cell_access() AS current_profile_has_global_cell_access) OR (cell_name IN ( SELECT current_profile_readable_cell_names() AS current_profile_readable_cell_names)) OR ((NULLIF(btrim(cell_name), ''::text) IS NULL) AND (piece_id IS NOT NULL) AND can_access_production_piece(piece_id)) OR ((NULLIF(btrim(cell_name), ''::text) IS NULL) AND (piece_id IS NULL) AND can_access_production_lot(lot_id)))",
+      "table": "production_stage_readings",
+      "catalog": {
+        "oid": "92980",
+        "polcmd": "r",
+        "polname": "production_stage_readings_scoped_read",
+        "polrelid": "86944",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": true
+      },
+      "with_check": null
+    },
+    {
+      "name": "sector_read_boundary",
+      "qual": "((NOT ( SELECT private.sector_access_is_enforced() AS sector_access_is_enforced)) OR ( SELECT private.sector_is_admin() AS sector_is_admin) OR (lower(regexp_replace(btrim(cell_name), '\\s+'::text, ' '::text, 'g'::text)) IN ( SELECT private.sector_readable_cell_keys() AS sector_readable_cell_keys)))",
+      "table": "production_stage_readings",
+      "catalog": {
+        "oid": "92981",
+        "polcmd": "r",
+        "polname": "sector_read_boundary",
+        "polrelid": "86944",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": false
+      },
+      "with_check": null
+    },
+    {
+      "name": "stage_readings_insert",
+      "qual": null,
+      "table": "production_stage_readings",
+      "catalog": {
+        "oid": "92982",
+        "polcmd": "a",
+        "polname": "stage_readings_insert",
+        "polrelid": "86944",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": true
+      },
+      "with_check": "(get_my_role() = ANY (ARRAY['admin'::text, 'manager'::text, 'operator'::text]))"
+    },
+    {
+      "name": "workspace_selected_read",
+      "qual": "((EXISTS ( SELECT 1\n   FROM private.ws_authorized_ownership_v2 a\n  WHERE ((a.relation_name = 'production_stage_readings'::text) AND (a.resource_id = (production_stage_readings.id)::text)))) OR (EXISTS ( SELECT 1\n   FROM private.ws_authorized_unowned_v2 u\n  WHERE ((u.relation_name = 'production_stage_readings'::text) AND (u.resource_id = production_stage_readings.id)))))",
+      "table": "production_stage_readings",
+      "catalog": {
+        "oid": "92983",
+        "polcmd": "r",
+        "polname": "workspace_selected_read",
+        "polrelid": "86944",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": false
+      },
+      "with_check": null
+    },
+    {
+      "name": "profiles_admin_all",
+      "qual": "(get_my_role() = 'admin'::text)",
+      "table": "profiles",
+      "catalog": {
+        "oid": "92966",
+        "polcmd": "*",
+        "polname": "profiles_admin_all",
+        "polrelid": "86961",
+        "polroles": [
+          "0"
+        ],
+        "polpermissive": true
+      },
+      "with_check": null
+    },
+    {
+      "name": "profiles_ai_recipient_read",
+      "qual": "((has_permission('ai_operations'::text) OR has_permission('send_reports'::text) OR has_permission('schedule_reports'::text) OR has_permission('manage_report_recipients'::text)) AND (COALESCE(active, true) = true) AND ((role = ANY (ARRAY['admin'::text, 'manager'::text, 'supervisor'::text])) OR (report_delivery_enabled = true)))",
+      "table": "profiles",
+      "catalog": {
+        "oid": "92967",
+        "polcmd": "r",
+        "polname": "profiles_ai_recipient_read",
+        "polrelid": "86961",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": true
+      },
+      "with_check": null
+    },
+    {
+      "name": "profiles_self_read",
+      "qual": "(id = auth.uid())",
+      "table": "profiles",
+      "catalog": {
+        "oid": "92968",
+        "polcmd": "r",
+        "polname": "profiles_self_read",
+        "polrelid": "86961",
+        "polroles": [
+          "0"
+        ],
+        "polpermissive": true
+      },
+      "with_check": null
+    },
+    {
+      "name": "profiles_self_update",
+      "qual": "(id = auth.uid())",
+      "table": "profiles",
+      "catalog": {
+        "oid": "92969",
+        "polcmd": "w",
+        "polname": "profiles_self_update",
+        "polrelid": "86961",
+        "polroles": [
+          "0"
+        ],
+        "polpermissive": true
+      },
+      "with_check": null
+    },
+    {
+      "name": "workspace_selected_read",
+      "qual": "private.ws_matches_in_sector(( SELECT private.ws_requested_sector() AS ws_requested_sector), 'profiles'::text, to_jsonb(profiles.*))",
+      "table": "profiles",
+      "catalog": {
+        "oid": "92970",
+        "polcmd": "r",
+        "polname": "workspace_selected_read",
+        "polrelid": "86961",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": false
+      },
+      "with_check": null
+    },
+    {
+      "name": "order_consultation_batches_read",
+      "qual": "( SELECT can_view_order_consultation() AS can_view_order_consultation)",
+      "table": "promob_import_batches",
+      "catalog": {
+        "oid": "338621",
+        "polcmd": "r",
+        "polname": "order_consultation_batches_read",
+        "polrelid": "86966",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": true
+      },
+      "with_check": null
+    },
+    {
+      "name": "promob_batches_delete_admin_manager",
+      "qual": "(get_my_role() = ANY (ARRAY['admin'::text, 'manager'::text]))",
+      "table": "promob_import_batches",
+      "catalog": {
+        "oid": "92817",
+        "polcmd": "d",
+        "polname": "promob_batches_delete_admin_manager",
+        "polrelid": "86966",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": true
+      },
+      "with_check": null
+    },
+    {
+      "name": "promob_batches_insert",
+      "qual": null,
+      "table": "promob_import_batches",
+      "catalog": {
+        "oid": "92818",
+        "polcmd": "a",
+        "polname": "promob_batches_insert",
+        "polrelid": "86966",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": true
+      },
+      "with_check": "(get_my_role() = ANY (ARRAY['admin'::text, 'manager'::text]))"
+    },
+    {
+      "name": "promob_batches_pcp_insert",
+      "qual": null,
+      "table": "promob_import_batches",
+      "catalog": {
+        "oid": "338692",
+        "polcmd": "a",
+        "polname": "promob_batches_pcp_insert",
+        "polrelid": "86966",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": true
+      },
+      "with_check": "(has_permission('manage_pcp'::text) AND (imported_by = ( SELECT auth.uid() AS uid)))"
+    },
+    {
+      "name": "promob_batches_pcp_update_own",
+      "qual": "(has_permission('manage_pcp'::text) AND (imported_by = ( SELECT auth.uid() AS uid)))",
+      "table": "promob_import_batches",
+      "catalog": {
+        "oid": "338693",
+        "polcmd": "w",
+        "polname": "promob_batches_pcp_update_own",
+        "polrelid": "86966",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": true
+      },
+      "with_check": "(has_permission('manage_pcp'::text) AND (imported_by = ( SELECT auth.uid() AS uid)))"
+    },
+    {
+      "name": "promob_batches_select",
+      "qual": "(( SELECT has_permission('view_traceability'::text) AS has_permission) OR ( SELECT has_permission('view_pcp'::text) AS has_permission) OR (( SELECT get_my_role() AS get_my_role) = ANY (ARRAY['admin'::text, 'manager'::text])))",
+      "table": "promob_import_batches",
+      "catalog": {
+        "oid": "92819",
+        "polcmd": "r",
+        "polname": "promob_batches_select",
+        "polrelid": "86966",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": true
+      },
+      "with_check": null
+    },
+    {
+      "name": "workspace_selected_read",
+      "qual": "private.ws_matches_in_sector(( SELECT private.ws_requested_sector() AS ws_requested_sector), 'promob_import_batches'::text, to_jsonb(promob_import_batches.*))",
+      "table": "promob_import_batches",
+      "catalog": {
+        "oid": "92820",
+        "polcmd": "r",
+        "polname": "workspace_selected_read",
+        "polrelid": "86966",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": false
+      },
+      "with_check": null
+    },
+    {
+      "name": "sector_cells_read",
+      "qual": "private.sector_can_read(sector_id)",
+      "table": "sector_cells",
+      "catalog": {
+        "oid": "92738",
+        "polcmd": "r",
+        "polname": "sector_cells_read",
+        "polrelid": "87116",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": true
+      },
+      "with_check": null
+    },
+    {
+      "name": "sector_profiles_read",
+      "qual": "(( SELECT private.sector_is_admin() AS sector_is_admin) OR ((profile_id = ( SELECT auth.uid() AS uid)) AND private.sector_can_read(sector_id)))",
+      "table": "sector_profiles",
+      "catalog": {
+        "oid": "92740",
+        "polcmd": "r",
+        "polname": "sector_profiles_read",
+        "polrelid": "87122",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": true
+      },
+      "with_check": null
+    },
+    {
+      "name": "sectors_read",
+      "qual": "private.sector_can_read(id)",
+      "table": "sectors",
+      "catalog": {
+        "oid": "92737",
+        "polcmd": "r",
+        "polname": "sectors_read",
+        "polrelid": "87125",
+        "polroles": [
+          "16485"
+        ],
+        "polpermissive": true
+      },
+      "with_check": null
+    }
+  ],
+  "triggers": [
+    {
+      "name": "consultation_revision_delete_v2",
+      "table": "cells",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER consultation_revision_delete_v2 AFTER DELETE ON public.cells REFERENCING OLD TABLE AS consultation_old_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2()"
+    },
+    {
+      "name": "consultation_revision_insert_v2",
+      "table": "cells",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER consultation_revision_insert_v2 AFTER INSERT ON public.cells REFERENCING NEW TABLE AS consultation_new_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2()"
+    },
+    {
+      "name": "consultation_revision_update_v2",
+      "table": "cells",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER consultation_revision_update_v2 AFTER UPDATE ON public.cells REFERENCING OLD TABLE AS consultation_old_rows NEW TABLE AS consultation_new_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2()"
+    },
+    {
+      "name": "consultation_revision_delete_v2",
+      "table": "private.external_packaging_decisions",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER consultation_revision_delete_v2 AFTER DELETE ON private.external_packaging_decisions REFERENCING OLD TABLE AS consultation_old_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2()"
+    },
+    {
+      "name": "consultation_revision_insert_v2",
+      "table": "private.external_packaging_decisions",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER consultation_revision_insert_v2 AFTER INSERT ON private.external_packaging_decisions REFERENCING NEW TABLE AS consultation_new_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2()"
+    },
+    {
+      "name": "consultation_revision_update_v2",
+      "table": "private.external_packaging_decisions",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER consultation_revision_update_v2 AFTER UPDATE ON private.external_packaging_decisions REFERENCING OLD TABLE AS consultation_old_rows NEW TABLE AS consultation_new_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2()"
+    },
+    {
+      "name": "consultation_revision_delete_v2",
+      "table": "private.external_packaging_imports",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER consultation_revision_delete_v2 AFTER DELETE ON private.external_packaging_imports REFERENCING OLD TABLE AS consultation_old_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2()"
+    },
+    {
+      "name": "consultation_revision_insert_v2",
+      "table": "private.external_packaging_imports",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER consultation_revision_insert_v2 AFTER INSERT ON private.external_packaging_imports REFERENCING NEW TABLE AS consultation_new_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2()"
+    },
+    {
+      "name": "consultation_revision_update_v2",
+      "table": "private.external_packaging_imports",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER consultation_revision_update_v2 AFTER UPDATE ON private.external_packaging_imports REFERENCING OLD TABLE AS consultation_old_rows NEW TABLE AS consultation_new_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2()"
+    },
+    {
+      "name": "consultation_revision_delete_v2",
+      "table": "private.ws_ownership",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER consultation_revision_delete_v2 AFTER DELETE ON private.ws_ownership REFERENCING OLD TABLE AS consultation_old_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2()"
+    },
+    {
+      "name": "consultation_revision_insert_v2",
+      "table": "private.ws_ownership",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER consultation_revision_insert_v2 AFTER INSERT ON private.ws_ownership REFERENCING NEW TABLE AS consultation_new_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2()"
+    },
+    {
+      "name": "consultation_revision_update_v2",
+      "table": "private.ws_ownership",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER consultation_revision_update_v2 AFTER UPDATE ON private.ws_ownership REFERENCING OLD TABLE AS consultation_old_rows NEW TABLE AS consultation_new_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2()"
+    },
+    {
+      "name": "consultation_revision_delete_v2",
+      "table": "production_collection_events",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER consultation_revision_delete_v2 AFTER DELETE ON public.production_collection_events REFERENCING OLD TABLE AS consultation_old_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2()"
+    },
+    {
+      "name": "consultation_revision_insert_v2",
+      "table": "production_collection_events",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER consultation_revision_insert_v2 AFTER INSERT ON public.production_collection_events REFERENCING NEW TABLE AS consultation_new_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2()"
+    },
+    {
+      "name": "consultation_revision_update_v2",
+      "table": "production_collection_events",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER consultation_revision_update_v2 AFTER UPDATE ON public.production_collection_events REFERENCING OLD TABLE AS consultation_old_rows NEW TABLE AS consultation_new_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2()"
+    },
+    {
+      "name": "consultation_revision_delete_v2",
+      "table": "production_entries",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER consultation_revision_delete_v2 AFTER DELETE ON public.production_entries REFERENCING OLD TABLE AS consultation_old_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2()"
+    },
+    {
+      "name": "consultation_revision_insert_v2",
+      "table": "production_entries",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER consultation_revision_insert_v2 AFTER INSERT ON public.production_entries REFERENCING NEW TABLE AS consultation_new_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2()"
+    },
+    {
+      "name": "consultation_revision_update_v2",
+      "table": "production_entries",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER consultation_revision_update_v2 AFTER UPDATE ON public.production_entries REFERENCING OLD TABLE AS consultation_old_rows NEW TABLE AS consultation_new_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2()"
+    },
+    {
+      "name": "consultation_revision_delete_v2",
+      "table": "production_lot_items",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER consultation_revision_delete_v2 AFTER DELETE ON public.production_lot_items REFERENCING OLD TABLE AS consultation_old_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2()"
+    },
+    {
+      "name": "consultation_revision_insert_v2",
+      "table": "production_lot_items",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER consultation_revision_insert_v2 AFTER INSERT ON public.production_lot_items REFERENCING NEW TABLE AS consultation_new_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2()"
+    },
+    {
+      "name": "consultation_revision_update_v2",
+      "table": "production_lot_items",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER consultation_revision_update_v2 AFTER UPDATE ON public.production_lot_items REFERENCING OLD TABLE AS consultation_old_rows NEW TABLE AS consultation_new_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2()"
+    },
+    {
+      "name": "consultation_revision_delete_v2",
+      "table": "production_lots",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER consultation_revision_delete_v2 AFTER DELETE ON public.production_lots REFERENCING OLD TABLE AS consultation_old_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2()"
+    },
+    {
+      "name": "consultation_revision_insert_v2",
+      "table": "production_lots",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER consultation_revision_insert_v2 AFTER INSERT ON public.production_lots REFERENCING NEW TABLE AS consultation_new_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2()"
+    },
+    {
+      "name": "consultation_revision_update_v2",
+      "table": "production_lots",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER consultation_revision_update_v2 AFTER UPDATE ON public.production_lots REFERENCING OLD TABLE AS consultation_old_rows NEW TABLE AS consultation_new_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2()"
+    },
+    {
+      "name": "consultation_revision_delete_v2",
+      "table": "production_orders",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER consultation_revision_delete_v2 AFTER DELETE ON public.production_orders REFERENCING OLD TABLE AS consultation_old_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2()"
+    },
+    {
+      "name": "consultation_revision_insert_v2",
+      "table": "production_orders",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER consultation_revision_insert_v2 AFTER INSERT ON public.production_orders REFERENCING NEW TABLE AS consultation_new_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2()"
+    },
+    {
+      "name": "consultation_revision_update_v2",
+      "table": "production_orders",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER consultation_revision_update_v2 AFTER UPDATE ON public.production_orders REFERENCING OLD TABLE AS consultation_old_rows NEW TABLE AS consultation_new_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2()"
+    },
+    {
+      "name": "consultation_revision_delete_v2",
+      "table": "production_pieces",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER consultation_revision_delete_v2 AFTER DELETE ON public.production_pieces REFERENCING OLD TABLE AS consultation_old_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2()"
+    },
+    {
+      "name": "consultation_revision_insert_v2",
+      "table": "production_pieces",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER consultation_revision_insert_v2 AFTER INSERT ON public.production_pieces REFERENCING NEW TABLE AS consultation_new_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2()"
+    },
+    {
+      "name": "consultation_revision_update_v2",
+      "table": "production_pieces",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER consultation_revision_update_v2 AFTER UPDATE ON public.production_pieces REFERENCING OLD TABLE AS consultation_old_rows NEW TABLE AS consultation_new_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2()"
+    },
+    {
+      "name": "consultation_revision_delete_v2",
+      "table": "production_routes",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER consultation_revision_delete_v2 AFTER DELETE ON public.production_routes REFERENCING OLD TABLE AS consultation_old_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2()"
+    },
+    {
+      "name": "consultation_revision_insert_v2",
+      "table": "production_routes",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER consultation_revision_insert_v2 AFTER INSERT ON public.production_routes REFERENCING NEW TABLE AS consultation_new_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2()"
+    },
+    {
+      "name": "consultation_revision_update_v2",
+      "table": "production_routes",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER consultation_revision_update_v2 AFTER UPDATE ON public.production_routes REFERENCING OLD TABLE AS consultation_old_rows NEW TABLE AS consultation_new_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2()"
+    },
+    {
+      "name": "consultation_revision_delete_v2",
+      "table": "production_stage_readings",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER consultation_revision_delete_v2 AFTER DELETE ON public.production_stage_readings REFERENCING OLD TABLE AS consultation_old_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2()"
+    },
+    {
+      "name": "consultation_revision_insert_v2",
+      "table": "production_stage_readings",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER consultation_revision_insert_v2 AFTER INSERT ON public.production_stage_readings REFERENCING NEW TABLE AS consultation_new_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2()"
+    },
+    {
+      "name": "consultation_revision_update_v2",
+      "table": "production_stage_readings",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER consultation_revision_update_v2 AFTER UPDATE ON public.production_stage_readings REFERENCING OLD TABLE AS consultation_old_rows NEW TABLE AS consultation_new_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2()"
+    },
+    {
+      "name": "consultation_revision_delete_v2",
+      "table": "profiles",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER consultation_revision_delete_v2 AFTER DELETE ON public.profiles REFERENCING OLD TABLE AS consultation_old_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2()"
+    },
+    {
+      "name": "consultation_revision_insert_v2",
+      "table": "profiles",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER consultation_revision_insert_v2 AFTER INSERT ON public.profiles REFERENCING NEW TABLE AS consultation_new_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2()"
+    },
+    {
+      "name": "consultation_revision_update_v2",
+      "table": "profiles",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER consultation_revision_update_v2 AFTER UPDATE ON public.profiles REFERENCING OLD TABLE AS consultation_old_rows NEW TABLE AS consultation_new_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2()"
+    },
+    {
+      "name": "consultation_revision_delete_v2",
+      "table": "promob_import_batches",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER consultation_revision_delete_v2 AFTER DELETE ON public.promob_import_batches REFERENCING OLD TABLE AS consultation_old_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2()"
+    },
+    {
+      "name": "consultation_revision_insert_v2",
+      "table": "promob_import_batches",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER consultation_revision_insert_v2 AFTER INSERT ON public.promob_import_batches REFERENCING NEW TABLE AS consultation_new_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2()"
+    },
+    {
+      "name": "consultation_revision_update_v2",
+      "table": "promob_import_batches",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER consultation_revision_update_v2 AFTER UPDATE ON public.promob_import_batches REFERENCING OLD TABLE AS consultation_old_rows NEW TABLE AS consultation_new_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2()"
+    },
+    {
+      "name": "consultation_revision_delete_v2",
+      "table": "sector_cells",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER consultation_revision_delete_v2 AFTER DELETE ON public.sector_cells REFERENCING OLD TABLE AS consultation_old_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2()"
+    },
+    {
+      "name": "consultation_revision_insert_v2",
+      "table": "sector_cells",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER consultation_revision_insert_v2 AFTER INSERT ON public.sector_cells REFERENCING NEW TABLE AS consultation_new_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2()"
+    },
+    {
+      "name": "consultation_revision_update_v2",
+      "table": "sector_cells",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER consultation_revision_update_v2 AFTER UPDATE ON public.sector_cells REFERENCING OLD TABLE AS consultation_old_rows NEW TABLE AS consultation_new_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2()"
+    },
+    {
+      "name": "consultation_revision_delete_v2",
+      "table": "sector_profiles",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER consultation_revision_delete_v2 AFTER DELETE ON public.sector_profiles REFERENCING OLD TABLE AS consultation_old_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2()"
+    },
+    {
+      "name": "consultation_revision_insert_v2",
+      "table": "sector_profiles",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER consultation_revision_insert_v2 AFTER INSERT ON public.sector_profiles REFERENCING NEW TABLE AS consultation_new_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2()"
+    },
+    {
+      "name": "consultation_revision_update_v2",
+      "table": "sector_profiles",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER consultation_revision_update_v2 AFTER UPDATE ON public.sector_profiles REFERENCING OLD TABLE AS consultation_old_rows NEW TABLE AS consultation_new_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2()"
+    },
+    {
+      "name": "consultation_revision_delete_v2",
+      "table": "sectors",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER consultation_revision_delete_v2 AFTER DELETE ON public.sectors REFERENCING OLD TABLE AS consultation_old_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2()"
+    },
+    {
+      "name": "consultation_revision_insert_v2",
+      "table": "sectors",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER consultation_revision_insert_v2 AFTER INSERT ON public.sectors REFERENCING NEW TABLE AS consultation_new_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2()"
+    },
+    {
+      "name": "consultation_revision_update_v2",
+      "table": "sectors",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER consultation_revision_update_v2 AFTER UPDATE ON public.sectors REFERENCING OLD TABLE AS consultation_old_rows NEW TABLE AS consultation_new_rows FOR EACH STATEMENT EXECUTE FUNCTION private.track_consultation_revision_v2()"
+    }
+  ],
+  "functions": [
+    {
+      "acl": "{=X/supabase_auth_admin,supabase_auth_admin=X/supabase_auth_admin,dashboard_user=X/supabase_auth_admin}",
+      "owner": "supabase_auth_admin",
+      "identity": "auth.role()",
+      "language": "sql",
+      "metadata": {
+        "oid": "16543",
+        "proacl": [
+          "=X/supabase_auth_admin",
+          "supabase_auth_admin=X/supabase_auth_admin",
+          "dashboard_user=X/supabase_auth_admin"
+        ],
+        "procost": 100,
+        "prokind": "f",
+        "prolang": "14",
+        "proname": "role",
+        "prorows": 0,
+        "pronargs": 0,
+        "proowner": "16545",
+        "proconfig": null,
+        "proretset": false,
+        "prosecdef": false,
+        "prorettype": "25",
+        "prosupport": "-",
+        "proargmodes": null,
+        "proargnames": null,
+        "proargtypes": [],
+        "proisstrict": false,
+        "proparallel": "u",
+        "protrftypes": null,
+        "provariadic": "0",
+        "provolatile": "s",
+        "proleakproof": false,
+        "pronamespace": "16498",
+        "proallargtypes": null,
+        "proargdefaults": null,
+        "pronargdefaults": 0
+      },
+      "definition": "CREATE OR REPLACE FUNCTION auth.role()\n RETURNS text\n LANGUAGE sql\n STABLE\nAS $function$\n  select \n  coalesce(\n    nullif(current_setting('request.jwt.claim.role', true), ''),\n    (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'role')\n  )::text\n$function$\n",
+      "source_md5": "f31486fed08a7402e89d4aa71b0ad273",
+      "definition_md5": "8a3e05459e07e0633d43c6fba2a2cdf4"
+    },
+    {
+      "acl": "{=X/supabase_auth_admin,supabase_auth_admin=X/supabase_auth_admin,dashboard_user=X/supabase_auth_admin}",
+      "owner": "supabase_auth_admin",
+      "identity": "auth.uid()",
+      "language": "sql",
+      "metadata": {
+        "oid": "16542",
+        "proacl": [
+          "=X/supabase_auth_admin",
+          "supabase_auth_admin=X/supabase_auth_admin",
+          "dashboard_user=X/supabase_auth_admin"
+        ],
+        "procost": 100,
+        "prokind": "f",
+        "prolang": "14",
+        "proname": "uid",
+        "prorows": 0,
+        "pronargs": 0,
+        "proowner": "16545",
+        "proconfig": null,
+        "proretset": false,
+        "prosecdef": false,
+        "prorettype": "2950",
+        "prosupport": "-",
+        "proargmodes": null,
+        "proargnames": null,
+        "proargtypes": [],
+        "proisstrict": false,
+        "proparallel": "u",
+        "protrftypes": null,
+        "provariadic": "0",
+        "provolatile": "s",
+        "proleakproof": false,
+        "pronamespace": "16498",
+        "proallargtypes": null,
+        "proargdefaults": null,
+        "pronargdefaults": 0
+      },
+      "definition": "CREATE OR REPLACE FUNCTION auth.uid()\n RETURNS uuid\n LANGUAGE sql\n STABLE\nAS $function$\n  select \n  coalesce(\n    nullif(current_setting('request.jwt.claim.sub', true), ''),\n    (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')\n  )::uuid\n$function$\n",
+      "source_md5": "cdef18c69c4f4cbbced2eaf81e628b49",
+      "definition_md5": "ea3b41bf29e2ad573067939329aa088e"
+    },
+    {
+      "acl": "{postgres=X/postgres,authenticated=X/postgres}",
+      "owner": "postgres",
+      "identity": "can_view_order_consultation()",
+      "language": "sql",
+      "metadata": {
+        "oid": "338620",
+        "proacl": [
+          "postgres=X/postgres",
+          "authenticated=X/postgres"
+        ],
+        "procost": 100,
+        "prokind": "f",
+        "prolang": "14",
+        "proname": "can_view_order_consultation",
+        "prorows": 0,
+        "pronargs": 0,
+        "proowner": "16388",
+        "proconfig": [
+          "search_path=pg_catalog"
+        ],
+        "proretset": false,
+        "prosecdef": false,
+        "prorettype": "16",
+        "prosupport": "-",
+        "proargmodes": null,
+        "proargnames": null,
+        "proargtypes": [],
+        "proisstrict": false,
+        "proparallel": "u",
+        "protrftypes": null,
+        "provariadic": "0",
+        "provolatile": "s",
+        "proleakproof": false,
+        "pronamespace": "86258",
+        "proallargtypes": null,
+        "proargdefaults": null,
+        "pronargdefaults": 0
+      },
+      "definition": "CREATE OR REPLACE FUNCTION public.can_view_order_consultation()\n RETURNS boolean\n LANGUAGE sql\n STABLE\n SET search_path TO 'pg_catalog'\nAS $function$\n  SELECT coalesce((SELECT p.active IS TRUE AND (\n    p.role = 'admin' OR coalesce(p.permissions->'view_order_consultation',\n      p.permissions->'view_traceability', 'false'::jsonb) = 'true'::jsonb)\n    FROM public.profiles p WHERE p.id = (SELECT private.file_job_actor_v1())), false);\n$function$\n",
+      "source_md5": "211949be306b589f7bdc4fcace763beb",
+      "definition_md5": "90ae3b58ad89d5240c98cf11e71c6ec0"
+    },
+    {
+      "acl": "{postgres=X/postgres,service_role=X/postgres,authenticated=X/postgres}",
+      "owner": "postgres",
+      "identity": "current_profile_has_global_cell_access()",
+      "language": "sql",
+      "metadata": {
+        "oid": "87943",
+        "proacl": [
+          "postgres=X/postgres",
+          "service_role=X/postgres",
+          "authenticated=X/postgres"
+        ],
+        "procost": 100,
+        "prokind": "f",
+        "prolang": "14",
+        "proname": "current_profile_has_global_cell_access",
+        "prorows": 0,
+        "pronargs": 0,
+        "proowner": "16388",
+        "proconfig": [
+          "search_path=pg_catalog"
+        ],
+        "proretset": false,
+        "prosecdef": true,
+        "prorettype": "16",
+        "prosupport": "-",
+        "proargmodes": null,
+        "proargnames": null,
+        "proargtypes": [],
+        "proisstrict": false,
+        "proparallel": "u",
+        "protrftypes": null,
+        "provariadic": "0",
+        "provolatile": "s",
+        "proleakproof": false,
+        "pronamespace": "86258",
+        "proallargtypes": null,
+        "proargdefaults": null,
+        "pronargdefaults": 0
+      },
+      "definition": "CREATE OR REPLACE FUNCTION public.current_profile_has_global_cell_access()\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\n  SELECT CASE WHEN NOT private.sector_access_is_enforced() THEN private.sector_legacy_current_profile_has_global_cell_access() ELSE private.sector_is_admin() END;\n$function$\n",
+      "source_md5": "8d3fd15fe5f81adc199df68393fb8f14",
+      "definition_md5": "7db4f3ab0dc61effb002c24450ce1a60"
+    },
+    {
+      "acl": "{postgres=X/postgres,service_role=X/postgres,anon=X/postgres,authenticated=X/postgres}",
+      "owner": "postgres",
+      "identity": "current_profile_readable_lot_ids()",
+      "language": "plpgsql",
+      "metadata": {
+        "oid": "88143",
+        "proacl": [
+          "postgres=X/postgres",
+          "service_role=X/postgres",
+          "anon=X/postgres",
+          "authenticated=X/postgres"
+        ],
+        "procost": 100,
+        "prokind": "f",
+        "prolang": "13619",
+        "proname": "current_profile_readable_lot_ids",
+        "prorows": 1000,
+        "pronargs": 0,
+        "proowner": "16388",
+        "proconfig": [
+          "search_path=pg_catalog, public",
+          "plan_cache_mode=force_generic_plan"
+        ],
+        "proretset": true,
+        "prosecdef": true,
+        "prorettype": "2950",
+        "prosupport": "-",
+        "proargmodes": null,
+        "proargnames": null,
+        "proargtypes": [],
+        "proisstrict": false,
+        "proparallel": "u",
+        "protrftypes": null,
+        "provariadic": "0",
+        "provolatile": "s",
+        "proleakproof": false,
+        "pronamespace": "86258",
+        "proallargtypes": null,
+        "proargdefaults": null,
+        "pronargdefaults": 0
+      },
+      "definition": "CREATE OR REPLACE FUNCTION public.current_profile_readable_lot_ids()\n RETURNS SETOF uuid\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public'\n SET plan_cache_mode TO 'force_generic_plan'\nAS $function$\nDECLARE allowed_cells text[]; allowed_stages text[];\nBEGIN\n  IF (SELECT private.file_job_actor_v1()) IS NULL THEN RETURN; END IF;\n  IF public.current_profile_has_global_cell_access() THEN\n    RETURN QUERY SELECT id FROM sector_workspace.production_lots;\n    RETURN;\n  END IF;\n  allowed_cells := ARRAY(SELECT private.current_profile_authorized_cells());\n  allowed_stages := CASE WHEN public.can_view_order_consultation() THEN\n    ARRAY(SELECT DISTINCT public.canonical_production_stage_name(name)\n      FROM unnest(allowed_cells) AS cells(name)\n      WHERE public.canonical_production_stage_name(name) IS NOT NULL)\n    ELSE ARRAY[]::text[] END;\n  -- Bind the real scope so the planner can choose indexed lookups for one\n  -- physical cell instead of a generic plan that scans every station.\n  RETURN QUERY \n    WITH allowed AS MATERIALIZED (SELECT unnest(allowed_cells) AS name),\n    accessible AS (\n      SELECT lot.id FROM sector_workspace.production_lots lot JOIN allowed ON allowed.name=lot.current_cell WHERE lot.current_cell=ANY(allowed_cells)\n      UNION\n      SELECT item.lot_id FROM sector_workspace.production_lot_items item JOIN allowed ON allowed.name=item.current_cell\n      WHERE item.current_cell=ANY(allowed_cells)\n      UNION\n      SELECT planned.id FROM sector_workspace.production_lots planned\n      JOIN private.ws_ownership parent_scope\n        ON parent_scope.relation_name='production_lots' AND parent_scope.resource_id=planned.id::text\n      WHERE nullif(btrim(planned.current_cell),'') IS NULL\n        AND EXISTS (\n          SELECT 1 FROM public.production_pieces piece\n          JOIN private.ws_ownership piece_scope\n            ON piece_scope.relation_name='production_pieces' AND piece_scope.resource_id=piece.id::text\n            AND piece_scope.sector_id=parent_scope.sector_id\n          WHERE piece.lot_id=planned.id AND piece.is_active IS TRUE\n            AND (piece.status IS NULL OR lower(btrim(piece.status)) NOT IN ('cancelled','canceled','replaced'))\n            AND piece.current_stage=ANY(allowed_stages)\n            AND piece.current_stage=ANY(coalesce(piece.route_steps,ARRAY[]::text[]))\n        )\n      UNION\n      -- Retain consultation access after an officially reconciled piece reaches\n      -- Concluída. The ledger replaces the prior current-stage evidence only;\n      -- page, sector, original route and completed-prefix checks remain required.\n      SELECT planned.id FROM sector_workspace.production_lots planned\n      JOIN private.ws_ownership parent_scope\n        ON parent_scope.relation_name='production_lots' AND parent_scope.resource_id=planned.id::text\n      WHERE nullif(btrim(planned.current_cell),'') IS NULL\n        AND EXISTS (\n          SELECT 1 FROM public.production_pieces piece\n          JOIN private.ws_ownership piece_scope\n            ON piece_scope.relation_name='production_pieces' AND piece_scope.resource_id=piece.id::text\n            AND piece_scope.sector_id=parent_scope.sector_id\n          JOIN private.external_packaging_decisions decision\n            ON decision.piece_id=piece.id AND decision.processed AND decision.action='complete' AND decision.result='externally_completed'\n          JOIN private.external_packaging_imports imported\n            ON imported.id=decision.import_id AND imported.state='completed'\n            AND imported.batch_id=piece.pcp_import_batch_id AND imported.batch_id=planned.pcp_import_batch_id\n            AND imported.sector_id=parent_scope.sector_id\n          JOIN public.production_pieces original ON original.id=decision.root_piece_id\n            AND original.pcp_import_batch_id=imported.batch_id AND original.lot_id=planned.id\n          JOIN private.ws_ownership original_scope\n            ON original_scope.relation_name='production_pieces' AND original_scope.resource_id=original.id::text\n            AND original_scope.sector_id=parent_scope.sector_id\n          WHERE piece.lot_id=planned.id AND piece.is_active IS TRUE\n            AND piece.status='completed' AND piece.packaging_status='packed'\n            AND cardinality(decision.route_prefix)>0\n            AND piece.route_steps[1:cardinality(decision.route_prefix)]=decision.route_prefix\n            AND public.normalize_route_step_code(decision.route_prefix[cardinality(decision.route_prefix)])='packaging'\n            AND NOT EXISTS (\n              SELECT 1 FROM unnest(decision.route_prefix) prefix(step)\n              WHERE public.normalize_route_step_code(prefix.step)='shipping'\n                OR NOT (prefix.step=ANY(coalesce(piece.completed_steps,ARRAY[]::text[])))\n                OR NOT EXISTS (\n                  SELECT 1 FROM private.external_packaging_evidence evidence\n                  WHERE evidence.import_id=imported.id AND evidence.piece_id=piece.id\n                    AND evidence.step_code=public.normalize_route_step_code(prefix.step)\n                )\n            )\n            AND EXISTS (\n              SELECT 1 FROM unnest(coalesce(original.route_steps,ARRAY[]::text[])) route(step)\n              WHERE public.canonical_production_stage_name(route.step)=ANY(allowed_stages)\n                AND EXISTS (\n                  SELECT 1 FROM unnest(decision.route_prefix) audited(step)\n                  WHERE public.canonical_production_stage_name(audited.step)=public.canonical_production_stage_name(route.step)\n                )\n            )\n        )\n      UNION\n      SELECT route.lot_id FROM sector_workspace.production_routes route JOIN allowed ON allowed.name=route.cell_name WHERE route.cell_name=ANY(allowed_cells)\n      UNION\n      SELECT reading.lot_id FROM sector_workspace.production_stage_readings reading JOIN allowed ON allowed.name=reading.cell_name WHERE reading.cell_name=ANY(allowed_cells)\n      UNION\n      SELECT event.lot_id FROM sector_workspace.production_collection_events event JOIN allowed ON allowed.name=event.cell_name WHERE event.cell_name=ANY(allowed_cells)\n      UNION\n      SELECT lot.id FROM sector_workspace.production_entries entry JOIN allowed ON allowed.name=entry.cell\n      JOIN sector_workspace.production_lots lot ON coalesce(lot.production_order_id,lot.order_id)=entry.production_order_id WHERE entry.cell=ANY(allowed_cells)\n    )\n    SELECT lot.id FROM sector_workspace.production_lots lot JOIN accessible ON accessible.id=lot.id\n  ;\nEND;\n$function$\n",
+      "source_md5": "3c19c05c4214818324065c6a5645a445",
+      "definition_md5": "3f9fb788cba948304eb7bb7babb500b6"
+    },
+    {
+      "acl": "{postgres=X/postgres,service_role=X/postgres,anon=X/postgres,authenticated=X/postgres}",
+      "owner": "postgres",
+      "identity": "current_profile_readable_order_ids()",
+      "language": "plpgsql",
+      "metadata": {
+        "oid": "87956",
+        "proacl": [
+          "postgres=X/postgres",
+          "service_role=X/postgres",
+          "anon=X/postgres",
+          "authenticated=X/postgres"
+        ],
+        "procost": 100,
+        "prokind": "f",
+        "prolang": "13619",
+        "proname": "current_profile_readable_order_ids",
+        "prorows": 1000,
+        "pronargs": 0,
+        "proowner": "16388",
+        "proconfig": [
+          "search_path=pg_catalog, public",
+          "plan_cache_mode=force_generic_plan"
+        ],
+        "proretset": true,
+        "prosecdef": true,
+        "prorettype": "2950",
+        "prosupport": "-",
+        "proargmodes": null,
+        "proargnames": null,
+        "proargtypes": [],
+        "proisstrict": false,
+        "proparallel": "u",
+        "protrftypes": null,
+        "provariadic": "0",
+        "provolatile": "s",
+        "proleakproof": false,
+        "pronamespace": "86258",
+        "proallargtypes": null,
+        "proargdefaults": null,
+        "pronargdefaults": 0
+      },
+      "definition": "CREATE OR REPLACE FUNCTION public.current_profile_readable_order_ids()\n RETURNS SETOF uuid\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public'\n SET plan_cache_mode TO 'force_generic_plan'\nAS $function$\nDECLARE allowed_cells text[]; allowed_lots uuid[];\nBEGIN\n  IF (SELECT auth.uid()) IS NULL THEN RETURN; END IF;\n  IF public.current_profile_has_global_cell_access() THEN\n    RETURN QUERY SELECT id FROM sector_workspace.production_orders;\n    RETURN;\n  END IF;\n  allowed_cells := ARRAY(SELECT private.current_profile_authorized_cells());\n  allowed_lots := ARRAY(SELECT public.current_profile_readable_lot_ids());\n  RETURN QUERY \n    WITH allowed AS MATERIALIZED (SELECT unnest(allowed_cells) AS name),\n    authorized_lots AS MATERIALIZED (SELECT unnest(allowed_lots) AS id),\n    accessible AS (\n      SELECT entry.production_order_id AS id FROM sector_workspace.production_entries entry\n      JOIN allowed ON allowed.name=entry.cell WHERE entry.cell=ANY(allowed_cells)\n      UNION\n      SELECT coalesce(lot.production_order_id,lot.order_id) FROM sector_workspace.production_lots lot\n      JOIN authorized_lots ON authorized_lots.id=lot.id WHERE lot.id=ANY(allowed_lots)\n    )\n    SELECT orders.id FROM sector_workspace.production_orders orders WHERE orders.id=ANY(ARRAY(SELECT accessible.id FROM accessible))\n  ;\nEND;\n$function$\n",
+      "source_md5": "836bc024187e84f60406bbcbe28973ab",
+      "definition_md5": "47223a926cb11f49f61f433b82fbe3eb"
+    },
+    {
+      "acl": "{postgres=X/postgres,service_role=X/postgres,anon=X/postgres,authenticated=X/postgres}",
+      "owner": "postgres",
+      "identity": "current_profile_readable_recorded_piece_ids()",
+      "language": "plpgsql",
+      "metadata": {
+        "oid": "87953",
+        "proacl": [
+          "postgres=X/postgres",
+          "service_role=X/postgres",
+          "anon=X/postgres",
+          "authenticated=X/postgres"
+        ],
+        "procost": 100,
+        "prokind": "f",
+        "prolang": "13619",
+        "proname": "current_profile_readable_recorded_piece_ids",
+        "prorows": 1000,
+        "pronargs": 0,
+        "proowner": "16388",
+        "proconfig": [
+          "search_path=pg_catalog, public"
+        ],
+        "proretset": true,
+        "prosecdef": true,
+        "prorettype": "2950",
+        "prosupport": "-",
+        "proargmodes": null,
+        "proargnames": null,
+        "proargtypes": [],
+        "proisstrict": false,
+        "proparallel": "u",
+        "protrftypes": null,
+        "provariadic": "0",
+        "provolatile": "s",
+        "proleakproof": false,
+        "pronamespace": "86258",
+        "proallargtypes": null,
+        "proargdefaults": null,
+        "pronargdefaults": 0
+      },
+      "definition": "CREATE OR REPLACE FUNCTION public.current_profile_readable_recorded_piece_ids()\n RETURNS SETOF uuid\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public'\nAS $function$\nDECLARE allowed_cells text[];\nBEGIN\n  IF (SELECT auth.uid()) IS NULL THEN RETURN; END IF;\n  -- profile_can_access_cell rejects NULL active as well as false. Preserve\n  -- that rule even though the separate global-access helper allows NULL.\n  IF public.current_profile_has_global_cell_access() AND EXISTS (\n    SELECT 1 FROM sector_workspace.profiles profile WHERE profile.id=(SELECT auth.uid()) AND profile.active IS TRUE\n  ) THEN\n    RETURN QUERY SELECT DISTINCT reading.piece_id FROM sector_workspace.production_stage_readings reading\n      WHERE reading.piece_id IS NOT NULL AND nullif(btrim(reading.cell_name),'') IS NOT NULL;\n    RETURN;\n  END IF;\n  allowed_cells := ARRAY(SELECT private.current_profile_authorized_cells());\n  RETURN QUERY EXECUTE $scope$\n    SELECT DISTINCT reading.piece_id FROM sector_workspace.production_stage_readings reading\n    WHERE reading.piece_id IS NOT NULL AND reading.cell_name=ANY($1::text[])\n  $scope$ USING allowed_cells;\nEND;\n$function$\n",
+      "source_md5": "74a4b5829f239d58ae57d8dc10350e37",
+      "definition_md5": "8da2ab935db62076573a05b70a55fb6a"
+    },
+    {
+      "acl": "{postgres=X/postgres,service_role=X/postgres,authenticated=X/postgres}",
+      "owner": "postgres",
+      "identity": "get_my_role()",
+      "language": "sql",
+      "metadata": {
+        "oid": "87915",
+        "proacl": [
+          "postgres=X/postgres",
+          "service_role=X/postgres",
+          "authenticated=X/postgres"
+        ],
+        "procost": 100,
+        "prokind": "f",
+        "prolang": "14",
+        "proname": "get_my_role",
+        "prorows": 0,
+        "pronargs": 0,
+        "proowner": "16388",
+        "proconfig": [
+          "search_path=pg_catalog, public"
+        ],
+        "proretset": false,
+        "prosecdef": true,
+        "prorettype": "25",
+        "prosupport": "-",
+        "proargmodes": null,
+        "proargnames": null,
+        "proargtypes": [],
+        "proisstrict": false,
+        "proparallel": "u",
+        "protrftypes": null,
+        "provariadic": "0",
+        "provolatile": "s",
+        "proleakproof": false,
+        "pronamespace": "86258",
+        "proallargtypes": null,
+        "proargdefaults": null,
+        "pronargdefaults": 0
+      },
+      "definition": "CREATE OR REPLACE FUNCTION public.get_my_role()\n RETURNS text\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public'\nAS $function$\n  select profile.role\n  from public.profiles profile\n  where profile.id = private.file_job_actor_v1()\n    and profile.active is true\n  limit 1;\n$function$\n",
+      "source_md5": "737f8012e27c8f6dad7775a398c973d1",
+      "definition_md5": "b37bf0713effd292bcf46f7da47b918b"
+    },
+    {
+      "acl": "{postgres=X/postgres,authenticated=X/postgres}",
+      "owner": "postgres",
+      "identity": "get_order_consultation_initial_v2(text,uuid,integer,integer)",
+      "language": "plpgsql",
+      "metadata": {
+        "oid": "340980",
+        "proacl": [
+          "postgres=X/postgres",
+          "authenticated=X/postgres"
+        ],
+        "procost": 100,
+        "prokind": "f",
+        "prolang": "13619",
+        "proname": "get_order_consultation_initial_v2",
+        "prorows": 0,
+        "pronargs": 4,
+        "proowner": "16388",
+        "proconfig": [
+          "search_path=pg_catalog"
+        ],
+        "proretset": false,
+        "prosecdef": false,
+        "prorettype": "3802",
+        "prosupport": "-",
+        "proargmodes": null,
+        "proargnames": [
+          "p_kind",
+          "p_target_id",
+          "p_limit",
+          "p_missing_limit"
+        ],
+        "proargtypes": [
+          "25",
+          "2950",
+          "23",
+          "23"
+        ],
+        "proisstrict": false,
+        "proparallel": "u",
+        "protrftypes": null,
+        "provariadic": "0",
+        "provolatile": "s",
+        "proleakproof": false,
+        "pronamespace": "86258",
+        "proallargtypes": null,
+        "proargdefaults": "({CONST :consttype 23 :consttypmod -1 :constcollid 0 :constlen 4 :constbyval true :constisnull false :location -1 :constvalue 4 [ 50 0 0 0 0 0 0 0 ]} {CONST :consttype 23 :consttypmod -1 :constcollid 0 :constlen 4 :constbyval true :constisnull false :location -1 :constvalue 4 [ 3 0 0 0 0 0 0 0 ]})",
+        "pronargdefaults": 2
+      },
+      "definition": "CREATE OR REPLACE FUNCTION public.get_order_consultation_initial_v2(p_kind text, p_target_id uuid, p_limit integer DEFAULT 50, p_missing_limit integer DEFAULT 3)\n RETURNS jsonb\n LANGUAGE plpgsql\n STABLE\n SET search_path TO 'pg_catalog'\nAS $function$\nDECLARE context jsonb;version jsonb;official jsonb;missing jsonb;denied boolean:=false;\n all_summary jsonb;combined jsonb;initial_page jsonb;use_missing boolean:=false;\nBEGIN\n IF p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 100 OR p_missing_limit IS NULL OR p_missing_limit NOT BETWEEN 1 AND 100\n THEN RAISE EXCEPTION 'CONSULTATION_PAGE_INVALID' USING errcode='22023'; END IF;\n context:=private.consultation_context_v2(p_kind,p_target_id);\n version:=public.get_order_consultation_revision_v2(p_kind,p_target_id);\n IF context IS NULL THEN RETURN version||jsonb_build_object('initial_missing',false,'initial_page',NULL);END IF;\n IF p_kind='general_lot' THEN\n  BEGIN\n   official:=private.consultation_official_info_v2(p_target_id);\n   IF official IS NOT NULL THEN\n    missing:=private.consultation_summary_v2(p_kind,p_target_id,true);\n    IF (missing->'original'->>'records')::bigint IS DISTINCT FROM (official->>'source_item_count')::bigint\n     OR (missing->'original'->>'quantity')::numeric IS DISTINCT FROM (official->>'source_quantity_total')::numeric\n    THEN RAISE EXCEPTION 'CONSULTATION_MISSING_SOURCE_INCOMPLETE' USING errcode='22023'; END IF;\n    use_missing:=true;\n   END IF;\n  EXCEPTION WHEN insufficient_privilege THEN denied:=true;\n  END;\n END IF;\n IF use_missing THEN\n  all_summary:=private.consultation_summary_v2(p_kind,p_target_id,false);\n  initial_page:=public.list_order_consultation_missing_v2(p_target_id,version->>'revision',NULL,p_missing_limit,'{}',false);\n  initial_page:=initial_page||jsonb_build_object('filtered_records',missing->'original'->'records','filtered_quantity',missing->'original'->'quantity');\n ELSE\n  combined:=private.consultation_initial_all_v2(p_kind,p_target_id,p_limit);\n  all_summary:=combined->'summary_by_population';\n  initial_page:=version||(combined->'page');\n END IF;\n IF initial_page->>'revision' IS DISTINCT FROM version->>'revision'\n OR initial_page->>'sector_id' IS DISTINCT FROM version->>'sector_id'\n THEN RAISE EXCEPTION 'CONSULTATION_REVISION_CHANGED' USING errcode='40001'; END IF;\n RETURN version||jsonb_build_object('as_of',statement_timestamp(),'context',context,\n 'summary_by_population',all_summary,'missing_summary_by_population',missing,\n 'documented_missing_quantity',coalesce((context->'record'->>'documented_missing_parts')::bigint,0),\n 'official_import',official,'missing_access_denied',denied,\n 'initial_missing',use_missing,'initial_page',initial_page);\nEND\n$function$\n",
+      "source_md5": "fca7ce0003e1229c3890a490a1bc6440",
+      "definition_md5": "df716a05aa35197b69587bf5f6a86ce1"
+    },
+    {
+      "acl": "{postgres=X/postgres,authenticated=X/postgres}",
+      "owner": "postgres",
+      "identity": "get_order_consultation_revision_v2(text,uuid)",
+      "language": "plpgsql",
+      "metadata": {
+        "oid": "339579",
+        "proacl": [
+          "postgres=X/postgres",
+          "authenticated=X/postgres"
+        ],
+        "procost": 100,
+        "prokind": "f",
+        "prolang": "13619",
+        "proname": "get_order_consultation_revision_v2",
+        "prorows": 0,
+        "pronargs": 2,
+        "proowner": "16388",
+        "proconfig": [
+          "search_path=pg_catalog"
+        ],
+        "proretset": false,
+        "prosecdef": false,
+        "prorettype": "3802",
+        "prosupport": "-",
+        "proargmodes": null,
+        "proargnames": [
+          "p_kind",
+          "p_target_id"
+        ],
+        "proargtypes": [
+          "25",
+          "2950"
+        ],
+        "proisstrict": false,
+        "proparallel": "u",
+        "protrftypes": null,
+        "provariadic": "0",
+        "provolatile": "s",
+        "proleakproof": false,
+        "pronamespace": "86258",
+        "proallargtypes": null,
+        "proargdefaults": null,
+        "pronargdefaults": 0
+      },
+      "definition": "CREATE OR REPLACE FUNCTION public.get_order_consultation_revision_v2(p_kind text, p_target_id uuid)\n RETURNS jsonb\n LANGUAGE plpgsql\n STABLE\n SET search_path TO 'pg_catalog'\nAS $function$\nDECLARE found boolean; revision text;\nBEGIN\n found:=private.consultation_target_exists_v2(p_kind,p_target_id);\n IF NOT private.consultation_paging_enabled_v2() THEN RAISE EXCEPTION 'CONSULTATION_PAGING_DISABLED' USING errcode='55000'; END IF;\n IF NOT found THEN RETURN jsonb_build_object('version',2,'found',false,'sector_id',private.ws_requested_sector()); END IF;\n SELECT coalesce((SELECT r.revision::text FROM private.consultation_resource_revisions_v2 r WHERE r.kind=p_kind AND r.target_id=p_target_id),'0')||'.'||\n coalesce((SELECT r.revision::text FROM private.consultation_resource_revisions_v2 r WHERE r.kind='authority' AND r.target_id='00000000-0000-0000-0000-000000000000'),'0')||'.'||private.consultation_projection_generation_v2()::text||'.'||md5(auth.uid()::text||private.ws_requested_sector()::text) INTO revision;\n RETURN jsonb_build_object('version',2,'found',true,'sector_id',private.ws_requested_sector(),'revision',revision);\nEND $function$\n",
+      "source_md5": "c3c184b872a1c594c3455216d6040cf2",
+      "definition_md5": "7eb1ec6d44735936cf12a4f2ccee0013"
+    },
+    {
+      "acl": "{postgres=X/postgres,authenticated=X/postgres}",
+      "owner": "postgres",
+      "identity": "get_order_consultation_summary_v2(text,uuid)",
+      "language": "plpgsql",
+      "metadata": {
+        "oid": "339622",
+        "proacl": [
+          "postgres=X/postgres",
+          "authenticated=X/postgres"
+        ],
+        "procost": 100,
+        "prokind": "f",
+        "prolang": "13619",
+        "proname": "get_order_consultation_summary_v2",
+        "prorows": 0,
+        "pronargs": 2,
+        "proowner": "16388",
+        "proconfig": [
+          "search_path=pg_catalog"
+        ],
+        "proretset": false,
+        "prosecdef": false,
+        "prorettype": "3802",
+        "prosupport": "-",
+        "proargmodes": null,
+        "proargnames": [
+          "p_kind",
+          "p_target_id"
+        ],
+        "proargtypes": [
+          "25",
+          "2950"
+        ],
+        "proisstrict": false,
+        "proparallel": "u",
+        "protrftypes": null,
+        "provariadic": "0",
+        "provolatile": "s",
+        "proleakproof": false,
+        "pronamespace": "86258",
+        "proallargtypes": null,
+        "proargdefaults": null,
+        "pronargdefaults": 0
+      },
+      "definition": "CREATE OR REPLACE FUNCTION public.get_order_consultation_summary_v2(p_kind text, p_target_id uuid)\n RETURNS jsonb\n LANGUAGE plpgsql\n STABLE\n SET search_path TO 'pg_catalog'\nAS $function$\nDECLARE context jsonb; version jsonb; official jsonb; missing jsonb; denied boolean:=false; all_summary jsonb;\nBEGIN\n context:=private.consultation_context_v2(p_kind,p_target_id);\n version:=public.get_order_consultation_revision_v2(p_kind,p_target_id);\n IF context IS NULL THEN RETURN version; END IF;\n all_summary:=private.consultation_summary_v2(p_kind,p_target_id,false);\n IF p_kind='general_lot' THEN\n  BEGIN\n   official:=private.consultation_official_info_v2(p_target_id);\n   IF official IS NOT NULL THEN missing:=private.consultation_summary_v2(p_kind,p_target_id,true);\n    IF (missing->'original'->>'records')::bigint IS DISTINCT FROM (official->>'source_item_count')::bigint\n     OR (missing->'original'->>'quantity')::numeric IS DISTINCT FROM (official->>'source_quantity_total')::numeric\n    THEN RAISE EXCEPTION 'CONSULTATION_MISSING_SOURCE_INCOMPLETE' USING errcode='22023'; END IF;\n   END IF;\n  EXCEPTION WHEN insufficient_privilege THEN denied:=true;\n  END;\n END IF;\n -- One SQL statement snapshot covers context, counts, official file and revision.\n RETURN version||jsonb_build_object('as_of',statement_timestamp(),'context',context,\n 'summary_by_population',all_summary,'missing_summary_by_population',missing,\n 'documented_missing_quantity',coalesce((context->'record'->>'documented_missing_parts')::bigint,0),\n 'official_import',official,'missing_access_denied',denied);\nEND $function$\n",
+      "source_md5": "818a2c7a9367072a13df3a29727e670a",
+      "definition_md5": "bc77af9ccc3e273f5790c3249afdcf67"
+    },
+    {
+      "acl": "{postgres=X/postgres,service_role=X/postgres,authenticated=X/postgres}",
+      "owner": "postgres",
+      "identity": "has_permission(text)",
+      "language": "plpgsql",
+      "metadata": {
+        "oid": "87890",
+        "proacl": [
+          "postgres=X/postgres",
+          "service_role=X/postgres",
+          "authenticated=X/postgres"
+        ],
+        "procost": 100,
+        "prokind": "f",
+        "prolang": "13619",
+        "proname": "has_permission",
+        "prorows": 0,
+        "pronargs": 1,
+        "proowner": "16388",
+        "proconfig": [
+          "search_path=pg_catalog, public"
+        ],
+        "proretset": false,
+        "prosecdef": true,
+        "prorettype": "16",
+        "prosupport": "-",
+        "proargmodes": null,
+        "proargnames": [
+          "p_permission_key"
+        ],
+        "proargtypes": [
+          "25"
+        ],
+        "proisstrict": false,
+        "proparallel": "u",
+        "protrftypes": null,
+        "provariadic": "0",
+        "provolatile": "s",
+        "proleakproof": false,
+        "pronamespace": "86258",
+        "proallargtypes": null,
+        "proargdefaults": null,
+        "pronargdefaults": 0
+      },
+      "definition": "CREATE OR REPLACE FUNCTION public.has_permission(p_permission_key text)\n RETURNS boolean\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public'\nAS $function$\nDECLARE\n  v_role text;\n  v_permissions jsonb;\n  v_active boolean;\nBEGIN\n  IF private.file_job_actor_v1() IS NULL THEN\n    RETURN false;\n  END IF;\n\n  SELECT role, permissions, active INTO v_role, v_permissions, v_active\n  FROM public.profiles\n  WHERE id = private.file_job_actor_v1();\n\n  IF v_active = false THEN\n    RETURN false;\n  END IF;\n\n  IF v_role = 'admin' THEN\n    RETURN true;\n  END IF;\n\n  RETURN COALESCE((v_permissions ->> p_permission_key)::boolean, false);\nEND;\n$function$\n",
+      "source_md5": "62140f68bbb9fb47a2c66eccd607295e",
+      "definition_md5": "116485184796d1af03d39c9d88318e2e"
+    },
+    {
+      "acl": "{postgres=X/postgres,authenticated=X/postgres}",
+      "owner": "postgres",
+      "identity": "list_order_consultation_missing_v2(uuid,text,text,integer,jsonb,boolean)",
+      "language": "plpgsql",
+      "metadata": {
+        "oid": "339624",
+        "proacl": [
+          "postgres=X/postgres",
+          "authenticated=X/postgres"
+        ],
+        "procost": 100,
+        "prokind": "f",
+        "prolang": "13619",
+        "proname": "list_order_consultation_missing_v2",
+        "prorows": 0,
+        "pronargs": 6,
+        "proowner": "16388",
+        "proconfig": [
+          "search_path=pg_catalog"
+        ],
+        "proretset": false,
+        "prosecdef": false,
+        "prorettype": "3802",
+        "prosupport": "-",
+        "proargmodes": null,
+        "proargnames": [
+          "p_batch_id",
+          "p_revision",
+          "p_after",
+          "p_limit",
+          "p_filters",
+          "p_include_totals"
+        ],
+        "proargtypes": [
+          "2950",
+          "25",
+          "25",
+          "23",
+          "3802",
+          "16"
+        ],
+        "proisstrict": false,
+        "proparallel": "u",
+        "protrftypes": null,
+        "provariadic": "0",
+        "provolatile": "s",
+        "proleakproof": false,
+        "pronamespace": "86258",
+        "proallargtypes": null,
+        "proargdefaults": "({CONST :consttype 25 :consttypmod -1 :constcollid 100 :constlen -1 :constbyval false :constisnull true :location -1 :constvalue <>} {CONST :consttype 23 :consttypmod -1 :constcollid 0 :constlen 4 :constbyval true :constisnull false :location -1 :constvalue 4 [ 50 0 0 0 0 0 0 0 ]} {CONST :consttype 3802 :consttypmod -1 :constcollid 0 :constlen -1 :constbyval false :constisnull false :location -1 :constvalue 8 [ 32 0 0 0 0 0 0 32 ]} {CONST :consttype 16 :consttypmod -1 :constcollid 0 :constlen 1 :constbyval true :constisnull false :location -1 :constvalue 1 [ 1 0 0 0 0 0 0 0 ]})",
+        "pronargdefaults": 4
+      },
+      "definition": "CREATE OR REPLACE FUNCTION public.list_order_consultation_missing_v2(p_batch_id uuid, p_revision text, p_after text DEFAULT NULL::text, p_limit integer DEFAULT 50, p_filters jsonb DEFAULT '{}'::jsonb, p_include_totals boolean DEFAULT true)\n RETURNS jsonb\n LANGUAGE plpgsql\n STABLE\n SET search_path TO 'pg_catalog'\nAS $function$\nDECLARE version jsonb; data jsonb; n bigint; q numeric; has_more boolean; next text;\nBEGIN\n version:=public.get_order_consultation_revision_v2('general_lot',p_batch_id);\n IF version->>'revision' IS DISTINCT FROM p_revision OR (version->>'found')::boolean IS DISTINCT FROM true THEN RAISE EXCEPTION 'CONSULTATION_REVISION_CHANGED' USING errcode='40001'; END IF;\n IF p_limit NOT BETWEEN 1 AND 100 OR p_limit IS NULL OR (p_after IS NOT NULL AND p_after!~'^(source:[0-9]{10}|replacement:[0-9a-f-]{36})$') THEN RAISE EXCEPTION 'CONSULTATION_PAGE_INVALID' USING errcode='22023'; END IF;\n WITH page AS MATERIALIZED(SELECT * FROM private.consultation_missing_rows_v2(p_batch_id,p_after,p_limit+1,p_filters)),\n numbered AS(SELECT *,row_number() OVER(ORDER BY row_key) pos FROM page)\n SELECT coalesce(jsonb_agg(body ORDER BY row_key) FILTER(WHERE pos<=p_limit),'[]'),count(*)>p_limit,\n (array_agg(row_key ORDER BY row_key) FILTER(WHERE pos<=p_limit))[p_limit] INTO data,has_more,next FROM numbered;\n IF p_include_totals THEN\n  SELECT count(*),coalesce(sum(m.quantity),0) INTO n,q FROM private.consultation_missing_features_v2(p_batch_id,p_filters) m;\n END IF;\n RETURN version||jsonb_build_object('rows',data,'has_more',has_more,'next_after',CASE WHEN has_more THEN next END,'filtered_records',n,'filtered_quantity',q);\nEND $function$\n",
+      "source_md5": "4c40d357bf5f0acb185dc67069e3921c",
+      "definition_md5": "14a51b142bc4547586d326c23fe626c9"
+    },
+    {
+      "acl": "{postgres=X/postgres,authenticated=X/postgres}",
+      "owner": "postgres",
+      "identity": "list_order_consultation_pieces_v2(text,uuid,text,uuid,integer,jsonb,boolean)",
+      "language": "plpgsql",
+      "metadata": {
+        "oid": "339623",
+        "proacl": [
+          "postgres=X/postgres",
+          "authenticated=X/postgres"
+        ],
+        "procost": 100,
+        "prokind": "f",
+        "prolang": "13619",
+        "proname": "list_order_consultation_pieces_v2",
+        "prorows": 0,
+        "pronargs": 7,
+        "proowner": "16388",
+        "proconfig": [
+          "search_path=pg_catalog"
+        ],
+        "proretset": false,
+        "prosecdef": false,
+        "prorettype": "3802",
+        "prosupport": "-",
+        "proargmodes": null,
+        "proargnames": [
+          "p_kind",
+          "p_target_id",
+          "p_revision",
+          "p_after",
+          "p_limit",
+          "p_filters",
+          "p_include_totals"
+        ],
+        "proargtypes": [
+          "25",
+          "2950",
+          "25",
+          "2950",
+          "23",
+          "3802",
+          "16"
+        ],
+        "proisstrict": false,
+        "proparallel": "u",
+        "protrftypes": null,
+        "provariadic": "0",
+        "provolatile": "s",
+        "proleakproof": false,
+        "pronamespace": "86258",
+        "proallargtypes": null,
+        "proargdefaults": "({CONST :consttype 2950 :consttypmod -1 :constcollid 0 :constlen 16 :constbyval false :constisnull true :location -1 :constvalue <>} {CONST :consttype 23 :consttypmod -1 :constcollid 0 :constlen 4 :constbyval true :constisnull false :location -1 :constvalue 4 [ 50 0 0 0 0 0 0 0 ]} {CONST :consttype 3802 :consttypmod -1 :constcollid 0 :constlen -1 :constbyval false :constisnull false :location -1 :constvalue 8 [ 32 0 0 0 0 0 0 32 ]} {CONST :consttype 16 :consttypmod -1 :constcollid 0 :constlen 1 :constbyval true :constisnull false :location -1 :constvalue 1 [ 1 0 0 0 0 0 0 0 ]})",
+        "pronargdefaults": 4
+      },
+      "definition": "CREATE OR REPLACE FUNCTION public.list_order_consultation_pieces_v2(p_kind text, p_target_id uuid, p_revision text, p_after uuid DEFAULT NULL::uuid, p_limit integer DEFAULT 50, p_filters jsonb DEFAULT '{}'::jsonb, p_include_totals boolean DEFAULT true)\n RETURNS jsonb\n LANGUAGE plpgsql\n STABLE\n SET search_path TO 'pg_catalog'\nAS $function$\nDECLARE version jsonb; data jsonb; n bigint; q numeric; has_more boolean; next uuid;\nBEGIN\n version:=public.get_order_consultation_revision_v2(p_kind,p_target_id);\n IF version->>'revision' IS DISTINCT FROM p_revision OR (version->>'found')::boolean IS DISTINCT FROM true THEN RAISE EXCEPTION 'CONSULTATION_REVISION_CHANGED' USING errcode='40001'; END IF;\n IF p_limit NOT BETWEEN 1 AND 100 OR p_limit IS NULL THEN RAISE EXCEPTION 'CONSULTATION_PAGE_INVALID' USING errcode='22023'; END IF;\n WITH page_ids AS MATERIALIZED (\n  SELECT p.piece_id FROM private.consultation_authorized_features_v2(p_kind,p_target_id,p_after,p_limit+1,p_filters) p\n ), page AS MATERIALIZED (\n  SELECT p.piece_id,p.body FROM private.consultation_physical_rows_v2(p_kind,p_target_id,\n   coalesce((SELECT array_agg(wanted.piece_id) FROM page_ids wanted),'{}'::uuid[])) p\n ), numbered AS (SELECT *,row_number() OVER(ORDER BY piece_id) pos FROM page)\n SELECT coalesce(jsonb_agg(body ORDER BY piece_id) FILTER(WHERE pos<=p_limit),'[]'),count(*)>p_limit,\n (array_agg(piece_id ORDER BY piece_id) FILTER(WHERE pos<=p_limit))[p_limit] INTO data,has_more,next FROM numbered;\n IF p_include_totals THEN\n  SELECT count(*),coalesce(sum(c.quantity),0) INTO n,q FROM private.consultation_authorized_features_v2(p_kind,p_target_id,NULL,NULL,p_filters) c;\n END IF;\n RETURN version||jsonb_build_object('rows',data,'has_more',has_more,'next_after',CASE WHEN has_more THEN next END,'filtered_records',n,'filtered_quantity',q);\nEND $function$\n",
+      "source_md5": "de747bbea4b4affd2f235612e68d5ddf",
+      "definition_md5": "65ff776e12d87a18542d4e26cb13a75c"
+    },
+    {
+      "acl": "{postgres=X/postgres,authenticated=X/postgres}",
+      "owner": "postgres",
+      "identity": "private.consultation_authorized_features_v2(text,uuid,uuid,integer,jsonb)",
+      "language": "plpgsql",
+      "metadata": {
+        "oid": "339576",
+        "proacl": [
+          "postgres=X/postgres",
+          "authenticated=X/postgres"
+        ],
+        "procost": 100,
+        "prokind": "f",
+        "prolang": "13619",
+        "proname": "consultation_authorized_features_v2",
+        "prorows": 1000,
+        "pronargs": 5,
+        "proowner": "16388",
+        "proconfig": [
+          "search_path=pg_catalog"
+        ],
+        "proretset": true,
+        "prosecdef": false,
+        "prorettype": "2249",
+        "prosupport": "-",
+        "proargmodes": [
+          "i",
+          "i",
+          "i",
+          "i",
+          "i",
+          "t",
+          "t",
+          "t",
+          "t",
+          "t",
+          "t",
+          "t"
+        ],
+        "proargnames": [
+          "p_kind",
+          "p_id",
+          "p_after",
+          "p_limit",
+          "p_filters",
+          "piece_id",
+          "categories",
+          "quantity",
+          "state",
+          "needs_review",
+          "invalid_quantity",
+          "is_replacement"
+        ],
+        "proargtypes": [
+          "25",
+          "2950",
+          "2950",
+          "23",
+          "3802"
+        ],
+        "proisstrict": false,
+        "proparallel": "u",
+        "protrftypes": null,
+        "provariadic": "0",
+        "provolatile": "s",
+        "proleakproof": false,
+        "pronamespace": "86259",
+        "proallargtypes": [
+          "25",
+          "2950",
+          "2950",
+          "23",
+          "3802",
+          "2950",
+          "1009",
+          "1700",
+          "25",
+          "16",
+          "16",
+          "16"
+        ],
+        "proargdefaults": "({CONST :consttype 2950 :consttypmod -1 :constcollid 0 :constlen 16 :constbyval false :constisnull true :location -1 :constvalue <>} {CONST :consttype 23 :consttypmod -1 :constcollid 0 :constlen 4 :constbyval true :constisnull true :location -1 :constvalue <>} {CONST :consttype 3802 :consttypmod -1 :constcollid 0 :constlen -1 :constbyval false :constisnull true :location -1 :constvalue <>})",
+        "pronargdefaults": 3
+      },
+      "definition": "CREATE OR REPLACE FUNCTION private.consultation_authorized_features_v2(p_kind text, p_id uuid, p_after uuid DEFAULT NULL::uuid, p_limit integer DEFAULT NULL::integer, p_filters jsonb DEFAULT NULL::jsonb)\n RETURNS TABLE(piece_id uuid, categories text[], quantity numeric, state text, needs_review boolean, invalid_quantity boolean, is_replacement boolean)\n LANGUAGE plpgsql\n STABLE\n SET search_path TO 'pg_catalog'\nAS $function$\nBEGIN\n IF p_limit IS NULL THEN\n  RETURN QUERY EXECUTE private.consultation_feature_query_v2(p_kind) USING p_kind,p_id,p_after,p_limit,p_filters;\n ELSE\n  RETURN QUERY SELECT * FROM private.consultation_feature_page_v2(p_kind,p_id,p_after,p_limit,p_filters);\n END IF;\nEND $function$\n",
+      "source_md5": "6a0716df6d5d40432b78eda9adae22af",
+      "definition_md5": "b62065c85d2c4d7029a72d99a4274335"
+    },
+    {
+      "acl": "{postgres=X/postgres,authenticated=X/postgres}",
+      "owner": "postgres",
+      "identity": "private.consultation_context_v2(text,uuid)",
+      "language": "plpgsql",
+      "metadata": {
+        "oid": "339577",
+        "proacl": [
+          "postgres=X/postgres",
+          "authenticated=X/postgres"
+        ],
+        "procost": 100,
+        "prokind": "f",
+        "prolang": "13619",
+        "proname": "consultation_context_v2",
+        "prorows": 0,
+        "pronargs": 2,
+        "proowner": "16388",
+        "proconfig": [
+          "search_path=pg_catalog"
+        ],
+        "proretset": false,
+        "prosecdef": false,
+        "prorettype": "3802",
+        "prosupport": "-",
+        "proargmodes": null,
+        "proargnames": [
+          "p_kind",
+          "p_id"
+        ],
+        "proargtypes": [
+          "25",
+          "2950"
+        ],
+        "proisstrict": false,
+        "proparallel": "u",
+        "protrftypes": null,
+        "provariadic": "0",
+        "provolatile": "s",
+        "proleakproof": false,
+        "pronamespace": "86259",
+        "proallargtypes": null,
+        "proargdefaults": null,
+        "pronargdefaults": 0
+      },
+      "definition": "CREATE OR REPLACE FUNCTION private.consultation_context_v2(p_kind text, p_id uuid)\n RETURNS jsonb\n LANGUAGE plpgsql\n STABLE\n SET search_path TO 'pg_catalog'\nAS $function$\nDECLARE record jsonb; lots jsonb; orders jsonb; batches jsonb; selected uuid:=private.ws_requested_sector();\nBEGIN\n IF NOT public.can_view_order_consultation() OR selected IS NULL OR NOT private.sector_can_read(selected) THEN RAISE EXCEPTION 'ORDER_CONSULTATION_ACCESS_DENIED' USING errcode='42501'; END IF;\n IF p_kind NOT IN('general_lot','lot','order') OR p_id IS NULL THEN RAISE EXCEPTION 'ORDER_CONSULTATION_TARGET_REQUIRED' USING errcode='22023'; END IF;\n IF p_kind='general_lot' THEN SELECT to_jsonb(b) INTO record FROM public.promob_import_batches b WHERE b.id=p_id AND private.ws_matches_in_sector(selected,'promob_import_batches',to_jsonb(b));\n ELSIF p_kind='lot' THEN SELECT to_jsonb(l) INTO record FROM public.production_lots l WHERE l.id=p_id AND private.ws_matches_in_sector(selected,'production_lots',to_jsonb(l));\n ELSE SELECT to_jsonb(o) INTO record FROM public.production_orders o WHERE o.id=p_id AND private.ws_matches_in_sector(selected,'production_orders',to_jsonb(o)); END IF;\n IF record IS NULL THEN RETURN NULL; END IF;\n SELECT coalesce(jsonb_agg(jsonb_build_object('id',l.id,'lot_code',l.lot_code,'order_number',l.order_number,'production_order_id',l.production_order_id,'order_id',l.order_id,'pcp_import_batch_id',l.pcp_import_batch_id,'general_lot_code',l.general_lot_code,'customer_name',l.customer_name,'created_at',l.created_at,'detail_archived_at',l.detail_archived_at,'status',l.status,'current_status',l.current_status) ORDER BY l.id),'[]')\n INTO lots FROM public.production_lots l WHERE CASE p_kind WHEN 'general_lot' THEN l.pcp_import_batch_id=p_id WHEN 'lot' THEN l.id=p_id ELSE l.production_order_id=p_id OR l.order_id=p_id END\n AND private.ws_matches_in_sector(selected,'production_lots',to_jsonb(l));\n SELECT coalesce(jsonb_agg(jsonb_build_object('id',b.id,'general_lot_code',b.general_lot_code,'file_name',b.file_name,'created_at',b.created_at,'production_archived',b.production_archived,'production_closed_at',b.production_closed_at,'documented_missing_parts',b.documented_missing_parts) ORDER BY b.id),'[]') INTO batches\n FROM public.promob_import_batches b WHERE b.id=ANY(ARRAY(SELECT (l->>'pcp_import_batch_id')::uuid FROM jsonb_array_elements(lots) l UNION ALL SELECT p_id WHERE p_kind='general_lot'))\n AND private.ws_matches_in_sector(selected,'promob_import_batches',to_jsonb(b));\n SELECT coalesce(jsonb_agg(jsonb_build_object('id',o.id,'order_code',o.order_code,'order_number',o.order_number,'customer_order_number',o.customer_order_number,'system_order_number',o.system_order_number,'customer_name',o.customer_name,'created_at',o.created_at) ORDER BY o.id),'[]') INTO orders\n FROM public.production_orders o WHERE o.id=ANY(ARRAY(SELECT coalesce((l->>'production_order_id')::uuid,(l->>'order_id')::uuid) FROM jsonb_array_elements(lots) l UNION ALL SELECT p_id WHERE p_kind='order'))\n AND private.ws_matches_in_sector(selected,'production_orders',to_jsonb(o));\n -- Header DTOs expose the same fields as V1, never raw import metadata.\n IF p_kind='general_lot' THEN SELECT b INTO record FROM jsonb_array_elements(batches) b WHERE b->>'id'=p_id::text;\n ELSIF p_kind='lot' THEN SELECT l INTO record FROM jsonb_array_elements(lots) l WHERE l->>'id'=p_id::text;\n ELSE SELECT o INTO record FROM jsonb_array_elements(orders) o WHERE o->>'id'=p_id::text; END IF;\n IF record IS NULL THEN RETURN NULL; END IF;\n RETURN jsonb_build_object('kind',p_kind,'id',p_id,'record',record,'lots',lots,'orders',orders,'batches',batches);\nEND $function$\n",
+      "source_md5": "74218a3df6400bfc69353a3bc30a110f",
+      "definition_md5": "cf21d2ebd079226518aa5f0bc322f3f2"
+    },
+    {
+      "acl": "{postgres=X/postgres,authenticated=X/postgres}",
+      "owner": "postgres",
+      "identity": "private.consultation_feature_page_v2(text,uuid,uuid,integer,jsonb)",
+      "language": "plpgsql",
+      "metadata": {
+        "oid": "339575",
+        "proacl": [
+          "postgres=X/postgres",
+          "authenticated=X/postgres"
+        ],
+        "procost": 100,
+        "prokind": "f",
+        "prolang": "13619",
+        "proname": "consultation_feature_page_v2",
+        "prorows": 1000,
+        "pronargs": 5,
+        "proowner": "16388",
+        "proconfig": [
+          "search_path=pg_catalog",
+          "enable_bitmapscan=off",
+          "enable_sort=off"
+        ],
+        "proretset": true,
+        "prosecdef": false,
+        "prorettype": "2249",
+        "prosupport": "-",
+        "proargmodes": [
+          "i",
+          "i",
+          "i",
+          "i",
+          "i",
+          "t",
+          "t",
+          "t",
+          "t",
+          "t",
+          "t",
+          "t"
+        ],
+        "proargnames": [
+          "p_kind",
+          "p_id",
+          "p_after",
+          "p_limit",
+          "p_filters",
+          "piece_id",
+          "categories",
+          "quantity",
+          "state",
+          "needs_review",
+          "invalid_quantity",
+          "is_replacement"
+        ],
+        "proargtypes": [
+          "25",
+          "2950",
+          "2950",
+          "23",
+          "3802"
+        ],
+        "proisstrict": false,
+        "proparallel": "u",
+        "protrftypes": null,
+        "provariadic": "0",
+        "provolatile": "s",
+        "proleakproof": false,
+        "pronamespace": "86259",
+        "proallargtypes": [
+          "25",
+          "2950",
+          "2950",
+          "23",
+          "3802",
+          "2950",
+          "1009",
+          "1700",
+          "25",
+          "16",
+          "16",
+          "16"
+        ],
+        "proargdefaults": null,
+        "pronargdefaults": 0
+      },
+      "definition": "CREATE OR REPLACE FUNCTION private.consultation_feature_page_v2(p_kind text, p_id uuid, p_after uuid, p_limit integer, p_filters jsonb)\n RETURNS TABLE(piece_id uuid, categories text[], quantity numeric, state text, needs_review boolean, invalid_quantity boolean, is_replacement boolean)\n LANGUAGE plpgsql\n STABLE\n SET search_path TO 'pg_catalog'\n SET enable_bitmapscan TO 'off'\n SET enable_sort TO 'off'\nAS $function$\nBEGIN\n RETURN QUERY EXECUTE private.consultation_feature_query_v2(p_kind) USING p_kind,p_id,p_after,p_limit,p_filters;\nEND $function$\n",
+      "source_md5": "ea65db3d6abb412d94323f0cb0e4bae5",
+      "definition_md5": "26eb901bdab561fa050977db251be4d9"
+    },
+    {
+      "acl": "{postgres=X/postgres,authenticated=X/postgres}",
+      "owner": "postgres",
+      "identity": "private.consultation_feature_query_v2(text)",
+      "language": "plpgsql",
+      "metadata": {
+        "oid": "339574",
+        "proacl": [
+          "postgres=X/postgres",
+          "authenticated=X/postgres"
+        ],
+        "procost": 100,
+        "prokind": "f",
+        "prolang": "13619",
+        "proname": "consultation_feature_query_v2",
+        "prorows": 0,
+        "pronargs": 1,
+        "proowner": "16388",
+        "proconfig": [
+          "search_path=pg_catalog"
+        ],
+        "proretset": false,
+        "prosecdef": false,
+        "prorettype": "25",
+        "prosupport": "-",
+        "proargmodes": null,
+        "proargnames": [
+          "p_kind"
+        ],
+        "proargtypes": [
+          "25"
+        ],
+        "proisstrict": false,
+        "proparallel": "u",
+        "protrftypes": null,
+        "provariadic": "0",
+        "provolatile": "i",
+        "proleakproof": false,
+        "pronamespace": "86259",
+        "proallargtypes": null,
+        "proargdefaults": null,
+        "pronargdefaults": 0
+      },
+      "definition": "CREATE OR REPLACE FUNCTION private.consultation_feature_query_v2(p_kind text)\n RETURNS text\n LANGUAGE plpgsql\n IMMUTABLE\n SET search_path TO 'pg_catalog'\nAS $function$\nDECLARE base text:=$query$\n SELECT p.id,c.categories,c.quantity,c.state,c.needs_review,c.invalid_quantity,c.is_replacement\n FROM public.production_pieces p JOIN private.consultation_piece_features_v2 c ON c.piece_id=p.id\n WHERE __SCOPE__ AND p.is_active IS TRUE\n AND private.consultation_fold_v2(btrim(p.status)) NOT IN('cancelled','canceled','cancelado','cancelada','replaced','substituido','substituida')\n AND p.id>=coalesce($3,'00000000-0000-0000-0000-000000000000'::uuid) AND ($3 IS NULL OR p.id>$3)\n AND ((SELECT private.consultation_piece_workspace_proven_v2()) OR private.ws_matches_in_sector((SELECT private.ws_requested_sector()),'production_pieces',to_jsonb(p)))\n AND ($5 IS NULL OR private.consultation_matches_v2(c.filter_body,c.categories,c.state,c.needs_review,$5))\n ORDER BY p.id LIMIT $4\n$query$; direct text; legacy text;\nBEGIN\n IF p_kind='general_lot' THEN\n  direct:='p.pcp_import_batch_id=$2';\n  legacy:='p.pcp_import_batch_id IS NULL AND EXISTS(SELECT 1 FROM public.production_lots l WHERE l.id=p.lot_id AND l.pcp_import_batch_id=$2)';\n ELSIF p_kind='lot' THEN direct:='p.lot_id=$2';\n ELSIF p_kind='order' THEN\n  direct:='p.production_order_id=$2';\n  legacy:='p.production_order_id IS NULL AND EXISTS(SELECT 1 FROM public.production_lots l WHERE l.id=p.lot_id AND coalesce(l.production_order_id,l.order_id)=$2)';\n ELSE RAISE EXCEPTION 'ORDER_CONSULTATION_TARGET_REQUIRED' USING errcode='22023'; END IF;\n IF legacy IS NULL THEN RETURN replace(base,'__SCOPE__',direct); END IF;\n -- Bound each disjoint branch after its filters, before merging candidates.\n -- A normal cursor click cannot sort/serialize the entire direct batch.\n RETURN 'SELECT * FROM ('||replace(base,'__SCOPE__',direct)||') direct_rows UNION ALL SELECT * FROM ('||\n replace(base,'__SCOPE__',legacy)||') legacy_rows ORDER BY 1 LIMIT $4';\nEND $function$\n",
+      "source_md5": "aef5f0b9eb6a5f236dc63cdc4c2a856d",
+      "definition_md5": "4af9ca721d13fbdc87f2f4264d64d492"
+    },
+    {
+      "acl": "{postgres=X/postgres,authenticated=X/postgres}",
+      "owner": "postgres",
+      "identity": "private.consultation_initial_all_v2(text,uuid,integer)",
+      "language": "plpgsql",
+      "metadata": {
+        "oid": "340979",
+        "proacl": [
+          "postgres=X/postgres",
+          "authenticated=X/postgres"
+        ],
+        "procost": 100,
+        "prokind": "f",
+        "prolang": "13619",
+        "proname": "consultation_initial_all_v2",
+        "prorows": 0,
+        "pronargs": 3,
+        "proowner": "16388",
+        "proconfig": [
+          "search_path=pg_catalog"
+        ],
+        "proretset": false,
+        "prosecdef": false,
+        "prorettype": "3802",
+        "prosupport": "-",
+        "proargmodes": null,
+        "proargnames": [
+          "p_kind",
+          "p_target_id",
+          "p_limit"
+        ],
+        "proargtypes": [
+          "25",
+          "2950",
+          "23"
+        ],
+        "proisstrict": false,
+        "proparallel": "u",
+        "protrftypes": null,
+        "provariadic": "0",
+        "provolatile": "s",
+        "proleakproof": false,
+        "pronamespace": "86259",
+        "proallargtypes": null,
+        "proargdefaults": null,
+        "pronargdefaults": 0
+      },
+      "definition": "CREATE OR REPLACE FUNCTION private.consultation_initial_all_v2(p_kind text, p_target_id uuid, p_limit integer)\n RETURNS jsonb\n LANGUAGE plpgsql\n STABLE\n SET search_path TO 'pg_catalog'\nAS $function$\nDECLARE result jsonb;\nBEGIN\n IF p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 100 THEN RAISE EXCEPTION 'CONSULTATION_PAGE_INVALID' USING errcode='22023'; END IF;\n WITH features AS MATERIALIZED (\n  SELECT c.piece_id,c.is_replacement replacement,c.categories,c.quantity,c.state,c.needs_review,c.invalid_quantity\n  FROM private.consultation_authorized_features_v2(p_kind,p_target_id) c\n ), populations AS (SELECT false replacement UNION ALL SELECT true),\n all_summary(data) AS (SELECT jsonb_object_agg(CASE WHEN pop.replacement THEN 'replacement' ELSE 'original' END,\n jsonb_build_object('quantity',coalesce((SELECT sum(f.quantity) FROM features f WHERE f.replacement=pop.replacement),0),\n 'records',(SELECT count(*) FROM features f WHERE f.replacement=pop.replacement),\n 'special_quantity',coalesce((SELECT sum(f.quantity) FROM features f WHERE f.replacement=pop.replacement AND cardinality(f.categories)>0),0),\n 'special_pending_quantity',coalesce((SELECT sum(f.quantity) FROM features f WHERE f.replacement=pop.replacement AND cardinality(f.categories)>0 AND f.state<>'completed'),0),\n 'review_records',(SELECT count(*) FROM features f WHERE f.replacement=pop.replacement AND f.needs_review),\n 'invalid_quantity_records',(SELECT count(*) FROM features f WHERE f.replacement=pop.replacement AND f.invalid_quantity),\n 'original_quantity',coalesce((SELECT sum(f.quantity) FROM features f WHERE NOT f.replacement),0),\n 'replacement_quantity',coalesce((SELECT sum(f.quantity) FROM features f WHERE f.replacement),0),\n 'categories',(SELECT jsonb_object_agg(code,coalesce((SELECT sum(f.quantity) FROM features f WHERE f.replacement=pop.replacement\n  AND (code=ANY(f.categories) OR code='large' AND f.categories&&ARRAY['painel_grande','dimensao_especial'])),0))\n  FROM unnest(ARRAY['tamburato','sorrento','pivotante','gallardo','maranello','regua','paileo','painel_edi','mao_amiga','large','joinery']) code)))\n FROM populations pop),\n page_ids AS MATERIALIZED (\n  SELECT f.piece_id FROM features f WHERE NOT f.replacement ORDER BY f.piece_id LIMIT p_limit+1\n ), page AS MATERIALIZED (\n  SELECT p.piece_id,p.body FROM private.consultation_physical_rows_v2(p_kind,p_target_id,\n   coalesce((SELECT array_agg(wanted.piece_id) FROM page_ids wanted),'{}'::uuid[])) p\n ), numbered AS (SELECT *,row_number() OVER(ORDER BY piece_id) pos FROM page)\n SELECT jsonb_build_object('summary_by_population',(SELECT data FROM all_summary),\n 'page',jsonb_build_object('rows',coalesce(jsonb_agg(body ORDER BY piece_id) FILTER(WHERE pos<=p_limit),'[]'),\n 'has_more',count(*)>p_limit,'next_after',CASE WHEN count(*)>p_limit THEN (array_agg(piece_id ORDER BY piece_id) FILTER(WHERE pos<=p_limit))[p_limit] END,\n 'filtered_records',(SELECT count(*) FROM features f WHERE NOT f.replacement),\n 'filtered_quantity',coalesce((SELECT sum(f.quantity) FROM features f WHERE NOT f.replacement),0)))\n INTO result FROM numbered;\n RETURN result;\nEND\n$function$\n",
+      "source_md5": "47800c054ffbea879d43a47f8ca63f64",
+      "definition_md5": "275007c1078bdd3b5477ad0237f5a31d"
+    },
+    {
+      "acl": "{postgres=X/postgres,authenticated=X/postgres}",
+      "owner": "postgres",
+      "identity": "private.consultation_missing_features_v2(uuid,jsonb)",
+      "language": "plpgsql",
+      "metadata": {
+        "oid": "339620",
+        "proacl": [
+          "postgres=X/postgres",
+          "authenticated=X/postgres"
+        ],
+        "procost": 100,
+        "prokind": "f",
+        "prolang": "13619",
+        "proname": "consultation_missing_features_v2",
+        "prorows": 1000,
+        "pronargs": 2,
+        "proowner": "16388",
+        "proconfig": [
+          "search_path=pg_catalog"
+        ],
+        "proretset": true,
+        "prosecdef": true,
+        "prorettype": "2249",
+        "prosupport": "-",
+        "proargmodes": [
+          "i",
+          "i",
+          "t",
+          "t",
+          "t",
+          "t",
+          "t",
+          "t"
+        ],
+        "proargnames": [
+          "p_batch_id",
+          "p_filters",
+          "replacement",
+          "categories",
+          "quantity",
+          "state",
+          "needs_review",
+          "invalid_quantity"
+        ],
+        "proargtypes": [
+          "2950",
+          "3802"
+        ],
+        "proisstrict": false,
+        "proparallel": "u",
+        "protrftypes": null,
+        "provariadic": "0",
+        "provolatile": "s",
+        "proleakproof": false,
+        "pronamespace": "86259",
+        "proallargtypes": [
+          "2950",
+          "3802",
+          "16",
+          "1009",
+          "1700",
+          "25",
+          "16",
+          "16"
+        ],
+        "proargdefaults": "({CONST :consttype 3802 :consttypmod -1 :constcollid 0 :constlen -1 :constbyval false :constisnull true :location -1 :constvalue <>})",
+        "pronargdefaults": 1
+      },
+      "definition": "CREATE OR REPLACE FUNCTION private.consultation_missing_features_v2(p_batch_id uuid, p_filters jsonb DEFAULT NULL::jsonb)\n RETURNS TABLE(replacement boolean, categories text[], quantity numeric, state text, needs_review boolean, invalid_quantity boolean)\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\nDECLARE info jsonb; selected uuid; v_import_id uuid; cfg private.consultation_paging_config_v2; fp text; prepared integer;\nBEGIN\n selected:=private.external_packaging_authorize(p_batch_id,false);\n info:=private.consultation_official_info_v2(p_batch_id);v_import_id:=(info->>'id')::uuid;\n IF v_import_id IS NULL THEN RETURN; END IF;\n SELECT * INTO cfg FROM private.consultation_paging_config_v2 WHERE id;\n SELECT i.fingerprint INTO fp FROM private.external_packaging_imports i WHERE i.id=v_import_id;\n SELECT h.prepared INTO prepared FROM private.consultation_source_heads_v2 h WHERE h.import_id=v_import_id AND h.generation=cfg.generation AND h.fingerprint=fp AND h.prepared=h.expected;\n IF prepared IS DISTINCT FROM (info->>'source_item_count')::integer THEN RAISE EXCEPTION 'CONSULTATION_SOURCE_PROJECTION_NOT_READY' USING errcode='55000'; END IF;\n IF p_filters IS NULL OR coalesce(p_filters->>'population','original')='original' THEN\n  RETURN QUERY SELECT false,c.categories,c.quantity,c.state,c.needs_review,c.invalid_quantity FROM private.consultation_source_features_v2 c\n  WHERE c.import_id=v_import_id AND c.generation=cfg.generation AND c.fingerprint=fp\n   AND (p_filters IS NULL OR private.consultation_matches_v2(c.body,c.categories,c.state,c.needs_review,p_filters));\n END IF;\n IF p_filters IS NULL OR coalesce(p_filters->>'population','original')='replacement' THEN\n RETURN QUERY SELECT true,c.categories,c.quantity,c.state,c.needs_review,c.invalid_quantity\n FROM private.consultation_authorized_features_v2('general_lot',p_batch_id,NULL,NULL,coalesce(p_filters,'{\"population\":\"replacement\"}')) c\n WHERE EXISTS(SELECT 1 FROM private.external_packaging_decisions d WHERE d.import_id=v_import_id AND d.action='missing'\n AND (d.piece_id=c.piece_id OR d.root_piece_id=c.piece_id));\n END IF;\nEND $function$\n",
+      "source_md5": "ba50ef71f80cbc0aa8908fe2269251aa",
+      "definition_md5": "17fb783cbbf759cd806a46bb82edca01"
+    },
+    {
+      "acl": "{postgres=X/postgres,authenticated=X/postgres}",
+      "owner": "postgres",
+      "identity": "private.consultation_missing_rows_v2(uuid,text,integer,jsonb)",
+      "language": "plpgsql",
+      "metadata": {
+        "oid": "339619",
+        "proacl": [
+          "postgres=X/postgres",
+          "authenticated=X/postgres"
+        ],
+        "procost": 100,
+        "prokind": "f",
+        "prolang": "13619",
+        "proname": "consultation_missing_rows_v2",
+        "prorows": 1000,
+        "pronargs": 4,
+        "proowner": "16388",
+        "proconfig": [
+          "search_path=pg_catalog"
+        ],
+        "proretset": true,
+        "prosecdef": true,
+        "prorettype": "2249",
+        "prosupport": "-",
+        "proargmodes": [
+          "i",
+          "i",
+          "i",
+          "i",
+          "t",
+          "t"
+        ],
+        "proargnames": [
+          "p_batch_id",
+          "p_after",
+          "p_limit",
+          "p_filters",
+          "row_key",
+          "body"
+        ],
+        "proargtypes": [
+          "2950",
+          "25",
+          "23",
+          "3802"
+        ],
+        "proisstrict": false,
+        "proparallel": "u",
+        "protrftypes": null,
+        "provariadic": "0",
+        "provolatile": "s",
+        "proleakproof": false,
+        "pronamespace": "86259",
+        "proallargtypes": [
+          "2950",
+          "25",
+          "23",
+          "3802",
+          "25",
+          "3802"
+        ],
+        "proargdefaults": "({CONST :consttype 25 :consttypmod -1 :constcollid 100 :constlen -1 :constbyval false :constisnull true :location -1 :constvalue <>} {CONST :consttype 23 :consttypmod -1 :constcollid 0 :constlen 4 :constbyval true :constisnull true :location -1 :constvalue <>} {CONST :consttype 3802 :consttypmod -1 :constcollid 0 :constlen -1 :constbyval false :constisnull false :location -1 :constvalue 8 [ 32 0 0 0 0 0 0 32 ]})",
+        "pronargdefaults": 3
+      },
+      "definition": "CREATE OR REPLACE FUNCTION private.consultation_missing_rows_v2(p_batch_id uuid, p_after text DEFAULT NULL::text, p_limit integer DEFAULT NULL::integer, p_filters jsonb DEFAULT '{}'::jsonb)\n RETURNS TABLE(row_key text, body jsonb)\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\nDECLARE selected uuid; info jsonb; v_import_id uuid; cfg private.consultation_paging_config_v2; fp text; prepared integer;\nBEGIN\n selected:=private.external_packaging_authorize(p_batch_id,false);\n info:=private.consultation_official_info_v2(p_batch_id);v_import_id:=(info->>'id')::uuid;\n IF v_import_id IS NULL THEN RETURN; END IF;\n SELECT * INTO cfg FROM private.consultation_paging_config_v2 WHERE id;\n SELECT i.fingerprint INTO fp FROM private.external_packaging_imports i WHERE i.id=v_import_id;\n SELECT h.prepared INTO prepared FROM private.consultation_source_heads_v2 h WHERE h.import_id=v_import_id AND h.generation=cfg.generation AND h.fingerprint=fp AND h.prepared=h.expected;\n IF prepared IS DISTINCT FROM (info->>'source_item_count')::integer THEN RAISE EXCEPTION 'CONSULTATION_SOURCE_PROJECTION_NOT_READY' USING errcode='55000'; END IF;\n IF coalesce(p_filters->>'population','original')='original' THEN\n  RETURN QUERY SELECT c.row_key,c.body FROM private.consultation_source_features_v2 c WHERE c.import_id=v_import_id\n   AND c.generation=cfg.generation AND c.fingerprint=fp AND (p_after IS NULL OR c.row_key>p_after)\n   AND private.consultation_matches_v2(c.body,c.categories,c.state,c.needs_review,p_filters)\n   ORDER BY c.row_key LIMIT p_limit;\n ELSE\n  RETURN QUERY WITH wanted AS MATERIALIZED(\n   SELECT p.piece_id FROM private.consultation_authorized_features_v2('general_lot',p_batch_id,NULL,NULL,p_filters) p\n   WHERE (p_after IS NULL OR 'replacement:'||p.piece_id>p_after)\n   AND EXISTS(SELECT 1 FROM private.external_packaging_decisions d WHERE d.import_id=v_import_id AND d.action='missing' AND (d.piece_id=p.piece_id OR d.root_piece_id=p.piece_id))\n   ORDER BY p.piece_id LIMIT p_limit\n  ) SELECT 'replacement:'||p.piece_id,p.body FROM private.consultation_physical_rows_v2('general_lot',p_batch_id,\n    coalesce((SELECT array_agg(w.piece_id) FROM wanted w),'{}'::uuid[])) p ORDER BY p.piece_id;\n END IF;\nEND $function$\n",
+      "source_md5": "754d18914587954de5e10d53fc272457",
+      "definition_md5": "526a4cbfe1a5f99a0d009e0ba6ed0953"
+    },
+    {
+      "acl": "{postgres=X/postgres,authenticated=X/postgres}",
+      "owner": "postgres",
+      "identity": "private.consultation_official_info_v2(uuid)",
+      "language": "plpgsql",
+      "metadata": {
+        "oid": "339581",
+        "proacl": [
+          "postgres=X/postgres",
+          "authenticated=X/postgres"
+        ],
+        "procost": 100,
+        "prokind": "f",
+        "prolang": "13619",
+        "proname": "consultation_official_info_v2",
+        "prorows": 0,
+        "pronargs": 1,
+        "proowner": "16388",
+        "proconfig": [
+          "search_path=pg_catalog"
+        ],
+        "proretset": false,
+        "prosecdef": true,
+        "prorettype": "3802",
+        "prosupport": "-",
+        "proargmodes": null,
+        "proargnames": [
+          "p_batch_id"
+        ],
+        "proargtypes": [
+          "2950"
+        ],
+        "proisstrict": false,
+        "proparallel": "u",
+        "protrftypes": null,
+        "provariadic": "0",
+        "provolatile": "s",
+        "proleakproof": false,
+        "pronamespace": "86259",
+        "proallargtypes": null,
+        "proargdefaults": null,
+        "pronargdefaults": 0
+      },
+      "definition": "CREATE OR REPLACE FUNCTION private.consultation_official_info_v2(p_batch_id uuid)\n RETURNS jsonb\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\nDECLARE selected uuid; result jsonb;\nBEGIN\n selected:=private.external_packaging_authorize(p_batch_id,false);\n SELECT jsonb_build_object('id',i.id,'import_id',i.id,'state',i.state,'file_name',i.file_name,\n 'source_item_count',i.summary->'source_row_count','source_quantity_total',i.summary->'declared_missing_quantity',\n 'source_row_count',i.summary->'source_row_count','declared_missing_quantity',i.summary->'declared_missing_quantity',\n 'processing',EXISTS(SELECT 1 FROM private.external_packaging_imports pending WHERE pending.batch_id=p_batch_id AND pending.state='applying'))\n INTO result FROM private.external_packaging_imports i WHERE i.batch_id=p_batch_id AND i.sector_id=selected\n AND i.source_kind='official_csv' AND i.is_active AND i.state='completed' ORDER BY i.completed_at DESC,i.id DESC LIMIT 1;\n RETURN result;\nEND $function$\n",
+      "source_md5": "9891b55e45e676052612c2d322ba359e",
+      "definition_md5": "e38a0c737d7ba3a0362ae12f19b03251"
+    },
+    {
+      "acl": "{postgres=X/postgres,authenticated=X/postgres}",
+      "owner": "postgres",
+      "identity": "private.consultation_paging_enabled_v2()",
+      "language": "sql",
+      "metadata": {
+        "oid": "339479",
+        "proacl": [
+          "postgres=X/postgres",
+          "authenticated=X/postgres"
+        ],
+        "procost": 100,
+        "prokind": "f",
+        "prolang": "14",
+        "proname": "consultation_paging_enabled_v2",
+        "prorows": 0,
+        "pronargs": 0,
+        "proowner": "16388",
+        "proconfig": [
+          "search_path=pg_catalog"
+        ],
+        "proretset": false,
+        "prosecdef": true,
+        "prorettype": "16",
+        "prosupport": "-",
+        "proargmodes": null,
+        "proargnames": null,
+        "proargtypes": [],
+        "proisstrict": false,
+        "proparallel": "u",
+        "protrftypes": null,
+        "provariadic": "0",
+        "provolatile": "s",
+        "proleakproof": false,
+        "pronamespace": "86259",
+        "proallargtypes": null,
+        "proargdefaults": null,
+        "pronargdefaults": 0
+      },
+      "definition": "CREATE OR REPLACE FUNCTION private.consultation_paging_enabled_v2()\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\n SELECT coalesce((SELECT enabled FROM private.consultation_paging_config_v2 WHERE id),false)\n$function$\n",
+      "source_md5": "4b06056bf2487cfcc13438167570a6b5",
+      "definition_md5": "d9900178ba6e2212242fcb6fce1e6716"
+    },
+    {
+      "acl": "{postgres=X/postgres,authenticated=X/postgres}",
+      "owner": "postgres",
+      "identity": "private.consultation_physical_rows_v2(text,uuid,uuid[])",
+      "language": "plpgsql",
+      "metadata": {
+        "oid": "339580",
+        "proacl": [
+          "postgres=X/postgres",
+          "authenticated=X/postgres"
+        ],
+        "procost": 100,
+        "prokind": "f",
+        "prolang": "13619",
+        "proname": "consultation_physical_rows_v2",
+        "prorows": 1000,
+        "pronargs": 3,
+        "proowner": "16388",
+        "proconfig": [
+          "search_path=pg_catalog"
+        ],
+        "proretset": true,
+        "prosecdef": false,
+        "prorettype": "2249",
+        "prosupport": "-",
+        "proargmodes": [
+          "i",
+          "i",
+          "i",
+          "t",
+          "t"
+        ],
+        "proargnames": [
+          "p_kind",
+          "p_id",
+          "p_piece_ids",
+          "piece_id",
+          "body"
+        ],
+        "proargtypes": [
+          "25",
+          "2950",
+          "2951"
+        ],
+        "proisstrict": false,
+        "proparallel": "u",
+        "protrftypes": null,
+        "provariadic": "0",
+        "provolatile": "s",
+        "proleakproof": false,
+        "pronamespace": "86259",
+        "proallargtypes": [
+          "25",
+          "2950",
+          "2951",
+          "2950",
+          "3802"
+        ],
+        "proargdefaults": "({CONST :consttype 2951 :consttypmod -1 :constcollid 0 :constlen -1 :constbyval false :constisnull true :location -1 :constvalue <>})",
+        "pronargdefaults": 1
+      },
+      "definition": "CREATE OR REPLACE FUNCTION private.consultation_physical_rows_v2(p_kind text, p_id uuid, p_piece_ids uuid[] DEFAULT NULL::uuid[])\n RETURNS TABLE(piece_id uuid, body jsonb)\n LANGUAGE plpgsql\n STABLE\n SET search_path TO 'pg_catalog'\nAS $function$\nBEGIN\n IF p_piece_ids IS NULL THEN\n  RETURN QUERY EXECUTE $legacy$ SELECT p.id,jsonb_build_object('id',p.id,'traceability_code',p.traceability_code,'piece_code',p.piece_code,'machining_code',p.machining_code,'machining_side_a',p.machining_side_a,'machining_side_b',p.machining_side_b,'machining_source',p.machining_source,'piece_name',p.piece_name,'description',p.description,'material',p.material,'color',p.color,'length',p.length,'width',p.width,'thickness',p.thickness,'height',p.height,'quantity',p.quantity,'lot_id',p.lot_id,'production_order_id',p.production_order_id,'pcp_import_batch_id',p.pcp_import_batch_id,'is_active',p.is_active,'is_rework',p.is_rework,'is_replacement',p.is_replacement,'is_blocked',p.is_blocked,'block_reason',p.block_reason,'status',p.status,'current_stage',p.current_stage,'updated_at',p.updated_at,'route_steps',p.route_steps,'completed_steps',p.completed_steps,'manual_joinery',p.manual_joinery,'manual_joinery_reason',p.manual_joinery_reason,'requires_joinery',p.requires_joinery,'environment',p.environment,'environment_name',p.environment_name,'order_number',p.order_number,'lot_code',p.lot_code,'general_lot_code',p.general_lot_code,'customer_name',p.customer_name,'module_name',p.module_name,'grain_direction',p.grain_direction,'edge_front',p.edge_front,'edge_back',p.edge_back,'edge_left',p.edge_left,'edge_right',p.edge_right,'sequence_number',p.sequence_number,'total_in_lot',p.total_in_lot,'pcp_item',CASE WHEN item.id IS NULL THEN NULL ELSE jsonb_build_object('product_code',item.product_code) END) || jsonb_build_object(\n 'machining_code',coalesce(nullif(btrim(p.machining_side_a),''),nullif(btrim(p.machining_side_b),'')),\n 'environment',coalesce(nullif(p.environment_name,''),p.environment),\n 'order_number',coalesce(nullif(p.order_number,''),nullif(o.order_number,''),nullif(o.order_code,''),l.order_number),\n 'lot_code',coalesce(nullif(p.lot_code,''),l.lot_code),\n 'general_lot_code',coalesce(nullif(p.general_lot_code,''),l.general_lot_code,b.general_lot_code),\n 'customer_name',coalesce(nullif(p.customer_name,''),o.customer_name,l.customer_name),\n 'pcp_import_batch_id',coalesce(p.pcp_import_batch_id,l.pcp_import_batch_id))\n FROM public.production_pieces p LEFT JOIN public.production_lots l ON l.id=p.lot_id\n LEFT JOIN public.production_orders o ON o.id=coalesce(p.production_order_id,l.production_order_id,l.order_id)\n LEFT JOIN public.promob_import_batches b ON b.id=coalesce(p.pcp_import_batch_id,l.pcp_import_batch_id)\n LEFT JOIN public.production_lot_items item ON item.id=p.legacy_production_lot_item_id\n WHERE p.is_active IS TRUE AND ($3 IS NULL OR p.id=ANY($3)) AND private.consultation_fold_v2(btrim(p.status)) NOT IN('cancelled','canceled','cancelado','cancelada','replaced','substituido','substituida')\n AND CASE $1 WHEN 'general_lot' THEN p.pcp_import_batch_id=$2 OR p.pcp_import_batch_id IS NULL AND l.pcp_import_batch_id=$2\n WHEN 'lot' THEN p.lot_id=$2 WHEN 'order' THEN p.production_order_id=$2 OR p.production_order_id IS NULL AND coalesce(l.production_order_id,l.order_id)=$2 ELSE false END\n AND ((SELECT private.consultation_piece_workspace_proven_v2()) OR private.ws_matches_in_sector((SELECT private.ws_requested_sector()),'production_pieces',to_jsonb(p)))\n$legacy$ USING p_kind,p_id,p_piece_ids;\n  RETURN;\n END IF;\n RETURN QUERY EXECUTE $query$WITH selected_pieces AS MATERIALIZED (\n SELECT p.* FROM public.production_pieces p WHERE p.is_active IS TRUE\n AND ($3 IS NULL OR p.id=ANY($3))\n AND private.consultation_fold_v2(btrim(p.status)) NOT IN('cancelled','canceled','cancelado','cancelada','replaced','substituido','substituida')\n AND ((SELECT private.consultation_piece_workspace_proven_v2()) OR private.ws_matches_in_sector((SELECT private.ws_requested_sector()),'production_pieces',to_jsonb(p)))\n),\nselected_lots AS MATERIALIZED (\n SELECT l.* FROM public.production_lots l WHERE l.id=ANY(ARRAY(SELECT DISTINCT p.lot_id FROM selected_pieces p))\n),\nselected_orders AS MATERIALIZED (\n SELECT o.* FROM public.production_orders o WHERE o.id=ANY(ARRAY(SELECT DISTINCT coalesce(p.production_order_id,l.production_order_id,l.order_id) FROM selected_pieces p LEFT JOIN selected_lots l ON l.id=p.lot_id))\n),\nselected_batches AS MATERIALIZED (\n SELECT b.* FROM public.promob_import_batches b WHERE b.id=ANY(ARRAY(SELECT DISTINCT coalesce(p.pcp_import_batch_id,l.pcp_import_batch_id) FROM selected_pieces p LEFT JOIN selected_lots l ON l.id=p.lot_id))\n),\nselected_items AS MATERIALIZED (\n SELECT item.* FROM public.production_lot_items item WHERE item.id=ANY(ARRAY(SELECT DISTINCT p.legacy_production_lot_item_id FROM selected_pieces p))\n)\n SELECT p.id,jsonb_build_object('id',p.id,'traceability_code',p.traceability_code,'piece_code',p.piece_code,'machining_code',p.machining_code,'machining_side_a',p.machining_side_a,'machining_side_b',p.machining_side_b,'machining_source',p.machining_source,'piece_name',p.piece_name,'description',p.description,'material',p.material,'color',p.color,'length',p.length,'width',p.width,'thickness',p.thickness,'height',p.height,'quantity',p.quantity,'lot_id',p.lot_id,'production_order_id',p.production_order_id,'pcp_import_batch_id',p.pcp_import_batch_id,'is_active',p.is_active,'is_rework',p.is_rework,'is_replacement',p.is_replacement,'is_blocked',p.is_blocked,'block_reason',p.block_reason,'status',p.status,'current_stage',p.current_stage,'updated_at',p.updated_at,'route_steps',p.route_steps,'completed_steps',p.completed_steps,'manual_joinery',p.manual_joinery,'manual_joinery_reason',p.manual_joinery_reason,'requires_joinery',p.requires_joinery,'environment',p.environment,'environment_name',p.environment_name,'order_number',p.order_number,'lot_code',p.lot_code,'general_lot_code',p.general_lot_code,'customer_name',p.customer_name,'module_name',p.module_name,'grain_direction',p.grain_direction,'edge_front',p.edge_front,'edge_back',p.edge_back,'edge_left',p.edge_left,'edge_right',p.edge_right,'sequence_number',p.sequence_number,'total_in_lot',p.total_in_lot,'pcp_item',CASE WHEN item.id IS NULL THEN NULL ELSE jsonb_build_object('product_code',item.product_code) END) || jsonb_build_object(\n 'machining_code',coalesce(nullif(btrim(p.machining_side_a),''),nullif(btrim(p.machining_side_b),'')),\n 'environment',coalesce(nullif(p.environment_name,''),p.environment),\n 'order_number',coalesce(nullif(p.order_number,''),nullif(o.order_number,''),nullif(o.order_code,''),l.order_number),\n 'lot_code',coalesce(nullif(p.lot_code,''),l.lot_code),\n 'general_lot_code',coalesce(nullif(p.general_lot_code,''),l.general_lot_code,b.general_lot_code),\n 'customer_name',coalesce(nullif(p.customer_name,''),o.customer_name,l.customer_name),\n 'pcp_import_batch_id',coalesce(p.pcp_import_batch_id,l.pcp_import_batch_id))\n\n FROM selected_pieces p LEFT JOIN selected_lots l ON l.id=p.lot_id\n LEFT JOIN selected_orders o ON o.id=coalesce(p.production_order_id,l.production_order_id,l.order_id)\n LEFT JOIN selected_batches b ON b.id=coalesce(p.pcp_import_batch_id,l.pcp_import_batch_id)\n LEFT JOIN selected_items item ON item.id=p.legacy_production_lot_item_id\n WHERE p.is_active IS TRUE AND ($3 IS NULL OR p.id=ANY($3)) AND private.consultation_fold_v2(btrim(p.status)) NOT IN('cancelled','canceled','cancelado','cancelada','replaced','substituido','substituida')\n AND CASE $1 WHEN 'general_lot' THEN p.pcp_import_batch_id=$2 OR p.pcp_import_batch_id IS NULL AND l.pcp_import_batch_id=$2\n WHEN 'lot' THEN p.lot_id=$2 WHEN 'order' THEN p.production_order_id=$2 OR p.production_order_id IS NULL AND coalesce(l.production_order_id,l.order_id)=$2 ELSE false END\n AND ((SELECT private.consultation_piece_workspace_proven_v2()) OR private.ws_matches_in_sector((SELECT private.ws_requested_sector()),'production_pieces',to_jsonb(p)))\n$query$ USING p_kind,p_id,p_piece_ids;\nEND\n$function$\n",
+      "source_md5": "70d9e0598276463576c92c01182771d5",
+      "definition_md5": "1dd4cdabb8c061f55e49df44bc438366"
+    },
+    {
+      "acl": "{postgres=X/postgres,authenticated=X/postgres}",
+      "owner": "postgres",
+      "identity": "private.consultation_projection_generation_v2()",
+      "language": "sql",
+      "metadata": {
+        "oid": "339480",
+        "proacl": [
+          "postgres=X/postgres",
+          "authenticated=X/postgres"
+        ],
+        "procost": 100,
+        "prokind": "f",
+        "prolang": "14",
+        "proname": "consultation_projection_generation_v2",
+        "prorows": 0,
+        "pronargs": 0,
+        "proowner": "16388",
+        "proconfig": [
+          "search_path=pg_catalog"
+        ],
+        "proretset": false,
+        "prosecdef": true,
+        "prorettype": "20",
+        "prosupport": "-",
+        "proargmodes": null,
+        "proargnames": null,
+        "proargtypes": [],
+        "proisstrict": false,
+        "proparallel": "u",
+        "protrftypes": null,
+        "provariadic": "0",
+        "provolatile": "s",
+        "proleakproof": false,
+        "pronamespace": "86259",
+        "proallargtypes": null,
+        "proargdefaults": null,
+        "pronargdefaults": 0
+      },
+      "definition": "CREATE OR REPLACE FUNCTION private.consultation_projection_generation_v2()\n RETURNS bigint\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\n SELECT generation FROM private.consultation_paging_config_v2 WHERE id\n$function$\n",
+      "source_md5": "7eef008724968e248501e40171ac6b3c",
+      "definition_md5": "a2926091e718b6e35cabb76ea5da22b1"
+    },
+    {
+      "acl": "{postgres=X/postgres}",
+      "owner": "postgres",
+      "identity": "private.consultation_scope_keys_v2(jsonb,text)",
+      "language": "plpgsql",
+      "metadata": {
+        "oid": "339494",
+        "proacl": [
+          "postgres=X/postgres"
+        ],
+        "procost": 100,
+        "prokind": "f",
+        "prolang": "13619",
+        "proname": "consultation_scope_keys_v2",
+        "prorows": 1000,
+        "pronargs": 2,
+        "proowner": "16388",
+        "proconfig": [
+          "search_path=pg_catalog"
+        ],
+        "proretset": true,
+        "prosecdef": true,
+        "prorettype": "2249",
+        "prosupport": "-",
+        "proargmodes": [
+          "i",
+          "i",
+          "t",
+          "t"
+        ],
+        "proargnames": [
+          "p_row",
+          "p_relation",
+          "kind",
+          "target_id"
+        ],
+        "proargtypes": [
+          "3802",
+          "25"
+        ],
+        "proisstrict": false,
+        "proparallel": "u",
+        "protrftypes": null,
+        "provariadic": "0",
+        "provolatile": "v",
+        "proleakproof": false,
+        "pronamespace": "86259",
+        "proallargtypes": [
+          "3802",
+          "25",
+          "25",
+          "2950"
+        ],
+        "proargdefaults": null,
+        "pronargdefaults": 0
+      },
+      "definition": "CREATE OR REPLACE FUNCTION private.consultation_scope_keys_v2(p_row jsonb, p_relation text)\n RETURNS TABLE(kind text, target_id uuid)\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\nDECLARE lot uuid; ord uuid; batch uuid; related record; piece uuid;\nBEGIN\n IF p_row IS NULL THEN RETURN; END IF;\n IF p_relation IN('profiles','sector_profiles','sector_cells','cells','sectors','sector_access_config') THEN\n  RETURN QUERY SELECT 'authority'::text,'00000000-0000-0000-0000-000000000000'::uuid WHERE '00000000-0000-0000-0000-000000000000' IS NOT NULL; RETURN;\n END IF;\n IF p_relation='ws_ownership' THEN\n  IF p_row->>'relation_name' IN('profiles','cells','operators') THEN\n   RETURN QUERY SELECT 'authority'::text,'00000000-0000-0000-0000-000000000000'::uuid WHERE '00000000-0000-0000-0000-000000000000' IS NOT NULL; RETURN;\n  END IF;\n  IF p_row->>'relation_name'='production_pieces' THEN\n   SELECT to_jsonb(p) INTO p_row FROM public.production_pieces p WHERE p.id=(p_row->>'resource_id')::uuid;\n   p_relation:='production_pieces';\n  ELSIF p_row->>'relation_name'='production_lots' THEN\n   SELECT to_jsonb(l) INTO p_row FROM public.production_lots l WHERE l.id=(p_row->>'resource_id')::uuid;\n   p_relation:='production_lots';\n  ELSIF p_row->>'relation_name'='production_orders' THEN\n   SELECT to_jsonb(o) INTO p_row FROM public.production_orders o WHERE o.id=(p_row->>'resource_id')::uuid;\n   p_relation:='production_orders';\n  ELSIF p_row->>'relation_name'='promob_import_batches' THEN\n   SELECT to_jsonb(b) INTO p_row FROM public.promob_import_batches b WHERE b.id=(p_row->>'resource_id')::uuid;\n   p_relation:='promob_import_batches';\n  ELSE RETURN; END IF;\n END IF;\n IF p_relation='external_packaging_decisions' THEN\n  SELECT i.batch_id INTO batch FROM private.external_packaging_imports i WHERE i.id=(p_row->>'import_id')::uuid;\n  IF batch IS NOT NULL THEN RETURN QUERY SELECT * FROM private.consultation_scope_keys_v2(jsonb_build_object('batch_id',batch),'external_packaging_imports'); END IF;\n  RETURN;\n END IF;\n IF p_relation='production_orders' THEN\n  ord:=(p_row->>'id')::uuid;\n  RETURN QUERY SELECT 'order'::text,ord::uuid WHERE ord IS NOT NULL;\n  FOR related IN SELECT l.id,l.pcp_import_batch_id FROM public.production_lots l\n   WHERE l.production_order_id=ord OR l.order_id=ord ORDER BY l.id LOOP\n   RETURN QUERY SELECT 'lot'::text,related.id::uuid WHERE related.id IS NOT NULL;\n   RETURN QUERY SELECT 'general_lot'::text,related.pcp_import_batch_id::uuid WHERE related.pcp_import_batch_id IS NOT NULL;\n  END LOOP;\n  RETURN;\n END IF;\n IF p_relation IN('promob_import_batches','external_packaging_imports') THEN\n  batch:=CASE WHEN p_relation='promob_import_batches' THEN (p_row->>'id')::uuid ELSE (p_row->>'batch_id')::uuid END;\n  RETURN QUERY SELECT 'general_lot'::text,batch::uuid WHERE batch IS NOT NULL;\n  FOR related IN SELECT l.id,coalesce(l.production_order_id,l.order_id) order_id FROM public.production_lots l\n   WHERE l.pcp_import_batch_id=batch ORDER BY l.id LOOP\n   RETURN QUERY SELECT 'lot'::text,related.id::uuid WHERE related.id IS NOT NULL;\n   RETURN QUERY SELECT 'order'::text,related.order_id::uuid WHERE related.order_id IS NOT NULL;\n  END LOOP;\n  RETURN;\n END IF;\n lot:=CASE WHEN p_relation='production_lots' THEN (p_row->>'id')::uuid ELSE (p_row->>'lot_id')::uuid END;\n ord:=coalesce((p_row->>'production_order_id')::uuid,(p_row->>'order_id')::uuid);\n batch:=(p_row->>'pcp_import_batch_id')::uuid;\n piece:=(p_row->>'piece_id')::uuid;\n IF lot IS NULL AND piece IS NOT NULL THEN\n  SELECT p.lot_id,coalesce(ord,p.production_order_id),coalesce(batch,p.pcp_import_batch_id) INTO lot,ord,batch\n  FROM public.production_pieces p WHERE p.id=piece;\n END IF;\n IF lot IS NOT NULL THEN\n  SELECT l.production_order_id,l.order_id,l.pcp_import_batch_id INTO related FROM public.production_lots l WHERE l.id=lot;\n  IF FOUND THEN ord:=coalesce(ord,related.production_order_id,related.order_id);batch:=coalesce(batch,related.pcp_import_batch_id); END IF;\n END IF;\n RETURN QUERY SELECT 'lot'::text,lot::uuid WHERE lot IS NOT NULL;\n RETURN QUERY SELECT 'order'::text,ord::uuid WHERE ord IS NOT NULL;\n RETURN QUERY SELECT 'general_lot'::text,batch::uuid WHERE batch IS NOT NULL;\nEND $function$\n",
+      "source_md5": "c030e33ab3223b60e6c187bbdeeee6b8",
+      "definition_md5": "e5d8709c9425c59323814f9250fe46a6"
+    },
+    {
+      "acl": "{postgres=X/postgres,authenticated=X/postgres}",
+      "owner": "postgres",
+      "identity": "private.consultation_summary_v2(text,uuid,boolean)",
+      "language": "sql",
+      "metadata": {
+        "oid": "339621",
+        "proacl": [
+          "postgres=X/postgres",
+          "authenticated=X/postgres"
+        ],
+        "procost": 100,
+        "prokind": "f",
+        "prolang": "14",
+        "proname": "consultation_summary_v2",
+        "prorows": 0,
+        "pronargs": 3,
+        "proowner": "16388",
+        "proconfig": [
+          "search_path=pg_catalog"
+        ],
+        "proretset": false,
+        "prosecdef": false,
+        "prorettype": "3802",
+        "prosupport": "-",
+        "proargmodes": null,
+        "proargnames": [
+          "p_kind",
+          "p_id",
+          "p_missing"
+        ],
+        "proargtypes": [
+          "25",
+          "2950",
+          "16"
+        ],
+        "proisstrict": false,
+        "proparallel": "u",
+        "protrftypes": null,
+        "provariadic": "0",
+        "provolatile": "s",
+        "proleakproof": false,
+        "pronamespace": "86259",
+        "proallargtypes": null,
+        "proargdefaults": "({CONST :consttype 16 :consttypmod -1 :constcollid 0 :constlen 1 :constbyval true :constisnull false :location -1 :constvalue 1 [ 0 0 0 0 0 0 0 0 ]})",
+        "pronargdefaults": 1
+      },
+      "definition": "CREATE OR REPLACE FUNCTION private.consultation_summary_v2(p_kind text, p_id uuid, p_missing boolean DEFAULT false)\n RETURNS jsonb\n LANGUAGE sql\n STABLE\n SET search_path TO 'pg_catalog'\nAS $function$\n WITH features AS MATERIALIZED (\n  SELECT c.is_replacement replacement,c.categories,c.quantity,c.state,c.needs_review,c.invalid_quantity\n  FROM private.consultation_authorized_features_v2(p_kind,p_id) c WHERE NOT p_missing\n  UNION ALL SELECT * FROM private.consultation_missing_features_v2(p_id) WHERE p_missing\n ), populations AS (SELECT false replacement UNION ALL SELECT true)\n SELECT jsonb_object_agg(CASE WHEN pop.replacement THEN 'replacement' ELSE 'original' END,\n jsonb_build_object('quantity',coalesce((SELECT sum(f.quantity) FROM features f WHERE f.replacement=pop.replacement),0),\n 'records',(SELECT count(*) FROM features f WHERE f.replacement=pop.replacement),\n 'special_quantity',coalesce((SELECT sum(f.quantity) FROM features f WHERE f.replacement=pop.replacement AND cardinality(f.categories)>0),0),\n 'special_pending_quantity',coalesce((SELECT sum(f.quantity) FROM features f WHERE f.replacement=pop.replacement AND cardinality(f.categories)>0 AND f.state<>'completed'),0),\n 'review_records',(SELECT count(*) FROM features f WHERE f.replacement=pop.replacement AND f.needs_review),\n 'invalid_quantity_records',(SELECT count(*) FROM features f WHERE f.replacement=pop.replacement AND f.invalid_quantity),\n 'original_quantity',coalesce((SELECT sum(f.quantity) FROM features f WHERE NOT f.replacement),0),\n 'replacement_quantity',coalesce((SELECT sum(f.quantity) FROM features f WHERE f.replacement),0),\n 'categories',(SELECT jsonb_object_agg(code,coalesce((SELECT sum(f.quantity) FROM features f WHERE f.replacement=pop.replacement\n  AND (code=ANY(f.categories) OR code='large' AND f.categories&&ARRAY['painel_grande','dimensao_especial'])),0))\n  FROM unnest(ARRAY['tamburato','sorrento','pivotante','gallardo','maranello','regua','paileo','painel_edi','mao_amiga','large','joinery']) code)))\n FROM populations pop\n$function$\n",
+      "source_md5": "a7a41632a938f1eba574bc0e8f0f719f",
+      "definition_md5": "faae38b3002cd8abc827a56c5ca75baf"
+    },
+    {
+      "acl": "{postgres=X/postgres,authenticated=X/postgres}",
+      "owner": "postgres",
+      "identity": "private.consultation_target_exists_v2(text,uuid)",
+      "language": "plpgsql",
+      "metadata": {
+        "oid": "339578",
+        "proacl": [
+          "postgres=X/postgres",
+          "authenticated=X/postgres"
+        ],
+        "procost": 100,
+        "prokind": "f",
+        "prolang": "13619",
+        "proname": "consultation_target_exists_v2",
+        "prorows": 0,
+        "pronargs": 2,
+        "proowner": "16388",
+        "proconfig": [
+          "search_path=pg_catalog"
+        ],
+        "proretset": false,
+        "prosecdef": false,
+        "prorettype": "16",
+        "prosupport": "-",
+        "proargmodes": null,
+        "proargnames": [
+          "p_kind",
+          "p_id"
+        ],
+        "proargtypes": [
+          "25",
+          "2950"
+        ],
+        "proisstrict": false,
+        "proparallel": "u",
+        "protrftypes": null,
+        "provariadic": "0",
+        "provolatile": "s",
+        "proleakproof": false,
+        "pronamespace": "86259",
+        "proallargtypes": null,
+        "proargdefaults": null,
+        "pronargdefaults": 0
+      },
+      "definition": "CREATE OR REPLACE FUNCTION private.consultation_target_exists_v2(p_kind text, p_id uuid)\n RETURNS boolean\n LANGUAGE plpgsql\n STABLE\n SET search_path TO 'pg_catalog'\nAS $function$\nDECLARE selected uuid:=private.ws_requested_sector(); found boolean;\nBEGIN\n IF NOT public.can_view_order_consultation() OR selected IS NULL OR NOT private.sector_can_read(selected) THEN\n  RAISE EXCEPTION 'ORDER_CONSULTATION_ACCESS_DENIED' USING errcode='42501'; END IF;\n IF p_kind NOT IN('general_lot','lot','order') OR p_id IS NULL THEN RAISE EXCEPTION 'ORDER_CONSULTATION_TARGET_REQUIRED' USING errcode='22023'; END IF;\n IF p_kind='general_lot' THEN SELECT EXISTS(SELECT 1 FROM public.promob_import_batches b WHERE b.id=p_id AND private.ws_matches_in_sector(selected,'promob_import_batches',to_jsonb(b))) INTO found;\n ELSIF p_kind='lot' THEN SELECT EXISTS(SELECT 1 FROM public.production_lots l WHERE l.id=p_id AND private.ws_matches_in_sector(selected,'production_lots',to_jsonb(l))) INTO found;\n ELSE SELECT EXISTS(SELECT 1 FROM public.production_orders o WHERE o.id=p_id AND private.ws_matches_in_sector(selected,'production_orders',to_jsonb(o))) INTO found; END IF;\n RETURN found;\nEND $function$\n",
+      "source_md5": "249262f921ee0074459bc181aa41d95e",
+      "definition_md5": "1f1797b6cd1e7671162cb49aed95cfdc"
+    },
+    {
+      "acl": "{postgres=X/postgres}",
+      "owner": "postgres",
+      "identity": "private.current_profile_authorized_cells()",
+      "language": "sql",
+      "metadata": {
+        "oid": "87962",
+        "proacl": [
+          "postgres=X/postgres"
+        ],
+        "procost": 100,
+        "prokind": "f",
+        "prolang": "14",
+        "proname": "current_profile_authorized_cells",
+        "prorows": 1000,
+        "pronargs": 0,
+        "proowner": "16388",
+        "proconfig": [
+          "search_path=pg_catalog"
+        ],
+        "proretset": true,
+        "prosecdef": true,
+        "prorettype": "25",
+        "prosupport": "-",
+        "proargmodes": null,
+        "proargnames": null,
+        "proargtypes": [],
+        "proisstrict": false,
+        "proparallel": "u",
+        "protrftypes": null,
+        "provariadic": "0",
+        "provolatile": "s",
+        "proleakproof": false,
+        "pronamespace": "86259",
+        "proallargtypes": null,
+        "proargdefaults": null,
+        "pronargdefaults": 0
+      },
+      "definition": "CREATE OR REPLACE FUNCTION private.current_profile_authorized_cells()\n RETURNS SETOF text\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\nSELECT DISTINCT c.name FROM public.cells c JOIN public.sector_cells sc ON sc.cell_id=c.id JOIN public.sectors s ON s.id=sc.sector_id AND s.active WHERE private.sector_can_read(s.id) AND (private.ws_requested_sector() IS NULL OR s.id=private.ws_requested_sector()); $function$\n",
+      "source_md5": "8dc004d94e70e5997c1994e1c9234dc5",
+      "definition_md5": "6a79840a966c5cd53b8610f9bc740f54"
+    },
+    {
+      "acl": "{postgres=X/postgres}",
+      "owner": "postgres",
+      "identity": "private.external_packaging_authorize(uuid,boolean)",
+      "language": "plpgsql",
+      "metadata": {
+        "oid": "338777",
+        "proacl": [
+          "postgres=X/postgres"
+        ],
+        "procost": 100,
+        "prokind": "f",
+        "prolang": "13619",
+        "proname": "external_packaging_authorize",
+        "prorows": 0,
+        "pronargs": 2,
+        "proowner": "16388",
+        "proconfig": [
+          "search_path=pg_catalog"
+        ],
+        "proretset": false,
+        "prosecdef": true,
+        "prorettype": "2950",
+        "prosupport": "-",
+        "proargmodes": null,
+        "proargnames": [
+          "p_batch_id",
+          "p_mutate"
+        ],
+        "proargtypes": [
+          "2950",
+          "16"
+        ],
+        "proisstrict": false,
+        "proparallel": "u",
+        "protrftypes": null,
+        "provariadic": "0",
+        "provolatile": "s",
+        "proleakproof": false,
+        "pronamespace": "86259",
+        "proallargtypes": null,
+        "proargdefaults": null,
+        "pronargdefaults": 0
+      },
+      "definition": "CREATE OR REPLACE FUNCTION private.external_packaging_authorize(p_batch_id uuid, p_mutate boolean)\n RETURNS uuid\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\ndeclare selected uuid:=private.ws_requested_sector(); b public.promob_import_batches; actor public.profiles;\nbegin\n select * into actor from public.profiles where id=private.file_job_actor_v1() and active is true;\n if actor.id is null or selected is null or not private.sector_can_read(selected) or not public.can_view_order_consultation() then\n  raise exception 'Sem permissão de consulta ou setor inválido.' using errcode='42501'; end if;\n if p_mutate and not private.external_packaging_can_manage() then\n  raise exception 'É necessária a autorização Conciliar faltantes por CSV.' using errcode='42501'; end if;\n select * into b from public.promob_import_batches where id=p_batch_id;\n if not found or not private.ws_matches_in_sector(selected,'promob_import_batches',to_jsonb(b)) then\n  raise exception 'Lote não disponível neste setor.' using errcode='42501'; end if;\n -- A complement is meaningful only against the complete lot, never a cell-filtered subset.\n if not exists(select 1 from public.production_lots l where l.pcp_import_batch_id=p_batch_id)\n or exists(select 1 from public.production_lots l where l.pcp_import_batch_id=p_batch_id\n   and (not private.ws_matches_in_sector(selected,'production_lots',to_jsonb(l))\n    or (actor.role not in('operator','supervisor','quality_manager','manager','admin') and l.id not in(select public.current_profile_readable_lot_ids())))) then\n  raise exception 'A conciliação exige acesso a todos os pedidos e células deste lote.' using errcode='42501'; end if;\n return selected;\nend $function$\n",
+      "source_md5": "6cf16a965df73990bedbb1eef2006ced",
+      "definition_md5": "cc0275ef376263b628ee22469f64dbf6"
+    },
+    {
+      "acl": "{postgres=X/postgres,authenticated=X/postgres}",
+      "owner": "postgres",
+      "identity": "private.file_job_actor_v1()",
+      "language": "plpgsql",
+      "metadata": {
+        "oid": "340135",
+        "proacl": [
+          "postgres=X/postgres",
+          "authenticated=X/postgres"
+        ],
+        "procost": 100,
+        "prokind": "f",
+        "prolang": "13619",
+        "proname": "file_job_actor_v1",
+        "prorows": 0,
+        "pronargs": 0,
+        "proowner": "16388",
+        "proconfig": [
+          "search_path=pg_catalog"
+        ],
+        "proretset": false,
+        "prosecdef": true,
+        "prorettype": "2950",
+        "prosupport": "-",
+        "proargmodes": null,
+        "proargnames": null,
+        "proargtypes": [],
+        "proisstrict": false,
+        "proparallel": "u",
+        "protrftypes": null,
+        "provariadic": "0",
+        "provolatile": "s",
+        "proleakproof": false,
+        "pronamespace": "86259",
+        "proallargtypes": null,
+        "proargdefaults": null,
+        "pronargdefaults": 0
+      },
+      "definition": "CREATE OR REPLACE FUNCTION private.file_job_actor_v1()\n RETURNS uuid\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\nDECLARE actor uuid:=auth.uid();\nBEGIN\n IF actor IS NOT NULL THEN RETURN actor;END IF;\n RETURN (SELECT j.created_by FROM private.file_job_context_v1 c\n JOIN private.file_jobs_v1 j ON j.id=c.job_id AND j.execution_token=c.execution_token\n WHERE c.txid=txid_current() AND j.lease_until>clock_timestamp()\n AND j.state IN('validating','processing') AND private.file_job_context_trusted_v1());\nEND\n$function$\n",
+      "source_md5": "bb4248067dcbb8b214271be717658214",
+      "definition_md5": "24cb6eb5fa47a6e9da2a79d565b5e289"
+    },
+    {
+      "acl": "{postgres=X/postgres}",
+      "owner": "postgres",
+      "identity": "private.file_job_sector_v1()",
+      "language": "plpgsql",
+      "metadata": {
+        "oid": "340136",
+        "proacl": [
+          "postgres=X/postgres"
+        ],
+        "procost": 100,
+        "prokind": "f",
+        "prolang": "13619",
+        "proname": "file_job_sector_v1",
+        "prorows": 0,
+        "pronargs": 0,
+        "proowner": "16388",
+        "proconfig": [
+          "search_path=pg_catalog"
+        ],
+        "proretset": false,
+        "prosecdef": true,
+        "prorettype": "2950",
+        "prosupport": "-",
+        "proargmodes": null,
+        "proargnames": null,
+        "proargtypes": [],
+        "proisstrict": false,
+        "proparallel": "u",
+        "protrftypes": null,
+        "provariadic": "0",
+        "provolatile": "s",
+        "proleakproof": false,
+        "pronamespace": "86259",
+        "proallargtypes": null,
+        "proargdefaults": null,
+        "pronargdefaults": 0
+      },
+      "definition": "CREATE OR REPLACE FUNCTION private.file_job_sector_v1()\n RETURNS uuid\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\nDECLARE result uuid;\nBEGIN\n IF auth.uid() IS NOT NULL THEN RETURN NULL;END IF;\n SELECT j.sector_id INTO result FROM private.file_job_context_v1 c\n JOIN private.file_jobs_v1 j ON j.id=c.job_id AND j.execution_token=c.execution_token\n WHERE c.txid=txid_current() AND j.lease_until>clock_timestamp()\n AND j.state IN('validating','processing') AND private.file_job_context_trusted_v1();\n RETURN result;\nEND\n$function$\n",
+      "source_md5": "f978308e2acc96da9f1f206f2ab620ae",
+      "definition_md5": "da17164e6b48b0f78a3665ff5d7381fb"
+    },
+    {
+      "acl": "{postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres}",
+      "owner": "postgres",
+      "identity": "private.sector_can_read(uuid)",
+      "language": "sql",
+      "metadata": {
+        "oid": "87994",
+        "proacl": [
+          "postgres=X/postgres",
+          "authenticated=X/postgres",
+          "service_role=X/postgres"
+        ],
+        "procost": 100,
+        "prokind": "f",
+        "prolang": "14",
+        "proname": "sector_can_read",
+        "prorows": 0,
+        "pronargs": 1,
+        "proowner": "16388",
+        "proconfig": [
+          "search_path=pg_catalog"
+        ],
+        "proretset": false,
+        "prosecdef": true,
+        "prorettype": "16",
+        "prosupport": "-",
+        "proargmodes": null,
+        "proargnames": [
+          "p_sector_id"
+        ],
+        "proargtypes": [
+          "2950"
+        ],
+        "proisstrict": false,
+        "proparallel": "u",
+        "protrftypes": null,
+        "provariadic": "0",
+        "provolatile": "s",
+        "proleakproof": false,
+        "pronamespace": "86259",
+        "proallargtypes": null,
+        "proargdefaults": null,
+        "pronargdefaults": 0
+      },
+      "definition": "CREATE OR REPLACE FUNCTION private.sector_can_read(p_sector_id uuid)\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\n  WITH actor AS MATERIALIZED (\n    SELECT p.id,p.active,p.role FROM public.profiles p\n    WHERE p.id=(SELECT private.file_job_actor_v1())\n  )\n  SELECT coalesce((SELECT a.active IS TRUE AND a.role='admin' FROM actor a),false)\n    OR EXISTS (\n      SELECT 1 FROM public.sector_profiles grant_row\n      JOIN public.sectors s ON s.id=grant_row.sector_id AND s.active\n      JOIN actor a ON a.id=grant_row.profile_id AND a.active IS TRUE\n      WHERE s.id=p_sector_id\n    );\n$function$\n",
+      "source_md5": "c7d62a202e7d73cb408fe3380ceb2699",
+      "definition_md5": "79e3c1ef74bde3413bff3a1b4f5eea4d"
+    },
+    {
+      "acl": "{postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres}",
+      "owner": "postgres",
+      "identity": "private.sector_is_admin()",
+      "language": "sql",
+      "metadata": {
+        "oid": "87993",
+        "proacl": [
+          "postgres=X/postgres",
+          "authenticated=X/postgres",
+          "service_role=X/postgres"
+        ],
+        "procost": 100,
+        "prokind": "f",
+        "prolang": "14",
+        "proname": "sector_is_admin",
+        "prorows": 0,
+        "pronargs": 0,
+        "proowner": "16388",
+        "proconfig": [
+          "search_path=pg_catalog"
+        ],
+        "proretset": false,
+        "prosecdef": true,
+        "prorettype": "16",
+        "prosupport": "-",
+        "proargmodes": null,
+        "proargnames": null,
+        "proargtypes": [],
+        "proisstrict": false,
+        "proparallel": "u",
+        "protrftypes": null,
+        "provariadic": "0",
+        "provolatile": "s",
+        "proleakproof": false,
+        "pronamespace": "86259",
+        "proallargtypes": null,
+        "proargdefaults": null,
+        "pronargdefaults": 0
+      },
+      "definition": "CREATE OR REPLACE FUNCTION private.sector_is_admin()\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\n  SELECT coalesce((SELECT p.active IS TRUE AND p.role='admin'\n    FROM public.profiles p WHERE p.id=(SELECT private.file_job_actor_v1())),false);\n$function$\n",
+      "source_md5": "0ac32eb1efc30d0b4f6cac4714b6d011",
+      "definition_md5": "2851770a1c13e7a6de0256fa48d53625"
+    },
+    {
+      "acl": "{postgres=X/postgres}",
+      "owner": "postgres",
+      "identity": "private.track_consultation_revision_v2()",
+      "language": "plpgsql",
+      "metadata": {
+        "oid": "339495",
+        "proacl": [
+          "postgres=X/postgres"
+        ],
+        "procost": 100,
+        "prokind": "f",
+        "prolang": "13619",
+        "proname": "track_consultation_revision_v2",
+        "prorows": 0,
+        "pronargs": 0,
+        "proowner": "16388",
+        "proconfig": [
+          "search_path=pg_catalog"
+        ],
+        "proretset": false,
+        "prosecdef": true,
+        "prorettype": "2279",
+        "prosupport": "-",
+        "proargmodes": null,
+        "proargnames": null,
+        "proargtypes": [],
+        "proisstrict": false,
+        "proparallel": "u",
+        "protrftypes": null,
+        "provariadic": "0",
+        "provolatile": "v",
+        "proleakproof": false,
+        "pronamespace": "86259",
+        "proallargtypes": null,
+        "proargdefaults": null,
+        "pronargdefaults": 0
+      },
+      "definition": "CREATE OR REPLACE FUNCTION private.track_consultation_revision_v2()\n RETURNS trigger\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\nDECLARE rows_sql text; key record;\nBEGIN\n IF NOT private.consultation_paging_enabled_v2() THEN RETURN NULL; END IF;\n rows_sql:=CASE TG_OP WHEN 'INSERT' THEN 'SELECT to_jsonb(n) data FROM consultation_new_rows n'\n WHEN 'DELETE' THEN 'SELECT to_jsonb(o) data FROM consultation_old_rows o'\n ELSE 'SELECT to_jsonb(o) data FROM consultation_old_rows o UNION ALL SELECT to_jsonb(n) data FROM consultation_new_rows n' END;\n -- One ordered, deduplicated resource set per SQL statement. Reads do not\n -- acquire these row locks and never wait for an import's revision update.\n FOR key IN EXECUTE 'SELECT DISTINCT k.kind,k.target_id FROM ('||rows_sql||') bodies\n  CROSS JOIN LATERAL private.consultation_scope_keys_v2(bodies.data,$1) k WHERE k.target_id IS NOT NULL ORDER BY k.kind,k.target_id'\n USING TG_TABLE_NAME LOOP\n  PERFORM private.bump_consultation_revision_v2(key.kind,key.target_id);\n END LOOP;\n RETURN NULL;\nEND $function$\n",
+      "source_md5": "bdd1f6a5a7be33934382db9372c33249",
+      "definition_md5": "e7ec24a5fd4cfbf2e1c2a144131b7d4f"
+    },
+    {
+      "acl": "{postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres}",
+      "owner": "postgres",
+      "identity": "private.ws_infer_sector(text,jsonb)",
+      "language": "sql",
+      "metadata": {
+        "oid": "88189",
+        "proacl": [
+          "postgres=X/postgres",
+          "authenticated=X/postgres",
+          "service_role=X/postgres"
+        ],
+        "procost": 100,
+        "prokind": "f",
+        "prolang": "14",
+        "proname": "ws_infer_sector",
+        "prorows": 0,
+        "pronargs": 2,
+        "proowner": "16388",
+        "proconfig": [
+          "search_path=pg_catalog"
+        ],
+        "proretset": false,
+        "prosecdef": true,
+        "prorettype": "2950",
+        "prosupport": "-",
+        "proargmodes": null,
+        "proargnames": [
+          "p_relation",
+          "p_row"
+        ],
+        "proargtypes": [
+          "25",
+          "3802"
+        ],
+        "proisstrict": false,
+        "proparallel": "u",
+        "protrftypes": null,
+        "provariadic": "0",
+        "provolatile": "s",
+        "proleakproof": false,
+        "pronamespace": "86259",
+        "proallargtypes": null,
+        "proargdefaults": null,
+        "pronargdefaults": 0
+      },
+      "definition": "CREATE OR REPLACE FUNCTION private.ws_infer_sector(p_relation text, p_row jsonb)\n RETURNS uuid\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$ SELECT CASE WHEN cardinality(choices)=1 THEN choices[1] END FROM (SELECT private.ws_candidate_sectors(p_relation,p_row) choices) v; $function$\n",
+      "source_md5": "f72b946d3d95f0fe91eeff0c476b4141",
+      "definition_md5": "c471e9366d183a199081b2d25054c425"
+    },
+    {
+      "acl": "{postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres}",
+      "owner": "postgres",
+      "identity": "private.ws_matches_in_sector(uuid,text,jsonb)",
+      "language": "plpgsql",
+      "metadata": {
+        "oid": "88221",
+        "proacl": [
+          "postgres=X/postgres",
+          "authenticated=X/postgres",
+          "service_role=X/postgres"
+        ],
+        "procost": 100,
+        "prokind": "f",
+        "prolang": "13619",
+        "proname": "ws_matches_in_sector",
+        "prorows": 0,
+        "pronargs": 3,
+        "proowner": "16388",
+        "proconfig": [
+          "search_path=pg_catalog"
+        ],
+        "proretset": false,
+        "prosecdef": true,
+        "prorettype": "16",
+        "prosupport": "-",
+        "proargmodes": null,
+        "proargnames": [
+          "selected",
+          "p_relation",
+          "p_row"
+        ],
+        "proargtypes": [
+          "2950",
+          "25",
+          "3802"
+        ],
+        "proisstrict": false,
+        "proparallel": "u",
+        "protrftypes": null,
+        "provariadic": "0",
+        "provolatile": "s",
+        "proleakproof": false,
+        "pronamespace": "86259",
+        "proallargtypes": null,
+        "proargdefaults": null,
+        "pronargdefaults": 0
+      },
+      "definition": "CREATE OR REPLACE FUNCTION private.ws_matches_in_sector(selected uuid, p_relation text, p_row jsonb)\n RETURNS boolean\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\nDECLARE assigned uuid;\nBEGIN\n -- Selection is an additional restriction, never the authorization boundary.\n -- Headerless trusted maintenance retains its established service contract.\n IF selected IS NULL AND (auth.role()='service_role' OR auth.role() IS NULL AND private.file_job_actor_v1() IS NULL) THEN RETURN true; END IF;\n IF auth.role() IS DISTINCT FROM 'service_role' THEN\n   IF private.file_job_actor_v1() IS NULL OR NOT EXISTS(SELECT 1 FROM public.profiles WHERE id=private.file_job_actor_v1() AND active IS TRUE) THEN RETURN false; END IF;\n   IF selected IS NULL AND private.sector_is_admin() THEN RETURN true; END IF;\n END IF;\n IF p_relation='profiles' THEN\n   RETURN p_row->>'id'=private.file_job_actor_v1()::text OR p_row->>'role'='admin' OR EXISTS(\n     SELECT 1 FROM public.sector_profiles WHERE profile_id::text=p_row->>'id'\n       AND (selected IS NULL OR sector_id=selected) AND (auth.role()='service_role' OR private.sector_can_read(sector_id)));\n ELSIF p_relation='cells' THEN\n   RETURN EXISTS(SELECT 1 FROM public.sector_cells WHERE cell_id::text=p_row->>'id'\n     AND (selected IS NULL OR sector_id=selected) AND (auth.role()='service_role' OR private.sector_can_read(sector_id)));\n ELSIF p_relation='operators' THEN\n   RETURN EXISTS(SELECT 1 FROM public.sector_operators WHERE operator_id::text=p_row->>'id'\n     AND (selected IS NULL OR sector_id=selected) AND (auth.role()='service_role' OR private.sector_can_read(sector_id)));\n END IF;\n SELECT sector_id INTO assigned FROM private.ws_ownership WHERE relation_name=p_relation AND resource_id=p_row->>'id';\n -- Scan enrollment assigns only complete, nonconflicting parent lineage.\n -- Never infer a partially assigned scan into an authorized sector.\n IF p_relation='shipment_scans' AND assigned IS NULL THEN RETURN false; END IF;\n -- Company-wide holidays have an explicit shared-calendar contract in the\n -- existing RLS boundary; they must remain available to OEE in each sector.\n IF p_relation='workday_calendar' AND assigned IS NULL AND nullif(btrim(p_row->>'cell'),'') IS NULL\n    AND nullif(p_row->>'sector_id','') IS NULL THEN\n   RETURN auth.role()='service_role' OR EXISTS(SELECT 1 FROM public.sectors s WHERE private.sector_can_read(s.id));\n END IF;\n assigned:=coalesce(assigned,private.ws_infer_sector(p_relation,p_row));\n RETURN assigned IS NOT NULL AND (selected IS NULL OR assigned=selected)\n   AND (auth.role()='service_role' OR private.sector_can_read(assigned));\nEND; $function$\n",
+      "source_md5": "37db56c663b5bbb8fc68a82b34de25db",
+      "definition_md5": "f76cf73a80dc7c2ed27903397c0bf34c"
+    },
+    {
+      "acl": "{postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres}",
+      "owner": "postgres",
+      "identity": "private.ws_requested_sector()",
+      "language": "plpgsql",
+      "metadata": {
+        "oid": "88182",
+        "proacl": [
+          "postgres=X/postgres",
+          "authenticated=X/postgres",
+          "service_role=X/postgres"
+        ],
+        "procost": 100,
+        "prokind": "f",
+        "prolang": "13619",
+        "proname": "ws_requested_sector",
+        "prorows": 0,
+        "pronargs": 0,
+        "proowner": "16388",
+        "proconfig": [
+          "search_path=pg_catalog"
+        ],
+        "proretset": false,
+        "prosecdef": true,
+        "prorettype": "2950",
+        "prosupport": "-",
+        "proargmodes": null,
+        "proargnames": null,
+        "proargtypes": [],
+        "proisstrict": false,
+        "proparallel": "u",
+        "protrftypes": null,
+        "provariadic": "0",
+        "provolatile": "s",
+        "proleakproof": false,
+        "pronamespace": "86259",
+        "proallargtypes": null,
+        "proargdefaults": null,
+        "pronargdefaults": 0
+      },
+      "definition": "CREATE OR REPLACE FUNCTION private.ws_requested_sector()\n RETURNS uuid\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\nDECLARE headers jsonb; marker text; result uuid; actor uuid; actor_active boolean; actor_role text;\nBEGIN\nIF private.file_job_sector_v1() IS NOT NULL THEN RETURN private.file_job_sector_v1(); END IF;\nheaders:=coalesce(nullif(current_setting('request.headers',true),''),'{}')::jsonb;\nmarker:=coalesce(headers->>'x-client-info','');\nIF marker NOT LIKE 'acprod-workspace/%' THEN RETURN NULL; END IF;\nIF marker !~ '^acprod-workspace/1/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN RAISE EXCEPTION 'WORKSPACE_INVALID_CONTEXT' USING errcode='42501'; END IF;\nresult:=substring(marker FROM 20)::uuid;\nIF NOT EXISTS(SELECT 1 FROM public.sectors WHERE id=result AND active IS TRUE) THEN RAISE EXCEPTION 'WORKSPACE_ACCESS_DENIED' USING errcode='42501'; END IF;\nIF auth.role()='service_role' THEN RETURN result; END IF;\n-- Keep the original dependency behavior when its source/metadata or owner\n-- privileges change. This is a point metadata check, never an actor cache.\nIF NOT coalesce((SELECT md5(pg_get_functiondef(p.oid))='79e3c1ef74bde3413bff3a1b4f5eea4d'\n AND pg_get_userbyid(p.proowner)='postgres' AND p.prosecdef AND p.provolatile='s'\n AND p.proconfig=ARRAY['search_path=pg_catalog']::text[]\n AND p.proacl::text='{postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres}'\n FROM pg_proc p WHERE p.oid=to_regprocedure('private.sector_can_read(uuid)')),false)\n OR NOT coalesce(has_function_privilege(current_user,to_regprocedure('private.sector_can_read(uuid)'),'EXECUTE'),false)\n OR NOT coalesce(has_table_privilege(current_user,to_regclass('public.profiles'),'SELECT'),false)\n OR NOT coalesce(has_table_privilege(current_user,to_regclass('public.sectors'),'SELECT'),false)\n OR NOT coalesce(has_table_privilege(current_user,to_regclass('public.sector_profiles'),'SELECT'),false) THEN\n IF private.file_job_actor_v1() IS NULL OR NOT EXISTS(SELECT 1 FROM public.profiles WHERE id=private.file_job_actor_v1() AND active IS TRUE) OR NOT private.sector_can_read(result) THEN RAISE EXCEPTION 'WORKSPACE_ACCESS_DENIED' USING errcode='42501'; END IF;\n RETURN result;\nEND IF;\nactor:=private.file_job_actor_v1();\nIF actor IS NULL THEN RAISE EXCEPTION 'WORKSPACE_ACCESS_DENIED' USING errcode='42501'; END IF;\nSELECT p.active,p.role INTO actor_active,actor_role FROM public.profiles p WHERE p.id=actor;\nIF actor_active IS DISTINCT FROM true THEN RAISE EXCEPTION 'WORKSPACE_ACCESS_DENIED' USING errcode='42501'; END IF;\nIF coalesce(actor_role='admin',false) THEN RETURN result; END IF;\nIF NOT EXISTS(SELECT 1 FROM public.sector_profiles grant_row\n JOIN public.sectors s ON s.id=grant_row.sector_id AND s.active\n WHERE grant_row.profile_id=actor AND s.id=result) THEN RAISE EXCEPTION 'WORKSPACE_ACCESS_DENIED' USING errcode='42501'; END IF;\nRETURN result; END; $function$\n",
+      "source_md5": "3cc1b6b86cdf27afea9b6b537fcaa0a9",
+      "definition_md5": "f97a4116ee6099cbb274ef74ad309576"
+    },
+    {
+      "acl": "{postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres}",
+      "owner": "postgres",
+      "identity": "profile_can_access_cell(text)",
+      "language": "sql",
+      "metadata": {
+        "oid": "87727",
+        "proacl": [
+          "postgres=X/postgres",
+          "authenticated=X/postgres",
+          "service_role=X/postgres"
+        ],
+        "procost": 100,
+        "prokind": "f",
+        "prolang": "14",
+        "proname": "profile_can_access_cell",
+        "prorows": 0,
+        "pronargs": 1,
+        "proowner": "16388",
+        "proconfig": [
+          "search_path=pg_catalog"
+        ],
+        "proretset": false,
+        "prosecdef": true,
+        "prorettype": "16",
+        "prosupport": "-",
+        "proargmodes": null,
+        "proargnames": [
+          "p_cell"
+        ],
+        "proargtypes": [
+          "25"
+        ],
+        "proisstrict": false,
+        "proparallel": "u",
+        "protrftypes": null,
+        "provariadic": "0",
+        "provolatile": "s",
+        "proleakproof": false,
+        "pronamespace": "86258",
+        "proallargtypes": null,
+        "proargdefaults": null,
+        "pronargdefaults": 0
+      },
+      "definition": "CREATE OR REPLACE FUNCTION public.profile_can_access_cell(p_cell text)\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\n  SELECT CASE WHEN NOT private.sector_access_is_enforced() THEN private.sector_legacy_profile_can_access_cell(p_cell)\n    ELSE nullif(btrim(p_cell),'') IS NOT NULL AND private.sector_can_read_cell(p_cell) END;\n$function$\n",
+      "source_md5": "c3e657ad26abac403ada6fd91cf63a03",
+      "definition_md5": "f7e1e107a40fad798ff3e3146f362c93"
+    }
+  ],
+  "captured_at": "2026-10-30T15:43:13.678853+00:00",
+  "profile_columns": [
+    {
+      "name": "id",
+      "type": "uuid"
+    },
+    {
+      "name": "name",
+      "type": "text"
+    },
+    {
+      "name": "email",
+      "type": "text"
+    },
+    {
+      "name": "role",
+      "type": "text"
+    },
+    {
+      "name": "cell",
+      "type": "text"
+    },
+    {
+      "name": "permissions",
+      "type": "jsonb"
+    },
+    {
+      "name": "dashboard_layout",
+      "type": "jsonb"
+    },
+    {
+      "name": "created_at",
+      "type": "timestamp with time zone"
+    },
+    {
+      "name": "updated_at",
+      "type": "timestamp with time zone"
+    },
+    {
+      "name": "active",
+      "type": "boolean"
+    },
+    {
+      "name": "receives_alerts",
+      "type": "boolean"
+    },
+    {
+      "name": "receives_daily_report",
+      "type": "boolean"
+    },
+    {
+      "name": "receives_trace_report",
+      "type": "boolean"
+    },
+    {
+      "name": "receives_shipping_report",
+      "type": "boolean"
+    },
+    {
+      "name": "report_send_time",
+      "type": "time without time zone"
+    },
+    {
+      "name": "report_frequency",
+      "type": "text"
+    },
+    {
+      "name": "extra_emails",
+      "type": "text[]"
+    },
+    {
+      "name": "managed_cells",
+      "type": "text[]"
+    },
+    {
+      "name": "report_delivery_enabled",
+      "type": "boolean"
+    },
+    {
+      "name": "permission_version",
+      "type": "integer"
+    },
+    {
+      "name": "access_scope",
+      "type": "jsonb"
+    },
+    {
+      "name": "report_email",
+      "type": "text"
+    },
+    {
+      "name": "report_phone",
+      "type": "text"
+    }
+  ]
+}

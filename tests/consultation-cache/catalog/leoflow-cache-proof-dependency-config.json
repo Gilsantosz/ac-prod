@@ -1,0 +1,258 @@
+{
+  "edges": [
+    {
+      "column": "cell_id",
+      "parent": "cells",
+      "relation": "production_collection_events"
+    },
+    {
+      "column": "lot_id",
+      "parent": "production_lots",
+      "relation": "production_collection_events"
+    },
+    {
+      "column": "machine_id",
+      "parent": "production_machines",
+      "relation": "production_collection_events"
+    },
+    {
+      "column": "operator_session_id",
+      "parent": "operator_sessions",
+      "relation": "production_collection_events"
+    },
+    {
+      "column": "order_item_id",
+      "parent": "production_order_items",
+      "relation": "production_collection_events"
+    },
+    {
+      "column": "pcp_import_batch_id",
+      "parent": "promob_import_batches",
+      "relation": "production_collection_events"
+    },
+    {
+      "column": "piece_id",
+      "parent": "production_pieces",
+      "relation": "production_collection_events"
+    },
+    {
+      "column": "production_entry_id",
+      "parent": "production_entries",
+      "relation": "production_collection_events"
+    },
+    {
+      "column": "production_order_id",
+      "parent": "production_orders",
+      "relation": "production_collection_events"
+    },
+    {
+      "column": "reading_id",
+      "parent": "production_stage_readings",
+      "relation": "production_collection_events"
+    },
+    {
+      "column": "correction_of",
+      "parent": "production_entries",
+      "relation": "production_entries"
+    },
+    {
+      "column": "lot_id",
+      "parent": "production_lots",
+      "relation": "production_entries"
+    },
+    {
+      "column": "lot_item_id",
+      "parent": "lot_items",
+      "relation": "production_entries"
+    },
+    {
+      "column": "machine_id",
+      "parent": "production_machines",
+      "relation": "production_entries"
+    },
+    {
+      "column": "occurrence_id",
+      "parent": "occurrences",
+      "relation": "production_entries"
+    },
+    {
+      "column": "order_id",
+      "parent": "production_orders",
+      "relation": "production_entries"
+    },
+    {
+      "column": "order_item_id",
+      "parent": "production_order_items",
+      "relation": "production_entries"
+    },
+    {
+      "column": "pcp_import_batch_id",
+      "parent": "promob_import_batches",
+      "relation": "production_entries"
+    },
+    {
+      "column": "production_order_id",
+      "parent": "production_orders",
+      "relation": "production_entries"
+    },
+    {
+      "column": "rework_of_reading_id",
+      "parent": "production_stage_readings",
+      "relation": "production_entries"
+    },
+    {
+      "column": "last_rejection_reading_id",
+      "parent": "production_stage_readings",
+      "relation": "production_lot_items"
+    },
+    {
+      "column": "lot_id",
+      "parent": "production_lots",
+      "relation": "production_lot_items"
+    },
+    {
+      "column": "source_lot_item_id",
+      "parent": "lot_items",
+      "relation": "production_lot_items"
+    },
+    {
+      "column": "customer_cover_id",
+      "parent": "customer_covers",
+      "relation": "production_lots"
+    },
+    {
+      "column": "order_id",
+      "parent": "production_orders",
+      "relation": "production_lots"
+    },
+    {
+      "column": "pcp_import_batch_id",
+      "parent": "promob_import_batches",
+      "relation": "production_lots"
+    },
+    {
+      "column": "production_order_id",
+      "parent": "production_orders",
+      "relation": "production_lots"
+    },
+    {
+      "column": "legacy_lot_item_id",
+      "parent": "lot_items",
+      "relation": "production_pieces"
+    },
+    {
+      "column": "legacy_production_lot_item_id",
+      "parent": "production_lot_items",
+      "relation": "production_pieces"
+    },
+    {
+      "column": "lot_id",
+      "parent": "production_lots",
+      "relation": "production_pieces"
+    },
+    {
+      "column": "original_piece_id",
+      "parent": "production_pieces",
+      "relation": "production_pieces"
+    },
+    {
+      "column": "pcp_import_batch_id",
+      "parent": "promob_import_batches",
+      "relation": "production_pieces"
+    },
+    {
+      "column": "production_order_id",
+      "parent": "production_orders",
+      "relation": "production_pieces"
+    },
+    {
+      "column": "volume_id",
+      "parent": "packing_volumes",
+      "relation": "production_pieces"
+    },
+    {
+      "column": "lot_id",
+      "parent": "production_lots",
+      "relation": "production_routes"
+    },
+    {
+      "column": "order_item_id",
+      "parent": "production_order_items",
+      "relation": "production_routes"
+    },
+    {
+      "column": "item_id",
+      "parent": "production_lot_items",
+      "relation": "production_stage_readings"
+    },
+    {
+      "column": "lot_id",
+      "parent": "production_lots",
+      "relation": "production_stage_readings"
+    },
+    {
+      "column": "machine_id",
+      "parent": "production_machines",
+      "relation": "production_stage_readings"
+    },
+    {
+      "column": "occurrence_id",
+      "parent": "occurrences",
+      "relation": "production_stage_readings"
+    },
+    {
+      "column": "order_item_id",
+      "parent": "production_order_items",
+      "relation": "production_stage_readings"
+    },
+    {
+      "column": "piece_id",
+      "parent": "production_pieces",
+      "relation": "production_stage_readings"
+    },
+    {
+      "column": "production_entry_id",
+      "parent": "production_entries",
+      "relation": "production_stage_readings"
+    },
+    {
+      "column": "production_order_id",
+      "parent": "production_orders",
+      "relation": "production_stage_readings"
+    },
+    {
+      "column": "rework_of_reading_id",
+      "parent": "production_stage_readings",
+      "relation": "production_stage_readings"
+    },
+    {
+      "column": "tag_id",
+      "parent": "production_tags",
+      "relation": "production_stage_readings"
+    },
+    {
+      "column": "generated_op_id",
+      "parent": "production_orders",
+      "relation": "promob_import_batches"
+    }
+  ],
+  "tables": [
+    {
+      "acl": "{postgres=a*r*w*d*D*x*t*m/postgres}",
+      "rls": true,
+      "name": "private.ws_edges",
+      "owner": "postgres",
+      "forced": false
+    },
+    {
+      "acl": "{postgres=a*r*w*d*D*x*t*m/postgres}",
+      "rls": true,
+      "name": "private.ws_ownership",
+      "owner": "postgres",
+      "forced": false
+    }
+  ],
+  "authenticated_memberships": [
+    "authenticated"
+  ]
+}

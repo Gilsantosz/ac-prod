@@ -1,0 +1,13 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {independentActors,SHARED_MACHINE_TOPOLOGY} from './leoflow-session-topology.mjs';
+const fixture=()=>{const readers=Array.from({length:100},(_,i)=>({credential:'machine-'+i,sectorId:i%2?'B':'A',resources:[{id:i}]}));return{machineTopology:SHARED_MACHINE_TOPOLOGY,readers,observer:{credential:'observer',sectorId:'A'},producers:{pcp:{actors:readers.slice(0,3).map(a=>({...a,resources:[{file:'pcp'}]}))},csv:{actors:readers.slice(3,10).map(a=>({...a,resources:[{file:'csv'}]}))}}};};
+const profile={sessions:100,pcp:3,csv:7};
+test('100 querying machines include3 PCP and7 CSV, with one extra technical observer',()=>{const m=fixture(),actors=independentActors(m,profile);assert.equal(actors.length,101);assert.equal(new Set(actors.map(a=>a.credential)).size,101);for(const a of [...m.producers.pcp.actors,...m.producers.csv.actors])assert.equal(actors.filter(x=>x.credential===a.credential).length,1);assert.deepEqual(actors.slice(0,100),m.readers);});
+test('an uploader outside the100 machines is rejected',()=>{const m=fixture();m.producers.csv.actors[0].credential='extra-machine';assert.throws(()=>independentActors(m,profile),/one of the querying machines/);});
+test('the same machine cannot count as two uploaders',()=>{const m=fixture();m.producers.csv.actors[0]={...m.producers.pcp.actors[0]};assert.throws(()=>independentActors(m,profile),/different machines/);});
+test('a producer cannot change the selected sector of its reader session',()=>{const m=fixture();m.producers.pcp.actors[0].sectorId='B';assert.throws(()=>independentActors(m,profile),/same selected sector/);});
+test('the observer cannot be included among factory machines',()=>{const m=fixture();m.observer={...m.readers[0]};assert.throws(()=>independentActors(m,profile),/separate identity/);});
+test('repeated reader credentials cannot fake100 independent machines',()=>{const m=fixture();m.readers[99]={...m.readers[98]};assert.throws(()=>independentActors(m,profile),/independent/);});
+test('a read-only lower gate has exactly its readers plus the observer',()=>{const m=fixture();assert.equal(independentActors(m,{sessions:10,pcp:0,csv:0}).length,11);});
+test('old disjoint producer manifests remain explicit and count all extra sessions',()=>{const m=fixture();delete m.machineTopology;for(const kind of ['pcp','csv'])m.producers[kind].actors=m.producers[kind].actors.map((a,i)=>({...a,credential:kind+'-'+i}));assert.equal(independentActors(m,profile).length,111);});

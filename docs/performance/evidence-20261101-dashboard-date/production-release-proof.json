@@ -1,0 +1,49 @@
+{
+  "status": "PASS",
+  "domain": "https://leoflow.net",
+  "repo": "Gilsantosz/ac-prod",
+  "pr": 294,
+  "head_sha": "11a957ab1e92c53541517325ae3de6095407442b",
+  "merge_sha": "9e903c6fcd251bc595d9c5174de3296c6c2218b6",
+  "pr_workflows": 10,
+  "main_push_workflows": 9,
+  "unit_tests": 4247,
+  "unit_files": 473,
+  "browser_flag_off_passed": 151,
+  "browser_preexisting_skips": 3,
+  "paged_browser_passed": 2,
+  "database_release_job": 124749334629,
+  "cloudflare_build": "7b084b5b-d043-4d1c-8c9f-83a7d8ad2005",
+  "deployment": "ee2e880f-26d9-40f3-882c-79955c453608",
+  "version": "59a979a1-5821-4a64-be03-c9ababf63d07",
+  "traffic_percentage": 100,
+  "built_at": "2026-11-01T04:40:49.761Z",
+  "executed_entry": "/assets/index-BbO55WED.js",
+  "entry_matches_build": true,
+  "sector": "LSM",
+  "actual_year_edit": "0003-11-01 retained page; restored2026",
+  "actual_invalid_interval": "2026-11-02 to2026-11-01 showed validation alert and kept page; returned to day2026-10-31",
+  "daily_pieces": 724,
+  "monthly_pieces": 135536,
+  "history_completed": true,
+  "new_console_errors": 0,
+  "postchecks": [
+    {
+      "run": 41273783944,
+      "job": 124752810526,
+      "attempt": 2,
+      "status": "success"
+    },
+    {
+      "run": 41273783967,
+      "job": 124752818169,
+      "attempt": 2,
+      "status": "success",
+      "browser_exports": "skipped by existing workflow condition"
+    }
+  ],
+  "first_postcheck_attempts": "Preserved: SHA mismatch before new Cloudflare deployment, actual355f926 expected9e903c6",
+  "remote_synthetic_business_writes": 0,
+  "go100_claim": false,
+  "verified_at": "2026-11-01T04:48:10.828581+00:00"
+}
