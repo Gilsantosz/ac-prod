@@ -39,8 +39,10 @@ jobs:
           node tests/consultation-cache/build-guarded-candidate.mjs --check
           node tests/consultation-cache/build-staging-release.mjs --check
           node tests/consultation-cache/build-safeupdate-upgrade.mjs --check
+          node tests/consultation-cache/build-revision-policy-upgrade.mjs --check
           node tests/consultation-cache/check-catalog.mjs
           node tests/consultation-cache/run-all.mjs --suite '${{ matrix.suite }}'
+          if [ '${{ matrix.suite }}' = guarded ]; then node tests/consultation-cache/native-revision-policy.test.mjs; fi
         env:
           HR_TEST_PGHOST: localhost
           HR_TEST_PGPORT: '5432'

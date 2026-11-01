@@ -1,0 +1,74 @@
+{
+  "phase": "PASS",
+  "remote_calls": 0,
+  "capacity_claim": false,
+  "cases": [
+    {
+      "case": "a-own",
+      "visible_rows": 4,
+      "status": "PASS"
+    },
+    {
+      "case": "b-own",
+      "visible_rows": 4,
+      "status": "PASS"
+    },
+    {
+      "case": "a-foreign",
+      "visible_rows": null,
+      "code": "42501",
+      "status": "PASS"
+    },
+    {
+      "case": "inactive",
+      "visible_rows": null,
+      "code": "42501",
+      "status": "PASS"
+    },
+    {
+      "case": "no-selection",
+      "visible_rows": 0,
+      "status": "PASS"
+    },
+    {
+      "case": "no-actor",
+      "visible_rows": 0,
+      "status": "PASS"
+    },
+    {
+      "case": "permission-revoked",
+      "visible_rows": 0,
+      "status": "PASS"
+    },
+    {
+      "case": "membership-revoked",
+      "visible_rows": null,
+      "code": "42501",
+      "status": "PASS"
+    },
+    {
+      "case": "parent-deny-promob_import_batches",
+      "visible_rows": 3,
+      "status": "PASS"
+    },
+    {
+      "case": "parent-deny-production_lots",
+      "visible_rows": 3,
+      "status": "PASS"
+    },
+    {
+      "case": "parent-deny-production_orders",
+      "visible_rows": 3,
+      "status": "PASS"
+    }
+  ],
+  "checks": [
+    "all-parent-kinds-missing-targets-foreign-inactive-unselected-and-live-revocations-match",
+    "additional-parent-restrictive-policies-remain-effective",
+    "idempotent-upgrade",
+    "rollback-restores-exact-policy-and-complete-cache-seal",
+    "idempotent-rollback-and-reapply",
+    "unreviewed-policy-drift-rejects-reseal"
+  ],
+  "all_clusters_stopped": true
+}

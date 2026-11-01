@@ -4,6 +4,7 @@ import {readFile,writeFile,appendFile,mkdir} from 'node:fs/promises';
 import {resolve,dirname} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {monitorEventLoopDelay} from 'node:perf_hooks';
+import {freemem,totalmem,loadavg} from 'node:os';
 import {chromium} from 'playwright';
 import {validateManifest} from './leoflow-100-machines.mjs';
 import {independentActors} from './leoflow-session-topology.mjs';
@@ -77,6 +78,9 @@ export async function runBrowser200({manifestPath,keyFile,buildDir,output,baseUR
  const report={format:'leoflow-browser200-factory-v1',source_sha:source,project_ref:manifest.target.projectRef,fixture_id:manifest.fixtureId,manifest_sha256:digest(JSON.stringify(manifest)),build_fingerprint:build.source_fingerprint,profile:PROFILE,
   production_writes:false,intercepted_backend:false,technical_observer_sessions:1,uploaders_within_200:true,measured:false,capacity_passed:false,machines:[],queue:[],producers:[],isolation:{before:isolationBefore},limitations:['Two hundred independent browser contexts run on one16GB generator host, rather than two hundred physical computers. Generator scheduling and paint contention must be assessed separately.','Navigation covers the real order consultation and composition pagination under the recorded scopes; other app modules are not certified.','One simultaneous3PCP/7CSV burst over15minutes; repeated arrivals and longer operation are not certified.']};
  let browser,navigationDone=true,queueLoop,producerTasks=[];const loopDelay=monitorEventLoopDelay({resolution:20});loopDelay.enable();
+ report.generator_samples=[];
+ const sampleHost=()=>report.generator_samples.push({at:new Date().toISOString(),host_free_bytes:freemem(),host_load_1m:loadavg()[0],node_rss_bytes:process.memoryUsage().rss,event_loop_p95_ms:loopDelay.percentile(95)/1e6});
+ sampleHost();const hostTimer=setInterval(sampleHost,5000);
  try{
   browser=await chromium.launch({executablePath:chrome,headless:true,args:['--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']});
   const machines=[];
@@ -87,6 +91,7 @@ export async function runBrowser200({manifestPath,keyFile,buildDir,output,baseUR
    await context.addInitScript(({ref,auth})=>{localStorage.setItem('ac-prod-auth-'+ref,JSON.stringify(auth));},{ref:manifest.target.projectRef,auth:session.browserStorage()});
    await context.route('**/*',route=>{const u=new URL(route.request().url());return u.protocol==='data:'||u.origin===origin||u.origin===new URL(baseURL).origin?route.continue():route.abort('blockedbyclient');});
    const page=await context.newPage(),data={slot,alias:actor.credential,subject:session.subject,session:session.session,sector_id:actor.sectorId,width,actions:[],requests:[],page_errors:0,closed:false};
+   report.machines[slot]=data;data.admitted=false;data.admission_phase='opening_page';
    page.on('pageerror',()=>{data.page_errors++;});
    page.on('response',response=>{const u=new URL(response.url());if(u.origin!==origin||!u.pathname.startsWith('/rest/v1/'))return;
     const record={endpoint:u.pathname.split('/').pop(),status:response.status(),at:Date.now(),duration_ms:null};data.requests.push(record);
@@ -96,12 +101,15 @@ export async function runBrowser200({manifestPath,keyFile,buildDir,output,baseUR
    });
    const target=actor.resources[0].id;assert.match(target,/^[a-f0-9-]{36}$/);
    const opened=Date.now();await page.goto(new URL('consulta-pedidos?kind=general_lot&id='+target,baseURL).href,{waitUntil:'domcontentloaded',timeout:60000});
+   data.admission_phase='validating_sector';
    await page.getByLabel('Trocar setor').waitFor({timeout:60000});assert.equal(await page.getByLabel('Trocar setor').inputValue(),actor.sectorId);
+   data.admission_phase='loading_consultation';
    await page.getByLabel(/^Selecionar peça /).first().waitFor({timeout:60000});data.setup_opening_ms=Date.now()-opened;
+   data.admission_phase='validating_identity';
    const identity=await page.evaluate(ref=>{const a=JSON.parse(localStorage.getItem('ac-prod-auth-'+ref)||'null');if(!a?.access_token)return null;const c=JSON.parse(atob(a.access_token.split('.')[1].replaceAll('-','+').replaceAll('_','/')));return{sub:c.sub,session:c.session_id,visible:document.visibilityState==='visible'};},manifest.target.projectRef);
    assert.equal(identity.sub,session.subject);assert.equal(identity.session,session.session);assert.equal(identity.visible,true);
    await page.evaluate(()=>{window.__lf200={paints:[],longTasks:[]};document.addEventListener('pointerdown',()=>{const s=performance.now();requestAnimationFrame(()=>requestAnimationFrame(()=>window.__lf200.paints.push(performance.now()-s)));},true);new PerformanceObserver(list=>{const a=window.__lf200.longTasks;a.push(...list.getEntries().map(e=>e.duration));if(a.length>5000)a.splice(0,a.length-5000);}).observe({type:'longtask'});});
-   machines[slot]={page,context,data};report.machines[slot]=data;
+   machines[slot]={page,context,data};data.admitted=true;data.admission_phase='ready';
   }));if((offset+4)%20===0)console.log(JSON.stringify({phase:'browser_admission',ready:offset+4,planned:200}));}
   assert.equal(machines.length,200);assert.equal(new Set(report.machines.map(x=>x.subject)).size,200);assert.equal(new Set(report.machines.map(x=>x.session)).size,200);
   assert.equal((await observe(environment)).success,true,'Environment changed during setup');
@@ -161,9 +169,10 @@ export async function runBrowser200({manifestPath,keyFile,buildDir,output,baseUR
   report.receipt_slo_passed=producerReceipts.length>=10&&producerReceipts.every(x=>x.success&&Number.isFinite(x.receiptMs)&&x.receiptMs<=2000);
   report.capacity_passed=report.navigation.failed===0&&report.navigation.machines_with_actions===200&&report.navigation.late_generator_actions===0&&report.navigation.initial_navigation_completed===200&&report.navigation.initial_navigation_p95_ms<=2000&&report.navigation.initial_navigation_p99_ms<=5000&&report.navigation.p95_ms<=2000&&report.navigation.p99_ms<=5000&&report.machines.every(x=>x.page_errors===0&&x.identity_preserved&&x.interaction_p95_ms!==null&&x.interaction_p95_ms<=200)&&report.producers.length===10&&report.producers.every(x=>x.success)&&report.simultaneous_offering_span_ms!==null&&report.simultaneous_offering_span_ms<=1000&&report.receipt_slo_passed&&report.http_failures.length===0&&!report.factory_admissions_blocked&&report.integrity.final_passed&&report.integrity.queue_drained&&report.isolation.after.every(x=>x.passed)&&report.queue.every(x=>x.passed);
   report.independent_final_oracle_required=true;report.capacity_certification='PENDING_INDEPENDENT_FINAL_ORACLE_AND_PRODUCTION_RELEASE';
- }catch{report.failure_phase=report.measured?'measurement':'admission';report.capacity_passed=false;throw new Error('Browser factory run failed; sanitized evidence saved.');}
+ }catch(error){report.failure_phase=report.measured?'measurement':'admission';report.failure_type=error?.name==='TimeoutError'?'timeout':error?.code==='ERR_ASSERTION'?'guard':'runtime';report.capacity_passed=false;throw new Error('Browser factory run failed; sanitized evidence saved.');}
  finally{
-  navigationDone=true;if(queueLoop)await queueLoop;await Promise.allSettled(producerTasks);loopDelay.disable();
+  navigationDone=true;if(queueLoop)await queueLoop;await Promise.allSettled(producerTasks);clearInterval(hostTimer);sampleHost();
+  report.generator={...report.generator,event_loop_p95_ms:loopDelay.percentile(95)/1e6,event_loop_max_ms:loopDelay.max/1e6,node_heap_bytes:process.memoryUsage().heapUsed,host_total_bytes:totalmem(),host_shared:true};loopDelay.disable();
   if(report.measured&&!report.integrity){const q=await observe(manifest.queue);report.interrupted_final_queue={observed:q.success,queued:q.context?.queued,processing:q.context?.processing};}
   if(browser)await browser.close();for(const m of report.machines.filter(Boolean))m.closed=true;report.all_browser_contexts_closed=true;report.finished_at=new Date().toISOString();await save(resolve(out,'browser200-report.json'),report);
  }

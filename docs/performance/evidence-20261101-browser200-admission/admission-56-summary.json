@@ -1,0 +1,105 @@
+{
+  "source_sha": "39475e8367f49d324690b0bf3e1b09d700f7d7d7",
+  "project_ref": "smnsihksrhzbkhcbdjfu",
+  "fixture_id": "cap100-20261030-run1-b200",
+  "failure_phase": "admission",
+  "measured": false,
+  "browsers_ready": 56,
+  "nominal_arrivals": 0,
+  "closed": true,
+  "finished_at": "2026-11-01T22:07:23.917Z",
+  "raw_report_sha256": "c903f8c984542d0e4c7a1ec66e397daa8c3a24c3b807ee6fdca9fa55d955a617",
+  "raw_report_private_path": "/private/tmp/leoflow-browser200-39475e8-retry2/browser200-report.json",
+  "endpoints": {
+    "can_request_consultation_replacements_v1": {
+      "responses": 56,
+      "p95_ms": 1352.822,
+      "max_ms": 5721.484,
+      "errors": {}
+    },
+    "can_view_order_consultation": {
+      "responses": 291,
+      "p95_ms": 11218.968,
+      "max_ms": 20786.753,
+      "errors": {}
+    },
+    "get_active_sector_context_v1": {
+      "responses": 56,
+      "p95_ms": 171.484,
+      "max_ms": 252.237,
+      "errors": {}
+    },
+    "get_external_packaging_status_v2": {
+      "responses": 112,
+      "p95_ms": 1279.313,
+      "max_ms": 9490.068,
+      "errors": {}
+    },
+    "get_mes_dashboard_alerts_v1": {
+      "responses": 31,
+      "p95_ms": 14703.271,
+      "max_ms": 22092.778,
+      "errors": {}
+    },
+    "get_order_consultation_initial_cached_v3": {
+      "responses": 57,
+      "p95_ms": 2927.793,
+      "max_ms": 12678.339,
+      "errors": {
+        "500/57014": 1
+      }
+    },
+    "get_order_consultation_revision_cached_v3": {
+      "responses": 1520,
+      "p95_ms": 10305.457,
+      "max_ms": 23017.378,
+      "errors": {
+        "500/57014": 3
+      }
+    },
+    "get_production_refresh_revision_v1": {
+      "responses": 256,
+      "p95_ms": 12047.499,
+      "max_ms": 20916.616,
+      "errors": {}
+    },
+    "get_production_refresh_transport_v1": {
+      "responses": 56,
+      "p95_ms": 292.449,
+      "max_ms": 433.297,
+      "errors": {}
+    },
+    "get_workspace_release_v1": {
+      "responses": 56,
+      "p95_ms": 137.287,
+      "max_ms": 212.379,
+      "errors": {}
+    },
+    "list_order_consultation_lots_v1": {
+      "responses": 291,
+      "p95_ms": 16242.662,
+      "max_ms": 28915.622,
+      "errors": {
+        "500/57014": 14
+      }
+    },
+    "list_sectors_v1": {
+      "responses": 316,
+      "p95_ms": 11410.388,
+      "max_ms": 21189.149,
+      "errors": {}
+    },
+    "profiles": {
+      "responses": 273,
+      "p95_ms": 1729.277,
+      "max_ms": 2864.593,
+      "errors": {}
+    },
+    "system_settings": {
+      "responses": 364,
+      "p95_ms": 4693.218,
+      "max_ms": 9962.001,
+      "errors": {}
+    }
+  }
+}

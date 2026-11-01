@@ -1,0 +1,112 @@
+{
+  "source_sha": "39475e8367f49d324690b0bf3e1b09d700f7d7d7",
+  "project": "smnsihksrhzbkhcbdjfu",
+  "at": "2026-11-01T22:12:22.839Z",
+  "samples": [
+    {
+      "round": 0,
+      "name": "permission",
+      "status": 200,
+      "ms": 443.683
+    },
+    {
+      "round": 0,
+      "name": "sectors",
+      "status": 200,
+      "ms": 147.639,
+      "rows": 1
+    },
+    {
+      "round": 0,
+      "name": "revision",
+      "status": 200,
+      "ms": 382.654
+    },
+    {
+      "round": 0,
+      "name": "lots",
+      "status": 200,
+      "ms": 373.567,
+      "rows": 7
+    },
+    {
+      "round": 0,
+      "name": "sector_revision",
+      "status": 200,
+      "ms": 76.264
+    },
+    {
+      "round": 1,
+      "name": "permission",
+      "status": 200,
+      "ms": 77.434
+    },
+    {
+      "round": 1,
+      "name": "sectors",
+      "status": 200,
+      "ms": 80.764,
+      "rows": 1
+    },
+    {
+      "round": 1,
+      "name": "revision",
+      "status": 200,
+      "ms": 150.814
+    },
+    {
+      "round": 1,
+      "name": "lots",
+      "status": 200,
+      "ms": 225.696,
+      "rows": 7
+    },
+    {
+      "round": 1,
+      "name": "sector_revision",
+      "status": 200,
+      "ms": 123.341
+    },
+    {
+      "round": 2,
+      "name": "permission",
+      "status": 200,
+      "ms": 69.594
+    },
+    {
+      "round": 2,
+      "name": "sectors",
+      "status": 200,
+      "ms": 83.696,
+      "rows": 1
+    },
+    {
+      "round": 2,
+      "name": "revision",
+      "status": 200,
+      "ms": 146.861
+    },
+    {
+      "round": 2,
+      "name": "lots",
+      "status": 200,
+      "ms": 215.517,
+      "rows": 7
+    },
+    {
+      "round": 2,
+      "name": "sector_revision",
+      "status": 200,
+      "ms": 85.281
+    }
+  ],
+  "plan": {
+    "status": 406,
+    "data": {
+      "code": "PGRST107",
+      "details": null,
+      "hint": null,
+      "message": "None of these media types are available: application/vnd.pgrst.plan+json; for=\"application/json\"; options=analyze|verbose|settings|buffers"
+    }
+  }
+}
