@@ -1,0 +1,151 @@
+{
+  "baseline_commit": "f86e440dc1dd000c90e42613aed2b24c5123114a",
+  "baseline": {
+    "numTotalTests": 4011,
+    "numPassedTests": 3988,
+    "numFailedTests": 23,
+    "numFailedTestSuites": 18,
+    "success": false
+  },
+  "latest_complete_run": "/private/tmp/leoflow-unit-final-initial.json",
+  "latest_complete_run_limit": "Bounded two-worker complete suite after initial DTO, modal revision guard, synchronous PDF viewer and monitor attributes changes.",
+  "bounded_worker_recheck": {
+    "numTotalTests": 4063,
+    "numPassedTests": 4063,
+    "numFailedTests": 0,
+    "numFailedTestSuites": 0,
+    "success": true,
+    "maxWorkers": 2,
+    "command": "npm run test:unit -- --maxWorkers=2"
+  },
+  "targeted_final_regressions": {
+    "files": 4,
+    "tests": 68,
+    "passed": 68
+  },
+  "node_harness_release_tests": {
+    "tests": 51,
+    "passed": 51
+  },
+  "lint": "passed",
+  "typecheck": "passed",
+  "production_build_both_flags_enabled": "passed",
+  "secrets_scan": "passed",
+  "dependency_audit": {
+    "high": 0,
+    "critical": 0,
+    "moderate": 2,
+    "low": 5
+  },
+  "database_checks": {
+    "consultation": 58,
+    "durable": 235,
+    "consultation_final": 100,
+    "readable_lots_and_orders": 62,
+    "workspace_proof": 25,
+    "durable_matrices": 19,
+    "early_if_helpers": 35,
+    "real_rls_1000_after_actor": 40,
+    "real_rls_20000_after_actor": 16,
+    "promob_policy_initplan": 118,
+    "preview_wait_native_concurrency": 26
+  },
+  "production_capacity_certified": false,
+  "release_contract_audit": "AUDIT_ACPROD_ROLLOUT_OK",
+  "page_loading_budget": "passed_after_manifest_build",
+  "production_build_with_manifest_both_flags_enabled": "passed",
+  "followup_lint": "passed",
+  "followup_typecheck": "passed",
+  "followup_node_harness_tests": {
+    "tests": 28,
+    "passed": 28
+  },
+  "followup_realtime_and_polling_hook_tests": {
+    "tests": 25,
+    "passed": 25
+  },
+  "full_suite_after_polling_change": {
+    "interrupted_run": "Stopped with SIGINT after the user interruption and overnight host pause; no result was produced or counted.",
+    "resumed_command": "npm run test:unit -- --maxWorkers=2",
+    "resumed_log": "/private/tmp/leoflow-unit-final-polling-resumed.log",
+    "resumed_result": {
+      "numTotalTests": 4066,
+      "numPassedTests": 4066,
+      "numFailedTests": 0,
+      "numFailedTestSuites": 0,
+      "success": true,
+      "maxWorkers": 2
+    }
+  },
+  "static_compiled_browser_before_lot_plan": {
+    "tests": 2,
+    "passed": 2,
+    "widths": [
+      1280,
+      390
+    ],
+    "first_screen_ms": [
+      4572,
+      4506
+    ],
+    "interaction_sample_p95_ms": [
+      41.5,
+      111.7
+    ],
+    "full_composition_reads": 0,
+    "capacity_certified": false
+  },
+  "latest_complete_run_result": {
+    "numTotalTests": 4077,
+    "numPassedTests": 4077,
+    "numFailedTests": 0,
+    "numFailedTestSuites": 0,
+    "success": true,
+    "maxWorkers": 2
+  },
+  "followup_secrets_scan": "passed",
+  "initial_client_integration": {
+    "tests": 23,
+    "passed": 23
+  },
+  "popup_and_detail_regressions": {
+    "tests": 62,
+    "passed": 62
+  },
+  "paged_browser_regressions_after_initial_dto": {
+    "tests": 2,
+    "passed": 2,
+    "widths": [
+      1280,
+      390
+    ],
+    "intercepted_backend": true,
+    "integrated_capacity_evidence": false,
+    "execution_ms_approx": 12400,
+    "configuration_followup": "Initial attempt lacked public test configuration; a fictitious origin was then rejected by the existing CSP. Both cases were corrected in runner environment only, using the already allowed staging origin and a fictitious public key; all backend calls remained intercepted."
+  },
+  "monitor_followup": {
+    "focused_ui_tests": 13,
+    "passed": 13,
+    "lint": "passed",
+    "typecheck": "passed",
+    "full_suite_note": "Complete4077 run preceded final bounded read-retry change; focused monitor recovery/scope/unmount tests cover that followup."
+  },
+  "changed_file_secrets_scan": {
+    "files": 38,
+    "result": "passed"
+  },
+  "harness_after_initial_singleflight": {
+    "node_tests": 59,
+    "passed": 59,
+    "old_matrix_results_retained": true,
+    "protocol": "Revision polls gated before confirmed initial; shared initial HTTP once per actual Auth scope; logical arrivals and deadlines retained; late failures cannot erase newer revision."
+  },
+  "revision_managed_remote_refresh": {
+    "focused_tests": 30,
+    "passed": 30,
+    "eslint": "passed",
+    "typecheck": "passed",
+    "behavior": "Generic realtime batch refresh skips V2 initial/page snapshots; scoped revision still refreshes changed resources; direct local/manual invalidations still refresh."
+  }
+}

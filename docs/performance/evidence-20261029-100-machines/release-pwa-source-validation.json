@@ -1,0 +1,45 @@
+{
+  "recorded_at": "2026-10-30T17:22:33.928Z",
+  "head": "12dc286fb452955281a7221568bff4472f2941b4",
+  "parent": "da129081615001e52cdbd4b89c2881c50c9759da",
+  "main_verified_before_commit": "5fa718bd15f7b7fa84b07c24dd57dbca51c7f38a",
+  "changed_files": [
+    "vite.config.js"
+  ],
+  "change": "srcDir: path.join(__dirname, 'src')",
+  "worker_source": {
+    "unchanged": true,
+    "sha256": "4acfe4d19e3d7565c532f4278d7aab5756c3e3dc70f8efb515308be805896d96",
+    "relative_imports": false
+  },
+  "validation": {
+    "config_node_check": "PASS",
+    "config_eslint": "PASS",
+    "git_diff_check": "PASS",
+    "git_cached_diff_check": "PASS",
+    "collection_teams": {
+      "passed": true,
+      "scenarios": 4,
+      "results": "/private/tmp/leoflow-release-pwa-smokes/collection-teams/results.json"
+    },
+    "gamification": {
+      "build_and_worker_passed": true,
+      "browser_passed": false,
+      "failure": "locator role cell Corte not visible within12s at script109; screenshot shows Corte in table, cause not asserted",
+      "log": "/private/tmp/leoflow-release-pwa-smokes/gamification-theme.log",
+      "screenshot": "/private/tmp/leoflow-release-pwa-smokes/gamification-theme/failure.png"
+    },
+    "pwa_boot_recovery": {
+      "completed_passed_cases": 2,
+      "full_passed": false,
+      "stopped_owned_browser_for_bounded_validation": true,
+      "pending_case": "mounted collection update awaiting controllerchange at script128 without deadline",
+      "partial_results": "/private/tmp/leoflow-release-pwa-smokes/pwa-boot-recovery/pwa-boot-recovery-results.json",
+      "log": "/private/tmp/leoflow-release-pwa-smokes/pwa-boot-recovery.log"
+    }
+  },
+  "all_local_smokes_passed": false,
+  "remote_ci_required": true,
+  "pushed": false,
+  "app_sql_harness_guard_or_worker_changes": false
+}

@@ -1,0 +1,22 @@
+{
+  "source_file": "20261030141128_consultation_context_id_arrays_v2.sql",
+  "sha256": "0962b34dd8ccab8f164dd485e07fe4ebd0201f74d6f469b9d9e4c48ea6baf0db",
+  "preflight_rolled_back_to_source": "b10b42af8c2caea120ece17d30f952f6",
+  "result": {
+    "at": "2026-10-30 14:15:57.776084+00",
+    "source_md5": "74218a3df6400bfc69353a3bc30a110f",
+    "worker_contract": true,
+    "status_contract": true,
+    "details_contract": true,
+    "latest_migrations": [
+      {
+        "name": "consultation_context_id_arrays_v2",
+        "version": "20261030141556"
+      },
+      {
+        "name": "consultation_context_id_arrays_v2_preflight",
+        "version": "20261030141544"
+      }
+    ]
+  }
+}

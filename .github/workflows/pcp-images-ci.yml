@@ -29,5 +29,3 @@ jobs:
         run: node supabase/tests/pcp_image_membership_stored_hash.test.mjs
       - name: Equivalência do preparo cooperativo de pastas
         run: node tests/pcp-images/ui-preparation-benchmark.mjs
-
-

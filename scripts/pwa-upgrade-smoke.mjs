@@ -35,7 +35,8 @@ const server = createServer((request, response) => {
     response.end(phase === 'old' ? oldWorker : phase === 'broken' ? currentHtml() : bridge);
   } else if (url.pathname === '/sw.js') {
     response.setHeader('Content-Type', 'text/javascript');
-    response.end(`// version ${version}\nself.addEventListener('install',event=>event.waitUntil(self.skipWaiting()));self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()));`);
+    // Like the production worker, a later version waits while a page is mounted.
+    response.end(`// version ${version}\nself.addEventListener('activate',event=>event.waitUntil(self.clients.claim()));`);
   } else if (url.pathname === '/pwaUpdates.js') {
     response.setHeader('Content-Type', 'text/javascript');
     response.end(updater);
@@ -77,7 +78,7 @@ try {
   await page.getByRole('button', { name: 'Enviar para reposição', exact: true }).waitFor();
   await page.waitForFunction(() => navigator.serviceWorker.controller?.scriptURL.endsWith('/sw.js') && !navigator.serviceWorker.controller.scriptURL.includes('/ac-prod/'));
   assert.equal(await page.evaluate(() => localStorage.getItem('ac-prod-auth-fixture')), 'sessao-preservada');
-  const pending = await page.evaluate(() => new Promise((resolve, reject) => {
+  const readPending = () => page.evaluate(() => new Promise((resolve, reject) => {
     const request = indexedDB.open('ac-prod-pending-fixture', 1);
     request.onerror = () => reject(request.error);
     request.onsuccess = () => {
@@ -87,14 +88,36 @@ try {
       row.onerror = () => reject(row.error);
     };
   }));
+  const pending = await readPending();
   assert.equal(pending.code, '09907624', 'Pending collection must survive the upgrade');
 
-  // A later root-scope release must reload automatically too.
+  // Finish the initial update check before sending the next focus event.
+  await page.waitForLoadState('networkidle');
+  await page.evaluate(() => {
+    window.originalRootController = navigator.serviceWorker.controller;
+    window.rootControllerChanges = 0;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { window.rootControllerChanges++; });
+  });
+  // A later release is detected without reloading a mounted operational page.
   version = 2;
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-  await page.getByText('Modal novo 2', { exact: true }).waitFor({ timeout: 30000 });
+  await page.waitForFunction(async () => {
+    const registration = await navigator.serviceWorker.getRegistration('/');
+    return registration?.waiting?.state === 'installed'
+      && registration.waiting !== window.originalRootController;
+  }, null, { timeout: 30000 });
+  assert.deepEqual(await page.evaluate(() => ({
+    original_controller_preserved: navigator.serviceWorker.controller === window.originalRootController,
+    controller_changes: window.rootControllerChanges,
+  })), { original_controller_preserved: true, controller_changes: 0 });
+  assert.equal(await page.locator('#mode').innerText(), 'Modal novo 1');
+  await page.reload();
+  await page.getByText('Modal novo 2', { exact: true }).waitFor();
+  assert.equal(new URL(page.url()).search, '?sector=LSM');
+  assert.equal(await page.evaluate(() => localStorage.getItem('ac-prod-auth-fixture')), 'sessao-preservada');
+  assert.equal((await readPending()).code, '09907624');
   assert.equal(await page.evaluate(async () => (await navigator.serviceWorker.getRegistration('/')).updateViaCache), 'none');
-  const result = { legacy_failure_reproduced: true, automatic_migration: true, query_preserved: true, auth_preserved: true, pending_collection_preserved: true, next_release_updated: true };
+  const result = { legacy_failure_reproduced: true, automatic_migration: true, query_preserved: true, auth_preserved: true, pending_collection_preserved: true, next_release_detected: true, waiting_worker_installed: true, mounted_page_preserved: true, next_release_updated_after_navigation: true };
   await writeFile(path.join(artifacts, 'pwa-upgrade-results.json'), JSON.stringify(result, null, 2));
   console.log(JSON.stringify(result));
   await context.close();

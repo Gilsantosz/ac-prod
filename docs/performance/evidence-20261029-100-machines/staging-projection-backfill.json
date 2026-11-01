@@ -1,0 +1,684 @@
+{
+  "project_ref": "smnsihksrhzbkhcbdjfu",
+  "generation": 1,
+  "started": [
+    {
+      "before_backfill": {
+        "config": {
+          "id": true,
+          "enabled": false,
+          "generation": 1,
+          "capture_enabled": true
+        },
+        "pieces": 51174,
+        "features": 50,
+        "checked_at": "2026-10-30T03:26:31.198333+00:00",
+        "latest_migration": {
+          "name": "leoflow_consultation_paging_v2",
+          "version": "20261030032556"
+        }
+      }
+    }
+  ],
+  "checkpoints": [
+    {
+      "call": 1,
+      "limit": 250,
+      "pending": true,
+      "processed": 250,
+      "generation": 1
+    },
+    {
+      "call": 2,
+      "limit": 250,
+      "pending": true,
+      "processed": 250,
+      "generation": 1
+    },
+    {
+      "call": 3,
+      "limit": 250,
+      "pending": true,
+      "processed": 250,
+      "generation": 1
+    },
+    {
+      "call": 4,
+      "limit": 250,
+      "pending": true,
+      "processed": 250,
+      "generation": 1
+    },
+    {
+      "call": 5,
+      "limit": 250,
+      "pending": true,
+      "processed": 250,
+      "generation": 1
+    },
+    {
+      "call": 6,
+      "limit": 250,
+      "pending": true,
+      "processed": 250,
+      "generation": 1
+    },
+    {
+      "call": 7,
+      "limit": 250,
+      "pending": true,
+      "processed": 250,
+      "generation": 1
+    },
+    {
+      "call": 8,
+      "limit": 250,
+      "pending": true,
+      "processed": 250,
+      "generation": 1
+    },
+    {
+      "call": 9,
+      "limit": 250,
+      "pending": true,
+      "processed": 250,
+      "generation": 1
+    },
+    {
+      "call": 10,
+      "limit": 250,
+      "pending": true,
+      "processed": 250,
+      "generation": 1
+    },
+    {
+      "call": 11,
+      "limit": 250,
+      "pending": true,
+      "processed": 250,
+      "generation": 1
+    },
+    {
+      "call": 12,
+      "limit": 250,
+      "pending": true,
+      "processed": 250,
+      "generation": 1
+    },
+    {
+      "call": 13,
+      "limit": 250,
+      "pending": true,
+      "processed": 250,
+      "generation": 1
+    },
+    {
+      "call": 14,
+      "limit": 250,
+      "pending": true,
+      "processed": 250,
+      "generation": 1
+    },
+    {
+      "call": 15,
+      "limit": 250,
+      "pending": true,
+      "processed": 250,
+      "generation": 1
+    },
+    {
+      "call": 16,
+      "limit": 250,
+      "pending": true,
+      "processed": 250,
+      "generation": 1
+    },
+    {
+      "call": 17,
+      "limit": 250,
+      "pending": true,
+      "processed": 250,
+      "generation": 1
+    },
+    {
+      "call": 18,
+      "limit": 250,
+      "pending": true,
+      "processed": 250,
+      "generation": 1
+    },
+    {
+      "call": 19,
+      "limit": 250,
+      "pending": true,
+      "processed": 250,
+      "generation": 1
+    },
+    {
+      "call": 20,
+      "limit": 250,
+      "pending": true,
+      "processed": 250,
+      "generation": 1
+    },
+    {
+      "call": 21,
+      "limit": 250,
+      "pending": true,
+      "processed": 250,
+      "generation": 1
+    },
+    {
+      "call": 22,
+      "limit": 250,
+      "pending": true,
+      "processed": 250,
+      "generation": 1
+    },
+    {
+      "call": 23,
+      "limit": 250,
+      "pending": true,
+      "processed": 250,
+      "generation": 1
+    },
+    {
+      "call": 24,
+      "limit": 250,
+      "pending": true,
+      "processed": 250,
+      "generation": 1
+    },
+    {
+      "call": 25,
+      "limit": 250,
+      "pending": true,
+      "processed": 250,
+      "generation": 1
+    },
+    {
+      "call": 26,
+      "limit": 250,
+      "pending": true,
+      "processed": 250,
+      "generation": 1
+    },
+    {
+      "call": 27,
+      "limit": 250,
+      "pending": true,
+      "processed": 250,
+      "generation": 1
+    },
+    {
+      "call": 28,
+      "limit": 250,
+      "pending": true,
+      "processed": 250,
+      "generation": 1
+    },
+    {
+      "call": 29,
+      "limit": 250,
+      "pending": true,
+      "processed": 250,
+      "generation": 1
+    },
+    {
+      "call": 30,
+      "limit": 250,
+      "pending": true,
+      "processed": 250,
+      "generation": 1
+    },
+    {
+      "call": 31,
+      "limit": 250,
+      "pending": true,
+      "processed": 250,
+      "generation": 1
+    },
+    {
+      "call": 32,
+      "limit": 250,
+      "pending": true,
+      "processed": 250,
+      "generation": 1
+    },
+    {
+      "call": 33,
+      "limit": 250,
+      "pending": true,
+      "processed": 250,
+      "generation": 1
+    },
+    {
+      "call": 34,
+      "limit": 250,
+      "pending": true,
+      "processed": 250,
+      "generation": 1
+    },
+    {
+      "call": 35,
+      "limit": 250,
+      "pending": true,
+      "processed": 250,
+      "generation": 1
+    },
+    {
+      "call": 36,
+      "limit": 250,
+      "pending": true,
+      "processed": 250,
+      "generation": 1
+    },
+    {
+      "call": 37,
+      "limit": 250,
+      "pending": true,
+      "processed": 250,
+      "generation": 1
+    },
+    {
+      "call": 38,
+      "limit": 250,
+      "pending": true,
+      "processed": 250,
+      "generation": 1
+    },
+    {
+      "call": 39,
+      "limit": 250,
+      "pending": true,
+      "processed": 250,
+      "generation": 1
+    },
+    {
+      "call": 40,
+      "limit": 250,
+      "pending": true,
+      "processed": 250,
+      "generation": 1
+    },
+    {
+      "call": 41,
+      "limit": 1000,
+      "pending": true,
+      "processed": 1000,
+      "generation": 1,
+      "elapsed_ms": 6478
+    },
+    {
+      "call": 42,
+      "limit": 1000,
+      "pending": true,
+      "processed": 1000,
+      "generation": 1,
+      "elapsed_ms": 6448
+    },
+    {
+      "call": 43,
+      "limit": 1000,
+      "pending": true,
+      "processed": 1000,
+      "generation": 1,
+      "elapsed_ms": 6724
+    },
+    {
+      "call": 44,
+      "limit": 1000,
+      "pending": true,
+      "processed": 1000,
+      "generation": 1,
+      "elapsed_ms": 6515
+    },
+    {
+      "call": 45,
+      "limit": 1000,
+      "pending": true,
+      "processed": 1000,
+      "generation": 1,
+      "elapsed_ms": 6654
+    },
+    {
+      "call": 46,
+      "limit": 1000,
+      "pending": true,
+      "processed": 1000,
+      "generation": 1,
+      "elapsed_ms": 7305
+    },
+    {
+      "call": 47,
+      "limit": 1000,
+      "pending": true,
+      "processed": 1000,
+      "generation": 1,
+      "elapsed_ms": 6828
+    },
+    {
+      "call": 48,
+      "limit": 1000,
+      "pending": true,
+      "processed": 1000,
+      "generation": 1,
+      "elapsed_ms": 6366
+    },
+    {
+      "call": 49,
+      "limit": 1000,
+      "pending": true,
+      "processed": 1000,
+      "generation": 1,
+      "elapsed_ms": 6348
+    },
+    {
+      "call": 50,
+      "limit": 1000,
+      "pending": true,
+      "processed": 1000,
+      "generation": 1,
+      "elapsed_ms": 6431
+    },
+    {
+      "call": 51,
+      "limit": 1000,
+      "pending": true,
+      "processed": 1000,
+      "generation": 1,
+      "elapsed_ms": 6907
+    },
+    {
+      "call": 52,
+      "limit": 1000,
+      "pending": true,
+      "processed": 1000,
+      "generation": 1,
+      "elapsed_ms": 6869
+    },
+    {
+      "call": 53,
+      "limit": 1000,
+      "pending": true,
+      "processed": 1000,
+      "generation": 1,
+      "elapsed_ms": 7095
+    },
+    {
+      "call": 54,
+      "limit": 1000,
+      "pending": true,
+      "processed": 1000,
+      "generation": 1,
+      "elapsed_ms": 7087
+    },
+    {
+      "call": 55,
+      "limit": 1000,
+      "pending": true,
+      "processed": 1000,
+      "generation": 1,
+      "elapsed_ms": 7596
+    },
+    {
+      "call": 56,
+      "limit": 1000,
+      "pending": true,
+      "processed": 1000,
+      "generation": 1,
+      "elapsed_ms": 7559
+    },
+    {
+      "call": 57,
+      "limit": 1000,
+      "pending": true,
+      "processed": 1000,
+      "generation": 1,
+      "elapsed_ms": 7039
+    },
+    {
+      "call": 58,
+      "limit": 1000,
+      "pending": true,
+      "processed": 1000,
+      "generation": 1,
+      "elapsed_ms": 7103
+    },
+    {
+      "call": 59,
+      "limit": 1000,
+      "pending": true,
+      "processed": 1000,
+      "generation": 1,
+      "elapsed_ms": 7059
+    },
+    {
+      "call": 60,
+      "limit": 1000,
+      "pending": true,
+      "processed": 1000,
+      "generation": 1,
+      "elapsed_ms": 7155
+    },
+    {
+      "call": 61,
+      "limit": 1000,
+      "pending": true,
+      "processed": 1000,
+      "generation": 1,
+      "elapsed_ms": 7407
+    },
+    {
+      "call": 62,
+      "limit": 1000,
+      "pending": true,
+      "processed": 1000,
+      "generation": 1,
+      "elapsed_ms": 6927
+    },
+    {
+      "call": 63,
+      "limit": 1000,
+      "pending": true,
+      "processed": 1000,
+      "generation": 1,
+      "elapsed_ms": 7052
+    },
+    {
+      "call": 64,
+      "limit": 1000,
+      "pending": true,
+      "processed": 1000,
+      "generation": 1,
+      "elapsed_ms": 6875
+    },
+    {
+      "call": 65,
+      "limit": 1000,
+      "pending": true,
+      "processed": 1000,
+      "generation": 1,
+      "elapsed_ms": 6777
+    },
+    {
+      "call": 66,
+      "limit": 1000,
+      "pending": true,
+      "processed": 1000,
+      "generation": 1,
+      "elapsed_ms": 6637
+    },
+    {
+      "call": 67,
+      "limit": 1000,
+      "pending": true,
+      "processed": 1000,
+      "generation": 1,
+      "elapsed_ms": 6741
+    },
+    {
+      "call": 68,
+      "limit": 1000,
+      "pending": true,
+      "processed": 1000,
+      "generation": 1,
+      "elapsed_ms": 7158
+    },
+    {
+      "call": 69,
+      "limit": 1000,
+      "pending": true,
+      "processed": 1000,
+      "generation": 1,
+      "elapsed_ms": 6558
+    },
+    {
+      "call": 70,
+      "limit": 1000,
+      "pending": true,
+      "processed": 1000,
+      "generation": 1,
+      "elapsed_ms": 7192
+    },
+    {
+      "call": 71,
+      "limit": 1000,
+      "pending": true,
+      "processed": 1000,
+      "generation": 1,
+      "elapsed_ms": 6678
+    },
+    {
+      "call": 72,
+      "limit": 1000,
+      "pending": true,
+      "processed": 1000,
+      "generation": 1,
+      "elapsed_ms": 6998
+    },
+    {
+      "call": 73,
+      "limit": 1000,
+      "pending": true,
+      "processed": 1000,
+      "generation": 1,
+      "elapsed_ms": 6534
+    },
+    {
+      "call": 74,
+      "limit": 1000,
+      "pending": true,
+      "processed": 1000,
+      "generation": 1,
+      "elapsed_ms": 6543
+    },
+    {
+      "call": 75,
+      "limit": 1000,
+      "pending": true,
+      "processed": 1000,
+      "generation": 1,
+      "elapsed_ms": 6670
+    },
+    {
+      "call": 76,
+      "limit": 1000,
+      "pending": true,
+      "processed": 1000,
+      "generation": 1,
+      "elapsed_ms": 7106
+    },
+    {
+      "call": 77,
+      "limit": 1000,
+      "pending": true,
+      "processed": 1000,
+      "generation": 1,
+      "elapsed_ms": 6689
+    },
+    {
+      "call": 78,
+      "limit": 1000,
+      "pending": true,
+      "processed": 1000,
+      "generation": 1,
+      "elapsed_ms": 7132
+    },
+    {
+      "call": 79,
+      "limit": 1000,
+      "pending": true,
+      "processed": 1000,
+      "generation": 1,
+      "elapsed_ms": 6979
+    },
+    {
+      "call": 80,
+      "limit": 1000,
+      "pending": true,
+      "processed": 1000,
+      "generation": 1,
+      "elapsed_ms": 6726
+    },
+    {
+      "call": 81,
+      "limit": 1000,
+      "pending": true,
+      "processed": 1000,
+      "generation": 1,
+      "elapsed_ms": 6671
+    },
+    {
+      "call": 82,
+      "limit": 1000,
+      "pending": false,
+      "processed": 124,
+      "generation": 1,
+      "elapsed_ms": 2565
+    }
+  ],
+  "totals": {
+    "calls": 82,
+    "processed": 51124,
+    "first_40_limit": 250,
+    "remaining_42_limit": 1000,
+    "separate_transactions": true
+  },
+  "source_checkpoints": [
+    {
+      "ready": true,
+      "prepared": 0,
+      "remaining": 0,
+      "elapsed_ms": 1285
+    }
+  ],
+  "activation": [
+    {
+      "activation": {
+        "enabled": true,
+        "generation": 1
+      }
+    }
+  ],
+  "after": [
+    {
+      "after_backfill": {
+        "config": {
+          "id": true,
+          "enabled": true,
+          "generation": 1,
+          "capture_enabled": true
+        },
+        "pieces": 53124,
+        "features": 53124,
+        "checked_at": "2026-10-30T03:40:16.008768+00:00",
+        "source_heads": 0,
+        "missing_features": 0,
+        "activate_source_md5": "672f8e4e462f5315e7312a081392ae4e",
+        "source_backfill_md5": "bbac59d9ecbc2de75bab0e406f9bc51a"
+      }
+    }
+  ],
+  "notes": "Only derived features were backfilled. Other canonical fixture writes were captured by triggers in their original transactions, so final live row totals include those records. No production writes."
+}

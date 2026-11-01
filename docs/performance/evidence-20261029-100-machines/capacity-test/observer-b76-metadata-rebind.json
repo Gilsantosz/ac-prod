@@ -1,0 +1,17 @@
+{
+  "project_ref": "smnsihksrhzbkhcbdjfu",
+  "rebound_source_sha": "b76cd6745e8a159fba8762b07703a6560fb2ea74",
+  "previous_source_sha": "b3205cd8d76a5973b3083f89d8372796078fdd76",
+  "observer_sql_identical_except_four_sha_literals": true,
+  "rebind_method": "Guarded transaction: insert new private instrumentation journal snapshot and update parent source/payload; no DDL/function/trigger/grant changes.",
+  "guards": [
+    "synthetic registry project/run",
+    "exact previous scope and latest journal source",
+    "exact live function MD5",
+    "exact previous live trigger MD5"
+  ],
+  "publish_function_md5": "b3e6cd082ff9259ad0a706488ec3f759",
+  "context_trusted_after": true,
+  "ddl_reapply_attempts": "Two connector confirmations expired; neither was applied.",
+  "production_writes": false
+}

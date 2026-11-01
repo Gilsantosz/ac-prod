@@ -1,0 +1,15 @@
+{
+  "project_ref": "smnsihksrhzbkhcbdjfu",
+  "verified_date": "2026-10-30",
+  "bundle": {
+    "version": "20261030032448",
+    "name": "leoflow_capacity_test_prerequisites_20261030",
+    "canonical_files": 64,
+    "staging_lineage_bridges": 3,
+    "private_ledger_entries": 67,
+    "sha256": "c7a5c4af39344dd94dfcf9bff820bf1045a559ae221a5021c3981f258c7763f4"
+  },
+  "db_push_directly_supported": false,
+  "merge_branch_to_production_allowed": false,
+  "production_applied": false
+}

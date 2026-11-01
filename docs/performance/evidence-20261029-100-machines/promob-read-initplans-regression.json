@@ -1,0 +1,48 @@
+{
+  "change": "20261030151120_promob_batch_read_initplans_v1",
+  "policy": "public.promob_import_batches.promob_batches_select",
+  "behavior": "The same three row-independent grants use scalar SELECT InitPlans. No role, ACL, owner, restrictive workspace policy, helper definition or write policy changes.",
+  "qualification_md5": {
+    "before": "88325deb16bc7841136b2e5c98b704e4",
+    "after": "ce8997ab91af82d6b68459b75676b928"
+  },
+  "local_validation": {
+    "command": "node tests/durable-file-jobs/promob-policy-initplans.mjs",
+    "checks": 118,
+    "equivalent_visibility_cases": 96,
+    "status": "PASS",
+    "principal_evaluations_for100visible_rows": {"before": 402, "after": 4, "reduction": 100.5},
+    "diagnostic_limit": "Evaluation count uses captured canonical role/permission function bodies with an instrumented principal helper in an isolated PGlite fixture; it is not a remote throughput measurement.",
+    "coverage": [
+      "admin/manager/operator/NULL role, active true/false/NULL, both permission grants/denials, selected and foreign sectors",
+      "same connection rebinds actor, permission revocation and sector on the next statement",
+      "missing actor and missing profile denied",
+      "canonical helper source and full metadata unchanged",
+      "exact table/policies/ACL rollback and idempotent apply/rollback",
+      "drift of authority validators, owner, RLS, target qualification and target role rejected"
+    ]
+  },
+  "real_staging_preflight": {
+    "mode": "BEGIN; migration plus actual-validator assertions; ROLLBACK",
+    "status": "PASS",
+    "restored_policy_md5": "88325deb16bc7841136b2e5c98b704e4",
+    "context_trusted": true,
+    "status_contract": true,
+    "details_contract": true,
+    "journal_persisted": false,
+    "seal_changes_required": false
+  },
+  "remote_application": {
+    "project_ref": "smnsihksrhzbkhcbdjfu",
+    "live_migration_version": "20261030152243",
+    "sql_sha256": "042e0b2f2bea51d89551f63d1f2d2bd165cb856900509a6c649a46b8af17b415",
+    "postflight_at": "2026-10-30T15:22:47.58099Z",
+    "qualification_md5": "ce8997ab91af82d6b68459b75676b928",
+    "context_trusted": true,
+    "status_contract": true,
+    "details_contract": true,
+    "active_jobs": 0,
+    "production_touched": false
+  },
+  "capacity_certification": "NOT_CERTIFIED_BY_LOCAL_EVALUATION_COUNT"
+}

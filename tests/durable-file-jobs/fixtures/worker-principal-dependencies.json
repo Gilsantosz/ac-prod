@@ -1,0 +1,61 @@
+{
+  "functions": [
+    {
+      "identity": "private.sector_is_admin()",
+      "definition": "CREATE OR REPLACE FUNCTION private.sector_is_admin()\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\n  SELECT coalesce((SELECT p.active IS TRUE AND p.role='admin'\n    FROM public.profiles p WHERE p.id=(SELECT auth.uid())),false);\n$function$\n",
+      "body_hash": "17ed9c5caee1bdc0ea8a19a82fba5a68",
+      "metadata": {
+        "acl": "{postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres}",
+        "owner": "postgres",
+        "config": [
+          "search_path=pg_catalog"
+        ],
+        "strict": false,
+        "definer": true,
+        "parallel": "u",
+        "leakproof": false,
+        "volatility": "s"
+      }
+    },
+    {
+      "identity": "private.ws_matches_in_sector(uuid,text,jsonb)",
+      "definition": "CREATE OR REPLACE FUNCTION private.ws_matches_in_sector(selected uuid, p_relation text, p_row jsonb)\n RETURNS boolean\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\nDECLARE assigned uuid;\nBEGIN\n -- Selection is an additional restriction, never the authorization boundary.\n -- Headerless trusted maintenance retains its established service contract.\n IF selected IS NULL AND (auth.role()='service_role' OR auth.role() IS NULL AND auth.uid() IS NULL) THEN RETURN true; END IF;\n IF auth.role() IS DISTINCT FROM 'service_role' THEN\n   IF auth.uid() IS NULL OR NOT EXISTS(SELECT 1 FROM public.profiles WHERE id=auth.uid() AND active IS TRUE) THEN RETURN false; END IF;\n   IF selected IS NULL AND private.sector_is_admin() THEN RETURN true; END IF;\n END IF;\n IF p_relation='profiles' THEN\n   RETURN p_row->>'id'=auth.uid()::text OR p_row->>'role'='admin' OR EXISTS(\n     SELECT 1 FROM public.sector_profiles WHERE profile_id::text=p_row->>'id'\n       AND (selected IS NULL OR sector_id=selected) AND (auth.role()='service_role' OR private.sector_can_read(sector_id)));\n ELSIF p_relation='cells' THEN\n   RETURN EXISTS(SELECT 1 FROM public.sector_cells WHERE cell_id::text=p_row->>'id'\n     AND (selected IS NULL OR sector_id=selected) AND (auth.role()='service_role' OR private.sector_can_read(sector_id)));\n ELSIF p_relation='operators' THEN\n   RETURN EXISTS(SELECT 1 FROM public.sector_operators WHERE operator_id::text=p_row->>'id'\n     AND (selected IS NULL OR sector_id=selected) AND (auth.role()='service_role' OR private.sector_can_read(sector_id)));\n END IF;\n SELECT sector_id INTO assigned FROM private.ws_ownership WHERE relation_name=p_relation AND resource_id=p_row->>'id';\n -- Scan enrollment assigns only complete, nonconflicting parent lineage.\n -- Never infer a partially assigned scan into an authorized sector.\n IF p_relation='shipment_scans' AND assigned IS NULL THEN RETURN false; END IF;\n -- Company-wide holidays have an explicit shared-calendar contract in the\n -- existing RLS boundary; they must remain available to OEE in each sector.\n IF p_relation='workday_calendar' AND assigned IS NULL AND nullif(btrim(p_row->>'cell'),'') IS NULL\n    AND nullif(p_row->>'sector_id','') IS NULL THEN\n   RETURN auth.role()='service_role' OR EXISTS(SELECT 1 FROM public.sectors s WHERE private.sector_can_read(s.id));\n END IF;\n assigned:=coalesce(assigned,private.ws_infer_sector(p_relation,p_row));\n RETURN assigned IS NOT NULL AND (selected IS NULL OR assigned=selected)\n   AND (auth.role()='service_role' OR private.sector_can_read(assigned));\nEND; $function$\n",
+      "body_hash": "4fb2b9d34beab8ef8debd73e879a36fe",
+      "metadata": {
+        "acl": "{postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres}",
+        "owner": "postgres",
+        "config": [
+          "search_path=pg_catalog"
+        ],
+        "strict": false,
+        "definer": true,
+        "parallel": "u",
+        "leakproof": false,
+        "volatility": "s"
+      }
+    },
+    {
+      "identity": "private.sector_legacy_current_profile_has_global_cell_access()",
+      "md5": "6814d91f0bd38fa500c573d0dce737e7",
+      "definition": "CREATE OR REPLACE FUNCTION private.sector_legacy_current_profile_has_global_cell_access()\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public'\nAS $function$\n  SELECT COALESCE((\n    SELECT\n      profile.active IS DISTINCT FROM false\n      AND (\n        profile.role = 'admin'\n        OR (\n          profile.role IS DISTINCT FROM 'operator'\n          AND COALESCE(array_length(profile.managed_cells, 1), 0) = 0\n          AND NULLIF(btrim(profile.cell), '') IS NULL\n        )\n      )\n    FROM public.profiles profile\n    WHERE profile.id = (SELECT auth.uid())\n  ), false);\n$function$\n",
+      "body_hash": "6814d91f0bd38fa500c573d0dce737e7"
+    }
+  ],
+  "view": {
+    "name": "private.ws_authorized_ownership_v2",
+    "definition": " WITH context AS MATERIALIZED (\n         SELECT private.ws_requested_sector() AS selected,\n            auth.uid() AS actor,\n            auth.role() AS request_role,\n            (EXISTS ( SELECT 1\n                   FROM profiles p\n                  WHERE p.id = auth.uid() AND p.active IS TRUE)) AS actor_active,\n            private.sector_is_admin() AS is_admin\n        ), readable_sectors AS MATERIALIZED (\n         SELECT s.id\n           FROM sectors s\n          WHERE private.sector_can_read(s.id)\n        )\n SELECT w.relation_name,\n    w.resource_id\n   FROM context c\n     JOIN private.ws_ownership w ON w.sector_id = c.selected\n  WHERE c.selected IS NOT NULL AND (w.relation_name = ANY (ARRAY['production_entries'::text, 'production_pieces'::text, 'production_stage_readings'::text, 'production_collection_events'::text, 'production_lots'::text, 'alert_logs'::text])) AND (c.request_role = 'service_role'::text OR c.request_role IS NULL AND c.actor IS NULL AND c.selected IS NULL OR c.actor IS NOT NULL AND c.actor_active AND (c.is_admin OR (w.sector_id IN ( SELECT readable_sectors.id\n           FROM readable_sectors))))\nUNION ALL\n SELECT w.relation_name,\n    w.resource_id\n   FROM context c\n     CROSS JOIN private.ws_ownership w\n  WHERE c.selected IS NULL AND (w.relation_name = ANY (ARRAY['production_entries'::text, 'production_pieces'::text, 'production_stage_readings'::text, 'production_collection_events'::text, 'production_lots'::text, 'alert_logs'::text])) AND (c.request_role = 'service_role'::text OR c.request_role IS NULL AND c.actor IS NULL AND c.selected IS NULL OR c.actor IS NOT NULL AND c.actor_active AND (c.is_admin OR (w.sector_id IN ( SELECT readable_sectors.id\n           FROM readable_sectors))));",
+    "body_hash": "24afd3e8c462486e3238c284a36619f8",
+    "metadata": {
+      "acl": [
+        "postgres=arwdDxtm/postgres",
+        "authenticated=r/postgres",
+        "service_role=r/postgres"
+      ],
+      "owner": "postgres",
+      "options": [
+        "security_barrier=true",
+        "security_invoker=false"
+      ]
+    }
+  }
+}

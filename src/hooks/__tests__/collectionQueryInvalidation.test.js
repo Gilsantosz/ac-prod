@@ -176,6 +176,26 @@ describe('collection invalidation backpressure', () => {
     invalidator.stop(); unsubscribe(); client.clear();
   });
 
+  it('remote batch storms leave revision-managed composition alone while local mutations still refresh it', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const paged = { queryKey: ['order-consultation', 'paged'], queryFn: vi.fn().mockResolvedValue(['paged']), staleTime: Infinity,
+      meta: { consultationRevisionManaged: true } };
+    const legacy = { queryKey: ['order-consultation', 'legacy'], queryFn: vi.fn().mockResolvedValue(['legacy']), staleTime: Infinity };
+    await client.fetchQuery(paged); await client.fetchQuery(legacy);
+    const pagedObserver = new QueryObserver(client, paged), legacyObserver = new QueryObserver(client, legacy);
+    const stopPaged = pagedObserver.subscribe(() => {}), stopLegacy = legacyObserver.subscribe(() => {});
+    const invalidator = createCollectionQueryInvalidator(client);
+    for (let index = 0; index < 100; index++) invalidator.enqueue({ queryKey: ['order-consultation'], skipRevisionManagedConsultation: true });
+    await vi.advanceTimersByTimeAsync(750);
+    expect(paged.queryFn).toHaveBeenCalledTimes(1);
+    expect(legacy.queryFn).toHaveBeenCalledTimes(2);
+    invalidator.enqueue({ queryKey: ['order-consultation'] });
+    await vi.advanceTimersByTimeAsync(750);
+    expect(paged.queryFn).toHaveBeenCalledTimes(2);
+    expect(legacy.queryFn).toHaveBeenCalledTimes(3);
+    invalidator.stop(); stopPaged(); stopLegacy(); client.clear();
+  });
+
   it('marca cache inativo como desatualizado sem gastar rede ou aguardar o orçamento', async () => {
     vi.setSystemTime(100_000);
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

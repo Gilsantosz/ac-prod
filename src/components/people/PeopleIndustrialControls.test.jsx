@@ -1189,5 +1189,3 @@ describe('referências chegam antes das metas',()=>{
     expect(screen.getAllByRole('link',{name:'—'}).length).toBeGreaterThan(0);
   });
 });
-
-

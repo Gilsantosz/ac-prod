@@ -1,0 +1,155 @@
+{
+  "capture_at": "2026-10-30T13:34:00Z",
+  "project_ref": "smnsihksrhzbkhcbdjfu",
+  "functions": [
+    {
+      "acl": "{postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres}",
+      "owner": "postgres",
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "source": "\n  SELECT coalesce((SELECT p.active IS TRUE AND p.role='admin'\n    FROM public.profiles p WHERE p.id=(SELECT private.file_job_actor_v1())),false);\n",
+      "definer": true,
+      "identity": "private.sector_is_admin()",
+      "language": "sql",
+      "definition": "CREATE OR REPLACE FUNCTION private.sector_is_admin()\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\n  SELECT coalesce((SELECT p.active IS TRUE AND p.role='admin'\n    FROM public.profiles p WHERE p.id=(SELECT private.file_job_actor_v1())),false);\n$function$\n",
+      "source_md5": "0ac32eb1efc30d0b4f6cac4714b6d011",
+      "volatility": "s"
+    },
+    {
+      "acl": "{postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres}",
+      "owner": "postgres",
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "source": "\n  WITH actor AS MATERIALIZED (\n    SELECT p.id,p.active,p.role FROM public.profiles p\n    WHERE p.id=(SELECT private.file_job_actor_v1())\n  )\n  SELECT coalesce((SELECT a.active IS TRUE AND a.role='admin' FROM actor a),false)\n    OR EXISTS (\n      SELECT 1 FROM public.sector_profiles grant_row\n      JOIN public.sectors s ON s.id=grant_row.sector_id AND s.active\n      JOIN actor a ON a.id=grant_row.profile_id AND a.active IS TRUE\n      WHERE s.id=p_sector_id\n    );\n",
+      "definer": true,
+      "identity": "private.sector_can_read(uuid)",
+      "language": "sql",
+      "definition": "CREATE OR REPLACE FUNCTION private.sector_can_read(p_sector_id uuid)\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\n  WITH actor AS MATERIALIZED (\n    SELECT p.id,p.active,p.role FROM public.profiles p\n    WHERE p.id=(SELECT private.file_job_actor_v1())\n  )\n  SELECT coalesce((SELECT a.active IS TRUE AND a.role='admin' FROM actor a),false)\n    OR EXISTS (\n      SELECT 1 FROM public.sector_profiles grant_row\n      JOIN public.sectors s ON s.id=grant_row.sector_id AND s.active\n      JOIN actor a ON a.id=grant_row.profile_id AND a.active IS TRUE\n      WHERE s.id=p_sector_id\n    );\n$function$\n",
+      "source_md5": "c7d62a202e7d73cb408fe3380ceb2699",
+      "volatility": "s"
+    },
+    {
+      "acl": "{postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres}",
+      "owner": "postgres",
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "source": "\nDECLARE headers jsonb; marker text; result uuid; actor uuid; actor_active boolean; actor_role text;\nBEGIN\nIF private.file_job_sector_v1() IS NOT NULL THEN RETURN private.file_job_sector_v1(); END IF;\nheaders:=coalesce(nullif(current_setting('request.headers',true),''),'{}')::jsonb;\nmarker:=coalesce(headers->>'x-client-info','');\nIF marker NOT LIKE 'acprod-workspace/%' THEN RETURN NULL; END IF;\nIF marker !~ '^acprod-workspace/1/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN RAISE EXCEPTION 'WORKSPACE_INVALID_CONTEXT' USING errcode='42501'; END IF;\nresult:=substring(marker FROM 20)::uuid;\nIF NOT EXISTS(SELECT 1 FROM public.sectors WHERE id=result AND active IS TRUE) THEN RAISE EXCEPTION 'WORKSPACE_ACCESS_DENIED' USING errcode='42501'; END IF;\nIF auth.role()='service_role' THEN RETURN result; END IF;\n-- Keep the original dependency behavior when its source/metadata or owner\n-- privileges change. This is a point metadata check, never an actor cache.\nIF NOT coalesce((SELECT md5(pg_get_functiondef(p.oid))='79e3c1ef74bde3413bff3a1b4f5eea4d'\n AND pg_get_userbyid(p.proowner)='postgres' AND p.prosecdef AND p.provolatile='s'\n AND p.proconfig=ARRAY['search_path=pg_catalog']::text[]\n AND p.proacl::text='{postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres}'\n FROM pg_proc p WHERE p.oid=to_regprocedure('private.sector_can_read(uuid)')),false)\n OR NOT coalesce(has_function_privilege(current_user,to_regprocedure('private.sector_can_read(uuid)'),'EXECUTE'),false)\n OR NOT coalesce(has_table_privilege(current_user,to_regclass('public.profiles'),'SELECT'),false)\n OR NOT coalesce(has_table_privilege(current_user,to_regclass('public.sectors'),'SELECT'),false)\n OR NOT coalesce(has_table_privilege(current_user,to_regclass('public.sector_profiles'),'SELECT'),false) THEN\n IF private.file_job_actor_v1() IS NULL OR NOT EXISTS(SELECT 1 FROM public.profiles WHERE id=private.file_job_actor_v1() AND active IS TRUE) OR NOT private.sector_can_read(result) THEN RAISE EXCEPTION 'WORKSPACE_ACCESS_DENIED' USING errcode='42501'; END IF;\n RETURN result;\nEND IF;\nactor:=private.file_job_actor_v1();\nIF actor IS NULL THEN RAISE EXCEPTION 'WORKSPACE_ACCESS_DENIED' USING errcode='42501'; END IF;\nSELECT p.active,p.role INTO actor_active,actor_role FROM public.profiles p WHERE p.id=actor;\nIF actor_active IS DISTINCT FROM true THEN RAISE EXCEPTION 'WORKSPACE_ACCESS_DENIED' USING errcode='42501'; END IF;\nIF coalesce(actor_role='admin',false) THEN RETURN result; END IF;\nIF NOT EXISTS(SELECT 1 FROM public.sector_profiles grant_row\n JOIN public.sectors s ON s.id=grant_row.sector_id AND s.active\n WHERE grant_row.profile_id=actor AND s.id=result) THEN RAISE EXCEPTION 'WORKSPACE_ACCESS_DENIED' USING errcode='42501'; END IF;\nRETURN result; END; ",
+      "definer": true,
+      "identity": "private.ws_requested_sector()",
+      "language": "plpgsql",
+      "definition": "CREATE OR REPLACE FUNCTION private.ws_requested_sector()\n RETURNS uuid\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\nDECLARE headers jsonb; marker text; result uuid; actor uuid; actor_active boolean; actor_role text;\nBEGIN\nIF private.file_job_sector_v1() IS NOT NULL THEN RETURN private.file_job_sector_v1(); END IF;\nheaders:=coalesce(nullif(current_setting('request.headers',true),''),'{}')::jsonb;\nmarker:=coalesce(headers->>'x-client-info','');\nIF marker NOT LIKE 'acprod-workspace/%' THEN RETURN NULL; END IF;\nIF marker !~ '^acprod-workspace/1/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN RAISE EXCEPTION 'WORKSPACE_INVALID_CONTEXT' USING errcode='42501'; END IF;\nresult:=substring(marker FROM 20)::uuid;\nIF NOT EXISTS(SELECT 1 FROM public.sectors WHERE id=result AND active IS TRUE) THEN RAISE EXCEPTION 'WORKSPACE_ACCESS_DENIED' USING errcode='42501'; END IF;\nIF auth.role()='service_role' THEN RETURN result; END IF;\n-- Keep the original dependency behavior when its source/metadata or owner\n-- privileges change. This is a point metadata check, never an actor cache.\nIF NOT coalesce((SELECT md5(pg_get_functiondef(p.oid))='79e3c1ef74bde3413bff3a1b4f5eea4d'\n AND pg_get_userbyid(p.proowner)='postgres' AND p.prosecdef AND p.provolatile='s'\n AND p.proconfig=ARRAY['search_path=pg_catalog']::text[]\n AND p.proacl::text='{postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres}'\n FROM pg_proc p WHERE p.oid=to_regprocedure('private.sector_can_read(uuid)')),false)\n OR NOT coalesce(has_function_privilege(current_user,to_regprocedure('private.sector_can_read(uuid)'),'EXECUTE'),false)\n OR NOT coalesce(has_table_privilege(current_user,to_regclass('public.profiles'),'SELECT'),false)\n OR NOT coalesce(has_table_privilege(current_user,to_regclass('public.sectors'),'SELECT'),false)\n OR NOT coalesce(has_table_privilege(current_user,to_regclass('public.sector_profiles'),'SELECT'),false) THEN\n IF private.file_job_actor_v1() IS NULL OR NOT EXISTS(SELECT 1 FROM public.profiles WHERE id=private.file_job_actor_v1() AND active IS TRUE) OR NOT private.sector_can_read(result) THEN RAISE EXCEPTION 'WORKSPACE_ACCESS_DENIED' USING errcode='42501'; END IF;\n RETURN result;\nEND IF;\nactor:=private.file_job_actor_v1();\nIF actor IS NULL THEN RAISE EXCEPTION 'WORKSPACE_ACCESS_DENIED' USING errcode='42501'; END IF;\nSELECT p.active,p.role INTO actor_active,actor_role FROM public.profiles p WHERE p.id=actor;\nIF actor_active IS DISTINCT FROM true THEN RAISE EXCEPTION 'WORKSPACE_ACCESS_DENIED' USING errcode='42501'; END IF;\nIF coalesce(actor_role='admin',false) THEN RETURN result; END IF;\nIF NOT EXISTS(SELECT 1 FROM public.sector_profiles grant_row\n JOIN public.sectors s ON s.id=grant_row.sector_id AND s.active\n WHERE grant_row.profile_id=actor AND s.id=result) THEN RAISE EXCEPTION 'WORKSPACE_ACCESS_DENIED' USING errcode='42501'; END IF;\nRETURN result; END; $function$\n",
+      "source_md5": "3cc1b6b86cdf27afea9b6b537fcaa0a9",
+      "volatility": "s"
+    },
+    {
+      "acl": "{postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres}",
+      "owner": "postgres",
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "source": "\nDECLARE assigned uuid;\nBEGIN\n -- Selection is an additional restriction, never the authorization boundary.\n -- Headerless trusted maintenance retains its established service contract.\n IF selected IS NULL AND (auth.role()='service_role' OR auth.role() IS NULL AND private.file_job_actor_v1() IS NULL) THEN RETURN true; END IF;\n IF auth.role() IS DISTINCT FROM 'service_role' THEN\n   IF private.file_job_actor_v1() IS NULL OR NOT EXISTS(SELECT 1 FROM public.profiles WHERE id=private.file_job_actor_v1() AND active IS TRUE) THEN RETURN false; END IF;\n   IF selected IS NULL AND private.sector_is_admin() THEN RETURN true; END IF;\n END IF;\n IF p_relation='profiles' THEN\n   RETURN p_row->>'id'=private.file_job_actor_v1()::text OR p_row->>'role'='admin' OR EXISTS(\n     SELECT 1 FROM public.sector_profiles WHERE profile_id::text=p_row->>'id'\n       AND (selected IS NULL OR sector_id=selected) AND (auth.role()='service_role' OR private.sector_can_read(sector_id)));\n ELSIF p_relation='cells' THEN\n   RETURN EXISTS(SELECT 1 FROM public.sector_cells WHERE cell_id::text=p_row->>'id'\n     AND (selected IS NULL OR sector_id=selected) AND (auth.role()='service_role' OR private.sector_can_read(sector_id)));\n ELSIF p_relation='operators' THEN\n   RETURN EXISTS(SELECT 1 FROM public.sector_operators WHERE operator_id::text=p_row->>'id'\n     AND (selected IS NULL OR sector_id=selected) AND (auth.role()='service_role' OR private.sector_can_read(sector_id)));\n END IF;\n SELECT sector_id INTO assigned FROM private.ws_ownership WHERE relation_name=p_relation AND resource_id=p_row->>'id';\n -- Scan enrollment assigns only complete, nonconflicting parent lineage.\n -- Never infer a partially assigned scan into an authorized sector.\n IF p_relation='shipment_scans' AND assigned IS NULL THEN RETURN false; END IF;\n -- Company-wide holidays have an explicit shared-calendar contract in the\n -- existing RLS boundary; they must remain available to OEE in each sector.\n IF p_relation='workday_calendar' AND assigned IS NULL AND nullif(btrim(p_row->>'cell'),'') IS NULL\n    AND nullif(p_row->>'sector_id','') IS NULL THEN\n   RETURN auth.role()='service_role' OR EXISTS(SELECT 1 FROM public.sectors s WHERE private.sector_can_read(s.id));\n END IF;\n assigned:=coalesce(assigned,private.ws_infer_sector(p_relation,p_row));\n RETURN assigned IS NOT NULL AND (selected IS NULL OR assigned=selected)\n   AND (auth.role()='service_role' OR private.sector_can_read(assigned));\nEND; ",
+      "definer": true,
+      "identity": "private.ws_matches_in_sector(uuid,text,jsonb)",
+      "language": "plpgsql",
+      "definition": "CREATE OR REPLACE FUNCTION private.ws_matches_in_sector(selected uuid, p_relation text, p_row jsonb)\n RETURNS boolean\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\nDECLARE assigned uuid;\nBEGIN\n -- Selection is an additional restriction, never the authorization boundary.\n -- Headerless trusted maintenance retains its established service contract.\n IF selected IS NULL AND (auth.role()='service_role' OR auth.role() IS NULL AND private.file_job_actor_v1() IS NULL) THEN RETURN true; END IF;\n IF auth.role() IS DISTINCT FROM 'service_role' THEN\n   IF private.file_job_actor_v1() IS NULL OR NOT EXISTS(SELECT 1 FROM public.profiles WHERE id=private.file_job_actor_v1() AND active IS TRUE) THEN RETURN false; END IF;\n   IF selected IS NULL AND private.sector_is_admin() THEN RETURN true; END IF;\n END IF;\n IF p_relation='profiles' THEN\n   RETURN p_row->>'id'=private.file_job_actor_v1()::text OR p_row->>'role'='admin' OR EXISTS(\n     SELECT 1 FROM public.sector_profiles WHERE profile_id::text=p_row->>'id'\n       AND (selected IS NULL OR sector_id=selected) AND (auth.role()='service_role' OR private.sector_can_read(sector_id)));\n ELSIF p_relation='cells' THEN\n   RETURN EXISTS(SELECT 1 FROM public.sector_cells WHERE cell_id::text=p_row->>'id'\n     AND (selected IS NULL OR sector_id=selected) AND (auth.role()='service_role' OR private.sector_can_read(sector_id)));\n ELSIF p_relation='operators' THEN\n   RETURN EXISTS(SELECT 1 FROM public.sector_operators WHERE operator_id::text=p_row->>'id'\n     AND (selected IS NULL OR sector_id=selected) AND (auth.role()='service_role' OR private.sector_can_read(sector_id)));\n END IF;\n SELECT sector_id INTO assigned FROM private.ws_ownership WHERE relation_name=p_relation AND resource_id=p_row->>'id';\n -- Scan enrollment assigns only complete, nonconflicting parent lineage.\n -- Never infer a partially assigned scan into an authorized sector.\n IF p_relation='shipment_scans' AND assigned IS NULL THEN RETURN false; END IF;\n -- Company-wide holidays have an explicit shared-calendar contract in the\n -- existing RLS boundary; they must remain available to OEE in each sector.\n IF p_relation='workday_calendar' AND assigned IS NULL AND nullif(btrim(p_row->>'cell'),'') IS NULL\n    AND nullif(p_row->>'sector_id','') IS NULL THEN\n   RETURN auth.role()='service_role' OR EXISTS(SELECT 1 FROM public.sectors s WHERE private.sector_can_read(s.id));\n END IF;\n assigned:=coalesce(assigned,private.ws_infer_sector(p_relation,p_row));\n RETURN assigned IS NOT NULL AND (selected IS NULL OR assigned=selected)\n   AND (auth.role()='service_role' OR private.sector_can_read(assigned));\nEND; $function$\n",
+      "source_md5": "37db56c663b5bbb8fc68a82b34de25db",
+      "volatility": "s"
+    },
+    {
+      "acl": "{postgres=X/postgres,authenticated=X/postgres}",
+      "owner": "postgres",
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "source": "\n SELECT CASE WHEN auth.uid() IS NOT NULL THEN auth.uid() ELSE (SELECT j.created_by FROM private.file_job_context_v1 c\n JOIN private.file_jobs_v1 j ON j.id=c.job_id AND j.execution_token=c.execution_token\n WHERE c.txid=txid_current() AND j.lease_until>clock_timestamp()\n AND j.state IN('validating','processing') AND private.file_job_context_trusted_v1()) END\n",
+      "definer": true,
+      "identity": "private.file_job_actor_v1()",
+      "language": "sql",
+      "definition": "CREATE OR REPLACE FUNCTION private.file_job_actor_v1()\n RETURNS uuid\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\n SELECT CASE WHEN auth.uid() IS NOT NULL THEN auth.uid() ELSE (SELECT j.created_by FROM private.file_job_context_v1 c\n JOIN private.file_jobs_v1 j ON j.id=c.job_id AND j.execution_token=c.execution_token\n WHERE c.txid=txid_current() AND j.lease_until>clock_timestamp()\n AND j.state IN('validating','processing') AND private.file_job_context_trusted_v1()) END\n$function$\n",
+      "source_md5": "79f91a370bd060122708507330cf854e",
+      "volatility": "s"
+    },
+    {
+      "acl": "{postgres=X/postgres}",
+      "owner": "postgres",
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "source": "\n SELECT j.sector_id FROM private.file_job_context_v1 c JOIN private.file_jobs_v1 j\n ON j.id=c.job_id AND j.execution_token=c.execution_token\n WHERE auth.uid() IS NULL AND c.txid=txid_current() AND j.lease_until>clock_timestamp()\n AND j.state IN('validating','processing') AND private.file_job_context_trusted_v1()\n",
+      "definer": true,
+      "identity": "private.file_job_sector_v1()",
+      "language": "sql",
+      "definition": "CREATE OR REPLACE FUNCTION private.file_job_sector_v1()\n RETURNS uuid\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\n SELECT j.sector_id FROM private.file_job_context_v1 c JOIN private.file_jobs_v1 j\n ON j.id=c.job_id AND j.execution_token=c.execution_token\n WHERE auth.uid() IS NULL AND c.txid=txid_current() AND j.lease_until>clock_timestamp()\n AND j.state IN('validating','processing') AND private.file_job_context_trusted_v1()\n$function$\n",
+      "source_md5": "87274be0c766b2cb27401cfb4d547ea2",
+      "volatility": "s"
+    },
+    {
+      "acl": "{=X/supabase_auth_admin,supabase_auth_admin=X/supabase_auth_admin,dashboard_user=X/supabase_auth_admin}",
+      "owner": "supabase_auth_admin",
+      "config": null,
+      "source": "\n  select \n  coalesce(\n    nullif(current_setting('request.jwt.claim.sub', true), ''),\n    (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')\n  )::uuid\n",
+      "strict": false,
+      "definer": false,
+      "identity": "auth.uid()",
+      "language": "sql",
+      "parallel": "u",
+      "leakproof": false,
+      "definition": "CREATE OR REPLACE FUNCTION auth.uid()\n RETURNS uuid\n LANGUAGE sql\n STABLE\nAS $function$\n  select \n  coalesce(\n    nullif(current_setting('request.jwt.claim.sub', true), ''),\n    (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')\n  )::uuid\n$function$\n",
+      "source_md5": "cdef18c69c4f4cbbced2eaf81e628b49",
+      "volatility": "s"
+    },
+    {
+      "acl": "{=X/supabase_auth_admin,supabase_auth_admin=X/supabase_auth_admin,dashboard_user=X/supabase_auth_admin}",
+      "owner": "supabase_auth_admin",
+      "config": null,
+      "source": "\n  select \n  coalesce(\n    nullif(current_setting('request.jwt.claim.role', true), ''),\n    (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'role')\n  )::text\n",
+      "strict": false,
+      "definer": false,
+      "identity": "auth.role()",
+      "language": "sql",
+      "parallel": "u",
+      "leakproof": false,
+      "definition": "CREATE OR REPLACE FUNCTION auth.role()\n RETURNS text\n LANGUAGE sql\n STABLE\nAS $function$\n  select \n  coalesce(\n    nullif(current_setting('request.jwt.claim.role', true), ''),\n    (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'role')\n  )::text\n$function$\n",
+      "source_md5": "f31486fed08a7402e89d4aa71b0ad273",
+      "volatility": "s"
+    }
+  ],
+  "views": [
+    {
+      "acl": "{postgres=arwdDxtm/postgres,authenticated=r/postgres,service_role=r/postgres}",
+      "hash": "8efa08ac8e8859a4cfe16c69e08c3bd7",
+      "name": "private.ws_authorized_ownership_v2",
+      "owner": "postgres",
+      "options": [
+        "security_barrier=true",
+        "security_invoker=false"
+      ],
+      "definition": " WITH context AS MATERIALIZED (\n         SELECT private.ws_requested_sector() AS selected,\n            private.file_job_actor_v1() AS actor,\n            auth.role() AS request_role,\n            (EXISTS ( SELECT 1\n                   FROM public.profiles p\n                  WHERE ((p.id = private.file_job_actor_v1()) AND (p.active IS TRUE)))) AS actor_active,\n            private.sector_is_admin() AS is_admin\n        ), readable_sectors AS MATERIALIZED (\n         SELECT s.id\n           FROM public.sectors s\n          WHERE private.sector_can_read(s.id)\n        )\n SELECT w.relation_name,\n    w.resource_id\n   FROM (context c\n     JOIN private.ws_ownership w ON ((w.sector_id = c.selected)))\n  WHERE ((c.selected IS NOT NULL) AND (w.relation_name = ANY (ARRAY['production_entries'::text, 'production_pieces'::text, 'production_stage_readings'::text, 'production_collection_events'::text, 'production_lots'::text, 'alert_logs'::text])) AND ((c.request_role = 'service_role'::text) OR ((c.request_role IS NULL) AND (c.actor IS NULL) AND (c.selected IS NULL)) OR ((c.actor IS NOT NULL) AND c.actor_active AND (c.is_admin OR (w.sector_id IN ( SELECT readable_sectors.id\n           FROM readable_sectors))))))\nUNION ALL\n SELECT w.relation_name,\n    w.resource_id\n   FROM (context c\n     CROSS JOIN private.ws_ownership w)\n  WHERE ((c.selected IS NULL) AND (w.relation_name = ANY (ARRAY['production_entries'::text, 'production_pieces'::text, 'production_stage_readings'::text, 'production_collection_events'::text, 'production_lots'::text, 'alert_logs'::text])) AND ((c.request_role = 'service_role'::text) OR ((c.request_role IS NULL) AND (c.actor IS NULL) AND (c.selected IS NULL)) OR ((c.actor IS NOT NULL) AND c.actor_active AND (c.is_admin OR (w.sector_id IN ( SELECT readable_sectors.id\n           FROM readable_sectors))))));"
+    },
+    {
+      "acl": "{postgres=arwdDxtm/postgres,authenticated=r/postgres,service_role=r/postgres}",
+      "hash": "6f3e3c496d3cd6bf1d89d2953c283bf7",
+      "name": "private.ws_authorized_unowned_v2",
+      "owner": "postgres",
+      "options": [
+        "security_barrier=true",
+        "security_invoker=false"
+      ],
+      "definition": " SELECT 'production_entries'::text AS relation_name,\n    r.id AS resource_id\n   FROM public.production_entries r\n  WHERE\n        CASE\n            WHEN (EXISTS ( SELECT 1\n               FROM private.ws_ownership w\n              WHERE ((w.relation_name = 'production_entries'::text) AND (w.resource_id = (r.id)::text)))) THEN false\n            ELSE private.ws_matches_in_sector(( SELECT private.ws_requested_sector() AS ws_requested_sector), 'production_entries'::text, to_jsonb(r.*))\n        END\nUNION ALL\n SELECT 'production_pieces'::text AS relation_name,\n    r.id AS resource_id\n   FROM public.production_pieces r\n  WHERE\n        CASE\n            WHEN (EXISTS ( SELECT 1\n               FROM private.ws_ownership w\n              WHERE ((w.relation_name = 'production_pieces'::text) AND (w.resource_id = (r.id)::text)))) THEN false\n            ELSE private.ws_matches_in_sector(( SELECT private.ws_requested_sector() AS ws_requested_sector), 'production_pieces'::text, to_jsonb(r.*))\n        END\nUNION ALL\n SELECT 'production_stage_readings'::text AS relation_name,\n    r.id AS resource_id\n   FROM public.production_stage_readings r\n  WHERE\n        CASE\n            WHEN (EXISTS ( SELECT 1\n               FROM private.ws_ownership w\n              WHERE ((w.relation_name = 'production_stage_readings'::text) AND (w.resource_id = (r.id)::text)))) THEN false\n            ELSE private.ws_matches_in_sector(( SELECT private.ws_requested_sector() AS ws_requested_sector), 'production_stage_readings'::text, to_jsonb(r.*))\n        END\nUNION ALL\n SELECT 'production_collection_events'::text AS relation_name,\n    r.id AS resource_id\n   FROM public.production_collection_events r\n  WHERE\n        CASE\n            WHEN (EXISTS ( SELECT 1\n               FROM private.ws_ownership w\n              WHERE ((w.relation_name = 'production_collection_events'::text) AND (w.resource_id = (r.id)::text)))) THEN false\n            ELSE private.ws_matches_in_sector(( SELECT private.ws_requested_sector() AS ws_requested_sector), 'production_collection_events'::text, to_jsonb(r.*))\n        END\nUNION ALL\n SELECT 'production_lots'::text AS relation_name,\n    r.id AS resource_id\n   FROM public.production_lots r\n  WHERE\n        CASE\n            WHEN (EXISTS ( SELECT 1\n               FROM private.ws_ownership w\n              WHERE ((w.relation_name = 'production_lots'::text) AND (w.resource_id = (r.id)::text)))) THEN false\n            ELSE private.ws_matches_in_sector(( SELECT private.ws_requested_sector() AS ws_requested_sector), 'production_lots'::text, to_jsonb(r.*))\n        END\nUNION ALL\n SELECT 'alert_logs'::text AS relation_name,\n    r.id AS resource_id\n   FROM public.alert_logs r\n  WHERE\n        CASE\n            WHEN (EXISTS ( SELECT 1\n               FROM private.ws_ownership w\n              WHERE ((w.relation_name = 'alert_logs'::text) AND (w.resource_id = (r.id)::text)))) THEN false\n            ELSE private.ws_matches_in_sector(( SELECT private.ws_requested_sector() AS ws_requested_sector), 'alert_logs'::text, to_jsonb(r.*))\n        END;"
+    }
+  ],
+  "policies": [
+    {
+      "name": "workspace_selected_read",
+      "qual": "((EXISTS ( SELECT 1\n   FROM private.ws_authorized_ownership_v2 a\n  WHERE ((a.relation_name = 'production_pieces'::text) AND (a.resource_id = (production_pieces.id)::text)))) OR (EXISTS ( SELECT 1\n   FROM private.ws_authorized_unowned_v2 u\n  WHERE ((u.relation_name = 'production_pieces'::text) AND (u.resource_id = production_pieces.id)))))",
+      "roles": "{16485}",
+      "command": "r",
+      "qual_md5": "f5b4b1199e7325c018d93965a87f993b",
+      "permissive": false
+    }
+  ],
+  "feature_policy_before_md5": "f37c3315a55a47db6087affd3e51e68a"
+}

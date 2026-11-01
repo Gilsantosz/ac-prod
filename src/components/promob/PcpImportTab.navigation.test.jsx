@@ -52,4 +52,3 @@ it('navegar durante um bloco mantém a importação e a volta recupera progresso
   expect(screen.queryByText('Importando para Produção...')).not.toBeInTheDocument();
   second.unmount(); client.clear();
 });
-

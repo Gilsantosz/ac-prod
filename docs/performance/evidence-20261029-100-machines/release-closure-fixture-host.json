@@ -1,0 +1,81 @@
+{
+  "recorded_at": "2026-10-31T01:13:16.313Z",
+  "source": "333e5c7591275b17acad055266c58d5a040904a4",
+  "changed_file": ".github/workflows/admin-batch-completion-ci.yml",
+  "change": "fixture URL moved to existing CSP-allowed hostname; fictitious key unchanged; all Supabase requests mocked",
+  "cause": {
+    "reproduced": true,
+    "wrong_fixture_host": "consultation-fixture.supabase.co",
+    "error": "CSP blocked auth/v1/token before sector selection",
+    "evidence": "/private/tmp/leoflow-closure-harness-evidence/wrong-host-probe.json"
+  },
+  "safety": {
+    "product_csp_unchanged": true,
+    "product_unchanged": true,
+    "test_assertions_unchanged": true,
+    "supabase_http_catchall_fulfills_all": true,
+    "no_route_continue": true,
+    "websockets_closed_before_login": true,
+    "serviceworkers_blocked": true,
+    "real_remote_writes": 0
+  },
+  "validation": {
+    "distinct_cases_passed": 6,
+    "cases": [
+      {
+        "file": "consultation-batch-completion.spec.js",
+        "title": "baixa sem arquivo 1280: seleção, conferência, confirmação e recibo persistido"
+      },
+      {
+        "file": "consultation-batch-completion.spec.js",
+        "title": "baixa sem arquivo 390: seleção, conferência, confirmação e recibo persistido"
+      },
+      {
+        "file": "consultation-batch-completion.spec.js",
+        "title": "baixa sem arquivo 1280 com servidor ocupado: seleção, conferência, confirmação e recibo persistido"
+      },
+      {
+        "file": "consultation-batch-completion.spec.js",
+        "title": "baixa sem arquivo 390 com servidor ocupado: seleção, conferência, confirmação e recibo persistido"
+      },
+      {
+        "file": "consultation-quick-lots.spec.js",
+        "title": "atalhos de lotes 1280: troca direta, destaque e leitura somente do escolhido"
+      },
+      {
+        "file": "consultation-quick-lots.spec.js",
+        "title": "atalhos de lotes 390: troca direta, destaque e leitura somente do escolhido"
+      }
+    ],
+    "first_run": {
+      "startTime": "2026-10-30T17:30:58.108Z",
+      "duration": 27687032.294,
+      "expected": 2,
+      "skipped": 3,
+      "unexpected": 1,
+      "flaky": 0
+    },
+    "retest": {
+      "startTime": "2026-10-31T01:12:35.659Z",
+      "duration": 23740.164,
+      "expected": 4,
+      "skipped": 0,
+      "unexpected": 0,
+      "flaky": 0
+    },
+    "retest_scope": "failed sleep-affected transient1280 + three never executed cases only",
+    "host_sleep_failure_preserved": true,
+    "first_start": "2026-10-30T17:30:58.108Z",
+    "retest_start": "2026-10-31T01:12:35.659Z",
+    "timeouts_unchanged": true,
+    "yaml_parse": "PASS",
+    "git_diff_check": "PASS"
+  },
+  "all_six_passed_across_two_runs": true,
+  "uninterrupted_six_run_claim": false,
+  "remote_ci_required": true,
+  "commit": "2dbf843a730bd5c7e95e5a63e428ed5f202120a0",
+  "pushed": false,
+  "owned_fixture_servers_closed": true,
+  "local_run_complete": true
+}

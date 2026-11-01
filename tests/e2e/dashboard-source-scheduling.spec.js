@@ -195,4 +195,3 @@ test('troca de setor cancela a fonte lenta e descarta consultas enfileiradas do 
     expect(fence.blocked.filter(row => !/^https:\/\/fonts\.(googleapis|gstatic)\.com$/.test(row.origin))).toEqual([]);
   } finally { release(); }
 });
-

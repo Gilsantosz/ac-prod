@@ -1,0 +1,118 @@
+{
+  "source_sha": "da129081615001e52cdbd4b89c2881c50c9759da",
+  "run_id": 41096960701,
+  "job_id": 124205051835,
+  "suite_tests": 149,
+  "job_timeout_minutes": 25,
+  "conclusion": "cancelled",
+  "failed_cases_before_cancel": 15,
+  "cases": [
+    {
+      "number": 1,
+      "file": "tests/e2e/alerts-visibility.spec.js",
+      "line": 45,
+      "name": "descobre novas ocorrências fora da central e expõe diagnóstico incompleto sem zerar pendências",
+      "failure": "Error: expect(received).toBe(expected) // Object.is equality"
+    },
+    {
+      "number": 2,
+      "file": "tests/e2e/collection-multi-station.spec.js",
+      "line": 502,
+      "name": "múltiplas estações isolam contexto, sincronizam lotes e não duplicam fatos sob concorrência",
+      "failure": "Error: expect(received).toEqual(expected) // deep equality"
+    },
+    {
+      "number": 3,
+      "file": "tests/e2e/consultation-paging.spec.js",
+      "line": 14,
+      "name": "consulta paginada 1280: totais, cursor, seleção global e filtro sem composição integral",
+      "failure": "Error: expect(locator).toBeVisible() failed"
+    },
+    {
+      "number": 4,
+      "file": "tests/e2e/consultation-paging.spec.js",
+      "line": 14,
+      "name": "consulta paginada 390: totais, cursor, seleção global e filtro sem composição integral",
+      "failure": "Error: expect(locator).toBeVisible() failed"
+    },
+    {
+      "number": 5,
+      "file": "tests/e2e/dashboard-source-scheduling.spec.js",
+      "line": 86,
+      "name": "fontes lentas do Painel são serializadas no início, no ciclo de 60 s, na recuperação e na atualização manual",
+      "failure": "Error: expect(received).toBeGreaterThan(expected)"
+    },
+    {
+      "number": 6,
+      "file": "tests/e2e/kanban-gamification.spec.js",
+      "line": 237,
+      "name": "Kanban navega com cliques, atalhos e teclado em 390px",
+      "failure": "Error: expect(locator).toHaveCount(expected) failed"
+    },
+    {
+      "number": 7,
+      "file": "tests/e2e/kanban-gamification.spec.js",
+      "line": 237,
+      "name": "Kanban navega com cliques, atalhos e teclado em 1280px",
+      "failure": "Error: expect(locator).toHaveCount(expected) failed"
+    },
+    {
+      "number": 8,
+      "file": "tests/e2e/kanban-gamification.spec.js",
+      "line": 237,
+      "name": "Kanban navega com cliques, atalhos e teclado em 1586px",
+      "failure": "Error: expect(locator).toHaveCount(expected) failed"
+    },
+    {
+      "number": 9,
+      "file": "tests/e2e/kanban-piece-search.spec.js",
+      "line": 5,
+      "name": "Kanban identifica a peça exata e lista programas repetidos com lote, pedido e etapas próprios",
+      "failure": "Error: expect(locator).toBeVisible() failed"
+    },
+    {
+      "number": 10,
+      "file": "tests/e2e/page-interactivity.spec.js",
+      "line": 7,
+      "name": "o catálogo smoke enumera todas as páginas reais do Router, sem substituir páginas por mocks",
+      "failure": "Error: expect(received).toEqual(expected) // deep equality"
+    },
+    {
+      "number": 11,
+      "file": "tests/e2e/page-interactivity.spec.js",
+      "line": 132,
+      "name": "prévia PCP de 30.000 peças usa Worker real, libera a navegação e retoma ao voltar sem importar",
+      "failure": "Test timeout of 120000ms exceeded."
+    },
+    {
+      "number": 12,
+      "file": "tests/e2e/people-capacity.spec.js",
+      "line": 506,
+      "name": "Pessoas e capacidade — integração nativa sintética › operational navigation 1440: today, conflicts, automatic native capacity and distinct vacation stages",
+      "failure": "Error: EACCES: permission denied, mkdir '/private'"
+    },
+    {
+      "number": 13,
+      "file": "tests/e2e/people-capacity.spec.js",
+      "line": 506,
+      "name": "Pessoas e capacidade — integração nativa sintética › operational navigation 390: today, conflicts, automatic native capacity and distinct vacation stages",
+      "failure": "Error: EACCES: permission denied, mkdir '/private'"
+    },
+    {
+      "number": 14,
+      "file": "tests/e2e/production-management.spec.js",
+      "line": 422,
+      "name": "vínculos, filtros de operadores, edição e ações continuam no setor escolhido",
+      "failure": "Error: expect(locator).toHaveCount(expected) failed"
+    },
+    {
+      "number": 15,
+      "file": "tests/e2e/production-management.spec.js",
+      "line": 501,
+      "name": "três abas e operadores funcionam em 390px sem transbordar a página",
+      "failure": "Error: expect(locator).toHaveCount(expected) failed"
+    }
+  ],
+  "limits": "Failures are from historical SHA; two People artifact paths corrected and locally verified in cd780. New paging cases require explicit feature-enabled isolated test server; other root causes remain unconfirmed. No assertions or timeouts weakened.",
+  "generated_at": "2026-10-31T23:16:03.507Z"
+}

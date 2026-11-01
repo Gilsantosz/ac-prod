@@ -1,0 +1,50 @@
+{
+  "checks": 115,
+  "engine": "PGlite/PostgreSQL",
+  "scope": "synthetic RLS and live-compatible schema fixture; not a 100-session deployment certificate",
+  "migration": "20261030024837_leoflow_consultation_paging_v2.sql",
+  "initial_golden": [
+    {
+      "rows": 1000,
+      "kind": "general_lot",
+      "golden_ms": 263.9291490000005,
+      "initial_bytes": 56920,
+      "equal_summary_and_page": true
+    },
+    {
+      "rows": 1000,
+      "kind": "lot",
+      "golden_ms": 260.3598689999999,
+      "initial_bytes": 57056,
+      "equal_summary_and_page": true
+    },
+    {
+      "rows": 1000,
+      "kind": "order",
+      "golden_ms": 257.5037689999999,
+      "initial_bytes": 56892,
+      "equal_summary_and_page": true
+    },
+    {
+      "rows": 20000,
+      "kind": "general_lot",
+      "golden_ms": 4780.821629999999,
+      "initial_bytes": 57104,
+      "equal_summary_and_page": true
+    },
+    {
+      "rows": 20000,
+      "kind": "lot",
+      "golden_ms": 4640.225406999998,
+      "initial_bytes": 57241,
+      "equal_summary_and_page": true
+    },
+    {
+      "rows": 20000,
+      "kind": "order",
+      "golden_ms": 4848.796666000002,
+      "initial_bytes": 57077,
+      "equal_summary_and_page": true
+    }
+  ]
+}

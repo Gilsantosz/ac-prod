@@ -1,0 +1,57 @@
+import React from 'react';
+import { act,cleanup,renderHook } from '@testing-library/react';
+import { QueryClient,QueryClientProvider,focusManager } from '@tanstack/react-query';
+import { afterEach,beforeEach,describe,expect,it,vi } from 'vitest';
+
+const calls=vi.hoisted(()=>({revision:vi.fn(),page:vi.fn(),missing:vi.fn()}));
+vi.mock('@/lib/orderConsultationService',()=>({
+  assertOrderConsultationRevision:calls.revision,
+  loadOrderConsultationPage:calls.page,
+  loadOrderConsultationMissingPage:calls.missing,
+}));
+import {usePagedConsultation} from './usePagedConsultation';
+
+const clients=new Set();
+const filters={category:'all',status:'all',population:'original',measureSearch:'',descriptionSearch:''};
+function mount(patch={}){
+  const client=new QueryClient({defaultOptions:{queries:{retry:false,gcTime:Infinity}}});clients.add(client);
+  const props={enabled:true,sector:{accountId:'actor-a',id:'sector-a',generation:1},kind:'general_lot',id:'batch-a',
+    summary:{found:true,revision:'revision-1',summary_by_population:{original:{records:1000,quantity:1000}}},
+    missingOnly:false,filters,page:1,pageSize:50,setPage:vi.fn(),refresh:vi.fn(),...patch};
+  const wrapper=({children})=><QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  return {...renderHook(value=>usePagedConsultation(value),{initialProps:props,wrapper}),props,client};
+}
+async function tick(ms=0){await act(async()=>{await vi.advanceTimersByTimeAsync(ms);});}
+beforeEach(()=>{
+  vi.useFakeTimers();focusManager.setFocused(true);vi.spyOn(Math,'random').mockReturnValue(0.5);
+  calls.revision.mockResolvedValue({found:true,revision:'revision-1'});
+  calls.page.mockResolvedValue({revision:'revision-1',rows:[],has_more:false,next_after:null});
+  calls.missing.mockResolvedValue({revision:'revision-1',rows:[],has_more:false,next_after:null});
+});
+afterEach(()=>{cleanup();for(const client of clients)client.clear();clients.clear();focusManager.setFocused(undefined);vi.useRealTimers();});
+
+describe('active consultation revision polling',()=>{
+  it('polls the lightweight resource every4.1s while leaving page reads demand-led',async()=>{
+    mount();await tick();expect(calls.revision).toHaveBeenCalledTimes(1);expect(calls.page).toHaveBeenCalledTimes(1);
+    await tick(4099);expect(calls.revision).toHaveBeenCalledTimes(1);
+    await tick(1);expect(calls.revision).toHaveBeenCalledTimes(2);
+    await tick(4100);expect(calls.revision).toHaveBeenCalledTimes(3);expect(calls.page).toHaveBeenCalledTimes(1);expect(calls.missing).not.toHaveBeenCalled();
+  });
+  it('suspends recurring reads while hidden or disabled and clears them on unmount',async()=>{
+    const hook=mount();await tick();focusManager.setFocused(false);
+    await tick(12300);expect(calls.revision).toHaveBeenCalledTimes(1);
+    focusManager.setFocused(true);await tick(4100);expect(calls.revision).toHaveBeenCalledTimes(2);
+    hook.rerender({...hook.props,enabled:false});await tick(12300);expect(calls.revision).toHaveBeenCalledTimes(2);
+    hook.rerender(hook.props);await tick();const beforeUnmount=calls.revision.mock.calls.length;
+    hook.unmount();await tick(12300);expect(calls.revision).toHaveBeenCalledTimes(beforeUnmount);
+  });
+  it('restarts a changed revision once and prevents the old scope from polling after switch',async()=>{
+    const hook=mount();await tick();calls.revision.mockRejectedValue(Object.assign(new Error('CONSULTATION_REVISION_CHANGED'),{code:'40001',revisionChanged:true}));
+    await tick(4101);await tick(1);expect(hook.props.refresh).toHaveBeenCalledTimes(1);expect(hook.result.current.revisionNotice).toContain('reiniciada');
+    await tick(4100);expect(hook.props.refresh).toHaveBeenCalledTimes(1);
+    calls.revision.mockResolvedValue({found:true,revision:'revision-2'});
+    hook.rerender({...hook.props,id:'batch-b',summary:{...hook.props.summary,revision:'revision-2'}});await tick();
+    const afterSwitch=calls.revision.mock.calls.length;await tick(4100);expect(calls.revision).toHaveBeenCalledTimes(afterSwitch+1);
+    expect(calls.revision.mock.calls.at(-1)[0]).toEqual({kind:'general_lot',id:'batch-b',revision:'revision-2'});
+  });
+});

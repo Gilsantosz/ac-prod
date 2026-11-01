@@ -49,4 +49,3 @@ test('Kanban identifica a peça exata e lista programas repetidos com lote, pedi
   expect(relations).toContain('active_traceability_pieces');
   expect(state.businessWrites).toEqual([]);expect(errors).toEqual([]);
 });
-

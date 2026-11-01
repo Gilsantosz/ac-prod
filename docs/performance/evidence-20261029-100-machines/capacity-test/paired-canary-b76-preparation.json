@@ -1,0 +1,106 @@
+{
+  "format": "leoflow-canary-preparation-evidence-v1",
+  "recorded_at": "2026-10-30T15:06:40.447Z",
+  "source_sha": "b76cd6745e8a159fba8762b07703a6560fb2ea74",
+  "project_ref": "smnsihksrhzbkhcbdjfu",
+  "fixture_id": "cap100-20261030-run1-cnry02",
+  "prepared": true,
+  "receiving_unaccepted": 4,
+  "accepted_jobs": 0,
+  "industrial_effects": 0,
+  "original_archive_measured": false,
+  "profile_limitations": [
+    "Original Storage upload/readback occurs during setup; this canary does not measure that arrival phase.",
+    "Canonical batch creation and durable receiving setup occur before load.",
+    "Original durable parts, normalized rows, acceptance, consumer, paired CSV and images remain measured."
+  ],
+  "totals": {
+    "batches": 4,
+    "potentialOriginalPieces": 4000,
+    "originalBytes": 915116,
+    "images": 8,
+    "imageBytes": 3110612
+  },
+  "entries": [
+    {
+      "arrival_key": "nominal-p1-n0001",
+      "batch_id": "1fe7f848-8654-4965-95b2-3454e8d61300",
+      "job_id": "d422b2c9-3583-4987-8925-d3a5f526784a",
+      "phase": "registered_receiving",
+      "original_sha256": "2132b12012fff845e49912d7a1b50ffc157acbe3969a37e05adaf48b13782995",
+      "official_sha256": "d63666379a7610be346e665b03334180b87d59c13b59c6b6acb2dd3e90c08eae",
+      "original_archive": {
+        "path": "cap100-20261030-run1-cnry02/nominal-p1-n0001/composition.tsv",
+        "sha256": "2132b12012fff845e49912d7a1b50ffc157acbe3969a37e05adaf48b13782995",
+        "bytes": 228779,
+        "verified": true,
+        "started_at": "2026-10-30T15:06:26.593Z",
+        "finished_at": "2026-10-30T15:06:30.242Z",
+        "duration_ms": 1619.7071529999994,
+        "request_bytes": 228779,
+        "response_bytes": 228912,
+        "excluded_from_measured_arrival": true
+      }
+    },
+    {
+      "arrival_key": "nominal-p2-n0001",
+      "batch_id": "de304e34-aafe-43f5-9e1a-b070678fe5fc",
+      "job_id": "f2cf48a4-5f95-4d80-ab15-0858b7f537b4",
+      "phase": "registered_receiving",
+      "original_sha256": "3046b683abd3dbbdb59192e5986d3624c356e7c0a9ec73a14d128a15388109ec",
+      "official_sha256": "7416d4899066b1409baedbde75b88bbd7bee588d1a8436a356505b38605bee05",
+      "original_archive": {
+        "path": "cap100-20261030-run1-cnry02/nominal-p2-n0001/composition.tsv",
+        "sha256": "3046b683abd3dbbdb59192e5986d3624c356e7c0a9ec73a14d128a15388109ec",
+        "bytes": 228779,
+        "verified": true,
+        "started_at": "2026-10-30T15:06:32.425Z",
+        "finished_at": "2026-10-30T15:06:34.449Z",
+        "duration_ms": 1228.6477050000012,
+        "request_bytes": 228779,
+        "response_bytes": 228912,
+        "excluded_from_measured_arrival": true
+      }
+    },
+    {
+      "arrival_key": "nominal-p3-n0001",
+      "batch_id": "77cdc215-0ba2-45c3-a105-80dc4213ab04",
+      "job_id": "0a2ef020-6e5c-4a15-a087-e57adb5f9b7e",
+      "phase": "registered_receiving",
+      "original_sha256": "73ef89f5a3182b8282a92c5a571796ea127e8117673bcf2bed3d777e5baa77d5",
+      "official_sha256": "02d0cf953ce634fa19b2164404a86008969ccfb7c4f853f3dac876f982151c50",
+      "original_archive": {
+        "path": "cap100-20261030-run1-cnry02/nominal-p3-n0001/composition.tsv",
+        "sha256": "73ef89f5a3182b8282a92c5a571796ea127e8117673bcf2bed3d777e5baa77d5",
+        "bytes": 228779,
+        "verified": true,
+        "started_at": "2026-10-30T15:06:35.354Z",
+        "finished_at": "2026-10-30T15:06:37.119Z",
+        "duration_ms": 1080.758439000001,
+        "request_bytes": 228779,
+        "response_bytes": 228912,
+        "excluded_from_measured_arrival": true
+      }
+    },
+    {
+      "arrival_key": "nominal-p4-n0001",
+      "batch_id": "6d7fbd89-5c67-405c-87b8-af7be4ddcc47",
+      "job_id": "94a9e375-5579-4811-82db-cb1a582b2b59",
+      "phase": "registered_receiving",
+      "original_sha256": "b5b40da0cf32d4a320df62c5da18daa21aac8e1c685d3d014ff34d5010e14e2c",
+      "official_sha256": "ce3af078e972e0b3807b79a68b9e19686b4e0831796697db350e4d1932aed16f",
+      "original_archive": {
+        "path": "cap100-20261030-run1-cnry02/nominal-p4-n0001/composition.tsv",
+        "sha256": "b5b40da0cf32d4a320df62c5da18daa21aac8e1c685d3d014ff34d5010e14e2c",
+        "bytes": 228779,
+        "verified": true,
+        "started_at": "2026-10-30T15:06:37.993Z",
+        "finished_at": "2026-10-30T15:06:39.738Z",
+        "duration_ms": 1113.1620890000013,
+        "request_bytes": 228779,
+        "response_bytes": 228912,
+        "excluded_from_measured_arrival": true
+      }
+    }
+  ]
+}

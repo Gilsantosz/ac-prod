@@ -1,0 +1,51 @@
+{
+  "verified_at": "2026-10-30T16:23:51.277224+00:00",
+  "tested_application_sha": "1383b71f4a5514e252989b5297e505c72f7f2771",
+  "frozen_checkout": "/private/tmp/leoflow-release-review-1383",
+  "full_vitest": {
+    "passed": 4085,
+    "failed": 0,
+    "test_files": 467,
+    "duration_seconds": 531.8,
+    "max_workers": 2
+  },
+  "eslint_full": "PASS",
+  "typecheck": "PASS",
+  "validation_build": {
+    "result": "PASS",
+    "backend_configuration": "public placeholders, new feature flags OFF",
+    "production_deploy": false
+  },
+  "page_loading_budget": {
+    "result": "PASS",
+    "entry_bytes": 773929,
+    "initial_bytes": 1611759,
+    "initial_gzip_bytes": 478439,
+    "budgets": {
+      "entryBytes": 800000,
+      "initialBytes": 1700000
+    },
+    "initial_configuration_error_preserved": "First check ran after build without --manifest and could not find dist/.vite/manifest.json. Rebuilt with --manifest; no budget or application code changed."
+  },
+  "followup_patch": {
+    "sha256": "5e76bb0365b7a6b1a732c553f480698133de05d5a194dee918a6e0f427d7ed6b",
+    "files": [
+      ".github/workflows/deploy.yml",
+      "tests/load/leoflow-100-machines.mjs",
+      "tests/load/leoflow-load.test.mjs"
+    ],
+    "node_harness_tests": 59,
+    "node_harness_failures": 0,
+    "observer_fault_cases": [
+      "HTTP500 with SQL57014",
+      "transport timeout",
+      "HTTP200 with failed canonical assertion"
+    ],
+    "eslint_changed_files": "PASS",
+    "secretlint_changed_and_new_reports": "PASS",
+    "static_rollout_audit": "AUDIT_ACPROD_ROLLOUT_OK",
+    "initplan_checks": 118,
+    "initplan_visibility_cases": 96
+  },
+  "scope": "Local application regression and diagnostic harness validation. No capacity or publication certification. Prototype cache and FK changes excluded."
+}

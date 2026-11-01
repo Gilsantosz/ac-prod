@@ -23,4 +23,3 @@ it('invalida detalhes, histórico e projeções uma única vez por root sem reut
   expect(invalidate.mock.calls.every(([filter]) => filter.refetchType === 'active')).toBe(true);
   client.clear();
 });
-

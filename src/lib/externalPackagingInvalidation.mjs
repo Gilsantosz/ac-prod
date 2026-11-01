@@ -8,7 +8,7 @@ import { invalidateConsultationIdentifierReads } from './consultationIdentifierR
 const changedTables = ['production_pieces', 'production_lots', 'promob_import_batches', 'replacement_orders', 'lot_step_events', 'production_entries'];
 const roots = new Set([
   ...changedTables.flatMap(table => PRODUCTION_TABLE_QUERY_KEYS[table].map(key => key[0])),
-  'order-consultation', 'order-consultation-ongoing-lots',
+  'order-consultation', 'order-consultation-page', 'order-consultation-document-detail', 'order-consultation-ongoing-lots',
   'lotIntegrityData', 'lotPiecesFull', 'problematicPieces', 'outOfFlowReadings', 'integrityAuditLogs',
   'packing-progress', 'lot-readings', 'lot-events', 'joinery-lots', 'joinery-monitor',
   DASHBOARD_EXTERNAL_COMPLETION_QUERY_ROOT,

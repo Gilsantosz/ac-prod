@@ -1,0 +1,44 @@
+{
+  "created_at": "2026-10-30T16:32:01.583Z",
+  "scope": "local synthetic core Auth SELECT with captured real policies and functions; no mutation/invalidator/cache/capacity claim",
+  "real_rls_full_gate_passed": false,
+  "checks": [
+    {
+      "name": "actor-A",
+      "passed": true
+    },
+    {
+      "name": "same-cohort-A",
+      "passed": true
+    },
+    {
+      "name": "other-cohort-B",
+      "passed": true
+    },
+    {
+      "name": "cross-sector",
+      "passed": true,
+      "result": "denied",
+      "code": "42501"
+    },
+    {
+      "name": "inactive",
+      "passed": true,
+      "result": "denied",
+      "code": "42501"
+    },
+    {
+      "name": "null-actor",
+      "passed": true,
+      "result": "empty"
+    }
+  ],
+  "context": {
+    "current_user": "authenticated",
+    "session_user": "authenticator",
+    "uid": "30000000-0000-4000-8000-000000000001",
+    "sector": "30000000-0000-4000-8000-000000000005",
+    "rls": true
+  },
+  "core_auth_select_passed": true
+}

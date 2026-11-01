@@ -1,0 +1,215 @@
+{
+  "recorded_at": "2026-10-31T23:29:37.782989+00:00",
+  "tested_product_source_sha": "1169a20648e7a9f44d2d2a8ff7e9314557f90ad2",
+  "main_reconciled": "15f53d7ea7f1b7914fbfc54ad46370cef977a5ba",
+  "scope": "Partial validated frontend release; new consultation/durable flags OFF in production; no new production migration or capacity load",
+  "changes": {
+    "people_sync": "Use the existing collection-route policy for people Realtime too; keep interval/storage/focus/online recovery and existing Auth 30s permission revalidation",
+    "browser_fixtures": "Match active traceability views, scoped employee directory, current routes, accessible PCP controls, twelve Kanban stages and current copy; preserve domain/integrity/write assertions",
+    "browser_flag_split": {
+      "total_cases": 149,
+      "production_flags_off": 147,
+      "paging_flag_on": 2,
+      "cases_omitted": 0,
+      "duplicates": 0,
+      "all_cases_preserved": true,
+      "production_flags_off_shard1": 80,
+      "production_flags_off_shard2": 67,
+      "paging_flag_on_only_shard1": 2
+    }
+  },
+  "validation": {
+    "pcp_image_merge_vitest": {
+      "pass": 55,
+      "fail": 0,
+      "files": 4
+    },
+    "pcp_import_vitest": {
+      "pass": 16,
+      "fail": 0,
+      "files": 3
+    },
+    "collection_people_route_vitest": {
+      "pass": 30,
+      "fail": 0,
+      "files": 4
+    },
+    "historically_failing_browser_cases": {
+      "distinct_pass": 12,
+      "across_runs": true,
+      "first_corrected_run_pass": 7,
+      "following_retest_pass": 3,
+      "final_retest_pass": 2,
+      "old_failures_preserved": true
+    },
+    "paging_browser": {
+      "pass": 2,
+      "fail": 0,
+      "widths": [
+        1280,
+        390
+      ],
+      "feature_flag": "ON only in isolated test server"
+    },
+    "route_browser_smoke": {
+      "result": "PASS",
+      "route_observations": 42,
+      "business_writes": 0
+    },
+    "typecheck": "PASS",
+    "changed_file_eslint": "PASS",
+    "secretlint": "PASS",
+    "static_rollout_audit": "PASS",
+    "production_validation_build": "PASS, placeholder public config and flags OFF",
+    "page_loading_budget": {
+      "entry_bytes": 774055,
+      "initial_bytes": 1611885,
+      "gzip_initial_bytes": 478478,
+      "entry_budget": 800000,
+      "initial_budget": 1700000
+    },
+    "operator_wait_and_linkage": {
+      "pass": 12,
+      "fail": 0,
+      "files": 4
+    },
+    "people_remaining_domain_suite": {
+      "pass": 455,
+      "fail": 0,
+      "files": 36
+    },
+    "mes_dashboard_smoke": {
+      "result": "PASS",
+      "widths": [
+        390,
+        1280
+      ],
+      "real_pages": true,
+      "synthetic_data": true,
+      "external_requests_blocked": true
+    },
+    "main04_merge_unit": {
+      "pass": 107,
+      "fail": 0,
+      "files": 11
+    },
+    "main04_merge_browser": {
+      "distinct_pass": 5,
+      "cases": [
+        "multi-station concurrency with mocked websocket subscription positive control",
+        "45-route catalog",
+        "serialized dashboard poll/revision/manual recovery",
+        "scope cancellation and queued reads discarded",
+        "42-route full smoke including settings redirects"
+      ],
+      "across_runs": true,
+      "prior_failed_dashboard_fixture_run_preserved": true
+    },
+    "pwa_upgrade_smoke": {
+      "legacy_failure_reproduced": true,
+      "automatic_migration": true,
+      "query_preserved": true,
+      "auth_preserved": true,
+      "pending_collection_preserved": true,
+      "next_release_detected": true,
+      "waiting_worker_installed": true,
+      "mounted_page_preserved": true,
+      "next_release_updated_after_navigation": true
+    },
+    "pwa_production_worker_sha256_unchanged": "4acfe4d19e3d7565c532f4278d7aab5756c3e3dc70f8efb515308be805896d96",
+    "sector_switching_directory_followup": {
+      "pass": 4,
+      "fail": 0,
+      "scope": "Close edit, delayed old response and revocation, desktop/kiosk/mobile selector, legacy foreign cells; scoped employee directory read fixture supplied"
+    },
+    "telegram_invite_order_followup": {
+      "pass": 4,
+      "fail": 0,
+      "widths": [
+        390,
+        1280
+      ],
+      "repetitions_each": 2,
+      "preserved": "No real send/configuration and only one intended synthetic test action"
+    },
+    "pcp30k_single_parse_after_merge": {
+      "pass": 1,
+      "fail": 0,
+      "rows": 30000,
+      "worker_parse_requests": 1,
+      "business_writes": 0,
+      "retains_navigation_and_resume": true
+    },
+    "main15_merge_browser": {
+      "pass": 8,
+      "fail": 0,
+      "duration_seconds": 60,
+      "scope": "separate revision families, unchanged revisions, scope cancellation, single real30k parser, operator links and4 sector switching cases"
+    },
+    "main15_unit_partition": {
+      "method": "Installed Vitest BaseSequencer.shard over actual discovered files; list CLI does not partition",
+      "all_files": 469,
+      "shard_files": [
+        118,
+        118,
+        118,
+        115
+      ],
+      "omitted": 0,
+      "extra": 0,
+      "duplicated": 0
+    },
+    "main15_release_gate_tests": {
+      "pass": 11,
+      "fail": 0
+    },
+    "main15_static_pipeline": "PASS YAML, all unit shards required by quality, full load/durable database gates preserved, database proof checkout, audit and changed-file lint"
+  },
+  "cloudflare_github_token": {
+    "secret_present": true,
+    "secret_value_hidden": true,
+    "authentication_verified": true,
+    "official_build": "203ae0b8-4cc1-4d77-a1b1-196d9682d096",
+    "build_failed_on_exact_sha_ci_gates": true,
+    "github_auth_error": false,
+    "credentials_in_evidence": false
+  },
+  "publication": "Pending exact final PR/main CI and served artifact proof",
+  "capacity100": "User protocol:100 authenticated machines querying concurrently,10 also uploading:3 PCP with up to3500 pieces/lot and7 CSV;30min per-machine demanding scenario,1h comparison,20files/day/machine volume reference; current Supabase plan only, no paid credits; execution follows existing safety/lower gates",
+  "ci_followup_359ce8b": {
+    "fixed": "Wait for async employer data before save and update MES rules read fixture/current wording",
+    "unchanged": "All behavioral assertions and production safety gates preserved",
+    "other_checks": "Pending remote completion at this followup"
+  },
+  "ci_followup_e879dcd": {
+    "mes_panel_and_alerts": "PASS in CI",
+    "failure": "PWA upgrade smoke still expected automatic reload of a mounted page",
+    "fix": "Real waiting-worker lifecycle, no mounted reload; next navigation fresh; auth, query and pending queue retained",
+    "production_pwa_runtime_changed": false
+  },
+  "ci_followup_e879_browser": {
+    "hard_failures_fixed": [
+      "4 sector-switching cases missing the current directory RPC fixture",
+      "PCP preview had an old second-parse expectation restored by merge"
+    ],
+    "flaky_case_fixed": "Telegram confirmation was injected before the previous action had settled; wait before injecting it",
+    "production_runtime_changed": false,
+    "failures_preserved": true
+  },
+  "ci_e879_browser_observed": {
+    "off_shard1": {
+      "pass": 78,
+      "fail": 1,
+      "flaky": 1
+    },
+    "off_shard2": {
+      "pass": 59,
+      "fail": 4,
+      "flaky": 1,
+      "existing_skips": 3
+    },
+    "paging_step": "Not executed after OFF suite failure",
+    "additional_flake_not_claimed_fixed": "390px vacation image share passed on retry; dedicated People workflow70f84b9 passed",
+    "failures_preserved": true
+  }
+}

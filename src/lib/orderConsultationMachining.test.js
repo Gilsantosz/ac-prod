@@ -39,4 +39,3 @@ describe('busca da consulta pelos programas corretos',()=>{
     expect(result.options).toHaveLength(1);expect(result.options[0].context).not.toContain('Usinagem');
   });
 });
-

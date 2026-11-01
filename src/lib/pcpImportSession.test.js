@@ -55,6 +55,20 @@ async function prepare(session, item = fixture()) {
 }
 
 describe('Sessão durável de importação PCP', () => {
+  it('restaura o vínculo e hash do job servidor pelo checkpoint sem duplicar o payload do arquivo', async () => {
+    const receipt = {job_id:'server-job-a',state:'queued',durable:true,processed:50,total:100};
+    const execute = vi.fn(async ({items,onCheckpoint}) => {
+      Object.assign(items[0].preview,{durable_job_id:receipt.job_id,durable_file_hash:'a'.repeat(64),durable_receipt:receipt,processed_rows:50});
+      await onCheckpoint({phase:'server',durable:true,processed:50,total:100});
+      throw paused();
+    });
+    const first=create({execute});await prepare(first.session);await first.session.start(scope);
+    expect(first.store.read().checkpoint.items[0].preview).toMatchObject({durable_job_id:receipt.job_id,durable_file_hash:'a'.repeat(64),durable_receipt:receipt});
+    expect(first.store.read().checkpoint.items[0].preview.validRows).toBeUndefined();
+    const reopened=create({persistence:first.store});await reopened.session.hydrate();
+    expect(reopened.session.getSnapshot().fileItems[0].preview).toMatchObject({durable_job_id:receipt.job_id,durable_file_hash:'a'.repeat(64),durable_receipt:receipt,processed_rows:50});
+    expect(first.store.savePayload).toHaveBeenCalledOnce();
+  });
   it('hidrata uma vez, recupera blocos confirmados por id e converte runner interrompido em pausa', async () => {
     const snapshot = saved(fixture(), { status: 'running', processed: 50 });
     snapshot.checkpoint.items.unshift({ id: 'outro-arquivo', preview: { processed_rows: 99 } });

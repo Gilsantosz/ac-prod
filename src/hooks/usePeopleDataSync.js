@@ -7,7 +7,7 @@ import { PEOPLE_REFRESH_STORAGE_KEY, invalidatePeopleQueries, requestProfileRefr
 
 export const PEOPLE_SYNC_INTERVAL_MS = 30_000;
 
-export function usePeopleDataSync() {
+export function usePeopleDataSync({ realtimeEnabled = true } = {}) {
   const client = useQueryClient();
   const { user } = useAuth();
   const scope = getWorkspaceContext();
@@ -38,10 +38,12 @@ export function usePeopleDataSync() {
     // RLS and the workspace transport still decide which changes are visible.
     let channel;
     try {
-      channel = supabase.channel(`people-registry:${user.id}:${scope.id}:${scope.generation}`)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles', filter: `id=eq.${user.id}` }, ownProfileChanged)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'operators' }, () => void refresh())
-        .subscribe();
+      if (realtimeEnabled) {
+        channel = supabase.channel(`people-registry:${user.id}:${scope.id}:${scope.generation}`)
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles', filter: `id=eq.${user.id}` }, ownProfileChanged)
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'operators' }, () => void refresh())
+          .subscribe();
+      }
     } catch { /* Timed recovery also handles unavailable/missed Realtime events. */ }
     const timer = window.setInterval(refresh, PEOPLE_SYNC_INTERVAL_MS);
     window.addEventListener('storage', receive);
@@ -57,5 +59,5 @@ export function usePeopleDataSync() {
       document.removeEventListener('visibilitychange', refresh);
       if (channel) void Promise.resolve(supabase.removeChannel(channel)).catch(() => {});
     };
-  }, [client, user?.id, scope?.id, scope?.accountId, scope?.generation, scope?.active]);
+  }, [client, user?.id, scope?.id, scope?.accountId, scope?.generation, scope?.active, realtimeEnabled]);
 }

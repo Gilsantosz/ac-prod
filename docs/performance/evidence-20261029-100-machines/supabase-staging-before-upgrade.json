@@ -1,0 +1,35 @@
+{
+  "checked_at": "2026-10-30T02:55:20.192604+00:00",
+  "project_ref": "smnsihksrhzbkhcbdjfu",
+  "branch_name": "capacity-test",
+  "parent_ref": "uozuzdfvnufsjsonswag",
+  "access": {
+    "management_get_project": "Project not found",
+    "execute_sql": "succeeded"
+  },
+  "postgres_engine": 17,
+  "latest_migration": {
+    "version": "20261014230057",
+    "name": "collection_ingress_typed_receipt_point_scope"
+  },
+  "estimated_rows": {
+    "production_pieces": 51124,
+    "promob_import_batches": 22,
+    "ws_ownership": 99844
+  },
+  "missing_prerequisites": [
+    "private.external_packaging_imports",
+    "private.external_packaging_decisions",
+    "private.external_packaging_authorize",
+    "public.get_general_lot_consultation_v1",
+    "public.confirm_external_packaging_v1",
+    "promob_import_batches.documented_missing_parts",
+    "promob_import_batches.production_archived",
+    "promob_import_batches.production_closed_at"
+  ],
+  "limitations": [
+    "Catalog snapshot before any prerequisite upgrade; pg_class row counts are estimates.",
+    "Existing staging records were not deleted or reset.",
+    "Successful SQL access does not establish migration parity or capacity."
+  ]
+}

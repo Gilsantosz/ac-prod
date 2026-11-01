@@ -1,0 +1,90 @@
+{
+  "recorded_at": "2026-10-30T15:32:51.860Z",
+  "project_ref": "smnsihksrhzbkhcbdjfu",
+  "source_sha": "b76cd6745e8a159fba8762b07703a6560fb2ea74",
+  "diagnostic_sql_delta": true,
+  "capacity_certified": false,
+  "backend_sql_sha256": {
+    "20261030151120_promob_batch_read_initplans_v1.sql": "042e0b2f2bea51d89551f63d1f2d2bd165cb856900509a6c649a46b8af17b415",
+    "20261030151930_durable_preview_wait_before_parent_lock_v1.sql": "6e3c375e5ca7a1f4590dbc05dcb4efb74bb45e2c0d6f0a80afb5dc3207e65263",
+    "20261030151951_actor_early_if_capacity_v3.sql": "5f4525c2194572c81759db1ca4e648868d0627d55b6bbe2d2e55832da12faeec"
+  },
+  "probes": [
+    {
+      "batch_id": "d457d08f-52a1-4685-98c4-2dd293981fb2",
+      "sector_id": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "auth_token_and_user_verified": true,
+      "success": true,
+      "code": null,
+      "status": 200,
+      "latency_ms": 979.8149020000001,
+      "response_bytes": 68632,
+      "found": true,
+      "same_revision": true,
+      "initial_missing": false,
+      "rows": 50,
+      "has_more": true,
+      "original_summary": {
+        "records": 1000,
+        "quantity": 1000,
+        "categories": {
+          "large": 0,
+          "regua": 0,
+          "paileo": 0,
+          "joinery": 0,
+          "gallardo": 0,
+          "sorrento": 0,
+          "mao_amiga": 0,
+          "maranello": 0,
+          "pivotante": 0,
+          "tamburato": 0,
+          "painel_edi": 0
+        },
+        "review_records": 0,
+        "special_quantity": 0,
+        "original_quantity": 1000,
+        "replacement_quantity": 0,
+        "invalid_quantity_records": 0,
+        "special_pending_quantity": 0
+      }
+    },
+    {
+      "batch_id": "f8bd774a-c920-45f4-b4d4-4cfaaa590cbc",
+      "sector_id": "245d5758-7f36-460b-a717-1eaaef2d9430",
+      "auth_token_and_user_verified": true,
+      "success": true,
+      "code": null,
+      "status": 200,
+      "latency_ms": 617.0591020000002,
+      "response_bytes": 68647,
+      "found": true,
+      "same_revision": true,
+      "initial_missing": false,
+      "rows": 50,
+      "has_more": true,
+      "original_summary": {
+        "records": 1000,
+        "quantity": 1000,
+        "categories": {
+          "large": 0,
+          "regua": 0,
+          "paileo": 0,
+          "joinery": 0,
+          "gallardo": 0,
+          "sorrento": 0,
+          "mao_amiga": 0,
+          "maranello": 0,
+          "pivotante": 0,
+          "tamburato": 0,
+          "painel_edi": 0
+        },
+        "review_records": 0,
+        "special_quantity": 0,
+        "original_quantity": 1000,
+        "replacement_quantity": 0,
+        "invalid_quantity_records": 0,
+        "special_pending_quantity": 0
+      }
+    }
+  ]
+}

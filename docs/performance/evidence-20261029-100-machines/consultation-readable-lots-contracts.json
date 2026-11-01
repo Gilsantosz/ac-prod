@@ -1,0 +1,55 @@
+{
+  "captured_at": "2026-10-30T13:54:34Z",
+  "migration": "20261030134618_consultation_readable_lots_plan_v2.sql",
+  "sha256": "2340e41a37a572f4b4d0f383873b2078fc267bd1cb4b45a4a4b32cec783360f2",
+  "engine": "PGlite/PostgreSQL",
+  "semantic_tests": {
+    "file": "tests/database/leoflow-consultation-readable-lots.test.mjs",
+    "checks": 46,
+    "passed": true,
+    "cases": [
+      "exact before/after source and definition hashes",
+      "owner/ACL/all pg_proc metadata except intended source/config retained",
+      "cached plan after warmup with changed current actor, sector, cell set and canonical stages",
+      "ordinary/granted/empty/duplicate/literal/canonical stage scopes",
+      "historical official completion and planned current-stage evidence",
+      "inactive profile, page permission revocation, missing source/evidence, incomplete/foreign routes",
+      "caller plan_cache_mode restored",
+      "protected headless worker actor changes on the same SQL plan",
+      "stale private context transaction cannot become an identity"
+    ]
+  },
+  "integration_tests": {
+    "file": "tests/durable-file-jobs/database.mjs",
+    "checks": 173,
+    "matrices": 18,
+    "passed": true,
+    "reported_by": "durable_files",
+    "scope": [
+      "canonical PCP/CSV definitions",
+      "Auth.role semantics",
+      "audit trigger and foreign key",
+      "priority of a real authenticated actor",
+      "revocation, leases and isolation",
+      "supplement rollback then 35611/34415/24759 chain",
+      "journals and effects preserved"
+    ]
+  },
+  "migration_properties": {
+    "source_before": "7cb2468327dafe3069bcd07b4d4a50fd",
+    "source_after": "3c19c05c4214818324065c6a5645a445",
+    "definition_before": "acd425c5066cc7e8f8f802e0af10f9bd",
+    "definition_after": "3f9fb788cba948304eb7bb7babb500b6",
+    "config_before": [
+      "search_path=pg_catalog, public"
+    ],
+    "config_after": [
+      "search_path=pg_catalog, public",
+      "plan_cache_mode=force_generic_plan"
+    ],
+    "actor_or_permission_cache": false,
+    "current_profile_readable_order_ids_changed": false,
+    "historical_snapshots_deleted": false
+  },
+  "limitation": "Local contract evidence does not establish end-to-end latency, sustained concurrent capacity or production release status."
+}

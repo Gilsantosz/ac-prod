@@ -192,6 +192,30 @@ describe('Runner recuperável de importação PCP', () => {
     expect(target.preview).toMatchObject({ import_batch_id: 'batch-a', batch_creation_uncertain: false, committed: true });
   });
 
+  it('libera a criação rejeitada definitivamente sem marcar lote inexistente como incerto', async () => {
+    const target = item(20);
+    mocks.rpc.mockResolvedValueOnce({ data: null, error: { code: '42501', message: 'Sem permissão.' }, status: 403 });
+    await expect(job(target)).rejects.toMatchObject({ code: '42501' });
+    expect(target.preview.batch_creation_uncertain).toBe(false);
+    expect(target.preview.import_batch_id).toBeUndefined();
+    mocks.rpc.mockImplementation(defaultRpc);
+    await job(target);
+    expect(mocks.lookupBatch).not.toHaveBeenCalled();
+    expect(target.preview.committed).toBe(true);
+  });
+
+  it('mantém criação com resposta perdida como incerta e consulta o recibo antes de reenviar', async () => {
+    const target = item(20);
+    mocks.rpc.mockResolvedValueOnce({ data: null, error: { message: 'Resposta perdida.' }, status: 503 });
+    await expect(job(target)).rejects.toThrow('Resposta perdida.');
+    expect(target.preview.batch_creation_uncertain).toBe(true);
+    mocks.readBatch.mockResolvedValue({ data: { id: 'batch-a', status: 'pending', total_parts: 20, raw_xml_storage_path: target.preview.raw_xml_storage_path }, error: null });
+    mocks.rpc.mockImplementation(defaultRpc);
+    await job(target);
+    expect(mocks.lookupBatch).toHaveBeenCalledOnce();
+    expect(mocks.rpc.mock.calls.filter(([name]) => name === 'create_pcp_import_batch')).toHaveLength(1);
+  });
+
   it('não adivinha o lote quando a criação incerta tem mais de uma correspondência', async () => {
     const target = item(20);
     Object.assign(target.preview, { raw_xml_storage_path: 'a/original.csv', batch_creation_uncertain: true });

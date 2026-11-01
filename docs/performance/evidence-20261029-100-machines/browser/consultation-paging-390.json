@@ -1,0 +1,24 @@
+{
+  "width": 390,
+  "intercepted_backend": true,
+  "integrated_capacity_evidence": false,
+  "interactions": [
+    {
+      "action": "select_all",
+      "milliseconds": 137
+    },
+    {
+      "action": "search",
+      "milliseconds": 226
+    }
+  ],
+  "browser": {
+    "long_tasks_ms": [
+      61
+    ],
+    "heap_bytes": 43054911,
+    "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.7827.55 Safari/537.36"
+  },
+  "requests": 4,
+  "eager_full_reads": 0
+}

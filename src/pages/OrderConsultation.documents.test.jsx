@@ -130,4 +130,3 @@ it('ignores a late drawing response after switching the previewed piece', async 
   await waitFor(() => expect(screen.getByText(/Desenho técnico indisponível/)).toBeInTheDocument());
   expect(screen.queryByRole('img', { name: 'Desenho real da peça importado no PCP' })).not.toBeInTheDocument();
 });
-

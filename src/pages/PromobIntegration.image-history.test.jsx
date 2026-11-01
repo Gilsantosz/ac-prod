@@ -206,4 +206,3 @@ it('oculta os lotes antigos imediatamente e não consulta seus IDs sob o novo se
   expect(mocks.load.mock.calls[1][0]).toEqual(['batch-b']);
   unmount(); client.clear();
 });
-

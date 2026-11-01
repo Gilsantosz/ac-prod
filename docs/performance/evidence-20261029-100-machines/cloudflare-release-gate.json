@@ -1,0 +1,38 @@
+{
+  "source": "Cloudflare API PATCH and subsequent reads performed by the coordinating agent in this task",
+  "account_id": "ba7c0b12a6721edd8f4395e4b49da264",
+  "worker": "ac-prod2",
+  "environment": "production",
+  "build_trigger_uuid": "6f393a53-9081-45ea-ade1-2b225f18c8ea",
+  "before": {
+    "build_command": "npm run build",
+    "deploy_command": "npx wrangler deploy",
+    "branch": "main"
+  },
+  "after": {
+    "api_status": 200,
+    "modified_on": "2026-10-30T02:52:57.876Z",
+    "build_command": "npm run build",
+    "deploy_command": "node scripts/deploy-leoflow-gated.mjs",
+    "branch": "main",
+    "read_back_verified": true
+  },
+  "current_artifact_after_configuration_change": {
+    "version_id": "d0c09b17-abc7-4964-bd48-8c046788f835",
+    "traffic_percentage": 100,
+    "created_on": "2026-10-30T01:13:55.259416Z",
+    "new_release_deployed": false
+  },
+  "activation_limits": {
+    "wrapper_committed_to_main": false,
+    "private_github_build_credential_configured": false,
+    "remote_wrapper_execution_verified": false,
+    "github_actions_billing_block_resolved": false,
+    "new_build_behavior": "fail_closed_until_wrapper_and_required_github_gates_are_available"
+  },
+  "rollback": {
+    "only_changed_setting": "deploy_command",
+    "previous_value": "npx wrangler deploy",
+    "effect": "Restoring this value restores the previous independent publication path; it does not roll back the active artifact or confirmed database effects."
+  }
+}

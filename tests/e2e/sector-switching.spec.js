@@ -56,9 +56,7 @@ async function fixture(page) {
       return respond([profile, { id: '00000000-0000-4000-8000-000000000002', name: 'Conta sintética compartilhada', email: 'shared@example.invalid', role: 'operator', active: true, managed_cells: ['Corte LSM'], access_scope: { cells: ['Corte LSM'] }, permissions: {} }]);
     }
     if (name === 'logout_operator_session') return respond({ success: true });
-    if (name === 'get_operator_employee_candidates_v1') return respond({
-      sector_id: id, available: false, candidates: [],
-    });
+    if (name === 'get_operator_employee_candidates_v1') return respond({ sector_id: id, candidates: [], employers: [], available: false });
     if (url.pathname.includes('/functions/v1/')) return respond({ success: true });
     if (name === 'cells') return respond(sectors.find((s) => s.id === id)?.cells || []);
     if (name === 'operators') {

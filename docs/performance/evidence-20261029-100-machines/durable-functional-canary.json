@@ -1,0 +1,696 @@
+{
+  "format": "leoflow-durable-functional-canary-v1",
+  "environment": {
+    "classification": "staging",
+    "project_ref": "smnsihksrhzbkhcbdjfu",
+    "url": "https://smnsihksrhzbkhcbdjfu.supabase.co",
+    "postgres": "17.6",
+    "cron": "1.6.4"
+  },
+  "production_environment_writes": false,
+  "canonical_staging_mutations": true,
+  "capacity_certified": false,
+  "scope": "Three isolated six-piece PCP batches; independent from nominal capacity workload by /fault- namespace.",
+  "oracle": {
+    "batches": 3,
+    "missing": 3,
+    "pcp_jobs": 3,
+    "status_valid": true,
+    "details_valid": true,
+    "external_jobs": 5,
+    "actor_restored": true,
+    "completed_jobs": 8,
+    "private_events": 6,
+    "context_trusted": true,
+    "events_mirrored": 6,
+    "original_pieces": 18,
+    "unfinished_jobs": 0,
+    "active_officials": 3,
+    "completed_prefix": 15,
+    "operator_entries": 0,
+    "operator_readings": 0,
+    "shipping_evidence": 0,
+    "duplicate_piece_uids": 0,
+    "replacement_requests": 3,
+    "physical_replacements": 0,
+    "temporary_hold_removed": true,
+    "original_hash_mismatches": 0
+  },
+  "fault_checks": {
+    "ordinary_auth_uid_takes_precedence": {
+      "local": true
+    },
+    "pcp_after_upload_process_exits": {
+      "real_cron": true,
+      "independent_auth_observation": true
+    },
+    "same_confirmation_replay": {
+      "same_job": true
+    },
+    "two_authors_and_two_previews": {
+      "same_canonical_job": "da922c03-8775-471d-bb6a-ba6182ac43b6",
+      "authors": [
+        "csv-4",
+        "csv-3"
+      ]
+    },
+    "legacy_runner": {
+      "http_status": 500,
+      "sqlstate": "55000",
+      "effects": 0
+    },
+    "cross_sector_receipt": {
+      "http_status": 403,
+      "sqlstate": "42501"
+    },
+    "stale_token": {
+      "sqlstate": "55000",
+      "new_decisions": 0,
+      "probe_transaction": "rolled_back"
+    },
+    "expired_lease": {
+      "sqlstate": "55000",
+      "new_decisions": 0,
+      "recovered_by_cron": true,
+      "old_execution_token": "100",
+      "completed_execution_token": "102"
+    },
+    "effective_revocation": {
+      "signal": "profile.active=false",
+      "fresh_auth_receipt_status": 403,
+      "sqlstate": "42501",
+      "job": "644e1ab4-b3e7-42c3-8809-ca043449ee1c",
+      "stopped_phase": "confirm",
+      "processed_at_stop": 0,
+      "decisions_at_stop": 0,
+      "profile_restored": true,
+      "no_automatic_resume": true,
+      "explicit_same_job_resume": true,
+      "historical_failure_retained_after_success": true
+    },
+    "permission_bit_only": {
+      "effective_revocation": false,
+      "canonical_operator_role_authority_preserved": true,
+      "old_completed_job": "0ee11714-29a2-4da5-9fa9-a0e3a2bca94f"
+    },
+    "lost_receipt": {
+      "injection": "Discard HTTP 200 response body before parsing receipt; recover by get_external_packaging_status_v2, then repeat same confirmation.",
+      "job": "56b54a5e-3cd4-4722-922b-4a3a0acda461",
+      "application_body_read": false,
+      "reconciled_same_job": true
+    },
+    "automatic_transient_retry_and_explicit_stop_history": {
+      "local": true,
+      "real_audit_trigger_and_auth_fk": true
+    },
+    "auth_author_deleted": {
+      "local": true,
+      "private_actor_retained": true,
+      "audit_fk_null": true
+    }
+  },
+  "live_migration_mapping": [
+    {
+      "file": "20261030024759_durable_file_jobs_v1.sql",
+      "live_version": "20261030033812",
+      "sha256": "250cbe29cc53e2491b6d2c7708678b699225fd687819d77b05fea456784b83de"
+    },
+    {
+      "file": "20261030034415_durable_worker_principal_dependencies_v1.sql",
+      "live_version": "20261030035013",
+      "sha256": "4370066b1b2e768aae75b993637fc890a4c450e406575c4c813c959d6edf13de"
+    },
+    {
+      "file": "20261030035611_durable_job_audit_history_v1.sql",
+      "live_version": "20261030133256",
+      "sha256": "b1aeeb500f05816aa91df1f7803d0245a4755ada42a8127d4ce9dee09eab401c"
+    },
+    {
+      "file": "20261030140421_durable_job_monitor_priority_v1.sql",
+      "live_version": "20261030141126",
+      "sha256": "ad1a04359b4cc8ff6c9b4fe8d76edb89ed3104c9081714d220d17dccdaefdc13"
+    }
+  ],
+  "validation": {
+    "database_checks": 204,
+    "database_scenarios": 19,
+    "engine": "PGlite PostgreSQL",
+    "synthetic": true,
+    "frontend_monitor_tests": 6,
+    "eslint": "PASS",
+    "rollback_chain": "monitor -> optional readable scope supplements -> audit history -> principal dependencies -> original durable jobs; all originals, events, audit projections and historical baseline contract retained",
+    "real_rollback_preflights": true,
+    "readable_scope_supplements": {
+      "lots": "supabase/migrations/20261030134618_consultation_readable_lots_plan_v2.sql",
+      "orders": "supabase/migrations/20261030141636_consultation_readable_orders_plan_v2.sql",
+      "database_checks": 204,
+      "passed": true,
+      "full_reverse_rollback_chain_passed": true
+    },
+    "monitoring_priority": {
+      "accepted_work_visible_ahead_of_receiving": 25,
+      "accepted_work_visible_ahead_of_completed": 25,
+      "completed_history_created_by_real_canonical_engine": true,
+      "authorization_and_catalog_unchanged": true,
+      "body_md5": "e8fecc5b74caf7e8ede1851759fbffdb"
+    }
+  },
+  "cleanup": {
+    "test_only_hold_trigger_removed": true,
+    "test_only_hold_helper_removed": true,
+    "originals_receipts_audit_and_industrial_effects_preserved": true,
+    "actor_active_and_permission_restored": true
+  },
+  "limitations": [
+    "Functional canary only; not a 100-reader capacity or sustained-load certificate.",
+    "Six pieces per batch; large 1k/5k/10k/20k and 30/60-minute results belong to the nominal harness.",
+    "Upload process exit and a new Auth session demonstrate server independence; no browser rendering latency is claimed here.",
+    "Receipt loss was injected at the application body-reading boundary after HTTP success, not by killing the server.",
+    "Old-worker recovery used explicit stored lease/token fault injection; no database backend was terminated.",
+    "Transient 57014 failures and author deletion were exercised locally with exact real function/trigger contracts.",
+    "Images were outside this tiny canary; the existing independent browser pipeline and images_durable=false are preserved.",
+    "Historical PCP jobs completed before audit-history installation were not given invented backfill events."
+  ],
+  "cases": [
+    {
+      "name": "nominal",
+      "batch_id": "d462fd8a-11be-45c0-b03f-6d5a1836c642",
+      "pcp_job_id": "75d38709-33b8-4afb-b434-a8c231e7c574",
+      "external_job_id": "56b54a5e-3cd4-4722-922b-4a3a0acda461",
+      "pcp_state": "completed",
+      "external_state": "completed",
+      "original_bytes": 1428,
+      "original_sha256": "24d269c9fa9d2555136a5451962eaaeb6083d99d2aa520c853ff0ed0acc27607",
+      "last_observation_client_utc": "2026-10-30T14:03:03.909Z",
+      "mes_oracle": {
+        "original_pieces": 6,
+        "completed_prefix": 5,
+        "declared_missing": 1,
+        "shipping_inferred": false,
+        "current_actor": "150a6928-99e1-46bd-8297-4f8d3a5d367b"
+      },
+      "other_session_discovery": {
+        "known_job_present": true,
+        "metadata_only": true,
+        "returned_jobs": 3
+      },
+      "prior_rounds": [
+        {
+          "job_id": "da922c03-8775-471d-bb6a-ba6182ac43b6",
+          "preview_id": "d018b894-f057-486c-a391-bf025864f80c",
+          "deduplicated_second_author": true,
+          "completed": true
+        }
+      ],
+      "operations": [
+        {
+          "path": "/storage/v1/object/productive-backups/cap100-20261030-run1/fault-nominal/3261645f-0020-4089-8425-f8c687ab8b45/composition.tsv",
+          "status": 200,
+          "elapsed_ms": 349,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/create_pcp_import_batch",
+          "status": 200,
+          "elapsed_ms": 301,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/begin_pcp_file_job_v1",
+          "status": 200,
+          "elapsed_ms": 203,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/stage_pcp_file_job_part_v1",
+          "status": 200,
+          "elapsed_ms": 237,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/stage_pcp_file_job_part_v1",
+          "status": 200,
+          "elapsed_ms": 186,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/accept_pcp_file_job_v1",
+          "status": 200,
+          "elapsed_ms": 223,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/get_file_job_v1",
+          "status": 200,
+          "elapsed_ms": 254,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/resume_file_job_v1",
+          "status": 200,
+          "elapsed_ms": 260,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/preview_external_packaging_v1",
+          "status": 200,
+          "elapsed_ms": 714,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/preview_external_packaging_v1",
+          "status": 200,
+          "elapsed_ms": 508,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/get_file_job_v1",
+          "status": 200,
+          "elapsed_ms": 245,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/queue_external_packaging_v1",
+          "status": 200,
+          "elapsed_ms": 234,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/queue_external_packaging_v1",
+          "status": 200,
+          "elapsed_ms": 180,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/apply_external_packaging_chunk_v1",
+          "status": 500,
+          "elapsed_ms": 217,
+          "error_code": "55000"
+        },
+        {
+          "path": "/rest/v1/rpc/get_file_job_v1",
+          "status": 403,
+          "elapsed_ms": 238,
+          "error_code": "42501"
+        },
+        {
+          "path": "/rest/v1/rpc/preview_external_packaging_v1",
+          "status": 200,
+          "elapsed_ms": 416,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/queue_external_packaging_v1",
+          "status": 200,
+          "elapsed_ms": 406,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/queue_external_packaging_v1",
+          "status": 200,
+          "elapsed_ms": 249,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/get_file_job_v1",
+          "status": 200,
+          "elapsed_ms": 490,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/production_pieces?pcp_import_batch_id=eq.d462fd8a-11be-45c0-b03f-6d5a1836c642&select=id",
+          "status": 200,
+          "elapsed_ms": 503,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/get_collection_piece_statuses_v1",
+          "status": 200,
+          "elapsed_ms": 368,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/get_collection_piece_details_v1",
+          "status": 200,
+          "elapsed_ms": 312,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/preview_external_packaging_v1",
+          "status": 200,
+          "elapsed_ms": 414,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/queue_external_packaging_v1",
+          "status": 200,
+          "elapsed_ms": 250,
+          "error_code": null,
+          "receipt_body_discarded": true
+        },
+        {
+          "path": "/rest/v1/rpc/get_external_packaging_status_v2",
+          "status": 200,
+          "elapsed_ms": 494,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/queue_external_packaging_v1",
+          "status": 200,
+          "elapsed_ms": 451,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/get_file_job_v1",
+          "status": 200,
+          "elapsed_ms": 285,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/list_pcp_file_jobs_v1",
+          "status": 200,
+          "elapsed_ms": 249,
+          "error_code": null
+        }
+      ]
+    },
+    {
+      "name": "revocation",
+      "batch_id": "90dee1b3-28dd-4e32-b307-a6dac5c24df6",
+      "pcp_job_id": "7f88901a-3186-4966-b913-00e3f9a0c4e6",
+      "external_job_id": "644e1ab4-b3e7-42c3-8809-ca043449ee1c",
+      "pcp_state": "completed",
+      "external_state": "completed",
+      "original_bytes": 1428,
+      "original_sha256": "31f658fe40b8adda85742e667be6241fc669509cb091ec43c0f6d20645826212",
+      "last_observation_client_utc": "2026-10-30T13:51:47.125Z",
+      "mes_oracle": {
+        "original_pieces": 6,
+        "completed_prefix": 5,
+        "declared_missing": 1,
+        "shipping_inferred": false,
+        "current_actor": "150a6928-99e1-46bd-8297-4f8d3a5d367b"
+      },
+      "other_session_discovery": null,
+      "prior_rounds": [
+        {
+          "job_id": "0ee11714-29a2-4da5-9fa9-a0e3a2bca94f",
+          "preview_id": "d35635b0-06ab-486f-8167-376ff2519685",
+          "reason": "permission bit false did not revoke existing operator authority",
+          "canonical_completed": true
+        },
+        {
+          "job_id": "0ee11714-29a2-4da5-9fa9-a0e3a2bca94f",
+          "preview_id": "d35635b0-06ab-486f-8167-376ff2519685",
+          "exact_same_bytes_reused_prior_import": true,
+          "canonical_completed": true
+        }
+      ],
+      "operations": [
+        {
+          "path": "/storage/v1/object/productive-backups/cap100-20261030-run1/fault-revocation/f89d191c-340c-40d3-a7a1-518778f9874c/composition.tsv",
+          "status": 200,
+          "elapsed_ms": 540,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/create_pcp_import_batch",
+          "status": 200,
+          "elapsed_ms": 236,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/begin_pcp_file_job_v1",
+          "status": 200,
+          "elapsed_ms": 206,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/stage_pcp_file_job_part_v1",
+          "status": 200,
+          "elapsed_ms": 192,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/stage_pcp_file_job_part_v1",
+          "status": 200,
+          "elapsed_ms": 191,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/accept_pcp_file_job_v1",
+          "status": 200,
+          "elapsed_ms": 199,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/resume_file_job_v1",
+          "status": 200,
+          "elapsed_ms": 183,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/preview_external_packaging_v1",
+          "status": 200,
+          "elapsed_ms": 531,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/get_file_job_v1",
+          "status": 200,
+          "elapsed_ms": 251,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/queue_external_packaging_v1",
+          "status": 200,
+          "elapsed_ms": 257,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/queue_external_packaging_v1",
+          "status": 200,
+          "elapsed_ms": 210,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/preview_external_packaging_v1",
+          "status": 200,
+          "elapsed_ms": 255,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/queue_external_packaging_v1",
+          "status": 200,
+          "elapsed_ms": 241,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/queue_external_packaging_v1",
+          "status": 200,
+          "elapsed_ms": 231,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/preview_external_packaging_v1",
+          "status": 200,
+          "elapsed_ms": 476,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/queue_external_packaging_v1",
+          "status": 200,
+          "elapsed_ms": 261,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/queue_external_packaging_v1",
+          "status": 200,
+          "elapsed_ms": 177,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/get_file_job_v1",
+          "status": 403,
+          "elapsed_ms": 262,
+          "error_code": "42501"
+        },
+        {
+          "path": "/rest/v1/rpc/get_file_job_v1",
+          "status": 200,
+          "elapsed_ms": 238,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/resume_file_job_v1",
+          "status": 200,
+          "elapsed_ms": 231,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/get_file_job_v1",
+          "status": 200,
+          "elapsed_ms": 443,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/production_pieces?pcp_import_batch_id=eq.90dee1b3-28dd-4e32-b307-a6dac5c24df6&select=id",
+          "status": 200,
+          "elapsed_ms": 439,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/get_collection_piece_statuses_v1",
+          "status": 200,
+          "elapsed_ms": 290,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/get_collection_piece_details_v1",
+          "status": 200,
+          "elapsed_ms": 250,
+          "error_code": null
+        }
+      ]
+    },
+    {
+      "name": "lease",
+      "batch_id": "a482b51a-dbe7-443b-bc2e-5a8f015eef29",
+      "pcp_job_id": "d3a2cd0e-2b2e-4ff4-890c-bba0f814ee64",
+      "external_job_id": "c10ecb30-62ad-4108-a1a9-12c72e430a7e",
+      "pcp_state": "completed",
+      "external_state": "completed",
+      "original_bytes": 1428,
+      "original_sha256": "d2b6d73605cc8566b98784735d3a3405cad9e8fece19a60000e2849fdb59d6f2",
+      "last_observation_client_utc": "2026-10-30T13:51:46.679Z",
+      "mes_oracle": {
+        "original_pieces": 6,
+        "completed_prefix": 5,
+        "declared_missing": 1,
+        "shipping_inferred": false,
+        "current_actor": "150a6928-99e1-46bd-8297-4f8d3a5d367b"
+      },
+      "other_session_discovery": null,
+      "prior_rounds": [],
+      "operations": [
+        {
+          "path": "/storage/v1/object/productive-backups/cap100-20261030-run1/fault-lease/4f4e32e1-3e1e-4eac-8075-c799cc95310e/composition.tsv",
+          "status": 200,
+          "elapsed_ms": 324,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/create_pcp_import_batch",
+          "status": 200,
+          "elapsed_ms": 241,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/begin_pcp_file_job_v1",
+          "status": 200,
+          "elapsed_ms": 158,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/stage_pcp_file_job_part_v1",
+          "status": 200,
+          "elapsed_ms": 168,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/stage_pcp_file_job_part_v1",
+          "status": 200,
+          "elapsed_ms": 176,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/accept_pcp_file_job_v1",
+          "status": 200,
+          "elapsed_ms": 169,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/resume_file_job_v1",
+          "status": 200,
+          "elapsed_ms": 221,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/preview_external_packaging_v1",
+          "status": 200,
+          "elapsed_ms": 572,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/get_file_job_v1",
+          "status": 200,
+          "elapsed_ms": 252,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/queue_external_packaging_v1",
+          "status": 200,
+          "elapsed_ms": 248,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/queue_external_packaging_v1",
+          "status": 200,
+          "elapsed_ms": 198,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/get_file_job_v1",
+          "status": 200,
+          "elapsed_ms": 463,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/production_pieces?pcp_import_batch_id=eq.a482b51a-dbe7-443b-bc2e-5a8f015eef29&select=id",
+          "status": 200,
+          "elapsed_ms": 633,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/get_collection_piece_statuses_v1",
+          "status": 200,
+          "elapsed_ms": 240,
+          "error_code": null
+        },
+        {
+          "path": "/rest/v1/rpc/get_collection_piece_details_v1",
+          "status": 200,
+          "elapsed_ms": 234,
+          "error_code": null
+        }
+      ]
+    }
+  ],
+  "source_files": {
+    "src/components/promob/PcpServerJobs.jsx": "77d93d70311ea5b3c65c9451276f9f5baf66aa12f673b41d101614f43ff4f93d",
+    "src/components/promob/PcpServerJobs.test.jsx": "14df61245b16e08f02c8cccacad5de60aa141cdcc6ed84f482cc6f0c3f6932cb",
+    "tests/durable-file-jobs/database.mjs": "ea36985dafa733fe553c0f66a2ac8b9b4d96ee8dae3b4329113e4a8a217e2078",
+    "tests/load/leoflow-durable-fault-probe.mjs": "04386a6541eb5532c0e797f90cce62a6b66bb33abfe71ff77dbbcc682b316525",
+    "supabase/migrations/20261030134618_consultation_readable_lots_plan_v2.sql": "2340e41a37a572f4b4d0f383873b2078fc267bd1cb4b45a4a4b32cec783360f2",
+    "supabase/migrations/20261030141636_consultation_readable_orders_plan_v2.sql": "6c32a90f93dee380d8bc6bd7d606427c205ae45a38fc9d0cf9e783def26f0bce"
+  },
+  "observed_auth_transport_issues": {
+    "count": 4,
+    "phase": "Before mutation RPCs during a previous read-only diagnostic run",
+    "cause": "Not determined; no saturation diagnosis inferred",
+    "mutation_retries": false,
+    "recovered_after_diagnostic_drain": true
+  },
+  "harness_review": {
+    "blocking_findings": [],
+    "reviewed": [
+      "tests/load/leoflow-capacity-app-fixture.mjs",
+      "tests/load/leoflow-capacity-pairing-sql.mjs",
+      "tests/load/leoflow-durable-plans.mjs",
+      "tests/load/leoflow-fixture-template.mjs",
+      "tests/load/leoflow-100-machines.mjs",
+      "tests/load/leoflow-synthetic-files.mjs"
+    ],
+    "limits": "Read-only source review; nominal runtime certification remains with its own workload artifacts."
+  }
+}

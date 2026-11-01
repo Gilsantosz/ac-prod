@@ -62,7 +62,9 @@ describe('Consulta de Lotes e Pedidos', () => {
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByRole('link', { name: 'Abrir na Rastreabilidade' })).toHaveAttribute('href', '/rastreabilidade?tab=search&q=00000002');
     expect(within(dialog).getAllByText('MOD.0002').length).toBeGreaterThan(0);
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    const close = within(dialog).getByRole('button', { name: 'Close' });
+    await waitFor(() => expect(getComputedStyle(close).pointerEvents).not.toBe('none'));
+    await userEvent.click(close);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Atualizar', exact: true }));
     expect(await screen.findByRole('heading', { name: 'Peça 00000002' })).toBeInTheDocument();

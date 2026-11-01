@@ -51,5 +51,3 @@ describe('five control pages use lightweight loading', () => {
     expect(screen.getByRole('button', { name: 'Fechar análise detalhada' })).toBeInTheDocument();
   });
 });
-
-

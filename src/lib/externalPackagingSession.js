@@ -1,6 +1,6 @@
 import { applyExternalPackagingChunk, loadExternalPackaging, stopExternalPackaging } from './externalPackagingService';
 import { invalidateExternalPackagingQueries } from './externalPackagingInvalidation.mjs';
-import { isExternalPackagingTransientFailure } from './externalPackagingRetry.mjs';
+import { externalPackagingRetryDelay, isExternalPackagingTransientFailure } from './externalPackagingRetry.mjs';
 import { sectorRuntime } from './sectorWorkspaceRuntime.mjs';
 
 const sessions = new Map();
@@ -27,6 +27,8 @@ const valid = (next, previous) => next && next.id === previous.id && next.total 
 export function createExternalPackagingSession({ apply = applyExternalPackagingChunk, get = loadExternalPackaging,
   stop = stopExternalPackaging, assertScope = assertExternalPackagingScope, refresh = invalidateExternalPackagingQueries,
   waitRetry = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds)),
+  random = Math.random, maxTotalRetries = 30, maxRetryWaitMs = 120000,
+  now = Date.now, maxPreparationCheckpoints = 100, maxPreparationMs = 120000,
   yieldControl = () => new Promise(resolve => setTimeout(resolve, 0)) } = {}) {
   let state = { status: 'idle', job: null, error: '', retrying: false, revision: 0 }, running = null, paused = false;
   const owner = {}, listeners = new Set();
@@ -63,7 +65,11 @@ export function createExternalPackagingSession({ apply = applyExternalPackagingC
     update({ status: 'running', job: initial, error: '', retrying: false, refreshFailed: false });
     running = (async () => {
       await Promise.resolve();
-      let job = initial, failures = 0;
+      let job = initial, failures = 0, totalRetries = 0, retryWaitMs = 0, preparationCheckpoints = 0, preparationStarted = null;
+      const preparationAdvanced = (next, previous) => Number.isSafeInteger(next.projection_prepared)
+        && Number.isSafeInteger(next.projection_remaining) && next.projection_prepared > Number(previous.projection_prepared ?? -1)
+        && next.projection_remaining >= 0 && next.projection_remaining < Number(previous.projection_remaining ?? 20001)
+        && next.projection_prepared + next.projection_remaining <= 20000;
       try {
         if (resume) job = await savedJob(initial, batchId, scope);
         update({ job });
@@ -75,24 +81,46 @@ export function createExternalPackagingSession({ apply = applyExternalPackagingC
           try { confirmed = await apply(previous.id, scope.sectorId); }
           catch (error) {
             assertScope(scope);
-            if (!isExternalPackagingTransientFailure(error) || failures >= 3) throw error;
-            failures += 1;
-            update({ retrying: true, retryAttempt: failures });
+            if (!isExternalPackagingTransientFailure(error)) throw error;
             // A lost response is reconciled against the same import before a
             // retry; no new preview/confirmation or duplicate import is created.
             job = await savedJob(previous, batchId, scope);
             update({ job });
             if (job.state !== 'applying') break;
             if (paused) { update({ status: 'paused' }); return job; }
-            await waitRetry([500, 1500, 3000][failures - 1]);
+            if (totalRetries >= maxTotalRetries) throw error;
+            totalRetries += 1;
+            // An authoritative receipt can prove progress even when its ACK
+            // was lost. That block needs no repeat or accumulated penalty.
+            if (job.processed > previous.processed || preparationAdvanced(job, previous)) {
+              failures = 0;
+              update({ retrying: false, retryAttempt: 0 });
+              await yieldControl();
+              continue;
+            }
+            if (failures >= 3) throw error;
+            failures += 1;
+            const delay = externalPackagingRetryDelay(failures, error, { random });
+            if (retryWaitMs + delay > maxRetryWaitMs) throw error;
+            retryWaitMs += delay;
+            update({ retrying: true, retryAttempt: failures });
+            await waitRetry(delay);
             assertScope(scope);
             continue;
           }
           assertScope(scope);
           if (!valid(confirmed, previous)) throw new Error('O servidor não confirmou o bloco da mesma conciliação. Atualize o progresso salvo.');
-          if (confirmed.state === 'applying' && confirmed.processed === previous.processed) throw new Error('O processamento não avançou. Atualize a conciliação e use Retomar processamento.');
+          if (confirmed.state === 'applying' && confirmed.processed === previous.processed) {
+            if (confirmed.preparing_projection !== true || !preparationAdvanced(confirmed, previous)) throw new Error('O processamento não avançou. Atualize a conciliação e use Retomar processamento.');
+            preparationStarted ??= now();
+            preparationCheckpoints += 1;
+            if (preparationCheckpoints > maxPreparationCheckpoints || now() - preparationStarted > maxPreparationMs) {
+              throw new Error('O preparo da consulta excedeu o orçamento desta execução. O progresso está salvo; consulte antes de retomar.');
+            }
+          }
           job = confirmed;
-          update({ job, retrying: false });
+          failures = 0;
+          update({ job, retrying: false, retryAttempt: 0 });
           if (paused && job.state === 'applying') { update({ status: 'paused' }); return job; }
           if (job.state === 'applying') await yieldControl();
         }

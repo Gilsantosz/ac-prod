@@ -6,6 +6,7 @@ import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { subscribeProductionRefresh } from '@/lib/productionRefreshTransport';
 import { scheduleCollectionQueryInvalidation } from '@/hooks/collectionQueryInvalidation';
 import { invalidateConsultationIdentifierReads } from '@/lib/consultationIdentifierReadCache';
+import { CONSULTATION_REVISION_QUERY_ROOT, createConsultationRevisionInvalidator } from '@/lib/consultationResourceInvalidation.mjs';
 import {
   PRODUCTION_TABLE_QUERY_KEYS as TABLE_TO_QUERY_KEYS,
   PRODUCTION_REALTIME_TABLES as REALTIME_TABLES,
@@ -27,6 +28,9 @@ export function useProductionRealtimeSync(options = {}) {
   useEffect(() => {
     if (!enabled) return undefined;
     let disposed = false;
+    const invalidateConsultationRevision = createConsultationRevisionInvalidator({
+      queryClient, getScope: getWorkspaceContext, enqueue: scheduleCollectionQueryInvalidation,
+    });
     const triggerInvalidate = (queryKey, eventCell = null, eventMachine = null, eventOperator = null, forceRefresh = false) => {
       if (disposed) return;
       const scoped = ['stageReadings', 'collection-kpis'].includes(queryKey[0]);
@@ -37,22 +41,31 @@ export function useProductionRealtimeSync(options = {}) {
       ) : queryKey[0] === 'operator-shift-kpis' ? (query) => (
         !eventOperator || query.queryKey?.[1] === eventOperator
       ) : undefined;
-      scheduleCollectionQueryInvalidation(queryClient, { queryKey, predicate, forceRefresh },
+      scheduleCollectionQueryInvalidation(queryClient, { queryKey, predicate, forceRefresh, skipRevisionManagedConsultation: true },
         JSON.stringify([queryKey, eventCell, eventMachine, eventOperator]));
     };
     const recoverAllActive = ({untrackedOnly=false}={}) => {
-      PRODUCTION_RECOVERY_QUERY_KEYS.forEach(queryKey => scheduleCollectionQueryInvalidation(queryClient,
-        { queryKey, recoveryOnly: true, untrackedOnly }, JSON.stringify(['recovery', queryKey,untrackedOnly])));
+      PRODUCTION_RECOVERY_QUERY_KEYS.forEach(queryKey => {
+        if (queryKey[0] === CONSULTATION_REVISION_QUERY_ROOT) {
+          invalidateConsultationRevision(null, { recoveryOnly: true, untrackedOnly });
+          return;
+        }
+        scheduleCollectionQueryInvalidation(queryClient,
+          { queryKey, recoveryOnly: true, untrackedOnly, skipRevisionManagedConsultation: true }, JSON.stringify(['recovery', queryKey,untrackedOnly]));
+      });
     };
     const revisionRecovery = createProductionRevisionRecovery({
       getScope: getWorkspaceContext,
       readRevision: async signal => { const {data,error}=await supabase.rpc('get_production_refresh_revision_v1').abortSignal(signal);if(error)throw error;return data; },
       onFallback: recoverAllActive,
-      onTables: tables => { if(tables===null){PRODUCTION_RECOVERY_QUERY_KEYS.forEach(queryKey=>scheduleCollectionQueryInvalidation(queryClient,{queryKey,revisionTrackedOnly:true,forceRefresh:true},JSON.stringify(['initial-revision',queryKey])));return;}
+      onTables: tables => { if(tables===null){PRODUCTION_RECOVERY_QUERY_KEYS.forEach(queryKey=>{
+        if(queryKey[0]===CONSULTATION_REVISION_QUERY_ROOT){invalidateConsultationRevision(null,{revisionTrackedOnly:true,forceRefresh:true});return;}
+        scheduleCollectionQueryInvalidation(queryClient,{queryKey,revisionTrackedOnly:true,forceRefresh:true,skipRevisionManagedConsultation:true},JSON.stringify(['initial-revision',queryKey]));
+      });return;}
         if (tables.some(table => CONSULTATION_IDENTIFIER_TABLES.has(table))) invalidateConsultationIdentifierReads();
         // A remote revision obeys each projection's refresh budget. Explicit
         // local mutations/manual refresh still invalidate their own queries.
-        tables.forEach(table=>(TABLE_TO_QUERY_KEYS[table]||[]).forEach(key=>triggerInvalidate(key))); },
+        tables.forEach(table=>{invalidateConsultationRevision({table});(TABLE_TO_QUERY_KEYS[table]||[]).forEach(key=>triggerInvalidate(key));}); },
     });
     const recovery = startProductionRealtimeRecovery(revisionRecovery.check);
 
@@ -78,6 +91,7 @@ export function useProductionRealtimeSync(options = {}) {
       if (cellName && eventCell && String(eventCell).toLowerCase() !== String(cellName).toLowerCase()) return;
       const eventMachine = newRow.machine_id || oldRow.machine_id;
       if (machineId && eventMachine && String(eventMachine) !== String(machineId)) return;
+      invalidateConsultationRevision(payload);
       // Always refetch the existing scoped query. Injecting a row into a generic
       // cache key can leak it across filters or count an UPDATE as new production.
       queryKeys.forEach(queryKey => {

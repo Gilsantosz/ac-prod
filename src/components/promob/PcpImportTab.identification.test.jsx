@@ -75,4 +75,3 @@ it('retomada conhecida não libera códigos pertencentes a outro lote',async()=>
  expect(screen.getByRole('button',{name:/Importar 1 Arquivo.*0 Peças/})).toBeDisabled();
  expect(mock.rpc).not.toHaveBeenCalled();
 });
-

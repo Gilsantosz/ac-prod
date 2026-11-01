@@ -1,0 +1,32 @@
+{
+  "recorded_at": "2026-10-30T17:12:55.222Z",
+  "head": "da129081615001e52cdbd4b89c2881c50c9759da",
+  "parent": "8484027323af745fa3ae0d61db4d22b8e112f627",
+  "main_verified_before_commit": "5fa718bd15f7b7fa84b07c24dd57dbca51c7f38a",
+  "files_changed": [
+    ".github/workflows/deploy.yml"
+  ],
+  "scope": "GHA Linux runner setup only; no product/harness guards, fixture, App, SQL, secrets or feature flag change",
+  "fix": {
+    "linux_only": true,
+    "immediately_before_harness": true,
+    "command": "sudo install -d -m 0700 -o \"$(id -u)\" -g \"$(id -g)\" /private/tmp",
+    "executed_on_local_mac": false
+  },
+  "failure_evidence": "/private/tmp/leoflow-ci-private-tmp-failure-evidence.json",
+  "validation": {
+    "yaml_parse_and_ast": "PASS",
+    "bash_syntax": "PASS",
+    "collection_static_audit": "PASS",
+    "node_tests": {
+      "pass": 62,
+      "fail": 0,
+      "skipped": 0,
+      "duration_ms": 10557.42854
+    },
+    "git_diff_check": "PASS",
+    "git_cached_diff_check": "PASS"
+  },
+  "remote_ci_retest_required": true,
+  "pushed": false
+}

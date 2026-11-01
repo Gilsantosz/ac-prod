@@ -1,0 +1,27 @@
+[
+  {
+    "identity": "current_profile_has_global_cell_access()",
+    "md5": "7db4f3ab0dc61effb002c24450ce1a60",
+    "definition": "CREATE OR REPLACE FUNCTION public.current_profile_has_global_cell_access()\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\n  SELECT CASE WHEN NOT private.sector_access_is_enforced() THEN private.sector_legacy_current_profile_has_global_cell_access() ELSE private.sector_is_admin() END;\n$function$\n"
+  },
+  {
+    "identity": "current_profile_readable_order_ids()",
+    "md5": "6f6f3236ed771a5c1b605e7d04c658a2",
+    "definition": "CREATE OR REPLACE FUNCTION public.current_profile_readable_order_ids()\n RETURNS SETOF uuid\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public'\nAS $function$\nDECLARE allowed_cells text[]; allowed_lots uuid[];\nBEGIN\n  IF (SELECT auth.uid()) IS NULL THEN RETURN; END IF;\n  IF public.current_profile_has_global_cell_access() THEN\n    RETURN QUERY SELECT id FROM sector_workspace.production_orders;\n    RETURN;\n  END IF;\n  allowed_cells := ARRAY(SELECT private.current_profile_authorized_cells());\n  allowed_lots := ARRAY(SELECT public.current_profile_readable_lot_ids());\n  RETURN QUERY EXECUTE $scope$\n    WITH allowed AS MATERIALIZED (SELECT unnest($1::text[]) AS name),\n    allowed_lots AS MATERIALIZED (SELECT unnest($2::uuid[]) AS id),\n    accessible AS (\n      SELECT entry.production_order_id AS id FROM sector_workspace.production_entries entry\n      JOIN allowed ON allowed.name=entry.cell\n      UNION\n      SELECT coalesce(lot.production_order_id,lot.order_id) FROM sector_workspace.production_lots lot\n      JOIN allowed_lots ON allowed_lots.id=lot.id\n    )\n    SELECT orders.id FROM sector_workspace.production_orders orders JOIN accessible ON accessible.id=orders.id\n  $scope$ USING allowed_cells,allowed_lots;\nEND;\n$function$\n"
+  },
+  {
+    "identity": "private.current_profile_authorized_cells()",
+    "md5": "6a79840a966c5cd53b8610f9bc740f54",
+    "definition": "CREATE OR REPLACE FUNCTION private.current_profile_authorized_cells()\n RETURNS SETOF text\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\nSELECT DISTINCT c.name FROM public.cells c JOIN public.sector_cells sc ON sc.cell_id=c.id JOIN public.sectors s ON s.id=sc.sector_id AND s.active WHERE private.sector_can_read(s.id) AND (private.ws_requested_sector() IS NULL OR s.id=private.ws_requested_sector()); $function$\n"
+  },
+  {
+    "identity": "private.sector_is_admin()",
+    "md5": "17ed9c5caee1bdc0ea8a19a82fba5a68",
+    "definition": "CREATE OR REPLACE FUNCTION private.sector_is_admin()\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog'\nAS $function$\n  SELECT coalesce((SELECT p.active IS TRUE AND p.role='admin'\n    FROM public.profiles p WHERE p.id=(SELECT auth.uid())),false);\n$function$\n"
+  },
+  {
+    "identity": "private.sector_legacy_current_profile_has_global_cell_access()",
+    "md5": "6814d91f0bd38fa500c573d0dce737e7",
+    "definition": "CREATE OR REPLACE FUNCTION private.sector_legacy_current_profile_has_global_cell_access()\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public'\nAS $function$\n  SELECT COALESCE((\n    SELECT\n      profile.active IS DISTINCT FROM false\n      AND (\n        profile.role = 'admin'\n        OR (\n          profile.role IS DISTINCT FROM 'operator'\n          AND COALESCE(array_length(profile.managed_cells, 1), 0) = 0\n          AND NULLIF(btrim(profile.cell), '') IS NULL\n        )\n      )\n    FROM public.profiles profile\n    WHERE profile.id = (SELECT auth.uid())\n  ), false);\n$function$\n"
+  }
+]

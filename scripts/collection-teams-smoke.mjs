@@ -114,4 +114,3 @@ try {
  await writeFile(path.join(artifacts,'results.json'),JSON.stringify({passed:true,scenarios:results},null,2));console.log('COLLECTION_TEAMS_BROWSER_PASS',results.length);
 }catch(error){if(page&&!page.isClosed())await capture('failure').catch(()=>{});throw error;}
 finally{await browser?.close();if(server)await new Promise(resolve=>server.close(resolve));await rm(root,{recursive:true,force:true});}
-

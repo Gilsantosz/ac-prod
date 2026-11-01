@@ -356,5 +356,3 @@ export default function PcpImagesPanel({ preview, images, setImages, busy, onBus
     </details>}
   </>;
 }
-
-

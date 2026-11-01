@@ -86,7 +86,7 @@ export default defineConfig(() => {
       },
       VitePWA({
         strategies: 'injectManifest',
-        srcDir: 'src',
+        srcDir: path.join(__dirname, 'src'),
         filename: 'sw.js',
         devOptions: { enabled: false },
         registerType: 'autoUpdate',

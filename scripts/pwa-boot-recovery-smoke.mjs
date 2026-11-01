@@ -126,18 +126,32 @@ try {
     }));
     activeOut = v2;
     await page.evaluate(async () => {
-      window.upgradeClaimed = new Promise(resolve => navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true }));
-      await (await navigator.serviceWorker.getRegistration('/')).update();
-      await window.upgradeClaimed;
+      window.originalMountedController = navigator.serviceWorker.controller;
+      window.mountedControllerChanges = 0;
+      navigator.serviceWorker.addEventListener('controllerchange', () => { window.mountedControllerChanges += 1; });
+      const registration = await navigator.serviceWorker.getRegistration('/');
+      window.readMountedWaitingState = () => {
+        if (registration.waiting?.state !== 'installed') return false;
+        return {
+          waiting_installed: true,
+          waiting_is_new: registration.waiting !== window.originalMountedController,
+          original_controller_preserved: navigator.serviceWorker.controller === window.originalMountedController,
+          controller_changes: window.mountedControllerChanges,
+        };
+      };
+      await registration.update();
     });
+    const updateState = await (await page.waitForFunction(() => window.readMountedWaitingState(), null, { timeout: 20000 })).jsonValue();
+    assert.deepEqual(updateState, { waiting_installed: true, waiting_is_new: true, original_controller_preserved: true, controller_changes: 0 });
     assert.equal(await page.locator('#version').innerText(), 'Version 1');
     assert.equal(await page.locator('#collection').inputValue(), '09907624');
+    assert.deepEqual(await page.evaluate(() => ({ original_controller_preserved: navigator.serviceWorker.controller === window.originalMountedController, controller_changes: window.mountedControllerChanges })), { original_controller_preserved: true, controller_changes: 0 });
     await page.goto(origin + '/consulta-pedidos');
     assert.equal(await page.locator('#version').innerText(), 'Version 2');
     assert.equal(await page.evaluate(() => localStorage.getItem('auth-fixture')), 'preserved');
     const pending = await page.evaluate(() => new Promise(resolve => { const request = indexedDB.open('pwa-synthetic-pending', 1); request.onsuccess = () => { const db = request.result; const value = db.transaction('queue').objectStore('queue').get('pending'); value.onsuccess = () => { db.close(); resolve(value.result); }; }; }));
     assert.equal(pending, '09907624');
-    await context.close(); return { no_form_reload: true, auth_preserved: true, pending_preserved: true, next_navigation_version: 2 };
+    await context.close(); return { no_form_reload: true, ...updateState, auth_preserved: true, pending_preserved: true, next_navigation_version: 2 };
   });
 
   await check('rejects an upgrade whose JS precache returns SPA HTML 200, retaining the working controller', async () => {

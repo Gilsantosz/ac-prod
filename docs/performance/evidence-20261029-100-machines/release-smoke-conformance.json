@@ -1,0 +1,158 @@
+{
+  "recorded_at": "2026-10-30T17:27:48.707Z",
+  "head": "333e5c7591275b17acad055266c58d5a040904a4",
+  "parent": "12dc286fb452955281a7221568bff4472f2941b4",
+  "main_verified_before_commit": "5fa718bd15f7b7fa84b07c24dd57dbca51c7f38a",
+  "files_changed": [
+    "scripts/gamification-theme-smoke.mjs",
+    "scripts/pwa-boot-recovery-smoke.mjs"
+  ],
+  "validation": {
+    "gamification": {
+      "passed": true,
+      "scenarios": [
+        {
+          "width": 390,
+          "theme": "light",
+          "independentCaches": 2,
+          "updatedGoal": 200,
+          "preservedProduction": 100,
+          "attainment": 50,
+          "recalculatedPoints": 40,
+          "decimal": 12.75,
+          "excel": true,
+          "permissionFailure": true,
+          "participantRanking": true,
+          "singleChartPoint": true,
+          "monthMenu": true
+        },
+        {
+          "width": 390,
+          "theme": "dark",
+          "independentCaches": 2,
+          "updatedGoal": 200,
+          "preservedProduction": 100,
+          "attainment": 50,
+          "recalculatedPoints": 40,
+          "decimal": 12.75,
+          "excel": true,
+          "permissionFailure": true,
+          "participantRanking": true,
+          "singleChartPoint": true,
+          "monthMenu": true
+        },
+        {
+          "width": 1280,
+          "theme": "light",
+          "independentCaches": 2,
+          "updatedGoal": 200,
+          "preservedProduction": 100,
+          "attainment": 50,
+          "recalculatedPoints": 40,
+          "decimal": 12.75,
+          "excel": true,
+          "permissionFailure": true,
+          "participantRanking": true,
+          "singleChartPoint": true,
+          "monthMenu": true
+        },
+        {
+          "width": 1280,
+          "theme": "dark",
+          "independentCaches": 2,
+          "updatedGoal": 200,
+          "preservedProduction": 100,
+          "attainment": 50,
+          "recalculatedPoints": 40,
+          "decimal": 12.75,
+          "excel": true,
+          "permissionFailure": true,
+          "participantRanking": true,
+          "singleChartPoint": true,
+          "monthMenu": true
+        }
+      ],
+      "goal_writes": 4,
+      "production_writes": 0,
+      "results": "/private/tmp/leoflow-release-smoke-conformance/gamification-theme/results.json"
+    },
+    "pwa_boot": {
+      "passed": true,
+      "cases": [
+        {
+          "name": "fresh HTML, visited/unvisited offline navigation and bounded cold navigation",
+          "passed": true,
+          "detail": {
+            "offline_visited": true,
+            "offline_unvisited": true,
+            "cold_timeout_ms": 4036
+          }
+        },
+        {
+          "name": "failed entry module recovers through the independent bootstrap and updates the old controller",
+          "passed": true,
+          "detail": {
+            "broken_module_mime_reproduced": true,
+            "empty_collection_boot_recovered": true
+          }
+        },
+        {
+          "name": "mounted collection retains input, login fixture and pending IndexedDB during update; next navigation is fresh",
+          "passed": true,
+          "detail": {
+            "no_form_reload": true,
+            "waiting_installed": true,
+            "waiting_is_new": true,
+            "original_controller_preserved": true,
+            "controller_changes": 0,
+            "auth_preserved": true,
+            "pending_preserved": true,
+            "next_navigation_version": 2
+          }
+        },
+        {
+          "name": "rejects an upgrade whose JS precache returns SPA HTML 200, retaining the working controller",
+          "passed": true,
+          "detail": {
+            "installation": "redundant",
+            "same_controller": true,
+            "invalid_cached_js": []
+          }
+        },
+        {
+          "name": "build base /ac-prod/ registers its worker and opens an uncached route offline",
+          "passed": true,
+          "detail": {
+            "base_scope": "/ac-prod/",
+            "offline_fallback": true
+          }
+        }
+      ],
+      "results": "/private/tmp/leoflow-release-smoke-conformance/pwa-boot-sync-poll/pwa-boot-recovery-results.json"
+    },
+    "node_syntax": "PASS",
+    "eslint": "PASS",
+    "secretlint": "PASS",
+    "collection_static_audit": "PASS",
+    "git_diff_and_cached_check": "PASS"
+  },
+  "preserved": {
+    "app_sql_sw_runtime_and_config_unchanged": true,
+    "sw_sha256": "4acfe4d19e3d7565c532f4278d7aab5756c3e3dc70f8efb515308be805896d96",
+    "goal_assertions_and_indices_preserved": true,
+    "pwa_no_forced_skip_waiting": true,
+    "pwa_deadline_ms": 20000
+  },
+  "script_hashes": {
+    "gamification": "8c2bd6a2c9870eb7cf93314b7be3d9b224607c3d58df278346dfd524ca4629cf",
+    "pwa": "81df29eeb71b98fb3bbfe1a6f66536c959f32be0274ea9fbe48bfa0b29bb0e21"
+  },
+  "previous_attempts_preserved": [
+    "/private/tmp/leoflow-release-pwa-smokes/validation.json",
+    "/private/tmp/leoflow-release-smoke-conformance/pwa-boot-recovery.log",
+    "/private/tmp/leoflow-release-smoke-conformance/pwa-boot-atomic.log"
+  ],
+  "notes": "Async Playwright polling predicates were replaced by synchronous reads of the captured registration; first two failures preserved, no SW or runtime change.",
+  "pushed": false,
+  "remote_ci_required": true
+}

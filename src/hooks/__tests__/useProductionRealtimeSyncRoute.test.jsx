@@ -76,6 +76,7 @@ describe('useProductionRealtimeSync por rota', () => {
     const refreshes = mocks.scheduleInvalidation.mock.calls.map(([, filter]) => filter);
     expect(refreshes.some(filter => filter.queryKey[0] === 'order-consultation')).toBe(true);
     expect(refreshes.every(filter => filter.forceRefresh === false)).toBe(true);
+    expect(refreshes.every(filter => filter.skipRevisionManagedConsultation === true)).toBe(true);
     unmount();
   });
   it('invalida identificadores após mudanças relevantes sem limpar por uma coleta não relacionada', () => {

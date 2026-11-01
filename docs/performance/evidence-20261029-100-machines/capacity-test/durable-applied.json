@@ -1,0 +1,58 @@
+{
+  "project_ref": "smnsihksrhzbkhcbdjfu",
+  "migration_file": "20261030024759_durable_file_jobs_v1.sql",
+  "sha256": "250cbe29cc53e2491b6d2c7708678b699225fd687819d77b05fea456784b83de",
+  "rollback_sha256": "8af233db6cd223aebe5f907c3767963f8f98dc47c30234a444ffbce0ad5cee3c",
+  "application": "success",
+  "rollback_preflight": "passed_in_transaction",
+  "rollback_restores_exact_historical_invalid_status_seal": true,
+  "legacy_status_contract_after_apply": true,
+  "legacy_details_contract_after_apply": true,
+  "private_context_trusted": true,
+  "consumer_enabled_after_apply": false,
+  "external_enabled_after_apply": false,
+  "pcp_enabled_after_apply": false,
+  "local_sql_checks": 139,
+  "local_sql_matrices": 14,
+  "production_applied": false,
+  "followup_migrations": [
+    {
+      "file": "20261030034415_durable_worker_principal_dependencies_v1.sql",
+      "sha256": "4370066b1b2e768aae75b993637fc890a4c450e406575c4c813c959d6edf13de",
+      "live_version": "20261030035013",
+      "name": "durable_worker_principal_dependencies_v1",
+      "application": "success",
+      "sql_checks": 143,
+      "repairs": "Real headless authorization dependencies and auth.uid-first precedence"
+    },
+    {
+      "file": "20261030035611_durable_job_audit_history_v1.sql",
+      "sha256": "b1aeeb500f05816aa91df1f7803d0245a4755ada42a8127d4ce9dee09eab401c",
+      "live_version": "20261030133256",
+      "name": "durable_job_audit_history_v1",
+      "application": "success",
+      "sql_checks": 173,
+      "repairs": "Private authoritative event history and sanitized audit mirror"
+    }
+  ],
+  "live_executor_after_followups": {
+    "external_enabled": true,
+    "pcp_enabled": true,
+    "consumer_enabled": true,
+    "max_global": 2,
+    "max_per_class": 1,
+    "cron_lanes": 2,
+    "pending_jobs_on_resume": 0
+  },
+  "real_pcp_canary": {
+    "jobs": 3,
+    "pieces_per_job": 6,
+    "completed_pieces": 18,
+    "attempts_per_job": 2,
+    "initial_error": "42501",
+    "recovery": "Explicit authenticated resume after dependency fix",
+    "preserves_original_attempt_receipts": true,
+    "capacity_measurement": false
+  },
+  "capacity_certified": false
+}

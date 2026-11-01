@@ -429,4 +429,3 @@ test('Gamificação permanece legível no celular e no modo escuro', async ({
     page.getByRole('table', { name: 'Ranking de metas vigentes' }),
   ).toContainText('100%');
 });
-

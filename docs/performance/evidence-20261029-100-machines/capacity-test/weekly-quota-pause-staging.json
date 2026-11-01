@@ -1,0 +1,14 @@
+{
+  "project_ref": "smnsihksrhzbkhcbdjfu",
+  "read_only": true,
+  "production_writes": false,
+  "checked_at": "2026-10-30T16:43:54.794474+00:00",
+  "status_contract": true,
+  "context_contract": true,
+  "details_contract": true,
+  "synthetic_jobs_by_state": {
+    "completed": 20
+  },
+  "current_synthetic_leases": 0,
+  "accepted_nonterminal_synthetic": 0
+}

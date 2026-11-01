@@ -1,0 +1,8 @@
+{
+  "native_cache_mechanism": "PASS",
+  "checks": 41,
+  "engine": "isolated native PostgreSQL17",
+  "productionWrites": false,
+  "remoteCalls": 0,
+  "scope": "Two connections and synthetic Auth contexts; captured workspace functions, simplified public cell policy. Real complete RLS cohort proof and auxiliary closure remain separate gates."
+}

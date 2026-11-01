@@ -744,4 +744,3 @@ test('múltiplas estações isolam contexto, sincronizam lotes e não duplicam f
     await Promise.allSettled([corteContext.close(), bordoContext.close()]);
   }
 });
-

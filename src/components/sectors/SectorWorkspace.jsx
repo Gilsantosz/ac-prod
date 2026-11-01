@@ -150,8 +150,8 @@ export function SectorSwitcher({ floating = false, compact = false, iconOnly = f
   </div>;
 }
 function ScopedRealtime() {
-  usePeopleDataSync();
   const location = useLocation();
+  usePeopleDataSync({ realtimeEnabled: shouldEnableGlobalProductionRealtime(location.pathname, location.search) });
   useProductionRealtimeSync({ enabled: shouldEnableGlobalProductionRealtime(location.pathname, location.search) });
   return null;
 }

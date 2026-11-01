@@ -1,0 +1,33 @@
+{
+  "source_file": "20261030141636_consultation_readable_orders_plan_v2.sql",
+  "sha256": "6c32a90f93dee380d8bc6bd7d606427c205ae45a38fc9d0cf9e783def26f0bce",
+  "preflight_rollback": {
+    "source_md5": "6dbd4da490f2dee42cb2fd3b160440e6",
+    "preflight_rolled_back": true,
+    "worker_contract": true,
+    "status_contract": true,
+    "details_contract": true
+  },
+  "applied": {
+    "checked_at": "2026-10-30 14:20:25.329661+00",
+    "source_md5": "836bc024187e84f60406bbcbe28973ab",
+    "definition_md5": "47223a926cb11f49f61f433b82fbe3eb",
+    "configuration": [
+      "search_path=pg_catalog, public",
+      "plan_cache_mode=force_generic_plan"
+    ],
+    "worker_contract": true,
+    "status_contract": true,
+    "details_contract": true,
+    "all20_journal_entries_unchanged": true,
+    "migration": {
+      "name": "consultation_readable_orders_plan_v2",
+      "version": "20261030142023"
+    }
+  },
+  "semantic_checks": 62,
+  "integrated_checks": 204,
+  "integrated_matrices": 19,
+  "rollback_chain": "monitor -> orders -> lots -> 35611 -> 34415 -> 24759",
+  "preserved": "All20 function-journal entries, history, effects, receipts, Auth.uid NULL behavior and privileges."
+}

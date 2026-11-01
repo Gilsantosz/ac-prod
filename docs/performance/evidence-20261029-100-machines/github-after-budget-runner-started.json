@@ -1,0 +1,21 @@
+{
+  "verified_at": "2026-10-30T16:54:44Z",
+  "source_sha": "cc50b9b2ee5cefcb6d059d4129834785997b885a",
+  "run_id": 41089852535,
+  "contract_job_id": 124194973079,
+  "contract_conclusion": "success",
+  "real_steps_executed": [
+    "Set up job",
+    "Checkout",
+    "Auditar coleta r\u00e1pida, Realtime, reposi\u00e7\u00e3o e workflow",
+    "Post Checkout",
+    "Complete job"
+  ],
+  "quality_job_id": 124195045189,
+  "quality_status": "in_progress",
+  "lint_conclusion": "success",
+  "typecheck_status": "in_progress",
+  "release_approved": false,
+  "current_head_validation_still_required": true,
+  "financial_values_excluded": true
+}

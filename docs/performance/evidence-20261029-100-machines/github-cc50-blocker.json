@@ -1,0 +1,17 @@
+{
+  "verified_at": "2026-10-30T16:36:14.069Z",
+  "source_sha": "cc50b9b2ee5cefcb6d059d4129834785997b885a",
+  "run_id": 41089852535,
+  "job_id": 124180577309,
+  "job_name": "Contrato estático do rollout",
+  "conclusion": "failure",
+  "runner_name": "",
+  "step_count": 0,
+  "annotations": [
+    {
+      "level": "failure",
+      "message": "The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings"
+    }
+  ],
+  "release_approved": false
+}

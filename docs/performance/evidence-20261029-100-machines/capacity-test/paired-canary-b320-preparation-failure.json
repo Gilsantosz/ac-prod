@@ -1,0 +1,24 @@
+{
+  "format": "leoflow-paired-preparation-failure-v1",
+  "recorded_at": "2026-10-30T14:37:06Z",
+  "project_ref": "smnsihksrhzbkhcbdjfu",
+  "source_sha": "b3205cd8d76a5973b3083f89d8372796078fdd76",
+  "fixture_id": "cap100-20261030-run1-cnry01",
+  "arrival_key": "nominal-p1-n0001",
+  "phase": "creating_batch",
+  "http_status": 400,
+  "batch_id": null,
+  "job_id": null,
+  "original_path": "cap100-20261030-run1-cnry01/nominal-p1-n0001/composition.tsv",
+  "canonical_prerequisite": "create_pcp_import_batch verifies an existing productive-backups object owned by auth.uid() before inserting its batch",
+  "reconciliation": {
+    "exact_batches": 0,
+    "exact_storage_objects": 0,
+    "exact_jobs": 0,
+    "method": "single read-only SQL query, exact original path"
+  },
+  "automatic_mutation_retry": false,
+  "load_started": false,
+  "industrial_effects": 0,
+  "outcome": "Preparation failed; diary and generated private files preserved. No integration or capacity pass."
+}

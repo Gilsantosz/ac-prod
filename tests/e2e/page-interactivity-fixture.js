@@ -117,4 +117,3 @@ export async function pageInteractivityFixture(page, baseURL) {
   await choosePcpSector(page,LSM);
   return { ...state, ...fence, businessWrites, extraReads };
 }
-

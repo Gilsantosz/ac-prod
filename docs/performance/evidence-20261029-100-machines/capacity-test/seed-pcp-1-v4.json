@@ -1,0 +1,252 @@
+{
+  "project_ref": "smnsihksrhzbkhcbdjfu",
+  "run_tag": "cap100-20261030-run1",
+  "actor_alias": "pcp-1",
+  "sector_id": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+  "original_sha256": "c4a60cea43d0b34cf9630643581f602184adbd15462b539c181ea48fc5cca229",
+  "request_key": "13101801-37a2-49e8-b509-0502e30121b0",
+  "batch_id": "d457d08f-52a1-4685-98c4-2dd293981fb2",
+  "success": true,
+  "phase": "processed",
+  "production_writes": false,
+  "elapsed_ms": 52728,
+  "requests": 23,
+  "request_bytes": 1239135,
+  "response_bytes": 6328,
+  "error_code": null,
+  "server_code": null,
+  "operations": [
+    {
+      "name": "archive-pcp-original",
+      "started": true,
+      "finished": true,
+      "success": true,
+      "requestBytes": 228756,
+      "responseBytes": 146,
+      "latencyMs": 208.1669169999999,
+      "status": 200
+    },
+    {
+      "name": "create_pcp_import_batch",
+      "started": true,
+      "finished": true,
+      "success": true,
+      "requestBytes": 251,
+      "responseBytes": 1617,
+      "latencyMs": 147.05661600000008,
+      "status": 200
+    },
+    {
+      "name": "canonical-pcp-fixture-commit",
+      "started": true,
+      "finished": true,
+      "success": true,
+      "requestBytes": 50325,
+      "responseBytes": 217,
+      "latencyMs": 2354.6051239999997,
+      "status": 200
+    },
+    {
+      "name": "canonical-pcp-fixture-commit",
+      "started": true,
+      "finished": true,
+      "success": true,
+      "requestBytes": 50003,
+      "responseBytes": 219,
+      "latencyMs": 2232.959651,
+      "status": 200
+    },
+    {
+      "name": "canonical-pcp-fixture-commit",
+      "started": true,
+      "finished": true,
+      "success": true,
+      "requestBytes": 50542,
+      "responseBytes": 219,
+      "latencyMs": 2392.6211839999996,
+      "status": 200
+    },
+    {
+      "name": "canonical-pcp-fixture-commit",
+      "started": true,
+      "finished": true,
+      "success": true,
+      "requestBytes": 50542,
+      "responseBytes": 219,
+      "latencyMs": 2510.591999,
+      "status": 200
+    },
+    {
+      "name": "canonical-pcp-fixture-commit",
+      "started": true,
+      "finished": true,
+      "success": true,
+      "requestBytes": 50542,
+      "responseBytes": 219,
+      "latencyMs": 2377.992248999999,
+      "status": 200
+    },
+    {
+      "name": "canonical-pcp-fixture-commit",
+      "started": true,
+      "finished": true,
+      "success": true,
+      "requestBytes": 50542,
+      "responseBytes": 219,
+      "latencyMs": 2395.288622,
+      "status": 200
+    },
+    {
+      "name": "canonical-pcp-fixture-commit",
+      "started": true,
+      "finished": true,
+      "success": true,
+      "requestBytes": 50542,
+      "responseBytes": 219,
+      "latencyMs": 2529.0442699999985,
+      "status": 200
+    },
+    {
+      "name": "canonical-pcp-fixture-commit",
+      "started": true,
+      "finished": true,
+      "success": true,
+      "requestBytes": 50542,
+      "responseBytes": 219,
+      "latencyMs": 2779.8570960000034,
+      "status": 200
+    },
+    {
+      "name": "canonical-pcp-fixture-commit",
+      "started": true,
+      "finished": true,
+      "success": true,
+      "requestBytes": 50542,
+      "responseBytes": 219,
+      "latencyMs": 2510.2065779999975,
+      "status": 200
+    },
+    {
+      "name": "canonical-pcp-fixture-commit",
+      "started": true,
+      "finished": true,
+      "success": true,
+      "requestBytes": 50542,
+      "responseBytes": 219,
+      "latencyMs": 2441.9129790000006,
+      "status": 200
+    },
+    {
+      "name": "canonical-pcp-fixture-commit",
+      "started": true,
+      "finished": true,
+      "success": true,
+      "requestBytes": 50542,
+      "responseBytes": 219,
+      "latencyMs": 2491.1277489999993,
+      "status": 200
+    },
+    {
+      "name": "canonical-pcp-fixture-commit",
+      "started": true,
+      "finished": true,
+      "success": true,
+      "requestBytes": 50542,
+      "responseBytes": 219,
+      "latencyMs": 2492.146486999998,
+      "status": 200
+    },
+    {
+      "name": "canonical-pcp-fixture-commit",
+      "started": true,
+      "finished": true,
+      "success": true,
+      "requestBytes": 50542,
+      "responseBytes": 219,
+      "latencyMs": 2998.1526790000025,
+      "status": 200
+    },
+    {
+      "name": "canonical-pcp-fixture-commit",
+      "started": true,
+      "finished": true,
+      "success": true,
+      "requestBytes": 50542,
+      "responseBytes": 219,
+      "latencyMs": 3072.8652520000032,
+      "status": 200
+    },
+    {
+      "name": "canonical-pcp-fixture-commit",
+      "started": true,
+      "finished": true,
+      "success": true,
+      "requestBytes": 50542,
+      "responseBytes": 219,
+      "latencyMs": 2711.3353260000004,
+      "status": 200
+    },
+    {
+      "name": "canonical-pcp-fixture-commit",
+      "started": true,
+      "finished": true,
+      "success": true,
+      "requestBytes": 50542,
+      "responseBytes": 219,
+      "latencyMs": 2962.5567900000024,
+      "status": 200
+    },
+    {
+      "name": "canonical-pcp-fixture-commit",
+      "started": true,
+      "finished": true,
+      "success": true,
+      "requestBytes": 50542,
+      "responseBytes": 219,
+      "latencyMs": 2766.3899010000023,
+      "status": 200
+    },
+    {
+      "name": "canonical-pcp-fixture-commit",
+      "started": true,
+      "finished": true,
+      "success": true,
+      "requestBytes": 50542,
+      "responseBytes": 219,
+      "latencyMs": 2688.667229999999,
+      "status": 200
+    },
+    {
+      "name": "canonical-pcp-fixture-commit",
+      "started": true,
+      "finished": true,
+      "success": true,
+      "requestBytes": 50542,
+      "responseBytes": 219,
+      "latencyMs": 2713.6357579999967,
+      "status": 200
+    },
+    {
+      "name": "canonical-pcp-fixture-commit",
+      "started": true,
+      "finished": true,
+      "success": true,
+      "requestBytes": 50586,
+      "responseBytes": 220,
+      "latencyMs": 2886.9762429999973,
+      "status": 200
+    },
+    {
+      "name": "canonical-pcp-fixture-readback",
+      "started": true,
+      "finished": true,
+      "success": true,
+      "requestBytes": 0,
+      "responseBytes": 186,
+      "latencyMs": 51.007096000001184,
+      "status": 200
+    }
+  ],
+  "original_pieces_expected": 1000,
+  "credentials_disclosed": false
+}

@@ -1,0 +1,72 @@
+{
+  "source_before": "333e5c7591275b17acad055266c58d5a040904a4",
+  "source_after": "cd780c33f601c49d3dc854ba19234a7ad95a77bd",
+  "repository": "Gilsantosz/ac-prod",
+  "remote": "https://github.com/Gilsantosz/ac-prod.git",
+  "branch": "codex/people-artifact-portability-20261030",
+  "worktree": "/private/tmp/leoflow-people-artifact-portability-20261030",
+  "modified_files": [
+    "tests/e2e/people-capacity.spec.js"
+  ],
+  "diff_stat": "cd780c3 test: use portable temporary paths for people screenshots\n tests/e2e/people-capacity.spec.js | 14 ++++++++------\n 1 file changed, 8 insertions(+), 6 deletions(-)",
+  "lint": {
+    "command": "npm run lint",
+    "exit_code": 0
+  },
+  "syntax": {
+    "command": "node --check tests/e2e/people-capacity.spec.js",
+    "exit_code": 0
+  },
+  "e2e": {
+    "command": "playwright test tests/e2e/people-capacity.spec.js --grep \"operational navigation (1440|390):\" --workers=1",
+    "passed": 2,
+    "failed": 0,
+    "elapsed_seconds": 20.8,
+    "base_url": "http://127.0.0.1:4189/ac-prod/",
+    "boundary": "Synthetic Supabase HTTP and WebSocket intercepted",
+    "log_path": "/private/tmp/leoflow-people-artifact-portability-e2e.log",
+    "existing_describe_csp_bypass": true,
+    "csp_behavior_changed_by_commit": false,
+    "production_csp_validated": false,
+    "additional_csp_run_executed": false
+  },
+  "remaining_private_or_tmp_literal": false,
+  "screenshots": [
+    {
+      "path": "/var/folders/bh/q19pn58573318j9snsn6zydw0000gp/T/leoflow-people-design/calendario-1440.png",
+      "exists": true,
+      "bytes": 429431
+    },
+    {
+      "path": "/var/folders/bh/q19pn58573318j9snsn6zydw0000gp/T/leoflow-people-design/capacidade-1440.png",
+      "exists": true,
+      "bytes": 364817
+    },
+    {
+      "path": "/var/folders/bh/q19pn58573318j9snsn6zydw0000gp/T/leoflow-people-design/ferias-1440.png",
+      "exists": true,
+      "bytes": 435176
+    },
+    {
+      "path": "/var/folders/bh/q19pn58573318j9snsn6zydw0000gp/T/leoflow-people-design/calendario-390.png",
+      "exists": true,
+      "bytes": 157987
+    },
+    {
+      "path": "/var/folders/bh/q19pn58573318j9snsn6zydw0000gp/T/leoflow-people-design/capacidade-390.png",
+      "exists": true,
+      "bytes": 150091
+    },
+    {
+      "path": "/var/folders/bh/q19pn58573318j9snsn6zydw0000gp/T/leoflow-people-design/ferias-390.png",
+      "exists": true,
+      "bytes": 161535
+    }
+  ],
+  "product_files_changed": false,
+  "assertions_changed": false,
+  "pushed": false,
+  "remote_mutations": false,
+  "clean": true,
+  "source_file_sha256": "65d3241f70b4a01c8f4b0b94798c9983fd1d4eaf20d1640a1203675f9f09094c"
+}

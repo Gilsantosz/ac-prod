@@ -355,4 +355,3 @@ describe('filtros conectados aos indicadores e gráficos', () => {
     expect(plotted[0].Corte).toBe(50);
   });
 });
-

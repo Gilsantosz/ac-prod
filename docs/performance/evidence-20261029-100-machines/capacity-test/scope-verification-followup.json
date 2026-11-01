@@ -1,0 +1,21 @@
+{
+  "project_ref": "smnsihksrhzbkhcbdjfu",
+  "run_tag": "cap100-20261030-run1",
+  "synthetic_sectors": 2,
+  "synthetic_cells": 8,
+  "verified_actor_classes": 1,
+  "checks": [
+    {
+      "alias": "reader-051",
+      "list_status": 200,
+      "list_error_code": null,
+      "own_context_status": 200,
+      "allowed_scope_matches": true,
+      "other_sector_status": 403,
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "production_writes": false,
+  "credentials_disclosed": false
+}

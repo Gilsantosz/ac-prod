@@ -217,13 +217,15 @@ export async function createOrderConsultationPdf(report, { logoDataUrl, loadDraw
   return doc;
 }
 
-export async function exportOrderConsultationPdf(input, { print = false } = {}) {
+export async function exportOrderConsultationPdf(input, { print = false, viewer: reservedViewer } = {}) {
   const assertWorkspace = beginWorkspaceExport();
   const context = getWorkspaceContext();
   if (context && (context.id !== input.sector?.id || context.generation !== input.sector?.generation)) throw workspaceError();
   const report = buildOrderConsultationReport(input);
   // Reserve the viewer synchronously while the click still authorizes a popup.
-  const viewer = print && typeof window !== 'undefined' ? window.open('about:blank', '_blank') : null;
+  const viewer = print ? reservedViewer === undefined
+    ? typeof window !== 'undefined' ? window.open('about:blank', '_blank') : null
+    : reservedViewer : null;
   try {
     if (viewer) {
       viewer.opener = null;

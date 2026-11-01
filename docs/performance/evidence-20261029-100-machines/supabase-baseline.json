@@ -1,0 +1,463 @@
+{
+  "project": {
+    "name": "ac-prod",
+    "ref": "uozuzdfvnufsjsonswag",
+    "region": "sa-east-1",
+    "status": "ACTIVE_HEALTHY",
+    "postgres": "17.6.1.127"
+  },
+  "roles": [
+    {
+      "role": "anon",
+      "config": [
+        "statement_timeout=3s"
+      ]
+    },
+    {
+      "role": "authenticated",
+      "config": [
+        "statement_timeout=8s"
+      ]
+    },
+    {
+      "role": "authenticator",
+      "config": [
+        "session_preload_libraries=supautils, safeupdate",
+        "statement_timeout=8s",
+        "lock_timeout=8s"
+      ]
+    }
+  ],
+  "session": {
+    "lock_timeout": "0",
+    "statement_timeout": "2min"
+  },
+  "functions": [
+    {
+      "name": "commit_pcp_import",
+      "config": [
+        "search_path=public",
+        "statement_timeout=55s"
+      ],
+      "schema": "public",
+      "arguments": "p_batch_id uuid, p_order_code text, p_lot_code text, p_customer text, p_project_name text, p_mapping_profile text, p_mapping_version integer, p_rows jsonb, p_finalize boolean",
+      "definition_md5": "c4827e064003b8308936db2221349085",
+      "security_definer": true
+    },
+    {
+      "name": "confirm_external_packaging_v1",
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "schema": "public",
+      "arguments": "p_import_id uuid, p_confirmation text",
+      "definition_md5": "8ad22d437412eeeceb252587e1f10efb",
+      "security_definer": false
+    },
+    {
+      "name": "get_general_lot_consultation_v1",
+      "config": [
+        "search_path=pg_catalog"
+      ],
+      "schema": "public",
+      "arguments": "p_batch_id uuid",
+      "definition_md5": "42f9a471bc731b4dbf0fe7c9919702cc",
+      "security_definer": false
+    }
+  ],
+  "checked_at": "2026-10-30T02:43:33.746595+00:00",
+  "extensions": [
+    {
+      "name": "pg_stat_statements",
+      "version": "1.11"
+    },
+    {
+      "name": "pg_cron",
+      "version": "1.6.4"
+    },
+    {
+      "name": "pg_net",
+      "version": "0.20.3"
+    },
+    {
+      "name": "pgmq",
+      "version": "1.5.1"
+    }
+  ],
+  "job_tables": [
+    {
+      "rls": true,
+      "table": "collection_immediate_release_snapshot_v1",
+      "schema": "private",
+      "estimated_rows": 1
+    },
+    {
+      "rls": true,
+      "table": "app_schema_releases",
+      "schema": "public",
+      "estimated_rows": -1
+    },
+    {
+      "rls": true,
+      "table": "job_run_details",
+      "schema": "cron",
+      "estimated_rows": 127188
+    },
+    {
+      "rls": true,
+      "table": "job",
+      "schema": "cron",
+      "estimated_rows": -1
+    },
+    {
+      "rls": true,
+      "table": "pcp_import_rows",
+      "schema": "public",
+      "estimated_rows": 33517
+    },
+    {
+      "rls": true,
+      "table": "report_jobs",
+      "schema": "public",
+      "estimated_rows": -1
+    },
+    {
+      "rls": false,
+      "table": "meta",
+      "schema": "pgmq",
+      "estimated_rows": -1
+    },
+    {
+      "rls": false,
+      "table": "q_collection_live_v3",
+      "schema": "pgmq",
+      "estimated_rows": 0
+    },
+    {
+      "rls": false,
+      "table": "a_collection_live_v3",
+      "schema": "pgmq",
+      "estimated_rows": 2935
+    },
+    {
+      "rls": true,
+      "table": "integration_inbox",
+      "schema": "public",
+      "estimated_rows": -1
+    },
+    {
+      "rls": false,
+      "table": "q_collection_replay_v3",
+      "schema": "pgmq",
+      "estimated_rows": -1
+    },
+    {
+      "rls": false,
+      "table": "a_collection_replay_v3",
+      "schema": "pgmq",
+      "estimated_rows": -1
+    },
+    {
+      "rls": false,
+      "table": "q_collection_projection_v3",
+      "schema": "pgmq",
+      "estimated_rows": 0
+    },
+    {
+      "rls": false,
+      "table": "a_collection_projection_v3",
+      "schema": "pgmq",
+      "estimated_rows": 2992
+    },
+    {
+      "rls": false,
+      "table": "q_collection_dead_letter_v3",
+      "schema": "pgmq",
+      "estimated_rows": 0
+    },
+    {
+      "rls": false,
+      "table": "a_collection_dead_letter_v3",
+      "schema": "pgmq",
+      "estimated_rows": 58
+    },
+    {
+      "rls": true,
+      "table": "integration_outbox",
+      "schema": "public",
+      "estimated_rows": -1
+    },
+    {
+      "rls": true,
+      "table": "hr_outbox",
+      "schema": "private",
+      "estimated_rows": 444
+    },
+    {
+      "rls": false,
+      "table": "collection_worker_leases_v3",
+      "schema": "private",
+      "estimated_rows": -1
+    },
+    {
+      "rls": true,
+      "table": "production_archive_jobs",
+      "schema": "public",
+      "estimated_rows": -1
+    },
+    {
+      "rls": true,
+      "table": "pcp_import_chunks",
+      "schema": "public",
+      "estimated_rows": -1
+    },
+    {
+      "rls": true,
+      "table": "pcp_import_manifests",
+      "schema": "public",
+      "estimated_rows": -1
+    },
+    {
+      "rls": true,
+      "table": "collection_projection_outbox",
+      "schema": "public",
+      "estimated_rows": 44
+    },
+    {
+      "rls": true,
+      "table": "pcp_import_logs",
+      "schema": "public",
+      "estimated_rows": 10607
+    },
+    {
+      "rls": true,
+      "table": "pcp_import_deletion_receipts",
+      "schema": "private",
+      "estimated_rows": -1
+    },
+    {
+      "rls": true,
+      "table": "pcp_import_deletion_objects",
+      "schema": "private",
+      "estimated_rows": 1406
+    }
+  ],
+  "log_window": {
+    "start": "2026-10-29T02:43:16Z",
+    "end": "2026-10-30T02:43:16Z",
+    "metric": "gateway response.origin_time / 1000",
+    "percentile_method": "quantileExact",
+    "excludes_options": true
+  },
+  "rpc_metrics": [
+    {
+      "calls": 358,
+      "http4xx": 0,
+      "http5xx": 2,
+      "max_origin_s": 8.12,
+      "mean_origin_s": 1.497,
+      "operation": "apply_external_packaging_chunk_v1",
+      "p95_origin_s": 4.053,
+      "p99_origin_s": 7.169
+    },
+    {
+      "calls": 105,
+      "http4xx": 0,
+      "http5xx": 0,
+      "max_origin_s": 6.366,
+      "mean_origin_s": 0.402,
+      "operation": "get_external_packaging_v1",
+      "p95_origin_s": 2.902,
+      "p99_origin_s": 5.263
+    },
+    {
+      "calls": 94,
+      "http4xx": 2,
+      "http5xx": 0,
+      "max_origin_s": 13.201,
+      "mean_origin_s": 4.92,
+      "operation": "commit_pcp_import",
+      "p95_origin_s": 8.841,
+      "p99_origin_s": 13.201
+    },
+    {
+      "calls": 84,
+      "http4xx": 0,
+      "http5xx": 11,
+      "max_origin_s": 13.105,
+      "mean_origin_s": 3.795,
+      "operation": "get_general_lot_consultation_v1",
+      "p95_origin_s": 10.222,
+      "p99_origin_s": 13.105
+    },
+    {
+      "calls": 7,
+      "http4xx": 0,
+      "http5xx": 5,
+      "max_origin_s": 8.085,
+      "mean_origin_s": 7.722,
+      "operation": "confirm_external_packaging_v1",
+      "p95_origin_s": 8.085,
+      "p99_origin_s": 8.085
+    },
+    {
+      "calls": 4,
+      "http4xx": 0,
+      "http5xx": 0,
+      "max_origin_s": 6.837,
+      "mean_origin_s": 6.003,
+      "operation": "preview_external_packaging_v1",
+      "p95_origin_s": 6.837,
+      "p99_origin_s": 6.837
+    }
+  ],
+  "postgres_errors": [
+    {
+      "calls": 69,
+      "severity": "ERROR",
+      "sqlstate": "57014"
+    },
+    {
+      "calls": 2,
+      "severity": "ERROR",
+      "sqlstate": "42P01"
+    },
+    {
+      "calls": 2,
+      "severity": "ERROR",
+      "sqlstate": "42501"
+    },
+    {
+      "calls": 2,
+      "severity": "ERROR",
+      "sqlstate": "P0001"
+    },
+    {
+      "calls": 1,
+      "severity": "ERROR",
+      "sqlstate": "2201B"
+    },
+    {
+      "calls": 1,
+      "severity": "ERROR",
+      "sqlstate": "42883"
+    }
+  ],
+  "point_activity": {
+    "connections": [
+      {
+        "count": 1,
+        "state": "active",
+        "wait_event_type": null
+      },
+      {
+        "count": 10,
+        "state": "idle",
+        "wait_event_type": "Client"
+      },
+      {
+        "count": 1,
+        "state": "idle",
+        "wait_event_type": "Extension"
+      },
+      {
+        "count": 1,
+        "state": null,
+        "wait_event_type": "Extension"
+      }
+    ],
+    "blocking_count": 0,
+    "transaction_age_max_s": null
+  },
+  "advisors": {
+    "security": [
+      {
+        "name": "rls_enabled_no_policy",
+        "level": "INFO",
+        "count": 108,
+        "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0008_rls_enabled_no_policy"
+      },
+      {
+        "name": "extension_in_public",
+        "level": "WARN",
+        "count": 1,
+        "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0014_extension_in_public"
+      },
+      {
+        "name": "anon_security_definer_function_executable",
+        "level": "WARN",
+        "count": 11,
+        "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0028_anon_security_definer_function_executable"
+      },
+      {
+        "name": "authenticated_security_definer_function_executable",
+        "level": "WARN",
+        "count": 136,
+        "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0029_authenticated_security_definer_function_executable"
+      }
+    ],
+    "performance": [
+      {
+        "name": "unindexed_foreign_keys",
+        "level": "INFO",
+        "count": 226,
+        "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys"
+      },
+      {
+        "name": "auth_rls_initplan",
+        "level": "WARN",
+        "count": 37,
+        "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0003_auth_rls_initplan"
+      },
+      {
+        "name": "no_primary_key",
+        "level": "INFO",
+        "count": 1,
+        "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0004_no_primary_key"
+      },
+      {
+        "name": "unused_index",
+        "level": "INFO",
+        "count": 169,
+        "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index"
+      },
+      {
+        "name": "multiple_permissive_policies",
+        "level": "WARN",
+        "count": 73,
+        "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0006_multiple_permissive_policies"
+      },
+      {
+        "name": "duplicate_index",
+        "level": "WARN",
+        "count": 3,
+        "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0009_duplicate_index"
+      },
+      {
+        "name": "auth_db_connections_absolute",
+        "level": "INFO",
+        "count": 1,
+        "remediation": "https://supabase.com/docs/guides/deployment/going-into-prod"
+      }
+    ]
+  },
+  "staging_follow_up": {
+    "checked_at": "2026-10-30T13:26:31.991475Z",
+    "project_ref": "smnsihksrhzbkhcbdjfu",
+    "branch_name": "capacity-test",
+    "generation": 1,
+    "enabled": true,
+    "capture_enabled": true,
+    "pieces": 53142,
+    "features": 53142,
+    "historical_management_404_resolved_by_direct_sql": true,
+    "production_changed": false,
+    "capacity_status": "NO-GO pending new authenticated and mixed tests; earlier 10-reader diagnostic had 120 summary timeouts."
+  },
+  "limitations": [
+    "Historical logs span deployments and do not identify concurrent authenticated-session counts.",
+    "Point activity is not historical lock evidence or capacity certification.",
+    "No CPU or I/O time series captured.",
+    "Management get_project returned Project not found for capacity-test, but direct execute_sql on smnsihksrhzbkhcbdjfu succeeded at 2026-10-30T02:55:10Z. Its pre-upgrade migration baseline was 20261014230057 and lacked the current external-packaging and consultation contracts."
+  ]
+}

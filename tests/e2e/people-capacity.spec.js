@@ -1185,5 +1185,3 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     );
   });
 });
-
-

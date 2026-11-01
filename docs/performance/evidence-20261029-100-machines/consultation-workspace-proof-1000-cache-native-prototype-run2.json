@@ -1,0 +1,12 @@
+{
+  "checks": 40,
+  "volume": 1000,
+  "timings": {
+    "original_features": 1324.0976140000002,
+    "original_full_dto": 789.7620589999997,
+    "candidate_features": 85.40013100000033,
+    "candidate_full_dto": 159.62120099999993
+  },
+  "engine": "native PostgreSQL17",
+  "scope": "real captured workspace functions/views with synthetic Auth subjects and rows; no concurrency SLO claim"
+}

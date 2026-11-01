@@ -179,4 +179,3 @@ it('keeps grouped customer/order totals and invalid rows while avoiding repeated
     errors: [expect.objectContaining({ row_number: 3, errors: expect.arrayContaining([expect.stringMatching(/Linha sem código de barras/)]) })],
   });
 });
-

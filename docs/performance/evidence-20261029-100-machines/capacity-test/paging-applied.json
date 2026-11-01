@@ -1,0 +1,25 @@
+{
+  "project_ref": "smnsihksrhzbkhcbdjfu",
+  "migration_file": "20261030024837_leoflow_consultation_paging_v2.sql",
+  "sha256": "4d7307514c1ff0e831c44968616e12540b4808072fe7913b3f78e9f8265aef60",
+  "rollback_preflight": "passed",
+  "application": "success",
+  "initial_config": {
+    "enabled": false,
+    "capture_enabled": false
+  },
+  "preparation_started": {
+    "enabled": false,
+    "capture_enabled": true,
+    "generation": 1
+  },
+  "production_applied": false,
+  "additive_fix": {
+    "migration_file": "20261030033016_consultation_zero_source_projection_v2.sql",
+    "sha256": "640c2c69cd9ba1a3f2f5aac2a5e79469266f67cde952d852e43121cb414eda24",
+    "rollback_preflight": "passed",
+    "application": "success",
+    "generation_preserved": 1,
+    "reason": "Prepare and verify zero-row official source heads after restart"
+  }
+}

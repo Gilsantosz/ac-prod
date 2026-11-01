@@ -82,4 +82,3 @@ test('falhas de consulta são visíveis e o dashboard mantém os últimos alerta
  // The bell must show an error, never falsely announce zero pending alerts.
  await page.reload();await expect(page.getByRole('button',{name:'Abrir Alertas MES: falha ao consultar pendências'})).toBeVisible();
 });
-

@@ -1,0 +1,13 @@
+{
+  "verified_at": "2026-10-30T16:29:54.193Z",
+  "url": "https://leoflow.net/build-info.json",
+  "http_status": 200,
+  "body_sha256": "bf3ee5e342b7ad32abc266a244541555918c49779bf64f1b027eba20c2095119",
+  "build_info": {
+    "commit_sha": "f86e440dc1dd000c90e42613aed2b24c5123114a",
+    "built_at": "2026-10-30T01:13:33.934Z",
+    "production_domain": "https://leoflow.net"
+  },
+  "read_only": true,
+  "production_changes": false
+}
