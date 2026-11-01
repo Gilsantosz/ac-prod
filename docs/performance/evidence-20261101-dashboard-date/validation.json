@@ -1,0 +1,30 @@
+{
+  "status": "PASS",
+  "related_unit_tests": 83,
+  "period_tests": 15,
+  "lint": "PASS",
+  "typecheck": "PASS",
+  "dashboard_browser_viewports": [
+    390,
+    1280
+  ],
+  "dashboard_cases": [
+    "intermediate_years",
+    "invalid_custom_interval",
+    "date_recovery",
+    "goals",
+    "query_failure",
+    "units",
+    "annual",
+    "excel_reopen"
+  ],
+  "export_browser_cases": 6,
+  "initial_ci_failure": {
+    "run_id": 41271258633,
+    "job_id": 124744336655,
+    "cause": "Obsolete fixed Excel column6 read unit metros instead of produced quantity; fixture now resolves unique Produzido/Unidade headers and requires numeric quantities and exact units"
+  },
+  "remote_calls": 0,
+  "production_business_writes": 0,
+  "go100_claim": false
+}
