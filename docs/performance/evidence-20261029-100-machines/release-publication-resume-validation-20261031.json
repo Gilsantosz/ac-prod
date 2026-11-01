@@ -1,7 +1,7 @@
 {
   "recorded_at": "2026-10-31T23:29:37.782989+00:00",
   "tested_product_source_sha": "1169a20648e7a9f44d2d2a8ff7e9314557f90ad2",
-  "main_reconciled": "04e7e0c9dd26c589da87ee4e7f37e7b49a29fc82",
+  "main_reconciled": "15f53d7ea7f1b7914fbfc54ad46370cef977a5ba",
   "scope": "Partial validated frontend release; new consultation/durable flags OFF in production; no new production migration or capacity load",
   "changes": {
     "people_sync": "Use the existing collection-route policy for people Realtime too; keep interval/storage/focus/online recovery and existing Auth 30s permission revalidation",
@@ -139,7 +139,31 @@
       "worker_parse_requests": 1,
       "business_writes": 0,
       "retains_navigation_and_resume": true
-    }
+    },
+    "main15_merge_browser": {
+      "pass": 8,
+      "fail": 0,
+      "duration_seconds": 60,
+      "scope": "separate revision families, unchanged revisions, scope cancellation, single real30k parser, operator links and4 sector switching cases"
+    },
+    "main15_unit_partition": {
+      "method": "Installed Vitest BaseSequencer.shard over actual discovered files; list CLI does not partition",
+      "all_files": 469,
+      "shard_files": [
+        118,
+        118,
+        118,
+        115
+      ],
+      "omitted": 0,
+      "extra": 0,
+      "duplicated": 0
+    },
+    "main15_release_gate_tests": {
+      "pass": 11,
+      "fail": 0
+    },
+    "main15_static_pipeline": "PASS YAML, all unit shards required by quality, full load/durable database gates preserved, database proof checkout, audit and changed-file lint"
   },
   "cloudflare_github_token": {
     "secret_present": true,
@@ -170,6 +194,22 @@
     ],
     "flaky_case_fixed": "Telegram confirmation was injected before the previous action had settled; wait before injecting it",
     "production_runtime_changed": false,
+    "failures_preserved": true
+  },
+  "ci_e879_browser_observed": {
+    "off_shard1": {
+      "pass": 78,
+      "fail": 1,
+      "flaky": 1
+    },
+    "off_shard2": {
+      "pass": 59,
+      "fail": 4,
+      "flaky": 1,
+      "existing_skips": 3
+    },
+    "paging_step": "Not executed after OFF suite failure",
+    "additional_flake_not_claimed_fixed": "390px vacation image share passed on retry; dedicated People workflow70f84b9 passed",
     "failures_preserved": true
   }
 }

@@ -38,7 +38,6 @@ export async function pcpFixture(page) {
       if (name === 'user') return respond(user);
       return respond({}, 204);
     }
-    if (name === 'get_operator_employee_candidates_v1') return respond({sector_id:id,candidates:[]});
     if (name === 'list_sectors_v1') return respond(state.allowed);
     if (name === 'get_sector_access_status_v1') return respond({ enforced: true, can_manage: true });
     if (name === 'get_workspace_release_v1') return respond({ version: 1, scoped_relations: ['operators', 'cells', 'production_entries'] });
@@ -81,6 +80,7 @@ export async function pcpFixture(page) {
     if (name === 'logout_operator_session') return respond({ success: true });
     if (url.pathname.includes('/functions/v1/')) return respond({ success: true });
     if (name === 'cells') return respond(sectors.find((s) => s.id === id)?.cells || []);
+    if (name === 'get_operator_employee_candidates_v1') return respond({ sector_id: id, candidates: [] });
     if (name === 'operators') {
       if (id === LSM && state.delayLSM) await state.delayLSM;
       const sector = sectors.find((s) => s.id === id);

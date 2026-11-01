@@ -154,7 +154,7 @@ test('prévia PCP de 30.000 peças usa Worker real, libera a navegação e retom
   await page.route(/\/src\/lib\/pcpFileParserWorker\.js(?:\?|$)/,async route=>{
     workerRequests++;
     if(workerRequests===1) await workerGate;
-    await route.continue().catch(()=>{}); // Leaving the page cancels this pending worker request.
+    await route.continue().catch(()=>{}); // A revoked scope can cancel the request; SPA navigation preserves it.
   });
   const rows=Array.from({length:30_000},(_,index)=>{
     const row=Array(33).fill('');
@@ -190,7 +190,7 @@ test('prévia PCP de 30.000 peças usa Worker real, libera a navegação e retom
     await expect(importButton).toBeEnabled();
     // Preparation belongs to the session and survives route changes: no second parse.
     expect(workerRequests).toBe(1);
-    expect(workers.some(url=>url.includes('pcpFileParserWorker.js'))).toBe(true);
+    expect(workers.filter(url=>url.includes('pcpFileParserWorker.js'))).toHaveLength(1);
     expect(state.businessWrites).toEqual([]);
     expect(errors).toEqual([]);
     const workerEvidence=testInfo.outputPath('pcp-worker-navigation.json');

@@ -113,7 +113,8 @@ test('troca setor, fecha edição, limpa filtros e não mistura equipe ao retorn
   await expect(page.getByText('Operador exclusivo CS', { exact: true })).toHaveCount(0);
   await choose(page, LSM);
   await expect(page.getByText('Operador exclusivo LSM', { exact: true })).toBeVisible();
-  expect(state.requests.filter((r) => r.path.endsWith('/operators')).every((r) => [LSM, CS, EMPTY].includes(r.sector))).toBe(true);
+  expect(state.requests.filter((r) => ['/operators', '/get_operator_employee_candidates_v1'].some(path => r.path.endsWith(path))).every((r) => [LSM, CS, EMPTY].includes(r.sector))).toBe(true);
+  expect(state.requests.some(r => r.path.endsWith('/get_operator_employee_candidates_v1'))).toBe(true);
 });
 
 test('resposta atrasada e revogação não reapresentam dados do setor anterior', async ({ page }) => {

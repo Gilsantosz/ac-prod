@@ -13,7 +13,7 @@ async function dashboardFixture(page, baseURL) {
   const fence = await localNetworkFence(page, baseURL);
   const fixture = await pcpFixture(page);
   const state = { starts: [], active: new Map(), maxFamilies: 0, maxRequests: 0,
-    hold: null, held: [], failExternal: false, failedFamily: null, revision: 1, revisionReads: [] };
+    hold: null, held: [], failExternal: false, failedFamily: null, revisions: { production_entries: 1, promob_import_batches: 1 }, revisionReads: [] };
   let sequence = 0;
   const end = request => state.active.delete(request);
   page.on('requestfailed', end);
@@ -28,9 +28,8 @@ async function dashboardFixture(page, baseURL) {
     const args = request.method() === 'POST' ? request.postDataJSON() : {};
     const sector = request.headers()['x-client-info']?.replace('acprod-workspace/1/', '');
     if (name === 'get_production_refresh_revision_v1') {
-      state.revisionReads.push({ sector, revision: state.revision });
-      return json(route, { version: 1, sector_id: sector, enabled: true,
-        tables: { production_entries: state.revision, promob_import_batches: state.revision } });
+      state.revisionReads.push({ sector, tables: { ...state.revisions } });
+      return json(route, { version: 1, sector_id: sector, enabled: true, tables: { ...state.revisions } });
     }
     let family;
     if (name === 'production_entries' && select.includes('covers_quantity')) family = 'production';
@@ -88,42 +87,47 @@ async function dashboardFixture(page, baseURL) {
   return { state, count, ready, release, fixture, fence };
 }
 
-test('fontes lentas do Painel são serializadas no início, no ciclo de 60 s, na recuperação e na atualização manual', async ({ page, baseURL }, testInfo) => {
+test('fontes lentas do Painel são serializadas no início, nas revisões periódicas, na recuperação e na atualização manual', async ({ page, baseURL }, testInfo) => {
   test.setTimeout(120_000);
   const errors = []; page.on('pageerror', error => errors.push(error.message));
   const { state, count, ready, release, fixture, fence } = await dashboardFixture(page, baseURL);
   try {
     await ready(LSM);
-    expect(state.maxFamilies).toBe(1);
-    expect(state.maxRequests).toBe(1);
-    const initialRevisionReads = state.revisionReads.length;
+    const beforeInitialRevision = state.revisionReads.length;
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     await page.clock.fastForward(1_000);
-    await expect.poll(() => state.revisionReads.length).toBeGreaterThan(initialRevisionReads);
+    await expect.poll(() => state.revisionReads.length).toBeGreaterThan(beforeInitialRevision);
     await expect.poll(() => state.active.size).toBe(0);
-    const beforePoll = count('external:');
-    state.revision++;
+    expect(state.maxFamilies).toBe(1);
+    expect(state.maxRequests).toBe(1);
+    const beforePoll = count('external:'), initialRevisions = state.revisionReads.length;
     await page.clock.fastForward(61_000);
+    await expect.poll(() => state.revisionReads.length).toBeGreaterThan(initialRevisions);
+    await expect.poll(() => state.active.size).toBe(0);
+    // Periodic revisions keep unchanged CSV projections cached. A revision of
+    // the underlying batch invalidates the projections within the same lane.
+    expect(count('external:')).toBe(beforePoll);
+    state.revisions.promob_import_batches++;
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await page.clock.fastForward(1_000);
     await expect.poll(() => count('external:')).toBeGreaterThan(beforePoll);
     await expect.poll(() => state.active.size).toBe(0);
     const beforeRecovery = count('production'), beforeRevision = state.revisionReads.length;
-    // Make source reads eligible for recovery without firing a periodic poll.
-    await page.clock.setSystemTime(await page.evaluate(() => Date.now()) + 61_000);
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     await page.clock.fastForward(1_000);
     await expect.poll(() => state.revisionReads.length).toBeGreaterThan(beforeRevision);
     await expect.poll(() => state.active.size).toBe(0);
-    // An unchanged revision must not repeat stale expensive reads. A changed
-    // revision recovers them once their refresh budget has elapsed.
+    // An unchanged revision after the 60 s refresh must not duplicate the
+    // expensive source reads. A real remote change still recovers immediately.
     expect(count('production')).toBe(beforeRecovery);
-    state.revision++;
+    state.revisions.production_entries++;
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     await page.clock.fastForward(1_000);
     await expect.poll(() => count('production')).toBeGreaterThan(beforeRecovery);
     await expect.poll(() => state.active.size).toBe(0);
 
     state.hold = item => item.family.startsWith('external:');
-    state.revision++;
+    state.revisions.promob_import_batches++;
     await page.clock.fastForward(61_000);
     await expect.poll(() => state.held.length).toBeGreaterThan(0);
     // Manual refresh joins the existing automated read rather than cancelling
