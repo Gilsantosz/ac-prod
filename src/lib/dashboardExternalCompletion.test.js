@@ -3,6 +3,7 @@ const mocks = vi.hoisted(() => ({ rpc: vi.fn(), workspace: vi.fn() }));
 vi.mock('@/lib/supabaseClient', () => ({ supabase: { rpc: mocks.rpc } }));
 vi.mock('@/lib/sectorWorkspaceRuntime.mjs', () => ({ getWorkspaceContext: mocks.workspace }));
 import { ADMIN_COMPLETION_SOURCE, ADMIN_COMPLETION_SHIFT, EXTERNAL_COMPLETION_SHIFT, fetchDashboardExternalCompletionMetrics, normalizeExternalCompletionMetrics } from './dashboardExternalCompletion';
+import {batchManifest,batchPart,singleSourceMetrics,TEST_BATCH_A,TEST_BATCH_B,TEST_SECTOR} from '../../tests/admin-completion-metrics/partition-fixtures.mjs';
 
 const row = (patch = {}) => ({ id: 'audit-1', source: 'official_missing_csv', sector_id: 'LSM', date: '2026-10-18', hour: '10:35',
   cell: 'Corte', process_step: 'cut', metric_unit: 'pieces', produced: 2096, pieces_quantity: 2096, is_additive: true, ...patch });
@@ -86,5 +87,48 @@ describe('origem administrativa das baixas confirmadas', () => {
   it('recusa uma origem administrativa sem a declaração persistida correspondente', () => {
     expect(() => normalizeExternalCompletionMetrics(result([row({ source: ADMIN_COMPLETION_SOURCE })]))).toThrow();
     expect(() => normalizeExternalCompletionMetrics(result([row({ source: ADMIN_COMPLETION_SOURCE, source_kind: 'official_csv' })]))).toThrow();
+  });
+});
+
+describe('leitura serial completa por batch',()=>{
+  function prepare({changed=false,partError=null,onPart}={}){
+    mocks.workspace.mockReturnValue({id:TEST_SECTOR,accountId:'actor-a',generation:1});
+    const manifest=batchManifest({batchIds:[TEST_BATCH_A,TEST_BATCH_B]});
+    let manifests=0,active=0,maximum=0;
+    mocks.rpc.mockImplementation((name,args)=>{
+      active++;maximum=Math.max(maximum,active);
+      const request=Promise.resolve().then(()=>{
+        let data,error=null;
+        if(name==='get_dashboard_external_completion_manifest_v2')data={...manifest,source_snapshot:changed&&++manifests>1?'f'.repeat(64):manifest.source_snapshot};
+        else{
+          const value=singleSourceMetrics({batchId:args.p_batch_id,entries:[row({id:args.p_batch_id,produced:1,pieces_quantity:1})]});
+          data=batchPart(manifest,args.p_batch_id,value);error=partError;onPart?.();
+        }
+        active--;return {data,error};
+      });
+      request.abortSignal=()=>request;return request;
+    });
+    return {manifest,getMaximum:()=>maximum};
+  }
+  const options={partitioned:true,dateRange:{from:'2026-10-01',to:'2026-10-30'}};
+  it('agenda manifesto, partes e conferência final sem requests paralelos',async()=>{
+    const state=prepare(),schedule=vi.fn(read=>read());
+    const value=await fetchDashboardExternalCompletionMetrics('2026-10-31','disabled',{...options,runPartition:schedule});
+    expect(value.coverage.additive_piece_stage_operations).toBe(2);
+    expect(mocks.rpc.mock.calls.map(([name])=>name)).toEqual(['get_dashboard_external_completion_manifest_v2','get_dashboard_external_completion_batch_v2','get_dashboard_external_completion_batch_v2','get_dashboard_external_completion_manifest_v2']);
+    expect(state.getMaximum()).toBe(1);expect(schedule).toHaveBeenCalledTimes(4);
+  });
+  it('descarta tudo quando a fonte muda, preservando o código de conflito',async()=>{
+    prepare({changed:true});await expect(fetchDashboardExternalCompletionMetrics('2026-10-31','disabled',options)).rejects.toMatchObject({code:'40001'});
+  });
+  it('preserva57014 e não solicita outras partes após a falha',async()=>{
+    const error={code:'57014',message:'timeout'};prepare({partError:error});
+    await expect(fetchDashboardExternalCompletionMetrics('2026-10-31','disabled',options)).rejects.toBe(error);
+    expect(mocks.rpc).toHaveBeenCalledTimes(2);
+  });
+  it('cancela troca de conta mesmo quando o ID do setor e sua geração continuam iguais',async()=>{
+    prepare({onPart:()=>mocks.workspace.mockReturnValue({id:TEST_SECTOR,accountId:'actor-b',generation:1})});
+    await expect(fetchDashboardExternalCompletionMetrics('2026-10-31','disabled',options)).rejects.toThrow(/mudou/);
+    expect(mocks.rpc).toHaveBeenCalledTimes(2);
   });
 });

@@ -24,6 +24,9 @@ on:
       - 'supabase/migrations/*group_admin_completion*'
       - 'tests/admin-batch-completion/**'
       - 'tests/admin-completion-metrics/**'
+      - 'tests/fixtures/dashboard-audit-empty.json'
+      - 'scripts/capacity-test/*dashboard*batch*'
+      - 'scripts/assertDashboardAuditBatchRelease.mjs'
       - 'tests/consultation-performance/**'
       - 'src/lib/consultationReadRetry*'
       - '.github/workflows/admin-batch-completion-ci.yml'
@@ -44,6 +47,10 @@ jobs:
       - run: LEOFLOW_PERFORMANCE=1 node tests/admin-batch-completion/database.mjs
       - run: node tests/admin-batch-completion/performance-database.mjs
       - run: node tests/admin-completion-metrics/database.mjs
+      - run: node scripts/capacity-test/generate-dashboard-batch-release.mjs --check
+      - run: LEOFLOW_DASHBOARD_BATCH_COMPARISON=1 node tests/admin-completion-metrics/database.mjs
+      - run: node tests/admin-completion-metrics/batch-database.mjs
+      - run: npx vitest run src/lib/dashboardExternalCompletionPartitions.test.js src/lib/dashboardExternalCompletion.test.js
       - run: npx vitest run src/lib/consultationReadRetry.test.js
       - run: npx vitest run src/lib/adminBatchCompletionService.test.js src/lib/adminBatchCompletionSession.test.js src/components/pcp/AdminBatchCompletionControl.test.jsx src/pages/PromobIntegration.admin-completion.test.jsx src/pages/OrderConsultation.completion.test.jsx src/lib/lotTrackingPagination.test.js src/lib/traceabilityPieceSearch.test.js src/lib/dashboardExternalCompletion.test.js src/lib/dashboardGoalAnalysis.test.js src/components/lot-tracking/CompletedLotNotice.test.jsx --maxWorkers=2
       - run: npx playwright install --with-deps chromium
@@ -74,3 +81,33 @@ jobs:
         env:
           LEOFLOW_DISPOSABLE_POSTGRES: '1'
           LEOFLOW_POSTGRES_DRIVER: ${{ runner.temp }}/leoflow-pg-driver/package.json
+
+  dashboard-batch-native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: hr_test_owner
+          POSTGRES_DB: hr_fixture
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ['54738:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v6
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v6
+        with: {node-version: 22, cache: npm}
+      - run: npm ci
+      - run: node tests/admin-completion-metrics/batch-native.mjs
+        env:
+          LEOFLOW_METRICS_DISPOSABLE_POSTGRES: '1'
+          LEOFLOW_METRICS_PGPORT: '54738'
+          LEOFLOW_DASHBOARD_ARTIFACT_DIR: ${{ runner.temp }}/dashboard-batch-artifacts
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: dashboard-batch-native-proof
+          path: ${{ runner.temp }}/dashboard-batch-artifacts
+          if-no-files-found: error

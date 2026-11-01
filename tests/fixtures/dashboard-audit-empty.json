@@ -1,0 +1,33 @@
+{
+  "to": "2026-10-30",
+  "from": "2026-09-24",
+  "source": "official_missing_csv",
+  "cutting": [],
+  "entries": [],
+  "version": 1,
+  "coverage": {
+    "cut_pieces": 0,
+    "edge_meters": null,
+    "edge_pieces": 0,
+    "area_known_pieces": 0,
+    "edge_known_pieces": 0,
+    "actual_sheet_count": null,
+    "sheet_known_pieces": 0,
+    "source_import_count": 0,
+    "edge_unmeasured_pieces": 0,
+    "ambiguous_manual_pieces": 0,
+    "excluded_overlap_pieces": 0,
+    "distinct_physical_pieces": 0,
+    "unmapped_stage_operations": 0,
+    "proven_piece_stage_operations": 0,
+    "additive_piece_stage_operations": 0,
+    "inferred_piece_stage_operations": 0
+  },
+  "timezone": "America/Sao_Paulo",
+  "warnings": [
+    "Data e hora representam a conclusão da conciliação; o arquivo não informa turno nem duração produtiva.",
+    "Chapas equivalentes representam área líquida/formato; consumo real, perdas e otimização de corte não são conhecidos."
+  ],
+  "date_basis": "reconciliation_completed_at",
+  "shift_basis": "not_in_source"
+}

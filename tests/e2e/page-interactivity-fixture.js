@@ -1,5 +1,6 @@
 import { expect } from 'playwright/test';
 import { choosePcpSector, LSM, pcpFixture } from './pcp-fixture';
+import { batchManifest } from '../admin-completion-metrics/partition-fixtures.mjs';
 
 // Empty, valid datasets exercise the real pages, providers, routing, lazy chunks
 // and shared controls. Rich piece/printing/import semantics remain in their
@@ -96,6 +97,9 @@ export async function pageInteractivityFixture(page, baseURL) {
       extraReads.push(name);
       if (['can_view_order_consultation','current_profile_has_global_cell_access'].includes(name)) return json(route,true);
       if (name === 'get_dashboard_external_completion_metrics_v1') return json(route,{ version:1, entries:[],cutting:[],coverage:{},warnings:[] });
+      if (name === 'get_dashboard_external_completion_manifest_v2') return json(route,batchManifest({
+        from:args.p_from,to:args.p_to,sectorId:request.headers()['x-client-info']?.replace('acprod-workspace/1/','')||LSM,batchIds:[],
+      }));
       if (name === 'get_mes_dashboard_summary_v1') return json(route,{ complete:true,groups:[] });
       if (name === 'get_hr_workspace_v1') return json(route,{
         sector_id: LSM, from:args.p_from, to:args.p_to, complete:true,timezone:'America/Sao_Paulo',

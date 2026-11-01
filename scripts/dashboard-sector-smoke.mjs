@@ -4,6 +4,7 @@ import path from 'node:path';
 import { createServer } from 'node:http';
 import { build } from 'vite';
 import { chromium } from 'playwright';
+import {emptyDashboardAuditHttpFixture} from '../tests/admin-completion-metrics/partition-fixtures.mjs';
 
 // Real screens with synthetic authorization/data boundaries. No production calls.
 const repo = process.cwd();
@@ -29,7 +30,7 @@ await stub('@/hooks/useDashboardLayout', `import {useState} from 'react';export 
 await stub('@/hooks/useLowEfficiencyAlert', `export const useLowEfficiencyAlert=()=>({open:false,alerts:[],dismiss:()=>{}});`);
 await stub('@/hooks/usePerformanceAlert', `export const usePerformanceAlert=()=>{};`);
 await stub('@/hooks/useEfficiencyDropAlert', `export const useEfficiencyDropAlert=()=>{};`);
-await stub('@/components/dashboard/GeneralLotProgressPanel', `export default function Unrelated(){return null;}`);
+await stub('@/components/dashboard/GeneralLotProgressPanel', `export {canShowOperationalLotProgress} from ${JSON.stringify(path.join(repo,'src/components/dashboard/GeneralLotProgressPanel.jsx'))}; export default function Unrelated(){return null;}`);
 await stub('@/lib/dashboardData', `
 const inScope=(r,o,field)=>!o?.cellNames||o.cellNames.includes(r[field]);
 export const fetchDashboardProductionEntries=async(date,year,o)=>{window.fixture.calls.push({type:'production',date,scope:o.cellNames});return structuredClone(window.fixture.entries.filter(r=>inScope(r,o,'cell')).map(r=>({...r,date})));};
@@ -113,6 +114,9 @@ async function captureTheme(page, name, theme, { tv = false, dialog = false } = 
 }
 try {
   process.env.VITE_APP_BASE = '/ac-prod/';
+  // Keep the real CSP allowlist; every request is fulfilled/aborted locally.
+  process.env.VITE_SUPABASE_URL='https://uozuzdfvnufsjsonswag.supabase.co';
+  process.env.VITE_SUPABASE_ANON_KEY='sb_publishable_fixture';
   await build({ configFile: path.join(repo, 'vite.config.js'), root, publicDir: path.join(repo, 'public'), resolve: { alias: aliases }, build: { outDir: out, emptyOutDir: true }, logLevel: 'warn' });
   server = createServer(async (req, res) => {
     const pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
@@ -126,18 +130,20 @@ try {
   const url = `http://127.0.0.1:${server.address().port}/ac-prod/`;
   for (const width of [390, 1280]) {
     const context = await browser.newContext({ viewport: { width, height: 1000 }, reducedMotion: 'reduce' });
-    await context.route('**/*.supabase.co/**', (route) => route.abort());
+    await context.route('**/*.supabase.co/**', emptyDashboardAuditHttpFixture);
     const page = await context.newPage(); const errors = []; page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(url);
     await page.getByLabel('Data do painel').fill('2026-09-21');
     await page.waitForFunction(() => document.querySelector('[data-kpi="produced"]')?.textContent.includes('1.100'));
     await page.getByLabel('Setor do painel').selectOption('s1');
     await page.waitForFunction(() => document.querySelector('[data-kpi="produced"]')?.textContent.includes('800'));
+    await page.waitForFunction(() => document.querySelector('[data-kpi="attainment"]')?.textContent.includes('80%'));
     assert.equal(await page.getByLabel('Data do painel').inputValue(), '2026-09-21');
     assert.match(await page.locator('[data-kpi="attainment"]').innerText(), /80%/);
     assert.equal(await page.getByRole('heading', { name: 'Participação na produção', exact: true }).count(), 1);
     await page.getByLabel('Setor do painel').selectOption('s2');
     await page.waitForFunction(() => document.querySelector('[data-kpi="produced"]')?.textContent.includes('300'));
+    await page.waitForFunction(() => document.querySelector('[data-kpi="attainment"]')?.textContent.includes('60%'));
     assert.match(await page.locator('[data-kpi="attainment"]').innerText(), /60%/);
     assert.ok((await page.evaluate(() => window.fixture.calls)).some((call) => call.scope?.join() === 'Bordo'));
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'Horizontal overflow');
@@ -163,7 +169,7 @@ try {
     await context.close();
   }
   const context = await browser.newContext({ viewport: { width: 1920, height: 1080 }, reducedMotion: 'reduce' });
-  await context.route('**/*.supabase.co/**', (route) => route.abort());
+  await context.route('**/*.supabase.co/**', emptyDashboardAuditHttpFixture);
   const page = await context.newPage();
   await page.goto(`${url}#tv`); await page.getByRole('navigation', { name: 'Páginas do modo TV' }).waitFor();
   const tvBrand = page.getByTestId('tv-brand-heading');
@@ -235,7 +241,7 @@ try {
   results.push({ tv: true, tvPagination: true, sectorSaveLinks: true, cellExclusivity: true, editConcurrencyVersion: true, preparationAndActivation: true, gripMouseDrag: true, contentInputsClickable: true });
   await context.close();
   const mobileContext = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
-  await mobileContext.route('**/*.supabase.co/**', (route) => route.abort());
+  await mobileContext.route('**/*.supabase.co/**', emptyDashboardAuditHttpFixture);
   const mobilePage = await mobileContext.newPage();
   await mobilePage.goto(`${url}#sectors`);
   await mobilePage.getByRole('button', { name: 'Novo setor' }).waitFor();
@@ -253,6 +259,12 @@ try {
   results.push({ themeChecks });
   await writeFile(path.join(artifacts, 'results.json'), JSON.stringify(results, null, 2));
   console.log('DASHBOARD_SECTORS_PASS', JSON.stringify(results));
+} catch(error) {
+  for(const context of browser?.contexts()||[])for(const page of context.pages()){
+    console.error('DASHBOARD_SECTOR_FAILURE',JSON.stringify(await page.evaluate(()=>({text:document.body.innerText.slice(0,3500),queries:window.sectorClient?.getQueryCache().getAll().map(q=>({key:q.queryKey,status:q.state.status,fetch:q.state.fetchStatus,error:q.state.error?.message}))}))));
+    await page.screenshot({path:path.join(artifacts,'failure.png'),fullPage:true});
+  }
+  throw error;
 } finally {
   await browser?.close(); if (server) await new Promise((resolve) => server.close(resolve));
   await rm(root, { recursive: true, force: true });

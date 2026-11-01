@@ -2,6 +2,7 @@ import { supabase } from '@/lib/supabaseClient';
 import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { getDashboardPeriodRange } from '@/lib/dashboardPeriod';
 import { isAuditedCompletionEntry } from '@/lib/productionMetrics';
+import { assertDashboardBatchScope, assertDashboardBatchSnapshot, mergeDashboardBatchMetrics, validateDashboardBatchManifest } from '@/lib/dashboardExternalCompletionPartitions.mjs';
 
 export const EXTERNAL_COMPLETION_SOURCE = 'official_missing_csv';
 export const EXTERNAL_COMPLETION_SHIFT = 'Não informado no arquivo';
@@ -17,12 +18,12 @@ const quantity = (value) => value !== null && value !== undefined && value !== '
   && Number.isFinite(Number(value)) && Number(value) >= 0;
 const snapshot = () => {
   const current = getWorkspaceContext();
-  return { id: current?.id, generation: current?.generation };
+  return { id: current?.id, accountId: current?.accountId, generation: current?.generation };
 };
 function assertScope(before, signal) {
   if (signal?.aborted) throw new DOMException('Consulta cancelada.', 'AbortError');
   const after = snapshot();
-  if (before.id !== after.id || before.generation !== after.generation) {
+  if (before.id !== after.id || before.accountId !== after.accountId || before.generation !== after.generation) {
     throw new Error('O setor mudou durante a consulta dos registros de conclusão.');
   }
 }
@@ -74,6 +75,32 @@ export async function fetchDashboardExternalCompletionMetrics(referenceDate, yea
   inclusiveEnd.setUTCDate(inclusiveEnd.getUTCDate() - 1);
   const range = options.dateRange || { from: startDate, to: inclusiveEnd.toISOString().slice(0, 10) };
   if (!validDate(range.from) || !validDate(range.to) || range.to < range.from) throw new Error('Período inválido para as baixas confirmadas.');
+  if (options.partitioned) {
+    const read = (name, args) => {
+      const operation = async (assertCurrent = () => {}) => {
+        assertCurrent(); assertScope(before, options.signal);
+        let request = supabase.rpc(name, args);
+        if (options.signal) request = request.abortSignal(options.signal);
+        const { data, error } = await request;
+        assertCurrent(); assertScope(before, options.signal);
+        if (error) throw error;
+        return data;
+      };
+      return options.runPartition ? options.runPartition(operation) : operation();
+    };
+    const args = { p_from: range.from, p_to: range.to };
+    const manifest = validateDashboardBatchManifest(await read('get_dashboard_external_completion_manifest_v2', args), range, before.id);
+    const parts = [];
+    for (const batch of manifest.batches) {
+      const part = await read('get_dashboard_external_completion_batch_v2', { ...args, p_batch_id: batch.id });
+      assertDashboardBatchScope(batch, part);
+      parts.push(part);
+    }
+    const final = validateDashboardBatchManifest(await read('get_dashboard_external_completion_manifest_v2', args), range, before.id);
+    assertDashboardBatchSnapshot(manifest, final);
+    assertScope(before, options.signal);
+    return normalizeExternalCompletionMetrics(mergeDashboardBatchMetrics(manifest, parts), options);
+  }
   let request = supabase.rpc('get_dashboard_external_completion_metrics_v1', {
     p_from: range.from, p_to: range.to,
   });
