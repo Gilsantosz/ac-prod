@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [ownership, configuration, scaled, late-fill, maintenance-base, maintenance-truncate-a, maintenance-truncate-b, maintenance-truncate-c, auxiliary, guards, guarded, unmapped, cold-waiters]
+        suite: [ownership, configuration, scaled, late-fill, maintenance-base, maintenance-truncate-a1, maintenance-truncate-a2, maintenance-truncate-b, maintenance-truncate-c, auxiliary, guards, guarded, unmapped, cold-waiters]
     services:
       postgres:
         image: postgres:17

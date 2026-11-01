@@ -1,0 +1,192 @@
+{
+  "status": "PASS",
+  "source_head": "8ec888922eabf41888801cdc8d95851641145104",
+  "local_worktree_dirty": true,
+  "scope": "new A1/A2 local native proofs only; no full five-part native or fourteen-artifact CI claim",
+  "owned_source_sha256": {
+    "tests/consultation-cache/maintenance-partitions.mjs": "5444053d3b1d195472e98d1e6356c40bf2bd51c002fbd6a4c7335452bc67d919",
+    "tests/consultation-cache/native-maintenance-rollback.test.mjs": "6e8fa29486eb0387456a0431ad695caa0934b2466bd7454f1f98a43321f1263f",
+    "tests/consultation-cache/check-maintenance-coverage.mjs": "9493c19505c2c198082bfdef6f11e626820767041a02298d69a10a5d02c6b7e0",
+    "tests/consultation-cache/maintenance-coverage.test.mjs": "f95bf7b7b958edf336e50a17d2739ed9ea5d1ea6ccf1181c404d8c42d7a5657c"
+  },
+  "owned_source_unchanged_during_proof": true,
+  "input_manifest_sha256": "bc003063706c89ba4b01e07e9b1e12430af195f9d02f2bd566b8d010c1081b23",
+  "hot_path": {
+    "hot_path_sha256": "225ec4510b3e96b0a2e44b8a886fe39e797cab07632a1d823c96d1facf08ec89",
+    "read_body_md5": "5d2005243beffc8c6d708efa77b51a75",
+    "revision_body_md5": "decdfe0845c97b8a7f99f49b31333783",
+    "policy_compiled_md5": "6d033b1d4461eeb7ceaa15add2362f9c"
+  },
+  "observations": 23,
+  "original_a_distinct_checks": 15,
+  "original_a_relations": [
+    "private.external_packaging_decisions",
+    "private.external_packaging_evidence",
+    "private.external_packaging_imports",
+    "private.sector_access_control",
+    "private.ws_edges",
+    "private.ws_ownership",
+    "private.ws_relations"
+  ],
+  "parts": [
+    {
+      "partition": "truncate-a1",
+      "status": "PASS",
+      "checks": [
+        {
+          "case": "captured34-role-flags-and-database-owner",
+          "status": "PASS",
+          "roles": 34
+        },
+        {
+          "case": "original86-function-semantic-baseline",
+          "status": "PASS"
+        },
+        {
+          "case": "candidate-installs-disabled",
+          "status": "PASS"
+        },
+        {
+          "case": "all4-dtos-2actors-before-maintenance",
+          "status": "PASS"
+        },
+        {
+          "case": "TRUNCATE private.external_packaging_decisions CASCADE",
+          "status": "PASS",
+          "all4_dtos_2actors_equal": true,
+          "old_page_tokens_denied": true,
+          "business_change_rolled_back": true
+        },
+        {
+          "case": "TRUNCATE private.external_packaging_evidence CASCADE",
+          "status": "PASS",
+          "all4_dtos_2actors_equal": true,
+          "old_page_tokens_denied": true,
+          "business_change_rolled_back": true
+        },
+        {
+          "case": "TRUNCATE private.external_packaging_imports CASCADE",
+          "status": "PASS",
+          "all4_dtos_2actors_equal": true,
+          "old_page_tokens_denied": true,
+          "business_change_rolled_back": true
+        },
+        {
+          "case": "business-content-identical-after-maintenance-and-truncate-rollbacks",
+          "status": "PASS"
+        },
+        {
+          "case": "complete-cache-rollback-restores-exact-original-schema-and-business",
+          "status": "PASS",
+          "cache_functions_removed": 26,
+          "cache_triggers_removed": 84,
+          "extra_revision_triggers_removed": 12
+        },
+        {
+          "case": "original86-function-guard-after-rollback",
+          "status": "PASS"
+        },
+        {
+          "case": "candidate-reapply-disabled-returns-canonical-dtos",
+          "status": "PASS"
+        }
+      ],
+      "truncate_partition": [
+        "private.external_packaging_decisions",
+        "private.external_packaging_evidence",
+        "private.external_packaging_imports"
+      ],
+      "installed_hot_path_proofs": 2,
+      "all_clusters_stopped": true,
+      "summary_file": "/private/tmp/leoflow-maintenance-a1-20261101-FpDAkh/summary.json",
+      "summary_sha256": "fd5202dc6432efcbed678c17f76a161d804860dc87af6e8e6c762c2c522eebc2",
+      "result_file": "/private/tmp/leoflow-maintenance-a1-20261101-FpDAkh/maintenance-truncate-a1/native-maintenance-rollback-result.json",
+      "result_sha256": "22179ae55ead0136950f6be84e5dec027c959a5687b0df9b208f8723fdb7a6b9"
+    },
+    {
+      "partition": "truncate-a2",
+      "status": "PASS",
+      "checks": [
+        {
+          "case": "captured34-role-flags-and-database-owner",
+          "status": "PASS",
+          "roles": 34
+        },
+        {
+          "case": "original86-function-semantic-baseline",
+          "status": "PASS"
+        },
+        {
+          "case": "candidate-installs-disabled",
+          "status": "PASS"
+        },
+        {
+          "case": "all4-dtos-2actors-before-maintenance",
+          "status": "PASS"
+        },
+        {
+          "case": "TRUNCATE private.sector_access_control CASCADE",
+          "status": "PASS",
+          "all4_dtos_2actors_equal": true,
+          "old_page_tokens_denied": true,
+          "business_change_rolled_back": true
+        },
+        {
+          "case": "TRUNCATE private.ws_edges CASCADE",
+          "status": "PASS",
+          "all4_dtos_2actors_equal": true,
+          "old_page_tokens_denied": true,
+          "business_change_rolled_back": true
+        },
+        {
+          "case": "TRUNCATE private.ws_ownership CASCADE",
+          "status": "PASS",
+          "all4_dtos_2actors_equal": true,
+          "old_page_tokens_denied": true,
+          "business_change_rolled_back": true
+        },
+        {
+          "case": "TRUNCATE private.ws_relations CASCADE",
+          "status": "PASS",
+          "all4_dtos_2actors_equal": true,
+          "old_page_tokens_denied": true,
+          "business_change_rolled_back": true
+        },
+        {
+          "case": "business-content-identical-after-maintenance-and-truncate-rollbacks",
+          "status": "PASS"
+        },
+        {
+          "case": "complete-cache-rollback-restores-exact-original-schema-and-business",
+          "status": "PASS",
+          "cache_functions_removed": 26,
+          "cache_triggers_removed": 84,
+          "extra_revision_triggers_removed": 12
+        },
+        {
+          "case": "original86-function-guard-after-rollback",
+          "status": "PASS"
+        },
+        {
+          "case": "candidate-reapply-disabled-returns-canonical-dtos",
+          "status": "PASS"
+        }
+      ],
+      "truncate_partition": [
+        "private.sector_access_control",
+        "private.ws_edges",
+        "private.ws_ownership",
+        "private.ws_relations"
+      ],
+      "installed_hot_path_proofs": 2,
+      "all_clusters_stopped": true,
+      "summary_file": "/private/tmp/leoflow-maintenance-a2-20261101-2bb39i/summary.json",
+      "summary_sha256": "ac1240ebe475633ae562d6b15521275882b5d0650aa38f4a4bc1b1b75ce5daf3",
+      "result_file": "/private/tmp/leoflow-maintenance-a2-20261101-2bb39i/maintenance-truncate-a2/native-maintenance-rollback-result.json",
+      "result_sha256": "d2c1dfb937c4578d47298239f88f26d7032e4542d3c232b7e07a156d849c9364"
+    }
+  ],
+  "all_clusters_stopped": true,
+  "remote_calls": 0,
+  "capacity_claim": false
+}

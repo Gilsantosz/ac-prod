@@ -1,0 +1,335 @@
+{
+  "recorded_at": "2026-11-01T15:12:15Z",
+  "repository": "Gilsantosz/ac-prod",
+  "pull_request": {
+    "number": 295,
+    "url": "https://github.com/Gilsantosz/ac-prod/pull/295",
+    "source_head_sha": "8ec888922eabf41888801cdc8d95851641145104",
+    "base_sha": "9e903c6fcd251bc595d9c5174de3296c6c2218b6",
+    "tested_merge_sha": "0c6e7dd865da993cef368eb55ac7b03276a96a24"
+  },
+  "official_workflows": {
+    "total": 13,
+    "passed": 12,
+    "all_passed": false,
+    "runs": [
+      {
+        "id": 41318130126,
+        "name": "Consulta de lotes e acesso rápido",
+        "status": "completed",
+        "conclusion": "success",
+        "url": "https://github.com/Gilsantosz/ac-prod/actions/runs/41318130126"
+      },
+      {
+        "id": 41318130279,
+        "name": "Collection teams and production ranking",
+        "status": "completed",
+        "conclusion": "success",
+        "url": "https://github.com/Gilsantosz/ac-prod/actions/runs/41318130279"
+      },
+      {
+        "id": 41318130146,
+        "name": "MES alerts dashboard interaction",
+        "status": "completed",
+        "conclusion": "success",
+        "url": "https://github.com/Gilsantosz/ac-prod/actions/runs/41318130146"
+      },
+      {
+        "id": 41318130275,
+        "name": "Branding and export browser regression",
+        "status": "completed",
+        "conclusion": "success",
+        "url": "https://github.com/Gilsantosz/ac-prod/actions/runs/41318130275"
+      },
+      {
+        "id": 41318130215,
+        "name": "Replacement and quality closure regression",
+        "status": "completed",
+        "conclusion": "success",
+        "url": "https://github.com/Gilsantosz/ac-prod/actions/runs/41318130215"
+      },
+      {
+        "id": 41318130207,
+        "name": "Security Checks",
+        "status": "completed",
+        "conclusion": "success",
+        "url": "https://github.com/Gilsantosz/ac-prod/actions/runs/41318130207"
+      },
+      {
+        "id": 41318130204,
+        "name": "Encerramento administrativo de lotes",
+        "status": "completed",
+        "conclusion": "success",
+        "url": "https://github.com/Gilsantosz/ac-prod/actions/runs/41318130204"
+      },
+      {
+        "id": 41318130241,
+        "name": "Mobile consultation, saved labels and manual reports",
+        "status": "completed",
+        "conclusion": "success",
+        "url": "https://github.com/Gilsantosz/ac-prod/actions/runs/41318130241"
+      },
+      {
+        "id": 41318130476,
+        "name": "Telegram reports CI",
+        "status": "completed",
+        "conclusion": "success",
+        "url": "https://github.com/Gilsantosz/ac-prod/actions/runs/41318130476"
+      },
+      {
+        "id": 41318130395,
+        "name": "Deploy AC.Prod2 — contrato banco/front no mesmo release",
+        "status": "completed",
+        "conclusion": "success",
+        "url": "https://github.com/Gilsantosz/ac-prod/actions/runs/41318130395"
+      },
+      {
+        "id": 41318130218,
+        "name": "Validate replacement flow",
+        "status": "completed",
+        "conclusion": "success",
+        "url": "https://github.com/Gilsantosz/ac-prod/actions/runs/41318130218"
+      },
+      {
+        "id": 41318130209,
+        "name": "Selected sector isolation",
+        "status": "completed",
+        "conclusion": "success",
+        "url": "https://github.com/Gilsantosz/ac-prod/actions/runs/41318130209"
+      },
+      {
+        "id": 41318130372,
+        "name": "Consultation cache native regression",
+        "status": "completed",
+        "conclusion": "cancelled",
+        "url": "https://github.com/Gilsantosz/ac-prod/actions/runs/41318130372"
+      }
+    ]
+  },
+  "native": {
+    "run_id": 41318130372,
+    "url": "https://github.com/Gilsantosz/ac-prod/actions/runs/41318130372",
+    "conclusion": "cancelled",
+    "suites_expected": 13,
+    "suites_passed": 12,
+    "suites_timeout": 1,
+    "jobs": [
+      {
+        "completed_at": "2026-11-01T15:05:21Z",
+        "conclusion": "success",
+        "html_url": "https://github.com/Gilsantosz/ac-prod/actions/runs/41318130372/job/124882434551",
+        "id": 124882434551,
+        "name": "Native cache configuration",
+        "started_at": "2026-11-01T14:49:59Z",
+        "status": "completed"
+      },
+      {
+        "completed_at": "2026-11-01T14:57:42Z",
+        "conclusion": "success",
+        "html_url": "https://github.com/Gilsantosz/ac-prod/actions/runs/41318130372/job/124882434630",
+        "id": 124882434630,
+        "name": "Native cache unmapped",
+        "started_at": "2026-11-01T14:50:00Z",
+        "status": "completed"
+      },
+      {
+        "completed_at": "2026-11-01T14:51:26Z",
+        "conclusion": "success",
+        "html_url": "https://github.com/Gilsantosz/ac-prod/actions/runs/41318130372/job/124882434652",
+        "id": 124882434652,
+        "name": "Native cache guards",
+        "started_at": "2026-11-01T14:49:59Z",
+        "status": "completed"
+      },
+      {
+        "completed_at": "2026-11-01T15:10:21Z",
+        "conclusion": "cancelled",
+        "html_url": "https://github.com/Gilsantosz/ac-prod/actions/runs/41318130372/job/124882434661",
+        "id": 124882434661,
+        "name": "Native cache maintenance-truncate-a",
+        "started_at": "2026-11-01T14:50:00Z",
+        "status": "completed"
+      },
+      {
+        "completed_at": "2026-11-01T15:00:31Z",
+        "conclusion": "success",
+        "html_url": "https://github.com/Gilsantosz/ac-prod/actions/runs/41318130372/job/124882434682",
+        "id": 124882434682,
+        "name": "Native cache maintenance-truncate-b",
+        "started_at": "2026-11-01T14:50:06Z",
+        "status": "completed"
+      },
+      {
+        "completed_at": "2026-11-01T14:52:23Z",
+        "conclusion": "success",
+        "html_url": "https://github.com/Gilsantosz/ac-prod/actions/runs/41318130372/job/124882434712",
+        "id": 124882434712,
+        "name": "Native cache cold-waiters",
+        "started_at": "2026-11-01T14:50:21Z",
+        "status": "completed"
+      },
+      {
+        "completed_at": "2026-11-01T14:54:41Z",
+        "conclusion": "success",
+        "html_url": "https://github.com/Gilsantosz/ac-prod/actions/runs/41318130372/job/124882434716",
+        "id": 124882434716,
+        "name": "Native cache auxiliary",
+        "started_at": "2026-11-01T14:50:53Z",
+        "status": "completed"
+      },
+      {
+        "completed_at": "2026-11-01T14:55:38Z",
+        "conclusion": "success",
+        "html_url": "https://github.com/Gilsantosz/ac-prod/actions/runs/41318130372/job/124882434717",
+        "id": 124882434717,
+        "name": "Native cache maintenance-base",
+        "started_at": "2026-11-01T14:51:20Z",
+        "status": "completed"
+      },
+      {
+        "completed_at": "2026-11-01T14:57:23Z",
+        "conclusion": "success",
+        "html_url": "https://github.com/Gilsantosz/ac-prod/actions/runs/41318130372/job/124882434719",
+        "id": 124882434719,
+        "name": "Native cache late-fill",
+        "started_at": "2026-11-01T14:49:59Z",
+        "status": "completed"
+      },
+      {
+        "completed_at": "2026-11-01T14:55:32Z",
+        "conclusion": "success",
+        "html_url": "https://github.com/Gilsantosz/ac-prod/actions/runs/41318130372/job/124882434726",
+        "id": 124882434726,
+        "name": "Native cache scaled",
+        "started_at": "2026-11-01T14:51:09Z",
+        "status": "completed"
+      },
+      {
+        "completed_at": "2026-11-01T15:07:51Z",
+        "conclusion": "success",
+        "html_url": "https://github.com/Gilsantosz/ac-prod/actions/runs/41318130372/job/124882434739",
+        "id": 124882434739,
+        "name": "Native cache ownership",
+        "started_at": "2026-11-01T14:51:04Z",
+        "status": "completed"
+      },
+      {
+        "completed_at": "2026-11-01T15:00:12Z",
+        "conclusion": "success",
+        "html_url": "https://github.com/Gilsantosz/ac-prod/actions/runs/41318130372/job/124882434767",
+        "id": 124882434767,
+        "name": "Native cache maintenance-truncate-c",
+        "started_at": "2026-11-01T14:51:28Z",
+        "status": "completed"
+      },
+      {
+        "completed_at": "2026-11-01T15:00:16Z",
+        "conclusion": "success",
+        "html_url": "https://github.com/Gilsantosz/ac-prod/actions/runs/41318130372/job/124882434839",
+        "id": 124882434839,
+        "name": "Native cache guarded",
+        "started_at": "2026-11-01T14:51:35Z",
+        "status": "completed"
+      },
+      {
+        "completed_at": "2026-11-01T15:10:22Z",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/Gilsantosz/ac-prod/actions/runs/41318130372/job/124887524527",
+        "id": 124887524527,
+        "name": "Complete maintenance coverage",
+        "started_at": "2026-11-01T15:10:22Z",
+        "status": "completed"
+      }
+    ],
+    "timeout": {
+      "job_id": 124882434661,
+      "started_at": "2026-11-01T14:50:00Z",
+      "completed_at": "2026-11-01T15:10:21Z",
+      "annotation": "The job has exceeded the maximum execution time of 20m0s",
+      "annotation_level": "failure",
+      "annotation_verified_by": "read-only GitHub REST check-run annotations",
+      "runner_error_at": "2026-11-01T15:10:16.2750715Z",
+      "runner_error": "The operation was canceled.",
+      "last_completed_case_before_deadline": {
+        "at": "2026-11-01T15:08:33.7750432Z",
+        "case": "TRUNCATE private.ws_ownership CASCADE",
+        "status": "PASS",
+        "all4_dtos_2actors_equal": true,
+        "old_page_tokens_denied": true,
+        "business_change_rolled_back": true
+      },
+      "completed_truncate_checkpoints": [
+        "private.external_packaging_decisions",
+        "private.external_packaging_evidence",
+        "private.external_packaging_imports",
+        "private.sector_access_control",
+        "private.ws_edges",
+        "private.ws_ownership"
+      ],
+      "suite_final_pass_present": false,
+      "partial_artifact": {
+        "id": 13088314648,
+        "name": "consultation-cache-maintenance-truncate-a",
+        "bytes": 4052,
+        "partial": true
+      }
+    },
+    "collector": {
+      "job_id": 124887524527,
+      "conclusion": "skipped",
+      "input_artifacts_expected": 13,
+      "compiled_checks_expected": 41,
+      "final_13_artifact_41_compiled_proof_obtained": false
+    }
+  },
+  "focused_successes": {
+    "cold_waiters": {
+      "job_id": 124882434712,
+      "conclusion": "success",
+      "postgres_server": "17.11 Linux",
+      "host": "localhost",
+      "port": 5432,
+      "checks": 12,
+      "technical_reader_connections": 10,
+      "distinct_reader_actor_ids": 1,
+      "waiters": 9,
+      "post_publication_without_target_lock": 9,
+      "entry_count": 1,
+      "artifact_id": 13087464255,
+      "remote_calls": 0,
+      "capacity_claim": false
+    },
+    "configuration": {
+      "job_id": 124882434551,
+      "conclusion": "success",
+      "cases": 9,
+      "passed": 9,
+      "all_clusters_stopped": true
+    },
+    "ownership": {
+      "job_id": 124882434739,
+      "conclusion": "success",
+      "cases": 12,
+      "role_parity_assertions": 12,
+      "passed": 12,
+      "all_clusters_stopped": true
+    }
+  },
+  "scope": {
+    "monitor_stopped": true,
+    "github_read_only": true,
+    "no_edits": true,
+    "no_reruns": true,
+    "no_cancellations": true,
+    "no_pushes_or_comments": true,
+    "no_billing_access": true,
+    "production_or_staging_mutations": 0,
+    "capacity_claim": false
+  },
+  "limits": [
+    "Only twelve of thirteen official workflows passed; all13 gate remains closed.",
+    "Collector did not execute, so final canonical13-artifact/41-compiled proof is absent.",
+    "Negative-case CONSULTATION_REVISION_CHANGED entries in PostgreSQL logs are not separately classified as product assertion failures.",
+    "Native Linux tests are technical evidence, not certification of100-machine capacity."
+  ]
+}

@@ -6,6 +6,7 @@ import {proofPath} from './proof-paths.mjs';
 import {createHash} from 'node:crypto';
 import {createNativeRealCore,clusters} from './native-real-core-factory.mjs';
 import {createRealRlsCoreFixture} from './leoflow-real-rls-core-seed.mjs';
+import {maintenancePartitionRelations,maintenancePartitionCheckCount} from './maintenance-partitions.mjs';
 const report={phase:'starting',remote_calls:0,capacity_claim:false,industrial_write_equivalence:false,auth:'synthetic claims with captured Auth functions and full read RLS',checks:[],hot_path_fixtures:[]};
 const record=(name,extra={})=>{report.checks.push({case:name,status:'PASS',...extra});console.log(JSON.stringify(report.checks.at(-1)));};
 const clean=(x,omitted=['as_of'])=>x===null||typeof x!=='object'?x:Array.isArray(x)?x.map(y=>clean(y,omitted)):Object.fromEntries(Object.entries(x).filter(([k])=>!omitted.includes(k)).map(([k,v])=>[k,clean(v,omitted)]));
@@ -13,7 +14,7 @@ const hash=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
 const id=n=>'30000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const actors=[[id(1),id(5),id(9)],[id(3),id(6),id(10)]];
 const partition=process.env.LEOFLOW_CACHE_MAINTENANCE_PART||'full';
-assert.ok(['full','base','truncate-a','truncate-b','truncate-c'].includes(partition),'Unknown maintenance proof partition');
+const expectedCheckCount=maintenancePartitionCheckCount(partition);
 report.partition=partition;
 let db,inTransaction=false;
 try{
@@ -94,8 +95,7 @@ try{
  const revisionTables=(await db.query("WITH relations AS (SELECT DISTINCT format('%I.%I',n.nspname,c.relname) relation FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE t.tgname='consultation_revision_insert_v2') SELECT relation FROM relations ORDER BY relation COLLATE \"C\"" )).rows.map(x=>x.relation);
  const expectedRevisionTables=[...new Set([...initialTriggers.map(t=>t.table.includes('.')?t.table:'public.'+t.table),...extraTables])].sort();
  assert.deepEqual(revisionTables,[...expectedRevisionTables],'Every captured and additional revision relation must be covered');assert.equal(revisionTables.length,21);
- const offset={'truncate-a':0,'truncate-b':7,'truncate-c':14}[partition];
- const selectedTables=partition==='full'?revisionTables:partition==='base'?[]:revisionTables.slice(offset,offset+7);
+ const selectedTables=maintenancePartitionRelations(partition,revisionTables);
  report.truncate_catalog=revisionTables;report.truncate_partition=selectedTables;
  for(const relation of selectedTables){
   report.phase='truncate:'+relation;await owner();await call('private.consultation_cache_activate_v3');await equal();const old=[];for(const [actor,sector,batch]of actors){await scope(actor,sector);old.push(await call('public.get_order_consultation_initial_v2',['general_lot',batch]));}
@@ -117,6 +117,7 @@ try{
  record('complete-cache-rollback-restores-exact-original-schema-and-business',{cache_functions_removed:cacheFunctions.length,cache_triggers_removed:cacheTriggers.length,extra_revision_triggers_removed:12});
  const finalGuard=await db.run(await readFile(new URL('./guards/function-baseline-preflight.sql',import.meta.url),'utf8'),true);assert.equal(finalGuard.rows.matched,86);record('original86-function-guard-after-rollback');
  await install();assert.deepEqual(await value('SELECT jsonb_build_array(enabled,capture_enabled) FROM private.consultation_cache_settings_v3'),[false,false]);await equal();record('candidate-reapply-disabled-returns-canonical-dtos');
+ assert.equal(report.checks.length,expectedCheckCount,'Every selected maintenance check must complete');
  report.phase='PASS';
 }catch(e){report.failed_phase=report.phase;report.phase='FAIL';report.error={code:e.code||null,message:e.message};process.exitCode=1;}
 finally{delete globalThis.__LEOFLOW_REAL_CORE_FACTORY;await db?.close().catch(e=>{report.phase='FAIL';report.shutdown_error=e.message;process.exitCode=1;});report.clusters=clusters;report.all_clusters_stopped=clusters.every(c=>c.stopped);await writeFile(proofPath('native-maintenance-rollback-result.json'),JSON.stringify(report,null,2)+'\n',{mode:0o600});}

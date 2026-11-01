@@ -6,8 +6,8 @@ import {join} from 'node:path';
 import {cacheHotPathCandidate,HOT_PATH_READ_BODY_MD5,HOT_PATH_REVISION_BODY_MD5,HOT_PATH_POLICY_COMPILED_MD5} from './build-cache-hot-path.mjs';
 import {checkNativeHotPathCoverage} from './check-native-hot-path-coverage.mjs';
 import {COLD_WAITER_CHECK_IDS} from './cold-waiters-proof.mjs';
-const suiteFiles={ownership:'native-role-parity-result.json',configuration:'native-configuration-role-parity-result.json',scaled:'native-scaled-role-parity-result.json','late-fill':'native-late-fill-extended-result.json','maintenance-base':'native-maintenance-rollback-result.json','maintenance-truncate-a':'native-maintenance-rollback-result.json','maintenance-truncate-b':'native-maintenance-rollback-result.json','maintenance-truncate-c':'native-maintenance-rollback-result.json',auxiliary:'native-auxiliary-full-dto-result.json',guards:'native-baseline-guards-result.json',guarded:'guarded-reactivation-result.json',unmapped:'result.json','cold-waiters':'native-cold-waiters-result.json'};
-test('all13 artifacts must agree on installed policy/read/revision, including guarded and all nested fixtures',async()=>{
+const suiteFiles={ownership:'native-role-parity-result.json',configuration:'native-configuration-role-parity-result.json',scaled:'native-scaled-role-parity-result.json','late-fill':'native-late-fill-extended-result.json','maintenance-base':'native-maintenance-rollback-result.json','maintenance-truncate-a1':'native-maintenance-rollback-result.json','maintenance-truncate-a2':'native-maintenance-rollback-result.json','maintenance-truncate-b':'native-maintenance-rollback-result.json','maintenance-truncate-c':'native-maintenance-rollback-result.json',auxiliary:'native-auxiliary-full-dto-result.json',guards:'native-baseline-guards-result.json',guarded:'guarded-reactivation-result.json',unmapped:'result.json','cold-waiters':'native-cold-waiters-result.json'};
+test('all14 artifacts must agree on installed policy/read/revision, including guarded and all nested fixtures',async()=>{
  const root=await mkdtemp(join(tmpdir(),'leoflow-native-hot-path-coverage-unit-')),source='a'.repeat(40),candidate=await cacheHotPathCandidate();
  const proof={hot_path_sha256:candidate.hot_path_sha256,read_body_md5:HOT_PATH_READ_BODY_MD5,revision_body_md5:HOT_PATH_REVISION_BODY_MD5,policy_compiled_md5:HOT_PATH_POLICY_COMPILED_MD5},records=new Map();
  const save=async(record)=>{await writeFile(record.summaryFile,JSON.stringify(record.summary));await writeFile(record.resultFile,JSON.stringify(record.result));};
@@ -24,7 +24,7 @@ test('all13 artifacts must agree on installed policy/read/revision, including gu
    if(name==='late-fill'||name.startsWith('maintenance-'))result.hot_path_fixtures=[proof,proof];
    const record={summary,result,summaryFile:join(folder,'summary.json'),resultFile:join(folder,name,file)};records.set(name,record);await save(record);
   }
-  const valid=await checkNativeHotPathCoverage(root,{expectedSourceSha:source});assert.equal(valid.native_suite_count,13);assert.equal(valid.cache_suite_count,12);assert.equal(valid.compiled_verification_count,41);assert.equal(valid.capacity_claim,false);
+  const valid=await checkNativeHotPathCoverage(root,{expectedSourceSha:source});assert.equal(valid.native_suite_count,14);assert.equal(valid.cache_suite_count,13);assert.equal(valid.compiled_verification_count,43);assert.equal(valid.capacity_claim,false);
   for(const [name,mutate]of [
    ['guarded',r=>{r.result.hot_path={...proof,policy_compiled_md5:'f'.repeat(32)};}],
    ['ownership',r=>{r.result.cases[11]={hot_path:{...proof,read_body_md5:'f'.repeat(32)}};}],
