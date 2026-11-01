@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { lstat, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { readPrivateJson, assertLoadTarget, assertPublicKey } from '../../tests/load/leoflow-load-core.mjs';
+import { getConsultationReadApi } from '../../src/lib/consultationReadApi.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).map(value => {
   const at = value.indexOf('=');
@@ -10,6 +11,8 @@ const args = Object.fromEntries(process.argv.slice(2).map(value => {
   return [value.slice(2, at), value.slice(at + 1)];
 }));
 const projectRef = 'smnsihksrhzbkhcbdjfu';
+const consultationApi = args['consultation-api'] || 'paged-v2';
+getConsultationReadApi(consultationApi);
 assertLoadTarget({ classification: 'staging', projectRef, supabaseUrl: `https://${projectRef}.supabase.co` }, args.confirm);
 for (const name of ['key-file', 'accounts', 'app-manifest', 'batch-a', 'batch-b', 'output', 'run-id']) if (!args[name]) throw new Error(`Missing --${name}.`);
 const { publishable_key: key, project_ref: keyRef } = await readPrivateJson(args['key-file']);
@@ -27,14 +30,16 @@ if (!/^\/private\/tmp\/leoflow-stage-browser-[a-z0-9-]+$/.test(buildDir)) throw 
 await mkdir(buildDir, { recursive: true, mode: 0o700 });
 if ((await lstat(buildDir)).isSymbolicLink()) throw new Error('A staging build directory cannot be a symlink.');
 const buildContract = { project_ref: projectRef, source_sha: sourceSha, source_fingerprint: sourceFingerprint,
-  public_key_sha256: createHash('sha256').update(key).digest('hex'), paging: true, durable: true };
+  public_key_sha256: createHash('sha256').update(key).digest('hex'), paging: true, durable: true, consultation_api: consultationApi };
 const env = { ...process.env, VITE_CONSULTATION_PAGING_V2: 'true', VITE_DURABLE_FILE_JOBS_V1: 'true',
+  VITE_CONSULTATION_CACHE_V3: String(consultationApi === 'cached-v3'),
   VITE_APP_BASE: '/ac-prod/', VITE_APP_COMMIT_SHA: sourceSha, CF_BUILD_COMMIT: sourceSha,
   VITE_SUPABASE_URL: `https://${projectRef}.supabase.co`, VITE_SUPABASE_ANON_KEY: key,
   LEOFLOW_STAGE_BROWSER_CONFIRM: args.confirm, LEOFLOW_STAGE_ACCOUNTS_FILE: resolve(args.accounts),
   LEOFLOW_STAGE_APP_MANIFEST: resolve(args['app-manifest']), LEOFLOW_STAGE_BATCH_A: args['batch-a'], LEOFLOW_STAGE_BATCH_B: args['batch-b'],
   LEOFLOW_STAGE_BROWSER_OUTPUT: resolve(args.output), LEOFLOW_STAGE_BROWSER_RUN_ID: args['run-id'],
   LEOFLOW_STAGE_BROWSER_SOURCE_SHA: sourceSha, LEOFLOW_STAGE_BROWSER_TREE_DIRTY: String(dirty),
+  LEOFLOW_STAGE_CONSULTATION_API: consultationApi,
   LEOFLOW_STAGE_BROWSER_DIST: buildDir, LEOFLOW_STAGE_BROWSER_SOURCE_FINGERPRINT: sourceFingerprint,
   LEOFLOW_STAGE_BROWSER_LOAD_REPORT: args['load-report'] || '', LEOFLOW_STAGE_BROWSER_DURATION_MS: args['duration-ms'] || '60000',
   LEOFLOW_STAGE_PROGRESS_ENABLED: String(args['with-progress'] === 'true'),

@@ -1,0 +1,66 @@
+{
+  "at": "2026-11-01T05:57:10.647497+00:00",
+  "repository": "Gilsantosz/ac-prod",
+  "production_domain": "https://leoflow.net",
+  "head_at_local_validation": "3a04bae67a6f0c8a23607e128908216d284173be",
+  "source_tree_dirty_at_validation": true,
+  "inputs": {
+    "src/lib/consultationReadApi.mjs": "757c2743518b9a861dabb0cf972511a967e42e6ebaae2d130d0134223e378462",
+    "src/lib/orderConsultationService.js": "5fcfb23c8fc3011a04b953ebad688bc31287cbc3777462e4a814abe7e6029482",
+    "src/lib/orderConsultationService.paging.test.js": "f0b2fc34010e30627b301c9c457d84c0966832d0a3a0a4cf00974d78bda476f1",
+    "tests/load/leoflow-load-core.mjs": "23bb0df977ff369ea226c24219b978e51e587d7a3e23875732e5f8f4e19d3169",
+    "tests/load/leoflow-100-machines.mjs": "7477a4a230e65cb474b2a1c35fef9109d95a310fa153684505e2e9e223dbc2a2",
+    "tests/load/leoflow-load.test.mjs": "6a6ed0030fa140f36d6d936382449af25cfecd49c21325d1cfc86bbf6ba35901",
+    "tests/load/leoflow-release-gates.test.mjs": "57202568c5b93373372c896e78450dfdc74106c2266a541562b421996fa2f3e9",
+    "scripts/assert-leoflow-release-gates.mjs": "a733a339c99daa0674910b976ea3de329d0ddbcf1fce1384f467e23282e91428",
+    "scripts/deploy-leoflow-gated.mjs": "b9f178edbb8aa40f176cad25955a25a823863f29c7ad40e0ff657a633e077c8c",
+    "scripts/capacity-test/run-staging-browser.mjs": "6c7a246a6903b17d7d9c0091d311e8f8c3a2ceb16b24c3dbef2c413d5c3ee0dc",
+    "tests/e2e/consultation-staging-capacity.spec.js": "da2221132553328af9087124b66bdc26cf90266a5dba4f4d085e002f122aca19",
+    "vite.config.js": "972ddf236656916e560c478871d70857a9889c520a2aea9226aee12311e8d19f",
+    "tests/order-consultation/check.mjs": "2c0dc3c8358ce2116799116ce705695789a9d77162044b5695b78b0b61648419"
+  },
+  "api_default": "paged-v2",
+  "cached_api_opt_in": "VITE_CONSULTATION_CACHE_V3=true",
+  "dto_version": 2,
+  "silent_fallback": false,
+  "local_checks": {
+    "service_and_page_tests": 44,
+    "load_and_release_tests": 71,
+    "canonical_service_checks": 67,
+    "lint": "PASS",
+    "typecheck": "PASS",
+    "static_rollout_audit": "PASS",
+    "targeted_secretlint": "PASS",
+    "staging_package_regeneration": "PASS"
+  },
+  "shared_session_conformance": {
+    "http": "simulated local only",
+    "readers": 2,
+    "uploaders_within_readers": 2,
+    "pcp": 1,
+    "csv": 1,
+    "independent_auth_sessions": 3,
+    "technical_observer": 1,
+    "producer_period_ms": 1800000,
+    "all_consultation_requests_api": "cached-v3",
+    "capacity_certified": false
+  },
+  "build": {
+    "directory": "/private/tmp/leoflow-stage-browser-cache-api-local-20261101",
+    "info": {
+      "commit_sha": "3a04bae67a6f0c8a23607e128908216d284173be",
+      "built_at": "2026-11-01T05:56:25.880Z",
+      "production_domain": "https://leoflow.net",
+      "features": {
+        "consultation_paging_v2": true,
+        "consultation_cache_v3": true
+      }
+    },
+    "info_sha256": "b2f068d165b028894735c2bf4efaa8d04c005c6c3f678951279f83d19653d95b",
+    "published": false,
+    "environment": "placeholder public configuration; local validation only"
+  },
+  "production_promotion": "blocked for cache-enabled artifacts until validated production database release contract; current production9e903c6 unchanged",
+  "staging_changes": false,
+  "official_ci_for_updated_source": "PENDING"
+}

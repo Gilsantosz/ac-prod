@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdtemp,writeFile,chmod,rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { assertLoadTarget,assertPublicKey,validateIdentity,assertDistinctSessions,arrivalSchedule,dispatchArrivals,summarize,assertRelativeRequest,assertPayload,template,executePlan,readPrivateJson } from './leoflow-load-core.mjs';
+import { assertLoadTarget,assertPublicKey,validateIdentity,assertDistinctSessions,arrivalSchedule,dispatchArrivals,summarize,assertRelativeRequest,assertPayload,template,executePlan,readPrivateJson,readOperation } from './leoflow-load-core.mjs';
+import { getConsultationReadApi,consultationReadRequest } from '../../src/lib/consultationReadApi.mjs';
 import { runLoad,evaluateReadSlos,evaluateReceiptPhases,validateManifest } from './leoflow-100-machines.mjs';
 
 const sectorId='10000000-0000-4000-8000-000000000001';
@@ -163,6 +164,41 @@ test('full harness conformance: separate logins, scoped RPCs, queue, terminal re
     const initialProfile={...profile,durationMs:270,pcp:0,csv:0};
     const initialReport=await runLoad({manifest:initialManifest,manifestPath:join(folder,'fixture.json'),profile:initialProfile,key:publicKey,confirmation:'disposable:local',fetcher});
     assert.equal(initialReport.api_profile_passed,true);assert.equal(initialReport.by_required_read_operation.initial.scheduled,2);assert.equal(initialReport.requests_per_read_action,1);
+    const toCached = plan => ({ ...plan, steps: plan.steps.map(step => ({ ...step,
+      path: `/rest/v1/rpc/${getConsultationReadApi('cached-v3')[consultationReadRequest(step.path).operation]}` })) });
+    const sharedCached = { ...initialManifest, consultationApi: 'cached-v3', machineTopology: 'producers-within-readers',
+      openingPlan: toCached(initialManifest.openingPlan), actions: initialManifest.actions.map(toCached),
+      producers: { pcp: { ...manifest.producers.pcp, actors: [{ ...manifest.producers.pcp.actors[0], credential: 'reader1' }] },
+        csv: { ...manifest.producers.csv, actors: [{ ...manifest.producers.csv.actors[0], credential: 'reader2' }] } } };
+    const sharedProfile = { ...initialProfile, pcp: 1, csv: 1, producerPeriodMs: 1800000 };
+    assert.throws(() => validateManifest({ ...sharedCached, consultationApi: 'arbitrary' }, sharedProfile), /Unknown/);
+    assert.throws(() => validateManifest({ ...sharedCached, actions: initialManifest.actions }, sharedProfile), /consistently/);
+    assert.throws(() => validateManifest({ ...sharedCached, openingPlan: initialManifest.openingPlan }, sharedProfile), /selected/);
+    assert.throws(() => validateManifest({ ...sharedCached, revisionPolling: { intervalMs: 4000,
+      plan: plan('revision', '/rest/v1/rpc/get_order_consultation_revision_v2') } }, sharedProfile), /selected/);
+    const actualRequests = [];
+    const sharedReport = await runLoad({ manifest: sharedCached, manifestPath: join(folder, 'fixture.json'), profile: sharedProfile,
+      key: publicKey, confirmation: 'disposable:local', fetcher: async (url, options) => {
+        actualRequests.push(new URL(url).pathname);
+        // The disposable HTTP fixture serves identical DTOs for either API.
+        return fetcher(url.replace(/_cached_v3$/, '_v2'), options);
+      } });
+    assert.equal(sharedReport.api_profile_passed, true);
+    assert.equal(sharedReport.consultation_api, 'cached-v3');
+    assert.equal(sharedReport.independent_authenticated_machines, 2);
+    assert.equal(sharedReport.independent_authenticated_actors, 3);
+    assert.equal(sharedReport.technical_observer_sessions, 1);
+    assert.equal(sharedReport.uploaders_within_readers, 2);
+    assert.equal(actualRequests.filter(path => path === '/auth/v1/token').length, 3);
+    assert.equal(sharedReport.by_kind.pcp.scheduled, 1);assert.equal(sharedReport.by_kind.csv.scheduled, 1);
+    assert.equal(sharedReport.by_kind.pcp.succeeded, 1);assert.equal(sharedReport.by_kind.csv.succeeded, 1);
+    assert.equal(sharedReport.minimum_profile_exercised, false);
+    const consultationRequests = actualRequests.filter(path => consultationReadRequest(path));
+    assert.ok(consultationRequests.length >= 2);
+    assert.ok(consultationRequests.every(path => consultationReadRequest(path).api === 'cached-v3'));
+    assert.equal(readOperation(`/rest/v1/rpc/${getConsultationReadApi('cached-v3').pieces}`, { p_after: null }), 'first_page');
+    assert.equal(readOperation(`/rest/v1/rpc/${getConsultationReadApi('cached-v3').pieces}`, { p_after: 'cursor' }), null);
+    for (const forbidden of ['private-conformance-password', 'private-refresh-', 'access_token', 'Authorization', 'reader1']) assert.equal(JSON.stringify(sharedReport).includes(forbidden), false);
     for(const fault of ['server_timeout','transport_timeout','assertion']){
       let observerCalls=0;
       const faultFetcher=async(url,options)=>{

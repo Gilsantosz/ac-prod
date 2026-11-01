@@ -7,6 +7,7 @@ import {calibrateDatabaseClock,deriveCheckpointVisibility} from './leoflow-progr
 import {createScopedReadExecutor} from './leoflow-scoped-read-executor.mjs';
 import {createPairedArrivalController} from './leoflow-paired-arrival-controller.mjs';
 import {independentActors,SHARED_MACHINE_TOPOLOGY} from './leoflow-session-topology.mjs';
+import {getConsultationReadApi,consultationReadRequest} from '../../src/lib/consultationReadApi.mjs';
 import {
   MATRIX, assertLoadTarget, assertPublicKey, assertDistinctSessions, validatePlan,assertRelativeRequest,
   arrivalSchedule, dispatchArrivals, createSession, executePlan, summarize,
@@ -16,6 +17,7 @@ import {
 const authArrivalState=new WeakMap();
 
 export function validateManifest(manifest, profile) {
+  const api=getConsultationReadApi(manifest.consultationApi);
   if(manifest.bindingRequired===true)throw new Error('Bind the template to the real staging fixtures/contracts before enabling it.');
   if(manifest.contractVersion!==1 || !/^[a-zA-Z0-9_-]{1,64}$/.test(manifest.fixtureId||'') || !/^[a-f0-9]{40}$/.test(manifest.schemaSha||''))throw new Error('A versioned synthetic fixture manifest with the installed schema SHA is required.');
   if(!manifest.accountsFile || !Array.isArray(manifest.readers) || manifest.readers.length<profile.sessions)throw new Error('Not enough independent reader accounts in the fixture manifest.');
@@ -35,14 +37,20 @@ export function validateManifest(manifest, profile) {
   if(!manifest.observer?.credential || !manifest.environmentProbe || !manifest.queue || !manifest.integrity?.before || !manifest.integrity?.after)throw new Error('An independent observer, staging marker, canonical queue and before/after integrity checks are required.');
   if(!Array.isArray(manifest.actions) || manifest.actions.length===0)throw new Error('Real consultation HTTP actions are required.');
   if(profile.sessions>=100&&!manifest.openingPlan)throw new Error('100+ profiles must model the real one-RPC initial consultation opening.');
-  if(manifest.openingPlan){validatePlan(manifest.openingPlan,true);if(manifest.openingPlan.steps.length!==1||manifest.openingPlan.steps[0].path!=='/rest/v1/rpc/get_order_consultation_initial_v2')throw new Error('Opening must use the real initial snapshot RPC.');}
+  if(manifest.openingPlan){validatePlan(manifest.openingPlan,true);if(manifest.openingPlan.steps.length!==1||manifest.openingPlan.steps[0].path!==`/rest/v1/rpc/${api.initial}`)throw new Error('Opening must use the selected real initial snapshot RPC.');}
   if(new Set(manifest.actions.map(action=>action.name)).size!==manifest.actions.length)throw new Error('Read action names must be unique so mandatory SLOs cannot be merged.');
-  for(const plan of manifest.actions)validatePlan(plan,true);
+  for(const plan of manifest.actions){
+    validatePlan(plan,true);
+    for(const step of plan.steps){
+      const request=consultationReadRequest(step.path);
+      if(request&&request.api!==(manifest.consultationApi??'paged-v2'))throw new Error('Consultation actions must use the selected read API consistently.');
+    }
+  }
   if(profile.sessions>=100&&!manifest.revisionPolling)throw new Error('100+ reader profiles must include the visible browser resource-revision polling traffic.');
   if(manifest.revisionPolling){
     validatePlan(manifest.revisionPolling.plan,true);
     if(!(manifest.revisionPolling.intervalMs>=4000&&manifest.revisionPolling.intervalMs<=4200))throw new Error('Visible resource revision polling cannot be disabled or slowed in a measured profile.');
-    if(manifest.revisionPolling.plan.steps.length!==1||manifest.revisionPolling.plan.steps[0].path!=='/rest/v1/rpc/get_order_consultation_revision_v2')throw new Error('Recurring consultation polling must use only the lightweight resource revision RPC.');
+    if(manifest.revisionPolling.plan.steps.length!==1||manifest.revisionPolling.plan.steps[0].path!==`/rest/v1/rpc/${api.revision}`)throw new Error('Recurring consultation polling must use only the selected lightweight resource revision RPC.');
     arrivalSchedule({...profile,revisionPollMs:manifest.revisionPolling.intervalMs,revisionPollJitterMs:manifest.revisionPolling.jitterMs??0});
   }
   const coverage=new Set([...manifest.actions,...(manifest.openingPlan?[manifest.openingPlan]:[])].flatMap(plan=>plan.steps.map(step=>readOperation(step.path,step.body))));
@@ -275,6 +283,7 @@ export async function runLoad({manifest,manifestPath,profile,key,confirmation,fe
       baseline:observerEvidence(baseline),final:observerEvidence(canonical)},api_profile_passed:pass&&allReceiptPhasesPassed&&(!checkpointVisibility.required||checkpointVisibility.passed),
     isolation:{before:isolationBefore,after:isolationAfter},
     checkpoint_observations:checkpointObservations,database_clock:{calibrations:clockCalibrations},api_checkpoint_visibility:checkpointVisibility,
+    consultation_api:manifest.consultationApi??'paged-v2',
     minimum_profile_exercised:profile.sessions===100&&profile.durationMs>=1800000&&profile.pcp===3&&profile.csv===7&&manifest.machineTopology===SHARED_MACHINE_TOPOLOGY&&[1800000,3600000].includes(profile.producerPeriodMs),
     capacity_certification:'NOT_CERTIFIED_BY_API_HARNESS',
     limitations:['API generator; browser rendering/interaction/long tasks/memory require desktop and 390 px browser tests during the same run.','Unprimed does not flush database/CDN caches. Client-warmed measures explicit API warm-up only.','Canonical correctness is limited to the independent assertions and seeded scopes recorded in the manifest.','No automatic retry of mutation or lost acknowledgement; recovery/fault scenarios require explicit receipt/checkpoint plans.',...(manifest.profileLimitations||[])],samples:allSamples};

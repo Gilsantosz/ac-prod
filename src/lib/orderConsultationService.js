@@ -5,6 +5,7 @@ import { parsePieceMeasureSearch } from './pieceMeasureSearch.mjs';
 import { pieceMachining, pieceMachiningText } from './pieceMachining.mjs';
 import { isConsultationProductionClosed, isPcpProductionClosed } from './orderConsultationLifecycle.mjs';
 import { consultationIdentifierReads, invalidateConsultationIdentifierReads } from './consultationIdentifierReadCache';
+import { getConsultationReadApi } from './consultationReadApi.mjs';
 
 const LOT='id,lot_code,order_number,production_order_id,order_id,pcp_import_batch_id,general_lot_code,customer_name,created_at,detail_archived_at,status,current_status';
 const ORDER='id,order_code,order_number,customer_order_number,system_order_number,customer_name,created_at';
@@ -33,9 +34,10 @@ function pagingFilters(filters = {}) {
     measure: { completed: measure.completed, prefix: measure.prefix },
   };
 }
-async function pagedRead(name, args, sectorId, signal) {
+async function pagedRead(operation, args, sectorId, signal) {
   const scope = getWorkspaceContext();
   guard(sectorId, signal);
+  const name = getConsultationReadApi(import.meta.env?.VITE_CONSULTATION_CACHE_V3 === 'true' ? 'cached-v3' : 'paged-v2')[operation];
   const { data, error } = await supabase.rpc(name, args).abortSignal(signal);
   guard(sectorId, signal);
   const current = getWorkspaceContext();
@@ -103,14 +105,14 @@ function normalizedPagedSummary(result, { kind, id, source }, sectorId, signal) 
 }
 export async function loadOrderConsultationSummary({ kind, id, source }, sectorId, signal) {
   pagedTarget(kind, id);
-  const result = await pagedRead('get_order_consultation_summary_v2', { p_kind: kind, p_target_id: id }, sectorId, signal);
+  const result = await pagedRead('summary', { p_kind: kind, p_target_id: id }, sectorId, signal);
   return normalizedPagedSummary(result, { kind, id, source }, sectorId, signal);
 }
 /** Default original/all initial state, one statement and one authorized feature
  * scan for the physical view. Filtered cursors continue using normal loaders. */
 export async function loadOrderConsultationInitial({ kind, id, source }, sectorId, signal) {
   pagedTarget(kind, id);
-  const result = await pagedRead('get_order_consultation_initial_v2', {
+  const result = await pagedRead('initial', {
     p_kind: kind, p_target_id: id, p_limit: 50, p_missing_limit: 3,
   }, sectorId, signal);
   if (typeof result.initial_missing !== 'boolean' || !result.found && (result.initial_page !== null || result.initial_missing)) {
@@ -138,7 +140,7 @@ export async function loadOrderConsultationPage({ kind, id, revision, after = nu
   pagedTarget(kind, id);
   if (typeof revision !== 'string' || !revision || !Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100
     || after && !isConsultationTarget('piece', after)) throw new Error('Página de consulta inválida. Atualize a leitura.');
-  const data = await pagedRead('list_order_consultation_pieces_v2', {
+  const data = await pagedRead('pieces', {
     p_kind: kind, p_target_id: id, p_revision: revision, p_after: after,
     p_limit: pageSize, p_filters: pagingFilters(filters), p_include_totals: includeTotals,
   }, sectorId, signal);
@@ -150,7 +152,7 @@ export async function loadOrderConsultationMissingPage({ id, revision, after = n
   pagedTarget('general_lot', id);
   if (typeof revision !== 'string' || !revision || !Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100
     || after && !/^(source:[0-9]{10}|replacement:[0-9a-f-]{36})$/.test(after)) throw new Error('Página de faltantes inválida. Atualize a leitura.');
-  const data = await pagedRead('list_order_consultation_missing_v2', {
+  const data = await pagedRead('missing', {
     p_batch_id: id, p_revision: revision, p_after: after,
     p_limit: pageSize, p_filters: pagingFilters(filters), p_include_totals: includeTotals,
   }, sectorId, signal);
@@ -160,7 +162,7 @@ export async function loadOrderConsultationMissingPage({ id, revision, after = n
 }
 export async function assertOrderConsultationRevision({ kind, id, revision }, sectorId, signal) {
   pagedTarget(kind, id);
-  const current = await pagedRead('get_order_consultation_revision_v2', { p_kind: kind, p_target_id: id }, sectorId, signal);
+  const current = await pagedRead('revision', { p_kind: kind, p_target_id: id }, sectorId, signal);
   if (!current.found || current.revision !== revision) throw Object.assign(new Error('Os dados mudaram durante a preparação. Atualize a consulta e tente novamente.'), { code: '40001', revisionChanged: true });
   return current;
 }
