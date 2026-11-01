@@ -10,6 +10,9 @@ const clean=(x,omitted=['as_of'])=>x===null||typeof x!=='object'?x:Array.isArray
 const hash=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
 const id=n=>'30000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const actors=[[id(1),id(5),id(9)],[id(3),id(6),id(10)]];
+const partition=process.env.LEOFLOW_CACHE_MAINTENANCE_PART||'full';
+assert.ok(['full','base','truncate-a','truncate-b','truncate-c'].includes(partition),'Unknown maintenance proof partition');
+report.partition=partition;
 let db,inTransaction=false;
 try{
  globalThis.__LEOFLOW_ROLE_PARITY_RESULTS=[];globalThis.__LEOFLOW_REAL_CORE_FACTORY=createNativeRealCore;
@@ -61,13 +64,15 @@ try{
  const equal=async()=>{for(const [actor,sector,batch]of actors){await scope(actor,sector);const canonical=await outcomes(batch,false);const cached=await outcomes(batch,true);assert.deepEqual(clean(cached),clean(canonical));}await owner();};
  await call('private.consultation_cache_activate_v3');await equal();assert.equal(await value('SELECT count(*) FROM private.consultation_cache_entries_v3'),8);record('all4-dtos-2actors-before-maintenance');
  const runtimeBefore=clean(await call('private.consultation_cache_catalog_v3'),['xmin']);
+ let installedCatalog;
+ if(['full','base'].includes(partition)){
  for(const sql of ['ANALYZE public.production_pieces','VACUUM public.production_pieces','ANALYZE private.consultation_cache_entries_v3','VACUUM private.consultation_cache_entries_v3','REINDEX TABLE public.production_pieces','VACUUM FULL public.production_pieces','REINDEX TABLE private.consultation_cache_entries_v3']){
   await owner();await db.exec(sql);const sealed=await call('private.consultation_cache_proven_v3');await equal();
   assert.deepEqual(clean(await call('private.consultation_cache_catalog_v3'),['xmin']),runtimeBefore,'maintenance preserves all sealed semantic attributes');
   if(!sealed)await call('private.consultation_cache_activate_v3');
   assert.equal(await call('private.consultation_cache_proven_v3'),true);record(sql,{runtime_seal_preserved:sealed,canonical_equal:true,rearmed_only_after_semantic_comparison:!sealed});
  }
- const installedCatalog=await catalog();report.installed_catalog_sha256=hash(installedCatalog);
+ installedCatalog=await catalog();report.installed_catalog_sha256=hash(installedCatalog);
  await owner();await db.exec('BEGIN');inTransaction=true;
  try{
   await db.exec('GRANT UPDATE ON private.consultation_cache_entries_v3 TO authenticated;ALTER TABLE private.consultation_cache_entries_v3 DISABLE ROW LEVEL SECURITY');await scope(...actors[0]);
@@ -82,8 +87,15 @@ try{
   await assert.rejects(call('private.consultation_cache_activate_v3'),e=>e.message.includes('CONSULTATION_CACHE_TRIGGER_DRIFT'));
  }finally{await db.exec('ROLLBACK');inTransaction=false;await owner();}
  assert.equal(await call('private.consultation_cache_proven_v3'),true);record('unexpected-trigger-blocks-cache-and-owner-rearm');
- const revisionTables=(await db.query("SELECT DISTINCT tgrelid::regclass::text relation FROM pg_trigger WHERE tgname='consultation_revision_insert_v2' ORDER BY1".replace('BY1','BY 1'))).rows.map(x=>x.relation);assert.equal(revisionTables.length,21);
- for(const relation of revisionTables){
+ }
+ if(!installedCatalog){installedCatalog=await catalog();report.installed_catalog_sha256=hash(installedCatalog);}
+ const revisionTables=(await db.query("WITH relations AS (SELECT DISTINCT format('%I.%I',n.nspname,c.relname) relation FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE t.tgname='consultation_revision_insert_v2') SELECT relation FROM relations ORDER BY relation COLLATE \"C\"" )).rows.map(x=>x.relation);
+ const expectedRevisionTables=[...new Set([...initialTriggers.map(t=>t.table.includes('.')?t.table:'public.'+t.table),...extraTables])].sort();
+ assert.deepEqual(revisionTables,[...expectedRevisionTables],'Every captured and additional revision relation must be covered');assert.equal(revisionTables.length,21);
+ const offset={'truncate-a':0,'truncate-b':7,'truncate-c':14}[partition];
+ const selectedTables=partition==='full'?revisionTables:partition==='base'?[]:revisionTables.slice(offset,offset+7);
+ report.truncate_catalog=revisionTables;report.truncate_partition=selectedTables;
+ for(const relation of selectedTables){
   report.phase='truncate:'+relation;await owner();await call('private.consultation_cache_activate_v3');await equal();const old=[];for(const [actor,sector,batch]of actors){await scope(actor,sector);old.push(await call('public.get_order_consultation_initial_v2',['general_lot',batch]));}
   await owner();await db.exec('BEGIN');inTransaction=true;
   try{

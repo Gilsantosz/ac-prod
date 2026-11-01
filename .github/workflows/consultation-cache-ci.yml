@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [ownership, configuration, scaled, late-fill, maintenance, auxiliary, guards, guarded, unmapped]
+        suite: [ownership, configuration, scaled, late-fill, maintenance-base, maintenance-truncate-a, maintenance-truncate-b, maintenance-truncate-c, auxiliary, guards, guarded, unmapped]
     services:
       postgres:
         image: postgres:17
@@ -52,4 +52,25 @@ jobs:
         with:
           name: consultation-cache-${{ matrix.suite }}
           path: ${{ runner.temp }}/consultation-cache-${{ matrix.suite }}/
+          retention-days: 14
+  maintenance-coverage:
+    name: Complete maintenance coverage
+    needs: [native]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v6
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: consultation-cache-maintenance-*
+          path: ${{ runner.temp }}/maintenance-coverage
+      - run: node tests/consultation-cache/check-maintenance-coverage.mjs '${{ runner.temp }}/maintenance-coverage' '${{ github.sha }}'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: consultation-cache-maintenance-coverage
+          path: ${{ runner.temp }}/maintenance-coverage/maintenance-coverage.json
           retention-days: 14

@@ -17,6 +17,21 @@ test('synthetic 20k preserves source quantities, leading zeros, long codes, equi
   assert.equal(data.csvs.unmatched_source.expected.can_apply,false);assert.equal(data.oracle.shipping_inferred,0);assert.equal(data.oracle.operator_production_entries_delta,0);
   assert.notEqual(makeSyntheticFiles({runTag:'cap100-test',volume:1000,version:1}).generalLotCode,makeSyntheticFiles({runTag:'cap100-test',volume:1000,version:2}).generalLotCode);
 });
+test('the factory PCP limit has exactly3500 independent physical pieces and distinct next-file identities',()=>{
+  const first=makeSyntheticFiles({runTag:'factory-go100',volume:3500,version:1});
+  const next=makeSyntheticFiles({runTag:'factory-go100',volume:3500,version:2});
+  assert.equal(first.normalized.length,3500);
+  assert.equal(first.normalized.reduce((sum,row)=>sum+row.quantity,0),3500);
+  const identities=new Set(first.normalized.map(row=>row.physicalBarcode));
+  assert.equal(identities.size,3500);
+  assert.equal(next.normalized.some(row=>identities.has(row.physicalBarcode)),false);
+  assert.notDeepEqual(first.pcp,next.pcp);
+  assert.equal(first.csvs.few_missing.expected.declared_missing_quantity,35);
+  assert.equal(first.csvs.all_missing.expected.declared_missing_quantity,3500);
+  assert.equal(first.csvs.zero_missing.expected.requires_explicit_official_declaration,true);
+  assert.ok(first.csvs.all_missing.bytes.length<=2*1024*1024);
+  assert.equal(first.oracle.operator_production_entries_delta,0);
+});
 test('Auth fixture preparation has a hard staging target, additive guard and no plaintext password in SQL',async()=>{
   assert.throws(()=>assertCapacityFixtureTarget('uozuzdfvnufsjsonswag'));
   const root=await mkdtemp('/private/tmp/leoflow-auth-fixture-unit-'),directory=join(root,'private');

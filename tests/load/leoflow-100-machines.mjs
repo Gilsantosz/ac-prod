@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import {calibrateDatabaseClock,deriveCheckpointVisibility} from './leoflow-progress-visibility.mjs';
 import {createScopedReadExecutor} from './leoflow-scoped-read-executor.mjs';
 import {createPairedArrivalController} from './leoflow-paired-arrival-controller.mjs';
+import {createFactoryArrivalController} from './leoflow-factory-arrival-controller.mjs';
 import {independentActors,SHARED_MACHINE_TOPOLOGY} from './leoflow-session-topology.mjs';
 import {getConsultationReadApi,consultationReadRequest} from '../../src/lib/consultationReadApi.mjs';
 import {
@@ -22,6 +23,7 @@ export function validateManifest(manifest, profile) {
   if(manifest.contractVersion!==1 || !/^[a-zA-Z0-9_-]{1,64}$/.test(manifest.fixtureId||'') || !/^[a-f0-9]{40}$/.test(manifest.schemaSha||''))throw new Error('A versioned synthetic fixture manifest with the installed schema SHA is required.');
   if(!manifest.accountsFile || !Array.isArray(manifest.readers) || manifest.readers.length<profile.sessions)throw new Error('Not enough independent reader accounts in the fixture manifest.');
   if(manifest.pairedArrival){
+    if(manifest.factoryArrival)throw new Error('Paired and independent factory arrivals cannot be combined.');
     const options=manifest.pairedArrival;
     if(options.version!==1||profile.pcp!==profile.csv||typeof options.receiptFile!=='string'||manifest.originalArchiveMeasured!==true)throw new Error('Paired arrivals require equal PCP/CSV actors, a private receipt journal and measured originals.');
     const arrivals=Math.ceil(profile.durationMs/profile.producerPeriodMs);
@@ -33,6 +35,24 @@ export function validateManifest(manifest, profile) {
         if(!a||!b||a.id||a.jobId||b.id||b.jobId||a.arrivalKey!==key||b.arrivalKey!==key||a.contextFile!==b.contextFile||a.contextSha256!==b.contextSha256)throw new Error('Paired nominal arrivals require one shared immutable source context and no precreated batch/job.');
       }
     }
+  }
+  if(manifest.factoryArrival){
+    const options=manifest.factoryArrival;
+    if(options.version!==1||options.finalOracleRequired!==true||typeof options.receiptFile!=='string'||manifest.originalArchiveMeasured!==true
+      ||manifest.machineTopology!==SHARED_MACHINE_TOPOLOGY||profile.sessions!==100||profile.pcp!==3||profile.csv!==7)throw new Error('Factory arrivals require100 machines including3PCP+7CSV, measured originals, a receipt journal and an independent final oracle.');
+    const arrivals=Math.ceil(profile.durationMs/profile.producerPeriodMs),csvTargets=[];
+    for(const kind of ['pcp','csv'])for(let slot=0;slot<(kind==='pcp'?3:7);slot++){
+      const actor=manifest.producers?.[kind]?.actors?.[slot];
+      if(!actor)throw new Error('Factory producer is missing.');
+      for(let sequence=0;sequence<arrivals;sequence++){
+        const r=actor.resources?.[sequence],expected=`factory-${kind==='pcp'?'p':'c'}${slot+1}-n${String(sequence+1).padStart(4,'0')}`;
+        if(!r||r.arrivalKey!==expected||!r.contextFile||!/^[a-f0-9]{64}$/.test(r.contextSha256||'')
+          ||kind==='pcp'&&(r.id||r.jobId)||kind==='csv'&&!/^[a-f0-9]{8}-[a-f0-9-]{27}$/.test(r.id||''))throw new Error('Factory sources require immutable contexts, fresh PCP admission and seeded CSV targets.');
+        if(kind==='csv'&&sequence===0)csvTargets.push(r.id);
+        if(kind==='csv'&&r.id!==actor.resources[0].id)throw new Error('Each CSV machine must update its own same seeded target.');
+      }
+    }
+    if(new Set(csvTargets).size!==7)throw new Error('Seven CSV machines require seven distinct existing targets.');
   }
   if(!manifest.observer?.credential || !manifest.environmentProbe || !manifest.queue || !manifest.integrity?.before || !manifest.integrity?.after)throw new Error('An independent observer, staging marker, canonical queue and before/after integrity checks are required.');
   if(!Array.isArray(manifest.actions) || manifest.actions.length===0)throw new Error('Real consultation HTTP actions are required.');
@@ -154,6 +174,14 @@ export async function runLoad({manifest,manifestPath,profile,key,confirmation,fe
       onReceipt:receipt=>appendFile(receiptFile,JSON.stringify(receipt)+'\n',{mode:0o600})});
     if(!(await arrivalController.registerRun()).success)throw new Error('Staging arrival run registration failed before workload.');
   }
+  if(manifest.factoryArrival){
+    const options=manifest.factoryArrival,receiptFile=resolveFixturePath(manifestPath,options.receiptFile);
+    if(!receiptFile.startsWith('/private/tmp/'))throw new Error('Factory receipts belong in the private temporary run directory.');
+    await writeFile(receiptFile,'',{mode:0o600,flag:'wx'});
+    arrivalController=createFactoryArrivalController({fixtureId:manifest.fixtureId,parentFixture:options.parentFixture,schemaSha:manifest.schemaSha,
+      origin,key,observerSession,baseDir,fetcher,onReceipt:receipt=>appendFile(receiptFile,JSON.stringify(receipt)+'\n',{mode:0o600})});
+    if(!(await arrivalController.registerRun()).success)throw new Error('Factory run registration failed before workload.');
+  }
   const observe=async(plan,before={})=>{
     const started=performance.now();
     const result=await executePlan(plan,{origin,key,session:observerSession,context:observerContext,baseDir,fetcher,readOnly:true,before});
@@ -264,7 +292,10 @@ export async function runLoad({manifest,manifestPath,profile,key,confirmation,fe
   return {format:'leoflow-100-machines-load-v1',recorded_at:new Date().toISOString(),productionWrites:false,target:{classification:manifest.target.classification,project_ref:manifest.target.projectRef},
     fixture_id:manifest.fixtureId,schema_sha:manifest.schemaSha,manifest_sha256:digest(JSON.stringify(manifest)),profile:{...profile,offered_read_actions_per_second:profile.sessions*1000/profile.periodMs},
     original_archive_measured:manifest.originalArchiveMeasured??null,
-    paired_arrival_receipts:arrivalController?.receipts||[],
+    paired_arrival_receipts:manifest.pairedArrival?arrivalController?.receipts||[]:[],
+    factory_arrival_receipts:manifest.factoryArrival?arrivalController?.receipts||[]:[],
+    independent_factory_oracle_required:Boolean(manifest.factoryArrival),
+    factory_admissions_blocked:arrivalController?.admissionsBlocked?.()||false,
     independent_authenticated_readers:profile.sessions,independent_authenticated_actors:sessions.length,independent_authenticated_machines:manifest.machineTopology===SHARED_MACHINE_TOPOLOGY?profile.sessions:sessions.length-1,technical_observer_sessions:1,machine_topology:manifest.machineTopology||'distinct-producers',uploaders_within_readers:manifest.machineTopology===SHARED_MACHINE_TOPOLOGY?profile.pcp+profile.csv:0,auth_setup_ms:Math.round(authSetupMs),reused_independent_auth_sessions:reusedSessions,warmup,
     revision_polling:revisionPolling?{included:true,base_interval_ms:revisionPolling.intervalMs,jitter_ms:revisionPolling.jitterMs??0,nominal_requests_per_second:profile.sessions/(revisionPolling.intervalMs+(revisionPolling.jitterMs??0)/2)*1000,
       offered_poll_arrivals:revisionSamples.length,gated_before_initial_revision:revisionSamples.filter(s=>s.gated).length,

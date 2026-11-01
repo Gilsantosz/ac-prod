@@ -7,13 +7,17 @@ import {join} from 'node:path';
 import {proofDirectory} from './proof-paths.mjs';
 import {checkCatalog} from './check-catalog.mjs';
 const suites={unmapped:['native-unmapped-ownership.test.mjs','result.json',r=>r.phase==='PASS'&&r.cases.length===4&&r.cases.every(c=>c.dto_pairs===16)],guarded:['guarded-reactivation.test.mjs','guarded-reactivation-result.json',r=>r.phase==='PASS'&&r.checks.length===17],ownership:['run-role-parity.mjs','native-role-parity-result.json',r=>r.phase==='PASS'&&r.cases.length===12],configuration:['run-config-role-parity.mjs','native-configuration-role-parity-result.json',r=>r.phase==='PASS'&&r.cases.length===9],scaled:['run-native-scaled.mjs','native-scaled-role-parity-result.json',r=>r.phase==='PASS'&&r.results.reduce((n,r)=>n+r.checks.length,0)===38],'late-fill':['native-late-fill-extended.test.mjs','native-late-fill-extended-result.json',r=>r.phase==='native-real-core-late-fill-extended-pass'&&r.races.length===48],maintenance:['native-maintenance-rollback.test.mjs','native-maintenance-rollback-result.json',r=>r.phase==='PASS'&&r.checks.length===38],auxiliary:['run-auxiliary-native.mjs','native-auxiliary-full-dto-result.json',r=>r.phase==='PASS'&&r.results.length===2&&r.results.every(x=>x.full_dto_equivalence?.pairs===16)],guards:['native-baseline-guards.test.mjs','native-baseline-guards-result.json',r=>r.phase==='PASS'&&r.checks.length===81]};
+const defaultSuites=Object.keys(suites);
+for(const partition of ['base','truncate-a','truncate-b','truncate-c']){
+ suites['maintenance-'+partition]=['native-maintenance-rollback.test.mjs','native-maintenance-rollback-result.json',r=>r.phase==='PASS'&&r.partition===partition&&r.checks.length===(partition==='base'?17:15)&&r.truncate_catalog.length===21&&r.truncate_partition.length===(partition==='base'?0:7),{LEOFLOW_CACHE_MAINTENANCE_PART:partition}];
+}
 const args=process.argv.slice(2);assert.ok(args.length===0||args.length===2&&args[0]==='--suite'&&Object.hasOwn(suites,args[1]),'Use --suite with a known cache proof suite');
-const selected=args.length?[args[1]]:Object.keys(suites);const catalog=await checkCatalog();
+const selected=args.length?[args[1]]:defaultSuites;const catalog=await checkCatalog();
 const summary={status:'running',repository:'Gilsantosz/ac-prod',domain_target:'https://leoflow.net',git_head:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),worktree_dirty:Boolean(execFileSync('git',['status','--porcelain'],{encoding:'utf8'}).trim()),input_manifest_sha256:catalog.input_manifest_sha256,proof_directory:proofDirectory,remote_calls:0,capacity_claim:false,suites:[]};
 await writeFile(join(proofDirectory,'inputs.json'),JSON.stringify(catalog,null,2)+'\n',{mode:0o600});
 try{for(const name of selected){
- const [script,resultFile,valid]=suites[name],output=join(proofDirectory,name);await mkdir(output,{recursive:true,mode:0o700});console.log(JSON.stringify({suite:name,phase:'starting'}));
- const code=await new Promise((resolve,reject)=>{const p=spawn(process.execPath,[fileURLToPath(new URL(script,import.meta.url))],{stdio:'inherit',env:{...process.env,LEOFLOW_CACHE_PROOF_OUTPUT:output}});p.on('error',reject);p.on('exit',resolve);});
+ const [script,resultFile,valid,envOverrides={}]=suites[name],output=join(proofDirectory,name);await mkdir(output,{recursive:true,mode:0o700});console.log(JSON.stringify({suite:name,phase:'starting'}));
+ const code=await new Promise((resolve,reject)=>{const p=spawn(process.execPath,[fileURLToPath(new URL(script,import.meta.url))],{stdio:'inherit',env:{...process.env,...envOverrides,LEOFLOW_CACHE_PROOF_OUTPUT:output}});p.on('error',reject);p.on('exit',resolve);});
  assert.equal(code,0,'native suite failed: '+name);const result=JSON.parse(await readFile(join(output,resultFile),'utf8'));assert.ok(valid(result),'native result incomplete: '+name);
  assert.ok(result.all_clusters_stopped??result.clusters?.every(c=>c.stopped),'owned fixture was not fully closed');
  const row={suite:name,status:'PASS',all_clusters_stopped:true,result_file:join(output,resultFile)};summary.suites.push(row);console.log(JSON.stringify(row));
