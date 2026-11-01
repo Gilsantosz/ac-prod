@@ -27,8 +27,9 @@ CREATE INDEX consultation_cache_revision_v3 ON private.consultation_cache_entrie
 CREATE INDEX IF NOT EXISTS consultation_revision_transaction_v3 ON private.consultation_resource_revisions_v2(transaction_id,kind,target_id);
 
 CREATE FUNCTION private.consultation_cache_catalog_v3() RETURNS jsonb
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $f$
-SELECT jsonb_build_object(
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $f$
+BEGIN
+ RETURN (SELECT jsonb_build_object(
  'functions',(SELECT jsonb_agg(jsonb_build_object('xmin',p.xmin::text,'signature',p.oid::regprocedure::text,'source',md5(p.prosrc),'arguments',pg_get_function_arguments(p.oid),'result',pg_get_function_result(p.oid),'owner',pg_get_userbyid(p.proowner),'acl',p.proacl::text,'config',p.proconfig,'definer',p.prosecdef,'volatility',p.provolatile,'strict',p.proisstrict,'parallel',p.proparallel,'leakproof',p.proleakproof,'language',l.lanname) ORDER BY p.oid::regprocedure::text)
  FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace JOIN pg_language l ON l.oid=p.prolang
  WHERE n.nspname='private' AND(p.proname LIKE 'consultation_%' OR p.proname LIKE 'sector_%' OR p.proname LIKE 'ws_%' OR p.proname IN('file_job_actor_v1','file_job_sector_v1','external_packaging_authorize','current_profile_authorized_cells'))
@@ -50,8 +51,8 @@ SELECT jsonb_build_object(
  'indexes',(SELECT jsonb_agg(jsonb_build_object('xmin',i.xmin::text,'definition',pg_get_indexdef(i.indexrelid),'valid',i.indisvalid,'ready',i.indisready) ORDER BY i.indexrelid::regclass::text) FROM pg_index i WHERE i.indrelid IN('private.consultation_cache_entries_v3'::regclass,'private.consultation_resource_revisions_v2'::regclass)),
  'role',(SELECT to_jsonb(r)-'rolpassword' FROM pg_roles r WHERE rolname='authenticated'),
  'memberships',(SELECT jsonb_agg(rolname ORDER BY rolname) FROM pg_roles WHERE pg_has_role('authenticated',oid,'USAGE'))
-);
-$f$;
+));
+END $f$;
 CREATE FUNCTION private.consultation_cache_proven_v3() RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $f$
  SELECT coalesce((SELECT expected=private.consultation_cache_catalog_v3() FROM private.consultation_cache_contract_v3 WHERE singleton),false)
@@ -227,7 +228,6 @@ BEGIN
  result:=private.consultation_cache_lookup_v3(operation,kind,target_id,normalized);
  IF result IS NULL THEN
   IF operation IN('pieces','missing') AND (private.consultation_cache_revision_v3(kind,target_id)->>'revision') IS DISTINCT FROM expected_revision THEN RAISE EXCEPTION 'CONSULTATION_REVISION_CHANGED' USING errcode='40001';END IF;
-  before_scope:=private.consultation_cache_scope_v3();
   IF before_scope IS NULL OR pg_column_size(normalized)>1536 THEN RETURN private.consultation_cache_canonical_v3(operation,kind,target_id,normalized,expected_revision);END IF;
   target_lock_key:=hashtextextended('consultation-cache-v3/'||kind||'/'||target_id,0);
   IF NOT pg_try_advisory_xact_lock(target_lock_key) THEN

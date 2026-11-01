@@ -1,0 +1,37 @@
+{
+  "scope": "Targeted local proofs on dirty parent0ee; full clean-SHA CI and remote HTTP gates pending",
+  "parent_source_sha": "0ee9720b7dbe937adb100108313934caf3e86201",
+  "remote_calls": 0,
+  "capacity_claim": false,
+  "http_slo_claim": false,
+  "files": {
+    "cold-waiters.result.json": {
+      "sha256": "9a12c4fcc2b94a6110131892bc7a0125ce7e3ef591664df1c7308a155a5ee10a",
+      "bytes": 28420
+    },
+    "cold-waiters.validation.json": {
+      "sha256": "a503b4f90f254bf01b79508fc56142765ae8af64937266de26dee388c7221975",
+      "bytes": 1451
+    },
+    "guarded.result.json": {
+      "sha256": "7621834fc992f817282fcd298cf75cf2ed992659054a5bb0504047c00c08b471",
+      "bytes": 6632
+    },
+    "guarded.summary.json": {
+      "sha256": "92dd2e867354119cd18f3528f79c163948fd61d3cefda8e749f2b0dddc60e572",
+      "bytes": 1490
+    },
+    "late-fill.result.json": {
+      "sha256": "291cb5670644692cb1dff292edaaa7f81626d39f0019b303da345e4cea299fb9",
+      "bytes": 18635
+    },
+    "late-fill.summary.json": {
+      "sha256": "5eee7ca91d13a82b3c4314cf3e0541403b590b2a39795fee7a0d6d334e7aac8f",
+      "bytes": 1501
+    },
+    "local-comparison.result.json": {
+      "sha256": "c4aaf20ebeb83f67f80d7ba2f488fceeebe923177a3c9ee4e9abbd943d88b57b",
+      "bytes": 16057
+    }
+  }
+}

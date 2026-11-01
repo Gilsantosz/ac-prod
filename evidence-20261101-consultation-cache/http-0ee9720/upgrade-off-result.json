@@ -1,0 +1,24 @@
+{
+  "flags": {
+    "enabled": false,
+    "target_ids": [],
+    "capture_enabled": false,
+    "approved_classes": []
+  },
+  "proven": true,
+  "contexts": 0,
+  "migration": [
+    {
+      "name": "leoflow_cache_cold_waiters_capacity_roundtrip_off_0ee9720",
+      "version": "20261101153940"
+    }
+  ],
+  "observed_at": "2026-11-01T15:40:07.793598+00:00",
+  "read_body_md5": "5d2005243beffc8c6d708efa77b51a75",
+  "worker_leases": 0,
+  "derived_entries": 0,
+  "resolver_body_md5": "1ec06e5c6b4fb7ff457b07415cd20bc6",
+  "revision_body_md5": "decdfe0845c97b8a7f99f49b31333783",
+  "policy_compiled_md5": "6d033b1d4461eeb7ceaa15add2362f9c",
+  "nonterminal_or_leased_jobs": 0
+}

@@ -1,0 +1,191 @@
+{
+  "phase": "PASS",
+  "remote_calls": 0,
+  "capacity_claim": false,
+  "industrial_write_equivalence": false,
+  "checks": [
+    {
+      "case": "legacy-unterminated-install-fails-whole-wire-parse",
+      "status": "PASS",
+      "transport": "single server command / SPI whole package",
+      "package_sha256": "62fc6811836513c4eb2e198550350c426ec04885654e17f90fc2556f9a725ba2",
+      "sqlstate": "42601",
+      "expected_guard": null,
+      "catalog_unchanged": true
+    },
+    {
+      "case": "legacy-unterminated-rollback-fails-whole-wire-parse",
+      "status": "PASS",
+      "transport": "single server command / SPI whole package",
+      "package_sha256": "7af7e3c3eaef752fa9391423edcc31350eb9dea7214cb37bfa691027c4f7ba07",
+      "sqlstate": "42601",
+      "expected_guard": null,
+      "catalog_unchanged": true
+    },
+    {
+      "case": "legacy-unterminated-roundtrip-fails-whole-wire-parse",
+      "status": "PASS",
+      "transport": "single server command / SPI whole package",
+      "package_sha256": "524101a429ba538d01d4ba257e810f38f1b3fb386c54021822cd1c48edf5a9cb",
+      "sqlstate": "42601",
+      "expected_guard": null,
+      "catalog_unchanged": true
+    },
+    {
+      "case": "complete-installer-rejects-partial-native-schema-before-DDL",
+      "status": "PASS",
+      "transport": "single server command / SPI whole package",
+      "package_sha256": "272b402dbf2884b3710728fb013ebde19fdefd9f26ca0b913299141583dcff02",
+      "sqlstate": "55000",
+      "expected_guard": "CONSULTATION_CACHE_RELATION_BASELINE_DRIFT",
+      "catalog_unchanged": true
+    },
+    {
+      "case": "complete-rollback-parses-before-full-schema-guard",
+      "status": "PASS",
+      "transport": "single server command / SPI whole package",
+      "package_sha256": "c08db4e9a30cba3659ed7a904167b7a8a12d181dce4e93ec4d6a066bcb6901a9",
+      "sqlstate": "55000",
+      "expected_guard": "CONSULTATION_CACHE_POST_RELATION_DRIFT",
+      "catalog_unchanged": true
+    },
+    {
+      "case": "complete-roundtrip-parses-before-full-schema-guard",
+      "status": "PASS",
+      "transport": "single server command / SPI whole package",
+      "package_sha256": "785fa0d0f20f9c21940f9c7b45d6b256d85ffedf2d1abf907ba37b4709cd62a8",
+      "sqlstate": "55000",
+      "expected_guard": "CONSULTATION_CACHE_RELATION_BASELINE_DRIFT",
+      "catalog_unchanged": true
+    },
+    {
+      "case": "compiled27-functions-match-full-manifest",
+      "status": "PASS"
+    },
+    {
+      "case": "all84-invalidation-and2-entry-triggers-match-manifest",
+      "status": "PASS"
+    },
+    {
+      "case": "installation-is-sealed-with-flags-off",
+      "status": "PASS"
+    },
+    {
+      "case": "sealed-cold-warm-all4-dtos-2actors-equal",
+      "status": "PASS",
+      "revision_hot_path_checks": 6,
+      "cache_surface_drift_checks": 2
+    },
+    {
+      "case": "authorization-function-body-rejects-owner-rearm-and-rolls-back",
+      "status": "PASS"
+    },
+    {
+      "case": "function-search-path-rejects-owner-rearm-and-rolls-back",
+      "status": "PASS"
+    },
+    {
+      "case": "production-rls-off-rejects-owner-rearm-and-rolls-back",
+      "status": "PASS"
+    },
+    {
+      "case": "payload-update-grant-rejects-owner-rearm-and-rolls-back",
+      "status": "PASS"
+    },
+    {
+      "case": "cache-trigger-disabled-rejects-owner-rearm-and-rolls-back",
+      "status": "PASS"
+    },
+    {
+      "case": "unexpected-trigger-rejects-owner-rearm-and-rolls-back",
+      "status": "PASS"
+    },
+    {
+      "case": "semantic-helper-replaced-rejects-owner-rearm-and-rolls-back",
+      "status": "PASS"
+    },
+    {
+      "case": "missing-trusted-seal-rejects-owner-rearm-and-rolls-back",
+      "status": "PASS"
+    },
+    {
+      "case": "identical-function-recreate-rearms-only-same-semantics",
+      "status": "PASS"
+    },
+    {
+      "case": "identical-trigger-restore-rearms-only-same-semantics",
+      "status": "PASS"
+    },
+    {
+      "case": "ANALYZE private.consultation_cache_entries_v3",
+      "status": "PASS"
+    },
+    {
+      "case": "VACUUM private.consultation_cache_entries_v3",
+      "status": "PASS"
+    }
+  ],
+  "guarded_candidate_sha256": "ba7294c413a5145894a17650e87ecc6fd053864614c38b329b460c8f90e47dd7",
+  "hot_path": {
+    "hot_path_sha256": "71ae1499f480648400101ed15f5e8228a798c0dd428dd8d2a1b7e34fd0812004",
+    "read_body_md5": "bbb9f7c3ff2c9c8bc8174e468c366de0",
+    "revision_body_md5": "decdfe0845c97b8a7f99f49b31333783",
+    "catalog_body_md5": "b8117d10b844e7a1b4fb4c4c852c282d",
+    "policy_compiled_md5": "6d033b1d4461eeb7ceaa15add2362f9c"
+  },
+  "revision_hot_path_checks": [
+    "cold revisions equal canonical for both actors without populating derived cache",
+    "warm revisions equal canonical and cached page hits reject obsolete tokens for both actors",
+    "resource revision change rejects old token and returns current canonical revision",
+    "permission loss denies cached and canonical revision identically",
+    "absent resource revision admits canonical zero stamp and warm cached DTO under INVOKER RLS",
+    "restrictive revision policy drift blocks cache scope and preserves canonical fallback and stale-token rejection"
+  ],
+  "cache_surface_drift_checks": [
+    "cache-select-policy-open denies all4 cached DTO APIs and revision for an active workspace member without consultation permission; authorized fallback remains canonical",
+    "cache-rls-disabled denies all4 cached DTO APIs and revision for an active workspace member without consultation permission; authorized fallback remains canonical"
+  ],
+  "role_parity": [
+    {
+      "role_count": 34,
+      "membership_count": 28,
+      "membership_options_parity": true,
+      "effective_authenticated_roles": [
+        "authenticated"
+      ],
+      "postgres": {
+        "name": "postgres",
+        "login": true,
+        "super": false,
+        "inherit": true,
+        "create_db": true,
+        "bypass_rls": true,
+        "create_role": true
+      },
+      "authenticated": {
+        "name": "authenticated",
+        "login": false,
+        "super": false,
+        "inherit": true,
+        "create_db": false,
+        "bypass_rls": false,
+        "create_role": false
+      },
+      "database_owner": "postgres",
+      "postgres_public_create": true,
+      "authenticated_public_create": false,
+      "parity": true
+    }
+  ],
+  "clusters": [
+    {
+      "engine": "native PostgreSQL17",
+      "network": "Unix socket only, TCP disabled",
+      "started": true,
+      "stopped": true,
+      "directory": "/private/tmp/leoflow-hr-postgres-real-cache-gNT6ZI",
+      "server_version_num": 170011
+    }
+  ],
+  "all_clusters_stopped": true
+}

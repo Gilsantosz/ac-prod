@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {join,resolve} from 'node:path';
-import {cacheHotPathCandidate,HOT_PATH_READ_BODY_MD5,HOT_PATH_REVISION_BODY_MD5,HOT_PATH_POLICY_COMPILED_MD5} from './build-cache-hot-path.mjs';
+import {cacheHotPathCandidate,HOT_PATH_READ_BODY_MD5,HOT_PATH_REVISION_BODY_MD5,HOT_PATH_POLICY_COMPILED_MD5,HOT_PATH_CATALOG_BODY_MD5} from './build-cache-hot-path.mjs';
 import {commonHotPathProof} from './hot-path-proof.mjs';
 import {assertColdWaitersProof} from './cold-waiters-proof.mjs';
 const suites={ownership:'native-role-parity-result.json',configuration:'native-configuration-role-parity-result.json',scaled:'native-scaled-role-parity-result.json','late-fill':'native-late-fill-extended-result.json','maintenance-base':'native-maintenance-rollback-result.json','maintenance-truncate-a1':'native-maintenance-rollback-result.json','maintenance-truncate-a2':'native-maintenance-rollback-result.json','maintenance-truncate-b':'native-maintenance-rollback-result.json','maintenance-truncate-c':'native-maintenance-rollback-result.json',auxiliary:'native-auxiliary-full-dto-result.json',guards:'native-baseline-guards-result.json',guarded:'guarded-reactivation-result.json',unmapped:'result.json','cold-waiters':'native-cold-waiters-result.json'};
@@ -14,7 +14,7 @@ function fixtureProofs(name,result){
 }
 export async function checkNativeHotPathCoverage(directory,{expectedSourceSha,allowDirty=false}={}){
  assert.match(expectedSourceSha||'',/^[a-f0-9]{40}$/,'Exact tested source SHA is required');
- const expected=await cacheHotPathCandidate(),expectedCompiled={hot_path_sha256:expected.hot_path_sha256,read_body_md5:HOT_PATH_READ_BODY_MD5,revision_body_md5:HOT_PATH_REVISION_BODY_MD5,policy_compiled_md5:HOT_PATH_POLICY_COMPILED_MD5},observed=[],allProofs=[];let inputs;
+ const expected=await cacheHotPathCandidate(),expectedCompiled={hot_path_sha256:expected.hot_path_sha256,read_body_md5:HOT_PATH_READ_BODY_MD5,revision_body_md5:HOT_PATH_REVISION_BODY_MD5,policy_compiled_md5:HOT_PATH_POLICY_COMPILED_MD5,catalog_body_md5:HOT_PATH_CATALOG_BODY_MD5},observed=[],allProofs=[];let inputs;
  for(const [name,resultFile]of Object.entries(suites)){
   const root=join(resolve(directory),'consultation-cache-'+name),summary=await read(join(root,'summary.json')),result=await read(join(root,name,resultFile));
   assert.equal(summary.status,'PASS');assert.equal(summary.git_head,expectedSourceSha);

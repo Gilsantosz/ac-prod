@@ -16,7 +16,7 @@ const out=proofDirectory;
 const expectedSha=execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim();
 const digest=x=>createHash('sha256').update(x).digest('hex');
 const clean=x=>x===null||typeof x!=='object'?x:Array.isArray(x)?x.map(clean):Object.fromEntries(Object.entries(x).filter(([k])=>k!=='as_of').map(([k,v])=>[k,clean(v)]));
-const report={phase:'starting',source_sha:expectedSha,remote_calls:0,production_mutations:false,capacity_claim:false,slo_claim:false,independent_machine_claim:false,technical_reader_connections:10,distinct_reader_actor_ids:1,checks:[],observations:[],instrumentation:[],limitations:['Ten local technical connections use the same synthetic actor; this is not ten independent machines.','Deterministic lock gates alter wall-clock timing; there is no SLO or capacity claim.','Only lookup/canonical helpers are instrumented locally. The three hot-path fragments remain exact.','This is one native synthetic read fixture; complete industrial write parity is not claimed.']};
+const report={phase:'starting',source_sha:expectedSha,remote_calls:0,production_mutations:false,capacity_claim:false,slo_claim:false,independent_machine_claim:false,technical_reader_connections:10,distinct_reader_actor_ids:1,checks:[],scope_reuse_window_checks:[],observations:[],instrumentation:[],limitations:['Ten local technical connections use the same synthetic actor; this is not ten independent machines.','Deterministic lock gates alter wall-clock timing; there is no SLO or capacity claim.','Only lookup/canonical/scope helpers are instrumented locally. The four hot-path fragments remain exact.','This is one native synthetic read fixture; complete industrial write parity is not claimed.']};
 let c,observer,workers=[];const heldGates=new Set();
 const quote=v=>v===null?'NULL':typeof v==='boolean'?(v?'true':'false'):typeof v==='number'?String(v):"'"+(v&&typeof v==='object'?JSON.stringify(v):String(v)).replaceAll("'","''")+"'";
 function connect(socket){
@@ -26,6 +26,7 @@ function connect(socket){
 const scalar=async(db,sql,args=[])=>(Object.values((await db.query(sql,args)).rows[0]||{}))[0];
 const save=async()=>{await writeFile(out+'/native-cold-waiters-result.json',JSON.stringify(report,null,2)+'\n',{mode:0o600});};
 const record=(id,details={})=>{report.checks.push({id,passed:true,...details});console.log(JSON.stringify(report.checks.at(-1)));};
+const recordScopeWindow=(id,details={})=>{report.scope_reuse_window_checks.push({id,passed:true,...details});console.log(JSON.stringify(report.scope_reuse_window_checks.at(-1)));};
 const sqlFunction=(source,name)=>{const pattern=new RegExp('CREATE FUNCTION private\\.'+name+'\\([\\s\\S]*?\\$f\\$;','g');const matches=source.match(pattern)||[];assert.equal(matches.length,1,'one instrumented helper '+name);return matches[0];};
 const waitState=async(label,read,predicate)=>{
  const deadline=performance.now()+20000;let state;let observations=0;
@@ -51,7 +52,7 @@ try{
  await call('private.start_consultation_projection_v2');await call('private.backfill_consultation_projection_v2',[1000]);await call('private.activate_consultation_paging_v2');
  const targetKey=await scalar(c.db,"SELECT hashtextextended('consultation-cache-v3/general_lot/'||$1,0)::text",[c.batch]);
  const high=((BigInt(targetKey)>>32n)&4294967295n).toString(),low=(BigInt(targetKey)&4294967295n).toString();
- const publisherGate='913040101',waiterGates=Array.from({length:9},(_,i)=>String(913040201+i)),followerGate='913040301';
+ const publisherGate='913040101',waiterGates=Array.from({length:9},(_,i)=>String(913040201+i)),followerGate='913040301',scopeGate='913040401';
  assert.ok(![publisherGate,...waiterGates].includes(targetKey));report.target_lock={key:targetKey,classid:high,objid:low,objsubid:1};
  const source=await guardedCandidate();let instrumented=source;
  const canonical=sqlFunction(source,'consultation_cache_canonical_v3');
@@ -81,11 +82,24 @@ BEGIN
  END IF;
  RETURN result;
 END $f$;`;
- instrumented=instrumented.replace(canonical,pausedCanonical).replace(lookup,pausedLookup);
+ const scope=sqlFunction(source,'consultation_cache_scope_v3');
+ const pausedScope=`CREATE FUNCTION private.consultation_cache_scope_v3() RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path=pg_catalog AS $f$
+DECLARE result jsonb;gate text;
+BEGIN
+ result:=CASE WHEN current_user='authenticated' AND row_security_active('public.production_pieces'::regclass) THEN private.consultation_cache_scope_data_v3() END;
+ gate:=current_setting('test.cold_lock.scope_gate',true);
+ IF coalesce(gate,'')<>'' THEN
+  PERFORM set_config('test.cold_lock.scope_gate','',false);
+  PERFORM pg_advisory_xact_lock(gate::bigint);
+ END IF;
+ RETURN result;
+END $f$;`;
+ instrumented=instrumented.replace(canonical,pausedCanonical).replace(lookup,pausedLookup).replace(scope,pausedScope);
  assert.equal(assertHotPathSql(source),assertHotPathSql(instrumented));
- let restored=instrumented.replace(pausedCanonical,canonical).replace(pausedLookup,lookup);assert.equal(restored,source,'Only the two declared instrumentation helpers may change');
+ let restored=instrumented.replace(pausedCanonical,canonical).replace(pausedLookup,lookup).replace(pausedScope,scope);assert.equal(restored,source,'Only the three declared instrumentation helpers may change');
  report.original_guarded_candidate_sha256=digest(source);report.instrumented_candidate_sha256=digest(instrumented);
- report.instrumentation=[{helper:'private.consultation_cache_canonical_v3',change:'publisher/fill gates and controlled marker injection outside read barrier; signature, STABLE/INVOKER unchanged',original_sha256:digest(canonical),instrumented_sha256:digest(pausedCanonical)},{helper:'private.consultation_cache_lookup_v3',change:'same SELECT under INVOKER/RLS; waiter gate only after non-null result without target lock; controlled marker injection; SQL becomes PLpgSQL locally',original_sha256:digest(lookup),instrumented_sha256:digest(pausedLookup)}];
+ report.instrumentation=[{helper:'private.consultation_cache_canonical_v3',change:'publisher/fill gates and controlled marker injection outside read barrier; signature, STABLE/INVOKER unchanged',original_sha256:digest(canonical),instrumented_sha256:digest(pausedCanonical)},{helper:'private.consultation_cache_lookup_v3',change:'same SELECT under INVOKER/RLS; waiter gate only after non-null result without target lock; controlled marker injection; SQL becomes PLpgSQL locally',original_sha256:digest(lookup),instrumented_sha256:digest(pausedLookup)},{helper:'private.consultation_cache_scope_v3',change:'same full INVOKER/RLS scope expression; optional barrier after evaluation returns the computed value; no scope/proof/authorization result in GUC; SQL becomes PLpgSQL locally',original_sha256:digest(scope),instrumented_sha256:digest(pausedScope)}];
  await writeFile(out+'/instrumented-candidate.sql',instrumented,{mode:0o600});
  await c.db.exec(instrumented);report.hot_path=await assertInstalledHotPath(c.db);const {hot_path_sha256:beforeHotPath,...coreBefore}=report.hot_path;report.core_fragments_before=coreBefore;
  await c.scope(c.actor,c.sector);const actorClass=await call('private.consultation_cache_actor_class_v3');assert.ok(actorClass);
@@ -106,13 +120,13 @@ END $f$;`;
  report.readers=workers.map(({db,...metadata})=>metadata);report.synthetic_actor_id=c.actor;report.synthetic_sector_id=c.sector;report.synthetic_target_id=c.batch;
  for(const gate of [publisherGate,...waiterGates]){await c.db.query('SELECT pg_advisory_lock($1::bigint)',[gate]);heldGates.add(gate);}
  const state=async()=>{
-  const {rows}=await observer.query(`SELECT pid,granted,mode,classid::bigint classid,objid::bigint objid,objsubid FROM pg_locks WHERE locktype='advisory' AND ((classid::bigint=${high} AND objid::bigint=${low} AND objsubid=1) OR (classid=0 AND objid::bigint BETWEEN 913040101 AND 913040399)) ORDER BY pid,classid,objid,granted`);
+  const {rows}=await observer.query(`SELECT pid,granted,mode,classid::bigint classid,objid::bigint objid,objsubid FROM pg_locks WHERE locktype='advisory' AND ((classid::bigint=${high} AND objid::bigint=${low} AND objsubid=1) OR (classid=0 AND objid::bigint BETWEEN 913040101 AND 913040499)) ORDER BY pid,classid,objid,granted`);
   const target=rows.filter(r=>String(r.classid)===high&&String(r.objid)===low&&r.objsubid===1);
   return{target,gate_waits:rows.filter(r=>r.classid===0&&!r.granted).map(r=>({pid:r.pid,gate:String(r.objid)})),entries:await scalar(observer,'SELECT count(*) FROM private.consultation_cache_entries_v3')};
  };
  const hasGate=(s,worker)=>s.gate_waits.some(r=>r.pid===worker.pid&&r.gate===worker.gate);
  const request=(worker,name='get_order_consultation_initial_cached_v3',args=['general_lot',c.batch,50,3])=>{worker.pending=worker.db.query('SELECT public.'+name+'('+args.map((_,i)=>'$'+(i+1)).join(',')+') dto',args).then(r=>({value:r.rows[0].dto}),error=>({error:{code:error.code,message:error.message.split('\n').find(x=>x.includes('ERROR:'))||error.message}}));return worker.pending;};
- const settings=(worker,{role='waiter',gate='',canonicalGate='',raiseHelper=''}={})=>worker.db.query("SELECT set_config('test.cold_lock.role',$1,false),set_config('test.cold_lock.gate',$2,false),set_config('test.cold_lock.canonical_gate',$3,false),set_config('test.cold_lock.raise_helper',$4,false)",[role,gate,canonicalGate,raiseHelper]);
+ const settings=(worker,{role='waiter',gate='',canonicalGate='',raiseHelper='',scopeBarrier=''}={})=>worker.db.query("SELECT set_config('test.cold_lock.role',$1,false),set_config('test.cold_lock.gate',$2,false),set_config('test.cold_lock.canonical_gate',$3,false),set_config('test.cold_lock.raise_helper',$4,false),set_config('test.cold_lock.scope_gate',$5,false)",[role,gate,canonicalGate,raiseHelper,scopeBarrier]);
  const hold=async gate=>{await c.db.query('SELECT pg_advisory_lock($1::bigint)',[gate]);heldGates.add(gate);};
  const release=async gate=>{assert.equal(await scalar(c.db,'SELECT pg_advisory_unlock($1::bigint)',[gate]),true);heldGates.delete(gate);};
  const free=()=>waitState('target has no remaining owners or waiters',state,s=>s.target.length===0);
@@ -181,6 +195,7 @@ END $f$;`;
   await call('private.bump_consultation_revision_v2',['general_lot',c.batch]);await c.db.exec('COMMIT');
   assert.equal((await workers[5].pending).error?.code,'40001');assert.equal(await scalar(c.db,'SELECT count(*) FROM private.consultation_cache_entries_v3'),0);
  }finally{await c.db.exec('ROLLBACK');}await free();record('waiting-page-revision-change-rejects-stale-token',{sqlstate:'40001'});
+ recordScopeWindow('page-revision-change-during-target-wait',{sqlstate:'40001',cache_entries:0});
 
  const denied=async name=>{await c.db.exec('SAVEPOINT denial_rpc');try{await call(name,['general_lot',c.batch]);throw new Error('Expected permission denial');}catch(error){assert.notEqual(error.message,'Expected permission denial');return error.code;}finally{await c.db.exec('ROLLBACK TO SAVEPOINT denial_rpc;RELEASE SAVEPOINT denial_rpc');}};
  await c.db.exec('BEGIN');try{await c.db.query("UPDATE public.profiles SET permissions=jsonb_set(coalesce(permissions,'{}'::jsonb),'{view_order_consultation}','false'::jsonb) WHERE id=$1",[c.actor]);await c.scope(c.actor,c.sector);assert.equal(await denied('public.get_order_consultation_initial_cached_v3'),'42501');assert.equal(await denied('public.get_order_consultation_initial_v2'),'42501');}finally{await c.db.exec('ROLLBACK');await owner();}
@@ -190,6 +205,28 @@ END $f$;`;
   assert.equal((await workers[6].pending).error?.code,'42501');assert.equal((await request(workers[6],'get_order_consultation_initial_v2',['general_lot',c.batch,50,3])).error?.code,'42501');assert.equal(await scalar(c.db,'SELECT count(*) FROM private.consultation_cache_entries_v3'),0);
  }finally{await c.db.exec('ROLLBACK');await c.db.query('INSERT INTO public.sector_profiles(sector_id,profile_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[c.sector,c.actor]);}
  await free();record('permission-denials-match-canonical',{sqlstate:'42501',before_call_view_permission:false,access_revoked_while_waiting:true});
+ recordScopeWindow('permission-change-during-target-wait',{sqlstate:'42501',canonical_equal:true,cache_entries:0});
+
+ const profilePermissions=await scalar(c.db,'SELECT permissions FROM public.profiles WHERE id=$1',[c.actor]);
+ for(const kind of ['profile','permission','resource-revision']){
+  await clear();await settings(workers[7],{scopeBarrier:scopeGate});
+  const beforeRevision=await scalar(workers[7].db,'SELECT public.get_order_consultation_revision_v2($1,$2::uuid)',['general_lot',c.batch]);
+  await hold(scopeGate);request(workers[7]);
+  try{
+   await waitState(kind+' change after initial full scope before first lookup',state,s=>s.target.length===0&&s.entries===0&&hasGate(s,{...workers[7],gate:scopeGate}));
+   if(kind==='profile')await c.db.query("UPDATE public.profiles SET permissions=permissions||'{\"local_scope_probe\":true}'::jsonb WHERE id=$1",[c.actor]);
+   else if(kind==='permission')await c.db.query("UPDATE public.profiles SET permissions=jsonb_set(coalesce(permissions,'{}'::jsonb),'{view_order_consultation}','false'::jsonb) WHERE id=$1",[c.actor]);
+   else await call('private.bump_consultation_revision_v2',['general_lot',c.batch]);
+  }finally{await release(scopeGate);}
+  try{
+   const result=await workers[7].pending,entries=await scalar(c.db,'SELECT count(*) FROM private.consultation_cache_entries_v3');
+   const canonicalResult=await request(workers[7],'get_order_consultation_initial_v2',['general_lot',c.batch,50,3]);
+   if(kind==='permission'){assert.equal(result.error?.code,'42501');assert.equal(canonicalResult.error?.code,'42501');assert.equal(entries,0);}
+   else{assert.deepEqual(clean(success(result)),clean(success(canonicalResult)));if(kind==='profile')assert.equal(entries,0);else assert.notEqual(result.value.revision,beforeRevision.revision);}
+   recordScopeWindow(kind+'-change-after-initial-scope',{canonical_equal:true,cache_entries:entries,...(kind==='permission'?{sqlstate:'42501'}:{})});
+  }finally{await c.db.query('UPDATE public.profiles SET permissions=$1::jsonb WHERE id=$2',[JSON.stringify(profilePermissions),c.actor]);await settings(workers[7]);}
+  await free();
+ }
 
  await settings(workers[0]);const final=success(await request(workers[0]));assert.deepEqual(clean(final),clean(await scalar(workers[0].db,'SELECT public.get_order_consultation_initial_v2($1,$2::uuid,50,3)',['general_lot',c.batch])));await free();
  report.bounds=(await c.db.query("SELECT count(*)::int entries,count(DISTINCT slot_id)::int slots,coalesce(sum(octet_length(payload::text)),0)::bigint bytes,coalesce(max(octet_length(payload::text)),0)::int largest_payload,min(slot_id)::int first_slot,max(slot_id)::int last_slot FROM private.consultation_cache_entries_v3 WHERE kind='general_lot' AND target_id=$1",[c.batch])).rows[0];
@@ -200,6 +237,7 @@ END $f$;`;
  report.same_actor_exact_dto_results=10;report.role_parity=globalThis.__LEOFLOW_ROLE_PARITY_RESULTS;assert.ok(report.role_parity.every(r=>r.parity&&r.membership_count===28));
  assert.equal(digest(await readFile(root+'/tests/consultation-cache/build-cache-hot-path.mjs')),report.builder_sha256);
  assert.equal(report.checks.length,12);
+ assert.equal(report.scope_reuse_window_checks.length,5);
  report.phase='PASS';
 }catch(error){report.phase='FAIL';report.error={code:error.code,message:error.message};process.exitCode=1;}
 finally{

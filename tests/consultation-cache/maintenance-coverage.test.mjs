@@ -9,7 +9,7 @@ import {MAINTENANCE_CI_PARTS,MAINTENANCE_COMMON_CHECKS,MAINTENANCE_BASE_CHECKS,m
 const common=MAINTENANCE_COMMON_CHECKS,base=MAINTENANCE_BASE_CHECKS;
 const parts=['base','truncate-a1','truncate-a2','truncate-b','truncate-c'],source='a'.repeat(40);
 const ranges={base:[0,0],'truncate-a1':[0,3],'truncate-a2':[3,7],'truncate-b':[7,14],'truncate-c':[14,21]};
-const hot_path={hot_path_sha256:'e'.repeat(64),read_body_md5:'f'.repeat(32),revision_body_md5:'1'.repeat(32),policy_compiled_md5:'2'.repeat(32)};
+const hot_path={hot_path_sha256:'e'.repeat(64),read_body_md5:'f'.repeat(32),revision_body_md5:'1'.repeat(32),policy_compiled_md5:'2'.repeat(32),catalog_body_md5:'4'.repeat(32)};
 
 test('only A is split 3+4 while full and original A preserve exact selections and check counts',()=>{
  const catalog=Array.from({length:21},(_,n)=>`public.test_relation_${String(n).padStart(2,'0')}`);
@@ -57,6 +57,7 @@ test('five-part coverage requires all38 distinct checks,21 relations,70 observat
       record => { record.result.hot_path_fixtures[1]={...hot_path,read_body_md5:'3'.repeat(32)}; },
       record => { record.result.hot_path_fixtures[1]={...hot_path,revision_body_md5:'3'.repeat(32)}; },
       record => { record.result.hot_path_fixtures[1]={...hot_path,policy_compiled_md5:'3'.repeat(32)}; },
+      record => { record.result.hot_path_fixtures[1]={...hot_path,catalog_body_md5:'3'.repeat(32)}; },
       record => { record.summary.hot_path_source_sha256='3'.repeat(64); },
       record => { record.result.clusters = []; },
       record => { record.result.checks.pop(); },

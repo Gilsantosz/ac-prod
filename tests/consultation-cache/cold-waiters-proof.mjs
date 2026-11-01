@@ -15,6 +15,14 @@ export const COLD_WAITER_CHECK_IDS=Object.freeze([
  'admission-bounds-and-business-data-preserved',
 ]);
 
+export const SCOPE_REUSE_WINDOW_CHECK_IDS=Object.freeze([
+ 'profile-change-after-initial-scope',
+ 'permission-change-after-initial-scope',
+ 'resource-revision-change-after-initial-scope',
+ 'permission-change-during-target-wait',
+ 'page-revision-change-during-target-wait',
+]);
+
 export function assertColdWaitersProof(result){
  assert.equal(result.phase,'PASS','Cold waiter native proof must pass');
  assert.ok(Array.isArray(result.checks),'Cold waiter semantic checks are required');
@@ -24,5 +32,8 @@ export function assertColdWaitersProof(result){
  assert.equal(result.cold_waiters?.count,9,'Nine independent native waiter connections are required');
  assert.equal(result.cold_waiters?.post_publication_without_target_lock,9,'All nine lookups must be observed without the target mutex');
  assert.equal(result.cold_waiters?.entry_count,1,'The shared request must publish exactly one cache entry');
+ assert.ok(Array.isArray(result.scope_reuse_window_checks),'Scope baseline reuse needs focused race evidence');
+ assert.deepEqual(result.scope_reuse_window_checks.map(check=>check.id).sort(),[...SCOPE_REUSE_WINDOW_CHECK_IDS].sort(),'All five scope race windows are required exactly once');
+ for(const check of result.scope_reuse_window_checks)assert.equal(check.passed,true,'Scope race failed: '+check.id);
  return true;
 }

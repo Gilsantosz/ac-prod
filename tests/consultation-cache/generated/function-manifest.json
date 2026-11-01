@@ -6,10 +6,10 @@
     "default_count": 0,
     "defaults": null,
     "returns": "jsonb",
-    "language": "sql",
+    "language": "plpgsql",
     "volatility": "s",
     "definer": true,
-    "body_md5": "38e9c86c30d03b0dc5988211f57ff17e",
+    "body_md5": "b8117d10b844e7a1b4fb4c4c852c282d",
     "acl": [
       [
         "postgres",
@@ -485,7 +485,7 @@
     "language": "plpgsql",
     "volatility": "v",
     "definer": false,
-    "body_md5": "5d2005243beffc8c6d708efa77b51a75",
+    "body_md5": "bbb9f7c3ff2c9c8bc8174e468c366de0",
     "acl": [
       [
         "postgres",
