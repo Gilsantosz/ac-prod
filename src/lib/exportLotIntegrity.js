@@ -24,6 +24,10 @@ const display = value => value == null ? 'A confirmar' : value.toLocaleString('p
 const percentage = value => value == null ? 'A confirmar' : `${value.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`;
 const sumConfirmed = (rows, field) => rows.every(row => row[field] !== null)
   ? rows.reduce((total, row) => total + row[field], 0) : null;
+// An absent finish is still an explicit unknown, with the order's confirmed
+// piece count. It must not disappear from the lot summary or become zero.
+const colorsForOrder = row => row.colors?.length ? row.colors : row.total === 0 ? []
+  : [{ color: 'Não informada', cavaColor: '', quantity: row.total }];
 
 // Only the caller's already-filtered orders enter the snapshot. Never substitute
 // generalLot.client_lots, and copy every value before any asynchronous PDF work.
@@ -91,6 +95,7 @@ export function buildLotIntegrityReport({ generalLot, clientLots, filters = {}, 
     ].filter(Boolean),
     allOrders: count(generalLot.client_lots_count) ?? (Array.isArray(generalLot.client_lots) ? generalLot.client_lots.length : null),
     totals: Object.fromEntries(['total', 'ready', 'pending', 'blocked', 'rework', 'replacements'].map(field => [field, sumConfirmed(rows, field)])),
+    colorTotals: compactLotIntegrityColors(rows.flatMap(colorsForOrder)),
     rows,
     filename: `integridade-lote-${text(generalLot.general_lot_code).replace(/[^\p{L}\p{N}_-]/gu, '_').slice(0, 80) || 'selecionado'}-filtrado.pdf`,
   };
@@ -173,6 +178,59 @@ export async function createLotIntegrityPdf(report, { logoDataUrl, assertCurrent
   if (report.activeFilters?.length) paragraph(report.activeFilters.join(' | '), { size: 7.5, color: REPORT_BRAND.muted });
   paragraph('Prontas: peças aptas à separação. Integridade: prontas / total.', { size: 7, color: REPORT_BRAND.muted, gap: 4 });
 
+  const colorTotals = report.colorTotals || compactLotIntegrityColors(report.rows.flatMap(colorsForOrder));
+  const summaryGap = 6, summaryWidth = (width - summaryGap) / 2, summaryQuantityWidth = 22;
+  let linesSinceYield = 0;
+  const summaryHeader = (continued = false) => {
+    if (y + 27 > bottom) addPage();
+    paragraph(`Resumo de cores do lote${continued ? ' - continuação' : ''}`, { bold: true, size: 9, color: REPORT_BRAND.primary });
+    paragraph('Totais dos pedidos apresentados neste relatório.', { size: 7, color: REPORT_BRAND.muted, gap: 3 });
+    doc.setFillColor(235, 244, 239); doc.rect(margin, y, width, 6.5, 'F');
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(7); doc.setTextColor(...REPORT_BRAND.primary);
+    for (let column = 0; column < 2; column++) {
+      const x = margin + column * (summaryWidth + summaryGap);
+      doc.text('Cor / acabamento', x + 2, y + 4.3);
+      doc.text('Peças', x + summaryWidth - 2, y + 4.3, { align: 'right' });
+    }
+    y += 6.5;
+  };
+  summaryHeader();
+  if (!colorTotals.length) paragraph('Nenhuma peça nos pedidos apresentados.', { size: 7.5, gap: 3 });
+  for (let index = 0; index < colorTotals.length; index += 2) {
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5);
+    const pair = colorTotals.slice(index, index + 2).map(finish => ({
+      lines: doc.splitTextToSize(`${finish.color}${finish.cavaColor ? ` / cava ${finish.cavaColor}` : ''}`, summaryWidth - summaryQuantityWidth - 4),
+      quantityLines: doc.splitTextToSize(display(finish.quantity), summaryQuantityWidth - 4),
+    }));
+    const length = Math.max(1, ...pair.map(cell => Math.max(cell.lines.length, cell.quantityLines.length)));
+    const rowHeight = length * lineHeight + 4;
+    if (y + rowHeight > bottom && rowHeight <= bottom - 55) { addPage(); summaryHeader(true); }
+    let offset = 0;
+    while (offset < length) {
+      if (linesSinceYield >= 40) { await cooperate(); linesSinceYield = 0; }
+      if (bottom - y < lineHeight + 4) { addPage(); summaryHeader(true); }
+      const capacity = Math.max(1, Math.floor((bottom - y - 4) / lineHeight));
+      const lineCount = Math.min(capacity, length - offset), height = lineCount * lineHeight + 4;
+      doc.setFillColor(...(index % 4 ? [242, 248, 245] : [255, 255, 255]));
+      doc.rect(margin, y, width, height, 'F');
+      pair.forEach((cell, column) => {
+        const x = margin + column * (summaryWidth + summaryGap);
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...REPORT_BRAND.ink);
+        cell.lines.slice(offset, offset + lineCount).forEach((line, lineIndex) => {
+          doc.text(line, x + 2, y + 4.8 + lineIndex * lineHeight);
+        });
+        doc.setFont('helvetica', 'bold');
+        cell.quantityLines.slice(offset, offset + lineCount).forEach((line, lineIndex) => {
+          doc.text(line, x + summaryWidth - 2, y + 4.8 + lineIndex * lineHeight, { align: 'right' });
+        });
+      });
+      doc.setDrawColor(...REPORT_BRAND.border); doc.line(margin, y + height, margin + width, y + height);
+      y += height; offset += lineCount; linesSinceYield += lineCount;
+      if (offset < length) { addPage(); summaryHeader(true); }
+    }
+  }
+  y += 6;
+
   const tableHeader = () => {
     if (y + 17 > bottom) addPage();
     doc.setFillColor(...REPORT_BRAND.primary); doc.rect(margin, y, width, 8, 'F');
@@ -182,9 +240,8 @@ export async function createLotIntegrityPdf(report, { logoDataUrl, assertCurrent
     y += 8;
   };
   tableHeader();
-  let linesSinceYield = 0;
   for (const [index, row] of report.rows.entries()) {
-    const finishes = compactLotIntegrityColors(row.colors);
+    const finishes = compactLotIntegrityColors(colorsForOrder(row));
     const values = [
       `${row.code}\n${row.customer}`,
       finishes.length ? finishes.map(finish => `${finish.color}${finish.cavaColor ? ` / cava ${finish.cavaColor}` : ''}: ${display(finish.quantity)}`).join('\n') : 'Não informadas',
@@ -253,4 +310,5 @@ export async function exportLotIntegrityPdf(input, options = {}) {
   downloadBlob(blob, filename);
   return { filename, records };
 }
+
 

@@ -31,6 +31,23 @@ const input = (patch = {}) => ({
   generatedAt: '2026-10-29T18:00:00Z', dataUpdatedAt: '2026-10-29T17:59:00Z', ...patch,
 });
 
+// Inspect the generated PDF's text positions to prove that each aggregate
+// quantity is printed beside its own finish, including the second column.
+const summaryRuns = doc => {
+  const content = doc.internal.pages.flat().join('\n');
+  const start = content.indexOf('(Resumo de cores do lote)');
+  const end = content.indexOf('(Pedido / cliente)', start);
+  return [...content.slice(start, end).matchAll(/([\d.-]+) ([\d.-]+) Td\n\(([^()]*)\) Tj/g)]
+    .map(([, x, y, value]) => ({ x: Number(x), y: Number(y), value }));
+};
+const expectSummaryQuantity = (runs, color, quantity) => {
+  const name = runs.find(run => run.value === color);
+  expect(name).toBeDefined();
+  const nextNumber = runs.filter(run => run.y === name.y && run.x > name.x
+    && /^(?:[0-9.]+|A confirmar)$/.test(run.value)).sort((a, b) => a.x - b.x)[0];
+  expect(nextNumber?.value).toBe(quantity);
+};
+
 beforeEach(() => {
   mock.context = null;
   mock.download.mockReset();
@@ -52,6 +69,13 @@ describe('cores compactas por pedido', () => {
     ]);
   });
 
+  it('mantém a quantidade a confirmar se a soma ultrapassar o limite inteiro seguro', () => {
+    expect(compactLotIntegrityColors([
+      { color: 'Branco', quantity: Number.MAX_SAFE_INTEGER },
+      { color: 'Branco', quantity: 1 },
+    ])).toEqual([{ color: 'Branco', cavaColor: '', quantity: null }]);
+  });
+
   it('preserva uma quantidade desconhecida ao unir cores, sem assumir zero', () => {
     expect(compactLotIntegrityColors([{ color: 'Branco', quantity: 3 }, { color: 'Branco', quantity: null }]))
       .toEqual([{ color: 'Branco', cavaColor: '', quantity: null }]);
@@ -66,9 +90,84 @@ describe('snapshot do relatório de integridade', () => {
     expect(report.rows[0]).toMatchObject({ total: 10, ready: 7, pending: 3, blocked: 1, rework: 2, replacements: 1, integrity: 70, progress: 81.5 });
     expect(report.totals).toEqual({ total: 10, ready: 7, pending: 3, blocked: 1, rework: 2, replacements: 1 });
     expect(report.allOrders).toBe(6);
+    expect(report.colorTotals).toEqual([{ color: 'Branco', cavaColor: '', quantity: 6 }, { color: 'Sorrento', cavaColor: 'Preto', quantity: 4 }]);
     expect(JSON.stringify(report)).not.toContain('SEGREDO');
     expect(JSON.stringify(report)).not.toContain('NÃO EXPORTAR');
     expect(report.filters).toEqual({ search: 'Cliente', status: 'Pedidos iniciados (em andamento)', cell: 'Corte concluída (100%)', balance: 'Menos equilibrados (variação >= 25%)' });
+  });
+
+  it('soma as cores dos pedidos apresentados sem duplicar materiais e mantém a cava separada', () => {
+    const source = input({
+      clientLots: [lot(), lot({ lot_id: 'order-2', lot_code: '004321', total_pieces: 7, ready_for_separation_pieces: 4 })],
+      colorsByLot: {
+        'order-1': [
+          { color: 'Branco', material: 'MDF Branco 18', quantity: 6 },
+          { color: 'Sorrento', quantity: 4, cavaColor: 'Preto' },
+        ],
+        'order-2': [
+          { color: 'Branco', material: 'MDF Branco 6', quantity: 3 },
+          { color: 'Branco', material: 'MDF Branco 15', quantity: 4 },
+        ],
+        unfiltered: [{ color: 'NÃO EXPORTAR', quantity: 500 }],
+      },
+    });
+    const report = buildLotIntegrityReport(source);
+    expect(compactLotIntegrityColors(report.rows[0].colors)).toEqual([
+      { color: 'Branco', cavaColor: '', quantity: 6 },
+      { color: 'Sorrento', cavaColor: 'Preto', quantity: 4 },
+    ]);
+    expect(compactLotIntegrityColors(report.rows[1].colors)).toEqual([{ color: 'Branco', cavaColor: '', quantity: 7 }]);
+    expect(report.colorTotals).toEqual([
+      { color: 'Branco', cavaColor: '', quantity: 13 },
+      { color: 'Sorrento', cavaColor: 'Preto', quantity: 4 },
+    ]);
+    expect(report.colorTotals.reduce((sum, color) => sum + color.quantity, 0)).toBe(report.totals.total);
+    expect(report.totals.total).toBe(17);
+    expect(JSON.stringify(report.colorTotals)).not.toContain('NÃO EXPORTAR');
+  });
+
+  it('não mistura acabamentos com cavas diferentes no total do lote', () => {
+    const report = buildLotIntegrityReport(input({
+      clientLots: [lot(), lot({ lot_id: 'order-2' })],
+      colorsByLot: {
+        'order-1': [{ color: 'Branco', quantity: 6 }, { color: 'Branco', cavaColor: 'Preto', quantity: 4 }],
+        'order-2': [{ color: 'Branco', cavaColor: 'Preto', quantity: 3 }, { color: 'Branco', cavaColor: 'Cinza', quantity: 7 }],
+      },
+    }));
+    expect(report.colorTotals).toEqual([
+      { color: 'Branco', cavaColor: '', quantity: 6 },
+      { color: 'Branco', cavaColor: 'Preto', quantity: 7 },
+      { color: 'Branco', cavaColor: 'Cinza', quantity: 7 },
+    ]);
+  });
+
+  it('identifica como não informada a cor ausente, preservando o total conhecido do pedido', () => {
+    const report = buildLotIntegrityReport(input({
+      clientLots: [lot(), lot({ lot_id: 'order-2', total_pieces: 7 })],
+    }));
+    expect(report.colorTotals).toEqual([
+      { color: 'Branco', cavaColor: '', quantity: 6 },
+      { color: 'Sorrento', cavaColor: 'Preto', quantity: 4 },
+      { color: 'Não informada', cavaColor: '', quantity: 7 },
+    ]);
+  });
+
+  it('preserva quantidade desconhecida de uma cor no resumo, mesmo com peças conhecidas em outro pedido', () => {
+    const report = buildLotIntegrityReport(input({
+      clientLots: [lot(), lot({ lot_id: 'order-2', total_pieces: 3 })],
+      colorsByLot: {
+        'order-1': [{ color: 'Branco', quantity: 10 }],
+        'order-2': [{ color: 'Branco', quantity: null }],
+      },
+    }));
+    expect(report.colorTotals).toEqual([{ color: 'Branco', cavaColor: '', quantity: null }]);
+  });
+
+  it('não converte em zero as peças de um pedido sem cor nem total confirmado', () => {
+    const report = buildLotIntegrityReport(input({
+      clientLots: [lot({ total_pieces: undefined })], colorsByLot: {},
+    }));
+    expect(report.colorTotals).toEqual([{ color: 'Não informada', cavaColor: '', quantity: null }]);
   });
 
   it('copia pedidos, células, cores, filtros e datas antes de qualquer trabalho assíncrono', () => {
@@ -77,11 +176,13 @@ describe('snapshot do relatório de integridade', () => {
     source.clientLots[0].lot_code = 'outro';
     source.clientLots[0].stages[0].stage_label = 'outra';
     source.colorsByLot['order-1'][0].color = 'outra';
+    source.colorsByLot['order-1'][0].quantity = 99;
     source.filters.clientLotSearch = 'outra';
     source.generatedAt.setFullYear(2000);
     expect(report.rows[0].code).toBe('001234');
     expect(report.rows[0].stages[0].label).toBe('Furação');
     expect(report.rows[0].colors[0].color).toBe('Branco');
+    expect(report.colorTotals).toEqual([{ color: 'Branco', cavaColor: '', quantity: 6 }, { color: 'Sorrento', cavaColor: 'Preto', quantity: 4 }]);
     expect(report.filters.search).toBe('Cliente');
     expect(report.generatedAt.getUTCFullYear()).toBe(2026);
   });
@@ -130,6 +231,35 @@ describe('PDF compacto de integridade', () => {
     expect(doc.getNumberOfPages()).toBe(1);
   });
 
+  it('imprime cores e quantidades de cada pedido e os totais corretos do lote em duas colunas', async () => {
+    const source = input({
+      clientLots: [lot(), lot({ lot_id: 'order-2', lot_code: '004321', total_pieces: 9, ready_for_separation_pieces: 4 })],
+      colorsByLot: {
+        'order-1': [{ color: 'Branco', quantity: 6 }, { color: 'Sorrento', cavaColor: 'Preto', quantity: 4 }],
+        'order-2': [{ color: 'Branco', quantity: 3, material: 'MDF Branco 6' }, { color: 'Branco', quantity: 4, material: 'MDF Branco 18' }, { color: 'Freijo', quantity: 2 }],
+        unfiltered: [{ color: 'RESTRITA', quantity: 600 }],
+      },
+    });
+    const doc = await createLotIntegrityPdf(buildLotIntegrityReport(source), { logoDataUrl: null });
+    const content = doc.internal.pages.flat().join('\n');
+    expect(content).toContain('Resumo de cores do lote');
+    expect(content).toContain('Totais dos pedidos apresentados');
+    for (const label of ['001234', '004321', 'Branco: 6', 'Branco: 7', 'Freijo: 2', 'Sorrento / cava Preto: 4']) expect(content).toContain(label);
+    const totals = summaryRuns(doc);
+    expectSummaryQuantity(totals, 'Branco', '13');
+    expectSummaryQuantity(totals, 'Sorrento / cava Preto', '4');
+    expectSummaryQuantity(totals, 'Freijo', '2');
+    expect(content).not.toContain('RESTRITA');
+    expect(doc.getNumberOfPages()).toBe(1);
+  });
+
+  it('exibe quantidade desconhecida a confirmar no resumo e no pedido', async () => {
+    const source = input({ colorsByLot: { 'order-1': [{ color: 'Branco', quantity: null }] } });
+    const doc = await createLotIntegrityPdf(buildLotIntegrityReport(source), { logoDataUrl: null });
+    expectSummaryQuantity(summaryRuns(doc), 'Branco', 'A confirmar');
+    expect(doc.internal.pages.flat().join('\n')).toContain('Branco: A confirmar');
+  });
+
   it('não ocupa o cabeçalho com filtros padrão sem restrições', async () => {
     const report = buildLotIntegrityReport(input({ filters: {} }));
     expect(report.activeFilters).toEqual([]);
@@ -155,6 +285,8 @@ describe('PDF compacto de integridade', () => {
     expect(doc.getNumberOfPages()).toBeGreaterThan(3);
     const content = doc.internal.pages.flat().join('\n');
     expect(content).toContain('COR-249');
+    expect((content.match(/COR-249/g) || []).length).toBeGreaterThanOrEqual(2);
+    expect((content.match(/Resumo de cores do lote/g) || []).length).toBeGreaterThan(1);
     expect(content).toContain('FINAL-CLIENTE');
     expect(content).toContain('continua');
     expect(content).not.toContain('dispensável');
@@ -223,3 +355,4 @@ describe('PDF compacto de integridade', () => {
     expect(mock.download).not.toHaveBeenCalled();
   });
 });
+
