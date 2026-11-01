@@ -237,7 +237,9 @@ test('light and dark mobile views retain readable controls without horizontal ov
   await page.setViewportSize({width:390,height:844});
   for(const dark of [false,true]) {
     if (await page.evaluate(() => document.documentElement.classList.contains('dark')) !== dark) {
-      await page.getByRole('button', { name: 'Alternar tema', exact: true }).click();
+      await page.getByRole('button', { name: 'Abrir menu', exact: true }).click();
+      await page.getByRole('switch', { name: 'Modo escuro', exact: true }).click();
+      await page.getByRole('button', { name: 'Fechar menu', exact: true }).click();
     }
     await expect.poll(() => page.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(dark);
     await expect(page.getByRole('button',{name:'Novo envio Telegram',exact:true})).toBeVisible();

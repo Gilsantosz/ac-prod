@@ -4,6 +4,17 @@ import { localNetworkFence, pageInteractivityFixture, PAGE_ROUTES, PUBLIC_ROUTES
 
 test.use({ serviceWorkers:'block' });
 
+async function navigateSidebar(page, group, label) {
+  const sidebar=page.getByRole('complementary',{name:'Navegação principal'});
+  // A completed navigation deliberately suppresses hover until the pointer
+  // leaves. Each new choice starts with the same leave/re-enter gesture.
+  await page.mouse.move(700,180);
+  await sidebar.hover();
+  const toggle=sidebar.getByRole('button',{name:group,exact:true});
+  if(await toggle.getAttribute('aria-expanded')==='false') await toggle.click();
+  await sidebar.getByRole('link',{name:label,exact:true}).click();
+}
+
 test('o catálogo smoke enumera todas as páginas reais do Router, sem substituir páginas por mocks', async () => {
   const source = await readFile(new URL('../../src/App.jsx',import.meta.url),'utf8');
   const paths = [...source.matchAll(/<Route path="([^"]+)" element=\{(.*?)\s*\/>/gs)]
@@ -118,20 +129,17 @@ test('menu continua utilizável e permite sair enquanto o módulo real de outra 
   });
   try {
     const sidebar=page.getByRole('complementary',{name:'Navegação principal'});
-    await sidebar.hover();
-    await sidebar.getByRole('link',{name:'Operadores',exact:true}).click();
+    await navigateSidebar(page,'Pessoas e capacidade','Operadores');
     await expect.poll(()=>requested).toBe(true);
     await expect(page.getByText('Carregando página…',{exact:true})).toBeVisible();
     await expect(sidebar).toBeVisible();
-    await sidebar.hover();
-    await sidebar.getByRole('link',{name:'Setores',exact:true}).click();
+    await navigateSidebar(page,'Administração','Setores');
     await expect(page).toHaveURL(/\/setores$/);
     await expect(page.getByRole('heading',{name:'Setores',exact:true})).toBeVisible();
     // Operators remains blocked here: Setores must be usable before release.
     await expect(page.getByText('Carregando página…',{exact:true})).toHaveCount(0);
     releaseModule();
-    await sidebar.hover();
-    await sidebar.getByRole('link',{name:'Operadores',exact:true}).click();
+    await navigateSidebar(page,'Pessoas e capacidade','Operadores');
     await expect(page.getByRole('heading',{name:'Gestão de Operadores',exact:true})).toBeVisible();
     await page.getByPlaceholder('Buscar por nome, login ou matrícula...').fill('exclusivo');
     await expect(page.getByPlaceholder('Buscar por nome, login ou matrícula...')).toHaveValue('exclusivo');
@@ -173,9 +181,7 @@ test('prévia PCP de 30.000 peças usa Worker real, libera a navegação e retom
     await expect(page.getByRole('progressbar',{name:'Preparando arquivos',exact:true})).toBeVisible();
     const ticksBefore=await page.evaluate(()=>window.__pcpSmokeTicks);
     await expect.poll(()=>page.evaluate(()=>window.__pcpSmokeTicks)).toBeGreaterThan(ticksBefore+2);
-    const sidebar=page.getByRole('complementary',{name:'Navegação principal'});
-    await sidebar.hover();
-    await sidebar.getByRole('link',{name:'Operadores',exact:true}).click();
+    await navigateSidebar(page,'Pessoas e capacidade','Operadores');
     await expect(page.getByRole('heading',{name:'Gestão de Operadores',exact:true})).toBeVisible();
     await page.getByPlaceholder('Buscar por nome, login ou matrícula...').fill('exclusivo');
     await expect(page.getByText('Operador exclusivo LSM',{exact:true})).toBeVisible();
@@ -183,8 +189,7 @@ test('prévia PCP de 30.000 peças usa Worker real, libera a navegação e retom
     // The first worker is still gated: navigation and editing did not await it.
     expect(workerRequests).toBe(1);
     releaseWorker();
-    await sidebar.hover();
-    await sidebar.getByRole('link',{name:'PCP / Retaguarda',exact:true}).click();
+    await navigateSidebar(page,'Operação','PCP / Retaguarda');
     const importButton=page.getByRole('button',{name:/Importar 1 Arquivo\(s\) \(30000 Peças\) para Produção/});
     await expect(importButton).toBeVisible({timeout:60_000});
     await expect(importButton).toBeEnabled();
@@ -203,3 +208,4 @@ test('prévia PCP de 30.000 peças usa Worker real, libera a navegação e retom
     await page.evaluate(()=>clearInterval(window.__pcpSmokeTicker)).catch(()=>{});
   }
 });
+

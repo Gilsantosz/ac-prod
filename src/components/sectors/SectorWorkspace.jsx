@@ -2,7 +2,7 @@ import { usePeopleDataSync } from '@/hooks/usePeopleDataSync';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
-import { Building2, RefreshCw } from 'lucide-react';
+import { Building2, ChevronDown, RefreshCw } from 'lucide-react';
 import { useAuth } from '@/lib/AuthContext';
 import { supabase, supabaseProjectRef } from '@/lib/supabaseClient';
 import { refreshSystemSettingsCatalog } from '@/lib/systemSettingsService';
@@ -133,10 +133,23 @@ export function SectorWorkspaceProvider({ children }) {
     retry: async () => { try { setSectors((await getSectors()).filter(s => s.active === true)); setError(''); } catch (e) { setError(e.message); } } };
   return <Context.Provider value={value}><QueryClientProvider client={client}>{children}</QueryClientProvider></Context.Provider>;
 }
-export function SectorSwitcher({ floating = false, compact = false, iconOnly = false, ariaLabel = 'Trocar setor' }) {
+export function SectorSwitcher({ floating = false, compact = false, iconOnly = false, sidebar = false, ariaLabel = 'Trocar setor' }) {
   const state = useSectorWorkspace();
   if (!state) return null;
   const currentName = state.context?.name || 'Setor';
+  if (sidebar && !state.sectors.length && !state.loading) return <button type="button" data-testid="sector-switcher" aria-label="Atualizar setores" title={state.error || 'Atualizar setores disponíveis'} onClick={state.retry} className={`flex h-14 w-full items-center rounded-xl border border-border/70 bg-secondary/35 text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${iconOnly ? 'justify-center' : 'gap-3 px-3'}`}><RefreshCw aria-hidden="true" className="h-5 w-5 shrink-0" />{!iconOnly && <span className="text-xs font-semibold">Atualizar setores</span>}{state.error && <span role="alert" className="sr-only">{state.error}</span>}</button>;
+  if (sidebar) return <div className="min-w-0 w-full text-foreground" data-testid="sector-switcher">
+    <label title={`${state.error ? `${state.error}. ` : ''}Setor atual: ${currentName}. Trocar setor`} className={`relative flex h-14 w-full items-center rounded-xl border ${state.error ? 'border-destructive/60' : 'border-border/70'} bg-secondary/35 focus-within:ring-2 focus-within:ring-ring ${iconOnly ? 'justify-center' : 'gap-3 px-3'}`}>
+      <Building2 aria-hidden="true" className={`h-5 w-5 shrink-0 ${state.error ? 'text-destructive' : 'text-muted-foreground'}`} />
+      {!iconOnly && <span className="min-w-0 flex-1"><span className={`block text-[9px] font-bold uppercase tracking-wider ${state.error ? 'text-destructive' : 'text-muted-foreground'}`}>{state.error ? 'Falha ao trocar setor' : 'Setor'}</span><span className="block truncate text-sm font-semibold">{state.switching ? 'Validando…' : currentName}</span></span>}
+      {!iconOnly && <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground" />}
+      <select aria-label={ariaLabel} value={state.context?.id || ''} disabled={state.loading || state.switching} onChange={e => state.changeSector(e.target.value)} className="absolute inset-0 h-full w-full cursor-pointer rounded-xl opacity-0 disabled:cursor-wait">
+        <option value="" disabled>{state.switching ? 'Validando…' : 'Selecione o setor'}</option>
+        {state.sectors.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+      </select>
+    </label>
+    {state.error && <p role="alert" className="sr-only">{state.error}</p>}
+  </div>;
   return <div className={floating ? 'fixed bottom-3 left-3 z-30 max-w-[calc(100vw-24px)] rounded-xl border border-border bg-card p-2 shadow-sm' : compact ? 'min-w-0 text-foreground' : 'flex flex-wrap items-center gap-3 border-b border-border bg-card px-4 py-2'} data-testid="sector-switcher">
     <label title={`Setor atual: ${currentName}. Trocar setor`} className={iconOnly ? 'relative flex h-12 w-12 flex-col items-center justify-center gap-1 rounded-xl text-muted-foreground hover:bg-secondary focus-within:ring-2 focus-within:ring-ring' : 'flex min-w-0 items-center gap-2 text-sm'}><Building2 className="h-4 w-4 shrink-0 text-primary" /><span className={compact || iconOnly ? 'sr-only' : 'whitespace-nowrap'}>Setor atual</span>
       {iconOnly && <span aria-hidden="true" className="max-w-11 truncate text-[10px] font-semibold">{currentName}</span>}

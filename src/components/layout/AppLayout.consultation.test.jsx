@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import AppLayout from './AppLayout';
 
@@ -23,6 +23,9 @@ describe('navegação da consulta', () => {
   ])('respeita a mesma autorização da rota para %j', (permissions, visible) => {
     auth.user = { role: 'viewer', permissions };
     const { container } = render(<MemoryRouter><AppLayout /></MemoryRouter>);
+    fireEvent.mouseEnter(screen.getByRole('complementary', { name: 'Navegação principal' }));
+    const consultations = screen.queryByRole('button', { name: 'Consultas', exact: true });
+    if (consultations?.getAttribute('aria-expanded') === 'false') fireEvent.click(consultations);
     expect(Boolean(container.querySelector('a[href="/consulta-pedidos"]'))).toBe(visible);
     const content = screen.getByTestId('app-content');
     expect(content).toHaveAttribute('data-app-scroll');

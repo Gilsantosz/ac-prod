@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
-import { LogOut, Menu, Moon, Sun, X } from 'lucide-react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { ChartNoAxesCombined, ChevronDown, ChevronRight, FolderSearch, LayoutGrid, LogOut, Menu, Moon, Search, Settings2, UsersRound, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { KioskProvider, useKiosk } from '@/lib/KioskContext';
 import { useAuth } from '@/lib/AuthContext';
@@ -11,19 +10,17 @@ import NotificationCenter from '@/components/layout/NotificationCenter';
 import LeoAssistantChat from '@/components/assistant/LeoAssistantChat';
 import { SectorSwitcher } from '@/components/sectors/SectorWorkspace';
 import PcpImportStatus from '@/components/promob/PcpImportStatus';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import { activeAppRoutes, canUserViewRoute, routeGroups } from '@/config/appRoutes';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
+import { activeSidebarPath, buildSidebarGroups, readSidebarPreferences, writeSidebarPreferences } from '@/lib/sidebarNavigation.mjs';
 
 const DESKTOP_POINTER_QUERY = '(hover: hover) and (pointer: fine)';
 const SIDEBAR_CLOSE_DELAY_MS = 180;
+const GROUP_ICONS = { operation: LayoutGrid, consultation: FolderSearch, management: ChartNoAxesCombined, people: UsersRound, admin: Settings2 };
+const ROLE_LABELS = { admin: 'Administrador', manager: 'Gestor', supervisor: 'Supervisor', operator: 'Operador', viewer: 'Visualizador', user: 'Operador' };
 
-export function isDesktopSidebarExpanded({ hovered, focused, profileOpen, notificationsOpen }) {
-  return hovered || focused || profileOpen || notificationsOpen;
+export function isDesktopSidebarExpanded({ hovered, focused, profileOpen, notificationsOpen, searching = false }) {
+  return hovered || focused || profileOpen || notificationsOpen || searching;
 }
 
 export default function AppLayout() {
@@ -36,238 +33,303 @@ function AppShell() {
   const { user, logout } = useAuth();
   const [theme, setTheme] = useTheme();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [desktopPointer, setDesktopPointer] = useState(() => (
-    typeof window !== 'undefined' && window.matchMedia(DESKTOP_POINTER_QUERY).matches
-  ));
-  const [desktopWidth, setDesktopWidth] = useState(() => (
-    typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches
-  ));
+  const [desktopPointer, setDesktopPointer] = useState(() => typeof window !== 'undefined' && window.matchMedia(DESKTOP_POINTER_QUERY).matches);
+  const [desktopWidth, setDesktopWidth] = useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
-  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
+  const [searchGroupState, setSearchGroupState] = useState({ query: '', values: {} });
   const sidebarRef = useRef(null);
+  const mainRef = useRef(null);
+  const searchRef = useRef(null);
   const pointerInsideRef = useRef(false);
+  const suppressHoverRef = useRef(false);
   const closeTimerRef = useRef(null);
+  const allGroups = useMemo(() => buildSidebarGroups(user), [user]);
+  const groups = useMemo(() => buildSidebarGroups(user, search), [user, search]);
+  const activePath = activeSidebarPath(location.pathname);
+  const activeGroup = allGroups.find(group => group.items.some(item => item.path === activePath))?.key;
+  const userId = user?.id || null;
+  const initialPreferences = useCallback(() => ({
+    ...readSidebarPreferences(userId),
+    ...(activeGroup ? { [activeGroup]: true } : {}),
+  }), [activeGroup, userId]);
+  const [groupState, setGroupState] = useState(() => ({ userId, values: initialPreferences() }));
+  const openGroups = groupState.userId === userId ? groupState.values : initialPreferences();
+  const desktopNavigation = desktopPointer && desktopWidth;
+  const expanded = desktopNavigation && isDesktopSidebarExpanded({
+    hovered, focused, profileOpen, searching: searchFocused || Boolean(search.trim()),
+  });
 
   useEffect(() => {
-    const media = window.matchMedia(DESKTOP_POINTER_QUERY);
+    const pointer = window.matchMedia(DESKTOP_POINTER_QUERY);
     const width = window.matchMedia('(min-width: 768px)');
-    const update = () => { setDesktopPointer(media.matches); setDesktopWidth(width.matches); };
+    const update = () => { setDesktopPointer(pointer.matches); setDesktopWidth(width.matches); };
     update();
-    media.addEventListener?.('change', update);
+    pointer.addEventListener?.('change', update);
     width.addEventListener?.('change', update);
-    return () => { media.removeEventListener?.('change', update); width.removeEventListener?.('change', update); };
+    return () => { pointer.removeEventListener?.('change', update); width.removeEventListener?.('change', update); };
   }, []);
+
+  // A page opens its own group; only an explicit toggle writes a preference.
+  useEffect(() => {
+    setGroupState({ userId, values: initialPreferences() });
+  }, [initialPreferences, location.pathname, userId]);
+
+  useEffect(() => {
+    setSearch('');
+    setSearchFocused(false);
+    setProfileOpen(false);
+    setMobileOpen(false);
+  }, [userId]);
 
   useEffect(() => {
     setMobileOpen(false);
+    setSearch('');
+    setSearchFocused(false);
   }, [location.pathname]);
+
+  useEffect(() => {
+    if (desktopNavigation || kiosk) setMobileOpen(false);
+    if (!desktopNavigation || kiosk) {
+      pointerInsideRef.current = false;
+      suppressHoverRef.current = false;
+      setHovered(false);
+      setFocused(false);
+      setProfileOpen(false);
+    }
+  }, [desktopNavigation, kiosk]);
 
   useEffect(() => () => window.clearTimeout(closeTimerRef.current), []);
 
-  const cancelClose = useCallback(() => {
-    window.clearTimeout(closeTimerRef.current);
-  }, []);
-
+  const cancelClose = useCallback(() => window.clearTimeout(closeTimerRef.current), []);
   const scheduleClose = useCallback(() => {
     cancelClose();
     closeTimerRef.current = window.setTimeout(() => {
       if (!pointerInsideRef.current) {
-        const activeElement = document.activeElement;
         setHovered(false);
-        setFocused(Boolean(
-          sidebarRef.current?.contains(activeElement) && activeElement?.matches(':focus-visible')
-        ));
+        const activeElement = document.activeElement;
+        setFocused(Boolean(sidebarRef.current?.contains(activeElement) && activeElement?.matches(':focus-visible')));
       }
     }, SIDEBAR_CLOSE_DELAY_MS);
   }, [cancelClose]);
 
-  const expanded = desktopPointer && isDesktopSidebarExpanded({
-    hovered, focused, profileOpen, notificationsOpen,
-  });
+  const closeAfterNavigate = useCallback(() => {
+    cancelClose();
+    // A width collapse may already have moved the pointer outside. Only block
+    // re-entry while the pointer is still on the rail, including same-page links.
+    suppressHoverRef.current = pointerInsideRef.current;
+    setHovered(false);
+    setFocused(false);
+    setSearch('');
+    setSearchFocused(false);
+    setProfileOpen(false);
+    setMobileOpen(false);
+    // Do not leave keyboard focus hidden on a link in a collapsed accordion.
+    mainRef.current?.focus({ preventScroll: true });
+  }, [cancelClose]);
 
-  const visibleNav = useMemo(() => activeAppRoutes.filter(item => item.showInSidebar && canUserViewRoute(user, item.path)), [user]);
+  const previousLocationRef = useRef(location.pathname);
+  useEffect(() => {
+    if (previousLocationRef.current !== location.pathname) {
+      previousLocationRef.current = location.pathname;
+      closeAfterNavigate();
+    }
+  }, [closeAfterNavigate, location.pathname]);
 
-  const userInitials = user
-    ? (user.name || user.email || '??').substring(0, 2).toUpperCase()
-    : '??';
-  const mobileOnlyClass = desktopPointer ? 'md:hidden' : '';
-  const desktopNavigation = desktopPointer && desktopWidth;
+  useEffect(() => {
+    if (expanded && searchFocused) searchRef.current?.focus({ preventScroll: true });
+  }, [expanded, searchFocused]);
+
+  const toggleGroup = key => {
+    cancelClose();
+    if (search.trim()) {
+      setSearchGroupState(current => {
+        const values = current.query === search ? current.values : {};
+        return { query: search, values: { ...values, [key]: values[key] === false } };
+      });
+      return;
+    }
+    const values = { ...openGroups, [key]: !openGroups[key] };
+    setGroupState({ userId, values });
+    writeSidebarPreferences(userId, values);
+  };
+  const handleSearchEscape = event => {
+    if (event.key !== 'Escape') return;
+    if (search) {
+      event.preventDefault();
+      event.stopPropagation();
+      setSearch('');
+    } else if (desktopNavigation) {
+      event.preventDefault();
+      event.stopPropagation();
+      closeAfterNavigate();
+    }
+  };
+  const searchProps = {
+    value: search,
+    onChange: event => setSearch(event.target.value),
+    onFocus: () => { cancelClose(); setSearchFocused(true); },
+    onBlur: () => setSearchFocused(false),
+    onKeyDown: handleSearchEscape,
+    onClear: () => { setSearch(''); searchRef.current?.focus(); },
+    inputRef: searchRef,
+  };
+  const footerProps = { user, theme, setTheme, logout, profileOpen, setProfileOpen, onNavigate: closeAfterNavigate, cancelClose, scheduleClose, pointerInsideRef };
+  const navProps = { groups, activePath, activeGroup, openGroups, searchGroups: searchGroupState.query === search ? searchGroupState.values : {}, searching: Boolean(search.trim()), onToggle: toggleGroup, onNavigate: closeAfterNavigate };
 
   return (
-    <div className="relative flex h-[100dvh] w-full overflow-clip bg-background">
-      {!kiosk && desktopNavigation && (
-        <div
-          className={cn(
-            'relative z-30 hidden h-full shrink-0 md:block',
-            expanded ? 'w-[240px]' : 'w-[64px]'
-          )}
-          data-testid="desktop-sidebar-slot"
-        >
-          <aside
-            ref={sidebarRef}
-            onMouseEnter={() => {
-              pointerInsideRef.current = true;
-              cancelClose();
-              setHovered(true);
-            }}
-            onMouseLeave={() => {
-              pointerInsideRef.current = false;
-              if (!profileOpen && !notificationsOpen) scheduleClose();
-            }}
-            onPointerDownCapture={() => setFocused(false)}
-            onFocusCapture={(event) => {
-              cancelClose();
-              setFocused(event.target.matches(':focus-visible'));
-            }}
-            onBlurCapture={() => {
-              window.setTimeout(() => {
-                if (!sidebarRef.current?.contains(document.activeElement)) {
-                  setFocused(false);
-                  if (!pointerInsideRef.current && !profileOpen && !notificationsOpen) scheduleClose();
-                }
-              }, 0);
-            }}
-            className={cn(
-              'relative flex h-full w-full flex-col overflow-hidden border-r border-border/60 bg-card'
-            )}
-            aria-label="Navegação principal"
-          >
-            <Link
-              to="/"
-              className={cn(
-                'flex h-16 shrink-0 items-center gap-3 border-b border-border/60 px-4 transition-colors hover:bg-secondary/60',
-                !expanded && 'justify-center px-0'
-              )}
-              title={!expanded ? 'Leo Flow' : undefined}
+    <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
+      <div className="relative flex h-[100dvh] w-full overflow-clip bg-background">
+        {!kiosk && desktopNavigation && (
+          <div className={cn('relative z-30 hidden h-full shrink-0 md:block', expanded ? 'w-[296px]' : 'w-[64px]')} data-testid="desktop-sidebar-slot">
+            <aside
+              ref={sidebarRef}
+              aria-label="Navegação principal"
+              onMouseEnter={() => { pointerInsideRef.current = true; cancelClose(); if (!suppressHoverRef.current) setHovered(true); }}
+              onMouseLeave={() => { pointerInsideRef.current = false; suppressHoverRef.current = false; if (!profileOpen) scheduleClose(); }}
+              onPointerDownCapture={() => setFocused(false)}
+              onFocusCapture={event => { cancelClose(); if (!suppressHoverRef.current) setFocused(event.target.matches(':focus-visible')); }}
+              onBlurCapture={() => {
+                window.setTimeout(() => {
+                  if (!sidebarRef.current?.contains(document.activeElement)) {
+                    setFocused(false);
+                    if (!pointerInsideRef.current && !profileOpen) scheduleClose();
+                  }
+                }, 0);
+              }}
+              onKeyDown={event => {
+                if (event.key === 'Escape' && !search && !profileOpen) { event.preventDefault(); closeAfterNavigate(); }
+              }}
+              className="relative flex h-full w-full flex-col overflow-hidden border-r border-border/70 bg-card shadow-sm"
             >
-              <NavigationLogo />
-              {expanded && <motion.span initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="whitespace-nowrap font-display text-lg font-extrabold tracking-tight">Leo Flow</motion.span>}
-            </Link>
-
-            <div className={cn('grid h-[57px] shrink-0 items-center border-b border-border/60', expanded ? 'px-4' : 'justify-items-center')}><SectorSwitcher compact iconOnly={!expanded} /></div>
-            <nav className="flex-1 select-none space-y-4 overflow-y-auto overflow-x-hidden px-2 py-3">
-              <NavigationGroups items={visibleNav} pathname={location.pathname} expanded={expanded} />
-            </nav>
-
-            <div className="flex shrink-0 flex-col items-center space-y-2 border-t border-border/60 p-3">
-              <div className={cn('flex h-[88px] w-full items-center gap-2', !expanded && 'flex-col')}>
-                <button
-                  className={cn('flex h-10 shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground', !expanded ? 'w-10 justify-center px-0' : 'min-w-0 flex-1')}
-                  onClick={() => setTheme((value) => (value === 'dark' ? 'light' : 'dark'))}
-                  title={theme === 'dark' ? 'Ativar Modo Claro' : 'Ativar Modo Escuro'}
-                >
-                  {theme === 'dark' ? <Sun className="h-4.5 w-4.5 shrink-0 text-amber-400" /> : <Moon className="h-4.5 w-4.5 shrink-0 text-indigo-400" />}
-                  {expanded && <span className="whitespace-nowrap">{theme === 'dark' ? 'Modo Claro' : 'Modo Escuro'}</span>}
-                </button>
-                <NotificationCenter
-                  open={notificationsOpen}
-                  onOpenChange={(open) => {
-                    setNotificationsOpen(open);
-                    if (open) { cancelClose(); setHovered(true); }
-                    else if (!pointerInsideRef.current && !profileOpen) scheduleClose();
-                  }}
-                />
+              <Link to="/" onClick={closeAfterNavigate} title="Leo Flow" aria-label="Leo Flow" className={cn('flex h-[72px] shrink-0 items-center gap-3 border-b border-border/60 transition-colors hover:bg-secondary/50', expanded ? 'px-5' : 'justify-center')}>
+                <NavigationLogo />
+                {expanded && <span className="whitespace-nowrap font-display text-[23px] font-extrabold tracking-tight">LeoFlow</span>}
+              </Link>
+              <div className={cn('flex h-[72px] shrink-0 items-center', expanded ? 'px-4' : 'justify-center')}>
+                <SectorSwitcher compact sidebar iconOnly={!expanded} />
               </div>
-
-              {user && (
-                <DropdownMenu
-                  open={profileOpen}
-                  onOpenChange={(open) => {
-                    setProfileOpen(open);
-                    if (open) { cancelClose(); setHovered(true); }
-                    else if (!pointerInsideRef.current && !notificationsOpen) scheduleClose();
-                  }}
-                >
-                  <DropdownMenuTrigger asChild>
-                    <button className={cn('flex h-12 w-full items-center gap-3 rounded-xl px-3 py-2 transition-colors hover:bg-secondary focus:outline-none', !expanded && 'justify-center')} title={!expanded ? (user.name || user.email) : undefined}>
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#76FB91] text-sm font-extrabold text-black shadow-sm">{userInitials}</span>
-                      {expanded && <span className="min-w-0 flex-1 text-left"><span className="block truncate text-xs font-bold leading-tight">{user.name || user.email}</span><span className="mt-0.5 block truncate text-[10px] capitalize leading-none text-muted-foreground">{user.role || 'Operador'}</span></span>}
-                    </button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent side="right" align="end" className="mb-2 w-52 rounded-2xl border border-border/80 bg-card p-1 shadow-md">
-                    <div className="mb-1 border-b border-border/65 px-3 py-2 text-xs"><p className="truncate font-semibold">{user.name || user.email}</p><p className="mt-0.5 capitalize text-muted-foreground">{user.role || 'Operador'}</p></div>
-                    <DropdownMenuItem onClick={logout} className="flex cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-sm text-destructive focus:bg-destructive/10 focus:text-destructive"><LogOut className="h-4 w-4" /> Sair do sistema</DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              )}
-            </div>
-          </aside>
-        </div>
-      )}
-
-      <div className={cn('flex min-h-0 min-w-0 flex-1 flex-col overflow-clip', kiosk && 'w-full')}>
-        {!kiosk && !desktopNavigation && (
-          <header className={cn('relative z-20 flex h-16 shrink-0 items-center justify-between border-b border-border/60 bg-card px-4 transition-colors', mobileOnlyClass)}>
-            <div className="flex items-center gap-3">
-              <button onClick={() => setMobileOpen(true)} className="flex h-10 w-10 items-center justify-center rounded-xl border border-border/80 bg-card transition-all hover:bg-secondary active:scale-95" aria-label="Abrir menu"><Menu className="h-5 w-5" /></button>
-              <Link to="/" className="flex items-center gap-2"><NavigationLogo /><span className="hidden font-display text-base font-bold sm:inline">Leo Flow</span></Link>
-            </div>
-            <div className="flex items-center gap-2">
-              <SectorSwitcher compact />
-              <NotificationCenter />
-              <button className="flex h-10 w-10 items-center justify-center rounded-xl border border-border/80 bg-card text-muted-foreground transition-all hover:text-foreground active:scale-95" onClick={() => setTheme((value) => (value === 'dark' ? 'light' : 'dark'))} aria-label="Alternar tema">
-                {theme === 'dark' ? <Sun className="h-4.5 w-4.5 text-amber-400" /> : <Moon className="h-4.5 w-4.5 text-indigo-400" />}
-              </button>
-            </div>
-          </header>
+              <div className="h-[56px] shrink-0 px-2 pb-3 pt-1">
+                <MenuSearch expanded={expanded} onOpen={() => { suppressHoverRef.current = false; setHovered(true); setSearchFocused(true); }} {...searchProps} />
+              </div>
+              <nav aria-label="Páginas do sistema" className="min-h-0 flex-1 select-none overflow-y-auto overflow-x-hidden px-2 pb-4 [scrollbar-width:thin]">
+                <NavigationGroups {...navProps} expanded={expanded} surface="desktop" />
+              </nav>
+              <NavigationFooter {...footerProps} expanded={expanded} />
+            </aside>
+          </div>
         )}
-        <AnimatePresence>
-          {!kiosk && mobileOpen && (
-            <>
-              <motion.div initial={{ opacity: 0 }} animate={{ opacity: 0.5 }} exit={{ opacity: 0 }} onClick={() => setMobileOpen(false)} className={cn('fixed inset-0 z-40 bg-black', mobileOnlyClass)} />
-              <motion.aside initial={{ x: '-100%' }} animate={{ x: 0 }} exit={{ x: '-100%' }} transition={{ type: 'spring', damping: 25, stiffness: 200 }} className={cn('fixed inset-y-0 left-0 z-50 flex w-[280px] flex-col border-r border-border/60 bg-card p-5', mobileOnlyClass)} aria-label="Menu móvel">
-                <div className="mb-4 flex shrink-0 items-center justify-between border-b border-border/60 pb-4"><Link to="/" className="flex items-center gap-2"><NavigationLogo /><span className="font-display text-base font-bold">Leo Flow</span></Link><button onClick={() => setMobileOpen(false)} className="flex h-8 w-8 items-center justify-center rounded-lg transition-colors hover:bg-secondary" aria-label="Fechar menu"><X className="h-5 w-5 text-muted-foreground" /></button></div>
-                <nav className="flex-1 space-y-4 overflow-y-auto pr-1"><NavigationGroups items={visibleNav} pathname={location.pathname} expanded mobile onNavigate={() => setMobileOpen(false)} /></nav>
-                <div className="mt-auto shrink-0 border-t border-border/60 pt-4">
-                  {user && <div className="mb-3 flex items-center gap-3 rounded-xl bg-secondary/50 p-2.5"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#76FB91] text-sm font-extrabold text-black">{userInitials}</span><span className="min-w-0 flex-1"><span className="block truncate text-xs font-bold">{user.name || user.email}</span><span className="mt-0.5 block truncate text-[10px] capitalize leading-none text-muted-foreground">{user.role || 'Operador'}</span></span></div>}
-                  <button onClick={logout} className="flex w-full items-center gap-3 rounded-xl px-4 py-2.5 text-sm text-destructive transition-colors hover:bg-destructive/10"><LogOut className="h-5 w-5" /> Sair do sistema</button>
-                </div>
-              </motion.aside>
-            </>
-          )}
-        </AnimatePresence>
 
-        <PcpImportStatus />
-        <main className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain" data-app-scroll data-testid="app-content"><Outlet /></main>
+        <div className={cn('flex min-h-0 min-w-0 flex-1 flex-col overflow-clip', kiosk && 'w-full')}>
+          {!kiosk && !desktopNavigation && (
+            <header className="relative z-20 flex h-16 shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-card px-3">
+              <div className="flex min-w-0 items-center gap-2">
+                <SheetTrigger asChild><button type="button" aria-label="Abrir menu" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border/80 bg-card transition-colors hover:bg-secondary"><Menu className="h-5 w-5" /></button></SheetTrigger>
+                <Link to="/" onClick={closeAfterNavigate} aria-label="Leo Flow" className="flex items-center gap-2"><NavigationLogo /><span className="hidden font-display text-base font-extrabold sm:inline">LeoFlow</span></Link>
+              </div>
+              <div className="flex min-w-0 items-center gap-2">
+                <SectorSwitcher compact />
+                {!mobileOpen && <NotificationCenter onNavigate={closeAfterNavigate} />}
+              </div>
+            </header>
+          )}
+
+          {!kiosk && !desktopNavigation && (
+            <SheetContent side="left" aria-label="Menu móvel" overlayClassName="z-[80]" onEscapeKeyDown={event => {
+              if (search) { event.preventDefault(); setSearch(''); }
+            }} className="z-[81] flex h-[100dvh] w-[320px] max-w-[calc(100vw-16px)] flex-col gap-0 overflow-hidden border-border/70 bg-card p-0 sm:max-w-[320px] [&>button]:hidden">
+              <SheetTitle className="sr-only">Menu móvel</SheetTitle>
+              <SheetDescription className="sr-only">Escolha uma página, busque no menu ou ajuste suas preferências.</SheetDescription>
+              <aside aria-label="Menu móvel" className="flex h-full min-h-0 flex-col">
+                <div className="flex h-[72px] shrink-0 items-center justify-between gap-3 border-b border-border/60 px-5">
+                  <Link to="/" onClick={closeAfterNavigate} aria-label="Leo Flow" className="flex items-center gap-3"><NavigationLogo /><span className="font-display text-[23px] font-extrabold tracking-tight">LeoFlow</span></Link>
+                  <SheetClose asChild><button type="button" aria-label="Fechar menu" className="flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground"><X className="h-5 w-5" /></button></SheetClose>
+                </div>
+                <div className="flex h-[72px] shrink-0 items-center px-4"><SectorSwitcher compact sidebar /></div>
+                <div className="h-[56px] shrink-0 px-2 pb-3 pt-1"><MenuSearch expanded {...searchProps} /></div>
+                <nav aria-label="Páginas do sistema" className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2 pb-4 [scrollbar-width:thin]"><NavigationGroups {...navProps} expanded surface="mobile" /></nav>
+                <NavigationFooter {...footerProps} expanded mobile />
+              </aside>
+            </SheetContent>
+          )}
+
+          <PcpImportStatus />
+          <main ref={mainRef} tabIndex={-1} className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain outline-none" data-app-scroll data-testid="app-content"><Outlet /></main>
+        </div>
+        {user && <LeoAssistantChat user={user} />}
       </div>
-      {user && <LeoAssistantChat user={user} />}
-    </div>
+    </Sheet>
   );
 }
 
 function NavigationLogo() {
+  return <LeoLogo size="sm" className="shrink-0" />;
+}
+
+function MenuSearch({ expanded, inputRef, value, onChange, onFocus, onBlur, onKeyDown, onClear, onOpen }) {
+  if (!expanded) return <button type="button" aria-label="Buscar no menu" title="Buscar no menu" onClick={onOpen} className="flex h-10 w-full items-center justify-center rounded-lg border border-transparent text-muted-foreground hover:border-border hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><Search className="h-[19px] w-[19px]" /></button>;
   return (
-    <span className="relative isolate inline-flex shrink-0">
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute -bottom-2 left-1/2 -z-10 h-5 w-14 -translate-x-1/2 bg-[radial-gradient(ellipse_at_center,rgba(45,156,74,0.26)_0%,rgba(45,156,74,0.08)_45%,transparent_75%)] blur-[3px]"
-      />
-      <LeoLogo size="sm" className="shrink-0" />
-    </span>
+    <div className="relative h-10">
+      <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-[19px] w-[19px] -translate-y-1/2 text-muted-foreground" />
+      <input ref={inputRef} type="search" aria-label="Buscar no menu" placeholder="Buscar no menu" value={value} onChange={onChange} onFocus={onFocus} onBlur={onBlur} onKeyDown={onKeyDown} className="h-10 w-full min-w-0 rounded-lg border border-border/80 bg-secondary/30 pl-10 pr-9 text-[13px] outline-none transition-colors placeholder:text-muted-foreground focus:border-primary/50 focus:ring-2 focus:ring-primary/15 [&::-webkit-search-cancel-button]:appearance-none" />
+      {value && <button type="button" aria-label="Limpar busca do menu" onClick={onClear} className="absolute right-1 top-1 flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground"><X className="h-4 w-4" /></button>}
+    </div>
   );
 }
 
-function NavigationGroups({ items, pathname, expanded, mobile = false, onNavigate }) {
-  return Object.entries(routeGroups).map(([groupKey, groupLabel]) => {
-    const groupItems = items.filter((item) => item.group === groupKey);
-    if (groupItems.length === 0) return null;
+function NavigationGroups({ groups, activePath, activeGroup, openGroups, searchGroups, searching, expanded, onToggle, onNavigate, surface }) {
+  if (!groups.length) return <p role="status" className={cn('px-3 py-6 text-center text-xs text-muted-foreground', !expanded && 'sr-only')}>{searching ? 'Nenhuma página encontrada.' : 'Nenhuma página disponível para seu acesso.'}</p>;
+  return groups.map(group => {
+    const isOpen = searching ? searchGroups[group.key] !== false : Boolean(openGroups[group.key]);
+    const GroupIcon = GROUP_ICONS[group.key] || LayoutGrid;
+    const contentId = 'sidebar-' + surface + '-' + group.key;
     return (
-      <div key={groupKey} className="relative space-y-1">
-        {/* Desktop titles use the existing group gap so hovering never moves a link. */}
-        <h4 aria-hidden={!expanded} className={cn('whitespace-nowrap text-[9px] font-bold uppercase leading-none tracking-widest text-muted-foreground opacity-65', mobile ? 'mb-2 mt-2 px-4' : 'absolute -top-3 left-3', !expanded && 'invisible')}>{groupLabel}</h4>
-        {groupItems.map((item, index) => {
-          const active = pathname === item.path || item.aliases?.some((alias) => pathname === alias.split('?')[0]);
-          const Icon = item.icon;
-          return (
-            <Link key={item.path} to={item.path} onClick={onNavigate} title={!expanded ? item.label : undefined} className={cn('group flex items-center gap-3 rounded-xl text-sm font-medium transition-all duration-200', mobile ? 'px-4 py-3' : 'px-3 py-2.5', !mobile && index === 0 && '!mt-0', !expanded && 'justify-center', active ? 'border border-[#76FB91]/30 bg-[#76FB91]/20 font-semibold text-foreground shadow-sm' : 'text-muted-foreground hover:bg-secondary hover:text-foreground')}>
-              <Icon className={cn('h-4.5 w-4.5 shrink-0 transition-transform duration-200 group-hover:scale-110', active && 'text-[#2d9c4a]')} />
-              {expanded && <span className="truncate whitespace-nowrap">{item.label}</span>}
-            </Link>
-          );
-        })}
-      </div>
+      <section key={group.key} className="border-b border-border/60 py-1 last:border-0" data-sidebar-group={group.key}>
+        <button type="button" aria-label={group.label} aria-expanded={isOpen} aria-controls={contentId} title={!expanded ? group.label : undefined} onClick={() => onToggle(group.key)} className={cn('flex h-9 w-full items-center rounded-lg text-muted-foreground transition-colors hover:bg-secondary/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', expanded ? 'justify-between gap-2 px-3' : 'justify-center', activeGroup === group.key && 'text-primary')}>
+          {expanded ? <><span className="whitespace-nowrap text-[10px] font-bold uppercase tracking-[0.075em]">{group.label}</span>{isOpen ? <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0" /> : <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0" />}</> : <GroupIcon aria-hidden="true" className="h-[18px] w-[18px]" />}
+        </button>
+        <div id={contentId} hidden={!isOpen} className="space-y-0.5 pb-1">
+          {group.items.map(item => {
+            const active = item.path === activePath;
+            const Icon = item.sidebarIcon || item.icon;
+            return <Link key={item.path} to={item.path} onClick={onNavigate} aria-label={item.label} aria-current={active ? 'page' : undefined} title={!expanded || item.sidebarLabel !== item.label ? item.label : undefined} className={cn('relative flex h-10 items-center gap-3 overflow-hidden rounded-lg text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring', expanded ? 'px-3' : 'justify-center', active ? 'bg-emerald-500/10 font-semibold text-emerald-800 dark:bg-emerald-400/15 dark:text-emerald-200' : 'text-foreground/80 hover:bg-secondary hover:text-foreground')}>
+              {active && <span aria-hidden="true" className="absolute inset-y-1 left-0 w-1 rounded-r-full bg-emerald-700 dark:bg-emerald-400" />}
+              <Icon aria-hidden="true" className={cn('h-5 w-5 shrink-0', active && 'text-emerald-700 dark:text-emerald-300')} />
+              {expanded && <span className="truncate whitespace-nowrap">{item.sidebarLabel || item.label}</span>}
+            </Link>;
+          })}
+        </div>
+      </section>
     );
   });
+}
+
+function NavigationFooter({ user, theme, setTheme, logout, profileOpen, setProfileOpen, onNavigate, cancelClose, scheduleClose, pointerInsideRef, expanded, mobile = false }) {
+  const userInitials = (user?.name || user?.email || '??').substring(0, 2).toUpperCase();
+  return (
+    <div data-testid="sidebar-footer" className="flex shrink-0 flex-col gap-1 border-t border-border/70 bg-card p-2">
+      <button type="button" role="switch" aria-label="Modo escuro" aria-checked={theme === 'dark'} title={theme === 'dark' ? 'Ativar Modo Claro' : 'Ativar Modo Escuro'} onClick={() => setTheme(value => value === 'dark' ? 'light' : 'dark')} className={cn('flex h-10 w-full items-center gap-3 rounded-lg text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', expanded ? 'px-3' : 'justify-center')}>
+        <Moon aria-hidden="true" className="h-5 w-5 shrink-0" />
+        {expanded && <><span className="flex-1 text-left text-xs">Modo escuro</span><span aria-hidden="true" className={cn('relative h-5 w-9 shrink-0 rounded-full transition-colors', theme === 'dark' ? 'bg-emerald-600' : 'bg-muted-foreground/25')}><span className={cn('absolute left-0 top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform', theme === 'dark' ? 'translate-x-[18px]' : 'translate-x-0.5')} /></span></>}
+      </button>
+      <NotificationCenter variant="sidebar" expanded={expanded} onNavigate={onNavigate} />
+      {user && (
+        <DropdownMenu open={profileOpen} onOpenChange={open => { setProfileOpen(open); if (open) cancelClose(); else if (!pointerInsideRef.current) scheduleClose(); }}>
+          <DropdownMenuTrigger asChild>
+            <button type="button" aria-label={'Perfil de ' + (user.name || user.email)} title={user.name || user.email} className={cn('flex h-12 w-full items-center gap-3 rounded-lg border-t border-border/60 transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', expanded ? 'px-3' : 'justify-center')}>
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#76FB91] text-xs font-extrabold text-black">{userInitials}</span>
+              {expanded && <><span className="min-w-0 flex-1 text-left"><span className="block truncate text-xs font-bold leading-tight">{user.name || user.email}</span><span className="mt-1 block truncate text-[10px] leading-none text-muted-foreground">{ROLE_LABELS[user.role] || user.role || 'Operador'}</span></span><ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground" /></>}
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent side={mobile ? 'top' : 'right'} align="end" className={cn('w-56 rounded-xl border border-border bg-card p-1 shadow-lg', mobile && 'z-[90]')}>
+            <div className="mb-1 border-b border-border/60 px-3 py-2 text-xs"><p className="truncate font-semibold">{user.name || user.email}</p><p className="mt-1 text-muted-foreground">{ROLE_LABELS[user.role] || user.role || 'Operador'}</p></div>
+            <DropdownMenuItem onClick={() => { onNavigate(); logout(); }} className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm text-destructive focus:bg-destructive/10 focus:text-destructive"><LogOut className="h-4 w-4" /> Sair do sistema</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+    </div>
+  );
 }

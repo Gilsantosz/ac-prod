@@ -667,7 +667,7 @@ for (const width of [390, 1280, 1586])
     await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
     expect(state.writes).toHaveLength(0);
     if (width === 1586) {
-      await page.getByRole('button', { name: 'Ativar Modo Escuro' }).click();
+      await page.getByRole('switch', { name: 'Modo escuro', exact: true }).click();
       await expect(page.locator('html')).toHaveClass(/dark/);
       expect(
         await page.evaluate(

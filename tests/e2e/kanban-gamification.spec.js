@@ -234,6 +234,15 @@ async function noOverflow(page) {
     ),
   ).toBe(true);
 }
+async function enableDarkMode(page) {
+  const open = page.getByRole('button', { name: 'Abrir menu', exact: true });
+  const mobile = await open.isVisible();
+  if (mobile) await open.click();
+  const theme = page.getByRole('switch', { name: 'Modo escuro', exact: true });
+  if (await theme.getAttribute('aria-checked') !== 'true') await theme.click();
+  await expect(theme).toHaveAttribute('aria-checked', 'true');
+  if (mobile) await page.getByRole('button', { name: 'Fechar menu', exact: true }).click();
+}
 for (const width of [390, 1280, 1586]) {
   test(`Kanban navega com cliques, atalhos e teclado em ${width}px`, async ({
     page,
@@ -311,9 +320,7 @@ for (const width of [390, 1280, 1586]) {
     await expect(page).toHaveURL(/tab=timeline/);
     await page.getByRole('tab', { name: 'Kanban', exact: true }).click();
     await noOverflow(page);
-    await page
-      .getByRole('button', { name: /Ativar Modo Escuro|Alternar tema/ })
-      .click();
+    await enableDarkMode(page);
     await expect(page.locator('html')).toHaveClass(/dark/);
     await noOverflow(page);
   });
@@ -415,9 +422,7 @@ test('Gamificação permanece legível no celular e no modo escuro', async ({
     page.getByRole('table', { name: 'Ranking de produção' }),
   ).toBeVisible();
   await noOverflow(page);
-  await page
-    .getByRole('button', { name: /Ativar Modo Escuro|Alternar tema/ })
-    .click();
+  await enableDarkMode(page);
   await expect(page.locator('html')).toHaveClass(/dark/);
   await page.getByRole('button', { name: 'Operadores', exact: true }).click();
   await expect(

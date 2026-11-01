@@ -19,9 +19,10 @@ vi.mock('@/lib/operationalAlertService', () => ({
 import NotificationCenter from './NotificationCenter';
 
 let client;
-const shell = () => <QueryClientProvider client={client}><NotificationCenter /></QueryClientProvider>;
+const shell = (props = {}) => <QueryClientProvider client={client}><NotificationCenter {...props} /></QueryClientProvider>;
 beforeEach(() => {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  state.user = { id: 'manager-1', role: 'admin', active: true, permission_version: 1 };
   state.context = { id: 'sector-a', generation: 1 };
   state.count.mockResolvedValue(7);
   state.rpc.mockResolvedValue({ data: true });
@@ -30,6 +31,32 @@ beforeEach(() => {
 afterEach(() => { cleanup(); client.clear(); vi.useRealTimers(); vi.clearAllMocks(); });
 
 describe('lightweight notification shell', () => {
+  it('shows the real sidebar count and closes navigation without running a diagnostic', async () => {
+    state.count.mockResolvedValue(145);
+    const onNavigate = vi.fn();
+    render(shell({ variant: 'sidebar', expanded: true, onNavigate }));
+    const button = await screen.findByRole('button', { name: 'Notificações. Abrir Alertas MES: 145 pendentes' });
+    expect(screen.getByText('99+')).toBeInTheDocument();
+    expect(state.count).toHaveBeenCalledTimes(1);
+    fireEvent.click(button);
+    expect(state.navigate).toHaveBeenCalledWith('/alertas-mes');
+    expect(onNavigate).toHaveBeenCalledTimes(1);
+    expect(state.diagnose).not.toHaveBeenCalled();
+  });
+
+  it('does not read alert counts or navigate from the sidebar without MES access', () => {
+    state.user = { id: 'restricted', role: 'operator', active: true, permissions: { view_mes_alerts: false } };
+    const onNavigate = vi.fn();
+    render(shell({ variant: 'sidebar', expanded: true, onNavigate }));
+    const button = screen.getByRole('button', { name: 'Notificações: acesso indisponível' });
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(state.count).not.toHaveBeenCalled();
+    expect(state.navigate).not.toHaveBeenCalled();
+    expect(onNavigate).not.toHaveBeenCalled();
+    expect(state.diagnose).not.toHaveBeenCalled();
+  });
+
   it('keeps the recorded count current without launching a complete production diagnostic', async () => {
     render(shell());
     await screen.findByRole('button', { name: 'Abrir Alertas MES: 7 pendentes' });

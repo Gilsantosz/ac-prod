@@ -9,17 +9,37 @@ import {
   LayoutDashboard, PlusCircle, ClipboardList, Gauge, Boxes,
   Layers, Plug, AlertOctagon, Trophy, LineChart, BrainCircuit,
   Zap, Users, Shield, HardDrive, Truck, Box, BellRing, FolderKanban, GitFork, ShieldCheck, Hammer, HardHat, Edit3,
-  ChartNoAxesCombined, RotateCcw, ShieldAlert, Settings, CalendarDays, CalendarRange, UserRoundCheck, ScanLine, Printer
+  ChartNoAxesCombined, RotateCcw, ShieldAlert, Settings, CalendarDays, CalendarRange, UserRoundCheck, ScanLine, Printer,
+  Columns3, FileSearch, Smartphone
 } from 'lucide-react';
 
 export const routeGroups = {
   operation:   'Operação',
-  pcp:         'PCP e Engenharia',
-  mes:         'Chão de Fábrica MES',
+  consultation: 'Consultas',
   management:  'Gestão',
   people:      'Pessoas e capacidade',
   admin:       'Administração'
 };
+
+// The sidebar order is independent of route declarations and access metadata.
+// Hidden pages remain in appRoutes without becoming extra navigation entries.
+export const SIDEBAR_ROUTE_ORDER = Object.freeze({
+  operation: Object.freeze([
+    '/', '/coleta', '/rastreabilidade', '/pcp', '/marcenaria', '/alertas-mes', '/reposicao',
+  ]),
+  consultation: Object.freeze([
+    '/consulta-pedidos', '/consulta-mobile', '/etiquetas-salvas', '/integridade-lote', '/acompanhamento-lotes',
+  ]),
+  management: Object.freeze([
+    '/resumo-diario', '/oee', '/relatorios', '/ocorrencias', '/qualidade', '/ia-operacional', '/gamificacao',
+  ]),
+  people: Object.freeze([
+    '/pessoas-capacidade', '/operadores', '/ferias', '/calendario-pessoas', '/ausencias', '/capacidade-pessoas',
+  ]),
+  admin: Object.freeze([
+    '/setores', '/celulas-metas', '/usuarios', '/envio-relatorios', '/configuracoes',
+  ]),
+});
 
 // Páginas preservadas no código, mas temporariamente indisponíveis no produto.
 // Para reativar uma página, basta remover o caminho desta lista.
@@ -32,7 +52,7 @@ export const STANDBY_PAGE_PATHS = Object.freeze([
 const standbyPagePaths = new Set(STANDBY_PAGE_PATHS);
 
 export const appRoutes = [
-  // ─── GRUPO 1: OPERAÇÃO ──────────────────────────────────────────────
+  // ─── OPERAÇÃO E CONSULTAS ───────────────────────────────────────────
   {
     path: '/',
     label: 'Painéis',
@@ -48,6 +68,7 @@ export const appRoutes = [
     label: 'Coleta / Bipagem',
     description: 'Entrada física de produção por código de barras, QR ou RFID',
     icon: PlusCircle,
+    sidebarIcon: ScanLine,
     group: 'operation',
     permission: 'traceability_collect',
     showInSidebar: true,
@@ -59,6 +80,7 @@ export const appRoutes = [
     label: 'Kanban',
     description: 'Painel Kanban, timeline de peças e busca detalhada de lotes',
     icon: Layers,
+    sidebarIcon: Columns3,
     group: 'operation',
     permission: 'view_traceability',
     showInSidebar: true,
@@ -68,9 +90,11 @@ export const appRoutes = [
   {
     path: '/consulta-pedidos',
     label: 'Consulta de Lotes e Pedidos',
+    sidebarLabel: 'Lotes e pedidos',
     description: 'Composição e destaques de peças especiais por lote ou pedido',
     icon: Layers,
-    group: 'operation',
+    sidebarIcon: FileSearch,
+    group: 'consultation',
     permission: 'view_order_consultation',
     showInSidebar: true,
     showInDashboardHub: true
@@ -80,7 +104,8 @@ export const appRoutes = [
     label: 'Consulta pelo celular',
     description: 'Busca de peças por texto, câmera ou foto da etiqueta e reimpressão',
     icon: ScanLine,
-    group: 'operation',
+    sidebarIcon: Smartphone,
+    group: 'consultation',
     permission: 'view_order_consultation',
     showInSidebar: true,
     showInDashboardHub: true
@@ -90,7 +115,7 @@ export const appRoutes = [
     label: 'Etiquetas salvas',
     description: 'Etiquetas salvas nesta conta e setor para imprimir no computador',
     icon: Printer,
-    group: 'operation',
+    group: 'consultation',
     permission: 'view_order_consultation',
     showInSidebar: true,
     showInDashboardHub: true
@@ -98,9 +123,10 @@ export const appRoutes = [
   {
     path: '/integridade-lote',
     label: 'Integridade do Lote',
+    sidebarLabel: 'Integridade do lote',
     description: 'Painel de controle de integridade de lotes, gargalos e fechamento',
     icon: ShieldCheck,
-    group: 'operation',
+    group: 'consultation',
     permission: 'view_traceability',
     showInSidebar: true,
     showInDashboardHub: true
@@ -108,9 +134,10 @@ export const appRoutes = [
   {
     path: '/acompanhamento-lotes',
     label: 'Acompanhamento de Lotes',
+    sidebarLabel: 'Acompanhamento',
     description: 'Dashboard de andamento e previsão dos lotes gerais até a separação',
     icon: ChartNoAxesCombined,
-    group: 'operation',
+    group: 'consultation',
     permission: 'view_traceability',
     showInSidebar: true,
     showInDashboardHub: true
@@ -128,13 +155,14 @@ export const appRoutes = [
   },
 
 
-  // ─── GRUPO 2: PCP E ENGENHARIA ─────────────────────────────────────
+  // ─── OPERAÇÃO: PCP E ENGENHARIA ────────────────────────────────────
   {
     path: '/pcp',
     label: 'PCP / Retaguarda',
     description: 'Portal PCP de importações Promob/XML, ordens e configurações',
     icon: Plug,
-    group: 'pcp',
+    sidebarIcon: ClipboardList,
+    group: 'operation',
     permission: 'view_pcp',
     showInSidebar: true,
     showInDashboardHub: true,
@@ -145,7 +173,7 @@ export const appRoutes = [
     label: 'Importar XML/CSV',
     description: 'Carregamento de planos de corte e arquivos do Promob',
     icon: PlusCircle,
-    group: 'pcp',
+    group: 'operation',
     permission: 'manage_pcp',
     showInSidebar: false,
     showInDashboardHub: true,
@@ -156,7 +184,7 @@ export const appRoutes = [
     label: 'Ordens de Produção',
     description: 'Status e gerenciamento de OPs ativas no chão de fábrica',
     icon: FolderKanban,
-    group: 'pcp',
+    group: 'operation',
     permission: 'view_pcp',
     showInSidebar: false,
     showInDashboardHub: true,
@@ -168,7 +196,7 @@ export const appRoutes = [
     label: 'Entradas Manuais',
     description: 'Lançamento de produção manual quantitativa por Lote Geral e Célula com baixa em cascata',
     icon: Edit3,
-    group: 'pcp',
+    group: 'operation',
     permission: 'register_manual_production',
     showInSidebar: true,
     showInDashboardHub: true,
@@ -179,19 +207,19 @@ export const appRoutes = [
     label: 'Rotas Produtivas',
     description: 'Configuração e templates de sequência produtiva das peças',
     icon: GitFork,
-    group: 'pcp',
+    group: 'operation',
     permission: 'manage_routes',
     showInSidebar: false,
     showInDashboardHub: false
   },
 
-  // ─── GRUPO 3: CHÃO DE FÁBRICA MES ──────────────────────────────────
+  // ─── OPERAÇÃO: CHÃO DE FÁBRICA MES ──────────────────────────────────
   {
     path: '/embalagem',
     label: 'Embalagem',
     description: 'Criação de volumes, bipagem física de peças (Scan-to-Pack) e etiquetas',
     icon: Box,
-    group: 'mes',
+    group: 'operation',
     permission: 'manage_packaging',
     showInSidebar: true,
     showInDashboardHub: true,
@@ -203,7 +231,7 @@ export const appRoutes = [
     label: 'Expedição',
     description: 'Controle de carregamento por checklist de volumes e conferência rígida',
     icon: Truck,
-    group: 'mes',
+    group: 'operation',
     permission: 'manage_shipping',
     showInSidebar: true,
     showInDashboardHub: true,
@@ -215,7 +243,7 @@ export const appRoutes = [
     label: 'Alertas MES',
     description: 'Diagnósticos em tempo real de gargalos, atrasos e peças paradas',
     icon: BellRing,
-    group: 'mes',
+    group: 'operation',
     permission: 'view_mes_alerts',
     showInSidebar: true,
     showInDashboardHub: true,
@@ -227,17 +255,18 @@ export const appRoutes = [
     label: 'Reposição',
     description: 'Gestão auditada de peças reprovadas e reposições produtivas',
     icon: RotateCcw,
-    group: 'mes',
+    group: 'operation',
     permission: 'view_replacements',
     showInSidebar: true,
     showInDashboardHub: true,
     aliases: ['/reposicao/posto']
   },
 
-  // ─── GRUPO 4: GESTÃO ───────────────────────────────────────────────
+  // ─── GESTÃO ────────────────────────────────────────────────────────
   {
     path: '/resumo-diario',
     label: 'Resumo Diário',
+    sidebarLabel: 'Resumo diário',
     description: 'Visualização rápida de rendimento por turno e relatórios operacionais',
     icon: ClipboardList,
     group: 'management',
@@ -328,7 +357,7 @@ export const appRoutes = [
     showInSidebar: true, showInDashboardHub: true,
   })),
 
-  // ─── GRUPO 5: ADMINISTRAÇÃO ────────────────────────────────────────
+  // ─── CONFIGURAÇÃO E CADASTROS ──────────────────────────────────────
   {
     path: '/setores',
     label: 'Setores',
@@ -342,6 +371,7 @@ export const appRoutes = [
   {
     path: '/celulas-metas',
     label: 'Células, Máquinas e Metas',
+    sidebarLabel: 'Células, máquinas e metas',
     description: 'Cadastre células produtivas, postos de trabalho e metas operacionais usadas na coleta, rastreabilidade e dashboards.',
     icon: Boxes,
     group: 'admin',
@@ -355,7 +385,7 @@ export const appRoutes = [
     label: 'Operadores',
     description: 'Gestão de operadores da fábrica, turnos e postos autorizados',
     icon: HardHat,
-    group: 'admin',
+    group: 'people',
     permission: 'manage_operators',
     showInSidebar: true,
     showInDashboardHub: true
