@@ -50,11 +50,15 @@ describe('cores por pedido na exportação de integridade', () => {
       piece(5, { is_replacement: true }), piece(6, { is_replacement: null }),
       piece(7, { lot_id: LOT_B }), piece(8, { pcp_import_batch_id: id(900_001) })];
     const result = await fetchLotIntegrityReportColors(input({ clientLots: [{ lot_id: LOT_A, total_pieces: 3 }] }));
-    expect(result[LOT_A]).toEqual([{ color: 'Branco', material: 'MDF Branco 2750x1850x18', colorSource: 'cadastro', cavaColor: '', quantity: 3 }]);
+    expect(result[LOT_A]).toEqual([{ color: 'Branco', material: 'MDF Branco 2750x1850x18', colorSource: 'cadastro', cavaColor: '', quantity: 3,
+      sheetUsage: { material: 'MDF Branco 2750x1850x18', materialType: 'MDF',
+        sheetLengthMm: null, sheetWidthMm: null, sheetThicknessMm: null,
+        pieces: 3, areaKnownPieces: 0, areaM2: 0, sheetKnownPieces: 0, sheetEquivalents: 0 },
+    }]);
     expect(Object.keys(result)).toEqual([LOT_A]);
     expect(mocks.queries).toHaveLength(1);
     expect(mocks.queries[0]).toMatchObject({ table: 'production_pieces', pcp_import_batch_id: BATCH, lot_id: [LOT_A],
-      columns: 'id,lot_id,pcp_import_batch_id,color,material,is_replacement,status',
+      columns: 'id,lot_id,pcp_import_batch_id,color,material,width,height,thickness,is_replacement,status',
       or: 'is_replacement.eq.false,is_replacement.is.null', order: ['id', { ascending: true }], limit: 500 });
     expect(mocks.queries[0].signal).toBeInstanceOf(AbortSignal);
   });
@@ -66,17 +70,52 @@ describe('cores por pedido na exportação de integridade', () => {
       piece(4, { color: '', material: null })];
     const result = await fetchLotIntegrityReportColors(input());
     expect(result[LOT_A]).toEqual(expect.arrayContaining([
-      { color: 'Freijó', material: 'MDF Freijó 2750x1850x18', colorSource: 'material', cavaColor: '', quantity: 1 },
-      { color: 'Não informada', material: 'Chapa especial', colorSource: null, cavaColor: '', quantity: 1 },
-      { color: 'Não informada', material: 'Não informado', colorSource: null, cavaColor: '', quantity: 1 },
-      { color: 'Sorrento', material: 'MDF Sorrento 2750x1850x18', colorSource: 'material', cavaColor: 'Preto', quantity: 1 },
+      expect.objectContaining({ color: 'Freijó', material: 'MDF Freijó 2750x1850x18', colorSource: 'material', cavaColor: '', quantity: 1 }),
+      expect.objectContaining({ color: 'Não informada', material: 'Chapa especial', colorSource: null, cavaColor: '', quantity: 1 }),
+      expect.objectContaining({ color: 'Não informada', material: 'Não informado', colorSource: null, cavaColor: '', quantity: 1 }),
+      expect.objectContaining({ color: 'Sorrento', material: 'MDF Sorrento 2750x1850x18', colorSource: 'material', cavaColor: 'Preto', quantity: 1 }),
     ]));
+  });
+
+  it('aproveita a mesma leitura para calcular chapas por material dos pedidos filtrados, contando cada raiz uma vez', async () => {
+    const eighteen = { material: 'MDF Branco 2750x1850x18 MM', width: 2750, height: 925, thickness: 18 };
+    const six = { material: 'MDF Branco 2750x1840x6 MM', width: 2750, height: 1840, thickness: 6 };
+    mocks.rows = [piece(1, { ...eighteen, quantity: 99 }), piece(2, { ...eighteen, height: null, status: 'replaced' }),
+      piece(3, six), piece(4, { ...eighteen, status: 'cancelled' }),
+      piece(5, { ...eighteen, is_replacement: true }), piece(6, { ...eighteen, lot_id: LOT_B }),
+      piece(7, { ...six, lot_id: LOT_B }), piece(8, { ...eighteen, lot_id: id(800_002) })];
+    const result = await fetchLotIntegrityReportColors(input({
+      clientLots: [{ lot_id: LOT_A, total_pieces: 3 }, { lot_id: LOT_B, total_pieces: 2 }],
+    }));
+    const a18 = result[LOT_A].find(group => group.material === eighteen.material);
+    const a6 = result[LOT_A].find(group => group.material === six.material);
+    expect(a18).toMatchObject({ quantity: 2, sheetUsage: {
+      material: eighteen.material, materialType: 'MDF', sheetLengthMm: 2750,
+      sheetWidthMm: 1850, sheetThicknessMm: 18, pieces: 2, areaKnownPieces: 1,
+      areaM2: 2.54375, sheetKnownPieces: 1, sheetEquivalents: 0.5,
+    } });
+    expect(a6).toMatchObject({ quantity: 1, sheetUsage: {
+      sheetLengthMm: 2750, sheetWidthMm: 1840, sheetThicknessMm: 6,
+      pieces: 1, areaKnownPieces: 1, areaM2: 5.06, sheetKnownPieces: 1, sheetEquivalents: 1,
+    } });
+    expect(result[LOT_B].map(group => group.quantity)).toEqual([1, 1]);
+    expect(Object.keys(result)).toEqual([LOT_A, LOT_B]);
+    expect(mocks.queries).toHaveLength(1);
+    expect(mocks.queries[0].lot_id).toEqual([LOT_A, LOT_B]);
+    expect(mocks.queries[0].columns.split(',')).toEqual([
+      'id', 'lot_id', 'pcp_import_batch_id', 'color', 'material',
+      'width', 'height', 'thickness', 'is_replacement', 'status',
+    ]);
+    mocks.rows[0].width = 1;
+    expect(a18.sheetUsage.areaM2).toBe(2.54375);
   });
 
   it('pagina por chave todos os 1205 originais com no máximo uma consulta em execução', async () => {
     mocks.rows = Array.from({ length: 1205 }, (_, index) => piece(index + 1));
     const result = await fetchLotIntegrityReportColors(input({ clientLots: [{ lot_id: LOT_A, total_pieces: '1205' }] }));
     expect(result[LOT_A][0].quantity).toBe(1205);
+    expect(result[LOT_A][0].sheetUsage).toMatchObject({ pieces: 1205, areaKnownPieces: 0,
+      areaM2: 0, sheetKnownPieces: 0, sheetEquivalents: 0 });
     expect(mocks.queries.map(query => query.after?.[1])).toEqual([undefined, id(500), id(1000)]);
     expect(mocks.queries).toHaveLength(3);
   });
@@ -158,3 +197,4 @@ describe('cores por pedido na exportação de integridade', () => {
     expect(mocks.queries).toHaveLength(101);
   });
 });
+

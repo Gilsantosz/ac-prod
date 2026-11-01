@@ -30,6 +30,30 @@ const input = (patch = {}) => ({
   ], unfiltered: [{ color: 'NÃO EXPORTAR', material: 'Restrito', quantity: 20 }] },
   generatedAt: '2026-10-29T18:00:00Z', dataUpdatedAt: '2026-10-29T17:59:00Z', ...patch,
 });
+const stock = (patch = {}) => ({
+  material: 'MDF Branco 2750x1850x18 MM', materialType: 'MDF',
+  sheetLengthMm: 2750, sheetWidthMm: 1850, sheetThicknessMm: 18,
+  pieces: 1, areaKnownPieces: 1, areaM2: 2.54375,
+  sheetKnownPieces: 1, sheetEquivalents: 0.5, ...patch,
+});
+const sheetInput = () => {
+  const eighteen = stock({ pieces: 2, areaKnownPieces: 2, areaM2: 5.0875,
+    sheetKnownPieces: 2, sheetEquivalents: 1 });
+  const six = stock({ material: 'MDF Branco 2750x1840x6 MM', sheetWidthMm: 1840,
+    sheetThicknessMm: 6, areaM2: 5.06, sheetEquivalents: 1 });
+  return input({
+    clientLots: [lot({ total_pieces: 3 }), lot({ lot_id: 'order-2', lot_code: '004321', total_pieces: 2 })],
+    colorsByLot: {
+      'order-1': [{ color: 'Branco', quantity: 2, material: eighteen.material, sheetUsage: eighteen },
+        { color: 'Branco', quantity: 1, material: six.material, sheetUsage: six }],
+      'order-2': [{ color: 'Branco', quantity: 1, material: eighteen.material, sheetUsage: stock() },
+        { color: 'Branco', quantity: 1, material: six.material,
+          sheetUsage: { ...six, areaKnownPieces: 0, areaM2: 0, sheetKnownPieces: 0, sheetEquivalents: 0 } }],
+      unfiltered: [{ color: 'RESTRITA', quantity: 200,
+        sheetUsage: stock({ material: 'NAOEXPORTAR', pieces: 200 }) }],
+    },
+  });
+};
 
 // Inspect the generated PDF's text positions to prove that each aggregate
 // quantity is printed beside its own finish, including the second column.
@@ -139,6 +163,39 @@ describe('snapshot do relatório de integridade', () => {
       { color: 'Branco', cavaColor: 'Preto', quantity: 7 },
       { color: 'Branco', cavaColor: 'Cinza', quantity: 7 },
     ]);
+  });
+
+  it('soma chapas dos pedidos filtrados por cor sem misturar formatos, espessuras ou cobertura parcial', () => {
+    const report = buildLotIntegrityReport(sheetInput());
+    // Piece counts retain their established shape and are independent from
+    // the fractional area equivalents of each stock format.
+    expect(report.colorTotals).toEqual([{ color: 'Branco', cavaColor: '', quantity: 5 }]);
+    expect(report.sheetTotals).toEqual([{ color: 'Branco', cavaColor: '', stocks: [
+      stock({ pieces: 3, areaKnownPieces: 3, areaM2: expect.closeTo(7.63125, 10), sheetKnownPieces: 3, sheetEquivalents: 1.5 }),
+      stock({ material: 'MDF Branco 2750x1840x6 MM', sheetWidthMm: 1840,
+        sheetThicknessMm: 6, pieces: 2, areaKnownPieces: 1, areaM2: 5.06,
+        sheetKnownPieces: 1, sheetEquivalents: 1 }),
+    ] }]);
+    expect(JSON.stringify(report.sheetTotals)).not.toContain('NAOEXPORTAR');
+    expect(JSON.stringify(report.sheetTotals)).not.toContain('RESTRITA');
+  });
+
+  it('preserva os estoques por cava e congela o snapshot antes de alterações nos dados de origem', () => {
+    const source = sheetInput();
+    source.colorsByLot['order-2'][0].cavaColor = 'Preto';
+    const report = buildLotIntegrityReport(source);
+    expect(report.sheetTotals.map(total => [total.color, total.cavaColor])).toEqual([
+      ['Branco', ''], ['Branco', 'Preto'],
+    ]);
+    const snapshot = JSON.stringify(report);
+    const original = source.colorsByLot['order-1'][0].sheetUsage;
+    original.sheetWidthMm = 1;
+    original.areaM2 = 99;
+    original.sheetEquivalents = 99;
+    source.colorsByLot['order-2'][0].cavaColor = 'outra';
+    source.colorsByLot['order-1'].push({ color: 'Branco', quantity: 500, sheetUsage: stock() });
+    expect(JSON.stringify(report)).toBe(snapshot);
+    expect(report.sheetTotals[0].stocks[0]).not.toBe(original);
   });
 
   it('identifica como não informada a cor ausente, preservando o total conhecido do pedido', () => {
@@ -258,6 +315,69 @@ describe('PDF compacto de integridade', () => {
     const doc = await createLotIntegrityPdf(buildLotIntegrityReport(source), { logoDataUrl: null });
     expectSummaryQuantity(summaryRuns(doc), 'Branco', 'A confirmar');
     expect(doc.internal.pages.flat().join('\n')).toContain('Branco: A confirmar');
+  });
+
+  it('mostra peças por cor e chapas equivalentes fracionárias por formato, com cobertura parcial explícita', async () => {
+    const doc = await createLotIntegrityPdf(buildLotIntegrityReport(sheetInput()), { logoDataUrl: null });
+    const content = doc.internal.pages.flat().join('\n');
+    expectSummaryQuantity(summaryRuns(doc), 'Branco', '5');
+    for (const label of ['Branco: 3', 'Branco: 2', '2.750 x 1.850 x 18 mm',
+      '2.750 x 1.840 x 6 mm', '1,500 eq.', '1,000 eq.', 'parcial', '1/2',
+      'sem considerar perdas do corte', 'Formatos e espessuras calculados separadamente']) expect(content).toContain(label);
+    expect(content).not.toContain('RESTRITA');
+    expect(content).not.toContain('NAOEXPORTAR');
+    expect(content).not.toContain('consumo real');
+    expect(doc.getNumberOfPages()).toBe(1);
+  });
+
+  it('exibe chapas a confirmar quando a base falta, preservando as peças sem inventar zero equivalente', async () => {
+    const source = input({ colorsByLot: { 'order-1': [{ color: 'Branco', quantity: 10,
+      material: 'MDF Branco sem formato', sheetUsage: stock({
+        material: 'MDF Branco sem formato', sheetLengthMm: null, sheetWidthMm: null,
+        sheetThicknessMm: null, pieces: 10, areaKnownPieces: 10, areaM2: 4,
+        sheetKnownPieces: 0, sheetEquivalents: 0,
+      }) }] } });
+    const doc = await createLotIntegrityPdf(buildLotIntegrityReport(source), { logoDataUrl: null });
+    const content = doc.internal.pages.flat().join('\n');
+    expectSummaryQuantity(summaryRuns(doc), 'Branco', '10');
+    expect(content).toContain('Chapas eq.: A confirmar');
+    expect(content).toContain('Branco: 10');
+    expect(content).not.toContain('0,000 eq.');
+  });
+
+  it('mantém equivalentes positivos muito pequenos visíveis tanto na cobertura completa quanto na parcial', async () => {
+    const source = input({ clientLots: [lot({ total_pieces: 3 })], colorsByLot: { 'order-1': [
+      { color: 'Branco', quantity: 1, sheetUsage: stock({ areaM2: 0.0010175, sheetEquivalents: 0.0002 }) },
+      { color: 'Cinza', quantity: 2, sheetUsage: stock({ material: 'MDF Cinza 2750x1850x18 MM',
+        pieces: 2, areaM2: 0.002035, sheetEquivalents: 0.0004 }) },
+    ] } });
+    const doc = await createLotIntegrityPdf(buildLotIntegrityReport(source), { logoDataUrl: null });
+    const content = doc.internal.pages.flat().join('\n');
+    expectSummaryQuantity(summaryRuns(doc), 'Branco', '1');
+    expectSummaryQuantity(summaryRuns(doc), 'Cinza', '2');
+    expect((content.match(/< 0,001 eq\./g) || [])).toHaveLength(2);
+    expect(content).toContain('parcial');
+    expect(content).toContain('1/2');
+    expect(content).toContain('Branco: 1');
+    expect(content).toContain('Cinza: 2');
+    expect(content).not.toContain('0,000 eq.');
+  });
+
+  it('pagina uma cor com muitos estoques sem perder o último formato e mantém os pedidos', async () => {
+    const colors = Array.from({ length: 160 }, (_, index) => {
+      const material = index === 159 ? 'ESTOQUEFINAL Branco 2750x1850x18 MM'
+        : `MDF Branco 2750x1850x18 MM referência ${index}`;
+      return { color: 'Branco', material, quantity: 1, sheetUsage: stock({ material }) };
+    });
+    const source = input({ clientLots: [lot({ total_pieces: 160 })], colorsByLot: { 'order-1': colors } });
+    const doc = await createLotIntegrityPdf(buildLotIntegrityReport(source), { logoDataUrl: null });
+    const content = doc.internal.pages.flat().join('\n');
+    expect(doc.getNumberOfPages()).toBeGreaterThan(1);
+    expect(content).toContain('ESTOQUEFINAL');
+    expect(content).toContain('Branco: 160');
+    expect(content).toContain('001234');
+    expect((content.match(/Resumo de cores do lote/g) || []).length).toBeGreaterThan(1);
+    expect(content).toContain(`Pagina ${doc.getNumberOfPages()}/${doc.getNumberOfPages()}`);
   });
 
   it('não ocupa o cabeçalho com filtros padrão sem restrições', async () => {

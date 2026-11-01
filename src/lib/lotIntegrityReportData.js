@@ -1,9 +1,10 @@
 import { supabase } from '@/lib/supabaseClient';
 import { getWorkspaceContext, workspaceError } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { pieceMaterialAppearance } from '@/lib/pieceMaterialAppearance.mjs';
+import { measureLotIntegritySheetUsage } from '@/lib/lotIntegritySheetUsage.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const COLUMNS = 'id,lot_id,pcp_import_batch_id,color,material,is_replacement,status';
+const COLUMNS = 'id,lot_id,pcp_import_batch_id,color,material,width,height,thickness,is_replacement,status';
 const PAGE_SIZE = 500;
 const LOTS_PER_QUERY = 100;
 const MAX_ROWS = 50_000;
@@ -85,7 +86,16 @@ export async function fetchLotIntegrityReportColors({ batchId, clientLots, signa
         const lot = lots.get(piece.lot_id);
         const appearance = pieceMaterialAppearance(piece);
         const key = JSON.stringify([appearance.color, appearance.material, appearance.colorSource, appearance.cavaColor]);
-        const group = lot.groups.get(key) || { ...appearance, quantity: 0 };
+        const usage = measureLotIntegritySheetUsage(piece);
+        const existing = lot.groups.get(key);
+        const group = existing || { ...appearance, quantity: 0, sheetUsage: usage };
+        if (existing) {
+          // A color group already has one material, so its stock denominator
+          // stays fixed. Add counters in place rather than re-merging all rows.
+          for (const field of ['pieces', 'areaKnownPieces', 'areaM2', 'sheetKnownPieces', 'sheetEquivalents']) {
+            group.sheetUsage[field] += usage[field];
+          }
+        }
         group.quantity += 1;
         lot.groups.set(key, group);
         lot.count += 1;
@@ -108,3 +118,4 @@ export async function fetchLotIntegrityReportColors({ batchId, clientLots, signa
   }
   return colorsByLot;
 }
+

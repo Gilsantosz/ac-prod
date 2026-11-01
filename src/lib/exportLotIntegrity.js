@@ -2,6 +2,7 @@ import { downloadBlob, loadLeoLogoDataUrl, REPORT_BRAND } from '@/lib/reportBran
 import { normalizeReportImage } from '@/lib/brandAssets';
 import { beginWorkspaceExport } from '@/lib/workspaceExportGuard';
 import { getWorkspaceContext, workspaceError } from '@/lib/sectorWorkspaceRuntime.mjs';
+import { mergeLotIntegritySheetUsage } from './lotIntegritySheetUsage.mjs';
 
 const STATUS_LABELS = {
   all: 'Todos os andamentos', started: 'Pedidos iniciados (em andamento)',
@@ -28,6 +29,44 @@ const sumConfirmed = (rows, field) => rows.every(row => row[field] !== null)
 // piece count. It must not disappear from the lot summary or become zero.
 const colorsForOrder = row => row.colors?.length ? row.colors : row.total === 0 ? []
   : [{ color: 'Não informada', cavaColor: '', quantity: row.total }];
+const finishKey = finish => JSON.stringify([text(finish.color) || 'Não informada', text(finish.cavaColor)]);
+const unknownSheetUsage = color => ({
+  material: color.material || 'Não informado', pieces: color.quantity,
+  areaKnownPieces: 0, areaM2: 0, sheetKnownPieces: 0, sheetEquivalents: 0,
+});
+
+// Preserve each stock's own area denominator. A finish may span several
+// materials, sheet formats and thicknesses, including unmeasured pieces.
+function sheetTotalsForRows(rows) {
+  const groups = new Map();
+  for (const row of rows) {
+    for (const color of colorsForOrder(row)) {
+      const key = finishKey(color);
+      if (!groups.has(key)) groups.set(key, {
+        color: text(color.color) || 'Não informada', cavaColor: text(color.cavaColor), usages: [],
+      });
+      groups.get(key).usages.push(color.sheetUsage || unknownSheetUsage(color));
+    }
+  }
+  return [...groups.values()].map(({ color, cavaColor, usages }) => ({
+    color, cavaColor, stocks: mergeLotIntegritySheetUsage(usages),
+  }));
+}
+
+function sheetUsageLabel(stock) {
+  const dimension = value => value.toLocaleString('pt-BR', { maximumFractionDigits: 3 });
+  const label = stock.sheetLengthMm && stock.sheetWidthMm && stock.sheetThicknessMm
+    ? `${text(stock.materialType) || 'Chapa'} ${dimension(stock.sheetLengthMm)} x ${dimension(stock.sheetWidthMm)} x ${dimension(stock.sheetThicknessMm)} mm`
+    : text(stock.materialType) || 'Material não informado';
+  if (!stock.sheetKnownPieces || !Number.isFinite(stock.sheetEquivalents) || stock.sheetEquivalents <= 0) {
+    return `${label} - Chapas eq.: A confirmar`;
+  }
+  const equivalents = stock.sheetEquivalents < 0.001 ? '< 0,001'
+    : stock.sheetEquivalents.toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+  const coverage = stock.pieces !== null && stock.sheetKnownPieces === stock.pieces ? ''
+    : ` (parcial, ${display(stock.sheetKnownPieces)}/${display(stock.pieces)} peças)`;
+  return `${label}: ${equivalents} eq.${coverage}`;
+}
 
 // Only the caller's already-filtered orders enter the snapshot. Never substitute
 // generalLot.client_lots, and copy every value before any asynchronous PDF work.
@@ -59,11 +98,15 @@ export function buildLotIntegrityReport({ generalLot, clientLots, filters = {}, 
       progress, status: progress === null ? 'A confirmar' : progress === 100 ? 'Concluído' : progress === 0 ? 'Não iniciado' : 'Em andamento',
       integrity: total === null || ready === null ? null : total ? ready * 100 / total : 100,
       bottleneck: text(lot.bottleneck_stage) || 'A confirmar',
-      colors: colors.map(color => ({
-        color: text(color.color) || 'Não informada', material: text(color.material) || 'Não informado',
-        quantity: count(color.quantity), colorSource: color.colorSource === 'material' ? 'material' : color.colorSource === 'cadastro' ? 'cadastro' : null,
-        cavaColor: text(color.cavaColor),
-      })),
+      colors: colors.map(color => {
+        const sheetUsage = mergeLotIntegritySheetUsage([color.sheetUsage])[0];
+        return {
+          color: text(color.color) || 'Não informada', material: text(color.material) || 'Não informado',
+          quantity: count(color.quantity), colorSource: color.colorSource === 'material' ? 'material' : color.colorSource === 'cadastro' ? 'cadastro' : null,
+          cavaColor: text(color.cavaColor),
+          ...(sheetUsage ? { sheetUsage } : {}),
+        };
+      }),
       stages: (Array.isArray(lot.stages) ? lot.stages : []).map(stage => {
         const required = count(stage.required_pieces), completed = count(stage.completed_pieces);
         return {
@@ -96,6 +139,7 @@ export function buildLotIntegrityReport({ generalLot, clientLots, filters = {}, 
     allOrders: count(generalLot.client_lots_count) ?? (Array.isArray(generalLot.client_lots) ? generalLot.client_lots.length : null),
     totals: Object.fromEntries(['total', 'ready', 'pending', 'blocked', 'rework', 'replacements'].map(field => [field, sumConfirmed(rows, field)])),
     colorTotals: compactLotIntegrityColors(rows.flatMap(colorsForOrder)),
+    sheetTotals: sheetTotalsForRows(rows),
     rows,
     filename: `integridade-lote-${text(generalLot.general_lot_code).replace(/[^\p{L}\p{N}_-]/gu, '_').slice(0, 80) || 'selecionado'}-filtrado.pdf`,
   };
@@ -179,17 +223,19 @@ export async function createLotIntegrityPdf(report, { logoDataUrl, assertCurrent
   paragraph('Prontas: peças aptas à separação. Integridade: prontas / total.', { size: 7, color: REPORT_BRAND.muted, gap: 4 });
 
   const colorTotals = report.colorTotals || compactLotIntegrityColors(report.rows.flatMap(colorsForOrder));
+  const sheetTotals = new Map((report.sheetTotals || sheetTotalsForRows(report.rows)).map(finish => [finishKey(finish), finish.stocks]));
   const summaryGap = 6, summaryWidth = (width - summaryGap) / 2, summaryQuantityWidth = 22;
   let linesSinceYield = 0;
   const summaryHeader = (continued = false) => {
-    if (y + 27 > bottom) addPage();
+    if (y + 37 > bottom) addPage();
     paragraph(`Resumo de cores do lote${continued ? ' - continuação' : ''}`, { bold: true, size: 9, color: REPORT_BRAND.primary });
     paragraph('Totais dos pedidos apresentados neste relatório.', { size: 7, color: REPORT_BRAND.muted, gap: 3 });
+    paragraph('Chapas eq. por área, sem considerar perdas do corte. Formatos e espessuras calculados separadamente.', { size: 7, color: REPORT_BRAND.muted, gap: 3 });
     doc.setFillColor(235, 244, 239); doc.rect(margin, y, width, 6.5, 'F');
     doc.setFont('helvetica', 'bold'); doc.setFontSize(7); doc.setTextColor(...REPORT_BRAND.primary);
     for (let column = 0; column < 2; column++) {
       const x = margin + column * (summaryWidth + summaryGap);
-      doc.text('Cor / acabamento', x + 2, y + 4.3);
+      doc.text('Cor / chapa equivalente', x + 2, y + 4.3);
       doc.text('Peças', x + summaryWidth - 2, y + 4.3, { align: 'right' });
     }
     y += 6.5;
@@ -197,11 +243,23 @@ export async function createLotIntegrityPdf(report, { logoDataUrl, assertCurrent
   summaryHeader();
   if (!colorTotals.length) paragraph('Nenhuma peça nos pedidos apresentados.', { size: 7.5, gap: 3 });
   for (let index = 0; index < colorTotals.length; index += 2) {
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5);
-    const pair = colorTotals.slice(index, index + 2).map(finish => ({
-      lines: doc.splitTextToSize(`${finish.color}${finish.cavaColor ? ` / cava ${finish.cavaColor}` : ''}`, summaryWidth - summaryQuantityWidth - 4),
-      quantityLines: doc.splitTextToSize(display(finish.quantity), summaryQuantityWidth - 4),
-    }));
+    const pair = [];
+    for (const finish of colorTotals.slice(index, index + 2)) {
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5);
+      const lines = doc.splitTextToSize(`${finish.color}${finish.cavaColor ? ` / cava ${finish.cavaColor}` : ''}`, summaryWidth - summaryQuantityWidth - 4)
+        .map(value => ({ value, stock: false }));
+      const quantityLines = doc.splitTextToSize(display(finish.quantity), summaryQuantityWidth - 4);
+      // Stock text can use the complete column below the finish and its count.
+      while (lines.length < quantityLines.length) lines.push({ value: '', stock: false });
+      const stocks = sheetTotals.get(finishKey(finish));
+      const usages = stocks?.length ? stocks : mergeLotIntegritySheetUsage([unknownSheetUsage(finish)]);
+      for (const [stockIndex, stock] of usages.entries()) {
+        if (stockIndex && stockIndex % 40 === 0) await cooperate();
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(7);
+        lines.push(...doc.splitTextToSize(sheetUsageLabel(stock), summaryWidth - 4).map(value => ({ value, stock: true })));
+      }
+      pair.push({ lines, quantityLines });
+    }
     const length = Math.max(1, ...pair.map(cell => Math.max(cell.lines.length, cell.quantityLines.length)));
     const rowHeight = length * lineHeight + 4;
     if (y + rowHeight > bottom && rowHeight <= bottom - 55) { addPage(); summaryHeader(true); }
@@ -217,9 +275,11 @@ export async function createLotIntegrityPdf(report, { logoDataUrl, assertCurrent
         const x = margin + column * (summaryWidth + summaryGap);
         doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...REPORT_BRAND.ink);
         cell.lines.slice(offset, offset + lineCount).forEach((line, lineIndex) => {
-          doc.text(line, x + 2, y + 4.8 + lineIndex * lineHeight);
+          doc.setFontSize(line.stock ? 7 : 7.5);
+          doc.setTextColor(...(line.stock ? REPORT_BRAND.muted : REPORT_BRAND.ink));
+          if (line.value) doc.text(line.value, x + 2, y + 4.8 + lineIndex * lineHeight);
         });
-        doc.setFont('helvetica', 'bold');
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); doc.setTextColor(...REPORT_BRAND.ink);
         cell.quantityLines.slice(offset, offset + lineCount).forEach((line, lineIndex) => {
           doc.text(line, x + summaryWidth - 2, y + 4.8 + lineIndex * lineHeight, { align: 'right' });
         });
