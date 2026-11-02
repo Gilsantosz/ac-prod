@@ -395,6 +395,22 @@ async function openControlPage(page, route, query = params) {
   ).toHaveCount(0);
   return page.locator("main.people-page");
 }
+async function openPeopleSection(page, title) {
+  const summary = page.locator('main.people-page summary').filter({ hasText: title });
+  const disclosure = summary.locator('..');
+  if (await disclosure.getAttribute('open') === null) await summary.click();
+  await expect(disclosure).toHaveAttribute('open', '');
+}
+async function peopleNavigation(page) {
+  await openPeopleSection(page, /^Pessoas ·/);
+  const navigation = page.getByRole('navigation', { name: 'Pessoas e capacidade' });
+  await expect(navigation).toBeVisible();
+  return navigation;
+}
+async function navigatePeoplePage(page, name) {
+  const navigation = await peopleNavigation(page);
+  await navigation.getByRole('link', { name, exact: true }).click();
+}
 // Existing analytical scenarios explicitly open the secondary tools. The
 // operational tests below use openControlPage and exercise the default UI.
 async function openAnalysisPage(page, route, query = params) {
@@ -404,6 +420,13 @@ async function openAnalysisPage(page, route, query = params) {
   if (route === 'capacidade-pessoas' && await page.getByRole('button', { name: 'Analisar horas, metas e modelos', exact: true }).count())
     await page.getByRole('button', { name: 'Analisar horas, metas e modelos', exact: true }).click();
   if (route === 'calendario-pessoas') await page.getByRole('tab', { name: 'Ano completo', exact: true }).click();
+  if (route === 'pessoas-capacidade' && await page.locator('summary').filter({ hasText: 'Cadastro, jornadas, vínculos e indicadores complementares' }).count()) {
+    await openPeopleSection(page, 'Cadastro, jornadas, vínculos e indicadores complementares');
+    if (selected.get('tab') === 'industrial') {
+      await openPeopleSection(page, 'Planejamento industrial e integração com a produção');
+      await openPeopleSection(page, 'Fonte LSM e referências do planejamento');
+    }
+  }
   return main;
 }
 const panel = (page, title) =>
@@ -484,9 +507,10 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     data.employees=data.employees.slice(0,1);
     await openControlPage(page,'capacidade-pessoas');
     await expect(page.locator('.people-kpi').filter({hasText:'Equipe cadastrada'}).locator('strong')).toHaveText('1');
-    await page.getByRole('navigation',{name:'Pessoas e capacidade'}).getByRole('link',{name:'Calendário',exact:true}).click();
+    await navigatePeoplePage(page, 'Calendário');
+    await openPeopleSection(page, /^Conflitos de férias ·/);
     await expect(page.getByRole('heading',{name:'Conflitos de férias · 0',exact:true})).toBeVisible();
-    await page.getByRole('navigation',{name:'Pessoas e capacidade'}).getByRole('link',{name:'Pessoas',exact:true}).click();
+    await navigatePeoplePage(page, 'Pessoas');
     await page.getByRole('tab',{name:'Colaboradores',exact:true}).click();
     await expect(panel(page,'Colaboradores')).not.toContainText(second.name);
     data.employees.push(second);
@@ -496,9 +520,10 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     await sender.evaluate(({sectorId})=>localStorage.setItem('leoflow:people-registry-refresh:v1',JSON.stringify({sectorId,profileId:'other-supervisor',nonce:crypto.randomUUID()})),{sectorId:LSM});
     await expect(panel(page,'Colaboradores')).toContainText(second.name);
     await sender.close();
-    await page.getByRole('navigation',{name:'Pessoas e capacidade'}).getByRole('link',{name:'Capacidade',exact:true}).click();
+    await navigatePeoplePage(page, 'Capacidade');
     await expect(page.locator('.people-kpi').filter({hasText:'Equipe cadastrada'}).locator('strong')).toHaveText('2');
-    await page.getByRole('navigation',{name:'Pessoas e capacidade'}).getByRole('link',{name:'Calendário',exact:true}).click();
+    await navigatePeoplePage(page, 'Calendário');
+    await openPeopleSection(page, /^Conflitos de férias ·/);
     await expect(page.getByRole('heading',{name:'Conflitos de férias · 1',exact:true})).toBeVisible();
     expect(state.writes).toHaveLength(0);
   });
@@ -511,6 +536,7 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     await mkdir(designOutput,{recursive:true});
     await openControlPage(page,'calendario-pessoas');
     await expect(page.locator('[aria-current="date"]')).toHaveAttribute('data-today','true');
+    await openPeopleSection(page, /^Conflitos de férias ·/);
     const conflicts=panel(page,'Conflitos de férias · 1');
     await expect(conflicts).toBeVisible(); await expect(conflicts).toContainText('Pessoa sintética LSM 01 e Pessoa sintética LSM 02');
     await page.getByRole('button',{name:/Hoje ·/}).click();
@@ -664,6 +690,7 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     const state = await fixture(page);
     for (const [route] of routes) {
       const main = await openControlPage(page, route);
+      await peopleNavigation(page);
       await expect(main.getByRole('navigation', {name:'Pessoas e capacidade'})).toBeVisible();
     }
     expect(state.requests.filter(row => row.name === 'get_hr_workspace_v1')).toHaveLength(0);
@@ -688,7 +715,7 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     await openControlPage(page, 'capacidade-pessoas');
     await expect(page.locator('.people-kpi').filter({hasText:'Maior saída por férias'}).locator('strong')).toHaveText('3');
     await expect(page.locator('.people-kpi').filter({hasText:'Menor equipe prevista'}).locator('strong')).toHaveText('7');
-    await page.getByRole('navigation', {name:'Pessoas e capacidade'}).getByRole('link',{name:'Calendário',exact:true}).click();
+    await navigatePeoplePage(page, 'Calendário');
     await expect(page.getByRole('tab', {name:'Mês',exact:true})).toHaveAttribute('aria-selected','true');
     await expect(page.getByRole('heading',{name:'Calendário de pessoas',exact:true})).toBeVisible();
     expect(state.sectors[LSM].vacations.at(-1).status).toBe('draft');
@@ -758,18 +785,19 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     await expect(page.getByRole('button',{name:'Pausar cenário',exact:true})).toBeVisible();
     expect(data.scenarios[0].planning_active).toBe(true);
   });
-  test('gráficos de barras, pizza e linha abrem o mesmo recorte e a base original é consultável', async ({page}) => {
+  test('gráficos de rosca, barras, pizza e linha abrem o mesmo recorte e a base original é consultável', async ({page}) => {
     const state=await fixture(page);
     state.source={sector_id:LSM,available:true,id:uuid(9901),revision:1,metadata:{sheet_count:1,workbook_revision:6},confirmed_at:'2026-10-05T12:00:00Z',
       data:{capacity:[{celula:'Corte',turno:'Turno 1',equipeminima:3,equipeideal:5,horasliquidasmes:176,oee:0.85}],plans:[]},archive:[{name:'Cadastro',matrix:[['Somente dados sintéticos'],['Matrícula fictícia']]}]};
     await openAnalysisPage(page,'pessoas-capacidade');
-    await expect(page.getByRole('group',{name:'Gráfico de barras das situações de férias'})).toBeVisible();
+    await expect(page.getByRole('img',{name:'Gráfico de rosca das situações de férias'})).toBeVisible();
     await expect(page.getByRole('group',{name:'Gráfico de barras da equipe por célula'})).toBeVisible();
     await expect(page.getByRole('img',{name:'Gráfico de colunas de férias por mês'})).toBeVisible();
     await page.getByRole('button',{name:'Pizza',exact:true}).click();
     await expect(page.getByRole('img',{name:'Gráfico de pizza da equipe por célula'})).toBeVisible();
     await page.getByRole('button',{name:'Linha',exact:true}).click();
     await expect(page.getByRole('img',{name:'Gráfico de linha de férias por mês'})).toBeVisible();
+    await openPeopleSection(page, 'Fonte LSM e referências do planejamento');
     await page.getByRole('button',{name:'Consultar 1 abas'}).click();
     await expect(page.getByLabel('Aba original')).toHaveValue('Cadastro');
     await expect(page.getByRole('cell',{name:'Matrícula fictícia',exact:true})).toBeVisible();
@@ -885,6 +913,7 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     await page.getByRole('menuitem', { name: 'Referências e configurações' }).click();
     await expect(page.getByRole('heading', { name: 'Referências de pessoas', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Voltar à visão geral' }).click();
+    await peopleNavigation(page);
     await page.getByLabel('Selecionar setor do painel').selectOption(CS);
     await expect(page.getByLabel('Trocar setor')).toHaveValue(CS);
     // A sector change intentionally restores the lightweight team summary.
@@ -901,6 +930,7 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     const state = await fixture(page);
     await openAnalysisPage(page, "pessoas-capacidade");
     const main = page.locator("main.people-page");
+    await peopleNavigation(page);
     await expect(
       panel(page, "Colaboradores").getByRole("cell", {
         name: "Pessoa sintética LSM 01",
@@ -1125,6 +1155,7 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
         route,
         route === "calendario-pessoas" ? "?year=2026" : params,
       );
+      await peopleNavigation(page);
       await expect(main.getByRole('navigation', {name:'Pessoas e capacidade'})).toBeVisible();
       await expect(
         main.getByRole("button", {

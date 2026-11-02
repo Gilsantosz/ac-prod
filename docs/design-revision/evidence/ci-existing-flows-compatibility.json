@@ -1,0 +1,29 @@
+{
+  "base_sha": "19398a5e957fda9173b01f85ae07f401c4b36a0e",
+  "telegram": {
+    "command": "playwright test tests/e2e/telegram-reports.spec.js --project=chromium --workers=1",
+    "passed": 31,
+    "failed": 0,
+    "synthetic_backend": true,
+    "external_delivery": false
+  },
+  "people_navigation": {
+    "scope": "Open the new native disclosures before following existing links and checking records; expected chart follows the new donut",
+    "scenarios_preserved": 30,
+    "write_assertions_preserved": 31,
+    "sector_patterns_preserved": 6,
+    "fixture_unchanged": true,
+    "force_skip_soft_added": false,
+    "execution": "Full local run in progress; exact final sector-selector replay passed; official final SHA checks required"
+  },
+  "files": [
+    {
+      "path": "src/components/users/ReportSchedulesManager.jsx",
+      "sha256": "da35aa4bd0b6ac53ee1d217657e6e4fa790a74f870555f60bd939d7c75d7e4f4"
+    },
+    {
+      "path": "tests/e2e/people-capacity.spec.js",
+      "sha256": "e6ff37a46fca1cb5a97c2a79e220177aa0380124dd7c9dd9c19049b44636b518"
+    }
+  ]
+}
