@@ -368,7 +368,7 @@
     "src/components/ui/dialog.jsx": true
   },
   "sourceHashes": {
-    "src/components/consultation/ConsultationPieceDetailContent.jsx": "012ee88bfddcd03cec16d5dae4833090a3b45ca908bb2894c9aa25c19ae2b322",
+    "src/components/consultation/ConsultationPieceDetailContent.jsx": "a221c959bee63259ce954880c78fd53a80b7badf80880af6312d27a51c9251e3",
     "src/components/consultation/consultation-reference-modals.css": "fa1c5151b0880ae5c120d7c0b37a08b4bde8a14d3f9afd960345ac78749a68ee",
     "src/components/consultation/PieceDrawingPreview.jsx": "251ea5311000a1b5754f1fcca75c5348a6186dc23e048bd7f0502bbe71896069",
     "src/components/traceability/MesAlertFullDetailDialog.jsx": "ddba2771dd74843fd48ed1e574fe9f9be75361cdc20b015bef6312fe9cd30adb",
@@ -403,5 +403,13 @@
     "passed": 44,
     "total": 44,
     "evidence": "31 component tests plus 13 legacy page tests in isolated sequential resumption"
+  },
+  "releaseAccessibilityFix": {
+    "reason": "official Linux CI exposed the lost named packaging region and old global-count assertions after the reference4 redesign",
+    "source": "ConsultationPieceDetailContent.jsx only semantic region/group attributes; no CSS or text change",
+    "tests": "OrderConsultation.test.jsx 24/24 passed, one worker, 21.26s",
+    "identity_assertions": "separate header/barcode fields and exact traceability/machining SVG values",
+    "guards_ci_timeouts_changed": false,
+    "log": "parity-validation/consultation-accessibility.txt"
   }
 }

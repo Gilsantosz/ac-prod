@@ -51,7 +51,7 @@ export default function ConsultationPieceDetailContent({ piece, sector, drawingP
               ['Embalagem', classification.packaging?.detail || 'Sem orientação especial cadastrada'],
             ].map(([label, value]) => <div key={label}><dt>{label === 'Material' ? <h5>Material informado</h5> : label}</dt><dd>{value}</dd></div>)}</dl>
           </div>
-          {classification.packaging && <p className="piece-reference-source" aria-label="Orientação de embalagem"><strong>{classification.packaging.label}</strong> · {classification.packaging.detail}</p>}
+          {classification.packaging && <section className="piece-reference-source" aria-label="Orientação de embalagem"><strong>{classification.packaging.label}</strong> · <span>{classification.packaging.detail}</span></section>}
         </section>
         <div className="piece-reference-route-column">
           <section className="piece-reference-panel piece-reference-route"><h4><ClipboardList aria-hidden="true" />Roteiro e situação</h4>
@@ -64,7 +64,7 @@ export default function ConsultationPieceDetailContent({ piece, sector, drawingP
             {piece.is_blocked && <p className="text-sm text-destructive">{piece.block_reason || 'Peça bloqueada'}</p>}
           </section>
           <section className="piece-reference-panel piece-reference-codes"><h4><Barcode aria-hidden="true" />Códigos de identificação</h4>
-            <div className="piece-reference-code-values">{[['Código da peça', piece.piece_code || piece.source_item_code], ['Código de barras', piece.traceability_code], ['Código do cliente', piece.customer_code]].map(([label, value]) => <div key={label}><span>{label}</span><strong>{value || 'Não informado'}</strong></div>)}</div>
+            <div className="piece-reference-code-values">{[['Código da peça', piece.piece_code || piece.source_item_code], ['Código de barras', piece.traceability_code], ['Código do cliente', piece.customer_code]].map(([label, value]) => <div key={label} role="group" aria-label={label}><span>{label}</span><strong>{value || 'Não informado'}</strong></div>)}</div>
             {piece.is_documented_missing && !piece.physical_identity_available ? <div><h5 className="piece-reference-source font-semibold">Item informado no CSV</h5><p className="piece-reference-source">Sem código de rastreabilidade ou programa de usinagem de uma peça física comprovada.</p></div> : <details className="piece-reference-barcodes"><summary>Ver códigos de barras da peça</summary><PieceIdentificationCodes piece={piece} /></details>}
           </section>
         </div>
