@@ -1,0 +1,37 @@
+name: Copilot publicado — CSP e pesquisa web
+run-name: Copilot publicado após Deploy ${{ github.event.workflow_run.id }} — ${{ github.event.workflow_run.head_sha }}
+on:
+  workflow_run:
+    workflows: ['Deploy AC.Prod2 — contrato banco/front no mesmo release']
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  published:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+      EXPECTED_COMMIT_SHA: ${{ github.event.workflow_run.head_sha }}
+      SOURCE_DEPLOY_RUN_ID: ${{ github.event.workflow_run.id }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - name: Confirmar checkout e registrar origem do release
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_COMMIT_SHA"
+          printf 'source_deploy_run_id=%s\nexpected_commit_sha=%s\n' "$SOURCE_DEPLOY_RUN_ID" "$EXPECTED_COMMIT_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Instalar Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Validar publicação efetiva sem alterar autenticação
+        run: node tests/ai/copilot-csp-browser.mjs --published

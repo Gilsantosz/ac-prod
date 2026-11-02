@@ -7,22 +7,24 @@ const PAGES = 'https://gilsantosz.github.io';
 const PRODUCTION = 'https://leoflow.net';
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const published = process.argv.includes('--published');
+const expectedCommitSha = process.env.EXPECTED_COMMIT_SHA || process.env.GITHUB_SHA;
 
 if (published) {
+  assert.match(expectedCommitSha || '', /^[a-f0-9]{40}$/, 'A prova publicada exige o SHA completo do release esperado');
   let ready = false;
   // Publication is asynchronous. Check the actual release, not a fixed sleep.
   for (let attempt = 0; attempt < 30; attempt++) {
     try {
       const [htmlResponse, apiResponse, infoResponse] = await Promise.all([
-        fetch(`${PRODUCTION}/?check=${process.env.GITHUB_SHA}`, { signal: AbortSignal.timeout(10000), cache: 'no-store' }),
+        fetch(`${PRODUCTION}/?check=${expectedCommitSha}`, { signal: AbortSignal.timeout(10000), cache: 'no-store' }),
         fetch(`${CLOUD}/api/copilot/status`, { signal: AbortSignal.timeout(10000), cache: 'no-store' }),
-        fetch(`${PRODUCTION}/build-info.json?check=${process.env.GITHUB_SHA}`, { signal: AbortSignal.timeout(10000), cache: 'no-store' }),
+        fetch(`${PRODUCTION}/build-info.json?check=${expectedCommitSha}`, { signal: AbortSignal.timeout(10000), cache: 'no-store' }),
       ]);
       const html = await htmlResponse.text();
       const info = await infoResponse.json();
       ready = html.match(/connect-src\s+([^;]+)/)?.[1].split(/\s+/).includes(CLOUD)
         && apiResponse.status === 401 && apiResponse.headers.get('X-Copilot-Revision') === WEB_REVISION
-        && info.commit_sha === process.env.GITHUB_SHA;
+        && info.commit_sha === expectedCommitSha;
       if (ready) break;
     } catch { /* Deployment or CDN still converging. */ }
     await sleep(10000);
