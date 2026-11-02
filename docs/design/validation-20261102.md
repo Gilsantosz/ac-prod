@@ -45,6 +45,7 @@ Browser Chrome real, com fixtures e rede de escrita bloqueada:
 - Consulta: seis cenários, incluindo quatro de organização claro/escuro e 390/1280 px e dois de navegação de lotes existentes.
 - CSV: dois cenários, 1280 px claro e 390 px escuro; arquivo sintético, colunas, declaração, progresso, controles e rolagem. Nenhuma prévia ou relatório foi aplicado.
 - Copilot: três tamanhos, modal acima do chat, painel dentro da tela e estado conservado ao cancelar outro modal.
+- Smoke global de tema: 28 cenários aprovados após atualização das asserções ao novo visual. Verifica superfícies planas/12 px/ação cobalto no workspace e tokens/gradiente originais nos portais existentes, contraste mínimo 4,5:1, cores semânticas, navegação, persistência e sincronização entre abas. O primeiro check remoto ainda exigia o gradiente antigo nos cards; a correção foi restrita ao script de validação.
 
 Capturas em `evidence/` representam dados sintéticos locais. Publicação, estado do banco e artefato servido são evidências independentes. Esta tarefa não retoma o ensaio de 200 sessões nem valida carga de produção.
 

@@ -1,0 +1,484 @@
+{
+  "passed": true,
+  "scenarios": 28,
+  "results": [
+    {
+      "name": "components-390-dark",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "name": "portal-select-390-dark",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "name": "components-390-light",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "name": "portal-select-390-light",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "name": "oee-390-dark",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "name": "oee-390-light",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "name": "celulas-metas-390-dark",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "name": "celulas-metas-390-light",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "name": "qualidade-390-dark",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "name": "qualidade-390-light",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "name": "manual-390-dark",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "name": "manual-390-light",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "name": "login-390-dark",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "name": "login-390-light",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "name": "components-1280-dark",
+      "width": 1280,
+      "scrollWidth": 1280
+    },
+    {
+      "name": "portal-select-1280-dark",
+      "width": 1280,
+      "scrollWidth": 1280
+    },
+    {
+      "name": "components-1280-light",
+      "width": 1280,
+      "scrollWidth": 1280
+    },
+    {
+      "name": "portal-select-1280-light",
+      "width": 1280,
+      "scrollWidth": 1280
+    },
+    {
+      "name": "oee-1280-dark",
+      "width": 1280,
+      "scrollWidth": 1280
+    },
+    {
+      "name": "oee-1280-light",
+      "width": 1280,
+      "scrollWidth": 1280
+    },
+    {
+      "name": "celulas-metas-1280-dark",
+      "width": 1280,
+      "scrollWidth": 1280
+    },
+    {
+      "name": "celulas-metas-1280-light",
+      "width": 1280,
+      "scrollWidth": 1280
+    },
+    {
+      "name": "qualidade-1280-dark",
+      "width": 1280,
+      "scrollWidth": 1280
+    },
+    {
+      "name": "qualidade-1280-light",
+      "width": 1280,
+      "scrollWidth": 1280
+    },
+    {
+      "name": "manual-1280-dark",
+      "width": 1280,
+      "scrollWidth": 1280
+    },
+    {
+      "name": "manual-1280-light",
+      "width": 1280,
+      "scrollWidth": 1280
+    },
+    {
+      "name": "login-1280-dark",
+      "width": 1280,
+      "scrollWidth": 1280
+    },
+    {
+      "name": "login-1280-light",
+      "width": 1280,
+      "scrollWidth": 1280
+    }
+  ],
+  "appearanceChecks": [
+    {
+      "width": 390,
+      "theme": "dark",
+      "colors": {
+        "card": {
+          "image": "none",
+          "background": "rgb(21, 37, 46)",
+          "text": "rgb(241, 245, 249)",
+          "radius": "12px"
+        },
+        "chart": {
+          "image": "none",
+          "background": "rgb(21, 37, 46)",
+          "text": "rgb(241, 245, 249)",
+          "radius": "12px"
+        },
+        "legacy": {
+          "image": "none",
+          "background": "rgb(21, 37, 46)",
+          "text": "rgb(241, 245, 249)",
+          "radius": "12px"
+        },
+        "action": {
+          "image": "none",
+          "background": "rgb(10, 104, 255)",
+          "text": "rgb(255, 255, 255)",
+          "radius": "8px"
+        },
+        "muted": {
+          "image": "none",
+          "background": "rgba(0, 0, 0, 0)",
+          "text": "rgb(165, 182, 197)",
+          "radius": "0px"
+        },
+        "workspace": {
+          "image": "none",
+          "background": "rgb(21, 37, 46)",
+          "text": "rgb(241, 245, 249)",
+          "radius": "0px"
+        },
+        "root": {
+          "image": "linear-gradient(135deg, rgb(14, 14, 17) 55%, rgb(25, 33, 52))",
+          "background": "rgb(14, 14, 17)",
+          "text": "rgb(250, 250, 250)",
+          "radius": "0px"
+        },
+        "workspaceBackground": "rgb(16, 29, 37)",
+        "workspaceTokens": {
+          "--background": "203 40% 10%",
+          "--foreground": "208 40% 96%",
+          "--card": "202 38% 13%",
+          "--primary": "217 100% 52%",
+          "--radius": ".75rem"
+        },
+        "rootTokens": {
+          "--background": "240 10% 3.9%",
+          "--foreground": "0 0% 98%",
+          "--card": "240 10% 6%",
+          "--primary": "0 0% 100%",
+          "--radius": "1.5rem"
+        },
+        "scheme": "dark"
+      },
+      "details": {
+        "image": "linear-gradient(135deg, rgb(14, 14, 17) 55%, rgb(25, 33, 52))",
+        "background": "rgb(14, 14, 17)",
+        "text": "rgb(250, 250, 250)",
+        "radius": "16px",
+        "tokens": {
+          "--background": "240 10% 3.9%",
+          "--foreground": "0 0% 98%",
+          "--card": "240 10% 6%",
+          "--primary": "0 0% 100%",
+          "--radius": "1.5rem"
+        },
+        "insideWorkspace": false
+      },
+      "popup": {
+        "image": "linear-gradient(135deg, rgb(14, 14, 17) 55%, rgb(25, 33, 52))",
+        "primary": "0 0% 100%",
+        "radius": "1.5rem",
+        "insideWorkspace": false
+      }
+    },
+    {
+      "width": 390,
+      "theme": "light",
+      "colors": {
+        "card": {
+          "image": "none",
+          "background": "rgb(255, 255, 255)",
+          "text": "rgb(15, 22, 41)",
+          "radius": "12px"
+        },
+        "chart": {
+          "image": "none",
+          "background": "rgb(255, 255, 255)",
+          "text": "rgb(15, 22, 41)",
+          "radius": "12px"
+        },
+        "legacy": {
+          "image": "none",
+          "background": "rgb(255, 255, 255)",
+          "text": "rgb(15, 22, 41)",
+          "radius": "12px"
+        },
+        "action": {
+          "image": "none",
+          "background": "rgb(10, 104, 255)",
+          "text": "rgb(255, 255, 255)",
+          "radius": "8px"
+        },
+        "muted": {
+          "image": "none",
+          "background": "rgba(0, 0, 0, 0)",
+          "text": "rgb(90, 104, 129)",
+          "radius": "0px"
+        },
+        "workspace": {
+          "image": "none",
+          "background": "rgb(255, 255, 255)",
+          "text": "rgb(15, 22, 41)",
+          "radius": "0px"
+        },
+        "root": {
+          "image": "linear-gradient(135deg, rgb(255, 255, 255) 0%, rgb(249, 250, 251) 100%)",
+          "background": "rgb(255, 255, 255)",
+          "text": "rgb(0, 0, 0)",
+          "radius": "0px"
+        },
+        "workspaceBackground": "rgb(237, 244, 247)",
+        "workspaceTokens": {
+          "--background": "201 38% 95%",
+          "--foreground": "223 46% 11%",
+          "--card": "0 0% 100%",
+          "--primary": "217 100% 52%",
+          "--radius": ".75rem"
+        },
+        "rootTokens": {
+          "--background": "0 0% 93%",
+          "--foreground": "0 0% 0%",
+          "--card": "0 0% 100%",
+          "--primary": "240 10% 3.9%",
+          "--radius": "1.5rem"
+        },
+        "scheme": "normal"
+      },
+      "details": {
+        "image": "none",
+        "background": "rgb(255, 255, 255)",
+        "text": "rgb(0, 0, 0)",
+        "radius": "16px",
+        "tokens": {
+          "--background": "0 0% 93%",
+          "--foreground": "0 0% 0%",
+          "--card": "0 0% 100%",
+          "--primary": "240 10% 3.9%",
+          "--radius": "1.5rem"
+        },
+        "insideWorkspace": false
+      },
+      "popup": {
+        "image": "none",
+        "primary": "240 10% 3.9%",
+        "radius": "1.5rem",
+        "insideWorkspace": false
+      }
+    },
+    {
+      "width": 1280,
+      "theme": "dark",
+      "colors": {
+        "card": {
+          "image": "none",
+          "background": "rgb(21, 37, 46)",
+          "text": "rgb(241, 245, 249)",
+          "radius": "12px"
+        },
+        "chart": {
+          "image": "none",
+          "background": "rgb(21, 37, 46)",
+          "text": "rgb(241, 245, 249)",
+          "radius": "12px"
+        },
+        "legacy": {
+          "image": "none",
+          "background": "rgb(21, 37, 46)",
+          "text": "rgb(241, 245, 249)",
+          "radius": "12px"
+        },
+        "action": {
+          "image": "none",
+          "background": "rgb(10, 104, 255)",
+          "text": "rgb(255, 255, 255)",
+          "radius": "8px"
+        },
+        "muted": {
+          "image": "none",
+          "background": "rgba(0, 0, 0, 0)",
+          "text": "rgb(165, 182, 197)",
+          "radius": "0px"
+        },
+        "workspace": {
+          "image": "none",
+          "background": "rgb(21, 37, 46)",
+          "text": "rgb(241, 245, 249)",
+          "radius": "0px"
+        },
+        "root": {
+          "image": "linear-gradient(135deg, rgb(14, 14, 17) 55%, rgb(25, 33, 52))",
+          "background": "rgb(14, 14, 17)",
+          "text": "rgb(250, 250, 250)",
+          "radius": "0px"
+        },
+        "workspaceBackground": "rgb(16, 29, 37)",
+        "workspaceTokens": {
+          "--background": "203 40% 10%",
+          "--foreground": "208 40% 96%",
+          "--card": "202 38% 13%",
+          "--primary": "217 100% 52%",
+          "--radius": ".75rem"
+        },
+        "rootTokens": {
+          "--background": "240 10% 3.9%",
+          "--foreground": "0 0% 98%",
+          "--card": "240 10% 6%",
+          "--primary": "0 0% 100%",
+          "--radius": "1.5rem"
+        },
+        "scheme": "dark"
+      },
+      "details": {
+        "image": "linear-gradient(135deg, rgb(14, 14, 17) 55%, rgb(25, 33, 52))",
+        "background": "rgb(14, 14, 17)",
+        "text": "rgb(250, 250, 250)",
+        "radius": "16px",
+        "tokens": {
+          "--background": "240 10% 3.9%",
+          "--foreground": "0 0% 98%",
+          "--card": "240 10% 6%",
+          "--primary": "0 0% 100%",
+          "--radius": "1.5rem"
+        },
+        "insideWorkspace": false
+      },
+      "popup": {
+        "image": "linear-gradient(135deg, rgb(14, 14, 17) 55%, rgb(25, 33, 52))",
+        "primary": "0 0% 100%",
+        "radius": "1.5rem",
+        "insideWorkspace": false
+      }
+    },
+    {
+      "width": 1280,
+      "theme": "light",
+      "colors": {
+        "card": {
+          "image": "none",
+          "background": "rgb(255, 255, 255)",
+          "text": "rgb(15, 22, 41)",
+          "radius": "12px"
+        },
+        "chart": {
+          "image": "none",
+          "background": "rgb(255, 255, 255)",
+          "text": "rgb(15, 22, 41)",
+          "radius": "12px"
+        },
+        "legacy": {
+          "image": "none",
+          "background": "rgb(255, 255, 255)",
+          "text": "rgb(15, 22, 41)",
+          "radius": "12px"
+        },
+        "action": {
+          "image": "none",
+          "background": "rgb(10, 104, 255)",
+          "text": "rgb(255, 255, 255)",
+          "radius": "8px"
+        },
+        "muted": {
+          "image": "none",
+          "background": "rgba(0, 0, 0, 0)",
+          "text": "rgb(90, 104, 129)",
+          "radius": "0px"
+        },
+        "workspace": {
+          "image": "none",
+          "background": "rgb(255, 255, 255)",
+          "text": "rgb(15, 22, 41)",
+          "radius": "0px"
+        },
+        "root": {
+          "image": "linear-gradient(135deg, rgb(255, 255, 255) 0%, rgb(249, 250, 251) 100%)",
+          "background": "rgb(255, 255, 255)",
+          "text": "rgb(0, 0, 0)",
+          "radius": "0px"
+        },
+        "workspaceBackground": "rgb(237, 244, 247)",
+        "workspaceTokens": {
+          "--background": "201 38% 95%",
+          "--foreground": "223 46% 11%",
+          "--card": "0 0% 100%",
+          "--primary": "217 100% 52%",
+          "--radius": ".75rem"
+        },
+        "rootTokens": {
+          "--background": "0 0% 93%",
+          "--foreground": "0 0% 0%",
+          "--card": "0 0% 100%",
+          "--primary": "240 10% 3.9%",
+          "--radius": "1.5rem"
+        },
+        "scheme": "normal"
+      },
+      "details": {
+        "image": "none",
+        "background": "rgb(255, 255, 255)",
+        "text": "rgb(0, 0, 0)",
+        "radius": "16px",
+        "tokens": {
+          "--background": "0 0% 93%",
+          "--foreground": "0 0% 0%",
+          "--card": "0 0% 100%",
+          "--primary": "240 10% 3.9%",
+          "--radius": "1.5rem"
+        },
+        "insideWorkspace": false
+      },
+      "popup": {
+        "image": "none",
+        "primary": "240 10% 3.9%",
+        "radius": "1.5rem",
+        "insideWorkspace": false
+      }
+    }
+  ]
+}
