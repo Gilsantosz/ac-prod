@@ -1,0 +1,26 @@
+{
+  "source_sha": "71d50825c1f38d552597744dd39880feb7e4b11f",
+  "fixture": "cap100-20261030-run1-triple01",
+  "original_format": "CSV semicolon",
+  "original_pieces": 3500,
+  "original_sha256": "9336f8f58e4d6d207a781dad67887b734f588f888f35f4d76a1f6ef99d08a640",
+  "original_uid_sha256": "217d1ebdafbb5011c1a1d53e3f073a7c3929a77cd686f5756e4b28b637d40b49",
+  "missing_count": 35,
+  "missing_uid_sha256": "30cc016268adde5a0457605b0d11407abcb785eee78fb4f84f9186a4324baa3b",
+  "expected_external_completion": 3465,
+  "images": [
+    {
+      "file_key": "FIXTURE-IMAGE.PNG",
+      "sha256": "2a24903f876648e808f0fb267e7b5dc3a17a403eb68a4977b2c778c62cb79091",
+      "bytes": 4050,
+      "uid": "006837171350780189450003500"
+    },
+    {
+      "file_key": "FIXTURE-IMAGE-HEAVY.PNG",
+      "sha256": "12f9b32bb975ec5ec8a6af2e2bbc2123be72746a98f5ad4dd26ebbc7bdcd8adf",
+      "bytes": 773603,
+      "uid": "006837171350780189450003499"
+    }
+  ],
+  "application_imports": false
+}

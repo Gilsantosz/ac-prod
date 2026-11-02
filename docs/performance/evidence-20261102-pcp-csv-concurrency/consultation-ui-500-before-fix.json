@@ -1,0 +1,2543 @@
+{
+  "source_sha": "71d50825c1f38d552597744dd39880feb7e4b11f",
+  "project_ref": "smnsihksrhzbkhcbdjfu",
+  "fixture_id": "cap100-20261030-run1-triui01",
+  "production_writes": false,
+  "intercepted_backend": false,
+  "original_format": "CSV semicolon",
+  "pieces": 1000,
+  "image_files": 2,
+  "same_batch": true,
+  "separate_authorized_pcp_csv_sessions": true,
+  "requests": [
+    {
+      "endpoint": "register_leoflow_load_run_v1",
+      "path": "/rest/v1/rpc/register_leoflow_load_run_v1",
+      "start_ms": 1793577911316,
+      "end_ms": 1793577911515,
+      "status": 200
+    },
+    {
+      "endpoint": "composition.tsv",
+      "path": "/storage/v1/object/productive-backups/cap100-20261030-run1-triui01/nominal-p1-n0001/composition.tsv",
+      "start_ms": 1793577911520,
+      "end_ms": 1793577911726,
+      "status": 200
+    },
+    {
+      "endpoint": "create_pcp_import_batch",
+      "path": "/rest/v1/rpc/create_pcp_import_batch",
+      "start_ms": 1793577911729,
+      "end_ms": 1793577912029,
+      "status": 200
+    },
+    {
+      "endpoint": "begin_pcp_file_job_v1",
+      "path": "/rest/v1/rpc/begin_pcp_file_job_v1",
+      "start_ms": 1793577912031,
+      "end_ms": 1793577912100,
+      "status": 200
+    },
+    {
+      "endpoint": "register_leoflow_load_batch_v1",
+      "path": "/rest/v1/rpc/register_leoflow_load_batch_v1",
+      "start_ms": 1793577912104,
+      "end_ms": 1793577912209,
+      "status": 200
+    },
+    {
+      "endpoint": "stage_pcp_file_job_part_v1",
+      "path": "/rest/v1/rpc/stage_pcp_file_job_part_v1",
+      "start_ms": 1793577912213,
+      "end_ms": 1793577912360,
+      "status": 200
+    },
+    {
+      "endpoint": "stage_pcp_file_job_part_v1",
+      "path": "/rest/v1/rpc/stage_pcp_file_job_part_v1",
+      "start_ms": 1793577912362,
+      "end_ms": 1793577912459,
+      "status": 200
+    },
+    {
+      "endpoint": "FIXTURE-IMAGE.PNG",
+      "path": "/storage/v1/object/pcp-piece-images/7a96ade0-e21c-4598-bf5a-d8f0452a4cef/nominal-p1-n0001/FIXTURE-IMAGE.PNG",
+      "start_ms": 1793577912228,
+      "end_ms": 1793577912492,
+      "status": 200
+    },
+    {
+      "endpoint": "stage_pcp_file_job_part_v1",
+      "path": "/rest/v1/rpc/stage_pcp_file_job_part_v1",
+      "start_ms": 1793577912460,
+      "end_ms": 1793577912543,
+      "status": 200
+    },
+    {
+      "endpoint": "stage_pcp_file_job_part_v1",
+      "path": "/rest/v1/rpc/stage_pcp_file_job_part_v1",
+      "start_ms": 1793577912544,
+      "end_ms": 1793577912608,
+      "status": 200
+    },
+    {
+      "endpoint": "stage_pcp_file_job_part_v1",
+      "path": "/rest/v1/rpc/stage_pcp_file_job_part_v1",
+      "start_ms": 1793577912609,
+      "end_ms": 1793577912682,
+      "status": 200
+    },
+    {
+      "endpoint": "stage_pcp_file_job_part_v1",
+      "path": "/rest/v1/rpc/stage_pcp_file_job_part_v1",
+      "start_ms": 1793577912683,
+      "end_ms": 1793577912751,
+      "status": 200
+    },
+    {
+      "endpoint": "FIXTURE-IMAGE-HEAVY.PNG",
+      "path": "/storage/v1/object/pcp-piece-images/7a96ade0-e21c-4598-bf5a-d8f0452a4cef/nominal-p1-n0001/FIXTURE-IMAGE-HEAVY.PNG",
+      "start_ms": 1793577912496,
+      "end_ms": 1793577912794,
+      "status": 200
+    },
+    {
+      "endpoint": "stage_pcp_file_job_part_v1",
+      "path": "/rest/v1/rpc/stage_pcp_file_job_part_v1",
+      "start_ms": 1793577912751,
+      "end_ms": 1793577912818,
+      "status": 200
+    },
+    {
+      "endpoint": "stage_pcp_file_job_part_v1",
+      "path": "/rest/v1/rpc/stage_pcp_file_job_part_v1",
+      "start_ms": 1793577912819,
+      "end_ms": 1793577912915,
+      "status": 200
+    },
+    {
+      "endpoint": "stage_pcp_file_job_part_v1",
+      "path": "/rest/v1/rpc/stage_pcp_file_job_part_v1",
+      "start_ms": 1793577912916,
+      "end_ms": 1793577912982,
+      "status": 200
+    },
+    {
+      "endpoint": "stage_pcp_file_job_part_v1",
+      "path": "/rest/v1/rpc/stage_pcp_file_job_part_v1",
+      "start_ms": 1793577912983,
+      "end_ms": 1793577913046,
+      "status": 200
+    },
+    {
+      "endpoint": "stage_pcp_file_job_part_v1",
+      "path": "/rest/v1/rpc/stage_pcp_file_job_part_v1",
+      "start_ms": 1793577913047,
+      "end_ms": 1793577913114,
+      "status": 200
+    },
+    {
+      "endpoint": "stage_pcp_file_job_part_v1",
+      "path": "/rest/v1/rpc/stage_pcp_file_job_part_v1",
+      "start_ms": 1793577913115,
+      "end_ms": 1793577913175,
+      "status": 200
+    },
+    {
+      "endpoint": "stage_pcp_file_job_part_v1",
+      "path": "/rest/v1/rpc/stage_pcp_file_job_part_v1",
+      "start_ms": 1793577913176,
+      "end_ms": 1793577913260,
+      "status": 200
+    },
+    {
+      "endpoint": "stage_pcp_file_job_part_v1",
+      "path": "/rest/v1/rpc/stage_pcp_file_job_part_v1",
+      "start_ms": 1793577913261,
+      "end_ms": 1793577913323,
+      "status": 200
+    },
+    {
+      "endpoint": "stage_pcp_file_job_part_v1",
+      "path": "/rest/v1/rpc/stage_pcp_file_job_part_v1",
+      "start_ms": 1793577913324,
+      "end_ms": 1793577913388,
+      "status": 200
+    },
+    {
+      "endpoint": "stage_pcp_file_job_part_v1",
+      "path": "/rest/v1/rpc/stage_pcp_file_job_part_v1",
+      "start_ms": 1793577913390,
+      "end_ms": 1793577913465,
+      "status": 200
+    },
+    {
+      "endpoint": "stage_pcp_file_job_part_v1",
+      "path": "/rest/v1/rpc/stage_pcp_file_job_part_v1",
+      "start_ms": 1793577913466,
+      "end_ms": 1793577913549,
+      "status": 200
+    },
+    {
+      "endpoint": "stage_pcp_file_job_part_v1",
+      "path": "/rest/v1/rpc/stage_pcp_file_job_part_v1",
+      "start_ms": 1793577913550,
+      "end_ms": 1793577913624,
+      "status": 200
+    },
+    {
+      "endpoint": "stage_pcp_file_job_part_v1",
+      "path": "/rest/v1/rpc/stage_pcp_file_job_part_v1",
+      "start_ms": 1793577913627,
+      "end_ms": 1793577913692,
+      "status": 200
+    },
+    {
+      "endpoint": "stage_pcp_file_job_part_v1",
+      "path": "/rest/v1/rpc/stage_pcp_file_job_part_v1",
+      "start_ms": 1793577913693,
+      "end_ms": 1793577913790,
+      "status": 200
+    },
+    {
+      "endpoint": "stage_pcp_file_job_part_v1",
+      "path": "/rest/v1/rpc/stage_pcp_file_job_part_v1",
+      "start_ms": 1793577913791,
+      "end_ms": 1793577913886,
+      "status": 200
+    },
+    {
+      "endpoint": "accept_pcp_file_job_v1",
+      "path": "/rest/v1/rpc/accept_pcp_file_job_v1",
+      "start_ms": 1793577913886,
+      "end_ms": 1793577913952,
+      "status": 200
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793577913953,
+      "end_ms": 1793577914000,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 0,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793577916004,
+      "end_ms": 1793577916072,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 0,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793577917400,
+      "end_ms": 1793577917462,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 0,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793577918074,
+      "end_ms": 1793577918119,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 0,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793577918464,
+      "end_ms": 1793577918589,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 0,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793577919590,
+      "end_ms": 1793577919661,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 0,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793577920120,
+      "end_ms": 1793577920223,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 50,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793577920663,
+      "end_ms": 1793577920721,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 50,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793577922225,
+      "end_ms": 1793577922277,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 50,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793577924279,
+      "end_ms": 1793577924322,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 100,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793577926323,
+      "end_ms": 1793577926376,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 150,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793577928378,
+      "end_ms": 1793577928433,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 150,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793577930435,
+      "end_ms": 1793577930488,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 200,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793577932489,
+      "end_ms": 1793577932544,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 200,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793577934546,
+      "end_ms": 1793577934598,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 250,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793577936600,
+      "end_ms": 1793577936669,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 250,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793577938670,
+      "end_ms": 1793577938728,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 300,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793577940729,
+      "end_ms": 1793577940821,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 300,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793577942823,
+      "end_ms": 1793577942874,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "recoverable",
+      "processed": 350,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793577944874,
+      "end_ms": 1793577944935,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "recoverable",
+      "processed": 350,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793577946936,
+      "end_ms": 1793577946989,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "recoverable",
+      "processed": 350,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793577948991,
+      "end_ms": 1793577949057,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "recoverable",
+      "processed": 350,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793577951058,
+      "end_ms": 1793577951119,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 400,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793577953122,
+      "end_ms": 1793577953170,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 400,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793577955172,
+      "end_ms": 1793577955236,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 400,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793577957237,
+      "end_ms": 1793577957297,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 450,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793577959299,
+      "end_ms": 1793577959364,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 450,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793577961366,
+      "end_ms": 1793577961441,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 500,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793577963443,
+      "end_ms": 1793577963503,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 500,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793577965505,
+      "end_ms": 1793577965568,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 500,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793577967571,
+      "end_ms": 1793577967633,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 500,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793577969636,
+      "end_ms": 1793577969720,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 550,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793577971722,
+      "end_ms": 1793577971899,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 550,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793577973901,
+      "end_ms": 1793577973978,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 550,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793577975980,
+      "end_ms": 1793577976048,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 550,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793577978050,
+      "end_ms": 1793577978103,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 550,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793577980105,
+      "end_ms": 1793577980150,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 600,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793577982152,
+      "end_ms": 1793577982209,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 600,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793577984211,
+      "end_ms": 1793577984278,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 650,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793577986279,
+      "end_ms": 1793577986340,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 650,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793577988342,
+      "end_ms": 1793577988398,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 650,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793577990400,
+      "end_ms": 1793577990452,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 700,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793577992454,
+      "end_ms": 1793577992537,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 700,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793577994539,
+      "end_ms": 1793577994612,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 750,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793577996615,
+      "end_ms": 1793577996674,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 750,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793577998676,
+      "end_ms": 1793577998743,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 750,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793578000744,
+      "end_ms": 1793578000800,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 800,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793578002802,
+      "end_ms": 1793578002857,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 800,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793578004858,
+      "end_ms": 1793578004917,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 800,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793578006920,
+      "end_ms": 1793578006995,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 850,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793578008996,
+      "end_ms": 1793578009052,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 850,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793578011054,
+      "end_ms": 1793578011116,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 850,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793578013117,
+      "end_ms": 1793578013189,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 900,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793578015191,
+      "end_ms": 1793578015243,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 900,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793578017244,
+      "end_ms": 1793578017294,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 900,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793578019295,
+      "end_ms": 1793578019391,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 950,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793578021391,
+      "end_ms": 1793578021457,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 950,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793578023460,
+      "end_ms": 1793578023516,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 950,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793578025517,
+      "end_ms": 1793578025578,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 950,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793578027579,
+      "end_ms": 1793578027629,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "queued",
+      "processed": 950,
+      "total": 1000
+    },
+    {
+      "endpoint": "get_file_job_v1",
+      "path": "/rest/v1/rpc/get_file_job_v1",
+      "start_ms": 1793578029631,
+      "end_ms": 1793578029710,
+      "status": 200,
+      "job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "state": "completed",
+      "processed": 1000,
+      "total": 1000
+    },
+    {
+      "endpoint": "pcp_piece_images",
+      "path": "/rest/v1/pcp_piece_images",
+      "start_ms": 1793578029713,
+      "end_ms": 1793578029984,
+      "status": 201
+    },
+    {
+      "endpoint": "FIXTURE-IMAGE.PNG",
+      "path": "/storage/v1/object/authenticated/pcp-piece-images/7a96ade0-e21c-4598-bf5a-d8f0452a4cef/nominal-p1-n0001/FIXTURE-IMAGE.PNG",
+      "start_ms": 1793578029984,
+      "end_ms": 1793578031214,
+      "status": 200
+    },
+    {
+      "endpoint": "pcp_piece_images",
+      "path": "/rest/v1/pcp_piece_images",
+      "start_ms": 1793578031216,
+      "end_ms": 1793578031277,
+      "status": 200
+    },
+    {
+      "endpoint": "set_pcp_image_edges",
+      "path": "/rest/v1/rpc/set_pcp_image_edges",
+      "start_ms": 1793578031278,
+      "end_ms": 1793578031505,
+      "status": 200
+    },
+    {
+      "endpoint": "pcp_piece_images",
+      "path": "/rest/v1/pcp_piece_images",
+      "start_ms": 1793578031505,
+      "end_ms": 1793578031571,
+      "status": 200
+    },
+    {
+      "endpoint": "pcp_piece_images",
+      "path": "/rest/v1/pcp_piece_images",
+      "start_ms": 1793578031572,
+      "end_ms": 1793578031733,
+      "status": 201
+    },
+    {
+      "endpoint": "FIXTURE-IMAGE-HEAVY.PNG",
+      "path": "/storage/v1/object/authenticated/pcp-piece-images/7a96ade0-e21c-4598-bf5a-d8f0452a4cef/nominal-p1-n0001/FIXTURE-IMAGE-HEAVY.PNG",
+      "start_ms": 1793578031733,
+      "end_ms": 1793578032441,
+      "status": 200
+    },
+    {
+      "endpoint": "pcp_piece_images",
+      "path": "/rest/v1/pcp_piece_images",
+      "start_ms": 1793578032520,
+      "end_ms": 1793578032578,
+      "status": 200
+    },
+    {
+      "endpoint": "set_pcp_image_edges",
+      "path": "/rest/v1/rpc/set_pcp_image_edges",
+      "start_ms": 1793578032579,
+      "end_ms": 1793578032787,
+      "status": 200
+    },
+    {
+      "endpoint": "pcp_piece_images",
+      "path": "/rest/v1/pcp_piece_images",
+      "start_ms": 1793578032789,
+      "end_ms": 1793578032851,
+      "status": 200
+    }
+  ],
+  "lanes": {
+    "pcp": {
+      "start_ms": 1793577912211,
+      "end_ms": 1793578029710,
+      "success": true,
+      "duration_ms": 117499.810107,
+      "operations": [
+        {
+          "name": "stage-pcp-original-part",
+          "latencyMs": 148.28039699999863,
+          "status": 200
+        },
+        {
+          "name": "stage-pcp-rows-part",
+          "latencyMs": 98.50987499999974,
+          "status": 200
+        },
+        {
+          "name": "stage-pcp-rows-part",
+          "latencyMs": 83.33642700000019,
+          "status": 200
+        },
+        {
+          "name": "stage-pcp-rows-part",
+          "latencyMs": 64.46014599999944,
+          "status": 200
+        },
+        {
+          "name": "stage-pcp-rows-part",
+          "latencyMs": 73.98017999999865,
+          "status": 200
+        },
+        {
+          "name": "stage-pcp-rows-part",
+          "latencyMs": 67.856581,
+          "status": 200
+        },
+        {
+          "name": "stage-pcp-rows-part",
+          "latencyMs": 67.3486869999997,
+          "status": 200
+        },
+        {
+          "name": "stage-pcp-rows-part",
+          "latencyMs": 96.08328699999947,
+          "status": 200
+        },
+        {
+          "name": "stage-pcp-rows-part",
+          "latencyMs": 66.77213099999972,
+          "status": 200
+        },
+        {
+          "name": "stage-pcp-rows-part",
+          "latencyMs": 63.85988299999917,
+          "status": 200
+        },
+        {
+          "name": "stage-pcp-rows-part",
+          "latencyMs": 67.98785800000041,
+          "status": 200
+        },
+        {
+          "name": "stage-pcp-rows-part",
+          "latencyMs": 60.397249000001466,
+          "status": 200
+        },
+        {
+          "name": "stage-pcp-rows-part",
+          "latencyMs": 84.34330099999897,
+          "status": 200
+        },
+        {
+          "name": "stage-pcp-rows-part",
+          "latencyMs": 62.51775699999962,
+          "status": 200
+        },
+        {
+          "name": "stage-pcp-rows-part",
+          "latencyMs": 65.80872799999997,
+          "status": 200
+        },
+        {
+          "name": "stage-pcp-rows-part",
+          "latencyMs": 75.23195299999861,
+          "status": 200
+        },
+        {
+          "name": "stage-pcp-rows-part",
+          "latencyMs": 84.1950650000017,
+          "status": 200
+        },
+        {
+          "name": "stage-pcp-rows-part",
+          "latencyMs": 75.44722300000103,
+          "status": 200
+        },
+        {
+          "name": "stage-pcp-rows-part",
+          "latencyMs": 65.68994099999873,
+          "status": 200
+        },
+        {
+          "name": "stage-pcp-rows-part",
+          "latencyMs": 97.94948999999906,
+          "status": 200
+        },
+        {
+          "name": "stage-pcp-rows-part",
+          "latencyMs": 95.52546299999995,
+          "status": 200
+        },
+        {
+          "name": "accept_pcp_file_job_v1",
+          "latencyMs": 65.86291000000165,
+          "status": 200,
+          "receipt": true,
+          "receiptMs": 65.99077299999954
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 49.30280099999982,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 69.29488200000014,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 45.54284499999994,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 103.81463799999983,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 53.22298999999839,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 43.583660000000236,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 54.14662699999826,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 55.31481600000188,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 53.85916400000133,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 55.41633699999875,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 52.9365570000009,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 69.9446769999995,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 59.368256000001566,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 92.67138900000282,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 51.607969999997295,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 61.41648300000088,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 53.96128000000317,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 65.94320599999628,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 61.60399500000494,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 49.31790300000284,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 65.00096499999927,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 60.62291099999857,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 65.3008439999976,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 76.33407000000443,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 61.4608339999977,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 63.86720700000296,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 64.16849199999706,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 84.27029000000039,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 177.82156299999042,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 77.58039799999096,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 69.25375400000485,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 53.98860099999001,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 45.43320400000084,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 57.83624600000621,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 67.84756599999673,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 62.09878600000229,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 56.393249999993714,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 52.71330400000443,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 83.5080050000106,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 74.02418799999577,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 60.13352099999611,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 67.92158300000301,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 56.17884100000083,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 55.766411000004155,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 60.33320399999502,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 75.86364900000626,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 56.20670300000347,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 62.319038000001456,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 72.27925200000755,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 52.81933800000115,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 50.29400899999018,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 96.02971000000252,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 66.49772899999516,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 56.98645100000431,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 60.928833999991184,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 50.492222000000766,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 79.63244400000258,
+          "status": 200
+        }
+      ]
+    },
+    "image_folder_transfer": {
+      "start_ms": 1793577912211,
+      "end_ms": 1793577912795,
+      "success": true,
+      "duration_ms": 579.7467350000006,
+      "operations": [
+        {
+          "name": "upload-pcp-image",
+          "latencyMs": 264.5382950000003,
+          "status": 200
+        },
+        {
+          "name": "upload-pcp-image",
+          "latencyMs": 298.2636309999998,
+          "status": 200
+        }
+      ]
+    },
+    "lot_csv_via_consultation": {
+      "start_ms": 1793577912211,
+      "end_ms": 1793577921650,
+      "success": false,
+      "error": "Expected values to be strictly equal:\n\n500 !== 200\n"
+    },
+    "image_association_and_b1": {
+      "start_ms": 1793578029712,
+      "end_ms": 1793578032851,
+      "success": true,
+      "duration_ms": 3138.2839079999976,
+      "operations": [
+        {
+          "name": "associate-pcp-image",
+          "latencyMs": 271.2414739999949,
+          "status": 201
+        },
+        {
+          "name": "readback-pcp-image-bytes",
+          "latencyMs": 1231.298118000006,
+          "status": 200
+        },
+        {
+          "name": "readback-pcp-image-association",
+          "latencyMs": 61.42507700000715,
+          "status": 200
+        },
+        {
+          "name": "persist-real-b1-analysis",
+          "latencyMs": 227.35971099999733,
+          "status": 200
+        },
+        {
+          "name": "readback-pcp-b1",
+          "latencyMs": 66.72945400000026,
+          "status": 200
+        },
+        {
+          "name": "associate-pcp-image",
+          "latencyMs": 160.85374000000593,
+          "status": 201
+        },
+        {
+          "name": "readback-pcp-image-bytes",
+          "latencyMs": 766.7914299999975,
+          "status": 200
+        },
+        {
+          "name": "readback-pcp-image-association",
+          "latencyMs": 58.68383599999652,
+          "status": 200
+        },
+        {
+          "name": "persist-real-b1-analysis",
+          "latencyMs": 209.68562000000384,
+          "status": 200
+        },
+        {
+          "name": "readback-pcp-b1",
+          "latencyMs": 62.64170999999624,
+          "status": 200
+        }
+      ]
+    }
+  },
+  "receipts": [
+    {
+      "phase": "starting",
+      "source_sha": "71d50825c1f38d552597744dd39880feb7e4b11f",
+      "fixture_id": "cap100-20261030-run1-triui01",
+      "at": "2026-11-02T00:05:11.313Z"
+    },
+    {
+      "phase": "archive-pcp-original",
+      "source_sha": "71d50825c1f38d552597744dd39880feb7e4b11f",
+      "fixture_id": "cap100-20261030-run1-triui01",
+      "at": "2026-11-02T00:05:11.727Z"
+    },
+    {
+      "phase": "create_pcp_import_batch",
+      "batch_id": "7a96ade0-e21c-4598-bf5a-d8f0452a4cef",
+      "source_sha": "71d50825c1f38d552597744dd39880feb7e4b11f",
+      "fixture_id": "cap100-20261030-run1-triui01",
+      "at": "2026-11-02T00:05:12.030Z"
+    },
+    {
+      "phase": "begin_pcp_file_job_v1",
+      "batch_id": "7a96ade0-e21c-4598-bf5a-d8f0452a4cef",
+      "pcp_job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "source_sha": "71d50825c1f38d552597744dd39880feb7e4b11f",
+      "fixture_id": "cap100-20261030-run1-triui01",
+      "at": "2026-11-02T00:05:12.102Z"
+    },
+    {
+      "phase": "receiving_registered",
+      "batch_id": "7a96ade0-e21c-4598-bf5a-d8f0452a4cef",
+      "pcp_job_id": "a2723075-9221-4d93-8832-cf980810c090",
+      "source_sha": "71d50825c1f38d552597744dd39880feb7e4b11f",
+      "fixture_id": "cap100-20261030-run1-triui01",
+      "at": "2026-11-02T00:05:12.210Z"
+    }
+  ],
+  "started_at": "2026-11-02T00:05:11.312Z",
+  "passed": false,
+  "phase": "terminal_observed",
+  "batch_id": "7a96ade0-e21c-4598-bf5a-d8f0452a4cef",
+  "pcp_job_id": "a2723075-9221-4d93-8832-cf980810c090",
+  "browser_requests": [
+    {
+      "endpoint": "profiles",
+      "status": 200,
+      "at": "2026-11-02T00:05:14.702Z"
+    },
+    {
+      "endpoint": "system_settings",
+      "status": 200,
+      "at": "2026-11-02T00:05:14.792Z"
+    },
+    {
+      "endpoint": "list_sectors_v1",
+      "status": 200,
+      "at": "2026-11-02T00:05:14.887Z"
+    },
+    {
+      "endpoint": "get_workspace_release_v1",
+      "status": 200,
+      "at": "2026-11-02T00:05:14.937Z"
+    },
+    {
+      "endpoint": "get_active_sector_context_v1",
+      "status": 200,
+      "at": "2026-11-02T00:05:15.003Z"
+    },
+    {
+      "endpoint": "get_production_refresh_transport_v1",
+      "status": 200,
+      "at": "2026-11-02T00:05:15.178Z"
+    },
+    {
+      "endpoint": "get_external_packaging_status_v2",
+      "status": 200,
+      "at": "2026-11-02T00:05:15.324Z"
+    },
+    {
+      "endpoint": "get_order_consultation_initial_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:05:15.680Z"
+    },
+    {
+      "endpoint": "get_external_packaging_status_v2",
+      "status": 200,
+      "at": "2026-11-02T00:05:15.951Z"
+    },
+    {
+      "endpoint": "can_request_consultation_replacements_v1",
+      "status": 200,
+      "at": "2026-11-02T00:05:16.044Z"
+    },
+    {
+      "endpoint": "get_order_consultation_revision_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:05:16.090Z"
+    },
+    {
+      "endpoint": "get_external_packaging_status_v2",
+      "status": 200,
+      "at": "2026-11-02T00:05:16.406Z"
+    },
+    {
+      "endpoint": "get_order_consultation_revision_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:05:20.345Z"
+    },
+    {
+      "endpoint": "file_processing_capabilities_v1",
+      "status": 200,
+      "at": "2026-11-02T00:05:21.033Z"
+    },
+    {
+      "endpoint": "get_order_consultation_initial_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:05:21.060Z"
+    },
+    {
+      "endpoint": "get_external_packaging_status_v2",
+      "status": 200,
+      "at": "2026-11-02T00:05:21.201Z"
+    },
+    {
+      "endpoint": "get_order_consultation_revision_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:05:21.206Z"
+    },
+    {
+      "endpoint": "queue_external_packaging_preview_v1",
+      "status": 500,
+      "at": "2026-11-02T00:05:21.646Z"
+    },
+    {
+      "endpoint": "get_external_packaging_v1",
+      "status": 200,
+      "at": "2026-11-02T00:05:21.716Z"
+    },
+    {
+      "endpoint": "get_order_consultation_revision_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:05:25.442Z"
+    },
+    {
+      "endpoint": "get_order_consultation_initial_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:05:25.718Z"
+    },
+    {
+      "endpoint": "get_order_consultation_revision_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:05:25.862Z"
+    },
+    {
+      "endpoint": "get_external_packaging_v1",
+      "status": 200,
+      "at": "2026-11-02T00:05:25.876Z"
+    },
+    {
+      "endpoint": "get_order_consultation_revision_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:05:30.128Z"
+    },
+    {
+      "endpoint": "get_order_consultation_initial_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:05:30.866Z"
+    },
+    {
+      "endpoint": "get_external_packaging_v1",
+      "status": 200,
+      "at": "2026-11-02T00:05:30.972Z"
+    },
+    {
+      "endpoint": "get_order_consultation_revision_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:05:31.001Z"
+    },
+    {
+      "endpoint": "get_order_consultation_revision_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:05:35.261Z"
+    },
+    {
+      "endpoint": "get_order_consultation_initial_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:05:36.087Z"
+    },
+    {
+      "endpoint": "get_external_packaging_v1",
+      "status": 200,
+      "at": "2026-11-02T00:05:36.199Z"
+    },
+    {
+      "endpoint": "get_order_consultation_revision_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:05:36.212Z"
+    },
+    {
+      "endpoint": "get_order_consultation_revision_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:05:40.476Z"
+    },
+    {
+      "endpoint": "get_order_consultation_revision_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:05:40.922Z"
+    },
+    {
+      "endpoint": "get_order_consultation_initial_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:05:41.719Z"
+    },
+    {
+      "endpoint": "get_external_packaging_v1",
+      "status": 200,
+      "at": "2026-11-02T00:05:41.826Z"
+    },
+    {
+      "endpoint": "get_order_consultation_revision_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:05:41.843Z"
+    },
+    {
+      "endpoint": "get_order_consultation_initial_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:05:42.174Z"
+    },
+    {
+      "endpoint": "get_external_packaging_v1",
+      "status": 200,
+      "at": "2026-11-02T00:05:42.262Z"
+    },
+    {
+      "endpoint": "get_order_consultation_revision_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:05:42.283Z"
+    },
+    {
+      "endpoint": "list_sectors_v1",
+      "status": 200,
+      "at": "2026-11-02T00:05:44.876Z"
+    },
+    {
+      "endpoint": "get_production_refresh_revision_v1",
+      "status": 200,
+      "at": "2026-11-02T00:05:45.127Z"
+    },
+    {
+      "endpoint": "profiles",
+      "status": 200,
+      "at": "2026-11-02T00:05:45.164Z"
+    },
+    {
+      "endpoint": "system_settings",
+      "status": 200,
+      "at": "2026-11-02T00:05:45.224Z"
+    },
+    {
+      "endpoint": "get_order_consultation_revision_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:05:46.587Z"
+    },
+    {
+      "endpoint": "get_order_consultation_initial_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:05:47.136Z"
+    },
+    {
+      "endpoint": "get_external_packaging_v1",
+      "status": 200,
+      "at": "2026-11-02T00:05:47.228Z"
+    },
+    {
+      "endpoint": "get_order_consultation_revision_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:05:47.247Z"
+    },
+    {
+      "endpoint": "get_order_consultation_revision_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:05:51.495Z"
+    },
+    {
+      "endpoint": "get_order_consultation_revision_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:05:52.115Z"
+    },
+    {
+      "endpoint": "get_order_consultation_initial_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:05:52.194Z"
+    },
+    {
+      "endpoint": "get_external_packaging_v1",
+      "status": 200,
+      "at": "2026-11-02T00:05:52.305Z"
+    },
+    {
+      "endpoint": "get_order_consultation_revision_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:05:52.315Z"
+    },
+    {
+      "endpoint": "get_order_consultation_revision_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:05:56.576Z"
+    },
+    {
+      "endpoint": "get_order_consultation_initial_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:05:57.123Z"
+    },
+    {
+      "endpoint": "get_external_packaging_v1",
+      "status": 200,
+      "at": "2026-11-02T00:05:57.226Z"
+    },
+    {
+      "endpoint": "get_order_consultation_revision_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:05:57.235Z"
+    },
+    {
+      "endpoint": "get_order_consultation_revision_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:06:01.502Z"
+    },
+    {
+      "endpoint": "get_order_consultation_initial_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:06:02.504Z"
+    },
+    {
+      "endpoint": "get_external_packaging_v1",
+      "status": 200,
+      "at": "2026-11-02T00:06:02.614Z"
+    },
+    {
+      "endpoint": "get_order_consultation_revision_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:06:02.619Z"
+    },
+    {
+      "endpoint": "get_order_consultation_revision_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:06:06.890Z"
+    },
+    {
+      "endpoint": "get_order_consultation_revision_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:06:11.200Z"
+    },
+    {
+      "endpoint": "get_order_consultation_revision_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:06:12.147Z"
+    },
+    {
+      "endpoint": "get_order_consultation_initial_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:06:12.559Z"
+    },
+    {
+      "endpoint": "get_order_consultation_revision_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:06:12.699Z"
+    },
+    {
+      "endpoint": "get_external_packaging_v1",
+      "status": 200,
+      "at": "2026-11-02T00:06:12.726Z"
+    },
+    {
+      "endpoint": "list_sectors_v1",
+      "status": 200,
+      "at": "2026-11-02T00:06:14.900Z"
+    },
+    {
+      "endpoint": "system_settings",
+      "status": 200,
+      "at": "2026-11-02T00:06:14.913Z"
+    },
+    {
+      "endpoint": "profiles",
+      "status": 200,
+      "at": "2026-11-02T00:06:15.053Z"
+    },
+    {
+      "endpoint": "system_settings",
+      "status": 200,
+      "at": "2026-11-02T00:06:15.143Z"
+    },
+    {
+      "endpoint": "get_production_refresh_revision_v1",
+      "status": 200,
+      "at": "2026-11-02T00:06:15.159Z"
+    },
+    {
+      "endpoint": "get_order_consultation_revision_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:06:16.982Z"
+    },
+    {
+      "endpoint": "get_order_consultation_revision_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:06:21.244Z"
+    },
+    {
+      "endpoint": "get_order_consultation_initial_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:06:22.440Z"
+    },
+    {
+      "endpoint": "get_order_consultation_revision_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:06:22.532Z"
+    },
+    {
+      "endpoint": "get_external_packaging_v1",
+      "status": 200,
+      "at": "2026-11-02T00:06:22.533Z"
+    },
+    {
+      "endpoint": "get_order_consultation_revision_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:06:26.769Z"
+    },
+    {
+      "endpoint": "get_order_consultation_initial_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:06:27.236Z"
+    },
+    {
+      "endpoint": "get_order_consultation_revision_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:06:27.315Z"
+    },
+    {
+      "endpoint": "get_external_packaging_v1",
+      "status": 200,
+      "at": "2026-11-02T00:06:27.324Z"
+    },
+    {
+      "endpoint": "get_order_consultation_revision_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:06:31.583Z"
+    },
+    {
+      "endpoint": "get_order_consultation_initial_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:06:32.092Z"
+    },
+    {
+      "endpoint": "get_order_consultation_revision_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:06:32.184Z"
+    },
+    {
+      "endpoint": "get_external_packaging_v1",
+      "status": 200,
+      "at": "2026-11-02T00:06:32.186Z"
+    },
+    {
+      "endpoint": "get_order_consultation_revision_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:06:36.446Z"
+    },
+    {
+      "endpoint": "get_order_consultation_initial_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:06:37.004Z"
+    },
+    {
+      "endpoint": "get_external_packaging_v1",
+      "status": 200,
+      "at": "2026-11-02T00:06:37.105Z"
+    },
+    {
+      "endpoint": "get_order_consultation_revision_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:06:37.129Z"
+    },
+    {
+      "endpoint": "get_order_consultation_revision_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:06:41.385Z"
+    },
+    {
+      "endpoint": "get_order_consultation_initial_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:06:41.985Z"
+    },
+    {
+      "endpoint": "get_external_packaging_v1",
+      "status": 200,
+      "at": "2026-11-02T00:06:42.077Z"
+    },
+    {
+      "endpoint": "get_order_consultation_revision_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:06:42.082Z"
+    },
+    {
+      "endpoint": "list_sectors_v1",
+      "status": 200,
+      "at": "2026-11-02T00:06:44.909Z"
+    },
+    {
+      "endpoint": "profiles",
+      "status": 200,
+      "at": "2026-11-02T00:06:44.972Z"
+    },
+    {
+      "endpoint": "system_settings",
+      "status": 200,
+      "at": "2026-11-02T00:06:45.047Z"
+    },
+    {
+      "endpoint": "get_production_refresh_revision_v1",
+      "status": 200,
+      "at": "2026-11-02T00:06:45.119Z"
+    },
+    {
+      "endpoint": "get_order_consultation_revision_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:06:46.380Z"
+    },
+    {
+      "endpoint": "get_order_consultation_revision_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:06:46.748Z"
+    },
+    {
+      "endpoint": "get_order_consultation_initial_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:06:47.105Z"
+    },
+    {
+      "endpoint": "get_external_packaging_v1",
+      "status": 200,
+      "at": "2026-11-02T00:06:47.221Z"
+    },
+    {
+      "endpoint": "get_order_consultation_revision_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:06:47.257Z"
+    },
+    {
+      "endpoint": "get_order_consultation_revision_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:06:51.531Z"
+    },
+    {
+      "endpoint": "get_order_consultation_revision_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:06:55.800Z"
+    },
+    {
+      "endpoint": "get_order_consultation_initial_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:06:57.410Z"
+    },
+    {
+      "endpoint": "get_external_packaging_v1",
+      "status": 200,
+      "at": "2026-11-02T00:06:57.493Z"
+    },
+    {
+      "endpoint": "get_order_consultation_revision_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:06:57.523Z"
+    },
+    {
+      "endpoint": "get_order_consultation_revision_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:07:01.808Z"
+    },
+    {
+      "endpoint": "get_order_consultation_revision_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:07:02.166Z"
+    },
+    {
+      "endpoint": "get_order_consultation_initial_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:07:02.872Z"
+    },
+    {
+      "endpoint": "get_external_packaging_v1",
+      "status": 200,
+      "at": "2026-11-02T00:07:02.974Z"
+    },
+    {
+      "endpoint": "get_order_consultation_revision_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:07:02.984Z"
+    },
+    {
+      "endpoint": "get_order_consultation_revision_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:07:07.261Z"
+    },
+    {
+      "endpoint": "get_order_consultation_revision_cached_v3",
+      "status": 200,
+      "at": "2026-11-02T00:07:11.576Z"
+    }
+  ],
+  "page_errors": 0,
+  "pcp_processed_at_ui_csv_submission": 50,
+  "ui_preview_status": 500,
+  "results": [
+    {
+      "success": true,
+      "duration_ms": 117499.810107,
+      "operations": [
+        {
+          "name": "stage-pcp-original-part",
+          "latencyMs": 148.28039699999863,
+          "status": 200
+        },
+        {
+          "name": "stage-pcp-rows-part",
+          "latencyMs": 98.50987499999974,
+          "status": 200
+        },
+        {
+          "name": "stage-pcp-rows-part",
+          "latencyMs": 83.33642700000019,
+          "status": 200
+        },
+        {
+          "name": "stage-pcp-rows-part",
+          "latencyMs": 64.46014599999944,
+          "status": 200
+        },
+        {
+          "name": "stage-pcp-rows-part",
+          "latencyMs": 73.98017999999865,
+          "status": 200
+        },
+        {
+          "name": "stage-pcp-rows-part",
+          "latencyMs": 67.856581,
+          "status": 200
+        },
+        {
+          "name": "stage-pcp-rows-part",
+          "latencyMs": 67.3486869999997,
+          "status": 200
+        },
+        {
+          "name": "stage-pcp-rows-part",
+          "latencyMs": 96.08328699999947,
+          "status": 200
+        },
+        {
+          "name": "stage-pcp-rows-part",
+          "latencyMs": 66.77213099999972,
+          "status": 200
+        },
+        {
+          "name": "stage-pcp-rows-part",
+          "latencyMs": 63.85988299999917,
+          "status": 200
+        },
+        {
+          "name": "stage-pcp-rows-part",
+          "latencyMs": 67.98785800000041,
+          "status": 200
+        },
+        {
+          "name": "stage-pcp-rows-part",
+          "latencyMs": 60.397249000001466,
+          "status": 200
+        },
+        {
+          "name": "stage-pcp-rows-part",
+          "latencyMs": 84.34330099999897,
+          "status": 200
+        },
+        {
+          "name": "stage-pcp-rows-part",
+          "latencyMs": 62.51775699999962,
+          "status": 200
+        },
+        {
+          "name": "stage-pcp-rows-part",
+          "latencyMs": 65.80872799999997,
+          "status": 200
+        },
+        {
+          "name": "stage-pcp-rows-part",
+          "latencyMs": 75.23195299999861,
+          "status": 200
+        },
+        {
+          "name": "stage-pcp-rows-part",
+          "latencyMs": 84.1950650000017,
+          "status": 200
+        },
+        {
+          "name": "stage-pcp-rows-part",
+          "latencyMs": 75.44722300000103,
+          "status": 200
+        },
+        {
+          "name": "stage-pcp-rows-part",
+          "latencyMs": 65.68994099999873,
+          "status": 200
+        },
+        {
+          "name": "stage-pcp-rows-part",
+          "latencyMs": 97.94948999999906,
+          "status": 200
+        },
+        {
+          "name": "stage-pcp-rows-part",
+          "latencyMs": 95.52546299999995,
+          "status": 200
+        },
+        {
+          "name": "accept_pcp_file_job_v1",
+          "latencyMs": 65.86291000000165,
+          "status": 200,
+          "receipt": true,
+          "receiptMs": 65.99077299999954
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 49.30280099999982,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 69.29488200000014,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 45.54284499999994,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 103.81463799999983,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 53.22298999999839,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 43.583660000000236,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 54.14662699999826,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 55.31481600000188,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 53.85916400000133,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 55.41633699999875,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 52.9365570000009,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 69.9446769999995,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 59.368256000001566,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 92.67138900000282,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 51.607969999997295,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 61.41648300000088,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 53.96128000000317,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 65.94320599999628,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 61.60399500000494,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 49.31790300000284,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 65.00096499999927,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 60.62291099999857,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 65.3008439999976,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 76.33407000000443,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 61.4608339999977,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 63.86720700000296,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 64.16849199999706,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 84.27029000000039,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 177.82156299999042,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 77.58039799999096,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 69.25375400000485,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 53.98860099999001,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 45.43320400000084,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 57.83624600000621,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 67.84756599999673,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 62.09878600000229,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 56.393249999993714,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 52.71330400000443,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 83.5080050000106,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 74.02418799999577,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 60.13352099999611,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 67.92158300000301,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 56.17884100000083,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 55.766411000004155,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 60.33320399999502,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 75.86364900000626,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 56.20670300000347,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 62.319038000001456,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 72.27925200000755,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 52.81933800000115,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 50.29400899999018,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 96.02971000000252,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 66.49772899999516,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 56.98645100000431,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 60.928833999991184,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 50.492222000000766,
+          "status": 200
+        },
+        {
+          "name": "observe-pcp-terminal",
+          "latencyMs": 79.63244400000258,
+          "status": 200
+        }
+      ]
+    },
+    {
+      "success": true,
+      "duration_ms": 579.7467350000006,
+      "operations": [
+        {
+          "name": "upload-pcp-image",
+          "latencyMs": 264.5382950000003,
+          "status": 200
+        },
+        {
+          "name": "upload-pcp-image",
+          "latencyMs": 298.2636309999998,
+          "status": 200
+        }
+      ]
+    },
+    {
+      "success": false,
+      "error": "Expected values to be strictly equal:\n\n500 !== 200\n"
+    },
+    {
+      "success": true,
+      "duration_ms": 3138.2839079999976,
+      "operations": [
+        {
+          "name": "associate-pcp-image",
+          "latencyMs": 271.2414739999949,
+          "status": 201
+        },
+        {
+          "name": "readback-pcp-image-bytes",
+          "latencyMs": 1231.298118000006,
+          "status": 200
+        },
+        {
+          "name": "readback-pcp-image-association",
+          "latencyMs": 61.42507700000715,
+          "status": 200
+        },
+        {
+          "name": "persist-real-b1-analysis",
+          "latencyMs": 227.35971099999733,
+          "status": 200
+        },
+        {
+          "name": "readback-pcp-b1",
+          "latencyMs": 66.72945400000026,
+          "status": 200
+        },
+        {
+          "name": "associate-pcp-image",
+          "latencyMs": 160.85374000000593,
+          "status": 201
+        },
+        {
+          "name": "readback-pcp-image-bytes",
+          "latencyMs": 766.7914299999975,
+          "status": 200
+        },
+        {
+          "name": "readback-pcp-image-association",
+          "latencyMs": 58.68383599999652,
+          "status": 200
+        },
+        {
+          "name": "persist-real-b1-analysis",
+          "latencyMs": 209.68562000000384,
+          "status": 200
+        },
+        {
+          "name": "readback-pcp-b1",
+          "latencyMs": 62.64170999999624,
+          "status": 200
+        }
+      ]
+    }
+  ],
+  "independent_final_oracle_required": true,
+  "all_browser_contexts_closed": true,
+  "finished_at": "2026-11-02T00:07:13.346Z"
+}

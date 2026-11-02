@@ -82,6 +82,10 @@ try {
  same((await db.query('SELECT * FROM public.get_collection_piece_statuses_v1($1)',[collectionSample.pieces])).rows,[],'legacy collection sector boundary before bridge');
  await owner(db);
  const originalAuth = await value(db, "SELECT pg_get_functiondef('auth.uid()'::regprocedure)");
+ // Match the real canonical writer's grants before the queue journals it.
+ // The captured source fixture otherwise leaves PostgreSQL's default PUBLIC
+ // execute grant, which differs from the deployed function's three roles.
+ await db.exec('REVOKE ALL ON FUNCTION public.commit_pcp_import(uuid,text,text,text,text,text,integer,jsonb,boolean) FROM PUBLIC;GRANT EXECUTE ON FUNCTION public.commit_pcp_import(uuid,text,text,text,text,text,integer,jsonb,boolean) TO service_role,authenticated');
  const migration = await read('supabase/migrations/20261030024759_durable_file_jobs_v1.sql');
  await db.exec(migration);
  await db.exec(await read('supabase/migrations/20261030034415_durable_worker_principal_dependencies_v1.sql'));
@@ -154,6 +158,7 @@ try {
   CREATE TRIGGER durable_real_audit_workspace_guard BEFORE INSERT OR UPDATE OR DELETE ON public.system_audit_logs FOR EACH ROW EXECUTE FUNCTION private.ws_guard_write()`);
  same(await value(db,'SELECT private.collection_piece_status_contract_valid_v1()'),true,'current real status validator accepts versioned principal dependencies');
  same(await value(db,'SELECT private.collection_piece_details_contract_valid_v1()'),true,'current real detail validator preserved');
+ if(process.env.LEOFLOW_PREVIEW_ADMISSION_FIX==='1')await db.exec(await read('supabase/migrations/20261102001500_pcp_csv_admission_parent_locks_v1.sql'));
  same(await value(db, "SELECT pg_get_functiondef('auth.uid()'::regprocedure)"), originalAuth, 'auth.uid untouched');
  await actor();
  same((await db.query('SELECT * FROM public.get_collection_piece_statuses_v1($1) ORDER BY id',[collectionSample.pieces])).rows,collectionStatusBefore,'current collection status fast path preserves physical payload');
