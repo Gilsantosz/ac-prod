@@ -1,0 +1,105 @@
+{
+  "engine": "PostgreSQL17",
+  "remote_calls": 0,
+  "production_writes": false,
+  "cases": [
+    {
+      "name": "anonymous no context valid tags",
+      "equal": true,
+      "tag_flag": true
+    },
+    {
+      "name": "headerless maintenance sees invalid tag",
+      "equal": true,
+      "tag_flag": false
+    },
+    {
+      "name": "service sees invalid tag",
+      "equal": true,
+      "tag_flag": false
+    },
+    {
+      "name": "admin sees invalid tag",
+      "equal": true,
+      "tag_flag": false
+    },
+    {
+      "name": "selected operator sees invalid tag",
+      "equal": true,
+      "tag_flag": false
+    },
+    {
+      "name": "foreign invalid tag stays outside selected scope",
+      "equal": true,
+      "tag_flag": true
+    },
+    {
+      "name": "anonymous no actor retains empty authorized scope",
+      "equal": true,
+      "tag_flag": true
+    },
+    {
+      "name": "ordinary anonymous client header",
+      "equal": true,
+      "tag_flag": true
+    },
+    {
+      "name": "fresh active profile",
+      "equal": true,
+      "tag_flag": false
+    },
+    {
+      "name": "protected headless principal retains full probe",
+      "equal": true,
+      "tag_flag": false
+    },
+    {
+      "name": "headless scope still precedes malformed header parsing",
+      "equal": true,
+      "tag_flag": false
+    },
+    {
+      "name": "view drift preserves invalid flag",
+      "equal": true,
+      "tag_flag": false
+    },
+    {
+      "name": "matcher drift preserves invalid flag",
+      "equal": true,
+      "tag_flag": false
+    },
+    {
+      "name": "inactive invalid tag is excluded",
+      "equal": true,
+      "tag_flag": true
+    }
+  ],
+  "passed": true,
+  "dependencies": [
+    {
+      "source": "f31486fed08a7402e89d4aa71b0ad273",
+      "identity": "auth.role()"
+    },
+    {
+      "source": "bb4248067dcbb8b214271be717658214",
+      "identity": "private.file_job_actor_v1()"
+    },
+    {
+      "source": "37db56c663b5bbb8fc68a82b34de25db",
+      "identity": "private.ws_matches_in_sector(uuid,text,jsonb)"
+    },
+    {
+      "source": "3cc1b6b86cdf27afea9b6b537fcaa0a9",
+      "identity": "private.ws_requested_sector()"
+    }
+  ],
+  "scale": {
+    "tags": 5000,
+    "old_ms": 700.6837730000007,
+    "new_ms": 17.118035999999847,
+    "old_actor_calls": 5001,
+    "new_actor_calls": 1,
+    "timeout_ms": 3000
+  },
+  "checks": 41
+}
