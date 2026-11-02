@@ -11,7 +11,7 @@ afterEach(() => { cleanup(); sectorRuntime.reset(); });
 function show(user = profile, onUpdate = vi.fn()) { return render(<UserList users={[user]} currentUser={{ role: 'admin' }} currentUserId="synthetic-admin" onUpdate={onUpdate} />); }
 it('hides other-sector badges and retains hidden assignments when editing a name', async () => {
   const save = vi.fn().mockResolvedValue(); show(profile, save);
-  expect(screen.getByText('Corte CS', { exact: true })).toBeVisible();
+  for (const localCell of screen.getAllByText('Corte CS', { exact: true })) expect(localCell).toBeVisible();
   expect(screen.queryByText('Corte LSM', { exact: true })).toBeNull();
   fireEvent.click(screen.getByTitle('Editar colaborador'));
   fireEvent.change(screen.getByDisplayValue('Pessoa sintética'), { target: { value: 'Nome alterado' } });
@@ -86,4 +86,20 @@ it('waits for the server and keeps the edited phone when saving fails', async ()
   await waitFor(()=>expect(screen.getByRole('alert')).toHaveTextContent('já está cadastrado'));
   expect(screen.getByLabelText('Celular de contato / Telegram (opcional)')).toHaveValue('11966666666');
   expect(screen.getByRole('button',{name:'Salvar alterações'})).toBeEnabled();
+});
+
+it('selects one account and protects the active draft until cancellation', () => {
+  const other = { ...profile, id: 'second-account', name: 'Segunda pessoa', email: 'second@example.invalid' };
+  render(<UserList users={[profile, other]} currentUser={{ role: 'admin' }} currentUserId="synthetic-admin" onUpdate={vi.fn()} />);
+  const otherAccount = screen.getByRole('button', { name: /Segunda pessoa second@example.invalid/ });
+  fireEvent.click(otherAccount);
+  expect(otherAccount).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('region', { name: 'Matriz de permissões em consulta' })).toBeVisible();
+  fireEvent.click(screen.getByTitle('Editar colaborador'));
+  fireEvent.change(screen.getByDisplayValue('Segunda pessoa'), { target: { value: 'Rascunho local' } });
+  expect(screen.getByText('Pessoa sintética', { exact: true }).closest('button')).toBeDisabled();
+  expect(screen.getByRole('textbox', { name: 'Buscar contas' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Cancelar', exact: true }));
+  expect(screen.queryByDisplayValue('Rascunho local')).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /Pessoa sintética synthetic@example.invalid/ })).toBeEnabled();
 });

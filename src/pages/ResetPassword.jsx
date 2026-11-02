@@ -9,7 +9,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Loader2, Lock, ShieldAlert, CheckCircle2, ArrowLeft } from 'lucide-react';
-import LeoLogo from '@/components/ui/LeoLogo';
+import AuthRecoveryLayout from '@/components/auth/AuthRecoveryLayout';
 
 export default function ResetPassword() {
   const navigate = useNavigate();
@@ -86,38 +86,26 @@ export default function ResetPassword() {
   };
 
   return (
-    <div className="min-h-[100dvh] w-full flex items-center justify-center p-4 sm:p-6 md:p-8 bg-slate-950 text-slate-100 relative overflow-hidden font-sans">
-      {/* Glow decorativo de fundo */}
-      <div
-        className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-[#005f2f]/20 rounded-full blur-[120px] pointer-events-none"
-        aria-hidden="true"
-      />
-
-      <main className="w-full max-w-[430px] relative z-10">
-        <div className="bg-slate-900/90 border border-slate-800 rounded-3xl p-7 sm:p-9 shadow-2xl backdrop-blur-xl space-y-6">
-
-          {/* Cabeçalho */}
-          <div className="flex flex-col items-center text-center space-y-3">
-            <LeoLogo size="lg" className="border-0 shadow-lg" />
-            <div>
-              <h1 className="text-2xl font-bold text-white tracking-tight font-display">
+    <AuthRecoveryLayout>
+        <div className="space-y-6">
+          <header>
+              <h1>
                 Nova Senha
               </h1>
-              <p className="text-xs text-slate-400 mt-1">
+              <p className="lf-auth-muted mt-2 text-xs leading-relaxed">
                 {success
                   ? 'Sua senha foi atualizada com sucesso.'
                   : 'Crie uma nova senha de acesso para sua conta no Leo Flow.'}
               </p>
-            </div>
-          </div>
+          </header>
 
-          <div className="h-px w-full bg-slate-800/80" />
+          <div className="lf-auth-divider" />
 
           {linkStatus === 'validating' ? (
             <div className="flex flex-col items-center text-center py-8 space-y-3" role="status">
-              <Loader2 className="w-8 h-8 animate-spin text-[#76FB91]" />
-              <p className="text-sm font-semibold text-slate-200">Validando seu link...</p>
-              <p className="text-xs text-slate-400">Aguarde enquanto confirmamos a solicitação com segurança.</p>
+              <Loader2 className="w-8 h-8 animate-spin" />
+              <p className="text-sm font-semibold">Validando seu link...</p>
+              <p className="lf-auth-muted text-xs">Aguarde enquanto confirmamos a solicitação com segurança.</p>
             </div>
           ) : linkStatus === 'invalid' ? (
             <div className="space-y-5">
@@ -129,21 +117,21 @@ export default function ResetPassword() {
               <button
                 type="button"
                 onClick={() => navigate('/forgot-password', { replace: true })}
-                className="w-full h-11 rounded-xl bg-[#005f2f] hover:bg-[#004a24] text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-[#005f2f]/30 active:scale-[0.98] transition-all cursor-pointer"
+                className="lf-auth-primary w-full flex items-center justify-center gap-2"
               >
                 Solicitar Novo Link
               </button>
               <button
                 type="button"
                 onClick={() => navigate('/login', { replace: true })}
-                className="w-full text-center text-xs text-slate-400 hover:text-slate-200 transition-colors"
+                className="lf-auth-link w-full text-center"
               >
                 Voltar ao login
               </button>
             </div>
           ) : success ? (
             <div className="space-y-6">
-              <div className="flex flex-col items-center text-center p-5 bg-emerald-950/40 border border-emerald-800/50 rounded-2xl space-y-2">
+              <div className="lf-auth-success flex flex-col items-center text-center space-y-2">
                 <CheckCircle2 className="w-12 h-12 text-[#76FB91] animate-in zoom-in-50 duration-300" />
                 <h2 className="text-base font-bold text-emerald-200">
                   Senha Redefinida!
@@ -156,7 +144,7 @@ export default function ResetPassword() {
               <button
                 type="button"
                 onClick={() => navigate('/login', { replace: true })}
-                className="w-full h-11 rounded-xl bg-[#005f2f] hover:bg-[#004a24] text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-[#005f2f]/30 active:scale-[0.98] transition-all cursor-pointer"
+                className="lf-auth-primary w-full flex items-center justify-center gap-2"
               >
                 <ArrowLeft className="w-4 h-4" />
                 Ir para o Login
@@ -229,14 +217,13 @@ export default function ResetPassword() {
               <button
                 type="button"
                 onClick={() => navigate('/login', { replace: true })}
-                className="w-full text-center text-xs text-slate-400 hover:text-slate-200 transition-colors pt-2 block cursor-pointer"
+                className="lf-auth-link w-full text-center pt-2 block"
               >
                 Cancelar e ir ao login
               </button>
             </form>
           )}
         </div>
-      </main>
-    </div>
+    </AuthRecoveryLayout>
   );
 }

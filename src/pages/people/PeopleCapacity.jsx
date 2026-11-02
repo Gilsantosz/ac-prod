@@ -81,9 +81,14 @@ function CapacityPage() {
       title="Capacidade e cobertura"
       description="Células, metas vigentes e equipe disponível, calculadas automaticamente para o período."
       icon={BarChart3}
+      filters={<PeopleFilters
+        filters={filters}
+        cells={getWorkspaceContext()?.cells || []}
+      />}
       workspace={workspace}
       actions={
         <>
+          {showAnalysis && <Button variant="ghost" size="sm" onClick={() => setShowAnalysis(false)}>Voltar à capacidade automática</Button>}
           {showAnalysis && data.capacity && <PeopleCapacityExport workspace={workspace} filters={filters} />}
           {showAnalysis && manageScenarios && (
             <Button
@@ -97,14 +102,12 @@ function CapacityPage() {
         </>
       }
     >
-      <PeopleFilters
-        filters={filters}
-        cells={getWorkspaceContext()?.cells || []}
-      />
+
       {analysis.isLoading && <p role="status" className="rounded-xl border p-3 text-sm">Calculando capacidade em segundo plano… Você pode continuar usando os filtros.</p>}
       {analysis.error && <div role="alert" className="rounded-xl border border-destructive/30 p-3 text-sm"><p>{analysis.error}</p><Button type="button" variant="outline" onClick={analysis.retry}>Recalcular análise</Button></div>}
+      <details className="people-secondary-section people-operational-summary" open={!showAnalysis}><summary>Equipe e capacidade automática</summary>
       {analysis.data?.impact && <PeopleControlImpact data={data} filters={filters} compact result={analysis.data.impact} />}
-      <PeoplePanel title="Capacidade automática por célula e turno" description="Capacidade nominal das metas vigentes × proporção disponível da equipe exibida. Planejamentos entram apenas na coluna de simulação.">
+      <PeoplePanel title="Capacidade automática por célula e turno" description="Capacidade nominal das metas vigentes × proporção disponível da equipe exibida. Planejamentos entram apenas na coluna de simulação." actions={<Button variant="outline" aria-expanded={showAnalysis} onClick={() => setShowAnalysis(value => !value)}>{showAnalysis ? 'Fechar análise detalhada' : 'Analisar horas, metas e modelos'}</Button>}>
         {workspace.goalsLoading && <p role="status" className="p-4 text-sm">Consultando metas vigentes…</p>}
         <PeopleTable rows={operationalRows} columns={[
           { key: 'date', label: 'Dia', render: row => civilDate(row.date) },
@@ -120,7 +123,6 @@ function CapacityPage() {
         ]} empty="Nenhuma célula cadastrada nos filtros selecionados." />
         <details className="p-4 text-xs text-muted-foreground"><summary className="cursor-pointer">Como a projeção é calculada</summary><p className="mt-2">Férias reservadas, definitivas e faltas integrais reduzem a equipe disponível. Planejamentos aparecem em uma simulação separada. A projeção proporcional considera produtividade uniforme; não substitui o modelo calibrado de horas, máquinas e competências. Uma meta não é usada como capacidade nominal. Campos sem referência permanecem sem valor.</p></details>
       </PeoplePanel>
-      <Button variant="outline" aria-expanded={showAnalysis} onClick={() => setShowAnalysis(value => !value)}>{showAnalysis ? 'Fechar análise detalhada' : 'Analisar horas, metas e modelos'}</Button>
       {showAnalysis && data.capacity && <CompletenessNotice capacity={data.capacity} />}
       <details className="rounded-xl border border-border bg-card p-4">
         <summary className="cursor-pointer font-semibold">Equipe cadastrada · {registeredTeam.length} colaboradores</summary>
@@ -129,6 +131,7 @@ function CapacityPage() {
           { key: 'name', label: 'Colaborador' }, { key: 'corporate_id', label: 'Matrícula' },
           { key: 'cell_name', label: 'Célula ou área' }, { key: 'shift', label: 'Turno' }, { key: 'planning', label: 'Escala' },
         ]} empty="Nenhum colaborador nos filtros selecionados." />
+      </details>
       </details>
       {controlError&&<p role="alert" className="text-destructive">{controlError}</p>}
       {showAnalysis && data.capacity && <><div className="people-kpis">
@@ -217,7 +220,7 @@ function CapacityPage() {
                 />
               </div>
             )}
-            <PeopleTable
+            <PeopleTable pageSize={4}
               rows={rows}
               columns={[
                 {
@@ -286,14 +289,14 @@ function CapacityPage() {
                           : "Base insuficiente"}
                       </PeopleStatus>
                       {row.issues?.length > 0 && (
-                        <p className="mt-1 max-w-56 text-xs text-muted-foreground">
+                        <details className="people-capacity-row-notes"><summary>Conferir {row.issues.length} referência(s)</summary><p className="mt-1 max-w-56 text-xs text-muted-foreground">
                           {row.issues
                             .map((item) =>
                               typeof item === "string" ? item : item.message,
                             )
                             .filter(Boolean)
                             .join("; ")}
-                        </p>
+                        </p></details>
                       )}
                     </div>
                   ),
@@ -302,6 +305,16 @@ function CapacityPage() {
               empty="Sem escala e modelo suficientes no período. Cadastre as referências e valide a fonte."
             />
           </PeoplePanel>
+          <div className="people-model-preview">
+            <PeoplePanel title="Modelos produtivos" description="Referências de produtividade e vigência" actions={<Button variant="ghost" size="sm" onClick={() => setTab('models')}>Ver modelos</Button>}>
+              {(data.capacity_models || []).slice(0, 3).map(model => <article key={model.id}><strong>{model.name || model.cell_name || 'Modelo produtivo'}</strong><p>{model.unit || 'Unidade não informada'} · {model.valid_from ? civilDate(model.valid_from) : 'Vigência a conferir'}{model.valid_to ? ` a ${civilDate(model.valid_to)}` : ''}</p></article>)}
+              {!data.capacity_models?.length && <p className="p-4 text-xs text-muted-foreground">Nenhum modelo neste setor.</p>}
+            </PeoplePanel>
+            <PeoplePanel title="Cenários de capacidade" description="Simulações preservam as referências oficiais" actions={<Button variant="ghost" size="sm" onClick={() => setTab('scenarios')}>Ver cenários</Button>}>
+              {(data.scenarios || []).slice(0, 3).map(item => <article key={item.id}><strong>{item.name}</strong><p>{item.status === 'archived' ? 'Arquivado' : item.planning_active === false ? 'Fora do planejamento' : 'Disponível para simulação'}</p></article>)}
+              {!data.scenarios?.length && <p className="p-4 text-xs text-muted-foreground">Nenhum cenário neste setor.</p>}
+            </PeoplePanel>
+          </div>
           <Notice
             title="Recomendações explicáveis"
             text="Competência ausente, equipe mínima, recurso e material podem impedir a produção. Uma autorização de acesso não comprova habilitação, e a mesma pessoa não fornece horas simultâneas a várias células."

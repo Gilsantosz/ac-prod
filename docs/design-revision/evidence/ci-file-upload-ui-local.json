@@ -1,0 +1,71 @@
+{
+  "workflow": "PCP e conciliação de arquivos",
+  "workflow_file": ".github/workflows/file-upload-ui-ci.yml",
+  "repository": "Gilsantosz/ac-prod",
+  "pr": 299,
+  "source_head": "fec62f8d0b9b2181d7393d5f3be489eedeb33326",
+  "ci_run_id": 41395831184,
+  "ci_job_id": 125116830666,
+  "ci_merge_sha": "d8d159c85707cc46c93b73880075eead6888cea1",
+  "ci_failure": {
+    "step": "Seleção conjunta, navegação, validação e conciliação",
+    "test": "renders only 50 missing image references per page while preserving all 1,000 issues",
+    "file": "src/components/promob/PcpImagesPanel.performance.test.jsx",
+    "line": 125,
+    "expected": "Imagem não selecionada: PART-50.BMP após Próximas pendências",
+    "passed": 107,
+    "failed": 1
+  },
+  "classification": "ci_failure_not_reproduced_locally",
+  "product_patch": false,
+  "assertions_weakened": false,
+  "tests_changed": false,
+  "source_files": [
+    {
+      "path": "src/components/promob/PcpImagesPanel.jsx",
+      "matches_pr_head": true,
+      "sha256": "144d26d4c4b854aabe45b384de9635656706f4ee43f1d46d9a426e84cad078e4"
+    },
+    {
+      "path": "src/components/promob/PcpImagesPanel.performance.test.jsx",
+      "matches_pr_head": true,
+      "sha256": "06dfe8ef0e3da83843a28bc97c601f898c06c77a3efb1ff142b21c317b3d3177"
+    }
+  ],
+  "local_runtime": {
+    "node": "v24.13.1",
+    "ci_node": "v22.23.4",
+    "note": "Os comandos do workflow foram reproduzidos localmente; runtime/OS diferem do runner. Esta prova não substitui o CI oficial."
+  },
+  "local_checks": [
+    {
+      "command": "npx vitest run src/components/promob/PcpImagesPanel.performance.test.jsx",
+      "passed": 11,
+      "failed": 0
+    },
+    {
+      "step": "Seleção conjunta, navegação, validação e conciliação",
+      "command": "npx vitest run src/components/promob/PcpImportTab.identification.test.jsx src/components/promob/PcpImportTab.parsing.test.jsx src/components/promob/PcpImportTab.navigation.test.jsx src/components/consultation/ExternalPackagingPanel.test.jsx src/lib/pcpUploadSelection.test.mjs src/components/ui/UploadProgress.test.jsx src/components/promob/PcpImagesPanel.performance.test.jsx src/lib/pcpDiagramClient.test.js src/lib/pcpDiagram.canvas.test.js src/components/promob/PcpImportStatus.test.jsx",
+      "passed": 108,
+      "failed": 0
+    },
+    {
+      "step": "Sessões, retomada, imagens e regras de conciliação",
+      "command": "npx vitest run src/lib/pcpImportSession.test.js src/lib/pcpImportJob.test.js src/lib/pcpImportResume.test.js src/lib/pcpImageService.scope.test.js src/lib/externalPackagingService.test.js src/lib/externalCompletionCsv.test.js src/lib/pcpImageUploadSession.test.js src/lib/pcpImportNotifications.test.js",
+      "passed": 142,
+      "failed": 0
+    },
+    {
+      "step": "Lint da interface",
+      "command": "npx eslint src/components/promob/PcpImportTab.jsx src/components/promob/PcpImagesPanel.jsx src/components/consultation/ExternalPackagingPanel.jsx --quiet",
+      "exit_code": 0
+    },
+    {
+      "step": "Correspondências e cálculos dos desenhos de referência",
+      "command": "node --test tests/pcp-images/*.test.mjs",
+      "passed": 13,
+      "failed": 0
+    }
+  ],
+  "remaining": "Reexecutar o workflow oficial no commit final; não afirmar que a falha do CI foi corrigida por alteração de produto."
+}

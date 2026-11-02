@@ -166,3 +166,25 @@ it('shows confirmed image uploads and B1 reviews separately while the next CSV i
   expect(screen.getByRole('progressbar',{name:'Conferindo bordos das imagens'})).toBeVisible();
   expect(screen.getByText(/10 \/ 10 imagens enviadas · 3 \/ 10 bordos conferidos/)).toBeVisible();
 });
+
+it.each(['completed', 'paused', 'failed'])('keeps the confirmation step for a %s import without starting a new write', status => {
+  const value = file('finished.csv');
+  mocks.store = makeStore({ status, files: [value], fileItems: [{ file: value, preview: preview({ committed: status === 'completed' }) }] });
+  renderTab();
+  const step = screen.getByRole('list', { name: 'Etapas da importação' }).querySelector('[aria-current="step"]');
+  expect(step).toHaveTextContent('Confirmar importação');
+  if (status === 'completed') expect(step).toHaveTextContent('Concluída com confirmação');
+  if (status === 'paused') expect(step).toHaveTextContent('retome para continuar');
+  if (status === 'failed') expect(step).toHaveTextContent('Confira o erro');
+  expect(mocks.store.session.start).not.toHaveBeenCalled();
+});
+
+it('does not label a new uncommitted preview complete using the previous completion state', () => {
+  const value = file('new-plan.csv');
+  mocks.store = makeStore({ status: 'completed', lastCompletion: { batches: [{ id: 'old-batch' }] }, files: [value], fileItems: [{ file: value, preview: preview({ committed: false }) }] });
+  renderTab();
+  const step = screen.getByRole('list', { name: 'Etapas da importação' }).querySelector('[aria-current="step"]');
+  expect(step).toHaveTextContent('Conferir a prévia');
+  expect(screen.queryByText('Concluída com confirmação da importação')).not.toBeInTheDocument();
+  expect(mocks.store.session.start).not.toHaveBeenCalled();
+});

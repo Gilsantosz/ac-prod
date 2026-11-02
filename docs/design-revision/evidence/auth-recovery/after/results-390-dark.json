@@ -1,0 +1,40 @@
+{
+  "phase": "after",
+  "theme": "dark",
+  "width": 390,
+  "captures": [
+    {
+      "name": "forgot-password",
+      "path": "docs/design-revision/evidence/auth-recovery/after/forgot-password-390-dark.png",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "name": "reset-invalid",
+      "path": "docs/design-revision/evidence/auth-recovery/after/reset-invalid-390-dark.png",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "name": "not-found",
+      "path": "docs/design-revision/evidence/auth-recovery/after/not-found-390-dark.png",
+      "width": 390,
+      "scrollWidth": 390
+    }
+  ],
+  "remote": [
+    {
+      "url": "https://fonts.googleapis.com/css2",
+      "method": "GET"
+    },
+    {
+      "url": "https://fonts.googleapis.com/css2",
+      "method": "GET"
+    },
+    {
+      "url": "https://fonts.googleapis.com/css2",
+      "method": "GET"
+    }
+  ],
+  "errors": []
+}

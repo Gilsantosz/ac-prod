@@ -108,6 +108,14 @@ function Planning() {
       title="Férias e planejamento"
       description="Planeje as datas, confira conflitos e encaminhe a decisão ao superior responsável."
       icon={Umbrella}
+      filters={<PeopleFilters
+        planning={!fixedRange}
+        period={!fixedRange}
+        filters={filters}
+        cells={getWorkspaceContext()?.cells || []}
+        search={search}
+        onSearch={setSearch}
+      />}
       workspace={workspace}
       actions={
         controlManage && (
@@ -121,14 +129,7 @@ function Planning() {
         )
       }
     >
-      <PeopleFilters
-        planning={!fixedRange}
-        period={!fixedRange}
-        filters={filters}
-        cells={getWorkspaceContext()?.cells || []}
-        search={search}
-        onSearch={setSearch}
-      />
+
       <div className="people-kpis people-vacation-kpis">
         <PeopleStatCard label="Colaboradores" icon={Users} value={workspace.data ? team.length : null} hint="Na equipe e busca selecionadas" />
         <PeopleStatCard label="Planejamentos" icon={CalendarDays} value={count(row => vacationMatchesTab(row, 'planning', civilToday()))} hint="No período consultado" />
@@ -157,8 +158,8 @@ function Planning() {
         ))}
       </div>
       <p className="text-sm text-muted-foreground">Planeje as datas e confira o impacto na equipe. Pendências de referência geram avisos; o superior pode aprovar em caráter emergencial quando necessário.</p>
-      {tab === 'planning' && controlManage && <PeopleVacationAutoPlanner filters={filters} onUse={suggestion => manage && suggestion.employment_id ? beginVacation({ preset: { employment_id: suggestion.employment_id, period_id: suggestion.period_id || '', start_date: suggestion.start_date, end_date: suggestion.end_date, source: 'people_auto_planner' } }) : setControlEditor({ preset: suggestion })} />}
-      {manage && <details className="rounded-xl border p-3"><summary className="cursor-pointer text-sm font-semibold">Saldos e registros anteriores</summary><div className="mt-2 flex flex-wrap gap-2"><Button variant="ghost" onClick={() => beginVacation()}>Simulação detalhada</Button><Button variant="ghost" onClick={() => setTab('periods')}>Períodos aquisitivos</Button><Button variant="ghost" onClick={() => setTab('requests')}>Solicitações anteriores</Button>{data.permissions?.manage_hr_records && <Button variant="ghost" onClick={() => setSourceExpanded(value => !value)}>Planos importados sem data</Button>}</div></details>}
+
+
       {tab === 'planning' && manage && undated.map(plan => {
         const person = data.employees?.find(e => e.corporate_id === plan.corporate_id);
         const employment = data.employments?.find(e => e.employee_id === person?.id);
@@ -363,6 +364,8 @@ function Planning() {
           />
         </PeoplePanel>
       )}
+      {tab === 'planning' && controlManage && <PeopleVacationAutoPlanner filters={filters} onUse={suggestion => manage && suggestion.employment_id ? beginVacation({ preset: { employment_id: suggestion.employment_id, period_id: suggestion.period_id || '', start_date: suggestion.start_date, end_date: suggestion.end_date, source: 'people_auto_planner' } }) : setControlEditor({ preset: suggestion })} />}
+      {manage && <details className="rounded-xl border p-3"><summary className="cursor-pointer text-sm font-semibold">Saldos e registros anteriores</summary><div className="mt-2 flex flex-wrap gap-2"><Button variant="ghost" onClick={() => beginVacation()}>Simulação detalhada</Button><Button variant="ghost" onClick={() => setTab('periods')}>Períodos aquisitivos</Button><Button variant="ghost" onClick={() => setTab('requests')}>Solicitações anteriores</Button>{data.permissions?.manage_hr_records && <Button variant="ghost" onClick={() => setSourceExpanded(value => !value)}>Planos importados sem data</Button>}</div></details>}
       {controlEditor && controlManage && <PeopleControlVacationEditor workspace={workspace} {...controlEditor} onSaved={savedSchedule} onClose={() => setControlEditor(null)} />}
       {sharing && <PeopleVacationShare schedule={sharing} onClose={() => setSharing(null)} />}
       {vacationEditor && (workspace.isLoading || data.control_mode ? <p role="status">Carregando referências e saldos para o planejamento…</p> : manage && <PeopleVacationWorkflowEditor key={vacationEditor.record?.id || 'new'} {...vacationEditor} record={data.vacations?.find(row => row.id === vacationEditor.record?.id) || vacationEditor.record} workspace={workspace} filters={filters} onClose={() => setVacationEditor(null)} onSaved={row => { const counted = ['approved', 'in_progress', 'completed'].includes(row.status); filters.setFilters({ tab: counted ? 'approved' : 'planning', ...(row.start_date < filters.from || row.end_date > filters.to ? { year: '', from: row.start_date, to: row.end_date } : {}) }); setSavedMessage(counted ? row.approval_kind === 'emergency' ? 'Férias aprovadas em caráter emergencial no controle visual.' : 'Férias aprovadas no controle visual.' : 'Planejamento salvo.'); }} />)}

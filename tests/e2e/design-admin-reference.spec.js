@@ -12,6 +12,8 @@ const FROM = '2026-11-01', TO = '2026-12-31';
 const permissions = { view_capacity: true, manage_hr_records: true, manage_schedules: true, manage_vacations: true, approve_vacations: true };
 
 async function fixture(page, theme) {
+  await page.addInitScript(() => localStorage.setItem('leoflow:operators-view', 'list'));
+  await page.routeWebSocket(/ws:\/\/127\.0\.0\.1:4174\//, () => {});
   await page.addInitScript(value => localStorage.setItem('theme', value), theme);
   const state = await pcpFixture(page);
   const writes = [];
@@ -49,9 +51,10 @@ for (const config of [{ theme: 'light', width: 1440, height: 1000 }, { theme: 'd
     test.setTimeout(90000);
     await page.setViewportSize(config);
     const { writes } = await fixture(page, config.theme);
-    await mkdir('docs/design/evidence', { recursive: true });
+    const evidenceDirectory = process.env.DESIGN_ADMIN_EVIDENCE_DIR || 'docs/design/evidence';
+    await mkdir(evidenceDirectory, { recursive: true });
     await page.goto('operadores');
-    await page.getByRole('button', { name: 'Editar', exact: true }).first().click();
+    await page.getByRole('button', { name: 'Editar Pessoa sintética de design', exact: true }).click();
     const editor = page.getByRole('dialog', { name: 'Editar Operador' });
     await expect(editor.getByText('Dados de acesso e jornada')).toBeVisible();
     await expect(editor.getByLabel('Empresa', { exact: true })).toHaveValue(EMPLOYER);
@@ -70,7 +73,7 @@ for (const config of [{ theme: 'light', width: 1440, height: 1000 }, { theme: 'd
     const bounds = await editor.boundingBox();
     expect(bounds.x).toBeGreaterThanOrEqual(0);
     expect(bounds.width).toBeLessThanOrEqual(config.width);
-    await page.screenshot({ path: `docs/design/evidence/operator-${config.theme}-${config.width}.png`, fullPage: true });
+    await page.screenshot({ path: `${evidenceDirectory}/operator-${config.theme}-${config.width}.png`, fullPage: true });
     await editor.getByRole('button', { name: 'Cancelar', exact: true }).click();
 
     await page.goto(`ferias?from=${FROM}&to=${TO}&tab=planning`);
@@ -81,7 +84,7 @@ for (const config of [{ theme: 'light', width: 1440, height: 1000 }, { theme: 'd
     const vacation = page.getByRole('dialog', { name: 'Aprovar e lançar férias', exact: true });
     await expect(vacation.getByRole('region', { name: 'Simulação de férias' })).toContainText('1 antes → 1 com esta proposta');
     await expect(vacation.getByRole('button', { name: 'Continuar para confirmação', exact: true })).toBeEnabled();
-    await page.screenshot({ path: `docs/design/evidence/vacation-approval-${config.theme}-${config.width}.png`, fullPage: true });
+    await page.screenshot({ path: `${evidenceDirectory}/vacation-approval-${config.theme}-${config.width}.png`, fullPage: true });
     await vacation.getByRole('button', { name: 'Fechar', exact: true }).click();
 
     await page.goto(`ausencias?from=${FROM}&to=${TO}`);
@@ -90,7 +93,7 @@ for (const config of [{ theme: 'light', width: 1440, height: 1000 }, { theme: 'd
     await expect(page).toHaveURL(new RegExp(`employee=${PERSON}`));
     await expect(page.locator('.people-kpi').filter({ hasText: 'Ocorrências cadastradas' }).locator('strong')).toHaveText('1');
     await expect(page.getByText('Outra pessoa sintética', { exact: true }).filter({ visible: true })).toHaveCount(0);
-    await page.screenshot({ path: `docs/design/evidence/absence-${config.theme}-${config.width}.png`, fullPage: true });
+    await page.screenshot({ path: `${evidenceDirectory}/absence-${config.theme}-${config.width}.png`, fullPage: true });
 
     await page.goto('setores');
     await page.getByRole('textbox', { name: 'Buscar setores', exact: true }).fill('Corte LSM');
@@ -98,7 +101,7 @@ for (const config of [{ theme: 'light', width: 1440, height: 1000 }, { theme: 'd
     await expect(page.getByRole('button', { name: 'Editar setor CS', exact: true })).toHaveCount(0);
     await page.getByRole('button', { name: 'Lista', exact: true }).click();
     await expect(page.getByRole('region', { name: 'Lista de setores' })).toContainText('LSM');
-    await page.screenshot({ path: `docs/design/evidence/sectors-${config.theme}-${config.width}.png`, fullPage: true });
+    await page.screenshot({ path: `${evidenceDirectory}/sectors-${config.theme}-${config.width}.png`, fullPage: true });
     expect(writes).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });

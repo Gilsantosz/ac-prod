@@ -76,7 +76,7 @@ function Configuration({ providedWorkspace }) {
       </Notice>
     );
   return (
-    <div className="space-y-5">
+    <div className="people-reference-configuration space-y-5">
       <div>
         <h2 className="flex items-center gap-2 text-lg font-bold">
           <Users className="size-5 text-blue-600" />
@@ -92,9 +92,6 @@ function Configuration({ providedWorkspace }) {
           title="Autorização específica de RH necessária"
           text="A gestão de cadastros laborais e a homologação exigem a permissão de RH. Ser administrador não atribui essa finalidade automaticamente."
         />
-      )}
-      {data.permissions?.manage_configuration && (
-        <ConfigurationControls key={scope?.generation} workspace={workspace} />
       )}
       <PeoplePanel
         title="Empregadores e estabelecimentos"
@@ -149,6 +146,7 @@ function Configuration({ providedWorkspace }) {
           ]}
         />
       </PeoplePanel>
+      <div className="people-reference-configuration-grid">
       <PeoplePanel
         title="Calendários aplicáveis"
         description="Datas de trabalho, feriados e repousos são cadastrados explicitamente. A escala industrial não substitui o calendário individual."
@@ -315,6 +313,10 @@ function Configuration({ providedWorkspace }) {
           ]}
         />
       </PeoplePanel>
+      {data.permissions?.manage_configuration && (
+        <ConfigurationControls key={scope?.generation} workspace={workspace} />
+      )}
+      </div>
       {editor?.entity === "calendar" && hr ? (
         <PeopleCalendarEditor
           key={editor.record?.id || "new"}

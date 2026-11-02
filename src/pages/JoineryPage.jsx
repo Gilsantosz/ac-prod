@@ -1,13 +1,14 @@
-import PageHeader from '@/components/ui/PageHeader';
+import { ReferencePageHeader as PageHeader } from '@/components/design/ReferencePage';
 import JoineryWorkbench from '@/components/traceability/JoineryWorkbench';
 import { Hammer } from 'lucide-react';
+import '@/styles/operations-admin.css';
 
 export default function JoineryPage() {
   return (
-    <div className="p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto space-y-5 sm:space-y-6">
+    <div className="reference-page reference-joinery p-4 sm:p-6 max-w-[1700px] mx-auto space-y-4">
       <PageHeader
         title="Marcenaria"
-        subtitle="Consulta de peças, status e andamento produtivo."
+        description="Consulta de peças, status e andamento produtivo."
         icon={Hammer}
       />
       <JoineryWorkbench />

@@ -1,0 +1,117 @@
+/* People and administration composition: scoped to these workspaces, never detail portals. */
+.leoflow-workspace .people-reference-page { gap: 14px; }
+.leoflow-workspace .people-reference-page > .lf-reference-header { margin-bottom: 0; }
+.leoflow-workspace .people-reference-page .people-module-nav { margin: 0; padding: 0; border: 0; gap: 5px; }
+.leoflow-workspace .people-reference-page .people-module-nav a { padding: 6px 11px; font-size: 11px; border-radius: 6px; }
+.leoflow-workspace .people-reference-page .people-page-meta { padding: 0 2px; font-size: 10px; }
+.leoflow-workspace .people-reference-page .people-filters { padding: 12px 14px; gap: 10px; grid-template-columns: repeat(4,minmax(0,1fr)) auto; background: hsl(var(--card)); border: 1px solid hsl(var(--border)); border-radius: 10px; }
+.leoflow-workspace .people-reference-page .people-filters label { font-size: 10px; margin-bottom: 5px; }
+.leoflow-workspace .people-reference-page .people-field { min-height: 34px; height: 34px; font-size: 11px; border-radius: 6px; }
+.leoflow-workspace .people-reference-page .people-kpis { gap: 12px; }
+.leoflow-workspace .people-reference-page .people-kpi { padding: 14px 16px; gap: 11px; border-radius: 10px; min-height: 97px; position: relative; overflow: hidden; }
+.leoflow-workspace .people-reference-page .people-kpi::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: #0866ff; }
+.leoflow-workspace .people-reference-page .people-kpi:nth-child(2)::before { background: #8b5cf6; }
+.leoflow-workspace .people-reference-page .people-kpi:nth-child(3)::before { background: #f59e0b; }
+.leoflow-workspace .people-reference-page .people-kpi:nth-child(4)::before { background: #10b981; }
+.leoflow-workspace .people-reference-page .people-kpi:nth-child(5)::before { background: #06b6d4; }
+.leoflow-workspace .people-reference-page .people-kpi > span { width: 35px; height: 35px; border-radius: 9px; }
+.leoflow-workspace .people-reference-page .people-kpi strong { font-size: 27px; line-height: 1.15; }
+.leoflow-workspace .people-reference-page .people-kpi-label { font-size: 11px; }
+.leoflow-workspace .people-reference-page .people-kpi small { font-size: 10px; margin-top: 4px; }
+.leoflow-workspace .people-reference-page .people-panel { border-radius: 10px; overflow: hidden; }
+.leoflow-workspace .people-reference-page .people-panel-heading { padding: 13px 15px; gap: 12px; }
+.leoflow-workspace .people-reference-page .people-panel-heading h2 { font-size: 14px; }
+.leoflow-workspace .people-reference-page .people-panel-heading p { font-size: 10px; margin-top: 3px; }
+.leoflow-workspace .people-reference-page .people-tabs { padding: 0 8px; border-bottom: 1px solid hsl(var(--border)); background: transparent; gap: 15px; border-radius: 0; }
+.leoflow-workspace .people-reference-page .people-tabs button { border-radius: 0; padding: 10px 4px; border: 0; border-bottom: 2px solid transparent; font-size: 11px; white-space: nowrap; }
+.leoflow-workspace .people-reference-page .people-tabs button[aria-selected=true] { color: hsl(var(--primary)); background: transparent; border-bottom-color: hsl(var(--primary)); box-shadow: none; }
+.leoflow-workspace .people-reference-page table th { font-size: 10px; padding: 10px 12px; white-space: nowrap; }
+.leoflow-workspace .people-reference-page table td { font-size: 11px; padding: 11px 12px; }
+.people-summary-columns { display: grid; grid-template-columns: 1.15fr 1fr; gap: 14px; align-items: start; }
+.leoflow-workspace .people-reference-page .people-summary-columns .people-panel-heading { min-height: 75px; }
+.people-secondary-section, .leoflow-workspace .people-reference-page > details { border: 1px solid hsl(var(--border)); border-radius: 9px; background: hsl(var(--card)); padding: 0; }
+.people-secondary-section > summary, .leoflow-workspace .people-reference-page > details > summary { padding: 13px 16px; cursor: pointer; font-size: 12px; font-weight: 650; }
+.people-secondary-section[open] > :not(summary) { margin: 12px; }
+.leoflow-workspace .people-analysis-summary { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.leoflow-workspace .people-analysis-summary > section { min-width: 0; border: 1px solid hsl(var(--border)); border-radius: 10px; background: hsl(var(--card)); padding: 14px; }
+.leoflow-workspace .people-analysis-summary .people-decision-section-title { margin: 0 0 12px; align-items: center; }
+.leoflow-workspace .people-analysis-summary .people-decision-section-title h2 { font-size: 14px; }
+.leoflow-workspace .people-analysis-summary .people-decision-source-caption { font-size: 9px; }
+.leoflow-workspace .people-analysis-summary .people-decision-registry { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
+.leoflow-workspace .people-analysis-summary .people-decision-registry-card { border: 0; border-radius: 6px; padding: 7px; gap: 7px; background: transparent; }
+.leoflow-workspace .people-analysis-summary .people-registry-icon { width: 29px; height: 29px; border-radius: 7px; }
+.leoflow-workspace .people-analysis-summary .people-registry-content h3 { font-size: 10px; min-height: 26px; line-height: 1.25; }
+.leoflow-workspace .people-analysis-summary .people-registry-content strong { font-size: 22px; line-height: 1.2; }
+.leoflow-workspace .people-analysis-summary .people-decision-badge { font-size: 8px; padding: 2px 4px; }
+.leoflow-workspace .people-analysis-summary .people-decision-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
+.leoflow-workspace .people-analysis-summary .people-decision-card { padding: 8px; border: 0; border-radius: 6px; background: hsl(var(--muted)/.35); box-shadow: none; }
+.leoflow-workspace .people-analysis-summary .people-decision-card > div:first-child { flex-wrap: wrap; gap: 5px; }
+.leoflow-workspace .people-analysis-summary .people-decision-card h3 { font-size: 10px; }
+.leoflow-workspace .people-analysis-summary .people-decision-visual { width: 25px; height: 25px; }
+.leoflow-workspace .people-analysis-summary .people-decision-value { margin-top: 7px; font-size: 23px; }
+.leoflow-workspace .people-analysis-summary .people-decision-hint { font-size: 9px; line-height: 1.4; }
+.leoflow-workspace .people-analysis-summary .people-decision-footer { font-size: 9px; margin-top: 8px; padding-top: 6px; }
+.leoflow-workspace .people-reference-page .people-charts-grid { grid-template-columns: 1fr 1fr 1.35fr; gap: 14px; }
+.leoflow-workspace .people-reference-page .people-chart-links { font-size: 9px; padding: 8px 12px; gap: 6px; }
+.people-status-donut { display: grid; grid-template-columns: minmax(115px,1fr) 1fr; align-items: center; padding: 0 12px; }
+.people-status-donut-chart { position: relative; min-width: 0; }
+.people-donut-total { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); display: flex; flex-direction: column; align-items: center; pointer-events: none; }
+.people-donut-total strong { font-size: 24px; font-weight: 750; }
+.people-donut-total span { font-size: 9px; color: hsl(var(--muted-foreground)); }
+.people-status-legend { display: grid; gap: 10px; }
+.people-status-legend a { display: flex; align-items: center; gap: 6px; font-size: 10px; }
+.people-status-legend i { width: 7px; height: 7px; border-radius: 50%; }
+.people-status-legend a strong { margin-left: auto; }
+.people-absence-metrics { display: grid; grid-template-columns: 1fr 1fr 2fr; gap: 12px; }
+.people-hours-panel { border: 1px solid hsl(var(--border)); border-radius: 10px; background: hsl(var(--card)); padding: 13px 16px; }
+.people-hours-panel header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.people-hours-panel h2 { font-size: 12px; font-weight: 650; }
+.people-hours-values { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 12px; }
+.people-hours-values p { font-size: 10px; color: hsl(var(--muted-foreground)); }
+.people-hours-values strong { display: block; font-size: 24px; color: hsl(var(--foreground)); }
+.people-model-preview { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.people-model-preview article { padding: 12px 16px; border-bottom: 1px solid hsl(var(--border)); font-size: 12px; }
+.people-model-preview article p { margin-top: 4px; color: hsl(var(--muted-foreground)); font-size: 10px; }
+@media(max-width: 1100px) { .people-summary-columns { grid-template-columns: 1fr; } .leoflow-workspace .people-reference-page .people-charts-grid { grid-template-columns: 1fr 1fr; } .leoflow-workspace .people-reference-page .people-charts-grid > :last-child { grid-column: 1/-1; } .leoflow-workspace .people-analysis-summary { grid-template-columns: 1fr; } }
+@media(max-width: 640px) { .leoflow-workspace .people-reference-page .people-filters { grid-template-columns: repeat(2,minmax(0,1fr)); } .leoflow-workspace .people-reference-page .people-kpi { padding: 11px; min-height: 105px; align-items: flex-start; gap: 7px; } .leoflow-workspace .people-reference-page .people-kpi strong { font-size: 24px; } .leoflow-workspace .people-reference-page .people-kpi > span { width: 27px; height: 27px; } .leoflow-workspace .people-reference-page .people-kpi-label { font-size: 10px; } .leoflow-workspace .people-reference-page .people-charts-grid, .people-model-preview { grid-template-columns: 1fr; } .leoflow-workspace .people-reference-page .people-tabs { overflow-x: auto; } .leoflow-workspace .people-analysis-summary .people-decision-grid,.leoflow-workspace .people-analysis-summary .people-decision-registry { grid-template-columns: repeat(2,minmax(0,1fr)); } .people-absence-metrics { grid-template-columns: 1fr 1fr; } .people-hours-panel { grid-column: 1/-1; } .leoflow-workspace .people-reference-page .people-panel-heading { flex-wrap: wrap; } }
+.people-reference-configuration-grid { display: grid; grid-template-columns: 1fr 1.2fr .9fr; gap: 14px; align-items: start; }
+.people-planner-result-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+.people-planner-result-columns > div { border: 1px solid hsl(var(--border)); border-radius: 8px; background: hsl(var(--card)); padding: 12px; }
+.people-planner-result-columns article { border-radius: 7px; }
+.leoflow-workspace .people-reference-page .people-calendar-toolbar { padding: 11px 14px; border: 1px solid hsl(var(--border)); background: hsl(var(--card)); border-radius: 9px; }
+@media(max-width:1100px) { .people-reference-configuration-grid { grid-template-columns: 1fr; } }
+@media(max-width:640px) { .people-planner-result-columns { grid-template-columns: 1fr; } }
+
+.leoflow-workspace .people-reference-page { display: flex; flex-direction: column; gap: 12px; padding: 4px; }
+.leoflow-workspace .people-reference-page > :not([hidden]) ~ :not([hidden]) { margin-top: 0; margin-bottom: 0; }
+.leoflow-workspace .people-reference-page .lf-reference-header { align-items: center; }
+.leoflow-workspace .people-reference-page .lf-reference-heading { max-width: 470px; }
+.leoflow-workspace .people-reference-page .lf-reference-heading h1 { font-size: 27px; }
+.leoflow-workspace .people-reference-page .lf-reference-description { font-size: 11px; }
+.leoflow-workspace .people-reference-page .lf-reference-header-controls { max-width: 760px; flex: 1; }
+.leoflow-workspace .people-reference-page .lf-reference-filters { width: 100%; justify-content: flex-end; }
+.leoflow-workspace .people-reference-page .lf-reference-filters .people-filters { grid-template-columns: repeat(4,minmax(0,1fr)) auto; padding: 0; border: 0; background: transparent; box-shadow: none; width: 100%; gap: 8px; }
+.leoflow-workspace .people-reference-page .lf-reference-filters .people-field { font-size: 10px; height: 32px; min-height: 32px; }
+.leoflow-workspace .people-reference-page .lf-reference-filters button { font-size: 10px; height: 32px; }
+.leoflow-workspace .people-reference-page .lf-reference-actions button { font-size: 11px; height: 33px; }
+.leoflow-workspace .people-reference-page .people-workspace-navigation { background: transparent; border: 0; }
+.leoflow-workspace .people-reference-page .people-workspace-navigation > summary { display: flex; align-items: center; gap: 10px; color: hsl(var(--muted-foreground)); padding: 2px 0; font-size: 10px; list-style: none; cursor: pointer; }
+.leoflow-workspace .people-reference-page .people-workspace-navigation > summary::before { content: '›'; color: hsl(var(--primary)); font-size: 16px; line-height: 1; }
+.leoflow-workspace .people-reference-page .people-workspace-navigation[open] > summary::before { transform: rotate(90deg); }
+.leoflow-workspace .people-reference-page .people-workspace-navigation > summary span { margin-left: auto; font-weight: 400; font-size: 9px; }
+.leoflow-workspace .people-reference-page .people-workspace-navigation[open] { border: 1px solid hsl(var(--border)); background: hsl(var(--card)); padding: 9px; }
+.leoflow-workspace .people-reference-page .people-workspace-navigation .people-module-nav a { min-height: 31px; }
+.leoflow-workspace .people-reference-page .people-kpi { min-height: 90px; }
+.leoflow-workspace .people-reference-page .people-tabs { background: transparent; border-radius: 0; box-shadow: none; padding: 0; }
+.leoflow-workspace .people-reference-page .people-tabs button { min-height: 33px; border-radius: 5px 5px 0 0; }
+.leoflow-workspace .people-reference-page .people-tabs button[aria-selected=true] { background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); }
+@media(max-width:1050px) { .leoflow-workspace .people-reference-page .lf-reference-header-controls { max-width: none; flex-basis: 100%; } }
+@media(max-width:640px) { .leoflow-workspace .people-reference-page .lf-reference-filters .people-filters { grid-template-columns: repeat(2,minmax(0,1fr)); } .leoflow-workspace .people-reference-page .lf-reference-heading h1 { font-size: 23px; } }
+
+.leoflow-workspace .people-reference-page .people-tabs { flex-wrap: nowrap; overflow-x: auto; width: 100%; }
+.leoflow-workspace .people-reference-page .people-tabs button { flex: 0 0 auto; padding-inline: 12px; }
+.leoflow-workspace .people-reference-page .people-absence-metrics .people-kpi { min-height: 98px; }
+
+.people-capacity-row-notes { margin-top: 5px; max-width: 220px; }
+.people-capacity-row-notes > summary { cursor: pointer; color: hsl(var(--primary)); font-size: 9px; }
+.people-capacity-row-notes p { line-height: 1.6; }

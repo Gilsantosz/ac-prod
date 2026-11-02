@@ -97,7 +97,7 @@ export default function ManualProductionImport({ report, sectorName, onApply, on
   const dateMismatch = !onRegister && analysis?.date && analysis.date !== report.date;
   return <section className="min-w-0 rounded-xl border border-border" aria-label="Importar produção de imagem ou mensagem">
     <Button type="button" variant="ghost" className="h-auto w-full justify-start whitespace-normal p-3 text-left" aria-expanded={open} disabled={disabled || busy} onClick={() => { if (open) controller.current?.abort(); setOpen(value => !value); }}><ImagePlus className="mr-2 size-5 shrink-0" />Importar imagem ou mensagem</Button>
-    {open && <div className="min-w-0 space-y-4 border-t p-3 sm:p-4">
+    {open && <div className="manual-import-columns border-t p-3 sm:p-4"><div className="manual-import-source"><h3 className="mb-3 font-bold">1. Origem da informação</h3>
       <p className="text-sm text-muted-foreground">{onRegister ? 'Escolha uma foto/print: o sistema identifica e registra automaticamente a produção na data e nos turnos informados na imagem. Preenche somente o que ainda não foi lançado; turnos já registrados são preservados. Se algum dado precisar de correção, confira abaixo antes de registrar.' : 'Escolha uma foto/print da produção ou cole a mensagem. A leitura da imagem acontece neste aparelho. Confira os dados antes de preencher; o registro é feito pelo botão Salvar / atualizar relatório.'}</p>
       <fieldset disabled={disabled || busy} className="grid gap-2 sm:grid-cols-2 disabled:opacity-60">
         <label className="flex min-h-11 cursor-pointer items-center justify-center rounded-lg border p-3 text-sm font-semibold focus-within:ring-2 focus-within:ring-ring"><ImagePlus className="mr-2 size-4" />Escolher imagem / galeria<input className="sr-only" type="file" accept="image/jpeg,image/png,image/webp,image/bmp" aria-label="Imagem da produção manual" onChange={chooseImage} /></label>
@@ -114,6 +114,7 @@ export default function ManualProductionImport({ report, sectorName, onApply, on
       </div>
       {status && <p role="status" className="flex items-center gap-2 text-sm">{busy && <Loader2 className="size-4 shrink-0 animate-spin" />}{status}</p>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      </div><div className="manual-import-review"><h3 className="mb-3 font-bold">2. Confira os dados reconhecidos</h3>{!analysis && <p className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground">Escolha uma imagem ou analise uma mensagem para conferir os itens, as quantidades e as ausências reconhecidas.</p>}
       {analysis && <div className="min-w-0 space-y-3 rounded-xl border p-3" role="region" aria-label="Conferir produção reconhecida">
         <h3 className="font-semibold">Confira os dados reconhecidos</h3>
         {onRegister ? <label className="block text-sm font-semibold">Data da produção<Input type="date" aria-label="Data da produção reconhecida" value={analysis.date || ''} disabled={disabled || busy} onChange={event => setAnalysis(old => ({ ...old, date: event.target.value }))} /><span className="font-normal text-xs text-muted-foreground">{analysis.date ? 'O registro será feito nesta data, mesmo que outro dia esteja aberto no Resumo Diário.' : 'A imagem não informou uma data. Selecione o dia da produção.'}</span></label> : <p className="text-sm">Data do relatório: <strong>{report.date.split('-').reverse().join('/')}</strong>{analysis.date && ` · Data encontrada: ${analysis.date.split('-').reverse().join('/')}`}</p>}
@@ -154,7 +155,7 @@ export default function ManualProductionImport({ report, sectorName, onApply, on
           <label className="block text-xs">Justificativa informada<Input aria-label={`Justificativa da ausência reconhecida ${index + 1}`} value={item.reason} onChange={event => changeAbsence(item.id, { reason: event.target.value })} /></label>
         </fieldset>)}
         {!onRegister && <Button type="button" className="h-auto min-h-11 w-full whitespace-normal sm:w-auto" disabled={disabled || busy || (analysis.date && analysis.date !== report.date) || Boolean(analysis.errors.length) || !selectedCount} onClick={apply}>Preencher relatório com {selected.length} quantidade(s){selectedCount > selected.length ? ' e ocorrências' : ''}</Button>}
-      </div>}
+      </div>}</div>
     </div>}
   </section>;
 }

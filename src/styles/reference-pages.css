@@ -1,0 +1,59 @@
+.lf-reference-page { display: flex; min-width: 0; flex-direction: column; gap: 16px; width: 100%; padding: 20px; }
+.lf-reference-header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px 20px; padding: 2px 0 4px; }
+.lf-reference-heading { display: flex; min-width: 0; align-items: flex-start; gap: 12px; }
+.lf-reference-heading-icon { display: grid; width: 42px; height: 42px; flex: none; place-items: center; color: hsl(var(--foreground)); background: hsl(var(--card)); border: 1px solid hsl(var(--border) / .65); border-radius: 11px; box-shadow: 0 1px 4px #17294b06; }
+.lf-reference-heading-icon > svg { width: 23px; height: 23px; }
+.lf-reference-eyebrow { margin: 0 0 2px; color: hsl(var(--muted-foreground)); font-size: 10px; line-height: 1.2; font-weight: 650; letter-spacing: .065em; text-transform: uppercase; }
+.lf-reference-heading h1 { margin: 0; font-size: clamp(23px, 2.05vw, 31px); font-weight: 800; line-height: 1.12; letter-spacing: -.035em; }
+.lf-reference-description { margin: 5px 0 0; color: hsl(var(--muted-foreground)); font-size: 12px; line-height: 1.45; }
+.lf-reference-header-controls { display: flex; min-width: 0; flex-wrap: wrap; justify-content: flex-end; align-items: flex-start; gap: 10px; }
+.lf-reference-filters, .lf-reference-actions, .lf-reference-panel-actions { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 8px; }
+.lf-reference-header-extra { flex-basis: 100%; min-width: 0; }
+.lf-reference-header :is(button, input, select, [role="combobox"]), .lf-reference-toolbar :is(button, input, select, [role="combobox"]) { border-radius: 8px; }
+.lf-reference-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 10px; }
+.lf-reference-metric { --metric-color: 217 100% 52%; display: flex; min-width: 0; gap: 11px; border: 1px solid hsl(var(--border) / .6); border-radius: 11px; background: hsl(var(--card)); padding: 14px; }
+.lf-reference-metric[data-tone="green"] { --metric-color: 153 73% 39%; }
+.lf-reference-metric[data-tone="cyan"] { --metric-color: 193 92% 43%; }
+.lf-reference-metric[data-tone="violet"] { --metric-color: 265 90% 62%; }
+.lf-reference-metric[data-tone="amber"] { --metric-color: 36 100% 48%; }
+.lf-reference-metric[data-tone="rose"] { --metric-color: 345 91% 58%; }
+.lf-reference-metric[data-tone="slate"] { --metric-color: 215 20% 50%; }
+.lf-reference-metric-icon { display: grid; flex: none; width: 36px; height: 36px; place-items: center; border-radius: 10px; background: hsl(var(--metric-color) / .1); color: hsl(var(--metric-color)); }
+.lf-reference-metric-icon > svg { width: 21px; height: 21px; }
+.lf-reference-metric-content { min-width: 0; flex: 1; }
+.lf-reference-metric-label { margin: 0; color: hsl(var(--foreground)); font-size: 11px; line-height: 1.35; font-weight: 650; }
+.lf-reference-metric-value { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px; margin-top: 5px; color: hsl(var(--foreground)); font-size: 29px; line-height: 1.08; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -.035em; }
+.lf-reference-metric-value > span { color: hsl(var(--muted-foreground)); font-size: 11px; line-height: 1.4; font-weight: 500; letter-spacing: 0; }
+.lf-reference-metric-caption { margin: 5px 0 0; color: hsl(var(--muted-foreground)); font-size: 10px; line-height: 1.35; }
+.lf-reference-panel { min-width: 0; overflow: hidden; border: 1px solid hsl(var(--border) / .6); border-radius: 11px; background: hsl(var(--card)); }
+.lf-reference-panel-header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 14px 15px 10px; }
+.lf-reference-panel-header h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; line-height: 1.25; font-weight: 750; letter-spacing: -.025em; }
+.lf-reference-panel-header h2 > svg { width: 18px; height: 18px; color: hsl(var(--primary)); flex: none; }
+.lf-reference-panel-header p { margin: 5px 0 0; color: hsl(var(--muted-foreground)); font-size: 11px; line-height: 1.4; }
+.lf-reference-panel-content { min-width: 0; padding: 0 15px 15px; }
+.lf-reference-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; padding: 12px; border: 1px solid hsl(var(--border) / .6); border-radius: 10px; background: hsl(var(--card)); }
+.lf-reference-columns { display: grid; min-width: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.lf-reference-tabs { display: flex; width: 100%; height: auto; min-height: 36px; justify-content: flex-start; gap: 3px; overflow-x: auto; border: 1px solid hsl(var(--border) / .65); border-radius: 9px; background: hsl(var(--card)); padding: 3px; }
+.lf-reference-tabs > [role="tab"] { flex: none; min-height: 31px; border-radius: 7px; padding: 6px 14px; font-size: 12px; }
+.lf-reference-tabs > [role="tab"][data-state="active"] { color: white; background: hsl(var(--primary)); box-shadow: 0 1px 4px hsl(var(--primary) / .18); }
+.lf-reference-table-wrap { min-width: 0; overflow-x: auto; border: 1px solid hsl(var(--border) / .65); border-radius: 9px; background: hsl(var(--card)); }
+.lf-reference-table-wrap table { width: 100%; font-size: 12px; }
+.lf-reference-table-wrap th { height: 36px; padding: 8px 12px; background: hsl(var(--secondary) / .65); font-size: 11px; font-weight: 650; white-space: nowrap; }
+.lf-reference-table-wrap td { padding: 9px 12px; }
+:root.dark .lf-reference-metric[data-tone="green"] { --metric-color: 153 68% 54%; }
+:root.dark .lf-reference-metric[data-tone="amber"] { --metric-color: 40 98% 61%; }
+@media (max-width: 767px) {
+  .lf-reference-page { gap: 12px; padding: 12px; }
+  .lf-reference-header { gap: 12px; }
+  .lf-reference-heading { gap: 9px; }
+  .lf-reference-heading-icon { width: 36px; height: 36px; border-radius: 9px; }
+  .lf-reference-heading-icon > svg { width: 20px; height: 20px; }
+  .lf-reference-header-controls, .lf-reference-filters { width: 100%; justify-content: flex-start; }
+  .lf-reference-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .lf-reference-metric { padding: 11px; gap: 8px; }
+  .lf-reference-metric-icon { width: 29px; height: 29px; border-radius: 8px; }
+  .lf-reference-metric-icon > svg { width: 17px; height: 17px; }
+  .lf-reference-metric-value { font-size: 25px; }
+  .lf-reference-columns { grid-template-columns: minmax(0, 1fr); }
+  .lf-reference-toolbar { gap: 8px; padding: 10px; }
+}

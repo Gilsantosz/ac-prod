@@ -28,6 +28,8 @@ import {
 
 import { CellIcon, ShiftLabel } from '@/components/daily/DailyTableElements';
 import PeopleCoverageSummary from '@/components/people/PeopleCoverageSummary';
+import { ReferenceMetric } from '@/components/design/ReferencePage';
+import '@/components/users/adminDesignRevision.css';
 import OperatorList from '@/components/operators/OperatorList';
 import { availableEmployeeCandidates, employeeOperatorPrefill } from '@/lib/peopleOperatorLink';
 import {
@@ -71,7 +73,7 @@ export default function Operators() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(12);
-  const [view, setView] = useState(() => { try { return localStorage.getItem('leoflow:operators-view') === 'list' ? 'list' : 'cards'; } catch { return 'cards'; } });
+  const [view, setView] = useState(() => { try { return localStorage.getItem('leoflow:operators-view') === 'cards' ? 'cards' : 'list'; } catch { return 'list'; } });
   const selectView = value => { setView(value); try { localStorage.setItem('leoflow:operators-view', value); } catch { /* Preference is optional. */ } };
 
   // Modais
@@ -255,7 +257,7 @@ export default function Operators() {
   };
 
   return (
-    <div className="cells-goals-page operators-design">
+    <div className="cells-goals-page operators-design people-admin-operators">
       <header className="cells-page-header">
         <div className="flex min-w-0 items-center gap-4">
           <span className="cells-header-icon">
@@ -292,10 +294,15 @@ export default function Operators() {
           </Button>
         </div>
       </header>
-      <PeopleCoverageSummary cells={cellFilter !== 'all' ? [cellFilter] : []} shifts={shiftFilter !== 'all' ? [shiftFilter] : []} compact />
-      <div role="group" aria-label="Visualização de operadores" className="flex justify-end gap-1"><Button variant={view === 'cards' ? 'secondary' : 'ghost'} aria-pressed={view === 'cards'} onClick={() => selectView('cards')}><LayoutGrid className="size-4" />Cartões</Button><Button variant={view === 'list' ? 'secondary' : 'ghost'} aria-pressed={view === 'list'} onClick={() => selectView('list')}><List className="size-4" />Lista</Button></div>
+      <div className="lf-reference-metrics" aria-label="Resumo de operadores">
+        <ReferenceMetric label="Operadores cadastrados" value={loadingData || dataError ? '—' : operators.length} icon={HardHat} caption="Contas operacionais deste setor" />
+        <ReferenceMetric label="Ativos" value={loadingData || dataError ? '—' : operators.filter(op => op.active !== false).length} icon={CheckCircle} tone="green" caption="Acesso operacional habilitado" />
+        <ReferenceMetric label="Bloqueados" value={loadingData || dataError ? '—' : operators.filter(op => op.locked_until && new Date(op.locked_until) > new Date()).length} icon={ShieldAlert} tone="amber" caption="Aguardando desbloqueio" />
+        <ReferenceMetric label="Inativos" value={loadingData || dataError ? '—' : operators.filter(op => op.active === false).length} icon={XCircle} tone="slate" caption="Cadastro preservado no histórico" />
+      </div>
 
-      <div className="operators-filters">
+
+      <div className="operators-directory-toolbar"><div className="operators-filters">
         <div className="relative">
           <Search className="cells-search-icon" aria-hidden="true" />
           <Input
@@ -337,6 +344,8 @@ export default function Operators() {
           <option value="inactive">Inativos</option>
           <option value="locked">Bloqueados</option>
         </select>
+      </div>
+      <div role="group" aria-label="Visualização de operadores" className="flex justify-end gap-1"><Button variant={view === 'cards' ? 'secondary' : 'ghost'} aria-pressed={view === 'cards'} onClick={() => selectView('cards')}><LayoutGrid className="size-4" />Cartões</Button><Button variant={view === 'list' ? 'secondary' : 'ghost'} aria-pressed={view === 'list'} onClick={() => selectView('list')}><List className="size-4" />Lista</Button></div>
       </div>
       {dataError && (
         <div
@@ -615,6 +624,7 @@ export default function Operators() {
       )}
 
       {/* Modal de Formulário (Add/Edit) */}
+      <details className="user-sector-disclosure"><summary>Cobertura da equipe e vínculos de Pessoas</summary><PeopleCoverageSummary cells={cellFilter !== 'all' ? [cellFilter] : []} shifts={shiftFilter !== 'all' ? [shiftFilter] : []} compact /></details>
       {formModalOpen && canEdit && (
         <OperatorFormModal
           operator={selectedOperator}

@@ -1,0 +1,9 @@
+{
+  "phase": "after",
+  "width": 1440,
+  "theme": "light",
+  "synthetic_component_harness": true,
+  "public_routes_remain_in_standby": true,
+  "writes": [],
+  "errors": []
+}

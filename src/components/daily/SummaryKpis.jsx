@@ -1,3 +1,4 @@
+import { ReferenceMetric } from '@/components/design/ReferencePage';
 import { Card } from '@/components/ui/card';
 import { Target, ArrowUp, ArrowDown, Clock, Package } from 'lucide-react';
 const fmt = n => n == null ? '—' : Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
@@ -19,11 +20,17 @@ export default function SummaryKpis({ total, summary, selectedUnit }) {
         sub: row?.efficiencyTarget != null ? `${fmt(row.efficiencyTarget)}% da meta` : row?.measurementPending ? 'medição pendente' : row?.target === 0 ? 'meta zerada' : 'sem base comparável' };
     }),
   ];
-  return <div className="grid grid-cols-2 gap-3.5 md:grid-cols-4 lg:grid-cols-8">{kpis.map(kpi => {
+  const primary = [
+    { label: 'Produção registrada', value: fmt(current?.realized), caption: current?.unitLabel || 'Selecione uma unidade', icon: Package, tone: 'green' },
+    { label: 'Meta vigente do período', value: fmt(current?.target), caption: current?.unitLabel || 'Sem base comparável', icon: Target, tone: 'blue' },
+    { label: 'Atingimento', value: current?.efficiencyTarget == null ? '—' : `${fmt(current.efficiencyTarget)}%`, caption: current?.unitLabel || 'Selecione uma unidade', icon: ArrowUp, tone: 'violet' },
+    { label: 'Paradas (min)', value: fmt(total?.downtime), caption: 'Registradas no período', icon: Clock, tone: 'amber' },
+  ];
+  return <section className="space-y-3" aria-label="Resumo de produção e metas"><div className="report-four-metrics">{primary.map(kpi => <ReferenceMetric key={kpi.label} {...kpi} valueProps={{ 'data-kpi': kpi.label }} />)}</div><details className="report-support-context"><summary>Produção nas demais unidades e cobertura das células</summary><div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">{kpis.filter(kpi => !['Atingimento', 'Paradas (min)'].includes(kpi.label)).map(kpi => {
     const Icon = kpi.icon;
     return <Card key={kpi.label} className="flex flex-col justify-between rounded-2xl border-border/60 bg-card p-3.5 shadow-sm">
       <div className="flex items-center gap-2"><Icon className="h-4 w-4 shrink-0 text-primary" /><span className="text-[11px] font-bold leading-tight text-muted-foreground">{kpi.label}</span></div>
       <div className="mt-3"><p className="text-xl font-extrabold tracking-tight text-foreground" data-kpi={kpi.label}>{kpi.value}</p><p className="mt-0.5 text-[10px] text-muted-foreground">{kpi.sub}</p></div>
     </Card>;
-  })}</div>;
+  })}</div></details></section>;
 }

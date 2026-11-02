@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
 import { useDebouncedLogSearch } from '@/hooks/useDebouncedLogSearch';
 import { readIntegrityLogsPage, INTEGRITY_LOG_PAGE_SIZE } from '@/lib/auditLogPageService';
-import PageHeader from '@/components/ui/PageHeader';
+import { ReferencePageHeader as PageHeader } from '@/components/design/ReferencePage';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { FileText, RefreshCw, Search, Calendar, SlidersHorizontal, Loader2 } from 'lucide-react';
+import '@/styles/settings-quality.css';
 import { useAuth } from '@/lib/AuthContext';
 import ExportReportMenu from '@/components/reports/ExportReportMenu';
 import { fetchIntegrityAuditReportRows } from '@/lib/reports/auditReportData';
@@ -57,16 +58,16 @@ export default function IntegrityLogs({ embedded = false }) {
   };
 
   return (
-    <div className={embedded ? 'space-y-6' : 'p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto space-y-6'}>
+    <div className={embedded ? 'reference-page reference-integrity-logs space-y-4' : 'reference-page reference-integrity-logs p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto space-y-4'}>
       <PageHeader 
         title="Logs de Integridade e Rastreabilidade" 
-        subtitle="Leituras de coleta, validações, bloqueios e liberações de peças, com filtros e paginação."
+        description="Leituras de coleta, validações, bloqueios e liberações de peças, com filtros e paginação."
         icon={FileText} 
       />
 
       <p className="rounded-xl border p-3 text-sm text-muted-foreground">Esta tela registra leituras de coleta. As importações e conciliações por CSV têm histórico no próprio lote. <Link className="font-semibold text-primary underline" to="/consulta-pedidos">Consultar histórico dos lotes</Link></p>
       {/* Painel de Filtros Avançados */}
-      <Card className="p-5 border-border/60 shadow-sm space-y-4 bg-card">
+      <Card className="reference-surface p-4 border-border/60 space-y-4 bg-card">
         <div className="flex items-center gap-2 text-sm font-bold text-foreground pb-2 border-b border-border/40">
           <SlidersHorizontal className="w-4 h-4 text-primary" />
           Filtros de Auditoria
@@ -104,6 +105,7 @@ export default function IntegrityLogs({ embedded = false }) {
           <div className="space-y-1">
             <Label className="text-xs font-bold text-muted-foreground uppercase">Validação</Label>
             <select
+              aria-label="Validação das leituras"
               value={statusFilter}
               onChange={(e) => {setStatusFilter(e.target.value);setPage(0);}}
               className="w-full h-10 rounded-xl border border-input bg-background px-3 text-sm font-medium"
@@ -121,6 +123,7 @@ export default function IntegrityLogs({ embedded = false }) {
               <Calendar className="absolute left-3 top-2.5 h-4.5 w-4.5 text-muted-foreground" />
               <Input 
                 type="date"
+                aria-label="Data inicial das leituras"
                 value={dateFrom}
                 onChange={(e) => {setDateFrom(e.target.value);setPage(0);}}
                 className="pl-9 h-10 rounded-xl"
@@ -134,6 +137,7 @@ export default function IntegrityLogs({ embedded = false }) {
               <Calendar className="absolute left-3 top-2.5 h-4.5 w-4.5 text-muted-foreground" />
               <Input 
                 type="date"
+                aria-label="Data final das leituras"
                 value={dateTo}
                 onChange={(e) => {setDateTo(e.target.value);setPage(0);}}
                 className="pl-9 h-10 rounded-xl"
@@ -142,7 +146,7 @@ export default function IntegrityLogs({ embedded = false }) {
           </div>
         </div>
 
-        <div className="flex justify-between items-center pt-2 border-t border-border/40">
+        <div className="flex flex-wrap justify-between items-center gap-2 pt-2 border-t border-border/40"><Button variant="ghost" size="sm" onClick={clearFilters}>Limpar filtros</Button>
           <ExportReportMenu disabled={isFetching || Boolean(error)} getReport={loadIntegrityReport} formats={['xlsx', 'csv']} className="h-9 rounded-xl text-xs font-medium border-border/60" />
           <Button disabled={isFetching} onClick={() => refetch()} variant="outline" size="sm" className="h-9 rounded-xl gap-1.5 font-medium border-border/60">
             <RefreshCw className="w-4 h-4" /> Recarregar Logs
@@ -153,7 +157,7 @@ export default function IntegrityLogs({ embedded = false }) {
       {error && <div role="alert" className="rounded-xl border border-destructive/30 p-4 text-sm"><p>{error.message}</p><Button variant="outline" size="sm" onClick={()=>refetch()}>Tentar carregar leituras novamente</Button></div>}
       {isFetching && !loadingLogs && <p role="status" className="text-xs text-muted-foreground">Atualizando leituras…</p>}
       {/* Tabela de Logs */}
-      <Card className="p-6 border-border/60 shadow-sm space-y-4 bg-card">
+      <Card className="reference-surface p-0 border-border/60 space-y-4 bg-card overflow-hidden">
         {loadingLogs ? (
           <div className="flex justify-center py-20"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>
         ) : error ? null : logs.length === 0 ? (

@@ -184,22 +184,26 @@ test('a configuração edita, pausa, reativa, cria regras e mantém LSM independ
 test('o endereço antigo abre a configuração e o formulário cabe no celular', async ({
   page,
 }) => {
-  await setup(page);
+  const state = await setup(page);
   await page.goto('automacoes');
   await expect(page).toHaveURL(/configuracoes\?tab=alerts/);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole('button', { name: 'Nova regra', exact: true }).click();
-  await expect(page.getByRole('dialog')).toBeVisible();
-  await expect(page.getByLabel('Tempo limite (minutos)')).toBeVisible();
+  const editor = page.getByRole('region', { name: 'Editor da regra MES', exact: true });
+  await expect(editor).toBeVisible();
+  await expect(editor.getByRole('heading', { name: 'Nova regra de alerta', exact: true })).toBeVisible();
+  await expect(editor.getByLabel('Tempo limite (minutos)')).toBeVisible();
   await expect(
-    page.getByRole('button', { name: 'Salvar regra', exact: true })
+    editor.getByRole('button', { name: 'Salvar regra', exact: true })
   ).toBeVisible();
-  const width = await page
-    .getByRole('dialog')
-    .evaluate((el) => el.getBoundingClientRect().width);
+  const width = await editor.evaluate((el) => el.getBoundingClientRect().width);
   expect(width).toBeLessThanOrEqual(390);
-  await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(await editor.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await editor.getByRole('button', { name: 'Cancelar', exact: true }).click();
+  await expect(editor.getByRole('heading', { name: 'Nova regra de alerta', exact: true })).toHaveCount(0);
+  await expect(editor.getByRole('heading', { name: 'Editar regra', exact: true })).toBeVisible();
+  await expect(editor.getByLabel('Tempo limite (minutos)')).toHaveValue('240');
+  expect(state.writes).toEqual([]);
 });
 
 test('editar uma automação existente mantém sua pausa e usa o cadastro atual', async ({

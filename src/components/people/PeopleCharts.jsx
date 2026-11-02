@@ -42,7 +42,13 @@ export default function PeopleCharts({ data, filters, buildOriginUrl, dashboard 
   const MonthlyChart = monthMode === 'line' ? LineChart : BarChart;
   return <section className="people-charts-grid" aria-label="Gráficos de pessoas e férias">
     <PeoplePanel title={heading('Férias por situação', 'vacation_status')} description="Registros do período · medição de cadastro">
-      {dashboard ? <HorizontalBars rows={charts.status} href={statusLink} label="Gráfico de barras das situações de férias" /> : <>
+      {dashboard ? <div className="people-status-donut">
+        <div className="people-status-donut-chart" role="img" aria-label="Gráfico de rosca das situações de férias">
+          <ResponsiveContainer width="100%" height={174}><PieChart><Pie data={charts.status} dataKey="value" nameKey="label" innerRadius={49} outerRadius={72} paddingAngle={2} onClick={row => navigate(statusLink(row))}>{charts.status.map(row => <Cell key={row.id} fill={row.color} />)}</Pie><Tooltip /></PieChart></ResponsiveContainer>
+          <div className="people-donut-total" aria-hidden="true"><strong>{charts.status.reduce((sum, row) => sum + row.value, 0)}</strong><span>registros</span></div>
+        </div>
+        <div className="people-status-legend">{charts.status.map(row => <Link key={row.id} to={statusLink(row)} aria-label={`${row.label}: ${row.value}`}><i style={{ background: row.color }} aria-hidden="true" /><span>{row.label}</span><strong>{row.value}</strong></Link>)}</div>
+      </div> : <>
         <div className="people-chart" role="img" aria-label="Gráfico de barras das situações de férias">
           <ResponsiveContainer width="100%" height={235}><BarChart data={charts.status} margin={{ left: -20, right: 10 }}>
             <CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="label" tick={{ fontSize: 11 }} interval={0} /><YAxis allowDecimals={false} /><Tooltip />

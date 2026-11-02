@@ -1,3 +1,4 @@
+import '@/styles/operations-reference.css';
 import { pieceMachiningText } from '@/lib/pieceMachining.mjs';
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
@@ -466,7 +467,7 @@ export default function OrderConsultation() {
     } finally { exportLock.current = false; setExporting(false); }
   };
 
-  return <div className="order-consultation-design mx-auto max-w-[1600px] space-y-5 p-4 pb-24 sm:p-6 lg:p-8" data-testid="order-consultation-page">
+  return <div className="order-consultation-design lf-consultation-complete mx-auto max-w-[1600px] space-y-3 p-4 pb-24 sm:p-5" data-testid="order-consultation-page">
     <header className="flex flex-wrap items-center justify-between gap-4">
       <div className="flex items-center gap-3">
         <VisualIcon kind="pieces" category="product" className="size-12 rounded-2xl" iconClassName="size-6" />
@@ -476,7 +477,7 @@ export default function OrderConsultation() {
       <div className="flex flex-wrap items-center gap-2"><Button asChild variant="outline" className="min-h-11"><Link to="/consulta-mobile">Consultar pelo celular / câmera</Link></Button><Badge variant="outline" className="rounded-lg px-3 py-1.5">{sector?.name || 'Selecione o setor'} · Consulta de lotes</Badge></div>
     </header>
 
-    <section className="consultation-search-section rounded-2xl border border-border/60 bg-card p-4 shadow-sm">
+    <section className="consultation-search-section lf-consultation-search-grid rounded-xl border border-border/60 bg-card p-3 shadow-sm">
       <form onSubmit={submit} className="flex flex-col gap-3 sm:flex-row sm:items-end">
         <label className="space-y-1.5 text-xs font-semibold">Consultar por
           <select aria-label="Consultar por" value={mode} onChange={e => setMode(e.target.value)} className={`${selectClass} block w-full sm:w-64`}>
@@ -489,13 +490,13 @@ export default function OrderConsultation() {
         </label>
         <Button type="submit" disabled={!text.trim() || !sector?.id || options.isFetching} className="h-10 gap-2 rounded-xl"><Search className="h-4 w-4" />Consultar</Button>
       </form>
-      {!showOngoingLots && <Button type="button" variant="ghost" size="sm" onClick={showLotCards} className="mt-3 gap-2 rounded-xl"><PackageSearch className="h-4 w-4" />Ver lotes em andamento</Button>}
+      {!showOngoingLots && <Button type="button" variant="ghost" size="sm" onClick={showLotCards} className="lf-consultation-ongoing-link gap-2 rounded-lg"><PackageSearch className="h-4 w-4" />Ver lotes em andamento</Button>}
       {validTarget && <QuickLotAccess options={shortcutsExpanded ? ongoingData?.options || [] : []}
         current={kind === 'general_lot' ? { kind, id, code: ongoingData?.options.find(lot => lot.id === id)?.code || (quickSelected?.scope === lotScope && quickSelected.id === id ? quickSelected.code : null) || data?.target?.code,
           context: data?.target?.description } : null}
         expanded={shortcutsExpanded} onToggle={() => setShortcutScope(shortcutsExpanded ? null : lotScope)}
         loading={shortcutsExpanded && ongoing.isFetching} error={shortcutsExpanded && ongoing.error} onChoose={choose} onRetry={() => ongoing.refetch()}/>}
-      <p className="mt-3 flex items-start gap-2 text-xs leading-relaxed text-muted-foreground"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />{mode==='barcode' ? 'Busca exata por rastreabilidade ou usinagem no setor selecionado. Se o código pertencer a várias peças, escolha a peça pela rastreabilidade e pelo pedido.' : 'A busca respeita o setor selecionado. Quando houver mais de um resultado, escolha o lote ou pedido correto abaixo.'}</p>
+      <p className="lf-consultation-search-help flex items-start gap-2 text-xs leading-relaxed text-muted-foreground"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />{mode==='barcode' ? 'Busca exata por rastreabilidade ou usinagem no setor selecionado. Se o código pertencer a várias peças, escolha a peça pela rastreabilidade e pelo pedido.' : 'A busca respeita o setor selecionado. Quando houver mais de um resultado, escolha o lote ou pedido correto abaixo.'}</p>
     </section>
 
     {currentError && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm">
@@ -543,6 +544,7 @@ export default function OrderConsultation() {
     {data?.found && data.target.production_closed && <section aria-label="Consulta de produção encerrada" className="rounded-xl border border-border bg-secondary/20 p-4 text-sm"><p className="font-semibold">Produção encerrada · consulta pelo PCP</p><p className="mt-1 text-muted-foreground">O lote continua cadastrado no PCP. Esta visualização preserva o encerramento e permite consultar peças, relatórios e etiquetas.</p><Link className="mt-2 inline-block font-semibold text-primary underline" to={`/pcp?tab=history&historySearch=${encodeURIComponent(data.target.code || '')}`}>Voltar ao Histórico do PCP</Link></section>}
 
     {data?.found && summary && <>
+      <section className="lf-consultation-target-panel">
       {kind==='general_lot' && <section className="consultation-view-options space-y-3 rounded-2xl border border-primary/25 bg-primary/5 p-4" aria-label="Visualização da consulta">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div><h3 className="text-sm font-semibold">{missingOnly ? 'Consulta das peças faltantes' : 'Consulta do lote completo'}</h3>
@@ -560,7 +562,7 @@ export default function OrderConsultation() {
         {missingOnly && missingProjection?.unavailableOriginals > 0 && <p role="alert" className="text-xs text-amber-800 dark:text-amber-300">{number(missingProjection.unavailableOriginals)} original(is) não está(ão) mais disponível(is) na composição ativa. Confira as reposições no fluxo de Reposição antes de etiquetar; nenhuma peça diferente foi incluída.</p>}
         {missingOnly && (Number(missingSelection?.conflict_count) > 0 || Number(missingSelection?.invalid_count) > 0) && <p role="alert" className="text-xs text-amber-800 dark:text-amber-300">Há pendências sem associação. Os cards e as etiquetas mostram somente os faltantes identificados; confira as divergências na conciliação.</p>}
       </section>}
-      <section className="flex flex-wrap items-center justify-between gap-3">
+      <section className="lf-consultation-target-heading flex flex-wrap items-center justify-between gap-3">
         <div><h2 className="text-lg font-bold">{KIND_LABELS[data.target.kind]} <span className="font-mono">{data.target.code}</span></h2><p className="mt-1 break-words text-xs text-muted-foreground">{data.target.description}</p></div>
         <div className="flex flex-wrap items-center gap-3"><span className="text-xs text-muted-foreground">{detail.isFetching ? `Atualizando… · dados confirmados às ${new Date(data.as_of).toLocaleTimeString('pt-BR')}` : `Atualizado às ${new Date(data.as_of).toLocaleTimeString('pt-BR')}`}</span>
           <Button variant="outline" size="sm" disabled={!canExport} onClick={() => exportPdf(false)} className="gap-2 rounded-xl"><FileDown className="h-4 w-4" />Baixar PDF</Button>
@@ -578,7 +580,7 @@ export default function OrderConsultation() {
       {population === 'replacement' && <p className="text-xs text-muted-foreground">Para etiquetar reposições, use o <Link to="/reposicao" className="font-medium underline">fluxo de Reposição</Link>, que registra a via e o motivo de reimpressão.</p>}
       {searchPending && <p role="status" className="text-xs text-muted-foreground">Atualizando filtro de peças…</p>}
       {exportFeedback && <p role={exportFeedback.error ? 'alert' : 'status'} className={cn('text-xs', exportFeedback.error ? 'text-destructive' : 'text-muted-foreground')}>{exportFeedback.message}</p>}
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="lf-consultation-population flex flex-wrap items-center gap-3">
         <label className="flex items-center gap-2 text-xs font-medium">Composição
           <select aria-label="Composição" value={population} disabled={kind==='piece'} onChange={e => { setPopulation(e.target.value); setCategory('all'); setStatus('all'); setPage(1); setPieceId(null); }} className={selectClass}>
             <option value="original">{missingOnly && missingProjection?.documented ? 'Produtos do CSV' : 'Peças originais'} ({number(summary.original_quantity)})</option><option value="replacement">Reposições ({number(summary.replacement_quantity)})</option>
@@ -599,6 +601,7 @@ export default function OrderConsultation() {
       }}</ConsultationCardGrid>
       {summary.invalid_quantity_records > 0 && <p role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-sm">Existem registros sem quantidade válida. Os totais em peças não incluem essas quantidades; confira “Dados a revisar”.</p>}
       {data.target.archived && <p role="status" className="rounded-xl border border-border p-3 text-sm">Este lote possui detalhes arquivados. A consulta mostra somente as peças ativas disponíveis, não o total histórico arquivado.</p>}
+      </section>
     </>}
     {validTarget && kind==='general_lot' && sector?.id && detail.data?.found !== false && <ExternalPackagingPanel key={`${sector.id}:${sector.generation}:${id}`} batchId={id} sectorId={sector.id} lightweight={pagedReads} readOnly={detail.data?.found !== true || Boolean(detail.data?.target?.production_closed)} onApplied={onReconciliationApplied} onDataLoaded={onReconciliationLoaded} refreshToken={`${reconciliationRefresh}:${detail.dataUpdatedAt}`} />}
     {data?.found && summary && <>

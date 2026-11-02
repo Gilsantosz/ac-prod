@@ -5,7 +5,8 @@ import { deletePcpImportBatch, getPendingPcpCleanupBatchIds, refreshAfterPcpBatc
 import { useAuth } from '@/lib/AuthContext';
 import { usePageAccess } from '@/hooks/usePageAccess';
 import { Tabs, TabsContent } from '@/components/ui/tabs';
-import PageHeader from '@/components/ui/PageHeader';
+import { ReferencePageHeader } from '@/components/design/ReferencePage';
+import '@/components/promob/pcpDesignRevision.css';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
@@ -64,7 +65,6 @@ export default function PromobIntegration() {
       return next;
     }, { replace: true });
   }, [requestedTab, activeTab, setSearchParams]);
-  const [importMode, setImportMode] = useState('promob');
   const [preselectedPcpFile, setPreselectedPcpFile] = useState(null);
   const [preselectedPcpImport, setPreselectedPcpImport] = useState(null);
   const [preparingResume, setPreparingResume] = useState(null);
@@ -613,25 +613,24 @@ export default function PromobIntegration() {
   };
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 max-w-[1500px] min-w-0 mx-auto space-y-5 sm:space-y-6">
-      <PageHeader
+    <div className="lf-reference-page lf-pcp-page">
+      <ReferencePageHeader
         title="PCP / Retaguarda"
-        subtitle="Importe arquivos e consulte o histórico dos lotes"
+        eyebrow="Planejamento da produção"
+        description="Importe arquivos e consulte o histórico dos lotes"
         icon={Plug}
       />
 
-      <nav aria-label="Seções do PCP" className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <nav aria-label="Seções do PCP" className="pcp-section-tabs">
         {[
           ['import', Upload, 'Importar arquivos', 'Planos de corte'],
           ['history', History, 'Histórico', 'Originais e origem'],
         ].filter(([tab]) => allowedTabs.includes(tab)).map(([tab, Icon, label, description]) => (
           <button key={tab} type="button" aria-current={activeTab === tab ? 'page' : undefined}
             onClick={() => handleTabChange(tab)}
-            className={cn('min-w-[140px] shrink-0 rounded-2xl border border-border bg-card p-4 text-left transition-colors hover:bg-secondary/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:min-w-0',
-              activeTab === tab && 'border-emerald-500/50 bg-emerald-500/10')}>
-            <Icon className={cn('mb-3 h-5 w-5', activeTab === tab ? 'text-emerald-600 dark:text-emerald-400' : 'text-foreground')} />
-            <p className="text-xs font-bold">{label}</p>
-            <p className="mt-1 text-[10px] text-muted-foreground">{description}</p>
+            className={cn('pcp-section-tab', activeTab === tab && 'pcp-section-tab-active')}>
+            <Icon className="size-4" aria-hidden="true" />
+            <span><strong>{label}</strong><small>{description}</small></span>
           </button>
         ))}
       </nav>
@@ -648,7 +647,7 @@ export default function PromobIntegration() {
         </TabsContent>
 
         {/* ── 2. Histórico de Importações ────────────────────────── */}
-        <TabsContent value="history" className="space-y-5 outline-none rounded-3xl border border-border bg-card p-4 sm:p-6">
+        <TabsContent value="history" className="pcp-history-panel space-y-5 outline-none">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div><h2 className="text-lg font-bold">Histórico de importações</h2><p className="mt-1 text-xs text-muted-foreground">Consulte os lotes, os arquivos originais e a cobertura das imagens.</p></div>
             <Button variant="outline" size="sm" disabled={loadingBatches || imageHistory.isFetching} onClick={() => { fetchBatches(); imageHistory.refetch({ cancelRefetch: false }); }}><RefreshCw className="mr-2 h-4 w-4" />Atualizar histórico</Button>

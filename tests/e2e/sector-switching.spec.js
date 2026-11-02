@@ -100,7 +100,7 @@ test('troca setor, fecha edição, limpa filtros e não mistura equipe ao retorn
   await page.goto('operadores?pedido=antigo');
   await expect(page.getByText('Operador exclusivo LSM', { exact: true })).toBeVisible();
   await page.getByPlaceholder('Buscar por nome, login ou matrícula...').fill('exclusivo');
-  await page.getByRole('button', { name: 'Editar', exact: true }).click();
+  await page.getByRole('button', { name: 'Editar Operador exclusivo LSM', exact: true }).click();
   await expect(page.getByText('Editar Operador', { exact: true })).toBeVisible();
   await choose(page, CS);
   await expect(page).toHaveURL(/\/operadores$/);
@@ -210,9 +210,11 @@ test('campos legados de contas e operadores não exibem células de outro setor'
   await choose(page, CS);
   await page.goto('usuarios');
   await expect(page.getByText('shared@example.invalid', { exact: true })).toBeVisible();
-  await expect(page.getByText('Sem células vinculadas neste setor')).toBeVisible();
-  await expect(page.getByText('Corte LSM', { exact: true })).toHaveCount(0);
   await expect(page.getByText('Administrador global', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /Conta sintética compartilhada.*shared@example\.invalid/ }).click();
+  await page.getByRole('tab', { name: 'Escopo setor', exact: true }).click();
+  await expect(page.getByText('Sem células vinculadas neste setor', { exact: true })).toBeVisible();
+  await expect(page.getByText('Corte LSM', { exact: true })).toHaveCount(0);
   await page.goto('operadores');
   await expect(page.getByText('Operador exclusivo CS', { exact: true })).toBeVisible();
   await expect(page.getByText('Corte LSM', { exact: true })).toHaveCount(0);

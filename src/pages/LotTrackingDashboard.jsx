@@ -17,7 +17,8 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import PageHeader from '@/components/ui/PageHeader';
+import { ReferencePageHeader, ReferenceMetric } from '@/components/design/ReferencePage';
+import '@/components/promob/pcpDesignRevision.css';
 import CompletedLotNotice from '@/components/lot-tracking/CompletedLotNotice';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -36,18 +37,7 @@ import {
 } from '@/lib/lotTrackingService';
 
 function KpiCard({ label, value, helper, icon: Icon, tone = 'text-primary bg-primary/10' }) {
-  return (
-    <Card className="p-4 border-border/60">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{label}</p>
-          <p className="mt-1 text-3xl font-black text-foreground">{value}</p>
-          <p className="mt-1 text-[11px] text-muted-foreground">{helper}</p>
-        </div>
-        <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${tone}`}><Icon className="w-5 h-5" /></div>
-      </div>
-    </Card>
-  );
+  return <ReferenceMetric label={label} value={value} caption={helper} icon={Icon} tone={tone.includes('emerald') ? 'green' : tone.includes('rose') ? 'rose' : tone.includes('sky') ? 'cyan' : 'blue'} />;
 }
 
 function ForecastTooltip({ active, payload, label }) {
@@ -176,11 +166,11 @@ export default function LotTrackingDashboard() {
   const requestedClientLot = String(searchParams.get('clientLot') || '').trim().toUpperCase();
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 max-w-[1700px] mx-auto space-y-6">
+    <div className="lf-reference-page lf-tracking-page">
       <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-4">
-        <PageHeader
+        <ReferencePageHeader
           title="Acompanhamento e Previsão de Lotes"
-          subtitle="Andamento dos lotes gerais e previsão adaptativa até ficarem prontos para a separação."
+          description="Andamento dos lotes gerais e previsão adaptativa até ficarem prontos para a separação."
           icon={ChartNoAxesCombined}
         />
         <div className="flex flex-wrap gap-2">
@@ -194,29 +184,119 @@ export default function LotTrackingDashboard() {
         </div>
       </div>
 
-      <Card className="border-primary/20 bg-primary/[0.035] p-4">
+      <details className="tracking-forecast-explanation"><summary>O prazo mostrado termina antes da embalagem</summary>
         <div className="flex gap-3">
           <CalendarClock className="w-5 h-5 text-primary shrink-0 mt-0.5" />
           <div>
-            <p className="text-sm font-extrabold text-foreground">O prazo mostrado termina antes da embalagem</p>
+
             <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
               A previsão considera Corte, Borda, Furação, Usinagem CNC e Marcenaria. Quando todas as etapas exigidas terminarem, o lote aparece como <strong className="text-foreground">pronto para separação</strong>. Embalagem e expedição são realizadas no Promob validado pela empresa, fora deste sistema. A Marcenaria possui ritmo próprio e aprende separadamente com as baixas manuais e futuras coletas.
             </p>
           </div>
         </div>
-      </Card>
+      </details>
 
       {linkedError?.code === 'BATCH_PRODUCTION_COMPLETED' ? <CompletedLotNotice code={linkedError.generalLotCode || requestedCode} /> : trackingError || linkedError ? (<Card role="alert" className="p-6">Falha ao consultar lotes. Atualize para tentar novamente; o erro não representa lista vazia.</Card>) : isLoading ? (
         <Card className="flex justify-center py-20 border-border/60"><Loader2 className="w-8 h-8 animate-spin text-primary" /></Card>
       ) : (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+          <div className="lf-reference-metrics">
             <KpiCard label="Lotes gerais no catálogo" value={tracking.totalBatches ?? "—"} helper="Total autorizado no catálogo; volumes do lote selecionado" icon={Layers3} />
             <KpiCard label="Peças em acompanhamento" value={totals?.pieces.toLocaleString('pt-BR') ?? '—'} helper="Lote selecionado" icon={ChartNoAxesCombined} tone="text-sky-600 bg-sky-500/10" />
             <KpiCard label="Prontas para separação" value={totals?.ready.toLocaleString('pt-BR') ?? '—'} helper="Lote selecionado; embalagem e expedição no Promob" icon={PackageCheck} tone="text-emerald-600 bg-emerald-500/10" />
             <KpiCard label="Lotes que exigem atenção" value={totals?.attention ?? '—'} helper="Desvio no lote selecionado" icon={AlertTriangle} tone="text-rose-600 bg-rose-500/10" />
           </div>
 
+          {requestedCode && !linking && !linkedBatch && <Card role="status" className="p-4">Lote solicitado não encontrado ou sem autorização. O endereço solicitado foi preservado.</Card>}
+
+          <section className="tracking-lot-catalog space-y-3">
+            <div>
+              <h2 className="text-base font-extrabold text-foreground">Lotes gerais em produção</h2>
+              <p className="text-xs text-muted-foreground">Clique no lote geral para abrir os pedidos e o andamento por célula produtiva.</p>
+          <div className="flex items-center gap-3"><Button disabled={page === 0} onClick={() => setPage(p => p - 1)}>Anterior</Button><span>Página {page + 1}</span><Button disabled={(page + 1) * 10 >= (tracking.totalBatches || 0)} onClick={() => setPage(p => p + 1)}>Próxima</Button></div>
+            </div>
+            {generalLots.length === 0 ? (
+              <Card className="p-10 border-dashed text-center text-sm text-muted-foreground">Nenhum lote geral ativo foi encontrado.</Card>
+            ) : generalLots.map((lot) => (
+              <GeneralLotSummaryCard
+                key={lot.batch_id}
+                lot={selectedLot?.batch_id === lot.batch_id ? selectedLot : lot}
+                selected={selectedBatchId === lot.batch_id}
+                onSelect={(nextLot) => { setSearchParams(previous => { const next = new URLSearchParams(previous); next.set('generalLot', nextLot.general_lot_code); next.set('batchId', nextLot.batch_id); next.delete('clientLot'); return next; }); }}
+              />
+            ))}
+          </section>
+
+          {selectedBatchId && (
+            <Card className="p-5 border-border/60 space-y-5">
+              {detailError ? <p role="alert">Falha ao consultar os detalhes. Atualize para tentar novamente.</p> : loadingDetails ? (
+                <div className="flex justify-center py-12"><Loader2 className="w-7 h-7 animate-spin text-primary" /></div>
+              ) : selectedLot && (
+                <>
+                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                    <div>
+                      <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Detalhamento do lote geral</p>
+                      <h2 className="text-2xl font-black text-foreground">{selectedLot.general_lot_code}</h2>
+                    </div>
+                    <div className="flex flex-wrap gap-2 text-xs">
+                      <Badge variant="outline" className={getForecastStatusMeta(selectedLot.forecast_status).className}>
+                        {getForecastStatusMeta(selectedLot.forecast_status).label}
+                      </Badge>
+                      <Badge variant="outline" className="gap-1"><Clock3 className="w-3.5 h-3.5" /> {formatDuration(selectedLot.estimated_remaining_minutes)}</Badge>
+                      <Badge variant="outline" className="gap-1"><CalendarClock className="w-3.5 h-3.5" /> {formatForecastDate(selectedLot.predicted_ready_at)}</Badge>
+                    </div>
+                  </div>
+
+                  <ProductionRouteFlow stages={selectedLot.stages} />
+                  <StageProgressGrid stages={selectedLot.stages} />
+
+                  <div className="overflow-x-auto rounded-xl border border-border/60">
+                    <table className="w-full text-xs">
+                      <thead className="bg-secondary/40 text-muted-foreground">
+                        <tr>
+                          <th className="px-4 py-3 text-left">Pedido</th>
+                          <th className="px-4 py-3 text-left">Cliente</th>
+                          <th className="px-4 py-3 text-right">Peças prontas</th>
+                          <th className="px-4 py-3 text-right">Andamento do Pedido</th>
+                          <th className="px-4 py-3 text-left">Gargalo</th>
+                          <th className="px-4 py-3 text-left">Previsão</th>
+                          <th className="px-4 py-3 text-center">Situação</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border/50">
+                        {(selectedLot.client_lots || []).map((lot) => {
+                          const status = getForecastStatusMeta(lot.forecast_status);
+                          return (
+                            <tr
+                              key={lot.lot_id}
+                              className={String(lot.lot_code || '').trim().toUpperCase() === requestedClientLot
+                                ? 'bg-primary/[0.07] ring-1 ring-inset ring-primary/30'
+                                : 'hover:bg-secondary/20'}
+                            >
+                              <td className="px-4 py-3 font-black text-foreground">{lot.lot_code}</td>
+                              <td className="px-4 py-3 max-w-xs truncate" title={lot.customer_name}>{lot.customer_name}</td>
+                              <td className="px-4 py-3 text-right font-bold">{lot.ready_for_separation_pieces}/{lot.total_pieces}</td>
+                              <td className="px-4 py-3 text-right font-bold">{Number(lot.progress_percent || 0).toFixed(1)}%</td>
+                              <td className="px-4 py-3">{lot.bottleneck_stage}</td>
+                              <td className="px-4 py-3">{formatForecastDate(lot.predicted_ready_at)}</td>
+                              <td className="px-4 py-3 text-center">
+                                {lot.ready_for_separation ? (
+                                  <CheckCircle2 className="w-4 h-4 text-emerald-600 mx-auto" />
+                                ) : (
+                                  <Badge variant="outline" className={`text-[9px] ${status.className}`}>{status.label}</Badge>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              )}
+            </Card>
+          )}
+          <section className="tracking-secondary-analysis" aria-label="Análises complementares da previsão">
           {selectedLot && <div className="grid grid-cols-1 xl:grid-cols-5 gap-6">
             <Card className="xl:col-span-3 p-5 border-border/60 space-y-4">
               <div>
@@ -323,94 +403,7 @@ export default function LotTrackingDashboard() {
             </Card>
           )}
 
-          {requestedCode && !linking && !linkedBatch && <Card role="status" className="p-4">Lote solicitado não encontrado ou sem autorização. O endereço solicitado foi preservado.</Card>}
-          <div className="flex items-center gap-3"><Button disabled={page === 0} onClick={() => setPage(p => p - 1)}>Anterior</Button><span>Página {page + 1}</span><Button disabled={(page + 1) * 10 >= (tracking.totalBatches || 0)} onClick={() => setPage(p => p + 1)}>Próxima</Button></div>
-          <section className="space-y-3">
-            <div>
-              <h2 className="text-base font-extrabold text-foreground">Lotes gerais em produção</h2>
-              <p className="text-xs text-muted-foreground">Clique no lote geral para abrir os pedidos e o andamento por célula produtiva.</p>
-            </div>
-            {generalLots.length === 0 ? (
-              <Card className="p-10 border-dashed text-center text-sm text-muted-foreground">Nenhum lote geral ativo foi encontrado.</Card>
-            ) : generalLots.map((lot) => (
-              <GeneralLotSummaryCard
-                key={lot.batch_id}
-                lot={selectedLot?.batch_id === lot.batch_id ? selectedLot : lot}
-                selected={selectedBatchId === lot.batch_id}
-                onSelect={(nextLot) => { setSearchParams(previous => { const next = new URLSearchParams(previous); next.set('generalLot', nextLot.general_lot_code); next.set('batchId', nextLot.batch_id); next.delete('clientLot'); return next; }); }}
-              />
-            ))}
           </section>
-
-          {selectedBatchId && (
-            <Card className="p-5 border-border/60 space-y-5">
-              {detailError ? <p role="alert">Falha ao consultar os detalhes. Atualize para tentar novamente.</p> : loadingDetails ? (
-                <div className="flex justify-center py-12"><Loader2 className="w-7 h-7 animate-spin text-primary" /></div>
-              ) : selectedLot && (
-                <>
-                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                    <div>
-                      <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Detalhamento do lote geral</p>
-                      <h2 className="text-2xl font-black text-foreground">{selectedLot.general_lot_code}</h2>
-                    </div>
-                    <div className="flex flex-wrap gap-2 text-xs">
-                      <Badge variant="outline" className={getForecastStatusMeta(selectedLot.forecast_status).className}>
-                        {getForecastStatusMeta(selectedLot.forecast_status).label}
-                      </Badge>
-                      <Badge variant="outline" className="gap-1"><Clock3 className="w-3.5 h-3.5" /> {formatDuration(selectedLot.estimated_remaining_minutes)}</Badge>
-                      <Badge variant="outline" className="gap-1"><CalendarClock className="w-3.5 h-3.5" /> {formatForecastDate(selectedLot.predicted_ready_at)}</Badge>
-                    </div>
-                  </div>
-
-                  <ProductionRouteFlow stages={selectedLot.stages} />
-                  <StageProgressGrid stages={selectedLot.stages} />
-
-                  <div className="overflow-x-auto rounded-xl border border-border/60">
-                    <table className="w-full text-xs">
-                      <thead className="bg-secondary/40 text-muted-foreground">
-                        <tr>
-                          <th className="px-4 py-3 text-left">Pedido</th>
-                          <th className="px-4 py-3 text-left">Cliente</th>
-                          <th className="px-4 py-3 text-right">Peças prontas</th>
-                          <th className="px-4 py-3 text-right">Andamento do Pedido</th>
-                          <th className="px-4 py-3 text-left">Gargalo</th>
-                          <th className="px-4 py-3 text-left">Previsão</th>
-                          <th className="px-4 py-3 text-center">Situação</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-border/50">
-                        {(selectedLot.client_lots || []).map((lot) => {
-                          const status = getForecastStatusMeta(lot.forecast_status);
-                          return (
-                            <tr
-                              key={lot.lot_id}
-                              className={String(lot.lot_code || '').trim().toUpperCase() === requestedClientLot
-                                ? 'bg-primary/[0.07] ring-1 ring-inset ring-primary/30'
-                                : 'hover:bg-secondary/20'}
-                            >
-                              <td className="px-4 py-3 font-black text-foreground">{lot.lot_code}</td>
-                              <td className="px-4 py-3 max-w-xs truncate" title={lot.customer_name}>{lot.customer_name}</td>
-                              <td className="px-4 py-3 text-right font-bold">{lot.ready_for_separation_pieces}/{lot.total_pieces}</td>
-                              <td className="px-4 py-3 text-right font-bold">{Number(lot.progress_percent || 0).toFixed(1)}%</td>
-                              <td className="px-4 py-3">{lot.bottleneck_stage}</td>
-                              <td className="px-4 py-3">{formatForecastDate(lot.predicted_ready_at)}</td>
-                              <td className="px-4 py-3 text-center">
-                                {lot.ready_for_separation ? (
-                                  <CheckCircle2 className="w-4 h-4 text-emerald-600 mx-auto" />
-                                ) : (
-                                  <Badge variant="outline" className={`text-[9px] ${status.className}`}>{status.label}</Badge>
-                                )}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                </>
-              )}
-            </Card>
-          )}
         </>
       )}
     </div>

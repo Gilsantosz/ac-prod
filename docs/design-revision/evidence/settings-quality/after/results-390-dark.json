@@ -1,0 +1,195 @@
+{
+  "phase": "after",
+  "width": 390,
+  "theme": "dark",
+  "captures": [
+    {
+      "name": "settings-general",
+      "path": "docs/design-revision/evidence/settings-quality/after/settings-general-390-dark.png",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "name": "settings-roles",
+      "path": "docs/design-revision/evidence/settings-quality/after/settings-roles-390-dark.png",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "name": "settings-cells",
+      "path": "docs/design-revision/evidence/settings-quality/after/settings-cells-390-dark.png",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "name": "settings-sectors",
+      "path": "docs/design-revision/evidence/settings-quality/after/settings-sectors-390-dark.png",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "name": "system-logs",
+      "path": "docs/design-revision/evidence/settings-quality/after/system-logs-390-dark.png",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "name": "system-logs-expanded",
+      "path": "docs/design-revision/evidence/settings-quality/after/system-logs-expanded-390-dark.png",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "name": "integrity-logs",
+      "path": "docs/design-revision/evidence/settings-quality/after/integrity-logs-390-dark.png",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "name": "backups-files",
+      "path": "docs/design-revision/evidence/settings-quality/after/backups-files-390-dark.png",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "name": "backups-policies",
+      "path": "docs/design-revision/evidence/settings-quality/after/backups-policies-390-dark.png",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "name": "backups-drive",
+      "path": "docs/design-revision/evidence/settings-quality/after/backups-drive-390-dark.png",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "name": "automations-list",
+      "path": "docs/design-revision/evidence/settings-quality/after/automations-list-390-dark.png",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "name": "automations-editor",
+      "path": "docs/design-revision/evidence/settings-quality/after/automations-editor-390-dark.png",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "name": "automations-production",
+      "path": "docs/design-revision/evidence/settings-quality/after/automations-production-390-dark.png",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "name": "quality-ncs",
+      "path": "docs/design-revision/evidence/settings-quality/after/quality-ncs-390-dark.png",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "name": "quality-nc-expanded",
+      "path": "docs/design-revision/evidence/settings-quality/after/quality-nc-expanded-390-dark.png",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "name": "quality-5w2h",
+      "path": "docs/design-revision/evidence/settings-quality/after/quality-5w2h-390-dark.png",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "name": "quality-spc",
+      "path": "docs/design-revision/evidence/settings-quality/after/quality-spc-390-dark.png",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "name": "quality-catalog",
+      "path": "docs/design-revision/evidence/settings-quality/after/quality-catalog-390-dark.png",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "name": "alerts-dashboard",
+      "path": "docs/design-revision/evidence/settings-quality/after/alerts-dashboard-390-dark.png",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "name": "alerts-center",
+      "path": "docs/design-revision/evidence/settings-quality/after/alerts-center-390-dark.png",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "name": "occurrences",
+      "path": "docs/design-revision/evidence/settings-quality/after/occurrences-390-dark.png",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "name": "gamification",
+      "path": "docs/design-revision/evidence/settings-quality/after/gamification-390-dark.png",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "name": "reports-telegram",
+      "path": "docs/design-revision/evidence/settings-quality/after/reports-telegram-390-dark.png",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "name": "reports-telegram-preview-dialog",
+      "path": "docs/design-revision/evidence/settings-quality/after/reports-telegram-preview-dialog-390-dark.png",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "name": "reports-telegram-preview",
+      "path": "docs/design-revision/evidence/settings-quality/after/reports-telegram-preview-390-dark.png",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "name": "reports-email",
+      "path": "docs/design-revision/evidence/settings-quality/after/reports-email-390-dark.png",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "name": "reports-whatsapp",
+      "path": "docs/design-revision/evidence/settings-quality/after/reports-whatsapp-390-dark.png",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "name": "reports-contacts",
+      "path": "docs/design-revision/evidence/settings-quality/after/reports-contacts-390-dark.png",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "name": "reports-groups",
+      "path": "docs/design-revision/evidence/settings-quality/after/reports-groups-390-dark.png",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "name": "reports-history",
+      "path": "docs/design-revision/evidence/settings-quality/after/reports-history-390-dark.png",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    {
+      "name": "reports-diagnostics",
+      "path": "docs/design-revision/evidence/settings-quality/after/reports-diagnostics-390-dark.png",
+      "width": 390,
+      "scrollWidth": 390
+    }
+  ],
+  "blocked": [],
+  "errors": []
+}

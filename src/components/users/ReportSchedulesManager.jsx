@@ -1,3 +1,4 @@
+import '@/styles/settings-quality.css';
 import WhatsAppReportControls from './WhatsAppReportControls';
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -56,7 +57,7 @@ const emptySchedule = {
   enabled: true,
 };
 
-function EmailReportSchedulesManager({initialGroup,onManageContacts,onManageGroups}) {
+function EmailReportSchedulesManager({initialGroup,onManageContacts,onManageGroups,channelSelector}) {
   const qc = useQueryClient();
   const { activeCells } = useCells();
   const [editing, setEditing] = useState(null);
@@ -171,10 +172,13 @@ function EmailReportSchedulesManager({initialGroup,onManageContacts,onManageGrou
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3"><h3 className="flex items-center gap-2 text-balance font-semibold"><Mail className="size-4 text-primary"/>E-mail · {getWorkspaceContext()?.name}</h3><div className="flex flex-wrap gap-2"><Button onClick={()=>{setForm(emptySchedule);setEditing(null);setShowForm(true);}}><Plus className="mr-2 size-4"/>Novo envio por e-mail</Button>{onManageContacts && <Button variant="outline" onClick={onManageContacts}>Destinatários</Button>}{onManageGroups && <Button variant="outline" onClick={onManageGroups}>Grupos de contatos</Button>}</div></div>
+    <div className="reference-report-workspace reference-report-email">
+      <section className="reference-report-config reference-surface space-y-4">{channelSelector}<div className="flex flex-wrap items-center justify-between gap-3"><h3 className="flex items-center gap-2 text-balance font-semibold"><Mail className="size-4 text-primary"/>E-mail · {getWorkspaceContext()?.name}</h3><div className="flex flex-wrap gap-2"><Button onClick={()=>{setForm(emptySchedule);setEditing(null);setShowForm(true);}}><Plus className="mr-2 size-4"/>Novo envio por e-mail</Button>{onManageContacts && <Button variant="outline" onClick={onManageContacts}>Destinatários</Button>}{onManageGroups && <Button variant="outline" onClick={onManageGroups}>Grupos de contatos</Button>}</div></div>
       <Dialog open={showForm} onOpenChange={open=>!saveSchedule.isPending && setShowForm(open)}><DialogContent className="max-h-[90vh] w-[calc(100vw-2rem)] min-w-0 max-w-3xl overflow-y-auto"><DialogHeader><DialogTitle>{editing?'Editar envio por e-mail':'Novo envio por e-mail'}</DialogTitle><DialogDescription>Escolha os contatos e as opções deste setor. Cada destinatário recebe somente as células permitidas.</DialogDescription></DialogHeader>{contacts.isPending?<p>Carregando contatos…</p>:contacts.error?<div className="space-y-3"><p role="alert">{contacts.error.message}</p><Button onClick={()=>contacts.refetch()}>Tentar novamente</Button></div>:<EmailScheduleForm form={form} setForm={setForm} data={contacts.data} members={memberQuery.data || []} membersKnown={!contacts.data.groups?.length || memberQuery.isSuccess} activeCells={activeCells} types={REPORT_TYPES} frequencies={FREQUENCIES} formats={FORMATS} busy={saveSchedule.isPending} error={saveSchedule.error?.message} onCancel={()=>{setShowForm(false);setEditing(null);}} onSave={()=>saveSchedule.mutate(form)}/>}</DialogContent></Dialog>
 
+      <p className="text-xs text-muted-foreground">Configure destinatários, frequência e horário pelo formulário. A gravação continua dependendo de Salvar envio.</p></section>
+      <section className="reference-report-preview reference-surface space-y-4" aria-label="Prévia da configuração de e-mail"><h3 className="text-sm font-bold">Prévia do envio por e-mail</h3><p className="text-xs text-muted-foreground">Configuração em revisão; nenhum envio é disparado por esta prévia.</p><dl className="space-y-3 text-sm">{[['Nome', form.name || 'Selecione Editar em um agendamento'], ['Relatório', (form.report_types || []).map(id => REPORT_TYPES.find(type => type.value === id)?.label || id).join(', ')], ['Frequência', FREQUENCIES.find(item => item.value === form.frequency)?.label], ['Horário de Brasília', form.time_local?.slice(0, 5)], ['Formato', FORMATS.find(item => item.value === form.format)?.label], ['Destinatários selecionados', (form.recipient_profile_ids?.length || 0) + (form.recipient_contact_ids?.length || 0) + (form.recipient_group_ids?.length || 0)]].map(([label,value]) => <div key={label} className="border-b border-border/50 pb-2"><dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-1 break-words font-semibold">{value}</dd></div>)}</dl></section>
+      <section className="reference-report-active reference-surface space-y-4"><h3 className="text-sm font-bold">Agendamentos de e-mail</h3>
       {isLoading ? (
         <div className="flex justify-center items-center py-12">
           <Loader2 className="w-8 h-8 animate-spin text-primary" />
@@ -289,6 +293,7 @@ function EmailReportSchedulesManager({initialGroup,onManageContacts,onManageGrou
           })}
         </div>
       )}
+      </section>
       <AlertDialog open={Boolean(deleting)} onOpenChange={open=>!deleteSchedule.isPending && !open && setDeleting(null)}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Excluir envio {deleting?.name}?</AlertDialogTitle><AlertDialogDescription>O agendamento será removido. O histórico de entregas será preservado.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel disabled={deleteSchedule.isPending}>Cancelar</AlertDialogCancel><AlertDialogAction disabled={deleteSchedule.isPending} onClick={e=>{e.preventDefault();deleteSchedule.mutate(deleting.id,{onSuccess:()=>setDeleting(null)});}}>Excluir envio</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
     </div>
   );
@@ -298,5 +303,6 @@ export default function ReportSchedulesManager({initialGroup=null,onManageContac
   const [params,setParams]=useSearchParams();
   const channel=['email','whatsapp'].includes(params.get('channel'))?params.get('channel'):'telegram';
   const context=getWorkspaceContext();
-  return <div className="space-y-5"><div className="space-y-2"><p className="text-sm font-medium">Canal de entrega</p><Tabs value={channel} onValueChange={value=>{const next=new URLSearchParams(params);next.set('channel',value);next.delete('group');setParams(next,{replace:true});}}><TabsList className="grid w-full max-w-xl grid-cols-3"><TabsTrigger value="telegram" className="gap-2"><Send className="size-4"/>Telegram</TabsTrigger><TabsTrigger value="email" className="gap-2"><Mail className="size-4"/>E-mail</TabsTrigger><TabsTrigger value="whatsapp" className="gap-2">WhatsApp</TabsTrigger></TabsList></Tabs><p className="max-w-2xl text-sm text-muted-foreground"><strong className="text-foreground">E-mail, Telegram e WhatsApp no mesmo painel.</strong> Cada canal mantém sua configuração. Trocar de aba preserva os envios ativos; o WhatsApp automático aguarda a conexão empresarial.</p></div>{channel==='whatsapp'?<WhatsAppReportControls key={context?.id} onManageContacts={onManageContacts}/>:channel==='telegram'?<TelegramReportControls key={`${context?.id}:${initialGroup?.id || ''}`} initialGroup={initialGroup} onManageContacts={onManageContacts} onManageGroups={onManageGroups}/>:<EmailReportSchedulesManager key={`${context?.id}:${initialGroup?.id || ''}`} initialGroup={initialGroup} onManageContacts={onManageContacts} onManageGroups={onManageGroups}/>}</div>;
+  const channelSelector = <div className="reference-channel-selector space-y-3"><h3 className="text-sm font-bold">Canal de entrega</h3><p className="text-xs text-muted-foreground">E-mail, Telegram e WhatsApp no mesmo painel.</p><Tabs value={channel} onValueChange={value=>{const next=new URLSearchParams(params);next.set('channel',value);next.delete('group');setParams(next,{replace:true});}}><TabsList className="grid h-auto w-full grid-cols-3 gap-1 bg-secondary/20"><TabsTrigger value="telegram" className="gap-1 text-xs"><Send className="h-4 w-4"/>Telegram</TabsTrigger><TabsTrigger value="email" className="gap-1 text-xs"><Mail className="h-4 w-4"/>E-mail</TabsTrigger><TabsTrigger value="whatsapp" className="gap-1 text-xs">WhatsApp</TabsTrigger></TabsList></Tabs><p className="text-xs text-muted-foreground">Cada canal mantém sua configuração e seus envios. O WhatsApp automático aguarda conexão empresarial.</p></div>;
+  return <div className="reference-reports space-y-4">{channel==='whatsapp'?<WhatsAppReportControls key={context?.id} workspace channelSelector={channelSelector} onManageContacts={onManageContacts}/>:channel==='telegram'?<TelegramReportControls key={`${context?.id}:${initialGroup?.id || ''}`} workspace channelSelector={channelSelector} initialGroup={initialGroup} onManageContacts={onManageContacts} onManageGroups={onManageGroups}/>:<EmailReportSchedulesManager key={`${context?.id}:${initialGroup?.id || ''}`} channelSelector={channelSelector} initialGroup={initialGroup} onManageContacts={onManageContacts} onManageGroups={onManageGroups}/>}</div>;
 }

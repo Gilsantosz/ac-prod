@@ -5,10 +5,11 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
-import PageHeader from '@/components/ui/PageHeader';
+import { ReferencePageHeader as PageHeader, ReferenceMetric } from '@/components/design/ReferencePage';
+import '@/components/reports/standbyOperations.css';
 import {
-  Truck, CheckCircle, RefreshCw, Package, Clock,
-  QrCode, Play, AlertCircle, Layers, ArrowRight, Check
+  Truck, CheckCircle, RefreshCw, Package, Clock, Plus,
+  QrCode, Play, AlertCircle, Layers, Check
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
@@ -275,76 +276,8 @@ export default function ShippingPage() {
   const volumes = progress?.items || [];
   const missingVolumes = volumes.filter(v => v.status === 'pending');
 
-  return (
-    <div className="p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto space-y-6">
-      
-      {/* ── Topo com Fluxo MES ──────────────────────────────── */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border/60 pb-5">
-        <PageHeader
-          title="Expedição de Cargas"
-          subtitle="Confira volumes, realize checklists e libere entregas completas sem erros."
-          icon={Truck}
-        />
-        
-        {/* Barra de Progresso MES */}
-        <div className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground bg-secondary/30 p-2 rounded-xl border border-border/50">
-          <span>PCP</span>
-          <ArrowRight className="w-3 h-3" />
-          <span>Produção</span>
-          <ArrowRight className="w-3 h-3" />
-          <span>Embalagem</span>
-          <ArrowRight className="w-3 h-3" />
-          <span className="text-emerald-500 bg-emerald-500/10 px-2.5 py-0.5 rounded-lg border border-emerald-500/20">Expedição</span>
-          <ArrowRight className="w-3 h-3" />
-          <span>Concluído</span>
-        </div>
-      </div>
-
-      {/* ── KPIs customizados para Expedição ────────────────── */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <div className="bg-card border border-border/60 p-4 rounded-2xl flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-blue-500/10 flex items-center justify-center text-blue-500 shrink-0">
-            <Layers className="w-5 h-5" />
-          </div>
-          <div>
-            <p className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider">Aguardando Expedição</p>
-            <p className="text-xl font-extrabold text-foreground mt-0.5">{kpis.waiting}</p>
-          </div>
-        </div>
-
-        <div className="bg-card border border-border/60 p-4 rounded-2xl flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-amber-500/10 flex items-center justify-center text-amber-500 shrink-0">
-            <Clock className="w-5 h-5" />
-          </div>
-          <div>
-            <p className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider">Em Conferência</p>
-            <p className="text-xl font-extrabold text-foreground mt-0.5">{kpis.inProgress}</p>
-          </div>
-        </div>
-
-        <div className="bg-card border border-border/60 p-4 rounded-2xl flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-rose-500/10 flex items-center justify-center text-rose-500 shrink-0">
-            <AlertCircle className="w-5 h-5" />
-          </div>
-          <div>
-            <p className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider">Cargas Bloqueadas</p>
-            <p className="text-xl font-extrabold text-foreground mt-0.5">{kpis.blocked}</p>
-          </div>
-        </div>
-
-        <div className="bg-card border border-border/60 p-4 rounded-2xl flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-emerald-500/10 flex items-center justify-center text-emerald-500 shrink-0">
-            <CheckCircle className="w-5 h-5" />
-          </div>
-          <div>
-            <p className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider">Liberadas Hoje</p>
-            <p className="text-xl font-extrabold text-foreground mt-0.5">{kpis.releasedToday}</p>
-          </div>
-        </div>
-      </div>
-
-      {/* Selector de Abas do Chão de Fábrica */}
-      <div className="flex gap-2 border-b border-border/40 pb-2">
+  const scopeTabs = (
+      <div className="standby-operation-tabs">
         <Button
           variant={activeTab === 'covers' ? 'default' : 'ghost'}
           onClick={() => {
@@ -370,16 +303,22 @@ export default function ShippingPage() {
           📦 Lotes Individuais
         </Button>
       </div>
+  );
+
+  return (
+    <div className="lf-reference-page standby-operation-page standby-shipping">
+
+      <PageHeader eyebrow="Expedição" title="Expedição de Cargas" description="Confira os volumes e os dados de transporte antes da liberação." icon={Truck} actions={scopeTabs} />
 
       {/* ── Layout Operacional 3 Colunas ─────────────────────── */}
-      <div className="grid grid-cols-1 xl:grid-cols-4 gap-6">
-        
+      <div className="standby-operation-grid">
+
         {/* Coluna 1: Lotes / Capas Prontas para Expedição */}
-        <div className="xl:col-span-1 space-y-3">
+        <div className="standby-operation-queue space-y-3">
           <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
             {activeTab === 'covers' ? 'Capas Embaladas' : 'Lotes Embalados'}
           </h3>
-          
+
           {activeTab === 'covers' ? (
             isLoadingCovers ? (
               <div className="text-center py-10 text-muted-foreground">
@@ -423,7 +362,7 @@ export default function ShippingPage() {
                           {cover.status === 'shipped' ? 'Expedido' : 'Pronto'}
                         </Badge>
                       </div>
-                      
+
                       <div className="text-[10px] text-muted-foreground flex justify-between items-center w-full">
                         <span>Lote Geral: {cover.general_lot_code}</span>
                         <span className="font-mono">{cover.total_lots} lotes</span>
@@ -476,7 +415,7 @@ export default function ShippingPage() {
                           {lot.status === 'completed' ? 'Expedido' : 'Embalado'}
                         </Badge>
                       </div>
-                      
+
                       <div className="text-[10px] text-muted-foreground flex justify-between items-center w-full">
                         <span>Prazo: {lot.deadline ? new Date(lot.deadline).toLocaleDateString('pt-BR') : 'Sem prazo'}</span>
                         <span className="font-mono">#ID: {lot.id.substring(0, 5)}</span>
@@ -490,7 +429,7 @@ export default function ShippingPage() {
         </div>
 
         {/* Coluna 2: Checklist de Carga & Scanner */}
-        <div className="xl:col-span-2 space-y-4">
+        <div className="standby-operation-center space-y-4">
           {!(activeTab === 'covers' ? selectedCoverId : selectedLotId) ? (
             <div className="text-center py-24 border border-dashed border-border/40 bg-card/25 rounded-2xl text-muted-foreground flex flex-col items-center justify-center space-y-3">
               <Truck className="w-12 h-12 text-muted-foreground/30" />
@@ -505,7 +444,7 @@ export default function ShippingPage() {
             </div>
           ) : (
             <div className="bg-card border border-border/60 rounded-2xl p-5 space-y-5">
-              
+
               {/* Header do Lote/Carga */}
               <div className="flex justify-between items-start gap-4 pb-4 border-b border-border/40">
                 <div>
@@ -516,11 +455,11 @@ export default function ShippingPage() {
                     Cliente: {activeTab === 'covers' ? selectedCover?.customer_name_exact : (selectedLot?.production_orders?.customer_name || 'Geral')}
                   </p>
                 </div>
-                
+
                 {shipments.length === 0 && !showForm && (
                   <Button
                     onClick={() => setShowForm(true)}
-                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold h-9 rounded-xl gap-1.5"
+                    className="bg-primary hover:bg-primary/90 text-primary-foreground font-bold h-9 rounded-xl gap-1.5"
                   >
                     <Plus className="w-4 h-4" /> Iniciar Expedição
                   </Button>
@@ -535,6 +474,7 @@ export default function ShippingPage() {
                     <div className="space-y-1">
                       <Label className="text-[10px] text-muted-foreground">Transportadora</Label>
                       <Input
+                        aria-label="Transportadora"
                         value={form.carrier}
                         onChange={e => setForm({...form, carrier: e.target.value})}
                         className="h-9 text-xs rounded-lg"
@@ -544,6 +484,7 @@ export default function ShippingPage() {
                     <div className="space-y-1">
                       <Label className="text-[10px] text-muted-foreground">Placa do Veículo</Label>
                       <Input
+                        aria-label="Placa do veículo"
                         value={form.vehicle}
                         onChange={e => setForm({...form, vehicle: e.target.value})}
                         className="h-9 text-xs rounded-lg"
@@ -553,6 +494,7 @@ export default function ShippingPage() {
                     <div className="space-y-1 col-span-2">
                       <Label className="text-[10px] text-muted-foreground">Nome do Motorista</Label>
                       <Input
+                        aria-label="Nome do motorista"
                         value={form.driver}
                         onChange={e => setForm({...form, driver: e.target.value})}
                         className="h-9 text-xs rounded-lg"
@@ -561,10 +503,10 @@ export default function ShippingPage() {
                     </div>
                   </div>
                   <div className="flex justify-end gap-2 pt-2 border-t">
-                    <Button size="sm" variant="ghost" className="text-xs h-8" onClick={() => setShowForm(false)}>
+                    <Button type="button" size="sm" variant="ghost" className="text-xs h-8" onClick={() => setShowForm(false)}>
                       Cancelar
                     </Button>
-                    <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs h-8" type="submit">
+                    <Button size="sm" className="bg-primary hover:bg-primary/90 text-primary-foreground text-xs h-8" type="submit">
                       Salvar e Iniciar
                     </Button>
                   </div>
@@ -574,7 +516,7 @@ export default function ShippingPage() {
               {/* Informações da Expedição Ativa */}
               {activeShipment && (
                 <div className="space-y-4">
-                  
+
                   {/* Dados de Entrega */}
                   <div className="bg-secondary/20 border p-3.5 rounded-xl text-xs grid grid-cols-2 sm:grid-cols-4 gap-3 text-muted-foreground">
                     <div>
@@ -621,6 +563,7 @@ export default function ShippingPage() {
                           <QrCode className="absolute left-3 top-2.5 w-4 h-4 text-muted-foreground animate-pulse" />
                           <Input
                             ref={scannerInputRef}
+                            aria-label="Etiqueta do volume para conferência"
                             placeholder="BIPAR ETIQUETA DO VOLUME (Ex: VOL-15479-V1)..."
                             value={barcodeInput}
                             onChange={(e) => setBarcodeInput(e.target.value)}
@@ -631,8 +574,9 @@ export default function ShippingPage() {
                         </div>
                         <Button
                           type="submit"
+                          aria-label="Conferir volume informado"
                           size="sm"
-                          className="bg-emerald-600 hover:bg-emerald-700 text-white h-9 px-4 rounded-xl font-bold"
+                          className="bg-primary hover:bg-primary/90 text-primary-foreground h-9 px-4 rounded-xl font-bold"
                           disabled={isScanning || !barcodeInput.trim()}
                         >
                           {isScanning ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
@@ -703,7 +647,7 @@ export default function ShippingPage() {
                           <span className="text-rose-500 font-bold">⚠ Carga incompleta. Faltando {progress.total - progress.scanned} volumes.</span>
                         )}
                       </div>
-                      
+
                       <Button
                         onClick={handleReleaseShipment}
                         disabled={progress.percent < 100 || activeShipment.status === 'shipped'}
@@ -727,7 +671,7 @@ export default function ShippingPage() {
         </div>
 
         {/* Coluna 3: Faltantes / Divergências */}
-        <div className="xl:col-span-1 bg-card border border-border/60 rounded-2xl p-4 space-y-4">
+        <div className="standby-operation-checklist bg-card border border-border/60 rounded-2xl p-4 space-y-4">
           <div className="flex justify-between items-center">
             <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Volumes Faltantes</h3>
             <Badge variant="destructive" className="text-[10px] bg-rose-500/10 text-rose-500 font-bold">
@@ -739,6 +683,8 @@ export default function ShippingPage() {
             <p className="text-xs text-muted-foreground italic text-center py-6">
               Selecione uma carga para verificar os faltantes.
             </p>
+          ) : !activeShipment || !progress ? (
+            <p className="rounded-lg border border-dashed border-border p-4 text-center text-xs text-muted-foreground">Inicie a conferência da expedição para consultar os volumes faltantes.</p>
           ) : missingVolumes.length === 0 ? (
             <div className="text-center py-10 text-emerald-500 bg-emerald-500/5 border border-emerald-500/20 rounded-xl space-y-2">
               <CheckCircle className="w-8 h-8 mx-auto opacity-75" />
@@ -763,6 +709,7 @@ export default function ShippingPage() {
           )}
         </div>
       </div>
+      <details className="standby-operation-context"><summary>Indicadores da fila e fluxo de produção</summary><div className="standby-operation-metrics"><ReferenceMetric label="Aguardando expedição" value={kpis.waiting} icon={Layers} tone="blue" /><ReferenceMetric label="Em conferência" value={kpis.inProgress} icon={Clock} tone="amber" /><ReferenceMetric label="Cargas bloqueadas" value={kpis.blocked} icon={AlertCircle} tone="rose" /><ReferenceMetric label="Liberadas hoje" value={kpis.releasedToday} icon={CheckCircle} tone="green" /></div><p>PCP → Produção → Embalagem → Expedição → Concluído</p></details>
     </div>
   );
 }

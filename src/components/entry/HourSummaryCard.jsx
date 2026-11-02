@@ -9,6 +9,13 @@ function formatHour(hour) {
   return String(hour).includes(':') ? hour : `${hour}:00`;
 }
 
+export function calculateHourEfficiency(produced, target, entriesCount) {
+  if (produced == null || target == null || !(Number(entriesCount) > 0)) return null;
+  const actual = Number(produced), goal = Number(target);
+  if (!Number.isFinite(actual) || !Number.isFinite(goal) || goal <= 0) return null;
+  return Math.round(actual / goal * 100);
+}
+
 export default function HourSummaryCard({
   _date = '',
   _shift = '',
@@ -19,7 +26,7 @@ export default function HourSummaryCard({
   processStep = 'APONTAMENTO_MANUAL',
   produced = 0,
   target = 0,
-  efficiency = 100,
+  efficiency = null,
   scrap = 0,
   downtime = 0,
   entriesCount = 0,
@@ -37,6 +44,8 @@ export default function HourSummaryCard({
     return 'border-red-200 bg-red-50/50 text-red-700 dark:border-red-900/30 dark:bg-red-950/10 dark:text-red-400';
   };
   const displayHour = formatHour(hour);
+  const hasEfficiency = Number(entriesCount) > 0 && Number(target) > 0
+    && typeof efficiency === 'number' && Number.isFinite(efficiency);
 
   return (
     <Card className="border border-border/80 shadow-sm bg-card overflow-hidden">
@@ -86,9 +95,10 @@ export default function HourSummaryCard({
             <span className="text-lg font-bold text-foreground block">{produced}</span>
             <span className="text-[9px] text-muted-foreground block">Meta: {target}</span>
           </div>
-          <div className={cn("rounded-lg border p-2 flex flex-col justify-center items-center", getEfficiencyColor(efficiency, target > 0))}>
+          <div className={cn("rounded-lg border p-2 flex flex-col justify-center items-center", getEfficiencyColor(efficiency, hasEfficiency))}>
             <span className="text-[10px] uppercase font-bold block">Eficiência</span>
-            <span className="text-lg font-black block">{efficiency}%</span>
+            <span className="text-lg font-black block">{hasEfficiency ? `${efficiency}%` : "—"}</span>
+            {!hasEfficiency && <span className="text-[9px] block">Sem base</span>}
           </div>
           <div className="rounded-lg border border-border/60 p-2">
             <span className="text-[10px] text-muted-foreground uppercase font-bold block">Refugo</span>

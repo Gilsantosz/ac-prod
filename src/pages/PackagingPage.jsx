@@ -5,9 +5,10 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
-import PageHeader from '@/components/ui/PageHeader';
+import { ReferencePageHeader as PageHeader, ReferenceMetric } from '@/components/design/ReferencePage';
+import '@/components/reports/standbyOperations.css';
 import {
-  Box, Plus, CheckCircle, RefreshCw, Package, ArrowRight,
+  Box, Plus, CheckCircle, RefreshCw, Package,
   Lock, Unlock, Trash2, QrCode, Play, AlertCircle, Search, Layers, Truck
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -138,7 +139,7 @@ export default function PackagingPage() {
           .eq('customer_cover_id', selectedCoverId);
         const lotIds = coverLots?.map(l => l.id) || [];
         if (lotIds.length === 0) return [];
-        
+
         const { data, error } = await supabase
           .from('production_pieces')
           .select('id, piece_name, piece_uid, status, current_stage, lot_id')
@@ -172,7 +173,7 @@ export default function PackagingPage() {
         .from('production_pieces')
         .select('id')
         .eq('status', 'completed');
-      
+
       const pieceIds = completedPieces?.map(p => p.id) || [];
       let packedCount = 0;
       if (pieceIds.length > 0) {
@@ -182,7 +183,7 @@ export default function PackagingPage() {
           .in('piece_id', pieceIds);
         packedCount = count || 0;
       }
-      
+
       const pendingCount = Math.max(0, pieceIds.length - packedCount);
 
       return {
@@ -195,7 +196,7 @@ export default function PackagingPage() {
   });
 
   const kpis = {
-    waiting: activeTab === 'covers' 
+    waiting: activeTab === 'covers'
       ? activeCovers.filter(c => c.status === 'planned' || c.status === 'ready_to_pack').length
       : readyOrders.filter(l => l.status === 'waiting_packaging' || l.status === 'ready_to_pack').length,
     inProgress: activeTab === 'covers'
@@ -292,7 +293,7 @@ export default function PackagingPage() {
           .select('id')
           .eq('customer_cover_id', selectedCoverId);
         const lotIds = coverLots?.map(l => l.id) || [];
-        
+
         await supabase
           .from('customer_covers')
           .update({ status: 'packed', closed_at: new Date().toISOString() })
@@ -340,85 +341,8 @@ export default function PackagingPage() {
     p.piece_uid.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
-  return (
-    <div className="p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto space-y-6">
-      
-      {/* ── Topo com Fluxo MES ──────────────────────────────── */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border/60 pb-5">
-        <PageHeader
-          title="Embalagem (Scan-to-Pack)"
-          subtitle="Agrupe pedidos, crie volumes, bipa peças e libere para expedição."
-          icon={Package}
-        />
-        
-        <div className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground bg-secondary/30 p-2 rounded-xl border border-border/50">
-          <span>PCP</span>
-          <ArrowRight className="w-3 h-3" />
-          <span>Produção</span>
-          <ArrowRight className="w-3 h-3" />
-          <span className="text-emerald-500 bg-emerald-500/10 px-2.5 py-0.5 rounded-lg border border-emerald-500/20">Embalagem</span>
-          <ArrowRight className="w-3 h-3" />
-          <span>Expedição</span>
-          <ArrowRight className="w-3 h-3" />
-          <span>Concluído</span>
-        </div>
-      </div>
-
-      {/* ── KPIs customizados para Embalagem ─────────────────── */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-        <div className="bg-card border border-border/60 p-4 rounded-2xl flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-blue-500/10 flex items-center justify-center text-blue-500 shrink-0">
-            <Layers className="w-5 h-5" />
-          </div>
-          <div>
-            <p className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider">Aguardando Embalagem</p>
-            <p className="text-xl font-extrabold text-foreground mt-0.5">{kpis.waiting}</p>
-          </div>
-        </div>
-        
-        <div className="bg-card border border-border/60 p-4 rounded-2xl flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-amber-500/10 flex items-center justify-center text-amber-500 shrink-0">
-            <Package className="w-5 h-5" />
-          </div>
-          <div>
-            <p className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider">Em Embalagem</p>
-            <p className="text-xl font-extrabold text-foreground mt-0.5">{kpis.inProgress}</p>
-          </div>
-        </div>
-        
-        <div className="bg-card border border-border/60 p-4 rounded-2xl flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-rose-500/10 flex items-center justify-center text-rose-500 shrink-0">
-            <AlertCircle className="w-5 h-5" />
-          </div>
-          <div>
-            <p className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider">Peças Pendentes</p>
-            <p className="text-xl font-extrabold text-foreground mt-0.5">{kpis.pendingPieces}</p>
-          </div>
-        </div>
-        
-        <div className="bg-card border border-border/60 p-4 rounded-2xl flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-indigo-500/10 flex items-center justify-center text-indigo-500 shrink-0">
-            <Box className="w-5 h-5" />
-          </div>
-          <div>
-            <p className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider">Volumes Fechados</p>
-            <p className="text-xl font-extrabold text-foreground mt-0.5">{kpis.totalVolumes}</p>
-          </div>
-        </div>
-        
-        <div className="bg-card border border-border/60 p-4 rounded-2xl flex items-center gap-3 col-span-2 md:col-span-1">
-          <div className="w-10 h-10 rounded-xl bg-emerald-500/10 flex items-center justify-center text-emerald-500 shrink-0">
-            <CheckCircle className="w-5 h-5" />
-          </div>
-          <div>
-            <p className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider">Prontos p/ Expedição</p>
-            <p className="text-xl font-extrabold text-foreground mt-0.5">{kpis.packed}</p>
-          </div>
-        </div>
-      </div>
-
-      {/* Selector de Abas do Chão de Fábrica */}
-      <div className="flex gap-2 border-b border-border/40 pb-2">
+  const scopeTabs = (
+      <div className="standby-operation-tabs">
         <Button
           variant={activeTab === 'covers' ? 'default' : 'ghost'}
           onClick={() => {
@@ -442,12 +366,18 @@ export default function PackagingPage() {
           📦 Lotes Individuais
         </Button>
       </div>
+  );
+
+  return (
+    <div className="lf-reference-page standby-operation-page standby-packaging">
+
+      <PageHeader eyebrow="Produção" title="Embalagem (Scan-to-Pack)" description="Organize capas e lotes, confira peças e acompanhe os volumes." icon={Package} actions={scopeTabs} />
 
       {/* ── Layout Operacional 3 Colunas ─────────────────────── */}
-      <div className="grid grid-cols-1 xl:grid-cols-4 gap-6">
-        
+      <div className="standby-operation-grid">
+
         {/* Coluna 1: Fila de Lotes / Capas */}
-        <div className="xl:col-span-1 space-y-3">
+        <div className="standby-operation-queue space-y-3">
           <div className="flex justify-between items-center">
             <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
               {activeTab === 'covers' ? 'Capas Ativas' : 'Fila de Lotes'}
@@ -506,7 +436,7 @@ export default function PackagingPage() {
                           className={cn(
                             'w-full text-xs font-semibold h-8 rounded-lg',
                             isSelected
-                              ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                              ? 'bg-primary hover:bg-primary/90 text-primary-foreground'
                               : 'bg-secondary hover:bg-secondary/80 text-foreground'
                           )}
                         >
@@ -535,7 +465,7 @@ export default function PackagingPage() {
                   const isSelected = selectedOrderId === lot.id;
                   const clientName = lot.production_orders?.customer_name || 'Móvel Planejado';
                   const isLate = new Date(lot.deadline) < new Date() && lot.status !== 'packed';
-                  
+
                   return (
                     <div
                       key={lot.id}
@@ -582,7 +512,7 @@ export default function PackagingPage() {
                           className={cn(
                             'w-full text-xs font-semibold h-8 rounded-lg',
                             isSelected
-                              ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                              ? 'bg-primary hover:bg-primary/90 text-primary-foreground'
                               : 'bg-secondary hover:bg-secondary/80 text-foreground'
                           )}
                         >
@@ -598,7 +528,7 @@ export default function PackagingPage() {
         </div>
 
         {/* Coluna 2: Operação de Volume & Scanner */}
-        <div className="xl:col-span-2 space-y-4">
+        <div className="standby-operation-center space-y-4">
           {!targetProgressId ? (
             <div className="text-center py-24 border border-dashed border-border/40 bg-card/25 rounded-2xl text-muted-foreground flex flex-col items-center justify-center space-y-3">
               <Package className="w-12 h-12 text-muted-foreground/30" />
@@ -613,7 +543,7 @@ export default function PackagingPage() {
             </div>
           ) : (
             <div className="space-y-4">
-              
+
               {/* Header do lote / capa ativo */}
               <div className="bg-card border border-border/60 rounded-2xl p-4.5 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-sm">
                 <div>
@@ -638,7 +568,7 @@ export default function PackagingPage() {
                   </div>
                   <Button
                     onClick={handleCreateVolume}
-                    className="bg-[#2d9c4a] hover:bg-[#25813d] text-white rounded-xl h-10 font-bold px-4 gap-1.5"
+                    className="bg-primary hover:bg-primary/90 text-primary-foreground rounded-xl h-10 font-bold px-4 gap-1.5"
                   >
                     <Plus className="w-4.5 h-4.5" /> Criar Volume
                   </Button>
@@ -681,7 +611,7 @@ export default function PackagingPage() {
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  
+
                   {/* Fila de Volumes */}
                   <div className="md:col-span-1 space-y-1.5 max-h-[35vh] overflow-y-auto pr-1">
                     {progressData?.volumes?.map(v => (
@@ -721,7 +651,7 @@ export default function PackagingPage() {
                             <span className="text-[10px] text-muted-foreground font-bold uppercase tracking-wider block">Volume Selecionado</span>
                             <span className="font-extrabold text-foreground text-sm">{activeVolume.volume_code}</span>
                           </div>
-                          
+
                           <div className="flex gap-1.5">
                             <Button
                               size="sm"
@@ -734,7 +664,7 @@ export default function PackagingPage() {
                             {activeVolume.status === 'open' ? (
                               <Button
                                 size="sm"
-                                className="bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] h-7 px-2.5 rounded-lg gap-1"
+                                className="bg-primary hover:bg-primary/90 text-primary-foreground text-[10px] h-7 px-2.5 rounded-lg gap-1"
                                 onClick={() => closeVolume(activeVolume.id).then(() => { refetchProgress(); refetchItems(); })}
                               >
                                 <Lock className="w-3 h-3" /> Fechar
@@ -760,6 +690,7 @@ export default function PackagingPage() {
                                 <QrCode className="absolute left-3 top-2.5 w-4 h-4 text-muted-foreground animate-pulse" />
                                 <Input
                                   ref={scannerInputRef}
+                                  aria-label="Código da peça para embalagem"
                                   placeholder="BIPE O CÓDIGO DA PEÇA..."
                                   value={barcodeInput}
                                   onChange={(e) => setBarcodeInput(e.target.value)}
@@ -770,8 +701,9 @@ export default function PackagingPage() {
                               </div>
                               <Button
                                 type="submit"
+                                aria-label="Adicionar peça informada ao volume"
                                 size="sm"
-                                className="bg-emerald-600 hover:bg-emerald-700 text-white h-9 px-3.5 rounded-xl font-bold"
+                                className="bg-primary hover:bg-primary/90 text-primary-foreground h-9 px-3.5 rounded-xl font-bold"
                                 disabled={isSubmittingScan || !barcodeInput.trim()}
                               >
                                 {isSubmittingScan ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
@@ -841,7 +773,7 @@ export default function PackagingPage() {
                       <span>Ainda faltam {progressData.totalExpected - progressData.totalPacked} peças para finalizar a embalagem.</span>
                     )}
                   </div>
-                  
+
                   <Button
                     onClick={handleReleaseToShipping}
                     disabled={progressData.percent < 100}
@@ -861,7 +793,7 @@ export default function PackagingPage() {
         </div>
 
         {/* Coluna 3: Checklist de Peças */}
-        <div className="xl:col-span-1 bg-card border border-border/60 rounded-2xl p-4 space-y-4">
+        <div className="standby-operation-checklist bg-card border border-border/60 rounded-2xl p-4 space-y-4">
           <div className="flex justify-between items-center">
             <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Relação de Peças</h3>
             <Badge variant="outline" className="text-[10px] bg-secondary/20">{filteredPieces.length}</Badge>
@@ -870,6 +802,7 @@ export default function PackagingPage() {
           <div className="relative">
             <Search className="absolute left-3 top-2.5 w-3.5 h-3.5 text-muted-foreground" />
             <Input
+              aria-label="Buscar peça da capa ou lote"
               placeholder="Buscar peça..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
@@ -893,7 +826,7 @@ export default function PackagingPage() {
               {filteredPieces.map(piece => {
                 const isPacked = piece.status === 'packed' || piece.current_stage === 'Embalagem';
                 const isRework = piece.status === 'rework' || piece.current_stage === 'Marcenaria';
-                
+
                 return (
                   <div
                     key={piece.id}
@@ -908,7 +841,7 @@ export default function PackagingPage() {
                       <p className="font-bold truncate">{piece.piece_name}</p>
                       <p className="text-[9px] font-mono text-muted-foreground">{piece.piece_uid}</p>
                     </div>
-                    
+
                     <Badge className={cn(
                       'text-[9px] font-bold px-1.5 py-0.5 rounded border-0 shrink-0',
                       isPacked ? 'bg-emerald-500 text-white' :
@@ -925,6 +858,7 @@ export default function PackagingPage() {
           )}
         </div>
       </div>
+      <details className="standby-operation-context"><summary>Indicadores da fila e fluxo de produção</summary><div className="standby-operation-metrics"><ReferenceMetric label="Aguardando embalagem" value={kpis.waiting} icon={Layers} tone="blue" /><ReferenceMetric label="Em embalagem" value={kpis.inProgress} icon={Package} tone="amber" /><ReferenceMetric label="Peças pendentes" value={kpis.pendingPieces} icon={AlertCircle} tone="rose" /><ReferenceMetric label="Volumes fechados" value={kpis.totalVolumes} icon={Box} tone="violet" /><ReferenceMetric label="Prontos para expedição" value={kpis.packed} icon={CheckCircle} tone="green" /></div><p>PCP → Produção → Embalagem → Expedição → Concluído</p></details>
     </div>
   );
 }

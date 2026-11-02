@@ -1,6 +1,6 @@
 import ProductionOriginFilter from '@/components/reports/ProductionOriginFilter';
 import { productionOriginLabel } from '@/lib/productionOrigin';
-import { useState, useMemo, useRef, useEffect } from 'react';
+import { useState, useMemo, useRef } from 'react';
 import { base44 } from '@/lib/localDb';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -8,7 +8,8 @@ import { format } from 'date-fns';
 import { Gauge, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useCells } from '@/hooks/useCells';
-import PageHeader from '@/components/ui/PageHeader';
+import { ReferencePageHeader as PageHeader } from '@/components/design/ReferencePage';
+import '@/components/reports/referenceReports.css';
 import PeopleCoverageSummary from '@/components/people/PeopleCoverageSummary';
 import DashboardFilters from '@/components/dashboard/DashboardFilters';
 import OeeGauge from '@/components/oee/OeeGauge';
@@ -24,16 +25,6 @@ export default function OEE() {
   const { user } = useAuth();
   const [searchParams] = useSearchParams();
   const sectorKey = searchParams.get('sector');
-  // Dark mode detection
-  const [dark, setDark] = useState(() => document.documentElement.classList.contains('dark'));
-  useEffect(() => {
-    const obs = new MutationObserver(() =>
-      setDark(document.documentElement.classList.contains('dark'))
-    );
-    obs.observe(document.documentElement, { attributeFilter: ['class'] });
-    return () => obs.disconnect();
-  }, []);
-
   const [filters, setFilters] = useState({
     date: format(new Date(), 'yyyy-MM-dd'),
     shift: 'all',
@@ -93,18 +84,11 @@ export default function OEE() {
 
   return (
     <div
-      className="p-4 sm:p-6 lg:p-8 space-y-5 sm:space-y-6"
-      style={{
-        minHeight: '100vh',
-        background: dark
-          ? 'var(--app-background-image), hsl(var(--background))'
-          : 'linear-gradient(135deg, #ffffff 0%, #f0fdf4 55%, #dcfce7 100%)',
-        transition: 'background 0.4s ease',
-      }}
+      className="lf-reference-page report-oee-page"
     >
       <PageHeader
         title="OEE — Eficiência Global"
-        subtitle="Disponibilidade × Performance × Qualidade por célula."
+        description="Disponibilidade × Performance × Qualidade por célula."
         icon={Gauge}
         actions={
           <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2.5 w-full sm:w-auto">
@@ -126,18 +110,19 @@ export default function OEE() {
         </div>
       ) : (
         <>
-          {!overall.available && <div role="status" className="rounded-xl border border-border bg-card p-4 space-y-2 text-sm">
-            <p className="font-semibold">OEE sem base completa neste recorte</p>
-            <ul className="list-disc pl-5 space-y-1">{overall.groups.filter(group => !group.available).map(group => <li key={group.key}><strong>{group.cell} · {group.shift} · {group.unitLabel}:</strong> {group.reasons.join(' ')}</li>)}</ul>
-          </div>}
           <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch">
-            <OeeGauge index={0} value={overall.oee} title="OEE Global" subtitle="Eficiência geral" />
-            <OeeGauge index={1} value={overall.availability} title="Disponibilidade" subtitle={overall.downtimeMin == null ? 'Paradas não informadas pela origem' : `${Math.round(overall.downtimeMin)} min parado`} />
-            <OeeGauge index={2} value={overall.performance} title="Performance" subtitle={`${overall.produced?.toLocaleString('pt-BR') ?? '—'} / ${overall.target?.toLocaleString('pt-BR') ?? '—'} capacidade nominal`} />
-            <OeeGauge index={3} value={overall.quality} title="Qualidade" subtitle={overall.scrap == null ? 'Refugos não informados pela origem' : `${overall.scrap} refugos`} />
+            <OeeGauge compact index={0} value={overall.oee} title="OEE Global" subtitle="Eficiência geral" />
+            <OeeGauge compact index={1} value={overall.availability} title="Disponibilidade" subtitle={overall.downtimeMin == null ? 'Paradas não informadas pela origem' : `${Math.round(overall.downtimeMin)} min parado`} />
+            <OeeGauge compact index={2} value={overall.performance} title="Performance" subtitle={`${overall.produced?.toLocaleString('pt-BR') ?? '—'} / ${overall.target?.toLocaleString('pt-BR') ?? '—'} capacidade nominal`} />
+            <OeeGauge compact index={3} value={overall.quality} title="Qualidade" subtitle={overall.scrap == null ? 'Refugos não informados pela origem' : `${overall.scrap} refugos`} />
           </div>
 
-          <div ref={chartsRef} className="space-y-6 bg-background">
+          {!overall.available && <details className="report-support-context">
+            <summary><span>OEE sem base completa neste recorte</span><span className="ml-2 text-xs font-normal">Conferir motivos</span></summary>
+            <ul className="mt-3 list-disc pl-5 space-y-1">{overall.groups.filter(group => !group.available).map(group => <li key={group.key}><strong>{group.cell} · {group.shift} · {group.unitLabel}:</strong> {group.reasons.join(' ')}</li>)}</ul>
+          </details>}
+
+          <div ref={chartsRef} className="report-oee-analysis">
             <OeeByCellChart rows={byCell} />
             <OeeCellTable rows={byCell} />
           </div>

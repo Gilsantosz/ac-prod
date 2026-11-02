@@ -67,7 +67,7 @@ export async function localNetworkFence(page, baseURL) {
   return { blocked };
 }
 
-export async function pageInteractivityFixture(page, baseURL) {
+export async function pageInteractivityFixture(page, baseURL, { selectSector = true } = {}) {
   const fence = await localNetworkFence(page, baseURL);
   const state = await pcpFixture(page);
   const businessWrites = [];
@@ -118,6 +118,6 @@ export async function pageInteractivityFixture(page, baseURL) {
     }
     return route.fallback();
   });
-  await choosePcpSector(page,LSM);
+  if (selectSector) await choosePcpSector(page,LSM);
   return { ...state, ...fence, businessWrites, extraReads };
 }

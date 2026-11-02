@@ -24,6 +24,7 @@ import {
   employmentMatches,
   localInstantInput,
   civilDate,
+  fmtNumber,
   rowMatches,
 } from "@/components/people/peoplePresentation";
 
@@ -61,6 +62,12 @@ function AbsencePage() {
       title="Ausências"
       description="Registre intervalos de indisponibilidade e acompanhe o retorno sem inferir faltas por ausência de leituras."
       icon={Clock3}
+      filters={<PeopleFilters
+        filters={filters}
+        cells={getWorkspaceContext()?.cells || []}
+        search={search}
+        onSearch={setSearch}
+      />}
       workspace={workspace}
       actions={
         manage && (
@@ -74,13 +81,8 @@ function AbsencePage() {
         )
       }
     >
-      <PeopleFilters
-        filters={filters}
-        cells={getWorkspaceContext()?.cells || []}
-        search={search}
-        onSearch={setSearch}
-      />
-      <div className="people-kpis">
+
+      <div className="people-absence-metrics">
         <PeopleStatCard
           label="Ocorrências cadastradas"
           value={workspace.data ? rows.length : null}
@@ -100,20 +102,8 @@ function AbsencePage() {
           }
           hint="Sem alta presumida"
         />
-        <PeopleStatCard
-          label="Horas indisponíveis"
-          value={data.capacity?.totals?.absence_hours}
-          unit="h"
-          hint="União dos intervalos sobre a jornada"
-        />
-        <PeopleStatCard
-          label="Horas previstas na escala"
-          value={data.capacity?.totals?.scheduled_hours}
-          unit="h"
-          hint="Base do período consultado"
-        />
+        <section className="people-hours-panel"><header><h2>Impacto em horas</h2><Button size="sm" variant="outline" onClick={() => setShowHours(value => !value)} aria-pressed={showHours}>{showHours ? 'Ocultar impacto em horas' : 'Calcular impacto em horas'}</Button></header><div className="people-hours-values"><div><p>Horas indisponíveis</p><strong>{fmtNumber(data.capacity?.totals?.absence_hours)} <small>h</small></strong><p>União dos intervalos sobre a jornada</p></div><div><p>Horas previstas na escala</p><strong>{fmtNumber(data.capacity?.totals?.scheduled_hours)} <small>h</small></strong><p>Base do período consultado</p></div></div>{!showHours && <p className="mt-2 text-[10px] text-muted-foreground">Ative o cálculo para consultar as horas deste recorte.</p>}</section>
       </div>
-      <Button variant="outline" onClick={() => setShowHours(value => !value)} aria-pressed={showHours}>{showHours ? 'Ocultar impacto em horas' : 'Calcular impacto em horas'}</Button>
       <Notice
         title="Intervalos e retorno"
         text="Relatórios manuais salvos aparecem nesta lista e são corrigidos no relatório de origem. O retorno encerra o afastamento a partir do dia informado. Horas parciais sem horário e nomes sem vínculo confirmado exigem conferência antes do cálculo de disponibilidade."

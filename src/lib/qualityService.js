@@ -143,6 +143,8 @@ export async function getNonconformities({
   lotCode = null,
   orderNumber = null,
   search = null,
+  dateFrom = null,
+  dateTo = null,
   limit = 50,
   offset = 0
 } = {}) {
@@ -175,6 +177,11 @@ export async function getNonconformities({
     const term = search.trim();
     query = query.or(`nc_code.ilike.%${term}%,defect_name.ilike.%${term}%,lot_code.ilike.%${term}%,order_number.ilike.%${term}%,customer_name.ilike.%${term}%`);
   }
+
+  const from = normalizeQualityBoundary(dateFrom, 'from');
+  const to = normalizeQualityBoundary(dateTo, 'to');
+  if (from) query = query.gte('created_at', from);
+  if (to) query = query.lte('created_at', to);
 
   query = query.order('created_at', { ascending: false })
     .range(offset, offset + limit - 1);

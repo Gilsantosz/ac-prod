@@ -1,0 +1,59 @@
+{
+  "phase": "before",
+  "width": 390,
+  "theme": "dark",
+  "captures": [
+    {
+      "name": "joinery-queue",
+      "path": "docs/design-revision/evidence/operations-admin/before/joinery-queue-390-dark.png",
+      "scrollWidth": 390
+    },
+    {
+      "name": "joinery-selected",
+      "path": "docs/design-revision/evidence/operations-admin/before/joinery-selected-390-dark.png",
+      "scrollWidth": 390
+    },
+    {
+      "name": "joinery-search",
+      "path": "docs/design-revision/evidence/operations-admin/before/joinery-search-390-dark.png",
+      "scrollWidth": 390
+    },
+    {
+      "name": "routes-list",
+      "path": "docs/design-revision/evidence/operations-admin/before/routes-list-390-dark.png",
+      "scrollWidth": 390
+    },
+    {
+      "name": "routes-selected",
+      "path": "docs/design-revision/evidence/operations-admin/before/routes-selected-390-dark.png",
+      "scrollWidth": 390
+    },
+    {
+      "name": "routes-edit",
+      "path": "docs/design-revision/evidence/operations-admin/before/routes-edit-390-dark.png",
+      "scrollWidth": 390
+    },
+    {
+      "name": "integrity-overview",
+      "path": "docs/design-revision/evidence/operations-admin/before/integrity-overview-390-dark.png",
+      "scrollWidth": 390
+    },
+    {
+      "name": "integrity-detail",
+      "path": "docs/design-revision/evidence/operations-admin/before/integrity-detail-390-dark.png",
+      "scrollWidth": 390
+    },
+    {
+      "name": "integrity-flow",
+      "path": "docs/design-revision/evidence/operations-admin/before/integrity-flow-390-dark.png",
+      "scrollWidth": 390
+    },
+    {
+      "name": "integrity-audit",
+      "path": "docs/design-revision/evidence/operations-admin/before/integrity-audit-390-dark.png",
+      "scrollWidth": 390
+    }
+  ],
+  "errors": [],
+  "blocked": []
+}

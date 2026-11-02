@@ -1,0 +1,20 @@
+{
+  "base_sha": "94f365f9a7d857a539ca0343ad7026e97f16c9ba",
+  "checks": [
+    {
+      "path": "src/config/appRoutes.js",
+      "byte_identical_to_base": true,
+      "sha256": "d8350071fd23ae4079e6a69dbc536f808101ee330c4d7913b98fabb51b05146f"
+    },
+    {
+      "path": "src/components/ProtectedRoute.jsx",
+      "byte_identical_to_base": true,
+      "sha256": "546611b91ca033f7090da5c6e2e815c6c3ef4ef76d751cc88e960b9e3de25f66"
+    },
+    {
+      "path": "src/App.jsx",
+      "byte_identical_to_base": true,
+      "sha256": "6a4e9e662f4b07478c0de82646d3d7e6bd2ccf7a39028d7196e725d2d21ff859"
+    }
+  ]
+}

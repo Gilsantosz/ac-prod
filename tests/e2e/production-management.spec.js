@@ -292,8 +292,19 @@ async function fixture(page) {
     .click();
   await expect(page.getByLabel('Trocar setor')).toHaveValue(LSM);
   await page.goto('celulas-metas');
+  await showCellCards(page);
   await expect(page.getByTestId('cell-card')).toHaveCount(3);
   return state;
+}
+async function showCellCards(page) {
+  const cards = page.getByRole('group', { name: 'Visualização das células', exact: true }).getByRole('button', { name: 'Cards', exact: true });
+  await cards.click();
+  await expect(cards).toHaveAttribute('aria-pressed', 'true');
+}
+async function showOperatorCards(page) {
+  const cards = page.getByRole('group', { name: 'Visualização de operadores', exact: true }).getByRole('button', { name: 'Cartões', exact: true });
+  await cards.click();
+  await expect(cards).toHaveAttribute('aria-pressed', 'true');
 }
 async function select(page, label, option) {
   await page.getByRole('combobox', { name: label, exact: true }).click();
@@ -435,6 +446,7 @@ test('vínculos, filtros de operadores, edição e ações continuam no setor es
     .getByRole('link', { name: 'Acessar Operadores', exact: true })
     .click();
   await expect(page).toHaveURL(/\/operadores$/);
+  await showOperatorCards(page);
   await expect(page.getByTestId('operator-card')).toHaveCount(2);
   await page
     .getByLabel('Filtrar operadores por turno')
@@ -486,6 +498,8 @@ test('vínculos, filtros de operadores, edição e ações continuam no setor es
     'all',
   );
   await page.goto('celulas-metas');
+  await showCellCards(page);
+  await expect(page.getByRole('heading', { name: 'Nenhuma célula encontrada', exact: true })).toBeVisible();
   await expect(page.getByTestId('cell-card')).toHaveCount(0);
   expect(
     state.requests
@@ -522,6 +536,7 @@ for (const width of [390, 1586])
       });
     }
     await page.getByRole('link', { name: 'Acessar Operadores' }).click();
+    await showOperatorCards(page);
     await expect(page.getByTestId('operator-card')).toHaveCount(2);
     expect(
       await page.evaluate(
@@ -557,6 +572,7 @@ test('atalho de vínculos aguarda cadastros completos antes de permitir edição
   await page
     .getByRole('link', { name: 'Acessar Operadores', exact: true })
     .click();
+  await showOperatorCards(page);
   await expect(
     page.getByText('Carregando operadores e vínculos...', { exact: true }),
   ).toBeVisible();
@@ -601,6 +617,7 @@ for (const width of [390, 1280, 1586])
     await page
       .getByRole('link', { name: 'Acessar Operadores', exact: true })
       .click();
+    await showOperatorCards(page);
     await expect(page.getByTestId('operator-card')).toHaveCount(12);
     await expect(
       page.getByRole('navigation', { name: 'Paginação de operadores' }),

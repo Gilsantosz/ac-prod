@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import GridLayout, { useContainerWidth, verticalCompactor } from 'react-grid-layout';
 import { EyeOff, Columns2, Square, ArrowUp, ArrowDown, GripHorizontal, RotateCcw } from 'lucide-react';
-import { buildPanelGrid, resizePanelWithKey, RESIZE_DIRECTIONS, PANEL_ROW_HEIGHT, PANEL_GAP } from '@/lib/dashboardPanelLayout';
+import { buildPanelGrid, resizePanelWithKey, RESIZE_DIRECTIONS } from '@/lib/dashboardPanelLayout';
 import { ResizablePanelContext } from './PanelResponsiveContainer';
 import 'react-grid-layout/css/styles.css';
 import 'react-resizable/css/styles.css';
@@ -71,7 +71,7 @@ export default function SortablePanels({
     {!editable || !mounted ? <div className="dashboard-panel-grid grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
       {ordered.map(panel => <div key={panel.id} data-panel-id={panel.id} className={`dashboard-sortable-panel relative min-w-0 ${sizes[panel.id] === 'half' ? 'col-span-1' : 'col-span-1 md:col-span-2'}`}>{panel.node}</div>)}
     </div> : <GridLayout width={width} layout={layout} compactor={verticalCompactor}
-      gridConfig={{ cols: mobile ? 1 : 12, rowHeight: PANEL_ROW_HEIGHT, margin: [PANEL_GAP, PANEL_GAP], containerPadding: [0, 0] }}
+      gridConfig={{ cols: mobile ? 1 : 12, rowHeight: 20, margin: [12, 12], containerPadding: [0, 0] }}
       dragConfig={{ enabled: !mobile, handle: '.panel-move-handle', cancel: '.panel-resize-handle' }}
       resizeConfig={{ enabled: true, handles: mobile ? ['n', 's'] : RESIZE_DIRECTIONS, handleComponent: resizeHandle }}
       onDragStop={commit} onResizeStop={commit}>

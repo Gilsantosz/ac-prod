@@ -1,0 +1,265 @@
+{
+  "base": "94f365f9a7d857a539ca0343ad7026e97f16c9ba",
+  "files": [
+    {
+      "path": "src/App.jsx",
+      "unchanged": true,
+      "sha256": "6a4e9e662f4b07478c0de82646d3d7e6bd2ccf7a39028d7196e725d2d21ff859"
+    },
+    {
+      "path": "src/config/appRoutes.js",
+      "unchanged": true,
+      "sha256": "d8350071fd23ae4079e6a69dbc536f808101ee330c4d7913b98fabb51b05146f"
+    },
+    {
+      "path": "src/components/ProtectedRoute.jsx",
+      "unchanged": true,
+      "sha256": "546611b91ca033f7090da5c6e2e815c6c3ef4ef76d751cc88e960b9e3de25f66"
+    },
+    {
+      "path": "src/components/ui/dialog.jsx",
+      "unchanged": true,
+      "sha256": "57060be913f000af33ac641cd6b1a815e82a3c0481421f82335ae9cb4ce75aa3"
+    },
+    {
+      "path": "src/components/ui/alert-dialog.jsx",
+      "unchanged": true,
+      "sha256": "a20098cdc2eb2b5915575d3f0fb7a3e8e6c1035c7eef77144f3fc389e0fdbda0"
+    },
+    {
+      "path": "src/components/collection/DowntimeDialog.jsx",
+      "unchanged": true,
+      "sha256": "59b966be67dc6580fda8f814f21440c992bf0a7c614017b2ce74ec8ebca1c0b6"
+    },
+    {
+      "path": "src/components/collection/CollectionPieceDetailPanel.jsx",
+      "unchanged": true,
+      "sha256": "dfeb96fb9a911760494ed90f4d44513e149ed8f3ca6fddcbce8e61953d9f5c11"
+    },
+    {
+      "path": "src/components/collection/CollectionRejectPieceModal.jsx",
+      "unchanged": true,
+      "sha256": "29a8a514520206d7146747be450ed3566c67eef1f22ae0091544ee9bdbec72ea"
+    },
+    {
+      "path": "src/components/collection/__tests__/HistoryModalFix.test.jsx",
+      "unchanged": true,
+      "sha256": "a77cff31c9cdb21f15c4b7779458544b26b772e93ac1bca14f907786a8b9975d"
+    },
+    {
+      "path": "src/components/quality/QualityChartDetailsModal.jsx",
+      "unchanged": true,
+      "sha256": "62365eab22829ff8d89df1ffc8ff0acd9488162b966de4371cd0d24fea6b06af"
+    },
+    {
+      "path": "src/components/auth/ForgotPasswordModal.jsx",
+      "unchanged": true,
+      "sha256": "8184d8ebe55edfd0bda1a8ecef761e916b6044037af9e9ac222f92ed171b20b2"
+    },
+    {
+      "path": "src/components/entry/EntryDuplicateDialog.jsx",
+      "unchanged": true,
+      "sha256": "010489a03c30cbadf7e0f30ed4b27846963587eb64e2e74cedce4d0193f871e9"
+    },
+    {
+      "path": "src/components/entry/OccurrenceQuickDialog.jsx",
+      "unchanged": true,
+      "sha256": "144aebee4a94c0ab16b3e585fa826805151564bcc697604e5b73ad5c68fd3205"
+    },
+    {
+      "path": "src/components/entry/CriticalIssueDialog.jsx",
+      "unchanged": true,
+      "sha256": "e51fc38537df2216440b2ca1d194dc7b1d39c04273fe4432553e8a58af82ad2c"
+    },
+    {
+      "path": "src/components/entry/EntryCorrectionDialog.jsx",
+      "unchanged": true,
+      "sha256": "a45492680ac1b4829274165d5d62598a8af86eed7b147e35112b89734e35f8a0"
+    },
+    {
+      "path": "src/components/promob/PcpHistoryImageUploadDialog.jsx",
+      "unchanged": true,
+      "sha256": "4b0f3771797d5d5abb7f626549a403b5bdefc93e6b6949f5944bbab65b17e29c"
+    },
+    {
+      "path": "src/components/promob/PcpHistoryImageUploadDialog.test.jsx",
+      "unchanged": true,
+      "sha256": "173fb4a1ece155f1505605bb2b71549e58cc932c660ce45f3d17b358210eac3d"
+    },
+    {
+      "path": "src/components/consultation/ConsultationPieceDetailContent.jsx",
+      "unchanged": true,
+      "sha256": "3ebf899fc1ca0db45ed9840f8a1cf9f95c04fd1ae9529d13ff160a066284d848"
+    },
+    {
+      "path": "src/components/traceability/UpdateKpiModal.jsx",
+      "unchanged": true,
+      "sha256": "b9f93fef54f9f8b70f6a2a829e0bc6f7a22d9db67b99829f0785a08007e2d86e"
+    },
+    {
+      "path": "src/components/traceability/UpdateKpiModal.test.jsx",
+      "unchanged": true,
+      "sha256": "5b2b259bd583267c3c26806c1306bdf58672a5d3f79c60c24807b218b7d6760f"
+    },
+    {
+      "path": "src/components/traceability/MesAlertFullDetailDialog.jsx",
+      "unchanged": true,
+      "sha256": "f0820aa73b50aaabc93e39723c271e4780e7097086188ce78e042f216a3a0beb"
+    },
+    {
+      "path": "src/components/traceability/RejectionOccurrenceDialog.jsx",
+      "unchanged": true,
+      "sha256": "04073868b6e49f40b5c5abc00f17ffa6bee613795f1c65243906fc541e89bc73"
+    },
+    {
+      "path": "src/components/traceability/MesAlertFullDetailDialog.test.jsx",
+      "unchanged": true,
+      "sha256": "7ffaca4e173150a732cb3c93301e1f87fdf9e00fbcbcff4ecaa2415f9160f7aa"
+    },
+    {
+      "path": "src/components/desktop/AboutModal.jsx",
+      "unchanged": true,
+      "sha256": "e627f509b809076762e77c2caa653a7e6de0e5f79ca16a21c9cfa45dfa41bd32"
+    },
+    {
+      "path": "src/components/replacement/ReplacementForceCompleteModal.jsx",
+      "unchanged": true,
+      "sha256": "2fd51f303d620c183bc362ff2d532ed4ed272aa1247cd61f121ab79786f33aac"
+    },
+    {
+      "path": "src/components/replacement/ReplacementBatchPrintModal.jsx",
+      "unchanged": true,
+      "sha256": "737293fd4f76f01083e0e336226b7b6e3d6c63756939838fa1b6864e7165d164"
+    },
+    {
+      "path": "src/components/replacement/WorkstationConfigModal.jsx",
+      "unchanged": true,
+      "sha256": "f93cfc428ca365a392d91f0bcfacc9e4f0f2be1584a919e7caf656d62354a8fa"
+    },
+    {
+      "path": "src/components/replacement/ReplacementLabelPreviewModal.jsx",
+      "unchanged": true,
+      "sha256": "8c79913ca84b6cca4d60c69d559215cbc443e061fda993efbb360bb173e04e24"
+    },
+    {
+      "path": "src/components/replacement/ReplacementApproveModal.jsx",
+      "unchanged": true,
+      "sha256": "93287f505b35b962c4fc2b33e0ea9d94035b13dd2f3ecbfedcdde05003253be4"
+    },
+    {
+      "path": "src/components/replacement/ReplacementPieceDetails.jsx",
+      "unchanged": true,
+      "sha256": "a19a13c1fbf6d486d80044b937ffe16f98c7c112e9e9ff92fe324c949fb6d3ee"
+    },
+    {
+      "path": "src/components/replacement/ReplacementHistoryModal.jsx",
+      "unchanged": true,
+      "sha256": "65a20e1be7562e24d2094c0532ffcedcca9d85fc8b2153e1515aada73ac3edee"
+    },
+    {
+      "path": "src/components/replacement/ReplacementLabelPreviewModal.test.jsx",
+      "unchanged": true,
+      "sha256": "f4b5c64d1c6c03e131cca0bf192b86888f74dfddd109a50cfa7cef878502be4b"
+    },
+    {
+      "path": "src/components/replacement/LabelTemplateConfigModal.jsx",
+      "unchanged": true,
+      "sha256": "fc9a9bf68c1fe0e8841987fa61798317ab14d76eedbfafa6ff3d4f637ed49c48"
+    },
+    {
+      "path": "src/components/dashboard/LowEfficiencyAlertModal.jsx",
+      "unchanged": true,
+      "sha256": "36b287cdaee6f29de998caa71bb1048075b9e89777643e85836a74dfc984bfc6"
+    },
+    {
+      "path": "src/components/ai/AiScheduleDialog.jsx",
+      "unchanged": true,
+      "sha256": "994add1c124b3521d5c106ad9896ab6b488b9afda665221985cb86814a8e836d"
+    },
+    {
+      "path": "src/components/ai/AiEmailDialog.jsx",
+      "unchanged": true,
+      "sha256": "dbb2158b65bbed6d0ab4699f852cab5735f3c0abbac5cdf50ebe85ebf8345693"
+    },
+    {
+      "path": "src/components/users/ResetPasswordDialog.jsx",
+      "unchanged": true,
+      "sha256": "bcf162d9fbdaab72923982f22b770c869bb71caaf523d81d38515b123aa8228f"
+    },
+    {
+      "path": "src/components/users/CreateUserModal.sectors.test.jsx",
+      "unchanged": true,
+      "sha256": "00c294c8ebc98b75353c427c01afc9ab85577e3bbc5b3c7e9e51bfa6b2ae2a72"
+    },
+    {
+      "path": "src/components/users/CreateUserModal.jsx",
+      "unchanged": true,
+      "sha256": "9a108e56c09394a9f065265322351a3b8b20be8aa04b8dff59bd16ec4b5d6a0b"
+    },
+    {
+      "path": "src/components/people/PeopleDecisionDetail.test.jsx",
+      "unchanged": true,
+      "sha256": "eb0be9901207dc759f391893ffaef904a61fd018d15424ddb69c9c379c21c15e"
+    },
+    {
+      "path": "src/components/people/PeopleDeleteDialog.test.jsx",
+      "unchanged": true,
+      "sha256": "0e38b14cb2806f8c4315c374c650574119aa9710fc794731398ac6358fef85bc"
+    },
+    {
+      "path": "src/components/people/PeopleImportDialog.test.jsx",
+      "unchanged": true,
+      "sha256": "2b7a6a6329b2ead3a2f42a2e23a83178b71587ac6010ee2ecf2937e6e7c5d457"
+    },
+    {
+      "path": "src/components/people/PeopleImportDialog.jsx",
+      "unchanged": true,
+      "sha256": "dc6891495d1ca9372e5c1404cc99535d2ffa5432e95beb9f25f514d7e415100e"
+    },
+    {
+      "path": "src/components/people/PeopleDeleteDialog.jsx",
+      "unchanged": true,
+      "sha256": "7b21ea52cc4f3e4e55ee292029c304d2a33262d5b52f1cd250a48f2ff1d8a3f9"
+    },
+    {
+      "path": "src/components/people/PeopleDecisionDetail.jsx",
+      "unchanged": true,
+      "sha256": "2d01f0fcc1f9934855837bf609441ba8b7a8dc6a1a88b0b5dd8868bc960269d5"
+    },
+    {
+      "path": "src/components/backups/ScopedPcpResetDialog.test.jsx",
+      "unchanged": true,
+      "sha256": "d810b01291986f22d3ddef07c0270bb3ca0b8ac19e8935cb09577a11cea9c293"
+    },
+    {
+      "path": "src/components/backups/ScopedPcpResetDialog.jsx",
+      "unchanged": true,
+      "sha256": "b3c3653e27fb543991ac0319de30c823cb3adbbf7a65b3885b82b05670639b80"
+    },
+    {
+      "path": "src/lib/AuthContext.jsx",
+      "unchanged": true,
+      "sha256": "3ef6c1411cd5ad08e988d581d8cfad08ca922546de79ac71fad4a8d0fd562ce0"
+    },
+    {
+      "path": "src/lib/mesAlertDetailNavigation.test.js",
+      "unchanged": true,
+      "sha256": "159f948e17e0adcccb8641b0321a63cb2c509064df051b89205d4d52aae03900"
+    },
+    {
+      "path": "src/lib/sectorWorkspaceRuntime.mjs",
+      "unchanged": true,
+      "sha256": "a734b9a697ba58b1855027b0102fcda89b9b1cc62b6f58a70c3985c0c2ea452f"
+    },
+    {
+      "path": "src/lib/mesAlertDetailNavigation.js",
+      "unchanged": true,
+      "sha256": "26686f1becf34011b2cf82754d52f08649e6d32143d0def75a357ed9d65e544d"
+    },
+    {
+      "path": "src/lib/operatorCellRules.js",
+      "unchanged": true,
+      "sha256": "d801f9205c253961f5eafe2338e0aa34aa80993473ba95deb1d66cbaaa77eb96"
+    }
+  ]
+}

@@ -1,3 +1,5 @@
+import './pcpDesignRevision.css';
+import { ReferenceMetric } from '@/components/design/ReferencePage';
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
@@ -512,16 +514,32 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
     || imageMatches.rejected.length > 0 || imageMatches.unmatched.length > 0 && selectionRows.length > 0;
   const isReady = hasPendingWork && !loading && !selectionProgress && preparedMatches.ready && !importing && !imageBusy
     && !(imageUpload.state.fileItems.length > 0 && ['paused','failed'].includes(imageUpload.state.status));
+  const confirmedSelection = state.status === 'completed' && !loading && !selectionProgress && !importing
+    && !hasPendingWork && (fileItems.length > 0
+      ? fileItems.every(item => item.preview?.committed)
+      : !files.length && !images.length && Boolean(state.lastCompletion));
+  const confirmationStage = importing || ['paused', 'failed'].includes(state.status) || confirmedSelection;
+  const currentImportStep = confirmationStage ? 2 : files.length || images.length ? 1 : 0;
+  const confirmationCaption = confirmedSelection ? 'Concluída com confirmação da importação'
+    : importing ? 'Transferindo e acompanhando o recibo'
+    : state.status === 'paused' ? 'Importação preservada · retome para continuar'
+    : state.status === 'failed' ? 'Confira o erro e retome a importação'
+    : 'Os arquivos são salvos após confirmar';
   const importLabel = importing ? 'Importando para Produção...' : ['paused', 'failed'].includes(state.status)
     ? 'Retomar importação' : `Importar ${combinedMetrics.totalFiles} Arquivo(s) (${combinedMetrics.validPieces} Peças) para Produção`;
 
-  return <div className="min-w-0 space-y-5 rounded-3xl border border-border bg-card p-4 shadow-sm sm:p-6">
-    <div className="flex items-start gap-3"><Upload className="mt-1 size-7 shrink-0 text-emerald-600" /><div><h3 className="text-xl font-bold tracking-tight sm:text-2xl">Importar plano e imagens</h3><p className="mt-1 text-sm text-muted-foreground">Carregue o plano de corte e as imagens em uma única seleção.</p></div></div>
-    <div className="inline-flex max-w-full rounded-full border border-border p-1" aria-label="Tipo de importação">
+  return <div className="pcp-import-surface">
+    <div className="flex items-start gap-3"><Upload className="mt-1 size-7 shrink-0 text-emerald-600" /><div><h3 className="text-base font-bold tracking-tight">Importar plano e imagens</h3><p className="mt-1 text-sm text-muted-foreground">Carregue o plano de corte e as imagens em uma única seleção.</p></div></div>
+    <div className="pcp-import-modes" aria-label="Tipo de importação">
       {[['current','Nova importação'],['existing','Lote já importado']].map(([value,label]) => <Button key={value} type="button" variant={selectionMode===value ? 'default' : 'ghost'} className="rounded-full px-4 text-xs sm:px-6 sm:text-sm" aria-pressed={selectionMode===value} disabled={loading || lockedSelection || imageBusy || Boolean(selectionProgress)} onClick={() => setSelectionMode(value)}>{label}</Button>)}
     </div>
+    <ol className="pcp-import-steps" aria-label="Etapas da importação">{[
+      ['Selecionar arquivos', files.length + images.length ? `${files.length + images.length} arquivo(s) na seleção` : 'Plano de corte e imagens opcionais'],
+      ['Conferir a prévia', loading ? 'Conferência em andamento' : isReady ? `${combinedMetrics.validPieces} peças aptas` : 'Revise os pedidos e as pendências'],
+      ['Confirmar importação', confirmationCaption],
+    ].map(([label, caption], index) => <li key={label} aria-current={currentImportStep === index ? 'step' : undefined}><span>{index + 1}</span><div><strong>{label}</strong><small>{caption}</small></div></li>)}</ol>
     <input type="file" ref={fileRef} onChange={handleFileChange} multiple accept={PCP_UPLOAD_ACCEPT} aria-label="Selecionar plano e imagens" disabled={loading || lockedSelection || imageBusy || Boolean(selectionProgress)} className="hidden" />
-    <div onDragOver={handleDragOver} onDragLeave={() => setDragging(false)} onDrop={handleDrop} className={`flex flex-wrap items-center gap-4 rounded-2xl border border-dashed p-4 transition-colors sm:p-6 ${dragging ? 'border-emerald-600 bg-emerald-500/15' : 'border-emerald-600/50 bg-emerald-500/5'}`}>
+    <div onDragOver={handleDragOver} onDragLeave={() => setDragging(false)} onDrop={handleDrop} className={`pcp-upload-dropzone flex flex-wrap items-center gap-4 rounded-2xl border border-dashed p-4 transition-colors sm:p-6 ${dragging ? 'border-emerald-600 bg-emerald-500/15' : 'border-emerald-600/50 bg-emerald-500/5'}`}>
       <span className="rounded-2xl bg-emerald-500/10 p-3 text-emerald-600"><Upload className="size-7" /></span>
       <div className="min-w-0 flex-1"><p className="font-semibold">{selectionMode==='existing' ? 'Arraste as imagens das peças aqui' : 'Arraste o plano de corte e as imagens aqui'}</p><p className="mt-1 text-sm text-muted-foreground">Selecione vários arquivos de uma só vez.</p></div>
       <Button type="button" className="w-full rounded-full sm:w-auto" disabled={loading || lockedSelection || imageBusy || Boolean(selectionProgress)} onClick={() => { setPickerOpen(true); fileRef.current?.click(); }}><Upload className="mr-2 size-4" />Selecionar arquivos</Button>
@@ -542,7 +560,8 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
       <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-muted-foreground">Você pode navegar pelo sistema. Ao fechar a aba, retome a importação nesta página.</p><Button size="sm" variant="outline" onClick={() => session.pause()}>Pausar após o bloco atual</Button></div>
     </UploadProgress>}
     {importing && importProgress.backgroundImages && importProgress.phase !== 'images' && <UploadProgress title={importProgress.imagePhase === 'analysis' ? 'Conferindo bordos das imagens' : 'Enviando imagens'} completed={importProgress.imagePhase === 'analysis' ? importProgress.imagesAnalyzed : importProgress.imagesUploaded ?? importProgress.imagesProcessed} total={importProgress.imagesTotal} description={`${importProgress.imagesCurrentFileName || 'Imagens do plano anterior'} · ${importProgress.imagesUploaded ?? importProgress.imagesProcessed ?? 0} / ${importProgress.imagesTotal || 0} imagens enviadas · ${importProgress.imagesAnalyzed ?? 0} / ${importProgress.imagesTotal || 0} bordos conferidos. O próximo plano continua sendo importado.`} />}
-    <div className={`grid min-w-0 items-stretch gap-4 ${selectionMode==='current' ? 'lg:grid-cols-2' : ''}`}>
+    {fileItems.length > 0 && <div className="lf-reference-metrics pcp-preview-metrics" aria-label="Resumo da prévia local"><ReferenceMetric label="Arquivos lidos" value={combinedMetrics.totalFiles} icon={FileText} caption="Seleção deste navegador" /><ReferenceMetric label="Peças aptas" value={combinedMetrics.validPieces} icon={CheckCircle} tone="green" caption="Linhas validadas para importar" /><ReferenceMetric label="Pedidos" value={combinedMetrics.lotsCount} icon={Info} tone="violet" caption="Nos planos selecionados" /><ReferenceMetric label="Pendências no plano" value={combinedMetrics.errorLines + planFailures} icon={AlertCircle} tone="amber" caption="Confira antes de confirmar" /></div>}
+    <div className={`pcp-upload-panels grid min-w-0 items-stretch gap-4 ${selectionMode==='current' ? 'lg:grid-cols-2' : ''}`}>
       {selectionMode==='current' && <Card className="flex min-w-0 flex-col space-y-4 rounded-2xl border border-border p-4 sm:p-5">
         <h4 className="flex flex-wrap items-center gap-2 font-semibold"><FileText className="size-5" />Plano de corte <span className="rounded-full bg-muted px-3 py-1 text-xs font-medium text-muted-foreground">Obrigatório</span></h4>
         <div className="max-h-52 flex-1 space-y-2 overflow-y-auto">
@@ -562,7 +581,7 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
         busy={importing || imageBusy || Boolean(selectionProgress)} onBusyChange={setImageBusy} onImagesSaved={onImagesSaved} />
     </div>
     {selectionMode==='current' && <>
-      <div className="space-y-3 rounded-2xl border border-border p-4">
+      <div className="pcp-import-readiness space-y-3 rounded-2xl border border-border p-4">
         <div className="flex items-start gap-3">{hasWarnings ? <AlertCircle className="mt-0.5 size-6 shrink-0 text-amber-600" /> : <CheckCircle className={`mt-0.5 size-6 shrink-0 ${isReady ? 'text-emerald-600' : 'text-muted-foreground'}`} />}<div className="min-w-0 flex-1"><p className="font-semibold">{importing ? 'Importação em andamento' : state.status==='completed' ? 'Importação concluída' : hasWarnings ? 'Confira as pendências antes de importar' : isReady ? 'Pronto para importar' : 'Aguardando plano de corte'}</p><p className="mt-1 text-sm text-muted-foreground">{files.length+images.length} arquivo(s) selecionado(s) · {imageMatches.matched.length} imagem(ns) vinculada(s){combinedMetrics.validPieces>0 && ` · ${combinedMetrics.validPieces} peças aptas`}</p></div>{isReady && !hasWarnings && <Badge className="bg-emerald-500/10 text-emerald-800 dark:text-emerald-300">Sem conflitos</Badge>}</div>
         {hasWarnings && <p role="alert" className="text-xs text-amber-700 dark:text-amber-400">{combinedMetrics.errorLines+planFailures} pendência(s) no plano · {imageMatches.unmatched.length} imagem(ns) sem correspondência · {imageMatches.conflicts.length} nome(s) repetido(s). Somente peças aptas e imagens correspondentes serão enviadas.</p>}
         {fileItems.length>0 && !loading && <details open={planDetailsOpen} onToggle={event => setPlanDetailsOpen(event.currentTarget.open)} className="group border-t border-border pt-3">
@@ -627,7 +646,7 @@ export default function PcpImportTab({ preselectedFile, preselectedImport, clear
           </div>}
         </details>}
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-4">
+      <div className="pcp-import-confirmation flex flex-wrap items-center justify-between gap-4 border-t border-border pt-4">
         <p className="flex items-start gap-2 text-xs text-muted-foreground"><Info className="size-4 shrink-0" /><span>Os arquivos serão salvos ao confirmar a importação.<br />As imagens são opcionais.</span></p>
         <div className="flex w-full flex-wrap gap-2 sm:w-auto"><Button type="button" variant="outline" className="flex-1 rounded-full sm:flex-none" onClick={handleClearAll} disabled={loading || importing || imageBusy}>Cancelar</Button><Button type="button" className="flex-1 rounded-full sm:flex-none" onClick={handleImportCommitAll} disabled={!isReady} aria-label={importLabel}>{importing ? <RefreshCw className="mr-2 size-4 animate-spin" /> : <Upload className="mr-2 size-4" />}{importing ? 'Importando para Produção...' : ['paused','failed'].includes(state.status) ? 'Retomar importação' : 'Importar arquivos'}</Button></div>
       </div>

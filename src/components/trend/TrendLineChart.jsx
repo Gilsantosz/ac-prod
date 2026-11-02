@@ -1,7 +1,7 @@
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 
-const COLORS = ['#0f172a', '#2563eb', '#16a34a', '#ea580c', '#9333ea', '#0891b2', '#dc2626', '#ca8a04', '#4f46e5', '#059669'];
+const COLORS = ['#38bdf8', '#2563eb', '#16a34a', '#ea580c', '#9333ea', '#0891b2', '#dc2626', '#ca8a04', '#4f46e5', '#059669'];
 
 // data: [{ day, [cellName]: value, ... }] ; cells: string[]
 export default function TrendLineChart({ title, icon: Icon, data, cells, unit = '%' }) {
@@ -15,11 +15,11 @@ export default function TrendLineChart({ title, icon: Icon, data, cells, unit = 
       </CardHeader>
       <CardContent>
         <ResponsiveContainer width="100%" height={340}>
-          <LineChart data={data} margin={{ top: 5, right: 16, left: -10, bottom: 0 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+          <LineChart data={data} margin={{ top: 5, right: 16, left: 0, bottom: 0 }}>
+            <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
             <XAxis dataKey="day" tick={{ fontSize: 11 }} stroke="#94a3b8" />
-            <YAxis tick={{ fontSize: 11 }} stroke="#94a3b8" unit={unit} />
-            <Tooltip formatter={(v) => (v == null ? '—' : `${v}${unit}`)} labelFormatter={(d) => `Dia ${d}`} />
+            <YAxis width={58} tick={{ fontSize: 11 }} stroke="#94a3b8" tickFormatter={value => `${Number(value).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}${unit === '%' ? '%' : ''}`} />
+            <Tooltip contentStyle={{ background: 'hsl(var(--card))', border: '1px solid hsl(var(--border))', borderRadius: 8, color: 'hsl(var(--foreground))' }} formatter={(v) => (v == null ? '—' : `${v}${unit}`)} labelFormatter={(d) => `Dia ${d}`} />
             <Legend wrapperStyle={{ fontSize: 12 }} />
             {cells.map((cell, i) => (
               <Line

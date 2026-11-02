@@ -10,6 +10,7 @@ import MesRuleSettings from '@/components/automations/MesRuleSettings';
 import { supabase } from '@/lib/supabaseClient';
 import { fetchCompleteAlertInput } from '@/lib/alertDiagnosticInput';
 import { normalizeAutomationRule } from '@/lib/automationRules';
+import '@/styles/settings-quality.css';
 import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 
 function ProductionRules() {
@@ -94,7 +95,12 @@ function ProductionRules() {
             'Não foi possível carregar as automações. Atualize antes de alterar.'}
         </p>
       )}
-      <RuleForm
+      <div className="reference-rules-workspace"><section className="min-w-0" aria-label="Automações cadastradas">      <RuleList
+        rules={rules}
+        busy={saving}
+        onToggle={toggle}
+        onEdit={setEditing}
+      /></section><aside className="min-w-0 reference-rule-editor">      <RuleForm
         initialRule={editing}
         onSubmit={submit}
         saving={saving || isError || isPending}
@@ -109,19 +115,14 @@ function ProductionRules() {
           Cancelar edição
         </Button>
       )}
-      <RuleList
-        rules={rules}
-        busy={saving}
-        onToggle={toggle}
-        onEdit={setEditing}
-      />
+</aside></div>
     </div>
   );
 }
 export default function Automations() {
   const scope = getWorkspaceContext();
   return (
-    <div className="space-y-5">
+    <div className="reference-automations space-y-5">
       <Tabs defaultValue="mes">
         <TabsList className="h-auto flex-wrap">
           <TabsTrigger value="mes">Alertas MES</TabsTrigger>

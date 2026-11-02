@@ -1,3 +1,4 @@
+import '@/styles/settings-quality.css';
 import { useState, useMemo, useRef } from 'react';
 import { base44 } from '@/lib/localDb';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -10,7 +11,7 @@ import OccurrenceForm from '@/components/occurrences/OccurrenceForm';
 import ParetoChart from '@/components/occurrences/ParetoChart';
 import RecentOccurrences from '@/components/occurrences/RecentOccurrences';
 import ExportOccurrencesButton from '@/components/occurrences/ExportOccurrencesButton';
-import PageHeader from '@/components/ui/PageHeader';
+import { ReferencePageHeader as PageHeader, ReferenceMetric } from '@/components/design/ReferencePage';
 import { useAuth } from '@/lib/AuthContext';
 import { usePageAccess } from '@/hooks/usePageAccess';
 import PageInsightsButton from '@/components/reports/PageInsightsButton';
@@ -79,20 +80,26 @@ export default function Occurrences() {
   };
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 space-y-5 sm:space-y-6">
+    <div className="reference-page reference-occurrences mx-auto max-w-[1700px] p-4 sm:p-6 lg:p-8 space-y-4">
       <PageHeader
         title="Ocorrências e Paradas"
-        subtitle="Registre paradas não planejadas e priorize melhorias com o gráfico de Pareto."
+        description="Registre paradas não planejadas e priorize melhorias com o gráfico de Pareto."
         icon={AlertOctagon}
         actions={<PageInsightsButton title="Insights das Ocorrências" contextLabel={`${date.split('-').reverse().join('/')} · ${cell === 'all' ? 'Todas as células' : cell} · ${shift === 'all' ? 'Todos os turnos' : shift}`} revision={`${date}/${cell}/${shift}`} disabled={isFetching || isError} generate={() => occurrencePageInsights(filteredOccurrences)} />}
       />
 
+      <div className="lf-reference-metrics">
+        <ReferenceMetric icon={AlertOctagon} label="Ocorrências no recorte" value={isFetching && !filteredOccurrences.length ? '—' : filteredOccurrences.length} caption="Data, célula e turno selecionados" tone="amber" />
+        <ReferenceMetric icon={AlertOctagon} label="Células com registro" value={new Set(filteredOccurrences.map(item => item.cell).filter(Boolean)).size} caption="Somente ocorrências carregadas" tone="cyan" />
+        <ReferenceMetric icon={AlertOctagon} label="Motivos registrados" value={new Set(filteredOccurrences.map(item => item.reason).filter(Boolean)).size} caption="Classificações distintas" tone="violet" />
+      </div>
       {/* Painel Coesivo de Filtros Industriais */}
       <div className="flex flex-col sm:flex-row sm:items-end flex-wrap gap-4 sm:gap-6 bg-card p-4 sm:p-5 rounded-2xl border border-border/60 shadow-sm w-full">
         <div className="space-y-1.5 w-full sm:w-auto">
           <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Dia das Ocorrências</span>
           <input 
-            type="date" 
+            type="date"
+            aria-label="Dia das ocorrências"
             value={date} 
             onChange={(e) => setDate(e.target.value)} 
             className="flex h-9 w-full sm:w-[160px] rounded-lg border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"

@@ -13,6 +13,8 @@ import { pieceMachiningText } from '@/lib/pieceMachining.mjs';
 import { PIECE_LABEL_FORMAT } from '@/lib/pieceLabelFormat.mjs';
 import { savePieceLabel } from '@/lib/savedPieceLabelsService';
 import { withLabelDeadline } from '@/lib/savedPieceLabelSelection';
+import { ReferencePageHeader } from '@/components/design/ReferencePage';
+import '@/styles/operations-reference.css';
 import SavedLabelSharing from '@/components/consultation/SavedLabelSharing';
 
 const MobilePieceCapture = lazy(() => import('@/components/consultation/MobilePieceCapture'));
@@ -25,7 +27,7 @@ const MAX_OFFSET = 300;
 const loadingNote = <p role="status" className="flex items-center gap-2 p-3 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Carregando…</p>;
 
 function PieceCard({ piece, selected, onSelect }) {
-  return <button type="button" aria-pressed={selected} onClick={() => onSelect(piece)} className="min-w-0 rounded-2xl border border-border bg-card p-4 text-left shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring hover:border-primary">
+  return <button type="button" aria-pressed={selected} onClick={() => onSelect(piece)} className="lf-mobile-piece-card min-w-0 rounded-xl border border-border bg-card p-3 text-left shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring hover:border-primary">
     <div className="flex flex-wrap items-start justify-between gap-2"><span className="text-sm">Pedido <strong className="text-xl text-primary">{piece.order_number || 'Não informado'}</strong></span><span className="text-xs text-muted-foreground">Lote <strong>{piece.general_lot_code || piece.lot_code || 'Não informado'}</strong></span></div>
     <p className="mt-3 break-words text-sm font-bold">{piece.piece_name || piece.description || 'Peça sem descrição'}</p>
     <dl className="mt-3 space-y-1 text-xs"><div><dt className="inline text-muted-foreground">Rastreabilidade: </dt><dd className="inline break-all font-mono font-bold">{piece.traceability_code || 'Sem código físico'}</dd></div>
@@ -205,8 +207,9 @@ function MobilePieceWorkspace({ sector }) {
   const piece = snapshot?.rows?.[0];
   const extracted = reference.origin !== 'manual';
   const extractedResult = request?.origin !== 'manual';
-  return <main className="mx-auto w-full max-w-5xl space-y-5 px-3 py-4 sm:px-6 sm:py-6">
-    <header><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Consulta no setor {sector.name}</p><h1 className="mt-1 flex items-center gap-2 text-2xl font-bold"><PackageSearch className="h-7 w-7 text-primary" />Localizar peça</h1><p className="mt-2 text-sm text-muted-foreground">Busque por medidas, código, lote ou pedido e confira os dados das peças encontradas. Você também pode salvar a etiqueta para imprimir no computador.</p><Link to="/etiquetas-salvas" className="mt-2 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-primary underline"><ListChecks className="h-4 w-4" />Etiquetas salvas da minha conta</Link></header>
+  return <main className="lf-reference-page lf-mobile-piece-page">
+    <ReferencePageHeader eyebrow={`Consulta no setor ${sector.name}`} title="Localizar peça" icon={PackageSearch} description="Busque medidas, código, lote ou pedido e confira os dados das peças encontradas." actions={<Link to="/etiquetas-salvas" className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border bg-card px-3 text-xs font-semibold"><ListChecks className="h-4 w-4" />Etiquetas salvas da minha conta</Link>} />
+    <div className="lf-mobile-piece-workspace">
     <form onSubmit={submit} className="space-y-3 rounded-2xl border border-border bg-card p-4">
       <label className="block space-y-2 text-sm font-semibold">Código, lote, pedido ou descrição<Input autoComplete="off" maxLength={120} placeholder="Rastreabilidade, usinagem, nome, cliente…" value={query} onChange={event => { setQuery(event.target.value); setConfirmed(false); }} className="min-h-12 text-base" /></label>
       <label className="block space-y-2 text-sm font-semibold">Descrição da peça<Input aria-label="Descrição da peça" placeholder="Ex.: painel ou pra inf dir" autoComplete="off" maxLength={80} value={filters.name || ''} onChange={event => { setFilters(previous => ({ ...previous, name: event.target.value })); setConfirmed(false); }} className="min-h-12 text-base" /></label>
@@ -222,6 +225,8 @@ function MobilePieceWorkspace({ sector }) {
       {(query || Object.values(filters).some(Boolean)) && <button type="button" className="min-h-11 text-sm font-semibold text-muted-foreground" onClick={() => { setQuery(''); setFilters({}); setReference({ origin: 'manual', unassignedCodes: [], suggestedFilters: {} }); setConfirmed(false); }}>Limpar campos</button>}
       <p className="text-xs text-muted-foreground">Digite e toque Consultar, ou escolha uma referência no leitor. Um resultado único abre os detalhes para conferência. A consulta não registra coleta nem baixa.</p>
     </form>
+    <div className="lf-mobile-piece-results">
+    {!busy && !result && !error && <section className="lf-mobile-piece-empty rounded-xl border border-dashed border-border bg-card p-8"><PackageSearch className="mb-3 h-8 w-8 text-primary" /><h2 className="font-bold">Encontre e confira a peça</h2><p className="mt-2 text-sm text-muted-foreground">Use a referência do lote, pedido, etiqueta ou medidas. Os resultados e a conferência aparecem neste painel.</p></section>}
     {error && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm">{error}</p>}
     {busy && <p role="status" className="text-sm text-muted-foreground">Consultando somente as peças autorizadas deste setor…</p>}
     {request?.partialPhoto && <p role="note" className="rounded-xl border border-amber-500/30 p-3 text-sm">Busca por referências parciais da foto. Confira cliente, ambiente, medidas e rastreabilidade antes de escolher a peça.</p>}
@@ -241,6 +246,7 @@ function MobilePieceWorkspace({ sector }) {
         {printFeedback && <p role="status" className="text-sm text-muted-foreground">{printFeedback}</p>}
       </>}
     </section>}
+    </div></div>
     <Dialog open={captureOpen} onOpenChange={setCaptureOpen}><DialogContent className="max-h-[90dvh] max-w-xl overflow-y-auto p-4 [&>button:last-child]:hidden"><DialogHeader className="sr-only"><DialogTitle>Leitura da etiqueta</DialogTitle><DialogDescription>Leitura local por câmera ou foto para preparar uma busca revisável.</DialogDescription></DialogHeader>{captureOpen && <Suspense fallback={loadingNote}><MobilePieceCapture mode={captureMode} onReference={onReference} onClose={() => setCaptureOpen(false)} /></Suspense>}</DialogContent></Dialog>
   </main>;
 }

@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
+import { ReferenceMetric } from '@/components/design/ReferencePage';
 import { toast } from 'sonner';
 import { Loader2, Plus, ArrowUp, ArrowDown, Trash2, Edit3, X, GitCommit, ListOrdered, CheckCircle2, AlertCircle } from 'lucide-react';
 
@@ -16,6 +17,8 @@ export default function RouteTemplatesManager() {
   const { canEdit, guardMutation } = usePageAccess('/rotas-produtivas');
   const qc = useQueryClient();
   const [selectedId, setSelectedId] = useState(null);
+  const [search, setSearch] = useState('');
+  const [status, setStatus] = useState('all');
   const [showForm, setShowForm] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState(null);
   const [form, setForm] = useState({
@@ -44,6 +47,7 @@ export default function RouteTemplatesManager() {
   });
 
   const selectedTemplate = templates.find((t) => t.id === selectedId);
+  const visibleTemplates = templates.filter(template => (status === 'all' || (status === 'active' ? template.active !== false : template.active === false)) && [template.name, template.description, template.material, template.application, template.product_type].some(value => String(value || '').toLocaleLowerCase('pt-BR').includes(search.toLocaleLowerCase('pt-BR'))));
 
   const { data: templateSteps = [], isLoading: loadingTemplateSteps } = useQuery({
     queryKey: ['routeTemplateSteps', selectedId],
@@ -175,9 +179,11 @@ export default function RouteTemplatesManager() {
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <div className="space-y-4">
+      <div className="lf-reference-metrics"><ReferenceMetric label="Roteiros cadastrados" value={templates.length} icon={GitCommit} /><ReferenceMetric label="Roteiros ativos" value={templates.filter(template => template.active !== false).length} icon={CheckCircle2} tone="green" /><ReferenceMetric label="Etapas disponíveis" value={routingSteps.filter(step => !['imported', 'completed', 'released'].includes(step.code)).length} icon={ListOrdered} tone="cyan" /><ReferenceMetric label="Etapas do roteiro" value={selectedTemplate ? templateSteps.length : '—'} caption={selectedTemplate?.name || 'Selecione um roteiro'} icon={ArrowDown} tone="amber" /></div>
+    <div className="reference-routes-workspace">
       {/* Painel Esquerdo: Listagem de Roteiros */}
-      <div className="lg:col-span-1 space-y-4">
+      <div className="reference-routes-list space-y-4">
         <div className="flex justify-between items-center">
           <h3 className="font-semibold text-lg text-foreground flex items-center gap-2">
             <GitCommit className="w-5 h-5 text-primary" />
@@ -189,6 +195,7 @@ export default function RouteTemplatesManager() {
             </Button>
           )}
         </div>
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2"><Input aria-label="Buscar roteiro produtivo" placeholder="Roteiro, material ou aplicação" value={search} onChange={event => setSearch(event.target.value)} /><select aria-label="Situação dos roteiros" value={status} onChange={event => setStatus(event.target.value)} className="min-w-0 rounded-lg border border-input bg-background px-2 text-xs"><option value="all">Todos</option><option value="active">Ativos</option><option value="inactive">Inativos</option></select></div>
 
       {showForm && canEdit && (
           <Card className="p-4 border-border/60 shadow-sm space-y-4">
@@ -208,9 +215,10 @@ export default function RouteTemplatesManager() {
               className="space-y-3"
             >
               <div className="space-y-1">
-                <Label className="text-xs">Nome do Roteiro</Label>
+                  <Label htmlFor="route-template-name" className="text-xs">Nome do Roteiro</Label>
                 <Input
                   value={form.name}
+                  id="route-template-name"
                   onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
                   placeholder="Ex: Roteiro Padrão MDF"
                   required
@@ -320,10 +328,15 @@ export default function RouteTemplatesManager() {
           </Card>
         ) : (
           <div className="space-y-2">
-            {templates.map((t) => (
+            {visibleTemplates.map((t) => (
               <Card
                 key={t.id}
                 onClick={() => setSelectedId(t.id)}
+                role="button"
+                tabIndex={0}
+                aria-label={`Selecionar roteiro ${t.name}`}
+                aria-pressed={selectedId === t.id}
+                onKeyDown={event => { if (event.target === event.currentTarget && ['Enter', ' '].includes(event.key)) { event.preventDefault(); setSelectedId(t.id); } }}
                 className={`p-3.5 border cursor-pointer hover:border-primary/40 transition-colors shadow-sm ${
                   selectedId === t.id ? 'border-primary bg-primary/5' : 'border-border/60'
                 }`}
@@ -350,6 +363,7 @@ export default function RouteTemplatesManager() {
                     variant="ghost"
                     className="h-7 w-7 text-muted-foreground hover:text-foreground"
                     disabled={!canEdit}
+                    aria-label={`Editar roteiro ${t.name}`}
                     onClick={(e) => {
                       e.stopPropagation();
                       handleEditTemplate(t);
@@ -362,6 +376,7 @@ export default function RouteTemplatesManager() {
                     variant="ghost"
                     className="h-7 w-7 text-muted-foreground hover:text-destructive"
                     disabled={!canEdit}
+                    aria-label={`Excluir roteiro ${t.name}`}
                     onClick={(e) => {
                       e.stopPropagation();
                       if (confirm('Deseja excluir este roteiro de produção permanentemente?')) {
@@ -376,10 +391,11 @@ export default function RouteTemplatesManager() {
             ))}
           </div>
         )}
+        {!!templates.length && !visibleTemplates.length && <p className="rounded-lg border border-dashed p-5 text-xs text-muted-foreground">Nenhum roteiro corresponde aos filtros.</p>}
       </div>
 
       {/* Painel Direito: Configuração das Etapas */}
-      <div className="lg:col-span-2">
+      <div className="min-w-0">
         {selectedTemplate ? (
           <Card className="p-6 border-border/60 shadow-sm space-y-6">
             <div className="border-b border-border/40 pb-4">
@@ -446,6 +462,7 @@ export default function RouteTemplatesManager() {
                             variant="ghost"
                             className="h-7 w-7"
                             disabled={!canEdit || index === 0}
+                            aria-label={`Mover ${stepName} para cima`}
                             onClick={() => handleMove(index, 'up')}
                           >
                             <ArrowUp className="w-3.5 h-3.5" />
@@ -455,6 +472,7 @@ export default function RouteTemplatesManager() {
                             variant="ghost"
                             className="h-7 w-7"
                             disabled={!canEdit || index === templateSteps.length - 1}
+                            aria-label={`Mover ${stepName} para baixo`}
                             onClick={() => handleMove(index, 'down')}
                           >
                             <ArrowDown className="w-3.5 h-3.5" />
@@ -464,6 +482,7 @@ export default function RouteTemplatesManager() {
                             variant="ghost"
                             className="h-7 w-7 text-destructive hover:bg-destructive/10"
                             disabled={!canEdit}
+                            aria-label={`Remover etapa ${stepName}`}
                             onClick={() => removeStep.mutate(ts.id)}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -507,6 +526,6 @@ export default function RouteTemplatesManager() {
           </div>
         )}
       </div>
-    </div>
+    </div></div>
   );
 }

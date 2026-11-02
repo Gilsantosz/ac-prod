@@ -1,0 +1,40 @@
+{
+  "base": "94f365f9a7d857a539ca0343ad7026e97f16c9ba",
+  "dialogs": [
+    {
+      "path": "src/components/dashboard/LowEfficiencyAlertModal.jsx",
+      "identical_to_base": true,
+      "sha256": "36b287cdaee6f29de998caa71bb1048075b9e89777643e85836a74dfc984bfc6"
+    },
+    {
+      "path": "src/components/dashboard/CellReportButton.jsx",
+      "identical_to_base": true,
+      "sha256": "3a9a68c42c9987fe56aebef122331c95ba3d0dd70ead6faf54711f7a22799107"
+    },
+    {
+      "path": "src/components/dashboard/DashboardLayoutSettings.jsx",
+      "identical_to_base": true,
+      "sha256": "030a750baa8e532f8157cafa439c13479ed0f79787754c64f57db9a052f94e2a"
+    },
+    {
+      "path": "src/components/reports/PageInsightsButton.jsx",
+      "identical_to_base": true,
+      "sha256": "20d284564af1aa0fcd7385dcbbf4568f86c1c556448b1c2558aad7125c35bcbe"
+    },
+    {
+      "path": "src/components/daily/CloseShiftButton.jsx",
+      "identical_to_base": true,
+      "sha256": "7c008908612fd015a96da54cacebf73555d4e0fd9de01df08076e35639a435be"
+    },
+    {
+      "path": "src/components/ai/AiEmailDialog.jsx",
+      "identical_to_base": true,
+      "sha256": "dbb2158b65bbed6d0ab4699f852cab5735f3c0abbac5cdf50ebe85ebf8345693"
+    },
+    {
+      "path": "src/components/ai/AiScheduleDialog.jsx",
+      "identical_to_base": true,
+      "sha256": "994add1c124b3521d5c106ad9896ab6b488b9afda665221985cb86814a8e836d"
+    }
+  ]
+}

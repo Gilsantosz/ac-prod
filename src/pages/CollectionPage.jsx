@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { PlusCircle, LogOut } from 'lucide-react';
 import { useOperatorSession } from '@/hooks/useOperatorSession';
 import { Button } from '@/components/ui/button';
-import PageHeader from '@/components/ui/PageHeader';
+import { ReferencePageHeader as PageHeader } from '@/components/design/ReferencePage';
 import TraceabilityCollection from '@/pages/TraceabilityCollection';
 import OperationalLoginGate from '@/components/entry/OperationalLoginGate';
 
@@ -18,7 +18,7 @@ export default function CollectionPage() {
 
   if (!isLoggedIn) {
     return (
-      <div className="p-2 sm:p-6 lg:p-8 max-w-[1600px] mx-auto">
+      <div className="p-3 sm:p-5 max-w-[1600px] mx-auto">
         <OperationalLoginGate
           allowTeam
           pageTitle="Coleta / Bipagem"
@@ -31,7 +31,7 @@ export default function CollectionPage() {
   }
 
   return (
-    <div className="lf-operations p-4 sm:p-6 lg:p-8 max-w-[1700px] mx-auto space-y-4 sm:space-y-5">
+    <div className="lf-operations p-3 sm:p-5 max-w-[1700px] mx-auto space-y-4 sm:space-y-5">
       <PageHeader
         title="Coleta / Bipagem"
         subtitle="Controle operacional de peças e leituras da estação."

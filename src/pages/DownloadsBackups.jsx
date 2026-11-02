@@ -1,3 +1,4 @@
+import '@/styles/settings-quality.css';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -12,7 +13,7 @@ import {
   connectGoogleDriveArchive,
 } from '@/lib/googleDriveArchiveService';
 import { toast } from 'sonner';
-import PageHeader from '@/components/ui/PageHeader';
+import { ReferencePageHeader as PageHeader, ReferenceMetric } from '@/components/design/ReferencePage';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -93,7 +94,7 @@ export default function DownloadsBackups({ embedded = false }) {
   const { data: driveStatus = EMPTY_DRIVE_STATUS, isFetched: driveStatusFetched, refetch: refetchDriveStatus } = useQuery({
     queryKey: ['google-drive-archive-status'],
     queryFn: fetchGoogleDriveArchiveStatus,
-    enabled: activeTab === 'drive',
+    enabled: activeTab === 'drive' || activeTab === 'files',
     staleTime: 60_000,
     retry: false,
   });
@@ -229,16 +230,97 @@ export default function DownloadsBackups({ embedded = false }) {
     setDriveFolderId(setting.drive_folder_id || setting.folder_path || '');
   }, [driveStatus.setting]);
 
+  const driveConfiguration = (<div className="bg-card border border-border/60 rounded-2xl p-5 space-y-4">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="font-bold text-foreground flex items-center gap-2">
+                    <Cloud className="w-5 h-5 text-[#2d9c4a]" /> Arquivo Google Drive
+                  </h3>
+                  <p className="text-sm text-muted-foreground mt-1">
+                    Envie backups e ordens de produção para uma pasta do Drive. A credencial fica protegida na função do Supabase.
+                  </p>
+                </div>
+                <Badge variant="outline" className={cn(
+                  'shrink-0',
+                  driveStatus.setting?.enabled
+                    ? 'border-emerald-300 text-emerald-700 dark:text-emerald-400'
+                    : 'border-muted-foreground/30 text-muted-foreground'
+                )}>
+                  {driveStatus.setting?.enabled ? 'Ativo' : 'Inativo'}
+                </Badge>
+              </div>
+
+              <div className="grid sm:grid-cols-[1fr_auto] gap-3 items-end">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                    Pasta no Google Drive
+                  </label>
+                  <input
+                    value={driveFolderId}
+                    onChange={(event) => setDriveFolderId(event.target.value)}
+                    placeholder="ID, link ou Backups Leo Flow/Ordens de Produção"
+                    disabled={!isAdmin}
+                    className="w-full h-10 rounded-lg border border-input bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:opacity-60"
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Aceita ID, link da pasta ou caminho. Se for caminho, a pasta será criada no Drive.
+                  </p>
+                </div>
+                <Button
+                  variant={driveEnabled ? 'default' : 'outline'}
+                  onClick={() => setDriveEnabled((current) => !current)}
+                  disabled={!isAdmin}
+                  className={cn(driveEnabled && 'bg-[#2d9c4a] hover:bg-[#25813d] text-white')}
+                >
+                  {driveEnabled ? 'Ativo' : 'Ativar'}
+                </Button>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <Button variant="outline" disabled={!isAdmin || connectingDrive} onClick={async () => {
+                  setConnectingDrive(true);
+                  try { window.location.assign(await connectGoogleDriveArchive()); }
+                  catch (error) { toast.error(error.message); setConnectingDrive(false); }
+                }} className="gap-2">
+                  {connectingDrive ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Cloud className="w-4 h-4" />}
+                  Conectar ou renovar Drive
+                </Button>
+                <Button onClick={saveDriveSettings} disabled={!isAdmin || savingDrive} className="gap-2">
+                  {savingDrive ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                  Salvar Configuração
+                </Button>
+                <Button variant="outline" onClick={() => runDriveSync(false)} disabled={!isAdmin || syncingDrive || archivingDrive} className="gap-2">
+                  {syncingDrive ? <RefreshCw className="w-4 h-4 animate-spin" /> : <CloudUpload className="w-4 h-4" />}
+                  Sincronizar Pendentes
+                </Button>
+                <Button variant="outline" onClick={() => runDriveSync(true)} disabled className="gap-2 border-amber-300 text-amber-700 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950/20">
+                  {archivingDrive ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Archive className="w-4 h-4" />}
+                  Fechamento anual em preparação
+                </Button>
+              </div>
+
+              {!isAdmin && (
+                <p className="text-xs text-muted-foreground">
+                  Somente administradores podem alterar ou executar o arquivamento externo.
+                </p>
+              )}
+              {driveStatus.setting?.last_sync_error && (
+                <div className="text-sm text-red-700 dark:text-red-400 bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/60 rounded-lg p-3">
+                  Última falha: {driveStatus.setting.last_sync_error}
+                </div>
+              )}
+            </div>);
+
   return (
-    <div className={embedded ? 'space-y-5 sm:space-y-6' : 'p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto space-y-5 sm:space-y-6'}>
+    <div className={embedded ? 'reference-page reference-backups space-y-4' : 'reference-page reference-backups p-4 sm:p-6 lg:p-8 max-w-[1700px] mx-auto space-y-4'}>
       <div className="flex items-start justify-between gap-4 flex-wrap">
         <PageHeader
           title="Downloads & Backups"
-          subtitle="Gerencie os backups produtivos com retenção de 1 ano. Todos os XMLs, JSONs e snapshots das ordens."
+          description="Gerencie os backups produtivos com retenção de 1 ano. Todos os XMLs, JSONs e snapshots das ordens."
           icon={HardDrive}
         />
         <Button
-          className="gap-2 bg-[#2d9c4a] hover:bg-[#25813d] text-white"
+          className="gap-2"
           onClick={generateFullBackup}
           disabled={generating}
         >
@@ -252,14 +334,14 @@ export default function DownloadsBackups({ embedded = false }) {
 
       {/* ── Stats de Armazenamento ────────────────────────────── */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <StatCard icon={HardDrive}   label="Total Arquivos" value={backupFiles.length} />
+        <StatCard icon={HardDrive}   label="Arquivos no recorte" value={backupFiles.length} />
         <StatCard icon={Archive}     label="Espaço Usado"   value={formatSize(totalSize)} />
         <StatCard icon={CheckCircle} label="Disponíveis"    value={backupFiles.filter(f => f.status === 'available').length} accent="green" />
         <StatCard icon={Cloud}        label="Google Drive"   value={driveStatusFetched ? driveStatus.totals.synced + driveStatus.totals.archived : '—'} accent="blue" />
       </div>
 
       <Tabs value={activeTab} onValueChange={handleTabChange} className="space-y-5">
-        <TabsList className="bg-card border border-border/60">
+        <TabsList className="lf-reference-tabs">
           <TabsTrigger value="files" className="gap-2">
             <HardDrive className="w-4 h-4" /> Arquivos
           </TabsTrigger>
@@ -272,11 +354,12 @@ export default function DownloadsBackups({ embedded = false }) {
         </TabsList>
 
         {/* ── Aba: Arquivos ───────────────────────────────────── */}
-        <TabsContent value="files" className="space-y-4">
+        <TabsContent value="files" className="reference-backup-workspace"><section className="min-w-0 space-y-4" aria-label="Arquivos de backup">
           {/* Filtros */}
           <div className="flex flex-wrap gap-3">
             <div className="relative flex-1 min-w-48">
               <input
+                aria-label="Buscar arquivo de backup"
                 value={search}
                 onChange={e => setSearch(e.target.value)}
                 placeholder="Buscar por arquivo, pedido, cliente…"
@@ -284,6 +367,7 @@ export default function DownloadsBackups({ embedded = false }) {
               />
             </div>
             <select
+              aria-label="Tipo do arquivo de backup"
               value={typeFilter}
               onChange={e => setTypeFilter(e.target.value)}
               className="h-9 px-3 rounded-lg border border-input bg-card text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
@@ -296,7 +380,7 @@ export default function DownloadsBackups({ embedded = false }) {
           </div>
 
           {/* Lista de arquivos */}
-          <div className="bg-card border border-border/60 rounded-2xl overflow-hidden">
+          <div className="lf-reference-table-wrap">
             {isLoading ? (
               <div className="flex items-center justify-center gap-3 py-12 text-muted-foreground">
                 <RefreshCw className="w-5 h-5 animate-spin" /> Carregando arquivos…
@@ -410,92 +494,12 @@ export default function DownloadsBackups({ embedded = false }) {
               </div>
             )}
           </div>
-        </TabsContent>
+        </section><aside className="reference-backup-sidebar min-w-0" aria-label="Integração Google Drive">{driveConfiguration}</aside></TabsContent>
 
         {/* ── Aba: Google Drive ─────────────────────────────────── */}
         <TabsContent value="drive" className="space-y-5">
           <div className="grid grid-cols-1 lg:grid-cols-[1.15fr_0.85fr] gap-5">
-            <div className="bg-card border border-border/60 rounded-2xl p-5 space-y-4">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <h3 className="font-bold text-foreground flex items-center gap-2">
-                    <Cloud className="w-5 h-5 text-[#2d9c4a]" /> Arquivo Google Drive
-                  </h3>
-                  <p className="text-sm text-muted-foreground mt-1">
-                    Envie backups e ordens de produção para uma pasta do Drive. A credencial fica protegida na função do Supabase.
-                  </p>
-                </div>
-                <Badge variant="outline" className={cn(
-                  'shrink-0',
-                  driveStatus.setting?.enabled
-                    ? 'border-emerald-300 text-emerald-700 dark:text-emerald-400'
-                    : 'border-muted-foreground/30 text-muted-foreground'
-                )}>
-                  {driveStatus.setting?.enabled ? 'Ativo' : 'Inativo'}
-                </Badge>
-              </div>
-
-              <div className="grid sm:grid-cols-[1fr_auto] gap-3 items-end">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                    Pasta no Google Drive
-                  </label>
-                  <input
-                    value={driveFolderId}
-                    onChange={(event) => setDriveFolderId(event.target.value)}
-                    placeholder="ID, link ou Backups Leo Flow/Ordens de Produção"
-                    disabled={!isAdmin}
-                    className="w-full h-10 rounded-lg border border-input bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring disabled:opacity-60"
-                  />
-                  <p className="text-xs text-muted-foreground">
-                    Aceita ID, link da pasta ou caminho. Se for caminho, a pasta será criada no Drive.
-                  </p>
-                </div>
-                <Button
-                  variant={driveEnabled ? 'default' : 'outline'}
-                  onClick={() => setDriveEnabled((current) => !current)}
-                  disabled={!isAdmin}
-                  className={cn(driveEnabled && 'bg-[#2d9c4a] hover:bg-[#25813d] text-white')}
-                >
-                  {driveEnabled ? 'Ativo' : 'Ativar'}
-                </Button>
-              </div>
-
-              <div className="flex flex-wrap gap-2">
-                <Button variant="outline" disabled={!isAdmin || connectingDrive} onClick={async () => {
-                  setConnectingDrive(true);
-                  try { window.location.assign(await connectGoogleDriveArchive()); }
-                  catch (error) { toast.error(error.message); setConnectingDrive(false); }
-                }} className="gap-2">
-                  {connectingDrive ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Cloud className="w-4 h-4" />}
-                  Conectar ou renovar Drive
-                </Button>
-                <Button onClick={saveDriveSettings} disabled={!isAdmin || savingDrive} className="gap-2 bg-[#2d9c4a] hover:bg-[#25813d] text-white">
-                  {savingDrive ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                  Salvar Configuração
-                </Button>
-                <Button variant="outline" onClick={() => runDriveSync(false)} disabled={!isAdmin || syncingDrive || archivingDrive} className="gap-2">
-                  {syncingDrive ? <RefreshCw className="w-4 h-4 animate-spin" /> : <CloudUpload className="w-4 h-4" />}
-                  Sincronizar Pendentes
-                </Button>
-                <Button variant="outline" onClick={() => runDriveSync(true)} disabled className="gap-2 border-amber-300 text-amber-700 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950/20">
-                  {archivingDrive ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Archive className="w-4 h-4" />}
-                  Fechamento anual em preparação
-                </Button>
-              </div>
-
-              {!isAdmin && (
-                <p className="text-xs text-muted-foreground">
-                  Somente administradores podem alterar ou executar o arquivamento externo.
-                </p>
-              )}
-              {driveStatus.setting?.last_sync_error && (
-                <div className="text-sm text-red-700 dark:text-red-400 bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/60 rounded-lg p-3">
-                  Última falha: {driveStatus.setting.last_sync_error}
-                </div>
-              )}
-            </div>
-
+            {driveConfiguration}
             <div className="grid grid-cols-2 gap-3">
               <StatCard icon={HardDrive} label="Arquivos locais" value={driveStatus.totals.available} />
               <StatCard icon={Cloud} label="Sincronizados" value={driveStatus.totals.synced} accent="blue" />
@@ -504,7 +508,7 @@ export default function DownloadsBackups({ embedded = false }) {
             </div>
           </div>
 
-          <div className="bg-card border border-border/60 rounded-2xl overflow-hidden">
+          <div className="lf-reference-table-wrap">
             <div className="px-4 py-3 border-b border-border/60 flex items-center justify-between gap-3">
               <h4 className="font-semibold text-sm text-foreground">Últimos arquivos rastreados</h4>
               {driveStatus.setting?.last_sync_at && (
@@ -612,18 +616,7 @@ export default function DownloadsBackups({ embedded = false }) {
 }
 
 function StatCard({ icon: Icon, label, value, accent }) {
-  const colors = {
-    green: 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800/40',
-    blue:  'text-blue-600 bg-blue-50 dark:bg-blue-950/20 border-blue-200 dark:border-blue-800/40',
-    default: 'text-[#2d9c4a] bg-card border-border/60',
-  };
   return (
-    <div className={cn('rounded-2xl p-4 border flex items-center gap-3', colors[accent] || colors.default)}>
-      <Icon className="w-5 h-5 shrink-0" />
-      <div>
-        <p className="text-xs text-muted-foreground leading-none">{label}</p>
-        <p className="text-lg font-bold mt-0.5">{value ?? 0}</p>
-      </div>
-    </div>
+    <ReferenceMetric icon={Icon} label={label} value={value ?? '—'} tone={accent === 'green' ? 'green' : 'blue'} />
   );
 }

@@ -1,0 +1,10 @@
+{
+  "phase": "before",
+  "width": 1440,
+  "theme": "light",
+  "screenshots": [
+    "daily-manual-detail"
+  ],
+  "errors": [],
+  "business_writes": []
+}

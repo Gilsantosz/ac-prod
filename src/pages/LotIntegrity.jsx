@@ -13,7 +13,8 @@ import {
 } from '@/components/lot-tracking/LotTrackingCards';
 import OrderPieceIdentifiers from '@/components/lot-tracking/OrderPieceIdentifiers';
 import { buildLotFlowAlertUrl } from '@/lib/mesAlertContext';
-import PageHeader from '@/components/ui/PageHeader';
+import { ReferencePageHeader as PageHeader, ReferenceMetric } from '@/components/design/ReferencePage';
+import '@/styles/operations-admin.css';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -760,13 +761,12 @@ export default function LotIntegrity() {
   };
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto space-y-6">
-      <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-4">
+    <div className="reference-page reference-lot-integrity p-4 sm:p-6 max-w-[1700px] mx-auto space-y-4">
         <PageHeader
           title="Painel de Integridade de Lote"
-          subtitle="Rastreabilidade hierárquica do lote geral, seus pedidos e o andamento por célula produtiva até a separação."
+          description="Rastreabilidade hierárquica do lote geral, seus pedidos e o andamento por célula produtiva até a separação."
           icon={ShieldCheck}
-        />
+          actions={<>
         <Button asChild variant="outline" className="rounded-xl gap-2 border-border/60 shrink-0">
           <Link to="/acompanhamento-lotes">
             <ChartNoAxesCombined className="w-4 h-4" /> Abrir dashboard de acompanhamento
@@ -775,7 +775,10 @@ export default function LotIntegrity() {
         <Button variant="outline" onClick={handleRefreshAll} disabled={fetchingGeneralLots || fetchingSelectedBatch} className="rounded-xl gap-2 shrink-0">
           <RefreshCw className="h-4 w-4" /> Atualizar
         </Button>
-      </div>
+          </>}
+        />
+
+      <div className="lf-reference-metrics"><ReferenceMetric label="Lotes no recorte" value={catalogError ? '—' : generalLots.length} caption={generalTracking?.totalBatches == null ? 'Catálogo autorizado' : `${generalTracking.totalBatches} lotes no catálogo`} icon={Factory} /><ReferenceMetric label="Pedidos do lote" value={selectedGeneralLot ? originalClientLots.length : '—'} caption={selectedGeneralLot?.general_lot_code || 'Selecione um lote geral'} icon={FileText} tone="cyan" /><ReferenceMetric label="Pedidos nos filtros" value={selectedGeneralLot ? filteredClientLots.length : '—'} caption="Pesquisa e andamento aplicados" icon={Search} tone="violet" /><ReferenceMetric label="Células concluídas" value={selectedGeneralLot ? (selectedGeneralLot.stages || []).filter(stage => Number(stage.required_pieces) > 0 && Number(stage.completed_pieces) >= Number(stage.required_pieces)).length : '—'} caption="Etapas do lote com todas as peças previstas concluídas" icon={CheckCircle2} tone="green" /></div>
 
       {(requestedCode || requestedBatchId) && !linking && (linkError || !linkedBatch) && (
         linkError?.code === 'BATCH_PRODUCTION_COMPLETED'
@@ -795,6 +798,7 @@ export default function LotIntegrity() {
           <div className="relative w-full md:w-80">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
             <Input
+              aria-label="Buscar lote geral para integridade"
               value={generalLotSearch}
               onChange={(event) => setGeneralLotSearch(event.target.value)}
               placeholder="Buscar lote geral..."
@@ -867,13 +871,14 @@ export default function LotIntegrity() {
           <ProductionRouteFlow stages={selectedGeneralLot?.stages || []} />
 
           {/* BARRA DE FILTROS DE PEDIDOS */}
-          <Card className="p-4 border-border/60 shadow-sm bg-card/60 backdrop-blur-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
+          <Card className="p-4 border-border/60 shadow-sm bg-card grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
             {/* Busca */}
             <div className="space-y-1.5">
               <Label className="text-xs font-bold text-muted-foreground">Buscar Cliente ou Pedido</Label>
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                 <Input
+                  aria-label="Buscar cliente ou pedido na integridade"
                   value={clientLotSearch}
                   onChange={(e) => setClientLotSearch(e.target.value)}
                   placeholder="Ex: Alexandre, 143345..."
@@ -886,6 +891,7 @@ export default function LotIntegrity() {
             <div className="space-y-1.5">
               <Label className="text-xs font-bold text-muted-foreground">Andamento / Status</Label>
               <select
+                aria-label="Andamento dos pedidos"
                 value={filterStatus}
                 onChange={(e) => setFilterStatus(e.target.value)}
                 className="w-full h-9 rounded-xl border border-input bg-background px-3 text-xs font-semibold focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary"
@@ -901,6 +907,7 @@ export default function LotIntegrity() {
             <div className="space-y-1.5">
               <Label className="text-xs font-bold text-muted-foreground">Célula Concluída</Label>
               <select
+                aria-label="Célula concluída"
                 value={filterCell}
                 onChange={(e) => setFilterCell(e.target.value)}
                 className="w-full h-9 rounded-xl border border-input bg-background px-3 text-xs font-semibold focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary"
@@ -920,6 +927,7 @@ export default function LotIntegrity() {
             <div className="space-y-1.5">
               <Label className="text-xs font-bold text-muted-foreground">Equilíbrio de Etapas</Label>
               <select
+                aria-label="Equilíbrio das etapas"
                 value={filterBalance}
                 onChange={(e) => setFilterBalance(e.target.value)}
                 className="w-full h-9 rounded-xl border border-input bg-background px-3 text-xs font-semibold focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary"
@@ -934,6 +942,7 @@ export default function LotIntegrity() {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <p className="text-xs text-muted-foreground">{filteredClientLots.length} de {originalClientLots.length} pedidos nos filtros. PDF com cores e quantidades por pedido e chapas equivalentes no resumo do lote.</p>
             <div className="flex flex-wrap gap-2">
+            <Button variant="outline" disabled={!clientLotSearch && filterStatus === 'all' && filterCell === 'all' && filterBalance === 'all'} onClick={() => { setClientLotSearch(''); setFilterStatus('all'); setFilterCell('all'); setFilterBalance('all'); }}>Limpar filtros</Button>
             <Button variant="outline" onClick={() => handleExportPdf(true)}
               disabled={exportingPdf || fetchingSelectedBatch || loadingSelectedBatch || !selectedGeneralLot || !filteredClientLots.length}
               className="rounded-xl gap-2 shrink-0">
