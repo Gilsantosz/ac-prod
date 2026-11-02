@@ -316,8 +316,11 @@ for (const width of [390, 1280, 1586]) {
     await page.keyboard.press('Escape');
     await page.getByRole('tab', { name: 'Buscar', exact: true }).click();
     await expect(page).toHaveURL(/tab=search/);
-    await page.getByRole('tab', { name: 'Histórico', exact: true }).click();
+    const history = page.locator('[role=tab][aria-controls$="-content-timeline"]');
+    await expect(history).toHaveAccessibleName('Lotes');
+    await history.click();
     await expect(page).toHaveURL(/tab=timeline/);
+    await expect(history).toHaveAccessibleName('Histórico');
     await page.getByRole('tab', { name: 'Kanban', exact: true }).click();
     await noOverflow(page);
     await enableDarkMode(page);

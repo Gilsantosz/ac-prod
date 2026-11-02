@@ -96,10 +96,11 @@ export default function Traceability() {
       >
         <div className="kanban-tabs">
           <TabsList className="lf-reference-tabs">
-            {activeTab === 'search' ? <><TabsTrigger value="search" aria-label="Buscar"><Search />Buscar</TabsTrigger><TabsTrigger value="kanban" aria-label="Kanban"><Columns3 />Kanban</TabsTrigger><TabsTrigger value="timeline" aria-label="Lotes"><List />Lotes</TabsTrigger></> : <>
+            {activeTab === 'search' ? <><TabsTrigger key="search" value="search" aria-label="Buscar"><Search />Buscar</TabsTrigger><TabsTrigger key="kanban" value="kanban" aria-label="Kanban"><Columns3 />Kanban</TabsTrigger><TabsTrigger key="timeline" value="timeline" aria-label="Lotes"><List />Lotes</TabsTrigger></> : <>
 
-            <TabsTrigger value="overview">Visão Geral</TabsTrigger>
+            <TabsTrigger key="overview" value="overview">Visão Geral</TabsTrigger>
             <TabsTrigger
+              key="kanban"
               value="kanban" aria-label="Kanban"
               className="gap-2 text-xs sm:text-sm px-4 py-2 rounded-xl data-[state=active]:bg-background data-[state=active]:shadow-sm"
             >
@@ -107,12 +108,14 @@ export default function Traceability() {
             </TabsTrigger>
 
             <TabsTrigger
+              key="timeline"
               value="timeline"
               className="gap-2 text-xs sm:text-sm px-4 py-2 rounded-xl data-[state=active]:bg-background data-[state=active]:shadow-sm"
             >
               Histórico
             </TabsTrigger>
             <TabsTrigger
+              key="search"
               value="search" aria-label="Buscar"
               className="gap-2 text-xs sm:text-sm px-4 py-2 rounded-xl data-[state=active]:bg-background data-[state=active]:shadow-sm"
             >

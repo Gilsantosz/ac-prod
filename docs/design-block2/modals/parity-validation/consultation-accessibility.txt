@@ -51,4 +51,3 @@ Error: Not implemented: window.open
       Tests  24 passed (24)
    Start at  17:58:13
    Duration  21.26s (transform 859ms, setup 445ms, collect 2.73s, tests 16.76s, environment 971ms, prepare 104ms)
-

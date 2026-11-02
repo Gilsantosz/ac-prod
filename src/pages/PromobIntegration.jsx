@@ -153,7 +153,7 @@ export default function PromobIntegration({ historyOnly = false }) {
   const PAGE_SIZE = 10;
   const handleTabChange = (value) => {
     if (!allowedTabs.includes(value)) return;
-    setSearchParams(previous => { const next = new URLSearchParams(previous); if (value === 'import') next.delete('tab'); else next.set('tab', value); return next; }, { replace: true });
+    setSearchParams(previous => { const next = new URLSearchParams(previous); if (value === 'import' && !historyOnly) next.delete('tab'); else next.set('tab', value); return next; }, { replace: true });
   };
 
   // ─── Efeitos de carregamento de dados e Realtime ────────────────

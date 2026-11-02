@@ -114,9 +114,11 @@ test('alterar somente a consulta da página preserva o foco das próprias abas',
   await search.click();
   await expect(page).toHaveURL(/tab=search/);
   await expect(search).toBeFocused();
-  const history = page.getByRole('tab', { name: 'Histórico', exact: true });
+  const history = page.locator('[role=tab][aria-controls$="-content-timeline"]');
+  await expect(history).toHaveAccessibleName('Lotes');
   await history.click();
   await expect(page).toHaveURL(/tab=timeline/);
+  await expect(history).toHaveAccessibleName('Histórico');
   await expect(history).toBeFocused();
 });
 

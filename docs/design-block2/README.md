@@ -9,3 +9,8 @@ Validação: modal10contextos, histórico/busca4contextos+desenhooriginalBMP, ba
 Contratos: CSVmantém2MB/20milpeças do backend, resumo não inventa metadados, desenhos originais são prioritários, baixa usa writer atômico/idempotente inalterado. Nenhuma migration/API/infra/crédito novo, nenhuma escrita real de negócio noQA. Testes de capacidade continuam suspensos.
 
 A validação local usa componentes e providers reais com respostas sintéticas. Fonte, merge, Cloudflare e artefato servido são comprovados separadamente antes de declarar produção atualizada.
+
+
+Correções focais após os primeiros checks oficiais: retorno ao importador no Histórico standalone, foco estável nas abas, status do relatório sem sobreposição no mobile e nome acessível da ampliação de desenho. Os testes legados de CSV/PCP seguem a nova composição com as mesmas verificações de dados, geometria, isolamento e zero gravações. Registros em validation/release-ui-fixes.json; nenhum timeout/guard/CI foi alterado.
+
+Último gate focal: os9casos de baixa manual também passaram sob o prefixo/ac-prod/usado noCI (harness com caminhos relativos, mesmo componente/providers). Os5cenários visuais legados,2extras revalidados e o percurso completo deKanban390px passaram sem mudar timeouts,asserções de negócio ouCI. Evidências em manual-entry/parity-validation,legacy-visual-parity evalidation/kanban-390.txt.

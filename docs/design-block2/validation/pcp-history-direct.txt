@@ -1,0 +1,11 @@
+
+Running 3 tests using 1 worker
+
+
+(node:49288) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+[1/3] [chromium] › tests/e2e/pcp-gallery.spec.js:14:2 › PCP galeria 1600: importador, histórico e setor
+[2/3] [chromium] › tests/e2e/pcp-gallery.spec.js:14:2 › PCP galeria 390: importador, histórico e setor
+[3/3] [chromium] › tests/e2e/pcp-gallery.spec.js:50:1 › PCP galeria: links de seções ocultas abrem o importador sem carregar planejamento
+  3 passed (23.0s)

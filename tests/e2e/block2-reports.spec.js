@@ -87,6 +87,7 @@ for (const [width, theme] of [[1440, 'light'], [1440, 'dark'], [390, 'light'], [
   await page.addInitScript(value => localStorage.setItem('theme', value), theme);
   const errors = []; page.on('pageerror', error => errors.push(error.message));
   const { writes, savedState, blocked } = await setup(page, baseURL);
+  let statusHitProof = null;
   await mkdir(output, { recursive: true });
   await page.goto(phase === 'before' ? `resumo-diario?date=${DATE}&manual=1` : `relatorio-producao-manual?date=${DATE}`);
   await expect(page.getByLabel('Supervisor do relatório manual', { exact: true })).toBeVisible();
@@ -104,6 +105,27 @@ for (const [width, theme] of [[1440, 'light'], [1440, 'dark'], [390, 'light'], [
     }
   }
   if (phase === 'after') {
+    if (width === 390) {
+      const status = page.locator('.manual-save-state');
+      const toolsSummary = page.getByText('Importação, responsáveis e orientações', { exact: true });
+      await toolsSummary.scrollIntoViewIfNeeded();
+      await expect(status).toBeInViewport();
+      await expect(toolsSummary).toBeInViewport();
+      const statusBounds = await status.boundingBox();
+      const summaryBounds = await toolsSummary.boundingBox();
+      expect(statusBounds.y + statusBounds.height).toBeLessThanOrEqual(summaryBounds.y);
+      const hitIsSummary = await toolsSummary.evaluate(element => {
+        const bounds = element.getBoundingClientRect();
+        const target = document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+        return target === element || element.contains(target);
+      });
+      expect(hitIsSummary).toBe(true);
+      await page.screenshot({ path: `${output}/manual-status-summary-${width}-${theme}.png`, fullPage: true, animations: 'disabled' });
+      await toolsSummary.click();
+      await expect(page.getByRole('button', { name: 'Importar imagem ou mensagem', exact: true })).toBeVisible();
+      await toolsSummary.click();
+      statusHitProof = { statusBounds, summaryBounds, hitIsSummary, normalClickOpenedTools: true };
+    }
     const card=await page.locator('.manual-production-table').boundingBox();
     expect(card.x+card.width).toBeLessThanOrEqual(width+1);
     expect(card.x).toBeGreaterThanOrEqual(0);
@@ -151,5 +173,5 @@ for (const [width, theme] of [[1440, 'light'], [1440, 'dark'], [390, 'light'], [
     await expect(page.getByRole('heading',{name:'Resumo Diário',exact:true})).toBeVisible();
   } else expect(writes).toEqual([]);
   expect(blocked).toEqual([]); expect(errors).toEqual([]);
-  await writeFile(`${output}/results-${width}-${theme}.json`, JSON.stringify({phase,width,theme,errors,business_writes:writes.map(write=>write.name),remote_requests:blocked},null,2));
+  await writeFile(`${output}/results-${width}-${theme}.json`, JSON.stringify({phase,width,theme,errors,business_writes:writes.map(write=>write.name),remote_requests:blocked,status_hit_proof:statusHitProof},null,2));
 });

@@ -37,7 +37,7 @@ export default function PieceDrawingPreview({ piece, sector, replacementOrderId,
     <div className={compact ? "piece-drawing-tools" : "flex flex-wrap items-center justify-between gap-2"}>
       <h4 className={compact ? "sr-only" : "text-sm font-semibold"}>{title}</h4>
       {!compact && <span className="text-[11px] text-muted-foreground">{vector ? 'Origem: desenho importado no PCP' : reference ? 'Base: descrição do produto no CSV · conferir medidas' : specification.dimensionSource === 'description' ? 'Base: descrição do item · coluna L do PCP' : 'Base: medidas cadastradas da peça'} · Sem escala</span>}
-      {vector && <Button type="button" variant="outline" size="sm" className="gap-2" onClick={() => setExpanded(true)}><Maximize2 className="h-3.5 w-3.5" />{compact ? 'Ampliar' : 'Ampliar desenho'}</Button>}
+      {vector && <Button type="button" aria-label="Ampliar desenho" variant="outline" size="sm" className="gap-2" onClick={() => setExpanded(true)}><Maximize2 className="h-3.5 w-3.5" />{compact ? 'Ampliar' : 'Ampliar desenho'}</Button>}
     </div>
     <figure className={compact ? "piece-drawing-compact-figure" : "mt-3"}>
       {!vector && <div role="note" className="mb-2 flex items-start gap-2 rounded-lg border border-amber-500/35 bg-amber-500/10 p-2.5 text-xs text-amber-900 dark:text-amber-200"><AlertTriangle className="h-4 w-4 shrink-0" /><p><strong className={compact ? "" : "block"}>DESENHO NÃO OFICIAL</strong>{!compact && <>Esquema gerado pelas medidas da peça. Não substitui o desenho de fabricação.</>}</p></div>}

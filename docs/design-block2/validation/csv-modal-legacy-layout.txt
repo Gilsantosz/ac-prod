@@ -1,0 +1,22 @@
+
+Running 2 tests using 1 worker
+
+
+(node:50304) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+[1/2] [chromium] › ../leoflow-reference-block2-20261102/tests/e2e/design-csv-modal.spec.js:11:3 › CSV modal reference 1280 light: local review without writes
+[2/2] [chromium] › ../leoflow-reference-block2-20261102/tests/e2e/design-csv-modal.spec.js:11:3 › CSV modal reference 390 dark: local review without writes
+  2 passed (11.9s)
+
+Audit receipt
+Result: 2/2 passed in 11.9s with one worker; exit code 0.
+Contexts: 1280x900 light, 390x844 dark.
+Exact summary: 1 KB · 1 linhas; exact filename and CSV fixture unchanged.
+New DOM journey: review aside, record positive mobile scroll, scroll current step-3 actions into view, verify modal/action bounds, verify both buttons and close control in viewport, close without writes.
+No product source, timeout, retries, write guards or CI files changed.
+git diff --check (scoped spec): passed.
+Own local server 4203: stopped after completion.
+Manual screenshots are under /private/tmp/leoflow-design-csv-modal-qa/docs/design/evidence; checkout evidence files untouched.
+Spec SHA256: 0265a4cee3a670d440d29377dd69b76b86a9065666abf62fcbed28dde992adf5
+Command: PLAYWRIGHT_SKIP_WEBSERVER=1 PLAYWRIGHT_BASE_URL=http://127.0.0.1:4203/ node /private/tmp/leoflow-reference-block2-20261102/node_modules/.bin/playwright test --config /private/tmp/leoflow-reference-block2-20261102/playwright.config.js /private/tmp/leoflow-reference-block2-20261102/tests/e2e/design-csv-modal.spec.js --workers=1 --output=/private/tmp/leoflow-design-csv-modal-qa/results

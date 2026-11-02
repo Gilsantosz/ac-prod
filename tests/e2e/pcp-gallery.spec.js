@@ -34,8 +34,14 @@ for(const width of [1600,390]){
   await nav.getByRole('button',{name:/Histórico/}).click();
   await expect(page.getByRole('link',{name:'Consultar lote DEMO-CS',exact:true})).toBeVisible();
   await expect(page.getByRole('link',{name:'Consultar lote DEMO-423649',exact:true})).toHaveCount(0);
-  await nav.getByRole('button',{name:/Importar arquivos/}).click();
+  await page.locator('.lf-pcp-history-utility').getByRole('button',{name:'Importar arquivos',exact:true}).click();
   await expect(page.getByRole('button',{name:'Selecionar arquivos',exact:true})).toBeVisible();
+  await page.goto('pcp/historico');
+  await expect(page.getByRole('heading',{name:'Histórico de importações',exact:true})).toBeVisible();
+  await page.locator('.lf-pcp-history-utility').getByRole('button',{name:'Importar arquivos',exact:true}).click();
+  await expect(page).toHaveURL(/\/pcp\/historico\?tab=import$/);
+  await expect(page.getByRole('button',{name:'Selecionar arquivos',exact:true})).toBeVisible();
+  await expect(page.locator('input[type=file][accept^=".xlsx"]')).toBeAttached();
   expect(state.mutations).toEqual([]);
   expect(state.requests.some(r=>r.path.endsWith('/get_pcp_v3_context'))).toBe(false);
   expect(errors).toEqual([]);

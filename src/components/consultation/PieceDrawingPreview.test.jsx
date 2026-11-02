@@ -104,7 +104,9 @@ it('compact mode prioritizes the same original drawing and preserves enlargement
   mount(<PieceDrawingPreview piece={piece} sector={sector} compact />);
   const preview = await screen.findByRole('img',{name:'Desenho real da peça importado no PCP'});
   expect(screen.queryByText('DESENHO NÃO OFICIAL')).not.toBeInTheDocument();
-  await userEvent.click(screen.getByRole('button',{name:'Ampliar',exact:true}));
+  const expand = screen.getByRole('button',{name:'Ampliar desenho',exact:true});
+  expect(expand).toHaveTextContent(/^Ampliar$/);
+  await userEvent.click(expand);
   expect(screen.getByRole('img',{name:'Desenho ampliado com todas as legendas do PCP'}).querySelector('path')).toHaveAttribute('d',preview.querySelector('path').getAttribute('d'));
 });
 
