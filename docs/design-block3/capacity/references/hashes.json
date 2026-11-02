@@ -1,0 +1,17 @@
+[
+  {
+    "reference": 1,
+    "file": "reference-1.png",
+    "sha256": "46463a31b4c2552783a03f9a7a97b5d5b8ca7e31d5b23b0d3aee95cd6c914de6"
+  },
+  {
+    "reference": 3,
+    "file": "reference-3.png",
+    "sha256": "065179abe48c3e3b4e666e3a479246fed99d9872900344996e0bd7d3d9aecb51"
+  },
+  {
+    "reference": 11,
+    "file": "reference-11.png",
+    "sha256": "dc332ed2b008862439abb6a7f113769cdca3b2e45ccbec7f14c3c080a887eba9"
+  }
+]

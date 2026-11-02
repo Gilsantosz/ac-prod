@@ -1,0 +1,18 @@
+{
+  "phase": "before",
+  "width": 1440,
+  "height": 1000,
+  "theme": "dark",
+  "screenshots": [
+    "reference-6-vacation-planning-1440-dark.png",
+    "reference-8-vacation-review-1440-dark.png",
+    "reference-7-absences-1440-dark.png",
+    "reference-10-vacation-generator-1440-dark.png"
+  ],
+  "synthetic_backend": true,
+  "business_writes": [],
+  "page_errors": [],
+  "normal_clicks": true,
+  "approval_preserved": true,
+  "production_fallback_honest": true
+}

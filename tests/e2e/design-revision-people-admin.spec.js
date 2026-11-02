@@ -3,22 +3,23 @@ import { mkdir } from 'node:fs/promises';
 import { peopleAdminDesignFixture, PEOPLE_DESIGN_RANGE } from './people-admin-design-fixture';
 
 test.use({ serviceWorkers: 'block' });
+const usersHeading = process.env.DESIGN_REVIEW_PHASE === 'before' ? 'Controle Operacional & Acessos' : 'Usuários';
 const pages = [
   ['people-summary', `pessoas-capacidade?${PEOPLE_DESIGN_RANGE}`, 'Pessoas e capacidade'],
   ['people-team', `pessoas-capacidade?${PEOPLE_DESIGN_RANGE}&view=team`, 'Pessoas e capacidade'],
   ['people-analysis', `pessoas-capacidade?${PEOPLE_DESIGN_RANGE}&view=analysis`, 'Pessoas e capacidade'],
   ['people-references', `pessoas-capacidade?${PEOPLE_DESIGN_RANGE}&tab=references`, 'Referências de pessoas'],
-  ['capacity-coverage', `capacidade-pessoas?${PEOPLE_DESIGN_RANGE}&tab=coverage`, 'Capacidade e cobertura'],
+  ['capacity-coverage', `capacidade-pessoas?${PEOPLE_DESIGN_RANGE}&tab=coverage`, 'Capacidade — horas, metas e modelos'],
   ['vacation-planning', `ferias?${PEOPLE_DESIGN_RANGE}&tab=planning`, 'Férias e planejamento'],
   ['vacation-approved', `ferias?${PEOPLE_DESIGN_RANGE}&tab=approved`, 'Férias e planejamento'],
   ['calendar', 'calendario-pessoas?year=2026', 'Calendário de pessoas'],
   ['absences', `ausencias?${PEOPLE_DESIGN_RANGE}`, 'Ausências'],
-  ['capacity', `capacidade-pessoas?${PEOPLE_DESIGN_RANGE}`, 'Capacidade e cobertura'],
-  ['capacity-models', `capacidade-pessoas?${PEOPLE_DESIGN_RANGE}&tab=models`, 'Capacidade e cobertura'],
-  ['capacity-scenarios', `capacidade-pessoas?${PEOPLE_DESIGN_RANGE}&tab=scenarios`, 'Capacidade e cobertura'],
+  ['capacity', `capacidade-pessoas?${PEOPLE_DESIGN_RANGE}`, 'Capacidade — horas, metas e modelos'],
+  ['capacity-models', `capacidade-pessoas?${PEOPLE_DESIGN_RANGE}&tab=models`, 'Capacidade — horas, metas e modelos'],
+  ['capacity-scenarios', `capacidade-pessoas?${PEOPLE_DESIGN_RANGE}&tab=scenarios`, 'Capacidade — horas, metas e modelos'],
   ['operators-list', 'operadores', 'Gestão de Operadores'],
-  ['users-accounts', 'usuarios', 'Controle Operacional & Acessos'],
-  ['users-scopes', 'usuarios?tab=scopes', 'Controle Operacional & Acessos'],
+  ['users-accounts', 'usuarios', usersHeading],
+  ['users-scopes', 'usuarios?tab=scopes', usersHeading],
   ['sectors', 'setores', 'Setores'],
   ['cells', 'celulas-metas?tab=cells', 'Células, Máquinas e Metas'],
   ['cells-goals', 'celulas-metas?tab=goals', 'Células, Máquinas e Metas'],
@@ -57,9 +58,9 @@ for (const config of [{ width: 1440, height: 1000, theme: 'light' }, { width: 39
       await page.screenshot({ path: `docs/design-revision/evidence/after/${id}-${config.width}-${config.theme}.png`, fullPage: true });
     };
     await page.goto(`pessoas-capacidade?${PEOPLE_DESIGN_RANGE}`);
-    await expect(page.getByRole('heading', { name: 'Impacto das férias na equipe', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Impacto das férias na equipe por dia', exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Férias no período', exact: true })).toBeVisible();
-    const left = await page.getByRole('heading', { name: 'Impacto das férias na equipe', exact: true }).boundingBox();
+    const left = await page.getByRole('heading', { name: 'Impacto das férias na equipe por dia', exact: true }).boundingBox();
     const right = await page.getByRole('heading', { name: 'Férias no período', exact: true }).boundingBox();
     if (config.width > 1000) expect(Math.abs(left.y - right.y)).toBeLessThan(3);
     await page.locator('.people-workspace-navigation > summary').click();
@@ -102,7 +103,9 @@ for (const config of [{ width: 1440, height: 1000, theme: 'light' }, { width: 39
     await page.goto('celulas-metas?tab=cells');
     const collapse = page.getByRole('button', { name: 'Recolher postos de Corte LSM', exact: true });
     await expect(collapse).toHaveAttribute('aria-expanded', 'true');
+    await page.getByLabel('Ações do posto Máquina sintética de corte', { exact: true }).click();
     await expect(page.getByRole('button', { name: 'Editar posto Máquina sintética de corte em Corte LSM', exact: true })).toBeVisible();
+    await page.getByLabel('Ações do posto Máquina sintética de corte', { exact: true }).click();
     await collapse.click();
     const expand = page.getByRole('button', { name: 'Expandir postos de Corte LSM', exact: true });
     await expect(expand).toHaveAttribute('aria-expanded', 'false');

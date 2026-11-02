@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import PeopleConfiguration from "./PeopleConfiguration";
+import { MemoryRouter } from "react-router-dom";
 const state = vi.hoisted(() => ({ command: vi.fn(), data: {} }));
 vi.mock("@/lib/sectorWorkspaceRuntime.mjs", () => ({
   getWorkspaceContext: () => ({
@@ -46,8 +47,10 @@ beforeEach(() => {
   };
 });
 describe("people setup gates", () => {
-  it("does not let an administrator without RH permission claim homologation or create private records", () => {
-    render(<PeopleConfiguration />);
+  it("does not let an administrator without RH permission claim homologation or create private records", async () => {
+    const user = userEvent.setup();
+    render(<MemoryRouter><PeopleConfiguration /></MemoryRouter>);
+    await user.click(screen.getByRole("tab", { name: "Homologação e aprovações", exact: true }));
     expect(
       screen.getByLabelText(
         "Regras e instrumento coletivo homologados pelo RH",
@@ -67,7 +70,8 @@ describe("people setup gates", () => {
   it("saves configuration only after explicit responsibility confirmation with expected revision", async () => {
     const user = userEvent.setup();
     state.command.mockResolvedValue({ record: { revision: 5 } });
-    render(<PeopleConfiguration />);
+    render(<MemoryRouter><PeopleConfiguration /></MemoryRouter>);
+    await user.click(screen.getByRole("tab", { name: "Homologação e aprovações", exact: true }));
     await user.click(
       screen.getByLabelText(
         /Conferi as referências e assumo a responsabilidade/,
@@ -97,7 +101,7 @@ describe("people setup gates", () => {
     const user = userEvent.setup();
     state.data.permissions.manage_hr_records = true;
     state.command.mockRejectedValue(new Error("Fonte ainda não conferida."));
-    render(<PeopleConfiguration />);
+    render(<MemoryRouter><PeopleConfiguration /></MemoryRouter>);
     await user.click(screen.getByRole("button", { name: "Novo empregador" }));
     await user.type(screen.getByLabelText("Empregador *"), "Empresa de teste");
     await user.click(screen.getByRole("button", { name: "Salvar cadastro" }));
@@ -109,4 +113,16 @@ describe("people setup gates", () => {
       "Empresa de teste",
     );
   });
+  it("navigates reference tabs with the keyboard without saving configuration", async () => {
+    const user = userEvent.setup();
+    render(<MemoryRouter><PeopleConfiguration /></MemoryRouter>);
+    screen.getByRole('tab', { name: 'Empregadores e estabelecimentos', exact: true }).focus();
+    await user.keyboard('{End}');
+    expect(screen.getByRole('tab', { name: 'Homologação e aprovações', exact: true })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('button', { name: 'Salvar configuração' })).toBeDisabled();
+    await user.keyboard('{Home}{ArrowRight}');
+    expect(screen.getByRole('tab', { name: 'Calendários aplicáveis', exact: true })).toHaveAttribute('aria-selected', 'true');
+    expect(state.command).not.toHaveBeenCalled();
+  });
+
 });

@@ -54,6 +54,8 @@ describe('vacation planning, separate confirmation and revisioned editing', () =
   });
   it('includes the selected employee corporate registration when sharing an unsaved simulation', () => {
     mount();
+    expect(screen.getByText('Mais ações').closest('details')).not.toHaveAttribute('open');
+    fireEvent.click(screen.getByText('Mais ações',{selector:'summary'}));
     fireEvent.click(screen.getByRole('button', { name: 'Ver / compartilhar calendário' }));
     expect(screen.getByText('Matrícula: RH-TESTE')).toBeVisible();
     const image = screen.getByAltText(/^Calendário de férias de/);
@@ -74,6 +76,7 @@ describe('vacation planning, separate confirmation and revisioned editing', () =
   it('simulates without a command, then saves only an explicit draft', async () => {
     command.mockResolvedValue({ record: { id: 'draft', revision: 1, status: 'draft' } });
     mount();
+    fireEvent.click(screen.getByText('Mais ações',{selector:'summary'}));
     fireEvent.click(screen.getByRole('button', { name: 'Simular período sem gravar' }));
     expect(screen.getByRole('region', { name: 'Simulação de férias' })).toBeInTheDocument();
     expect(command).not.toHaveBeenCalled();
@@ -101,6 +104,7 @@ describe('vacation planning, separate confirmation and revisioned editing', () =
     mount({ workspace: { data: incomplete, command }, record: { id: 'plan', revision: 1, status: 'draft', ...form() }, prepare: true });
     expect(screen.getByRole('button', { name: 'Continuar para confirmação' })).toBeEnabled();
     expect(screen.getByRole('region', { name: 'Avisos do planejamento' })).toHaveTextContent('ainda não foi habilitada');
+    fireEvent.click(screen.getByText('Mais ações',{selector:'summary'}));
     fireEvent.click(screen.getByRole('button', { name: 'Voltar ao planejamento' }));
     expect(screen.getByRole('button', { name: 'Salvar planejamento' })).toBeEnabled();
     expect(command).not.toHaveBeenCalled();

@@ -230,11 +230,11 @@ export function vacationApprovalReadiness({ data = {}, form = {}, record, today 
   return { ...context, blockers: required, warnings: notices.filter(item => !blockingCodes.has(item.code)), emergency, ready: required.length === 0 };
 }
 
-export function simulateVacationTeam({ data = {}, form = {}, record }) {
+export function simulateVacationTeam({ data = {}, form = {}, record, filters: selectedFilters = {} }) {
   const days = duration(form.start_date, form.end_date);
   const employment = data.employments?.find(item => item.id === form.employment_id);
   if (!employment || !days || days > 366) return null;
-  const filters = { from: form.start_date, to: form.end_date };
+  const filters = { ...selectedFilters, from: form.start_date, to: form.end_date };
   const before = buildPeopleControlImpact(data, filters);
   if (!before.registered_people || !before.team.some(person => person.id === employment.employee_id)) return null;
   const hypothetical = { id: record?.id || 'unsaved-vacation-simulation', employee_id: employment.employee_id, employment_id: employment.id, start_date: form.start_date, end_date: form.end_date, status: 'draft', control_confirmed: false };

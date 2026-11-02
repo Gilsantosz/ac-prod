@@ -16,7 +16,7 @@ const routes = [
   ["ferias", "Férias e planejamento"],
   ["calendario-pessoas", "Calendário de pessoas"],
   ["ausencias", "Ausências"],
-  ["capacidade-pessoas", "Capacidade e cobertura"],
+  ["capacidade-pessoas", "Capacidade — horas, metas e modelos"],
 ];
 const params = `?from=${DAY}&to=${DAY}`;
 
@@ -424,11 +424,12 @@ async function openAnalysisPage(page, route, query = params) {
   const selected = new URLSearchParams(query);
   if (route === 'pessoas-capacidade') selected.set('view', 'analysis');
   const main = await openControlPage(page, route, '?' + selected);
-  if (route === 'capacidade-pessoas' && await page.getByRole('button', { name: 'Analisar horas, metas e modelos', exact: true }).count())
+  if (route === 'capacidade-pessoas' && await page.getByRole('button', { name: 'Analisar horas, metas e modelos', exact: true }).isVisible())
     await page.getByRole('button', { name: 'Analisar horas, metas e modelos', exact: true }).click();
   if (route === 'calendario-pessoas') await page.getByRole('tab', { name: 'Ano completo', exact: true }).click();
   if (route === 'pessoas-capacidade' && await page.locator('summary').filter({ hasText: 'Cadastro, jornadas, vínculos e indicadores complementares' }).count()) {
     await openPeopleSection(page, 'Cadastro, jornadas, vínculos e indicadores complementares');
+    await openPeopleSection(page, 'Indicadores, confiança e origem das decisões');
     if (selected.get('tab') === 'industrial') {
       await openPeopleSection(page, 'Planejamento industrial e integração com a produção');
       await openPeopleSection(page, 'Fonte LSM e referências do planejamento');
@@ -441,7 +442,14 @@ const panel = (page, title) =>
     .locator("section.people-panel")
     .filter({ has: page.getByRole("heading", { name: title, exact: true }) });
 const capacityRow = (page) =>
-  panel(page, "Cobertura por dia, turno e célula").locator("tbody tr").first();
+  panel(page, "Capacidade por célula e turno").locator("tbody tr").first();
+async function capacityCell(page, column) {
+  const table = panel(page, 'Capacidade por célula e turno').getByRole('table');
+  const header = table.getByRole('columnheader', { name: column, exact: true });
+  await expect(header).toBeVisible();
+  const index = await header.evaluate(element => element.cellIndex);
+  return capacityRow(page).getByRole('cell').nth(index);
+}
 const hrReads = (state) =>
   state.requests.filter((row) => ["get_hr_workspace_v1", "get_people_control_workspace_v1"].includes(row.name));
 async function captureDesign(page, name) {
@@ -553,6 +561,7 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     const d=state.sectors[LSM];d.schedules=[];d.capacity_models=[];d.absences=[];
     d.employees=d.employees.map(e=>({...e,source_details:{cell_name:'Corte',shift:'1º Turno'}}));
     await openControlPage(page,'capacidade-pessoas');
+    await openPeopleSection(page,'Equipe e capacidade automática');
     const automatic=panel(page,'Capacidade automática por célula e turno');
     await expect(automatic).toContainText('750'); await expect(automatic).toContainText('1.000');
     await expect(automatic).toContainText('800');
@@ -785,7 +794,7 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     await expect(page.getByRole('button',{name:'Ativar modelo',exact:true})).toBeVisible();
     expect(data.capacity_models[0].planning_active).toBe(false);
     await page.getByRole('button',{name:'Ativar modelo',exact:true}).click();
-    await page.getByRole('tab',{name:'Cenários',exact:true}).click();
+    await page.getByRole('tab',{name:'Cenários salvos',exact:true}).click();
     await page.getByRole('button',{name:'Pausar cenário',exact:true}).click();
     await expect(page.getByRole('button',{name:'Ativar cenário',exact:true})).toBeVisible();
     expect(data.scenarios[0].assumptions).toEqual({extra_hours:10});
@@ -809,7 +818,9 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     await page.getByRole('button',{name:'Consultar 1 abas'}).click();
     await expect(page.getByLabel('Aba original')).toHaveValue('Cadastro');
     await expect(page.getByRole('cell',{name:'Matrícula fictícia',exact:true})).toBeVisible();
-    await page.getByRole('link',{name:/10\/2026:/}).click();
+    const monthLink = page.getByRole('link',{name:/10\/2026:/});
+    await monthLink.focus();
+    await monthLink.click();
     await expect(page).toHaveURL(/detail=outside/);
     await expect(page).toHaveURL(new RegExp(`sector=${LSM}`));
     await expect(page).toHaveURL(new RegExp(`from=${DAY}`));
@@ -970,19 +981,17 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
   }) => {
     await fixture(page);
     await openAnalysisPage(page, "capacidade-pessoas");
-    const row = capacityRow(page);
-    const cells = row.getByRole("cell");
-    await expect(cells.nth(0)).toHaveText("05/10/2026");
-    await expect(cells.nth(1)).toHaveText("Corte");
-    await expect(cells.nth(2)).toHaveText("1º Turno");
-    await expect(cells.nth(3)).toHaveText("peças");
-    await expect(cells.nth(4)).toHaveText("80");
-    await expect(cells.nth(5)).toHaveText("60");
-    await expect(cells.nth(6)).toHaveText("1.000");
-    await expect(cells.nth(7)).toHaveText("600");
-    await expect(cells.nth(8)).toHaveText("750");
-    await expect(cells.nth(9)).toHaveText('Coletiva da célula');
-    await expect(cells.nth(10)).toHaveText(/150/);
+    await expect(await capacityCell(page,'Dia')).toHaveText('05/10/2026');
+    await expect(await capacityCell(page,'Célula')).toHaveText('Corte');
+    await expect(await capacityCell(page,'Turno')).toHaveText('1º Turno');
+    await expect(await capacityCell(page,'Unidade')).toHaveText('peças');
+    await expect(await capacityCell(page,'Horas base')).toHaveText('80');
+    await expect(await capacityCell(page,'Disponíveis')).toHaveText('60');
+    await expect(await capacityCell(page,'Nominal')).toHaveText('1.000');
+    await expect(await capacityCell(page,'Prevista')).toHaveText('600');
+    await expect((await capacityCell(page,'Meta vigente')).locator('span').first()).toHaveText('750');
+    await expect((await capacityCell(page,'Meta vigente')).locator('.people-capacity-goal-cell')).toHaveAttribute('title','Coletiva da célula');
+    await expect(await capacityCell(page,'Diferença prevista')).toHaveText('-150');
     await expect(
       page
         .locator(".people-kpi")
@@ -998,9 +1007,8 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     const state = await fixture(page);
     state.failCommand = true;
     await openAnalysisPage(page, "pessoas-capacidade");
-    await page
-      .getByRole("button", { name: "Novo colaborador", exact: true })
-      .click();
+    await page.getByRole('button', { name: 'Mais ações', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Novo colaborador', exact: true }).click();
     const dialog = page.getByRole("dialog");
     await dialog
       .getByLabel("Nome completo", { exact: false })
@@ -1179,26 +1187,26 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
   }) => {
     const state = await fixture(page);
     await openAnalysisPage(page, "capacidade-pessoas");
-    await expect(capacityRow(page).getByRole("cell").nth(7)).toHaveText("600");
+    await expect(await capacityCell(page,'Prevista')).toHaveText("600");
     await page.getByLabel("Célula", { exact: true }).selectOption("Bordo");
     await expect(
-      panel(page, "Cobertura por dia, turno e célula").locator("tbody tr"),
+      panel(page, "Capacidade por célula e turno").locator("tbody tr"),
     ).toHaveCount(0);
     await page.getByLabel("Célula", { exact: true }).selectOption("Corte");
-    await expect(capacityRow(page).getByRole("cell").nth(7)).toHaveText("600");
+    await expect(await capacityCell(page,'Prevista')).toHaveText("600");
     await page.getByLabel("Turno", { exact: true }).selectOption("2º Turno");
     await expect(
-      panel(page, "Cobertura por dia, turno e célula").locator("tbody tr"),
+      panel(page, "Capacidade por célula e turno").locator("tbody tr"),
     ).toHaveCount(0);
     await page.getByLabel("Turno", { exact: true }).selectOption("1º Turno");
-    await expect(capacityRow(page).getByRole("cell").nth(7)).toHaveText("600");
+    await expect(await capacityCell(page,'Prevista')).toHaveText("600");
     await page.getByLabel("Até", { exact: true }).fill(NEXT_DAY);
     await page.getByLabel("De", { exact: true }).fill(NEXT_DAY);
-    await expect(capacityRow(page).getByRole("cell").nth(0)).toHaveText(
+    await expect(await capacityCell(page,'Dia')).toHaveText(
       "06/10/2026",
     );
-    await expect(capacityRow(page).getByRole("cell").nth(5)).toHaveText("80");
-    await expect(capacityRow(page).getByRole("cell").nth(7)).toHaveText("800");
+    await expect(await capacityCell(page,'Disponíveis')).toHaveText("80");
+    await expect(await capacityCell(page,'Prevista')).toHaveText("800");
     await expect
       .poll(() =>
         hrReads(state).some(
@@ -1213,12 +1221,11 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
   }) => {
     await fixture(page, { failGoals: true });
     await openAnalysisPage(page, "capacidade-pessoas");
-    const cells = capacityRow(page).getByRole("cell");
-    await expect(cells.nth(4)).toHaveText("80");
-    await expect(cells.nth(5)).toHaveText("60");
-    await expect(cells.nth(7)).toHaveText("600");
-    await expect(cells.nth(8)).toHaveText("—");
-    await expect(cells.nth(10)).not.toHaveText("Base completa");
+    await expect(await capacityCell(page,'Horas base')).toHaveText('80');
+    await expect(await capacityCell(page,'Disponíveis')).toHaveText('60');
+    await expect(await capacityCell(page,'Prevista')).toHaveText('600');
+    await expect((await capacityCell(page,'Meta vigente')).locator('span').first()).toHaveText('—');
+    await expect(await capacityCell(page,'Confiança')).not.toHaveText('Base completa');
     await expect(page.locator("main.people-page")).toContainText(
       /base incompleta|base insuficiente|previsão incompleta/i,
     );

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Plus, Save, Loader2, Users, ShieldCheck } from "lucide-react";
+import { Plus, Save, Loader2, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,10 +14,9 @@ import {
 import { usePeopleWorkspace } from "@/hooks/usePeopleWorkspace";
 import { getWorkspaceContext } from "@/lib/sectorWorkspaceRuntime.mjs";
 import PeopleRecordEditor from "./PeopleRecordEditor";
+import PeopleReferences from "./PeopleReferences";
 import {
   PeoplePanel,
-  PeopleTable,
-  PeopleStatus,
   Notice,
   PeopleScope,
 } from "./PeopleShared";
@@ -47,7 +46,6 @@ function Configuration({ providedWorkspace }) {
   const [editor, setEditor] = useState(null);
   const data = workspace.data || {};
   const hr = data.permissions?.manage_hr_records === true;
-  const scheduling = hr || data.permissions?.manage_schedules === true;
   const scope = getWorkspaceContext();
   if (workspace.isLoading)
     return (
@@ -75,248 +73,7 @@ function Configuration({ providedWorkspace }) {
         </Button>
       </Notice>
     );
-  return (
-    <div className="people-reference-configuration space-y-5">
-      <div>
-        <h2 className="flex items-center gap-2 text-lg font-bold">
-          <Users className="size-5 text-blue-600" />
-          Pessoas e capacidade · {scope?.name}
-        </h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Referências do setor, competências e liberação responsável das
-          aprovações.
-        </p>
-      </div>
-      {!hr && (
-        <Notice
-          title="Autorização específica de RH necessária"
-          text="A gestão de cadastros laborais e a homologação exigem a permissão de RH. Ser administrador não atribui essa finalidade automaticamente."
-        />
-      )}
-      <PeoplePanel
-        title="Empregadores e estabelecimentos"
-        description="Escolha o empregador ao cadastrar o identificador corporativo de RH."
-        actions={
-          hr && (
-            <Button
-              className="people-button-outline"
-              variant="outline"
-              onClick={() => setEditor({ entity: "employer" })}
-            >
-              <Plus className="size-4" />
-              Novo empregador
-            </Button>
-          )
-        }
-      >
-        <PeopleTable
-          rows={data.employers || []}
-          columns={[
-            { key: "name", label: "Empregador" },
-            { key: "establishment_name", label: "Estabelecimento" },
-            { key: "timezone", label: "Fuso" },
-            {
-              key: "validated",
-              label: "Validação",
-              render: (row) => (
-                <PeopleStatus
-                  status={row.validated ? "validated" : "pending"}
-                />
-              ),
-            },
-            ...(hr
-              ? [
-                  {
-                    key: "actions",
-                    label: "Ações",
-                    render: (row) => (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() =>
-                          setEditor({ entity: "employer", record: row })
-                        }
-                      >
-                        Editar empregador
-                      </Button>
-                    ),
-                  },
-                ]
-              : []),
-          ]}
-        />
-      </PeoplePanel>
-      <div className="people-reference-configuration-grid">
-      <PeoplePanel
-        title="Calendários aplicáveis"
-        description="Datas de trabalho, feriados e repousos são cadastrados explicitamente. A escala industrial não substitui o calendário individual."
-        actions={
-          hr && (
-            <Button
-              className="people-button-outline"
-              variant="outline"
-              onClick={() => setEditor({ entity: "calendar" })}
-            >
-              <Plus className="size-4" />
-              Novo calendário
-            </Button>
-          )
-        }
-      >
-        <PeopleTable
-          rows={data.calendars || []}
-          columns={[
-            { key: "name", label: "Calendário" },
-            { key: "timezone", label: "Fuso" },
-            {
-              key: "days",
-              label: "Dias cadastrados",
-              render: (row) => row.days?.length || 0,
-            },
-            {
-              key: "validation_status",
-              label: "Validação",
-              render: (row) => <PeopleStatus status={row.validation_status} />,
-            },
-            ...(hr
-              ? [
-                  {
-                    key: "actions",
-                    label: "Ações",
-                    render: (row) => (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() =>
-                          setEditor({ entity: "calendar", record: row })
-                        }
-                      >
-                        Editar calendário
-                      </Button>
-                    ),
-                  },
-                ]
-              : []),
-          ]}
-        />
-      </PeoplePanel>
-      <PeoplePanel
-        title="Competências e habilitações"
-        description="Habilitação tem vigência e responsável. Acesso a célula ou máquina não equivale a treinamento."
-        actions={
-          scheduling && (
-            <div className="flex flex-wrap gap-2">
-              <Button
-                className="people-button-outline"
-                variant="outline"
-                onClick={() => setEditor({ entity: "skill" })}
-              >
-                <Plus className="size-4" />
-                Competência
-              </Button>
-              <Button
-                className="people-button-outline"
-                variant="outline"
-                onClick={() => setEditor({ entity: "employee_skill" })}
-              >
-                <Plus className="size-4" />
-                Habilitação
-              </Button>
-            </div>
-          )
-        }
-      >
-        <PeopleTable
-          rows={data.skills || []}
-          columns={[
-            { key: "name", label: "Competência" },
-            {
-              key: "critical",
-              label: "Tipo",
-              render: (row) => (row.critical ? "Crítica" : "Operacional"),
-            },
-            ...(scheduling
-              ? [
-                  {
-                    key: "actions",
-                    label: "Ações",
-                    render: (row) => (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() =>
-                          setEditor({ entity: "skill", record: row })
-                        }
-                      >
-                        Editar competência
-                      </Button>
-                    ),
-                  },
-                ]
-              : []),
-          ]}
-        />
-        <PeopleTable
-          rows={data.employee_skills || []}
-          columns={[
-            {
-              key: "employee",
-              label: "Colaborador",
-              render: (row) =>
-                data.employees?.find((item) => item.id === row.employee_id)
-                  ?.name || "Indisponível",
-            },
-            {
-              key: "skill",
-              label: "Competência",
-              render: (row) =>
-                data.skills?.find((item) => item.id === row.skill_id)?.name ||
-                "Indisponível",
-            },
-            {
-              key: "valid_from",
-              label: "Desde",
-              render: (row) => civilDate(row.valid_from),
-            },
-            {
-              key: "valid_until",
-              label: "Até",
-              render: (row) =>
-                row.valid_until
-                  ? civilDate(row.valid_until)
-                  : "Sem fim cadastrado",
-            },
-            {
-              key: "validation_status",
-              label: "Validação",
-              render: (row) => <PeopleStatus status={row.validation_status} />,
-            },
-            ...(scheduling
-              ? [
-                  {
-                    key: "actions",
-                    label: "Ações",
-                    render: (row) => (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() =>
-                          setEditor({ entity: "employee_skill", record: row })
-                        }
-                      >
-                        Editar habilitação
-                      </Button>
-                    ),
-                  },
-                ]
-              : []),
-          ]}
-        />
-      </PeoplePanel>
-      {data.permissions?.manage_configuration && (
-        <ConfigurationControls key={scope?.generation} workspace={workspace} />
-      )}
-      </div>
+  return <PeopleReferences workspace={workspace} onEdit={setEditor} configuration={data.permissions?.manage_configuration ? <ConfigurationControls key={scope?.generation} workspace={workspace} /> : <p className="p-4 text-sm text-muted-foreground">Sua conta não possui autorização para alterar a homologação deste setor.</p>}>
       {editor?.entity === "calendar" && hr ? (
         <PeopleCalendarEditor
           key={editor.record?.id || "new"}
@@ -335,9 +92,9 @@ function Configuration({ providedWorkspace }) {
           />
         )
       )}
-    </div>
-  );
+  </PeopleReferences>;
 }
+
 function ConfigurationControls({ workspace }) {
   const [form, setForm] = useState(() => ({ ...workspace.data.config }));
   const [revision, setRevision] = useState(workspace.data.config.revision);

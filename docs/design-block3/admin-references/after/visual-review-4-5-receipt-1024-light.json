@@ -1,0 +1,68 @@
+{
+  "phase": "after",
+  "width": 1024,
+  "height": 1000,
+  "theme": "light",
+  "references": [
+    4,
+    5
+  ],
+  "captures": [
+    {
+      "reference": 4,
+      "metrics": {
+        "height": 944,
+        "contentHeight": 967,
+        "width": 728,
+        "contentWidth": 728
+      },
+      "segments": [
+        {
+          "filename": "reference-4-1024-light.png",
+          "scrollTop": 0
+        },
+        {
+          "filename": "reference-4-1024-light-scroll-1.png",
+          "scrollTop": 23
+        }
+      ]
+    },
+    {
+      "reference": 5,
+      "metrics": {
+        "height": 944,
+        "contentHeight": 1098,
+        "width": 728,
+        "contentWidth": 728
+      },
+      "segments": [
+        {
+          "filename": "reference-5-1024-light.png",
+          "scrollTop": 0
+        },
+        {
+          "filename": "reference-5-1024-light-scroll-1.png",
+          "scrollTop": 154
+        }
+      ]
+    }
+  ],
+  "writes": [],
+  "unknownWrites": [],
+  "blocked": [
+    {
+      "origin": "https://fonts.googleapis.com",
+      "pathname": "/css2"
+    },
+    {
+      "origin": "https://fonts.googleapis.com",
+      "pathname": "/css2"
+    },
+    {
+      "origin": "https://fonts.googleapis.com",
+      "pathname": "/css2"
+    }
+  ],
+  "errors": [],
+  "remoteBusinessNetworkRequestsAllowed": 0
+}

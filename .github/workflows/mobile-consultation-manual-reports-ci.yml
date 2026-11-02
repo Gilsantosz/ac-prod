@@ -10,6 +10,7 @@ on:
       - 'src/components/daily/ManualDailyReport*'
       - 'src/components/daily/ManualProductionImport*'
       - 'src/lib/manualDailyReport*'
+      - 'src/lib/manualReportRegisteredAbsences*'
       - 'src/lib/manualProductionImport*'
       - 'src/lib/manualProductionScenarios*'
       - 'src/test/fixtures/manualProductionReport.js'
@@ -66,12 +67,13 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Mobile recognition, saved labels, editing and provenance
-        run: npx vitest run --maxWorkers=2 src/lib/pieceMeasureSearch.test.js src/lib/consultationMeasures.test.js src/lib/exportOrderConsultation.test.js src/pages/OrderConsultation.test.jsx src/pages/MobilePieceConsultation.test.jsx src/pages/SavedPieceLabels.test.jsx src/components/consultation/SavedLabelSharing.test.jsx src/components/consultation/MobilePieceCapture.test.jsx src/components/daily/ManualDailyReportPanel.test.jsx src/lib/manualDailyReport.test.js src/lib/manualDailyReportMerge.test.js src/lib/manualDailyReportService.test.js src/lib/mobilePieceRecognition.test.js src/lib/mobilePieceSearchService.test.js src/lib/mobileLabelRecognitionService.test.js src/lib/mobilePhotoBarcode.test.js src/lib/mobileBarcodePixels.test.js src/lib/readers/CameraScannerAdapter.test.js src/lib/pinnedLabelOcrWorker.test.js src/lib/savedPieceLabelsService.test.js src/lib/savedPieceLabelSelection.test.js src/lib/orderConsultationSelection.test.js src/lib/productionOrigin.test.js src/lib/reports/productionOriginEvidence.test.js src/config/appRoutes.test.js
+        run: npx vitest run --maxWorkers=2 src/lib/pieceMeasureSearch.test.js src/lib/consultationMeasures.test.js src/lib/exportOrderConsultation.test.js src/pages/OrderConsultation.test.jsx src/pages/MobilePieceConsultation.test.jsx src/pages/SavedPieceLabels.test.jsx src/components/consultation/SavedLabelSharing.test.jsx src/components/consultation/MobilePieceCapture.test.jsx src/components/daily/ManualDailyReportPanel.test.jsx src/lib/manualDailyReport.test.js src/lib/manualDailyReportMerge.test.js src/lib/manualDailyReportService.test.js src/lib/manualReportRegisteredAbsences.test.js src/lib/mobilePieceRecognition.test.js src/lib/mobilePieceSearchService.test.js src/lib/mobileLabelRecognitionService.test.js src/lib/mobilePhotoBarcode.test.js src/lib/mobileBarcodePixels.test.js src/lib/readers/CameraScannerAdapter.test.js src/lib/pinnedLabelOcrWorker.test.js src/lib/savedPieceLabelsService.test.js src/lib/savedPieceLabelSelection.test.js src/lib/orderConsultationSelection.test.js src/lib/productionOrigin.test.js src/lib/reports/productionOriginEvidence.test.js src/config/appRoutes.test.js
       - name: Actual authorization helpers, invoker RLS, sharing and guarded rollbacks
         run: |
           node tests/manual-report-defaults/database.mjs
           node tests/manual-report-custom-messages/database.mjs
           node tests/manual-report-people-absences/database.mjs
+          node tests/manual-report-registered-absences/database.mjs
           node tests/manual-production-import/database.mjs
           node tests/mobile-piece-search/database.mjs
           node tests/mobile-piece-search-input/database.mjs

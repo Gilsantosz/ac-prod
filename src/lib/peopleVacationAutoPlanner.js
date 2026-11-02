@@ -3,6 +3,18 @@ import { buildPeopleControlImpact } from './peopleControlImpact';
 import { addCivilDays, daysInclusive } from './peopleCapacityDomain';
 import { validPeopleDateRange } from './peopleDashboardNavigation';
 
+export function compareVacationScores(a,b) { for(let i=0;i<Math.max(a.length,b.length);i++){const difference=(a[i]||0)-(b[i]||0);if(difference)return difference;}return 0;}
+
+export function vacationProductionPrerequisites({data,from,to,today},{productionSource:source,historicalFrom,historicalTo}={}) {
+  const pending=[];
+  if(!data?.schedules?.some(row=>row.work_date>=from&&row.work_date<=to))pending.push('Cadastre jornadas individuais na janela proposta.');
+  if(!data?.capacity_models?.some(row=>row.validation_status==='validated'&&row.planning_active!==false))pending.push('Confirme um modelo de capacidade validado para o recurso.');
+  const historical=source?.state==='ready'&&source.complete===true&&source.sector_id===data?.sector_id&&source.from===historicalFrom&&source.to===historicalTo&&historicalFrom<=historicalTo&&historicalTo<from&&historicalTo<today;
+  if(!historical)pending.push('A produção histórica encerrada ainda não foi confirmada neste setor.');
+  if(!historical||![...(source?.rows||[]),...(source?.resourceRows||[])].some(row=>row.observed&&Number.isFinite(row.realized_quantity)))pending.push('Sem amostra observada confirmada para comparar a produção.');
+  return pending;
+}
+
 const cancelled = row => ['cancelled', 'rejected'].includes(row.status);
 const overlaps = (a, b) => a.start_date <= b.end_date && a.end_date >= b.start_date;
 const civil = value => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(new Date(value));
@@ -22,7 +34,7 @@ const referenceFor = (data, person, start, end, today) => {
 // Deterministic, bounded staffing heuristic. It evaluates every possible start,
 // prioritizes regular acquisition/concession windows, then minimizes simultaneous
 // absences by cell/shift. Suggestions are never persisted or approved here.
-export function generateVacationPlan({ data = {}, from, to, days, cells = [], shifts = [], employee = '', today = civil(new Date()) } = {}) {
+export function generateVacationPlan({ data = {}, from, to, days, cells = [], shifts = [], employee = '', today = civil(new Date()), evaluateCandidate, productionCandidateLimit = 8, onProgress } = {}) {
   const length = Number(days);
   if (!validPeopleDateRange(from, to) || daysInclusive(from, to) > 366 || !Number.isInteger(length) || length < 1 || length > 61)
     throw new Error('Defina uma janela de até 366 dias e férias de 1 a 61 dias.');
@@ -64,6 +76,7 @@ export function generateVacationPlan({ data = {}, from, to, days, cells = [], sh
     }
     const affected = groups.filter(g => g.ids.has(person.id));
     let best;
+    const candidates=[];
     for (let offset = 0; offset <= dates.length - length; offset++) {
       const start = dates[offset], end = dates[offset + length - 1];
       const interval = dates.slice(offset, offset + length);
@@ -76,15 +89,27 @@ export function generateVacationPlan({ data = {}, from, to, days, cells = [], sh
         crowding += absent * absent / group.ids.size;
       }
       const score = [reference.approval_kind === 'emergency' ? 1 : 0, -worst, crowding, offset];
-      if (!best || score.some((value, i) => value !== best.score[i] && score.slice(0, i).every((v, j) => v === best.score[j]) && value < best.score[i]))
-        best = { employee_id: person.id, name: person.name, corporate_id: person.corporate_id, start_date: start, end_date: end, days: length, score, ...reference,
+      const candidate = { employee_id: person.id, name: person.name, corporate_id: person.corporate_id, start_date: start, end_date: end, days: length, score, ...reference,
           impact: affected.map(group => ({ cell: group.cell, shift: group.shift, context_pending: !!group.context_pending,
             registered_people: group.ids.size,
             before: Math.min(...interval.map(day => group.ids.size - count(group, day))),
             after: Math.min(...interval.map(day => group.ids.size - count(group, day) - 1)) })) };
+      candidates.push(candidate);
+      if (!best || compareVacationScores(candidate.score,best.score)<0) best=candidate;
+    }
+    if (best && evaluateCandidate) {
+      const evaluated=candidates.sort((a,b)=>compareVacationScores(a.score,b.score)).slice(0,Math.max(1,Math.min(8,Number(productionCandidateLimit)||8))).map(candidate=>({...candidate,production_impact:evaluateCandidate({...candidate,additionalVacations:[...suggestions]})}));
+      const bases=new Set(evaluated.map(candidate=>candidate.production_impact?.score_basis));
+      const sameBasis=bases.size===1&&['goal_deficit','model_loss'].includes([...bases][0]);
+      const comparable=evaluated.length>0&&sameBasis&&evaluated.every(candidate=>candidate.production_impact?.complete&&Number.isFinite(candidate.production_impact.score));
+      const basisPending=sameBasis?[]:[bases.size>1?'As janelas avaliadas usam bases produtivas diferentes; a sugestão mantém a cobertura da equipe.':'A base do indicador produtivo não foi confirmada; a sugestão mantém a cobertura da equipe.'];
+      const ranked=comparable?evaluated.sort((a,b)=>compareVacationScores([a.score[0],a.production_impact.score,...a.score.slice(1)],[b.score[0],b.production_impact.score,...b.score.slice(1)])):evaluated;
+      const chosen=comparable?ranked[0]:evaluated.find(candidate=>candidate.start_date===best.start_date)||best;
+      best={...chosen,production_ranked:comparable,production_candidates:evaluated.length,production_pending:[...new Set([...evaluated.flatMap(candidate=>candidate.production_impact?.pending||[]),...basisPending])]};
     }
     if (!best) { skipped.push({ employee_id: person.id, name: person.name, reason: 'Não há uma janela livre com a duração solicitada.' }); continue; }
     suggestions.push(best);
+    onProgress?.({completed:suggestions.length+skipped.length,total:selected.length});
     for (const date of dates) if (date >= best.start_date && date <= best.end_date) {
       unavailable.get(date).add(person.id);
       for (const group of affected) counts.get(group.key).set(date, count(group, date) + 1);

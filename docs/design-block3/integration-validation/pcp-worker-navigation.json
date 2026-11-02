@@ -1,0 +1,10 @@
+{
+  "lines": 30000,
+  "workerRequests": 1,
+  "workers": [
+    "http://127.0.0.1:4203/ac-prod/src/lib/pcpFileParserWorker.js?worker_file&type=module"
+  ],
+  "ticks": 170,
+  "previewReady": true,
+  "productionImportConfirmed": false
+}

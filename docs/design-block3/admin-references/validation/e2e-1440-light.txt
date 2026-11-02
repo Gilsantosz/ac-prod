@@ -1,0 +1,41 @@
+
+Running 1 test using 1 worker
+
+
+(node:59247) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+[1/1] [chromium] › tests/e2e/block3-admin-references.spec.js:72:3 › referências administrativas 1440 light
+  1) [chromium] › tests/e2e/block3-admin-references.spec.js:72:3 › referências administrativas 1440 light 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: true
+    Received: false
+
+      149 |         await expect(page.getByRole('button', { name: 'Empregador criado por fixture local', exact: true })).toBeVisible();
+      150 |         expect(state.writes.map(row => row.name)).toEqual(['admin-users', 'save_sector_v1', 'production_machines', 'hr_command_v1']);
+    > 151 |         expect(state.writes.every(row => row.sector === `acprod-workspace/1/${LSM}`)).toBe(true);
+          |                                                                                       ^
+      152 |       } else expect(state.writes).toEqual([]);
+      153 |     } else expect(state.writes).toEqual([]);
+      154 |     expect(state.unknownWrites).toEqual([]); expect(errors).toEqual([]);
+        at /private/tmp/leoflow-people-capacity-references-20261102/tests/e2e/block3-admin-references.spec.js:151:87
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../leoflow-block3-admin-after-results/block3-admin-references-re-ac343--administrativas-1440-light-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../leoflow-block3-admin-after-results/block3-admin-references-re-ac343--administrativas-1440-light-chromium/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../leoflow-block3-admin-after-results/block3-admin-references-re-ac343--administrativas-1440-light-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace ../leoflow-block3-admin-after-results/block3-admin-references-re-ac343--administrativas-1440-light-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+  1 failed
+    [chromium] › tests/e2e/block3-admin-references.spec.js:72:3 › referências administrativas 1440 light 

@@ -1,0 +1,35 @@
+{
+  "archive_root": "/Users/gil/.codex/visualizations/2026/10/30/01a18aae-92e5-7a20-9a5e-a13379efa4e3/leoflow-reference-block3-20261102/review-archive/capacity",
+  "manifest": "/Users/gil/.codex/visualizations/2026/10/30/01a18aae-92e5-7a20-9a5e-a13379efa4e3/leoflow-reference-block3-20261102/review-archive/capacity/intermediate-iterations-manifest.json",
+  "manifest_sha256": "8d39de74b749d7eb6309f923e958084db7a491aa1bed170d2085e05ef20e7578",
+  "directories": [
+    {
+      "name": "before-initial-fixture",
+      "files": 51,
+      "bytes": 4971023,
+      "archive_path": "/Users/gil/.codex/visualizations/2026/10/30/01a18aae-92e5-7a20-9a5e-a13379efa4e3/leoflow-reference-block3-20261102/review-archive/capacity/before-initial-fixture"
+    },
+    {
+      "name": "parity-before-11-columns",
+      "files": 51,
+      "bytes": 8044600,
+      "archive_path": "/Users/gil/.codex/visualizations/2026/10/30/01a18aae-92e5-7a20-9a5e-a13379efa4e3/leoflow-reference-block3-20261102/review-archive/capacity/parity-before-11-columns"
+    },
+    {
+      "name": "parity-before-density",
+      "files": 50,
+      "bytes": 7895285,
+      "archive_path": "/Users/gil/.codex/visualizations/2026/10/30/01a18aae-92e5-7a20-9a5e-a13379efa4e3/leoflow-reference-block3-20261102/review-archive/capacity/parity-before-density"
+    },
+    {
+      "name": "parity-initial",
+      "files": 51,
+      "bytes": 7783864,
+      "archive_path": "/Users/gil/.codex/visualizations/2026/10/30/01a18aae-92e5-7a20-9a5e-a13379efa4e3/leoflow-reference-block3-20261102/review-archive/capacity/parity-initial"
+    }
+  ],
+  "files_preserved": 203,
+  "bytes_preserved": 28694772,
+  "excluded_from_final_capacity_manifest_and_gallery": true,
+  "checkout_intermediates_removed_only_after_hash_verification": true
+}

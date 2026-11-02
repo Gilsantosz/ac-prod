@@ -35,7 +35,7 @@ export function canReadPeopleDashboardPcp(user) {
 export function peopleDashboardSourceState(state, { from, to, scope, issue: problem } = {}) {
   return {
     state, sector_id: scope?.id || null, from, to, complete: false,
-    rows: [], context: null, plans: [], tasks: [], stations: [], revisionIds: [],
+    rows: [], resourceRows: [], context: null, plans: [], tasks: [], stations: [], revisionIds: [],
     draftTasks: [], gaps: problem ? [problem] : [], issue: problem || null,
     updated_at: null, fetched_at: null, source_revision: null,
   };
@@ -150,6 +150,26 @@ export async function fetchPeopleDashboardProduction(options = {}) {
       observed: bucket.count > 0 && bucket.measurementPending === 0,
       realized_quantity: bucket.count > 0 && bucket.measurementPending === 0 ? bucket.produced : null,
     }));
+    // Keep resource observations in a separate collection: adding them to the
+    // cell buckets would count the same physical output twice. A cell target is
+    // not apportioned to each machine, even when only one machine was observed.
+    const resourceRows = [];
+    const entriesByResource = new Map();
+    for (const row of entries) if (row.machine_id && cellFor(scope.cells, row.cell)) {
+      if (!entriesByResource.has(row.machine_id)) entriesByResource.set(row.machine_id, []);
+      entriesByResource.get(row.machine_id).push(row);
+    }
+    for (const [machineId, own] of entriesByResource) {
+      const resourceAnalysis = analyzeGoalProgress(own, { goals: [], calendar: context.calendar }, {
+        period: { from: options.from, to: options.to }, cellNames: scope.cells || [], includeInsights: false,
+      });
+      for (const bucket of resourceAnalysis.goalBuckets.filter(row => row.count > 0)) resourceRows.push({
+        ...bucket, sector_id: scope.id, cell_id: cellFor(scope.cells, bucket.cell)?.id || null,
+        machine_id: machineId, scope_type: 'resource', target: null, capacity: null,
+        hasProduction: bucket.measurementPending === 0, observed: bucket.measurementPending === 0,
+        realized_quantity: bucket.measurementPending === 0 ? bucket.produced : null,
+      });
+    }
     const gaps = [];
     if (rows.some(row => row.measurementPending > 0))
       gaps.push(issue('MEASUREMENT_PENDING', 'Há apontamentos sem medição na unidade física da comparação.'));
@@ -160,7 +180,7 @@ export async function fetchPeopleDashboardProduction(options = {}) {
     const fetchedAt = new Date().toISOString();
     return {
       state: 'ready', sector_id: scope.id, from: options.from, to: options.to,
-      complete: true, rows, context, gaps, issue: null,
+      complete: true, rows, resourceRows, context, gaps, issue: null,
       updated_at: latestTime([...entries, ...context.goals, ...context.calendar]), fetched_at: fetchedAt,
       source_revision: `canonical-production:${fingerprint(entries)}:${fingerprint(context.goals)}:${fingerprint(context.calendar)}`,
       revisionIds: [...new Set(rows.map(row => row.goal_id).filter(Boolean))],
@@ -180,6 +200,19 @@ async function paged(build, signal, guard) {
     rows.push(...page);
     if (page.length < PAGE_SIZE) return rows;
   }
+}
+
+/** RLS + captured cell boundary; reading the resource directory never grants PCP
+ * access and is independent of the published-plan reader. */
+export async function fetchPeopleCapacityResources(options = {}) {
+  return runSource(options, async ({ scope, signal, guard }) => {
+    const rows = await paged(() => (options.client || supabase).from('production_machines')
+      .select('id,name,cell_name,metric_unit,active,shifts,updated_at')
+      .order('cell_name').order('name').order('id'), signal, guard);
+    return { state: 'ready', complete: true, sector_id: scope.id, from: options.from, to: options.to,
+      rows: rows.filter(row => cellFor(scope.cells, row.cell_name)).map(row => ({ ...row, cell_id: cellFor(scope.cells, row.cell_name).id })),
+      source_revision: fingerprint(rows), updated_at: latestTime(rows) };
+  });
 }
 
 const headsKey = plans => JSON.stringify(plans.map(plan =>

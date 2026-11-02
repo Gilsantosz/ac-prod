@@ -1,0 +1,37 @@
+{
+  "recorded_at": "2026-11-02T23:40:38.499491+00:00",
+  "database": {
+    "checks": 318,
+    "result": "passed",
+    "suite_counts": {
+      "registered_absences": 40,
+      "hr_database": 148,
+      "supervisors": 51,
+      "people_operational": 41,
+      "hr_source_operator": 38
+    },
+    "synthetic_only": true,
+    "production_mutations": 0
+  },
+  "unit": {
+    "files": 7,
+    "tests": 80,
+    "result": "passed"
+  },
+  "migration": {
+    "path": "supabase/migrations/20261102221638_manual_report_registered_absences.sql",
+    "sha256": "896a7db0ad8e148651dfa0e422f24bf6277aafa1d36d33d9b6c4c01198889320"
+  },
+  "publication": "not_started",
+  "global": {
+    "lint": "passed",
+    "typecheck": "passed",
+    "build": "passed",
+    "page_loading": "passed",
+    "interactivity": {
+      "tests": 6,
+      "passed": true
+    },
+    "source_frozen": true
+  }
+}

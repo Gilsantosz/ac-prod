@@ -1,0 +1,34 @@
+import {render,screen,fireEvent} from '@testing-library/react';
+import {MemoryRouter} from 'react-router-dom';
+import {beforeEach,describe,it,expect,vi} from 'vitest';
+import Absences from './Absences';
+const state=vi.hoisted(()=>({calls:[],data:null}));
+vi.mock('@/hooks/usePeopleWorkspace',()=>({usePeopleWorkspace:options=>{state.calls.push(options);return {data:state.data,refetch:vi.fn(),user:{id:'manager',role:'admin'},command:vi.fn()};}}));
+vi.mock('@/lib/sectorWorkspaceRuntime.mjs',()=>({getWorkspaceContext:()=>({id:'LSM',name:'LSM',generation:1,cells:[{id:'cell',name:'Corte'}]})}));
+vi.mock('@/components/people/peopleLazy',()=>({LazyPeopleRecordEditor:({record,onClose})=><section role="dialog" aria-label="Editor de ausência"><span>{record?.id||'new'}</span><button onClick={onClose}>Cancelar</button></section>}));
+const mount=path=>render(<MemoryRouter initialEntries={[path||'/ausencias?from=2026-11-01&to=2026-11-30']}><Absences /></MemoryRouter>);
+beforeEach(()=>{state.calls=[];state.data={sector_id:'LSM',from:'2026-11-01',to:'2026-11-30',config:{pilot_enabled:true},permissions:{manage_hr_records:true},employees:[{id:'ana',name:'Ana',active:true},{id:'bruno',name:'Bruno',active:true}],employments:[{id:'job',employee_id:'ana'}],allocations:[],schedules:[],capacity:{totals:{absence_hours:4,scheduled_hours:8}},absences:[{id:'hr-1',employee_id:'ana',employment_id:'job',starts_at:'2026-11-03T09:00:00Z',ends_at:'2026-11-03T13:00:00Z',type:'falta_parcial',status:'confirmed',revision:2},{id:'manual-1',sector_id:'LSM',employee_id:'bruno',reported_name:'Bruno',source:'manual_daily_report',source_report_date:'2026-11-02',source_edit_date:'2026-11-04',started_on:'2026-11-02',ended_on:'2026-11-03',starts_at:'2026-11-02T03:00:00Z',ends_at:'2026-11-03T03:00:00Z',shift:'1º Turno',cell_name:'Corte',type:'falta',status:'confirmed',revision:3}]};});
+describe('absence reference layout preserves authorized facts',()=>{
+ it('keeps hour calculation explicit and opens the saved manual origin without a write',()=>{
+  mount();expect(state.calls.at(-1).capacity).toBe(false);
+  fireEvent.click(screen.getByRole('switch',{name:'Calcular impacto em horas'}));
+  expect(state.calls.at(-1).capacity).toBe(true);
+  expect(screen.getByRole('switch')).toHaveAttribute('aria-checked','true');
+  for(const link of screen.getAllByRole('link',{name:'Relatório manual',exact:true})){
+   expect(link).toHaveAttribute('href',expect.stringContaining('date=2026-11-04'));
+   expect(link).toHaveAttribute('href',expect.stringContaining('sector=LSM'));
+  }
+ });
+ it('resolves only a selected absence present in the current authorized dataset',()=>{
+  mount('/ausencias?from=2026-11-01&to=2026-11-30&absence=hr-1');
+  expect(screen.getByRole('region',{name:'Ausência selecionada'})).toHaveTextContent('Ana');
+  fireEvent.click(screen.getByRole('button',{name:'Editar registro selecionado'}));
+  expect(screen.getByRole('dialog',{name:'Editor de ausência'})).toHaveTextContent('hr-1');
+ });
+ it('does not fetch or expose an unknown linked ID',()=>{
+  mount('/ausencias?from=2026-11-01&to=2026-11-30&absence=foreign-id');
+  expect(screen.getByRole('region',{name:'Ausência selecionada'})).toHaveTextContent('não está disponível neste recorte autorizado');
+  expect(screen.queryByRole('button',{name:'Editar registro selecionado'})).not.toBeInTheDocument();
+  expect(state.calls.every(options=>!Object.hasOwn(options,'absence'))).toBe(true);
+ });
+});

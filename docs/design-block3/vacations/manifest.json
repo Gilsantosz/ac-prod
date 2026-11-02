@@ -1,0 +1,414 @@
+{
+  "files": [
+    {
+      "file": "README.md",
+      "bytes": 3227,
+      "sha256": "98e4f278304caa0fec539fb771ed0ca96d603117db589b8307d8773a76900a2d"
+    },
+    {
+      "file": "after/generator-calibrated-model-1440-light.png",
+      "bytes": 157053,
+      "sha256": "d3dd505cc5f43714de424a27f0ca7f6ec8ec7b1a187fafa58d3d6676919d227d"
+    },
+    {
+      "file": "after/generator-mixed-bases-1440-light.png",
+      "bytes": 154605,
+      "sha256": "c4f93674b45b0a82da73889890821e54aa6c565af486b90c8f6352b3e83d403c"
+    },
+    {
+      "file": "after/reference-10-results-390-dark.png",
+      "bytes": 61500,
+      "sha256": "97c632f31e630ee6ff7cdcc21a0721b50cf24c3b0a498f29b2c8b19347cc6da3"
+    },
+    {
+      "file": "after/reference-10-results-390-light.png",
+      "bytes": 59971,
+      "sha256": "5f680a0e2d90100eaf1c68e6c34507f2bc20228c62f73aa3a899db638fe5e14f"
+    },
+    {
+      "file": "after/reference-10-suggestions-390-dark.png",
+      "bytes": 78433,
+      "sha256": "85e17590c21d49f4b2574ccf636c9c6d853a5e06219e63755d4ce886585f84e8"
+    },
+    {
+      "file": "after/reference-10-suggestions-390-light.png",
+      "bytes": 76807,
+      "sha256": "9fddf5f81c370429cbb257865dc72fcfb97bf6d69155e750051c2bb328e2421f"
+    },
+    {
+      "file": "after/reference-10-vacation-generator-1440-dark.png",
+      "bytes": 171070,
+      "sha256": "3cc15cca02c32541a4f1f398cc584fc5d18ba41661f200e7a4ae71d8c559f8f5"
+    },
+    {
+      "file": "after/reference-10-vacation-generator-1440-light.png",
+      "bytes": 167597,
+      "sha256": "3f3626302331f8f7171304ae7d9a365b9c5c27ec406d45ee9565c65352286f64"
+    },
+    {
+      "file": "after/reference-10-vacation-generator-390-dark.png",
+      "bytes": 68681,
+      "sha256": "76172b6049ab6973aeffbe22107e5eba9407244d1fb2b85c633bb1d6787723e4"
+    },
+    {
+      "file": "after/reference-10-vacation-generator-390-light.png",
+      "bytes": 67074,
+      "sha256": "70bdda224cd3001b26ea19b7306e02aab2a9d5031557b50925d82fd25daee83c"
+    },
+    {
+      "file": "after/reference-6-secondary-controls-390-dark.png",
+      "bytes": 57337,
+      "sha256": "f108a4333268dd56d46fe8b6cf481c1b82b818c2c5d69ce1592f5098d70f61ff"
+    },
+    {
+      "file": "after/reference-6-secondary-controls-390-light.png",
+      "bytes": 55829,
+      "sha256": "94893373eb3454fb8d76146181dde653273251e377dd7107fe7fdcd001bcdbdd"
+    },
+    {
+      "file": "after/reference-6-vacation-planning-1440-dark.png",
+      "bytes": 171541,
+      "sha256": "994997fa9a5b7ce98b228ad81385d65598b52d7335beffa5819cc5e4cc34f3c2"
+    },
+    {
+      "file": "after/reference-6-vacation-planning-1440-light.png",
+      "bytes": 169374,
+      "sha256": "6e27a5c7b2dbfb9f2c4a3e1105a81d8ed1d35b68b224111daebd2ee413527484"
+    },
+    {
+      "file": "after/reference-6-vacation-planning-390-dark.png",
+      "bytes": 66102,
+      "sha256": "ebd1e9be8f9189ed0e9f1f2583cc527723e06cad11ec6e09f86422c73b5fffbb"
+    },
+    {
+      "file": "after/reference-6-vacation-planning-390-light.png",
+      "bytes": 64858,
+      "sha256": "231ceb56082ebb473a201437e1dd6b13fa8f89fd38c72af3576fd571c197635f"
+    },
+    {
+      "file": "after/reference-7-absences-1440-dark.png",
+      "bytes": 161936,
+      "sha256": "428d1c67fc3c62aff87493712f7b6fe5aba513aff9071cc35c563f7a72d46f96"
+    },
+    {
+      "file": "after/reference-7-absences-1440-light.png",
+      "bytes": 157216,
+      "sha256": "95020d16857a699da1c185b65dccc2442e9f7030289ceca422c530ccb4ce7988"
+    },
+    {
+      "file": "after/reference-7-absences-390-dark.png",
+      "bytes": 64297,
+      "sha256": "7a47b9e4bfa8750269da4140a83cb9a1af8fd574bcad7bcdf4ebe39c3b5b273d"
+    },
+    {
+      "file": "after/reference-7-absences-390-light.png",
+      "bytes": 62225,
+      "sha256": "8968b4439d2d608610e55301f4496e6a8265501b7a92485aa080d104a5fe94b9"
+    },
+    {
+      "file": "after/reference-7-source-control-390-dark.png",
+      "bytes": 73618,
+      "sha256": "20fef8d199793baa3817c3c13b23c567568fa510b2584af375392f86bdbfbd2b"
+    },
+    {
+      "file": "after/reference-7-source-control-390-light.png",
+      "bytes": 71125,
+      "sha256": "0b137c69f2269c5feab429478a45a7eb3168165ef82778291c128f52532815d2"
+    },
+    {
+      "file": "after/reference-8-confirmation-control-390-dark.png",
+      "bytes": 60203,
+      "sha256": "73bc462c531defa6e5a11e68958520093d5d5075f6e32a81f151c91686c6ad6c"
+    },
+    {
+      "file": "after/reference-8-confirmation-control-390-light.png",
+      "bytes": 60573,
+      "sha256": "73b41ab824927efb1d1d605cf8438687597a669d848a02e08b726e57f7ef039f"
+    },
+    {
+      "file": "after/reference-8-vacation-review-1440-dark.png",
+      "bytes": 202117,
+      "sha256": "e90914aa6deceea5bc0c1572fee17e1139f95f95108bc5869a47483dfcaac649"
+    },
+    {
+      "file": "after/reference-8-vacation-review-1440-light.png",
+      "bytes": 205955,
+      "sha256": "ba80edcd038b0c530bc19defe31ad4bab542b636765a1837a0cfba17f4d702f7"
+    },
+    {
+      "file": "after/reference-8-vacation-review-390-dark.png",
+      "bytes": 64217,
+      "sha256": "78d7487ad8b3e44a98a03caa980cadf7a21b5e7c20b04e69daf1aea4ffdf5a5b"
+    },
+    {
+      "file": "after/reference-8-vacation-review-390-light.png",
+      "bytes": 64186,
+      "sha256": "fe7a9d9770c78512310fddb6d674cf7f17a7baa0220e02945195a8d10469bf03"
+    },
+    {
+      "file": "after/results-1440-dark.json",
+      "bytes": 462,
+      "sha256": "074969b8500428ce3e88c21e4e5917b160681f58f0cb581708a9542eb91f5627"
+    },
+    {
+      "file": "after/results-1440-light.json",
+      "bytes": 467,
+      "sha256": "3e664ff82da01d4baccdfb6dd6f9ebb07c1898dfd8bb785af324acdbe9587ae2"
+    },
+    {
+      "file": "after/results-390-dark.json",
+      "bytes": 693,
+      "sha256": "e38c6c4157d0fd435063d1fd02e2e6a5fab90abb2b9a1d6a6283cb9910e08a35"
+    },
+    {
+      "file": "after/results-390-light.json",
+      "bytes": 703,
+      "sha256": "9505f225858a010b3d1c014731cbd47b226e18d261474a58708bbc7cbffe6ae4"
+    },
+    {
+      "file": "after/results-approval-1440-dark.json",
+      "bytes": 351,
+      "sha256": "72714541c94c2a30eea032d9a3e367f3d34750932e2f414384ae3ed7480ade83"
+    },
+    {
+      "file": "after/results-approval-1440-light.json",
+      "bytes": 353,
+      "sha256": "120381efebbb0b0528150942152aa83c56333255050a410b7a3e4612f61f676c"
+    },
+    {
+      "file": "after/results-approval-390-dark.json",
+      "bytes": 401,
+      "sha256": "2c5b1eccebe6f417f9808504656817b1b642c4a5e6704ea02084e0b8243d1fce"
+    },
+    {
+      "file": "after/results-approval-390-light.json",
+      "bytes": 404,
+      "sha256": "043c405c131d28aaf782243b8317ec4f2f1cbb3f529625e687567b323906c1d1"
+    },
+    {
+      "file": "after/results-calibrated-worker.json",
+      "bytes": 285,
+      "sha256": "7191b1e3fcab9554bfe842153e496fb77a1b49b428672f78134d1b464752cb69"
+    },
+    {
+      "file": "after/results-worker-mixed-bases.json",
+      "bytes": 285,
+      "sha256": "a6b2c22f2e43eb6a7f225838e8c6b17087b9cbe3eadf3a2a58cdd98d00152bb5"
+    },
+    {
+      "file": "before/reference-10-results-390-dark.png",
+      "bytes": 67843,
+      "sha256": "da206afb1d56d7c942c784569d756592788e960ba1731a1dfa2c0536aca50a24"
+    },
+    {
+      "file": "before/reference-10-results-390-light.png",
+      "bytes": 65419,
+      "sha256": "0d6c859548776930355739327a8dece6c3d5672b1183389381a5f307c18749a1"
+    },
+    {
+      "file": "before/reference-10-vacation-generator-1440-dark.png",
+      "bytes": 200934,
+      "sha256": "a64f11c62902b76c6e486d5cce5eb0132eae1e9e30dd765a1d081983ec0472c9"
+    },
+    {
+      "file": "before/reference-10-vacation-generator-1440-light.png",
+      "bytes": 196050,
+      "sha256": "f558495fc553d929a7c91491ecd321e3b34aee92dbd7ac0e3534b93db4ff6fca"
+    },
+    {
+      "file": "before/reference-10-vacation-generator-390-dark.png",
+      "bytes": 65934,
+      "sha256": "535f6f3ff206f2b076006ca9f5cdeffda8e83c84c56ac9b8483879edae1d5f09"
+    },
+    {
+      "file": "before/reference-10-vacation-generator-390-light.png",
+      "bytes": 63625,
+      "sha256": "97dbbd19ee447510767dd7f69ff551dec688cae708ab17a557b9b20f3953662b"
+    },
+    {
+      "file": "before/reference-6-secondary-controls-390-dark.png",
+      "bytes": 57307,
+      "sha256": "8fbbbd3df651c4036badd4ce44c606613b544f4e75c9181dc73353ee16ccca9e"
+    },
+    {
+      "file": "before/reference-6-secondary-controls-390-light.png",
+      "bytes": 55959,
+      "sha256": "28fb035425c6901d61ef5d75574823af87d92f56a42071e7d7c2a51bc1a7ef96"
+    },
+    {
+      "file": "before/reference-6-vacation-planning-1440-dark.png",
+      "bytes": 203639,
+      "sha256": "7d923482ff406a25c98c1de8cb6997170f51fe70d0c578010ac5ba0fbeda481a"
+    },
+    {
+      "file": "before/reference-6-vacation-planning-1440-light.png",
+      "bytes": 199857,
+      "sha256": "184507f0525e9e26d929c36e01f3aba8ceb830d9b3aac5a31b9d4223a8da8bb8"
+    },
+    {
+      "file": "before/reference-6-vacation-planning-390-dark.png",
+      "bytes": 65264,
+      "sha256": "a2dc13d224821481e005d0a8120acf69f64a083077375697581bc0ff58599e03"
+    },
+    {
+      "file": "before/reference-6-vacation-planning-390-light.png",
+      "bytes": 63967,
+      "sha256": "00c45a778812e3b83590889ca54c16309d8cd00658f3d55ddbf47b95d39aa41c"
+    },
+    {
+      "file": "before/reference-7-absences-1440-dark.png",
+      "bytes": 187398,
+      "sha256": "e940636f368b71f8f8c64093a3f9745b6998e25f21a81ca872e02fc88c9a188f"
+    },
+    {
+      "file": "before/reference-7-absences-1440-light.png",
+      "bytes": 182524,
+      "sha256": "fadf5322cd5b9c12113db2245dc3401f532c9bfd127c25f3c6aeeab2d6628d83"
+    },
+    {
+      "file": "before/reference-7-absences-390-dark.png",
+      "bytes": 72804,
+      "sha256": "f503c25cfb382a52aee9ac389fec5b372f747b88eaeb348714cdce09d85ea7ce"
+    },
+    {
+      "file": "before/reference-7-absences-390-light.png",
+      "bytes": 71776,
+      "sha256": "b0b603655a685fd2cb2b3a02accadbc25dba91c978535f1b45fffa53ead74120"
+    },
+    {
+      "file": "before/reference-7-source-control-390-dark.png",
+      "bytes": 77366,
+      "sha256": "8ba9d7673d8675ebe2c19a73b801a37d442179d93db9ed3673b348d79c664e82"
+    },
+    {
+      "file": "before/reference-7-source-control-390-light.png",
+      "bytes": 74486,
+      "sha256": "60f82a65efb2cb0b7f5662321fbc130abf911014cae75f5a3dbcb8cdd827e1de"
+    },
+    {
+      "file": "before/reference-8-confirmation-control-390-dark.png",
+      "bytes": 81143,
+      "sha256": "9e4b78ff4966fa49486c00df8494860fcb52a80b34f4ab77fe4dc85c9b9806ab"
+    },
+    {
+      "file": "before/reference-8-confirmation-control-390-light.png",
+      "bytes": 82175,
+      "sha256": "3084967f6e77efb16462c5832236429c5f3864a389ec0b5810fdda46c398c9af"
+    },
+    {
+      "file": "before/reference-8-vacation-review-1440-dark.png",
+      "bytes": 285331,
+      "sha256": "57d5e646ac27b6f85666a8941e641563f0952bd97daa3396e0fd12af35f81f98"
+    },
+    {
+      "file": "before/reference-8-vacation-review-1440-light.png",
+      "bytes": 283948,
+      "sha256": "6f00e2cc21750d5d72f2434be601fa436e42c6e7569dc981f3ee0fa06516f8fe"
+    },
+    {
+      "file": "before/reference-8-vacation-review-390-dark.png",
+      "bytes": 78587,
+      "sha256": "e98492cafbb0003495a7c390a3e3c064820891e88cada98af7b97baf369d1a88"
+    },
+    {
+      "file": "before/reference-8-vacation-review-390-light.png",
+      "bytes": 79755,
+      "sha256": "44edb9734a98baf67984567d29228a672167619c7b02c75b867f857f93c336f6"
+    },
+    {
+      "file": "before/results-1440-dark.json",
+      "bytes": 463,
+      "sha256": "41f497d82e653fc1b207a53445cad04ac4d5077d4db1705bc2dfcb6255791551"
+    },
+    {
+      "file": "before/results-1440-light.json",
+      "bytes": 468,
+      "sha256": "db74dd0dcc8d6011161d3a2c756bd22309a0015bf2dbd9b62a3c764b16d72002"
+    },
+    {
+      "file": "before/results-390-dark.json",
+      "bytes": 649,
+      "sha256": "a9bfd4974a21415908965974193544214cbef49ceea97b36dbe9ab881535efc9"
+    },
+    {
+      "file": "before/results-390-light.json",
+      "bytes": 658,
+      "sha256": "8cad5f3de76902b39191a7530edad641c66b62e216a9549ada4e1051de35b806"
+    },
+    {
+      "file": "logs/after-accessible-heading-discovery.log",
+      "bytes": 12626,
+      "sha256": "6a3d4573e2c0f4caf58e55a09ad4114fd16941feeacc1ebaa73e6f11f85cdafd"
+    },
+    {
+      "file": "logs/after-approval-final-four.log",
+      "bytes": 658,
+      "sha256": "9c1aae6aa3e24f5979c682cf7c579dc9a26ec93120e89d07cd99499ec8f1582d"
+    },
+    {
+      "file": "logs/after-functional-five.log",
+      "bytes": 831,
+      "sha256": "55a37f608731b39a4c081f3e1cc350cccd805affce32359982e83d0dd5c31d03"
+    },
+    {
+      "file": "logs/after-mobile-review-final.log",
+      "bytes": 437,
+      "sha256": "ebbd4b341c28748fe51d36f462814610e748e755b7184831d934613fd1f28a8f"
+    },
+    {
+      "file": "logs/after-parity-four.log",
+      "bytes": 658,
+      "sha256": "041ca7a054a4eee2df79e0284c8e0e231288a6babe877792427de06d0d460447"
+    },
+    {
+      "file": "logs/after-worker-bases-final-two.log",
+      "bytes": 548,
+      "sha256": "5dd74fcb2717b8d7ab15edcf1718dd831bdf343eac57d2f6466d71607e45c589"
+    },
+    {
+      "file": "logs/after-worker-mobile-final.log",
+      "bytes": 610,
+      "sha256": "f3f604e1c3c453ac9d3314987f978a1eb1bd5a8f1a4c610292b8806cb3d0b225"
+    },
+    {
+      "file": "logs/before-initial.log",
+      "bytes": 8213,
+      "sha256": "19a06a5050add41f084eed28b7a2ed0e862858abc104966c15490cfe86f12af5"
+    },
+    {
+      "file": "logs/before-mobile-final.log",
+      "bytes": 439,
+      "sha256": "bdaec659146df9a1a806fb58f17d21c2fd53e768122b342b567593b00b9f21f8"
+    },
+    {
+      "file": "logs/unit-final-refinements-42.log",
+      "bytes": 805,
+      "sha256": "551d7a9dfeba79b802bc9b90604593b4e9697c2188ec87e84ac4e67d5be5e5b5"
+    },
+    {
+      "file": "logs/unit-goal-loading-final-11.log",
+      "bytes": 503,
+      "sha256": "9b4a08eff269343d0e1d29481fddaa3cd74821923de7a4c21b4647450a7c2ffd"
+    },
+    {
+      "file": "logs/unit-initial-59.log",
+      "bytes": 1238,
+      "sha256": "dc97cc4f43e1f63f4b5021a6b47dae270fa35bcd8f292fe23e35dbd50aeaadd7"
+    },
+    {
+      "file": "logs/unit-native-dates-30.log",
+      "bytes": 821,
+      "sha256": "2fbd2e6299d0d6a0adfe215e8c6183a40b4de805d96b7f02757c68f04dcfcaea"
+    },
+    {
+      "file": "logs/worker-mixed-basis-discovery.log",
+      "bytes": 4517,
+      "sha256": "cfb4fbe0d8be39c22b1b167a9d1c2e68d766c1e2272dd717f7838560cba2c3dd"
+    },
+    {
+      "file": "receipt.json",
+      "bytes": 22803,
+      "sha256": "56eb6662aef39396608941616b1694c903adc34062e7f6d5244b1b11c37e73b1"
+    }
+  ]
+}

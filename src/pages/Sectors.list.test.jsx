@@ -50,3 +50,9 @@ it('filters real sector associations consistently in cards and list without chan
   expect(screen.getByRole('region', { name: 'Lista de setores' })).toHaveTextContent('Arquivo');
   expect(state.options).not.toHaveBeenCalled();
 });
+
+it('keeps the control card visible after enforcement, with activation disabled', () => {
+  page();
+  expect(screen.getByRole('heading', { name: 'Controle por setor', exact: true })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Controle por setor ativo', exact: true })).toBeDisabled();
+});

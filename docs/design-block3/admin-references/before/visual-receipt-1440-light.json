@@ -1,0 +1,102 @@
+{
+  "phase": "before",
+  "width": 1440,
+  "height": 1000,
+  "theme": "light",
+  "captures": [
+    {
+      "reference": 2,
+      "metrics": {
+        "height": 944,
+        "contentHeight": 1133,
+        "width": 1144,
+        "contentWidth": 1144
+      },
+      "segments": [
+        {
+          "filename": "reference-2-1440-light.png",
+          "scrollTop": 0
+        },
+        {
+          "filename": "reference-2-1440-light-scroll-1.png",
+          "scrollTop": 189
+        }
+      ]
+    },
+    {
+      "reference": 4,
+      "metrics": {
+        "height": 944,
+        "contentHeight": 944,
+        "width": 1144,
+        "contentWidth": 1144
+      },
+      "segments": [
+        {
+          "filename": "reference-4-1440-light.png",
+          "scrollTop": 0
+        }
+      ]
+    },
+    {
+      "reference": 5,
+      "metrics": {
+        "height": 944,
+        "contentHeight": 944,
+        "width": 1144,
+        "contentWidth": 1144
+      },
+      "segments": [
+        {
+          "filename": "reference-5-1440-light.png",
+          "scrollTop": 0
+        }
+      ]
+    },
+    {
+      "reference": 9,
+      "metrics": {
+        "height": 944,
+        "contentHeight": 1207,
+        "width": 1144,
+        "contentWidth": 1144
+      },
+      "segments": [
+        {
+          "filename": "reference-9-1440-light.png",
+          "scrollTop": 0
+        },
+        {
+          "filename": "reference-9-1440-light-scroll-1.png",
+          "scrollTop": 263
+        }
+      ]
+    }
+  ],
+  "writes": [],
+  "unknownWrites": [],
+  "blocked": [
+    {
+      "origin": "https://fonts.googleapis.com",
+      "pathname": "/css2"
+    },
+    {
+      "origin": "https://fonts.googleapis.com",
+      "pathname": "/css2"
+    },
+    {
+      "origin": "https://fonts.googleapis.com",
+      "pathname": "/css2"
+    },
+    {
+      "origin": "https://fonts.googleapis.com",
+      "pathname": "/css2"
+    },
+    {
+      "origin": "https://fonts.googleapis.com",
+      "pathname": "/css2"
+    }
+  ],
+  "errors": [],
+  "remoteBusinessNetworkRequestsAllowed": 0
+}

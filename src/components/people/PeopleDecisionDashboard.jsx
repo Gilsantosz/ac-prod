@@ -11,7 +11,8 @@ import {
 } from "lucide-react";
 import { Notice } from "./PeopleShared";
 import VisualIcon from "@/components/ui/VisualIcon";
-import { civilDate, fmtNumber } from "./peoplePresentation";
+import { buildPeopleReferenceGroups } from '@/lib/peopleVisualizations';
+import { civilDate, fmtNumber, canEditPeopleEntity } from "./peoplePresentation";
 import {
   decisionCards,
   decisionState,
@@ -61,6 +62,7 @@ export default function PeopleDecisionDashboard({
   error,
   compact = false,
   referencesAction,
+  reference = false,
 }) {
   const registry = decisionCards(insights, true);
   const cards = decisionCards(insights);
@@ -69,6 +71,47 @@ export default function PeopleDecisionDashboard({
       detail: id,
       tab: "",
     });
+  if (reference) {
+    const registered = registry.find(row => row.id === 'registered_people');
+    const people = registered?.rows || [];
+    const confirmed = id => {
+      const row = [...registry, ...cards].find(item => item.id === id);
+      return decisionState(row, error) === 'unavailable' ? null : row.value;
+    };
+    const knownRegistry = decisionState(registered, error) !== 'unavailable' && Array.isArray(registered.rows) && registered.rows.length === registered.value;
+    const ids = new Set(people.map(row => row.employee_id || row.id));
+    const day = value => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(new Date(value));
+    const away = data?.permissions?.manage_hr_records === true && data?.absences ? new Set(data.absences.filter(row => ids.has(row.employee_id) && row.type === 'afastamento' && row.starts_at
+      && ['confirmed', 'closed', 'open'].includes(row.status) && day(row.starts_at) <= filters.to && (!row.ends_at || day(Date.parse(row.ends_at) - 1) >= filters.from)).map(row => row.employee_id)).size : null;
+    const [allocationPath, allocationQuery = ''] = decisionUrl(buildOriginUrl, '/capacidade-pessoas', filters, { view: '', detail: '', tab: 'coverage', editor: '' }).split('?');
+    const allocationParams = new URLSearchParams(allocationQuery);
+    // Origin links whitelist context filters; append only this authorized,
+    // fixed editor after that filtering, without broadening the shared builder.
+    if (canEditPeopleEntity(data?.permissions, 'allocation')) allocationParams.set('editor', 'allocation');
+    const allocationUrl = `${allocationPath}?${allocationParams}`;
+    const periodGroups = data?.permissions?.manage_hr_records === true ? buildPeopleReferenceGroups(data, filters) : [];
+    const periodGroup = id => periodGroups.find(row => row.id === id) || { value: null, description: 'A origem autorizada dos registros precisa de confirmação.' };
+    const groups = [
+      { title: 'Resumo do cadastro', icon: UsersRound, detail: 'registered_people', caption: 'Dados do cadastro autorizado de pessoas.', origin: 'Cadastro de pessoas', values: [
+        ['registered_people', confirmed('registered_people'), 'colaboradores'], ['registered_people', knownRegistry ? people.filter(row => row.active !== false).length : null, 'ativos'],
+        ['registered_people', knownRegistry ? people.filter(row => row.active === false).length : null, 'inativos'], ['outside', knownRegistry ? away : null, 'afastados'],
+      ] },
+      { title: 'Decisões do período', icon: CalendarClock, detail: 'outside', caption: 'Registros do recorte · mesmos critérios dos gráficos.', origin: 'Planejamento da equipe', values: [
+        ['outside', periodGroup('confirmed').value, 'férias confirmadas', periodGroup('confirmed').description], ['outside', periodGroup('review').value, 'em análise', periodGroup('review').description],
+        ['outside', periodGroup('unavailable').value, 'indisponibilidades', periodGroup('unavailable').description], ['allocation', null, 'realocações', 'Histórico de movimentações não confirmado. Alocações iniciais não são contadas como realocações. Confira os vínculos e as vigências.', allocationUrl],
+      ] },
+    ];
+    return <><div className="people-reference-analysis-summary" aria-busy={loading}>
+      {groups.map(group => <section className="people-panel people-reference-summary-card" key={group.title} aria-label={group.title}>
+        <header><h2><group.icon aria-hidden="true" />{group.title}</h2><Link to={href(group.detail)}>Ver detalhes <ArrowUpRight className="size-3.5" /></Link></header>
+        <div className="people-reference-summary-values">{group.values.map(([id, value, label, reason, destination]) => <Link key={label} to={destination || href(id)} aria-label={`${label}: ver registros`} title={reason} aria-description={reason}><strong>{loading ? '…' : error || value == null ? '—' : fmtNumber(value)}</strong><span>{label}</span></Link>)}</div>
+        <footer><span>{group.caption}</span><span>Origem: {group.origin}</span></footer>
+      </section>)}
+      </div>
+      {error && <Notice warning title="Não foi possível confirmar os dados" text="Atualize as fontes para confirmar os valores deste período." />}
+      <details className="people-reference-decisions-details"><summary>Indicadores, confiança e origem das decisões</summary><PeopleDecisionDashboard {...{ insights, data, sources, filters, buildOriginUrl, loading, error, referencesAction }} compact /></details>
+    </>;
+  }
   return (
     <div className={compact ? "people-analysis-summary" : "space-y-5"} aria-busy={loading}>
       <section aria-label="Visão rápida do cadastro">
