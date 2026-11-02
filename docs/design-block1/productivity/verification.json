@@ -1,0 +1,255 @@
+{
+  "recorded_at_utc": "2026-11-02T15:09:04.955383+00:00",
+  "repository": "https://github.com/Gilsantosz/ac-prod.git",
+  "branch": "codex/leoflow-reference-block1-20261102",
+  "base_head": "50d48531877a8258e36d12fe015f5cc2eb7c620b",
+  "routes": [
+    "/",
+    "/quiosque"
+  ],
+  "references": [
+    "references/image2.png",
+    "references/image4.png"
+  ],
+  "browser": {
+    "command": "BLOCK1_CAPTURE_PHASE=after PLAYWRIGHT_SKIP_WEBSERVER=1 PLAYWRIGHT_BASE_URL=http://127.0.0.1:4202/ac-prod/ npx playwright test tests/e2e/block1-productivity.spec.js --workers=1 --max-failures=1 --reporter=line,json",
+    "stats": {
+      "startTime": "2026-11-02T15:05:25.094Z",
+      "duration": 83290.02699999999,
+      "expected": 6,
+      "skipped": 0,
+      "unexpected": 0,
+      "flaky": 0
+    },
+    "report": "browser-results.json",
+    "executable": "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "cache_dir": "/private/tmp/block1-vite-cache-4202-final",
+    "source_readonly_vite_wrapper": "/private/tmp/leoflow-block1-vite-4202.mjs"
+  },
+  "units": {
+    "passed": 44,
+    "failed": 0,
+    "files": [
+      "src/hooks/useDashboardLayout.test.jsx",
+      "src/lib/dashboardPanelLayout.test.js",
+      "src/components/dashboard/DashboardLayoutSettings.test.jsx",
+      "src/components/dashboard/SortablePanels.test.jsx",
+      "src/components/dashboard/ReferenceProductionCharts.test.jsx",
+      "src/components/dashboard/chartRendering.test.jsx",
+      "src/components/dashboard/ProductionMixChart.test.jsx",
+      "src/components/dashboard/GeneralLotProgressPanel.test.jsx",
+      "src/components/dashboard/TvBrandHeading.test.jsx"
+    ],
+    "command": "npm run test:unit -- src/hooks/useDashboardLayout.test.jsx src/lib/dashboardPanelLayout.test.js src/components/dashboard/DashboardLayoutSettings.test.jsx src/components/dashboard/SortablePanels.test.jsx src/components/dashboard/ReferenceProductionCharts.test.jsx src/components/dashboard/chartRendering.test.jsx src/components/dashboard/ProductionMixChart.test.jsx src/components/dashboard/GeneralLotProgressPanel.test.jsx src/components/dashboard/TvBrandHeading.test.jsx --maxWorkers=2 --minWorkers=1"
+  },
+  "checks": [
+    "ESLint of changed source and E2E files passed",
+    "git diff --check passed",
+    "Root reported full lint and typecheck passing; build/integration owned by root"
+  ],
+  "coverage": [
+    "1440 light and dark dashboard/layout modal/TV",
+    "390 dark responsive dashboard/layout modal/TV; footer buttons inside viewport; no document horizontal overflow",
+    "1240 production /1600 target /77.5 percent /18 downtime derived by unchanged business analysis",
+    "Native keyboard DnD reorder, cancel without preference write, save, profile reload, hide/full-width, keyboard width and pointer height resize",
+    "Exact complete legacy default migrates automatically to five-panel preset; customized order/visibility/width/height remains; explicit reset applies only on Save",
+    "TV 20-second pages, pause, previous/next, three layout presets, selected cell reflected in KPI and brand context, existing 12-second cell rotation stop/start, theme, fullscreen, refresh reads, exit",
+    "TV donut SVG and overlay vertical centers differ by less than 2 px"
+  ],
+  "writes": "All APIs synthetic and fenced. Preference PATCH allowed only for dashboard_layout and retained in fixture memory. Operational writes and original fixture mutations asserted empty. No production data or mutations.",
+  "migration": "Preset version 2 is deterministic in-memory on load; there is no automatic profile write. A complete generated legacy default adopts new order, five-panel visibility and normal widths. A generated grid with user choices preserves order/hidden/sizes while normal width becomes 4 of 12 grid units (three columns). Any rectangle differing from legacy generated x/y/w/h preserves the entire custom geometry. The next intentional profile save records gridPresetVersion: 2.",
+  "limits": [
+    "Custom geometry intentionally retains its user-selected dimensions; explicit Restaurar grade de 3 colunas is available in Layout.",
+    "Unknown-time production stays in an explicit category and never enters a fabricated chronological cumulative series.",
+    "Browser evidence is synthetic local validation, not a production data or publication claim."
+  ],
+  "files": [
+    {
+      "path": "src/pages/Dashboard.jsx",
+      "sha256": "d7ce5227fe9daa469fb733d2a9f9d43705c18a99600b6e3f30c33b3091964d96"
+    },
+    {
+      "path": "src/pages/KioskDashboard.jsx",
+      "sha256": "fe9d99995c9afeb9201a13b5975801d517d621b762dc71a9b2155cbd180f3c8e"
+    },
+    {
+      "path": "src/components/dashboard/DashboardLayoutSettings.jsx",
+      "sha256": "d6c0f2ebb89f6f845a8b7cbf3d27501e0e3f8daafba26f808abb1368b36d85f2"
+    },
+    {
+      "path": "src/components/dashboard/DashboardLayoutSettings.test.jsx",
+      "sha256": "7a77a6b4cfbf9aee7717b9b8f3144e70ae96bacedcafb0235b52ce73fcde7a1a"
+    },
+    {
+      "path": "src/components/dashboard/GeneralLotProgressPanel.jsx",
+      "sha256": "04ca1b92956b99c8cc49584a126a1f52323ba522c1836e9a2f987b8752c78f50"
+    },
+    {
+      "path": "src/components/dashboard/HourlyChart.jsx",
+      "sha256": "01c0e4913ac20fef998808690b030250b1a82d534552a0a757e410fde70edb95"
+    },
+    {
+      "path": "src/components/dashboard/KioskCellControl.jsx",
+      "sha256": "cc5ba4adec5fdd1d13db477af01d5d0a5c91f977eb78ac9ffd375c4059e99b96"
+    },
+    {
+      "path": "src/components/dashboard/PanelResponsiveContainer.jsx",
+      "sha256": "d6d2420d6681def1992192127a9cf223916671929dde1e8f2c2538dd8366b1cc"
+    },
+    {
+      "path": "src/components/dashboard/ProductionMixChart.jsx",
+      "sha256": "3896feed356af335deeede81d2a9dd55c0ba78af388d7dcb161dfbfa222f4885"
+    },
+    {
+      "path": "src/components/dashboard/ReferenceProductionCharts.jsx",
+      "sha256": "1da87975fcc78565b15b8042e7c557fff079645e75e3fbdb55eae6aa2800a925"
+    },
+    {
+      "path": "src/components/dashboard/ReferenceProductionCharts.test.jsx",
+      "sha256": "7a32ee6432a2fbf5c6dc739e1f1795eefe8ef651729e1ae112400b2a2ebb4623"
+    },
+    {
+      "path": "src/components/dashboard/ShiftCellPanel.jsx",
+      "sha256": "790779ca1db17d94a0c1e7f1fc827456d850bc94276aa72cd2e53beb1789e74c"
+    },
+    {
+      "path": "src/components/dashboard/SortablePanels.jsx",
+      "sha256": "fddc0cc1d5f6912083b0d92ac14fa748d349cff04d929124b29f75b7acaa88dc"
+    },
+    {
+      "path": "src/components/dashboard/productivityReference.css",
+      "sha256": "88efd235ea37fd7ee0e01075ada410dc4087b763cf6a8212f8b493a43f169c53"
+    },
+    {
+      "path": "src/hooks/useDashboardLayout.js",
+      "sha256": "85a1c59d5b4b82e9e6792f865ed7c2540e3468cdb4d336eeb2bff53f99f61c7b"
+    },
+    {
+      "path": "src/hooks/useDashboardLayout.test.jsx",
+      "sha256": "845bc0bc49d37a789f88e5987af5fa58487d5b0a6838dd85a551d1cd74b6036a"
+    },
+    {
+      "path": "src/lib/dashboardPanelLayout.js",
+      "sha256": "7af833b02a0efdd3e7a5238f1f8f1d6987f0424df080edbd0cecb61ea474ded4"
+    },
+    {
+      "path": "src/lib/dashboardPanelLayout.test.js",
+      "sha256": "2e9a64907667a752157689b60cd100901b176210a82311a020b70365ffe0bae4"
+    },
+    {
+      "path": "tests/e2e/block1-productivity.spec.js",
+      "sha256": "3eb10b47ab3b297f32a5b81de6b0b1fc591e2b0892f035aa305fd0e4990e8396"
+    },
+    {
+      "path": "tests/e2e/productivity-reference-fixture.js",
+      "sha256": "c57b246c89d1ccfc084752f581c6dd32346d61694a0368b934f7c3bbbde44732"
+    }
+  ],
+  "images": [
+    {
+      "path": "evidence/after/dashboard-1440-dark.png",
+      "sha256": "d7ff8b99f58104a0c99cf4774790496766e35aaea468aad424a613be68b45bfc",
+      "bytes": 209046
+    },
+    {
+      "path": "evidence/after/dashboard-1440-light.png",
+      "sha256": "36224ceb48e2ba553aa1ce7faec0b8d6a29e552c3a2cee86ccf0dde14434e712",
+      "bytes": 207086
+    },
+    {
+      "path": "evidence/after/dashboard-390-dark.png",
+      "sha256": "9d27daa519deb6093997e94c61f15fec7f234d466c595bc6f53bc94f1240ab52",
+      "bytes": 81027
+    },
+    {
+      "path": "evidence/after/layout-1440-dark.png",
+      "sha256": "cefa8c42d618dc7e26ef0295832664c13b456e618e66606eefbe4298f2ff97ad",
+      "bytes": 308381
+    },
+    {
+      "path": "evidence/after/layout-1440-light.png",
+      "sha256": "37a30f29f175330fd8541ac494e960b96148591e968a58021f5528ff042b7f1e",
+      "bytes": 307797
+    },
+    {
+      "path": "evidence/after/layout-390-dark.png",
+      "sha256": "faef1da7b3e4ebf2c9c0d3ff85abfc2603c3ee88a0394ebe2e9bf41b701819fc",
+      "bytes": 86917
+    },
+    {
+      "path": "evidence/after/legacy-restored-1440-light.png",
+      "sha256": "2d280ece752e6ddfdf296f3c38ddb9ceeba1cad35717e87e9d27ddb073158b58",
+      "bytes": 193645
+    },
+    {
+      "path": "evidence/after/tv-1440-dark.png",
+      "sha256": "d95757f9c30db81f1b263a2757a200c4c20492490ce9a575c50541edb36c5a18",
+      "bytes": 168806
+    },
+    {
+      "path": "evidence/after/tv-1440-light.png",
+      "sha256": "c2714a94fa1f1821fe4fae065de83638162992f388008680e066003f2a2c39ef",
+      "bytes": 171082
+    },
+    {
+      "path": "evidence/after/tv-390-dark.png",
+      "sha256": "75e7b3258150d0bea4fb7da2e603b7bfc8c391253b53407dd9ae91358ddf3320",
+      "bytes": 68800
+    },
+    {
+      "path": "evidence/before/dashboard-1440-dark.png",
+      "sha256": "475351da8ab54dbbe49bdc83041c788d41dd0c38f005ccdcf3092bc2ad09b6cd",
+      "bytes": 197552
+    },
+    {
+      "path": "evidence/before/dashboard-1440-light.png",
+      "sha256": "81793adbdc288ee2de6c917ee2bc757d63aa6e2f5b44763ec882d975e963c831",
+      "bytes": 194345
+    },
+    {
+      "path": "evidence/before/dashboard-390-dark.png",
+      "sha256": "0d3de28a7d59a5fc24de911bf51307303cbfe8545360296826f7e1a939eb2431",
+      "bytes": 64182
+    },
+    {
+      "path": "evidence/before/layout-1440-dark.png",
+      "sha256": "53b14e38da1d13abbac3a942fe086d55f1cab0994d8733b0a4e47e3cc497d859",
+      "bytes": 262505
+    },
+    {
+      "path": "evidence/before/layout-1440-light.png",
+      "sha256": "a3c727087d69547e6811af5c998b691f77e7682682730c7cd2843dd939b14d95",
+      "bytes": 265439
+    },
+    {
+      "path": "evidence/before/layout-390-dark.png",
+      "sha256": "242a75aabc679d91a3a2fc7ba743875bd557cfab94ec12114c2193a1f1ab7672",
+      "bytes": 75681
+    },
+    {
+      "path": "evidence/before/tv-1440-dark.png",
+      "sha256": "620729bfe52cdbae0d9ed470520212f8743feb5c0c81826792190ac46dea3617",
+      "bytes": 158051
+    },
+    {
+      "path": "evidence/before/tv-1440-light.png",
+      "sha256": "58f7c841bfe09488fa4e5be33e44109b50df94c54ace90156912c443aed241fb",
+      "bytes": 160771
+    },
+    {
+      "path": "evidence/before/tv-390-dark.png",
+      "sha256": "07d115e2a3218078d5eca2d429ec2820f8df450813adcd7ab6d309584bc7b00d",
+      "bytes": 57393
+    },
+    {
+      "path": "references/image2.png",
+      "sha256": "9f04840c65b74ab624454a3e9820f31f07bf70a199fc5d1a095495b539e285b0",
+      "bytes": 1240416
+    },
+    {
+      "path": "references/image4.png",
+      "sha256": "8fe170ea3a925bf3b847a14daeccdaeb11b4b983a9afba3953cf9dc4f96a7d9d",
+      "bytes": 1146521
+    }
+  ]
+}

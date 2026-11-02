@@ -10,12 +10,12 @@ const directionNames = { n: 'superior', ne: 'superior direito', e: 'direita', se
 
 /** Moving uses the top grip; resizing uses the edges, leaving chart interactions free. */
 export default function SortablePanels({
-  panels, order, sizes = {}, grid = {}, onReorder, onToggleHide, onToggleSize, onCommitGrid, onResetSize, editable = true,
+  panels, order, sizes = {}, grid = {}, onReorder, onToggleHide, onToggleSize, onCommitGrid, onResetSize, editable = true, layoutOptions, fillHeight = false,
 }) {
   const { width, containerRef, mounted } = useContainerWidth({ initialWidth: 1200 });
   const [keyboardMoving, setKeyboardMoving] = useState(null);
   const ordered = useMemo(() => order.map(id => panels.find(panel => panel.id === id)).filter(Boolean), [order, panels]);
-  const desktopLayout = useMemo(() => buildPanelGrid(ordered.map(panel => panel.id), sizes, grid), [ordered, sizes, grid]);
+  const desktopLayout = useMemo(() => buildPanelGrid(ordered.map(panel => panel.id), sizes, grid, false, layoutOptions), [ordered, sizes, grid, layoutOptions]);
   const mobile = width < 768;
   const layout = mobile ? desktopLayout.map((item, index) => ({ ...item, x: 0,
     y: desktopLayout.slice(0, index).reduce((sum, value) => sum + value.h, 0), w: 1, minW: 1, maxW: 1 })) : desktopLayout;
@@ -69,7 +69,7 @@ export default function SortablePanels({
 
   return <div ref={containerRef} className="dashboard-resizable-grid">
     {!editable || !mounted ? <div className="dashboard-panel-grid grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
-      {ordered.map(panel => <div key={panel.id} data-panel-id={panel.id} className={`dashboard-sortable-panel relative min-w-0 ${sizes[panel.id] === 'half' ? 'col-span-1' : 'col-span-1 md:col-span-2'}`}>{panel.node}</div>)}
+      {ordered.map(panel => <div key={panel.id} data-panel-id={panel.id} className={`dashboard-sortable-panel relative min-w-0 ${sizes[panel.id] === 'half' ? 'col-span-1' : 'col-span-1 md:col-span-2'}`}><div className="dashboard-panel-content"><ResizablePanelContext.Provider value={fillHeight}>{panel.node}</ResizablePanelContext.Provider></div></div>)}
     </div> : <GridLayout width={width} layout={layout} compactor={verticalCompactor}
       gridConfig={{ cols: mobile ? 1 : 12, rowHeight: 20, margin: [12, 12], containerPadding: [0, 0] }}
       dragConfig={{ enabled: !mobile, handle: '.panel-move-handle', cancel: '.panel-resize-handle' }}

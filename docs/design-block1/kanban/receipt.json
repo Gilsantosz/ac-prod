@@ -1,0 +1,27 @@
+{
+  "base_sha": "50d48531877a8258e36d12fe015f5cc2eb7c620b",
+  "reference": 3,
+  "unit_tests_passed": 10,
+  "browser_tests_passed": 4,
+  "themes": [
+    "light",
+    "dark"
+  ],
+  "viewports": [
+    1440,
+    390
+  ],
+  "production_business_reads": 0,
+  "business_writes": 0,
+  "flows": [
+    "Select lot and show identity/order/product/quantity/start/deadline",
+    "Show5 readings and expand all loaded readings",
+    "Shift options from actual selected-lot reads, not board summary alone",
+    "Filter by shift and until-date; clear missing shift on lot change",
+    "Search customer and remove previous details after changing lot",
+    "Date-only deadline preserves calendar date in Brasília",
+    "Keep external reconciliation distinct from operator approval"
+  ],
+  "review": "Independent review found shift reset and two label/data preservation issues; all corrected and revalidated",
+  "limits": "Synthetic fixtures; publication verified separately after official SHA gates"
+}

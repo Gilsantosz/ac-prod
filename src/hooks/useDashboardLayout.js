@@ -5,21 +5,49 @@ import { buildPanelGrid, gridById, normalizePanelGrid } from '@/lib/dashboardPan
 
 const OLD_CHARTS = ['hourly', 'cellChart', 'shiftChart'];
 const DEFAULT_HALF_PANELS = ['hourly', 'cellChart', 'shiftChart', 'weeklyTrend', 'productionMix'];
+const DEFAULT_OPTIONS = {};
 
-export function mergeDashboardLayout(saved, defaultIds) {
+export function mergeDashboardLayout(saved, defaultIds, options = DEFAULT_OPTIONS) {
   const source = Array.isArray(saved) ? { order: saved } : saved && typeof saved === 'object' ? saved : {};
   const expand = (ids) => (Array.isArray(ids) ? ids : []).flatMap((id) => id === 'charts' ? OLD_CHARTS : [id]);
-  const order = [...new Set([...expand(source.order), ...defaultIds])].filter((id) => defaultIds.includes(id));
-  const hidden = [...new Set(expand(source.hidden))].filter((id) => defaultIds.includes(id));
-  const sizes = Object.fromEntries(defaultIds.map((id) => [id,
+  let order = [...new Set([...expand(source.order), ...defaultIds])].filter((id) => defaultIds.includes(id));
+  let hidden = [...new Set(expand(saved == null ? options.defaultHidden : source.hidden))].filter((id) => defaultIds.includes(id));
+  let sizes = Object.fromEntries(defaultIds.map((id) => [id,
     ['full', 'half'].includes(source.sizes?.[id]) ? source.sizes[id]
       : (OLD_CHARTS.includes(id) && ['full', 'half'].includes(source.sizes?.charts)) ? source.sizes.charts
-      : DEFAULT_HALF_PANELS.includes(id) ? 'half' : 'full']));
-  return { order, hidden, sizes, grid: normalizePanelGrid(source.grid, defaultIds) };
+      : (options.defaultHalfPanels || DEFAULT_HALF_PANELS).includes(id) ? 'half' : 'full']));
+  let grid = normalizePanelGrid(source.grid, defaultIds);
+  if (options.presetVersion === 2 && saved != null && !(Number(source.gridPresetVersion) >= 2)) {
+    const legacyOrder = !expand(source.order).filter(id => defaultIds.includes(id)).length && options.legacyOrder ? options.legacyOrder : order;
+    const visible = legacyOrder.filter(id => !hidden.includes(id));
+    const legacySizes = Object.fromEntries(defaultIds.map(id => [id,
+      ['full', 'half'].includes(source.sizes?.[id]) ? source.sizes[id]
+        : OLD_CHARTS.includes(id) && ['full', 'half'].includes(source.sizes?.charts) ? source.sizes.charts
+        : DEFAULT_HALF_PANELS.includes(id) ? 'half' : 'full']));
+    const expected = gridById(buildPanelGrid(visible, legacySizes));
+    const storedIds = Object.keys(grid);
+    const generated = !storedIds.length || storedIds.length === visible.length && visible.every(id =>
+      ['x', 'y', 'w', 'h'].every(key => grid[id]?.[key] === expected[id]?.[key]));
+    if (generated) {
+      // A complete generated default can adopt the new five-panel preset.
+      // Otherwise only its generated geometry changes; user choices survive.
+      const completeDefault = options.legacyOrder && !hidden.length
+        && legacyOrder.join('|') === options.legacyOrder.join('|')
+        && defaultIds.every(id => legacySizes[id] === (DEFAULT_HALF_PANELS.includes(id) ? 'half' : 'full'));
+      if (completeDefault) {
+        order = [...defaultIds];
+        hidden = [...(options.defaultHidden || [])];
+        sizes = Object.fromEntries(defaultIds.map(id => [id, (options.defaultHalfPanels || DEFAULT_HALF_PANELS).includes(id) ? 'half' : 'full']));
+      } else sizes = legacySizes;
+      grid = gridById(buildPanelGrid(order.filter(id => !hidden.includes(id)), sizes, {}, false, options));
+    }
+  }
+  return { order, hidden, sizes, grid,
+    ...(options.presetVersion ? { gridPresetVersion: Math.max(options.presetVersion, Number(source.gridPresetVersion) || 0) } : {}) };
 }
 
-export function useDashboardLayout(defaultIds) {
-  const [layout, setLayout] = useState(() => mergeDashboardLayout(null, defaultIds));
+export function useDashboardLayout(defaultIds, options = DEFAULT_OPTIONS) {
+  const [layout, setLayout] = useState(() => mergeDashboardLayout(null, defaultIds, options));
   const [saving, setSaving] = useState(false);
   const [ready, setReady] = useState(false);
   const current = useRef(layout);
@@ -33,12 +61,12 @@ export function useDashboardLayout(defaultIds) {
     setReady(false);
     base44.auth.me().then((user) => {
       if (!active) return;
-      current.current = saved.current = mergeDashboardLayout(user?.dashboard_layout, defaultIds);
+      current.current = saved.current = mergeDashboardLayout(user?.dashboard_layout, defaultIds, options);
       setLayout(current.current);
       setReady(true);
     }).catch(() => { if (active) toast.error('Não foi possível carregar sua organização. Recarregue a página para editar o layout.'); });
     return () => { active = false; mounted.current = false; };
-  }, [defaultIds]);
+  }, [defaultIds, options]);
 
   // Serialize writes; rapid edits coalesce, preventing an older response overwriting the newest layout.
   const persist = useCallback(async () => {
@@ -65,30 +93,30 @@ export function useDashboardLayout(defaultIds) {
   }, []);
   const change = useCallback((update) => {
     if (!ready) return;
-    const next = mergeDashboardLayout(update(current.current), defaultIds);
+    const next = mergeDashboardLayout(update(current.current), defaultIds, options);
     current.current = next;
     setLayout(next);
     pending.current = next;
     void persist();
-  }, [ready, defaultIds, persist]);
+  }, [ready, defaultIds, options, persist]);
   const reorder = useCallback((visible) => change((prev) => {
     const ids = new Set(visible); let index = 0;
     return { ...prev, order: prev.order.map((id) => ids.has(id) ? visible[index++] : id),
-      grid: { ...prev.grid, ...gridById(buildPanelGrid(visible, prev.sizes, prev.grid, true)) } };
+      grid: { ...prev.grid, ...gridById(buildPanelGrid(visible, prev.sizes, prev.grid, true, options)) } };
   }), [change]);
   const toggleHidden = useCallback((id) => change((prev) => ({ ...prev,
     hidden: prev.hidden.includes(id) ? prev.hidden.filter((value) => value !== id) : [...prev.hidden, id] })), [change]);
   const toggleSize = useCallback((id) => change((prev) => {
     const sizes = { ...prev.sizes, [id]: prev.sizes[id] === 'half' ? 'full' : 'half' };
     const visible = prev.order.filter(value => !prev.hidden.includes(value));
-    const currentGrid = gridById(buildPanelGrid(visible, prev.sizes, prev.grid));
-    currentGrid[id] = { ...currentGrid[id], w: sizes[id] === 'half' ? 6 : 12 };
-    return { ...prev, sizes, grid: { ...prev.grid, ...gridById(buildPanelGrid(visible, sizes, currentGrid, true)) } };
+    const currentGrid = gridById(buildPanelGrid(visible, prev.sizes, prev.grid, false, options));
+    currentGrid[id] = { ...currentGrid[id], w: sizes[id] === 'half' ? options.normalWidth || 6 : 12 };
+    return { ...prev, sizes, grid: { ...prev.grid, ...gridById(buildPanelGrid(visible, sizes, currentGrid, true, options)) } };
   }), [change]);
   const commitGrid = useCallback((items) => change((prev) => {
     const sanitized = normalizePanelGrid(gridById(items), prev.order.filter(id => !prev.hidden.includes(id)));
     const visible = Object.keys(sanitized).sort((a, b) => sanitized[a].y - sanitized[b].y || sanitized[a].x - sanitized[b].x);
-    const grid = gridById(buildPanelGrid(visible, prev.sizes, sanitized));
+    const grid = gridById(buildPanelGrid(visible, prev.sizes, sanitized, false, options));
     const visibleIds = new Set(visible); let index = 0;
     return { ...prev, grid: { ...prev.grid, ...grid },
       order: prev.order.map(id => visibleIds.has(id) ? visible[index++] : id),
@@ -97,23 +125,24 @@ export function useDashboardLayout(defaultIds) {
   const resetSize = useCallback((id) => change((prev) => {
     const grid = { ...prev.grid }; delete grid[id];
     const visible = prev.order.filter(value => !prev.hidden.includes(value));
-    return { ...prev, grid: { ...grid, ...gridById(buildPanelGrid(visible, prev.sizes, grid, true)) } };
+    return { ...prev, grid: { ...grid, ...gridById(buildPanelGrid(visible, prev.sizes, grid, true, options)) } };
   }), [change]);
   const configure = useCallback((configuration) => change((prev) => {
-    const next = mergeDashboardLayout({ ...prev, ...configuration, grid: prev.grid }, defaultIds);
+    const next = mergeDashboardLayout({ ...prev, ...configuration, grid: prev.grid }, defaultIds, options);
     const previousVisible = prev.order.filter(id => !prev.hidden.includes(id));
     const visible = next.order.filter(id => !next.hidden.includes(id));
+    if (configuration.resetGrid === true) return { ...next, grid: gridById(buildPanelGrid(visible, next.sizes, {}, false, options)) };
     const resized = next.order.filter(id => next.sizes[id] !== prev.sizes[id]);
     const reordered = previousVisible.filter(id => visible.includes(id)).join('|')
       !== visible.filter(id => previousVisible.includes(id)).join('|');
-    const currentGrid = { ...prev.grid, ...gridById(buildPanelGrid(previousVisible, prev.sizes, prev.grid)) };
+    const currentGrid = { ...prev.grid, ...gridById(buildPanelGrid(previousVisible, prev.sizes, prev.grid, false, options)) };
     for (const id of resized) {
-      const previous = currentGrid[id] || gridById(buildPanelGrid([id], prev.sizes, prev.grid))[id];
-      currentGrid[id] = { ...previous, w: next.sizes[id] === 'half' ? 6 : 12 };
+      const previous = currentGrid[id] || gridById(buildPanelGrid([id], prev.sizes, prev.grid, false, options))[id];
+      currentGrid[id] = { ...previous, w: next.sizes[id] === 'half' ? options.normalWidth || 6 : 12 };
     }
     return { ...next, grid: { ...currentGrid,
-      ...gridById(buildPanelGrid(visible, next.sizes, currentGrid, reordered || resized.some(id => visible.includes(id)))) } };
-  }), [change, defaultIds]);
+      ...gridById(buildPanelGrid(visible, next.sizes, currentGrid, reordered || resized.some(id => visible.includes(id)), options)) } };
+  }), [change, defaultIds, options]);
   return { order: layout.order.filter((id) => !layout.hidden.includes(id)), hidden: layout.hidden,
     configuration: layout, configure,
     sizes: layout.sizes, grid: layout.grid, reorder, toggleHidden, toggleSize, commitGrid, resetSize, saving, ready };

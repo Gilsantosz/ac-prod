@@ -1,0 +1,53 @@
+{
+  "base": "50d48531877a8258e36d12fe015f5cc2eb7c620b",
+  "checks": [
+    {
+      "path": "src/components/traceability/MesAlertFullDetailDialog.jsx",
+      "byte_identical": true,
+      "sha256": "f0820aa73b50aaabc93e39723c271e4780e7097086188ce78e042f216a3a0beb"
+    },
+    {
+      "path": "src/components/traceability/MesAlertRules.jsx",
+      "byte_identical": true,
+      "sha256": "906052c3167bbd4e0488767539793e037363ed520c0b84faa9949eb75967111c"
+    },
+    {
+      "path": "src/lib/mesAlertQueryPolicy.js",
+      "byte_identical": true,
+      "sha256": "f1ef33f824a031341ca7127cb0f1dfdf036ff65580d34d5f7838402f3d70cc54"
+    },
+    {
+      "path": "src/App.jsx",
+      "byte_identical": true,
+      "sha256": "6a4e9e662f4b07478c0de82646d3d7e6bd2ccf7a39028d7196e725d2d21ff859"
+    },
+    {
+      "path": "src/config/appRoutes.js",
+      "byte_identical": true,
+      "sha256": "d8350071fd23ae4079e6a69dbc536f808101ee330c4d7913b98fabb51b05146f"
+    },
+    {
+      "path": "src/components/ProtectedRoute.jsx",
+      "byte_identical": true,
+      "sha256": "546611b91ca033f7090da5c6e2e815c6c3ef4ef76d751cc88e960b9e3de25f66"
+    },
+    {
+      "path": "src/components/traceability/OperationalAlertsPanel.jsx",
+      "scope": "All inline resolution and detail dialogs from marker to EOF",
+      "byte_identical": true,
+      "sha256": "3b302602262794d809eead997cd336344d8aa79f884e3d787bf387ec0a803601"
+    },
+    {
+      "path": "src/pages/MesAlertsDashboardPage.jsx",
+      "scope": "Scope modal and OperationalAlertsPanel details mount to EOF",
+      "byte_identical": true,
+      "sha256": "bf85e78adc814d30e76c35cf269421daad03f6846b21570f2a841b41062a57ad"
+    },
+    {
+      "path": "src/components/traceability/OperationalAlertsPanel.jsx",
+      "scope": "All hooks, queries and operational handlers before render",
+      "byte_identical": true,
+      "sha256": "aea73f4f173fbcb5c8214065729bbe80ec32c3d4c3f6bf8dcbb7be8b4a3d493b"
+    }
+  ]
+}

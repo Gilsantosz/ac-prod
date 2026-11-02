@@ -1,0 +1,21 @@
+{
+  "phase": "after",
+  "width": 390,
+  "theme": "dark",
+  "contentHeight": 3739,
+  "composition": {
+    "block1-search-band": 263,
+    "block1-ongoing-panel": 383,
+    "block1-target-panel": 501,
+    "block1-csv-panel": 305,
+    "block1-categories": 671,
+    "block1-piece-toolbar": 268
+  },
+  "loads": [
+    "00000000-0000-4000-8000-000000000801",
+    "00000000-0000-4000-8000-000000000802"
+  ],
+  "catalogReads": 1,
+  "writes": [],
+  "errors": []
+}

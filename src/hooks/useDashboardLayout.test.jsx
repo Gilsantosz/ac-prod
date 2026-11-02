@@ -2,11 +2,56 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { mergeDashboardLayout, useDashboardLayout } from './useDashboardLayout';
 import { base44 } from '@/lib/localDb';
+import { buildPanelGrid, gridById } from '@/lib/dashboardPanelLayout';
 vi.mock('@/lib/localDb', () => ({ base44: { auth: { me: vi.fn().mockResolvedValue({}), updateMe: vi.fn() } } }));
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 beforeEach(() => { base44.auth.me.mockResolvedValue({}); });
 const ids=['insights','hourly','cellChart','shiftChart'];
+const threeColumns = { normalWidth: 4, defaultHeight: 8, defaultHalfPanels: ids, defaultHidden: ['insights'] };
 describe('organização persistida dos gráficos', () => {
+  it('adota o novo preset inteiro somente quando todas as preferências eram o padrão legado', () => {
+    const legacyOrder = ['hourly', 'cellChart', 'shiftChart', 'insights'];
+    const sizes = { insights: 'full', hourly: 'half', cellChart: 'half', shiftChart: 'half' };
+    const options = { ...threeColumns, presetVersion: 2, legacyOrder };
+    const grid = gridById(buildPanelGrid(legacyOrder, sizes));
+    const migrated = mergeDashboardLayout({ order: legacyOrder, hidden: [], sizes, grid }, ids, options);
+    expect(migrated.order).toEqual(ids);
+    expect(migrated.hidden).toEqual(['insights']);
+    expect(migrated.grid.cellChart.w).toBe(4);
+    const customOrder = [...legacyOrder].reverse();
+    const customGrid = gridById(buildPanelGrid(customOrder, sizes));
+    const customized = mergeDashboardLayout({ order: customOrder, hidden: [], sizes, grid: customGrid }, ids, options);
+    expect(customized).toMatchObject({ order: customOrder, hidden: [], sizes });
+  });
+  it('migra apenas a grade exatamente gerada pelo padrão legado, mantendo ordem e escolhas explícitas', () => {
+    const options = { ...threeColumns, presetVersion: 2 };
+    const order = ['cellChart', 'hourly', 'insights', 'shiftChart'];
+    const hidden = ['shiftChart'];
+    const sizes = { insights: 'full', hourly: 'full', cellChart: 'half', shiftChart: 'half' };
+    const grid = gridById(buildPanelGrid(order.filter(id => !hidden.includes(id)), sizes));
+    const migrated = mergeDashboardLayout({ order, hidden, sizes, grid }, ids, options);
+    expect(migrated).toMatchObject({ order, hidden, gridPresetVersion: 2 });
+    expect(migrated.grid.cellChart.w).toBe(4);
+    expect(migrated.sizes.hourly).toBe('full');
+    expect(migrated.grid.hourly.w).toBe(12);
+    const custom = { ...grid, hourly: { ...grid.hourly, w: 7, h: 15 } };
+    expect(mergeDashboardLayout({ order, hidden, sizes, grid: custom }, ids, options).grid).toEqual(custom);
+    expect(mergeDashboardLayout({ order, hidden, sizes, grid: custom }, ids, options).sizes).toEqual(sizes);
+  });
+  it('aplica defaults novos sem esconder painéis de um perfil legado e grava a largura normal correta', async () => {
+    expect(mergeDashboardLayout(null, ids, threeColumns).hidden).toEqual(['insights']);
+    expect(mergeDashboardLayout({ order: ids, hidden: [] }, ids, threeColumns).hidden).toEqual([]);
+    base44.auth.updateMe.mockResolvedValue({});
+    const { result } = renderHook(() => useDashboardLayout(ids, threeColumns));
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    expect(base44.auth.updateMe).not.toHaveBeenCalled();
+    act(() => result.current.toggleSize('hourly'));
+    await waitFor(() => expect(result.current.saving).toBe(false));
+    expect(result.current.grid.hourly.w).toBe(12);
+    act(() => result.current.toggleSize('hourly'));
+    await waitFor(() => expect(result.current.saving).toBe(false));
+    expect(base44.auth.updateMe.mock.lastCall[0].dashboard_layout.grid.hourly).toMatchObject({ w: 4, h: 8 });
+  });
   it('migra o bloco antigo sem perder ordem, tamanho ou gráficos ocultos', () => {
     const layout=mergeDashboardLayout({order:['charts','dailyProduction'], hidden:['charts'],sizes:{charts:'full'}},ids);
     expect(layout.order).toEqual(['hourly','cellChart','shiftChart','insights']);

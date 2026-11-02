@@ -1,0 +1,342 @@
+{
+  "base_sha": "50d48531877a8258e36d12fe015f5cc2eb7c620b",
+  "routes": [
+    "/alertas-mes/dashboard",
+    "/alertas-mes"
+  ],
+  "boundary": "Synthetic local component harness only. No production API, database mutation, migration, commit or publication.",
+  "browser_results": {
+    "results": [
+      {
+        "width": 1440,
+        "theme": "light",
+        "phase": "after",
+        "passed": true,
+        "pageErrors": []
+      },
+      {
+        "width": 1440,
+        "theme": "dark",
+        "phase": "after",
+        "passed": true,
+        "pageErrors": []
+      },
+      {
+        "width": 390,
+        "theme": "light",
+        "phase": "after",
+        "passed": true,
+        "pageErrors": []
+      },
+      {
+        "width": 390,
+        "theme": "dark",
+        "phase": "after",
+        "passed": true,
+        "pageErrors": []
+      }
+    ],
+    "blockedRequests": []
+  },
+  "legacy_smoke_results": [
+    {
+      "width": 390,
+      "passed": true
+    },
+    {
+      "width": 1280,
+      "passed": true
+    }
+  ],
+  "unit_tests": {
+    "distinct_tests": 40,
+    "passed": 40,
+    "failed": 0,
+    "files": 7,
+    "presentation_repeat_passed": 7
+  },
+  "preservation_checks": 9,
+  "images": [
+    {
+      "path": "after/dashboard-1440-dark.png",
+      "bytes": 167594,
+      "width": 1440,
+      "height": 1000,
+      "sha256": "b82a1c3af784afffbab2084ea2cbccafc9a7ded491d4d4a3bf428134304a9d08"
+    },
+    {
+      "path": "after/dashboard-1440-light.png",
+      "bytes": 160809,
+      "width": 1440,
+      "height": 1000,
+      "sha256": "347dff13ad3e1853a1ffcd2ecc0c44e73d11088f756461fd0157d557f452fdb5"
+    },
+    {
+      "path": "after/dashboard-390-dark.png",
+      "bytes": 129051,
+      "width": 390,
+      "height": 2087,
+      "sha256": "d7fda030bfa1fed25bd5b0cd46cc06bf5aad8a916a597975d7731b8987296ae3"
+    },
+    {
+      "path": "after/dashboard-390-light.png",
+      "bytes": 129606,
+      "width": 390,
+      "height": 2087,
+      "sha256": "e98e3d842530ce34efba743e377e258bc3fe9a83b9b1c343aae0216ba4d782a6"
+    },
+    {
+      "path": "after/detail-1440-dark.png",
+      "bytes": 371550,
+      "width": 1440,
+      "height": 1000,
+      "sha256": "27468e66030f6ac15ee95ce455c8ad16b1f58056d87da4aa2e47b09f07ef938a"
+    },
+    {
+      "path": "after/detail-1440-light.png",
+      "bytes": 412567,
+      "width": 1440,
+      "height": 1000,
+      "sha256": "4d59788a2b458a5c7cf44cea264530a240e90c3b77aade17d58883810217a0be"
+    },
+    {
+      "path": "after/detail-390-dark.png",
+      "bytes": 203428,
+      "width": 390,
+      "height": 1000,
+      "sha256": "74ad4829ccb0895e246b43a439d62e23529f4fcd150a7aa3bc8afd516cada3f6"
+    },
+    {
+      "path": "after/detail-390-light.png",
+      "bytes": 88429,
+      "width": 390,
+      "height": 1000,
+      "sha256": "1a6c34c2be93c617365e13ee76c1277dad95a0113c204358b6a8d18299993e61"
+    },
+    {
+      "path": "after/operational-1440-dark.png",
+      "bytes": 963742,
+      "width": 1440,
+      "height": 7932,
+      "sha256": "166126df61e95b0f165356ae8289b491dbebd32e184dc1d0804a9703a1c1f63c"
+    },
+    {
+      "path": "after/operational-1440-light.png",
+      "bytes": 952040,
+      "width": 1440,
+      "height": 7932,
+      "sha256": "d1531817b7e2663491c291a8fba18ba65f61031621a33d2f649147e666b56177"
+    },
+    {
+      "path": "after/operational-390-dark.png",
+      "bytes": 869414,
+      "width": 390,
+      "height": 11232,
+      "sha256": "351b409d5c4527eea3795e56a56d1d9f0f371d4f8c327c0c8058a2000efa6099"
+    },
+    {
+      "path": "after/operational-390-light.png",
+      "bytes": 840453,
+      "width": 390,
+      "height": 11208,
+      "sha256": "5425bb9853dfa7f818b19b293273b0f05a50baa9403dc6edc50d1a355c81ded0"
+    },
+    {
+      "path": "after/operational-top-1440-dark.png",
+      "bytes": 164936,
+      "width": 1440,
+      "height": 1000,
+      "sha256": "b6b8439d9d37e9641184df473fab6b8b8a8d7f73f4659b94cd545545e1496264"
+    },
+    {
+      "path": "after/operational-top-1440-light.png",
+      "bytes": 162361,
+      "width": 1440,
+      "height": 1000,
+      "sha256": "ad3ec10a3350f2a2b6f4a794fa98b1510a2124381b4ea6747c806ce00a21ce18"
+    },
+    {
+      "path": "after/operational-top-390-dark.png",
+      "bytes": 80234,
+      "width": 390,
+      "height": 1000,
+      "sha256": "6e92c9d6184932d441a000bcd081c07cfbbe7e7b8cdb3d744724be32fd7cd2cc"
+    },
+    {
+      "path": "after/operational-top-390-light.png",
+      "bytes": 79061,
+      "width": 390,
+      "height": 1000,
+      "sha256": "9a60420da7e774e23e2c43a55614c601b9c8a44b71252a390dd2a494f1e7b61c"
+    },
+    {
+      "path": "before/dashboard-1440-dark.png",
+      "bytes": 583643,
+      "width": 1440,
+      "height": 2399,
+      "sha256": "ab6bc98d5619f8dc1d1407932ae4440a12fd31222c90e183755163318bb6be31"
+    },
+    {
+      "path": "before/dashboard-1440-light.png",
+      "bytes": 302325,
+      "width": 1440,
+      "height": 2399,
+      "sha256": "e3aa30bfcaff4fcb6197cc44336c8f258a61dc9e22ddaddcf24c91965e4ac6ff"
+    },
+    {
+      "path": "before/dashboard-390-dark.png",
+      "bytes": 458182,
+      "width": 390,
+      "height": 4085,
+      "sha256": "1c42c784ab8e143eb292d68c0d76ac97a172d29aa630a80a5b7834bdd1a08cea"
+    },
+    {
+      "path": "before/dashboard-390-light.png",
+      "bytes": 241172,
+      "width": 390,
+      "height": 4085,
+      "sha256": "68d840af496b015b784aef2c96642063fd3be6e4953bdf7d27f675293ee629b2"
+    },
+    {
+      "path": "before/operational-1440-dark.png",
+      "bytes": 1328101,
+      "width": 1440,
+      "height": 10883,
+      "sha256": "68b57364a845d92a91d354244b44c82555d58533475a6d5e0966004112133e2d"
+    },
+    {
+      "path": "before/operational-1440-light.png",
+      "bytes": 1096654,
+      "width": 1440,
+      "height": 10883,
+      "sha256": "d2c74b5acbc5521bafef55f16133e9f49fca6ba81c9fb3f80dc5bb789520ec37"
+    },
+    {
+      "path": "before/operational-390-dark.png",
+      "bytes": 1120373,
+      "width": 390,
+      "height": 13992,
+      "sha256": "509d9e48fdda2b7cad4b62d20a04eb34f455439c340a139b4566c3f65a010f38"
+    },
+    {
+      "path": "before/operational-390-light.png",
+      "bytes": 986715,
+      "width": 390,
+      "height": 13992,
+      "sha256": "02720f0f94d038fd9a8078da235ec45b1c108b95c5cabebd7141967b39d0b9a9"
+    },
+    {
+      "path": "legacy-smoke/central-detail-1280.png",
+      "bytes": 225290,
+      "width": 1280,
+      "height": 950,
+      "sha256": "ec4eb589cf483e7b00612771372872d9a4b3a425b2a776cf42e0b5cfbba0efba"
+    },
+    {
+      "path": "legacy-smoke/central-detail-390.png",
+      "bytes": 78069,
+      "width": 390,
+      "height": 950,
+      "sha256": "cb43dfc61e4d017158d0c0e600a10a6690d8e72366dd48af0a7e63c249457ae1"
+    },
+    {
+      "path": "legacy-smoke/dashboard-1280-dark.png",
+      "bytes": 141538,
+      "width": 1280,
+      "height": 956,
+      "sha256": "7605ec95a28a9c763b933a923685249392dd4e0dc48d1d74e490a0c402ebc260"
+    },
+    {
+      "path": "legacy-smoke/dashboard-1280-light.png",
+      "bytes": 146952,
+      "width": 1280,
+      "height": 956,
+      "sha256": "a5d61c94d32ff641941b1b2c5362d07ccbbdccf7ba5d1ab41b13097d05cbe8ff"
+    },
+    {
+      "path": "legacy-smoke/dashboard-390-dark.png",
+      "bytes": 120718,
+      "width": 390,
+      "height": 2087,
+      "sha256": "570b1495212ccb46ea28ee553b94405392fc070f01cd4dd37f57f6ee8ebf4411"
+    },
+    {
+      "path": "legacy-smoke/dashboard-390-light.png",
+      "bytes": 120447,
+      "width": 390,
+      "height": 2087,
+      "sha256": "989dd80e9f9c7eefb95ee1cb2d6e46290873a6a6552494fe0ad1762a2febf583"
+    },
+    {
+      "path": "legacy-smoke/detail-1280.png",
+      "bytes": 275405,
+      "width": 1280,
+      "height": 950,
+      "sha256": "330f7af9830f98db79a992076f57b0b0e102bce533119eb339260a646b4d58fc"
+    },
+    {
+      "path": "legacy-smoke/detail-390.png",
+      "bytes": 117726,
+      "width": 390,
+      "height": 950,
+      "sha256": "e710576c51e378a80ec4838997a8cabc989e1b44bd1eff06d4f549070692eeec"
+    },
+    {
+      "path": "reference.png",
+      "bytes": 1230558,
+      "width": 1308,
+      "height": 770,
+      "sha256": "243d7ffeacbec46df417e89ee23eab3d7b6574609233e2299a74dbc84b9e1407"
+    }
+  ],
+  "source_files": [
+    {
+      "path": "src/pages/MesAlertsDashboardPage.jsx",
+      "sha256": "30d36ef48c9b3ebd1b467502f0113f9e0d574730cb0ea6abc708106912220973"
+    },
+    {
+      "path": "src/pages/MesAlertsPage.jsx",
+      "sha256": "5e7a78d5f34d87e72f9ba8226de22c5c7d378aba1aebcfb365d2bc20ce6d6576"
+    },
+    {
+      "path": "src/components/traceability/MesDashboardCharts.jsx",
+      "sha256": "df08aded50a49e2ba7148f137de9053fa1e21b86eec00e11cf8eec2091908439"
+    },
+    {
+      "path": "src/components/traceability/mesDashboardPresentation.js",
+      "sha256": "7b8e7180a15d7e12d3694fdb4d5c027ab06b7db09a9de2eea73844809eb65144"
+    },
+    {
+      "path": "src/components/traceability/MesAlertOverview.jsx",
+      "sha256": "f61b56dd0aed3cd8721c02e68464b01406c20da76357de301c64f7217a39b9f2"
+    },
+    {
+      "path": "src/components/traceability/OperationalAlertsPanel.jsx",
+      "sha256": "bad44f48522587d8fd0ef6068cca667bf032d5130bc019df6c7b4e6edf17af08"
+    },
+    {
+      "path": "src/styles/mes-reference.css",
+      "sha256": "f4edfa433a826e02485d37ceae8a518d2116e141436d833b29f1c7e6a35f2d9a"
+    },
+    {
+      "path": "src/lib/mesAlertsDashboard.js",
+      "sha256": "586042086805e4dcc71bb2b1c12f4313af8d217b85633074ad3de8a8032e2661"
+    },
+    {
+      "path": "src/lib/mesAlertsDashboard.test.js",
+      "sha256": "9d31efed7840441226f3315702a1623df9e55636d30f20d9fb62c484bc5dbe54"
+    },
+    {
+      "path": "src/components/traceability/mesDashboardPresentation.test.js",
+      "sha256": "363bf3c672a9086c3ddb1b542413e384f6eb6665405675c661d4400aa3e6ae13"
+    },
+    {
+      "path": "scripts/mes-reference-review.mjs",
+      "sha256": "08ea6822166f1e0c609f16b66b22ca6b6ee12c22d957c5cf1b4d210ec235b78f"
+    },
+    {
+      "path": "scripts/mes-alerts-dashboard-smoke.mjs",
+      "sha256": "e66acda307476a9922c42c7153df21746755257f3a983a14882083230fcf7037"
+    }
+  ]
+}

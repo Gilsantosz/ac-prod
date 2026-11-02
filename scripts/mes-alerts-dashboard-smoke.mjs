@@ -26,10 +26,10 @@ window.mesFixture = { fail:false, queries:[], alerts:Array.from({length:83},(_,i
 function filtered(f={}) { return window.mesFixture.alerts.filter(a=> (!f.cell||a.cell===f.cell)&&(!f.severity||a.severity===f.severity)&&(!f.type||a.metadata.type===f.type)&&(!f.lot||a.metadata.general_lot_code===f.lot)&&(f.resolved==null||a.resolved===f.resolved)&&(!f.search||JSON.stringify([a.message,a.metadata]).toLowerCase().includes(f.search.toLowerCase()))); }
 export const supabase = { rpc(name, {p_filters:f={}}={}) {
  if(name==='get_mes_alert_configuration_v1')return Promise.resolve({data:{complete:true,rules:[],count:0,rules_version:1},error:null});
- let offset=0,to=39;
- const q={select(){return q},order(){return q},range(a,b){offset=a;to=b;return q},abortSignal(){return q},then(resolve){
+ let offset=0,to=39,dateWindow=null;
+ const q={select(){return q},order(){return q},or(expression){const dates=[...expression.matchAll(/(?:gte|lt)\.([^,)]+)/g)].map(match=>match[1]);dateWindow={from:dates[0],until:dates[1]};return q},range(a,b){offset=a;to=b;return q},abortSignal(){return q},then(resolve){
   if(window.mesFixture.fail){resolve({error:new Error('Falha sintética')});return;}
-  const rows=filtered(f);
+  const rows=filtered(f).filter(a=>!dateWindow||(new Date(a.triggered_at||a.created_at)>=new Date(dateWindow.from)&&new Date(a.triggered_at||a.created_at)<new Date(dateWindow.until)));
   if(name==='get_mes_dashboard_alerts_v1'){resolve({data:rows.slice(offset,to+1),count:rows.length});return;}
   // Match the production summary contract: groups have no alert id, message or piece_ids.
   const groups=new Map();for(const a of rows){const key=JSON.stringify([a.cell,a.severity,a.resolved,a.metadata.type]); if(!groups.has(key))groups.set(key,{cell:a.cell,severity:a.severity,resolved:a.resolved,triggered_at:now,_count:0,metadata:{type:a.metadata.type,general_lot_code:a.metadata.general_lot_code,piece_count:0}});const g=groups.get(key);g._count++;g.metadata.piece_count+=a.metadata.piece_count||0;}
@@ -62,9 +62,9 @@ createRoot(document.getElementById('root')).render(<MemoryRouter initialEntries=
 let server, browser;
 const results = [];
 try {
-  server = await createServer({ configFile:path.join(repo,'vite.config.js'), root, publicDir:false, resolve:{alias:aliases}, server:{host:'127.0.0.1',port:0}, logLevel:'error' });
+  server = await createServer({ configFile:path.join(repo,'vite.config.js'), root, publicDir:false, cacheDir:path.join(root,'vite-cache'), resolve:{alias:aliases}, server:{watch:null,hmr:false,host:'127.0.0.1',port:Number(process.env.MES_DASHBOARD_PORT || 0),strictPort:true}, logLevel:'error' });
   await server.listen();
-  browser = await chromium.launch({headless:true});
+  browser = await chromium.launch({headless:true,...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH && {executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH})});
   for (const width of [390,1280]) {
     const context = await browser.newContext({viewport:{width,height:950}});
     await context.route('**/*', route => new URL(route.request().url()).hostname === '127.0.0.1' ? route.continue() : route.abort());
@@ -95,6 +95,7 @@ try {
     assert.ok(await centralDetail.evaluate(node=>{const r=node.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1}),'retention detail outside viewport');
     await page.screenshot({path:path.join(artifacts,`central-detail-${width}.png`)});
     await centralDetail.getByRole('button',{name:'Fechar',exact:true}).click();
+    await centralDetail.waitFor({state:'hidden'});
     const pager=page.getByLabel('Paginação dos alertas',{exact:true});
     await pager.getByRole('button',{name:'Próxima',exact:true}).click();
     await page.getByText('Pedido PED-123 · Alerta 40',{exact:true}).waitFor();
@@ -172,7 +173,7 @@ try {
     // Filtering and detail-specific behavior for duplicate and unregistered scans.
     for (const [type, code] of [['high_duplicates','09907624'],['collection_error','09908881']]) {
       await page.getByLabel('Tipo',{exact:true}).selectOption(type);
-      await page.getByRole('button',{name:/Alerta (80|81)\b/}).click();
+      await page.getByRole('button',{name:/Abrir detalhes:.*Alerta (80|81)\b/}).click();
       await page.getByRole('dialog').getByText(code,{exact:true}).first().waitFor();
       await page.getByRole('dialog').getByRole('button',{name:'Fechar',exact:true}).click();
     }
@@ -185,6 +186,8 @@ try {
     await page.evaluate(async()=>{window.mesFixture.fail=true;await window.mesClient.invalidateQueries({queryKey:['all-alerts-list']});});
     await page.getByText('Não foi possível carregar o dashboard de alertas.',{exact:true}).waitFor();
     assert.equal(await active.count(),0,'Do not show false totals after query failure');
+    await page.getByText('Como ler o período e a evolução dos alertas',{exact:true}).click();
+    assert.equal(await page.locator('.mes-day-links').count(),0,'Do not invent zero daily groups after a failed summary');
     assert.deepEqual(errors,[]);
     results.push({width,passed:true});
     await context.close();

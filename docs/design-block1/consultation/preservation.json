@@ -1,0 +1,22 @@
+{
+  "src/components/consultation/ConsultationPieceDetailContent.jsx": {
+    "unchanged": true,
+    "sha256": "3ebf899fc1ca0db45ed9840f8a1cf9f95c04fd1ae9529d13ff160a066284d848"
+  },
+  "src/components/consultation/PieceDrawingPreview.jsx": {
+    "unchanged": true,
+    "sha256": "40fc8aa33ab0465ef421fa5951d916882c1b5e91161b2ce57bc8a369428b6f29"
+  },
+  "src/components/consultation/PieceIdentificationCodes.jsx": {
+    "unchanged": true,
+    "sha256": "a8039f610d8f8ee6126dc17821949de0f02f42f8792ba86c081dd9136f7adc5d"
+  },
+  "src/pages/OrderConsultation.jsx dialogs tail": {
+    "unchanged": true,
+    "sha256": "c89edca74049dee4750aa6eb7f80e96ccdccfa8a876a98265c3cb4d4a9705050"
+  },
+  "src/components/consultation/ExternalPackagingPanel.jsx dialogs tail": {
+    "unchanged": true,
+    "sha256": "c9a1beacd4c0d5f8ee11cd892d8aaa1c31f0266fcbb0e40dac83254100ba165a"
+  }
+}

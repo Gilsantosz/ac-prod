@@ -4,7 +4,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Play, Pause, ChevronLeft, ChevronRight } from 'lucide-react';
 
 // Controla qual célula é exibida no quiosque e a rotação automática entre elas.
-export default function KioskCellControl({ cells, active, setActive, rotating, setRotating, intervalSec = 12 }) {
+export default function KioskCellControl({ cells, active, setActive, rotating, setRotating, intervalSec = 12, compact = false }) {
   const timer = useRef(null);
 
   useEffect(() => {
@@ -25,6 +25,8 @@ export default function KioskCellControl({ cells, active, setActive, rotating, s
   };
 
   if (!cells.length) return null;
+
+  if (compact) return <div className="productivity-tv-cell"><span>Célula</span><Select value={active} onValueChange={setActive}><SelectTrigger aria-label="Célula do quiosque"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">Todas as células</SelectItem>{cells.map(cell => <SelectItem key={cell} value={cell}>{cell}</SelectItem>)}</SelectContent></Select><details className="productivity-cell-options"><summary aria-label="Controles de rotação de células" title="Controles de rotação de células">⋯</summary><div><Button variant="outline" size="sm" onClick={() => step(-1)} title="Célula anterior"><ChevronLeft />Anterior</Button><Button variant="outline" size="sm" onClick={() => step(1)} title="Próxima célula">Próxima<ChevronRight /></Button><Button variant={rotating ? 'default' : 'outline'} size="sm" onClick={() => setRotating(value => !value)} title="Rotação automática entre células">{rotating ? <Pause /> : <Play />}{rotating ? 'Rotacionando' : 'Rotação'}</Button></div></details></div>;
 
   return (
     <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">

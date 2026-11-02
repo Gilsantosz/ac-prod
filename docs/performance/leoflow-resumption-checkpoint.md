@@ -1,3 +1,30 @@
+# LeoFlow — checkpoint atual do bloco 1 de referências
+
+O usuário solicitou uma revisão focal das cinco imagens mais recentes, após identificar diferenças na publicação anterior. Este é o escopo atual autorizado; os planos de capacidade no histórico abaixo continuam suspensos.
+
+- Repositório: https://github.com/Gilsantosz/ac-prod.git
+- Branch: codex/leoflow-reference-block1-20261102
+- Base publicada confirmada antes desta revisão: 50d48531877a8258e36d12fe015f5cc2eb7c620b
+- Checkout isolado: /private/tmp/leoflow-reference-block1-20261102
+- Produção: https://leoflow.net; Supabase uozuzdfvnufsjsonswag; capacity-test smnsihksrhzbkhcbdjfu.
+- Cloudflare: conta ba7c0b12a6721edd8f4395e4b49da264; Worker ac-prod2; trigger MAIN 6f393a53-9081-45ea-ade1-2b225f18c8ea.
+
+A revisão abrange Consulta de Lotes e Pedidos, Painéis de Produtividade e modal de layout, Histórico do Kanban, Modo TV e Dashboard/central de Alertas MES. Os lotes em andamento permanecem na consulta em cards compactos, com identificação atual. Os detalhes e os fluxos de mutação existentes foram preservados; os recibos de cada área estão em docs/design-block1/.
+
+As provas locais usam dados sintéticos. Não inferir validação integrada ou capacidade remota dessas capturas. O MES oferece sete dias reais com agregados completos e paginação no servidor. O filtro de responsável só habilita quando existe atribuição explícita no resumo completo; último operador não é responsável. Não há migrações, mudanças de plano, novos recursos ou créditos nesta revisão.
+
+Estado deste commit: implementação local e comparações prontas para os gates oficiais. A publicação só é válida após os checks do SHA exato, o contrato do Supabase e o build MAIN da Cloudflare; conferir build-info.json em leoflow.net contra o merge e executar as verificações públicas e posteriores. Os SHAs exatos, PR e recibos finais são registrados no checkpoint durável da conversa após a criação do commit e do merge, evitando outro release apenas para atualizar este texto.
+
+Comandos de identidade: pwd; git rev-parse --show-toplevel; git remote -v; git status --short --branch; git rev-parse HEAD. Não trabalhar no diretório Capacit Controle de Pessoas. Confirmar main remoto novamente antes da integração.
+
+O checkpoint durável deste bloco está em /Users/gil/.codex/visualizations/2026/10/30/01a18aae-92e5-7a20-9a5e-a13379efa4e3/leoflow-reference-block1-20261102/. A galeria compara cada referência com antes/depois nos dois temas. Não reativar a automação de capacidade ou iniciar novas sessões sintéticas de carga. Depois da publicação, aguardar o próximo bloco do usuário.
+
+---
+
+## Histórico preservado de capacidade e publicações anteriores
+
+As instruções e os estados abaixo são históricos, superados pelo escopo focal acima. Não executar os antigos próximos passos de capacidade sem uma nova orientação do usuário.
+
 # Revisão completa das referências — 2026-11-02
 
 Objetivo atual: refazer a composição das páginas conforme as50referências do usuário, preservando funcionalidades e detalhes, e publicar pelo fluxo oficial emleoflow.net. O teste200sessões continua suspenso.

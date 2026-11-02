@@ -59,7 +59,7 @@ function Counts({ summary, compact = false }) {
   </div>;
 }
 
-export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, onDataLoaded, refreshToken = 0, readOnly = false, lightweight = false }) {
+export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, onDataLoaded, refreshToken = 0, readOnly = false, lightweight = false, title = 'Faltantes de embalagem por CSV' }) {
   const { session, state: runnerState, scope: jobScope, client } = useExternalPackagingSession(batchId, sectorId);
   const [data, setData] = useState(null);
   const [durableReceipt, setDurableReceipt] = useState(null);
@@ -377,16 +377,23 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
     finally { busy.current = false; if (operationScope === currentScope.current) setWorking(false); }
   };
 
-  return <section className="space-y-4 rounded-2xl border border-border/60 bg-card p-4 shadow-sm sm:p-5" aria-label="Conciliação de embalagem por CSV">
+  return <section className="block1-csv-panel space-y-4 rounded-2xl border border-border/60 bg-card p-4 shadow-sm sm:p-5" aria-label="Conciliação de embalagem por CSV">
     <div className="flex flex-wrap items-start justify-between gap-3">
-      <div><h2 className="flex items-center gap-2 font-semibold"><PackageCheck className="size-5" />Faltantes de embalagem por CSV</h2>
+      <div><h2 className="flex flex-wrap items-center gap-2 font-semibold"><PackageCheck className="size-5" />{title}{data?.active && <span className="block1-csv-state">{stateLabels[data.active.state] || data.active.state}</span>}</h2>
         <p className="mt-1 text-sm text-muted-foreground">{data?.active ? `${data.active.file_name} · ${number(data.active.declared_missing_quantity ?? data.active.missing_count)} faltantes · ${number(data.active.completion_count)} peças concluídas no complemento` : 'Consulte o arquivo vigente ou envie o relatório oficial de peças ainda não embaladas.'}</p></div>
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" disabled={loading || working} onClick={() => reload(offset)} aria-label="Atualizar conciliação de embalagem"><RefreshCw className="mr-2 size-4" />Atualizar</Button>
         {canMutate && <Button disabled={loading || working || Boolean(applying)} onClick={() => { setOpen(true); setError(''); }}><Upload className="mr-2 size-4" />Conciliar faltantes por CSV</Button>}
+        {data?.active && <Button variant="outline" size="sm" disabled={working} onClick={() => download(data.active.id)}><FileDown className="mr-2 size-4" />Baixar arquivo vigente</Button>}
         <Button variant="ghost" aria-expanded={expanded} aria-controls={detailsId} onClick={() => setExpanded(value => !value)}><ChevronDown className={`mr-2 size-4 transition-transform ${expanded ? 'rotate-180' : ''}`} />{expanded ? 'Recolher faltantes e histórico' : 'Ver faltantes e histórico'}</Button>
       </div>
     </div>
+    {data?.active && <dl role="group" className="block1-csv-statistics" aria-label="Estatísticas do arquivo vigente">{[
+      ['Faltantes declarados', data.active.declared_missing_quantity ?? data.active.missing_count],
+      ['Registros do arquivo', data.active.source_row_count],
+      ['Complemento do PCP', data.active.completion_count],
+      ['Pendências', data.active.conflict_count == null || data.active.invalid_count == null ? null : Number(data.active.conflict_count) + Number(data.active.invalid_count)],
+    ].map(([label, value]) => <div key={label}><dd>{value == null ? '—' : number(value)}</dd><dt>{label}</dt></div>)}</dl>}
     {loading && <UploadProgress title="Carregando conciliação" description="Consultando o arquivo vigente e os faltantes deste lote." />}
     {!loading && data?.can_mutate === false && <p role="status" className="text-sm text-muted-foreground">Seu perfil tem acesso de consulta. Para enviar ou aplicar um CSV, é necessária a permissão “Conciliar faltantes por CSV”.</p>}
     {data?.waiting_pcp && <p role="status" className="text-sm text-muted-foreground">A composição PCP ainda está sendo recebida. Você pode enviar o relatório oficial agora; a prévia aguardará a conclusão do PCP e precisará de revisão antes de aplicar.</p>}

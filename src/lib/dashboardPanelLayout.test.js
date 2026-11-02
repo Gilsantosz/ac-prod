@@ -22,4 +22,15 @@ describe('limites e compatibilidade do layout do Painel', () => {
     expect(buildPanelGrid(['a', 'b'], {}, saved)[1]).toMatchObject({ x: 8, y: 0, w: 4, h: 8 });
     expect(buildPanelGrid(['b', 'a'], {}, saved, true)[0]).toMatchObject({ i: 'b', x: 0, y: 0, w: 4, h: 8 });
   });
+  it('oferece três colunas somente quando solicitado e conserva geometrias salvas', () => {
+    const ids = ['a', 'b', 'c'];
+    const sizes = { a: 'half', b: 'half', c: 'half' };
+    const options = { normalWidth: 4, defaultHeight: 8 };
+    expect(buildPanelGrid(ids, sizes, {}, false, options).map(({ x, y, w, h }) => ({ x, y, w, h }))).toEqual([
+      { x: 0, y: 0, w: 4, h: 8 }, { x: 4, y: 0, w: 4, h: 8 }, { x: 8, y: 0, w: 4, h: 8 },
+    ]);
+    const saved = { a: { x: 0, y: 0, w: 6, h: 13 }, b: { x: 6, y: 0, w: 6, h: 9 } };
+    expect(buildPanelGrid(ids, sizes, saved, false, options).slice(0, 2)).toMatchObject([{ w: 6, h: 13 }, { w: 6, h: 9 }]);
+    expect(buildPanelGrid(ids, sizes)[0].w).toBe(6);
+  });
 });

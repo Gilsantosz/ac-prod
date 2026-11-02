@@ -1,0 +1,22 @@
+[
+  {
+    "path": "after/history-dark-1440.png",
+    "sha256": "e4816776a988c14d9a1ec83e393d0a25960ddb320ddb1efc845e7785781d7301"
+  },
+  {
+    "path": "after/history-dark-390.png",
+    "sha256": "aa2027de3f7a15bb9a96faadf1d20c3fa16d24aeb20d9f137e51b2690a6588ca"
+  },
+  {
+    "path": "after/history-light-1440.png",
+    "sha256": "104b4e4fbb9350ac3d009dc12f39278f343f248cb953c80c82dfaa0d4edd897b"
+  },
+  {
+    "path": "after/history-light-390.png",
+    "sha256": "63091c77c675c16e2996277c91d74b3900d6d1f628e116048799305b4aaed346"
+  },
+  {
+    "path": "before/history-light-1440.png",
+    "sha256": "e72710adbbaefc135f81bf85525901b346413d83b117fde6b04d1e2620e6112b"
+  }
+]

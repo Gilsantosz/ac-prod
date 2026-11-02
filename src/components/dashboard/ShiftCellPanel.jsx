@@ -4,11 +4,13 @@ import BarGradientStops from '@/components/ui/BarGradientStops';
 import GlassChartCard from '@/components/ui/GlassChartCard';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, Legend } from 'recharts';
 import ResponsiveContainer from './PanelResponsiveContainer';
+import { ReferenceVolumeChart } from './ReferenceProductionCharts';
 
-export default function ShiftCellPanel({ title, subtitle, grouped, unitLabel = '' }) {
+export default function ShiftCellPanel({ title, subtitle, grouped, unitLabel = '', variant, columns = false }) {
   const id = useId().replace(/:/g, '');
   const isAnimated = useChartMotion();
   const data = grouped.map((g) => ({ nome: g.key, Produzido: g.produced, Meta: g.target, ef: g.efficiency }));
+  if (variant === 'reference') return <ReferenceVolumeChart title={title} subtitle={subtitle} grouped={grouped} unitLabel={unitLabel} columns={columns} />;
 
   return (
     <GlassChartCard

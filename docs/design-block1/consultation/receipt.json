@@ -1,0 +1,170 @@
+{
+  "base": "50d48531877a8258e36d12fe015f5cc2eb7c620b",
+  "branch": "codex/leoflow-reference-block1-20261102",
+  "route": "/ac-prod/consulta-pedidos",
+  "environment": "127.0.0.1:4201; unique Vite cache /private/tmp/block1-vite-cache-4201; synthetic API only",
+  "reference": "codex-clipboard-9790d40f-1274-42d6-a447-05ef06898092.png",
+  "unit": {
+    "files": 10,
+    "passed": 159,
+    "failed": 0,
+    "duration_seconds": 63.79
+  },
+  "browser": {
+    "passed": 2,
+    "failed": 0,
+    "duration_seconds": 19.0,
+    "viewports": [
+      1440
+    ],
+    "themes": [
+      "light",
+      "dark"
+    ],
+    "scope": "Final copy-only refresh: CSV panel title override and lot/order metric label. Four-scenario palette and six-scenario interaction proofs remain applicable.",
+    "previous_palette_run": {
+      "passed": 4,
+      "failed": 0,
+      "duration_seconds": 36.1,
+      "viewports": [
+        1440,
+        390
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ]
+    },
+    "previous_full_interaction_run": {
+      "passed": 6,
+      "failed": 0,
+      "duration_seconds": 38.3
+    }
+  },
+  "files": {
+    "src/pages/OrderConsultation.jsx": "2bea80dca35f350d681189f3910db68044e2318783fce90ecc17daed0f98896d",
+    "src/components/consultation/QuickLotAccess.jsx": "788aed01aa49fe02434ac6b33317865349788abab0e23ede3aaf9e7932994822",
+    "src/components/consultation/ExternalPackagingPanel.jsx": "df26f106c3064762ee3cea7d671328c8f2f3809ed0ed060b987d9a61dbab62e9",
+    "src/components/consultation/ConsultationActionMenu.jsx": "be4055987f2a84b4f2a2fcde0fc77f71567e429716dcb9644bafd85af1921d8c",
+    "src/components/consultation/consultationBlock1.css": "9e3c8b7970d35c7f89ec20d8c27c89c532b06c6511c48c99515280977ea025aa",
+    "src/pages/OrderConsultation.ongoing-lots.test.jsx": "1e11c45081c2ae03b15d884a85766791015b23c397228c37ddbe58bd66e894b6",
+    "tests/e2e/consultation-quick-lots.spec.js": "ffc7d6d7419820cfd4c422d2d490695decedee95de4c17488e7af973907a453b",
+    "tests/e2e/consultation-block1-reference.spec.js": "db5402bd91c96c863d222b018767786f16b4f85c6302dc7261cb97a481da94d1"
+  },
+  "screens": [
+    {
+      "phase": "after",
+      "width": 1440,
+      "theme": "dark",
+      "contentHeight": 1349,
+      "composition": {
+        "block1-search-band": 89,
+        "block1-ongoing-panel": 150,
+        "block1-target-panel": 197,
+        "block1-csv-panel": 132,
+        "block1-categories": 241,
+        "block1-piece-toolbar": 99
+      },
+      "loads": [
+        "00000000-0000-4000-8000-000000000801",
+        "00000000-0000-4000-8000-000000000802"
+      ],
+      "catalogReads": 1,
+      "writes": [],
+      "errors": [],
+      "evidence_stage": "final copy"
+    },
+    {
+      "phase": "after",
+      "width": 1440,
+      "theme": "light",
+      "contentHeight": 1349,
+      "composition": {
+        "block1-search-band": 89,
+        "block1-ongoing-panel": 150,
+        "block1-target-panel": 197,
+        "block1-csv-panel": 132,
+        "block1-categories": 241,
+        "block1-piece-toolbar": 99
+      },
+      "loads": [
+        "00000000-0000-4000-8000-000000000801",
+        "00000000-0000-4000-8000-000000000802"
+      ],
+      "catalogReads": 1,
+      "writes": [],
+      "errors": [],
+      "evidence_stage": "final copy"
+    },
+    {
+      "phase": "after",
+      "width": 390,
+      "theme": "dark",
+      "contentHeight": 3739,
+      "composition": {
+        "block1-search-band": 263,
+        "block1-ongoing-panel": 383,
+        "block1-target-panel": 501,
+        "block1-csv-panel": 305,
+        "block1-categories": 671,
+        "block1-piece-toolbar": 268
+      },
+      "loads": [
+        "00000000-0000-4000-8000-000000000801",
+        "00000000-0000-4000-8000-000000000802"
+      ],
+      "catalogReads": 1,
+      "writes": [],
+      "errors": [],
+      "evidence_stage": "palette before final copy-only title adjustment"
+    },
+    {
+      "phase": "after",
+      "width": 390,
+      "theme": "light",
+      "contentHeight": 3739,
+      "composition": {
+        "block1-search-band": 263,
+        "block1-ongoing-panel": 383,
+        "block1-target-panel": 501,
+        "block1-csv-panel": 305,
+        "block1-categories": 671,
+        "block1-piece-toolbar": 268
+      },
+      "loads": [
+        "00000000-0000-4000-8000-000000000801",
+        "00000000-0000-4000-8000-000000000802"
+      ],
+      "catalogReads": 1,
+      "writes": [],
+      "errors": [],
+      "evidence_stage": "palette before final copy-only title adjustment"
+    }
+  ],
+  "palette": {
+    "scope": ".consultation-block1 .consultation-category-grid [data-card-id]",
+    "tones": {
+      "tamburato": "purple",
+      "sorrento": "orange",
+      "pivotante": "blue",
+      "gallardo": "purple",
+      "maranello": "green",
+      "regua": "pink",
+      "paileo": "teal",
+      "painel_edi": "pink",
+      "mao_amiga": "blue",
+      "large": "orange",
+      "joinery": "slate"
+    },
+    "minimum_icon_on_tint_contrast_ratio": 3.83,
+    "borders": "neutral irrespective of quantity; blue only for aria-pressed=true and focus-visible",
+    "business_logic_changed": false
+  },
+  "copy": {
+    "csv_title_on_consultation": "Concilia\u00e7\u00e3o de faltantes por CSV",
+    "csv_default_title_other_callers": "Faltantes de embalagem por CSV",
+    "original_lot_metric": "Pe\u00e7as do lote",
+    "original_order_metric": "Pe\u00e7as do pedido",
+    "handlers_changed": false
+  }
+}

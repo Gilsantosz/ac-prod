@@ -16,6 +16,7 @@ const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const sectorId = id(900);
 const card = (n, extra = {}) => ({ kind: 'general_lot', id: id(n), code: '001234', label: 'Lote', context: `arquivo-${n}.csv`, created_at: '2026-10-17T10:00:00Z', ...extra });
 const page = (options = [card(1)], extra = {}) => ({ sector_id: mocks.workspace.context?.id, sector_generation: mocks.workspace.context?.generation, options, has_more: false, next_after: null, ...extra });
+const findLot = async context => (await screen.findByText(context, { selector: '.block1-lot-client' })).closest('button');
 const snapshot = target => ({ found: true, sector_id: sectorId, as_of: '2026-10-17T10:00:00Z', target: { ...target, code: '001234' }, rows: decorateConsultationPieces([
   { id: id(100), traceability_code: '00000001', piece_name: 'Frente Sorrento', quantity: 1, length: 500, width: 300, is_active: true, route_steps: ['cut'], completed_steps: [] },
   { id: id(101), traceability_code: '00000002', piece_name: 'Peça comum', quantity: 1, length: 500, width: 300, is_active: true, route_steps: ['cut'], completed_steps: [] },
@@ -34,22 +35,20 @@ beforeEach(() => {
 });
 
 describe('ongoing lot quick access', () => {
-  it('loads optional lot shortcuts on demand and keeps collapsed metadata out of background refreshes', async () => {
+  it('keeps the paginated catalog visible while a direct detail read is pending and refreshes metadata independently', async () => {
     let finish;
     mocks.load.mockImplementation(target => new Promise(resolve => { finish = () => resolve(snapshot(target)); }));
-    const user = userEvent.setup();
     const { client } = renderPage(`/consulta-pedidos?kind=general_lot&id=${id(1)}`);
     await waitFor(() => expect(mocks.load).toHaveBeenCalledTimes(1));
-    expect(mocks.ongoing).not.toHaveBeenCalled();
+    await waitFor(() => expect(mocks.ongoing).toHaveBeenCalledTimes(1));
+    expect(await findLot('arquivo-1.csv')).toBeVisible();
     await act(async () => finish());
     await screen.findByRole('heading', { name: 'Lote geral / carga 001234' });
+    expect(screen.getByRole('region', { name: 'Lotes em andamento' })).toBeVisible();
     await act(async () => client.invalidateQueries({ queryKey: ['order-consultation-ongoing-lots'] }));
-    expect(mocks.ongoing).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: 'Mostrar outros lotes' }));
-    await waitFor(() => expect(mocks.ongoing).toHaveBeenCalledTimes(1));
-    await user.click(screen.getByRole('button', { name: 'Ocultar outros lotes' }));
-    await act(async () => client.invalidateQueries({ queryKey: ['order-consultation-ongoing-lots'] }));
-    expect(mocks.ongoing).toHaveBeenCalledTimes(1);
+    expect(mocks.ongoing).toHaveBeenCalledTimes(2);
+    expect(mocks.load).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: 'Mostrar outros lotes' })).not.toBeInTheDocument();
   });
   it('runs an assistant search once, preserves leading zeros and applies its filters after selecting the canonical UUID', async () => {
     mocks.search.mockResolvedValue({ sector_id: sectorId, options: [card(1)], has_more: false });
@@ -58,7 +57,7 @@ describe('ongoing lot quick access', () => {
     const result = await screen.findByRole('button', { name: /Lote 001234 arquivo-1.csv/ });
     expect(mocks.search).toHaveBeenCalledTimes(1);
     expect(mocks.search).toHaveBeenCalledWith(expect.objectContaining({ mode: 'lot', text: '001234', origin: 'navigation' }), sectorId, expect.anything());
-    expect(mocks.ongoing).not.toHaveBeenCalled();
+    expect(mocks.ongoing).toHaveBeenCalledTimes(1);
     await user.click(result);
     await screen.findByRole('heading', { name: 'Lote geral / carga 001234' });
     expect(screen.getByLabelText('Buscar peças por descrição ou medidas')).toHaveValue('500x300');
@@ -70,30 +69,28 @@ describe('ongoing lot quick access', () => {
   it('loads metadata automatically and opens the selected duplicate-code batch by UUID only on click', async () => {
     mocks.ongoing.mockResolvedValue(page([card(1), card(2)]));
     const user = userEvent.setup(); renderPage();
-    const second = await screen.findByRole('button', { name: /Lote 001234 arquivo-2.csv/ });
+    const second = await findLot('arquivo-2.csv');
     expect(screen.getAllByText('001234')).toHaveLength(2);
-    expect(screen.getAllByText('Lote')).toHaveLength(2);
+    expect(screen.getByRole('region', { name: 'Lotes em andamento' })).toHaveTextContent('arquivo-1.csv');
     expect(screen.queryByText('Lote geral / carga')).not.toBeInTheDocument();
     expect(screen.queryByText('Lote do pedido')).not.toBeInTheDocument();
-    for (const number of screen.getAllByText('001234')) {
-      expect(number).toHaveClass('text-3xl', 'font-extrabold', 'text-primary', 'tabular-nums');
-    }
+    for (const number of screen.getAllByText('001234')) expect(number).toBeVisible();
     expect(mocks.ongoing).toHaveBeenCalledWith({ after: null }, sectorId, expect.anything());
     expect(mocks.load).not.toHaveBeenCalled();
     expect(mocks.search).not.toHaveBeenCalled();
     await user.click(second);
     expect(await screen.findByRole('heading', { name: 'Lote geral / carga 001234' })).toBeInTheDocument();
     expect(mocks.load).toHaveBeenCalledWith({ kind: 'general_lot', id: id(2) }, sectorId, expect.anything());
-    expect(screen.queryByRole('region', { name: 'Lotes em andamento' })).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Lotes em andamento' })).toBeVisible();
   });
   it('resets the existing consultation filters when another PCP import is selected', async () => {
     mocks.ongoing.mockResolvedValue(page([card(1), card(2)]));
     const user = userEvent.setup(); renderPage();
-    await user.click(await screen.findByRole('button', { name: /arquivo-1.csv/ }));
+    await user.click(await findLot('arquivo-1.csv'));
     await user.click(await screen.findByRole('button', { name: 'Sorrento 1' }));
     await user.selectOptions(screen.getByLabelText('Situação'), 'completed');
     await user.click(screen.getByRole('button', { name: 'Ver lotes em andamento' }));
-    await user.click(await screen.findByRole('button', { name: /Lote 001234 arquivo-2.csv/ }));
+    await user.click(await findLot('arquivo-2.csv'));
     await screen.findByText('00000002');
     expect(mocks.load).toHaveBeenLastCalledWith({ kind: 'general_lot', id: id(2) }, sectorId, expect.anything());
     expect(screen.getByLabelText('Situação')).toHaveValue('all');
@@ -105,12 +102,12 @@ describe('ongoing lot quick access', () => {
     mocks.ongoing.mockImplementation(({ after }) => Promise.resolve(after ? page([card(13)]) : page([card(1)], { has_more: true, next_after: cursor })));
     const user = userEvent.setup(); renderPage();
     await user.click(await screen.findByRole('button', { name: 'Próximos lotes' }));
-    expect(await screen.findByRole('button', { name: /arquivo-13.csv/ })).toBeInTheDocument();
+    expect(await findLot('arquivo-13.csv')).toBeInTheDocument();
     expect(screen.getByText('Página 2 de lotes em andamento')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Lotes anteriores' }));
-    expect(await screen.findByRole('button', { name: /arquivo-1.csv/ })).toBeInTheDocument();
+    expect(await findLot('arquivo-1.csv')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Próximos lotes' }));
-    await screen.findByRole('button', { name: /arquivo-13.csv/ });
+    await findLot('arquivo-13.csv');
     await user.click(screen.getByRole('button', { name: 'Atualizar lotes' }));
     await waitFor(() => expect(mocks.ongoing).toHaveBeenLastCalledWith({ after: null }, sectorId, expect.anything()));
     expect(screen.getByText('Página 1 de lotes em andamento')).toBeInTheDocument();
@@ -148,7 +145,7 @@ describe('ongoing lot quick access', () => {
     expect(screen.queryByRole('button', { name: 'Lotes anteriores' })).not.toBeInTheDocument();
     expect(mocks.load).not.toHaveBeenCalled();
   });
-  it('requires a sector and keeps direct detail links independent of optional shortcuts', async () => {
+  it('requires a sector and keeps direct detail links independent of catalog availability', async () => {
     mocks.workspace.context = null;
     const rendered = renderPage();
     expect(mocks.ongoing).not.toHaveBeenCalled();
@@ -157,18 +154,18 @@ describe('ongoing lot quick access', () => {
     mocks.workspace.context = { id: sectorId, generation: 1, name: 'LSM' };
     renderPage(`/consulta-pedidos?kind=general_lot&id=${id(1)}`);
     await screen.findByRole('heading', { name: 'Lote geral / carga 001234' });
-    expect(mocks.ongoing).not.toHaveBeenCalled();
+    expect(mocks.ongoing).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('button', { name: 'Lote 001234 · em visualização' })).toHaveAttribute('aria-pressed', 'true');
     expect(mocks.load).toHaveBeenCalledTimes(1);
   });
   it('switches lots with one shortcut click, clears filters and highlights only the current UUID', async () => {
     mocks.ongoing.mockResolvedValue(page([card(1), card(2, { code: '009999' })]));
+    mocks.load.mockImplementation(target => { const result = snapshot(target); result.target.code = target.id === id(2) ? '009999' : '001234'; return Promise.resolve(result); });
     const user = userEvent.setup(); renderPage(`/consulta-pedidos?kind=general_lot&id=${id(1)}`);
     const selected = await screen.findByRole('button', { name: 'Lote 001234 · em visualização' });
     expect(selected).toHaveClass('bg-blue-50');
     await user.click(selected);
     expect(mocks.load).toHaveBeenCalledTimes(1);
-    await user.click(screen.getByRole('button', { name: 'Mostrar outros lotes' }));
     await screen.findByRole('button', { name: 'Lote 009999', exact: true });
     await user.selectOptions(screen.getByLabelText('Situação'), 'completed');
     await user.click(screen.getByRole('button', { name: 'Lote 009999', exact: true }));
@@ -183,20 +180,19 @@ describe('ongoing lot quick access', () => {
     renderPage(`/consulta-pedidos?kind=general_lot&id=${id(80)}`);
     expect(await screen.findByRole('heading', { name: 'Lote geral / carga 001234' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Lote 001234 · em visualização' })).toBeVisible();
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Mostrar outros lotes' }));
-    expect(await screen.findByRole('button', { name: 'Tentar carregar atalhos' })).toBeVisible();
+    expect(await screen.findByRole('button', { name: 'Tentar carregar lotes novamente' })).toBeVisible();
     expect(mocks.load).toHaveBeenCalledTimes(1);
   });
   it('keeps manual historical search available and restores cards from search results', async () => {
     const user = userEvent.setup(); renderPage();
-    await screen.findByRole('button', { name: /arquivo-1.csv/ });
+    await findLot('arquivo-1.csv');
     await user.type(screen.getByLabelText('Número ou código'), '000099');
     await user.click(screen.getByRole('button', { name: 'Consultar', exact: true }));
     expect(await screen.findByRole('region', { name: 'Resultados da busca' })).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: 'Lotes em andamento' })).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Lotes em andamento' })).toBeVisible();
     expect(mocks.search).toHaveBeenCalledWith(expect.objectContaining({ mode: 'lot', text: '000099' }), sectorId, expect.anything());
     await user.click(screen.getByRole('button', { name: 'Ver lotes em andamento' }));
-    expect(await screen.findByRole('button', { name: /arquivo-1.csv/ })).toBeInTheDocument();
+    expect(await findLot('arquivo-1.csv')).toBeInTheDocument();
     expect(screen.getByLabelText('Número ou código')).toHaveValue('');
     expect(mocks.load).not.toHaveBeenCalled();
   });

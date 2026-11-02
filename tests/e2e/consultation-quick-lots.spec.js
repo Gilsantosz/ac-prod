@@ -31,8 +31,9 @@ for (const width of [1280,390]) test(`atalhos de lotes ${width}: troca direta, d
   const selected=page.getByRole('button',{name:'Lote 15944 · em visualização',exact:true});
   await expect(selected).toHaveAttribute('aria-pressed','true');
   await expect(selected).toHaveClass(/bg-blue-50/);
-  expect(catalog).toHaveLength(0);
-  await page.getByRole('button',{name:'Mostrar outros lotes',exact:true}).click();
+  await expect(page.getByRole('region',{name:'Lotes em andamento',exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Lote 15945',exact:true})).toBeVisible();
+  expect(catalog).toHaveLength(1);
   await page.getByRole('button',{name:'Lote 15945',exact:true}).click();
   expect(catalog).toHaveLength(1);
   await expect(page.getByRole('heading',{name:'Lote geral / carga 15945',exact:true})).toBeVisible();
