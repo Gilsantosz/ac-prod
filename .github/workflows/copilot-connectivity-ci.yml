@@ -1,10 +1,10 @@
 name: Copilot CSP e pesquisa web
 on:
   pull_request:
-    paths: ['index.html', 'wrangler.jsonc', 'worker/**', 'shared/**', 'src/lib/assistant/**', 'src/components/assistant/**', 'tests/ai/**', 'src/components/ai/**', 'src/lib/ai/**', '.github/workflows/copilot-connectivity-ci.yml']
+    paths: ['index.html', 'wrangler.jsonc', 'worker/**', 'shared/**', 'src/lib/assistant/**', 'src/components/assistant/**', 'tests/ai/**', 'src/components/ai/**', 'src/lib/ai/**', '.github/workflows/copilot-connectivity-ci.yml', '.github/workflows/copilot-published-ci.yml']
   push:
     branches: [main]
-    paths: ['index.html', 'wrangler.jsonc', 'worker/**', 'shared/**', 'src/lib/assistant/**', 'src/components/assistant/**', 'tests/ai/**', 'src/components/ai/**', 'src/lib/ai/**', '.github/workflows/copilot-connectivity-ci.yml']
+    paths: ['index.html', 'wrangler.jsonc', 'worker/**', 'shared/**', 'src/lib/assistant/**', 'src/components/assistant/**', 'tests/ai/**', 'src/components/ai/**', 'src/lib/ai/**', '.github/workflows/copilot-connectivity-ci.yml', '.github/workflows/copilot-published-ci.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -24,7 +24,7 @@ jobs:
           node-version: 22
           cache: npm
       - name: Regressões de autenticação, pesquisa e privacidade
-        run: node --test tests/ai/copilot.node-check.mjs tests/ai/copilot-web.node-check.mjs
+        run: node --test tests/ai/copilot.node-check.mjs tests/ai/copilot-web.node-check.mjs tests/ai/copilot-publication-workflow.node-check.mjs
       - name: Bloqueio de pesquisa externa e sigilo sem rede
         run: node --test tests/ai/copilot.node-check.mjs
       - run: npm ci
@@ -40,7 +40,4 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: CSP real do HTML compilado em ambos os hosts
         run: node tests/ai/copilot-csp-browser.mjs
-      - name: Validar publicação efetiva sem alterar autenticação
-        if: github.event_name != 'pull_request'
-        run: node tests/ai/copilot-csp-browser.mjs --published
 
