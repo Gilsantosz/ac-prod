@@ -56,40 +56,65 @@ describe('manual production report interactions',()=>{
   expect(write.report.rows.find(r=>r.key==='emb').values['1º Turno']).toBe('80');
  });
 
- it('registers an image on its reported day and fills only the missing shift through the actual panel',async()=>{
-  const original=mocks.command.getMockImplementation();
-  const historical=newDailyReport('2026-10-19',cells);
-  historical.rows.find(row=>row.key==='emb').values={'1º Turno':'1747'};
-  historical.rows.find(row=>row.key==='emb').total='1747'; historical.supervisors['1º Turno']='Jader';
-  mocks.command.mockImplementation(async args=>({...await original(args),report:args.report||(args.date==='2026-10-19'?historical:null),revision:args.report?2:args.date==='2026-10-19'?1:0}));
-  mocks.read.mockResolvedValue('Data: 19/10/2026 | Turno: 1º\nSupervisor: Jader\nTurno: 2º\nSupervisor: Ricardo\nPeças embaladas\n1º Turno: 1.747 peças\n2º Turno: 500 peças\nTotal: 2.247 peças\nTurno: 1º\n✅ Capas fechadas: 15 un');
+ it('keeps an image from another day in an editable preview without writing or changing the current draft',async()=>{
+  mocks.read.mockResolvedValue('Data: 19/10/2026 | Turno: 2º\nSupervisor: Ricardo\nPeças embaladas: 500 peças');
   vi.stubGlobal('URL',Object.assign(URL,{createObjectURL:vi.fn(()=>'blob:test'),revokeObjectURL:vi.fn()}));
   const {onDateChange}=renderPanel(); await screen.findByLabelText('Peças embaladas · Total');
   fireEvent.change(screen.getByLabelText('Peças embaladas · 1º Turno'),{target:{value:'80'}});
+  fireEvent.click(screen.getByText('Importação, responsáveis e orientações'));
   fireEvent.click(screen.getByRole('button',{name:'Importar imagem ou mensagem'}));
   fireEvent.change(screen.getByLabelText('Imagem da produção manual'),{target:{files:[new File(['test'],'relatorio.png',{type:'image/png'})]}});
-  await waitFor(()=>expect(onDateChange).toHaveBeenCalledWith('2026-10-19'));
-  const writes=mocks.command.mock.calls.filter(([args])=>args.report).map(([args])=>args);
-  expect(writes).toHaveLength(1); expect(writes[0].date).toBe('2026-10-19');
-  expect(writes[0].report.rows.find(row=>row.key==='emb')).toMatchObject({total:'2247',values:{'1º Turno':'1747','2º Turno':'500'}});
-  expect(writes[0].report.rows.find(row=>row.key==='emb_capas')).toMatchObject({total:'15',values:{'1º Turno':'15'},unit:'covers',kind:'product'});
+  await screen.findByLabelText('Quantidade reconhecida 1');
+  expect(screen.getByLabelText('Quantidade reconhecida 1')).toHaveValue(500);
+  expect(screen.getByRole('button',{name:'Preencher relatório com 1 quantidade(s)'})).toBeDisabled();
+  expect(screen.getByRole('alert')).toHaveTextContent('Selecione no relatório a data encontrada');
+  expect(onDateChange).not.toHaveBeenCalled();
+  expect(mocks.command.mock.calls.filter(([args])=>args.report)).toHaveLength(0);
   expect(screen.getByLabelText('Peças embaladas · 1º Turno')).toHaveValue(80);
  });
- it('registers a reviewed message in one action through the existing save workflow',async()=>{
+ it('reviews, applies and reimports selected quantities without writing until the explicit save',async()=>{
   renderPanel(); await screen.findByLabelText('Peças embaladas · Total');
   fireEvent.change(screen.getByLabelText('Peças embaladas · 1º Turno'),{target:{value:'80'}});
+  fireEvent.change(screen.getByLabelText('Observações do relatório manual'),{target:{value:'Observação preservada'}});
+  fireEvent.click(screen.getByText('Importação, responsáveis e orientações'));
   fireEvent.click(screen.getByRole('button',{name:'Importar imagem ou mensagem'}));
-  fireEvent.change(screen.getByLabelText('Mensagem de produção para importar'),{target:{value:'Data: 21/10/2026\nTurno: 2º\nSupervisor: Gil\nPeças embaladas: 50 peças'}});
-  fireEvent.click(screen.getByRole('button',{name:'Analisar mensagem'}));
+  const text=screen.getByLabelText('Mensagem de produção para importar');
+  const apply=async quantity=>{
+   fireEvent.change(text,{target:{value:`Data: 21/10/2026\nTurno: 2º\nSupervisor: Gil\nPeças embaladas: ${quantity} peças`}});
+   fireEvent.click(screen.getByRole('button',{name:'Analisar mensagem'}));
+   await screen.findByLabelText('Quantidade reconhecida 1');
+   fireEvent.click(screen.getByRole('button',{name:'Preencher relatório com 1 quantidade(s)'}));
+  };
+  await apply(50);
+  expect(screen.getByLabelText('Peças embaladas · Total')).toHaveValue(130);
+  await apply(60);
+  expect(screen.getByLabelText('Peças embaladas · Total')).toHaveValue(140);
   expect(mocks.command.mock.calls.some(([args])=>args.report)).toBe(false);
-  fireEvent.click(screen.getByRole('button',{name:'Registrar produção reconhecida'}));
-  await waitFor(()=>expect(mocks.command.mock.calls.some(([args])=>args.report)).toBe(true));
-  await waitFor(()=>expect(screen.getByLabelText('Peças embaladas · Total')).toHaveValue(130));
   expect(screen.getByLabelText('Peças embaladas · 1º Turno')).toHaveValue(80);
-  expect(screen.getByLabelText('Peças embaladas · 2º Turno')).toHaveValue(50);
+  expect(screen.getByLabelText('Peças embaladas · 2º Turno')).toHaveValue(60);
+  expect(screen.getByLabelText('Observações do relatório manual')).toHaveValue('Observação preservada');
+  fireEvent.click(screen.getByRole('button',{name:'Salvar / atualizar relatório'}));
+  await waitFor(()=>expect(mocks.command.mock.calls.filter(([args])=>args.report)).toHaveLength(1));
   const saved=mocks.command.mock.calls.find(([args])=>args.report)[0].report;
-  expect(saved.rows.find(row=>row.key==='emb')).toMatchObject({total:'130',values:{'1º Turno':'80','2º Turno':'50'}});
+  expect(saved.rows.find(row=>row.key==='emb')).toMatchObject({total:'140',values:{'1º Turno':'80','2º Turno':'60'}});
   expect(saved.supervisors['2º Turno']).toBe('Gil');
+  expect(saved.notes).toBe('Observação preservada');
+ });
+ it('shows only informed ATR columns and preserves the historical source text until Save',async()=>{
+  const original=mocks.command.getMockImplementation();const saved=newDailyReport('2026-10-21',cells);saved.atrLots='15937 / 15940';
+  mocks.command.mockImplementation(async args=>({...await original(args),report:args.report||saved,revision:1}));
+  renderPanel();const table=await screen.findByRole('table',{name:'Lotes informados no ATR'});
+  const rows=within(table).getAllByRole('row');expect(rows).toHaveLength(3);
+  expect(rows[1]).toHaveTextContent('15937');expect(rows[2]).toHaveTextContent('15940');
+  expect(within(rows[1]).getAllByRole('cell').map(cell=>cell.textContent)).toEqual(['—','—','—','—','—']);
+  const text='15937 | Cozinha, Premium | Corte | 07:10 | | Programado';
+  fireEvent.change(screen.getByLabelText('Lotes em operação no ATR'),{target:{value:text}});
+  expect(table).toHaveTextContent('Cozinha, Premium');expect(table).toHaveTextContent('07:10');expect(table).toHaveTextContent('Programado');
+  expect(within(table).getAllByRole('row')).toHaveLength(2);
+  expect(mocks.command.mock.calls.filter(([args])=>args.report)).toHaveLength(0);
+  fireEvent.click(screen.getByRole('button',{name:'Salvar / atualizar relatório'}));
+  await waitFor(()=>expect(mocks.command.mock.calls.filter(([args])=>args.report)).toHaveLength(1));
+  expect(mocks.command.mock.calls.find(([args])=>args.report)[0].report.atrLots).toBe(text);
  });
  it('does not request or load the form until expanded and keeps edits when collapsed',async()=>{
   renderPanel(Section);

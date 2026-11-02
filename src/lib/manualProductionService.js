@@ -106,7 +106,7 @@ export async function registerManualQuantitativeEntry(payload = {}) {
 /** Active imported lots, with a scoped stage aggregate instead of per-piece RLS queries. */
 export async function fetchAvailableGeneralLots(limit = 100, options = {}) {
   const stageCode = canonicalProductionStage(options.cellName);
-  const { data: batches, error } = await supabase
+  const batchRequest = supabase
     .from('promob_import_batches')
     .select(`id, general_lot_code, status, total_parts, completed_parts, pending_parts,
       progress_percent, customer_name, order_code, imported_at, created_at`)
@@ -114,6 +114,7 @@ export async function fetchAvailableGeneralLots(limit = 100, options = {}) {
     .not('status', 'in', '("cancelled","error","duplicated","failed_validation")')
     .order('imported_at', { ascending: false })
     .limit(Math.max(1, Math.min(100, Number(limit) || 100)));
+  const { data: batches, error } = await (options.signal ? batchRequest.abortSignal(options.signal) : batchRequest);
   if (error) throw new Error(`Não foi possível carregar os Lotes Gerais ativos: ${error.message}`);
   const activeBatches = (batches || []).filter((batch) => (
     String(batch.general_lot_code || '').trim() && Number(batch.progress_percent || 0) < 100
@@ -155,8 +156,60 @@ export async function fetchAvailableGeneralLots(limit = 100, options = {}) {
     && Number(lot.stageProgress.remaining_pieces) > 0);
 }
 
+/** Only the selected lot and authorized cell; never asks for the full route payload. */
+export async function fetchManualStageProgress(batchId, cellName, { signal } = {}) {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(batchId || '') || !String(cellName || '').trim()) {
+    throw new Error('Selecione o lote e a célula para confirmar o saldo.');
+  }
+  const request = supabase.rpc('get_manual_volume_stage_progress', { p_batch_id: batchId, p_cell_name: cellName });
+  const { data, error } = await (signal ? request.abortSignal(signal) : request);
+  if (signal?.aborted) throw new DOMException('Consulta cancelada.', 'AbortError');
+  if (error) throw manualProductionError(error, 'Não foi possível confirmar o saldo da etapa.');
+  if (!data || !Object.prototype.hasOwnProperty.call(data, 'stage_progress') || data.batch_id && data.batch_id !== batchId) {
+    throw new Error('O servidor não confirmou o saldo deste lote.');
+  }
+  const stage = data.stage_progress;
+  if (stage === null) return null;
+  const required = Number(stage?.required_pieces), remaining = Number(stage?.remaining_pieces);
+  if (!stage || stage.required_pieces === null || stage.remaining_pieces === null || String(stage.required_pieces).trim() === '' || String(stage.remaining_pieces).trim() === ''
+    || stage.stage_code !== canonicalProductionStage(cellName) || !Number.isSafeInteger(required) || required < 0
+    || !Number.isSafeInteger(remaining) || remaining < 0 || remaining > required) {
+    throw new Error('O servidor retornou um saldo inválido para a etapa.');
+  }
+  return { ...stage, required_pieces: required, remaining_pieces: remaining, completed_pieces: required - remaining };
+}
+
+// Strict opt-in preserves legacy readers while making an unavailable history visible.
+async function listConfirmedManualEntries({ date, cellName, limit, signal }) {
+  if (date && (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(`${date}T12:00:00-03:00`)))) {
+    throw new Error('Informe uma data válida para consultar o histórico.');
+  }
+  const count = Math.max(1, Math.min(100, Number(limit) || 50));
+  let primary = supabase.from('manual_production_records').select('*').order('created_at', { ascending: false }).limit(count);
+  if (date) primary = primary.gte('created_at', `${date}T00:00:00-03:00`).lte('created_at', `${date}T23:59:59.999-03:00`);
+  if (cellName) primary = primary.ilike('cell_name', cellName);
+  const response = await (signal ? primary.abortSignal(signal) : primary);
+  if (signal?.aborted) throw new DOMException('Consulta cancelada.', 'AbortError');
+  if (!response.error) {
+    if (!Array.isArray(response.data)) throw new Error('O servidor não confirmou o histórico.');
+    return response.data;
+  }
+  if (!['42P01', 'PGRST205'].includes(response.error.code)) throw manualProductionError(response.error, 'Histórico indisponível.');
+  let fallback = supabase.from('production_entries').select('*').eq('is_manual', true).order('created_at', { ascending: false }).limit(count);
+  if (date) fallback = fallback.eq('date', date);
+  if (cellName) fallback = fallback.ilike('cell', cellName);
+  const { data, error } = await (signal ? fallback.abortSignal(signal) : fallback);
+  if (signal?.aborted) throw new DOMException('Consulta cancelada.', 'AbortError');
+  if (error) throw manualProductionError(error, 'Histórico indisponível.');
+  if (!Array.isArray(data)) throw new Error('O servidor não confirmou o histórico.');
+  return data.map(row => ({ id: row.id, created_at: row.created_at, general_lot_code: row.lot_code || row.order_number || '',
+    cell_name: row.cell, shift: row.shift, quantity: row.produced, unit_of_measure: row.unit_of_measure || 'pecas',
+    operator: row.operator, notes: row.notes || '', type: 'baixa' }));
+}
+
 /** Recent manual entries for the existing history screen. */
-export async function listManualEntries({ date = null, cellName = null, limit = 50 } = {}) {
+export async function listManualEntries({ date = null, cellName = null, limit = 50, signal, strict = false } = {}) {
+  if (strict) return listConfirmedManualEntries({ date, cellName, limit, signal });
   try {
     let query = supabase.from('manual_production_records').select('*').order('created_at', { ascending: false }).limit(limit);
     if (date) query = query.gte('created_at', `${date}T00:00:00`).lte('created_at', `${date}T23:59:59`);

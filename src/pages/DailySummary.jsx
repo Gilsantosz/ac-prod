@@ -1,10 +1,9 @@
 import '@/components/reports/referenceReports.css';
-import { ReferencePageHeader, ReferencePanel } from '@/components/design/ReferencePage';
+import SavedDailyReportView from '@/components/daily/SavedDailyReportView';
 import ProductionOriginFilter from '@/components/reports/ProductionOriginFilter';
 import { normalizeProductionOrigin, productionOriginLabel } from '@/lib/productionOrigin';
-import TelegramReportPart from '@/components/users/TelegramReportPart';
 import PeopleCoverageSummary from '@/components/people/PeopleCoverageSummary';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { telegramReportAction } from '@/lib/telegramReports';
 import { useMemo, useState } from 'react';
@@ -90,19 +89,8 @@ export default function DailySummary() {
     const snapshot = savedReport.data?.run?.report_snapshot;
     if (savedReport.isPending) return <div className="p-6 text-sm" role="status">Carregando o relatório salvo…</div>;
     if (savedReport.error || !snapshot?.coverage?.complete) return <div className="p-6 text-sm" role="alert">{savedReport.error?.message || 'Não foi possível abrir o relatório salvo.'}</div>;
-    const savedSummary = snapshot.summary;
-    const liveParams = new URLSearchParams({date:snapshot.productiveDate,sector:snapshot.sector.id});
-    snapshot.filters.shifts.forEach(value=>liveParams.append('shift',value));
-    snapshot.filters.cells.forEach(value=>liveParams.append('cell',value));
-    return <div className="lf-reference-page report-daily-page report-saved-page">
-      <ReferencePageHeader eyebrow="Histórico de produção" title="Resumo Diário · relatório salvo" icon={ClipboardList}
-        description={`${snapshot.sector.name} · ${snapshot.productiveDate} · Revisão ${snapshot.revision} · ${snapshot.filters.shifts.join(', ')}`}
-        actions={savedSummary && <><Link to={`/resumo-diario?${liveParams}`} onClick={()=>{setDate(snapshot.productiveDate);setYear(ANNUAL_FILTER_DISABLED);setShifts(snapshot.filters.shifts);setCells(snapshot.filters.cells);setUnit('');}} className="inline-flex rounded-lg border border-border bg-card px-3 py-2 text-xs font-semibold text-primary">Ver dados atualizados deste período</Link><ExportDailyButton date={snapshot.productiveDate} period={{from:snapshot.period.from,to:snapshot.period.to,title:'Resumo Diário salvo',label:`Revisão ${snapshot.revision}`,filename:`resumo-salvo-${snapshot.reportId}`}} shift={snapshot.filters.shifts} cell={snapshot.filters.cells} summary={savedSummary} generatedBy={user?.name || ''}/></>} />
-      <p className="text-xs text-muted-foreground">Conteúdo confirmado em {new Date(snapshot.generatedAt).toLocaleString('pt-BR', { timeZone: snapshot.timezone })}. Este relatório preserva os dados usados no envio.</p>
-      {savedSummary && <><SummaryKpis summary={savedSummary} total={savedSummary.total} selectedUnit={savedSummary.totalsByUnit[0]?.metric_unit || 'pieces'} />
-        <div className="report-saved-analysis"><div className="space-y-4 min-w-0"><DailyProductionMatrix rows={savedSummary.matrixByCell} shifts={savedSummary.shifts} /><SummaryTable title="Resumo por célula" rows={savedSummary.byCell} keyField="cell" keyLabel="Célula" /></div><aside className="space-y-4 min-w-0"><SummaryTable title="Resumo por turno" rows={savedSummary.byShift} keyField="shift" keyLabel="Turno" /><ReferencePanel title="Registro da entrega" description="Mensagem e anexos preservados na confirmação do relatório.">{savedReport.data.deliveries.flatMap(d=>d.telegram_parts || []).map(part=><TelegramReportPart key={part.index} part={part} snapshot={snapshot}/>)}</ReferencePanel></aside></div></>}
-      {!savedSummary && savedReport.data.deliveries.flatMap(d=>d.telegram_parts || []).map(part=><TelegramReportPart key={part.index} part={part} snapshot={snapshot}/>)}
-    </div>;
+    return <SavedDailyReportView snapshot={snapshot} deliveries={savedReport.data.deliveries || []} onOpenCurrent={() => { setDate(snapshot.productiveDate); setYear(ANNUAL_FILTER_DISABLED); setShifts(snapshot.filters.shifts); setCells(snapshot.filters.cells); setUnit(''); }} />;
+
   }
 
   return <div className="lf-reference-page report-daily-page">

@@ -84,3 +84,38 @@ it('still gives an unambiguous item description priority over registered dimensi
   expect(screen.queryByText('2.750 mm')).not.toBeInTheDocument();
 });
 
+
+it('compact mode keeps the unofficial warning visible while moving repeated metadata into expandable notes', async () => {
+  mount(<PieceDrawingPreview piece={piece} sector={sector} compact />);
+  await waitFor(() => expect(mocks.drawing).toHaveBeenCalledOnce());
+  const region = screen.getByRole('region', {name:'Desenho e medidas da peça'});
+  expect(region).toHaveAttribute('data-compact','true');
+  expect(screen.getByText('DESENHO NÃO OFICIAL')).toBeVisible();
+  expect(region.querySelector('figcaption')).toBeNull();
+  expect(screen.getByText(piece.piece_name)).not.toBeVisible();
+  await userEvent.click(screen.getByText('Notas e origem do desenho · conferir medidas'));
+  expect(screen.getByText(piece.piece_name)).toBeVisible();
+  expect(screen.getByText(/não representa furos ou usinagens e não substitui/)).toBeVisible();
+  expect(screen.getByText(/descrição contém medidas ambíguas/)).toBeVisible();
+});
+
+it('compact mode prioritizes the same original drawing and preserves enlargement', async () => {
+  mocks.drawing.mockResolvedValue({label:{DESENHO_VETOR:{width:240,height:220,rects:[[20,20,190,160]]}}});
+  mount(<PieceDrawingPreview piece={piece} sector={sector} compact />);
+  const preview = await screen.findByRole('img',{name:'Desenho real da peça importado no PCP'});
+  expect(screen.queryByText('DESENHO NÃO OFICIAL')).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button',{name:'Ampliar',exact:true}));
+  expect(screen.getByRole('img',{name:'Desenho ampliado com todas as legendas do PCP'}).querySelector('path')).toHaveAttribute('d',preview.querySelector('path').getAttribute('d'));
+});
+
+it('compact mode keeps drawing failure and manual retry available without losing the fallback warning', async () => {
+  mocks.drawing.mockRejectedValueOnce(new Error('Storage indisponível')).mockResolvedValue({label:{DESENHO_VETOR:{width:20,height:30,rects:[[1,1,18,28]]}}});
+  mount(<PieceDrawingPreview piece={piece} sector={sector} compact />);
+  await screen.findByText(/Notas e origem do desenho.*conferir medidas/);
+  await userEvent.click(screen.getByText(/Notas e origem do desenho/));
+  expect(await screen.findByText('Storage indisponível')).toBeVisible();
+  expect(screen.getByText('DESENHO NÃO OFICIAL')).toBeVisible();
+  await userEvent.click(screen.getByRole('button',{name:'Tentar carregar desenho novamente'}));
+  expect(await screen.findByRole('img',{name:'Desenho real da peça importado no PCP'})).toBeVisible();
+  expect(mocks.drawing).toHaveBeenCalledTimes(2);
+});

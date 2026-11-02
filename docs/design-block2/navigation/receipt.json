@@ -1,0 +1,11 @@
+{
+  "passed": true,
+  "synthetic_transport": true,
+  "pages": [
+    "/pcp/historico",
+    "/relatorio-producao-manual",
+    "/baixa-manual"
+  ],
+  "page_errors": [],
+  "business_writes": []
+}

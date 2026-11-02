@@ -37,6 +37,7 @@ const ResetPassword = lazyPage(() => import('@/pages/ResetPassword'));
 const KioskDashboard = lazyPage(() => import('@/pages/KioskDashboard'));
 const Dashboard = lazyPage(() => import('@/pages/Dashboard'));
 const DailySummary = lazyPage(() => import('@/pages/DailySummary'));
+const ManualDailyReportPage = lazyPage(() => import('@/pages/ManualDailyReportPage'));
 const OEE = lazyPage(() => import('@/pages/OEE'));
 const Entry = lazyPage(() => import('@/pages/Entry'));
 const Occurrences = lazyPage(() => import('@/pages/Occurrences'));
@@ -52,6 +53,7 @@ const PeopleCalendar = lazyPage(() => import('@/pages/people/PeopleCalendar'));
 const Absences = lazyPage(() => import('@/pages/people/Absences'));
 const PeopleCapacity = lazyPage(() => import('@/pages/people/PeopleCapacity'));
 const PromobIntegration = lazyPage(() => import('@/pages/PromobIntegration'));
+const PcpImportHistoryPage = lazyPage(() => import('@/pages/PcpImportHistoryPage'));
 const SystemSettings = lazyPage(() => import('@/pages/SystemSettings'));
 const AiOperations = lazyPage(() => import('@/pages/AiOperations'));
 const ProductionRoutes = lazyPage(() => import('@/pages/ProductionRoutes'));
@@ -128,6 +130,7 @@ const AuthenticatedApp = () => {
           <Route path="/" element={<Dashboard />} />
           <Route path="/painel" element={<Navigate to="/" replace />} />
           <Route path="/resumo-diario" element={<DailySummary />} />
+          <Route path="/relatorio-producao-manual" element={<ManualDailyReportPage />} />
           <Route path="/oee" element={<OEE />} />
           <Route path="/entrada" element={<Entry />} />
           <Route path="/coleta-rastreabilidade" element={<Navigate to="/entrada?modo=coleta" replace />} />
@@ -164,8 +167,9 @@ const AuthenticatedApp = () => {
           <Route path="/rastreabilidade/alertas" element={<Navigate to="/alertas-mes" replace />} />
 
           <Route path="/pcp" element={<PromobIntegration />} />
+          <Route path="/pcp/historico" element={<PcpImportHistoryPage />} />
+          <Route path="/integracoes/promob/historico" element={<Navigate to="/pcp/historico" replace />} />
           <Route path="/pcp/importar" element={<Navigate to="/pcp?tab=import" replace />} />
-          <Route path="/pcp/historico" element={<Navigate to="/pcp?tab=history" replace />} />
           <Route path="/pcp/ordens" element={<Navigate to="/pcp?tab=orders" replace />} />
           <Route path="/pcp/logs" element={<Navigate to="/pcp?tab=logs" replace />} />
           <Route path="/pcp/backups" element={<Navigate to="/pcp?tab=backup" replace />} />

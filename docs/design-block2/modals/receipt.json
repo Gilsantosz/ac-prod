@@ -1,0 +1,407 @@
+{
+  "revision": "parity-refinement",
+  "createdAt": "2026-11-02T20:30:06.814161+00:00",
+  "repository": "Gilsantosz/ac-prod",
+  "branch": "codex/leoflow-reference-block2-20261102",
+  "baseCommit": "3e937a1df6af0911a84b9aa338266601b86ce9d8",
+  "previousReceipt": "parity-before/receipt.json",
+  "references": {
+    "reference-1.png": {
+      "width": 1256,
+      "height": 764,
+      "sha256": "4eab966a0e66de5d5225d34ff5710c98ed5cd2b32f7043afaefa4fc8e56e77eb"
+    },
+    "reference-4.png": {
+      "width": 1020,
+      "height": 716,
+      "sha256": "a615a2692e1677d029be96160d318fc09944d25cb74b0fe424710c827cb23839"
+    }
+  },
+  "components": {
+    "PieceDrawingPreview": {
+      "passed": 9,
+      "total": 9
+    },
+    "MesAlertFullDetailDialog": {
+      "passed": 22,
+      "total": 22
+    },
+    "sourceLog": "parity-validation/focal-unit.log"
+  },
+  "expandedLegacySuites": {
+    "status": "sequential isolated resumption passed 13/13 with unchanged source, assertions and timeouts",
+    "files": {
+      "src/pages/OrderConsultation.replacements.test.jsx": {
+        "passed": 0,
+        "failed": 6
+      },
+      "src/pages/OrderConsultation.documents.test.jsx": {
+        "passed": 2,
+        "failed": 5
+      }
+    },
+    "aggregateLog": {
+      "passed": 33,
+      "failed": 11,
+      "total": 44,
+      "recordedDurationSeconds": 7064.83,
+      "longestTimeoutRecordedMs": 6896815
+    },
+    "timeoutsOrAssertionsRelaxed": false,
+    "isolatedResumption": {
+      "files": 2,
+      "passed": 13,
+      "total": 13,
+      "seconds": 21.53,
+      "workers": 1,
+      "sourceChanged": false,
+      "assertionsChanged": false,
+      "timeoutsChanged": false,
+      "log": "parity-validation/legacy-isolated.log",
+      "executedBy": "main agent"
+    }
+  },
+  "beforeBrowser": {
+    "contexts": 10,
+    "passed": 10,
+    "sourceAndPriorEvidencePreserved": true
+  },
+  "afterBrowser": {
+    "contexts": 10,
+    "passed": 10,
+    "firstContextSeconds": 8.9,
+    "otherContexts": {
+      "startTime": "2026-11-02T20:27:51.372Z",
+      "duration": 45781.031,
+      "expected": 9,
+      "skipped": 0,
+      "unexpected": 0,
+      "flaky": 0
+    },
+    "receipts": [
+      {
+        "viewport": {
+          "width": 1018,
+          "height": 714
+        },
+        "theme": "dark",
+        "metrics": {
+          "csv": {
+            "width": 986,
+            "height": 682,
+            "overlayBackground": "rgba(5, 15, 23, 0.18)",
+            "backdropFilter": "none"
+          },
+          "piece": {
+            "width": 1010,
+            "height": 706,
+            "overlayBackground": "rgba(5, 15, 23, 0.18)",
+            "backdropFilter": "none"
+          }
+        },
+        "blockedMutations": [],
+        "pageErrors": []
+      },
+      {
+        "viewport": {
+          "width": 1018,
+          "height": 714
+        },
+        "theme": "light",
+        "metrics": {
+          "csv": {
+            "width": 986,
+            "height": 682,
+            "overlayBackground": "rgba(237, 244, 247, 0.1)",
+            "backdropFilter": "none"
+          },
+          "piece": {
+            "width": 1010,
+            "height": 706,
+            "overlayBackground": "rgba(237, 244, 247, 0.1)",
+            "backdropFilter": "none"
+          }
+        },
+        "blockedMutations": [],
+        "pageErrors": []
+      },
+      {
+        "viewport": {
+          "width": 1020,
+          "height": 716
+        },
+        "theme": "dark",
+        "metrics": {
+          "csv": {
+            "width": 988,
+            "height": 684,
+            "overlayBackground": "rgba(5, 15, 23, 0.18)",
+            "backdropFilter": "none"
+          },
+          "piece": {
+            "width": 1012,
+            "height": 708,
+            "overlayBackground": "rgba(5, 15, 23, 0.18)",
+            "backdropFilter": "none"
+          }
+        },
+        "blockedMutations": [],
+        "pageErrors": []
+      },
+      {
+        "viewport": {
+          "width": 1020,
+          "height": 716
+        },
+        "theme": "light",
+        "metrics": {
+          "csv": {
+            "width": 988,
+            "height": 684,
+            "overlayBackground": "rgba(237, 244, 247, 0.1)",
+            "backdropFilter": "none"
+          },
+          "piece": {
+            "width": 1012,
+            "height": 708,
+            "overlayBackground": "rgba(237, 244, 247, 0.1)",
+            "backdropFilter": "none"
+          }
+        },
+        "blockedMutations": [],
+        "pageErrors": []
+      },
+      {
+        "viewport": {
+          "width": 1256,
+          "height": 764
+        },
+        "theme": "dark",
+        "metrics": {
+          "csv": {
+            "width": 1000,
+            "height": 697.09375,
+            "overlayBackground": "rgba(5, 15, 23, 0.18)",
+            "backdropFilter": "none"
+          },
+          "piece": {
+            "width": 1020,
+            "height": 710,
+            "overlayBackground": "rgba(5, 15, 23, 0.18)",
+            "backdropFilter": "none"
+          }
+        },
+        "blockedMutations": [],
+        "pageErrors": []
+      },
+      {
+        "viewport": {
+          "width": 1256,
+          "height": 764
+        },
+        "theme": "light",
+        "metrics": {
+          "csv": {
+            "width": 1000,
+            "height": 697.09375,
+            "overlayBackground": "rgba(237, 244, 247, 0.1)",
+            "backdropFilter": "none"
+          },
+          "piece": {
+            "width": 1020,
+            "height": 710,
+            "overlayBackground": "rgba(237, 244, 247, 0.1)",
+            "backdropFilter": "none"
+          }
+        },
+        "blockedMutations": [],
+        "pageErrors": []
+      },
+      {
+        "viewport": {
+          "width": 1440,
+          "height": 1000
+        },
+        "theme": "dark",
+        "metrics": {
+          "csv": {
+            "width": 1000,
+            "height": 697.09375,
+            "overlayBackground": "rgba(5, 15, 23, 0.18)",
+            "backdropFilter": "none"
+          },
+          "piece": {
+            "width": 1020,
+            "height": 710,
+            "overlayBackground": "rgba(5, 15, 23, 0.18)",
+            "backdropFilter": "none"
+          }
+        },
+        "blockedMutations": [],
+        "pageErrors": []
+      },
+      {
+        "viewport": {
+          "width": 1440,
+          "height": 1000
+        },
+        "theme": "light",
+        "metrics": {
+          "csv": {
+            "width": 1000,
+            "height": 697.09375,
+            "overlayBackground": "rgba(237, 244, 247, 0.1)",
+            "backdropFilter": "none"
+          },
+          "piece": {
+            "width": 1020,
+            "height": 710,
+            "overlayBackground": "rgba(237, 244, 247, 0.1)",
+            "backdropFilter": "none"
+          },
+          "searchPiece": {
+            "width": 1020,
+            "height": 710,
+            "overlayBackground": "rgba(237, 244, 247, 0.1)",
+            "backdropFilter": "none"
+          }
+        },
+        "blockedMutations": [],
+        "pageErrors": []
+      },
+      {
+        "viewport": {
+          "width": 390,
+          "height": 1000
+        },
+        "theme": "dark",
+        "metrics": {
+          "csv": {
+            "width": 374,
+            "height": 984,
+            "overlayBackground": "rgba(5, 15, 23, 0.18)",
+            "backdropFilter": "none"
+          },
+          "piece": {
+            "width": 374,
+            "height": 984,
+            "overlayBackground": "rgba(5, 15, 23, 0.18)",
+            "backdropFilter": "none"
+          },
+          "searchPiece": {
+            "width": 374,
+            "height": 984,
+            "overlayBackground": "rgba(5, 15, 23, 0.18)",
+            "backdropFilter": "none"
+          }
+        },
+        "blockedMutations": [],
+        "pageErrors": []
+      },
+      {
+        "viewport": {
+          "width": 390,
+          "height": 1000
+        },
+        "theme": "light",
+        "metrics": {
+          "csv": {
+            "width": 374,
+            "height": 984,
+            "overlayBackground": "rgba(237, 244, 247, 0.1)",
+            "backdropFilter": "none"
+          },
+          "piece": {
+            "width": 374,
+            "height": 984,
+            "overlayBackground": "rgba(237, 244, 247, 0.1)",
+            "backdropFilter": "none"
+          }
+        },
+        "blockedMutations": [],
+        "pageErrors": []
+      }
+    ]
+  },
+  "checks": {
+    "targetedESLint": "passed",
+    "scopedDiffCheck": "passed",
+    "manualVisualReview": "desktop, exact reference viewports, light/dark, mobile content/footer/confirmation",
+    "sharedPrimitiveChanged": false
+  },
+  "frozenHistorySearch": {
+    "src/pages/PromobIntegration.jsx": {
+      "current": "f23f1cc34e29ebc10ba8de7b3f7fdbf53dfe0d3b5612ce1f3ab655667f3d4843",
+      "previous": "f23f1cc34e29ebc10ba8de7b3f7fdbf53dfe0d3b5612ce1f3ab655667f3d4843",
+      "unchanged": true
+    },
+    "src/pages/Traceability.jsx": {
+      "current": "31155702be63226b3a6b0b81638c4111a3098365c1806922e289f8406475aead",
+      "previous": "31155702be63226b3a6b0b81638c4111a3098365c1806922e289f8406475aead",
+      "unchanged": true
+    },
+    "src/pages/PcpImportHistoryPage.jsx": {
+      "current": "9c9875f85ab6758923a0a4a4434b1f5ba2809dbe6be07a59de8969a6dd97f92b",
+      "previous": "9c9875f85ab6758923a0a4a4434b1f5ba2809dbe6be07a59de8969a6dd97f92b",
+      "unchanged": true
+    },
+    "src/components/traceability/LotSearch.jsx": {
+      "current": "2eda15bab4d6ab80534c56bdd5479da2e5b833676ab33fbd4a92e4056434f7b6",
+      "previous": "2eda15bab4d6ab80534c56bdd5479da2e5b833676ab33fbd4a92e4056434f7b6",
+      "unchanged": true
+    },
+    "src/components/promob/OriginalPcpDrawingThumbnail.jsx": {
+      "current": "bd7cf508563d51718093f75b42064eb26bf8504120376c4477ff3f148c1818bc",
+      "previous": "bd7cf508563d51718093f75b42064eb26bf8504120376c4477ff3f148c1818bc",
+      "unchanged": true
+    },
+    "src/styles/block2-history-search.css": {
+      "current": "b1c58430676bc01d93054db89688d4a147d4c533753b90837c26fbd2f9e7c104",
+      "previous": "b1c58430676bc01d93054db89688d4a147d4c533753b90837c26fbd2f9e7c104",
+      "unchanged": true
+    }
+  },
+  "otherUnchangedSources": {
+    "src/pages/OrderConsultation.jsx": true,
+    "src/components/consultation/ExternalPackagingPanel.jsx": true,
+    "src/components/consultation/ExternalPackagingPanel.test.jsx": true,
+    "src/components/ui/dialog.jsx": true
+  },
+  "sourceHashes": {
+    "src/components/consultation/ConsultationPieceDetailContent.jsx": "012ee88bfddcd03cec16d5dae4833090a3b45ca908bb2894c9aa25c19ae2b322",
+    "src/components/consultation/consultation-reference-modals.css": "fa1c5151b0880ae5c120d7c0b37a08b4bde8a14d3f9afd960345ac78749a68ee",
+    "src/components/consultation/PieceDrawingPreview.jsx": "251ea5311000a1b5754f1fcca75c5348a6186dc23e048bd7f0502bbe71896069",
+    "src/components/traceability/MesAlertFullDetailDialog.jsx": "ddba2771dd74843fd48ed1e574fe9f9be75361cdc20b015bef6312fe9cd30adb",
+    "src/components/consultation/PieceDrawingPreview.test.jsx": "926c456dadf8f27f1fd314d87ccc4158fcd1f84f14f81f2c01704ea0978e2c7e",
+    "src/components/traceability/MesAlertFullDetailDialog.test.jsx": "7bbf8f9b06e0c2df2a6f6dc6c1dfd928175508cd81b06d2edede17cb134a67df",
+    "tests/e2e/consultation-block2-modals.spec.js": "5bf854b7e671411eaf40809a053fb597f320f376b6542ede34b9eac4e6bb749f"
+  },
+  "business": {
+    "remoteMutations": 0,
+    "replacementRequestsInBrowser": 0,
+    "requestContractValidatedWithUnitMocks": true,
+    "newAPIs": 0,
+    "sqlChanges": 0,
+    "commits": 0,
+    "pushes": 0,
+    "deployments": 0,
+    "paidInfrastructure": 0
+  },
+  "server": {
+    "ownedPort": 4202,
+    "stopped": true
+  },
+  "limits": [
+    "No manufacturing holes, timestamps or identifiers fabricated.",
+    "Unofficial fallback warning always visible; original drawing remains first choice.",
+    "Existing server replacement permission uses production or quality capability and authorized route visibility.",
+    "Initial legacy timeouts are preserved; isolated sequential resumption passed all 13 without code, assertion or timeout changes."
+  ],
+  "legacyIsolationCompletedAt": "2026-11-02T20:30:40.264353+00:00",
+  "allTargetedDistinctTests": {
+    "files": 4,
+    "passed": 44,
+    "total": 44,
+    "evidence": "31 component tests plus 13 legacy page tests in isolated sequential resumption"
+  }
+}

@@ -1,0 +1,322 @@
+{
+  "created_at": "2026-11-02T17:57:23.286645+00:00",
+  "references": [
+    {
+      "path": "reference-2.png",
+      "bytes": 1134912,
+      "sha256": "92556606673fd02521cb6397b74266b85ee681a0f004ca241f25b0ce4ce882eb",
+      "width": 1282,
+      "height": 746
+    },
+    {
+      "path": "reference-3.png",
+      "bytes": 1131570,
+      "sha256": "aff5c3f3298418b81b5ee3d6450dd194800d075d11d0d501a116c493ab9588bf",
+      "width": 1282,
+      "height": 746
+    }
+  ],
+  "sources": [
+    {
+      "path": "src/pages/PromobIntegration.jsx",
+      "bytes": 78838,
+      "sha256": "f23f1cc34e29ebc10ba8de7b3f7fdbf53dfe0d3b5612ce1f3ab655667f3d4843"
+    },
+    {
+      "path": "src/pages/PcpImportHistoryPage.jsx",
+      "bytes": 282,
+      "sha256": "9c9875f85ab6758923a0a4a4434b1f5ba2809dbe6be07a59de8969a6dd97f92b"
+    },
+    {
+      "path": "src/pages/Traceability.jsx",
+      "bytes": 11447,
+      "sha256": "31155702be63226b3a6b0b81638c4111a3098365c1806922e289f8406475aead"
+    },
+    {
+      "path": "src/components/traceability/LotSearch.jsx",
+      "bytes": 15824,
+      "sha256": "2eda15bab4d6ab80534c56bdd5479da2e5b833676ab33fbd4a92e4056434f7b6"
+    },
+    {
+      "path": "src/components/promob/OriginalPcpDrawingThumbnail.jsx",
+      "bytes": 4011,
+      "sha256": "bd7cf508563d51718093f75b42064eb26bf8504120376c4477ff3f148c1818bc"
+    },
+    {
+      "path": "src/styles/block2-history-search.css",
+      "bytes": 18485,
+      "sha256": "b1c58430676bc01d93054db89688d4a147d4c533753b90837c26fbd2f9e7c104"
+    },
+    {
+      "path": "src/lib/traceabilityPieceSearch.js",
+      "bytes": 7094,
+      "sha256": "a7f54c6fe52350b827e10a4178268b5c7e742e2d8f4bcc39bebbab65d2eaf4e5"
+    },
+    {
+      "path": "src/components/traceability/LotSearch.test.jsx",
+      "bytes": 9596,
+      "sha256": "76c3a0a857459f35224738d66322a96c6662320657daf077cddf62d7ed00d5b8"
+    },
+    {
+      "path": "src/components/promob/OriginalPcpDrawingThumbnail.test.jsx",
+      "bytes": 3367,
+      "sha256": "754017b6963e600de88873568645d793ade9505551aaa47baf9977c8eb8cb2bd"
+    },
+    {
+      "path": "src/pages/PromobIntegration.admin-completion.test.jsx",
+      "bytes": 5091,
+      "sha256": "3408b018fc4c5e3c7bc8e4b32f6187729203b77ae56c8101d8a045e75952ca1c"
+    },
+    {
+      "path": "src/pages/PromobIntegration.deletion.test.jsx",
+      "bytes": 15280,
+      "sha256": "ca29234123a6d397bab58efb885f7a032276947008a576bd25956110a206b958"
+    },
+    {
+      "path": "tests/e2e/block2-history-search.spec.js",
+      "bytes": 8695,
+      "sha256": "da49af55e721d1c4d157ab1110d65363e8c260e5b2219d710a9e9d10e2690a9e"
+    },
+    {
+      "path": "tests/e2e/design-operations-fixture.js",
+      "bytes": 4783,
+      "sha256": "ffa7ddbf74abeda7a3a8952f8291ca6831b572a99b5e64499160d3eca52b055e"
+    },
+    {
+      "path": "tests/e2e/page-interactivity-fixture.js",
+      "bytes": 8186,
+      "sha256": "c2bbdb24bb3087a7bc5f8711e27248a30416c0d6de46d698011591bfd049bc96"
+    },
+    {
+      "path": "tests/e2e/pcp-fixture.js",
+      "bytes": 11284,
+      "sha256": "378a5aa01011496d8347ba1ef223c87a07a3cce911a6d84eec0bdf8d97040730"
+    },
+    {
+      "path": "src/App.jsx",
+      "bytes": 14188,
+      "sha256": "3c197a9adf6a6ab2505cf753e1d5b59cc62715ac82685f288499ac9bf518c7bf"
+    },
+    {
+      "path": "src/config/appRoutes.js",
+      "bytes": 37504,
+      "sha256": "0f71eac82f89182967c20f4abca738f6d59189f23e7c7446bc4999d2d4de85b2"
+    }
+  ],
+  "evidence": [
+    {
+      "path": "docs/design-block2/history-search/README.md",
+      "bytes": 8405,
+      "sha256": "9633b6c3eb22b4e4bc3bfba223ec199beaae7419229fc036518c06c521ee55cf"
+    },
+    {
+      "path": "docs/design-block2/history-search/after/history-1440-dark.png",
+      "bytes": 245995,
+      "sha256": "5588dd57f7213a9887e50205f716d4f1783d3eae694bc36c732b4098b42f437f",
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "path": "docs/design-block2/history-search/after/history-1440-light.png",
+      "bytes": 293453,
+      "sha256": "d8ffc9b64809b5d2c884f8c7204f950a287c8b98bbeb1a540e1e4e35a8fbcef2",
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "path": "docs/design-block2/history-search/after/history-390-dark-actions.png",
+      "bytes": 65905,
+      "sha256": "d9d131b692fa9830f7293ea9f35ed2d807a581425c8a5db04af6c3c8b8313d2c",
+      "width": 390,
+      "height": 844
+    },
+    {
+      "path": "docs/design-block2/history-search/after/history-390-dark.png",
+      "bytes": 98543,
+      "sha256": "b228e093ff148ddbd92b74533cdd8bb40173e7c67cbd6b8ad505b94b4b008da8",
+      "width": 390,
+      "height": 844
+    },
+    {
+      "path": "docs/design-block2/history-search/after/history-390-light-actions.png",
+      "bytes": 67648,
+      "sha256": "483b840b7f47c13a980f64505e11a6a3db3bea022ef89f4ca41f30553bcdedd9",
+      "width": 390,
+      "height": 844
+    },
+    {
+      "path": "docs/design-block2/history-search/after/history-390-light.png",
+      "bytes": 98587,
+      "sha256": "8049d042faa6300f4092386633fb6a001b5b13deb19a6ddfc89704f15f8be250",
+      "width": 390,
+      "height": 844
+    },
+    {
+      "path": "docs/design-block2/history-search/after/receipt-1440-dark.json",
+      "bytes": 1563,
+      "sha256": "ac78926a431e810e4dcc9fa78fffc74567003d25c56f9a8f4bf5401480b492ff"
+    },
+    {
+      "path": "docs/design-block2/history-search/after/receipt-1440-light.json",
+      "bytes": 1564,
+      "sha256": "13a579b500d6575880070d8bac70c3529ea1ceebdcf6cf093d4f22891aa15a3b"
+    },
+    {
+      "path": "docs/design-block2/history-search/after/receipt-390-dark.json",
+      "bytes": 1217,
+      "sha256": "6e1e5a536fb9995501b04c346e1b28d5ebe790989a2891d0927c686cded2515b"
+    },
+    {
+      "path": "docs/design-block2/history-search/after/receipt-390-light.json",
+      "bytes": 1218,
+      "sha256": "d85e9f76c8bdf666b79d18835030e496a0fb30812c6a61d300657052df035dad"
+    },
+    {
+      "path": "docs/design-block2/history-search/after/search-1440-dark.png",
+      "bytes": 233703,
+      "sha256": "25a895662e1c0771c93f503807c7ed388a2dc94706e1ff1782bd3015fa9a3d8d",
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "path": "docs/design-block2/history-search/after/search-1440-light.png",
+      "bytes": 322553,
+      "sha256": "6f24342898a4ed9a8a2f779a1294761f6193553af20560b687726d8ffdbba7e5",
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "path": "docs/design-block2/history-search/after/search-390-dark-route-actions.png",
+      "bytes": 67214,
+      "sha256": "2660e5db2a7c7d4411bbdfafb636294c1e5300952c80f6e404d90261b470d0d6",
+      "width": 390,
+      "height": 844
+    },
+    {
+      "path": "docs/design-block2/history-search/after/search-390-dark.png",
+      "bytes": 70958,
+      "sha256": "aab2d5daf29566d41201a67a81d6807735ce30c1cdd39dfe6d827fadffcb0b3f",
+      "width": 390,
+      "height": 844
+    },
+    {
+      "path": "docs/design-block2/history-search/after/search-390-light-route-actions.png",
+      "bytes": 71741,
+      "sha256": "0c0ff1bb022337d9f08d03a775197ba8533fb06d14cb654a700448005abed063",
+      "width": 390,
+      "height": 844
+    },
+    {
+      "path": "docs/design-block2/history-search/after/search-390-light.png",
+      "bytes": 75994,
+      "sha256": "c5cd20f7a9ec0a8d09c366ddf4d0b79eea68befd63c39a58bdc5cd2d49b48cf4",
+      "width": 390,
+      "height": 844
+    },
+    {
+      "path": "docs/design-block2/history-search/after-originals/history-1440-light.png",
+      "bytes": 292798,
+      "sha256": "699c375e7d73f75d6db56e7115ae8c26374ea65425622a44506f18f5500e5f2e",
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "path": "docs/design-block2/history-search/after-originals/receipt-1440-light.json",
+      "bytes": 1564,
+      "sha256": "3e16f3be2fa6e0d3a083a7a7e38747c67a3f7caed1f1445083a23080f1cd65f2"
+    },
+    {
+      "path": "docs/design-block2/history-search/after-originals/search-1440-light.png",
+      "bytes": 304993,
+      "sha256": "99d2ee3393ebd313b718a568844a8f177867b20fa269c18b3b23eaf2bf278695",
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "path": "docs/design-block2/history-search/before/history-1440-dark.png",
+      "bytes": 196069,
+      "sha256": "39e27525a9226fe99f90bae076966f9791150195ecf0673270002b87235516fc",
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "path": "docs/design-block2/history-search/before/history-1440-light.png",
+      "bytes": 194231,
+      "sha256": "af0abc11dbb2b969512129df13b1a8d5372b67dc7aa5c80d9257ac62b9e1499d",
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "path": "docs/design-block2/history-search/before/history-390-dark.png",
+      "bytes": 62480,
+      "sha256": "7d1a3346917711280b7cd0191bbb747aadff77e0fefd2d37c0c2e0e64e37c4b9",
+      "width": 390,
+      "height": 844
+    },
+    {
+      "path": "docs/design-block2/history-search/before/history-390-light.png",
+      "bytes": 60769,
+      "sha256": "816b855321b73e938a6e6c7b8492851e34b27fe611a5b478071e0109cfba889e",
+      "width": 390,
+      "height": 844
+    },
+    {
+      "path": "docs/design-block2/history-search/before/receipt-1440-dark.json",
+      "bytes": 526,
+      "sha256": "9f00586226183deebe1844897764c261d20133701a57f40dabc93003e8a17da2"
+    },
+    {
+      "path": "docs/design-block2/history-search/before/receipt-1440-light.json",
+      "bytes": 527,
+      "sha256": "f7ce295c4bbfe2a9f1c0b7d5a173055dd21b0f2fd9fd911e2157da22c214340e"
+    },
+    {
+      "path": "docs/design-block2/history-search/before/receipt-390-dark.json",
+      "bytes": 525,
+      "sha256": "05a23158bfef92a0647fa963d2db1c5e2a0688a85e0307dbd3687c5dbfb16003"
+    },
+    {
+      "path": "docs/design-block2/history-search/before/receipt-390-light.json",
+      "bytes": 526,
+      "sha256": "6e7c153250050373cbc7dbfca2acbc8d59a00fba7db1726ab2280ecece999dbb"
+    },
+    {
+      "path": "docs/design-block2/history-search/before/search-1440-dark.png",
+      "bytes": 205552,
+      "sha256": "c31cd49558ee577cdc6e4b240562c893d8c75fb48ef3d648bfcd261dbae7981f",
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "path": "docs/design-block2/history-search/before/search-1440-light.png",
+      "bytes": 202182,
+      "sha256": "50395d6d5b4f4f54b51357e7a31bef0c882201fbd0df09226aef37e80aada2ce",
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "path": "docs/design-block2/history-search/before/search-390-dark.png",
+      "bytes": 68283,
+      "sha256": "8e5f3afebb2049918ece392f9697693a8bfa17a7d74d19b2f9971f0968e56c06",
+      "width": 390,
+      "height": 844
+    },
+    {
+      "path": "docs/design-block2/history-search/before/search-390-light.png",
+      "bytes": 66490,
+      "sha256": "1c359fd4300e5cf04f6cc96be9e53755a05936c8eafc10f5993ae047ff17a232",
+      "width": 390,
+      "height": 844
+    },
+    {
+      "path": "docs/design-block2/history-search/verification/results.json",
+      "bytes": 1761,
+      "sha256": "f106363a17decde0f3e948cfba4d96587b60996d8648bb0d40b9c6f744144813"
+    },
+    {
+      "path": "docs/design-block2/history-search/verification/vitest-final.log",
+      "bytes": 13544,
+      "sha256": "cc199e8cd9745547ad64d62b10f82cc3d0f7f552f86f5ea65c1b3e7581ffa6ad"
+    }
+  ]
+}
