@@ -657,11 +657,33 @@ for (const width of [390, 1280, 1586])
       .getByRole('button', { name: 'Novo Operador', exact: true })
       .click();
     await expect(page.getByLabel('Nome Completo')).toBeVisible();
-    const form = await page.getByTestId('operator-form').boundingBox();
-    expect(form.width).toBeLessThanOrEqual(580);
+    const editor = page.getByTestId('operator-form');
+    const form = await editor.boundingBox();
+    // The reference layout intentionally groups the form in two desktop
+    // columns. Keep its 1024px cap and viewport clearance instead of restoring
+    // the former 580px single-column presentation.
+    expect(form.width).toBeLessThanOrEqual(Math.min(1024, width - 32));
+    expect(form.x).toBeGreaterThanOrEqual(16);
+    expect(form.x + form.width).toBeLessThanOrEqual(width - 16);
     expect(form.height).toBeLessThanOrEqual(
       (width === 390 ? 844 : 1050) * 0.88 + 1,
     );
+    const fields = [
+      'Nome Completo', 'Login Único', 'PIN de acesso', 'Turno Padrão',
+      'Horário Início', 'Horário Fim', 'Célula Principal', 'Máquina Principal',
+    ];
+    for (const name of fields) {
+      const field = editor.getByLabel(name, { exact: true });
+      await field.scrollIntoViewIfNeeded();
+      await expect(field).toBeInViewport();
+    }
+    const permission = editor.getByRole('checkbox', { name: /Liberação para reposição/ });
+    await permission.scrollIntoViewIfNeeded();
+    await expect(permission).toBeInViewport();
+    for (const name of ['Cancelar', 'Salvar Alterações']) {
+      await expect(editor.getByRole('button', { name, exact: true })).toBeInViewport();
+    }
+    expect(await editor.locator('form').evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
     await page.getByLabel('Célula Principal').selectOption('cell-bordo');
     await page.getByLabel('Máquina Principal').selectOption('machine-bordo');
     await page.getByRole('button', { name: 'Cancelar', exact: true }).click();

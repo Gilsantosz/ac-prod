@@ -80,7 +80,19 @@ test('fecha ao escolher uma página mesmo com o cursor sobre o rail, inclusive n
     await expect.poll(async () => (await sidebarSlot(page).boundingBox()).width).toBe(64);
     await page.waitForTimeout(250);
     await expect.poll(async () => (await sidebarSlot(page).boundingBox()).width).toBe(64);
-    expect((await page.getByTestId('app-content').boundingBox()).y).toBe(0);
+    const topbar = page.locator('.lf-workspace-topbar');
+    await expect(topbar).toBeVisible();
+    await expect(topbar.getByText('Setores', { exact: true })).toBeVisible();
+    const header = await topbar.boundingBox();
+    const content = await page.getByTestId('app-content').boundingBox();
+    expect((await sidebarSlot(page).boundingBox()).y).toBe(0);
+    expect(header.y).toBe(0);
+    expect(header.height).toBe(56);
+    expect(content.y).toBe(header.y + header.height);
+    expect(content.x).toBe(header.x);
+    expect(content.width).toBe(header.width);
+    await expect(sidebar.getByLabel('Trocar setor')).toBeEnabled();
+    await expect(sidebar.getByLabel('Trocar setor')).toHaveValue(LSM);
   }
 });
 

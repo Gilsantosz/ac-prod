@@ -46,6 +46,9 @@ Browser Chrome real, com fixtures e rede de escrita bloqueada:
 - CSV: dois cenários, 1280 px claro e 390 px escuro; arquivo sintético, colunas, declaração, progresso, controles e rolagem. Nenhuma prévia ou relatório foi aplicado.
 - Copilot: três tamanhos, modal acima do chat, painel dentro da tela e estado conservado ao cancelar outro modal.
 - Smoke global de tema: 28 cenários aprovados após atualização das asserções ao novo visual. Verifica superfícies planas/12 px/ação cobalto no workspace e tokens/gradiente originais nos portais existentes, contraste mínimo 4,5:1, cores semânticas, navegação, persistência e sincronização entre abas. O primeiro check remoto ainda exigia o gradiente antigo nos cards; a correção foi restrita ao script de validação.
+- Os testes existentes de navegação agora verificam conteúdo abaixo do novo cabeçalho desktop de 56 px, sidebar no topo, seletor habilitado e quiosque sem shell; dois cenários afetados passaram localmente. O formulário de operador agora é verificado pelo limite novo de 1024 px, margens, altura, acesso a todos os campos e rodapé; três tamanhos passaram. As asserções anteriores de y=0 e largura máxima de 580 px pertenciam à disposição substituída. Nenhum handler de produto mudou para corrigir essas verificações.
+
+O workflow de isolamento distribui a mesma suíte em quatro shards, com um worker em cada e dependência da prova de fronteiras. A listagem completa foi comparada com a união das quatro partes, sem perda ou duplicata (`validation/browser-shards.json`). A suíte paginada continua separada no shard 1. Timeouts, retries e gate da conclusão de todo o workflow foram mantidos; o sucesso de dois grupos não libera o gate se outro falhar.
 
 Capturas em `evidence/` representam dados sintéticos locais. Publicação, estado do banco e artefato servido são evidências independentes. Esta tarefa não retoma o ensaio de 200 sessões nem valida carga de produção.
 

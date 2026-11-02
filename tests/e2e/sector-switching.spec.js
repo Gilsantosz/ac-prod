@@ -145,7 +145,16 @@ test('seletor permanece disponível na navegação, no quiosque e no celular', a
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('operadores');
   expect((await page.getByTestId('desktop-sidebar-slot').boundingBox()).y).toBe(0);
-  expect((await page.getByTestId('app-content').boundingBox()).y).toBe(0);
+  const desktopHeader = page.locator('.lf-workspace-topbar');
+  await expect(desktopHeader).toBeVisible();
+  const headerBounds = await desktopHeader.boundingBox();
+  const contentBounds = await page.getByTestId('app-content').boundingBox();
+  expect(headerBounds.y).toBe(0);
+  expect(headerBounds.height).toBe(56);
+  expect(contentBounds.y).toBe(headerBounds.y + headerBounds.height);
+  expect(contentBounds.x).toBe(headerBounds.x);
+  expect(contentBounds.width).toBe(headerBounds.width);
+  await expect(page.getByRole('complementary', { name: 'Navegação principal' }).getByLabel('Trocar setor')).toBeEnabled();
   await page.screenshot({ path: 'tmp/sector-layout-desktop.png' });
   for (const route of ['resumo-diario', 'celulas-metas', 'gamificacao', 'relatorios', 'rastreabilidade', 'alertas-mes', 'reposicao/posto']) {
     await page.goto(route);
@@ -157,6 +166,10 @@ test('seletor permanece disponível na navegação, no quiosque e no celular', a
   await expect(tvSector).toHaveCount(1);
   await expect(tvSector).toBeVisible();
   await expect(tvSector).toHaveValue(CS);
+  await expect(desktopHeader).toHaveCount(0);
+  // The dedicated TV route renders outside AppLayout entirely.
+  await expect(page.getByTestId('app-content')).toHaveCount(0);
+  await expect(page.getByTestId('desktop-sidebar-slot')).toHaveCount(0);
   await expect(page.getByLabel('Trocar setor')).toHaveCount(0);
   await expect(page.getByTestId('tv-brand-heading')).toHaveText('CS');
   await tvSector.selectOption(LSM);
@@ -184,6 +197,7 @@ test('seletor permanece disponível na navegação, no quiosque e no celular', a
   expect(bounds.x).toBeGreaterThanOrEqual(0);
   expect(bounds.x + bounds.width).toBeLessThanOrEqual(390);
   expect((await page.getByRole('banner').boundingBox()).y).toBe(0);
+  await expect(desktopHeader).toHaveCount(0);
   expect((await page.getByTestId('app-content').boundingBox()).y).toBe(64);
   await page.screenshot({ path: 'tmp/sector-layout-mobile.png' });
   const cellRequests = state.requests.filter((r) => r.path.endsWith('/cells'));
