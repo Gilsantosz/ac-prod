@@ -54,8 +54,9 @@ jobs:
     timeout-minutes: 25
     strategy:
       fail-fast: false
+      max-parallel: 4
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v6
         with:
@@ -72,7 +73,7 @@ jobs:
           VITE_SUPABASE_URL: https://uozuzdfvnufsjsonswag.supabase.co
           VITE_SUPABASE_ANON_KEY: public-e2e-test-only
       - name: Browser regression with production feature flags off
-        run: npx playwright test --workers=1 --shard=${{ matrix.shard }}/2 --grep-invert 'consulta paginada'
+        run: npx playwright test --workers=1 --shard=${{ matrix.shard }}/4 --grep-invert 'consulta paginada'
         env:
           VITE_SUPABASE_URL: https://uozuzdfvnufsjsonswag.supabase.co
           VITE_SUPABASE_ANON_KEY: public-e2e-test-only

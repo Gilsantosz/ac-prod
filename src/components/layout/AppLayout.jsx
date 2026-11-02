@@ -51,6 +51,8 @@ function AppShell() {
   const groups = useMemo(() => buildSidebarGroups(user, search), [user, search]);
   const activePath = activeSidebarPath(location.pathname);
   const activeGroup = allGroups.find(group => group.items.some(item => item.path === activePath))?.key;
+  const activePage = allGroups.flatMap(group => group.items).find(item => item.path === activePath);
+  const currentGroup = allGroups.find(group => group.key === activeGroup);
   const userId = user?.id || null;
   const initialPreferences = useCallback(() => ({
     ...readSidebarPreferences(userId),
@@ -182,7 +184,7 @@ function AppShell() {
 
   return (
     <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-      <div className="relative flex h-[100dvh] w-full overflow-clip bg-background">
+      <div className="leoflow-workspace relative flex h-[100dvh] w-full overflow-clip bg-background" data-theme={theme}>
         {!kiosk && desktopNavigation && (
           <div className={cn('relative z-30 hidden h-full shrink-0 md:block', expanded ? 'w-[296px]' : 'w-[64px]')} data-testid="desktop-sidebar-slot">
             <aside
@@ -203,11 +205,11 @@ function AppShell() {
               onKeyDown={event => {
                 if (event.key === 'Escape' && !search && !profileOpen) { event.preventDefault(); closeAfterNavigate(); }
               }}
-              className="relative flex h-full w-full flex-col overflow-hidden border-r border-border/70 bg-card shadow-sm"
+              className="leoflow-navigation relative flex h-full w-full flex-col overflow-hidden border-r border-border/70 bg-card shadow-sm"
             >
               <Link to="/" onClick={closeAfterNavigate} title="Leo Flow" aria-label="Leo Flow" className={cn('flex h-[72px] shrink-0 items-center gap-3 border-b border-border/60 transition-colors hover:bg-secondary/50', expanded ? 'px-5' : 'justify-center')}>
                 <NavigationLogo />
-                {expanded && <span className="whitespace-nowrap font-display text-[23px] font-extrabold tracking-tight">LeoFlow</span>}
+                {expanded && <span className="lf-wordmark whitespace-nowrap font-display text-[23px] font-extrabold tracking-tight">Leo<span>Flow</span></span>}
               </Link>
               <div className={cn('flex h-[72px] shrink-0 items-center', expanded ? 'px-4' : 'justify-center')}>
                 <SectorSwitcher compact sidebar iconOnly={!expanded} />
@@ -224,6 +226,15 @@ function AppShell() {
         )}
 
         <div className={cn('flex min-h-0 min-w-0 flex-1 flex-col overflow-clip', kiosk && 'w-full')}>
+          {!kiosk && desktopNavigation && (
+            <header className="lf-workspace-topbar flex h-14 shrink-0 items-center justify-between gap-4 border-b border-border/70 px-6">
+              <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+                <span className="shrink-0 font-medium">{currentGroup?.label || 'Seu espaço de produção'}</span>
+                {activePage && <><ChevronRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0" /><span className="truncate font-semibold text-foreground">{activePage.sidebarLabel || activePage.label}</span></>}
+              </div>
+              <span className="shrink-0 text-[11px] text-muted-foreground">Leo Sob Medidas</span>
+            </header>
+          )}
           {!kiosk && !desktopNavigation && (
             <header className="relative z-20 flex h-16 shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-card px-3">
               <div className="flex min-w-0 items-center gap-2">
@@ -240,12 +251,12 @@ function AppShell() {
           {!kiosk && !desktopNavigation && (
             <SheetContent side="left" aria-label="Menu móvel" overlayClassName="z-[80]" onEscapeKeyDown={event => {
               if (search) { event.preventDefault(); setSearch(''); }
-            }} className="z-[81] flex h-[100dvh] w-[320px] max-w-[calc(100vw-16px)] flex-col gap-0 overflow-hidden border-border/70 bg-card p-0 sm:max-w-[320px] [&>button]:hidden">
+            }} className="leoflow-navigation z-[81] flex h-[100dvh] w-[320px] max-w-[calc(100vw-16px)] flex-col gap-0 overflow-hidden border-border/70 bg-card p-0 sm:max-w-[320px] [&>button]:hidden">
               <SheetTitle className="sr-only">Menu móvel</SheetTitle>
               <SheetDescription className="sr-only">Escolha uma página, busque no menu ou ajuste suas preferências.</SheetDescription>
               <aside aria-label="Menu móvel" className="flex h-full min-h-0 flex-col">
                 <div className="flex h-[72px] shrink-0 items-center justify-between gap-3 border-b border-border/60 px-5">
-                  <Link to="/" onClick={closeAfterNavigate} aria-label="Leo Flow" className="flex items-center gap-3"><NavigationLogo /><span className="font-display text-[23px] font-extrabold tracking-tight">LeoFlow</span></Link>
+                  <Link to="/" onClick={closeAfterNavigate} aria-label="Leo Flow" className="flex items-center gap-3"><NavigationLogo /><span className="lf-wordmark font-display text-[23px] font-extrabold tracking-tight">Leo<span>Flow</span></span></Link>
                   <SheetClose asChild><button type="button" aria-label="Fechar menu" className="flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground"><X className="h-5 w-5" /></button></SheetClose>
                 </div>
                 <div className="flex h-[72px] shrink-0 items-center px-4"><SectorSwitcher compact sidebar /></div>
@@ -287,7 +298,7 @@ function NavigationGroups({ groups, activePath, activeGroup, openGroups, searchG
     const GroupIcon = GROUP_ICONS[group.key] || LayoutGrid;
     const contentId = 'sidebar-' + surface + '-' + group.key;
     return (
-      <section key={group.key} className="border-b border-border/60 py-1 last:border-0" data-sidebar-group={group.key}>
+      <section key={group.key} className="lf-navigation-group border-b border-border/60 py-1 last:border-0" data-sidebar-group={group.key}>
         <button type="button" aria-label={group.label} aria-expanded={isOpen} aria-controls={contentId} title={!expanded ? group.label : undefined} onClick={() => onToggle(group.key)} className={cn('flex h-9 w-full items-center rounded-lg text-muted-foreground transition-colors hover:bg-secondary/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', expanded ? 'justify-between gap-2 px-3' : 'justify-center', activeGroup === group.key && 'text-primary')}>
           {expanded ? <><span className="whitespace-nowrap text-[10px] font-bold uppercase tracking-[0.075em]">{group.label}</span>{isOpen ? <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0" /> : <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0" />}</> : <GroupIcon aria-hidden="true" className="h-[18px] w-[18px]" />}
         </button>
@@ -295,9 +306,9 @@ function NavigationGroups({ groups, activePath, activeGroup, openGroups, searchG
           {group.items.map(item => {
             const active = item.path === activePath;
             const Icon = item.sidebarIcon || item.icon;
-            return <Link key={item.path} to={item.path} onClick={onNavigate} aria-label={item.label} aria-current={active ? 'page' : undefined} title={!expanded || item.sidebarLabel !== item.label ? item.label : undefined} className={cn('relative flex h-10 items-center gap-3 overflow-hidden rounded-lg text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring', expanded ? 'px-3' : 'justify-center', active ? 'bg-emerald-500/10 font-semibold text-emerald-800 dark:bg-emerald-400/15 dark:text-emerald-200' : 'text-foreground/80 hover:bg-secondary hover:text-foreground')}>
-              {active && <span aria-hidden="true" className="absolute inset-y-1 left-0 w-1 rounded-r-full bg-emerald-700 dark:bg-emerald-400" />}
-              <Icon aria-hidden="true" className={cn('h-5 w-5 shrink-0', active && 'text-emerald-700 dark:text-emerald-300')} />
+            return <Link key={item.path} to={item.path} onClick={onNavigate} aria-label={item.label} aria-current={active ? 'page' : undefined} title={!expanded || item.sidebarLabel !== item.label ? item.label : undefined} className={cn('lf-navigation-link relative flex h-10 items-center gap-3 overflow-hidden rounded-lg text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring', expanded ? 'px-3' : 'justify-center', active ? 'font-semibold text-primary' : 'text-foreground/80 hover:bg-secondary hover:text-foreground')}>
+              {active && <span aria-hidden="true" className="lf-navigation-marker absolute inset-y-2 left-0 w-0.5 rounded-r-full bg-primary" />}
+              <span className="lf-navigation-icon"><Icon aria-hidden="true" className="h-[17px] w-[17px] shrink-0" /></span>
               {expanded && <span className="truncate whitespace-nowrap">{item.sidebarLabel || item.label}</span>}
             </Link>;
           })}
@@ -313,7 +324,7 @@ function NavigationFooter({ user, theme, setTheme, logout, profileOpen, setProfi
     <div data-testid="sidebar-footer" className="flex shrink-0 flex-col gap-1 border-t border-border/70 bg-card p-2">
       <button type="button" role="switch" aria-label="Modo escuro" aria-checked={theme === 'dark'} title={theme === 'dark' ? 'Ativar Modo Claro' : 'Ativar Modo Escuro'} onClick={() => setTheme(value => value === 'dark' ? 'light' : 'dark')} className={cn('flex h-10 w-full items-center gap-3 rounded-lg text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', expanded ? 'px-3' : 'justify-center')}>
         <Moon aria-hidden="true" className="h-5 w-5 shrink-0" />
-        {expanded && <><span className="flex-1 text-left text-xs">Modo escuro</span><span aria-hidden="true" className={cn('relative h-5 w-9 shrink-0 rounded-full transition-colors', theme === 'dark' ? 'bg-emerald-600' : 'bg-muted-foreground/25')}><span className={cn('absolute left-0 top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform', theme === 'dark' ? 'translate-x-[18px]' : 'translate-x-0.5')} /></span></>}
+        {expanded && <><span className="flex-1 text-left text-xs">Modo escuro</span><span aria-hidden="true" className={cn('relative h-5 w-9 shrink-0 rounded-full transition-colors', theme === 'dark' ? 'bg-primary' : 'bg-muted-foreground/25')}><span className={cn('absolute left-0 top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform', theme === 'dark' ? 'translate-x-[18px]' : 'translate-x-0.5')} /></span></>}
       </button>
       <NotificationCenter variant="sidebar" expanded={expanded} onNavigate={onNavigate} />
       {user && (

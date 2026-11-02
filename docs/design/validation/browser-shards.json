@@ -1,0 +1,14 @@
+{
+  "passed": true,
+  "full_suite_count": 162,
+  "shard_counts": [
+    42,
+    46,
+    35,
+    39
+  ],
+  "all_cases_preserved": true,
+  "duplicate_cases": 0,
+  "workers_per_shard": 1,
+  "paging_suite_remains_separate": true
+}

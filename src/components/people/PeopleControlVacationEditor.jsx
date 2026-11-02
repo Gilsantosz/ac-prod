@@ -45,7 +45,7 @@ export default function PeopleControlVacationEditor({ workspace, record, preset,
   };
   const people = (workspace.data?.employees || []).filter(row => row.active !== false || row.id === employeeId);
   const person = people.find(row => row.id === employeeId);
-  return <><Dialog open onOpenChange={open => { if (!open && !saving) onClose(); }}><DialogContent className="people-dialog"><DialogHeader><DialogTitle>{record ? 'Editar agendamento de férias' : 'Agendar férias'}</DialogTitle><DialogDescription>Informe início e dias. Salve o planejamento ou reserve o período na equipe. A aprovação definitiva cabe ao superior.</DialogDescription></DialogHeader>
+  return <><Dialog open onOpenChange={open => { if (!open && !saving) onClose(); }}><DialogContent className="leoflow-design-dialog people-dialog"><DialogHeader><DialogTitle>{record ? 'Editar agendamento de férias' : 'Agendar férias'}</DialogTitle><DialogDescription>Informe início e dias. Salve o planejamento ou reserve o período na equipe. A aprovação definitiva cabe ao superior.</DialogDescription></DialogHeader>
     <form onSubmit={submit} className="space-y-4">
       <fieldset disabled={saving} className="space-y-4">
         <div className="space-y-2">{!record && <><Label htmlFor="control-person-search">Buscar nome ou matrícula</Label><Input id="control-person-search" value={search} onChange={event => setSearch(event.target.value)} /></>}

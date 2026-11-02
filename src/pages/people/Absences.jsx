@@ -83,14 +83,14 @@ function AbsencePage() {
       <div className="people-kpis">
         <PeopleStatCard
           label="Ocorrências cadastradas"
-          value={data.absences?.length}
-          hint="Registros sincronizados do setor"
+          value={workspace.data ? rows.length : null}
+          hint="Nos filtros e na busca selecionados"
         />
         <PeopleStatCard
           label="Afastamentos em aberto"
           value={
             manage
-              ? data.absences?.filter(
+              ? rows.filter(
                   (row) =>
                     row.type === "afastamento" &&
                     !row.ends_at &&
@@ -122,6 +122,11 @@ function AbsencePage() {
         title="Registros de ausência"
         description="A visão operacional omite subcategorias e informações médicas."
         actions={
+          <div className="flex flex-wrap gap-2">
+          <select aria-label="Colaborador da ausência" className="people-field max-w-56" value={filters.employee || ''} onChange={event => filters.setFilters({ employee: event.target.value, operator: '' })}>
+            <option value="">Todos os colaboradores</option>
+            {[...(data.employees || [])].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')).map(person => <option key={person.id} value={person.id}>{person.name}{person.corporate_id ? ` · ${person.corporate_id}` : ''}</option>)}
+          </select>
           <select
             aria-label="Situação da ausência"
             className="people-field max-w-44"
@@ -134,6 +139,7 @@ function AbsencePage() {
             <option value="closed">Encerradas</option>
             <option value="cancelled">Canceladas</option>
           </select>
+          </div>
         }
       >
         <PeopleTable

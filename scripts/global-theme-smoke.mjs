@@ -41,6 +41,18 @@ const route=location.hash.slice(1)||'/';createRoot(document.getElementById('root
 `);
 let server, browser;
 const results = [];
+const appearanceChecks = [];
+function contrastRatio(foreground, background) {
+  const luminance = color => {
+    const channels = color.match(/[\d.]+/g).slice(0, 3).map(Number).map(value => {
+      const normalized = value / 255;
+      return normalized <= .04045 ? normalized / 12.92 : ((normalized + .055) / 1.055) ** 2.4;
+    });
+    return channels[0] * .2126 + channels[1] * .7152 + channels[2] * .0722;
+  };
+  const first = luminance(foreground), second = luminance(background);
+  return (Math.max(first, second) + .05) / (Math.min(first, second) + .05);
+}
 async function appearance(page, dark) {
   await page.evaluate((value) => {
     localStorage.setItem('theme', value);
@@ -69,7 +81,7 @@ try {
     try{res.writeHead(200,{'Content-Type':({'.html':'text/html','.js':'text/javascript','.css':'text/css','.png':'image/png','.svg':'image/svg+xml'})[path.extname(filename)]||'application/octet-stream'});res.end(await readFile(filename));}catch{res.end();}
   });
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-  browser=await chromium.launch();
+  browser=await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined });
   const origin=`http://127.0.0.1:${server.address().port}`;
   for(const width of [390,1280]){
     const context=await browser.newContext({viewport:{width,height:960},reducedMotion:'reduce',serviceWorkers:'block'});
@@ -79,9 +91,36 @@ try {
     await page.goto(origin);await page.getByTestId('shared-card').waitFor();
     for(const dark of [true,false]){
       await appearance(page,dark);
-      const colors=await page.evaluate(()=>{const card=document.querySelector('[data-testid="shared-card"]');const chart=document.querySelector('[data-testid="chart-card"]');const swatch=document.createElement('div');swatch.style.backgroundImage='var(--card-gradient)';document.body.append(swatch);const value={card:getComputedStyle(card).backgroundImage,chart:getComputedStyle(chart).backgroundImage,expected:getComputedStyle(swatch).backgroundImage,scheme:getComputedStyle(document.documentElement).colorScheme};swatch.remove();return value;});
-      if(dark){assert.equal(colors.card,colors.expected);assert.equal(colors.chart,colors.expected);assert.equal(colors.scheme,'dark');assert.equal(await page.getByTestId('legacy-card').evaluate(el=>getComputedStyle(el).backgroundImage),colors.expected);}
-      else{assert.equal(colors.card,'none');assert.notEqual(colors.scheme,'dark');}
+      // Workspace cards deliberately opt into the new flat surfaces. Existing
+      // detail/select portals still inherit the original root theme. Resolve
+      // both references in their actual scopes, then check the fixed contract.
+      const colors=await page.evaluate(()=>{
+        const shell=document.querySelector('.leoflow-workspace');
+        const tokens=element=>Object.fromEntries(['--background','--foreground','--card','--primary','--radius'].map(key=>[key,getComputedStyle(element).getPropertyValue(key).trim()]));
+        const sample=element=>{const style=getComputedStyle(element);return {image:style.backgroundImage,background:style.backgroundColor,text:style.color,radius:style.borderRadius};};
+        const reference=parent=>{const swatch=document.createElement('div');swatch.style.cssText='background-color:hsl(var(--card));background-image:var(--card-gradient);color:hsl(var(--foreground))';parent.append(swatch);const value=sample(swatch);swatch.remove();return value;};
+        const card=document.querySelector('[data-testid="shared-card"]');
+        return {card:sample(card),chart:sample(document.querySelector('[data-testid="chart-card"]')),legacy:sample(document.querySelector('[data-testid="legacy-card"]')),action:sample(document.querySelector('button.bg-primary')),muted:sample(card.querySelector('.text-muted-foreground')),workspace:reference(shell),root:reference(document.body),workspaceBackground:getComputedStyle(shell).backgroundColor,workspaceTokens:tokens(shell),rootTokens:tokens(document.documentElement),scheme:getComputedStyle(document.documentElement).colorScheme};
+      });
+      assert.deepEqual(colors.rootTokens, dark
+        ? {'--background':'240 10% 3.9%','--foreground':'0 0% 98%','--card':'240 10% 6%','--primary':'0 0% 100%','--radius':'1.5rem'}
+        : {'--background':'0 0% 93%','--foreground':'0 0% 0%','--card':'0 0% 100%','--primary':'240 10% 3.9%','--radius':'1.5rem'});
+      assert.equal(colors.root.image,dark?'linear-gradient(135deg, rgb(14, 14, 17) 55%, rgb(25, 33, 52))':'linear-gradient(135deg, rgb(255, 255, 255) 0%, rgb(249, 250, 251) 100%)','Original root gradient token remains unchanged');
+      const portalImage=dark?colors.root.image:'none';
+      assert.equal(colors.workspace.image,'none','Refreshed workspace uses flat surfaces');
+      assert.equal(colors.workspaceBackground,dark?'rgb(16, 29, 37)':'rgb(237, 244, 247)');
+      assert.equal(colors.workspaceTokens['--card'],dark?'202 38% 13%':'0 0% 100%');
+      assert.equal(colors.workspaceTokens['--primary'],'217 100% 52%');
+      assert.equal(colors.workspaceTokens['--radius'],'.75rem');
+      for(const surface of [colors.card,colors.chart,colors.legacy]){
+        assert.equal(surface.image,colors.workspace.image);
+        assert.equal(surface.background,colors.workspace.background);
+        assert.equal(surface.radius,'12px');
+        assert.ok(contrastRatio(surface.text,surface.background)>=4.5,'Workspace surface text contrast');
+      }
+      assert.ok(contrastRatio(colors.muted.text,colors.card.background)>=4.5,'Workspace secondary text contrast');
+      assert.ok(contrastRatio(colors.action.text,colors.action.background)>=4.5,'Primary action text contrast');
+      if(dark)assert.equal(colors.scheme,'dark');else assert.notEqual(colors.scheme,'dark');
       const alert=await page.getByTestId('alert-card').evaluate(el=>{const reference=document.createElement('span');reference.className='bg-amber-500/10 border-amber-500/30';document.body.append(reference);const actual=getComputedStyle(el),expected=getComputedStyle(reference);const value={background:actual.backgroundColor,border:actual.borderTopColor,image:actual.backgroundImage,expectedBackground:expected.backgroundColor,expectedBorder:expected.borderTopColor};reference.remove();return value;});
       assert.equal(alert.background,alert.expectedBackground);assert.equal(alert.border,alert.expectedBorder);assert.equal(alert.image,'none');
       const status=await page.getByTestId('success-badge').evaluate(el=>getComputedStyle(el).color);
@@ -90,9 +129,21 @@ try {
       await capture(page,`components-${width}-${dark?'dark':'light'}`);
       await page.getByRole('button',{name:'Editar cadastro'}).click();await page.getByRole('dialog').waitFor();
       await page.getByLabel('Nome sintético').fill('Teste');
-      if(dark)assert.equal(await page.getByRole('dialog').evaluate(el=>getComputedStyle(el).backgroundImage),colors.expected);
+      const details=await page.getByRole('dialog').evaluate(el=>{const style=getComputedStyle(el);return {image:style.backgroundImage,background:style.backgroundColor,text:style.color,radius:style.borderRadius,tokens:Object.fromEntries(['--background','--foreground','--card','--primary','--radius'].map(key=>[key,style.getPropertyValue(key).trim()])),insideWorkspace:Boolean(el.closest('.leoflow-workspace'))};});
+      assert.equal(details.insideWorkspace,false);
+      assert.deepEqual(details.tokens,colors.rootTokens,'Existing details keep the original core root tokens');
+      assert.equal(details.image,portalImage);
+      assert.equal(details.background,colors.root.background);
+      assert.equal(details.radius,'16px','Existing detail geometry is preserved');
+      assert.ok(contrastRatio(details.text,details.background)>=4.5,'Existing detail text contrast');
+      assert.notEqual(details.tokens['--primary'],colors.workspaceTokens['--primary']);
       await page.getByRole('combobox',{name:'Célula sintética'}).click();await page.getByRole('option',{name:'Embalagem',exact:true}).waitFor();
-      if(dark)assert.equal(await page.getByRole('listbox').evaluate(el=>getComputedStyle(el).backgroundImage),colors.expected);
+      const popup=await page.getByRole('listbox').evaluate(el=>{const style=getComputedStyle(el);return {image:style.backgroundImage,primary:style.getPropertyValue('--primary').trim(),radius:style.getPropertyValue('--radius').trim(),insideWorkspace:Boolean(el.closest('.leoflow-workspace'))};});
+      assert.equal(popup.insideWorkspace,false);
+      assert.equal(popup.primary,colors.rootTokens['--primary']);
+      assert.equal(popup.radius,colors.rootTokens['--radius']);
+      assert.equal(popup.image,portalImage,'Existing select portal retains the original theme surface');
+      appearanceChecks.push({width,theme:dark?'dark':'light',colors,details,popup});
       await capture(page,`portal-select-${width}-${dark?'dark':'light'}`);
       await page.getByRole('option',{name:'Embalagem',exact:true}).click();await page.keyboard.press('Escape');
     }
@@ -110,8 +161,8 @@ try {
     await second.reload();await second.waitForFunction(()=>document.documentElement.classList.contains('dark'));
     assert.deepEqual(errors,[]);await context.close();
   }
-  await writeFile(path.join(artifacts,'results.json'),JSON.stringify({passed:true,scenarios:results.length,results},null,2));
-  console.log('GLOBAL_THEME_PASS',JSON.stringify({scenarios:results.length,portals:true,persistence:true,tabSync:true,legacyCards:true,semanticAlertColors:true}));
+  await writeFile(path.join(artifacts,'results.json'),JSON.stringify({passed:true,scenarios:results.length,results,appearanceChecks},null,2));
+  console.log('GLOBAL_THEME_PASS',JSON.stringify({scenarios:results.length,portals:true,persistence:true,tabSync:true,legacyCards:true,semanticAlertColors:true,scopedWorkspace:true,originalDetails:true,contrast:true}));
 } finally {
   await browser?.close();if(server)await new Promise(resolve=>server.close(resolve));await rm(root,{recursive:true,force:true});
 }

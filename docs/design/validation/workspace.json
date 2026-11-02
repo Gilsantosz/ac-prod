@@ -1,0 +1,138 @@
+[
+  {
+    "width": 390,
+    "theme": "light",
+    "workspace": {
+      "background": "rgb(237, 244, 247)",
+      "card": "rgb(255, 255, 255)",
+      "radius": "12px",
+      "primary": "217 100% 52%",
+      "status": "rgba(245, 158, 11, 0.1)",
+      "accents": [
+        "rgb(10, 104, 255)",
+        "rgb(20, 184, 129)",
+        "rgb(245, 181, 48)",
+        "rgb(155, 109, 243)"
+      ],
+      "action": {
+        "background": "rgb(10, 104, 255)",
+        "text": "rgb(255, 255, 255)"
+      },
+      "rootPrimary": "240 10% 3.9%",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    "details": {
+      "primary": "240 10% 3.9%",
+      "radius": "16px",
+      "backgroundImage": "none"
+    },
+    "login": {
+      "width": 390,
+      "scrollWidth": 390,
+      "formColumns": "316px"
+    }
+  },
+  {
+    "width": 390,
+    "theme": "dark",
+    "workspace": {
+      "background": "rgb(16, 29, 37)",
+      "card": "rgb(21, 37, 46)",
+      "radius": "12px",
+      "primary": "217 100% 52%",
+      "status": "rgba(245, 158, 11, 0.1)",
+      "accents": [
+        "rgb(10, 104, 255)",
+        "rgb(20, 184, 129)",
+        "rgb(245, 181, 48)",
+        "rgb(155, 109, 243)"
+      ],
+      "action": {
+        "background": "rgb(10, 104, 255)",
+        "text": "rgb(255, 255, 255)"
+      },
+      "rootPrimary": "0 0% 100%",
+      "width": 390,
+      "scrollWidth": 390
+    },
+    "details": {
+      "primary": "0 0% 100%",
+      "radius": "16px",
+      "backgroundImage": "linear-gradient(135deg, rgb(14, 14, 17) 55%, rgb(25, 33, 52))"
+    },
+    "login": {
+      "width": 390,
+      "scrollWidth": 390,
+      "formColumns": "316px"
+    }
+  },
+  {
+    "width": 1280,
+    "theme": "light",
+    "workspace": {
+      "background": "rgb(237, 244, 247)",
+      "card": "rgb(255, 255, 255)",
+      "radius": "12px",
+      "primary": "217 100% 52%",
+      "status": "rgba(245, 158, 11, 0.1)",
+      "accents": [
+        "rgb(10, 104, 255)",
+        "rgb(20, 184, 129)",
+        "rgb(245, 181, 48)",
+        "rgb(155, 109, 243)"
+      ],
+      "action": {
+        "background": "rgb(10, 104, 255)",
+        "text": "rgb(255, 255, 255)"
+      },
+      "rootPrimary": "240 10% 3.9%",
+      "width": 1280,
+      "scrollWidth": 1280
+    },
+    "details": {
+      "primary": "240 10% 3.9%",
+      "radius": "16px",
+      "backgroundImage": "none"
+    },
+    "login": {
+      "width": 1280,
+      "scrollWidth": 1280,
+      "formColumns": "396px 360px 324px"
+    }
+  },
+  {
+    "width": 1280,
+    "theme": "dark",
+    "workspace": {
+      "background": "rgb(16, 29, 37)",
+      "card": "rgb(21, 37, 46)",
+      "radius": "12px",
+      "primary": "217 100% 52%",
+      "status": "rgba(245, 158, 11, 0.1)",
+      "accents": [
+        "rgb(10, 104, 255)",
+        "rgb(20, 184, 129)",
+        "rgb(245, 181, 48)",
+        "rgb(155, 109, 243)"
+      ],
+      "action": {
+        "background": "rgb(10, 104, 255)",
+        "text": "rgb(255, 255, 255)"
+      },
+      "rootPrimary": "0 0% 100%",
+      "width": 1280,
+      "scrollWidth": 1280
+    },
+    "details": {
+      "primary": "0 0% 100%",
+      "radius": "16px",
+      "backgroundImage": "linear-gradient(135deg, rgb(14, 14, 17) 55%, rgb(25, 33, 52))"
+    },
+    "login": {
+      "width": 1280,
+      "scrollWidth": 1280,
+      "formColumns": "396px 360px 324px"
+    }
+  }
+]

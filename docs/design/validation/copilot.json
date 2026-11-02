@@ -1,0 +1,92 @@
+[
+  {
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "closedBubble": {
+      "x": 322,
+      "y": 708,
+      "width": 56,
+      "height": 56
+    },
+    "openBubble": {
+      "x": 322,
+      "y": 708,
+      "width": 56,
+      "height": 56
+    },
+    "panelBounds": {
+      "x": 12,
+      "y": 76,
+      "width": 366,
+      "height": 620
+    },
+    "layering": {
+      "chatZ": "40",
+      "overlayZ": "50",
+      "chatReceivesHit": false
+    },
+    "chatVisibleAfterModal": true
+  },
+  {
+    "viewport": {
+      "width": 390,
+      "height": 568
+    },
+    "closedBubble": {
+      "x": 322,
+      "y": 432,
+      "width": 56,
+      "height": 56
+    },
+    "openBubble": {
+      "x": 322,
+      "y": 432,
+      "width": 56,
+      "height": 56
+    },
+    "panelBounds": {
+      "x": 12,
+      "y": 16,
+      "width": 366,
+      "height": 404
+    },
+    "layering": {
+      "chatZ": "40",
+      "overlayZ": "50",
+      "chatReceivesHit": false
+    },
+    "chatVisibleAfterModal": true
+  },
+  {
+    "viewport": {
+      "width": 1280,
+      "height": 960
+    },
+    "closedBubble": {
+      "x": 1204,
+      "y": 888,
+      "width": 56,
+      "height": 56
+    },
+    "openBubble": {
+      "x": 1204,
+      "y": 888,
+      "width": 56,
+      "height": 56
+    },
+    "panelBounds": {
+      "x": 860,
+      "y": 256,
+      "width": 400,
+      "height": 620
+    },
+    "layering": {
+      "chatZ": "40",
+      "overlayZ": "50",
+      "chatReceivesHit": false
+    },
+    "chatVisibleAfterModal": true
+  }
+]

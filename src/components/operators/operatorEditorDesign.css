@@ -1,0 +1,40 @@
+:root .operators-form.leoflow-design-dialog,
+:root .leoflow-workspace .cells-goals-page.operators-design .operators-form.leoflow-design-dialog {
+  border-radius: 14px;
+  color: hsl(var(--foreground));
+  background: hsl(var(--card));
+}
+.operator-editor-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+.operator-editor-section {
+  min-width: 0;
+  height: 100%;
+  padding: 14px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 12px;
+  background: hsl(var(--card));
+}
+.operator-editor-section > h4 { font-size: 13px; font-weight: 750; }
+.operator-editor-hint { margin: 3px 0 12px; color: hsl(var(--muted-foreground)); font-size: 11px; }
+.operator-editor-person > div { border: 0; padding: 0; background: transparent; }
+.operator-editor-person > div + div { margin-top: 14px; padding-top: 14px; border-top: 1px solid hsl(var(--border)); }
+.operator-editor-section input:not([type="checkbox"]), .operator-editor-section select { border-radius: 8px; }
+.operator-editor-permissions > div > div:first-child > h4 { display: none; }
+.operator-editor-additional > label { background: hsl(var(--primary) / .05); border-color: hsl(var(--primary) / .2); border-radius: 10px; }
+.operators-form .operator-editor-link .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 900px) {
+  .operator-editor-grid { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .operator-editor-person, .operator-editor-access { grid-column: span 6; }
+  .operator-editor-link { grid-column: span 12; }
+  .operator-editor-permissions { grid-column: span 8; }
+  .operator-editor-additional { grid-column: span 4; }
+  .operator-editor-access > .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 479px) {
+  .operator-editor-section { padding: 10px; }
+  .operators-form .operator-editor-link .grid { grid-template-columns: minmax(0, 1fr); }
+}

@@ -42,7 +42,7 @@ const ProductionTagInput = forwardRef(function ProductionTagInput({
       <div className="relative">
         {manual
           ? <Keyboard className="absolute left-4 top-1/2 h-6 w-6 -translate-y-1/2 text-muted-foreground" />
-          : <Barcode className="absolute left-4 top-1/2 h-6 w-6 -translate-y-1/2 text-[#2d9c4a]" />}
+          : <Barcode className="absolute left-4 top-1/2 h-6 w-6 -translate-y-1/2 text-primary" />}
         <Input
           ref={ref}
           value={value}
@@ -54,7 +54,7 @@ const ProductionTagInput = forwardRef(function ProductionTagInput({
           enterKeyHint="done"
           pattern="[0-9]*"
           disabled={!ready || (manual && loading)}
-          className="h-16 rounded-md border-2 border-border bg-background pl-14 pr-24 text-base font-semibold tracking-[0.12em] focus:border-[#2d9c4a] sm:h-20 sm:text-xl"
+          className="lf-production-input h-16 rounded-lg border-2 border-primary/50 bg-background pl-14 pr-24 text-base font-semibold tracking-[0.12em] focus:border-primary sm:h-20 sm:text-xl"
           aria-label="Identificação produtiva"
           aria-describedby="production-scan-helper production-scan-error"
         />
@@ -83,7 +83,7 @@ const ProductionTagInput = forwardRef(function ProductionTagInput({
       {manual && (
         <>
           <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
-            <input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} className="h-4 w-4 accent-[#00522d]" />
+            <input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} className="h-4 w-4 accent-[hsl(var(--primary))]" />
             Confirmo que conferi os 8 dígitos informados.
           </label>
           <Button type="submit" disabled={!ready || loading || !complete || !confirmed} className="h-11 w-full gap-2 sm:w-auto">

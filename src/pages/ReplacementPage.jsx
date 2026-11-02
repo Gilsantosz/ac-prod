@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowRight, CheckCircle2, CheckSquare, Download, Factory, FileText,
   History, LockKeyhole, Printer, RefreshCw, RotateCcw,
-  Settings, ShieldCheck, Square, Users, Clock3, ClipboardList, CircleHelp, AlertTriangle, List,
+  Settings, ShieldCheck, Square, Users, Clock3, ClipboardList, CircleHelp, AlertTriangle, List, Trash2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { invalidateAllMesQueries } from '@/config/queryKeys';
@@ -40,6 +40,7 @@ import ReplacementBatchPrintModal from '@/components/replacement/ReplacementBatc
 import ReplacementHistoryModal from '@/components/replacement/ReplacementHistoryModal';
 import LabelTemplateConfigModal from '@/components/replacement/LabelTemplateConfigModal';
 import ReplacementForceCompleteModal from '@/components/replacement/ReplacementForceCompleteModal';
+import '@/styles/operations-workspace.css';
 
 export default function ReplacementPage() {
   const { user } = useAuth();
@@ -203,11 +204,11 @@ export default function ReplacementPage() {
   };
 
   return (
-    <div className="mx-auto max-w-[1700px] space-y-6 p-4 sm:p-6 lg:p-8">
+    <div className="lf-operations lf-replacement mx-auto max-w-[1700px] space-y-5 p-4 sm:p-6 lg:p-8">
       <header className="flex flex-col justify-between gap-4 xl:flex-row xl:items-center">
         <div>
-          <h1 className="flex items-center gap-2 text-balance text-2xl font-black text-foreground">
-            <RotateCcw className="h-7 w-7 text-amber-500" />
+          <h1 className="flex items-center gap-3 text-balance text-2xl font-black text-foreground">
+            <span className="lf-heading-icon text-amber-500"><RotateCcw className="h-6 w-6" /></span>
             Reposição MES
           </h1>
           <p className="mt-1 max-w-3xl text-pretty text-sm text-muted-foreground">
@@ -250,7 +251,7 @@ export default function ReplacementPage() {
         </div>
       </header>
 
-      <section className="overflow-hidden rounded-3xl border border-amber-500/25 bg-card shadow-sm" data-testid="replacement-station-entry">
+      <section className="lf-panel overflow-hidden border border-border/70 bg-card shadow-sm" data-testid="replacement-station-entry">
         <div className="flex flex-col gap-5 p-5 lg:flex-row lg:items-center lg:justify-between lg:p-6">
           <div className="flex min-w-0 items-start gap-4">
             <div className="rounded-2xl bg-amber-500/10 p-3 text-amber-600"><Factory className="h-7 w-7" /></div>
@@ -272,19 +273,19 @@ export default function ReplacementPage() {
                 <Users className="mr-2 h-4 w-4" /> Gerenciar acessos
               </Button>
             )}
-            <Button className="rounded-xl bg-amber-500 font-bold text-white hover:bg-amber-600" onClick={() => navigate('/reposicao/posto')}>
+            <Button className="rounded-xl font-bold" onClick={() => navigate('/reposicao/posto')}>
               Abrir posto <ArrowRight className="ml-2 h-4 w-4" />
             </Button>
           </div>
         </div>
-        <details className="border-t border-border/40 px-5 py-2 text-xs"><summary className="flex w-fit cursor-pointer items-center gap-1.5 font-semibold text-amber-700 dark:text-amber-400"><CircleHelp className="h-3.5 w-3.5" />Como funciona</summary><div className="grid pt-2 sm:grid-cols-3">
+        <details className="lf-station-help mx-4 mb-4 rounded-lg border border-border/60 bg-secondary/20 px-3 py-2.5 text-xs"><summary className="cursor-pointer font-semibold text-foreground"><CircleHelp className="mr-2 inline h-4 w-4 text-primary" />Como funciona</summary><div className="grid pt-2 sm:grid-cols-3">
           <StationDetail icon={LockKeyhole} title="Login restrito" text="Matrícula, usuário autenticado e liberação de reposição." />
           <StationDetail icon={ShieldCheck} title="Célula autorizada" text="Somente células e máquinas vinculadas ao colaborador." />
           <StationDetail icon={RefreshCw} title="Fila e sincronização" text="Sequência produtiva, Realtime e reconciliação offline." />
         </div></details>
       </section>
 
-      <section aria-label="Visão geral das reposições" className="space-y-3">
+      <section aria-label="Visão geral das reposições" className="lf-panel space-y-3 border border-border/60 bg-card p-4 shadow-sm">
         <h2 className="text-lg font-bold">Visão geral</h2>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
         <Kpi icon={ClipboardList} label="Solicitadas" value={kpis?.requested} caption="Aguardando análise" tone="text-amber-600" />
@@ -297,9 +298,9 @@ export default function ReplacementPage() {
         {kpisError && <p role="alert" className="text-xs text-amber-800 dark:text-amber-200">Não foi possível atualizar os indicadores.{kpis ? ' Os totais exibidos são da última consulta confirmada.' : ' A fila e o histórico continuam disponíveis.'} <button type="button" className="font-semibold underline" onClick={() => refetchKpis()}>Atualizar indicadores</button></p>}
       </section>
 
-      <section className="space-y-4 rounded-2xl border border-border/60 bg-card p-4 shadow-sm">
+      <section className="lf-panel space-y-4 border border-border/60 bg-card p-4 shadow-sm">
         <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
-          <div className="flex flex-wrap text-sm font-bold">
+          <div className="lf-segmented flex flex-wrap text-sm font-bold">
             <TabButton active={activeTab === 'active'} onClick={() => selectTab('active')} icon={List}>
               Fila ativa ({activeTotal})
             </TabButton>
@@ -309,9 +310,9 @@ export default function ReplacementPage() {
           </div>
           {kpis?.delayed > 0 && <button type="button" onClick={showDelayed} className="inline-flex w-fit items-center gap-2 rounded-lg bg-rose-500/10 px-3 py-1.5 text-xs font-bold text-rose-600"><AlertTriangle className="h-4 w-4" />{kpis.delayed} atrasadas · filtrar</button>}
         </div>
-        <div className="flex flex-wrap items-center gap-3 border-t border-border/40 pt-3 text-xs">
-          <div className="w-full xl:max-w-xl"><ReplacementSearch mode={searchMode} onModeChange={setSearchMode} value={searchDraft} onChange={setSearchDraft} /></div>
-          <label className="flex items-center gap-2 font-semibold text-muted-foreground">
+        <div className="lf-replacement-filters grid gap-3 text-xs xl:grid-cols-[minmax(0,2.8fr)_1fr_1fr_1fr]">
+          <div className="min-w-0"><p className="mb-1.5 font-semibold text-muted-foreground">Pesquisar por</p><ReplacementSearch mode={searchMode} onModeChange={setSearchMode} value={searchDraft} onChange={setSearchDraft} /></div>
+          <label className="flex flex-col gap-1.5 font-semibold text-muted-foreground">
             Status
             <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="h-9 rounded-lg border border-input bg-background px-2 text-xs font-medium text-foreground">
               <option value="all">Todos</option>
@@ -319,33 +320,36 @@ export default function ReplacementPage() {
                 : <><option value="completed">Concluídas</option><option value="cancelled">Canceladas</option></>}
             </select>
           </label>
-          <label className="flex items-center gap-2 font-semibold text-muted-foreground">
+          <label className="flex flex-col gap-1.5 font-semibold text-muted-foreground">
             Prioridade
             <select value={priorityFilter} onChange={(event) => setPriorityFilter(event.target.value)} className="h-9 rounded-lg border border-input bg-background px-2 text-xs font-medium text-foreground">
               <option value="all">Todas</option><option value="normal">Normal</option><option value="high">Alta</option><option value="critical">Crítica</option>
             </select>
           </label>
-          {activeTab === 'active' && <label className="flex items-center gap-2 font-semibold text-muted-foreground">Prazo<select aria-label="Prazo da reposição" value={deadlineFilter} onChange={event => { setDeadlineFilter(event.target.value); setPage(0); setSelectedIds([]); }} className="h-9 rounded-lg border border-input bg-background px-2 text-xs font-medium text-foreground"><option value="all">Todos os prazos</option><option value="delayed">Atrasadas · mais de 24h</option></select></label>}
-          <Button variant="link" size="sm" className="text-muted-foreground" onClick={() => { setSearchDraft(''); setSearch(''); setSearchMode('all'); setStatusFilter('all'); setPriorityFilter('all'); setDeadlineFilter('all'); setPage(0); }}>Limpar filtros</Button>
+          {activeTab === 'active' && <label className="flex flex-col gap-1.5 font-semibold text-muted-foreground">Prazo<select aria-label="Prazo da reposição" value={deadlineFilter} onChange={event => { setDeadlineFilter(event.target.value); setPage(0); setSelectedIds([]); }} className="h-9 rounded-lg border border-input bg-background px-2 text-xs font-medium text-foreground"><option value="all">Todos os prazos</option><option value="delayed">Atrasadas · mais de 24h</option></select></label>}
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          {activeTab === 'active' ? <label className="flex cursor-pointer items-center gap-2 font-medium"><input type="checkbox" className="h-4 w-4 accent-[hsl(var(--primary))]" checked={deadlineFilter === 'delayed'} onChange={event => { setDeadlineFilter(event.target.checked ? 'delayed' : 'all'); setPage(0); setSelectedIds([]); }} />Somente atrasadas</label> : <span />}
+          <Button variant="link" size="sm" className="h-auto p-0 text-muted-foreground" onClick={() => { setSearchDraft(''); setSearch(''); setSearchMode('all'); setStatusFilter('all'); setPriorityFilter('all'); setDeadlineFilter('all'); setSelectedIds([]); setPage(0); }}>Limpar filtros</Button>
         </div>
 
       {activeTab === 'completed' && <p className="text-xs text-muted-foreground">As reposições concluídas e canceladas permanecem neste histórico vinculadas ao lote, inclusive enquanto houver peças pendentes.</p>}
-      <div className="flex flex-col justify-between gap-3 border-t border-border/40 pt-3 text-xs sm:flex-row sm:items-center">
+      <div className="lf-selection-toolbar flex flex-col justify-between gap-3 rounded-lg border border-border/60 bg-secondary/15 px-3 py-2 text-xs xl:flex-row xl:items-center">
         <div className="flex flex-wrap items-center gap-3">
           <Button variant="ghost" size="sm" onClick={toggleAll} className="h-8 font-bold">
             {selectedIds.length === filteredOrders.length && filteredOrders.length
-              ? <CheckSquare className="mr-2 h-4 w-4 text-amber-500" />
+              ? <CheckSquare className="mr-2 h-4 w-4 text-primary" />
               : <Square className="mr-2 h-4 w-4" />}
-            {selectedIds.length === filteredOrders.length && filteredOrders.length ? 'Limpar seleção' : 'Selecionar todos os visíveis'}
+            {selectedIds.length === filteredOrders.length && filteredOrders.length ? 'Desmarcar todos os visíveis' : 'Selecionar todos os visíveis'}
           </Button>
           <span className="font-semibold text-muted-foreground"><strong className="tabular-nums text-foreground">{selectedIds.length}</strong> selecionada(s)</span>
         </div>
-        {!!selectedIds.length && (
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" className="rounded-xl" onClick={() => exportPdf({ orders: selectedOrders, reportType: 'selected' })}><FileText className="mr-2 h-4 w-4" /> PDF</Button>
-            <Button size="sm" className="rounded-xl bg-amber-500 font-bold text-white hover:bg-amber-600" onClick={() => setShowBatchModal(true)}><Printer className="mr-2 h-4 w-4" /> Etiquetas ({printableSelected.length})</Button>
+            <Button variant="outline" size="sm" disabled={!selectedOrders.length} className="rounded-lg" onClick={() => exportPdf({ orders: selectedOrders, reportType: 'selected' })}><FileText className="mr-2 h-4 w-4" /> PDF da seleção</Button>
+            <Button variant="outline" size="sm" disabled={!printableSelected.length} className="rounded-lg" onClick={() => setShowBatchModal(true)}><Printer className="mr-2 h-4 w-4" /> Etiquetas da seleção ({printableSelected.length})</Button>
+            <Button variant="outline" size="sm" className="rounded-lg" onClick={() => setShowHistoryModal(true)}><History className="mr-2 h-4 w-4" /> Histórico de impressão</Button>
+            <Button variant="ghost" size="sm" disabled={!selectedIds.length} onClick={() => setSelectedIds([])}><Trash2 className="mr-2 h-4 w-4" />Limpar seleção</Button>
           </div>
-        )}
       </div>
 
       {isLoading ? (
@@ -408,16 +412,18 @@ function StationDetail({ icon: Icon, title, text }) {
 }
 
 export function formatAverageTime(hours = 0) {
-  const value = Math.max(0, Math.round(Number(hours) || 0));
-  return value >= 24 ? `${Math.floor(value / 24)} d ${value % 24} h` : `${value} h`;
+  const minutes = Math.max(0, Math.round((Number(hours) || 0) * 60));
+  const totalHours = Math.floor(minutes / 60);
+  if (totalHours >= 24) return `${Math.floor(totalHours / 24)} d ${totalHours % 24} h`;
+  return minutes % 60 ? `${totalHours} h ${minutes % 60} m` : `${totalHours} h`;
 }
 
 function Kpi({ icon: Icon, label, value, caption, tone = 'text-foreground', alert = false }) {
-  return <div className={`rounded-2xl border bg-card p-4 shadow-sm ${alert ? 'border-rose-400 bg-rose-500/5' : 'border-border/60'}`}><p className="flex items-center gap-3 text-sm font-semibold"><Icon className={`h-5 w-5 shrink-0 ${tone}`} />{label}</p><p className={`mt-3 text-3xl font-black tabular-nums ${tone}`}>{value ?? '—'}</p><p className="mt-2 text-xs text-muted-foreground">{caption}</p></div>;
+  return <div className={`lf-operation-kpi flex gap-3 rounded-lg border bg-card p-3 ${alert ? 'border-rose-400 bg-rose-500/5' : 'border-border/60'}`}><span className={`lf-kpi-icon ${tone}`}><Icon className="h-5 w-5" /></span><div className="min-w-0"><p className="text-xs font-semibold text-muted-foreground">{label}</p><p className="mt-1 whitespace-nowrap text-2xl font-black tabular-nums text-foreground">{value ?? '—'}</p><p className="mt-1 text-[11px] text-muted-foreground">{caption}</p></div></div>;
 }
 
 function TabButton({ active, onClick, icon: Icon, children }) {
-  return <button type="button" aria-pressed={active} onClick={onClick} className={`flex items-center gap-2 border-b-2 px-3 py-3 ${active ? 'border-amber-500 text-amber-600' : 'border-transparent text-muted-foreground hover:text-foreground'}`}><Icon className="h-4 w-4" />{children}</button>;
+  return <button type="button" aria-pressed={active} onClick={onClick} className={`flex items-center gap-2 rounded-lg px-4 py-2.5 ${active ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}><Icon className="h-4 w-4" />{children}</button>;
 }
 
 function OrderSkeleton() {

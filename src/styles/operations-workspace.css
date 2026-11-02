@@ -1,0 +1,156 @@
+/* Operation views use the workspace tokens. Details dialogs live in their own
+   portals and are deliberately outside these selectors. */
+.lf-operations {
+  min-width: 0;
+  color: hsl(var(--foreground));
+}
+
+.lf-operations .lf-panel {
+  border-radius: 12px;
+}
+
+.lf-operations .lf-heading-icon {
+  display: inline-flex;
+  width: 46px;
+  height: 46px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid hsl(var(--border) / .7);
+  border-radius: 12px;
+  background: hsl(var(--card));
+}
+
+.lf-operations .lf-kpi-icon {
+  display: inline-flex;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 11px;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+
+.lf-operations .lf-operation-kpi {
+  box-shadow: 0 1px 2px hsl(var(--foreground) / .025);
+}
+
+.lf-operations .lf-segmented {
+  width: fit-content;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid hsl(var(--border) / .65);
+  border-radius: 10px;
+  background: hsl(var(--secondary) / .35);
+}
+
+.lf-operations .lf-replacement-filters select {
+  min-width: 0;
+  height: 44px;
+  border-radius: 8px;
+}
+
+.lf-operations .lf-replacement-table thead {
+  background: hsl(var(--secondary) / .35);
+}
+
+.lf-operations .lf-replacement-table tbody tr:last-child {
+  border-bottom: 0;
+}
+
+.lf-operations .lf-queue-detail > section > header {
+  padding: 12px;
+  border-radius: 10px;
+}
+
+.lf-operations .lf-queue-detail > section > header > div > div {
+  border-radius: 999px;
+  padding: 7px 12px;
+}
+
+.lf-operations .lf-queue-detail > section > header strong {
+  font-size: 1.25rem;
+}
+
+.lf-operations .lf-collection-context select {
+  border-radius: 8px;
+}
+
+.lf-operations .lf-shift-kpi + .lf-shift-kpi,
+.lf-operations .lf-focus-metric + .lf-focus-metric {
+  border-left: 1px solid hsl(var(--border) / .6);
+}
+
+.lf-focus-workspace {
+  background: hsl(var(--background));
+}
+
+.lf-focus-workspace .lf-production-input {
+  min-height: 116px;
+  font-size: clamp(1rem, 1.7vw, 1.8rem);
+}
+
+.lf-focus-workspace .lf-scanner-panel {
+  min-height: 420px;
+}
+
+.lf-focus-workspace .lf-scan-feedback {
+  margin-top: 24px;
+  padding: 20px;
+}
+
+.lf-operations .lf-history-filters {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+}
+
+.lf-operations .lf-history-filters > div {
+  min-height: 36px;
+}
+
+.lf-operations .lf-collection-read > div {
+  min-width: 0;
+}
+
+@media (min-width: 1280px) {
+  .lf-replacement-station > header > div:first-child {
+    padding: 16px 20px;
+  }
+
+  .lf-replacement-station .lf-station-scanner > div > div:first-child > div:first-child {
+    float: left;
+    margin-right: 12px;
+  }
+
+  .lf-replacement-station .lf-station-scanner h2 {
+    margin-top: 2px;
+  }
+}
+
+@media (max-width: 1023px) {
+  .lf-operations .lf-shift-kpi:nth-child(3),
+  .lf-operations .lf-focus-metric:nth-child(3) {
+    border-left: 0;
+  }
+}
+
+@media (max-width: 639px) {
+  .lf-operations .lf-operation-kpi {
+    gap: 8px;
+    padding: 10px;
+  }
+
+  .lf-operations .lf-operation-kpi .lf-kpi-icon {
+    width: 32px;
+    height: 32px;
+  }
+
+  .lf-operations .lf-selection-toolbar button {
+    font-size: 11px;
+  }
+
+  .lf-focus-workspace .lf-production-input {
+    min-height: 88px;
+    letter-spacing: .03em;
+  }
+}

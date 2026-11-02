@@ -29,7 +29,7 @@ export default function PeopleVacationWorkflowEditor({ workspace, record, preset
   const [sharing, setSharing] = useState(false);
   const [search, setSearch] = useState('');
   const [review, setReview] = useState(prepare);
-  const [simulation, setSimulation] = useState(false);
+  const [simulation, setSimulation] = useState(prepare);
   const [decision, setDecision] = useState(false);
   const [accepted, setAccepted] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -79,10 +79,11 @@ export default function PeopleVacationWorkflowEditor({ workspace, record, preset
     } catch (failure) { setError(failure.message || 'O lançamento não foi confirmado. O planejamento continua salvo para revisão.'); }
     finally { setSaving(false); }
   };
-  return <><Dialog open onOpenChange={open => { if (!open && !busy) onClose(); }}><DialogContent className="people-dialog sm:max-w-4xl"><DialogHeader>
+  return <><Dialog open onOpenChange={open => { if (!open && !busy) onClose(); }}><DialogContent className="leoflow-design-dialog people-dialog sm:max-w-4xl"><DialogHeader>
     <DialogTitle>{decision ? 'Confirmar aprovação no controle' : official ? 'Editar férias lançadas' : review ? 'Aprovar e lançar férias' : current ? 'Simular e editar planejamento' : 'Simular e planejar férias'}</DialogTitle>
     <DialogDescription>{decision ? 'O planejamento foi salvo. Confirme abaixo para aprovar as datas no controle visual da equipe.' : official ? 'As alterações ficam registradas no histórico.' : 'Planeje e aprove as datas para o controle visual. Pendências de referências e períodos aquisitivos são avisos.'}</DialogDescription>
   </DialogHeader>
+  {form.employment_id && <div className="people-vacation-person"><span aria-hidden="true" className="people-person-avatar">{person.name.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('')}</span><div className="min-w-0 flex-1"><strong>{person.name}</strong><p>{employment?.status === 'active' ? 'Vínculo ativo' : 'Confira o vínculo do colaborador'}</p></div><div><span>Matrícula</span><strong>{person.person?.corporate_id || 'Não informada'}</strong></div></div>}
   {decision ? <div className="space-y-4">
     <div className="rounded-xl border bg-muted/30 p-4 text-sm"><strong>{person.name}</strong><p>{civilDate(form.start_date)} a {civilDate(form.end_date)} · {fmtNumber(legal.currentDays)} dias corridos</p><p>Saldo atual: {fmtNumber(legal.period?.available_days)} dias · Abono: {form.abono_days || 0} dias</p><p>Data do aviso escrito: {civilDate(form.notice_date)}</p></div>
     <p className="text-sm">Os avisos sobre saldo, documentos, calendário e período aquisitivo não impedem esta aprovação no controle visual.</p>
@@ -99,6 +100,7 @@ export default function PeopleVacationWorkflowEditor({ workspace, record, preset
       <PeopleVacationDates start={form.start_date} days={days} disabled={busy} prefix="vacation" onChange={(date, count) => { setDays(count); setForm(previous => ({ ...previous, start_date: date, end_date: vacationEnd(date, count) })); setSimulation(false); setError(''); }} />
       <PeopleVacationAbono selling={selling} days={form.abono_days} requestDate={form.abono_request_date} disabled={busy || decision} onSellingChange={value => { setSelling(value); setForm(previous => ({ ...previous, abono_days: value ? '' : 0, abono_request_date: '' })); setSimulation(false); setAccepted(false); setError(''); }} onDaysChange={value => field('abono_days', value)} onRequestDateChange={value => field('abono_request_date', value)} />
       <details className="rounded-xl border p-3 text-sm"><summary className="cursor-pointer font-semibold">Saldo e documentos</summary><div className="mt-3 space-y-4">
+      <div className="people-vacation-balance"><span>Saldo disponível<strong>{fmtNumber(legal.period?.available_days)} dias</strong></span><span>Período aquisitivo<strong>{civilDate(legal.period?.acquisition_start)} a {civilDate(legal.period?.acquisition_end)}</strong></span><span>Vencimento concessivo<strong>{civilDate(legal.period?.concession_end)}</strong></span></div>
       <div className="space-y-1.5"><Label htmlFor="vacation-period">Período aquisitivo</Label><select id="vacation-period" className="people-field" value={form.period_id || ''} disabled={!!current?.period_id} onChange={event => field('period_id', event.target.value)}><option value="">Opcional para o controle visual</option>{(data.vacation_periods || []).filter(item => item.employment_id === form.employment_id).map(item => <option key={item.id} value={item.id}>{civilDate(item.acquisition_start)} a {civilDate(item.acquisition_end)} · saldo {fmtNumber(item.available_days)} dias{item.validation_status !== 'validated' ? ' · Conferência pendente' : ''}</option>)}</select></div>
       <div className="grid gap-3 sm:grid-cols-2">{input('notice_date', 'Data do aviso escrito')}{input('payment_date', 'Data do pagamento realizado')}</div>
       <p className="text-xs text-muted-foreground">Aviso com pelo menos 30 dias de antecedência. Pagamento até 2 dias antes do início; preencha a data somente após o pagamento realizado.</p>

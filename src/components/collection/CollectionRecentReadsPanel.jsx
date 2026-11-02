@@ -522,7 +522,7 @@ export default function CollectionRecentReadsPanel({
   }
 
   return (
-    <div className="bg-card border border-border/60 rounded-2xl p-5 space-y-4 flex flex-col justify-between h-full">
+    <div className="lf-recent-reads bg-card border border-border/60 rounded-xl p-4 space-y-4 flex flex-col h-full">
       
       {/* Cabeçalho */}
       <div className="space-y-3 pb-3 border-b border-border/40">
@@ -558,10 +558,11 @@ export default function CollectionRecentReadsPanel({
         </div>
 
         {/* Linha de Filtros Compactos */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2 pt-1 text-xs">
+        <div className="lf-history-filters grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-xs">
           <div className="flex items-center gap-1 bg-secondary/30 rounded-lg px-2 py-1.5 border border-border/30">
             <Calendar className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
             <select
+              aria-label="Período das leituras"
               value={period}
               onChange={(e) => setPeriod(e.target.value)}
               className="bg-transparent w-full text-[11px] font-semibold text-foreground focus-visible:outline-none cursor-pointer"
@@ -576,6 +577,7 @@ export default function CollectionRecentReadsPanel({
           <div className="flex items-center gap-1 bg-secondary/30 rounded-lg px-2 py-1.5 border border-border/30">
             <Filter className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
             <select
+              aria-label="Turno das leituras"
               value={shiftScope}
               onChange={(e) => setShiftScope(e.target.value)}
               className="bg-transparent w-full text-[11px] font-semibold text-foreground focus-visible:outline-none cursor-pointer"
@@ -588,6 +590,7 @@ export default function CollectionRecentReadsPanel({
           <div className="flex items-center gap-1 bg-secondary/30 rounded-lg px-2 py-1.5 border border-border/30">
             <Filter className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
             <select
+              aria-label="Máquina das leituras"
               value={machineScope}
               onChange={(e) => setMachineScope(e.target.value)}
               className="bg-transparent w-full text-[11px] font-semibold text-foreground focus-visible:outline-none cursor-pointer"
@@ -600,6 +603,7 @@ export default function CollectionRecentReadsPanel({
           <div className="flex items-center gap-1 bg-secondary/30 rounded-lg px-2 py-1.5 border border-border/30">
             <Filter className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
             <select
+              aria-label="Operador das leituras"
               value={operatorScope}
               onChange={(e) => setOperatorScope(e.target.value)}
               className="bg-transparent w-full text-[11px] font-semibold text-foreground focus-visible:outline-none cursor-pointer"
@@ -612,6 +616,7 @@ export default function CollectionRecentReadsPanel({
           <div className="flex items-center gap-1 bg-secondary/30 rounded-lg px-2 py-1.5 border border-border/30">
             <Filter className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
             <select
+              aria-label="Status das leituras"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
               className="bg-transparent w-full text-[11px] font-semibold text-foreground focus-visible:outline-none cursor-pointer"

@@ -99,6 +99,22 @@ export function useDashboardLayout(defaultIds) {
     const visible = prev.order.filter(value => !prev.hidden.includes(value));
     return { ...prev, grid: { ...grid, ...gridById(buildPanelGrid(visible, prev.sizes, grid, true)) } };
   }), [change]);
+  const configure = useCallback((configuration) => change((prev) => {
+    const next = mergeDashboardLayout({ ...prev, ...configuration, grid: prev.grid }, defaultIds);
+    const previousVisible = prev.order.filter(id => !prev.hidden.includes(id));
+    const visible = next.order.filter(id => !next.hidden.includes(id));
+    const resized = next.order.filter(id => next.sizes[id] !== prev.sizes[id]);
+    const reordered = previousVisible.filter(id => visible.includes(id)).join('|')
+      !== visible.filter(id => previousVisible.includes(id)).join('|');
+    const currentGrid = { ...prev.grid, ...gridById(buildPanelGrid(previousVisible, prev.sizes, prev.grid)) };
+    for (const id of resized) {
+      const previous = currentGrid[id] || gridById(buildPanelGrid([id], prev.sizes, prev.grid))[id];
+      currentGrid[id] = { ...previous, w: next.sizes[id] === 'half' ? 6 : 12 };
+    }
+    return { ...next, grid: { ...currentGrid,
+      ...gridById(buildPanelGrid(visible, next.sizes, currentGrid, reordered || resized.some(id => visible.includes(id)))) } };
+  }), [change, defaultIds]);
   return { order: layout.order.filter((id) => !layout.hidden.includes(id)), hidden: layout.hidden,
+    configuration: layout, configure,
     sizes: layout.sizes, grid: layout.grid, reorder, toggleHidden, toggleSize, commitGrid, resetSize, saving, ready };
 }

@@ -42,23 +42,25 @@ export default function SystemLogs({ embedded = false }) {
   const [actionFilter, setActionFilter] = useState('');
   const [successFilter, setSuccessFilter] = useState('');
   const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const invalidPeriod = Boolean(dateFrom && dateTo && dateFrom > dateTo);
   const [expandedId, setExpandedId] = useState(null);
   const [page, setPage] = useState(0);
   const PAGE_SIZE = SYSTEM_LOG_PAGE_SIZE;
   const settledSearch=useDebouncedLogSearch(search);
   const {data:result,isPending:isLoading,isFetching,error,refetch}=useQuery({
-    queryKey:['system-audit-logs',scope,settledSearch,actionFilter,successFilter,dateFrom,page],
-    queryFn:({signal})=>readSystemLogsPage({search:settledSearch,action:actionFilter,success:successFilter,dateFrom,page,signal}),
-    enabled:Boolean(sector?.id && user?.id),retry:false,staleTime:15000,refetchOnWindowFocus:false,
+    queryKey:['system-audit-logs',scope,settledSearch,actionFilter,successFilter,dateFrom,dateTo,page],
+    queryFn:({signal})=>readSystemLogsPage({search:settledSearch,action:actionFilter,success:successFilter,dateFrom,dateTo,page,signal}),
+    enabled:Boolean(sector?.id && user?.id && !invalidPeriod),retry:false,staleTime:15000,refetchOnWindowFocus:false,
   });
   const logs=result?.rows || [];
   const details=useQuery({queryKey:['system-audit-log-detail',scope,expandedId],queryFn:({signal})=>readSystemLogDetails(expandedId,signal),enabled:Boolean(expandedId && logs.some(log=>log.id===expandedId)),retry:false,staleTime:60000});
 
   const loadAuditReport = async () => {
-    const result = await fetchSystemAuditReportRows({ search, action: actionFilter, success: successFilter, dateFrom });
+    const result = await fetchSystemAuditReportRows({ search, action: actionFilter, success: successFilter, dateFrom, dateTo });
     return createSystemAuditReportDefinition({
       ...result,
-      filters: { search, action: actionFilter, success: successFilter, dateFrom },
+      filters: { search, action: actionFilter, success: successFilter, dateFrom, dateTo },
       generatedBy: user?.name || user?.email || '',
     });
   };
@@ -77,7 +79,7 @@ export default function SystemLogs({ embedded = false }) {
           <Button variant="outline" size="sm" className="gap-2" onClick={() => refetch()}>
             <RefreshCw className={cn('w-3.5 h-3.5', isFetching && 'animate-spin')} /> Atualizar
           </Button>
-          <ExportReportMenu disabled={isFetching || Boolean(error)} getReport={loadAuditReport} formats={['xlsx', 'csv']} className="h-9 rounded-lg text-xs" />
+          <ExportReportMenu disabled={isFetching || Boolean(error) || invalidPeriod} getReport={loadAuditReport} formats={['xlsx', 'csv']} className="h-9 rounded-lg text-xs" />
         </div>
       </div>
 
@@ -112,14 +114,13 @@ export default function SystemLogs({ embedded = false }) {
           <option value="true">✓ Sucesso</option>
           <option value="false">✗ Falhas</option>
         </select>
-        <input
-          type="date"
-          value={dateFrom}
-          onChange={e => { setDateFrom(e.target.value); setPage(0); }}
-          className="h-9 px-3 rounded-lg border border-input bg-card text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-        />
+        <div className="grid min-w-0 grid-cols-2 gap-2">
+          <input aria-label="Data inicial dos logs" type="date" value={dateFrom} max={dateTo || undefined} onChange={e => { setDateFrom(e.target.value); setPage(0); }} className="h-9 min-w-0 rounded-lg border border-input bg-card px-2 text-xs text-foreground" />
+          <input aria-label="Data final dos logs" type="date" value={dateTo} min={dateFrom || undefined} onChange={e => { setDateTo(e.target.value); setPage(0); }} className="h-9 min-w-0 rounded-lg border border-input bg-card px-2 text-xs text-foreground" />
+        </div>
       </div>
 
+      {invalidPeriod && <p role="alert" className="text-sm text-destructive">A data final deve ser igual ou posterior à data inicial.</p>}
       {error && <div role="alert" className="rounded-xl border border-destructive/30 p-4 text-sm"><p>{error.message}</p><Button variant="outline" size="sm" onClick={()=>refetch()}>Tentar carregar logs novamente</Button></div>}
       {isFetching && !isLoading && <p role="status" className="text-xs text-muted-foreground">Atualizando a página de logs…</p>}
       {/* ── Tabela de Logs ─────────────────────────────────────── */}

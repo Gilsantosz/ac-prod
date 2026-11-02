@@ -42,6 +42,11 @@ describe('HR selection in the real operator form', () => {
     expect(screen.getByLabelText(/PIN de acesso/)).toHaveValue('');
     expect(screen.getByLabelText('Turno Padrão')).toHaveValue('2º Turno');
     await userEvent.type(screen.getByLabelText(/PIN de acesso/),'987654');
+    await userEvent.click(screen.getByRole('button', { name: 'Mostrar PIN' }));
+    expect(screen.getByLabelText(/PIN de acesso/)).toHaveAttribute('type', 'text');
+    expect(submit).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Ocultar PIN' }));
+    expect(screen.getByLabelText(/PIN de acesso/)).toHaveAttribute('type', 'password');
     await userEvent.click(screen.getByRole('button',{name:/Salvar|Cadastrar/i}));
     expect(submit).toHaveBeenCalledWith(expect.objectContaining({employee_id:'person',employee_revision:7,corporate_id:'000123',employer_id:'fixture-employer',registration:'987654',cell_ids:['cut']}));
     expect(submit.mock.calls[0][0].employee_request_id).toMatch(/^[a-f0-9-]{36}$/);

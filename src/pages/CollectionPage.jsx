@@ -31,10 +31,10 @@ export default function CollectionPage() {
   }
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto space-y-5 sm:space-y-6">
+    <div className="lf-operations p-4 sm:p-6 lg:p-8 max-w-[1700px] mx-auto space-y-4 sm:space-y-5">
       <PageHeader
         title="Coleta / Bipagem"
-        subtitle="Estação de controle operacional de coleta — bipagem por código de barras, QR Code ou RFID."
+        subtitle="Controle operacional de peças e leituras da estação."
         icon={PlusCircle}
         actions={
           <div className="flex items-center gap-3">
@@ -50,7 +50,7 @@ export default function CollectionPage() {
           </div>
         }
       />
-      <div className="bg-card border border-border/60 rounded-2xl p-4 sm:p-6 shadow-sm">
+      <div className="space-y-4">
         <TraceabilityCollection embedded={true} />
       </div>
     </div>

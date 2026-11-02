@@ -90,9 +90,9 @@ export default function CollectionReadItem({
     <div
       onClick={() => onSelect(read)}
       className={cn(
-        'w-full text-left p-3.5 rounded-xl border transition-all duration-200 cursor-pointer space-y-2.5 flex flex-col justify-between hover:translate-y-[-1px] select-none',
+        'lf-collection-read w-full text-left p-3 rounded-lg border transition-colors cursor-pointer space-y-2 flex flex-col',
         isSelected
-          ? 'border-emerald-500/50 bg-emerald-500/5 shadow-sm ring-1 ring-emerald-500/15'
+          ? 'border-primary bg-primary/5 shadow-sm ring-1 ring-primary/15'
           : isApprovedViaReplacement
             ? 'border-indigo-500/40 bg-indigo-500/5 hover:border-indigo-500/60'
             : 'border-border/50 bg-card hover:border-border/80'
@@ -104,15 +104,15 @@ export default function CollectionReadItem({
       </p>}
       {read.team_unavailable && <p className="text-[11px] text-amber-700 dark:text-amber-300">Participantes da equipe indisponíveis nesta consulta.</p>}
       {/* Topo do card: Horário, Código e Status */}
-      <div className="flex justify-between items-center gap-2">
-        <div className="flex items-center gap-2">
+      <div className="flex flex-wrap justify-between items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <CalendarDays className="w-3.5 h-3.5 text-muted-foreground" />
           <span className="text-[11px] font-bold text-muted-foreground">{formatDate(read.created_at)}</span>
           <Clock className="w-3.5 h-3.5 text-muted-foreground" />
           <span className="text-[11px] font-bold text-muted-foreground">{formatHour(read.created_at)}</span>
-          <span className="font-extrabold text-xs text-foreground font-mono truncate max-w-[120px]" title={traceabilityCode}>
+          <button type="button" disabled={!read.piece_id} aria-pressed={Boolean(isSelected)} aria-label={`Selecionar peça ${traceabilityCode}`} onClick={event => { event.stopPropagation(); onSelect(read); }} className="font-extrabold text-sm text-foreground font-mono text-left hover:text-primary disabled:cursor-default" title={traceabilityCode}>
             {traceabilityCode}
-          </span>
+          </button>
         </div>
         <div className="flex items-center gap-1.5 flex-wrap">
           {isReplacementEntry ? (
@@ -136,6 +136,8 @@ export default function CollectionReadItem({
           {getStatusBadge()}
         </div>
       </div>
+
+      {read.piece_name && <p className="break-words text-xs font-semibold text-foreground">{`Peça: ${read.piece_name}`}</p>}
 
       {/* Lote / Pedido / Cliente */}
       <div className="space-y-0.5">

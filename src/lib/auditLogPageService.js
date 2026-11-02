@@ -1,3 +1,4 @@
+import {auditDateRange} from './auditDateRange.mjs';
 import {supabase} from '@/lib/supabaseClient';
 import {getWorkspaceContext} from '@/lib/sectorWorkspaceRuntime.mjs';
 export const SYSTEM_LOG_PAGE_SIZE=50;
@@ -24,12 +25,14 @@ export async function readAuditQuery(query,signal) {
   if(error)throw new Error(error.code==='42501'?'Você não tem permissão para consultar estes logs neste setor.':'Não foi possível carregar os logs. Confira a conexão e tente novamente.');
   return data;
 }
-export async function readSystemLogsPage({search='',action='',success='',dateFrom='',page=0,signal}={}) {
+export async function readSystemLogsPage({search='',action='',success='',dateFrom='',dateTo='',page=0,signal}={}) {
   let query=supabase.from('system_audit_logs').select('id,created_at,user_name,user_email,action,entity,entity_label,success')
     .order('created_at',{ascending:false}).order('id',{ascending:false}).range(page*SYSTEM_LOG_PAGE_SIZE,(page+1)*SYSTEM_LOG_PAGE_SIZE);
   if(action)query=query.eq('action',action);
   if(success!=='')query=query.eq('success',success==='true');
-  if(dateFrom)query=query.gte('created_at',new Date(`${dateFrom}T00:00:00`).toISOString());
+  const bounds=auditDateRange(dateFrom,dateTo);
+  if(bounds.start)query=query.gte('created_at',bounds.start);
+  if(bounds.end)query=query.lt('created_at',bounds.end);
   const term=safeAuditSearch(search);
   if(term)query=query.or(`user_email.ilike.%${term}%,user_name.ilike.%${term}%,entity_id.ilike.%${term}%,entity_label.ilike.%${term}%`);
   const rows=await readAuditQuery(query,signal);

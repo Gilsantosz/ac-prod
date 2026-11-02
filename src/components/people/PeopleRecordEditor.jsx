@@ -452,7 +452,7 @@ export default function PeopleRecordEditor({
         if (!open && !busy) onClose();
       }}
     >
-      <DialogContent className="people-dialog">
+      <DialogContent className="leoflow-design-dialog people-dialog">
         <DialogHeader>
           <DialogTitle className="people-dialog-title">
             <VisualIcon kind={entity} name={titles[entity]} className="size-10" />
@@ -1010,7 +1010,7 @@ export function PeopleTransitionDialog({
         if (!open && !busy) onClose();
       }}
     >
-      <DialogContent className="people-dialog sm:max-w-lg">
+      <DialogContent className="leoflow-design-dialog people-dialog sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="people-dialog-title"><VisualIcon kind={entity} name={titles[entity]} className="size-10" />Alterar situação</DialogTitle>
           <DialogDescription>

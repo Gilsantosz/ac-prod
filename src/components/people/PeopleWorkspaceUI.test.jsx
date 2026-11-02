@@ -122,7 +122,7 @@ describe("native people screens", () => {
     render(tree(<VacationPlanning />));
     expect(state.queries.at(-1)).toMatchObject({ from: '2026-10-01', to: '2026-10-31' });
     await userEvent.click(screen.getByRole('button', { name: 'Próximos 12 meses' }));
-    expect(state.queries.at(-1)).toMatchObject(peoplePlanningWindow(civilToday()));
+    expect(state.queries.filter(query => query.enabled !== false).at(-1)).toMatchObject(peoplePlanningWindow(civilToday()));
   });
   it.each([PeopleOverview, VacationPlanning, Absences, PeopleCalendar])("hides cached current-sector data and disables reads for a foreign-sector origin", (Component) => {
     render(tree(<Component />, "/pessoas-capacidade?from=2026-10-05&to=2026-10-21&sector=cs&tab=references"));

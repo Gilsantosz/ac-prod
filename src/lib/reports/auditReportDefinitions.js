@@ -17,7 +17,7 @@ function oldestRowDate(rows, fallback) {
 }
 
 export function createSystemAuditReportDefinition({ rows = [], filters = {}, snapshotAt, generatedBy = '' } = {}) {
-  const to = snapshotDate(snapshotAt);
+  const to = filters.dateTo || snapshotDate(snapshotAt);
   const succeeded = rows.filter((row) => row.success !== false).length;
   return createReportDefinition({
     id: 'auditoria-sistema',

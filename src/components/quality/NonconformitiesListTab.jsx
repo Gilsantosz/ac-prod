@@ -277,6 +277,8 @@ export default function NonconformitiesListTab({ userPermissions = {} }) {
                           <p className="font-bold text-foreground">[{act.action_type.toUpperCase()}] What: {act.what}</p>
                           <p>Status: {act.status} · {act.efficacy_verified ? 'Eficácia verificada' : 'Eficácia pendente'}</p>
                           <p>{act.result_notes}</p>
+                          {act.where_location && <p>Local: {act.where_location}</p>}
+                          {act.how_much != null && <p>Custo estimado: {Number(act.how_much).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>}
                           {(userPermissions.manage_quality) && nc.status !== 'closed' && <Button variant="outline" size="sm" onClick={() => { setActionModal(nc); setActionForm({ ...act, when_deadline: act.when_deadline?.slice(0, 10) || '' }); }}>Atualizar ação</Button>}
                         </div>
                       ))}
@@ -342,7 +344,7 @@ export default function NonconformitiesListTab({ userPermissions = {} }) {
       {/* Modal 5W2H */}
       {actionModal && (
         <Dialog open={!!actionModal} onOpenChange={(open) => !open && setActionModal(null)}>
-          <DialogContent className="sm:max-w-[500px] rounded-2xl p-6 bg-card border border-border/80 shadow-2xl">
+          <DialogContent className="leoflow-design-dialog max-h-[90dvh] overflow-y-auto sm:max-w-2xl rounded-xl p-6 bg-card border border-border/80 shadow-2xl">
             <DialogHeader>
               <DialogTitle className="text-base font-extrabold flex items-center gap-2 text-amber-600">
                 <FileText className="w-5 h-5" />
@@ -410,6 +412,10 @@ export default function NonconformitiesListTab({ userPermissions = {} }) {
                 </div>
               </div>
 
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1"><Label htmlFor="quality-action-where">Onde (Where)</Label><Input id="quality-action-where" value={actionForm.where_location || ''} maxLength={200} onChange={e => setActionForm({ ...actionForm, where_location: e.target.value })} placeholder="Célula, máquina ou local" /></div>
+                <div className="space-y-1"><Label htmlFor="quality-action-cost">Quanto (How much)</Label><Input id="quality-action-cost" type="number" min="0" step="0.01" value={actionForm.how_much ?? ''} onChange={e => setActionForm({ ...actionForm, how_much: e.target.value })} placeholder="Custo estimado" /></div>
+              </div>
               <div className="space-y-1">
                 <Label className="font-bold text-muted-foreground">Como será feito (How)</Label>
                 <Textarea
@@ -422,10 +428,13 @@ export default function NonconformitiesListTab({ userPermissions = {} }) {
               </div>
 
               <div className="space-y-2">
+                <h3 className="border-t pt-3 text-sm font-bold">Acompanhamento</h3>
                 <Label>Status da ação</Label>
                 <select aria-label="Status da ação" className="w-full h-9 rounded-xl border bg-background px-3" value={actionForm.status || 'pending'} onChange={e => setActionForm({ ...actionForm, status: e.target.value })}>
                   <option value="pending">Pendente</option><option value="in_progress">Em execução</option><option value="completed">Concluída</option><option value="verified">Verificada</option><option value="cancelled">Cancelada</option>
                 </select>
+                <Label htmlFor="quality-action-evidence">Link da evidência (opcional)</Label>
+                <Input id="quality-action-evidence" type="url" pattern="https?://.*" value={actionForm.evidence_url || ''} onChange={e => setActionForm({ ...actionForm, evidence_url: e.target.value })} placeholder="https://…" />
                 <Label>Evidência, resultado e avaliação de eficácia</Label>
                 <Textarea aria-label="Evidência e resultado" value={actionForm.result_notes || ''} onChange={e => setActionForm({ ...actionForm, result_notes: e.target.value })} required={['completed', 'verified', 'cancelled'].includes(actionForm.status)} />
                 <label className="flex gap-2 items-center"><input type="checkbox" checked={actionForm.efficacy_verified === true} onChange={e => setActionForm({ ...actionForm, efficacy_verified: e.target.checked })} /> Eficácia verificada após execução</label>

@@ -1,0 +1,291 @@
+/* The refreshed workspace owns its tokens. Detail dialogs remain in their
+   existing Radix portals and retain the original root theme and geometry.
+   Only newly designed portals explicitly opt in with leoflow-design-dialog. */
+:is(.leoflow-workspace, .leoflow-navigation, .leoflow-design-dialog) {
+  --background: 201 38% 95%;
+  --foreground: 223 46% 11%;
+  --card: 0 0% 100%;
+  --card-foreground: 223 46% 11%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 223 46% 11%;
+  --primary: 217 100% 52%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 205 36% 97%;
+  --secondary-foreground: 223 35% 17%;
+  --muted: 205 29% 95%;
+  --muted-foreground: 218 18% 43%;
+  --accent: 213 100% 96%;
+  --accent-foreground: 217 94% 40%;
+  --border: 211 31% 89%;
+  --input: 211 31% 87%;
+  --ring: 217 100% 52%;
+  --radius: .75rem;
+  --sidebar-background: 0 0% 100%;
+  --sidebar-foreground: 223 46% 11%;
+  --sidebar-primary: 217 100% 52%;
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-accent: 213 100% 96%;
+  --sidebar-accent-foreground: 217 94% 40%;
+  --sidebar-border: 211 31% 89%;
+  --sidebar-ring: 217 100% 52%;
+  --chart-1: 217 100% 52%;
+  --chart-2: 158 64% 42%;
+  --chart-3: 39 95% 53%;
+  --chart-4: 340 88% 61%;
+  --chart-5: 265 82% 65%;
+  --card-gradient: none;
+  --header-gradient: none;
+  --app-background-image: none;
+  --app-surface-shadow: 0 2px 8px -4px hsl(216 36% 25% / .09);
+  --gradient-border: linear-gradient(hsl(var(--border)), hsl(var(--border)));
+  --glow-primary: none;
+  --glow-accent: none;
+  color: hsl(var(--foreground));
+  font-family: 'Outfit', system-ui, sans-serif;
+}
+
+:root.dark :is(.leoflow-workspace, .leoflow-navigation, .leoflow-design-dialog) {
+  --background: 203 40% 10%;
+  --foreground: 208 40% 96%;
+  --card: 202 38% 13%;
+  --card-foreground: 208 40% 96%;
+  --popover: 202 36% 14%;
+  --popover-foreground: 208 40% 96%;
+  --primary: 217 100% 52%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 203 30% 17%;
+  --secondary-foreground: 208 40% 96%;
+  --muted: 203 30% 17%;
+  --muted-foreground: 209 22% 71%;
+  --accent: 214 55% 23%;
+  --accent-foreground: 211 100% 77%;
+  --border: 204 26% 24%;
+  --input: 204 26% 29%;
+  --ring: 212 100% 65%;
+  --sidebar-background: 202 38% 12%;
+  --sidebar-foreground: 208 40% 96%;
+  --sidebar-primary: 217 100% 52%;
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-accent: 214 55% 23%;
+  --sidebar-accent-foreground: 211 100% 77%;
+  --sidebar-border: 204 26% 24%;
+  --sidebar-ring: 212 100% 65%;
+  --chart-1: 212 100% 61%;
+  --chart-2: 158 65% 53%;
+  --chart-3: 41 98% 61%;
+  --chart-4: 338 91% 66%;
+  --chart-5: 266 94% 76%;
+  --app-surface-shadow: 0 2px 6px -2px #0002;
+  --app-chart-trend: #fbbf24;
+  --card-gradient: none;
+  --header-gradient: none;
+  --app-background-image: none;
+  color-scheme: dark;
+}
+
+.leoflow-workspace { background: #edf4f7; }
+:root.dark .leoflow-workspace { background: #101d25; }
+.leoflow-workspace [data-app-scroll] { background: hsl(var(--background)); }
+.leoflow-workspace [data-app-scroll] > :where(div, section) { min-width: 0; }
+.leoflow-workspace :where(h1, h2, h3), .leoflow-design-dialog :where(h1, h2, h3) { letter-spacing: -.035em; }
+.leoflow-workspace .page-header { gap: 1rem; padding-block: .75rem 1.25rem; }
+.leoflow-workspace .page-header h1 { font-size: clamp(1.65rem, 2.2vw, 2.1rem); line-height: 1.15; font-weight: 800; }
+.leoflow-workspace .page-header p { text-transform: none; letter-spacing: .015em; font-size: .75rem; font-weight: 500; }
+.leoflow-workspace .page-header > div:first-child { gap: .85rem; }
+.leoflow-workspace .page-header > div:first-child > div:first-child:has(> svg) {
+  width: 44px; height: 44px; border-radius: 11px;
+  color: hsl(var(--primary)); background: hsl(var(--primary) / .09); border-color: hsl(var(--primary) / .1); box-shadow: none;
+}
+
+/* Shared cards become quiet, compact surfaces. Status-tinted cards keep their
+   explicit colours; only neutral card classes receive the surface treatment. */
+:root :is(.leoflow-workspace, .leoflow-design-dialog) :is(.app-surface, .card-glass, .kpi-card, .modern-chart-card, .executive-kpi) {
+  border-radius: 12px;
+  box-shadow: var(--app-surface-shadow); backdrop-filter: none; -webkit-backdrop-filter: none;
+  transform: none;
+}
+:root :is(.leoflow-workspace, .leoflow-design-dialog) :is(.app-surface, .card-glass, .kpi-card, .modern-chart-card, .executive-kpi):not([class*="bg-amber-"], [class*="bg-rose-"], [class*="bg-red-"], [class*="bg-green-"], [class*="bg-emerald-"], [class*="bg-orange-"], [class*="bg-yellow-"], [class*="bg-blue-"], [class*="bg-indigo-"], [class*="bg-purple-"], [class*="bg-cyan-"], [class*="bg-violet-"]) {
+  border-color: hsl(var(--border)); background-color: hsl(var(--card)); background-image: none;
+}
+:root :is(.leoflow-workspace, .leoflow-design-dialog) :is(.app-surface, .card-glass, .kpi-card, .modern-chart-card, .executive-kpi):hover {
+  transform: none; box-shadow: var(--app-surface-shadow);
+}
+.leoflow-workspace .app-surface > [class~="p-6"] { padding: 1.1rem; }
+.leoflow-workspace .app-surface > [class~="pt-0"] { padding-top: 0; }
+:root .leoflow-workspace :is(.kpi-card, .executive-kpi):nth-child(n) { padding: 1rem 1.15rem; border-top: 3px solid hsl(var(--primary)); }
+:root .leoflow-workspace :is(.kpi-card, .executive-kpi):nth-child(4n + 2) { border-top-color: #14b881; }
+:root .leoflow-workspace :is(.kpi-card, .executive-kpi):nth-child(4n + 3) { border-top-color: #f5b530; }
+:root .leoflow-workspace :is(.kpi-card, .executive-kpi):nth-child(4n + 4) { border-top-color: #9b6df3; }
+.leoflow-workspace .modern-chart-header { padding-bottom: .8rem; }
+.leoflow-workspace .modern-chart-title { font-size: .95rem; font-weight: 700; }
+.leoflow-workspace .dashboard-modern { background-image: none; --dashboard-accent: 217 100% 52%; }
+.leoflow-workspace .dashboard-shell-header { border-radius: 12px; }
+.leoflow-workspace .dashboard-unit-switcher { border-radius: 9px; }
+.leoflow-workspace .recharts-cartesian-axis-tick-value { fill: hsl(var(--muted-foreground)); }
+.leoflow-workspace .recharts-cartesian-grid line { stroke: hsl(var(--border) / .6); }
+.leoflow-workspace .recharts-default-tooltip { background: hsl(var(--popover)) !important; color: hsl(var(--popover-foreground)); border: 1px solid hsl(var(--border)) !important; border-radius: 10px; }
+
+:is(.leoflow-workspace, .leoflow-design-dialog) :is(button, a)[class~="bg-primary"] {
+  box-shadow: 0 2px 4px hsl(var(--primary) / .12); border-radius: 8px;
+}
+:is(.leoflow-workspace, .leoflow-design-dialog) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select, button[role="combobox"]) {
+  border-radius: 8px; border-color: hsl(var(--input)); box-shadow: none;
+  font-size: .8125rem;
+}
+:is(.leoflow-workspace, .leoflow-design-dialog) :is(input, textarea, select, button[role="combobox"]):focus-visible {
+  outline-color: hsl(var(--ring)); box-shadow: 0 0 0 3px hsl(var(--ring) / .12);
+}
+:is(.leoflow-workspace, .leoflow-design-dialog) :is(input, textarea)::placeholder { color: hsl(var(--muted-foreground) / .8); }
+:is(.leoflow-workspace, .leoflow-design-dialog) :is(input, textarea, select, button[role="combobox"])[aria-invalid="true"] { border-color: hsl(var(--destructive)); }
+:is(.leoflow-workspace, .leoflow-design-dialog) [role="tablist"] { border-radius: 9px; padding: 4px; background: hsl(var(--muted)); }
+:is(.leoflow-workspace, .leoflow-design-dialog) [role="tab"][data-state="active"] { border-radius: 6px; background: hsl(var(--card)); color: hsl(var(--primary)); box-shadow: 0 1px 3px #0e25300d; }
+:is(.leoflow-workspace, .leoflow-design-dialog) table { font-size: .8125rem; font-variant-numeric: tabular-nums; }
+:is(.leoflow-workspace, .leoflow-design-dialog) table th { height: 40px; padding: .65rem .875rem; background: hsl(var(--secondary)); color: hsl(var(--muted-foreground)); font-size: .6875rem; font-weight: 600; letter-spacing: .025em; }
+:is(.leoflow-workspace, .leoflow-design-dialog) table td { padding: .7rem .875rem; }
+:is(.leoflow-workspace, .leoflow-design-dialog) table :is(th, td) { border-color: hsl(var(--border)); }
+:is(.leoflow-workspace, .leoflow-design-dialog) table tbody tr { border-bottom-color: hsl(var(--border) / .7); }
+:is(.leoflow-workspace, .leoflow-design-dialog) table tbody tr:hover { background: hsl(var(--primary) / .035); }
+.leoflow-design-dialog { border-radius: 14px; background: hsl(var(--card)); color: hsl(var(--foreground)); border-color: hsl(var(--border)); }
+
+/* Navigation keeps the existing permission-filtered route list and hover,
+   keyboard, search and mobile drawer mechanics. */
+.leoflow-navigation { background: hsl(var(--card)); color: hsl(var(--foreground)); }
+.lf-wordmark { color: hsl(var(--foreground)); }
+.lf-wordmark > span { color: hsl(var(--primary)); }
+.leoflow-workspace .lf-workspace-topbar { background: hsl(var(--card) / .78); }
+.leoflow-navigation .lf-navigation-group { border-color: hsl(var(--border) / .65); padding-block: .4rem; }
+.leoflow-navigation .lf-navigation-link { height: 41px; margin-block: 2px; }
+.leoflow-navigation .lf-navigation-link[aria-current="page"] { background: hsl(var(--primary) / .085); color: hsl(var(--primary)); }
+.leoflow-navigation .lf-navigation-icon { display: grid; place-items: center; width: 27px; height: 27px; flex-shrink: 0; border-radius: 7px; background: hsl(217 100% 96%); color: #2467ce; }
+.leoflow-navigation [data-sidebar-group="operation"] .lf-navigation-icon { background: #e8f5ef; color: #148762; }
+.leoflow-navigation [data-sidebar-group="management"] .lf-navigation-icon { background: #fff3dd; color: #b47609; }
+.leoflow-navigation [data-sidebar-group="people"] .lf-navigation-icon { background: #f0eaff; color: #8052c6; }
+.leoflow-navigation [data-sidebar-group="admin"] .lf-navigation-icon { background: #e9f1f6; color: #527185; }
+:root.dark .leoflow-navigation .lf-navigation-icon { background: #163353; color: #79b1ff; }
+:root.dark .leoflow-navigation [data-sidebar-group="operation"] .lf-navigation-icon { background: #143d32; color: #74dcba; }
+:root.dark .leoflow-navigation [data-sidebar-group="management"] .lf-navigation-icon { background: #3d3421; color: #f6cb7d; }
+:root.dark .leoflow-navigation [data-sidebar-group="people"] .lf-navigation-icon { background: #302641; color: #c4a2fb; }
+:root.dark .leoflow-navigation [data-sidebar-group="admin"] .lf-navigation-icon { background: #263a47; color: #a8c8de; }
+:root.dark .leoflow-navigation .lf-navigation-link[aria-current="page"] { color: #8ec0ff; background: #173754; }
+
+/* Login: real content and controls sit above an independent wood/craft hero. */
+.leoflow-login {
+  --login-bg: #f2f3ed; --login-text: #122721; --login-muted: #536960;
+  --login-field: #ffffffdc; --login-border: #b6c9be; --login-green: #007a4d;
+  min-height: 100dvh; position: relative; isolation: isolate; overflow: hidden;
+  color: var(--login-text); background: var(--login-bg); font-family: 'Outfit', system-ui, sans-serif;
+}
+:root.dark .leoflow-login {
+  --login-bg: #061a17; --login-text: #f6f9f5; --login-muted: #b4c7c2;
+  --login-field: #122725d9; --login-border: #3d5750; --login-green: #009665;
+  color-scheme: dark;
+}
+.lf-login-art { position: absolute; z-index: -2; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 88% 18%, #688e622b, transparent 54%), linear-gradient(135deg, #f0f4ed, #e1ebe2); }
+:root.dark .lf-login-art { background: radial-gradient(ellipse at 80% 10%, #285a4733, transparent 65%), repeating-linear-gradient(136deg, transparent 0 80px, #4b78610a 80px 83px), #061a17; }
+.lf-login-art-image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 28%; }
+.leoflow-login::before { content: ''; position: absolute; z-index: -1; inset: 0; background: linear-gradient(90deg, #f2f3ed 0%, #f2f3edc4 30%, #f2f3ed00 65%), linear-gradient(0deg, #f2f3ed 0%, #f2f3edf2 30%, #f2f3ed00 55%); }
+:root.dark .leoflow-login::before { background: linear-gradient(90deg, #061a17ed 0%, #061a17a6 25%, #061a1700 58%), linear-gradient(0deg, #061a17 0%, #061a17eb 32%, #061a1700 66%); }
+.lf-login-header, .lf-login-main, .lf-login-footer { width: min(1400px, calc(100% - 96px)); margin-inline: auto; }
+.lf-login-header { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding-block: 30px 12px; }
+.lf-login-brand { display: flex; align-items: center; gap: 15px; }
+.lf-login-brandmark { display: flex; align-items: center; gap: 12px; }
+.lf-login-brandmark > span { font-size: 35px; font-weight: 600; letter-spacing: -.06em; }
+.lf-login-brand-caption { padding-left: 18px; border-left: 1px solid var(--login-border); font-size: 13px; color: var(--login-muted); }
+.lf-login-utilities { display: flex; align-items: center; gap: 20px; padding: 6px 10px; border: 1px solid var(--login-border); border-radius: 99px; background: var(--login-field); }
+.lf-login-theme { display: flex; padding: 3px; border: 1px solid var(--login-border); border-radius: 99px; }
+.lf-login-theme button { width: 32px; height: 28px; display: grid; place-items: center; border-radius: 99px; color: var(--login-muted); }
+.lf-login-theme button[aria-pressed="true"] { background: #00764b; color: white; }
+.lf-login-help { font-size: 12px; font-weight: 500; text-decoration: underline; text-underline-offset: 4px; }
+.lf-login-help-panel { max-width: 400px; margin: 8px 0 0 auto; padding: 12px 16px; border: 1px solid var(--login-border); border-radius: 10px; background: var(--login-field); font-size: 13px; color: var(--login-muted); }
+.lf-login-hero { padding: 44px 0 78px; min-height: 355px; }
+.lf-login-eyebrow { margin-bottom: 18px; display: flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--login-muted); }
+.lf-login-eyebrow::before { content: ''; width: 24px; height: 2px; background: #41bd84; }
+.lf-login-hero h1 { max-width: 680px; font-size: clamp(42px, 5.5vw, 76px); line-height: 1.02; font-weight: 800; letter-spacing: -.055em; }
+.lf-login-hero h1 span { color: #138557; }
+:root.dark .lf-login-hero h1 span { color: #8fddb1; }
+.lf-login-hero p { max-width: 500px; margin-top: 20px; font-size: clamp(16px, 1.6vw, 22px); line-height: 1.45; color: var(--login-muted); }
+.lf-login-access { margin: 0 auto; max-width: 1120px; padding: 0 0 22px; }
+.lf-login-access h2 { font-size: clamp(23px, 2.6vw, 32px); line-height: 1.2; font-weight: 700; letter-spacing: -.03em; }
+.lf-login-access > p { margin-top: 6px; color: var(--login-muted); font-size: 15px; }
+.lf-login-form { display: grid; grid-template-columns: 1.1fr 1fr .9fr; gap: 16px 20px; align-items: end; margin-top: 24px; }
+.lf-login-field { min-width: 0; }
+.lf-login-field label { display: block; margin-bottom: 8px; font-size: 12px; font-weight: 500; }
+.lf-login-input { position: relative; }
+.lf-login-input > svg { position: absolute; left: 14px; top: 17px; color: var(--login-muted); width: 18px; height: 18px; pointer-events: none; }
+.lf-login-input input { height: 52px; width: 100%; padding: 0 42px 0 44px; border: 1px solid var(--login-border); border-radius: 9px; background: var(--login-field); color: var(--login-text); font-size: 14px; box-shadow: none; }
+.lf-login-input input::placeholder { color: var(--login-muted); opacity: .8; }
+.lf-login-input input:focus-visible { outline: 2px solid #2fbc83; outline-offset: 2px; box-shadow: none; }
+.lf-login-password-toggle { position: absolute; right: 7px; top: 7px; display: grid; place-items: center; height: 38px; width: 34px; border-radius: 6px; color: var(--login-muted); }
+.lf-login-password-toggle:hover { background: #39856822; }
+.lf-login-submit { height: 52px; display: flex; justify-content: center; align-items: center; gap: 22px; width: 100%; border: 1px solid #3db98d; border-radius: 9px; background: linear-gradient(#008859, #00683f); color: white; font-size: 15px; font-weight: 600; box-shadow: 0 4px 12px #002c2522; transition: background .15s; }
+.lf-login-submit:hover { background: #009664; }
+.lf-login-submit:disabled { opacity: .65; cursor: wait; }
+.lf-login-options { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 12px; }
+.lf-login-remember { display: flex; align-items: center; gap: 9px; color: var(--login-muted); }
+.lf-login-remember input { width: 17px; height: 17px; accent-color: #00895b; }
+.lf-login-reset { color: #13764f; text-decoration: underline; text-underline-offset: 3px; font-weight: 600; }
+:root.dark .lf-login-reset { color: #91d7b1; }
+.lf-login-error { grid-column: 1 / -1; display: flex; align-items: flex-start; gap: 8px; border: 1px solid #e69999; border-radius: 8px; padding: 12px; background: #fff1f1; color: #a32336; font-size: 13px; }
+:root.dark .lf-login-error { background: #442128; color: #ffc3c8; border-color: #7a3e48; }
+.lf-login-stages { display: grid; grid-template-columns: repeat(6, 1fr); margin: 32px 0 10px; list-style: none; }
+.lf-login-stage { position: relative; padding: 0 12px; text-align: center; }
+.lf-login-stage::before { content: ''; position: absolute; top: 27px; left: 0; right: 0; height: 1px; background: #69b590; z-index: -1; }
+.lf-login-stage:first-child::before { left: 50%; }
+.lf-login-stage:last-child::before { right: 50%; }
+.lf-login-stage > span { display: grid; place-items: center; width: 56px; height: 56px; margin: 0 auto 9px; background: var(--login-bg); color: var(--login-text); border: 1.5px solid #6cbb94; border-radius: 50%; }
+.lf-login-stage > span > svg { width: 25px; height: 25px; stroke-width: 1.5; }
+.lf-login-stage h3 { font-size: 13px; font-weight: 600; }
+.lf-login-stage p { font-size: 11px; line-height: 1.4; margin: 3px auto 0; max-width: 110px; color: var(--login-muted); }
+.lf-login-footer { padding-block: 20px; text-align: center; font-size: 11px; color: var(--login-muted); }
+
+@media (max-width: 1023px) {
+  .lf-login-header, .lf-login-main, .lf-login-footer { width: calc(100% - 48px); }
+  .lf-login-brand-caption { display: none; }
+  .lf-login-hero { min-height: 320px; padding-block: 42px 55px; }
+  .lf-login-hero h1 { max-width: 510px; }
+  .lf-login-form { gap: 14px; }
+  .lf-login-submit { font-size: 13px; gap: 10px; }
+}
+@media (max-width: 767px) {
+  .leoflow-workspace .page-header { padding-top: .4rem; padding-bottom: 1rem; }
+  .leoflow-workspace .page-header h1 { font-size: 1.6rem; }
+  .leoflow-workspace .page-header > div:first-child:has(> div > svg) { gap: .65rem; }
+  .leoflow-workspace .app-surface > [class~="p-6"] { padding: .95rem; }
+  .leoflow-workspace .app-surface > [class~="pt-0"] { padding-top: 0; }
+  .lf-login-header, .lf-login-main, .lf-login-footer { width: calc(100% - 36px); }
+  .leoflow-login > main { padding-bottom: 0 !important; }
+  .lf-login-header { gap: 12px; padding-block: 20px; }
+  .lf-login-brandmark { gap: 8px; }
+  .lf-login-brandmark > span { font-size: 29px; }
+  .lf-login-utilities { gap: 9px; padding: 4px 7px; }
+  .lf-login-help { font-size: 11px; max-width: 60px; text-align: right; }
+  .lf-login-hero { min-height: 0; padding-block: 28px 42px; }
+  .lf-login-eyebrow { margin-bottom: 14px; font-size: 9px; }
+  .lf-login-hero h1 { font-size: clamp(40px, 11vw, 60px); max-width: 470px; }
+  .lf-login-hero p { font-size: 15px; max-width: 290px; margin-top: 14px; }
+  .lf-login-art-image { object-position: 65% top; }
+  .leoflow-login::before { background: linear-gradient(90deg, #f2f3edee, #f2f3ed99), linear-gradient(0deg, #f2f3ed 30%, transparent); }
+  :root.dark .leoflow-login::before { background: linear-gradient(90deg, #061a17ef, #061a17b5), linear-gradient(0deg, #061a17 38%, transparent); }
+  .lf-login-access { padding: 22px 18px; border: 1px solid var(--login-border); border-radius: 14px; background: var(--login-field); }
+  .lf-login-access h2 { font-size: 24px; }
+  .lf-login-access > p { font-size: 13px; }
+  .lf-login-form { grid-template-columns: 1fr; gap: 18px; margin-top: 22px; }
+  .lf-login-input input { height: 48px; }
+  .lf-login-input > svg { top: 15px; }
+  .lf-login-password-toggle { top: 5px; }
+  .lf-login-submit { font-size: 15px; margin-top: 2px; height: 48px; }
+  .lf-login-options { font-size: 10px; flex-wrap: wrap; }
+  .lf-login-stages { grid-template-columns: repeat(3, 1fr); gap: 24px 6px; margin-top: 32px; }
+  .lf-login-stage { padding: 0 4px; }
+  .lf-login-stage:nth-child(3)::before { right: 50%; }
+  .lf-login-stage:nth-child(4)::before { left: 50%; }
+  .lf-login-stage > span { width: 48px; height: 48px; }
+  .lf-login-stage::before { top: 24px; }
+  .lf-login-stage h3 { font-size: 12px; }
+  .lf-login-stage p { font-size: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.leoflow-workspace, .leoflow-navigation, .leoflow-design-dialog, .leoflow-login) *,
+  :is(.leoflow-workspace, .leoflow-navigation, .leoflow-design-dialog, .leoflow-login) *::before,
+  :is(.leoflow-workspace, .leoflow-navigation, .leoflow-design-dialog, .leoflow-login) *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}

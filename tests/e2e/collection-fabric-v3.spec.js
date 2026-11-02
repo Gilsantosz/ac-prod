@@ -317,7 +317,7 @@ test('offline e ACK permanecem neutros até APPROVED após a reconexão', async 
 
   await page.goto('login');
   await page.getByLabel(/E-mail Corporativo/i).fill('operador.teste@leo.com.br');
-  await page.getByLabel('Senha').fill('SenhaTeste123!');
+  await page.getByLabel('Senha', { exact: true }).fill('SenhaTeste123!');
   await page.getByRole('button', { name: /Entrar no Leo Flow/i }).click();
   await expect(page).toHaveURL(/\/ac-prod\/?$/);
 

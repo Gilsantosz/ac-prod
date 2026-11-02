@@ -146,3 +146,46 @@ button.people-button {
 }
 
 .people-day[data-today="true"] { outline: 2px solid #2563eb; outline-offset: -2px; font-weight: 800; background-color: color-mix(in srgb, #2563eb 10%, transparent); }
+
+/* Workspace-only surfaces follow the refreshed theme. Existing detail portals
+   keep their original presentation; form portals opt in explicitly. */
+.leoflow-workspace .people-page {
+  background: hsl(var(--background));
+  color: hsl(var(--foreground));
+}
+.leoflow-workspace .people-page :is(.people-panel, .people-kpi, .people-filters, .people-tabs, .people-module-nav, .people-month) {
+  border-color: hsl(var(--border));
+  border-radius: 12px;
+  background: hsl(var(--card));
+  box-shadow: 0 1px 4px hsl(var(--foreground) / .025);
+}
+.leoflow-workspace .people-page .people-header-icon { border-radius: 10px; background: hsl(var(--primary) / .1); color: hsl(var(--primary)); }
+.leoflow-workspace .people-page :is(.people-header p, .people-kpi-label, .people-kpi small, .people-panel-heading p, .people-filters label) { color: hsl(var(--muted-foreground)); }
+.leoflow-workspace .people-page .people-panel-heading { padding-block: 12px; border-color: hsl(var(--border)); }
+.leoflow-workspace .people-page .people-panel-heading h2 { font-size: 15px; }
+.leoflow-workspace .people-page :is(.people-field, .people-button, .people-button-outline) { height: 38px; border-radius: 8px; }
+.leoflow-workspace .people-page .people-field { border-color: hsl(var(--input)); background: hsl(var(--card)); color: hsl(var(--foreground)); box-shadow: none; }
+.leoflow-workspace .people-page button.people-button { background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); }
+.leoflow-workspace .people-page .people-button-outline { border-color: hsl(var(--border)); background: hsl(var(--card)); color: hsl(var(--primary)); }
+.leoflow-workspace .people-page .people-tabs { width: fit-content; max-width: 100%; }
+.leoflow-workspace .people-page .people-tabs button { min-height: 34px; border-radius: 8px; }
+.leoflow-workspace .people-page .people-tabs button[aria-selected="true"] { background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); }
+.leoflow-workspace .people-page .people-table th { padding-block: 10px; background: hsl(var(--secondary)); color: hsl(var(--muted-foreground)); }
+.leoflow-workspace .people-page .people-table td { padding-block: 10px; border-color: hsl(var(--border) / .7); }
+.leoflow-workspace .people-page .people-table tbody tr:hover { background: hsl(var(--primary) / .035); }
+.leoflow-workspace .people-page .people-kpi > span { border-radius: 9px; background: hsl(var(--primary) / .1); color: hsl(var(--primary)); }
+.leoflow-workspace .people-page .people-kpi:nth-child(5n + 2) > span { background: #e9f0ff; color: #206bfa; }
+.leoflow-workspace .people-page .people-kpi:nth-child(5n + 3) > span { background: #e5f8f0; color: #13a76b; }
+.leoflow-workspace .people-page .people-kpi:nth-child(5n + 4) > span { background: #fff1db; color: #e69719; }
+.leoflow-workspace .people-page .people-kpi:nth-child(5n + 5) > span { background: #f1e8ff; color: #9956e9; }
+.dark .leoflow-workspace .people-page .people-kpi > span { background: hsl(var(--primary) / .15); color: hsl(var(--primary)); }
+.people-vacation-person { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px; border: 1px solid hsl(var(--border)); border-radius: 10px; background: hsl(var(--secondary) / .45); font-size: 13px; }
+.people-dialog.leoflow-design-dialog[role="dialog"] { border-color: hsl(var(--border)); background: hsl(var(--card)); color: hsl(var(--foreground)); border-radius: 14px; }
+.people-vacation-person p, .people-vacation-person span:not(.people-person-avatar) { display: block; color: hsl(var(--muted-foreground)); font-size: 11px; }
+.people-vacation-person strong { display: block; font-weight: 700; }
+.people-person-avatar { display: flex; flex: 0 0 38px; align-items: center; justify-content: center; height: 38px; border-radius: 50%; background: hsl(var(--primary) / .13); color: hsl(var(--primary)); font-weight: 700; }
+.people-vacation-balance { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 12px; border-radius: 8px; background: hsl(var(--secondary)); font-size: 11px; }
+.people-vacation-balance strong { display: block; margin-top: 5px; font-weight: 650; }
+.people-vacation-balance > span:first-child strong { font-size: 20px; }
+@media (min-width: 1280px) { .people-vacation-kpis { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+@media (max-width: 479px) { .people-vacation-balance { grid-template-columns: minmax(0, 1fr); } }

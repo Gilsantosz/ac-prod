@@ -452,10 +452,11 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
 
     </div>
     <Dialog open={open} onOpenChange={value => { if (!working) setOpen(value); }}>
-      <DialogContent className="flex max-h-[85dvh] w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
+      <DialogContent className="leoflow-design-dialog flex max-h-[90dvh] w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-5xl">
         <DialogHeader className="shrink-0 border-b border-border p-5 pr-10"><DialogTitle>Conciliar faltantes por CSV</DialogTitle>
           <DialogDescription>Lote {data?.lot_code} · As peças listadas continuam faltantes. As ausentes recebem baixa externa até Embalagem.</DialogDescription></DialogHeader>
-        <div className="min-h-0 space-y-4 overflow-y-auto p-5">
+        <div className="grid min-h-0 gap-5 overflow-y-auto p-5 md:grid-cols-[minmax(0,1fr)_250px]"><div className="min-w-0 space-y-4">
+          <h3 className="text-sm font-bold">1 · Selecionar arquivo</h3>
           <label className="block space-y-3 rounded-2xl border border-dashed border-emerald-600/40 bg-emerald-500/5 p-4 text-sm font-medium"><span className="flex items-center gap-2"><Upload className="size-5 text-emerald-600" />CSV de peças ainda não embaladas</span>
             <Input aria-label="CSV de peças ainda não embaladas" type="file" accept=".csv,.tsv,text/csv,text/tab-separated-values" disabled={working} onChange={chooseFile} /><span className="block text-xs font-normal text-muted-foreground">CSV ou TSV · até 2 MB · relatório completo do lote geral</span></label>
           {readingFile && <UploadProgress title="Lendo e validando o CSV" description={readingName} />}
@@ -464,7 +465,7 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
             {validatingRows && <p role="status" className="text-xs text-muted-foreground">Conferindo as colunas e quantidades do CSV…</p>}
             <p className="text-xs text-muted-foreground">Quantidade por linha: inteiro positivo. Limite total do arquivo: 20.000 peças.</p>
             {parsed.rows.length === 0 && <p className="text-sm font-medium text-amber-800">Este arquivo contém somente o cabeçalho: declara zero peças faltantes. Ao aplicar o relatório oficial, todas as peças deste lote serão consideradas no complemento para baixa até Embalagem.</p>}
-            <details open={invalidRows.length > 0} className="rounded-xl border border-border p-3"><summary className="cursor-pointer text-sm font-medium">Conferir colunas do arquivo{invalidRows.length > 0 ? ' · revisão necessária' : ' · reconhecidas automaticamente'}</summary><div className="mt-3 grid gap-3 sm:grid-cols-2">{EXTERNAL_PACKAGING_MAPPING_FIELDS.map(field => <label key={field} className="space-y-1 text-sm">
+            <details open={Boolean(parsed)} className="rounded-xl border border-border p-3"><summary className="cursor-pointer text-sm font-semibold">2 · Conferir colunas do arquivo{invalidRows.length > 0 ? ' · revisão necessária' : ' · reconhecidas automaticamente'}</summary><div className="mt-3 grid gap-3 sm:grid-cols-2">{EXTERNAL_PACKAGING_MAPPING_FIELDS.map(field => <label key={field} className="space-y-1 text-sm">
               <span>{EXTERNAL_CSV_FIELDS[field]}{['identifier', 'machining'].includes(field) ? ' (opcional)' : ['description', 'customer'].includes(field) ? ' (obrigatório sem código de barras e Item)' : ' *'}</span>
               <select className="h-10 w-full rounded-xl border border-input bg-background px-2 text-sm" aria-label={`Coluna: ${EXTERNAL_CSV_FIELDS[field]}`} disabled={working} value={mapping?.[field] ?? -1}
                 onChange={event => { setMapping(previous => ({ ...previous, [field]: Number(event.target.value) })); setProgress(null); setDraftDirty(true); }}>
@@ -473,6 +474,7 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
             {invalidRows.length > 0 && <div role="alert" className="rounded-xl border border-destructive/30 p-3 text-sm text-destructive"><p>{number(rowSummary.invalidCount)} linha(s) precisam de correção. Nenhuma baixa será confirmada.</p>
               <ul className="mt-1 space-y-1">{invalidRows.slice(0, 5).map((row, index) => <li key={index}>{row.row_number ? `Linha ${row.row_number}: ` : ''}{row.errors.join(' ')}</li>)}</ul></div>}
           </div>}
+          <h3 className="text-sm font-bold">3 · Declaração e processamento</h3>
           <label className="flex items-start gap-3 rounded-xl border border-border p-3 text-sm">
             <Checkbox aria-label="Declaro que o CSV contém a lista completa de peças ainda não embaladas deste lote geral" disabled={working} checked={declared} onCheckedChange={checked => setDeclared(checked === true)} />
             <span>Declaro que o CSV é o relatório oficial com a lista completa de peças ainda não embaladas do lote geral {data?.lot_code}. Ao aplicar, autorizo a baixa externa até Embalagem somente das peças que não estiverem neste arquivo.</span>
@@ -485,6 +487,17 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
           {preview && canMutate && <ExternalPackagingResolution importId={preview.id} sectorId={sectorId} rows={data?.pending_rows} disabled={working} onResolve={resolve} />}
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           {processing && <UploadProgress title={applying ? 'Aplicando relatório oficial' : 'Validando e enviando relatório'} completed={applying ? Number(applying.processed) : undefined} total={applying ? Number(applying.total) : undefined} description={applying ? `${number(applying.processed)} de ${number(applying.total)} peças confirmadas. Aguarde a conclusão.` : 'Conferindo o lote, as associações e as reposições antes da baixa.'} />}
+        </div>
+          <aside className="min-w-0 space-y-4" aria-label="Resumo e progresso do arquivo">
+            <section className="rounded-xl border bg-card p-4"><h3 className="text-sm font-bold">Resumo do arquivo</h3>{file ? <><p className="mt-3 break-all text-sm font-medium">{file.name}</p><p className="mt-1 text-xs text-muted-foreground">{number(Math.ceil(file.size / 1024))} KB{parsed ? ` · ${number(parsed.rows.length)} registros` : ''}</p><p className="mt-3 text-xs text-muted-foreground">Lote geral <strong>{data?.lot_code}</strong></p></> : latest?.file_name && !draftDirty ? <><p className="mt-3 break-all text-sm font-medium">{latest.file_name}</p><p className="mt-1 text-xs text-muted-foreground">Relatório salvo · situação confirmada pelo servidor</p></> : <p className="mt-3 text-sm text-muted-foreground">Selecione um CSV ou TSV para reconhecer as colunas.</p>}</section>
+            <section className="rounded-xl border bg-card p-4"><h3 className="text-sm font-bold">Progresso</h3><ol className="mt-3 space-y-3 text-xs">{[
+              ['Arquivo lido', Boolean(parsed || !file && !draftDirty && latest?.id), readingFile],
+              ['Colunas conferidas', Boolean(parsed && !validatingRows && !invalidRows.length || !file && !draftDirty && ['preview', 'applying', 'completed'].includes(latest?.state)), validatingRows],
+              ['Prévia geral', Boolean(preview && !draftDirty || !file && !draftDirty && ['applying', 'completed'].includes(latest?.state)), processing && !applying],
+              ['Aplicação confirmada', !file && !draftDirty && latest?.state === 'completed', Boolean(applying)],
+            ].map(([label, done, active], index) => <li key={label} className="flex items-center gap-2"><span aria-hidden="true" className={`flex size-6 shrink-0 items-center justify-center rounded-full border font-bold ${done ? 'border-emerald-500 bg-emerald-500/10 text-emerald-600' : active ? 'border-blue-500 bg-blue-500/10 text-blue-600' : 'text-muted-foreground'}`}>{done ? '✓' : index + 1}</span><span className="flex-1">{label}</span><span className="text-muted-foreground">{done ? 'Concluído' : active ? 'Em processamento' : 'Pendente'}</span></li>)}</ol></section>
+            <p className="rounded-xl border border-blue-500/20 bg-blue-500/5 p-3 text-xs leading-relaxed text-muted-foreground">A prévia confere o lote e os conflitos. A aplicação exige a declaração e a confirmação do relatório oficial.</p>
+          </aside>
         </div>
         <DialogFooter className="shrink-0 gap-2 border-t border-border bg-card p-4 sm:flex-wrap"><Button variant="outline" disabled={working} onClick={() => setOpen(false)}>Fechar</Button>
           <Button variant="outline" disabled={working || !file || !declared || invalidRows.length > 0 || !canMutate} onClick={() => reconcile({ previewOnly: true })}>Gerar prévia sem aplicar</Button>

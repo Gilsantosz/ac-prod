@@ -4,7 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCollectionPieceTraceability } from '@/hooks/useCollectionPieceTraceability';
 import { useStaggeredQueryPolling } from '@/hooks/useStaggeredQueryPolling';
-import { RadioTower, ScanLine } from 'lucide-react';
+import { Activity, BellRing, CheckCircle2, ClipboardList, Clock3, RadioTower, RotateCcw, ScanLine, Wifi, WifiOff, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import PageHeader from '@/components/ui/PageHeader';
 import TraceabilityScannerPanel from '@/components/traceability/TraceabilityScannerPanel';
@@ -61,6 +61,7 @@ import {
 import { applyCollectionTerminalResultToCache, collectionSnapshotIsBehindDecision, collectionSnapshotMatchesPendingLot, preserveCollectionSnapshotIdentity } from '@/lib/collectionLocalProjection';
 import { resolveCollectionSnapshotAfterLocalUpdates, scheduleCollectionCounterReconciliation } from '@/hooks/collectionCounterReconciliation';
 import { useCollectionLotKpiReconciliation } from '@/hooks/useCollectionLotKpiReconciliation';
+import '@/styles/operations-workspace.css';
 
 const COLLECTION_STATUS_TOAST_ID = 'collection-live-status';
 const COLLECTION_SAFETY_RECONCILIATION_MIN_MS = 60_000;
@@ -547,12 +548,12 @@ export default function TraceabilityCollection({ embedded = false }) {
     pending: displayCellMetric(kpis.pending),
     rework: displayCellMetric(kpis.rework),
     replacement: displayCellMetric(kpis.replacement),
-    shiftApproved: shiftKpisUpdatedAt ? Number(shiftKpis.approved) || 0 : 0,
-    shiftRejected: shiftKpisUpdatedAt ? Number(shiftKpis.rejected) || 0 : 0,
-    shiftBlocked: shiftKpisUpdatedAt ? Number(shiftKpis.blocked) || 0 : 0,
+    shiftApproved: shiftKpisUpdatedAt ? Number(shiftKpis.approved) || 0 : '—',
+    shiftRejected: shiftKpisUpdatedAt ? Number(shiftKpis.rejected) || 0 : '—',
+    shiftBlocked: shiftKpisUpdatedAt ? Number(shiftKpis.blocked) || 0 : '—',
     shiftProduced: shiftKpisUpdatedAt
       ? (Number(shiftKpis.approved) || 0) + (Number(shiftKpis.rejected) || 0)
-      : 0,
+      : '—',
   };
   const activeGeneralLots = Array.isArray(kpis.active_general_lots) ? kpis.active_general_lots : [];
   // O snapshot e a projeção do ACK mantêm este contexto alinhado. Preferi-lo
@@ -1126,7 +1127,7 @@ export default function TraceabilityCollection({ embedded = false }) {
     }
   };
 
-  const pageClass = embedded ? 'space-y-5' : 'p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto space-y-5 sm:space-y-6';
+  const pageClass = embedded ? 'lf-operations lf-collection space-y-4' : 'lf-operations lf-collection p-4 sm:p-6 lg:p-8 max-w-[1700px] mx-auto space-y-4 sm:space-y-5';
 
   const isAnyModalOpen = traceabilityOpen || rejectModalOpen || downtimeDialogOpen || readingOccurrenceOpen || kioskOpen;
 
@@ -1192,6 +1193,7 @@ export default function TraceabilityCollection({ embedded = false }) {
     machine,
     collectionContextReady,
     collectionContextMessage,
+    isAnyModalOpen,
     currentGeneralLot,
     currentClientLotCode,
     currentCustomerName,
@@ -1207,16 +1209,22 @@ export default function TraceabilityCollection({ embedded = false }) {
   return (
     <div className={pageClass}>
       {!embedded && (
-        <PageHeader 
-          title="Coleta / Bipagem" 
-          subtitle="Estação de controle operacional de coleta — bipagem por código de barras, QR Code ou RFID." 
-          icon={ScanLine} 
-        />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <PageHeader
+            title="Coleta / Bipagem"
+            subtitle="Controle operacional de peças e leituras da estação."
+            icon={ScanLine}
+          />
+          <span className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold ${collectionOnline ? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' : 'border-amber-500/25 bg-amber-500/10 text-amber-700 dark:text-amber-300'}`}>
+            {collectionOnline ? <Wifi className="h-4 w-4" /> : <WifiOff className="h-4 w-4" />}
+            {collectionOnline ? queueStats.pending + queueStats.processing + queueStats.error > 0 ? 'Online · sincronização pendente' : 'Online · fila sincronizada' : 'Offline · leituras locais preservadas'}
+          </span>
+        </div>
       )}
 
       <CollectionTeamBanner team={opSession?.team} operator={operator} cellName={cellName} machineName={machine?.name} />
       {/* Contexto de coleta (célula, máquina, turno, operador) */}
-      <div className="flex flex-col sm:flex-row gap-3 sm:items-start bg-card border border-border rounded-2xl p-4">
+      <div className="lf-collection-context lf-panel grid gap-3 border border-border/70 bg-card p-4 sm:grid-cols-2 xl:grid-cols-4">
         <div className="space-y-1.5 flex-1">
           <label htmlFor="traceability-cell" className="text-xs font-semibold text-muted-foreground">Célula da coleta</label>
           <select
@@ -1297,6 +1305,12 @@ export default function TraceabilityCollection({ embedded = false }) {
         online={collectionOnline}
       />
 
+      {/* O leitor permanece próximo do contexto fixado da estação. */}
+      {activeDowntime && (
+        <ActiveDowntimeBanner activeDowntime={activeDowntime} onDowntimeFinished={() => { refetchActiveDowntime(); refreshData(); }} />
+      )}
+      {scanner}
+
       {/* Detalhamento de Peças da Estação / Célula */}
       {cellName && (
         <div className="space-y-4">
@@ -1308,10 +1322,10 @@ export default function TraceabilityCollection({ embedded = false }) {
             </div>
           )}
           {/* Painel de Integridade da Estação */}
-          <div data-testid="collection-integrity-panel" className="bg-card border border-border/60 rounded-2xl p-5 shadow-sm space-y-4">
-            <div className="flex justify-between items-center pb-2">
+          <div data-testid="collection-integrity-panel" className="lf-panel bg-card border border-border/60 p-4 shadow-sm space-y-4">
+            <div className="flex flex-wrap justify-between items-center gap-3 pb-2">
               <h4 className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
-                Painel de Integridade da Estação: {cellName}
+                Lote em coleta · {cellName}
               </h4>
               <div className="flex items-center gap-2">
                 <span className={`h-2 w-2 rounded-full ${
@@ -1331,57 +1345,27 @@ export default function TraceabilityCollection({ embedded = false }) {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-              <div className="bg-secondary/10 border border-border/30 rounded-xl p-3">
-                <p className="text-[10px] text-muted-foreground font-bold uppercase tracking-wider">Previsto</p>
-                <p className="text-xl font-extrabold text-foreground mt-1 tabular-nums">{kpisUpdatedAt ? cellStats.expected : '—'}</p>
-              </div>
-              <div className="bg-emerald-500/5 border border-emerald-500/10 rounded-xl p-3">
-                <p className="text-[10px] text-emerald-600 font-bold uppercase tracking-wider">{scopedCollectionMetrics ? 'Volume aprovado' : 'Aprovado'}</p>
-                <p className="text-xl font-extrabold text-emerald-600 mt-1 tabular-nums">{kpisUpdatedAt ? cellStats.approved : '—'}</p>
-              </div>
-              <div className="bg-rose-500/5 border border-rose-500/10 rounded-xl p-3">
-                <p className="text-[10px] text-rose-600 font-bold uppercase tracking-wider">{scopedCollectionMetrics ? 'Volume reprovado' : 'Reprovado'}</p>
-                <p className="text-xl font-extrabold text-rose-600 mt-1 tabular-nums">{kpisUpdatedAt ? cellStats.rejected : '—'}</p>
-              </div>
-              <div className="bg-amber-500/5 border border-amber-500/10 rounded-xl p-3">
-                <p className="text-[10px] text-amber-600 font-bold uppercase tracking-wider">Pendente</p>
-                <p className="text-xl font-extrabold text-amber-600 mt-1 tabular-nums">{kpisUpdatedAt ? cellStats.pending : '—'}</p>
-              </div>
-              <div className="bg-purple-500/5 border border-purple-500/10 rounded-xl p-3">
-                <p className="text-[10px] text-purple-600 font-bold uppercase tracking-wider">Retrabalho</p>
-                <p className="text-xl font-extrabold text-purple-600 mt-1 tabular-nums">{kpisUpdatedAt ? cellStats.rework : '—'}</p>
-              </div>
-              <div className="bg-sky-500/5 border border-sky-500/10 rounded-xl p-3">
-                <p className="text-[10px] text-sky-600 font-bold uppercase tracking-wider">Reposição</p>
-                <p className="text-xl font-extrabold text-sky-600 mt-1 tabular-nums">{kpisUpdatedAt ? cellStats.replacement : '—'}</p>
-              </div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+              <CollectionMetric icon={ClipboardList} label="Previsto" value={kpisUpdatedAt ? cellStats.expected : '—'} caption="Peças no lote" tone="text-primary" />
+              <CollectionMetric icon={CheckCircle2} label={scopedCollectionMetrics ? 'Volume aprovado' : 'Aprovado'} value={kpisUpdatedAt ? cellStats.approved : '—'} caption="Sucesso no lote" tone="text-emerald-600 dark:text-emerald-400" />
+              <CollectionMetric icon={XCircle} label={scopedCollectionMetrics ? 'Volume reprovado' : 'Reprovado'} value={kpisUpdatedAt ? cellStats.rejected : '—'} caption="NC do lote" tone="text-rose-600 dark:text-rose-400" />
+              <CollectionMetric icon={Clock3} label="Pendente" value={kpisUpdatedAt ? cellStats.pending : '—'} caption="Aguardando bipagem" tone="text-amber-600 dark:text-amber-400" />
+              <CollectionMetric icon={RotateCcw} label="Retrabalho" value={kpisUpdatedAt ? cellStats.rework : '—'} caption="Na célula" tone="text-primary" />
+              <CollectionMetric icon={BellRing} label="Reposição" value={kpisUpdatedAt ? cellStats.replacement : '—'} caption="Na célula" tone="text-amber-600 dark:text-amber-400" />
             </div>
           </div>
 
           {scopedCollectionMetrics && <p className="text-xs text-muted-foreground">Volumes registrados nesta célula e posto. Previsto, pendente, retrabalho e reposição aguardam programação própria por célula.</p>}
           {/* Segunda linha: Leituras do Turno, Aprovadas, Reprovadas, Bloqueadas */}
+          <h3 className="flex items-center gap-2 text-sm font-bold"><Activity className="h-4 w-4 text-primary" />Turno da estação</h3>
           {shiftKpisUpdatedAt ? <TraceabilityKpiCards kpis={{
             ...kpis,
             ...shiftKpis,
             total: (shiftKpis.approved || 0) + (shiftKpis.rejected || 0),
+            produced_this_shift: (shiftKpis.approved || 0) + (shiftKpis.rejected || 0),
           }} /> : <p className="text-sm text-muted-foreground">Indicadores do turno aguardando confirmação do servidor.</p>}
         </div>
       )}
-
-      {/* Banner de Parada Ativa se existir */}
-      {activeDowntime && (
-        <ActiveDowntimeBanner
-          activeDowntime={activeDowntime}
-          onDowntimeFinished={() => {
-            refetchActiveDowntime();
-            refreshData();
-          }}
-        />
-      )}
-
-      {/* Scanner Área */}
-      {scanner}
 
       {/* 2 Colunas: Últimas leituras da célula e Detalhe da peça selecionada */}
       <div className="grid md:grid-cols-2 gap-6 items-stretch">
@@ -1487,7 +1471,8 @@ export default function TraceabilityCollection({ embedded = false }) {
           mode={mode}
           setMode={setMode}
           handleRead={handleRead}
-          feedback={feedback}
+          feedback={displayFeedback}
+          online={collectionOnline}
           cellStats={cellStats}
           currentGeneralLot={currentGeneralLot}
           currentClientLotCode={currentClientLotCode}
@@ -1512,4 +1497,12 @@ export default function TraceabilityCollection({ embedded = false }) {
       </CollectionErrorBoundary>
     </div>
   );
+}
+
+
+function CollectionMetric({ icon: Icon, label, value, caption, tone }) {
+  return <div className="lf-operation-kpi flex items-start gap-3 rounded-lg border border-border/60 bg-card p-3">
+    <span className={`lf-kpi-icon ${tone}`}><Icon className="h-5 w-5" /></span>
+    <div className="min-w-0"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 text-2xl font-black tabular-nums">{typeof value === 'number' ? value.toLocaleString('pt-BR') : value}</p><p className="mt-1 text-[10px] text-muted-foreground">{caption}</p></div>
+  </div>;
 }

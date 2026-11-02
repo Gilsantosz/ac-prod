@@ -492,7 +492,7 @@ async function installSupabaseMock(context, backend, persona, browserProfile) {
 async function loginSystem(page, persona) {
   await page.goto('login');
   await page.getByLabel(/E-mail Corporativo/i).fill(`sistema.${persona.key}@example.invalid`);
-  await page.getByLabel('Senha').fill('credencial-sintetica-e2e');
+  await page.getByLabel('Senha', { exact: true }).fill('credencial-sintetica-e2e');
   await page.getByRole('button', { name: /Entrar no Leo Flow/i }).click();
   await expect(page).toHaveURL(/\/ac-prod\/?$/);
 }
