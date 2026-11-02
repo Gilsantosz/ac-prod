@@ -1,7 +1,7 @@
 // Fields ported from the validated LSM production HTML; no vacation application is embedded.
 export const REPORT_SHIFTS = ['1º Turno', '2º Turno', '3º Turno'];
 export const REPORT_MESSAGE_MODES = { day: 'Dia consolidado', shift: 'Somente o turno selecionado', custom: 'Nova mensagem digitada' };
-export const ABSENCE_TYPES = { falta: 'Falta', parcial: 'Falta parcial', afastamento: 'Afastamento' };
+export const ABSENCE_TYPES = { falta: 'Falta', parcial: 'Falta parcial', afastamento: 'Afastamento', ausencia: 'Ausência cadastrada' };
 export const REPORT_UNITS = { meters: 'metros', sheets: 'chapas', pieces: 'peças', covers: 'capas', units: 'un' };
 const group = (section, cellAliases, unit, names) => names.map(([key, label, kind = 'production']) => ({ key, label, section, cellAliases, unit, kind }));
 export const REPORT_FIELDS = [
@@ -16,6 +16,15 @@ export const REPORT_FIELDS = [
   ...group('Embalagem', ['Embalagem'], 'units', [['emb_leomob','Leo Mob embalado','detail']]),
 ];
 export const normalizedName = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+export const isRegisteredReportAbsence = row => row?.source === 'hr_absence' && row.type === 'ausencia'
+  && row.temporal_basis === 'registered_schedule' && Array.isArray(row.source_refs) && row.source_refs.length > 0
+  && row.source_refs.every(ref => ref?.id && Number.isInteger(ref.revision) && ref.revision > 0);
+const identity = value => String(value || '').trim().toLowerCase();
+function sameRegisteredPerson(manual, registered) {
+  if (manual.employee_id) return identity(manual.employee_id) === identity(registered.employee_id);
+  if (manual.operator_id) return !!registered.operator_id && identity(manual.operator_id) === identity(registered.operator_id);
+  return normalizedName(manual.name) === normalizedName(registered.name);
+}
 export function newDailyReport(date, cells = [], preferences = {}) {
   return { date, shift: REPORT_SHIFTS.includes(preferences.shift) ? preferences.shift : REPORT_SHIFTS[0], supervisors: Object.fromEntries(REPORT_SHIFTS.map(shift => [shift, preferences.supervisors?.[shift] || ''])), customMessages: {}, notes: '', evidencePattern: '', atrLots: '', absences: [],
     rows: REPORT_FIELDS.map(field => ({ ...field, cell_id: cells.find(c => field.cellAliases.some(alias => normalizedName(alias) === normalizedName(c.name)))?.id || '', values: {}, total: '' })) };
@@ -62,8 +71,21 @@ export function validateDailyReport(report) {
     if (row.total !== '' && row.total != null && Object.values(row.values || {}).some(v => v !== '' && v != null) && Math.abs(Number(row.total) - sum) > .001) throw new Error(`O total de ${row.label} precisa corresponder à soma dos turnos.`);
   }
   const people = new Set();
+  const registered = new Set();
   for (const absence of report.absences || []) {
+    if (absence.source === 'hr_absence' && absence.type === 'ausencia') {
+      if (!absence.id || !absence.employee_id || !absence.cell_id || !absence.name?.trim() || !absence.cell_name?.trim()
+        || absence.type !== 'ausencia' || !REPORT_SHIFTS.includes(absence.shift) || absence.temporal_basis !== 'registered_schedule'
+        || !Array.isArray(absence.source_refs) || !absence.source_refs.length || absence.source_refs.some(ref => !ref.id || !Number.isInteger(ref.revision) || ref.revision < 1)
+        || registered.has(absence.id)) throw new Error('Atualize as ausências cadastradas para conferir suas referências.');
+      if ((report.absences || []).some(item => !isRegisteredReportAbsence(item) && item.shift === absence.shift && sameRegisteredPerson(item, absence))) {
+        throw new Error(`Há possível duplicidade com a ausência cadastrada de ${absence.name} neste turno. Confira o vínculo da pessoa antes de salvar.`);
+      }
+      registered.add(absence.id);
+      continue; // The server verifies the read-only projection, including provenance.
+    }
     if (!absence.name?.trim() || !absence.reason?.trim() || !ABSENCE_TYPES[absence.type] || !REPORT_SHIFTS.includes(absence.shift) || !absence.cell_name?.trim()) throw new Error('Informe pessoa, célula, turno, tipo e justificativa em cada ausência.');
+    if (absence.type === 'ausencia') throw new Error('Uma ausência cadastrada precisa vir de sua página de origem.');
     const keys = [absence.employee_id && 'employee:' + absence.employee_id, absence.operator_id && 'operator:' + absence.operator_id, 'name:' + normalizedName(absence.name)].filter(Boolean);
     if (keys.some(key => people.has(key))) throw new Error(`${absence.name} já está na lista desta data.`);
     keys.forEach(key => people.add(key));
@@ -82,7 +104,7 @@ export function informedReportShifts(report) {
 export function hydrateDailyReport(date, data) {
   if (data.report) return data.report; // Saved names are historical facts, including intentional blanks.
   const defaults = { ...data.preferences, supervisors: { ...data.preferences?.supervisors, ...data.supervisor_defaults } };
-  return { ...newDailyReport(date, data.cells || [], defaults), absences: data.leaves || [] };
+  return { ...newDailyReport(date, data.cells || [], defaults), absences: [...(data.leaves || []), ...(data.registered_absences?.rows || [])] };
 }
 // A document scope never edits the saved daily quantities or another shift.
 export function manualReportDocument(report, { messageMode = 'day', shift = report.shift } = {}) {
@@ -140,11 +162,11 @@ export function buildManualReportText(source, { sectorName = '', goals = [], wit
     const total = groupsList.reduce((sum,item) => sum + item.count,0);
     if (groupsList.length) lines.push('🔴 *ABSENTEÍSMO*', ...groupsList.map(item => `▪️ ${item.cell_name} · ${item.shift}: ${item.count} ${item.count === 1 ? 'ocorrência' : 'ocorrências'}`), `📋 *Total: ${total} ${total === 1 ? 'ocorrência' : 'ocorrências'}*`, '');
   } else if (absences.length) {
-    lines.push('🔴 *ABSENTEÍSMO*', ...absences.map(absence => `▪️ ${absence.cell_name}: 1 ${ABSENCE_TYPES[absence.type].toLowerCase()} — ${absence.name} · ${absence.shift}${absence.type === 'parcial' ? ` (${fmt(absence.hours)} h)` : ''} · ${absence.reason}${absence.ended_on ? ` · Retorno: ${absence.ended_on.split('-').reverse().join('/')}` : absence.type === 'afastamento' ? ' · Em andamento' : ''}`));
+    lines.push('🔴 *ABSENTEÍSMO*', ...absences.map(absence => `▪️ ${absence.cell_name}: 1 ${ABSENCE_TYPES[absence.type].toLowerCase()} — ${absence.name} · ${absence.shift}${absence.type === 'parcial' ? ` (${fmt(absence.hours)} h)` : ''}${absence.reason ? ` · ${absence.reason}` : ''}${isRegisteredReportAbsence(absence) ? ' · Registro de ausência' : ''}${absence.ended_on ? ` · Retorno: ${absence.ended_on.split('-').reverse().join('/')}` : absence.type === 'afastamento' ? ' · Em andamento' : ''}`));
     lines.push(`📋 *Total: ${absences.length} ${absences.length === 1 ? 'ocorrência' : 'ocorrências'}*`);
     for (const [type, label] of Object.entries(ABSENCE_TYPES)) {
       const count = absences.filter(absence => absence.type === type).length;
-      if (count) lines.push(`${count} ${count === 1 ? label.toLowerCase() : { falta: 'faltas', parcial: 'faltas parciais', afastamento: 'afastamentos' }[type]}`);
+      if (count) lines.push(`${count} ${count === 1 ? label.toLowerCase() : { falta: 'faltas', parcial: 'faltas parciais', afastamento: 'afastamentos', ausencia: 'ausências cadastradas' }[type]}`);
     }
     lines.push('');
   }
