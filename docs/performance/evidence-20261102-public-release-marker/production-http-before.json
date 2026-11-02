@@ -1,0 +1,11 @@
+{
+  "project_ref": "uozuzdfvnufsjsonswag",
+  "endpoint": "get_public_collection_release",
+  "credential_class": "Published anonymous client key; no user session or privileged key",
+  "status": 500,
+  "duration_ms": 3495,
+  "code": "57014",
+  "message": "canceling statement due to statement timeout",
+  "hint": null,
+  "details": null
+}

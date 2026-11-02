@@ -77,6 +77,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     needs: [contract, unit-tests]
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: hr_test_owner
+          POSTGRES_DB: postgres
+          POSTGRES_PASSWORD: release-fixture-only
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U hr_test_owner -d postgres" --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -114,6 +123,24 @@ jobs:
           LEOFLOW_PREVIEW_ADMISSION_FIX=1 LEOFLOW_READABLE_PLAN_MIGRATION=supabase/migrations/20261030134618_consultation_readable_lots_plan_v2.sql LEOFLOW_READABLE_PLAN_ROLLBACK=supabase/rollbacks/20261030134618_consultation_readable_lots_plan_v2.sql LEOFLOW_READABLE_ORDERS_MIGRATION=supabase/migrations/20261030141636_consultation_readable_orders_plan_v2.sql LEOFLOW_READABLE_ORDERS_ROLLBACK=supabase/rollbacks/20261030141636_consultation_readable_orders_plan_v2.sql LEOFLOW_ACTOR_EARLY_IF_MIGRATION=supabase/migrations/20261030151951_actor_early_if_capacity_v3.sql LEOFLOW_ACTOR_EARLY_IF_ROLLBACK=supabase/rollbacks/20261030151951_actor_early_if_capacity_v3.sql node tests/durable-file-jobs/database.mjs
       - name: Verificar equivalência dos SQLs de lotes em Postgres isolado
         run: node tests/lot-tracking/database.mjs
+      - name: Validar marcador público com RLS e timeout anônimo original
+        run: node tests/release-health/public-marker-postgres.mjs
+        env:
+          CI: 'true'
+          HR_TEST_PGHOST: localhost
+          HR_TEST_PGPORT: '5432'
+          HR_TEST_PGUSER: hr_test_owner
+          HR_TEST_PGDATABASE: hr_fixture
+          HR_TEST_PGPASSWORD: release-fixture-only
+          LEOFLOW_CACHE_PROOF_OUTPUT: ${{ runner.temp }}/release-marker-native
+          LEOFLOW_MARKER_PROOF_OUTPUT: ${{ runner.temp }}/release-marker-native
+      - name: Preservar prova do marcador público
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: public-release-marker-native
+          path: ${{ runner.temp }}/release-marker-native/
+          retention-days: 7
       - name: Verificar ciclo e isolamento dos alertas em Postgres isolado
         run: |
           node tests/alerts/database.mjs
