@@ -219,22 +219,39 @@ export async function closeNonconformity(ncId, { notes = '' } = {}) {
   if (actionsError) throw actionsError;
   if ((actions || []).some(a => a.status !== 'cancelled' && (a.status !== 'verified' || !a.efficacy_verified))) throw new Error('Conclua e verifique a eficácia das ações antes de encerrar a NC.');
 
-  const user = (await supabase.auth.getUser())?.data?.user;
+  const { data: current, error: currentError } = await supabase
+    .from('quality_nonconformities')
+    .select('notes, updated_at')
+    .eq('id', ncId)
+    .single();
+  if (currentError) throw currentError;
 
-  const { data, error } = await supabase
+  const user = (await supabase.auth.getUser())?.data?.user;
+  const closedAt = new Date().toISOString();
+  const closingNote = `Encerramento: ${notes.trim()}`;
+
+  let update = supabase
     .from('quality_nonconformities')
     .update({
       status: 'closed',
-      closed_at: new Date().toISOString(),
+      closed_at: closedAt,
       closed_by: user?.id || null,
-      notes: notes ? `Encerramento: ${notes}` : undefined,
-      updated_at: new Date().toISOString()
+      notes: current.notes ? `${current.notes}\n\n${closingNote}` : closingNote,
+      updated_at: closedAt
     })
-    .eq('id', ncId)
-    .select()
-    .single();
+    .eq('id', ncId);
+
+  // Compare both the version and the original text, including legacy nulls.
+  // A concurrent edit must be reviewed, never silently replaced or retried.
+  for (const field of ['updated_at', 'notes']) {
+    update = current[field] == null
+      ? update.is(field, null)
+      : update.eq(field, current[field]);
+  }
+  const { data, error } = await update.select().maybeSingle();
 
   if (error) throw error;
+  if (!data) throw new Error('A NC foi alterada durante o encerramento. Atualize os dados e revise as alterações antes de tentar novamente.');
 
   await auditLog(
     'nonconformity_closed',

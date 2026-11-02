@@ -310,7 +310,7 @@ export default function ShippingPage({ readOnly = true }) {
           }}
           className="rounded-xl px-4 py-2 font-bold"
         >
-          🗂 Capas de Cliente
+          <Layers className="size-4" aria-hidden="true" /> Capas de Cliente
         </Button>
         <Button
           variant={activeTab === 'lots' ? 'default' : 'ghost'}
@@ -322,7 +322,7 @@ export default function ShippingPage({ readOnly = true }) {
           }}
           className="rounded-xl px-4 py-2 font-bold"
         >
-          📦 Lotes Individuais
+          <Package className="size-4" aria-hidden="true" /> Lotes Individuais
         </Button>
       </div>
   );
@@ -601,9 +601,9 @@ export default function ShippingPage({ readOnly = true }) {
                             : 'bg-rose-500/10 border-rose-500/20 text-rose-700 dark:text-rose-400'
                         )}>
                           {scanFeedback.type === 'success' ? (
-                            <CheckCircle className="w-4.5 h-4.5 text-emerald-500 shrink-0 mt-0.5" />
+                            <CheckCircle className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
                           ) : (
-                            <AlertCircle className="w-4.5 h-4.5 text-rose-500 shrink-0 mt-0.5" />
+                            <AlertCircle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
                           )}
                           <div className="space-y-0.5">
                             <p className="font-bold">{scanFeedback.type === 'success' ? '✔ Volume Conferido' : '✖ Divergência Detectada'}</p>
@@ -667,7 +667,7 @@ export default function ShippingPage({ readOnly = true }) {
                             : 'bg-secondary text-muted-foreground cursor-not-allowed border border-border/60 hover:bg-secondary'
                         )}
                       >
-                        <Check className="w-4.5 h-4.5" /> Liberar Carga
+                        <Check className="w-4 h-4" /> Liberar Carga
                       </Button>
                     </div>
                   )}

@@ -26,6 +26,14 @@ import {
 import { createCoverVolume, getCustomerCoverDetails } from '@/lib/customerCoverService';
 import { printVolumeLabel } from '@/lib/volumeLabelPrinter';
 
+const LOT_STATUS_LABELS = {
+  planned: 'Planejado', pending: 'Pendente', released: 'Liberado',
+  in_progress: 'Em produção', in_production: 'Em produção',
+  ready_to_pack: 'Pronto para embalar', waiting_packaging: 'Aguardando embalagem',
+  packing: 'Em embalagem', packed: 'Embalado', waiting_shipping: 'Aguardando expedição',
+  shipped: 'Expedido', completed: 'Concluído', blocked: 'Bloqueado', cancelled: 'Cancelado',
+};
+
 const playBeep = (type) => {
   try {
     const AudioContext = window.AudioContext || window.webkitAudioContext;
@@ -380,7 +388,7 @@ export default function PackagingPage({ readOnly = true }) {
           }}
           className="rounded-xl px-4 py-2 font-bold"
         >
-          🗂 Capas de Cliente
+          <Layers className="size-4" aria-hidden="true" /> Capas de Cliente
         </Button>
         <Button
           variant={activeTab === 'lots' ? 'default' : 'ghost'}
@@ -391,7 +399,7 @@ export default function PackagingPage({ readOnly = true }) {
           }}
           className="rounded-xl px-4 py-2 font-bold"
         >
-          📦 Lotes Individuais
+          <Package className="size-4" aria-hidden="true" /> Lotes Individuais
         </Button>
       </div>
   );
@@ -579,7 +587,7 @@ export default function PackagingPage({ readOnly = true }) {
             <div className="space-y-4">
 
               {/* Header do lote / capa ativo */}
-              <div className="bg-card border border-border/60 rounded-2xl p-4.5 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-sm">
+              <div className="bg-card border border-border/60 rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-sm">
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider">Destinatário</span>
@@ -591,7 +599,7 @@ export default function PackagingPage({ readOnly = true }) {
                     {activeTab === 'covers' ? selectedCover?.customer_name_exact : selectedLot?.production_orders?.customer_name}
                   </h2>
                   <p className="text-xs text-muted-foreground mt-0.5 font-mono">
-                    ID Interno: {activeTab === 'covers' ? selectedCover?.cover_code : selectedLot?.lot_code}
+                    {activeTab === 'covers' ? 'Capa' : 'Lote'}: {activeTab === 'covers' ? selectedCover?.cover_code : selectedLot?.lot_code}
                   </p>
                 </div>
 
@@ -600,13 +608,13 @@ export default function PackagingPage({ readOnly = true }) {
                     <span className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider block">Progresso Embalagem</span>
                     <strong className="text-foreground text-base tabular-nums">{progressData?.percent || 0}%</strong>
                   </div>
-                  <Button
+                  {!readOnly && <Button
                     onClick={handleCreateVolume}
                     disabled={readOnly}
                     className="bg-primary hover:bg-primary/90 text-primary-foreground rounded-xl h-10 font-bold px-4 gap-1.5"
                   >
-                    <Plus className="w-4.5 h-4.5" /> Criar Volume
-                  </Button>
+                    <Plus className="w-4 h-4" /> Criar Volume
+                  </Button>}
                 </div>
               </div>
 
@@ -621,7 +629,7 @@ export default function PackagingPage({ readOnly = true }) {
                       <div key={lot.id} className="p-3 rounded-xl bg-secondary/30 border border-border/40 flex flex-col justify-between space-y-1.5">
                         <div className="flex justify-between items-center">
                           <span className="font-bold text-xs text-foreground">{lot.lot_code}</span>
-                          <Badge className="text-[9px] bg-[#2d9c4a]/10 text-[#2d9c4a] border-0">{lot.status}</Badge>
+                          <Badge className="text-[9px] bg-[#2d9c4a]/10 text-[#2d9c4a] border-0">{LOT_STATUS_LABELS[lot.status] || 'Situação não informada'}</Badge>
                         </div>
                         <div className="flex justify-between text-[10px] text-muted-foreground">
                           <span>Peças: {lot.planned_quantity}</span>
@@ -636,7 +644,7 @@ export default function PackagingPage({ readOnly = true }) {
               {/* Seção de Volumes Ativos */}
               {isLoadingProgress ? (
                 <div className="flex items-center gap-2.5 py-6 text-sm text-muted-foreground">
-                  <RefreshCw className="w-4.5 h-4.5 animate-spin" /> Carregando volumes...
+                  <RefreshCw className="w-4 h-4 animate-spin" /> Carregando volumes...
                 </div>
               ) : progressData?.volumes?.length === 0 ? (
                 <div className="text-center py-10 border border-dashed border-border/40 rounded-2xl text-muted-foreground bg-card/20">
@@ -763,7 +771,7 @@ export default function PackagingPage({ readOnly = true }) {
                           </div>
                         ) : (
                           <div className="bg-emerald-500/5 border border-emerald-500/20 text-emerald-600 rounded-xl p-3 flex items-center gap-2 text-xs">
-                            <CheckCircle className="w-4.5 h-4.5 shrink-0" />
+                            <CheckCircle className="w-4 h-4 shrink-0" />
                             <span>Volume selado.</span>
                           </div>
                         )}
@@ -821,7 +829,7 @@ export default function PackagingPage({ readOnly = true }) {
                         : 'bg-secondary text-muted-foreground cursor-not-allowed border border-border/60 hover:bg-secondary'
                     )}
                   >
-                    <Truck className="w-4.5 h-4.5" /> Liberar para Expedição
+                    <Truck className="w-4 h-4" /> Liberar para Expedição
                   </Button>
                 </div>
               )}

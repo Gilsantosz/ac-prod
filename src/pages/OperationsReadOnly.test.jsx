@@ -41,7 +41,9 @@ describe('consulta das operações Promob', () => {
     render(<PackagingPage />);
     expect(screen.getByRole('button', { name: 'Novo volume' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Abrir Capa' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Criar Volume' })).toBeDisabled());
+    await waitFor(() => expect(screen.getByText('Capa Multi-Lote')).toBeVisible());
+    expect(screen.queryByRole('button', { name: 'Criar Volume' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Novo volume' })).toBeDisabled();
     const form = document.querySelector('form');
     if (form) fireEvent.submit(form);
     expect(createVolume).not.toHaveBeenCalled();

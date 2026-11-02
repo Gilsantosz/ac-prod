@@ -145,7 +145,7 @@ describe("native people screens", () => {
     expect(
       screen.getByRole("heading", { name: "Referências de pessoas" }),
     ).toBeInTheDocument();
-    expect(await screen.findByText("Empregadores e estabelecimentos")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Empregadores e estabelecimentos" })).toBeInTheDocument();
     await user.click(
       screen.getByRole("button", { name: "Voltar à visão geral" }),
     );

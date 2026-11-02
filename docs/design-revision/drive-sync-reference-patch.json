@@ -1,0 +1,49 @@
+{
+  "project_id": "uozuzdfvnufsjsonswag",
+  "name": "sync-google-drive-archive",
+  "base_version": 10,
+  "base_ezbr_sha256": "5dc3b38ca66c8528b71a5e1805887c91ea1cc72350d91b583a558e755e2adf75",
+  "verify_jwt": true,
+  "files": [
+    {
+      "path": "functions/sync-google-drive-archive/index.ts",
+      "sha256": "bcf3b7c0566dac736a09405a5e41bed0224015eb3f2f867c5ccb17f31eef35e8",
+      "bytes": 17512
+    },
+    {
+      "path": "functions/_shared/aiOperations.ts",
+      "sha256": "20e0ea5671a0a71046b7adbd3f8688819995049e4ddb194120b45c3263abc250",
+      "bytes": 11797
+    },
+    {
+      "path": "functions/_shared/sectorWorkspace.ts",
+      "sha256": "0752b1a666d252d14a7561c8fe0f83395b01b1be6e345d6ff483c869fb6a5d6e",
+      "bytes": 1840
+    },
+    {
+      "path": "functions/_shared/sectorWorkspaceTransport.mjs",
+      "sha256": "1a533eb855e9dbe00d111628f19a21b3e60ceb44b96bbc2f7ca82318701d73d1",
+      "bytes": 3221
+    },
+    {
+      "path": "functions/_shared/reportAccessScope.ts",
+      "sha256": "d01ba6ff39bcd4dc86953d5ac804147ba269c2543c6920aa078cf1f2c0c11fad",
+      "bytes": 1376
+    },
+    {
+      "path": "functions/_shared/driveRetention/verifiedBackup.mjs",
+      "sha256": "9264e84c62e910af6788604d655a7340744fc95692dc7b99bed2a0124e5613fd",
+      "bytes": 937
+    },
+    {
+      "path": "functions/_shared/driveRetention/oauth.ts",
+      "sha256": "0330dcbb181055ee3c49836f761a5cda116cd429b2239c5268625bd258d51562",
+      "bytes": 2522
+    },
+    {
+      "path": "functions/sync-google-drive-archive/backupSelection.mjs",
+      "sha256": "17b1129cf1896d2ef773f418501f4bd5cd677304987599e036075f121707365a",
+      "bytes": 1038
+    }
+  ]
+}

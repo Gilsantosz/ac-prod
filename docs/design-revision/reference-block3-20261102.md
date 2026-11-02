@@ -39,15 +39,20 @@ Aplicar as referências fornecidas às telas reais do LeoFlow, mantendo dados au
 
 - Backups além dos primeiros 100 registros podem ser consultados; totais do Drive usam contagens exatas em vez de uma amostra de 1.000 linhas.
 - Falhas de consulta permanecem visíveis e não são convertidas em totais fictícios.
+- A sincronização Drive ignora cópias já confirmadas e avança pelos pendentes. Falhas parciais mostram as quantidades de sucesso e erro. A atualização da função preserva JWT e os imports publicados; a reversão exata da versão 10 e os hashes do patch estão registrados nesta pasta.
 - Estados de integridade desconhecidos são neutros, sem indicação falsa de aprovação.
 - Downloads e exportações recusam a conclusão após mudança do setor autorizado.
 - Exportações HTML e PDF não cortam linhas silenciosamente. O PDF aplica o limite explícito de 5.000 linhas já utilizado pelo sistema; formatos tabulares permanecem disponíveis para recortes maiores.
 - O formulário MES preserva campos após falha e impede repetição de envio enquanto está salvando.
+- A consulta da meta do MES depende do número de horas, eliminando a repetição causada por uma função recriada durante a renderização.
+- Encerrar uma NC preserva suas observações anteriores e acrescenta a justificativa. Uma edição concorrente é recusada pela comparação atômica de texto e versão, sem sobrescrever dados nem registrar sucesso indevido.
 - Indicadores de turno consideram o fuso e turnos que atravessam a meia-noite. Eles descrevem o horário cadastrado, sem simular registro de presença.
 
 ## Verificação
 
 Testes unitários e de integração cobrem as alterações de consultas, permissões, estados, formulários, cálculos e exportações. Os cenários de navegador usam somente identidades e registros sintéticos, com requisições ao backend interceptadas. Há capturas desktop de 1.440 px em tema claro e celular de 390 px em tema escuro, verificações de overflow horizontal e de erros JavaScript.
+
+Os 168 testes locais em 29 arquivos e os oito cenários de navegador das quatro suítes passaram. Os testes do seletor de backups executam os filtros do cliente Supabase contra PostgreSQL PGlite isolado, incluindo pendentes mais antigos que 50 cópias já concluídas, progressão de lotes, campos nulos e recópia explícita.
 
 Comandos de verificação:
 
