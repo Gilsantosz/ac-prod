@@ -156,6 +156,8 @@ try {
     assert.match(await kpi('target').innerText(),/Sem base/);
     assert.match(await kpi('attainment').innerText(),/Sem base/);
     assert.equal(await page.getByText('Peças não são metros nem chapas',{exact:true}).count(),0);
+    // Unit controls remain available inside the production-origin disclosure.
+    await page.locator('.productivity-origin > summary').click();
     await page.getByRole('button',{name:'metros',exact:true}).click();
     await page.waitForFunction(()=>document.querySelector('[data-kpi="produced"]')?.textContent.includes('A medir'));
     assert.match(await kpi('attainment').innerText(),/Sem base/);
@@ -163,6 +165,7 @@ try {
     await page.waitForFunction(()=>document.querySelector('[data-kpi="produced"]')?.textContent.includes('1.000'));
     assert.match(await kpi('target').innerText(),/Sem base/);
     assert.match(await kpi('attainment').innerText(),/Sem base/);
+    await page.locator('.productivity-origin > summary').click();
     await noOverflow();
     await page.locator('[data-testid="executive-kpis"]').screenshot({path:path.join(artifacts,`pecas-${width}.png`)});
     // Annual filter uses per-date goal history and keeps the single export menu.
