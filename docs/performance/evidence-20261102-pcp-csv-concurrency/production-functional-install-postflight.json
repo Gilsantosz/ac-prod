@@ -1,0 +1,33 @@
+{
+  "source_sha": "afc406536687873ab3ab1baac65feafa6941c205",
+  "project_ref": "uozuzdfvnufsjsonswag",
+  "rows": [
+    {
+      "context_valid": true,
+      "status_valid": true,
+      "details_valid": true,
+      "workspace_valid": false,
+      "pcp_hash": "b6e49f74a100ee79e17614d60b568de6",
+      "preview_hash": "e7b6016acbf2afeda399131b91212de1",
+      "executor": {
+        "singleton": true,
+        "max_global": 2,
+        "pcp_enabled": false,
+        "max_per_class": 1,
+        "consumer_enabled": false,
+        "external_enabled": false
+      },
+      "paging": {
+        "id": true,
+        "enabled": false,
+        "generation": 0,
+        "capture_enabled": false
+      },
+      "jobs": 0,
+      "workers": 0,
+      "cache_not_installed": true
+    }
+  ],
+  "workspace_owner_probe_is_expected_false_without_authenticated_claims": true,
+  "metadata_dependencies_match": true
+}

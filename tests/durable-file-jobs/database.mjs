@@ -386,6 +386,15 @@ try {
   await owner(db);await reject(()=>db.exec(rollback),/DRAIN_OR_EXPLICIT_STOP_REQUIRED/);
   await actor();await rpc(db,'stop_file_job_v1',[queued.job_id]);await owner(db);
   const dependencyRollback=(await read('supabase/rollbacks/20261030034415_durable_worker_principal_dependencies_v1.sql')).replace(/^BEGIN;\n/,'').replace(/COMMIT;\s*$/,'');
+  // Admission is the latest writer of the canonical PCP journal. Restore it
+  // before older supplements compare their exact saved journal snapshots.
+  if(process.env.LEOFLOW_PREVIEW_ADMISSION_FIX==='1'){
+   const local=await value(db,"SELECT jsonb_build_object('search_path',current_setting('search_path'),'lock_timeout',current_setting('lock_timeout'),'statement_timeout',current_setting('statement_timeout'))");
+   await db.exec((await read('supabase/rollbacks/20261102001500_pcp_csv_admission_parent_locks_v1.sql')).replace(/^BEGIN;\r?\n/m,'').replace(/COMMIT;\s*$/,''));
+   // These files normally have separate transactions. This scenario removes
+   // BEGIN/COMMIT, so also restore SET LOCAL before older snapshot guards.
+   for(const [name,setting]of Object.entries(local))await db.query('SELECT set_config($1,$2,true)',[name,setting]);
+  }
   if(process.env.LEOFLOW_CONTEXT_PLAN_BASELINE!=='1')await db.exec(contextRollbackBody);
   if(extraActorRollback)await db.exec((await read(extraActorRollback)).replace(/^BEGIN;\r?\n/m,'').replace(/COMMIT;\s*$/,''));
   await db.exec((await read('supabase/rollbacks/20261030142355_durable_monitor_completion_window_v1.sql')).replace(/^BEGIN;\n/,'').replace(/COMMIT;\s*$/,''));
