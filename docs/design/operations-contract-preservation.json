@@ -1,0 +1,166 @@
+{
+  "file": "src/components/collection/CollectionFullscreenKiosk.jsx",
+  "base_sha": "54676129fea396a8c372e8d76e7ebcaa16617179",
+  "old_props": [
+    "open",
+    "onClose",
+    "cellId",
+    "cellName",
+    "machine",
+    "shift",
+    "operator",
+    "operatorId",
+    "team",
+    "mode",
+    "setMode",
+    "handleRead",
+    "feedback",
+    "cellStats",
+    "currentGeneralLot",
+    "currentClientLotCode",
+    "currentCustomerName",
+    "currentClientLotProgress",
+    "activeDowntime",
+    "refetchActiveDowntime",
+    "refreshData",
+    "onOpenDowntime",
+    "selectedPiece",
+    "onSelectPiece",
+    "handleOpenRejectModal",
+    "handleOpenReadingOccurrence",
+    "handleOpenTraceabilityDrawer",
+    "refreshReadsSignal",
+    "contextReady",
+    "contextMessage",
+    "realtimeEnabled",
+    "periodicReconciliationEnabled",
+    "localResultGenerationRef",
+    "modalOpen",
+    "volumeEntry"
+  ],
+  "new_props": [
+    "open",
+    "onClose",
+    "cellId",
+    "cellName",
+    "machine",
+    "shift",
+    "operator",
+    "operatorId",
+    "team",
+    "mode",
+    "setMode",
+    "handleRead",
+    "feedback",
+    "online",
+    "cellStats",
+    "currentGeneralLot",
+    "currentClientLotCode",
+    "currentCustomerName",
+    "currentClientLotProgress",
+    "activeDowntime",
+    "refetchActiveDowntime",
+    "refreshData",
+    "onOpenDowntime",
+    "selectedPiece",
+    "onSelectPiece",
+    "handleOpenRejectModal",
+    "handleOpenReadingOccurrence",
+    "handleOpenTraceabilityDrawer",
+    "refreshReadsSignal",
+    "contextReady",
+    "contextMessage",
+    "realtimeEnabled",
+    "periodicReconciliationEnabled",
+    "localResultGenerationRef",
+    "modalOpen",
+    "volumeEntry"
+  ],
+  "missing_props": [],
+  "old_action_bindings": [
+    {
+      "name": "onClick",
+      "expression": "{onOpenDowntime}"
+    },
+    {
+      "name": "onClick",
+      "expression": "{onClose}"
+    },
+    {
+      "name": "onDowntimeFinished",
+      "expression": "{() => {\n              refetchActiveDowntime?.();\n              refreshData?.();\n            }}"
+    },
+    {
+      "name": "onModeChange",
+      "expression": "{setMode}"
+    },
+    {
+      "name": "onRead",
+      "expression": "{handleRead}"
+    },
+    {
+      "name": "onOpenDowntime",
+      "expression": "{onOpenDowntime}"
+    },
+    {
+      "name": "onSelectPiece",
+      "expression": "{onSelectPiece}"
+    },
+    {
+      "name": "onRejectPiece",
+      "expression": "{handleOpenRejectModal}"
+    },
+    {
+      "name": "onCreateOccurrence",
+      "expression": "{handleOpenReadingOccurrence}"
+    },
+    {
+      "name": "onOpenTraceability",
+      "expression": "{handleOpenTraceabilityDrawer}"
+    }
+  ],
+  "new_action_bindings": [
+    {
+      "name": "onClick",
+      "expression": "{onOpenDowntime}"
+    },
+    {
+      "name": "onClick",
+      "expression": "{onClose}"
+    },
+    {
+      "name": "onDowntimeFinished",
+      "expression": "{() => {\n              refetchActiveDowntime?.();\n              refreshData?.();\n            }}"
+    },
+    {
+      "name": "onModeChange",
+      "expression": "{setMode}"
+    },
+    {
+      "name": "onRead",
+      "expression": "{handleRead}"
+    },
+    {
+      "name": "onOpenDowntime",
+      "expression": "{onOpenDowntime}"
+    },
+    {
+      "name": "onSelectPiece",
+      "expression": "{onSelectPiece}"
+    },
+    {
+      "name": "onRejectPiece",
+      "expression": "{handleOpenRejectModal}"
+    },
+    {
+      "name": "onCreateOccurrence",
+      "expression": "{handleOpenReadingOccurrence}"
+    },
+    {
+      "name": "onOpenTraceability",
+      "expression": "{handleOpenTraceabilityDrawer}"
+    }
+  ],
+  "missing_action_bindings": [],
+  "effects_byte_equal": true
+}

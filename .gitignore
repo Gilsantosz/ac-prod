@@ -41,6 +41,10 @@ coverage
 playwright-report
 test-results
 .tools
+artifacts/
+.workspace-design-*/
+.focus-smoke-*/
+.global-theme-*/
 
 
 # Serviços MES: exemplos públicos; credenciais apenas no ambiente privado

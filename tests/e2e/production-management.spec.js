@@ -285,7 +285,7 @@ async function fixture(page) {
   });
   await page.goto('login');
   await page.getByLabel(/E-mail Corporativo/i).fill(user.email);
-  await page.getByLabel('Senha').fill('SyntheticFixture123!');
+  await page.getByLabel('Senha', { exact: true }).fill('SyntheticFixture123!');
   await page.getByRole('button', { name: /Entrar no Leo Flow/i }).click();
   await page
     .getByRole('button', { name: 'Entrar no setor LSM', exact: true })

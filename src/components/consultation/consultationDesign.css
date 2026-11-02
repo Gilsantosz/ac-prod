@@ -1,0 +1,33 @@
+.order-consultation-design { --consultation-radius: 12px; }
+.order-consultation-design > section, .order-consultation-design > div > section { border-radius: var(--consultation-radius); }
+.order-consultation-design h1 { font-size: clamp(1.4rem, 2.2vw, 1.85rem); font-weight: 800; letter-spacing: -.04em; }
+.order-consultation-design .consultation-card-slot > button { width: 100%; height: 100%; border-radius: 11px; padding-right: 1.7rem; }
+.consultation-summary-grid .consultation-metric { display: grid; grid-template-columns: 38px 1fr; align-content: start; column-gap: 12px; }
+.consultation-summary-grid .consultation-metric > [aria-hidden] { grid-column: 1; grid-row: 1 / 4; margin-bottom: 0; }
+.consultation-summary-grid .consultation-metric > span:not([aria-hidden]) { grid-column: 2; }
+.consultation-summary-grid .consultation-metric > span:nth-last-child(2) { color: hsl(var(--foreground)); }
+.consultation-summary-grid [data-card-id=pieces] > button { border-left: 3px solid #0866ff; }
+.consultation-summary-grid [data-card-id=special] > button { border-left: 3px solid #16b879; }
+.consultation-summary-grid [data-card-id=pending] > button { border-left: 3px solid #f59e0b; }
+.consultation-summary-grid [data-card-id=review] > button { border-left: 3px solid #f43f75; }
+.consultation-category-grid .consultation-card-slot > button { padding: 12px 23px 12px 12px; display: grid; grid-template-columns: 32px 1fr; column-gap: 9px; align-content: start; }
+.consultation-category-grid .consultation-card-slot > button > [aria-hidden] { grid-row: 1 / 4; width: 32px; height: 32px; margin: 0; }
+.consultation-category-grid .consultation-card-slot > button > span:not([aria-hidden]) { grid-column: 2; }
+.order-consultation-design table th { font-weight: 650; font-size: 12px; white-space: nowrap; }
+.order-consultation-design table td { vertical-align: middle; }
+.order-consultation-design { padding: 20px; }
+.order-consultation-design .consultation-search-section { padding: 14px 16px; }
+.consultation-search-section [aria-label="Acesso rápido aos lotes"] { display: grid; grid-template-columns: minmax(220px, 1fr) 2fr; gap: 10px; margin-top: 10px; padding-top: 0; border-top: 0; align-items: center; }
+.consultation-search-section [aria-label="Acesso rápido aos lotes"] button[aria-pressed] { display: flex; align-items: center; gap: 10px; padding: 7px 12px; }
+.consultation-search-section [aria-label="Acesso rápido aos lotes"] button[aria-pressed] > span { margin: 0; }
+.order-consultation-design .consultation-view-options { padding: 10px 14px; }
+.order-consultation-design .consultation-view-options h3 { font-size: 12px; }
+@media(max-width: 600px) {
+  .order-consultation-design { padding: 16px; }
+  .consultation-search-section [aria-label="Acesso rápido aos lotes"] { grid-template-columns: 1fr; }
+  .consultation-summary-grid .consultation-metric { grid-template-columns: 1fr; }
+  .consultation-summary-grid .consultation-metric > [aria-hidden] { grid-row: auto; }
+  .consultation-summary-grid .consultation-metric > span:not([aria-hidden]) { grid-column: 1; }
+  .consultation-category-grid .consultation-card-slot > button { display: block; }
+  .consultation-category-grid .consultation-card-slot > button > [aria-hidden] { margin-bottom: 8px; }
+}

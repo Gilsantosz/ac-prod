@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import ReplacementPage from './ReplacementPage';
+import ReplacementPage, { formatAverageTime } from './ReplacementPage';
 import { isDelayedReplacement } from '@/lib/replacementStatus.mjs';
 
 const mocks = vi.hoisted(() => ({ kpis: vi.fn(), list: vi.fn(), report: vi.fn(), pool: [], workspace: { id: 'lsm', generation: 1 } }));
@@ -60,6 +60,28 @@ it('filters delayed active orders before pagination and resets the deadline filt
   await user.click(screen.getByRole('button', { name: 'Histórico e concluídas (382)' }));
   await screen.findByText('PEÇA 3');
   expect(mocks.list.mock.calls.at(-1)[0].delayedOnly).toBe(false);
+});
+
+it('keeps the delayed checkbox and deadline selector in sync and clears only the selected rows', async () => {
+  const user = userEvent.setup();
+  mocks.pool = [makeOrder(1, 'requested'), { ...makeOrder(2, 'requested'), created_at: new Date().toISOString() }];
+  open(); await screen.findByText('PEÇA 2');
+  await user.click(screen.getByRole('checkbox', { name: 'Somente atrasadas' }));
+  await waitFor(() => expect(screen.queryByText('PEÇA 2')).not.toBeInTheDocument());
+  expect(screen.getByRole('combobox', { name: 'Prazo da reposição' })).toHaveValue('delayed');
+  await user.click(screen.getByRole('checkbox', { name: 'Selecionar REP-1' }));
+  expect(screen.getByRole('button', { name: 'PDF da seleção' })).toBeEnabled();
+  await user.click(screen.getByRole('button', { name: 'Limpar seleção', exact: true }));
+  expect(screen.getByRole('checkbox', { name: 'Selecionar REP-1' })).not.toBeChecked();
+  expect(screen.getByRole('button', { name: 'PDF da seleção' })).toBeDisabled();
+  expect(screen.getByRole('checkbox', { name: 'Somente atrasadas' })).toBeChecked();
+  expect(screen.getByRole('button', { name: 'Histórico de impressão', exact: true })).toBeEnabled();
+});
+
+it('preserves minutes in the average duration confirmed by the server', () => {
+  expect(formatAverageTime(6 + 20 / 60)).toBe('6 h 20 m');
+  expect(formatAverageTime(48)).toBe('2 d 0 h');
+  expect(formatAverageTime(0)).toBe('0 h');
 });
 afterEach(() => { cleanup(); client?.clear(); });
 

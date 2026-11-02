@@ -22,6 +22,8 @@ import {
   Building2,
   LayoutGrid,
   List,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 
 import { CellIcon, ShiftLabel } from '@/components/daily/DailyTableElements';
@@ -36,6 +38,7 @@ import {
   DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu';
 import '@/components/cells/cellsGoalsDesign.css';
+import '@/components/operators/operatorEditorDesign.css';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -729,6 +732,7 @@ export function OperatorFormModal({
   });
   const [employeeId, setEmployeeId] = useState(operator?.employee_id || '');
   const [employeeRevision, setEmployeeRevision] = useState(operator?.employee_revision ?? null);
+  const [showPin, setShowPin] = useState(false);
   const [employeeSearch, setEmployeeSearch] = useState('');
   const initializedEmployee = useRef(false);
   const employeeRequest = useRef({ fingerprint: null, id: null });
@@ -945,10 +949,13 @@ export function OperatorFormModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto">
       <Card
         data-testid="operator-form"
-        className="operators-form w-full max-w-[580px] bg-card border-border/80 rounded-2xl shadow-xl max-h-[88dvh] flex flex-col"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="operator-editor-title"
+        className="operators-form leoflow-design-dialog w-full max-w-5xl bg-card border-border/80 rounded-2xl shadow-xl max-h-[88dvh] flex flex-col"
       >
         <div className="p-4 border-b border-border/40 flex justify-between items-center shrink-0">
-          <h3 className="font-bold text-lg flex items-center gap-2">
+          <h3 id="operator-editor-title" className="font-bold text-lg flex items-center gap-2">
             <HardHat className="w-5 h-5 text-blue-600" />
             {operator ? 'Editar Operador' : 'Novo Operador'}
           </h3>
@@ -962,13 +969,14 @@ export function OperatorFormModal({
 
         <form
           onSubmit={handleSubmit}
-          className="flex-1 overflow-y-auto p-4 space-y-4"
+          className="operator-editor-grid flex-1 overflow-y-auto p-4"
         >
+          <section className="operator-editor-section operator-editor-person"><h4>Dados do colaborador</h4><p className="operator-editor-hint">Vincule o cadastro de Pessoas e confira a identificação.</p>
           <div className="rounded-xl border border-blue-200 bg-blue-50/60 p-3 dark:border-blue-900 dark:bg-blue-950/20">
-            <Label htmlFor="form-op-employee-search" className="text-sm font-bold">Usar colaborador já cadastrado</Label>
+            <Label htmlFor={employee?.operator_id && operator ? "form-op-employee" : "form-op-employee-search"} className="text-sm font-bold">Usar colaborador já cadastrado</Label>
             {employeeQuery.isLoading ? <p className="mt-2 text-xs" role="status">Carregando colaboradores do setor…</p> : employeeQuery.error ? <div className="mt-2 text-xs" role="alert">Não foi possível consultar o cadastro. <Button type="button" size="sm" variant="ghost" onClick={() => employeeQuery.refetch()}>Tentar novamente</Button></div> : employeeQuery.data?.available ? <>
-              <Input id="form-op-employee-search" className="mt-2 h-9" value={employeeSearch} onChange={(event) => setEmployeeSearch(event.target.value)} placeholder="Buscar por nome ou matrícula corporativa" />
-              <select aria-label="Colaborador cadastrado" className="mt-2 h-9 w-full rounded-lg border border-input bg-background px-2 text-sm" value={employeeId} onChange={(event) => selectEmployee(event.target.value)} disabled={!!employee?.operator_id && !!operator}>
+              {(!employee?.operator_id || !operator) && <Input id="form-op-employee-search" className="mt-2 h-9" value={employeeSearch} onChange={(event) => setEmployeeSearch(event.target.value)} placeholder="Buscar por nome ou matrícula corporativa" />}
+              <select id="form-op-employee" aria-label="Colaborador cadastrado" className="mt-2 h-9 w-full rounded-lg border border-input bg-background px-2 text-sm" value={employeeId} onChange={(event) => selectEmployee(event.target.value)} disabled={!!employee?.operator_id && !!operator}>
                 <option value="">Preencher manualmente</option>
                 {matchingEmployees.map((row) => <option key={row.id} value={row.id}>{row.name} · Matrícula {row.corporate_id || 'não informada'}</option>)}
                 {employee && !matchingEmployees.some((row) => row.id === employeeId) && <option value={employee.id}>{employee.name} · Matrícula {employee.corporate_id || 'não informada'}</option>}
@@ -980,10 +988,14 @@ export function OperatorFormModal({
             <div className="space-y-1.5"><Label htmlFor="form-op-corporate-id">Matrícula do colaborador</Label><Input id="form-op-corporate-id" data-testid="operator-corporate-id" type="text" inputMode="numeric" maxLength={40} value={corporateId} onChange={event => setCorporateId(event.target.value)} placeholder="Ex: 00101010" required /></div>
             <div className="space-y-1.5"><Label htmlFor="form-op-employer">Empresa</Label><select id="form-op-employer" value={employerId} onChange={event => setEmployerId(event.target.value)} disabled={!!employee} required className="w-full h-9 rounded-lg border border-input bg-background px-3 text-sm"><option value="">Selecione a empresa</option>{employerId && !employers.some(row => row.id === employerId) && <option value={employerId}>Empresa do cadastro de Pessoas</option>}{employers.map(row => <option key={row.id} value={row.id}>{row.name}{row.establishment_name ? ` · ${row.establishment_name}` : ''}</option>)}</select></div>
             <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="form-op-job-title">Função</Label><Input id="form-op-job-title" value={jobTitle} maxLength={160} onChange={event => setJobTitle(event.target.value)} /></div>
+            <details className="sm:col-span-2 text-xs"><summary className="cursor-pointer font-semibold text-muted-foreground">Telefone e e-mail de contato</summary><div className="mt-3 grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5"><Label htmlFor="form-op-phone">Telefone</Label><Input id="form-op-phone" type="tel" value={contactPhone} maxLength={80} onChange={event => setContactPhone(event.target.value)} /></div>
             <div className="space-y-1.5"><Label htmlFor="form-op-email">E-mail</Label><Input id="form-op-email" type="email" value={contactEmail} maxLength={320} onChange={event => setContactEmail(event.target.value)} /></div>
+            </div></details>
             <p className="sm:col-span-2 text-xs text-muted-foreground">O cadastro é compartilhado com Pessoas, Capacidade e os filtros do relatório manual.</p>
           </div>}
+          </section>
+          <section className="operator-editor-section operator-editor-access"><h4>Dados de acesso e jornada</h4><p className="operator-editor-hint">Informações para acesso ao sistema e definição do turno.</p>
           {/* Dados Pessoais */}
           <div className="grid sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
@@ -1025,22 +1037,18 @@ export function OperatorFormModal({
                 htmlFor="form-op-reg"
                 className="text-xs font-bold text-muted-foreground"
               >
-                PIN de acesso{' '}
-                {operator && (
-                  <span className="text-[10px] text-muted-foreground font-normal">
-                    (deixe em branco para manter a atual)
-                  </span>
-                )}
+                PIN de acesso
               </Label>
-              <Input
+              <div className="relative"><Input
                 id="form-op-reg"
-                type="password"
+                type={showPin ? 'text' : 'password'}
                 value={registration}
                 onChange={(e) => setRegistration(e.target.value)}
                 placeholder={operator ? 'Mantendo o PIN atual' : 'Defina o PIN de acesso'}
                 required={!operator && !!primaryCellId}
-                className="rounded-lg h-9 bg-background/50 focus:bg-background"
-              />
+                className="rounded-lg h-9 bg-background/50 pr-10 focus:bg-background"
+              /><button type="button" aria-label={showPin ? 'Ocultar PIN' : 'Mostrar PIN'} aria-pressed={showPin} onClick={() => setShowPin(value => !value)} className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-r-lg text-muted-foreground hover:text-foreground">{showPin ? <EyeOff className="size-4" /> : <Eye className="size-4" />}</button></div>
+              {operator && <p className="text-[10px] leading-4 text-muted-foreground">Deixe em branco para manter o PIN atual.</p>}
             </div>
 
             <div className="space-y-1.5">
@@ -1110,38 +1118,8 @@ export function OperatorFormModal({
             </div>
           </div>
 
-          <hr className="border-border/40" />
-
-          <label
-            htmlFor="form-replacement-enabled"
-            className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-3 ${
-              replacementEnabled
-                ? 'border-amber-500/30 bg-amber-500/10'
-                : 'border-border/60 bg-secondary/10'
-            }`}
-          >
-            <input
-              id="form-replacement-enabled"
-              type="checkbox"
-              checked={replacementEnabled}
-              onChange={(event) => setReplacementEnabled(event.target.checked)}
-              className="mt-1 h-4 w-4 rounded border-input text-amber-600 focus:ring-amber-500"
-            />
-            <span className="min-w-0">
-              <span className="flex items-center gap-2 text-sm font-bold text-foreground">
-                <RotateCcw className="h-4 w-4 text-amber-600" />
-                Liberação para reposição
-              </span>
-              <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">
-                Permite que este colaborador faça login no Posto de Reposição e
-                registre baixas produtivas nas células e máquinas autorizadas
-                abaixo.
-              </span>
-            </span>
-          </label>
-
-          <hr className="border-border/40" />
-
+          </section>
+          <section className="operator-editor-section operator-editor-link"><h4>Vínculo operacional</h4><p className="operator-editor-hint">Defina a célula, a máquina ou a área principal de atuação.</p>
           {/* Células e Máquinas Principais */}
           <div className="grid sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
@@ -1197,8 +1175,8 @@ export function OperatorFormModal({
             </div>
           </div>
 
-          <hr className="border-border/40" />
-
+          </section>
+          <section className="operator-editor-section operator-editor-permissions"><h4>Acesso e postos autorizados</h4><p className="operator-editor-hint">Confira onde o operador pode atuar antes de salvar.</p>
           {/* Permissões de Postos: Células e Máquinas Autorizadas */}
           <div className="space-y-4">
             <div>
@@ -1284,6 +1262,37 @@ export function OperatorFormModal({
               </div>
             </div>
           </div>
+          </section>
+          <section className="operator-editor-section operator-editor-additional"><h4>Permissões adicionais</h4><p className="operator-editor-hint">Autorizações específicas para a operação.</p>
+          <label
+            htmlFor="form-replacement-enabled"
+            className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-3 ${
+              replacementEnabled
+                ? 'border-amber-500/30 bg-amber-500/10'
+                : 'border-border/60 bg-secondary/10'
+            }`}
+          >
+            <input
+              id="form-replacement-enabled"
+              type="checkbox"
+              checked={replacementEnabled}
+              onChange={(event) => setReplacementEnabled(event.target.checked)}
+              className="mt-1 h-4 w-4 rounded border-input text-amber-600 focus:ring-amber-500"
+            />
+            <span className="min-w-0">
+              <span className="flex items-center gap-2 text-sm font-bold text-foreground">
+                <RotateCcw className="h-4 w-4 text-amber-600" />
+                Liberação para reposição
+              </span>
+              <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">
+                Permite que este colaborador faça login no Posto de Reposição e
+                registre baixas produtivas nas células e máquinas autorizadas
+                abaixo.
+              </span>
+            </span>
+          </label>
+
+          </section>
         </form>
 
         <div className="p-4 border-t border-border/40 flex justify-end gap-2 shrink-0 bg-secondary/10">

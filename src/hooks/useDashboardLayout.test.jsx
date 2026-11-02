@@ -71,4 +71,30 @@ describe('organização persistida dos gráficos', () => {
     await waitFor(() => expect(reopened.result.current.ready).toBe(true));
     expect(reopened.result.current.grid).toEqual(saved.grid);
   });
+  it('aplica uma configuração sem alterar posições ou alturas quando só muda a visibilidade', async () => {
+    const original = { order: ids, hidden: [], sizes: { insights: 'full', hourly: 'half', cellChart: 'half', shiftChart: 'half' },
+      grid: { insights: { x: 0, y: 0, w: 12, h: 14 }, hourly: { x: 2, y: 14, w: 5, h: 9 }, cellChart: { x: 7, y: 14, w: 5, h: 10 }, shiftChart: { x: 0, y: 24, w: 6, h: 11 } } };
+    base44.auth.me.mockResolvedValue({ dashboard_layout: original });
+    base44.auth.updateMe.mockResolvedValue({});
+    const {result}=renderHook(()=>useDashboardLayout(ids));
+    await waitFor(()=>expect(result.current.ready).toBe(true));
+    act(()=>result.current.configure({ ...result.current.configuration, hidden: ['shiftChart'] }));
+    await waitFor(()=>expect(result.current.saving).toBe(false));
+    expect(base44.auth.updateMe).toHaveBeenCalledTimes(1);
+    expect(base44.auth.updateMe.mock.lastCall[0].dashboard_layout.grid).toEqual(original.grid);
+    expect(result.current.configuration.order).toEqual(ids);
+  });
+  it('serializa salvar configuração com uma edição posterior do grid sem perder o rascunho salvo', async () => {
+    let finish;
+    base44.auth.updateMe.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;})).mockResolvedValue({});
+    const {result}=renderHook(()=>useDashboardLayout(ids));
+    await waitFor(()=>expect(result.current.ready).toBe(true));
+    act(()=>result.current.configure({ order: [...ids].reverse(), hidden: ['hourly'], sizes: { ...result.current.sizes, cellChart: 'full' } }));
+    act(()=>result.current.toggleHidden('shiftChart'));
+    expect(base44.auth.updateMe).toHaveBeenCalledTimes(1);
+    await act(async()=>finish({}));
+    await waitFor(()=>expect(result.current.saving).toBe(false));
+    expect(base44.auth.updateMe).toHaveBeenCalledTimes(2);
+    expect(base44.auth.updateMe.mock.lastCall[0].dashboard_layout).toMatchObject({order:[...ids].reverse(),hidden:['hourly','shiftChart'],sizes:{cellChart:'full'}});
+  });
 });

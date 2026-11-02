@@ -10,7 +10,15 @@ const MODES = [
 
 export default function ScannerModeSelector({ value, onChange, onOpenDowntime, onToggleKiosk }) {
   return (
-    <div className="grid grid-cols-2 lg:grid-cols-6 gap-2" role="radiogroup" aria-label="Modo de leitura">
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="flex items-center gap-3 text-base font-bold"><span className="lf-kpi-icon text-primary"><Barcode className="h-5 w-5" /></span>Leitura de etiquetas</h2>
+        <div className="flex flex-wrap gap-2">
+          {onToggleKiosk && <button type="button" onClick={() => onToggleKiosk()} className="flex h-10 items-center gap-2 rounded-lg border border-border bg-card px-3 text-xs font-semibold transition-colors hover:bg-secondary"><Maximize2 className="h-4 w-4" />Modo Foco</button>}
+          {onOpenDowntime && <button type="button" onClick={() => onOpenDowntime()} className="flex h-10 items-center gap-2 rounded-lg border border-amber-500/20 bg-amber-500/10 px-3 text-xs font-semibold text-amber-700 transition-colors hover:bg-amber-500/20 dark:text-amber-300"><AlertTriangle className="h-4 w-4" />Registrar Parada</button>}
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4" role="radiogroup" aria-label="Modo de leitura">
       {MODES.map(({ value: mode, label, icon: Icon }) => (
         <button
           key={mode}
@@ -19,10 +27,10 @@ export default function ScannerModeSelector({ value, onChange, onOpenDowntime, o
           aria-checked={value === mode}
           onClick={() => onChange(mode)}
           className={cn(
-            'h-14 px-3 rounded-md border flex items-center justify-center gap-2 text-sm font-semibold transition-colors cursor-pointer',
+            'h-12 px-3 rounded-lg border flex items-center justify-center gap-2 text-sm font-semibold transition-colors cursor-pointer',
             value === mode
-              ? 'bg-[#00522d] border-[#00522d] text-white'
-              : 'bg-card border-border text-muted-foreground hover:text-foreground hover:bg-secondary',
+              ? 'bg-primary border-primary text-primary-foreground shadow-sm'
+              : 'bg-secondary/20 border-border text-muted-foreground hover:text-foreground hover:bg-secondary',
           )}
         >
           <Icon className="w-5 h-5 shrink-0" />
@@ -30,26 +38,7 @@ export default function ScannerModeSelector({ value, onChange, onOpenDowntime, o
         </button>
       ))}
 
-      {onToggleKiosk && (
-        <button
-          type="button"
-          onClick={() => onToggleKiosk?.()}
-          className="h-14 px-3 rounded-md border border-emerald-600/80 bg-emerald-700 hover:bg-emerald-800 text-white flex items-center justify-center gap-2 text-sm font-extrabold shadow-sm transition-colors cursor-pointer"
-        >
-          <Maximize2 className="w-5 h-5 shrink-0" />
-          <span>Modo Foco</span>
-        </button>
-      )}
-
-      {/* Botão de Registrar Parada substituindo o antigo RFID */}
-      <button
-        type="button"
-        onClick={() => onOpenDowntime?.()}
-        className="h-14 px-3 rounded-md border border-amber-600/80 bg-amber-600 hover:bg-amber-700 text-white flex items-center justify-center gap-2 text-sm font-extrabold shadow-sm transition-colors cursor-pointer"
-      >
-        <AlertTriangle className="w-5 h-5 shrink-0" />
-        <span>Registrar Parada</span>
-      </button>
+      </div>
     </div>
   );
 }

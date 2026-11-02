@@ -2,13 +2,14 @@ import { isDefinitiveVacation, vacationStage, vacationTiming, vacationTimingStat
 import { peoplePlanningWindow } from '@/lib/peopleDashboardNavigation';
 import { useState } from "react";
 import { LazyPeopleControlVacationEditor as PeopleControlVacationEditor, LazyPeopleVacationAutoPlanner as PeopleVacationAutoPlanner } from '@/components/people/peopleLazy';
-import { Umbrella, Plus, Pencil, Trash2, CalendarCheck, Share2 } from "lucide-react";
+import { Umbrella, Plus, Pencil, Trash2, CalendarCheck, Share2, Users, CalendarDays, Send, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { usePeopleWorkspace } from "@/hooks/usePeopleWorkspace";
 import { getWorkspaceContext } from "@/lib/sectorWorkspaceRuntime.mjs";
 import { usePeopleLsmSource, excludeLsmIntention } from "@/hooks/usePeopleLsmSource";
 import PeopleDeleteDialog from "@/components/people/PeopleDeleteDialog";
 import { LazyPeopleRecordEditor as PeopleRecordEditor, LazyPeopleTransitionDialog as PeopleTransitionDialog, LazyPeopleVacationWorkflowEditor as PeopleVacationWorkflowEditor, LazyPeopleVacationShare as PeopleVacationShare } from "@/components/people/peopleLazy";
+import { registeredPeopleTeam } from '@/lib/peopleRegisteredTeam';
 import { isImportedVacationSchedule } from '@/lib/vacationSchedule';
 import {
   PeopleScope,
@@ -17,6 +18,7 @@ import {
   PeoplePanel,
   PeopleTable,
   PeopleStatus,
+  PeopleStatCard,
   Notice,
   usePeopleFilters,
 } from "@/components/people/PeopleShared";
@@ -76,12 +78,16 @@ function Planning() {
     return `${employee.name} ${employee.person?.corporate_id || ''}`.toLocaleLowerCase('pt-BR').includes(search.toLocaleLowerCase('pt-BR')) &&
       employmentMatches(data, row.employment_id, { ...filters, ...queryRange }, { employee_id: row.employee_id });
   };
-  const rows = (data.vacations || []).filter(
-    (row) =>
-      found(row) &&
-      (fixedRange || row.start_date <= filters.to && row.end_date >= filters.from) &&
-      vacationMatchesTab(row, tab, civilToday()),
-  ).sort((a, b) => (history ? b.start_date.localeCompare(a.start_date) : a.start_date.localeCompare(b.start_date)) || a.id.localeCompare(b.id));
+  const scopedVacations = (data.vacations || []).filter(row => found(row) &&
+    (fixedRange || row.start_date <= filters.to && row.end_date >= filters.from));
+  const rows = scopedVacations.filter(row => vacationMatchesTab(row, tab, civilToday()))
+    .sort((a, b) => (history ? b.start_date.localeCompare(a.start_date) : a.start_date.localeCompare(b.start_date)) || a.id.localeCompare(b.id));
+  const team = registeredPeopleTeam(data, { ...filters, ...queryRange }).filter(person =>
+    (!filters.employee || filters.employee === person.id) &&
+    (!filters.operator || data.employees?.some(employee => employee.id === person.id && employee.operator_id === filters.operator)) &&
+    `${person.name} ${person.corporate_id || ''}`.toLocaleLowerCase('pt-BR').includes(search.toLocaleLowerCase('pt-BR')));
+  const directory = new Map(team.map(person => [person.id, person]));
+  const count = predicate => workspace.data ? scopedVacations.filter(predicate).length : null;
   const periods = (data.vacation_periods || []).filter(found);
   const transitionOptions = (row) => {
     const options = [];
@@ -123,6 +129,13 @@ function Planning() {
         search={search}
         onSearch={setSearch}
       />
+      <div className="people-kpis people-vacation-kpis">
+        <PeopleStatCard label="Colaboradores" icon={Users} value={workspace.data ? team.length : null} hint="Na equipe e busca selecionadas" />
+        <PeopleStatCard label="Planejamentos" icon={CalendarDays} value={count(row => vacationMatchesTab(row, 'planning', civilToday()))} hint="No período consultado" />
+        <PeopleStatCard label="Reservas da equipe" icon={CalendarCheck} value={count(row => vacationMatchesTab(row, 'reserved', civilToday()))} hint="Datas reservadas para conferência" />
+        <PeopleStatCard label="Férias definitivas" icon={CheckCircle2} value={count(row => vacationMatchesTab(row, 'approved', civilToday()))} hint="Lançamentos confirmados" />
+        <PeopleStatCard label="Aguardando aprovação" icon={Send} value={count(row => ['requested', 'in_review', 'under_review'].includes(row.status) && !isDefinitiveVacation(row))} hint="Decisão do responsável pendente" />
+      </div>
       {savedMessage && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">{savedMessage}</p>}
       <div role="tablist" aria-label="Férias" className="people-tabs">
         {[
@@ -274,6 +287,16 @@ function Planning() {
                 render: (row) =>
                   personForEmployment(data, row.employment_id, row.employee_id)
                     .name,
+              },
+              {
+                key: "corporate_id",
+                label: "Matrícula",
+                render: row => personForEmployment(data, row.employment_id, row.employee_id).person?.corporate_id || 'Não informada',
+              },
+              {
+                key: "cell",
+                label: "Célula",
+                render: row => directory.get(personForEmployment(data, row.employment_id, row.employee_id).person?.id)?.cell_name || 'A definir',
               },
               {
                 key: "start_date",

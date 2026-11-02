@@ -503,7 +503,7 @@ function PeopleCalendarEditor({ record, workspace, onClose }) {
         if (!open && !busy) onClose();
       }}
     >
-      <DialogContent className="people-dialog">
+      <DialogContent className="leoflow-design-dialog people-dialog">
         <DialogHeader>
           <DialogTitle>{record ? "Editar" : "Novo"} calendário</DialogTitle>
           <DialogDescription>

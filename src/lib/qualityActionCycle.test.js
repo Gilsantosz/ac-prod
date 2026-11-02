@@ -20,3 +20,10 @@ describe('ciclo 5W2H',()=>{
   await expect(closeNonconformity('nc',{notes:'Resultado'})).rejects.toThrow('eficácia');
  });
 });
+
+it('rejects invalid costs and unsafe evidence links before requesting a quality write', async () => {
+  const action = { what: 'Ajustar', who_owner_name: 'Responsável', when_deadline: '2026-10-01', status: 'pending' };
+  await expect(saveQualityAction({ ...action, how_much: -1 })).rejects.toThrow('custo estimado');
+  await expect(saveQualityAction({ ...action, how_much: 'abc' })).rejects.toThrow('custo estimado');
+  await expect(saveQualityAction({ ...action, evidence_url: 'javascript:alert(1)' })).rejects.toThrow('HTTP ou HTTPS');
+});

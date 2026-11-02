@@ -1,0 +1,103 @@
+{
+  "passed": true,
+  "baseline": false,
+  "scenarios": 8,
+  "results": [
+    {
+      "width": 390,
+      "theme": "light",
+      "fullscreen": "native",
+      "downtime": true,
+      "history": true,
+      "occurrence": true,
+      "rejectionCancel": true,
+      "volume": true,
+      "escapeKeepsFocus": true,
+      "normalLayersRestored": true
+    },
+    {
+      "width": 390,
+      "theme": "light",
+      "fullscreen": "denied",
+      "downtime": true,
+      "history": true,
+      "occurrence": true,
+      "rejectionCancel": true,
+      "volume": true,
+      "escapeKeepsFocus": true,
+      "normalLayersRestored": true
+    },
+    {
+      "width": 390,
+      "theme": "dark",
+      "fullscreen": "native",
+      "downtime": true,
+      "history": true,
+      "occurrence": true,
+      "rejectionCancel": true,
+      "volume": true,
+      "escapeKeepsFocus": true,
+      "normalLayersRestored": true
+    },
+    {
+      "width": 390,
+      "theme": "dark",
+      "fullscreen": "denied",
+      "downtime": true,
+      "history": true,
+      "occurrence": true,
+      "rejectionCancel": true,
+      "volume": true,
+      "escapeKeepsFocus": true,
+      "normalLayersRestored": true
+    },
+    {
+      "width": 1280,
+      "theme": "light",
+      "fullscreen": "native",
+      "downtime": true,
+      "history": true,
+      "occurrence": true,
+      "rejectionCancel": true,
+      "volume": true,
+      "escapeKeepsFocus": true,
+      "normalLayersRestored": true
+    },
+    {
+      "width": 1280,
+      "theme": "light",
+      "fullscreen": "denied",
+      "downtime": true,
+      "history": true,
+      "occurrence": true,
+      "rejectionCancel": true,
+      "volume": true,
+      "escapeKeepsFocus": true,
+      "normalLayersRestored": true
+    },
+    {
+      "width": 1280,
+      "theme": "dark",
+      "fullscreen": "native",
+      "downtime": true,
+      "history": true,
+      "occurrence": true,
+      "rejectionCancel": true,
+      "volume": true,
+      "escapeKeepsFocus": true,
+      "normalLayersRestored": true
+    },
+    {
+      "width": 1280,
+      "theme": "dark",
+      "fullscreen": "denied",
+      "downtime": true,
+      "history": true,
+      "occurrence": true,
+      "rejectionCancel": true,
+      "volume": true,
+      "escapeKeepsFocus": true,
+      "normalLayersRestored": true
+    }
+  ]
+}

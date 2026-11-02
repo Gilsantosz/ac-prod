@@ -246,3 +246,25 @@ it('guides an ordinary closed-lot lookup to the PCP shortcut', async () => {
   expect(screen.queryByLabelText('Selecionar peça 00000001')).not.toBeInTheDocument();
   expect(mocks.pdf).not.toHaveBeenCalled(); expect(mocks.replacement).not.toHaveBeenCalled();
 });
+
+it('organizes cards accessibly, cancels without saving and restores the confirmed account/sector preference', async () => {
+  localStorage.clear();
+  mocks.workspace.context = { ...sector, accountId: id(999) };
+  const user = userEvent.setup(); renderPage();
+  const order = () => [...document.querySelectorAll('.consultation-summary-grid [data-card-id]')].map(node => node.dataset.cardId);
+  await user.click(await screen.findByRole('button', { name: 'Organizar cards', exact: true }));
+  let dialog = within(screen.getByRole('dialog', { name: 'Organizar cards da consulta' }));
+  await user.click(dialog.getByRole('button', { name: 'Mover Dados a revisar para cima' }));
+  await user.click(dialog.getByRole('button', { name: 'Cancelar', exact: true }));
+  expect(order()).toEqual(['pieces', 'special', 'pending', 'review']);
+  expect(localStorage.getItem(`leoflow:consultation-cards:v1:${id(999)}:${sector.id}`)).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Organizar cards', exact: true }));
+  dialog = within(screen.getByRole('dialog', { name: 'Organizar cards da consulta' }));
+  await user.click(dialog.getByRole('button', { name: 'Mover Dados a revisar para cima' }));
+  await user.click(dialog.getByRole('button', { name: 'Salvar organização', exact: true }));
+  expect(order()).toEqual(['pieces', 'special', 'review', 'pending']);
+  cleanup(); client.clear(); renderPage();
+  await screen.findByRole('button', { name: 'Organizar cards', exact: true });
+  expect(order()).toEqual(['pieces', 'special', 'review', 'pending']);
+  localStorage.clear();
+});

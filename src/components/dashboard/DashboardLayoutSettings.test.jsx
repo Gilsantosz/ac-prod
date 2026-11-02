@@ -1,0 +1,51 @@
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, expect, it, vi } from 'vitest';
+import DashboardLayoutSettings from './DashboardLayoutSettings';
+import { useDashboardLayout } from '@/hooks/useDashboardLayout';
+import { base44 } from '@/lib/localDb';
+vi.mock('@/lib/localDb', () => ({ base44: { auth: { me: vi.fn(), updateMe: vi.fn() } } }));
+vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
+const ids = ['first', 'unavailable', 'second'];
+const saved = { order: ids, hidden: ['second'], sizes: { first: 'half', unavailable: 'full', second: 'half' }, grid: { first: { x: 0, y: 5, w: 6, h: 14 }, unavailable: { x: 0, y: 20, w: 12, h: 9 } } };
+function Fixture() {
+  const { configuration, configure, ready, saving } = useDashboardLayout(ids);
+  return <DashboardLayoutSettings panels={[{ id: 'first', title: 'Primeiro' }, { id: 'second', title: 'Segundo' }]} configuration={configuration} onApply={configure} disabled={!ready} saving={saving} />;
+}
+beforeEach(() => { base44.auth.me.mockResolvedValue({ dashboard_layout: saved }); base44.auth.updateMe.mockResolvedValue({}); });
+it('cancela um rascunho sem gravar e reabre a configuração confirmada, incluindo os ocultos', async () => {
+  const user = userEvent.setup(); render(<Fixture />);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Layout', exact: true })).toBeEnabled());
+  await user.click(screen.getByRole('button', { name: 'Layout', exact: true }));
+  await user.click(screen.getByRole('checkbox', { name: 'Mostrar Segundo' }));
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Largura de Primeiro' }), 'full');
+  await user.click(screen.getByRole('button', { name: 'Mover Segundo para cima' }));
+  expect(base44.auth.updateMe).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button', { name: 'Cancelar', exact: true }));
+  expect(base44.auth.updateMe).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button', { name: 'Layout', exact: true }));
+  expect(screen.getByRole('checkbox', { name: 'Mostrar Segundo' })).not.toBeChecked();
+  expect(screen.getByRole('combobox', { name: 'Largura de Primeiro' })).toHaveValue('half');
+  expect(within(screen.getByLabelText('Organização dos painéis')).getAllByRole('checkbox').map(item => item.getAttribute('aria-label'))).toEqual(['Mostrar Primeiro', 'Mostrar Segundo']);
+  await user.keyboard('{Escape}');
+  expect(base44.auth.updateMe).not.toHaveBeenCalled();
+});
+it('salva visibilidade, largura e ordem em uma única gravação e mantém painéis fora do escopo', async () => {
+  const user = userEvent.setup(); render(<Fixture />);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Layout', exact: true })).toBeEnabled());
+  await user.click(screen.getByRole('button', { name: 'Layout', exact: true }));
+  await user.click(screen.getByRole('checkbox', { name: 'Mostrar Segundo' }));
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Largura de Primeiro' }), 'full');
+  await user.click(screen.getByRole('button', { name: 'Mover Segundo para cima' }));
+  expect(base44.auth.updateMe).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button', { name: 'Salvar configuração' }));
+  await act(async () => {});
+  expect(base44.auth.updateMe).toHaveBeenCalledTimes(1);
+  const result = base44.auth.updateMe.mock.lastCall[0].dashboard_layout;
+  expect(result.order).toEqual(['second', 'unavailable', 'first']);
+  expect(result.hidden).toEqual([]);
+  expect(result.sizes.first).toBe('full');
+  expect(result.grid.first.w).toBe(12);
+  expect(result.grid.first.h).toBe(14);
+  expect(result.grid.unavailable.h).toBe(9);
+});

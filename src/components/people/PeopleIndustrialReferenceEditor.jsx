@@ -31,7 +31,7 @@ export default function PeopleIndustrialReferenceEditor({ category, row, onSave,
       await onSave(patch);
     } catch(e){setError(e.message);}
   };
-  return <Dialog open onOpenChange={open=>!open&&!busy&&onClose()}><DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto"><DialogHeader>
+  return <Dialog open onOpenChange={open=>!open&&!busy&&onClose()}><DialogContent className="leoflow-design-dialog max-w-2xl max-h-[85vh] overflow-y-auto"><DialogHeader>
     <DialogTitle className="flex items-center gap-2"><VisualIcon kind={category} />Editar referência industrial</DialogTitle>
     <DialogDescription>A alteração fica versionada no LeoFlow. O arquivo importado permanece preservado. Metas e apontamentos produtivos continuam nos cadastros nativos.</DialogDescription>
   </DialogHeader><form onSubmit={save} className="space-y-4"><fieldset disabled={busy} className="people-form-grid">

@@ -4,9 +4,9 @@ export function useTheme() {
   const [theme, setThemeState] = useState(() => {
     try {
       const saved = localStorage.getItem('theme');
-      if (saved) return saved;
+      if (saved === 'dark' || saved === 'light') return saved;
     } catch { /* noop */ }
-    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    return typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)')?.matches ? 'dark' : 'light';
   });
 
   useEffect(() => {

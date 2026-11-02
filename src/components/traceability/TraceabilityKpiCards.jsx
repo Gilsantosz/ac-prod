@@ -17,13 +17,14 @@ export default function TraceabilityKpiCards({ kpis = {} }) {
   ];
 
   return (
-    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+    <div className="lf-shift-kpis grid grid-cols-2 gap-3 rounded-xl border border-border/60 bg-card p-3 lg:grid-cols-4">
       {items.map(({ key, label, value, icon: Icon, color }) => (
-        <div key={key} className="bg-card border border-border rounded-md p-4 flex items-center gap-3 min-w-0">
-          <div className={`w-10 h-10 rounded-md flex items-center justify-center shrink-0 ${color}`}><Icon className="w-5 h-5" /></div>
+        <div key={key} className="lf-shift-kpi flex min-w-0 items-start gap-3 p-2">
+          <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${color}`}><Icon className="w-5 h-5" /></div>
           <div className="min-w-0">
             <p className="text-xs text-muted-foreground truncate">{label}</p>
-            <p className="text-2xl font-bold text-foreground tabular-nums">{value ?? kpis[key] ?? 0}</p>
+            <p className="text-2xl font-bold text-foreground tabular-nums">{Number(value ?? kpis[key] ?? 0).toLocaleString('pt-BR')}</p>
+            <p className="mt-1 text-[10px] text-muted-foreground">{key === 'produced_this_shift' ? 'Produção confirmada no turno' : key === 'approved' ? 'Nesta estação' : key === 'rejected' ? 'NC no turno' : 'Bloqueios do turno'}</p>
           </div>
         </div>
       ))}

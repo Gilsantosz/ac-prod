@@ -226,10 +226,10 @@ function ScopedLeoAssistantChat({ user, scopeKey }) {
   };
 
   return (
-    <div className="fixed bottom-4 right-3 sm:right-5 z-[70] pointer-events-none">
+    <div className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] right-3 sm:bottom-4 sm:right-5 z-40 pointer-events-none">
       {open && (
         <section
-          className="pointer-events-auto mb-3 w-[calc(100vw-24px)] sm:w-[400px] h-[min(620px,calc(100dvh-92px))] bg-card border border-border shadow-2xl rounded-lg overflow-hidden flex flex-col"
+          className="pointer-events-auto mb-3 w-[calc(100vw-24px)] sm:w-[400px] h-[min(620px,calc(100dvh-164px-env(safe-area-inset-bottom,0px)))] sm:h-[min(620px,calc(100dvh-92px))] bg-card border border-border shadow-2xl rounded-lg overflow-hidden flex flex-col"
           aria-label="Assistente Leo"
         >
           <header className="h-16 px-3.5 flex items-center gap-3 border-b border-border bg-card shrink-0">
@@ -372,7 +372,7 @@ function ScopedLeoAssistantChat({ user, scopeKey }) {
       <button
         type="button"
         onClick={() => setOpen((current) => !current)}
-        className="pointer-events-auto ml-auto w-14 h-14 rounded-full bg-[#00522d] text-[#fff200] border-2 border-white shadow-xl inline-flex items-center justify-center hover:scale-105 active:scale-95 transition-transform relative"
+        className="pointer-events-auto ml-auto w-14 h-14 rounded-full bg-[#00522d] text-[#fff200] border-2 border-white shadow-xl flex items-center justify-center hover:scale-105 active:scale-95 transition-transform relative"
         aria-label={open ? 'Fechar Copilot Industrial' : 'Abrir Copilot Industrial'}
         title={open ? 'Fechar Copilot Industrial' : 'Abrir Copilot Industrial'}
       >

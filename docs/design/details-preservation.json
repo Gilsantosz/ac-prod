@@ -1,0 +1,9 @@
+{
+  "base_sha": "54676129fea396a8c372e8d76e7ebcaa16617179",
+  "source_unchanged": true,
+  "sha256": {
+    "src/components/consultation/ConsultationPieceDetailContent.jsx": "3ebf899fc1ca0db45ed9840f8a1cf9f95c04fd1ae9529d13ff160a066284d848",
+    "src/components/quality/QualityChartDetailsModal.jsx": "62365eab22829ff8d89df1ffc8ff0acd9488162b966de4371cd0d24fea6b06af",
+    "consultation-inline-details-dialog": "37c813b8ad33f85f2f0f4a881a3a6ea69c9ac6b7ceb0c447ede74c1495300965"
+  }
+}

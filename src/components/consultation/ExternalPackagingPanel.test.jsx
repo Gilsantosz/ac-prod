@@ -928,3 +928,16 @@ describe('painel de faltantes de embalagem por arquivo', () => {
 
 });
 
+
+it('shows completion from the confirmed saved receipt and resets the progress for a new same-name file', async () => {
+  const done = { ...summary, state: 'completed', processed: 3 };
+  service.loadExternalPackaging.mockResolvedValue({ ...base, latest: done, active: done });
+  renderExpanded(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Conciliar faltantes por CSV' }));
+  const progress = within(screen.getByRole('complementary', { name: 'Resumo e progresso do arquivo' }));
+  expect(progress.getByText('Aplicação confirmada').closest('li')).toHaveTextContent('Concluído');
+  await userEvent.upload(screen.getByLabelText('CSV de peças ainda não embaladas'), selected);
+  await waitFor(() => expect(service.readExternalPackagingFile).toHaveBeenCalled());
+  expect(progress.getByText('Aplicação confirmada').closest('li')).toHaveTextContent('Pendente');
+  expect(service.confirmExternalPackaging).not.toHaveBeenCalled();
+});

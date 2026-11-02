@@ -1357,7 +1357,7 @@ export default function CellsAndGoals() {
 
       {/* DIÁLOGO MODAL: CADASTRAR/EDITAR CÉLULA */}
       <Dialog open={cellDialogOpen && canEdit} onOpenChange={setCellDialogOpen}>
-        <DialogContent className="cells-admin-dialog sm:max-w-[520px]">
+        <DialogContent className="leoflow-design-dialog cells-admin-dialog sm:max-w-[520px]">
           <DialogHeader>
             <DialogTitle className="font-bold text-foreground">
               {editingCell
@@ -1385,7 +1385,7 @@ export default function CellsAndGoals() {
 
       {/* DIÁLOGO MODAL: CADASTRAR/EDITAR MÁQUINA/POSTO */}
       <Dialog open={machineDialogOpen && canEdit} onOpenChange={setMachineDialogOpen}>
-        <DialogContent className="cells-admin-dialog sm:max-w-[480px]">
+        <DialogContent className="leoflow-design-dialog cells-admin-dialog sm:max-w-[480px]">
           <DialogHeader>
             <DialogTitle className="font-bold text-foreground">
               {editingMachine
@@ -1521,7 +1521,7 @@ export default function CellsAndGoals() {
 
       {/* DIÁLOGO MODAL: EDITAR META DIÁRIA */}
       <Dialog open={goalDialogOpen && canEdit} onOpenChange={setGoalDialogOpen}>
-        <DialogContent className="cells-admin-dialog sm:max-w-[480px]">
+        <DialogContent className="leoflow-design-dialog cells-admin-dialog sm:max-w-[480px]">
           <DialogHeader>
             <DialogTitle className="font-bold text-foreground">
               Editar Meta Diária

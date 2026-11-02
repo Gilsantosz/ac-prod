@@ -35,6 +35,8 @@ describe('vacation planning, separate confirmation and revisioned editing', () =
     command.mockResolvedValueOnce({ record: { id: 'plan', revision: 2, status: 'requested', ...form() } })
       .mockResolvedValueOnce({ record: { id: 'plan', revision: 3, status: 'approved', approval_kind: 'emergency' } });
     mount({ workspace: { data: incomplete, command }, record: { id: 'plan', revision: 1, status: 'draft', ...form() }, prepare: true });
+    expect(screen.getByRole('region', { name: 'Simulação de férias' })).toHaveTextContent('Menor equipe prevista');
+    expect(command).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Continuar para confirmação' })).toBeEnabled();
     fireEvent.click(screen.getByRole('button', { name: 'Continuar para confirmação' }));
     const confirm = await screen.findByRole('button', { name: 'Confirmar aprovação emergencial' });

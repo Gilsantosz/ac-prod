@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { PackageCheck, RefreshCw } from 'lucide-react';
+import { ChevronRight, PackageCheck, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
 import { getCanonicalReplacementOrder } from '@/lib/replacementCanonicalService';
@@ -53,12 +53,12 @@ export default function ReplacementQueueWorkspace({ queue, loading, pendingLoadi
     status: selected.status || detail.data.status,
     replacement_piece: { ...detail.data.replacement_piece, completed_steps: selected.completed_steps || detail.data.replacement_piece?.completed_steps || [] },
   } : null, [detail.data, selected]);
-  return <section className="space-y-4" aria-label="Peças para reposição">
-    <div className="space-y-4 rounded-2xl border border-border/60 bg-card p-4">
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Grupos da fila de reposição">{groups.map(([key,label]) => <Button key={key} variant={activeGroup === key ? 'default' : 'outline'} aria-pressed={activeGroup === key} onClick={() => setGroup(key)}>{label} <span className="ml-2 rounded-full bg-background/20 px-2 tabular-nums">{key === 'awaiting_release' && serverPage ? (queue.summary?.awaiting_release ?? page.total) : queue[key]?.length || 0}</span></Button>)}</div>
+  return <section className="lf-queue-workspace lf-panel space-y-4 border border-border/60 bg-card p-3 sm:p-4" aria-label="Peças para reposição">
+    <div className="space-y-3">
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Grupos da fila de reposição">{groups.map(([key,label]) => <Button key={key} variant={activeGroup === key ? 'default' : 'outline'} aria-pressed={activeGroup === key} onClick={() => { setGroup(key); setSelectedId(null); }} className="h-9 rounded-lg px-3 text-xs">{label} <span className="ml-2 rounded-full bg-background/20 px-2 tabular-nums">{key === 'awaiting_release' && serverPage ? (queue.summary?.awaiting_release ?? page.total) : queue[key]?.length || 0}</span></Button>)}</div>
       <ReplacementSearch mode={mode} onModeChange={changeMode} value={search} onChange={changeSearch} />
       <p className="text-xs text-muted-foreground">A pesquisa filtra a fila autorizada desta célula. Selecionar uma peça não registra baixa nem libera etapas anteriores.</p>
-      {activeGroup === 'awaiting_release' && <p role="status" className="text-sm text-amber-800">Estas peças já têm solicitação de reposição e aguardam aprovação/liberação para produzir. {!serverPage && Number(queue.summary?.awaiting_release) > items.length && <>Exibindo {items.length} de {queue.summary.awaiting_release} solicitações; consulte a página Reposição para ver todas.</>}</p>}
+      {activeGroup === 'awaiting_release' && <p role="status" className="rounded-lg bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-200">Estas peças já têm solicitação de reposição e aguardam aprovação/liberação para produzir. {!serverPage && Number(queue.summary?.awaiting_release) > items.length && <>Exibindo {items.length} de {queue.summary.awaiting_release} solicitações; consulte a página Reposição para ver todas.</>}</p>}
       {pendingPage && <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between" aria-label="Paginação das solicitações">
         <p className="text-xs text-muted-foreground">{awaitingSearch ? 'Atualizando a busca nas solicitações…' : page.total ? items.length ? `Exibindo ${page.offset + 1} a ${Math.min(page.offset + items.length, page.total)} de ${page.total} solicitações encontradas.` : 'Nenhuma solicitação nesta página. Volte à página anterior.' : 'Nenhuma solicitação encontrada nesta busca.'} Total da célula: {queue.summary?.awaiting_release ?? page.total}.</p>
         <div className="flex gap-2">
@@ -67,15 +67,15 @@ export default function ReplacementQueueWorkspace({ queue, loading, pendingLoadi
         </div>
       </div>}
     </div>
-    {(loading && !items.length) || awaitingSearch ? <p role="status" className="flex gap-2 p-5"><RefreshCw className="h-4 w-4 animate-spin" />Carregando peças…</p> : !matches.length ? <div className="rounded-2xl border border-dashed border-border bg-card p-8 text-center"><PackageCheck className="mx-auto mb-2 h-6 w-6 text-muted-foreground" /><p>Nenhuma peça corresponde à busca neste grupo.</p></div> : <div className="grid items-start gap-4 xl:grid-cols-[300px_minmax(0,1fr)]">
-      <aside aria-label="Selecionar peça da fila" className="max-h-[70vh] space-y-2 overflow-y-auto rounded-2xl border border-border/60 bg-card p-2">
+    {(loading && !items.length) || awaitingSearch ? <p role="status" className="flex gap-2 p-5"><RefreshCw className="h-4 w-4 animate-spin" />Carregando peças…</p> : !matches.length ? <div className="rounded-xl border border-dashed border-border bg-card p-8 text-center"><PackageCheck className="mx-auto mb-2 h-6 w-6 text-muted-foreground" /><p>Nenhuma peça corresponde à busca neste grupo.</p></div> : <div className="grid items-start gap-3 lg:grid-cols-[280px_minmax(0,1fr)] xl:grid-cols-[320px_minmax(0,1fr)]">
+      <aside aria-label="Selecionar peça da fila" className="max-h-[75vh] space-y-2 overflow-y-auto">
         <p className="p-2 text-xs text-muted-foreground">{matches.length} peça(s) · selecione para conferir</p>
-        {matches.map(item => { const piece = replacementDisplayPiece(item); return <button key={item.reading_id || item.replacement_order_id} aria-pressed={selected === item} onClick={() => setSelectedId(item.replacement_order_id)} className={`w-full space-y-2 rounded-xl border p-3 text-left ${selected === item ? 'border-emerald-500/50 bg-emerald-500/10' : 'border-border/60 hover:bg-secondary/30'}`}>
-          <p className="text-xs text-muted-foreground">{item.replacement_code}</p><p className="flex flex-wrap gap-x-3 text-sm"><span>Lote <strong>{piece.general_lot_code || '—'}</strong></span><span>Pedido <strong>{piece.order_number || '—'}</strong></span></p>
-          <p className="break-words text-xs font-semibold">{piece.piece_name}</p><p className="break-all font-mono text-xs">{piece.traceability_code}</p>
+        {matches.map(item => { const piece = replacementDisplayPiece(item); const dimensions = [piece.length, piece.width, piece.thickness].every(value => Number(value) > 0) ? [piece.length, piece.width, piece.thickness].map(value => Number(value).toLocaleString('pt-BR', { maximumFractionDigits: 2 })).join(' × ') : null; return <button key={item.reading_id || item.replacement_order_id} aria-pressed={selected === item} onClick={() => setSelectedId(item.replacement_order_id)} className={`relative w-full space-y-1.5 rounded-lg border p-3 pr-7 text-left transition-colors ${selected === item ? 'border-primary bg-primary/5 ring-1 ring-primary/20' : 'border-border/60 hover:bg-secondary/30'}`}>
+          <p className="text-[11px] font-semibold">{item.replacement_code} · Lote {piece.general_lot_code || '—'} · Pedido {piece.order_number || '—'}</p>
+          <p className="break-words text-xs font-semibold">{piece.piece_name}{dimensions && <span className="font-normal text-muted-foreground"> · {dimensions} mm</span>}</p><p className="break-all font-mono text-xs text-muted-foreground">{piece.traceability_code}</p><ChevronRight className="absolute right-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
         </button>; })}
       </aside>
-      <div className="min-w-0 rounded-2xl border border-border/60 bg-card p-4 sm:p-5" key={selected.replacement_order_id}>
+      <div className="lf-queue-detail min-w-0 rounded-xl border border-border/60 bg-card p-3 sm:p-4" key={selected.replacement_order_id}>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2"><p className="font-mono text-sm font-semibold">{selected.replacement_code}</p><span className="rounded-full bg-secondary px-3 py-1 text-xs font-semibold">{groups.find(([key]) => key === activeGroup)?.[1]}</span></div>
         {detail.isPending ? <p role="status">Carregando dados da peça…</p> : detail.isError ? <div role="alert"><p>Não foi possível confirmar os detalhes desta reposição.</p><Button variant="outline" className="mt-3" onClick={() => detail.refetch()}>Tentar novamente</Button></div> : <ReplacementPieceDetails order={currentOrder} currentStep={selected.current_step} completed={currentOrder.status === 'completed'} onPrint={setPrintOrder} />}
       </div>

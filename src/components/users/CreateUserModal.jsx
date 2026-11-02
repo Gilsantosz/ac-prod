@@ -159,7 +159,7 @@ export default function CreateUserModal({ open, onOpenChange, onInvite, saving, 
         onOpenChange(value);
       }}
     >
-      <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto rounded-2xl border-border/80 p-6 shadow-2xl">
+      <DialogContent className="leoflow-design-dialog max-h-[90vh] max-w-3xl overflow-y-auto rounded-2xl border-border/80 p-6 shadow-2xl">
         <DialogHeader className="space-y-1">
           <DialogTitle className="flex items-center gap-2 text-xl font-bold text-foreground">
             <UserPlus className="h-5 w-5 text-primary" /> Cadastrar novo usuário

@@ -21,7 +21,7 @@ export default function PeopleSupervisorEditor({ record, workspace, onClose }) {
       onClose();
     } catch (cause) { setError(cause.message); } finally { setSaving(false); }
   };
-  return <Dialog open onOpenChange={open => { if (!open && !saving) onClose(); }}><DialogContent className="people-dialog">
+  return <Dialog open onOpenChange={open => { if (!open && !saving) onClose(); }}><DialogContent className="leoflow-design-dialog people-dialog">
     <DialogHeader><DialogTitle>Vincular supervisor</DialogTitle><DialogDescription>{record.name} · vínculo no setor atual. Cada supervisor acessa somente os colaboradores atribuídos à sua equipe. Administradores gerenciam todos os vínculos.</DialogDescription></DialogHeader>
     <form onSubmit={submit} className="space-y-4">
       <label className="block space-y-2 text-sm font-medium">Supervisor responsável<select className="people-field" value={supervisorId} disabled={saving} onChange={event => { setSupervisorId(event.target.value); setError(''); }}>

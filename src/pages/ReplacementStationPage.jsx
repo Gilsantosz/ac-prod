@@ -44,6 +44,7 @@ import {
   COLLECTION_EVENT_KINDS,
   dispatchCollectionEvent,
 } from '@/lib/collectionEventDispatcher';
+import '@/styles/operations-workspace.css';
 
 const EMPTY_QUEUE = { available: [], awaiting_release: [], on_way: [], completed: [], summary: {} };
 const QUEUE_REFRESH_MS = 60_000;
@@ -405,7 +406,7 @@ function ReplacementStation() {
 
   if (!selectedCellId) {
     return (
-      <div className="min-h-full p-4 md:p-8">
+      <div className="lf-operations min-h-full p-4 md:p-8">
         <div className="mx-auto mb-5 flex max-w-2xl items-center justify-between">
           <Button variant="ghost" onClick={() => navigate('/reposicao')}><ArrowLeft className="mr-2 h-4 w-4" /> Gestão</Button>
           <Button variant="outline" onClick={logout}><LogOut className="mr-2 h-4 w-4" /> Trocar operador</Button>
@@ -416,13 +417,13 @@ function ReplacementStation() {
   }
 
   return (
-    <div className="mx-auto max-w-[1760px] space-y-5 p-4 md:p-6">
-      <header className="overflow-hidden rounded-3xl border border-border/70 bg-card shadow-sm">
+    <div className="lf-operations lf-replacement-station mx-auto max-w-[1760px] space-y-4 p-4 md:p-6">
+      <header className="lf-panel overflow-hidden border border-border/70 bg-card shadow-sm">
         <div className="flex flex-col gap-4 p-4 xl:flex-row xl:items-center xl:justify-between md:p-5">
           <div className="flex items-start gap-3">
             <Button size="icon" variant="outline" className="rounded-xl" onClick={() => navigate('/reposicao')} aria-label="Voltar para gestão"><ArrowLeft className="h-4 w-4" /></Button>
             <div>
-              <p className="text-[10px] font-black uppercase tracking-[0.18em] text-amber-600">Produção de peça substituta</p>
+              <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-primary">Produção de peça substituta</p>
               <h1 className="mt-1 text-balance text-xl font-black md:text-2xl">Posto de Reposição — {selectedCellName}</h1>
               <p className="mt-1 text-pretty text-xs text-muted-foreground">Visualize o que produzir, confira os dados técnicos e realize a baixa sequencial pela etiqueta da peça substituta.</p>
             </div>
@@ -448,12 +449,12 @@ function ReplacementStation() {
         <StatusCard icon={Truck} label="A caminho" value={queueKnown ? queue.summary?.on_way ?? queue.on_way?.length ?? 0 : '—'} caption="Etapas anteriores pendentes" tone="blue" />
         <StatusCard icon={CheckCircle2} label="Concluídas no turno" value={queueKnown ? queue.summary?.completed ?? queue.completed?.length ?? 0 : '—'} caption="Baixas confirmadas" tone="violet" />
         <StatusCard icon={RefreshCw} label="Fila local pendente" value={unsyncedCount} caption={unsyncedCount ? 'Aguardando sincronização' : 'Tudo sincronizado'} tone={unsyncedCount ? 'amber' : 'slate'} spin={flushing} />
-        <StatusCard icon={BellRing} label="Realtime da célula" value={realtimeStatus === 'SUBSCRIBED' ? 'Ativo' : 'Conectando'} caption="Atualização entre computadores" tone={realtimeStatus === 'SUBSCRIBED' ? 'emerald' : 'amber'} />
+        <StatusCard icon={BellRing} label="Realtime da célula" value={!online ? 'Offline' : realtimeStatus === 'SUBSCRIBED' ? 'Ativo' : ['CHANNEL_ERROR', 'TIMED_OUT'].includes(realtimeStatus) ? 'Indisponível' : 'Conectando'} caption="Atualização da fila" tone={online && realtimeStatus === 'SUBSCRIBED' ? 'emerald' : 'amber'} />
       </section>
 
-      <section className="overflow-hidden rounded-3xl border-2 border-amber-500/25 bg-card shadow-sm">
-        <div className="grid lg:grid-cols-[360px_minmax(0,1fr)]">
-          <div className="border-b border-amber-500/15 bg-amber-500/5 p-5 lg:border-b-0 lg:border-r md:p-6">
+      <section className="lf-panel lf-station-scanner overflow-hidden border border-border/70 border-l-[3px] border-l-amber-400 bg-card shadow-sm">
+        <div className="grid lg:grid-cols-[320px_minmax(0,1fr)]">
+          <div className="border-b border-border/60 p-4 lg:border-b-0 lg:border-r md:p-5">
             <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-600"><ScanLine className="h-5 w-5" /></div>
             <h2 className="mt-3 text-base font-black">Leitor de código de barras</h2>
             <p className="mt-1 text-xs leading-relaxed text-muted-foreground">Bipe a etiqueta da peça substituta exibida em “Disponíveis agora”. O sistema valida célula, operador, máquina e sequência produtiva.</p>
@@ -462,9 +463,11 @@ function ReplacementStation() {
               <Button size="sm" variant="outline" onClick={() => loadQueue()} disabled={loadingQueue}><RefreshCw className={`mr-2 h-4 w-4 ${loadingQueue ? 'animate-spin' : ''}`} /> Atualizar fila</Button>
             </div>
           </div>
-          <div className="p-5 md:p-6">
+          <div className="p-4 md:p-5">
             <form onSubmit={(event) => { event.preventDefault(); submitScan(barcode); }}>
+              <Label htmlFor="replacement-barcode" className="mb-2 block text-xs text-muted-foreground">Código de barras da peça substituta</Label>
               <Input
+                id="replacement-barcode"
                 ref={inputRef}
                 value={barcode}
                 onChange={handleBarcodeChange}
@@ -479,12 +482,12 @@ function ReplacementStation() {
                 autoComplete="off"
                 aria-label="Código de barras da peça substituta"
                 placeholder="Bipe a etiqueta da peça substituta"
-                className="h-16 rounded-2xl border-amber-500/40 pl-4 font-mono text-base font-black shadow-inner focus-visible:ring-amber-500/30"
+                className="h-12 rounded-lg border-border pl-4 font-mono text-sm font-semibold focus-visible:ring-primary/30"
               />
             </form>
             <p className="mt-2 text-[11px] text-muted-foreground">Somente peças disponíveis nesta célula podem receber baixa. Uma bipagem antecipada será bloqueada sem alterar a produção.</p>
             {lastResult && (
-              <div className={`mt-4 flex items-start gap-3 rounded-2xl border p-4 ${lastResult.success ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' : lastResult.result_status === 'offline_queued' ? 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300' : 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300'}`}>
+              <div role="status" className={`mt-4 flex items-start gap-3 rounded-lg border p-3 ${lastResult.success ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' : lastResult.result_status === 'offline_queued' ? 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300' : 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300'}`}>
                 {lastResult.success ? <CheckCircle2 className="h-5 w-5 shrink-0" /> : <ShieldAlert className="h-5 w-5 shrink-0" />}
                 <div className="min-w-0">
                   <p className="font-bold">{lastResult.message}</p>
@@ -514,7 +517,7 @@ function ReplacementStation() {
 }
 
 function HeaderDetail({ icon: Icon, title, text }) {
-  return <div className="flex gap-3 border-border/60 p-4 sm:border-r sm:last:border-r-0"><Icon className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" /><div><p className="text-xs font-bold">{title}</p><p className="mt-0.5 text-[11px] text-muted-foreground">{text}</p></div></div>;
+  return <div className="flex items-start gap-3 border-border/60 p-4 sm:border-r sm:last:border-r-0"><span className="lf-kpi-icon text-primary"><Icon className="h-5 w-5" /></span><div><p className="text-xs font-bold">{title}</p><p className="mt-1 text-[11px] text-muted-foreground">{text}</p></div></div>;
 }
 
 function StatusCard({ icon: Icon, label, value, caption, tone, spin = false }) {
@@ -526,11 +529,11 @@ function StatusCard({ icon: Icon, label, value, caption, tone, spin = false }) {
     slate: 'text-slate-500 bg-slate-500/10 border-slate-500/15',
   };
   return (
-    <div className="rounded-2xl border border-border/70 bg-card p-4 shadow-sm">
-      <div className={`inline-flex rounded-xl border p-2 ${tones[tone] || tones.slate}`}><Icon className={`h-4 w-4 ${spin ? 'animate-spin' : ''}`} /></div>
-      <p className="mt-3 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{label}</p>
-      <p className="mt-1 text-2xl font-black tabular-nums text-foreground">{value}</p>
-      <p className="mt-1 text-[10px] text-muted-foreground">{caption}</p>
+    <div className="lf-operation-kpi flex items-start gap-3 rounded-xl border border-border/70 bg-card p-3 shadow-sm">
+      <div className={`inline-flex shrink-0 rounded-xl border p-2.5 ${tones[tone] || tones.slate}`}><Icon className={`h-5 w-5 ${spin ? 'animate-spin' : ''}`} /></div>
+      <div className="min-w-0"><p className="text-[11px] font-semibold text-muted-foreground">{label}</p>
+      <p className="mt-1 break-words text-2xl font-black tabular-nums text-foreground">{value}</p>
+      <p className="mt-1 text-[10px] text-muted-foreground">{caption}</p></div>
     </div>
   );
 }

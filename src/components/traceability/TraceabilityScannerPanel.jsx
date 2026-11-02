@@ -36,6 +36,7 @@ export default function TraceabilityScannerPanel({
   modalOpen = false,
   contextReady: contextReadyOverride,
   contextMessage = '',
+  focus = false,
 }) {
   const [value, setValue] = useState('');
   const [scanError, setScanError] = useState(null);
@@ -280,7 +281,7 @@ export default function TraceabilityScannerPanel({
   const feedbackTone = feedbackPresentation?.tone || 'neutral';
 
   return (
-    <div className="space-y-5 rounded-md border border-border bg-card p-4 sm:p-5">
+    <div className="lf-scanner-panel lf-panel space-y-4 border border-border/70 bg-card p-4 shadow-sm sm:p-5">
       <ScannerModeSelector value={mode} onChange={onModeChange} onOpenDowntime={onOpenDowntime} onToggleKiosk={onToggleKiosk} />
 
       {activeDowntime ? (
@@ -308,6 +309,8 @@ export default function TraceabilityScannerPanel({
               ? <MobileCameraScanner active onDetected={submitCamera} onManual={() => onModeChange('manual')} feedback={feedback} />
               : null
           ) : (
+            <>
+            {focus && <p className="py-2 text-center text-xl font-bold sm:text-2xl">{contextReady ? 'Pronto para a próxima peça' : 'Aguardando confirmação do posto'}</p>}
             <ProductionTagInput
               ref={inputRef}
               mode={mode}
@@ -321,6 +324,7 @@ export default function TraceabilityScannerPanel({
               scanError={scanError}
               capturedCount={capturedCount}
             />
+            </>
           )}
 
           {mode === 'camera' && readerContext}
@@ -332,7 +336,7 @@ export default function TraceabilityScannerPanel({
           role="status"
           data-status={feedback.status}
           data-collection-state={feedbackPresentation.state}
-          className={`flex flex-col gap-1.5 rounded-xl border p-4 shadow-md transition-all ${
+          className={`lf-scan-feedback flex flex-col gap-1.5 rounded-lg border p-3 transition-all ${
             feedbackTone === 'danger'
               ? 'border-red-300 border-red-500/30 bg-red-500/5 text-red-600 dark:bg-red-950/10 dark:text-red-400'
               : feedbackTone === 'warning'

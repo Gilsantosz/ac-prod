@@ -264,6 +264,12 @@ export async function saveQualityAction(action) {
   if (!action.what?.trim() || !action.who_owner_name?.trim() || !action.when_deadline) throw new Error('Informe ação, responsável e prazo.');
   if (['completed', 'verified', 'cancelled'].includes(action.status) && !action.result_notes?.trim()) throw new Error('Registre a evidência e o resultado da execução.');
   if (action.status === 'verified' && !action.efficacy_verified) throw new Error('Confirme a eficácia da ação para verificar.');
+  const cost = action.how_much == null || action.how_much === '' ? 0 : Number(action.how_much);
+  if (!Number.isFinite(cost) || cost < 0) throw new Error('Informe um custo estimado válido, igual ou maior que zero.');
+  if (action.evidence_url) {
+    try { if (!['https:', 'http:'].includes(new URL(action.evidence_url).protocol)) throw new Error(); }
+    catch { throw new Error('Informe um link de evidência HTTP ou HTTPS válido.'); }
+  }
   const user = (await supabase.auth.getUser())?.data?.user;
 
   const payload = {
@@ -276,7 +282,7 @@ export async function saveQualityAction(action) {
     who_owner_id: action.who_owner_id || null,
     who_owner_name: action.who_owner_name || '',
     how: action.how || '',
-    how_much: Number(action.how_much) || 0,
+    how_much: cost,
     status: action.status || 'pending',
     result_notes: action.result_notes || '',
     evidence_url: action.evidence_url || null,

@@ -359,7 +359,7 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
   const lowEff = useLowEfficiencyAlert(lowEffAlerts);
 
   const chartsRef = useRef(null);
-  const { order, hidden, sizes, grid, reorder, toggleHidden, toggleSize, commitGrid, resetSize, ready: layoutReady, saving: layoutSaving } = useDashboardLayout(PANEL_IDS);
+  const { order, hidden, sizes, grid, configuration, configure, reorder, toggleHidden, toggleSize, commitGrid, resetSize, ready: layoutReady, saving: layoutSaving } = useDashboardLayout(PANEL_IDS);
 
   const panels = useMemo(() => {
     const result = [
@@ -450,7 +450,7 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
               periodLabel={dayMode ? '' : selectedPeriod.label}
             />
             <ExportMenu entries={chartEntries} allEntries={volumeEntries} goalContext={goalContext} filters={{ ...filters, cell: activeCell, origin, metric_unit: chartUnit?.key }} chartsRef={chartsRef} />
-            <DashboardLayoutSettings disabled={!layoutReady} saving={layoutSaving} panels={panels} hidden={hidden} sizes={sizes} toggleHidden={toggleHidden} toggleSize={toggleSize} />
+            <DashboardLayoutSettings disabled={!layoutReady} saving={layoutSaving} panels={panels} configuration={configuration} onApply={configure} />
             <Button
               variant="outline"
               className="gap-2 bg-card border-border/80 text-foreground hover:bg-secondary/60 rounded-full shadow-sm"
@@ -478,7 +478,7 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
                 <Moon className="w-4.5 h-4.5 text-indigo-400" />
               )}
             </button>
-            <DashboardLayoutSettings disabled={!layoutReady} saving={layoutSaving} panels={panels} hidden={hidden} sizes={sizes} toggleHidden={toggleHidden} toggleSize={toggleSize} />
+            <DashboardLayoutSettings disabled={!layoutReady} saving={layoutSaving} panels={panels} configuration={configuration} onApply={configure} />
             <KioskCellControl cells={cells} active={kioskCell} setActive={setKioskFilterCell} rotating={rotating} setRotating={setRotating} />
             <Button variant="default" className="w-full sm:w-auto gap-2 min-h-[44px]" onClick={handleExitKiosk}>
               <Minimize2 className="w-4 h-4" /> Sair do modo TV

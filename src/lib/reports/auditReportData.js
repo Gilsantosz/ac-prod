@@ -1,3 +1,4 @@
+import { auditDateRange } from '../auditDateRange.mjs';
 import { supabase } from '@/lib/supabaseClient';
 
 const PAGE_SIZE = 1_000;
@@ -24,7 +25,7 @@ function safeSearchTerm(value) {
   return String(value || '').trim().replace(/[,()%]/g, ' ').replace(/\s+/g, ' ');
 }
 
-export async function fetchSystemAuditReportRows({ search = '', action = '', success = '', dateFrom = '' } = {}) {
+export async function fetchSystemAuditReportRows({ search = '', action = '', success = '', dateFrom = '', dateTo = '' } = {}) {
   const snapshotAt = new Date().toISOString();
   const createQuery = () => {
     let query = supabase
@@ -34,7 +35,9 @@ export async function fetchSystemAuditReportRows({ search = '', action = '', suc
       .order('created_at', { ascending: false });
     if (action) query = query.eq('action', action);
     if (success !== '') query = query.eq('success', success === 'true');
-    if (dateFrom) query = query.gte('created_at', new Date(`${dateFrom}T00:00:00`).toISOString());
+    const bounds = auditDateRange(dateFrom, dateTo);
+    if (bounds.start) query = query.gte('created_at', bounds.start);
+    if (bounds.end) query = query.lt('created_at', bounds.end);
     const term = safeSearchTerm(search);
     if (term) {
       query = query.or(`user_email.ilike.%${term}%,user_name.ilike.%${term}%,entity_id.ilike.%${term}%,entity_label.ilike.%${term}%`);
