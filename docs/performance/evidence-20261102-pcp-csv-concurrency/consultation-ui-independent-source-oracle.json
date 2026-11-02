@@ -1,0 +1,26 @@
+{
+  "source_sha": "ae55e2abc73e9d64893a77fd6d88e65f8bfa3c89",
+  "fixture": "cap100-20261030-run1-triui02",
+  "original_format": "CSV semicolon",
+  "original_pieces": 1000,
+  "original_sha256": "c07498c46dbdaf4e16104ec76d5234315dbbeff7885f91eb15361bd15d64130c",
+  "original_uid_sha256": "3a891f15c55981d6453bf77549924c41920f6189b181e2b2cd1ff9c7b0af695a",
+  "missing_count": 10,
+  "missing_uid_sha256": "1a8f96407c081eac0278a61fa7d608dfd63450810c3b9db2fe7e7f8d1ec558d4",
+  "expected_external_completion": 990,
+  "images": [
+    {
+      "file_key": "FIXTURE-IMAGE.PNG",
+      "sha256": "2a24903f876648e808f0fb267e7b5dc3a17a403eb68a4977b2c778c62cb79091",
+      "bytes": 4050,
+      "uid": "004772287643309146130001000"
+    },
+    {
+      "file_key": "FIXTURE-IMAGE-HEAVY.PNG",
+      "sha256": "12f9b32bb975ec5ec8a6af2e2bbc2123be72746a98f5ad4dd26ebbc7bdcd8adf",
+      "bytes": 773603,
+      "uid": "004772287643309146130000999"
+    }
+  ],
+  "application_imports": false
+}

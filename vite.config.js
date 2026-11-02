@@ -10,7 +10,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 export default defineConfig(({ mode }) => {
   const flags = loadEnv(mode, process.cwd(), 'VITE_');
   const features = { consultation_paging_v2: flags.VITE_CONSULTATION_PAGING_V2 === 'true',
-    consultation_cache_v3: flags.VITE_CONSULTATION_CACHE_V3 === 'true' };
+    consultation_cache_v3: flags.VITE_CONSULTATION_CACHE_V3 === 'true',
+    durable_file_jobs_v1: flags.VITE_DURABLE_FILE_JOBS_V1 === 'true' };
   // Default de produção compatível com Cloudflare Pages/custom domains.
   // Hosts que publicam em subpath (ex.: GitHub Pages) devem definir VITE_APP_BASE explicitamente.
   const appBase = process.env.VITE_APP_BASE || '/';

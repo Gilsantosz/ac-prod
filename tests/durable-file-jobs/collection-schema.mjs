@@ -55,7 +55,11 @@ export async function installCollectionContracts(db) {
  }
  const table=(await db.query("SELECT jsonb_build_object('name','public.production_pieces','owner',pg_get_userbyid(c.relowner),'acl',c.relacl,'rls',c.relrowsecurity,'forced',c.relforcerowsecurity) value FROM pg_class c WHERE c.oid='public.production_pieces'::regclass")).rows[0].value;
  const policies=(await db.query("SELECT jsonb_agg(jsonb_build_object('name',policyname,'roles',roles,'command',cmd,'permissive',permissive,'qual',qual,'with_check',with_check) ORDER BY policyname) value FROM pg_policies WHERE schemaname='public' AND tablename='production_pieces' AND cmd IN('SELECT','ALL')")).rows[0].value;
- const contract={functions:capturedFunctions.sort((a,b)=>a.signature.localeCompare(b.signature)),views:views.sort((a,b)=>a.name.localeCompare(b.name)),table,policies};
+ // The real validator aggregates under the database's collation. Node/ICU
+ // and PostgreSQL/libc can order underscores differently on CI Linux.
+ // Capture the same native order without changing the validator or its seals.
+ const nativeOrder=async(entries,key)=>(await db.query(`SELECT jsonb_agg(entry ORDER BY entry->>'${key}') value FROM jsonb_array_elements($1::jsonb) entry`,[JSON.stringify(entries)])).rows[0].value;
+ const contract={functions:await nativeOrder(capturedFunctions,'signature'),views:await nativeOrder(views,'name'),table,policies};
  const candidate=contract.functions.find(f=>f.signature==='private.ws_candidate_sectors(text,jsonb)');
  if(candidate.body_md5!=='5a973d9df5347207882078da045028d0')throw new Error('Real candidate source not reproduced');
  candidate.body_md5='053700c980ce36b0e1cc6036df331acc';
