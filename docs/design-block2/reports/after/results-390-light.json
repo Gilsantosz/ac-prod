@@ -1,0 +1,26 @@
+{
+  "phase": "after",
+  "width": 390,
+  "theme": "light",
+  "errors": [],
+  "business_writes": [
+    "manual_daily_report_v1"
+  ],
+  "remote_requests": [],
+  "status_hit_proof": {
+    "statusBounds": {
+      "x": 12,
+      "y": 638.5,
+      "width": 366,
+      "height": 16.5
+    },
+    "summaryBounds": {
+      "x": 23,
+      "y": 675,
+      "width": 344,
+      "height": 16.5
+    },
+    "hitIsSummary": true,
+    "normalClickOpenedTools": true
+  }
+}

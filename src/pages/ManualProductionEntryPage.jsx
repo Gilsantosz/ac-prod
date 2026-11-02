@@ -1,461 +1,226 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
-import {
-  Edit3, CheckCircle2, RefreshCw, Hash, User, FileText, Info, Building2,
-  Layers, ShieldCheck, Check
-} from 'lucide-react';
-import { ReferencePageHeader as PageHeader, ReferenceMetric, ReferencePanel } from '@/components/design/ReferencePage';
-import '@/components/reports/standbyOperations.css';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
+import { Box, Check, Clock3, FileText, Grid2X2, Info, RefreshCw, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Badge } from '@/components/ui/badge';
 import { supabase } from '@/lib/supabaseClient';
 import { useAuth } from '@/lib/AuthContext';
 import { useOperatorSession } from '@/hooks/useOperatorSession';
+import { usePageAccess } from '@/hooks/usePageAccess';
+import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
+import { getConfirmedOperatorContext, getOperatorSession } from '@/lib/operatorSessionService';
 import { getOperatorAllowedCells } from '@/lib/operatorCellRules';
-import {
-  registerManualQuantitativeEntry,
-  listManualEntries,
-  fetchAvailableGeneralLots
-} from '@/lib/manualProductionService';
-import {
-  canonicalProductionStage,
-  fetchProductionStagePolicies,
-} from '@/lib/productionStagePolicyService';
+import { canonicalProductionStage } from '@/lib/productionStagePolicyService';
+import { canUserViewRoute } from '@/config/appRoutes';
+import { sectorRuntime } from '@/lib/sectorWorkspaceRuntime.mjs';
+import { fetchAvailableGeneralLots, fetchManualStageProgress, listManualEntries, registerManualQuantitativeEntry } from '@/lib/manualProductionService';
+import './manualProductionReference.css';
 
 const SHIFTS = ['1º Turno', '2º Turno', '3º Turno'];
+const STAGES = [['cut', 'Corte'], ['edge', 'Bordo'], ['drill', 'Furação'], ['cnc', 'Usinagem'], ['joinery', 'Marcenaria'], ['separation', 'Separação'], ['packaging', 'Embalagem']];
+const HISTORY_LIMIT = 30;
+const number = value => Number(value).toLocaleString('pt-BR');
+const todayInBrazil = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+const emptyForm = (scope, operator = '') => ({ scope, batchId: '', cell: '', shift: SHIFTS[0], operator, quantity: '', notes: '' });
+const entryLot = row => String(row.general_lot_code || row.production_lots?.general_lot_code || row.production_lots?.lot_code || '');
+const normalizeName = value => String(value || '').trim().toLocaleLowerCase('pt-BR');
 
 export default function ManualProductionEntryPage() {
   const { user } = useAuth();
   const { session: operatorSession } = useOperatorSession();
-
-  const [activeCells, setActiveCells] = useState([]);
-  const [availableLots, setAvailableLots] = useState([]);
-  const [recentEntries, setRecentEntries] = useState([]);
-
-  // Form State — Baixa Manual
-  const [selectedBatchId, setSelectedBatchId] = useState('');
-  const [generalLotCode, setGeneralLotCode] = useState('');
-  const [selectedCell, setSelectedCell] = useState('');
-  const [shift, setShift] = useState(SHIFTS[0]);
-  const [operatorName, setOperatorName] = useState(user?.name || operatorSession?.name || 'Operador Manual');
-  const [quantity, setQuantity] = useState('');
-  const [notes, setNotes] = useState('');
-  const [submittingBaixa, setSubmittingBaixa] = useState(false);
-
-  // Filtro de busca na tabela
-  const [searchTerm, setSearchTerm] = useState('');
-  const [loading, setLoading] = useState(true);
-
-  // Carrega células ativas e lotes disponíveis
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    try {
-      // 1. Células autorizadas para o operador/usuário
-      const { data: cellsData } = await supabase.from('cells').select('id, name, type, active').eq('active', true).order('name');
-      const allowedCellsObj = getOperatorAllowedCells({ user, opSession: operatorSession, allCells: cellsData || [] });
-      const policies = await fetchProductionStagePolicies();
-      const manualStages = new Set(
-        policies
-          .filter((policy) => policy.manual_quantity_allowed)
-          .map((policy) => policy.stage_code),
-      );
-      const cells = allowedCellsObj
-        .map(c => c.name)
-        .filter((name) => manualStages.has(canonicalProductionStage(name)));
-      setActiveCells(cells);
-      if (cells.length > 0 && (!selectedCell || !cells.includes(selectedCell))) {
-        setSelectedCell(cells[0]);
-      }
-
-      // 2. Lotes disponíveis
-      const lots = await fetchAvailableGeneralLots(50, { cellName: selectedCell || cells[0] });
-      setAvailableLots(lots);
-
-      // 3. Entradas recentes do dia
-      const today = new Date().toISOString().slice(0, 10);
-      const entries = await listManualEntries({ date: today, limit: 30 });
-      setRecentEntries(entries);
-    } catch (err) {
-      console.error('Erro ao carregar dados da página de baixa manual:', err);
-    } finally {
-      setLoading(false);
-    }
-  }, [selectedCell]);
-
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
-
-  // Atualiza nome do operador se a sessão mudar
-  useEffect(() => {
-    const currentName = user?.name || operatorSession?.name || '';
-    if (currentName && (!operatorName || operatorName === 'Operador Manual')) {
-      setOperatorName(currentName);
-    }
-  }, [user, operatorSession, operatorName]);
-
-  const selectedLot = availableLots.find((lot) => lot.batchId === selectedBatchId) || null;
-  const remainingQuantity = Number(selectedLot?.stageProgress?.remaining_pieces) || 0;
-
-  // Handler: Submeter Baixa Manual
-  const handleBaixaSubmit = async (e) => {
-    e.preventDefault();
-    const cleanLot = String(generalLotCode).trim().toUpperCase();
-    const numQty = Number(quantity);
-
-    if (!cleanLot || !selectedBatchId) {
-      toast.error('Selecione obrigatoriamente um Lote Geral ativo.');
-      return;
-    }
-    if (!selectedCell) {
-      toast.error('Selecione a célula produtiva.');
-      return;
-    }
-    if (!Number.isInteger(numQty) || numQty <= 0) {
-      toast.error('A quantidade produzida deve ser um número inteiro maior que zero.');
-      return;
-    }
-
-    setSubmittingBaixa(true);
-    try {
-      const result = await registerManualQuantitativeEntry({
-        pcp_import_batch_id: selectedBatchId,
-        general_lot_code: cleanLot,
-        cell_name: selectedCell,
-        shift,
-        operator: operatorName,
-        quantity: numQty,
-        unit_of_measure: 'pecas',
-        notes,
-        date: new Date().toISOString().slice(0, 10),
-      });
-
-      if (result.success) {
-        if (result.batch_completed) {
-          toast.success(`Lote Geral ${cleanLot} encerrado com sucesso.`, {
-            description: 'Todas as etapas obrigatórias foram contabilizadas.',
-          });
-        } else if (result.stage_completed) {
-          toast.success(`${selectedCell} concluída para o Lote ${cleanLot}.`, {
-            description: 'KPIs, gráficos e fechamento produtivo foram atualizados.',
-          });
-        } else {
-          toast.success(`Volume de ${numQty} peças registrado no Lote ${cleanLot}.`, {
-            description: `Saldo da etapa: ${result.remaining_after} peça(s).`,
-          });
-        }
-
-        setQuantity('');
-        setNotes('');
-        await loadData();
-      }
-    } catch (err) {
-      toast.error(`Falha ao registrar baixa manual: ${err.message}`);
-    } finally {
-      setSubmittingBaixa(false);
-    }
+  const workspace = useSectorWorkspace();
+  const context = workspace?.context;
+  const { canView, canEdit } = usePageAccess('/baixa-manual');
+  const confirmedOperator = getConfirmedOperatorContext(operatorSession);
+  const scope = JSON.stringify([user?.id, user?.permission_version, user?.active, canView, canEdit, context?.id, context?.generation,
+    operatorSession?.session_id, operatorSession?.context_session_id, operatorSession?.selected_cell_id, operatorSession?.selected_machine_id,
+    operatorSession?.context_pending, operatorSession?.shift, operatorSession?.name, operatorSession?.purpose, operatorSession?.cells]);
+  const scopeRef = useRef(scope); scopeRef.current = scope;
+  const mounted = useRef(false), submitLock = useRef(false);
+  const [revision, setRevision] = useState(0);
+  const [catalog, setCatalog] = useState({ scope: null, status: 'idle', cells: [], lots: [] });
+  const [history, setHistory] = useState({ key: null, status: 'idle', rows: [] });
+  const [progress, setProgress] = useState({ key: null, stages: {} });
+  const [form, setForm] = useState(() => emptyForm(scope, operatorSession?.name || user?.name || ''));
+  const [filter, setFilter] = useState({ scope, date: todayInBrazil(), shift: '', headerCell: '', lot: '', cell: '', operator: '' });
+  const [submission, setSubmission] = useState({ scope: null, busy: false, error: '', success: '' });
+  const operatorListId = useId();
+  const enabled = Boolean(canView && user?.id && user.active !== false && context?.id && context.accountId === user.id && !workspace?.switching);
+  const currentCatalog = catalog.scope === scope ? catalog : { status: 'idle', cells: [], lots: [] };
+  const currentForm = form.scope === scope ? form : emptyForm(scope, operatorSession?.name || user?.name || '');
+  const currentFilter = filter.scope === scope ? filter : { scope, date: todayInBrazil(), shift: '', headerCell: '', lot: '', cell: '', operator: '' };
+  const currentSubmission = submission.scope === scope ? submission : { busy: false, error: '', success: '' };
+  const current = captured => {
+    const runtime = sectorRuntime.snapshot();
+    return mounted.current && scopeRef.current === captured && !runtime.frozen && runtime.context?.id === context?.id && runtime.context?.generation === context?.generation;
   };
+  const currentRef = useRef(current); currentRef.current = current;
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
 
-  const filteredEntries = recentEntries.filter((entry) => {
-    if (!searchTerm.trim()) return true;
-    const term = searchTerm.toLowerCase();
-    const lot = (entry.general_lot_code || entry.production_lots?.general_lot_code || entry.production_lots?.lot_code || '').toLowerCase();
-    const cell = (entry.cell_name || '').toLowerCase();
-    const op = (entry.operator || '').toLowerCase();
-    return lot.includes(term) || cell.includes(term) || op.includes(term);
-  });
+  useEffect(() => {
+    setForm(emptyForm(scope, operatorSession?.name || user?.name || ''));
+    setFilter({ scope, date: todayInBrazil(), shift: '', headerCell: '', lot: '', cell: '', operator: '' });
+    setSubmission({ scope, busy: false, error: '', success: '' });
+  }, [scope]); // identity changes discard the entire previous draft synchronously via the render barrier above
 
-  const totalPartsToday = recentEntries.reduce((acc, curr) => acc + (Number(curr.quantity) || 0), 0);
+  useEffect(() => {
+    const controller = new AbortController();
+    setCatalog({ scope, status: 'loading', cells: [], lots: [] });
+    if (!enabled) return () => controller.abort();
+    Promise.all([
+      supabase.from('cells').select('id,name,type,active').eq('active', true).order('name').abortSignal(controller.signal),
+      supabase.from('production_stage_policies').select('*').order('display_order', { ascending: true }).abortSignal(controller.signal),
+      fetchAvailableGeneralLots(50, { signal: controller.signal }),
+    ]).then(([cellResult, policyResult, lots]) => {
+      if (cellResult.error) throw cellResult.error;
+      if (policyResult.error) throw policyResult.error;
+      if (!Array.isArray(cellResult.data) || !Array.isArray(policyResult.data) || !Array.isArray(lots)) throw new Error('O servidor não confirmou as células e os lotes ativos.');
+      if (controller.signal.aborted || !currentRef.current(scope)) return;
+      const active = cellResult.data.filter(cell => cell.active === true);
+      const permitted = getOperatorAllowedCells({ user, opSession: operatorSession, allCells: active });
+      const cells = active.filter(cell => permitted.some(allowed => allowed.id === cell.id || normalizeName(allowed.name) === normalizeName(cell.name)));
+      const manual = new Set(policyResult.data.filter(policy => policy.manual_quantity_allowed === true).map(policy => canonicalProductionStage(policy.stage_code)));
+      setCatalog({ scope, status: 'ready', cells, lots, manual });
+    }).catch(error => { if (!controller.signal.aborted && currentRef.current(scope)) setCatalog({ scope, status: 'error', cells: [], lots: [], error: error.message || 'Não foi possível carregar os lotes e células.' }); });
+    return () => controller.abort();
+  }, [scope, revision, enabled]);
 
-  return (
-    <div className="lf-reference-page standby-operation-page standby-manual">
-      <PageHeader
-        title="Baixas Manuais de Produção"
-        eyebrow="Apontamento MES" description="Baixas quantitativas vinculadas obrigatoriamente a Lotes Gerais ativos, com atualização direta dos KPIs"
-        icon={Edit3}
-      />
+  const manualCells = currentCatalog.cells.filter(cell => currentCatalog.manual?.has(canonicalProductionStage(cell.name)));
+  const operatorCell = operatorSession ? manualCells.find(cell => confirmedOperator && normalizeName(cell.name) === normalizeName(confirmedOperator.cellName)) : null;
+  const selectedCell = operatorSession ? operatorCell?.name || '' : manualCells.find(cell => cell.name === currentForm.cell)?.name || manualCells[0]?.name || '';
+  const shift = operatorSession ? operatorSession.shift || '' : currentForm.shift;
+  const operatorName = operatorSession ? operatorSession.name || '' : currentForm.operator;
+  const selectedLot = currentCatalog.lots.find(lot => lot.batchId === currentForm.batchId) || null;
+  const stageCode = canonicalProductionStage(selectedCell);
+  const progressKey = JSON.stringify([scope, selectedLot?.batchId, revision]);
+  const stageStates = progress.key === progressKey ? progress.stages : {};
+  const stageState = stageStates[stageCode];
+  const stage = stageState?.status === 'ready' ? stageState.data : null;
+  const remaining = stage?.remaining_pieces;
+  const required = stage?.required_pieces;
+  const completed = stage ? required - remaining : null;
+  const operatorReady = !operatorSession || Boolean(confirmedOperator && operatorSession.token && operatorSession.device_id && !operatorSession.context_pending && operatorCell && shift && operatorName);
+  const canRegister = enabled && canEdit && currentCatalog.status === 'ready' && selectedLot && selectedCell && operatorReady
+    && stageState?.status === 'ready' && stage && required > 0 && remaining > 0 && !currentSubmission.busy;
+  const quantity = Number(currentForm.quantity);
+  const validQuantity = Number.isSafeInteger(quantity) && quantity > 0 && quantity <= remaining;
+  const updateForm = patch => { setForm(previous => ({ ...(previous.scope === scope ? previous : emptyForm(scope, operatorName)), ...patch })); setSubmission({ scope, busy: false, error: '', success: '' }); };
+  const updateFilter = patch => setFilter(previous => ({ ...(previous.scope === scope ? previous : currentFilter), ...patch }));
 
-      <div className="standby-manual-metrics"><ReferenceMetric label="Lançamentos manuais hoje" value={recentEntries.length} icon={Edit3} tone="blue" /><ReferenceMetric label="Peças registradas hoje" value={totalPartsToday.toLocaleString('pt-BR')} icon={CheckCircle2} tone="green" /><ReferenceMetric label="Lotes gerais disponíveis" value={availableLots.length} icon={Layers} tone="violet" /></div>
+  useEffect(() => {
+    const controller = new AbortController();
+    setProgress({ key: progressKey, stages: {} });
+    if (!enabled || currentCatalog.status !== 'ready' || !selectedLot) return () => controller.abort();
+    const byStage = new Map();
+    for (const cell of currentCatalog.cells) {
+      const code = canonicalProductionStage(cell.name);
+      if (STAGES.some(([stage]) => stage === code) && !byStage.has(code)) byStage.set(code, cell.name);
+    }
+    const tasks = [...byStage].sort(([a], [b]) => Number(b === stageCode) - Number(a === stageCode));
+    let index = 0;
+    const worker = async () => {
+      while (!controller.signal.aborted && index < tasks.length) {
+        const [code, cell] = tasks[index++];
+        let result;
+        try { result = { status: 'ready', data: await fetchManualStageProgress(selectedLot.batchId, cell, { signal: controller.signal }) }; }
+        catch (error) { if (controller.signal.aborted) return; result = { status: 'error', error: error.message || 'Saldo indisponível.' }; }
+        if (!controller.signal.aborted && currentRef.current(scope)) setProgress(previous => previous.key === progressKey ? { ...previous, stages: { ...previous.stages, [code]: result } } : previous);
+      }
+    };
+    void Promise.all(Array.from({ length: Math.min(3, tasks.length) }, worker));
+    return () => controller.abort();
+  }, [scope, progressKey, enabled, currentCatalog.status, selectedLot?.batchId]);
 
-      <div className="standby-manual-grid">
-            <Card className="standby-manual-form border-border/60 shadow-sm rounded-2xl">
-              <CardHeader className="border-b border-border/40 pb-4">
-                <div className="flex items-center justify-between">
-                  <CardTitle className="text-base font-bold text-foreground flex items-center gap-2">
-                    <Edit3 className="w-4 h-4 text-emerald-500" /> Baixa de Produção por Volume
-                  </CardTitle>
-                  <Badge variant="outline" className="bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-300 font-bold gap-1 text-[11px]">
-                    ⚡ Atualiza KPIs das Células
-                  </Badge>
-                </div>
-                <CardDescription className="text-xs text-muted-foreground mt-1">
-                  Lance o volume produzido de um Lote Geral para contabilização imediata nas Metas e Dashboards.
-                </CardDescription>
-              </CardHeader>
+  const historyKey = JSON.stringify([scope, currentFilter.date, revision]);
+  useEffect(() => {
+    const controller = new AbortController();
+    setHistory({ key: historyKey, status: 'loading', rows: [] });
+    if (!enabled) return () => controller.abort();
+    listManualEntries({ date: currentFilter.date, limit: HISTORY_LIMIT, signal: controller.signal, strict: true }).then(rows => {
+      if (!controller.signal.aborted && currentRef.current(scope)) setHistory({ key: historyKey, status: 'ready', rows });
+    }, error => { if (!controller.signal.aborted && currentRef.current(scope)) setHistory({ key: historyKey, status: 'error', rows: [], error: error.message || 'Histórico indisponível.' }); });
+    return () => controller.abort();
+  }, [scope, historyKey, enabled]);
+  const currentHistory = history.key === historyKey ? history : { status: 'loading', rows: [] };
+  const options = useMemo(() => ({
+    lots: [...new Set(currentHistory.rows.map(entryLot).filter(Boolean))],
+    cells: [...new Set(currentHistory.rows.map(row => row.cell_name).filter(Boolean))],
+    operators: [...new Set(currentHistory.rows.map(row => row.operator).filter(Boolean))],
+  }), [currentHistory.rows]);
+  const filteredEntries = currentHistory.rows.filter(row => (!currentFilter.shift || row.shift === currentFilter.shift)
+    && (!currentFilter.headerCell || row.cell_name === currentFilter.headerCell) && (!currentFilter.lot || entryLot(row) === currentFilter.lot)
+    && (!currentFilter.cell || row.cell_name === currentFilter.cell) && (!currentFilter.operator || row.operator === currentFilter.operator));
 
-              <CardContent className="pt-5">
-                <form onSubmit={handleBaixaSubmit} className="space-y-4">
-                  {/* Lote Geral */}
-                  <div className="space-y-1.5">
-                    <Label className="text-xs font-bold text-foreground flex items-center gap-1.5">
-                      <Hash className="w-3.5 h-3.5 text-primary" /> Código do Lote Geral / PCP
-                    </Label>
-                    <Select
-                      value={selectedBatchId}
-                      onValueChange={(batchId) => {
-                        const lot = availableLots.find((item) => item.batchId === batchId);
-                        setSelectedBatchId(batchId);
-                        setGeneralLotCode(lot?.code || '');
-                      }}
-                    >
-                      <SelectTrigger aria-label="Lote geral da baixa manual" className="rounded-xl h-10 text-xs font-medium bg-background/60">
-                        <SelectValue placeholder="Selecione obrigatoriamente um lote ativo..." />
-                      </SelectTrigger>
-                      <SelectContent className="rounded-xl max-h-56">
-                        {availableLots.map((lot) => (
-                          <SelectItem key={lot.batchId} value={lot.batchId}>
-                            Lote {lot.code} · saldo {Number(lot.stageProgress?.remaining_pieces || 0)}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
+  const submit = async event => {
+    event.preventDefault();
+    if (submitLock.current || !canRegister || !validQuantity || !operatorName.trim() || !currentRef.current(scope)) return;
+    const captured = scope;
+    submitLock.current = true;
+    setSubmission({ scope, busy: true, error: '', success: '' });
+    let ticket;
+    try {
+      const liveOperator = getOperatorSession();
+      if ((liveOperator?.session_id || null) !== (operatorSession?.session_id || null)) throw new Error('A sessão operacional mudou ou expirou. Confirme o contexto antes de registrar.');
+      if (liveOperator) {
+        const liveContext = getConfirmedOperatorContext(liveOperator);
+        if (!liveContext || liveOperator.context_pending || !liveOperator.token || !liveOperator.device_id
+          || liveContext.cellId !== confirmedOperator?.cellId || liveContext.machineId !== confirmedOperator?.machineId
+          || normalizeName(liveContext.cellName) !== normalizeName(selectedCell) || liveOperator.shift !== shift || liveOperator.name !== operatorName) {
+          throw new Error('O posto, turno ou operador mudou. Confirme o contexto antes de registrar.');
+        }
+      }
+      ticket = sectorRuntime.beginLocalWrite();
+      if (ticket.context?.id !== context.id || ticket.context?.generation !== context.generation) throw new Error('O setor mudou. Consulte novamente antes de registrar.');
+      const result = await registerManualQuantitativeEntry({ pcp_import_batch_id: selectedLot.batchId, general_lot_code: selectedLot.code,
+        cell_name: selectedCell, shift, operator: operatorName.trim(), quantity, unit_of_measure: 'pecas', notes: currentForm.notes,
+        date: currentFilter.date });
+      if (!result?.success) throw new Error('O servidor não confirmou o lançamento. Mantenha os dados e tente novamente.');
+      if (!currentRef.current(captured)) return;
+      const message = `Baixa de ${number(quantity)} peças registrada no lote ${selectedLot.code}.`;
+      setForm(previous => previous.scope === captured ? { ...previous, quantity: '', notes: '' } : previous);
+      setSubmission({ scope, busy: false, error: '', success: message });
+      toast.success(message);
+      setRevision(value => value + 1);
+    } catch (error) {
+      if (currentRef.current(captured)) setSubmission({ scope, busy: false, error: error.message || 'Falha ao registrar a baixa. Tente novamente com os mesmos dados.', success: '' });
+    } finally { ticket?.finish(); submitLock.current = false; }
+  };
+  const reset = () => { if (!currentSubmission.busy) { setForm(emptyForm(scope, operatorSession?.name || user?.name || '')); setSubmission({ scope, busy: false, error: '', success: '' }); } };
+  const refresh = () => { if (!currentSubmission.busy) setRevision(value => value + 1); };
+  const stageIssue = stageState?.status === 'error' ? stageState.error : selectedLot && stageState?.status === 'ready' && !stage ? 'Este lote não tem saldo confirmado para esta etapa.' : '';
+  const allowedStages = new Set(currentCatalog.cells.map(cell => canonicalProductionStage(cell.name)));
+  const percent = stage && required > 0 ? completed / required * 100 : 0;
 
-                  {/* Célula Produtiva e Turno */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div className="space-y-1.5">
-                      <Label className="text-xs font-bold text-foreground flex items-center gap-1.5">
-                        <Building2 className="w-3.5 h-3.5 text-[#2d9c4a]" /> Célula Produtiva Alvo
-                      </Label>
-                      <Select
-                        value={selectedCell}
-                        onValueChange={(value) => {
-                          setSelectedCell(value);
-                          setSelectedBatchId('');
-                          setGeneralLotCode('');
-                          setQuantity('');
-                        }}
-                      >
-                        <SelectTrigger aria-label="Célula produtiva da baixa manual" className="rounded-xl h-10 text-xs font-semibold bg-background/60">
-                          <SelectValue placeholder="Selecione a célula" />
-                        </SelectTrigger>
-                        <SelectContent className="rounded-xl">
-                          {activeCells.map((cell) => (
-                            <SelectItem key={cell} value={cell}>{cell}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <Label className="text-xs font-bold text-foreground flex items-center gap-1.5">
-                        <Info className="w-3.5 h-3.5 text-blue-500" /> Turno de Trabalho
-                      </Label>
-                      <Select value={shift} onValueChange={setShift}>
-                        <SelectTrigger aria-label="Turno da baixa manual" className="rounded-xl h-10 text-xs font-semibold bg-background/60">
-                          <SelectValue placeholder="Selecione o turno" />
-                        </SelectTrigger>
-                        <SelectContent className="rounded-xl">
-                          {SHIFTS.map((s) => (
-                            <SelectItem key={s} value={s}>{s}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
-
-                  {/* Quantidade e Unidade de Medida */}
-                  <div className="space-y-1.5">
-                    <Label className="text-xs font-bold text-foreground flex items-center gap-1.5">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" /> Volume produzido em peças
-                    </Label>
-                    <Input
-                      aria-label="Volume produzido em peças"
-                      type="number"
-                      min="1"
-                      max={remainingQuantity || undefined}
-                      step="1"
-                      value={quantity}
-                      onChange={(e) => setQuantity(e.target.value)}
-                      placeholder={selectedLot ? `Máximo ${remainingQuantity}` : 'Selecione o lote'}
-                      disabled={!selectedLot}
-                      className="rounded-xl h-10 text-xs font-extrabold bg-emerald-500/5 border-emerald-500/30"
-                      required
-                    />
-                  </div>
-
-                  {/* Operador e Observações */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div className="space-y-1.5">
-                      <Label className="text-xs font-bold text-foreground flex items-center gap-1.5">
-                        <User className="w-3.5 h-3.5 text-amber-500" /> Operador / Responsável
-                      </Label>
-                      <Input
-                        aria-label="Operador responsável pela baixa"
-                        value={operatorName}
-                        onChange={(e) => setOperatorName(e.target.value)}
-                        placeholder="Nome do operador"
-                        className="rounded-xl h-10 text-xs font-medium bg-background/60"
-                      />
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <Label className="text-xs font-bold text-foreground flex items-center gap-1.5">
-                        <FileText className="w-3.5 h-3.5 text-muted-foreground" /> Observações (Opcional)
-                      </Label>
-                      <Input
-                        aria-label="Observações da baixa manual"
-                        value={notes}
-                        onChange={(e) => setNotes(e.target.value)}
-                        placeholder="Motivo ou nota do lançamento manual"
-                        className="rounded-xl h-10 text-xs font-medium bg-background/60"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Regra de rastreabilidade */}
-                  <div className="pt-2">
-                    <div className="flex items-start gap-3 text-xs text-blue-900 dark:text-blue-200 bg-blue-500/10 p-3.5 rounded-xl border border-blue-500/30">
-                      <ShieldCheck className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
-                      <span>
-                        A baixa será contabilizada somente em <strong>{selectedCell || 'esta célula'}</strong>.
-                        Ela atualiza KPIs e fechamento, mas não cria códigos ou leituras individuais.
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Botão de Envio */}
-                  <div className="pt-3">
-                    <Button
-                      type="submit"
-                      disabled={submittingBaixa || !selectedLot}
-                      className="w-full h-11 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold rounded-lg gap-2 text-sm"
-                    >
-                      <Check className="w-4 h-4" />
-                      {submittingBaixa ? 'Registrando Baixa Manual...' : 'Confirmar Baixa Manual e Atualizar KPIs'}
-                    </Button>
-                  </div>
-                </form>
-              </CardContent>
-            </Card>
-
-            {/* Painel de Apoio das Regras */}
-            <div className="standby-manual-summary space-y-4"><ReferencePanel title="Resumo da baixa" description="Confira o contexto antes de confirmar o lançamento."><dl className="standby-manual-preview"><div><dt>Lote geral</dt><dd>{selectedLot?.code || 'Selecione um lote ativo'}</dd></div><div><dt>Célula e turno</dt><dd>{selectedCell || '—'} · {shift}</dd></div><div><dt>Saldo disponível da etapa</dt><dd>{selectedLot?.stageProgress ? remainingQuantity.toLocaleString('pt-BR') : '—'} peças</dd></div><div><dt>Volume a registrar</dt><dd>{quantity || '—'} peças</dd></div><div><dt>Operador informado</dt><dd>{operatorName || '—'}</dd></div></dl><p className="mt-4 text-xs text-muted-foreground">O registro será confirmado somente pela ação de baixa.</p></ReferencePanel>
-              <Card className="border-amber-500/30 bg-amber-500/5 shadow-sm rounded-2xl">
-                <CardHeader className="pb-2">
-                  <CardTitle className="text-xs font-extrabold text-amber-700 dark:text-amber-300 flex items-center gap-2">
-                    <Info className="w-4 h-4 text-amber-600" /> Contabilidade protegida por lote e etapa
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="text-xs text-amber-900/80 dark:text-amber-200/80 space-y-2 leading-relaxed">
-                  <p>
-                    O Lote Geral deve estar ativo e ser escolhido na lista. O sistema limita a baixa ao saldo da etapa:
-                  </p>
-                  <div className="grid grid-cols-2 gap-1.5 pt-1 text-[11px] font-bold">
-                    <div className="bg-background/80 p-2 rounded-lg border border-amber-500/20 text-center">Previsto</div>
-                    <div className="bg-background/80 p-2 rounded-lg border border-amber-500/20 text-center">Já coletado</div>
-                    <div className="bg-background/80 p-2 rounded-lg border border-amber-500/20 text-center">Volume manual</div>
-                    <div className="bg-background/80 p-2 rounded-lg border border-amber-500/20 text-center">Saldo restante</div>
-                  </div>
-                  <p className="text-[11px] pt-1 font-semibold text-amber-800 dark:text-amber-300">
-                    Quando o saldo de todas as etapas obrigatórias chegar a zero, o lote é encerrado.
-                  </p>
-                </CardContent>
-              </Card>
-            </div>
-
-      {/* ── Tabela de Histórico Unificado do Dia ──────────────────────── */}
-      <Card className="standby-manual-history border-border/60 shadow-sm rounded-2xl overflow-hidden">
-        <CardHeader className="border-b border-border/40 pb-3">
-          <div className="flex items-center justify-between flex-wrap gap-2">
-            <CardTitle className="text-base font-bold text-foreground flex items-center gap-2">
-              <RefreshCw className="w-4.5 h-4.5 text-primary" /> Histórico de Entradas e Baixas Manuais do Dia
-            </CardTitle>
-            <div className="flex items-center gap-2">
-              <Input
-                aria-label="Filtrar histórico por lote, célula ou operador"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Filtrar lote, célula ou operador..."
-                className="h-8 text-xs w-48 sm:w-64 rounded-lg bg-background/60"
-              />
-              <Button variant="ghost" size="sm" onClick={loadData} className="gap-1.5 text-xs">
-                <RefreshCw className="w-3.5 h-3.5" /> Atualizar
-              </Button>
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent className="p-0">
-          {filteredEntries.length === 0 ? (
-            <div className="p-8 text-center text-xs text-muted-foreground">
-              {searchTerm ? 'Nenhum lançamento encontrado para a busca informada.' : 'Nenhuma baixa manual quantitativa registrada hoje.'}
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-secondary/40 text-muted-foreground font-bold border-b border-border/40">
-                  <tr>
-                    <th className="py-2.5 px-4">Horário</th>
-                    <th className="py-2.5 px-4">Lote Geral</th>
-                    <th className="py-2.5 px-4">Célula</th>
-                    <th className="py-2.5 px-4">Turno</th>
-                    <th className="py-2.5 px-4">Quantidade</th>
-                    <th className="py-2.5 px-4">Operador</th>
-                    <th className="py-2.5 px-4">Origem / Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border/30">
-                  {filteredEntries.map((entry) => (
-                    <tr key={entry.id} className="hover:bg-secondary/20 transition-colors">
-                      <td className="py-2.5 px-4 font-medium">
-                        {new Date(entry.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
-                      </td>
-                      <td className="py-2.5 px-4 font-bold text-foreground">
-                        {entry.general_lot_code || entry.production_lots?.general_lot_code || entry.production_lots?.lot_code || '---'}
-                      </td>
-                      <td className="py-2.5 px-4 font-semibold text-primary">{entry.cell_name || 'PCP'}</td>
-                      <td className="py-2.5 px-4">{entry.shift || '1º Turno'}</td>
-                      <td className="py-2.5 px-4 font-extrabold text-emerald-600 dark:text-emerald-400">
-                        {entry.type === 'entry' ? '' : '+'}{entry.quantity} {entry.unit_of_measure || 'pecas'}
-                      </td>
-                      <td className="py-2.5 px-4 text-muted-foreground">{entry.operator || 'Operador'}</td>
-                      <td className="py-2.5 px-4">
-                        {entry.type === 'entry' ? (
-                          <Badge className="bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/30 text-[10px] font-bold">
-                            📦 Cadastro Lote PCP
-                          </Badge>
-                        ) : (
-                          <Badge className="bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30 text-[10px] font-bold">
-                            ⚡ Baixa Manual (KPIs OK)
-                          </Badge>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+  return <div className="manual-reference-page" data-testid="manual-production-page">
+    <header className="manual-reference-header"><div className="manual-reference-heading"><span className="manual-reference-app-icon"><Grid2X2 aria-hidden="true" /></span><div><span>Produção, apontamentos e baixas</span><h1>Baixas Manuais de Produção</h1></div></div><div className="manual-reference-header-filters"><select aria-label="Período do histórico"><option>Dia</option></select><span className="manual-reference-date"><Input aria-label="Data da baixa e do histórico" type="date" max={todayInBrazil()} value={currentFilter.date} disabled={currentSubmission.busy} onChange={event => { if (event.target.value) updateFilter({ date: event.target.value }); }} /><span aria-hidden="true">{currentFilter.date.split('-').reverse().join('/')}</span></span><select aria-label="Filtrar dia por turno" value={currentFilter.shift} onChange={event => updateFilter({ shift: event.target.value })}><option value="">Todos os turnos</option>{SHIFTS.map(value => <option key={value}>{value}</option>)}</select><select aria-label="Filtrar dia por célula" value={currentFilter.headerCell} onChange={event => updateFilter({ headerCell: event.target.value })}><option value="">Todas as células</option>{currentCatalog.cells.map(cell => <option key={cell.id}>{cell.name}</option>)}</select></div><p>Registre manualmente a produção concluída por célula. A baixa atualiza os indicadores da célula sem criar leituras individuais.</p></header>
+    {!enabled ? <p role="alert" className="manual-reference-message">{!canView ? 'Seu perfil não tem acesso às baixas manuais.' : 'Selecione e confirme o setor para consultar e registrar baixas.'}</p> : <>
+      {currentCatalog.status === 'loading' && <p role="status" className="manual-reference-message">Carregando lotes e células autorizadas…</p>}
+      {currentCatalog.status === 'error' && <div role="alert" className="manual-reference-message"><p>{currentCatalog.error}</p><Button variant="outline" onClick={refresh}>Tentar carregar novamente</Button></div>}
+      {!canEdit && <p role="status" className="manual-reference-message">Seu perfil possui acesso de consulta. O registro de baixas não está autorizado.</p>}
+      {operatorSession && !operatorReady && currentCatalog.status === 'ready' && <p role="alert" className="manual-reference-message">Confirme a célula e o posto da sessão operacional antes de registrar a baixa.</p>}
+      <div className="manual-reference-main-grid">
+        <section className="manual-reference-panel manual-reference-form" aria-label="Registrar baixa manual"><h2><span><FileText aria-hidden="true" /></span>Registrar baixa manual</h2>
+          <form onSubmit={submit}>
+            <div className="manual-reference-form-top"><label><span>Lote geral ativo <em>*</em></span><select aria-label="Lote geral da baixa manual" value={selectedLot?.batchId || ''} disabled={currentSubmission.busy || currentCatalog.status !== 'ready'} onChange={event => updateForm({ batchId: event.target.value, quantity: '' })}><option value="">Selecione um lote ativo</option>{currentCatalog.lots.map(lot => <option key={lot.batchId} value={lot.batchId}>{lot.code}{lot.customerName ? ` — ${lot.customerName}` : ''}</option>)}</select></label><aside className="manual-reference-balance" aria-label="Saldo da etapa"><span className="manual-reference-balance-icon"><Box aria-hidden="true" /></span><div><span>Saldo da etapa{selectedCell ? ` (${selectedCell})` : ''}</span><strong>{stage ? `${number(remaining)} peças` : '—'}</strong><div className="manual-reference-progress"><span style={{ width: `${percent}%` }} /></div><small>{stage ? `De ${number(required)} peças previstas` : selectedLot ? 'Aguardando saldo confirmado' : 'Selecione um lote ativo'}</small></div></aside></div>
+            <div className="manual-reference-fields"><label><span>Célula <em>*</em></span><select aria-label="Célula produtiva da baixa manual" value={selectedCell} disabled={Boolean(operatorSession) || currentSubmission.busy || currentCatalog.status !== 'ready'} onChange={event => updateForm({ cell: event.target.value, quantity: '' })}>{!selectedCell && <option value="">Selecione a célula</option>}{manualCells.map(cell => <option key={cell.id}>{cell.name}</option>)}</select></label><label><span>Turno <em>*</em></span><select aria-label="Turno da baixa manual" value={shift} disabled={Boolean(operatorSession) || currentSubmission.busy} onChange={event => updateForm({ shift: event.target.value })}>{!shift && <option value="">Confirme o turno</option>}{SHIFTS.map(value => <option key={value}>{value}</option>)}</select></label><label><span>Quantidade a baixar <em>*</em></span><span className="manual-reference-quantity"><Input aria-label="Volume produzido em peças" type="number" min="1" max={stage ? remaining : undefined} step="1" value={currentForm.quantity} disabled={!canRegister} onChange={event => updateForm({ quantity: event.target.value })} placeholder={stage ? `Máximo ${number(remaining)}` : 'Selecione o lote'} required /><span>peças</span></span><small className="manual-reference-limit"><Info aria-hidden="true" />{stage ? `Máximo permitido: ${number(remaining)} peças (saldo da etapa).` : 'O saldo precisa ser confirmado antes do registro.'}</small></label><label><span>Operador <em>*</em></span><Input aria-label="Operador responsável pela baixa" list={operatorListId} value={operatorName} disabled={Boolean(operatorSession) || currentSubmission.busy || !canEdit} onChange={event => updateForm({ operator: event.target.value })} required /><datalist id={operatorListId}>{[...new Set([user?.name, operatorSession?.name, ...options.operators].filter(Boolean))].map(name => <option key={name} value={name} />)}</datalist></label></div>
+            <label className="manual-reference-notes">Observações <span>(opcional)</span><textarea aria-label="Observações da baixa manual" value={currentForm.notes} maxLength={300} disabled={currentSubmission.busy || !canEdit} onChange={event => updateForm({ notes: event.target.value })} placeholder="Motivo ou nota do lançamento manual" /><small>{currentForm.notes.length}/300</small></label>
+            {stageIssue && <div role="alert" className="manual-reference-inline-error"><p>{stageIssue}</p><button type="button" onClick={refresh}>Consultar saldo novamente</button></div>}
+            {currentSubmission.error && <p role="alert" className="manual-reference-inline-error">{currentSubmission.error} Os dados foram mantidos para conferir ou reenviar o mesmo lançamento.</p>}
+            {currentSubmission.success && <p role="status" className="manual-reference-inline-success">{currentSubmission.success}</p>}
+            <div className="manual-reference-actions"><Button type="submit" disabled={!canRegister || !validQuantity || !operatorName.trim()}><Check aria-hidden="true" />{currentSubmission.busy ? 'Registrando baixa…' : 'Registrar baixa'}</Button><Button type="button" variant="outline" disabled={currentSubmission.busy} onClick={reset}><Trash2 aria-hidden="true" />Limpar campos</Button></div>
+            <details className="manual-reference-rules"><summary>Registro somente nesta etapa, sem criar peças ou leituras individuais</summary><p>A lista oferece até 50 lotes recentes ainda ativos. A baixa quantitativa é vinculada ao lote e à célula escolhidos, respeita o saldo confirmado no servidor e atualiza os indicadores sem aplicar baixas em cascata. A coleta individual continua com suas regras próprias.</p></details>
+          </form>
+        </section>
+        <section className="manual-reference-panel manual-reference-summary" aria-label="Resumo do lote"><div className="manual-reference-panel-heading"><h2><span><Box aria-hidden="true" /></span>Resumo do lote</h2>{selectedLot && canUserViewRoute(user, '/consulta-pedidos') ? <Button asChild variant="outline"><Link to={`/consulta-pedidos?kind=general_lot&id=${encodeURIComponent(selectedLot.batchId)}`}>Ver detalhes</Link></Button> : <Button variant="outline" disabled>Ver detalhes</Button>}</div><div className="manual-reference-lot-summary"><div><span>Lote geral</span><strong>{selectedLot?.code || '—'}</strong><small>{selectedLot?.customerName || 'Selecione um lote ativo'}</small></div><div><span>Peças produzidas{selectedCell ? ` · ${selectedCell}` : ''}</span><strong>{stage ? `${number(completed)} / ${number(required)}` : '— / —'}</strong><div className="manual-reference-summary-progress"><div className="manual-reference-progress"><span style={{ width: `${percent}%` }} /></div><b>{stage ? `${percent.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%` : '—'}</b></div></div></div><div className="manual-reference-stage-grid">{STAGES.map(([code, label], index) => {
+          const state = stageStates[code], data = state?.status === 'ready' ? state.data : null;
+          const isComplete = data && data.required_pieces > 0 && data.remaining_pieces === 0;
+          return <div key={code} className={`${index < 3 ? 'stage-wide' : ''} ${code === stageCode && selectedLot ? 'stage-current' : ''}`}><span>{label}</span><strong>{data ? `${number(data.required_pieces - data.remaining_pieces)} / ${number(data.required_pieces)}` : '— / —'}</strong><small>{!selectedLot ? 'Selecione um lote' : !allowedStages.has(code) ? 'Sem acesso nesta célula' : state?.status === 'error' ? 'Saldo indisponível' : state?.status === 'ready' && !data ? 'Sem roteiro confirmado' : !state ? 'Consultando…' : ''}</small><span className={`manual-reference-stage-status ${isComplete ? 'is-complete' : code === stageCode && data ? 'is-current' : ''}`} aria-label={isComplete ? 'Etapa concluída' : code === stageCode && data ? 'Etapa selecionada' : 'Conclusão não confirmada'}>{isComplete ? <Check /> : code === stageCode && data ? <Clock3 /> : <Check />}</span></div>;
+        })}</div><p className="manual-reference-summary-note">Produzidas = previsto menos saldo confirmado da etapa. Etapas sem acesso ou confirmação permanecem sem quantidade.</p></section>
       </div>
-      {/* Alerta de Proteção da Coleta Física por Scanner */}
-      <div className="p-4 rounded-2xl border border-blue-500/30 bg-blue-500/5 text-blue-900 dark:text-blue-200 text-xs flex items-start gap-3 leading-relaxed">
-        <ShieldCheck className="w-5 h-5 text-blue-600 shrink-0 mt-0.5" />
-        <div>
-          <p className="font-extrabold text-blue-800 dark:text-blue-300">
-            🔒 Proteção e Independência da Coleta Óptica por Scanner (RFID / Código de Barras):
-          </p>
-          <p className="mt-0.5">
-            Os cadastros e baixas manuais efetuados nesta página atualizam os gráficos de KPIs e Metas das Células <strong>sem alterar ou interferir nas regras de bipagem física individual por scanner</strong> da estação de Coleta.
-          </p>
-        </div>
-      </div>
-
-    </div>
-  );
+      <section className="manual-reference-panel manual-reference-history" aria-label="Histórico de baixas"><div className="manual-reference-panel-heading"><h2><span><Clock3 aria-hidden="true" /></span>Histórico de baixas</h2><div className="manual-reference-history-filters"><select aria-label="Filtrar histórico por lote" value={currentFilter.lot} onChange={event => updateFilter({ lot: event.target.value })}><option value="">Todos os lotes</option>{options.lots.map(value => <option key={value}>{value}</option>)}</select><select aria-label="Filtrar histórico por célula" value={currentFilter.cell} onChange={event => updateFilter({ cell: event.target.value })}><option value="">Todas as células</option>{options.cells.map(value => <option key={value}>{value}</option>)}</select><select aria-label="Filtrar histórico por operador" value={currentFilter.operator} onChange={event => updateFilter({ operator: event.target.value })}><option value="">Todos os operadores</option>{options.operators.map(value => <option key={value}>{value}</option>)}</select><Button variant="ghost" aria-label="Atualizar baixas manuais" disabled={currentSubmission.busy} onClick={refresh}><RefreshCw aria-hidden="true" /></Button></div></div>
+        {currentHistory.status === 'error' ? <div role="alert" className="manual-reference-message"><p>{currentHistory.error}</p><Button variant="outline" onClick={refresh}>Tentar consultar histórico novamente</Button></div> : currentHistory.status === 'loading' ? <p role="status" className="manual-reference-message">Consultando o histórico confirmado…</p> : <><div className="manual-reference-history-scroll"><table><thead><tr>{['Data e hora', 'Lote geral', 'Célula', 'Turno', 'Quantidade', 'Operador', 'Observações'].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead><tbody>{filteredEntries.map(entry => <tr key={entry.id}><td>{entry.created_at ? new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(entry.created_at)) : 'Não informada'}</td><td>{entryLot(entry) || 'Não informado'}</td><td>{entry.cell_name || 'Não informada'}</td><td>{entry.shift || 'Não informado'}</td><td>{entry.quantity !== null && String(entry.quantity ?? '').trim() && Number.isFinite(Number(entry.quantity)) ? `${number(entry.quantity)} peças` : 'Não informada'}</td><td>{entry.operator || 'Não informado'}</td><td>{entry.notes || entry.observation || '—'}</td></tr>)}</tbody></table></div>{!filteredEntries.length && <p role="status" className="manual-reference-message">{currentHistory.rows.length ? 'Nenhum lançamento corresponde aos filtros informados.' : 'Nenhuma baixa manual registrada nesta data.'}</p>}<p className="manual-reference-history-limit">Até {HISTORY_LIMIT} registros mais recentes da data selecionada. Os filtros atuam sobre os {currentHistory.rows.length} registros carregados.</p></>}
+      </section>
+    </>}
+  </div>;
 }

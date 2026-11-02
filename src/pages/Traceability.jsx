@@ -2,6 +2,8 @@ import { toast } from 'sonner';
 import { useState, useEffect } from 'react';
 import { format } from 'date-fns';
 import '@/styles/block1-history.css';
+import '@/styles/block2-history-search.css';
+import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
 import { useSearchParams } from 'react-router-dom';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import '@/styles/kanban-design.css';
@@ -19,7 +21,7 @@ import {
   Clock,
   CheckCircle2,
   Lock,
-  TrendingUp,
+  TrendingUp, Box, Columns3, List,
 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -28,6 +30,11 @@ import { cn } from '@/lib/utils';
 
 export default function Traceability() {
   const trace = useTraceability();
+  const searchWorkspace = useSectorWorkspace();
+  const [searchShift, setSearchShift] = useState('all');
+  const [searchCell, setSearchCell] = useState('all');
+  const [searchOptions, setSearchOptions] = useState({ shifts: [], cells: [] });
+  useEffect(() => { setSearchShift('all'); setSearchCell('all'); }, [searchWorkspace?.context?.id, searchWorkspace?.context?.generation]);
   const [searchParams, setSearchParams] = useSearchParams();
   const [isKpiModalOpen, setIsKpiModalOpen] = useState(false);
   const [historySector, setHistorySector] = useState('all');
@@ -63,15 +70,15 @@ export default function Traceability() {
     totalLots > 0 ? Math.round((completedLots / totalLots) * 100) : 0;
 
   return (
-    <ReferencePage className={`lf-kanban-workspace ${activeTab === 'timeline' ? 'lf-block1-history-page' : ''}`} data-reference-page="kanban">
+    <ReferencePage className={`lf-kanban-workspace ${activeTab === 'timeline' ? 'lf-block1-history-page' : activeTab === 'search' ? 'lf-block2-search-page' : ''}`} data-reference-page="kanban">
       <ReferencePageHeader eyebrow={activeTab === 'search' ? 'Kanban' : 'Produção'} title={activeTab === 'search' ? 'Buscar' : 'Kanban'}
-        description={activeTab === 'timeline' ? undefined : activeTab === 'search' ? 'Localize peças, códigos, pedidos e lotes e acompanhe o roteiro produtivo.' : 'Acompanhe cada lote e peça em tempo real — do Promob à expedição.'} icon={LayoutGrid}
-        filters={activeTab === 'timeline' && <><select aria-label="Setor do histórico" value={historySector} onChange={event => setHistorySector(event.target.value)}><option value="all">Todos os setores</option>{sectors.map(sector => <option key={sector.id} value={sector.id}>{sector.name}</option>)}</select><select aria-label="Turno do histórico" value={historyShift} onChange={event => setHistoryShift(event.target.value)}><option value="all">Todos os turnos</option>{shifts.map(shift => <option key={shift} value={shift}>{/^\d+$/.test(shift) ? `${shift}º Turno` : shift}</option>)}</select><input type="date" aria-label="Histórico até" value={historyUntil} onChange={event => setHistoryUntil(event.target.value)} /></>}
-        actions={activeTab !== 'timeline' && <><span className="text-xs text-muted-foreground">{trace.lots.isFetching ? 'Atualizando…' : trace.lots.dataUpdatedAt ? `Atualizado às ${new Date(trace.lots.dataUpdatedAt).toLocaleTimeString('pt-BR')}` : 'Aguardando consulta'}</span>
+        description={activeTab === 'timeline' || activeTab === 'search' ? undefined : 'Acompanhe cada lote e peça em tempo real — do Promob à expedição.'} icon={activeTab === 'search' ? Box : LayoutGrid}
+        filters={activeTab === 'search' ? <><select aria-label="Setor da busca" value={searchWorkspace?.context?.id || ''} disabled={searchWorkspace?.switching || !searchWorkspace?.sectors?.length} onChange={event => searchWorkspace.changeSector(event.target.value)}>{(searchWorkspace?.sectors?.length ? searchWorkspace.sectors : [searchWorkspace?.context].filter(Boolean)).map(sector => <option key={sector.id} value={sector.id}>{sector.name || 'Setor atual'}</option>)}</select><select aria-label="Turno da busca" value={searchShift} onChange={event => setSearchShift(event.target.value)}><option value="all">Todos os turnos</option>{searchOptions.shifts.map(shift => <option key={shift} value={shift}>{/^\d+$/.test(shift) ? `${shift}º Turno` : shift}</option>)}</select><select aria-label="Célula da busca" value={searchCell} onChange={event => setSearchCell(event.target.value)}><option value="all">Todas as células</option>{[...new Set([...(searchWorkspace?.context?.cells || []).map(cell => cell.name),...searchOptions.cells])].filter(Boolean).map(cell => <option key={cell} value={cell}>{cell}</option>)}</select></> : activeTab === 'timeline' && <><select aria-label="Setor do histórico" value={historySector} onChange={event => setHistorySector(event.target.value)}><option value="all">Todos os setores</option>{sectors.map(sector => <option key={sector.id} value={sector.id}>{sector.name}</option>)}</select><select aria-label="Turno do histórico" value={historyShift} onChange={event => setHistoryShift(event.target.value)}><option value="all">Todos os turnos</option>{shifts.map(shift => <option key={shift} value={shift}>{/^\d+$/.test(shift) ? `${shift}º Turno` : shift}</option>)}</select><input type="date" aria-label="Histórico até" value={historyUntil} onChange={event => setHistoryUntil(event.target.value)} /></>}
+        actions={activeTab !== 'timeline' && activeTab !== 'search' && <><span className="text-xs text-muted-foreground">{trace.lots.isFetching ? 'Atualizando…' : trace.lots.dataUpdatedAt ? `Atualizado às ${new Date(trace.lots.dataUpdatedAt).toLocaleTimeString('pt-BR')}` : 'Aguardando consulta'}</span>
           <Button variant="outline" size="sm" disabled={trace.lots.isFetching} onClick={() => trace.refetch().catch(e => toast.error(e?.message || 'Falha ao atualizar indicadores.'))} aria-label="Atualizar dados agora"><RefreshCw className={cn('mr-2 h-4 w-4', trace.lots.isFetching && 'animate-spin')} />Atualizar</Button>
           <Button size="sm" onClick={() => setIsKpiModalOpen(true)}><TrendingUp className="mr-2 h-4 w-4" />Atualizar KPIs</Button></>} />
       {trace.lots.isError && <p role="alert" className="text-sm text-destructive">Falha na última atualização. Os valores podem estar desatualizados; tente atualizar novamente.</p>}
-      {activeTab !== 'timeline' && <details className="lf-kanban-summary" open={activeTab === 'kanban' || activeTab === 'overview'} key={activeTab}>
+      {activeTab !== 'timeline' && activeTab !== 'search' && <details className="lf-kanban-summary" open={activeTab === 'kanban' || activeTab === 'overview'} key={activeTab}>
         <summary>Resumo dos lotes</summary>
         <div className="lf-reference-metrics">
           <ReferenceMetric label="Lotes no painel" value={boardConfirmed ? totalLots : '—'} icon={Layers} caption={!boardConfirmed ? trace.lots.isError ? 'Consulta indisponível' : 'Consultando lotes' : totalLots ? '100% dos lotes carregados' : 'Sem lotes carregados'} />
@@ -89,8 +96,11 @@ export default function Traceability() {
       >
         <div className="kanban-tabs">
           <TabsList className="lf-reference-tabs">
-            <TabsTrigger value="overview">Visão Geral</TabsTrigger>
+            {activeTab === 'search' ? <><TabsTrigger key="search" value="search" aria-label="Buscar"><Search />Buscar</TabsTrigger><TabsTrigger key="kanban" value="kanban" aria-label="Kanban"><Columns3 />Kanban</TabsTrigger><TabsTrigger key="timeline" value="timeline" aria-label="Lotes"><List />Lotes</TabsTrigger></> : <>
+
+            <TabsTrigger key="overview" value="overview">Visão Geral</TabsTrigger>
             <TabsTrigger
+              key="kanban"
               value="kanban" aria-label="Kanban"
               className="gap-2 text-xs sm:text-sm px-4 py-2 rounded-xl data-[state=active]:bg-background data-[state=active]:shadow-sm"
             >
@@ -98,17 +108,20 @@ export default function Traceability() {
             </TabsTrigger>
 
             <TabsTrigger
+              key="timeline"
               value="timeline"
               className="gap-2 text-xs sm:text-sm px-4 py-2 rounded-xl data-[state=active]:bg-background data-[state=active]:shadow-sm"
             >
               Histórico
             </TabsTrigger>
             <TabsTrigger
+              key="search"
               value="search" aria-label="Buscar"
               className="gap-2 text-xs sm:text-sm px-4 py-2 rounded-xl data-[state=active]:bg-background data-[state=active]:shadow-sm"
             >
               <Search className="w-4 h-4 text-blue-500" /><span className={activeTab === 'timeline' ? 'sr-only' : ''}>Buscar</span>
             </TabsTrigger>
+            </>}
           </TabsList>
         </div>
 
@@ -118,7 +131,7 @@ export default function Traceability() {
         </TabsContent>
 
         <TabsContent value="search">
-          <LotSearch />
+          <LotSearch filters={{shift:searchShift,cell:searchCell}} onAvailableFilters={setSearchOptions} />
         </TabsContent>
 
         <TabsContent value="timeline">

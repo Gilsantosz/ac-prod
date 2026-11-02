@@ -1,0 +1,174 @@
+{
+  "phase": "before",
+  "width": 390,
+  "theme": "light",
+  "writes": [],
+  "errors": [],
+  "remoteBusinessRequestsAllowed": 0,
+  "reads": [
+    {
+      "name": "profiles",
+      "args": {},
+      "query": "?select=*&id=eq.00000000-0000-4000-8000-000000000001",
+      "method": "GET"
+    },
+    {
+      "name": "system_settings",
+      "args": {},
+      "query": "?select=id%2Cdefault_timeout_minutes%2Cwarning_seconds%2Crole_timeouts%2Ccell_timeouts%2Csectors%2Cversion%2Cupdated_at&id=eq.session",
+      "method": "GET"
+    },
+    {
+      "name": "list_sectors_v1",
+      "args": {},
+      "query": "",
+      "method": "POST"
+    },
+    {
+      "name": "get_workspace_release_v1",
+      "args": {},
+      "query": "",
+      "method": "POST"
+    },
+    {
+      "name": "get_active_sector_context_v1",
+      "args": {
+        "p_sector_id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+      },
+      "query": "",
+      "method": "POST"
+    },
+    {
+      "name": "cells",
+      "args": {},
+      "query": "?select=id%2Cname%2Ctype%2Cactive&active=eq.true&order=name.asc",
+      "method": "GET"
+    },
+    {
+      "name": "production_stage_policies",
+      "args": {},
+      "query": "?select=*&order=display_order.asc",
+      "method": "GET"
+    },
+    {
+      "name": "promob_import_batches",
+      "args": {},
+      "query": "?select=id%2Cgeneral_lot_code%2Cstatus%2Ctotal_parts%2Ccompleted_parts%2Cpending_parts%2Cprogress_percent%2Ccustomer_name%2Corder_code%2Cimported_at%2Ccreated_at&general_lot_code=not.is.null&status=not.in.%28%22cancelled%22%2C%22error%22%2C%22duplicated%22%2C%22failed_validation%22%29&order=imported_at.desc&limit=50",
+      "method": "GET"
+    },
+    {
+      "name": "cells",
+      "args": {},
+      "query": "?select=id%2Cname%2Ctype%2Cactive&active=eq.true&order=name.asc",
+      "method": "GET"
+    },
+    {
+      "name": "cells",
+      "args": {},
+      "query": "?select=id%2Cname%2Ctype%2Cactive&active=eq.true&order=name.asc",
+      "method": "GET"
+    },
+    {
+      "name": "get_manual_volume_stage_progress",
+      "args": {
+        "p_batch_id": "11111111-1111-4111-8111-111111111111",
+        "p_cell_name": "Usinagem"
+      },
+      "query": "",
+      "method": "POST"
+    },
+    {
+      "name": "production_stage_policies",
+      "args": {},
+      "query": "?select=*&order=display_order.asc",
+      "method": "GET"
+    },
+    {
+      "name": "production_stage_policies",
+      "args": {},
+      "query": "?select=*&order=display_order.asc",
+      "method": "GET"
+    },
+    {
+      "name": "manual_production_records",
+      "args": {},
+      "query": "?select=*&order=created_at.desc&limit=30&created_at=gte.2026-11-02T00%3A00%3A00&created_at=lte.2026-11-02T23%3A59%3A59",
+      "method": "GET"
+    },
+    {
+      "name": "promob_import_batches",
+      "args": {},
+      "query": "?select=id%2Cgeneral_lot_code%2Cstatus%2Ctotal_parts%2Ccompleted_parts%2Cpending_parts%2Cprogress_percent%2Ccustomer_name%2Corder_code%2Cimported_at%2Ccreated_at&general_lot_code=not.is.null&status=not.in.%28%22cancelled%22%2C%22error%22%2C%22duplicated%22%2C%22failed_validation%22%29&order=imported_at.desc&limit=50",
+      "method": "GET"
+    },
+    {
+      "name": "promob_import_batches",
+      "args": {},
+      "query": "?select=id%2Cgeneral_lot_code%2Cstatus%2Ctotal_parts%2Ccompleted_parts%2Cpending_parts%2Cprogress_percent%2Ccustomer_name%2Corder_code%2Cimported_at%2Ccreated_at&general_lot_code=not.is.null&status=not.in.%28%22cancelled%22%2C%22error%22%2C%22duplicated%22%2C%22failed_validation%22%29&order=imported_at.desc&limit=50",
+      "method": "GET"
+    },
+    {
+      "name": "cells",
+      "args": {},
+      "query": "?select=id%2Cname%2Ctype%2Cactive&active=eq.true&order=name.asc",
+      "method": "GET"
+    },
+    {
+      "name": "get_manual_volume_stage_progress",
+      "args": {
+        "p_batch_id": "11111111-1111-4111-8111-111111111111",
+        "p_cell_name": "Usinagem"
+      },
+      "query": "",
+      "method": "POST"
+    },
+    {
+      "name": "get_manual_volume_stage_progress",
+      "args": {
+        "p_batch_id": "11111111-1111-4111-8111-111111111111",
+        "p_cell_name": "Usinagem"
+      },
+      "query": "",
+      "method": "POST"
+    },
+    {
+      "name": "production_stage_policies",
+      "args": {},
+      "query": "?select=*&order=display_order.asc",
+      "method": "GET"
+    },
+    {
+      "name": "manual_production_records",
+      "args": {},
+      "query": "?select=*&order=created_at.desc&limit=30&created_at=gte.2026-11-02T00%3A00%3A00&created_at=lte.2026-11-02T23%3A59%3A59",
+      "method": "GET"
+    },
+    {
+      "name": "manual_production_records",
+      "args": {},
+      "query": "?select=*&order=created_at.desc&limit=30&created_at=gte.2026-11-02T00%3A00%3A00&created_at=lte.2026-11-02T23%3A59%3A59",
+      "method": "GET"
+    },
+    {
+      "name": "promob_import_batches",
+      "args": {},
+      "query": "?select=id%2Cgeneral_lot_code%2Cstatus%2Ctotal_parts%2Ccompleted_parts%2Cpending_parts%2Cprogress_percent%2Ccustomer_name%2Corder_code%2Cimported_at%2Ccreated_at&general_lot_code=not.is.null&status=not.in.%28%22cancelled%22%2C%22error%22%2C%22duplicated%22%2C%22failed_validation%22%29&order=imported_at.desc&limit=50",
+      "method": "GET"
+    },
+    {
+      "name": "get_manual_volume_stage_progress",
+      "args": {
+        "p_batch_id": "11111111-1111-4111-8111-111111111111",
+        "p_cell_name": "Usinagem"
+      },
+      "query": "",
+      "method": "POST"
+    },
+    {
+      "name": "manual_production_records",
+      "args": {},
+      "query": "?select=*&order=created_at.desc&limit=30&created_at=gte.2026-11-02T00%3A00%3A00&created_at=lte.2026-11-02T23%3A59%3A59",
+      "method": "GET"
+    }
+  ]
+}

@@ -23,6 +23,13 @@ await stub('@/components/layout/NotificationCenter', `export default function No
 await stub('@/components/assistant/LeoAssistantChat', `export default function Assistant(){return null;}`);
 await stub('@/hooks/useOperatorSession', `export const useOperatorSession=()=>({session:null});`);
 await stub('@/hooks/useCells', `export { HOURS_KEY } from ${JSON.stringify(path.join(repo, 'src/hooks/useCells.js'))};const cells=[{id:'c1',name:'Embalagem',active:true,hoursShift1:8,shift_hours:{shift1:8}}];export const useCells=()=>({activeCells:cells,cells,getCell:()=>cells[0],getShiftHours:()=>8});`);
+// Operational routes receive an authorized sector from the production router.
+// Supply the same context contract here without credentials or network access.
+await stub('@/components/sectors/SectorWorkspace', `
+export * from ${JSON.stringify(path.join(repo, 'src/components/sectors/SectorWorkspace.jsx'))};
+const context={id:'theme-sector',name:'Setor sintético',active:true,generation:1,cells:[{id:'c1',name:'Embalagem',active:true,hoursShift1:8,shift_hours:{shift1:8}}]};
+export const useSectorWorkspace=()=>({context,sectors:[context],loading:false,switching:false,error:'',changeSector:async()=>{},retry:async()=>{}});
+`);
 await stub('@/lib/localDb', `export const base44={entities:new Proxy({},{get:()=>({filter:async()=>[],list:async()=>[]})})};`);
 await stub('@/lib/reports/productionReportData', `export const fetchProductionReportSnapshot=async({period})=>({entries:[{id:'e1',date:period.from,cell:'Embalagem',shift:'1º Turno',hour:'08:00',produced:800,target:1000,scrap:10,downtime:20}],comparisonEntries:[]});`);
 await stub('@/lib/supabaseClient', `

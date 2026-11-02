@@ -1,0 +1,339 @@
+
+> leo-flow@1.4.1-kpi-sync prebuild
+> node scripts/prepare-local-ocr-assets.mjs
+
+OCR local: 10 arquivos preparados; carregamento sob demanda.
+
+> leo-flow@1.4.1-kpi-sync build
+> vite build --manifest
+
+vite v6.4.4 building for production...
+transforming...
+✓ 4955 modules transformed.
+Generated an empty chunk: "vendor".
+rendering chunks...
+computing gzip size...
+dist/build-info.json                                      0.24 kB │ gzip:   0.20 kB
+dist/manifest.webmanifest                                 0.57 kB
+dist/assets/pcpFileParserWorker-BgKM07Jd.js               2.63 kB
+dist/index.html                                           4.18 kB │ gzip:   1.29 kB
+dist/assets/externalCsv.worker-DbRUb0Bq.js                6.96 kB
+dist/assets/leo-madeiras-logo-CfJe40-o.jpg                8.20 kB
+dist/assets/pcpDiagramWorker-5wY0G_Dn.js                  8.30 kB
+dist/assets/peopleCapacityAnalysis.worker-DyiX_-py.js    52.37 kB
+dist/.vite/manifest.json                                140.32 kB │ gzip:  15.89 kB
+dist/assets/mobilePhotoBarcode.worker-CiCtrCSX.js       391.59 kB
+dist/assets/xlsx-B9BSDMFH.js                            500.06 kB
+dist/assets/TraceabilityCollection-DJ-BOKpv.css           0.14 kB │ gzip:   0.10 kB
+dist/assets/operations-admin-ChYckksL.css                 1.64 kB │ gzip:   0.51 kB
+dist/assets/Operators-CcCHpJ8z.css                        1.69 kB │ gzip:   0.58 kB
+dist/assets/customerCoverService-CiJ_TFfT.css             2.59 kB │ gzip:   0.74 kB
+dist/assets/operations-workspace-p8vtW-LQ.css             2.64 kB │ gzip:   0.86 kB
+dist/assets/Entry-8FBM45y9.css                            3.17 kB │ gzip:   0.89 kB
+dist/assets/pcpDesignRevision-BOnayMcu.css                4.47 kB │ gzip:   1.16 kB
+dist/assets/ReferencePage-Davp6KOC.css                    5.74 kB │ gzip:   1.42 kB
+dist/assets/settings-quality-Dk2DU57k.css                 6.86 kB │ gzip:   1.67 kB
+dist/assets/Gamification-C7tfXNMr.css                     8.75 kB │ gzip:   2.00 kB
+dist/assets/adminDesignRevision-CEq5NJ5b.css             12.83 kB │ gzip:   2.57 kB
+dist/assets/referenceReports-gGtCk82l.css                14.40 kB │ gzip:   3.02 kB
+dist/assets/Traceability-qRGEWgLF.css                    15.33 kB │ gzip:   3.28 kB
+dist/assets/ManualProductionEntryPage-C8u9mnHN.css       15.48 kB │ gzip:   3.03 kB
+dist/assets/block2-history-search-D1670-lu.css           17.05 kB │ gzip:   3.21 kB
+dist/assets/OperationalAlertsPanel-BktaUXkU.css          21.19 kB │ gzip:   4.42 kB
+dist/assets/PeopleOverview-U_tRXUFr.css                  24.51 kB │ gzip:   3.35 kB
+dist/assets/reportBlock2-ZuN-yQp9.css                    25.10 kB │ gzip:   4.68 kB
+dist/assets/consultation-reference-modals-DpkiDIG6.css   25.29 kB │ gzip:   4.45 kB
+dist/assets/usePeopleWorkspace-DnvUiRoB.css              36.48 kB │ gzip:   5.12 kB
+dist/assets/OrderConsultation-tlzWZCf1.css               39.75 kB │ gzip:   5.82 kB
+dist/assets/Dashboard-B-O2D59M.css                       39.84 kB │ gzip:   7.18 kB
+dist/assets/cellsGoalsDesign-2Pc8Muqo.css                54.84 kB │ gzip:   5.43 kB
+dist/assets/index-C6jo7BgY.css                          226.09 kB │ gzip:  37.67 kB
+dist/assets/vendor-l0sNRNKZ.js                            0.00 kB │ gzip:   0.02 kB
+dist/assets/index-6l9FPkyx.js                             0.23 kB │ gzip:   0.17 kB
+dist/assets/workspaceExportGuard-CFdlZaD6.js              0.25 kB │ gzip:   0.21 kB
+dist/assets/useMesAlertConfiguration-DNACzvqp.js          0.29 kB │ gzip:   0.23 kB
+dist/assets/chevron-left-Cov0RvzU.js                      0.30 kB │ gzip:   0.25 kB
+dist/assets/chevron-up-DDEbfSAD.js                        0.30 kB │ gzip:   0.25 kB
+dist/assets/play-Bm0l2QlU.js                              0.31 kB │ gzip:   0.25 kB
+dist/assets/plus-DGAgwDUd.js                              0.32 kB │ gzip:   0.25 kB
+dist/assets/arrow-up-DNjpvze7.js                          0.33 kB │ gzip:   0.27 kB
+dist/assets/filter-C7k3JOt7.js                            0.33 kB │ gzip:   0.27 kB
+dist/assets/arrow-down-DCI7PI_l.js                        0.34 kB │ gzip:   0.27 kB
+dist/assets/arrow-up-right-BaAz8pan.js                    0.34 kB │ gzip:   0.26 kB
+dist/assets/pieceLabelFormat-CUwtomQH.js                  0.34 kB │ gzip:   0.26 kB
+dist/assets/message-square-C7n9fjAr.js                    0.35 kB │ gzip:   0.27 kB
+dist/assets/ban-BdJ-dcwI.js                               0.35 kB │ gzip:   0.27 kB
+dist/assets/circle-check-D636ow2g.js                      0.35 kB │ gzip:   0.28 kB
+dist/assets/user-round-B2KWZyou.js                        0.35 kB │ gzip:   0.28 kB
+dist/assets/clock-Ch7FdV2v.js                             0.36 kB │ gzip:   0.28 kB
+dist/assets/clock-3-Dqk8tuj8.js                           0.36 kB │ gzip:   0.28 kB
+dist/assets/circle-check-big-CW8CRAkW.js                  0.36 kB │ gzip:   0.28 kB
+dist/assets/user-B33FVxAL.js                              0.36 kB │ gzip:   0.28 kB
+dist/assets/trending-up-6-caAFNc.js                       0.37 kB │ gzip:   0.28 kB
+dist/assets/lock-open-DVR35DIX.js                         0.38 kB │ gzip:   0.30 kB
+dist/assets/pause-CM3g03tN.js                             0.38 kB │ gzip:   0.27 kB
+dist/assets/circle-x-5s13nrIK.js                          0.38 kB │ gzip:   0.28 kB
+dist/assets/trending-down-WvVIvgoM.js                     0.38 kB │ gzip:   0.28 kB
+dist/assets/mail-BnpF9oId.js                              0.38 kB │ gzip:   0.30 kB
+dist/assets/flag-BoQKr9R3.js                              0.39 kB │ gzip:   0.30 kB
+dist/assets/grid-2x2-D5FD1lAK.js                          0.39 kB │ gzip:   0.29 kB
+dist/assets/square-check-big-DZ-TzPAI.js                  0.39 kB │ gzip:   0.29 kB
+dist/assets/usePageAccess-2W34t0gN.js                     0.40 kB │ gzip:   0.31 kB
+dist/assets/target-DThoONlm.js                            0.40 kB │ gzip:   0.27 kB
+dist/assets/ellipsis-Br68ejJq.js                          0.40 kB │ gzip:   0.27 kB
+dist/assets/subMonths-DWOmpbgx.js                         0.40 kB │ gzip:   0.26 kB
+dist/assets/history-Cyj7XxA3.js                           0.41 kB │ gzip:   0.30 kB
+dist/assets/circle-help-CEXCh83e.js                       0.41 kB │ gzip:   0.31 kB
+dist/assets/activity-BZgxWyJu.js                          0.41 kB │ gzip:   0.31 kB
+dist/assets/ellipsis-vertical-WiRb6rbE.js                 0.41 kB │ gzip:   0.28 kB
+dist/assets/pen-B0soWbX4.js                               0.41 kB │ gzip:   0.31 kB
+dist/assets/link-2-hEHTwmGs.js                            0.41 kB │ gzip:   0.31 kB
+dist/assets/database-Dt_Q9PFT.js                          0.41 kB │ gzip:   0.30 kB
+dist/assets/circle-alert-BBBr0-Wf.js                      0.42 kB │ gzip:   0.29 kB
+dist/assets/camera-DaIW_NR5.js                            0.42 kB │ gzip:   0.31 kB
+dist/assets/user-check-BRURGrBO.js                        0.42 kB │ gzip:   0.32 kB
+dist/assets/archive-C-3Um6DZ.js                           0.42 kB │ gzip:   0.31 kB
+dist/assets/chart-column-Dk-M0xjN.js                      0.42 kB │ gzip:   0.30 kB
+dist/assets/external-link-KU-sZKNI.js                     0.42 kB │ gzip:   0.30 kB
+dist/assets/calendar-D9foSn1D.js                          0.43 kB │ gzip:   0.30 kB
+dist/assets/eye-C2PRYgIm.js                               0.43 kB │ gzip:   0.31 kB
+dist/assets/upload-Ci6ybNw8.js                            0.43 kB │ gzip:   0.32 kB
+dist/assets/map-pin-1IGVlaya.js                           0.43 kB │ gzip:   0.33 kB
+dist/assets/triangle-alert-CUeXkH1o.js                    0.43 kB │ gzip:   0.31 kB
+dist/assets/barcode-C7itj2ks.js                           0.43 kB │ gzip:   0.28 kB
+dist/assets/download-C_FlJYfz.js                          0.44 kB │ gzip:   0.32 kB
+dist/assets/wrench-CjJWUSfr.js                            0.44 kB │ gzip:   0.31 kB
+dist/assets/chart-pie-_vYa_HFu.js                         0.45 kB │ gzip:   0.33 kB
+dist/assets/wifi-BSBL03CB.js                              0.45 kB │ gzip:   0.31 kB
+dist/assets/pencil-BXqrNm8H.js                            0.45 kB │ gzip:   0.33 kB
+dist/assets/maximize-2-kLT5Gu0g.js                        0.47 kB │ gzip:   0.31 kB
+dist/assets/minimize-2-YkzhAMx0.js                        0.47 kB │ gzip:   0.31 kB
+dist/assets/file-down-CFNeZNra.js                         0.47 kB │ gzip:   0.31 kB
+dist/assets/calendar-check-CzoKCN13.js                    0.47 kB │ gzip:   0.32 kB
+dist/assets/list-BNII26e-.js                              0.48 kB │ gzip:   0.29 kB
+dist/assets/badge-check-BTJl-WEX.js                       0.48 kB │ gzip:   0.32 kB
+dist/assets/textarea-DduuS_X9.js                          0.49 kB │ gzip:   0.34 kB
+dist/assets/file-text-DoEqfDpC.js                         0.50 kB │ gzip:   0.32 kB
+dist/assets/save-l9UUpGeC.js                              0.50 kB │ gzip:   0.33 kB
+dist/assets/key-round-HW0vAuj3.js                         0.52 kB │ gzip:   0.36 kB
+dist/assets/trash-2-BBEnBP4q.js                           0.53 kB │ gzip:   0.35 kB
+dist/assets/share-2-2u4HdwQF.js                           0.53 kB │ gzip:   0.34 kB
+dist/assets/image-plus-CmH-Uqxd.js                        0.53 kB │ gzip:   0.35 kB
+dist/assets/scale-Cg7FLtii.js                             0.54 kB │ gzip:   0.34 kB
+dist/assets/grip-vertical-CBzeALd2.js                     0.54 kB │ gzip:   0.30 kB
+dist/assets/file-spreadsheet-C4Q4hW6S.js                  0.54 kB │ gzip:   0.33 kB
+dist/assets/package-iSceDiDZ.js                           0.55 kB │ gzip:   0.36 kB
+dist/assets/PieceSearchBarcode-BOVDQcWd.js                0.55 kB │ gzip:   0.42 kB
+dist/assets/calendar-clock-DxOadgd9.js                    0.56 kB │ gzip:   0.36 kB
+dist/assets/ruler-CGhqZJEG.js                             0.57 kB │ gzip:   0.35 kB
+dist/assets/input-Bb687N00.js                             0.59 kB │ gzip:   0.37 kB
+dist/assets/package-check-jvR8Cmq3.js                     0.59 kB │ gzip:   0.39 kB
+dist/assets/eye-off-8STnfzYR.js                           0.60 kB │ gzip:   0.38 kB
+dist/assets/package-search-Bh3A_WgM.js                    0.65 kB │ gzip:   0.42 kB
+dist/assets/pieceMaterialAppearance-DuA9NpaX.js           0.65 kB │ gzip:   0.42 kB
+dist/assets/reportBlock2-82Pnt1dc.js                      0.66 kB │ gzip:   0.42 kB
+dist/assets/useChartMotion-CjaioHX8.js                    0.67 kB │ gzip:   0.33 kB
+dist/assets/mesAlertContext-BCZ-8tNw.js                   0.68 kB │ gzip:   0.35 kB
+dist/assets/GradientBarShape-VYM3WmNR.js                  0.70 kB │ gzip:   0.42 kB
+dist/assets/badge-BgFI0jbi.js                             0.75 kB │ gzip:   0.39 kB
+dist/assets/sliders-horizontal-BODf0uhi.js                0.75 kB │ gzip:   0.37 kB
+dist/assets/qr-code-DDp19_al.js                           0.82 kB │ gzip:   0.41 kB
+dist/assets/useSectors-CnW4FgvG.js                        0.83 kB │ gzip:   0.45 kB
+dist/assets/reportCsvRenderer-kbUz73GX.js                 0.84 kB │ gzip:   0.53 kB
+dist/assets/operatorCellRules-BQAT105U.js                 0.85 kB │ gzip:   0.40 kB
+dist/assets/productionOrigin-BIJlcOA2.js                  0.85 kB │ gzip:   0.47 kB
+dist/assets/label-CF5TWBco.js                             0.94 kB │ gzip:   0.58 kB
+dist/assets/spreadsheetSecurity-DwUyrRdH.js               0.95 kB │ gzip:   0.56 kB
+dist/assets/productionGoalTimeline-BhvXWIGu.js            1.02 kB │ gzip:   0.55 kB
+dist/assets/PageHeader-C7BbMZFz.js                        1.04 kB │ gzip:   0.51 kB
+dist/assets/consultationDrawingService-ctlWZ1qY.js        1.04 kB │ gzip:   0.63 kB
+dist/assets/externalPackagingInvalidation-CSTz7CSz.js     1.06 kB │ gzip:   0.63 kB
+dist/assets/scissors-D3ZNyjRz.js                          1.10 kB │ gzip:   0.49 kB
+dist/assets/card-B9X_Gurx.js                              1.13 kB │ gzip:   0.45 kB
+dist/assets/PeopleCoverageSummary-q0z8rUga.js             1.19 kB │ gzip:   0.71 kB
+dist/assets/dailySummaryData-CI4QvxJU.js                  1.20 kB │ gzip:   0.64 kB
+dist/assets/useGoalProgressData-BvuViTeV.js               1.24 kB │ gzip:   0.67 kB
+dist/assets/peopleControlService-BpRQoy-f.js              1.30 kB │ gzip:   0.59 kB
+dist/assets/customerCoverService-B3aG04MD.js              1.44 kB │ gzip:   0.64 kB
+dist/assets/GlassChartCard-CZkFCR_W.js                    1.48 kB │ gzip:   0.70 kB
+dist/assets/ForgotPassword-tl26rr4u.js                    1.54 kB │ gzip:   0.82 kB
+dist/assets/table-Mk3YoWgP.js                             1.60 kB │ gzip:   0.55 kB
+dist/assets/peopleRegisteredTeam-DlcVaNpJ.js              1.61 kB │ gzip:   0.80 kB
+dist/assets/PeopleDeleteDialog-CVh6cnB5.js                1.69 kB │ gzip:   0.92 kB
+dist/assets/reportEngine-BQBTXciD.js                      1.69 kB │ gzip:   0.70 kB
+dist/assets/PcpImportHistoryPage-CBfGhww3.js              1.74 kB │ gzip:   0.86 kB
+dist/assets/pinnedLabelOcrWorker-DoXfp3uf.js              1.74 kB │ gzip:   0.96 kB
+dist/assets/MesAlertsPage-DslYyBGY.js                     1.75 kB │ gzip:   0.91 kB
+dist/assets/PieceIdentificationCodes-DQvFOKXE.js          1.78 kB │ gzip:   0.83 kB
+dist/assets/selectedSectorPresentation-Cu0BHiBT.js        1.81 kB │ gzip:   0.76 kB
+dist/assets/PageInsightsButton-DdANb8pz.js                1.92 kB │ gzip:   1.06 kB
+dist/assets/useOperatorSession-fdAHTDIY.js                1.92 kB │ gzip:   0.78 kB
+dist/assets/queryKeys-6jBwTCSM.js                         1.93 kB │ gzip:   0.95 kB
+dist/assets/auditLog-CbS3dJik.js                          1.94 kB │ gzip:   1.06 kB
+dist/assets/pieceFormat-C2X1d9qY.js                       2.07 kB │ gzip:   1.03 kB
+dist/assets/peopleControlImpact-CEHu-hia.js               2.08 kB │ gzip:   0.99 kB
+dist/assets/ReferencePage-DfRC1sLS.js                     2.15 kB │ gzip:   0.63 kB
+dist/assets/ManualDailyReportPage-DeQlja9M.js             2.15 kB │ gzip:   1.13 kB
+dist/assets/DailyTableElements-BUXxeMNk.js                2.17 kB │ gzip:   0.89 kB
+dist/assets/KioskDashboard-Cb9DfQOt.js                    2.28 kB │ gzip:   1.09 kB
+dist/assets/fileProcessingService-BeBGlIFG.js             2.39 kB │ gzip:   1.21 kB
+dist/assets/reportChartImage-BE_qpSIl.js                  2.41 kB │ gzip:   1.23 kB
+dist/assets/consultationDrawingModel-MhVNiU0E.js          2.51 kB │ gzip:   1.25 kB
+dist/assets/switch-DlcbCy4P.js                            2.52 kB │ gzip:   1.26 kB
+dist/assets/PeopleVacationAbono-DJ03kahQ.js               2.72 kB │ gzip:   1.06 kB
+dist/assets/manualReportImageText-jzB_XOAc.js             2.72 kB │ gzip:   1.46 kB
+dist/assets/parseISO-mPTFUQ_A.js                          2.82 kB │ gzip:   1.24 kB
+dist/assets/block2-history-search-C7RmTm2k.js             2.86 kB │ gzip:   1.47 kB
+dist/assets/consultationReplacementService-DE7gT5U-.js    2.96 kB │ gzip:   1.35 kB
+dist/assets/CollectionPage-BsGZjQeM.js                    3.04 kB │ gzip:   1.49 kB
+dist/assets/usePeopleLsmSource-BtuI0EEI.js                3.07 kB │ gzip:   1.25 kB
+dist/assets/barcodeGenerator-Vje6jQIb.js                  3.09 kB │ gzip:   1.58 kB
+dist/assets/lotIntegritySheetUsage-uz4SHu99.js            3.11 kB │ gzip:   1.28 kB
+dist/assets/useMutation-CEFUIfPO.js                       3.14 kB │ gzip:   1.29 kB
+dist/assets/PeopleSupervisorEditor-3syjJf8I.js            3.20 kB │ gzip:   1.62 kB
+dist/assets/tabs-bJkdcC7I.js                              3.22 kB │ gzip:   1.36 kB
+dist/assets/pageInsights-dLqMzAYe.js                      3.23 kB │ gzip:   1.49 kB
+dist/assets/progress-C2pAtOTx.js                          3.35 kB │ gzip:   1.58 kB
+dist/assets/lotIntegrityReportData-IjolsM9Z.js            3.43 kB │ gzip:   1.70 kB
+dist/assets/PcpHistoryImageUploadDialog-CuKumY-G.js       3.51 kB │ gzip:   1.82 kB
+dist/assets/ExportReportMenu-DmR7BZCL.js                  3.85 kB │ gzip:   1.92 kB
+dist/assets/checkbox-Bs8FVFam.js                          3.86 kB │ gzip:   1.71 kB
+dist/assets/PeopleVacationShare-CvVisrES.js               4.17 kB │ gzip:   1.94 kB
+dist/assets/reportDefinition-DNbD-UQi.js                  4.21 kB │ gzip:   1.81 kB
+dist/assets/ProductionOriginFilter-CrAgiBOr.js            4.37 kB │ gzip:   2.06 kB
+dist/assets/goalProgress-CUaSYX5_.js                      4.52 kB │ gzip:   2.00 kB
+dist/assets/peopleScenarios-lmZOWEoS.js                   4.53 kB │ gzip:   1.84 kB
+dist/assets/operationalAnalysis-zhOB2kz7.js               4.77 kB │ gzip:   2.27 kB
+dist/assets/productionReportData-j4vhf3uh.js              4.91 kB │ gzip:   2.27 kB
+dist/assets/alert-dialog-X3CjIBzB.js                      4.92 kB │ gzip:   1.82 kB
+dist/assets/peopleLazy-BKsLoMVt.js                        5.06 kB │ gzip:   1.68 kB
+dist/assets/useTraceability-D71HZz4D.js                   5.42 kB │ gzip:   2.01 kB
+dist/assets/PeopleControlImpact-BJzwmYv8.js               5.53 kB │ gzip:   2.44 kB
+dist/assets/operations-workspace-C_cpsWxL.js              5.71 kB │ gzip:   2.22 kB
+dist/assets/reportPdfRenderer-DRm6rXz5.js                 5.79 kB │ gzip:   2.53 kB
+dist/assets/pcpBatchDeletionService-v5r9uW-K.js           5.86 kB │ gzip:   2.66 kB
+dist/assets/pt-BR-BpjAO1O-.js                             5.90 kB │ gzip:   2.11 kB
+dist/assets/savedPieceLabelSelection-Dxz_gyyh.js          6.02 kB │ gzip:   2.25 kB
+dist/assets/reportBranding-C29bX0CZ.js                    6.18 kB │ gzip:   2.76 kB
+dist/assets/PeopleControlVacationEditor-DQy9p3JO.js       6.26 kB │ gzip:   2.78 kB
+dist/assets/PeopleIndustrialPlanningPanel-m434_FOx.js     6.29 kB │ gzip:   2.81 kB
+dist/assets/mobilePieceRecognition-BL3HsJcN.js            6.49 kB │ gzip:   2.97 kB
+dist/assets/Absences-K5QP_D4t.js                          7.32 kB │ gzip:   3.10 kB
+dist/assets/useCells-Cbg1FBso.js                          7.55 kB │ gzip:   2.53 kB
+dist/assets/ResetPassword-B94Z5Duv.js                     7.68 kB │ gzip:   2.73 kB
+dist/assets/CameraScannerAdapter-Ds3OvwfN.js              8.73 kB │ gzip:   2.94 kB
+dist/assets/peopleVacationPlanning-Byw6TjkH.js            8.75 kB │ gzip:   3.58 kB
+dist/assets/manualProductionService-Ow9Hn5kW.js           8.97 kB │ gzip:   3.28 kB
+dist/assets/IntegrityLogs-DPzs9Zml.js                     9.03 kB │ gzip:   3.01 kB
+dist/assets/auditReportDefinitions-iz3WS6OV.js            9.10 kB │ gzip:   3.15 kB
+dist/assets/reportExcelRenderer-CP8T9Mdd.js               9.71 kB │ gzip:   4.07 kB
+dist/assets/VisualIcon-Dvm6oudi.js                        9.89 kB │ gzip:   3.46 kB
+dist/assets/traceabilityService-B_o7F3VB.js              10.03 kB │ gzip:   3.71 kB
+dist/assets/peopleIndustrialPlanning-CYLipze_.js         10.22 kB │ gzip:   4.23 kB
+dist/assets/dashboardData-DaVO9N3c.js                    10.25 kB │ gzip:   4.31 kB
+dist/assets/PeopleCalendar-DCa59M3e.js                   10.31 kB │ gzip:   4.03 kB
+dist/assets/PeopleCharts-CLlNigm0.js                     10.32 kB │ gzip:   3.84 kB
+dist/assets/manualReportPeople-Dr33h0bY.js               10.45 kB │ gzip:   4.32 kB
+dist/assets/Login-6p4ZP0at.js                            10.78 kB │ gzip:   3.84 kB
+dist/assets/pcpImportJob-CSc3x7-m.js                     11.40 kB │ gzip:   4.62 kB
+dist/assets/SystemLogs-CN-k09c4.js                       12.01 kB │ gzip:   3.92 kB
+dist/assets/ConsultationPieceDetailContent-B1D7y9r9.js   12.05 kB │ gzip:   3.66 kB
+dist/assets/dashboardGoalAnalysis-GyQnic5G.js            12.27 kB │ gzip:   5.07 kB
+dist/assets/MesAlertFullDetailDialog-DVWD_3LI.js         12.28 kB │ gzip:   4.92 kB
+dist/assets/PeopleVacationAutoPlanner-BF2alhoX.js        12.41 kB │ gzip:   4.91 kB
+dist/assets/LotTrackingCards-C0kLhxav.js                 12.45 kB │ gzip:   3.58 kB
+dist/assets/SavedPieceLabels-Ch_4YTwq.js                 12.74 kB │ gzip:   4.53 kB
+dist/assets/exportLotIntegrity-DRS32J3B.js               12.92 kB │ gzip:   5.31 kB
+dist/assets/JoineryPage-Lu1Nmgs2.js                      13.02 kB │ gzip:   4.74 kB
+dist/assets/MobilePieceCapture-C-tFMaon.js               13.14 kB │ gzip:   5.04 kB
+dist/assets/PeopleConfiguration-kuP0sOY5.js              14.03 kB │ gzip:   4.77 kB
+dist/assets/VacationPlanning-DfRztaAy.js                 14.72 kB │ gzip:   5.26 kB
+dist/assets/qualityService-DpFgSbV2.js                   14.72 kB │ gzip:   5.16 kB
+dist/assets/PieceDrawingPreview-B5GGn-LF.js              15.67 kB │ gzip:   5.76 kB
+dist/assets/ReplacementLabelPreviewModal-CLOBAh9T.js     15.85 kB │ gzip:   5.96 kB
+dist/assets/LotTrackingDashboard-Dxc7XWGN.js             15.93 kB │ gzip:   5.36 kB
+dist/assets/PeopleVacationWorkflowEditor-BHQ-qfsN.js     16.49 kB │ gzip:   5.93 kB
+dist/assets/collectionService-B4Thfh9l.js                16.85 kB │ gzip:   5.66 kB
+dist/assets/PeopleLsmSourcePanel-C_MT99eq.js             16.90 kB │ gzip:   6.34 kB
+dist/assets/pcpImageService-XF7Yq1cT.js                  17.84 kB │ gzip:   7.63 kB
+dist/assets/ProductionRoutes-CNVlGyCL.js                 17.90 kB │ gzip:   5.08 kB
+dist/assets/productionHistoryService-rtTVI8P6.js         19.23 kB │ gzip:   6.32 kB
+dist/assets/Sectors-BG_Z30xs.js                          19.27 kB │ gzip:   5.84 kB
+dist/assets/UploadProgress-CJ44V4pr.js                   19.66 kB │ gzip:   7.12 kB
+dist/assets/format-UZrul3g_.js                           20.68 kB │ gzip:   5.84 kB
+dist/assets/Occurrences-DUSS33yu.js                      20.84 kB │ gzip:   7.08 kB
+dist/assets/ManualProductionEntryPage-_W1EJCNy.js        21.48 kB │ gzip:   6.61 kB
+dist/assets/PeopleCapacity-DHS3peUb.js                   21.79 kB │ gzip:   7.48 kB
+dist/assets/Gamification-Cttv1MYv.js                     22.63 kB │ gzip:   7.53 kB
+dist/assets/select-DRy_wDob.js                           22.85 kB │ gzip:   8.04 kB
+dist/assets/ShippingPage-DPudtaIH.js                     25.10 kB │ gzip:   7.03 kB
+dist/assets/Reports-BDA6OR05.js                          26.17 kB │ gzip:   8.90 kB
+dist/assets/index-CzFnS5vd.js                            27.13 kB │ gzip:   7.01 kB
+dist/assets/MesAlertsDashboardPage-BMNRlhxA.js           28.18 kB │ gzip:   9.15 kB
+dist/assets/ReplacementStationPage-6veNCyiu.js           28.79 kB │ gzip:   9.85 kB
+dist/assets/productionSelection-BLXBIDxf.js              28.84 kB │ gzip:  10.29 kB
+dist/assets/OEE-Dkyw9yB3.js                              28.92 kB │ gzip:  10.28 kB
+dist/assets/PeopleRecordEditor-5UiNM5ub.js               29.15 kB │ gzip:   9.58 kB
+dist/assets/PeopleImportDialog-B_oOYBrr.js               29.94 kB │ gzip:  10.65 kB
+dist/assets/purify.es-CAi2OJFm.js                        30.47 kB │ gzip:  11.73 kB
+dist/assets/exportPieceLabels-DlogGBol.js                32.65 kB │ gzip:  13.11 kB
+dist/assets/PackagingPage-CysBh51m.js                    33.45 kB │ gzip:   8.95 kB
+dist/assets/DownloadsBackups-DmMs3aRM.js                 34.60 kB │ gzip:  10.96 kB
+dist/assets/MobilePieceConsultation-Cf9MEdMM.js          35.65 kB │ gzip:  11.10 kB
+dist/assets/SystemSettings-I6wTMGNv.js                   41.07 kB │ gzip:  13.17 kB
+dist/assets/Operators-D6NJ5A2j.js                        44.96 kB │ gzip:  12.76 kB
+dist/assets/DailySummary-YEqn3hln.js                     47.67 kB │ gzip:  14.51 kB
+dist/assets/OperationalLoginGate-DqywfZ6y.js             51.95 kB │ gzip:  17.82 kB
+dist/assets/LotIntegrity-CJsArOP1.js                     52.87 kB │ gzip:  14.73 kB
+dist/assets/QualityPage-DjJfkH9h.js                      58.98 kB │ gzip:  14.25 kB
+dist/assets/ReplacementPage-IZRBrGCh.js                  61.02 kB │ gzip:  18.11 kB
+dist/assets/Traceability-CJCNlWIk.js                     62.86 kB │ gzip:  19.06 kB
+dist/assets/CellsAndGoals-DIahjS-K.js                    64.62 kB │ gzip:  17.16 kB
+dist/assets/ExternalPackagingPanel-DnrktsL-.js           66.97 kB │ gzip:  20.49 kB
+dist/assets/OperationalAlertsPanel-CGNa5ZiH.js           67.04 kB │ gzip:  16.89 kB
+dist/assets/usePeopleWorkspace-DYnA3gPU.js               72.25 kB │ gzip:  26.46 kB
+dist/assets/TelegramReportControls-BZO1xJR7.js           72.83 kB │ gzip:  19.92 kB
+dist/assets/Entry-CzYaYJp3.js                            78.90 kB │ gzip:  21.72 kB
+dist/assets/ManualDailyReportPanel-oDnsAN1p.js           80.64 kB │ gzip:  24.62 kB
+dist/assets/OrderConsultation-BxEOwTBc.js                85.68 kB │ gzip:  25.63 kB
+dist/assets/PeopleOverview-xnvSdy3V.js                   97.27 kB │ gzip:  31.29 kB
+dist/assets/Users-CwvhETYl.js                           100.97 kB │ gzip:  27.52 kB
+dist/assets/DashboardFilters-Li1oEoar.js                115.70 kB │ gzip:  38.03 kB
+dist/assets/PromobIntegration-DWYtkhfX.js               136.75 kB │ gzip:  38.80 kB
+dist/assets/AriBlk-cVpUfM1A.js                          156.09 kB │ gzip:  85.30 kB
+dist/assets/index.es-BqsfkhfT.js                        159.51 kB │ gzip:  53.50 kB
+dist/assets/router-Cm2Cmjgt.js                          182.52 kB │ gzip:  60.02 kB
+dist/assets/TraceabilityCollection-A1bxdBi7.js          184.01 kB │ gzip:  50.72 kB
+dist/assets/AiOperations-BUJ0ANrg.js                    188.17 kB │ gzip:  57.35 kB
+dist/assets/html2canvas.esm-QH1iLAAe.js                 202.38 kB │ gzip:  48.04 kB
+dist/assets/supabase-BbTkDYUN.js                        210.98 kB │ gzip:  54.72 kB
+dist/assets/Dashboard-DINCAeCJ.js                       270.78 kB │ gzip:  85.31 kB
+dist/assets/jspdf.es.min-tSBYueBY.js                    390.67 kB │ gzip: 128.81 kB
+dist/assets/index-84469jgD.js                           416.51 kB │ gzip: 110.25 kB
+dist/assets/charts-qzovhsrd.js                          444.57 kB │ gzip: 117.70 kB
+dist/assets/xlsx-BGhuli8m.js                            500.06 kB │ gzip: 163.12 kB
+dist/assets/index-CXdGeG2d.js                           681.22 kB │ gzip: 213.85 kB
+dist/assets/exceljs.min-B2tvQtwe.js                     940.20 kB │ gzip: 271.33 kB
+
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 25.09s
+
+PWA v1.3.0
+Building src/sw.js service worker ("es" format)...
+vite v6.4.4 building for production...
+transforming...
+✓ 79 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/sw.mjs  19.45 kB │ gzip: 6.49 kB
+✓ built in 117ms
+
+PWA v1.3.0
+mode      injectManifest
+format:   es
+precache  318 entries (9012.14 KiB)
+files generated
+  dist/sw.js

@@ -33,7 +33,12 @@ for (const config of [{width:1440,height:1000,theme:'light'},{width:390,height:8
   await page.evaluate(()=>Object.keys(sessionStorage).filter(key=>key.includes('acprod_operator_session')).forEach(key=>sessionStorage.removeItem(key)));await page.goto('reposicao/posto');await identify('Entrar no Posto de Reposição');await expect(page.getByRole('heading',{name:'Posto de Reposição — Corte',exact:true})).toBeVisible();await expect(page.getByRole('region',{name:'Detalhes da peça de reposição'})).toBeVisible();await shot('replacement-station-active');
   await page.goto(`consulta-pedidos?kind=general_lot&id=${PCP_BATCH}`);await page.getByRole('button',{name:'Conciliar faltantes por CSV',exact:true}).click();
   await page.getByLabel('CSV de peças ainda não embaladas',{exact:true}).setInputFiles({name:'faltantes_16001.csv',mimeType:'text/csv',buffer:Buffer.from('Rastreabilidade;Lote;Pedido;Quantidade;Descricao;Cliente;Material;Comprimento;Largura;Espessura\n12345670;16001;2048;2;Painel Tamburato;Cliente sintetico;MDF36;1250;600;36\n')});
-  await expect(page.getByText(/^2 · Conferir colunas do arquivo/)).toBeVisible();await shot('missing-csv-modal');await page.keyboard.press('Escape');
+  const mappingStep=phase==='before'?page.getByText(/^2 · Conferir colunas do arquivo/):page.getByRole('heading',{name:/Reconhecimento e mapeamento de colunas$/});
+  await expect(mappingStep).toBeVisible();
+  if(phase!=='before')await expect(mappingStep.locator('.csv-reference-step-number')).toHaveText('2');
+  await expect(page.getByLabel('Coluna: Quantidade',{exact:true})).toBeEnabled();
+  await expect(page.getByLabel('Coluna: Quantidade',{exact:true})).toHaveValue('3');
+  await shot('missing-csv-modal');await page.keyboard.press('Escape');
   if(config.width===1440&&phase==='after') {await page.setViewportSize({width:1100,height:900});await page.goto('rastreabilidade?tab=search&q=PROG_A');await page.getByRole('complementary',{name:'Navegação principal'}).hover();await expect(page.getByTestId('desktop-sidebar-slot')).toHaveCSS('width','296px');await page.waitForTimeout(300);const box=await page.locator('.lf-kanban-search-toolbar').boundingBox();expect(box.x+box.width).toBeLessThanOrEqual(1101);await page.screenshot({path:`${directory}/kanban-search-1100-expanded.png`,fullPage:true});states.push({key:'kanban-search-1100-expanded',filename:'kanban-search-1100-expanded.png',phase});}
   expect(errors).toEqual([]);expect(state.businessWrites).toEqual([]);
   await writeFile(`${directory}/results-${config.width}-${config.theme}.json`,JSON.stringify({passed:true,synthetic_backend:true,business_writes:0,states},null,2));

@@ -1,0 +1,1037 @@
+/* Reference 1 and 4: modal-only composition;
+all production behavior stays in the hosts. */
+.consultation-piece-dialog,.csv-reference-dialog{
+  --modal-blue:#087cff;
+  --modal-line:hsl(var(--border));
+  border-radius:16px;
+  background:hsl(var(--card));
+  color:hsl(var(--foreground));
+  box-shadow:0 20px 60px #102d4733
+}
+.consultation-piece-dialog{
+  gap:14px;
+  padding:20px 24px;
+  width:calc(100% - 2rem);
+  max-width:1080px
+}
+.piece-reference-header h2{
+  font-size:23px;
+  line-height:1.2;
+  font-weight:800;
+  letter-spacing:-.35px
+}
+.piece-reference-content{
+  --modal-line:hsl(var(--border));
+  --modal-blue:#087cff;
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+  padding-right:2px
+}
+.piece-reference-identifiers{
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:0;
+  border:1px solid var(--modal-line);
+  border-radius:11px;
+  padding:12px 0;
+  background:hsl(var(--secondary)/.15)
+}
+.piece-reference-identifier{
+  display:flex;
+  gap:13px;
+  min-width:0;
+  padding:0 16px;
+  border-right:1px solid var(--modal-line)
+}
+.piece-reference-identifier:last-child{
+  border-right:0
+}
+.piece-reference-identifier>div{
+  min-width:0
+}
+.piece-reference-identifier span:not(.piece-reference-identity-icon),.piece-reference-identifier small{
+  display:block;
+  font-size:12px;
+  line-height:1.4;
+  color:hsl(var(--muted-foreground))
+}
+.piece-reference-identifier strong{
+  display:block;
+  overflow-wrap:anywhere;
+  font-size:17px;
+  line-height:1.45;
+  font-weight:800
+}
+.piece-reference-identifier small{
+  margin-top:1px
+}
+.piece-reference-identity-icon{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  flex:none;
+  width:40px;
+  height:42px;
+  border:1px solid var(--modal-line);
+  border-radius:8px;
+  background:hsl(var(--card))
+}
+.piece-reference-identity-icon svg{
+  width:23px;
+  height:23px
+}
+.piece-reference-columns{
+  display:grid;
+  grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);
+  gap:12px;
+  align-items:stretch
+}
+.piece-reference-panel{
+  min-width:0;
+  border:1px solid var(--modal-line);
+  border-radius:11px;
+  padding:12px 14px;
+  background:hsl(var(--card))
+}
+.piece-reference-panel h4{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  font-size:14px;
+  font-weight:750;
+  line-height:1.35
+}
+.piece-reference-panel h4>svg{
+  width:17px;
+  height:17px;
+  flex:none
+}
+.piece-reference-identification h3{
+  margin:11px 0 4px;
+  font-size:22px;
+  line-height:1.2;
+  font-weight:800;
+  overflow-wrap:anywhere
+}
+.piece-reference-tags{
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:10px;
+  font-size:11px;
+  color:hsl(var(--muted-foreground))
+}
+.piece-reference-tags>div{
+  gap:5px
+}
+.piece-reference-tags [data-slot=badge]{
+  border-radius:999px
+}
+.piece-reference-specification{
+  display:grid;
+  grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);
+  gap:16px;
+  margin-top:12px
+}
+.piece-reference-drawing{
+  min-width:0
+}
+.piece-reference-drawing>section{
+  padding:9px;
+  border-radius:9px;
+  height:100%
+}
+.piece-reference-drawing h4{
+  font-size:11px
+}
+.piece-reference-drawing section>div:first-child>span{
+  font-size:9px
+}
+.piece-reference-drawing figure{
+  margin-top:7px
+}
+.piece-reference-drawing [role=note]{
+  padding:6px;
+  font-size:9px;
+  border-radius:7px;
+  line-height:1.3
+}
+.piece-reference-drawing [role=note]>svg{
+  width:12px;
+  height:12px;
+  min-height:0;
+  flex:none
+}
+.piece-reference-drawing figure>div:not([role=note])>svg{
+  max-height:195px;
+  height:auto;
+  min-height:130px
+}
+.piece-reference-drawing figure>p{
+  font-size:10px;
+  line-height:1.35;
+  margin-top:6px
+}
+.piece-reference-drawing dl{
+  gap:5px;
+  font-size:10px
+}
+.piece-reference-drawing section>p{
+  font-size:9px;
+  line-height:1.3;
+  margin-top:6px
+}
+.piece-reference-facts{
+  display:flex;
+  flex-direction:column;
+  min-width:0
+}
+.piece-reference-facts>div{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);
+  gap:9px;
+  border-bottom:1px solid var(--modal-line);
+  padding:9px 0;
+  font-size:11px;
+  line-height:1.45
+}
+.piece-reference-facts>div:last-child{
+  border-bottom:0
+}
+.piece-reference-facts dt{
+  color:hsl(var(--muted-foreground))
+}
+.piece-reference-facts dd{
+  font-weight:600;
+  overflow-wrap:anywhere
+}
+.piece-reference-source{
+  font-size:11px;
+  line-height:1.5;
+  color:hsl(var(--muted-foreground));
+  margin-top:7px;
+  overflow-wrap:anywhere
+}
+.piece-reference-route-column{
+  display:flex;
+  flex-direction:column;
+  gap:10px
+}
+.piece-reference-route{
+  flex:1
+}
+.piece-reference-route ol{
+  padding:4px 0 0 4px
+}
+.piece-reference-route li{
+  position:relative;
+  display:grid;
+  grid-template-columns:25px minmax(0,1fr) auto;
+  gap:10px;
+  align-items:center;
+  min-height:38px;
+  font-size:12px
+}
+.piece-reference-route li:before{
+  position:absolute;
+  content:'';
+  width:3px;
+  left:10px;
+  top:24px;
+  bottom:-14px;
+  background:hsl(var(--border));
+  z-index:0
+}
+.piece-reference-route li:last-child:before{
+  display:none
+}
+.piece-reference-route li>strong{
+  font-weight:650
+}
+.piece-reference-route li>span:last-child{
+  color:hsl(var(--muted-foreground));
+  font-size:11px
+}
+.piece-reference-route-marker{
+  position:relative;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  z-index:1;
+  width:23px;
+  height:23px;
+  border:2px solid #ccd3dc;
+  border-radius:50%;
+  background:hsl(var(--card));
+  box-shadow:0 0 0 2px hsl(var(--card))
+}
+.piece-reference-route-marker>span{
+  width:13px;
+  height:13px;
+  background:#ccd3dc;
+  border-radius:50%
+}
+.piece-reference-route-marker svg{
+  width:15px;
+  height:15px
+}
+.piece-reference-route .is-complete .piece-reference-route-marker{
+  background:#17bf79;
+  border-color:#17bf79;
+  color:white
+}
+.piece-reference-route .is-complete>span:last-child{
+  color:#079a5c
+}
+.piece-reference-route .is-current .piece-reference-route-marker{
+  border-color:var(--modal-blue)
+}
+.piece-reference-route .is-current .piece-reference-route-marker>span{
+  background:var(--modal-blue)
+}
+.piece-reference-route .is-current>span:last-child{
+  color:var(--modal-blue);
+  font-weight:650
+}
+.piece-reference-route-state{
+  font-size:10px;
+  color:hsl(var(--muted-foreground));
+  margin-top:3px
+}
+.piece-reference-code-values{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:10px;
+  margin-top:13px;
+  padding-top:10px;
+  border-top:1px solid var(--modal-line)
+}
+.piece-reference-code-values>div{
+  min-width:0;
+  border-right:1px solid var(--modal-line);
+  padding-right:7px
+}
+.piece-reference-code-values>div:last-child{
+  border:0;
+  padding:0
+}
+.piece-reference-code-values span{
+  font-size:10px;
+  color:hsl(var(--muted-foreground));
+  display:block;
+  line-height:1.4
+}
+.piece-reference-code-values strong{
+  font-size:13px;
+  line-height:1.5;
+  overflow-wrap:anywhere
+}
+.piece-reference-barcodes{
+  font-size:10px;
+  margin-top:10px
+}
+.piece-reference-barcodes>summary{
+  cursor:pointer;
+  color:hsl(var(--muted-foreground))
+}
+.piece-reference-barcodes>section{
+  margin-top:8px
+}
+.piece-reference-review-grid{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:10px
+}
+.piece-reference-highlights h4>svg{
+  color:#ff9800
+}
+.piece-reference-review-grid h4{
+  margin-bottom:8px
+}
+.piece-reference-reason{
+  font-size:10px;
+  margin:5px 0
+}
+.piece-reference-reason>summary{
+  display:flex;
+  gap:10px;
+  align-items:baseline;
+  cursor:pointer;
+  list-style:none
+}
+.piece-reference-reason>summary>span{
+  min-width:76px;
+  font-weight:600
+}
+.piece-reference-reason>summary>strong{
+  border-radius:999px;
+  background:#ffdfa4;
+  color:#6f480c;
+  padding:4px 10px;
+  line-height:1.35;
+  font-weight:600
+}
+.piece-reference-reason>p{
+  padding:5px 0;
+  color:hsl(var(--muted-foreground))
+}
+.piece-reference-review-reason{
+  display:table;
+  background:#ffdfa4;
+  color:#6f480c;
+  padding:4px 10px;
+  border-radius:999px;
+  font-size:10px;
+  margin:5px 0
+}
+.piece-reference-footer{
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:8px!important;
+  padding-top:0;
+  border-top:0
+}
+.piece-reference-footer>button,.piece-reference-footer>a{
+  display:inline-flex;
+  gap:8px;
+  align-items:center;
+  justify-content:center;
+  height:43px;
+  min-width:0;
+  padding:0 12px;
+  margin:0!important;
+  border-radius:10px;
+  background:hsl(var(--secondary)/.2);
+  font-size:12px;
+  font-weight:650;
+  white-space:nowrap
+}
+.piece-reference-footer svg{
+  width:17px;
+  height:17px;
+  flex:none
+}
+.piece-reference-footer .piece-reference-report-print{
+  width:34px;
+  padding:0
+}
+.piece-reference-footer .piece-reference-close{
+  margin-left:auto!important;
+  min-width:105px;
+  color:white;
+  background:var(--modal-blue);
+  border-color:var(--modal-blue)
+}
+.csv-reference-dialog{
+  max-width:1000px;
+  width:calc(100% - 2rem);
+  max-height:calc(100dvh - 2rem);
+  display:flex;
+  flex-direction:column;
+  gap:0;
+  padding:0;
+  overflow:hidden
+}
+.csv-reference-dialog>button:last-child{
+  display:none
+}
+.csv-reference-header{
+  display:flex;
+  flex-direction:row;
+  align-items:center;
+  gap:14px;
+  padding:22px 24px 16px;
+  text-align:left;
+  position:relative
+}
+.csv-reference-header>svg{
+  width:47px;
+  height:47px;
+  padding:10px;
+  flex:none;
+  border:1px solid var(--modal-line);
+  border-radius:11px;
+  color:var(--modal-blue);
+  background:hsl(var(--secondary)/.2)
+}
+.csv-reference-header h2{
+  font-size:24px;
+  line-height:1.25;
+  font-weight:800;
+  letter-spacing:-.45px
+}
+.csv-reference-header p{
+  font-size:13px;
+  line-height:1.5;
+  margin-top:3px
+}
+.csv-reference-close{
+  position:absolute;
+  right:17px;
+  top:17px;
+  width:28px;
+  height:28px;
+  padding:5px;
+  color:hsl(var(--muted-foreground));
+  border-radius:6px;
+  background:transparent
+}
+.csv-reference-close svg{
+  width:20px;
+  height:20px
+}
+.csv-reference-body{
+  display:grid;
+  grid-template-columns:minmax(0,1.85fr) minmax(0,1fr);
+  gap:12px;
+  padding:0 20px 20px;
+  overflow:auto;
+  min-height:0
+}
+.csv-reference-steps,.csv-reference-aside{
+  min-width:0;
+  display:flex;
+  flex-direction:column;
+  gap:12px
+}
+.csv-reference-step,.csv-reference-aside>section{
+  border:1px solid var(--modal-line);
+  border-radius:12px;
+  padding:12px;
+  background:hsl(var(--card))
+}
+.csv-reference-step h3{
+  display:flex;
+  gap:12px;
+  align-items:center;
+  font-size:14px;
+  font-weight:750;
+  line-height:1.3;
+  margin-bottom:12px
+}
+.csv-reference-step-number{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  width:29px;
+  height:29px;
+  flex:none;
+  border-radius:50%;
+  font-size:14px;
+  color:white;
+  background:var(--modal-blue);
+  box-shadow:0 1px 4px #087cff50
+}
+.csv-reference-upload-row{
+  display:flex;
+  gap:10px;
+  align-items:stretch
+}
+.csv-reference-dropzone{
+  position:relative;
+  display:flex;
+  flex:1;
+  gap:12px;
+  align-items:center;
+  justify-content:center;
+  min-width:0;
+  min-height:95px;
+  padding:14px;
+  border:1.5px dashed hsl(var(--border));
+  border-radius:10px;
+  cursor:pointer
+}
+.csv-reference-dropzone.is-dragging{
+  border-color:var(--modal-blue);
+  background:#087cff0a
+}
+.csv-reference-dropzone:focus-within{
+  outline:2px solid var(--modal-blue);
+  outline-offset:2px
+}
+.csv-reference-dropzone>svg{
+  width:40px;
+  height:40px;
+  padding:8px;
+  flex:none;
+  background:hsl(var(--secondary)/.4);
+  border-radius:9px;
+  color:hsl(var(--muted-foreground))
+}
+.csv-reference-dropzone strong{
+  display:block;
+  font-size:12px;
+  font-weight:700
+}
+.csv-reference-dropzone small{
+  display:block;
+  font-size:10px;
+  line-height:1.5;
+  color:hsl(var(--muted-foreground));
+  margin-top:2px
+}
+.csv-reference-selected-file{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  flex:.74;
+  min-width:0;
+  align-self:center;
+  padding:12px 10px;
+  border:1px solid var(--modal-line);
+  border-radius:12px
+}
+.csv-reference-selected-file>svg{
+  width:29px;
+  height:32px;
+  color:hsl(var(--muted-foreground));
+  flex:none
+}
+.csv-reference-selected-file>div{
+  min-width:0;
+  flex:1
+}
+.csv-reference-selected-file strong{
+  display:block;
+  font-size:10px;
+  overflow-wrap:anywhere;
+  line-height:1.5
+}
+.csv-reference-selected-file small{
+  display:block;
+  color:hsl(var(--muted-foreground));
+  font-size:10px
+}
+.csv-reference-selected-file button{
+  padding:0;
+  flex:none;
+  width:20px;
+  height:25px
+}
+.csv-reference-selected-file button svg{
+  width:14px;
+  height:14px
+}
+.csv-reference-step-note{
+  margin:-7px 0 14px 41px;
+  font-size:11px;
+  line-height:1.5;
+  color:hsl(var(--muted-foreground))
+}
+.csv-reference-primary-mapping{
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:8px
+}
+.csv-reference-mapping-field{
+  display:block;
+  min-width:0;
+  font-size:10px;
+  font-weight:650;
+  line-height:1.4
+}
+.csv-reference-mapping-field>span{
+  display:block;
+  margin-bottom:7px
+}
+.csv-reference-mapping-field em{
+  font-style:normal;
+  font-weight:400;
+  color:hsl(var(--muted-foreground))
+}
+.csv-reference-mapping-field select{
+  width:100%;
+  height:38px;
+  border:1px solid var(--modal-line);
+  border-radius:8px;
+  background:hsl(var(--card));
+  padding:0 7px;
+  font-size:11px;
+  min-width:0
+}
+.csv-reference-extra-mapping{
+  font-size:10px;
+  color:hsl(var(--muted-foreground));
+  margin-top:10px
+}
+.csv-reference-extra-mapping summary{
+  cursor:pointer;
+  line-height:1.5
+}
+.csv-reference-extra-mapping-grid{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:10px;
+  margin-top:10px;
+  color:hsl(var(--foreground))
+}
+.csv-reference-declaration{
+  display:flex;
+  align-items:flex-start;
+  gap:12px;
+  font-size:11px;
+  line-height:1.6;
+  padding:0 3px
+}
+.csv-reference-declaration>button{
+  width:23px;
+  height:23px;
+  flex:none;
+  margin-top:3px;
+  border-radius:4px
+}
+.csv-reference-declaration>button[data-state=checked]{
+  background:var(--modal-blue);
+  border-color:var(--modal-blue);
+  color:white
+}
+.csv-reference-declaration small{
+  display:block;
+  color:hsl(var(--muted-foreground));
+  font-size:10px;
+  margin-top:2px
+}
+.csv-reference-actions{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:10px;
+  margin-top:12px
+}
+.csv-reference-actions button{
+  height:47px;
+  border-radius:10px;
+  white-space:normal;
+  font-size:12px;
+  line-height:1.35;
+  gap:10px;
+  font-weight:750
+}
+.csv-reference-actions button:last-child{
+  background:var(--modal-blue);
+  color:white;
+  border-color:var(--modal-blue);
+  box-shadow:0 1px 3px #087cff33
+}
+.csv-reference-actions button svg{
+  width:20px;
+  height:20px;
+  flex:none
+}
+.csv-reference-aside>section h3{
+  font-size:14px;
+  font-weight:750;
+  margin-bottom:14px
+}
+.csv-reference-file-summary{
+  display:flex;
+  gap:12px;
+  align-items:center;
+  font-size:11px
+}
+.csv-reference-file-summary>svg{
+  color:#9347ff;
+  background:#9347ff0a;
+  padding:10px;
+  width:45px;
+  height:54px;
+  flex:none;
+  border-radius:8px
+}
+.csv-reference-file-summary strong{
+  overflow-wrap:anywhere;
+  display:block;
+  font-size:11px;
+  line-height:1.4
+}
+.csv-reference-file-summary p{
+  color:hsl(var(--muted-foreground));
+  font-size:10px;
+  line-height:1.6;
+  margin-top:2px
+}
+.csv-reference-progress{
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:5px
+}
+.csv-reference-progress li{
+  position:relative;
+  min-width:0;
+  font-size:10px;
+  line-height:1.4;
+  text-align:center;
+  color:hsl(var(--muted-foreground))
+}
+.csv-reference-progress li:before{
+  content:'';
+  position:absolute;
+  height:3px;
+  left:50%;
+  right:-58%;
+  top:12px;
+  background:hsl(var(--border))
+}
+.csv-reference-progress li:last-child:before{
+  display:none
+}
+.csv-reference-progress .csv-reference-progress-marker{
+  position:relative;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  width:25px;
+  height:25px;
+  margin:0 auto 8px;
+  border:2px solid #bac6d3;
+  border-radius:50%;
+  background:hsl(var(--card));
+  z-index:1
+}
+.csv-reference-progress .is-done .csv-reference-progress-marker{
+  background:#16bf79;
+  border-color:#16bf79;
+  color:white
+}
+.csv-reference-progress .is-active .csv-reference-progress-marker{
+  border-color:var(--modal-blue);
+  box-shadow:inset 0 0 0 3px hsl(var(--card));
+  background:var(--modal-blue)
+}
+.csv-reference-progress-marker svg{
+  width:17px;
+  height:17px
+}
+.csv-reference-progress li>strong{
+  font-size:9px;
+  font-weight:400;
+  display:block
+}
+.csv-reference-preview{
+  flex:1
+}
+.csv-reference-preview dl>div{
+  display:flex;
+  gap:9px;
+  align-items:center;
+  justify-content:space-between;
+  padding:11px 0;
+  border-bottom:1px solid var(--modal-line);
+  font-size:10px;
+  line-height:1.4
+}
+.csv-reference-preview dl>div:last-child{
+  border:0
+}
+.csv-reference-preview dt{
+  display:flex;
+  align-items:center;
+  gap:9px
+}
+.csv-reference-preview dt:before{
+  content:'';
+  width:12px;
+  height:12px;
+  flex:none;
+  border-radius:50%;
+  background:#9aa6b5
+}
+.csv-reference-preview dd{
+  font-size:15px;
+  line-height:1.2;
+  font-weight:800
+}
+.csv-reference-preview .metric-packaged dt:before{
+  background:#00b9e9
+}
+.csv-reference-preview .metric-completion dt:before{
+  background:#36d9c1
+}
+.csv-reference-preview .metric-completion dd{
+  color:var(--modal-blue)
+}
+.csv-reference-preview .metric-conflict dt:before{
+  background:#ff315c
+}
+.csv-reference-preview .metric-conflict dd{
+  color:#ff315c
+}
+.csv-reference-preview .metric-invalid dt:before{
+  background:#ffb200
+}
+.csv-reference-preview .metric-invalid dd{
+  color:#e5a000
+}
+.csv-reference-method{
+  font-size:10px;
+  line-height:1.5;
+  color:hsl(var(--muted-foreground));
+  margin-top:10px
+}
+.csv-reference-method summary{
+  cursor:pointer;
+  font-weight:600
+}
+.csv-reference-method p{
+  margin-top:6px
+}
+.dark .piece-reference-reason>summary>strong,.dark .piece-reference-review-reason{
+  background:#604515;
+  color:#ffe0a2
+}
+.dark .piece-reference-route .is-complete>span:last-child{
+  color:#45dc9c
+}
+@media(max-width:767px){
+  .consultation-piece-dialog{
+    padding:17px 14px;
+    gap:12px
+  }
+  .piece-reference-header h2{
+    font-size:21px
+  }
+  .piece-reference-identifiers{
+    grid-template-columns:1fr 1fr;
+    row-gap:14px
+  }
+  .piece-reference-identifier{
+    padding:0 10px;
+    gap:8px
+  }
+  .piece-reference-identifier:nth-child(2){
+    border:0
+  }
+  .piece-reference-identity-icon{
+    width:31px;
+    height:34px
+  }
+  .piece-reference-identity-icon svg{
+    width:19px;
+    height:19px
+  }
+  .piece-reference-identifier strong{
+    font-size:14px
+  }
+  .piece-reference-identifier span:not(.piece-reference-identity-icon),.piece-reference-identifier small{
+    font-size:10px
+  }
+  .piece-reference-columns,.piece-reference-review-grid{
+    grid-template-columns:1fr
+  }
+  .piece-reference-panel{
+    padding:11px
+  }
+  .piece-reference-identification h3{
+    font-size:20px
+  }
+  .piece-reference-specification{
+    grid-template-columns:1fr;
+    gap:10px
+  }
+  .piece-reference-drawing figure>div:not([role=note])>svg{
+    max-height:200px
+  }
+  .piece-reference-facts>div{
+    grid-template-columns:1fr 1.4fr;
+    padding:7px 0
+  }
+  .piece-reference-footer{
+    display:grid!important;
+    grid-template-columns:1fr 1fr;
+    gap:6px!important
+  }
+  .piece-reference-footer>button,.piece-reference-footer>a{
+    height:39px;
+    font-size:10px;
+    padding:0 8px;
+    white-space:normal
+  }
+  .piece-reference-footer .piece-reference-report-print{
+    width:auto
+  }
+  .piece-reference-footer .piece-reference-close{
+    margin:0!important;
+    min-width:0
+  }
+  .csv-reference-dialog{
+    width:calc(100% - 1rem);
+    max-height:calc(100dvh - 1rem)
+  }
+  .csv-reference-header{
+    padding:18px 16px 14px;
+    gap:10px;
+    align-items:flex-start
+  }
+  .csv-reference-header>svg{
+    width:37px;
+    height:40px;
+    padding:8px
+  }
+  .csv-reference-header h2{
+    font-size:19px;
+    padding-right:20px
+  }
+  .csv-reference-header p{
+    font-size:11px
+  }
+  .csv-reference-body{
+    grid-template-columns:1fr;
+    padding:0 11px 12px;
+    gap:12px
+  }
+  .csv-reference-step{
+    padding:11px
+  }
+  .csv-reference-step h3{
+    font-size:13px;
+    gap:9px
+  }
+  .csv-reference-step-number{
+    width:25px;
+    height:25px;
+    font-size:12px
+  }
+  .csv-reference-upload-row{
+    flex-direction:column
+  }
+  .csv-reference-selected-file{
+    width:100%;
+    align-self:stretch;
+    flex:none
+  }
+  .csv-reference-dropzone{
+    min-height:87px
+  }
+  .csv-reference-primary-mapping{
+    grid-template-columns:1fr 1fr;
+    gap:12px 8px
+  }
+  .csv-reference-actions{
+    grid-template-columns:1fr
+  }
+  .csv-reference-actions button{
+    height:44px
+  }
+  .csv-reference-step-note{
+    margin-left:34px
+  }
+  .csv-reference-aside{
+    display:grid;
+    grid-template-columns:1fr
+  }
+  .csv-reference-progress{
+    max-width:330px;
+    margin:0 auto
+  }
+  .csv-reference-aside>section{
+    padding:13px
+  }
+  .csv-reference-aside>section h3{
+    font-size:13px
+  }
+  .csv-reference-preview dl>div{
+    font-size:11px;
+    padding:9px 0
+  }
+}

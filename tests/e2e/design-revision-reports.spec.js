@@ -127,6 +127,7 @@ for (const [width, theme] of [[1440, 'light'], [390, 'dark']]) test(`report comp
   await page.getByLabel('Supervisor do relatório manual', { exact: true }).fill('Responsável sintético');
   await page.getByLabel('Peças embaladas · 1º Turno', { exact: true }).fill('120');
   await capture('daily-manual');
+  if (phase !== 'before') await page.getByText('Importação, responsáveis e orientações', {exact:true}).click();
   await page.getByRole('button', { name: 'Importar imagem ou mensagem', exact: true }).click();
   await page.getByLabel('Mensagem de produção para importar').fill('Data: 31/10/2026\nTurno: 1º\nSupervisor: Responsável sintético\nPeças embaladas: 120 peças');
   await page.getByRole('button', { name: 'Analisar mensagem', exact: true }).click();

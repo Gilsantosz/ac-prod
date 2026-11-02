@@ -1,0 +1,113 @@
+{
+  "baseCommit": "3e937a1df6af0911a84b9aa338266601b86ce9d8",
+  "repository": "Gilsantosz/ac-prod",
+  "branch": "codex/leoflow-reference-block2-20261102",
+  "createdAt": "2026-11-02T17:51:29.471866+00:00",
+  "references": [
+    1,
+    4
+  ],
+  "viewports": [
+    1440,
+    390
+  ],
+  "themes": [
+    "light",
+    "dark"
+  ],
+  "beforeE2E": {
+    "passed": 4,
+    "total": 4
+  },
+  "finalE2E": {
+    "passed": 4,
+    "total": 4,
+    "durationSeconds": 43.8,
+    "pageErrors": 0,
+    "businessMutations": 0,
+    "remoteBusinessRequestsAllowed": 0
+  },
+  "unitFiles": {
+    "ExternalPackagingPanel": 66,
+    "MesAlertFullDetailDialog": 16,
+    "OrderConsultation.missing": 15,
+    "OrderConsultation.documents": 7,
+    "OrderConsultation.replacements": 6,
+    "OrderConsultation.interactivity": 15,
+    "PieceIdentificationCodes": 6
+  },
+  "unitPassedDistinct": 131,
+  "existingAssertionsRemoved": 0,
+  "validation": [
+    "targeted ESLint passed",
+    "git diff --check passed"
+  ],
+  "server": {
+    "port": 4201,
+    "isolatedCache": "/private/tmp/leoflow-modals-vite-cache",
+    "hmr": false,
+    "watchIgnored": [
+      "**/*"
+    ],
+    "stopped": true
+  },
+  "limits": {
+    "imageExampleBytes": 10485760,
+    "operationalBytes": 2097152,
+    "declaredMissingPieces": 20000,
+    "reason": "Database check, SQL parser/preview, worker and service enforce 2 MB"
+  },
+  "optionalMapping": {
+    "location": "local source-row preview only; original bytes retained",
+    "observation": "local source-row preview only; original bytes retained",
+    "operationalMappingKeysChanged": false
+  },
+  "unavailableMetrics": [
+    "packaged_count is not provided by the current API; display dash"
+  ],
+  "sourceHashes": {
+    "src/components/consultation/ExternalPackagingPanel.jsx": "7f51e7fe0e122fec38c1694d431d2af8a977b3c11d8788074007c1f20b5d994d",
+    "src/components/consultation/ConsultationPieceDetailContent.jsx": "2a4daebe54af1e6f4f9a9cd5aa10e33b0ef03f3f504fadcfb47878ecc12ed165",
+    "src/components/consultation/consultation-reference-modals.css": "da32b0460da1f91448491829cead6eb98f09f2c636328e2877e661eac9725518",
+    "src/components/traceability/MesAlertFullDetailDialog.jsx": "99de5cb90cd19cd4ec2ec01331cffe4fe9f12e43d8d1aff5e88fb0bda21cd694",
+    "src/pages/OrderConsultation.jsx": "d10e683a0a7480976caac1d42fb252efd64b0a2b9662a05d9408bf146336e319",
+    "src/components/consultation/ExternalPackagingPanel.test.jsx": "6a4e1edf77e1138e3fe4ab4ea159b1f3ed4b71cc16a6b5ab17aff6dc8752d0b6",
+    "tests/e2e/consultation-block2-modals.spec.js": "e9b61f5505d36dc1daf3cf99c7e6b933ca50cbc2b9787e85c353d5a86e4d30f9"
+  },
+  "unchangedContracts": {
+    "src/lib/externalPackagingService.js": true,
+    "src/lib/externalCsvClient.js": true,
+    "src/lib/externalCsvProcessing.mjs": true,
+    "src/lib/externalCompletionCsv.mjs": true,
+    "src/lib/externalPackagingSession.js": true,
+    "src/lib/consultationDrawingService.js": true,
+    "src/components/consultation/PieceDrawingPreview.jsx": true,
+    "src/components/consultation/PieceIdentificationCodes.jsx": true
+  },
+  "screenshots": {
+    "after/csv-1440-dark.png": "932142756fbeba5d7c625bb479e54104bb007c492012524195adc726e4ccae2b",
+    "after/csv-1440-light.png": "764d532a8bd79b61c7af847db145d3a518892a262de9bc07b956c2c432dc357a",
+    "after/csv-390-dark.png": "3795bc10ab25e75fdc380027843defc1519e25a74f768f2f0dd2b629cceafede",
+    "after/csv-390-light.png": "52082648667dbe0c8a7e21da264d90ffea0e00ca031b74fc405b1df09cc23f12",
+    "after/csv-context-1440-dark.png": "cadba0a7418013c62df413fa4ca7a437258884f8356a7133c261bbd00295a806",
+    "after/csv-context-1440-light.png": "86eeaaf10a3de8428892d40dfdc4589b347e10e4dd25bf28f0e9a4c8b14629d4",
+    "after/csv-context-390-dark.png": "7c89b4ee9ca230e40d6956c3df9af7de583d24aed854bc7c548abf1cba31fbba",
+    "after/csv-context-390-light.png": "fc387cb0c2be0adf8b9c5ed247f21345f7623ceec2e800f95eaa68de8c798a8c",
+    "after/csv-summary-390-dark.png": "f15c447cd2e5433d62d6735f1c0ea8a4a3a78722660f2196a506d3e840435f94",
+    "after/csv-summary-390-light.png": "3d257ef4578dec1f46d7d0277dc622a79820f2f858572d03ae5d9425ebbe2cac",
+    "after/piece-1440-dark.png": "0de43f5c4edc5cd7dbb82cbf86ca72c56c8f58b3ef39f9e2bf7c01ca493859b3",
+    "after/piece-1440-light.png": "478b2599c19dc3c8ff08819f97e8fd4fbbc4f881f8d6e31614e949ed019070b8",
+    "after/piece-390-dark.png": "80c3ad4d513b5a7d9646bb01ada29894e07ced378ae72758f84a82e9dad82f9a",
+    "after/piece-390-light.png": "ade6f267a211352d208a929ea57523f32e7a7b9cb2a4727df22ea2a873bfde3c",
+    "after/piece-review-390-dark.png": "25acde119230359dc56b59afcd29f07cd8640862b644abc28d5ff3998f03cc4c",
+    "after/piece-review-390-light.png": "431a10d51e0cc85a5ea428ffe88a883ed2e07bb8414059c77a6154128b6e495e",
+    "before/csv-1440-dark.png": "3be58b923a9cf1f7e52f852add062bc1d415b22a4b1eee239b61519ec03f5cdb",
+    "before/csv-1440-light.png": "dec2431b1128fcb0748cbc7729f70983c7e84715dbca61101af60b775643212c",
+    "before/csv-390-dark.png": "5d70a9eee16d5deec9fd56c78f032c1f739b2e4b90f1d43d59eb18256bf1290c",
+    "before/csv-390-light.png": "9e961657219aadc576a5750e4d3eeffc47172a74cb2a7b55ae1fee412d8e9741",
+    "before/piece-1440-dark.png": "2bf7cba76d74a7c206b5357e948dc35cdd17a2d54e6e274546b885e9291f1f9f",
+    "before/piece-1440-light.png": "d2da224f7889f133a87af4f15a70929a6101480a345bc9d281ccba9fef072800",
+    "before/piece-390-dark.png": "d5a55cce9f902a11c71c880cf740118193b0f5ec1f22a09374e9f1b6094e7253",
+    "before/piece-390-light.png": "b4b60603fe967c042126affb02799183bfe20abb6e387dbeead319fa5261a284"
+  }
+}

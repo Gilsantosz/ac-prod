@@ -1,0 +1,10 @@
+
+Running 2 tests using 1 worker
+
+
+(node:45738) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+[1/2] [chromium] › tests/e2e/block2-navigation-activation.spec.js:6:1 › bloco2 páginas novas e baixa reativada acessíveis pelo menu real
+[2/2] [chromium] › tests/e2e/page-interactivity.spec.js:52:1 › todas as páginas operacionais e administrativas renderizam o componente real e mantêm controles locais disponíveis
+  2 passed (55.8s)

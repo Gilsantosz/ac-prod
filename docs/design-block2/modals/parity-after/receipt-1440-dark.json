@@ -1,0 +1,25 @@
+{
+  "phase": "parity-after",
+  "width": 1440,
+  "theme": "dark",
+  "metrics": {
+    "csv": {
+      "width": 1000,
+      "height": 697.09375,
+      "overlayBackground": "rgba(5, 15, 23, 0.18)",
+      "backdropFilter": "none"
+    },
+    "piece": {
+      "width": 1020,
+      "height": 710,
+      "overlayBackground": "rgba(5, 15, 23, 0.18)",
+      "backdropFilter": "none"
+    }
+  },
+  "blockedMutations": [],
+  "pageErrors": [],
+  "loads": [
+    "00000000-0000-4000-8000-000000000801"
+  ],
+  "remoteBusinessRequestsAllowed": 0
+}

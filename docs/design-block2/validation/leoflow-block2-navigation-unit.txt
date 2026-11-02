@@ -1,0 +1,14 @@
+
+ RUN  v3.2.7 /private/tmp/leoflow-reference-block2-20261102
+
+ ✓ src/components/layout/AppLayout.sidebar.test.jsx (12 tests) 2550ms
+   ✓ menu lateral com grupos, busca e abertura automática > disponibiliza Dashboard MES no menu e destaca somente a página acessada  613ms
+   ✓ menu lateral com grupos, busca e abertura automática > abre por hover e fecha imediatamente ao navegar, inclusive mantendo o cursor dentro  337ms
+ ✓ src/config/appRoutes.test.js (44 tests) 43ms
+ ✓ src/lib/sidebarNavigation.test.js (30 tests) 43ms
+
+ Test Files  3 passed (3)
+      Tests  86 passed (86)
+   Start at  14:54:14
+   Duration  10.18s (transform 247ms, setup 880ms, collect 3.27s, tests 2.64s, environment 1.84s, prepare 365ms)
+

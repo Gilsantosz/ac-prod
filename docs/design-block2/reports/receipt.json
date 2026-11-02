@@ -1,0 +1,105 @@
+{
+  "status": "final_sequential_checks_passed",
+  "base_sha": "3e937a1df6af0911a84b9aa338266601b86ce9d8",
+  "repository": "Gilsantosz/ac-prod",
+  "branch": "codex/leoflow-reference-block2-20261102",
+  "contexts": [
+    [
+      1440,
+      "light"
+    ],
+    [
+      1440,
+      "dark"
+    ],
+    [
+      390,
+      "light"
+    ],
+    [
+      390,
+      "dark"
+    ]
+  ],
+  "passed": {
+    "unit_tests": 66,
+    "import_e2e": 4,
+    "reports_and_legacy_e2e": 7,
+    "typecheck": true,
+    "scoped_eslint": true,
+    "root_final_units_before_pdf_fix": 6,
+    "root_final_1440_light_before_pdf_fix": true
+  },
+  "remote_business_writes": 0,
+  "telegram_sent": 0,
+  "synthetic_manual_saves_per_context": 1,
+  "additional_atr_test": "passed",
+  "commands": {
+    "unit": "npx vitest run src/components/daily/ManualDailyReportPanel.test.jsx src/components/daily/SavedDailyReportView.test.jsx src/pages/DailySummary.test.jsx src/lib/manualProductionImport.test.js src/lib/manualDailyReportMerge.test.js --maxWorkers=1",
+    "reports": "DESIGN_CAPTURE_PHASE=after PLAYWRIGHT_BASE_URL=http://127.0.0.1:4203/ PLAYWRIGHT_SKIP_WEBSERVER=1 npx playwright test tests/e2e/block2-reports.spec.js tests/e2e/telegram-reports.spec.js --grep \"block2 reports|saved report\" --workers=1",
+    "import": "PLAYWRIGHT_BASE_URL=http://127.0.0.1:4203/ PLAYWRIGHT_SKIP_WEBSERVER=1 npx playwright test tests/e2e/manual-production-import.spec.js --workers=1"
+  },
+  "owned_sessions_stopped": [
+    10992,
+    97054,
+    97304
+  ],
+  "visual_inspection": {
+    "contexts": 8,
+    "desktop_six_rows_visible": true,
+    "desktop_telegram_four_cards_visible": true,
+    "mobile_internal_table_scroll": true,
+    "atr_known_fields_only": true,
+    "absences_main_table": true,
+    "pdf_preview_rendered": true
+  },
+  "runtime_changed_after_last_7_e2e_pass": false,
+  "pending_root_sequence": [],
+  "static_review_fixes": {
+    "quantity_target_downtime_fraction_digits": 3,
+    "percentage_fraction_digits": 1,
+    "legacy_missing_shift_distribution": "unavailable, not zero",
+    "snapshot_values_and_known_totals_preserved": true
+  },
+  "pdf_export_fix": {
+    "scope": "SavedDailyReportView only",
+    "pdf_daily_detail_columns": [
+      "cell",
+      "shift",
+      "unitLabel",
+      "target",
+      "realized",
+      "attainment",
+      "downtime"
+    ],
+    "all_11_columns_retained_for_xlsx": true,
+    "summary_preserved": true,
+    "generated_at": "snapshot.generatedAt",
+    "timestamp_contract": "buildReportSnapshot reportData.mjs:112-121 stores generatedAt in the frozen snapshot",
+    "test_uses_real_goal_summary_builder": true,
+    "test_realized_value": 180,
+    "snapshot_immutable_test": true,
+    "validation": "pending_root_serial_gate"
+  },
+  "manual_date_presentation": {
+    "format": "dd/MM/yyyy",
+    "native_input_preserved": true,
+    "iso_value_and_change_handler_preserved": true,
+    "aria_label": "Data do relatório manual",
+    "calendar_and_focus_preserved": true,
+    "pattern_reused_from": "ManualProductionEntryPage manual-reference-date",
+    "validation": "pending_root_final_browser"
+  },
+  "source_freeze": "Reports source/test/CSS frozen after explicit saved-PDF columns, frozen generation timestamp and native date presentation",
+  "final_revalidation": {
+    "atr_and_saved_units": "6/6 passed",
+    "saved_real_builder_export_units": "5/5 passed",
+    "desktop_final_browser": "1/1 passed after final changes",
+    "pdf_verified_rows": 21,
+    "xlsx_verified_rows": 21,
+    "pdf_realized_and_unit_columns": true,
+    "historical_export_generation_time_preserved": true,
+    "native_date_presentation": "dd/MM/yyyy",
+    "content_proof": "after/export-content-proof.json"
+  }
+}

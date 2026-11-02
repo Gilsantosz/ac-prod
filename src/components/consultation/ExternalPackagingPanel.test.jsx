@@ -941,3 +941,49 @@ it('shows completion from the confirmed saved receipt and resets the progress fo
   expect(progress.getByText('Aplicação confirmada').closest('li')).toHaveTextContent('Pendente');
   expect(service.confirmExternalPackaging).not.toHaveBeenCalled();
 });
+
+it('uses dropped files through the guarded parser and removes the draft without reactivating a saved preview', async () => {
+  let finishRead;
+  service.loadExternalPackaging.mockResolvedValue({ ...base, latest: summary });
+  service.readExternalPackagingFile.mockImplementationOnce(() => new Promise(resolve => { finishRead = resolve; }));
+  renderExpanded(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Conciliar faltantes por CSV' }));
+  const input = screen.getByLabelText('CSV de peças ainda não embaladas');
+  fireEvent.drop(input.closest('label'), { dataTransfer: { files: [selected] } });
+  expect(service.readExternalPackagingFile).toHaveBeenCalledOnce();
+  fireEvent.drop(input.closest('label'), { dataTransfer: { files: [selected] } });
+  expect(service.readExternalPackagingFile).toHaveBeenCalledOnce();
+  await act(async () => finishRead(readResult));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Remover arquivo selecionado' })).toBeEnabled());
+  await userEvent.click(declaration());
+  await userEvent.click(screen.getByRole('button', { name: 'Remover arquivo selecionado' }));
+  expect(declaration()).not.toBeChecked();
+  expect(screen.getByRole('button', { name: 'Aplicar relatório oficial' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Gerar prévia sem aplicar' })).toBeDisabled();
+  expect(service.previewExternalPackaging).not.toHaveBeenCalled();
+  expect(service.confirmExternalPackaging).not.toHaveBeenCalled();
+  fireEvent.drop(input.closest('label'), { dataTransfer: { files: [new File(['not a CSV'], 'outro.txt', { type: 'text/plain' })] } });
+  expect(service.readExternalPackagingFile).toHaveBeenCalledOnce();
+  expect(screen.getByRole('alert')).toHaveTextContent('Selecione um arquivo CSV ou TSV.');
+});
+
+it('shows mapped location and observation per source row without extending the operational mapping', async () => {
+  const content = 'Lote;Pedido;Item;Quantidade;Setor;Observação\n15924;00146377;BASE-1;1;Corte;Conferir bordas';
+  const contextParsed = decodeExternalCompletionCsv(new TextEncoder().encode(content));
+  service.readExternalPackagingFile.mockResolvedValue({ parsed: contextParsed, mapping: contextParsed.mapping });
+  renderExpanded(<ExternalPackagingPanel batchId="batch-1" sectorId="sector-lsm" />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Conciliar faltantes por CSV' }));
+  await userEvent.upload(screen.getByLabelText('CSV de peças ainda não embaladas'), new File([content], 'com-contexto.csv', { type: 'text/csv' }));
+  await userEvent.click(screen.getByText('Localização e observação na prévia do arquivo', { exact: true }));
+  expect(screen.getByRole('cell', { name: 'BASE-1', exact: true })).toBeVisible();
+  expect(screen.getByRole('cell', { name: 'Corte', exact: true })).toBeVisible();
+  expect(screen.getByRole('cell', { name: 'Conferir bordas', exact: true })).toBeVisible();
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Coluna: Localização', exact: true }), '-1');
+  expect(screen.queryByRole('cell', { name: 'Corte', exact: true })).not.toBeInTheDocument();
+  expect(screen.getByText(/não alteram o cadastro, a localização operacional ou a associação das peças/)).toBeVisible();
+  await userEvent.click(declaration());
+  await userEvent.click(screen.getByRole('button', { name: 'Gerar prévia sem aplicar' }));
+  await waitFor(() => expect(service.previewExternalPackaging).toHaveBeenCalledOnce());
+  expect(service.previewExternalPackaging.mock.calls[0][0].mapping).toEqual(contextParsed.mapping);
+  expect(service.confirmExternalPackaging).not.toHaveBeenCalled();
+});

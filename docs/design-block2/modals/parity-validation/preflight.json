@@ -1,0 +1,25 @@
+{
+  "recorded_at": "2026-11-02T18:12:03.940092+00:00",
+  "source_parse": {
+    "js_jsx_files": 6,
+    "css_files": 1,
+    "exit_code": 0
+  },
+  "prior_default_drawing_tests": {
+    "tests": 6,
+    "passed": 6,
+    "seconds": 42.93
+  },
+  "parity_before": {
+    "initial_contexts": 8,
+    "passed": 8,
+    "exact_reference_4_contexts": 2,
+    "exact_passed": 2
+  },
+  "interrupted_qa": {
+    "reason": "CPU coordination requested by main agent",
+    "status": "interrupted, not treated as product failure",
+    "parallel_suite_result": "EPIPE on termination"
+  },
+  "final_validation": "10/10 browser contexts and 44/44 distinct targeted tests passed, including isolated 13/13 legacy resumption without changes"
+}

@@ -1,0 +1,10 @@
+{
+  "phase": "after",
+  "width": 1440,
+  "theme": "light",
+  "errors": [],
+  "business_writes": [
+    "manual_daily_report_v1"
+  ],
+  "remote_requests": []
+}

@@ -17,6 +17,7 @@ import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import {MemoryRouter} from 'react-router-dom';
 import {AuthProvider,useAuth} from './lib/AuthContext.jsx';
 import {sectorRuntime} from './lib/sectorWorkspaceRuntime.mjs';
+import {SectorWorkspaceProvider} from './components/sectors/SectorWorkspace.jsx';
 import PackagingPage from './pages/PackagingPage.jsx';
 import ShippingPage from './pages/ShippingPage.jsx';
 import ManualProductionEntryPage from './pages/ManualProductionEntryPage.jsx';
@@ -25,7 +26,7 @@ sectorRuntime.activate({id:'${LSM}',active:true,name:'LSM',cells:[]});sectorRunt
 document.documentElement.classList.toggle('dark',localStorage.getItem('theme')==='dark');
 const Page={PackagingPage,ShippingPage,ManualProductionEntryPage}[new URL(location.href).searchParams.get('component')];
 const h=React.createElement;const client=new QueryClient({defaultOptions:{queries:{retry:false}}});if(!new URL(location.href).searchParams.has('empty'))client.setQueryData(['shipments','synthetic-cover','covers'],[{id:'synthetic-shipment',shipment_code:'EXP-SINTÉTICA-001',status:'pending',carrier:'Transportadora sintética',vehicle:'SYN0001',driver:'Pessoa sintética'}]);
-function Content(){const {user}=useAuth();return user?h('main',{className:'leoflow-workspace',style:{minHeight:'100vh'}},h(Page)):h('p',null,'Carregando identidade sintética…');}
+function Content(){const {user}=useAuth();return user?h('main',{className:'leoflow-workspace',style:{minHeight:'100vh'}},Page===ManualProductionEntryPage?h(SectorWorkspaceProvider,null,h(Page)):h(Page)):h('p',null,'Carregando identidade sintética…');}
 ReactDOM.createRoot(document.getElementById('root')).render(h(QueryClientProvider,{client},h(MemoryRouter,null,h(AuthProvider,null,h(Content)))));
 `));
 test.afterAll(async () => rm(harnessPath,{force:true}));
@@ -51,7 +52,7 @@ for (const [width,theme] of [[1440,'light'],[390,'dark']]) test(`standby compone
     if (name==='shipment_items') return json(route,pieces.map((piece,i)=>({id:`shipment-item-${i}`,status:i?'pending':'scanned',production_pieces:piece,packing_volumes:{id:'synthetic-volume',volume_code:'VOL-SINTÉTICO-001'}})));
     if (name==='cells') return json(route,[{id:'10000000-0000-4000-8000-000000000001',name:'Corte',active:true}]);
     if (name==='production_stage_policies') return json(route,[{stage_code:'cut',manual_quantity_allowed:true}]);
-    if (name==='promob_import_batches') return json(route,[{id:'synthetic-batch',general_lot_code:'16001-SINTÉTICO',status:'active',total_parts:100,pending_parts:80,progress_percent:20}]);
+    if (name==='promob_import_batches') return json(route,[{id:'11111111-1111-4111-8111-111111111111',general_lot_code:'16001-SINTÉTICO',status:'active',total_parts:100,pending_parts:80,progress_percent:20}]);
     if (name==='get_manual_volume_stage_progress') return json(route,{stage_progress:{stage_code:'cut',required_pieces:100,remaining_pieces:80,manual_pieces:10,collected_pieces:10}});
     if (name==='manual_production_records') return json(route,[{id:'synthetic-manual',created_at:'2026-10-31T12:00:00Z',general_lot_code:'16001-SINTÉTICO',cell_name:'Corte',shift:'1º Turno',quantity:10,unit_of_measure:'peças',operator:'Pessoa sintética',type:'manual'}]);
     if (url.pathname.includes('/rest/v1/') && !['GET','HEAD'].includes(request.method()) && !url.pathname.includes('/rpc/')) {writes.push(name);return route.fulfill({status:403,body:'{}'});}
@@ -66,7 +67,7 @@ for (const [width,theme] of [[1440,'light'],[390,'dark']]) test(`standby compone
     await expect(page.getByRole('heading',{name:heading,exact:true})).toBeVisible();
     if(module==='PackagingPage') await page.getByRole('button',{name:'Abrir Capa',exact:true}).click();
     if(module==='ShippingPage') await page.getByRole('button').filter({hasText:cover.cover_code}).click();
-    if(module==='ManualProductionEntryPage') { await page.getByRole('combobox').first().click(); await page.getByRole('option',{name:/16001-SINTÉTICO/}).click(); await page.getByRole('spinbutton').fill('12'); }
+    if(module==='ManualProductionEntryPage') { const lotChoice=page.getByRole('combobox',{name:'Lote geral da baixa manual',exact:true});if(await lotChoice.evaluate(node=>node.tagName)==='SELECT')await lotChoice.selectOption('11111111-1111-4111-8111-111111111111');else{await lotChoice.click();await page.getByRole('option',{name:/16001-SINTÉTICO/}).click();} await page.getByRole('spinbutton').fill('12'); }
     if(module==='PackagingPage') await expect(page.getByText('VOL-SINTÉTICO-001',{exact:true}).first()).toBeVisible();
     if(module==='ShippingPage') await expect(page.getByText('Volumes Conferidos: 1 / 3',{exact:true})).toBeVisible();
     await page.screenshot({path:`${output}/${module}-${width}-${theme}.png`,fullPage:true,animations:'disabled'});

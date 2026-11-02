@@ -80,7 +80,7 @@ export async function searchTraceabilityPieces({ text, mode = 'piece', after = n
     let total;
     do {
       const response = await read(supabase.from('production_stage_readings')
-        .select('id,piece_id,step_name,status,cell_name,created_at', { count: 'exact' })
+        .select('id,piece_id,step_name,status,cell_name,shift,created_at', { count: 'exact' })
         .in('piece_id', ids).order('id', { ascending: true }).range(readings.length, readings.length + 499));
       if (total === undefined) total = response.count;
       if (!Number.isSafeInteger(total) || total < 0 || total > 10000 || (!response.data.length && readings.length < total)

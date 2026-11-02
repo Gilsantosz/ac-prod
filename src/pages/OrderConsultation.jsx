@@ -32,7 +32,7 @@ import { buildMissingConsultationSnapshot, physicalMissingConsultationRows } fro
 import { invalidateExternalPackagingQueries } from '@/lib/externalPackagingInvalidation.mjs';
 import { retryConsultationRead, consultationReadRetryDelay } from '@/lib/consultationReadRetry';
 import PieceSearchBarcode from '@/components/consultation/PieceSearchBarcode';
-import ConsultationPieceDetailContent, { PieceIdentity } from '@/components/consultation/ConsultationPieceDetailContent';
+import ConsultationPieceDetailContent, { PieceIdentity, CONSULTATION_PIECE_DIALOG_CLASS } from '@/components/consultation/ConsultationPieceDetailContent';
 import { buildSelectedConsultationInput, consultationSelectionKey, toggleConsultationSelection } from '@/lib/consultationDocumentSelection.mjs';
 import { MAX_PIECE_LABELS } from '@/lib/pieceLabelModel';
 import { isAuthAccessDeniedError } from '@/lib/authErrors';
@@ -720,16 +720,16 @@ export default function OrderConsultation() {
       </DialogContent>
     </Dialog>
     <Dialog open={Boolean(selectedPiece)} onOpenChange={open => { if (!open) setPieceId(null); }}>
-      <DialogContent className="flex max-h-[calc(100dvh-2rem)] max-w-[1120px] flex-col gap-3 overflow-hidden p-4 sm:p-5">
+      <DialogContent className={CONSULTATION_PIECE_DIALOG_CLASS}>
         {selectedPiece && <ConsultationPieceDetailContent piece={selectedPiece} sector={sector} drawingPiece={drawingPiece} detailPhysicalRows={detailPhysicalRows} sourceOrderPiece={sourceOrderPiece}
           feedback={exportFeedback && <p role={exportFeedback.error ? 'alert' : 'status'} className={cn('shrink-0 text-xs', exportFeedback.error ? 'text-destructive' : 'text-muted-foreground')}>{exportFeedback.message}</p>}>
-          <DialogFooter className="shrink-0 flex-wrap gap-2 border-t border-border/60 pt-3 sm:space-x-0">
-            {replacementPermission.data === true && <Button variant="outline" disabled={!canRequestReplacement || !detailPhysicalRows.length} onClick={() => openReplacement([selectedPiece.id])} className="gap-2 rounded-xl"><RotateCcw className="h-4 w-4" />Enviar peça para reposição</Button>}
-            <Button disabled={!canExport || selectedPiece.is_replacement || !detailLabelRows.length} onClick={() => exportLabels(true, [selectedPiece.id])} className="gap-2 rounded-xl"><Printer className="h-4 w-4" />Imprimir etiqueta</Button>
-            <Button variant="outline" disabled={!canExport} onClick={() => exportPdf(false, [selectedPiece.id])} className="gap-2 rounded-xl"><FileDown className="h-4 w-4" />Relatório PDF da peça</Button>
-            <Button variant="outline" disabled={!canExport} onClick={() => exportPdf(true, [selectedPiece.id])} className="gap-2 rounded-xl"><Printer className="h-4 w-4" />Imprimir relatório da peça</Button>
-            <DialogClose asChild><Button variant="outline" className="rounded-xl">Fechar detalhes</Button></DialogClose>
-            {(!selectedPiece.is_documented_missing || selectedPiece.physical_identity_available) && <Button asChild variant="outline" className="gap-2 rounded-xl"><Link to={`/rastreabilidade?tab=search&q=${encodeURIComponent(selectedPiece.traceability_code || selectedPiece.order_number || '')}`}>Abrir na Rastreabilidade<ArrowUpRight className="h-4 w-4" /></Link></Button>}
+          <DialogFooter className="piece-reference-footer shrink-0">
+            <Button variant="outline" disabled={!canExport || selectedPiece.is_replacement || !detailLabelRows.length} onClick={() => exportLabels(true, [selectedPiece.id])}><Printer aria-hidden="true" />Imprimir etiqueta</Button>
+            <Button variant="outline" aria-label="Relatório PDF da peça" disabled={!canExport} onClick={() => exportPdf(false, [selectedPiece.id])}><FileDown aria-hidden="true" />Relatório PDF</Button>
+            <Button variant="outline" aria-label="Imprimir relatório da peça" title="Imprimir relatório da peça" className="piece-reference-report-print" disabled={!canExport} onClick={() => exportPdf(true, [selectedPiece.id])}><Printer aria-hidden="true" /><span className="sr-only">Imprimir relatório da peça</span></Button>
+            {replacementPermission.data === true && <Button variant="outline" aria-label="Enviar peça para reposição" disabled={!canRequestReplacement || !detailPhysicalRows.length} onClick={() => openReplacement([selectedPiece.id])}><RotateCcw aria-hidden="true" />Enviar para reposição</Button>}
+            {(!selectedPiece.is_documented_missing || selectedPiece.physical_identity_available) && <Button asChild variant="outline"><Link aria-label="Abrir na Rastreabilidade" to={`/rastreabilidade?tab=search&q=${encodeURIComponent(selectedPiece.traceability_code || selectedPiece.order_number || '')}`}><ArrowUpRight aria-hidden="true" />Abrir rastreabilidade</Link></Button>}
+            <DialogClose asChild><Button aria-label="Fechar detalhes" className="piece-reference-close">Fechar</Button></DialogClose>
           </DialogFooter>
         </ConsultationPieceDetailContent>}
       </DialogContent>

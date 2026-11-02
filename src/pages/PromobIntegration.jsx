@@ -17,7 +17,7 @@ import { supabase } from '@/lib/supabaseClient';
 import { downloadBlob } from '@/lib/reportBranding';
 import {
   Upload, Plug, History, FileText, Database, Shield, Settings, Download, Search,
-  RefreshCw, Trash2, Check, Lock, Cloud, ImagePlus
+  RefreshCw, Trash2, Check, Lock, Cloud, ImagePlus, Eye, Filter, ArrowUpDown, ChevronLeft, ChevronRight, LayoutGrid, MoreVertical, CheckCircle2, CircleAlert, Clock
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
@@ -33,6 +33,8 @@ import {
 import AdminBatchCompletionControl from '@/components/pcp/AdminBatchCompletionControl';
 import PcpImportTab from '@/components/promob/PcpImportTab';
 import PcpHistoryImageStatus from '@/components/promob/PcpHistoryImageStatus';
+import OriginalPcpDrawingThumbnail from '@/components/promob/OriginalPcpDrawingThumbnail';
+import '@/styles/block2-history-search.css';
 import { pcpImageHistoryQueryOptions } from '@/lib/pcpImageHistoryQuery';
 import { loadPcpImportForResume, PCP_RESUMABLE_STATUSES } from '@/lib/pcpImportResume';
 import ApiConfigTab from '@/components/promob/ApiConfigTab';
@@ -45,7 +47,7 @@ const needsHistoryImages = (batch, summary, unavailable) => PCP_IMAGE_IMPORT_STA
   && Number(batch.total_parts) > 0 && (unavailable || !summary
     || Number(summary.missing_images) > 0 || Number(summary.saved_images) === 0);
 
-export default function PromobIntegration() {
+export default function PromobIntegration({ historyOnly = false }) {
   const { canEdit } = usePageAccess('/pcp');
   const { canView: canConsult } = usePageAccess('/consulta-pedidos');
   const { user } = useAuth();
@@ -53,7 +55,7 @@ export default function PromobIntegration() {
   const queryClient = useQueryClient();
   const isAdmin = user?.role === 'admin';
   const [searchParams, setSearchParams] = useSearchParams();
-  const requestedTab = searchParams.get('tab');
+  const requestedTab = searchParams.get('tab') || (historyOnly ? 'history' : null);
   const allowedTabs = canEdit ? ['import', 'history'] : ['history'];
   const activeTab = allowedTabs.includes(requestedTab) ? requestedTab : canEdit ? 'import' : 'history';
   useEffect(() => {
@@ -84,6 +86,11 @@ export default function PromobIntegration() {
   const [batchPage, setBatchPage] = useState(0);
   const [batchSearch, setBatchSearch] = useState(() => searchParams.get('historySearch') || '');
   const [batchStatusFilter, setBatchStatusFilter] = useState('');
+  const [batchPeriod, setBatchPeriod] = useState('');
+  const [historyPageSize, setHistoryPageSize] = useState(8);
+  const [historySort, setHistorySort] = useState({ field: 'created_at', ascending: false });
+  const batchRequest = useRef(0);
+  const [batchLoadError, setBatchLoadError] = useState('');
   const [loadingBatches, setLoadingBatches] = useState(false);
   const visibleBatches = batchesIdentity === imageUploadIdentity ? batches : [];
   const imageTargetBatch = imageUploadTarget?.identity === imageUploadIdentity
@@ -146,7 +153,7 @@ export default function PromobIntegration() {
   const PAGE_SIZE = 10;
   const handleTabChange = (value) => {
     if (!allowedTabs.includes(value)) return;
-    setSearchParams(previous => { const next = new URLSearchParams(previous); if (value === 'import') next.delete('tab'); else next.set('tab', value); return next; }, { replace: true });
+    setSearchParams(previous => { const next = new URLSearchParams(previous); if (value === 'import' && !historyOnly) next.delete('tab'); else next.set('tab', value); return next; }, { replace: true });
   };
 
   // ─── Efeitos de carregamento de dados e Realtime ────────────────
@@ -156,7 +163,7 @@ export default function PromobIntegration() {
     if (activeTab === 'logs') fetchPcpLogs();
     if (activeTab === 'backup') fetchBackups();
     if (activeTab === 'settings') fetchSettings();
-  }, [activeTab, batchPage, batchSearch, batchStatusFilter, orderPage, orderSearch, orderStatusFilter, logPage, logSeverityFilter, backupPage, imageUploadIdentity]);
+  }, [activeTab, batchPage, batchSearch, batchStatusFilter, batchPeriod, historyPageSize, historySort, orderPage, orderSearch, orderStatusFilter, logPage, logSeverityFilter, backupPage, imageUploadIdentity]);
 
   // Atualiza o histórico em tempo real somente enquanto ele estiver aberto.
   useEffect(() => {
@@ -176,13 +183,21 @@ export default function PromobIntegration() {
   // ─── 1. Histórico de Importações ────────────────────────────────
   const fetchBatches = async ({ strict = false } = {}) => {
     const identity = imageUploadIdentity;
+    const requestId = ++batchRequest.current;
     setLoadingBatches(true);
+    setBatchLoadError('');
     try {
       let query = supabase
         .from('promob_import_batches')
         .select('*', { count: 'exact' })
-        .order('created_at', { ascending: false })
-        .range(batchPage * PAGE_SIZE, (batchPage + 1) * PAGE_SIZE - 1);
+        .order(historySort.field, { ascending: historySort.ascending })
+        .order('id', { ascending: false })
+        .range(batchPage * historyPageSize, (batchPage + 1) * historyPageSize - 1);
+
+      if (batchPeriod) {
+        const since = new Date(); since.setDate(since.getDate() - Number(batchPeriod));
+        query = query.gte('created_at', since.toISOString());
+      }
 
       if (batchStatusFilter) {
         query = query.eq('status', batchStatusFilter);
@@ -192,20 +207,21 @@ export default function PromobIntegration() {
       }
 
       const { data, count, error } = await query;
-      if (!deleteMounted.current || currentImageUploadIdentity.current !== identity) return;
+      if (!deleteMounted.current || currentImageUploadIdentity.current !== identity || batchRequest.current !== requestId) return;
       if (error) throw error;
       setBatches(data || []);
       setBatchesIdentity(identity);
       setBatchesCount(count || 0);
-      const lastPage = Math.max(0, Math.ceil((count || 0) / PAGE_SIZE) - 1);
+      const lastPage = Math.max(0, Math.ceil((count || 0) / historyPageSize) - 1);
       if (batchPage > lastPage) setBatchPage(lastPage);
       return { rows: data || [], count: count || 0 };
     } catch (err) {
-      if (!deleteMounted.current || currentImageUploadIdentity.current !== identity) return;
+      if (!deleteMounted.current || currentImageUploadIdentity.current !== identity || batchRequest.current !== requestId) return;
       if (strict) throw err;
+      setBatchLoadError(err.message || 'Consulta indisponível');
       toast.error(`Erro ao carregar histórico: ${err.message}`);
     } finally {
-      if (deleteMounted.current && currentImageUploadIdentity.current === identity) setLoadingBatches(false);
+      if (deleteMounted.current && currentImageUploadIdentity.current === identity && batchRequest.current === requestId) setLoadingBatches(false);
     }
   };
 
@@ -613,15 +629,15 @@ export default function PromobIntegration() {
   };
 
   return (
-    <div className="lf-reference-page lf-pcp-page">
+    <div className={cn("lf-reference-page lf-pcp-page", activeTab === 'history' && "lf-block2-pcp-history")}>
       <ReferencePageHeader
-        title="PCP / Retaguarda"
-        eyebrow="Planejamento da produção"
-        description="Importe arquivos e consulte o histórico dos lotes"
-        icon={Plug}
+        title={activeTab === 'history' ? 'Histórico de importações' : 'PCP / Retaguarda'}
+        eyebrow={activeTab === 'history' ? 'PCP / Retaguarda' : 'Planejamento da produção'}
+        description={activeTab === 'history' ? undefined : 'Importe arquivos e consulte o histórico dos lotes'}
+        icon={activeTab === 'history' ? LayoutGrid : Plug}
+        filters={activeTab === 'history' && <><select aria-label="Período das importações" value={batchPeriod} onChange={event => { setBatchPeriod(event.target.value); setBatchPage(0); }}><option value="">Todo o período</option><option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option><option value="90">Últimos 90 dias</option><option value="365">Último ano</option></select><select aria-label="Turno das importações" disabled title="O arquivo de importação não possui turno vinculado"><option>Todos os turnos</option></select></>}
       />
-
-      <nav aria-label="Seções do PCP" className="pcp-section-tabs">
+      {activeTab !== 'history' && <nav aria-label="Seções do PCP" className="pcp-section-tabs">
         {[
           ['import', Upload, 'Importar arquivos', 'Planos de corte'],
           ['history', History, 'Histórico', 'Originais e origem'],
@@ -629,11 +645,10 @@ export default function PromobIntegration() {
           <button key={tab} type="button" aria-current={activeTab === tab ? 'page' : undefined}
             onClick={() => handleTabChange(tab)}
             className={cn('pcp-section-tab', activeTab === tab && 'pcp-section-tab-active')}>
-            <Icon className="size-4" aria-hidden="true" />
-            <span><strong>{label}</strong><small>{description}</small></span>
+            <Icon className="size-4" aria-hidden="true" /><span><strong>{label}</strong><small>{description}</small></span>
           </button>
         ))}
-      </nav>
+      </nav>}
 
       <Tabs defaultValue="import" value={activeTab} onValueChange={handleTabChange} className="space-y-6">
 
@@ -648,37 +663,18 @@ export default function PromobIntegration() {
 
         {/* ── 2. Histórico de Importações ────────────────────────── */}
         <TabsContent value="history" className="pcp-history-panel space-y-5 outline-none">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div><h2 className="text-lg font-bold">Histórico de importações</h2><p className="mt-1 text-xs text-muted-foreground">Consulte os lotes, os arquivos originais e a cobertura das imagens.</p></div>
-            <Button variant="outline" size="sm" disabled={loadingBatches || imageHistory.isFetching} onClick={() => { fetchBatches(); imageHistory.refetch({ cancelRefetch: false }); }}><RefreshCw className="mr-2 h-4 w-4" />Atualizar histórico</Button>
-          </div>
+          <div className="lf-pcp-history-utility"><Button variant="outline" size="sm" disabled={loadingBatches || imageHistory.isFetching} onClick={() => { fetchBatches(); imageHistory.refetch({ cancelRefetch: false }); }}><RefreshCw className="mr-2 h-4 w-4" />Atualizar histórico</Button>{canEdit && <Button variant="outline" size="sm" onClick={() => handleTabChange('import')}><Upload className="mr-2 h-4 w-4" />Importar arquivos</Button>}</div>
+          {batchLoadError && <p role="alert" className="text-sm text-destructive">Não foi possível consultar o histórico. {batchLoadError}</p>}
           {imageHistory.error && <p role="alert" className="text-xs text-red-600">Não foi possível consultar as imagens dos lotes. Use Atualizar histórico para tentar novamente.</p>}
           {canEdit && ['admin', 'manager'].includes(user?.role) && visiblePendingCleanupIds.length > 0 && <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 space-y-3" aria-label="Limpezas de arquivos pendentes">
             <div><h3 className="text-sm font-semibold">Arquivos de importações já excluídas aguardam limpeza</h3><p className="mt-1 text-xs text-muted-foreground">A baixa no banco já foi concluída. Cada tentativa confere o recibo autorizado do servidor e remove somente os arquivos ainda pendentes. Não exclui uma importação ativa.</p></div>
             {visiblePendingCleanupIds.slice(0, 10).map(batchId => <div key={batchId} className="flex flex-wrap items-center justify-between gap-2 text-xs"><span className="break-all font-mono">{batchId}</span><Button size="sm" variant="outline" disabled={Boolean(cleanupBusy) || isDeletingBatch} onClick={() => resumeCleanup(batchId)}>{cleanupBusy === batchId ? <><RefreshCw className="mr-2 h-3.5 w-3.5 animate-spin" />Concluindo limpeza…</> : 'Tentar concluir limpeza'}</Button></div>)}
             {visiblePendingCleanupIds.length > 10 && <p className="text-xs text-muted-foreground">Exibindo 10 de {visiblePendingCleanupIds.length} pendências. As próximas aparecerão após concluir estas.</p>}
           </div>}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="relative col-span-2">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
-              <Input
-                value={batchSearch}
-                onChange={e => { setBatchSearch(e.target.value); setBatchPage(0); }}
-                placeholder="Buscar por lote geral, arquivo, cliente ou pedido..."
-                className="pl-9"
-              />
-            </div>
-            <select
-              value={batchStatusFilter}
-              onChange={e => { setBatchStatusFilter(e.target.value); setBatchPage(0); }}
-              className="h-9 px-3 rounded-lg border border-input bg-card text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring w-full"
-            >
-              <option value="">Todos os status</option>
-              <option value="parsed">Lido (parsed)</option>
-              <option value="processed">Processado</option>
-              <option value="duplicated">Duplicado</option>
-              <option value="error">Erro</option>
-            </select>
+          <div className="lf-pcp-history-filters">
+            <div className="lf-pcp-history-search"><Search aria-hidden="true" /><Input aria-label="Buscar importações" value={batchSearch} onChange={event => { setBatchSearch(event.target.value); setBatchPage(0); }} placeholder="Buscar por lote geral, arquivo, cliente ou pedido..." /></div>
+            <select aria-label="Status das importações" value={batchStatusFilter} onChange={event => { setBatchStatusFilter(event.target.value); setBatchPage(0); }}><option value="">Todos os status</option>{[['pending','Pendente'],['parsed','Lido (parsed)'],['processed','Processado'],['completed','Concluído'],['imported','Importado'],['validated_success','Validado'],['validated_warnings','Com pendências'],['failed_validation','Falha na validação'],['duplicated','Duplicado'],['error','Erro'],['cancelled','Cancelado']].map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select>
+            <Button variant="outline" onClick={() => { setBatchSearch(''); setBatchStatusFilter(''); setBatchPeriod(''); setBatchPage(0); }}><Filter aria-hidden="true" />Limpar filtros</Button>
           </div>
 
           <Card className="border border-border/60 overflow-hidden shadow-sm">
@@ -696,22 +692,18 @@ export default function PromobIntegration() {
                 <table className="w-full text-sm">
                   <thead className="bg-secondary/30 border-b border-border/60">
                     <tr>
-                      {['Data/Hora', 'Arquivo', 'Lote Geral', 'Cliente/Projeto', 'Pedido', 'Peças', 'Status do arquivo', 'Imagens do lote', 'Retenção 4 Anos', 'Ações'].map(h => (
-                        <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                          {h}
-                        </th>
-                      ))}
+                      {[['Data/Hora','created_at'],['Arquivo','file_name'],['Lote Geral','general_lot_code'],['Cliente/Projeto','customer_name'],['Pedido','order_code'],['Peças','total_parts'],['Status do arquivo','status'],['Imagens do lote',null],['Retenção 4 Anos','retention_until'],['Ações',null]].map(([label,field]) => <th key={label} scope="col" aria-sort={historySort.field === field ? historySort.ascending ? 'ascending' : 'descending' : undefined}>{field ? <button type="button" aria-label={`Ordenar por ${label}`} onClick={() => { setHistorySort(current => ({field,ascending:current.field === field ? !current.ascending : true})); setBatchPage(0); }}>{label}<ArrowUpDown aria-hidden="true" /></button> : label}</th>)}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/40">
                     {visibleBatches.map(batch => (
                       <tr key={batch.id} className="hover:bg-secondary/20 transition-colors">
                         <td className="px-4 py-3 whitespace-nowrap text-xs text-muted-foreground">
-                          {new Date(batch.created_at).toLocaleString('pt-BR')}
+                          <span>{new Date(batch.created_at).toLocaleDateString('pt-BR')}</span><span className="lf-pcp-history-time">{new Date(batch.created_at).toLocaleTimeString('pt-BR', {hour:'2-digit',minute:'2-digit'})}</span>
                         </td>
                         <td className="px-4 py-3 max-w-[180px] truncate">
                           <p className="font-semibold text-foreground text-xs">{batch.file_name || 'Sem nome'}</p>
-                          <p className="text-[10px] text-muted-foreground">{(batch.file_size / 1024).toFixed(1)} KB</p>
+                          {Number.isFinite(Number(batch.file_size)) && <span className="sr-only">{(batch.file_size / 1024).toFixed(1)} KB</span>}
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap text-xs font-mono font-bold">
                           {batch.general_lot_code ? (
@@ -730,21 +722,21 @@ export default function PromobIntegration() {
                           {batch.order_code || '—'}
                         </td>
                         <td className="px-4 py-3 text-xs text-foreground font-semibold">
-                          {batch.total_parts || 0}
+                          {batch.total_parts != null && Number.isFinite(Number(batch.total_parts)) ? Number(batch.total_parts).toLocaleString('pt-BR') : '—'}
                         </td>
                         <td className="px-4 py-3">
-                          <Badge variant="outline" className={cn('text-[10px] py-0.5 px-2 font-medium', getBatchStatusBadge(batch.status))}>
-                            {batch.status}
+                          <Badge data-import-status={batch.status} variant="outline" className={cn('text-[10px] py-0.5 px-2 font-medium', getBatchStatusBadge(batch.status))}>
+                            {['processed','completed','imported','validated_success'].includes(batch.status) ? <CheckCircle2 aria-hidden="true" /> : ['error','failed_validation','validated_warnings','duplicated'].includes(batch.status) ? <CircleAlert aria-hidden="true" /> : <Clock aria-hidden="true" />}{({pending:'Pendente',parsed:'Lido',processed:'Importado',completed:'Concluído',imported:'Importado',validated_success:'Validado',validated_warnings:'Com pendências',failed_validation:'Falha na validação',duplicated:'Duplicado',error:'Erro na importação',cancelled:'Cancelado'})[batch.status] || batch.status || 'Não informado'}
                           </Badge>
                           {(batch.production_archived === true || batch.production_closed_at) && <Badge variant="outline" className="ml-1 text-[10px]">{batch.production_closed_at ? 'Produção encerrada' : 'Produção concluída'}</Badge>}
                           {Number(batch.documented_missing_parts) > 0 && !batch.production_closed_at && <Badge variant="outline" className="ml-1 border-amber-500/30 text-[10px] text-amber-700 dark:text-amber-300">{Number(batch.documented_missing_parts).toLocaleString('pt-BR')} faltante(s) no CSV</Badge>}
                         </td>
                         <td className="px-4 py-3 text-[10px] text-muted-foreground">
-                          <PcpHistoryImageStatus summary={imagesByBatch.get(batch.id)} loading={imageHistory.isPending} failed={Boolean(imageHistory.error)} />
+                          <details className="lf-pcp-history-image-details"><summary aria-label={`Situação das imagens do lote ${batch.general_lot_code || batch.file_name}`}><OriginalPcpDrawingThumbnail batchId={batch.id} savedImages={imagesByBatch.get(batch.id)?.saved_images} lastUploadedAt={imagesByBatch.get(batch.id)?.last_uploaded_at} /></summary><div><PcpHistoryImageStatus summary={imagesByBatch.get(batch.id)} loading={imageHistory.isPending} failed={Boolean(imageHistory.error)} /></div></details>
                           {canUploadHistoryImages && batchesIdentity === imageUploadIdentity && needsHistoryImages(batch, imagesByBatch.get(batch.id), Boolean(imageHistory.error)) && (
                             <Button size="sm" variant="outline" className="mt-2" aria-label={`Carregar imagens do lote ${batch.general_lot_code || batch.file_name}`}
                               onClick={() => setImageUploadTarget({ batch, identity: imageUploadIdentity })}>
-                              <ImagePlus className="mr-1.5 h-4 w-4" />Carregar imagens
+                              <ImagePlus className="h-4 w-4" /><span className="sr-only">Carregar imagens</span>
                             </Button>
                           )}
                         </td>
@@ -753,13 +745,12 @@ export default function PromobIntegration() {
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap text-right space-x-1">
                           {canConsult && pcpConsultationHref('general_lot', batch) && <Button asChild size="sm" variant="outline">
-                            <Link to={pcpConsultationHref('general_lot', batch)} aria-label={`Consultar lote ${batch.general_lot_code}`}><Search className="mr-1.5 h-4 w-4" />Consultar lote</Link>
+                            <Link to={pcpConsultationHref('general_lot', batch)} aria-label={`Consultar lote ${batch.general_lot_code}`}><Eye className="h-4 w-4" /><span className="sr-only">Consultar lote</span></Link>
                           </Button>}
-                          <AdminBatchCompletionControl user={user} context={workspace?.context} batch={batch}
-                            onCompleted={async () => { if (deleteMounted.current && currentDeleteIdentity.current === deleteIdentity) await fetchBatches({ strict: true }); }} />
+                          {user?.role === 'admin' && user.active !== false && <details className="lf-pcp-history-extra-actions"><summary aria-label={`Mais ações do lote ${batch.general_lot_code || batch.file_name}`}><MoreVertical className="h-4 w-4" /></summary><AdminBatchCompletionControl user={user} context={workspace?.context} batch={batch} onCompleted={async () => { if (deleteMounted.current && currentDeleteIdentity.current === deleteIdentity) await fetchBatches({ strict: true }); }} /></details>}
                           {canEdit && PCP_RESUMABLE_STATUSES.has(batch.status) && batch.raw_xml_storage_path && (
                             <Button size="sm" variant="outline" disabled={Boolean(preparingResume)} aria-label={`Retomar importação ${batch.general_lot_code || batch.file_name}`}
-                              onClick={() => prepareImportResume(batch)}><RefreshCw className={cn('mr-1.5 h-4 w-4', preparingResume === batch.id && 'animate-spin')} />{preparingResume === batch.id ? 'Preparando…' : 'Retomar'}</Button>
+                              onClick={() => prepareImportResume(batch)}><RefreshCw className={cn('h-4 w-4', preparingResume === batch.id && 'animate-spin')} /><span className="sr-only">{preparingResume === batch.id ? 'Preparando…' : 'Retomar'}</span></Button>
                           )}
                           <Button
                             variant="ghost"
@@ -796,19 +787,10 @@ export default function PromobIntegration() {
               )}
             </div>
 
-            {/* Paginação */}
-            <div className="px-4 py-3 border-t border-border/60 flex items-center justify-between gap-3 bg-secondary/10">
-              <p className="text-xs text-muted-foreground">
-                Total de {batchesCount} arquivos importados
-              </p>
-              <div className="flex gap-2">
-                <Button size="sm" variant="outline" id="btn-batch-prev" onClick={() => setBatchPage(p => Math.max(0, p-1))} disabled={batchPage === 0}>
-                  Anterior
-                </Button>
-                <Button size="sm" variant="outline" id="btn-batch-next" onClick={() => setBatchPage(p => p+1)} disabled={(batchPage + 1) * PAGE_SIZE >= batchesCount}>
-                  Próxima
-                </Button>
-              </div>
+            <div className="lf-pcp-history-pagination">
+              <p>Exibindo {batchesCount ? batchPage * historyPageSize + 1 : 0}–{Math.min((batchPage + 1) * historyPageSize, batchesCount)} de {batchesCount} registros</p>
+              <div><Button size="sm" variant="outline" id="btn-batch-prev" aria-label="Página anterior" onClick={() => setBatchPage(page => Math.max(0, page - 1))} disabled={batchPage === 0 || loadingBatches}><ChevronLeft /></Button>{Array.from({length: Math.min(7,Math.ceil(batchesCount / historyPageSize))},(_,index) => Math.max(0,Math.min(batchPage - 3,Math.ceil(batchesCount/historyPageSize)-7)) + index).map(page => <button key={page} aria-label={`Página ${page + 1}`} aria-current={batchPage === page ? 'page' : undefined} disabled={loadingBatches} onClick={() => setBatchPage(page)}>{page + 1}</button>)}<Button size="sm" variant="outline" id="btn-batch-next" aria-label="Próxima página" onClick={() => setBatchPage(page => page + 1)} disabled={(batchPage + 1) * historyPageSize >= batchesCount || loadingBatches}><ChevronRight /></Button></div>
+              <select aria-label="Registros por página" value={historyPageSize} onChange={event => { setHistoryPageSize(Number(event.target.value)); setBatchPage(0); }}>{[8,10,25,50].map(size => <option key={size} value={size}>{size} por página</option>)}</select>
             </div>
           </Card>
         </TabsContent>

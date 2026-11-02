@@ -1,0 +1,9 @@
+
+Running 1 test using 1 worker
+
+
+(node:52634) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+[1/1] [chromium] › tests/e2e/kanban-gamification.spec.js:247:3 › Kanban navega com cliques, atalhos e teclado em 390px
+  1 passed (14.3s)

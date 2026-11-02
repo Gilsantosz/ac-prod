@@ -119,7 +119,7 @@ it('reports cancellation and preservation instead of falsely claiming all record
   mount(); const dialog = await openDelete();
   await userEvent.click(within(dialog).getByRole('button', { name: 'Confirmar Exclusão' }));
   await waitFor(() => expect(mocks.success).toHaveBeenCalledWith(expect.stringContaining('Importação cancelada. As coletas')));
-  expect(screen.getByText('cancelled')).toBeInTheDocument();
+  expect(screen.getByText('Cancelado', {selector:'[data-import-status]'})).toBeInTheDocument();
   expect(mocks.success).not.toHaveBeenCalledWith(expect.stringContaining('excluídos'));
 });
 
@@ -143,6 +143,8 @@ it('moves back to the existing page after deleting the last item of a later hist
   mocks.batches = Array.from({ length: 11 }, (_, index) => batch(index + 1));
   mocks.deleteBatch.mockImplementation(async () => { mocks.batches = mocks.batches.filter(item => item.id !== id(11)); return deleted; });
   mount(); await screen.findByRole('button', { name: 'Excluir ou cancelar importação LOTE-1.csv' });
+  fireEvent.change(screen.getByLabelText('Registros por página'), {target:{value:'10'}});
+  await waitFor(() => expect(mocks.ranges.at(-1)).toEqual([0,9]));
   fireEvent.click(document.getElementById('btn-batch-next'));
   const dialog = await openDelete(11);
   await userEvent.click(within(dialog).getByRole('button', { name: 'Confirmar Exclusão' }));

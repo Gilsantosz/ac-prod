@@ -1,0 +1,443 @@
+{
+  "scope": "Test harness only; product, providers, network fence, assertions and timeouts unchanged.",
+  "baseURL": "http://127.0.0.1:4203/ac-prod/",
+  "vite_environment": {
+    "VITE_APP_BASE": "/ac-prod/",
+    "VITE_SUPABASE_URL": "https://uozuzdfvnufsjsonswag.supabase.co",
+    "VITE_SUPABASE_ANON_KEY": "public-e2e-test-only",
+    "VITE_CONSULTATION_PAGING_V2": "false",
+    "VITE_CONSULTATION_CACHE_V3": "false",
+    "VITE_DURABLE_FILE_JOBS_V1": "false"
+  },
+  "before": {
+    "baseURL": "http://127.0.0.1:4203/ac-prod/",
+    "htmlModuleSources": [
+      "from \"/@react-refresh\"",
+      "src=\"/src/__manual_entry_design_harness.jsx\""
+    ],
+    "responses": [
+      {
+        "url": "http://127.0.0.1:4203/ac-prod/__manual_entry_design_view",
+        "status": 200,
+        "contentType": "text/html"
+      },
+      {
+        "url": "http://127.0.0.1:4203/src/__manual_entry_design_harness.jsx",
+        "status": 404,
+        "contentType": "text/plain"
+      },
+      {
+        "url": "http://127.0.0.1:4203/@react-refresh",
+        "status": 404,
+        "contentType": "text/plain"
+      },
+      {
+        "url": "http://127.0.0.1:4203/@react-refresh",
+        "status": 404,
+        "bodyPreview": "The server is configured with a public base URL of /ac-prod/ - did you mean to visit /ac-prod/@react-refresh instead?"
+      },
+      {
+        "url": "http://127.0.0.1:4203/src/__manual_entry_design_harness.jsx",
+        "status": 404,
+        "bodyPreview": "The server is configured with a public base URL of /ac-prod/ - did you mean to visit /ac-prod/src/__manual_entry_design_harness.jsx instead?"
+      },
+      {
+        "url": "http://127.0.0.1:4203/ac-prod/@react-refresh",
+        "status": 200,
+        "bodyPreview": "import { injectQuery as __vite__injectQuery } from \"/ac-prod/@vite/client\";/* global window */\n/* eslint-disable eqeqeq, prefer-const, @typescript-eslint/no-emp"
+      }
+    ],
+    "consoleErrors": [
+      "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "Failed to load resource: the server responded with a status of 404 (Not Found)"
+    ],
+    "pageErrors": [],
+    "requestFailures": [
+      {
+        "url": "http://127.0.0.1:4203/src/__manual_entry_design_harness.jsx",
+        "failure": {
+          "errorText": "net::ERR_ABORTED"
+        }
+      },
+      {
+        "url": "http://127.0.0.1:4203/@react-refresh",
+        "failure": {
+          "errorText": "net::ERR_ABORTED"
+        }
+      }
+    ],
+    "headingCount": 0
+  },
+  "change": {
+    "relative_module_urls": [
+      "./@react-refresh",
+      "./src/__manual_entry_design_harness.jsx"
+    ],
+    "all_other_test_code_byte_identical": true,
+    "before_spec_sha256": "1827d4c5e68d0a2909004d40a69a6016225a358a14e804aa54aaf4b2358dcc1e",
+    "after_spec_sha256": "53e3b5aedcd88573315a91e720cae61b3ea5fabd0cf0d004f84bf5b90be314e6"
+  },
+  "qa": {
+    "passed": 9,
+    "failed": 0,
+    "workers": 1,
+    "duration_seconds": 15.2,
+    "command": "PLAYWRIGHT_BASE_URL=http://127.0.0.1:4203/ac-prod/ PLAYWRIGHT_SKIP_WEBSERVER=1 MANUAL_ENTRY_HARNESS_ROOT=/private/tmp/leoflow-reference-block2-20261102 /private/tmp/leoflow-reference-block2-20261102/node_modules/.bin/playwright test --config=/private/tmp/leoflow-reference-block2-20261102/playwright.config.js tests/e2e/block2-manual-entry.spec.js --workers=1 --trace=on --output=/private/tmp/leoflow-manual-prefix-qa/test-results",
+    "cwd": "/private/tmp/leoflow-manual-prefix-qa",
+    "network_audit": [
+      {
+        "case": "block2-manual-entry-manual-after-1440-dark-chromium",
+        "trace_sha256": "a2e0157d3196aba857e701e83329d4f12e39b8944281e5c772ee6c9f9476668e",
+        "local_requests": 84,
+        "all_local_requests_under_base": true,
+        "local_http_errors": [],
+        "module_css_dependency_responses": [
+          {
+            "path": "/ac-prod/src/__manual_entry_design_harness.jsx",
+            "status": 200
+          },
+          {
+            "path": "/ac-prod/@react-refresh",
+            "status": 200
+          },
+          {
+            "path": "/ac-prod/@fs/private/tmp/leoflow-manual-prefix-vite-cache/deps/react.js",
+            "status": 200
+          },
+          {
+            "path": "/ac-prod/src/styles/workspace-design.css",
+            "status": 200
+          },
+          {
+            "path": "/ac-prod/src/index.css",
+            "status": 200
+          },
+          {
+            "path": "/ac-prod/src/pages/manualProductionReference.css",
+            "status": 200
+          }
+        ],
+        "backend_requests_fulfilled_by_fixture": 17,
+        "backend_requests_not_fulfilled": 0,
+        "other_remote_requests_aborted": [
+          "https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap"
+        ],
+        "remote_business_network_escapes": 0
+      },
+      {
+        "case": "block2-manual-entry-manual-after-1440-light-chromium",
+        "trace_sha256": "34e795c6c98b39bd7c361a01e3d49308371fa00190c4460f543a08a151c5311d",
+        "local_requests": 84,
+        "all_local_requests_under_base": true,
+        "local_http_errors": [],
+        "module_css_dependency_responses": [
+          {
+            "path": "/ac-prod/@react-refresh",
+            "status": 200
+          },
+          {
+            "path": "/ac-prod/src/__manual_entry_design_harness.jsx",
+            "status": 200
+          },
+          {
+            "path": "/ac-prod/@fs/private/tmp/leoflow-manual-prefix-vite-cache/deps/react.js",
+            "status": 200
+          },
+          {
+            "path": "/ac-prod/src/styles/workspace-design.css",
+            "status": 200
+          },
+          {
+            "path": "/ac-prod/src/pages/manualProductionReference.css",
+            "status": 200
+          },
+          {
+            "path": "/ac-prod/src/index.css",
+            "status": 200
+          }
+        ],
+        "backend_requests_fulfilled_by_fixture": 17,
+        "backend_requests_not_fulfilled": 0,
+        "other_remote_requests_aborted": [
+          "https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap"
+        ],
+        "remote_business_network_escapes": 0
+      },
+      {
+        "case": "block2-manual-entry-manual-after-390-dark-chromium",
+        "trace_sha256": "2069916ab070619489100409ca2b2e37c7fe036f13a352d4cb9ed2f2e59452ab",
+        "local_requests": 84,
+        "all_local_requests_under_base": true,
+        "local_http_errors": [],
+        "module_css_dependency_responses": [
+          {
+            "path": "/ac-prod/src/__manual_entry_design_harness.jsx",
+            "status": 200
+          },
+          {
+            "path": "/ac-prod/@react-refresh",
+            "status": 200
+          },
+          {
+            "path": "/ac-prod/@fs/private/tmp/leoflow-manual-prefix-vite-cache/deps/react.js",
+            "status": 200
+          },
+          {
+            "path": "/ac-prod/src/index.css",
+            "status": 200
+          },
+          {
+            "path": "/ac-prod/src/styles/workspace-design.css",
+            "status": 200
+          },
+          {
+            "path": "/ac-prod/src/pages/manualProductionReference.css",
+            "status": 200
+          }
+        ],
+        "backend_requests_fulfilled_by_fixture": 17,
+        "backend_requests_not_fulfilled": 0,
+        "other_remote_requests_aborted": [
+          "https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap"
+        ],
+        "remote_business_network_escapes": 0
+      },
+      {
+        "case": "block2-manual-entry-manual-after-390-light-chromium",
+        "trace_sha256": "0bf326f8a7cd643ab5c8674e2bd3f3cf933e66f5d27a00891c634701fa55463f",
+        "local_requests": 84,
+        "all_local_requests_under_base": true,
+        "local_http_errors": [],
+        "module_css_dependency_responses": [
+          {
+            "path": "/ac-prod/src/__manual_entry_design_harness.jsx",
+            "status": 200
+          },
+          {
+            "path": "/ac-prod/@react-refresh",
+            "status": 200
+          },
+          {
+            "path": "/ac-prod/@fs/private/tmp/leoflow-manual-prefix-vite-cache/deps/react.js",
+            "status": 200
+          },
+          {
+            "path": "/ac-prod/src/styles/workspace-design.css",
+            "status": 200
+          },
+          {
+            "path": "/ac-prod/src/index.css",
+            "status": 200
+          },
+          {
+            "path": "/ac-prod/src/pages/manualProductionReference.css",
+            "status": 200
+          }
+        ],
+        "backend_requests_fulfilled_by_fixture": 17,
+        "backend_requests_not_fulfilled": 0,
+        "other_remote_requests_aborted": [
+          "https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap"
+        ],
+        "remote_business_network_escapes": 0
+      },
+      {
+        "case": "block2-manual-entry-perfil-01dd7-acesso-negado-em-saldo-zero-chromium",
+        "trace_sha256": "9a977e5fab080d0cccdd4787dee151038ecac39e5f63af1322857b1a399b1899",
+        "local_requests": 84,
+        "all_local_requests_under_base": true,
+        "local_http_errors": [],
+        "module_css_dependency_responses": [
+          {
+            "path": "/ac-prod/src/__manual_entry_design_harness.jsx",
+            "status": 200
+          },
+          {
+            "path": "/ac-prod/@react-refresh",
+            "status": 200
+          },
+          {
+            "path": "/ac-prod/@fs/private/tmp/leoflow-manual-prefix-vite-cache/deps/react.js",
+            "status": 200
+          },
+          {
+            "path": "/ac-prod/src/styles/workspace-design.css",
+            "status": 200
+          },
+          {
+            "path": "/ac-prod/src/index.css",
+            "status": 200
+          },
+          {
+            "path": "/ac-prod/src/pages/manualProductionReference.css",
+            "status": 200
+          }
+        ],
+        "backend_requests_fulfilled_by_fixture": 17,
+        "backend_requests_not_fulfilled": 0,
+        "other_remote_requests_aborted": [
+          "https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap"
+        ],
+        "remote_business_network_escapes": 0
+      },
+      {
+        "case": "block2-manual-entry-regist-029c4-que-duplo-com-uma-transação-chromium",
+        "trace_sha256": "dcade578a949e8eef30d40cd16af73e079fb41e347720ed993122811c09b9650",
+        "local_requests": 84,
+        "all_local_requests_under_base": true,
+        "local_http_errors": [],
+        "module_css_dependency_responses": [
+          {
+            "path": "/ac-prod/src/__manual_entry_design_harness.jsx",
+            "status": 200
+          },
+          {
+            "path": "/ac-prod/@react-refresh",
+            "status": 200
+          },
+          {
+            "path": "/ac-prod/@fs/private/tmp/leoflow-manual-prefix-vite-cache/deps/react.js",
+            "status": 200
+          },
+          {
+            "path": "/ac-prod/src/styles/workspace-design.css",
+            "status": 200
+          },
+          {
+            "path": "/ac-prod/src/index.css",
+            "status": 200
+          },
+          {
+            "path": "/ac-prod/src/pages/manualProductionReference.css",
+            "status": 200
+          }
+        ],
+        "backend_requests_fulfilled_by_fixture": 29,
+        "backend_requests_not_fulfilled": 0,
+        "other_remote_requests_aborted": [
+          "https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap"
+        ],
+        "remote_business_network_escapes": 0
+      },
+      {
+        "case": "block2-manual-entry-respos-abb07-vento-sem-segunda-transação-chromium",
+        "trace_sha256": "0cfaf115bffd002f8ff77c53be567d15de43b1ba50fb8e551a55f5cd13e5db41",
+        "local_requests": 84,
+        "all_local_requests_under_base": true,
+        "local_http_errors": [],
+        "module_css_dependency_responses": [
+          {
+            "path": "/ac-prod/src/__manual_entry_design_harness.jsx",
+            "status": 200
+          },
+          {
+            "path": "/ac-prod/@react-refresh",
+            "status": 200
+          },
+          {
+            "path": "/ac-prod/@fs/private/tmp/leoflow-manual-prefix-vite-cache/deps/react.js",
+            "status": 200
+          },
+          {
+            "path": "/ac-prod/src/styles/workspace-design.css",
+            "status": 200
+          },
+          {
+            "path": "/ac-prod/src/index.css",
+            "status": 200
+          },
+          {
+            "path": "/ac-prod/src/pages/manualProductionReference.css",
+            "status": 200
+          }
+        ],
+        "backend_requests_fulfilled_by_fixture": 30,
+        "backend_requests_not_fulfilled": 0,
+        "other_remote_requests_aborted": [
+          "https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap"
+        ],
+        "remote_business_network_escapes": 0
+      },
+      {
+        "case": "block2-manual-entry-saldo--2f6c1-de-ser-consultado-novamente-chromium",
+        "trace_sha256": "cc68dd855f26b7b2960c337cbe7428a1987513b67fd3e0700e18b2f06f143952",
+        "local_requests": 84,
+        "all_local_requests_under_base": true,
+        "local_http_errors": [],
+        "module_css_dependency_responses": [
+          {
+            "path": "/ac-prod/src/__manual_entry_design_harness.jsx",
+            "status": 200
+          },
+          {
+            "path": "/ac-prod/@react-refresh",
+            "status": 200
+          },
+          {
+            "path": "/ac-prod/@fs/private/tmp/leoflow-manual-prefix-vite-cache/deps/react.js",
+            "status": 200
+          },
+          {
+            "path": "/ac-prod/src/styles/workspace-design.css",
+            "status": 200
+          },
+          {
+            "path": "/ac-prod/src/index.css",
+            "status": 200
+          },
+          {
+            "path": "/ac-prod/src/pages/manualProductionReference.css",
+            "status": 200
+          }
+        ],
+        "backend_requests_fulfilled_by_fixture": 27,
+        "backend_requests_not_fulfilled": 0,
+        "other_remote_requests_aborted": [
+          "https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap"
+        ],
+        "remote_business_network_escapes": 0
+      },
+      {
+        "case": "block2-manual-entry-troca--6c60d-gas-antes-de-uma-nova-baixa-chromium",
+        "trace_sha256": "6f176eb802f1e9e33c132ff777bb1f2922a14a4e0e4666798dc860bf99e19fd5",
+        "local_requests": 84,
+        "all_local_requests_under_base": true,
+        "local_http_errors": [],
+        "module_css_dependency_responses": [
+          {
+            "path": "/ac-prod/src/__manual_entry_design_harness.jsx",
+            "status": 200
+          },
+          {
+            "path": "/ac-prod/@react-refresh",
+            "status": 200
+          },
+          {
+            "path": "/ac-prod/@fs/private/tmp/leoflow-manual-prefix-vite-cache/deps/react.js",
+            "status": 200
+          },
+          {
+            "path": "/ac-prod/src/index.css",
+            "status": 200
+          },
+          {
+            "path": "/ac-prod/src/styles/workspace-design.css",
+            "status": 200
+          },
+          {
+            "path": "/ac-prod/src/pages/manualProductionReference.css",
+            "status": 200
+          }
+        ],
+        "backend_requests_fulfilled_by_fixture": 23,
+        "backend_requests_not_fulfilled": 0,
+        "other_remote_requests_aborted": [
+          "https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap"
+        ],
+        "remote_business_network_escapes": 0
+      }
+    ],
+    "remote_business_network_escapes": 0
+  },
+  "server_stopped": true
+}

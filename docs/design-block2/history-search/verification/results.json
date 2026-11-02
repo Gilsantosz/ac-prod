@@ -1,0 +1,67 @@
+{
+  "recorded_at": "2026-11-02T17:57:23.237162+00:00",
+  "repository": "https://github.com/Gilsantosz/ac-prod.git",
+  "branch": "codex/leoflow-reference-block2-20261102",
+  "head": "3e937a1df6af0911a84b9aa338266601b86ce9d8",
+  "vitest": {
+    "files": 7,
+    "tests": 67,
+    "passed": 67,
+    "log": "verification/vitest-final.log",
+    "exit_code": 0
+  },
+  "playwright": {
+    "before": {
+      "contexts": 4,
+      "passed": 4,
+      "seconds": 26.4,
+      "exec_session": 57524
+    },
+    "after_integrated": {
+      "contexts": 4,
+      "passed": 4,
+      "seconds": 39.8,
+      "exec_session": 45192,
+      "asserts_canonical_route": "/pcp/historico"
+    },
+    "original_drawings": {
+      "contexts": 1,
+      "passed": 1,
+      "seconds": 8.6,
+      "exec_session": 65613,
+      "storage": "intercepted monochrome BMP, existing decoder/reader"
+    }
+  },
+  "eslint_scoped": {
+    "exit_code": 0
+  },
+  "git_diff_check_scoped": {
+    "exit_code": 0
+  },
+  "remote_business_writes": 0,
+  "production_data_downloads": 0,
+  "commits": 0,
+  "pushes": 0,
+  "deployments": 0,
+  "new_infrastructure": 0,
+  "manual_visual_review": {
+    "references": [
+      "reference-2.png",
+      "reference-3.png"
+    ],
+    "after_contexts": [
+      "1440-light",
+      "1440-dark",
+      "390-light",
+      "390-dark"
+    ],
+    "reviewed_original_drawing_case": true,
+    "reviewed_mobile_scrolled_actions": true
+  },
+  "limits": [
+    "PCP imports have no turn binding: control disabled with explanation.",
+    "Search shift/cell filters apply to loaded readings; partial counts and next cursor remain visible.",
+    "General lot search retains existing service limit of 500; refine query beyond limit.",
+    "Table horizontal scrolling is contained on mobile."
+  ]
+}

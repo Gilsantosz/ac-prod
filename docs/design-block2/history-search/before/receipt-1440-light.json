@@ -1,0 +1,12 @@
+{
+  "width": 1440,
+  "theme": "light",
+  "phase": "before",
+  "writes": [],
+  "pcpReads": [
+    "?select=*&order=created_at.desc&offset=0&limit=10",
+    "?select=id%2Cgeneral_lot_code%2Cfile_name%2Cimported_at%2Ctotal_parts%2Cstatus%2Ccompleted_parts%2Cpending_parts%2Cprogress_percent%2Ctotal_operations%2Ccompleted_operations&id=in.%2811111111-1111-4111-8111-111111111111%29&offset=0&limit=5000",
+    "?select=id%2Cgeneral_lot_code&id=in.%2811111111-1111-4111-8111-111111111111%29&limit=30"
+  ],
+  "remoteBusinessWrites": 0
+}

@@ -33,7 +33,7 @@ Aplicar as referências fornecidas às telas reais do LeoFlow, mantendo dados au
 - Google Drive depende da configuração e do OAuth já existentes. O estado habilitado não é apresentado como prova de autenticação.
 - Um novo agendamento de relatório é preparado sem disparar mensagens. Envio e ativação continuam sujeitos às ações e confirmações existentes.
 - Nenhuma migração, mudança de RLS ou novo recurso pago faz parte desta atualização.
-- O trabalho independente do bloco 2 permanece em sua própria branch/PR.
+- A atualização independente do bloco 2, integrada pelo PR #301, foi preservada na conciliação com a nova main. Histórico PCP, relatório de produção manual e baixas manuais continuam ativos junto das consultas de Embalagem e Expedição.
 
 ## Correções de comportamento
 
@@ -53,6 +53,8 @@ Aplicar as referências fornecidas às telas reais do LeoFlow, mantendo dados au
 Testes unitários e de integração cobrem as alterações de consultas, permissões, estados, formulários, cálculos e exportações. Os cenários de navegador usam somente identidades e registros sintéticos, com requisições ao backend interceptadas. Há capturas desktop de 1.440 px em tema claro e celular de 390 px em tema escuro, verificações de overflow horizontal e de erros JavaScript.
 
 Os 168 testes locais em 29 arquivos e os oito cenários de navegador das quatro suítes passaram. Os testes do seletor de backups executam os filtros do cliente Supabase contra PostgreSQL PGlite isolado, incluindo pendentes mais antigos que 50 cópias já concluídas, progressão de lotes, campos nulos e recópia explícita.
+
+A conciliação das rotas com o PR #301 passou em 76 testes de catálogo e navegação. O smoke global de tema passou em 28 cenários, preservando contraste, portais, persistência, sincronização entre abas e ausência de overflow. O cenário original de configurações/qualidade passou em desktop claro e celular escuro com o seletor exato da mensagem de log.
 
 Comandos de verificação:
 

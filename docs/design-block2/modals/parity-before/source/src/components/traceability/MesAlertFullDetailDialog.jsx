@@ -1,0 +1,113 @@
+import { useDeferredValue, useMemo, useRef, useState, useEffect } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { ChevronLeft, ChevronRight, FileDown, Printer, RefreshCw } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
+import { useAuth } from '@/lib/AuthContext';
+import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
+import { loadOrderConsultation } from '@/lib/orderConsultationService';
+import { isConsultationTarget, KIND_LABELS } from '@/lib/orderConsultationModel.mjs';
+import { exportOrderConsultationPdf } from '@/lib/exportOrderConsultation';
+import { exportPieceLabels } from '@/lib/exportPieceLabels';
+import { buildSelectedConsultationInput } from '@/lib/consultationDocumentSelection.mjs';
+import ConsultationPieceDetailContent from '@/components/consultation/ConsultationPieceDetailContent';
+
+const PAGE_SIZE = 50;
+const dialogClass = 'flex max-h-[calc(100dvh-2rem)] max-w-[1120px] flex-col gap-3 overflow-hidden p-4 sm:p-5';
+
+// Mounted only after an explicit alert click. The canonical read and view are
+// shared with consultation, while navigation and the underlying alert stay put.
+export default function MesAlertFullDetailDialog({ target, onClose, clientLotId = null, returnFocus = null, pieceDialogClassName = null }) {
+  const { user } = useAuth();
+  const { context: sector } = useSectorWorkspace() || {};
+  const [pieceId, setPieceId] = useState(null);
+  const [search, setSearch] = useState('');
+  const searchValue = useDeferredValue(search.trim().toLocaleLowerCase('pt-BR'));
+  const [page, setPage] = useState(0);
+  const [exporting, setExporting] = useState(false);
+  const [feedback, setFeedback] = useState(null);
+  const lock = useRef(false);
+  const active = useRef(true);
+  const actionScope = useRef(null);
+  useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
+  const permitted = Boolean(user?.id && user.active !== false && sector?.id && isConsultationTarget(target?.kind, target?.id));
+  const detail = useQuery({
+    queryKey: ['mes-alert-full-detail', user?.id, user?.permission_version, sector?.id, sector?.generation, target?.kind, target?.id, clientLotId],
+    enabled: permitted,
+    queryFn: async ({ signal }) => {
+      if (clientLotId && target.kind === 'lot' && target.id !== clientLotId) throw new Error('Este lote não pertence ao pedido do alerta aberto.');
+      const snapshot = await loadOrderConsultation(target, sector.id, signal);
+      if (snapshot?.sector_id !== sector.id || typeof snapshot.found !== 'boolean'
+        || snapshot.found && (snapshot.target?.kind !== target.kind || snapshot.target?.id !== target.id || !Array.isArray(snapshot.rows)
+          || target.kind === 'piece' && (snapshot.rows.length !== 1 || snapshot.rows[0].id !== target.id)
+          || clientLotId && snapshot.rows.some(row => row.lot_id !== clientLotId))) {
+        throw new Error('Não foi possível confirmar os detalhes deste alerta no setor e pedido atuais.');
+      }
+      return snapshot;
+    },
+    retry: false, staleTime: 15_000, gcTime: 120_000,
+    refetchOnWindowFocus: false, refetchOnReconnect: false,
+    meta: { manualRecoveryOnError: true, minRefreshIntervalMs: 10_000 },
+  });
+  const snapshot = permitted && !detail.isError && detail.data?.sector_id === sector?.id ? detail.data : null;
+  const rows = snapshot?.found ? snapshot.rows : [];
+  const selectedPiece = rows.find(row => row.id === (target?.kind === 'piece' ? target.id : pieceId));
+  const filtered = useMemo(() => rows.filter(row => !searchValue || [row.traceability_code, row.machining_code, row.piece_name, row.order_number]
+    .some(value => String(value || '').toLocaleLowerCase('pt-BR').includes(searchValue))), [rows, searchValue]);
+  const lastPage = Math.max(0, Math.ceil(filtered.length / PAGE_SIZE) - 1);
+  const currentPage = Math.min(page, lastPage);
+  actionScope.current = `${user?.id}:${user?.permission_version}:${sector?.id}:${sector?.generation}:${target?.kind}:${target?.id}:${selectedPiece?.id}`;
+  const canExport = Boolean(selectedPiece && snapshot && !detail.isFetching && !exporting);
+  const choosePiece = value => { setPieceId(value); setFeedback(null); };
+  const generate = async (kind, print) => {
+    if (!canExport || lock.current) return;
+    const scope = actionScope.current;
+    lock.current = true; setExporting(true); setFeedback(null);
+    try {
+      const input = buildSelectedConsultationInput({ snapshot, sector, filters: {
+        category: 'all', status: 'all', population: selectedPiece.is_replacement ? 'replacement' : 'original',
+      } }, rows, [selectedPiece.id]);
+      const result = kind === 'labels'
+        ? await exportPieceLabels(input, { start: 1, end: 1, print, feedOrientation: 'wide' })
+        : await exportOrderConsultationPdf(input, { print });
+      if (active.current && scope === actionScope.current) setFeedback({ message: kind === 'labels'
+        ? `Etiqueta 105 × 90 mm. ${result.printed ? 'PDF aberto para impressão em tamanho real / 100%.' : 'Download concluído.'}`
+        : result.printed ? 'Relatório aberto para impressão.' : 'Download do relatório concluído.' });
+    } catch (error) {
+      if (active.current && scope === actionScope.current) setFeedback({ error: true, message: error?.message || 'Não foi possível gerar o documento. Tente novamente.' });
+    } finally { lock.current = false; if (active.current) setExporting(false); }
+  };
+  return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
+    <DialogContent className={selectedPiece && pieceDialogClassName ? pieceDialogClassName : dialogClass} onCloseAutoFocus={event => { if (returnFocus?.isConnected) { event.preventDefault(); returnFocus.focus(); } }}>
+      {selectedPiece ? <ConsultationPieceDetailContent piece={selectedPiece} sector={sector}
+        feedback={feedback && <p role={feedback.error ? 'alert' : 'status'} className={feedback.error ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'}>{feedback.message}</p>}>
+        <DialogFooter className="shrink-0 flex-wrap gap-2 border-t border-border/60 pt-3 sm:space-x-0">
+          {target.kind !== 'piece' && <Button variant="outline" disabled={exporting} onClick={() => choosePiece(null)}>Voltar às peças do alerta</Button>}
+          <Button disabled={!canExport || selectedPiece.is_replacement || selectedPiece.is_documented_missing} onClick={() => generate('labels', true)} className="gap-2"><Printer className="size-4" />Imprimir etiqueta</Button>
+          <Button variant="outline" disabled={!canExport} onClick={() => generate('pdf', false)} className="gap-2"><FileDown className="size-4" />Relatório PDF da peça</Button>
+          <Button variant="outline" disabled={!canExport} onClick={() => generate('pdf', true)} className="gap-2"><Printer className="size-4" />Imprimir relatório da peça</Button>
+          <Button variant="outline" onClick={onClose}>Voltar ao alerta</Button>
+        </DialogFooter>
+      </ConsultationPieceDetailContent> : <>
+        <DialogHeader className="shrink-0 pr-8 text-left"><DialogTitle>Detalhamento completo do alerta</DialogTitle><DialogDescription>Consulte as peças e seus detalhes sem sair dos alertas.</DialogDescription></DialogHeader>
+        {!permitted ? <p role="alert">Selecione um setor autorizado para consultar os detalhes.</p>
+          : detail.isPending ? <p role="status">Carregando detalhamento completo…</p>
+            : detail.isError ? <div role="alert" className="space-y-3"><p>{detail.error?.message || 'Não foi possível carregar os detalhes.'}</p><Button variant="outline" onClick={() => detail.refetch()}><RefreshCw className="mr-2 size-4" />Tentar novamente</Button></div>
+              : !snapshot?.found ? <p role="status">{snapshot?.production_closed ? 'A produção deste registro já foi encerrada. O histórico do alerta permanece disponível.' : 'Nenhuma peça disponível para detalhamento neste setor.'}</p>
+                : <>
+                  <p className="shrink-0 text-sm font-semibold">{KIND_LABELS[target.kind]} {snapshot.target.code} · {rows.length.toLocaleString('pt-BR')} registro(s)</p>
+                  <Input aria-label="Buscar peça no detalhamento do alerta" placeholder="Rastreabilidade, usinagem, peça ou pedido" value={search} onChange={event => { setSearch(event.target.value); setPage(0); }} />
+                  <div className="min-h-0 space-y-2 overflow-y-auto overscroll-contain">
+                    {filtered.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE).map(piece => <Button key={piece.id} variant="outline" className="h-auto w-full justify-start whitespace-normal py-3 text-left" onClick={() => choosePiece(piece.id)}>
+                      <span><strong className="block">{piece.traceability_code || 'Sem código'} · {piece.piece_name || 'Peça'}</strong><span className="text-xs text-muted-foreground">Pedido {piece.order_number || 'Não informado'}{piece.is_replacement ? ' · Reposição' : ''}</span></span>
+                    </Button>)}
+                    {!filtered.length && <p className="py-4 text-sm text-muted-foreground">Nenhuma peça encontrada neste filtro.</p>}
+                  </div>
+                  {lastPage > 0 && <div className="flex shrink-0 items-center justify-between gap-2"><Button variant="outline" aria-label="Peças anteriores" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}><ChevronLeft className="size-4" /></Button><p className="text-xs">Página {currentPage + 1} de {lastPage + 1}</p><Button variant="outline" aria-label="Próximas peças" disabled={currentPage === lastPage} onClick={() => setPage(currentPage + 1)}><ChevronRight className="size-4" /></Button></div>}
+                </>}
+        <DialogFooter className="shrink-0 border-t border-border/60 pt-3"><Button variant="outline" onClick={onClose}>Voltar ao alerta</Button></DialogFooter>
+      </>}
+    </DialogContent>
+  </Dialog>;
+}
