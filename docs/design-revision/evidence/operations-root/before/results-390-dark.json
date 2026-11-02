@@ -1,0 +1,151 @@
+{
+  "passed": true,
+  "synthetic_backend": true,
+  "production_writes": 0,
+  "results": [
+    {
+      "key": "kanban",
+      "path": "rastreabilidade",
+      "phase": "before",
+      "theme": "dark",
+      "width": 390,
+      "filename": "kanban-390-dark.png",
+      "no_overflow": true
+    },
+    {
+      "key": "kanban-search",
+      "path": "rastreabilidade?tab=search&q=PROG_A",
+      "phase": "before",
+      "theme": "dark",
+      "width": 390,
+      "filename": "kanban-search-390-dark.png",
+      "no_overflow": true
+    },
+    {
+      "key": "kanban-history",
+      "path": "rastreabilidade?tab=timeline",
+      "phase": "before",
+      "theme": "dark",
+      "width": 390,
+      "filename": "kanban-history-390-dark.png",
+      "no_overflow": true
+    },
+    {
+      "key": "pcp-import",
+      "path": "pcp",
+      "phase": "before",
+      "theme": "dark",
+      "width": 390,
+      "filename": "pcp-import-390-dark.png",
+      "no_overflow": true
+    },
+    {
+      "key": "pcp-history",
+      "path": "pcp?tab=history",
+      "phase": "before",
+      "theme": "dark",
+      "width": 390,
+      "filename": "pcp-history-390-dark.png",
+      "no_overflow": true
+    },
+    {
+      "key": "collection-identification",
+      "path": "coleta",
+      "phase": "before",
+      "theme": "dark",
+      "width": 390,
+      "filename": "collection-identification-390-dark.png",
+      "no_overflow": true
+    },
+    {
+      "key": "entry",
+      "path": "entrada",
+      "phase": "before",
+      "theme": "dark",
+      "width": 390,
+      "filename": "entry-390-dark.png",
+      "no_overflow": true
+    },
+    {
+      "key": "replacement",
+      "path": "reposicao",
+      "phase": "before",
+      "theme": "dark",
+      "width": 390,
+      "filename": "replacement-390-dark.png",
+      "no_overflow": true
+    },
+    {
+      "key": "replacement-station",
+      "path": "reposicao/posto",
+      "phase": "before",
+      "theme": "dark",
+      "width": 390,
+      "filename": "replacement-station-390-dark.png",
+      "no_overflow": true
+    },
+    {
+      "key": "consultation",
+      "path": "consulta-pedidos?kind=general_lot&id=11111111-1111-4111-8111-111111111111",
+      "phase": "before",
+      "theme": "dark",
+      "width": 390,
+      "filename": "consultation-390-dark.png",
+      "no_overflow": true
+    },
+    {
+      "key": "mobile-consultation",
+      "path": "consulta-mobile",
+      "phase": "before",
+      "theme": "dark",
+      "width": 390,
+      "filename": "mobile-consultation-390-dark.png",
+      "no_overflow": true
+    },
+    {
+      "key": "saved-labels",
+      "path": "etiquetas-salvas",
+      "phase": "before",
+      "theme": "dark",
+      "width": 390,
+      "filename": "saved-labels-390-dark.png",
+      "no_overflow": true
+    },
+    {
+      "key": "joinery",
+      "path": "marcenaria",
+      "phase": "before",
+      "theme": "dark",
+      "width": 390,
+      "filename": "joinery-390-dark.png",
+      "no_overflow": true
+    },
+    {
+      "key": "routes",
+      "path": "rotas-produtivas",
+      "phase": "before",
+      "theme": "dark",
+      "width": 390,
+      "filename": "routes-390-dark.png",
+      "no_overflow": true
+    },
+    {
+      "key": "integrity",
+      "path": "integridade-lote",
+      "phase": "before",
+      "theme": "dark",
+      "width": 390,
+      "filename": "integrity-390-dark.png",
+      "no_overflow": true
+    },
+    {
+      "key": "tracking",
+      "path": "acompanhamento-lotes",
+      "phase": "before",
+      "theme": "dark",
+      "width": 390,
+      "filename": "tracking-390-dark.png",
+      "no_overflow": true
+    }
+  ]
+}

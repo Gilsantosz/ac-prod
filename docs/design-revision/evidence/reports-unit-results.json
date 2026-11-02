@@ -1,0 +1,407 @@
+{
+  "distinct_tests": 80,
+  "passed": 80,
+  "files": 10,
+  "tests": [
+    {
+      "file": "src/pages/DailySummary.test.jsx",
+      "name": "Resumo Diário com meta autoritativa preserva ano completo, filtro de célula e atualiza meta sem repetir produção",
+      "status": "passed"
+    },
+    {
+      "file": "src/pages/Reports.interactivity.test.jsx",
+      "name": "exports the confirmed report without waiting for a background refresh",
+      "status": "passed"
+    },
+    {
+      "file": "src/pages/Reports.interactivity.test.jsx",
+      "name": "does not export data from the previous filter while its new report is loading",
+      "status": "passed"
+    },
+    {
+      "file": "src/pages/Reports.interactivity.test.jsx",
+      "name": "keeps initial loads and failed report validation blocked for export",
+      "status": "passed"
+    },
+    {
+      "file": "src/pages/indicatorFilters.test.jsx",
+      "name": "filtros conectados aos indicadores e gráficos o botão de relatórios manuais atualiza cards, gráficos e exportações sem depender de CSV",
+      "status": "passed"
+    },
+    {
+      "file": "src/pages/indicatorFilters.test.jsx",
+      "name": "filtros conectados aos indicadores e gráficos inclui official_missing_csv nos cards sem atribuir turno nem contaminar o OEE",
+      "status": "passed"
+    },
+    {
+      "file": "src/pages/indicatorFilters.test.jsx",
+      "name": "filtros conectados aos indicadores e gráficos inclui admin_production_confirmation nos cards sem atribuir turno nem contaminar o OEE",
+      "status": "passed"
+    },
+    {
+      "file": "src/pages/indicatorFilters.test.jsx",
+      "name": "filtros conectados aos indicadores e gráficos CSV participa do mês e período e é consultado outra vez na atualização manual",
+      "status": "passed"
+    },
+    {
+      "file": "src/pages/indicatorFilters.test.jsx",
+      "name": "filtros conectados aos indicadores e gráficos falha na projeção CSV é visível e não invalida o OEE dos apontamentos",
+      "status": "passed"
+    },
+    {
+      "file": "src/pages/indicatorFilters.test.jsx",
+      "name": "filtros conectados aos indicadores e gráficos Painel aplica dia, turno, célula, unidade e ano aos gráficos e às exportações",
+      "status": "passed"
+    },
+    {
+      "file": "src/pages/indicatorFilters.test.jsx",
+      "name": "filtros conectados aos indicadores e gráficos Painel aplica mês e período personalizado aos resultados sem incluir dias externos",
+      "status": "passed"
+    },
+    {
+      "file": "src/pages/indicatorFilters.test.jsx",
+      "name": "filtros conectados aos indicadores e gráficos Quiosque aplica a célula escolhida e permite voltar a todas",
+      "status": "passed"
+    },
+    {
+      "file": "src/pages/indicatorFilters.test.jsx",
+      "name": "filtros conectados aos indicadores e gráficos modo TV mantém as baixas nos cards e gráficos sem mostrar o aviso de CSV",
+      "status": "passed"
+    },
+    {
+      "file": "src/pages/indicatorFilters.test.jsx",
+      "name": "filtros conectados aos indicadores e gráficos trocar setor recupera uma unidade com produção quando a unidade anterior não existe no novo recorte",
+      "status": "passed"
+    },
+    {
+      "file": "src/pages/indicatorFilters.test.jsx",
+      "name": "filtros conectados aos indicadores e gráficos Relatórios mantém gráficos, tabela e arquivo no recorte e não troca a unidade quando ele está vazio",
+      "status": "passed"
+    },
+    {
+      "file": "src/pages/indicatorFilters.test.jsx",
+      "name": "filtros conectados aos indicadores e gráficos OEE abre e informa ausência de produção em vez de mostrar zero como resultado confirmado",
+      "status": "passed"
+    },
+    {
+      "file": "src/pages/indicatorFilters.test.jsx",
+      "name": "filtros conectados aos indicadores e gráficos OEE calcula coleta automática por capacidade em peças e permite atualizar a consulta",
+      "status": "passed"
+    },
+    {
+      "file": "src/pages/indicatorFilters.test.jsx",
+      "name": "filtros conectados aos indicadores e gráficos OEE consulta o nome original de uma célula legada com espaço no fim",
+      "status": "passed"
+    },
+    {
+      "file": "src/pages/indicatorFilters.test.jsx",
+      "name": "filtros conectados aos indicadores e gráficos OEE manual preserva volume e origem no arquivo sem mostrar zero para paradas ou refugos desconhecidos",
+      "status": "passed"
+    },
+    {
+      "file": "src/pages/indicatorFilters.test.jsx",
+      "name": "filtros conectados aos indicadores e gráficos Tendência permite limpar o mês e voltar a consultar sem quebrar a página",
+      "status": "passed"
+    },
+    {
+      "file": "src/pages/indicatorFilters.test.jsx",
+      "name": "filtros conectados aos indicadores e gráficos Tendência preserva o setor da URL ao trocar de aba e consulta o nome original da célula",
+      "status": "passed"
+    },
+    {
+      "file": "src/pages/indicatorFilters.test.jsx",
+      "name": "filtros conectados aos indicadores e gráficos Tendência recebe os mesmos filtros de célula e turno ao trocar de aba",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/ai/AiReportRequestForm.test.jsx",
+      "name": "keeps real scope when filters are collapsed and generates the same confirmed summary",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/ai/AiReportRequestForm.test.jsx",
+      "name": "rejects an inverted period even when the form is submitted directly",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/daily/ManualDailyReportPanel.test.jsx",
+      "name": "manual production report interactions refreshes registered people after an assignment without discarding an unsaved production draft",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/daily/ManualDailyReportPanel.test.jsx",
+      "name": "manual production report interactions removes a persisted leave card and saves its revision-checked correction with the production",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/daily/ManualDailyReportPanel.test.jsx",
+      "name": "manual production report interactions registers an image on its reported day and fills only the missing shift through the actual panel",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/daily/ManualDailyReportPanel.test.jsx",
+      "name": "manual production report interactions registers a reviewed message in one action through the existing save workflow",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/daily/ManualDailyReportPanel.test.jsx",
+      "name": "manual production report interactions does not request or load the form until expanded and keeps edits when collapsed",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/daily/ManualDailyReportPanel.test.jsx",
+      "name": "manual production report interactions selects two people, preserves individual reasons, and saves both together",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/daily/ManualDailyReportPanel.test.jsx",
+      "name": "manual production report interactions retries the same command after an uncertain network response",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/daily/ManualDailyReportPanel.test.jsx",
+      "name": "manual production report interactions calculates packaging shifts while preserving a cleared input",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/daily/ManualDailyReportPanel.test.jsx",
+      "name": "manual production report interactions carries an ongoing leave into a new date and permits an individual return",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/daily/ManualDailyReportPanel.test.jsx",
+      "name": "manual production report interactions shows a read-only report to viewers",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/daily/ManualDailyReportPanel.test.jsx",
+      "name": "manual production report interactions confirms a legacy reported name explicitly and preserves its identity, dates and reason until Save",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/daily/ManualDailyReportPanel.test.jsx",
+      "name": "manual production report interactions uses cell and shift assignments and clears selections after a filter change",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/daily/ManualDailyReportPanel.test.jsx",
+      "name": "manual mobile report consolidation and safe recovery loads the saved first shift, preserves its historical supervisor, and consolidates the second shift message",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/daily/ManualDailyReportPanel.test.jsx",
+      "name": "manual mobile report consolidation and safe recovery rebases disjoint shifts once and preserves an uncertain rebased request ID for a safe retry",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/daily/ManualDailyReportPanel.test.jsx",
+      "name": "manual mobile report consolidation and safe recovery never retries a conflicting quantity and keeps the local draft with the saved version available for comparison",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/daily/ManualDailyReportPanel.test.jsx",
+      "name": "manual mobile report consolidation and safe recovery does not keep the editor disabled while a post-save analytics invalidation is pending",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/daily/ManualDailyReportPanel.test.jsx",
+      "name": "manual mobile report consolidation and safe recovery writes a typing burst only after the draft debounce and flushes the latest value when the panel unmounts",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/daily/ManualDailyReportPanel.test.jsx",
+      "name": "manual report lazy entry and hidden work opens and requests the report directly when the manual deep link sets initialOpen",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/daily/ManualDailyReportPanel.test.jsx",
+      "name": "manual report lazy entry and hidden work does not fetch a collapsed editor on an unrelated invalidation and resumes when opened",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/daily/ManualDailyReportPanel.test.jsx",
+      "name": "draft recovery after a different user saves combines a versioned second-shift draft with the first shift saved meanwhile, without writing automatically",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/daily/ManualDailyReportPanel.test.jsx",
+      "name": "draft recovery after a different user saves preserves a legacy/conflicting draft separately and never replaces the confirmed report (base=false)",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/daily/ManualDailyReportPanel.test.jsx",
+      "name": "draft recovery after a different user saves preserves a legacy/conflicting draft separately and never replaces the confirmed report (base=true)",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/daily/ManualDailyReportPanel.test.jsx",
+      "name": "escolha do formato e novas mensagens mantém salvar/atualizar e gera só o segundo turno sem apagar o primeiro",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/daily/ManualDailyReportPanel.test.jsx",
+      "name": "escolha do formato e novas mensagens salva textos diferentes por turno sem transformá-los em produção e recupera o rascunho",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/daily/ManualDailyReportPanel.test.jsx",
+      "name": "escolha do formato e novas mensagens consulta o texto salvo sem permitir alteração para um perfil sem escrita",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/daily/ReportProductionDashboard.test.jsx",
+      "name": "interactive production report dashboard uses the official brand and changes indicators and bars when unit and cell filters change",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/daily/ReportProductionDashboard.test.jsx",
+      "name": "interactive production report dashboard filters only the comparative list and opens details without changing the frozen summary",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/daily/ReportProductionDashboard.test.jsx",
+      "name": "interactive production report dashboard reacts to new canonical data and never plots absent physical measurements as zero",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/daily/ReportProductionDashboard.test.jsx",
+      "name": "interactive production report dashboard reflects the live parent unit and forgets cells absent from a new authorized dataset",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/dashboard/ProductionMixChart.test.jsx",
+      "name": "participação no volume produzido informa a distribuição na unidade recebida e não inventa valores ausentes",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/dashboard/ProductionMixChart.test.jsx",
+      "name": "participação no volume produzido exibe estado vazio quando não há volume medido, sem desenhar participação artificial",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/dashboard/SortablePanels.test.jsx",
+      "name": "reposicionamento discreto dos painéis mantém o controle de reposicionamento acessível e reordena sem perder o painel",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/dashboard/SortablePanels.test.jsx",
+      "name": "reposicionamento discreto dos painéis mantém botões do conteúdo fora da área que inicia o arraste",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/dashboard/SortablePanels.test.jsx",
+      "name": "reposicionamento discreto dos painéis bloqueia edição até que o layout salvo tenha sido carregado",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/dashboard/SortablePanels.test.jsx",
+      "name": "reposicionamento discreto dos painéis não grava ao montar e permite redimensionamento pelo teclado preservando os outros painéis",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/dashboard/SortablePanels.test.jsx",
+      "name": "reposicionamento discreto dos painéis reposiciona com espaço e setas sem transformar o conteúdo em alça",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/dashboard/TvBrandHeading.test.jsx",
+      "name": "Identidade LEO no modo TV usa a imagem institucional sem o nome antigo, preservando setor e célula",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/dashboard/TvBrandHeading.test.jsx",
+      "name": "Identidade LEO no modo TV não imprime all e preserva identificação acessível na falha da imagem",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/daily/ManualProductionImport.test.jsx",
+      "name": "looks up grouped names and sends registered identities from the source shift without editing the original message",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/daily/ManualProductionImport.test.jsx",
+      "name": "keeps an ambiguous name editable and registers only after choosing its person",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/daily/ManualProductionImport.test.jsx",
+      "name": "automatically registers the grouped image after a unique roster lookup",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/daily/ManualProductionImport.test.jsx",
+      "name": "ignores a roster lookup completed after leaving the page",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/daily/ManualProductionImport.test.jsx",
+      "name": "registers the exact evidence message from the action beside Analyze without scrolling through the review",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/daily/ManualProductionImport.test.jsx",
+      "name": "automatically recognizes the evidence photo without creating a quantity from its Biesse 4 heading",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/daily/ManualProductionImport.test.jsx",
+      "name": "reviews the complete Ricardo message including section quantities, sobras, ATR lots and named absences",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/daily/ManualProductionImport.test.jsx",
+      "name": "automatically registers the full report read from an image without treating section totals as another machine",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/daily/ManualProductionImport.test.jsx",
+      "name": "accepts the pasted zero-absence report and resets for another import after saving",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/daily/ManualProductionImport.test.jsx",
+      "name": "automatically registers a zero-absence image with its reported quantities and date",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/daily/ManualProductionImport.test.jsx",
+      "name": "reviews and corrects message quantities before filling the report",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/daily/ManualProductionImport.test.jsx",
+      "name": "loads a gallery photo into editable text and requires explicit review",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/daily/ManualProductionImport.test.jsx",
+      "name": "shows a recoverable image error and preserves a typed message",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/daily/ManualProductionImport.test.jsx",
+      "name": "rejects another date and clears the previous analysis after editing the message",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/daily/ManualProductionImport.test.jsx",
+      "name": "does not apply an OCR result after unmount or change of workspace",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/daily/ManualProductionImport.test.jsx",
+      "name": "automatically registers an image using its explicit date and shift and clears the importer on success",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/daily/ManualProductionImport.test.jsx",
+      "name": "keeps ambiguous image data for correction rather than silently choosing a date or shift",
+      "status": "passed"
+    },
+    {
+      "file": "src/components/daily/ManualProductionImport.test.jsx",
+      "name": "retains recognized values after a save error so the registration can be retried",
+      "status": "passed"
+    }
+  ]
+}

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import '@/styles/operations-reference.css';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabaseClient';
 import { KANBAN_STAGES } from '@/hooks/useTraceability';
@@ -40,6 +41,7 @@ const READING_STATUS_CONFIG = {
 
 export default function LotTimeline({ trace }) {
   const [selectedLotId, setSelectedLotId] = useState(null);
+  const [lotSearch, setLotSearch] = useState('');
   const [showAllReadings, setShowAllReadings] = useState(false);
   const selectedLot = trace.lots.data.find(l => l.id === selectedLotId);
   const workspace = getWorkspaceContext();
@@ -98,18 +100,19 @@ export default function LotTimeline({ trace }) {
   const visibleReadings = showAllReadings ? lotReadings : lotReadings.slice(0, 30);
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
+    <div className="lf-timeline-workspace">
       {/* ── Lista de lotes ───────────────────────────────────── */}
-      <div className="lg:col-span-1 space-y-2">
+      <div className="lf-timeline-catalog">
         <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider px-1">
           Selecionar Lote
         </h3>
-        <div className="space-y-1.5 max-h-[60vh] overflow-y-auto pr-1">
-          {trace.lots.data.map(lot => {
+        <input aria-label="Buscar lote ou cliente no histórico" value={lotSearch} onChange={event => setLotSearch(event.target.value)} placeholder="Buscar lote ou cliente…" /><div className="space-y-1.5 max-h-[60vh] overflow-y-auto pr-1">
+          {trace.lots.data.filter(lot => `${lot.lot_code || ''} ${lot.production_orders?.customer_name || lot.customer_name || ''}`.toLocaleLowerCase('pt-BR').includes(lotSearch.toLocaleLowerCase('pt-BR'))).map(lot => {
             const s = stageInfo(lot.current_stage);
             return (
               <button
                 key={lot.id}
+                aria-pressed={selectedLotId === lot.id}
                 onClick={() => { setSelectedLotId(lot.id); setShowAllReadings(false); }}
                 className={cn(
                   'w-full text-left px-4 py-3 rounded-xl border transition-all duration-150',
@@ -130,7 +133,7 @@ export default function LotTimeline({ trace }) {
       </div>
 
       {/* ── Timeline + Painel de Coleta ───────────────────────── */}
-      <div className="lg:col-span-2 space-y-4">
+      <div className="min-w-0 space-y-3">
         {!selectedLot ? (
           <div className="text-center py-20 text-muted-foreground border border-dashed border-border/40 rounded-2xl">
             <GitBranch className="w-8 h-8 mx-auto mb-3 opacity-40" />
@@ -172,45 +175,18 @@ export default function LotTimeline({ trace }) {
               ) : lotReadings.length === 0 ? (
                 <p className="p-5 text-sm text-muted-foreground text-center">Nenhuma coleta registrada para este lote.</p>
               ) : (
-                <div className="max-h-[45vh] overflow-y-auto divide-y divide-border/50">
-                  {visibleReadings.map((r) => {
-                    const sc = READING_STATUS_CONFIG[r.status] || READING_STATUS_CONFIG.pending_review;
-                    return (
-                      <div key={r.id} className="px-4 py-3 flex items-center gap-3 hover:bg-secondary/20 transition-colors">
-                        <div className={cn('w-2 h-2 rounded-full shrink-0', r.status === 'approved' ? 'bg-emerald-500' : r.status === 'rejected' ? 'bg-red-500' : 'bg-amber-500')} />
-                        <div className="min-w-0 flex-1">
-                          <p className="text-sm font-mono font-semibold truncate">{r.tag_value || '—'}</p>
-                          <p className="text-xs text-muted-foreground truncate">
-                            {r.step_name || '—'} · {r.cell_name || '—'} · {r.operator || '—'}
-                            {r.machine_name ? ` · ${r.machine_name}` : ''}
-                          </p>
-                        </div>
-                        <div className="text-right shrink-0">
-                          <span className={cn('text-xs font-semibold px-1.5 py-0.5 rounded-full', sc.bg, sc.color)}>
-                            {sc.label}
-                          </span>
-                          <p className="text-[11px] text-muted-foreground mt-0.5">
-                            {new Date(r.created_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
-                          </p>
-                        </div>
-                      </div>
-                    );
-                  })}
-                  {!showAllReadings && lotReadings.length > 30 && (
-                    <button
-                      onClick={() => setShowAllReadings(true)}
-                      className="w-full py-3 text-xs text-center text-muted-foreground hover:text-foreground hover:bg-secondary/30 transition-colors"
-                    >
-                      Exibir todas as {lotReadings.length} leituras ↓
-                    </button>
-                  )}
+                <div className="lf-timeline-readings max-h-[45vh]">
+                  <table aria-label="Leituras do lote"><thead><tr><th>#</th><th>Código da leitura</th><th>Etapa</th><th>Célula</th><th>Operador</th><th>Máquina</th><th>Resultado</th><th>Data e hora</th></tr></thead><tbody>
+                    {visibleReadings.map((r, index) => { const sc = READING_STATUS_CONFIG[r.status] || READING_STATUS_CONFIG.pending_review; return <tr key={r.id}><td>{index + 1}</td><td className="font-mono font-semibold">{r.tag_value || '—'}</td><td>{r.step_name || '—'}</td><td>{r.cell_name || '—'}</td><td>{r.operator || '—'}</td><td>{r.machine_name || '—'}</td><td><span className={cn('whitespace-nowrap rounded-full px-2 py-1 text-[10px] font-semibold', sc.bg, sc.color)}>{sc.label}</span></td><td className="whitespace-nowrap">{new Date(r.created_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</td></tr>; })}
+                  </tbody></table>
+                  {!showAllReadings && lotReadings.length > 30 && <button onClick={() => setShowAllReadings(true)} className="w-full py-3 text-xs font-semibold text-primary">Exibir todas as {lotReadings.length} leituras ↓</button>}
                 </div>
               )}
             </div>
 
             {/* ── Timeline de Eventos ───────────────────────── */}
-            <div className="space-y-2">
-              <h4 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider px-1">Linha do Tempo de Eventos</h4>
+            <div className="lf-timeline-events">
+              <h4>Linha do Tempo de Eventos</h4>
               {eventsLoading ? (
                 <div className="flex items-center gap-3 p-4 text-sm text-muted-foreground">
                   <RefreshCw className="w-4 h-4 animate-spin" /> Carregando eventos…

@@ -70,7 +70,7 @@ export default function KioskDashboard() {
   const needsWarningBanner = showBanner && displayMode === 'browser' && !isFullscreen;
 
   return (
-    <div className="relative w-screen h-screen flex flex-col bg-background text-foreground overflow-hidden select-none">
+    <div className="leoflow-workspace report-tv-shell relative w-screen h-screen flex flex-col bg-background text-foreground overflow-hidden select-none">
       {/* Banner Informativo Superior */}
       {needsWarningBanner && (
         <div className="flex items-center justify-between gap-3 px-4 py-2 bg-card border-b border-border text-muted-foreground text-sm shrink-0">
@@ -101,7 +101,7 @@ export default function KioskDashboard() {
       )}
 
       {/* Floating Kiosk Controls (Discretos e flutuantes para não poluir o layout) */}
-      <div className="absolute bottom-4 right-4 z-50 flex items-center gap-2 opacity-0 hover:opacity-100 focus-within:opacity-100 transition-opacity duration-300">
+      <div className="report-tv-toolbar">
         {!isFullscreen && isFullscreenSupported() && (
           <Button
             size="sm"
@@ -110,7 +110,7 @@ export default function KioskDashboard() {
             className="h-8 bg-card/85 border border-border hover:bg-secondary text-foreground rounded-lg text-xs gap-1.5 shadow-lg backdrop-blur"
             title="Entrar em Tela Cheia"
           >
-            <Maximize2 className="w-3.5 h-3.5" />
+            <Maximize2 className="w-3.5 h-3.5" />Tela cheia
           </Button>
         )}
         {isFullscreen && (
@@ -121,7 +121,7 @@ export default function KioskDashboard() {
             className="h-8 bg-card/85 border border-border hover:bg-secondary text-foreground rounded-lg text-xs gap-1.5 shadow-lg backdrop-blur"
             title="Sair de Tela Cheia"
           >
-            <Minimize2 className="w-3.5 h-3.5" />
+            <Minimize2 className="w-3.5 h-3.5" />Sair da tela cheia
           </Button>
         )}
         <Button
@@ -131,7 +131,7 @@ export default function KioskDashboard() {
           className="h-8 bg-card/85 border border-border hover:bg-secondary text-foreground rounded-lg text-xs gap-1.5 shadow-lg backdrop-blur"
           title="Atualizar Dados"
         >
-          <RefreshCw className="w-3.5 h-3.5" />
+          <RefreshCw className="w-3.5 h-3.5" />Atualizar
         </Button>
       </div>
 

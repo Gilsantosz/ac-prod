@@ -1,4 +1,5 @@
-import { useState, useMemo, useEffect } from 'react';
+import '@/components/users/adminDesignRevision.css';
+import { Fragment, useState, useMemo, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { cn } from '@/lib/utils';
 import { Card } from '@/components/ui/card';
@@ -102,7 +103,7 @@ export default function CellsAndGoals() {
   const [searchParams,setSearchParams]=useSearchParams();
   const linkedDate=searchParams.get('date');
   const validLinkedDate=/^\d{4}-\d{2}-\d{2}$/.test(linkedDate||'')&&!Number.isNaN(Date.parse(`${linkedDate}T12:00:00Z`));
-  const [activeTab, setActiveTab] = useState(searchParams.get('tab')==='goals'?'goals':'cells');
+  const [activeTab, setActiveTab] = useState(['goals', 'links'].includes(searchParams.get('tab')) ? searchParams.get('tab') : 'cells');
   const [date, setDate] = useState(validLinkedDate?linkedDate:todayStr());
   useEffect(()=>{if(searchParams.get('tab')==='goals')setActiveTab('goals');if(validLinkedDate)setDate(linkedDate);},[searchParams,linkedDate,validLinkedDate]);
 
@@ -137,7 +138,8 @@ export default function CellsAndGoals() {
 
   // Filtros e buscas
   const [cellSearch, setCellSearch] = useState('');
-  const [cellView, setCellView] = useState('cards');
+  const [cellView, setCellView] = useState('list');
+  const [expandedCells, setExpandedCells] = useState({});
   const [cellStatusFilter, setCellStatusFilter] = useState('all');
   const [machineSearch, setMachineSearch] = useState('');
 
@@ -609,7 +611,7 @@ export default function CellsAndGoals() {
   );
 
   return (
-    <div className="cells-goals-page">
+    <div className="cells-goals-page people-admin-cells">
       <header className="cells-page-header">
         <div className="flex min-w-0 items-center gap-4">
           <span className="cells-header-icon">
@@ -641,7 +643,7 @@ export default function CellsAndGoals() {
           </Button>
         </div>
       </header>
-      <PeopleCoverageSummary from={date} compact />
+
 
       <div
         className="cells-kpi-grid"
@@ -810,18 +812,18 @@ export default function CellsAndGoals() {
             <div className="overflow-x-auto rounded-2xl border border-border bg-card" role="region" aria-label="Lista de células" tabIndex={0}>
               <table className="w-full min-w-[760px] text-left text-sm">
                 <thead className="bg-secondary/50 text-xs text-muted-foreground"><tr>{['Célula / área','Situação','1º Turno','2º Turno','3º Turno','Postos','Metas','Ações'].map(label => <th key={label} className="p-3">{label}</th>)}</tr></thead>
-                <tbody>{filteredCells.map(c => <tr key={c.id} className="border-t border-border align-top">
-                  <td className="p-3"><span className="font-semibold">{c.name}</span>{c.description && <p className="mt-1 max-w-xs text-xs text-muted-foreground">{c.description}</p>}</td>
-                  <td className="p-3"><Status active={c.active !== false} /></td>
-                  {SHIFTS.map((shift,i) => <td key={shift} className="p-3 tabular-nums">{fmt(c[`hoursShift${i+1}`] ?? 8)}h</td>)}
-                  <td className="p-3">{machines.filter(m => cellKey(m.cell_name) === cellKey(c.name)).length}</td>
-                  <td className="p-3">{effectiveGoalsLoading ? '—' : effectiveGoals.filter(g => cellKey(g.cell_name || g.area_name) === cellKey(c.name)).length}</td>
-                  <td className="p-3"><div className="flex items-center gap-1">
-                    <Button variant="outline" size="sm" aria-label={`Detalhes de ${c.name}`} onClick={() => setDetailCell(c)}>Detalhes</Button>
-                    <IconAction disabled={!canEdit} label={`Editar célula ${c.name}`} onClick={() => { setEditingCell(c); setCellDialogOpen(true); }}><Pencil className="size-4" /></IconAction>
-                    <Switch aria-label={`Célula ${c.name} ativa`} checked={c.active !== false} disabled={!canEdit || mutationToggleCellActive.isPending} onCheckedChange={active => mutationToggleCellActive.mutate({id:c.id,active})} />
-                  </div></td>
-                </tr>)}</tbody>
+                <tbody>{filteredCells.map(c => {
+                  const cellMachines = machines.filter(m => cellKey(m.cell_name) === cellKey(c.name));
+                  const shownMachines = cellMachines.filter(m => !machineSearch.trim() || [m.name, m.station_name, m.metric_unit].some(value => String(value || '').toLowerCase().includes(machineSearch.trim().toLowerCase())));
+                  const expanded = expandedCells[c.id] ?? c.id === filteredCells[0]?.id;
+                  return <Fragment key={c.id}><tr className="border-t border-border align-top cell-expandable-row">
+                    <td className="p-3"><button className="cell-expand-control" type="button" aria-expanded={expanded} aria-controls={`cell-machines-${c.id}`} aria-label={`${expanded ? 'Recolher' : 'Expandir'} postos de ${c.name}`} onClick={() => setExpandedCells(current => ({ ...current, [c.id]: !expanded }))}><ChevronRight className={expanded ? 'size-4 rotate-90' : 'size-4'} /><CellIcon cell={c.name} className="size-8 rounded-lg" iconClassName="size-4" /><span><strong>{c.name}</strong>{c.description && <small>{c.description}</small>}</span></button></td>
+                    <td className="p-3"><Status active={c.active !== false} /></td>
+                    {SHIFTS.map((shift,i) => <td key={shift} className="p-3 tabular-nums">{fmt(c[`hoursShift${i+1}`] ?? 8)}h</td>)}
+                    <td className="p-3">{cellMachines.length}</td><td className="p-3">{effectiveGoalsLoading ? '—' : effectiveGoals.filter(g => cellKey(g.cell_name || g.area_name) === cellKey(c.name)).length}</td>
+                    <td className="p-3"><div className="flex items-center gap-1"><Button variant="outline" size="sm" aria-label={`Detalhes de ${c.name}`} onClick={() => setDetailCell(c)}>Detalhes</Button><IconAction disabled={!canEdit} label={`Editar célula ${c.name}`} onClick={() => { setEditingCell(c); setCellDialogOpen(true); }}><Pencil className="size-4" /></IconAction><IconAction disabled={!canEdit} label={`Excluir célula ${c.name}`} destructive onClick={() => { if (confirm(`Deseja realmente excluir a célula "${c.name}"? Isso pode impactar postos e metas associados.`)) mutationDeleteCell.mutate(c.id); }}><Trash2 className="size-4" /></IconAction><Switch aria-label={`Célula ${c.name} ativa`} checked={c.active !== false} disabled={!canEdit || mutationToggleCellActive.isPending} onCheckedChange={active => mutationToggleCellActive.mutate({id:c.id,active})} /></div></td>
+                  </tr>{expanded && <tr className="cell-machine-expansion"><td colSpan={8}><div id={`cell-machines-${c.id}`} className="cell-nested-machines"><header><span><Factory className="size-4" />Máquinas e postos · {c.name}</span><Button size="sm" variant="outline" disabled={!canEdit} aria-label={`Adicionar posto em ${c.name}`} onClick={() => openNewMachineDialog(c.name)}><Plus className="size-3.5" />Posto</Button></header>{!shownMachines.length ? <p className="p-3 text-xs text-muted-foreground">{cellMachines.length ? 'Nenhum posto corresponde à busca.' : 'Nenhum posto vinculado.'}</p> : shownMachines.map(machine => <div key={machine.id} className="cell-nested-machine-row"><span><strong>{machine.name}</strong><small>{machine.station_name || 'Sem estação'}</small></span><span>{getUnitLabel(normalizeProductionUnit(machine.metric_unit || 'peças'))}</span><Status active={machine.active !== false} machine /><Switch aria-label={`Posto ${machine.name} ativo em ${c.name}`} checked={machine.active !== false} disabled={!canEdit || mutationToggleMachineActive.isPending} onCheckedChange={active => mutationToggleMachineActive.mutate({ ...machine, active })} /><IconAction disabled={!canEdit} label={`Editar posto ${machine.name} em ${c.name}`} onClick={() => openEditMachineDialog(machine)}><Pencil className="size-4" /></IconAction><IconAction disabled={!canEdit} label={`Excluir posto ${machine.name} em ${c.name}`} destructive onClick={() => { if (confirm(`Deseja realmente excluir a máquina/posto "${machine.name}"?`)) mutationDeleteMachine.mutate(machine.id); }}><Trash2 className="size-4" /></IconAction></div>)}</div></td></tr>}</Fragment>;
+                })}</tbody>
               </table>
             </div>
           ) : (
@@ -1190,6 +1192,7 @@ export default function CellsAndGoals() {
               </Link>
             </Button>
           </div>
+          <div role="group" aria-label="Visualização dos vínculos" className="flex justify-end gap-2"><Button size="sm" variant={cellView === 'list' ? 'default' : 'outline'} aria-pressed={cellView === 'list'} onClick={() => setCellView('list')}><List className="size-4" />Lista</Button><Button size="sm" variant={cellView === 'cards' ? 'default' : 'outline'} aria-pressed={cellView === 'cards'} onClick={() => setCellView('cards')}><LayoutGrid className="size-4" />Cards</Button></div>
           {operatorsLoading || cellsLoading ? (
             <Loading label="Carregando operadores..." />
           ) : !activeCells.length && !operators.length ? (
@@ -1198,23 +1201,7 @@ export default function CellsAndGoals() {
               <p>Nenhuma célula ou operador cadastrado neste setor.</p>
             </div>
           ) : cellView === 'list' ? (
-            <div className="overflow-x-auto rounded-2xl border border-border bg-card" role="region" aria-label="Lista de células" tabIndex={0}>
-              <table className="w-full min-w-[760px] text-left text-sm">
-                <thead className="bg-secondary/50 text-xs text-muted-foreground"><tr>{['Célula / área','Situação','1º Turno','2º Turno','3º Turno','Postos','Metas','Ações'].map(label => <th key={label} className="p-3">{label}</th>)}</tr></thead>
-                <tbody>{filteredCells.map(c => <tr key={c.id} className="border-t border-border align-top">
-                  <td className="p-3"><span className="font-semibold">{c.name}</span>{c.description && <p className="mt-1 max-w-xs text-xs text-muted-foreground">{c.description}</p>}</td>
-                  <td className="p-3"><Status active={c.active !== false} /></td>
-                  {SHIFTS.map((shift,i) => <td key={shift} className="p-3 tabular-nums">{fmt(c[`hoursShift${i+1}`] ?? 8)}h</td>)}
-                  <td className="p-3">{machines.filter(m => cellKey(m.cell_name) === cellKey(c.name)).length}</td>
-                  <td className="p-3">{effectiveGoalsLoading ? '—' : effectiveGoals.filter(g => cellKey(g.cell_name || g.area_name) === cellKey(c.name)).length}</td>
-                  <td className="p-3"><div className="flex items-center gap-1">
-                    <Button variant="outline" size="sm" aria-label={`Detalhes de ${c.name}`} onClick={() => setDetailCell(c)}>Detalhes</Button>
-                    <IconAction disabled={!canEdit} label={`Editar célula ${c.name}`} onClick={() => { setEditingCell(c); setCellDialogOpen(true); }}><Pencil className="size-4" /></IconAction>
-                    <Switch aria-label={`Célula ${c.name} ativa`} checked={c.active !== false} disabled={!canEdit || mutationToggleCellActive.isPending} onCheckedChange={active => mutationToggleCellActive.mutate({id:c.id,active})} />
-                  </div></td>
-                </tr>)}</tbody>
-              </table>
-            </div>
+            <div className="overflow-x-auto rounded-xl border border-border bg-card" role="region" aria-label="Vínculos de operadores por célula" tabIndex={0}><table className="w-full min-w-[650px] text-left text-sm"><thead className="bg-secondary/50 text-xs text-muted-foreground"><tr>{['Célula', 'Operador', 'Turno', 'Situação'].map(label => <th key={label} className="p-3">{label}</th>)}</tr></thead><tbody>{Object.entries(operatorsByCell).flatMap(([cellName, ops]) => ops.length ? ops.map(op => <tr key={`${cellName}-${op.id}`} className="border-t border-border"><td className="p-3"><span className="flex items-center gap-2"><CellIcon cell={cellName} className="size-7 rounded-md" iconClassName="size-3.5" />{cellName}</span></td><td className="p-3"><strong>{op.name}</strong><small className="block text-muted-foreground">{op.corporate_id || op.login_name || 'Sem matrícula'}</small></td><td className="p-3"><ShiftLabel shift={op.shift} /></td><td className="p-3"><Status active={op.active !== false} /></td></tr>) : [<tr key={cellName} className="border-t border-border"><td className="p-3">{cellName}</td><td colSpan={3} className="p-3 text-muted-foreground">Nenhum operador vinculado.</td></tr>])}</tbody></table></div>
           ) : (
             <div className="cells-card-grid">
               {Object.entries(operatorsByCell).map(([cellName, ops]) => {
@@ -1354,6 +1341,8 @@ export default function CellsAndGoals() {
           )}
         </DialogContent>
       </Dialog>
+
+      <details className="user-sector-disclosure"><summary>Cobertura da equipe por célula</summary><PeopleCoverageSummary from={date} compact /></details>
 
       {/* DIÁLOGO MODAL: CADASTRAR/EDITAR CÉLULA */}
       <Dialog open={cellDialogOpen && canEdit} onOpenChange={setCellDialogOpen}>

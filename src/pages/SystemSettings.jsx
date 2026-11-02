@@ -20,8 +20,9 @@ import { SYSTEM_ROLE_OPTIONS } from '@/lib/roleProfiles';
 import {
   loadSystemSettings,
   saveSystemSettings,
+  DEFAULT_SYSTEM_SETTINGS,
 } from '@/lib/systemSettingsService';
-import PageHeader from '@/components/ui/PageHeader';
+import { ReferencePageHeader as PageHeader } from '@/components/design/ReferencePage';
 import Automations from '@/pages/Automations';
 import PeopleConfiguration from '@/components/people/PeopleConfiguration';
 import { Button } from '@/components/ui/button';
@@ -35,8 +36,9 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import '@/styles/settings-quality.css';
 
-const PANEL_CLASS = 'hover:translate-y-0';
+const PANEL_CLASS = 'reference-surface hover:translate-y-0';
 const SystemLogs = lazy(() => import('@/pages/SystemLogs'));
 const DownloadsBackups = lazy(() => import('@/pages/DownloadsBackups'));
 const IntegrityLogs = lazy(() => import('@/pages/IntegrityLogs'));
@@ -271,7 +273,7 @@ function AdminSettings({ embedded = false }) {
       {!embedded && (
         <PageHeader
           title="Configurações"
-          subtitle="Administração do sistema"
+          description="Administração do sistema"
           icon={Settings}
         />
       )}
@@ -309,8 +311,8 @@ function AdminSettings({ embedded = false }) {
         </Button>
       ) : (
         <form onSubmit={submit} noValidate className="space-y-6">
-          <div className="rounded-2xl border border-border bg-card p-5 sm:p-6">
-            <div className="flex items-start gap-3">
+          <details className="reference-session-help rounded-lg border border-border/60 bg-card px-4 py-2"><summary className="cursor-pointer text-xs font-semibold text-muted-foreground">Como funcionam as regras de sessão</summary>
+            <div className="mt-3 flex items-start gap-3">
               <ShieldCheck className="mt-0.5 h-6 w-6 shrink-0 text-primary" />
               <div className="space-y-2">
                 <h2 className="text-lg font-semibold">
@@ -333,7 +335,7 @@ function AdminSettings({ embedded = false }) {
                 </p>
               </div>
             </div>
-          </div>
+          </details>
 
           {missingCellIds.size > 0 && (
             <div className="space-y-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4">
@@ -357,7 +359,7 @@ function AdminSettings({ embedded = false }) {
             <Tabs defaultValue="general">
               <TabsList
                 aria-label="Tipos de configuração"
-                className="grid h-auto w-full grid-cols-2 gap-1 p-1 sm:grid-cols-4"
+                className="reference-settings-subtabs flex h-auto w-fit flex-wrap gap-1 p-1"
               >
                 <TabsTrigger value="general" className="py-2">
                   Geral
@@ -373,7 +375,7 @@ function AdminSettings({ embedded = false }) {
                 </TabsTrigger>
               </TabsList>
 
-              <TabsContent value="general" className="mt-5 space-y-5">
+              <TabsContent value="general" className="reference-settings-general mt-4 space-y-4">
                 <Card className={PANEL_CLASS}>
                   <CardHeader>
                     <CardTitle className="flex items-center gap-2">
@@ -431,19 +433,19 @@ function AdminSettings({ embedded = false }) {
                 </Card>
                 <Card className={PANEL_CLASS}>
                   <CardHeader>
-                    <CardTitle>Outras configurações básicas</CardTitle>
+                    <CardTitle>Acesso rápido</CardTitle>
                     <CardDescription>
                       Acesse os cadastros usados em todo o sistema.
                     </CardDescription>
                   </CardHeader>
-                  <CardContent className="grid gap-3 sm:grid-cols-3">
+                  <CardContent className="grid gap-3 md:grid-cols-3">
                     {[
                       {
                         to: '/celulas-metas',
-                        label: 'Células, máquinas e metas',
+                        label: 'Células, máquinas e metas', icon: Layers, description: 'Configure células de produção, máquinas e metas.',
                       },
-                      { to: '/usuarios', label: 'Usuários e permissões' },
-                      { to: '/operadores', label: 'Operadores e turnos' },
+                      { to: '/usuarios', label: 'Usuários e permissões', icon: ShieldCheck, description: 'Gerencie contas, perfis e acessos do sistema.' },
+                      { to: '/operadores', label: 'Operadores e turnos', icon: Clock3, description: 'Cadastre operadores, turnos e equipe de trabalho.' },
                     ].map((link) => (
                       <Button
                         key={link.to}
@@ -452,7 +454,7 @@ function AdminSettings({ embedded = false }) {
                         className="h-auto justify-between gap-2 whitespace-normal py-3 text-left"
                       >
                         <Link to={link.to}>
-                          {link.label}
+                          <span className="reference-quicklink-icon"><link.icon className="h-5 w-5" /></span><span className="min-w-0 flex-1"><strong className="block text-xs">{link.label}</strong><span className="mt-1 block text-[10px] font-normal text-muted-foreground">{link.description}</span></span>
                           <ArrowUpRight className="h-4 w-4 shrink-0" />
                         </Link>
                       </Button>
@@ -681,7 +683,7 @@ function AdminSettings({ embedded = false }) {
             </Tabs>
           </fieldset>
 
-          <div className="sticky bottom-3 flex flex-col gap-3 rounded-2xl border border-border bg-background/95 p-4 shadow-lg backdrop-blur sm:flex-row sm:items-center sm:justify-between">
+          <div className="reference-settings-footer flex flex-col gap-3 border-t border-border/60 py-4 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-sm text-muted-foreground">
               {dirty
                 ? 'Há alterações ainda não salvas.'
@@ -697,6 +699,7 @@ function AdminSettings({ embedded = false }) {
                 <RefreshCw className="mr-2 h-4 w-4" />
                 {dirty ? 'Descartar e recarregar' : 'Recarregar'}
               </Button>
+              <Button type="button" variant="outline" disabled={saving} onClick={() => edit({ default_timeout_minutes: DEFAULT_SYSTEM_SETTINGS.default_timeout_minutes, warning_seconds: DEFAULT_SYSTEM_SETTINGS.warning_seconds })}>Restaurar padrão</Button>
               <Button type="submit" disabled={!dirty || saving}>
                 {saving ? (
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -740,10 +743,10 @@ export default function SystemSettings() {
     );
   }
   return (
-    <div className="p-4 sm:p-6 lg:p-8 space-y-5">
+    <div className="reference-page reference-settings p-4 sm:p-6 lg:p-8 space-y-5">
       <PageHeader
         title="Configurações"
-        subtitle="Acesse as configurações, os logs e os backups autorizados para sua conta."
+        description="Acesse as configurações, os logs e os backups autorizados para sua conta."
         icon={Settings}
       />
       <Tabs
@@ -757,11 +760,11 @@ export default function SystemSettings() {
           })
         }
       >
-        <TabsList className="h-auto max-w-full flex-wrap justify-start gap-1">
+        <TabsList aria-label="Áreas de configuração" className="reference-settings-tabs h-auto w-full max-w-full flex-wrap justify-start gap-1">
           {isAdmin && <>
-            <TabsTrigger value="session">Acessos e sessões</TabsTrigger>
-            <TabsTrigger value="alerts">Alertas e automações</TabsTrigger>
-            <TabsTrigger value="people">Pessoas e capacidade</TabsTrigger>
+            <TabsTrigger value="session"><ShieldCheck className="mr-2 h-4 w-4" />Acessos e sessões</TabsTrigger>
+            <TabsTrigger value="alerts"><AlertCircle className="mr-2 h-4 w-4" />Alertas e automações</TabsTrigger>
+            <TabsTrigger value="people"><Layers className="mr-2 h-4 w-4" />Pessoas e capacidade</TabsTrigger>
           </>}
           {pages.map(page => <TabsTrigger key={page.path} value={page.settingsTab}>{page.label}</TabsTrigger>)}
         </TabsList>

@@ -1,3 +1,5 @@
+import { ReferencePage, ReferencePageHeader } from '@/components/design/ReferencePage';
+import '@/components/reports/referenceReports.css';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bot, CalendarClock, FileBarChart, FileClock, MailCheck, ScrollText, UsersRound } from 'lucide-react';
@@ -34,6 +36,7 @@ export default function AiOperations() {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState('ask');
   const [report, setReport] = useState(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const [emailOpen, setEmailOpen] = useState(false);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const canManage = hasUserPermission(user, 'schedule_reports');
@@ -47,7 +50,7 @@ export default function AiOperations() {
   const generateMutation = useMutation({
     mutationFn: (payload) => generateOperationalReport({ ...payload, user }),
     onSuccess: (generated) => {
-      setReport(generated);
+      setReport(generated); setPreviewOpen(true);
       queryClient.invalidateQueries({ queryKey: ['ai-report-jobs'] });
       toast.success('Relatório gerado com dados reais do período.');
     },
@@ -70,20 +73,17 @@ export default function AiOperations() {
 
   const metadata = metadataQuery.data || { cells: [], operators: [], managers: [] };
   return (
-    <IndustrialPageShell maxWidth="max-w-[1600px]">
-      <header className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-        <div><div className="flex items-center gap-2 text-xs font-bold uppercase text-emerald-700 dark:text-emerald-400"><Bot className="w-4 h-4" />Análise contextual e auditável</div><h1 className="text-3xl sm:text-4xl font-extrabold text-foreground mt-1">Leo Flow Copilot Industrial</h1><p className="text-sm text-muted-foreground mt-2 max-w-3xl">Converse sobre produção, qualidade e outros temas, investigue melhorias e mantenha os relatórios operacionais.</p></div>
-        {report && <Button variant="outline" onClick={() => setScheduleOpen(true)} disabled={!canManage} className="gap-2"><CalendarClock className="w-4 h-4" />Agendar relatório</Button>}
-      </header>
-      <IndustrialModeTabs items={tabs} value={tab} onChange={setTab} />
+    <ReferencePage className="report-ai-page">
+      <ReferencePageHeader eyebrow="Copilot Industrial" title={tab === 'request' ? previewOpen && report ? 'Prévia do relatório operacional' : 'Solicitar Relatório' : 'Leo Flow Copilot Industrial'} description="Converse sobre produção, investigue melhorias e prepare relatórios com os dados autorizados do sistema." icon={Bot} actions={<>{tab === 'request' && report && <Button variant="outline" onClick={() => setPreviewOpen(value => !value)}>{previewOpen ? 'Editar filtros do relatório' : 'Abrir relatório gerado'}</Button>}{report && <Button variant="outline" onClick={() => setScheduleOpen(true)} disabled={!canManage} className="gap-2"><CalendarClock className="w-4 h-4" />Agendar relatório</Button>}</>} />
+      <div className="report-ai-tabs"><IndustrialModeTabs items={tabs} value={tab} onChange={setTab} /></div>
       {tab === 'ask' && <AiConversationPanel key={user?.id} user={user} />}
-      {tab === 'request' && <div className="space-y-5"><AiReportRequestForm metadata={metadata} loading={generateMutation.isPending} onGenerate={generateMutation.mutate} /><AiReportPreview report={report} onExport={() => exportOperationalReport(report).catch((error) => toast.error(error.message))} onEmail={() => setEmailOpen(true)} /></div>}
+      {tab === 'request' && <div className="space-y-5"><div hidden={Boolean(previewOpen && report)}><AiReportRequestForm metadata={metadata} loading={generateMutation.isPending} onGenerate={generateMutation.mutate} /></div><div hidden={!previewOpen || !report}><AiReportPreview report={report} onExport={() => exportOperationalReport(report).catch((error) => toast.error(error.message))} onEmail={() => setEmailOpen(true)} /></div></div>}
       {tab === 'history' && <AiReportHistory items={historyQuery.data?.data} warning={historyQuery.data?.warning} />}
       {tab === 'deliveries' && <AiLogsPanel title="Envios de relatórios" items={deliveriesQuery.data?.data} warning={deliveriesQuery.data?.warning} />}
       {tab === 'managers' && <AiRecipientsManager items={recipientsQuery.data?.data} warning={recipientsQuery.data?.warning} />}
       {tab === 'logs' && <AiLogsPanel items={logsQuery.data?.data} warning={logsQuery.data?.warning} />}
       <AiEmailDialog open={emailOpen} onOpenChange={setEmailOpen} report={report} recipients={recipientsQuery.data?.data || []} onSend={emailMutation.mutate} sending={emailMutation.isPending} />
       <AiScheduleDialog open={scheduleOpen} onOpenChange={setScheduleOpen} report={report} recipients={recipientsQuery.data?.data || []} onSave={scheduleMutation.mutate} />
-    </IndustrialPageShell>
+    </ReferencePage>
   );
 }

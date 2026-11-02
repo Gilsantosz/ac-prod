@@ -28,6 +28,8 @@ export default function MesRuleSettings() {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('all');
   const [editor, setEditor] = useState(null);
+  const [editorRevision, setEditorRevision] = useState(0);
+  const [confirmedUpdate, setConfirmedUpdate] = useState(null);
   const [busy, setBusy] = useState(false);
   const [checking, setChecking] = useState(false);
   const kinds = Object.keys(MES_RULE_KINDS),
@@ -39,6 +41,8 @@ export default function MesRuleSettings() {
       stages.indexOf(a.stage) - stages.indexOf(b.stage) ||
       a.name.localeCompare(b.name, 'pt-BR')
   );
+  const selectedEditor = editor?.id ? rules.find(rule => rule.id === editor.id) || editor : editor || rules[0] || null;
+  const closeEditor = () => { setEditor(null); setConfirmedUpdate(null); setEditorRevision(value => value + 1); };
   const refresh = async () => {
     await queryClient.invalidateQueries({
       queryKey: ['mes-alert-configuration'],
@@ -71,7 +75,7 @@ export default function MesRuleSettings() {
         : supabase
             .from('mes_alert_rules')
             .insert({ ...payload, sector_id: scope.id });
-      const { data, error } = await query.select('id');
+      const { data, error } = await query.select('id, revision, active');
       if (error) throw error;
       if (data?.length !== 1)
         throw new Error(
@@ -82,13 +86,15 @@ export default function MesRuleSettings() {
       toast.success(
         form.active ? 'Regra salva e ativa' : 'Regra salva e pausada'
       );
+      return data[0];
     } finally {
       setBusy(false);
     }
   };
   const toggle = async (rule) => {
     try {
-      await save({ ...rule, active: !rule.active });
+      const updated = await save({ ...rule, active: !rule.active });
+      setConfirmedUpdate({ id: updated.id, previousRevision: rule.revision, revision: updated.revision, active: updated.active });
     } catch (err) {
       toast.error(err.message || 'Não foi possível alterar a regra.');
     }
@@ -216,92 +222,26 @@ export default function MesRuleSettings() {
           <option value="custom">Personalizadas</option>
         </select>
       </div>
-      <div className="grid gap-3 xl:grid-cols-2">
-        {rules
-          .filter(
-            (r) =>
-              (filter === 'all' ||
-                (filter === 'active' && r.active) ||
-                (filter === 'paused' && !r.active) ||
-                (filter === 'native' && r.native_key) ||
-                (filter === 'custom' && !r.native_key)) &&
-              `${r.name} ${MES_RULE_KINDS[r.kind]} ${describeMesRule(r)}`
-                .toLocaleLowerCase('pt-BR')
-                .includes(search.toLocaleLowerCase('pt-BR'))
-          )
-          .map((rule) => (
-            <div
-              key={rule.id}
-              className="rounded-2xl border border-border/60 bg-card p-4"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <h3 className="font-semibold">{rule.name}</h3>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {describeMesRule(rule)}
-                  </p>
-                </div>
-                <Badge variant={rule.active ? 'secondary' : 'outline'}>
-                  {rule.active ? 'Ativa' : 'Pausada'}
-                </Badge>
-              </div>
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border/50 pt-3">
-                <span className="text-xs text-muted-foreground">
-                  {rule.native_key ? 'Nativa' : 'Personalizada'} ·{' '}
-                  {MES_RULE_SEVERITIES[rule.severity]}
-                </span>
-                <div className="flex flex-wrap gap-1">
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={busy}
-                    onClick={() => setEditor(rule)}
-                    aria-label={`Editar ${rule.name}`}
-                  >
-                    <Pencil className="mr-1 h-3.5 w-3.5" />
-                    Editar
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={busy}
-                    onClick={() =>
-                      setEditor({
-                        ...rule,
-                        id: undefined,
-                        native_key: null,
-                        name: `${rule.name} (cópia)`,
-                        active: false,
-                      })
-                    }
-                    aria-label={`Duplicar ${rule.name}`}
-                  >
-                    <Copy className="h-3.5 w-3.5" />
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant={rule.active ? 'outline' : 'default'}
-                    disabled={busy}
-                    onClick={() => toggle(rule)}
-                    aria-label={`${rule.active ? 'Pausar' : 'Ativar'} ${rule.name}`}
-                  >
-                    {rule.active ? 'Pausar' : 'Ativar'}
-                  </Button>
-                </div>
-              </div>
-            </div>
-          ))}
-      </div>
-      {editor && (
+      <div className="reference-rules-workspace"><div className="reference-rule-list lf-reference-table-wrap" aria-label="Lista de regras MES"><table><thead><tr>{['Regra', 'Célula', 'Condição', 'Estado', 'Ações'].map(label => <th key={label} className="text-left">{label}</th>)}</tr></thead><tbody>
+        {rules.filter(rule => (filter === 'all' || (filter === 'active' && rule.active) || (filter === 'paused' && !rule.active) || (filter === 'native' && rule.native_key) || (filter === 'custom' && !rule.native_key)) && `${rule.name} ${MES_RULE_KINDS[rule.kind]} ${describeMesRule(rule)}`.toLocaleLowerCase('pt-BR').includes(search.toLocaleLowerCase('pt-BR'))).map(rule => <tr key={rule.id} className={`border-t border-border/50 ${selectedEditor?.id === rule.id ? 'bg-primary/5' : ''}`}>
+          <td><button type="button" disabled={busy} className="text-left text-xs font-semibold hover:text-primary" onClick={() => setEditor(rule)}>{rule.name}</button><p className="mt-1 text-[10px] text-muted-foreground">{rule.native_key ? 'Nativa' : 'Personalizada'} · {MES_RULE_SEVERITIES[rule.severity]}</p></td>
+          <td><Badge variant="outline">{rule.cell || 'Todas as aplicáveis'}</Badge></td><td className="max-w-xs text-xs text-muted-foreground">{describeMesRule(rule)}</td>
+          <td><Button size="sm" variant={rule.active ? 'outline' : 'default'} disabled={busy} onClick={() => toggle(rule)} aria-label={`${rule.active ? 'Pausar' : 'Ativar'} ${rule.name}`}>{rule.active ? 'Pausar' : 'Ativar'}</Button></td>
+          <td><div className="flex gap-1"><Button size="icon" variant="ghost" disabled={busy} aria-label={`Editar ${rule.name}`} onClick={() => setEditor(rule)}><Pencil className="h-4 w-4" /></Button><Button size="icon" variant="ghost" disabled={busy} aria-label={`Duplicar ${rule.name}`} onClick={() => setEditor({ ...rule, id: undefined, native_key: null, name: `${rule.name} (cópia)`, active: false })}><Copy className="h-4 w-4" /></Button></div></td>
+        </tr>)}
+      </tbody></table>
+      </div><aside className="min-w-0">{selectedEditor ? (
         <MesRuleEditor
-          key={editor.id || editor.name || 'new'}
-          rule={Object.keys(editor).length ? editor : null}
+          embedded
+          key={`${selectedEditor.id || selectedEditor.name || 'new'}:${editorRevision}`}
+          rule={Object.keys(selectedEditor).length ? selectedEditor : null}
           cells={scope.cells.map((c) => c.name)}
-          onClose={() => setEditor(null)}
+          onClose={closeEditor}
           onSave={save}
           busy={busy}
+          confirmedUpdate={confirmedUpdate}
         />
-      )}
+      ) : <section className="reference-surface reference-rule-placeholder"><BellRing className="h-9 w-9 text-primary" /><h3 className="font-bold">Configurar uma regra</h3><p className="text-sm text-muted-foreground">Selecione Editar na lista ou crie uma regra para ajustar condição, célula, prazo e gravidade.</p></section>}</aside></div>
     </div>
   );
 }

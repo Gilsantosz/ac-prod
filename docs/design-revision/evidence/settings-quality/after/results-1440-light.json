@@ -1,0 +1,195 @@
+{
+  "phase": "after",
+  "width": 1440,
+  "theme": "light",
+  "captures": [
+    {
+      "name": "settings-general",
+      "path": "docs/design-revision/evidence/settings-quality/after/settings-general-1440-light.png",
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "name": "settings-roles",
+      "path": "docs/design-revision/evidence/settings-quality/after/settings-roles-1440-light.png",
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "name": "settings-cells",
+      "path": "docs/design-revision/evidence/settings-quality/after/settings-cells-1440-light.png",
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "name": "settings-sectors",
+      "path": "docs/design-revision/evidence/settings-quality/after/settings-sectors-1440-light.png",
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "name": "system-logs",
+      "path": "docs/design-revision/evidence/settings-quality/after/system-logs-1440-light.png",
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "name": "system-logs-expanded",
+      "path": "docs/design-revision/evidence/settings-quality/after/system-logs-expanded-1440-light.png",
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "name": "integrity-logs",
+      "path": "docs/design-revision/evidence/settings-quality/after/integrity-logs-1440-light.png",
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "name": "backups-files",
+      "path": "docs/design-revision/evidence/settings-quality/after/backups-files-1440-light.png",
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "name": "backups-policies",
+      "path": "docs/design-revision/evidence/settings-quality/after/backups-policies-1440-light.png",
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "name": "backups-drive",
+      "path": "docs/design-revision/evidence/settings-quality/after/backups-drive-1440-light.png",
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "name": "automations-list",
+      "path": "docs/design-revision/evidence/settings-quality/after/automations-list-1440-light.png",
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "name": "automations-editor",
+      "path": "docs/design-revision/evidence/settings-quality/after/automations-editor-1440-light.png",
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "name": "automations-production",
+      "path": "docs/design-revision/evidence/settings-quality/after/automations-production-1440-light.png",
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "name": "quality-ncs",
+      "path": "docs/design-revision/evidence/settings-quality/after/quality-ncs-1440-light.png",
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "name": "quality-nc-expanded",
+      "path": "docs/design-revision/evidence/settings-quality/after/quality-nc-expanded-1440-light.png",
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "name": "quality-5w2h",
+      "path": "docs/design-revision/evidence/settings-quality/after/quality-5w2h-1440-light.png",
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "name": "quality-spc",
+      "path": "docs/design-revision/evidence/settings-quality/after/quality-spc-1440-light.png",
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "name": "quality-catalog",
+      "path": "docs/design-revision/evidence/settings-quality/after/quality-catalog-1440-light.png",
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "name": "alerts-dashboard",
+      "path": "docs/design-revision/evidence/settings-quality/after/alerts-dashboard-1440-light.png",
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "name": "alerts-center",
+      "path": "docs/design-revision/evidence/settings-quality/after/alerts-center-1440-light.png",
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "name": "occurrences",
+      "path": "docs/design-revision/evidence/settings-quality/after/occurrences-1440-light.png",
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "name": "gamification",
+      "path": "docs/design-revision/evidence/settings-quality/after/gamification-1440-light.png",
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "name": "reports-telegram",
+      "path": "docs/design-revision/evidence/settings-quality/after/reports-telegram-1440-light.png",
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "name": "reports-telegram-preview-dialog",
+      "path": "docs/design-revision/evidence/settings-quality/after/reports-telegram-preview-dialog-1440-light.png",
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "name": "reports-telegram-preview",
+      "path": "docs/design-revision/evidence/settings-quality/after/reports-telegram-preview-1440-light.png",
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "name": "reports-email",
+      "path": "docs/design-revision/evidence/settings-quality/after/reports-email-1440-light.png",
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "name": "reports-whatsapp",
+      "path": "docs/design-revision/evidence/settings-quality/after/reports-whatsapp-1440-light.png",
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "name": "reports-contacts",
+      "path": "docs/design-revision/evidence/settings-quality/after/reports-contacts-1440-light.png",
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "name": "reports-groups",
+      "path": "docs/design-revision/evidence/settings-quality/after/reports-groups-1440-light.png",
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "name": "reports-history",
+      "path": "docs/design-revision/evidence/settings-quality/after/reports-history-1440-light.png",
+      "width": 1440,
+      "scrollWidth": 1440
+    },
+    {
+      "name": "reports-diagnostics",
+      "path": "docs/design-revision/evidence/settings-quality/after/reports-diagnostics-1440-light.png",
+      "width": 1440,
+      "scrollWidth": 1440
+    }
+  ],
+  "blocked": [],
+  "errors": []
+}

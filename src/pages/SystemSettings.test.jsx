@@ -7,7 +7,7 @@ import { loadSystemSettings, saveSystemSettings } from '@/lib/systemSettingsServ
 
 const auth = vi.hoisted(() => ({ user: { id: 'admin-1', role: 'admin' }, isLoadingAuth: false }));
 vi.mock('@/lib/AuthContext', () => ({ useAuth: () => auth }));
-vi.mock('@/lib/systemSettingsService', () => ({ loadSystemSettings: vi.fn(), saveSystemSettings: vi.fn() }));
+vi.mock('@/lib/systemSettingsService', () => ({ loadSystemSettings: vi.fn(), saveSystemSettings: vi.fn(), DEFAULT_SYSTEM_SETTINGS: { default_timeout_minutes: 30, warning_seconds: 60 } }));
 vi.mock('@/pages/SystemLogs',()=>({default:()=> <p>Conteúdo de auditoria do sistema</p>}));
 vi.mock('@/pages/DownloadsBackups',()=>({default:()=> <p>Conteúdo dos backups e Drive</p>}));
 vi.mock('@/pages/IntegrityLogs',()=>({default:()=> <p>Conteúdo dos logs de integridade</p>}));
@@ -82,6 +82,20 @@ describe('Configurações do sistema', () => {
     await waitFor(() => expect(saveSystemSettings).toHaveBeenCalledWith(expect.objectContaining({ default_timeout_minutes: 45, role_timeouts: {}, version: 4 })));
     expect(await screen.findByText(/Configurações salvas/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Salvar configurações' })).toBeDisabled();
+  });
+
+  it('restaura apenas os valores gerais no rascunho e grava somente ao salvar', async () => {
+    loadSystemSettings.mockResolvedValueOnce({ ...initial, default_timeout_minutes: 45, warning_seconds: 90 });
+    renderWithProviders(<SystemSettings />);
+    expect(await screen.findByLabelText('Tempo sem atividade')).toHaveValue(45);
+    await userEvent.click(screen.getByRole('button', { name: 'Restaurar padrão' }));
+    expect(screen.getByLabelText('Tempo sem atividade')).toHaveValue(30);
+    expect(saveSystemSettings).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar configurações' }));
+    await waitFor(() => expect(saveSystemSettings).toHaveBeenCalledTimes(1));
+    expect(saveSystemSettings).toHaveBeenCalledWith(expect.objectContaining({
+      default_timeout_minutes: 30, warning_seconds: 60, role_timeouts: { operator: 10 }, version: 4,
+    }));
   });
 
   it('mantém a edição após conflito de versão e permite recarregar explicitamente', async () => {

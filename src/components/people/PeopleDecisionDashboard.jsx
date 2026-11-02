@@ -70,7 +70,7 @@ export default function PeopleDecisionDashboard({
       tab: "",
     });
   return (
-    <div className="space-y-5" aria-busy={loading}>
+    <div className={compact ? "people-analysis-summary" : "space-y-5"} aria-busy={loading}>
       <section aria-label="Visão rápida do cadastro">
         <div className="people-decision-section-title">
           <h2>{compact ? "Resumo do cadastro" : "O que está cadastrado"}</h2>

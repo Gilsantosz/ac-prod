@@ -5,12 +5,12 @@ export default function TvBrandHeading({ sectorName, cellName = 'all' }) {
   return (
     <div className="flex min-w-0 items-center gap-3" data-testid="tv-brand-heading">
       <LeoLogo size="md" />
-      <h1
+      <div className="report-tv-heading"><p>Painéis de Produtividade</p><h1
         aria-label={context ? `Leo Madeiras — ${context}` : 'Leo Madeiras'}
         className="min-w-0 break-words font-display text-2xl font-extrabold text-foreground sm:text-3xl"
       >
-        {context || 'Indicadores de produção'}
-      </h1>
+        Modo TV<span>{context || 'Indicadores de produção'}</span>
+      </h1></div>
     </div>
   );
 }

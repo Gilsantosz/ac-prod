@@ -4,7 +4,8 @@ import {
   Edit3, CheckCircle2, RefreshCw, Hash, User, FileText, Info, Building2,
   Layers, ShieldCheck, Check
 } from 'lucide-react';
-import PageHeader from '@/components/ui/PageHeader';
+import { ReferencePageHeader as PageHeader, ReferenceMetric, ReferencePanel } from '@/components/design/ReferencePage';
+import '@/components/reports/standbyOperations.css';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -171,63 +172,17 @@ export default function ManualProductionEntryPage() {
   const totalPartsToday = recentEntries.reduce((acc, curr) => acc + (Number(curr.quantity) || 0), 0);
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-6">
+    <div className="lf-reference-page standby-operation-page standby-manual">
       <PageHeader
         title="Baixas Manuais de Produção"
-        subtitle="Baixas quantitativas vinculadas obrigatoriamente a Lotes Gerais ativos, com atualização direta dos KPIs"
+        eyebrow="Apontamento MES" description="Baixas quantitativas vinculadas obrigatoriamente a Lotes Gerais ativos, com atualização direta dos KPIs"
         icon={Edit3}
       />
 
-      {/* Cards de Resumo dos KPIs do Dia */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <Card className="p-4 border-border/60 shadow-sm bg-card rounded-2xl flex items-center justify-between">
-          <div>
-            <p className="text-xs text-muted-foreground font-medium">Lançamentos Manuais Hoje</p>
-            <p className="text-2xl font-black text-foreground mt-0.5">{recentEntries.length}</p>
-          </div>
-          <div className="p-3 bg-emerald-500/10 rounded-xl text-emerald-600 dark:text-emerald-400">
-            <Edit3 className="w-5 h-5" />
-          </div>
-        </Card>
+      <div className="standby-manual-metrics"><ReferenceMetric label="Lançamentos manuais hoje" value={recentEntries.length} icon={Edit3} tone="blue" /><ReferenceMetric label="Peças registradas hoje" value={totalPartsToday.toLocaleString('pt-BR')} icon={CheckCircle2} tone="green" /><ReferenceMetric label="Lotes gerais disponíveis" value={availableLots.length} icon={Layers} tone="violet" /></div>
 
-        <Card className="p-4 border-border/60 shadow-sm bg-card rounded-2xl flex items-center justify-between">
-          <div>
-            <p className="text-xs text-muted-foreground font-medium">Volume Baixado Manualmente</p>
-            <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-0.5">
-              +{totalPartsToday.toLocaleString()} <span className="text-xs font-bold text-muted-foreground">peças</span>
-            </p>
-          </div>
-          <div className="p-3 bg-blue-500/10 rounded-xl text-blue-600 dark:text-blue-400">
-            <CheckCircle2 className="w-5 h-5" />
-          </div>
-        </Card>
-
-        <Card className="p-4 border-border/60 shadow-sm bg-card rounded-2xl flex items-center justify-between">
-          <div>
-            <p className="text-xs text-muted-foreground font-medium">Lotes Gerais Disponíveis</p>
-            <p className="text-2xl font-black text-amber-600 dark:text-amber-400 mt-0.5">{availableLots.length}</p>
-          </div>
-          <div className="p-3 bg-amber-500/10 rounded-xl text-amber-600 dark:text-amber-400">
-            <Layers className="w-5 h-5" />
-          </div>
-        </Card>
-      </div>
-
-      {/* Alerta de Proteção da Coleta Física por Scanner */}
-      <div className="p-4 rounded-2xl border border-blue-500/30 bg-blue-500/5 text-blue-900 dark:text-blue-200 text-xs flex items-start gap-3 leading-relaxed">
-        <ShieldCheck className="w-5 h-5 text-blue-600 shrink-0 mt-0.5" />
-        <div>
-          <p className="font-extrabold text-blue-800 dark:text-blue-300">
-            🔒 Proteção e Independência da Coleta Óptica por Scanner (RFID / Código de Barras):
-          </p>
-          <p className="mt-0.5">
-            Os cadastros e baixas manuais efetuados nesta página atualizam os gráficos de KPIs e Metas das Células <strong>sem alterar ou interferir nas regras de bipagem física individual por scanner</strong> da estação de Coleta.
-          </p>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <Card className="lg:col-span-2 border-border/60 shadow-sm rounded-2xl">
+      <div className="standby-manual-grid">
+            <Card className="standby-manual-form border-border/60 shadow-sm rounded-2xl">
               <CardHeader className="border-b border-border/40 pb-4">
                 <div className="flex items-center justify-between">
                   <CardTitle className="text-base font-bold text-foreground flex items-center gap-2">
@@ -257,7 +212,7 @@ export default function ManualProductionEntryPage() {
                         setGeneralLotCode(lot?.code || '');
                       }}
                     >
-                      <SelectTrigger className="rounded-xl h-10 text-xs font-medium bg-background/60">
+                      <SelectTrigger aria-label="Lote geral da baixa manual" className="rounded-xl h-10 text-xs font-medium bg-background/60">
                         <SelectValue placeholder="Selecione obrigatoriamente um lote ativo..." />
                       </SelectTrigger>
                       <SelectContent className="rounded-xl max-h-56">
@@ -285,7 +240,7 @@ export default function ManualProductionEntryPage() {
                           setQuantity('');
                         }}
                       >
-                        <SelectTrigger className="rounded-xl h-10 text-xs font-semibold bg-background/60">
+                        <SelectTrigger aria-label="Célula produtiva da baixa manual" className="rounded-xl h-10 text-xs font-semibold bg-background/60">
                           <SelectValue placeholder="Selecione a célula" />
                         </SelectTrigger>
                         <SelectContent className="rounded-xl">
@@ -301,7 +256,7 @@ export default function ManualProductionEntryPage() {
                         <Info className="w-3.5 h-3.5 text-blue-500" /> Turno de Trabalho
                       </Label>
                       <Select value={shift} onValueChange={setShift}>
-                        <SelectTrigger className="rounded-xl h-10 text-xs font-semibold bg-background/60">
+                        <SelectTrigger aria-label="Turno da baixa manual" className="rounded-xl h-10 text-xs font-semibold bg-background/60">
                           <SelectValue placeholder="Selecione o turno" />
                         </SelectTrigger>
                         <SelectContent className="rounded-xl">
@@ -319,6 +274,7 @@ export default function ManualProductionEntryPage() {
                       <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" /> Volume produzido em peças
                     </Label>
                     <Input
+                      aria-label="Volume produzido em peças"
                       type="number"
                       min="1"
                       max={remainingQuantity || undefined}
@@ -339,6 +295,7 @@ export default function ManualProductionEntryPage() {
                         <User className="w-3.5 h-3.5 text-amber-500" /> Operador / Responsável
                       </Label>
                       <Input
+                        aria-label="Operador responsável pela baixa"
                         value={operatorName}
                         onChange={(e) => setOperatorName(e.target.value)}
                         placeholder="Nome do operador"
@@ -351,6 +308,7 @@ export default function ManualProductionEntryPage() {
                         <FileText className="w-3.5 h-3.5 text-muted-foreground" /> Observações (Opcional)
                       </Label>
                       <Input
+                        aria-label="Observações da baixa manual"
                         value={notes}
                         onChange={(e) => setNotes(e.target.value)}
                         placeholder="Motivo ou nota do lançamento manual"
@@ -375,7 +333,7 @@ export default function ManualProductionEntryPage() {
                     <Button
                       type="submit"
                       disabled={submittingBaixa || !selectedLot}
-                      className="w-full h-11 bg-[#1A2238] hover:bg-[#111728] text-white font-extrabold rounded-xl shadow-md gap-2 text-sm"
+                      className="w-full h-11 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold rounded-lg gap-2 text-sm"
                     >
                       <Check className="w-4 h-4" />
                       {submittingBaixa ? 'Registrando Baixa Manual...' : 'Confirmar Baixa Manual e Atualizar KPIs'}
@@ -386,7 +344,7 @@ export default function ManualProductionEntryPage() {
             </Card>
 
             {/* Painel de Apoio das Regras */}
-            <div className="space-y-4">
+            <div className="standby-manual-summary space-y-4"><ReferencePanel title="Resumo da baixa" description="Confira o contexto antes de confirmar o lançamento."><dl className="standby-manual-preview"><div><dt>Lote geral</dt><dd>{selectedLot?.code || 'Selecione um lote ativo'}</dd></div><div><dt>Célula e turno</dt><dd>{selectedCell || '—'} · {shift}</dd></div><div><dt>Saldo disponível da etapa</dt><dd>{selectedLot?.stageProgress ? remainingQuantity.toLocaleString('pt-BR') : '—'} peças</dd></div><div><dt>Volume a registrar</dt><dd>{quantity || '—'} peças</dd></div><div><dt>Operador informado</dt><dd>{operatorName || '—'}</dd></div></dl><p className="mt-4 text-xs text-muted-foreground">O registro será confirmado somente pela ação de baixa.</p></ReferencePanel>
               <Card className="border-amber-500/30 bg-amber-500/5 shadow-sm rounded-2xl">
                 <CardHeader className="pb-2">
                   <CardTitle className="text-xs font-extrabold text-amber-700 dark:text-amber-300 flex items-center gap-2">
@@ -409,10 +367,9 @@ export default function ManualProductionEntryPage() {
                 </CardContent>
               </Card>
             </div>
-      </div>
 
       {/* ── Tabela de Histórico Unificado do Dia ──────────────────────── */}
-      <Card className="border-border/60 shadow-sm rounded-2xl overflow-hidden">
+      <Card className="standby-manual-history border-border/60 shadow-sm rounded-2xl overflow-hidden">
         <CardHeader className="border-b border-border/40 pb-3">
           <div className="flex items-center justify-between flex-wrap gap-2">
             <CardTitle className="text-base font-bold text-foreground flex items-center gap-2">
@@ -420,6 +377,7 @@ export default function ManualProductionEntryPage() {
             </CardTitle>
             <div className="flex items-center gap-2">
               <Input
+                aria-label="Filtrar histórico por lote, célula ou operador"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="Filtrar lote, célula ou operador..."
@@ -484,6 +442,20 @@ export default function ManualProductionEntryPage() {
           )}
         </CardContent>
       </Card>
+      </div>
+      {/* Alerta de Proteção da Coleta Física por Scanner */}
+      <div className="p-4 rounded-2xl border border-blue-500/30 bg-blue-500/5 text-blue-900 dark:text-blue-200 text-xs flex items-start gap-3 leading-relaxed">
+        <ShieldCheck className="w-5 h-5 text-blue-600 shrink-0 mt-0.5" />
+        <div>
+          <p className="font-extrabold text-blue-800 dark:text-blue-300">
+            🔒 Proteção e Independência da Coleta Óptica por Scanner (RFID / Código de Barras):
+          </p>
+          <p className="mt-0.5">
+            Os cadastros e baixas manuais efetuados nesta página atualizam os gráficos de KPIs e Metas das Células <strong>sem alterar ou interferir nas regras de bipagem física individual por scanner</strong> da estação de Coleta.
+          </p>
+        </div>
+      </div>
+
     </div>
   );
 }

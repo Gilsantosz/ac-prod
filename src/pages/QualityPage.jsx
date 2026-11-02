@@ -1,3 +1,5 @@
+import { ReferencePageHeader, ReferenceMetric } from '@/components/design/ReferencePage';
+import '@/styles/settings-quality.css';
 import GradientBarShape from '@/components/ui/GradientBarShape';
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -43,7 +45,7 @@ const SIX_M_COLORS = {
 
 function QualityKpiCard({ icon: Icon, label, value, helper, tone }) {
   return (
-    <div className="group relative overflow-hidden rounded-2xl border border-white/60 dark:border-white/10 bg-white/80 dark:bg-card/75 backdrop-blur-md p-4 shadow-[0_8px_30px_rgb(0,0,0,0.06)] dark:shadow-[0_8px_30px_rgb(0,0,0,0.25)] transition-all hover:-translate-y-0.5 hover:shadow-lg">
+    <div className="reference-quality-kpi relative overflow-hidden rounded-xl border border-border/60 bg-card p-4">
       <div className={`absolute inset-x-0 top-0 h-1 ${tone}`} />
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
@@ -64,6 +66,9 @@ export default function QualityPage() {
   const [activeTab, setActiveTab] = useState('pareto'); // 'pareto' | 'ncs' | 'spc' | 'catalog'
   const [timeRange, setTimeRange] = useState('7d'); // '7d' | 'today' | '30d' | 'month'
   const [selectedCell, setSelectedCell] = useState('all');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const invalidDates = Boolean(dateFrom && dateTo && dateFrom > dateTo);
   const [showFilterModal, setShowFilterModal] = useState(false);
   const [detailsModalState, setDetailsModalState] = useState({ open: false, chartType: null });
 
@@ -81,46 +86,45 @@ export default function QualityPage() {
     isLoading,
     refetch,
   } = useQuery({
-    queryKey: ['quality-metrics', timeRange, selectedCell],
+    queryKey: ['quality-metrics', timeRange, selectedCell, dateFrom, dateTo],
     queryFn: () => getQualityDashboardMetrics({
-      period: timeRange,
+      period: timeRange, dateFrom: dateFrom || null, dateTo: dateTo || null,
       cellName: selectedCell !== 'all' ? selectedCell : null
     }),
+    enabled: !invalidDates,
     refetchInterval: 20_000,
     staleTime: 10_000,
     retry: 1,
   });
 
+  const periodLabel = dateFrom || dateTo
+    ? `${metrics.period?.from || dateFrom || 'Início'} a ${metrics.period?.to || dateTo || 'Hoje'}`
+    : QUALITY_PERIOD_LABELS[timeRange];
+
   const qualityReport = useMemo(() => createQualityReportDefinition({
     metrics,
     filters: {
-      periodLabel: QUALITY_PERIOD_LABELS[timeRange],
+      periodLabel,
       cell: selectedCell,
     },
     generatedBy: user?.name || user?.email || '',
-  }), [metrics, selectedCell, timeRange, user?.email, user?.name]);
+  }), [metrics, selectedCell, periodLabel, user?.email, user?.name]);
 
   const openChartDetails = (chartType) => {
     setDetailsModalState({ open: true, chartType });
   };
 
   return (
-    <div className="p-4 md:p-6 space-y-6 max-w-[1600px] mx-auto">
+    <div className="reference-page reference-quality p-4 md:p-6 space-y-4 max-w-[1700px] mx-auto">
       {/* Cabeçalho Superior */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl md:text-2xl font-black text-foreground flex items-center gap-2 tracking-tight">
-            Qualidade
-          </h1>
-        </div>
-
+      <ReferencePageHeader eyebrow="Gestão da qualidade" title={activeTab === 'ncs' ? 'Não Conformidades & 5W2H' : activeTab === 'spc' ? 'Controle Estatístico' : 'Qualidade'} description="Indicadores, não conformidades e melhoria contínua por célula." icon={ShieldAlert} actions={
         <div className="flex flex-wrap items-center gap-2">
-          <PageInsightsButton title="Insights da Qualidade" contextLabel={`${QUALITY_PERIOD_LABELS[timeRange]} · ${selectedCell === 'all' ? 'Todas as células' : selectedCell}`} revision={`${timeRange}/${selectedCell}`} disabled={isLoading || metricsIsError} generate={() => qualityPageInsights(metrics)} />
+          <PageInsightsButton title="Insights da Qualidade" contextLabel={`${periodLabel} · ${selectedCell === 'all' ? 'Todas as células' : selectedCell}`} revision={`${timeRange}/${dateFrom}/${dateTo}/${selectedCell}`} disabled={isLoading || metricsIsError || invalidDates} generate={() => qualityPageInsights(metrics)} />
           {/* Seletor de Período */}
           <div className="relative">
             <select
               value={timeRange}
-              onChange={(e) => setTimeRange(e.target.value)}
+              onChange={(e) => { setTimeRange(e.target.value); setDateFrom(''); setDateTo(''); }}
               aria-label="Selecionar período do dashboard"
               className="h-10 pl-9 pr-8 bg-card border border-border/70 rounded-xl text-xs font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-amber-500/20 shadow-sm appearance-none cursor-pointer"
             >
@@ -133,6 +137,7 @@ export default function QualityPage() {
             <ChevronDown className="w-4 h-4 text-muted-foreground absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           </div>
 
+          <div className="flex min-w-0 items-center gap-1.5 rounded-lg border border-border/70 bg-card px-2"><input type="date" aria-label="Data inicial da qualidade" max={dateTo || undefined} value={dateFrom} onChange={event => setDateFrom(event.target.value)} className="h-9 min-w-0 max-w-[130px] bg-transparent text-xs" /><span className="text-xs text-muted-foreground">–</span><input type="date" aria-label="Data final da qualidade" min={dateFrom || undefined} value={dateTo} onChange={event => setDateTo(event.target.value)} className="h-9 min-w-0 max-w-[130px] bg-transparent text-xs" /></div>
           {/* Botão de Filtro */}
           <Button
             variant="outline"
@@ -146,7 +151,7 @@ export default function QualityPage() {
 
           <ExportReportMenu
             report={qualityReport}
-            disabled={isLoading || metricsIsError}
+            disabled={isLoading || metricsIsError || invalidDates}
             className="h-10 rounded-xl border-border/70 text-xs font-bold"
           />
 
@@ -155,15 +160,16 @@ export default function QualityPage() {
             variant="outline"
             size="sm"
             onClick={() => refetch()}
-            disabled={isFetching}
+            disabled={isFetching || invalidDates}
             className="h-10 rounded-xl border-border/70 text-xs font-bold flex items-center gap-1.5 shadow-sm"
           >
             <RefreshCw className={`w-4 h-4 ${isFetching ? 'animate-spin' : ''}`} />
             {isFetching ? 'Atualizando...' : 'Atualizar'}
           </Button>
         </div>
-      </div>
+      } />
 
+      {invalidDates && <p role="alert" className="text-sm text-destructive">A data final deve ser igual ou posterior à data inicial.</p>}
       {metricsIsError && (
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-rose-500/30 bg-rose-500/[0.04] p-5">
           <div className="flex items-start gap-3">
@@ -173,7 +179,7 @@ export default function QualityPage() {
               <p className="mt-1 text-xs text-muted-foreground">{metricsError?.message || 'Não foi possível consultar os dados.'}</p>
             </div>
           </div>
-          <Button type="button" variant="outline" size="sm" onClick={() => refetch()} className="rounded-xl gap-2">
+          <Button type="button" variant="outline" size="sm" disabled={invalidDates} onClick={() => refetch()} className="rounded-xl gap-2">
             <RefreshCw className="h-4 w-4" />
             Tentar novamente
           </Button>
@@ -181,7 +187,7 @@ export default function QualityPage() {
       )}
 
       {/* Cards Principais de Indicadores */}
-      {isLoading ? (
+      {activeTab === 'pareto' && (isLoading ? (
         <div className="flex items-center justify-center gap-2 rounded-2xl border border-border/60 bg-card py-10 text-sm text-muted-foreground">
           <Loader2 className="h-5 w-5 animate-spin text-primary" />
           Consolidando indicadores de Qualidade...
@@ -231,15 +237,15 @@ export default function QualityPage() {
             tone="bg-red-600"
           />
         </div>
-      )}
+      ))}
 
       {/* Navegação por Abas (Sub-header Pills) */}
-      <div className="flex p-1 bg-secondary/50 rounded-2xl border border-border/40 text-xs font-bold overflow-x-auto">
+      <div className="reference-quality-tabs flex p-1 bg-card rounded-lg border border-border/60 text-xs font-bold overflow-x-auto">
         <button
           type="button"
           onClick={() => setActiveTab('pareto')}
           className={`px-4 py-2.5 rounded-xl transition-colors flex items-center gap-2 whitespace-nowrap ${
-            activeTab === 'pareto' ? 'bg-background shadow text-amber-600 dark:text-amber-400 font-extrabold' : 'text-muted-foreground hover:bg-background/40'
+            activeTab === 'pareto' ? 'bg-primary text-primary-foreground font-bold' : 'text-muted-foreground hover:bg-background/40'
           }`}
         >
           <BarChart3 className="w-4 h-4" />
@@ -250,7 +256,7 @@ export default function QualityPage() {
           type="button"
           onClick={() => setActiveTab('ncs')}
           className={`px-4 py-2.5 rounded-xl transition-colors flex items-center gap-2 whitespace-nowrap ${
-            activeTab === 'ncs' ? 'bg-background shadow text-amber-600 dark:text-amber-400 font-extrabold' : 'text-muted-foreground hover:bg-background/40'
+            activeTab === 'ncs' ? 'bg-primary text-primary-foreground font-bold' : 'text-muted-foreground hover:bg-background/40'
           }`}
         >
           <ShieldAlert className="w-4 h-4" />
@@ -261,7 +267,7 @@ export default function QualityPage() {
           type="button"
           onClick={() => setActiveTab('spc')}
           className={`px-4 py-2.5 rounded-xl transition-colors flex items-center gap-2 whitespace-nowrap ${
-            activeTab === 'spc' ? 'bg-background shadow text-amber-600 dark:text-amber-400 font-extrabold' : 'text-muted-foreground hover:bg-background/40'
+            activeTab === 'spc' ? 'bg-primary text-primary-foreground font-bold' : 'text-muted-foreground hover:bg-background/40'
           }`}
         >
           <Activity className="w-4 h-4" />
@@ -272,7 +278,7 @@ export default function QualityPage() {
           type="button"
           onClick={() => setActiveTab('catalog')}
           className={`px-4 py-2.5 rounded-xl transition-colors flex items-center gap-2 whitespace-nowrap ${
-            activeTab === 'catalog' ? 'bg-background shadow text-amber-600 dark:text-amber-400 font-extrabold' : 'text-muted-foreground hover:bg-background/40'
+            activeTab === 'catalog' ? 'bg-primary text-primary-foreground font-bold' : 'text-muted-foreground hover:bg-background/40'
           }`}
         >
           <Layers className="w-4 h-4" />
@@ -515,10 +521,16 @@ export default function QualityPage() {
 
       {/* Conteúdo da Aba 2: NÃO CONFORMIDADES & 5W2H */}
       {activeTab === 'ncs' && (
-        <NonconformitiesListTab userPermissions={userPermissions} />
+        <NonconformitiesListTab userPermissions={userPermissions} dateFrom={dateFrom} dateTo={dateTo} />
       )}
 
-      {/* Conteúdo da Aba 3: CONTROLE ESTATÍSTICO DE PROCESSO (SPC) */}
+      {/* Controle estatístico: todos os valores provêm das amostras confirmadas. */}
+      {activeTab === 'spc' && <div className="lf-reference-metrics">
+        <ReferenceMetric icon={ClipboardList} label="Total inspecionado" value={metrics.pChartData?.reduce((sum, row) => sum + Number(row.sampleSize || 0), 0).toLocaleString('pt-BR') ?? '—'} caption="Unidades no período selecionado" />
+        <ReferenceMetric icon={Factory} label="Total rejeitado" value={metrics.pChartData?.reduce((sum, row) => sum + Number(row.rejected || 0), 0).toLocaleString('pt-BR') ?? '—'} caption="Unidades rejeitadas no período" tone="cyan" />
+        <ReferenceMetric icon={TrendingDown} label="Proporção média" value={metrics.pChartData?.length ? `${(Number(metrics.pChartData[0].pBar) * 100).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%` : '—'} caption="Linha central p̄" tone="amber" />
+        <ReferenceMetric icon={AlertOctagon} label="Fora dos limites" value={metrics.pChartData?.filter(row => Number(row.p) > Number(row.ucl) || Number(row.p) < Number(row.lcl)).length ?? '—'} caption="Pontos abaixo do LIC ou acima do LSC" tone="rose" />
+      </div>}
       {activeTab === 'spc' && (
         <div className="rounded-2xl border border-white/60 dark:border-white/10 bg-white/80 dark:bg-card/75 backdrop-blur-md p-5 sm:p-6 space-y-4 shadow-[0_8px_30px_rgb(0,0,0,0.06)] dark:shadow-[0_8px_30px_rgb(0,0,0,0.25)] transition-all">
           <div>

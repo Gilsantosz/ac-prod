@@ -1,0 +1,9 @@
+{
+  "phase": "before",
+  "width": 390,
+  "theme": "dark",
+  "synthetic_component_harness": true,
+  "public_routes_remain_in_standby": true,
+  "writes": [],
+  "errors": []
+}

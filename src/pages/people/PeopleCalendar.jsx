@@ -98,21 +98,15 @@ function CalendarPage() {
       title="Calendário de pessoas"
       description="Visualize o ano, os próximos doze meses ou um mês. Planejamento e lançamentos aprovados permanecem distintos."
       icon={CalendarDays}
-      workspace={workspace}
-    >
-      <PeopleFilters
+      filters={<PeopleFilters
         filters={filters}
         cells={getWorkspaceContext()?.cells || []}
         annual
-      />
-      <PeoplePanel title={`Conflitos de férias · ${conflicts.length}`} description="Pessoas da mesma célula e turno com períodos sobrepostos. Confira a cobertura antes de aprovar.">
-        <PeopleTable rows={conflicts} columns={[
-          { key: 'names', label: 'Colaboradores' }, { key: 'cell', label: 'Célula' }, { key: 'shift', label: 'Turno' },
-          { key: 'start', label: 'Coincidência', render: row => `${civilDate(row.start)} a ${civilDate(row.end)}` },
-          { key: 'stage', label: 'Etapas' },
-        ]} empty="Nenhum conflito de férias nesta equipe e período." />
-      </PeoplePanel>
-      <div className="flex items-center gap-3"><Button variant="outline" onClick={() => { const today = civilToday(); filters.setFilter('year', today.slice(0, 4)); setMonth(today.slice(5, 7)); setView('month'); }}>Hoje · {civilDate(civilToday())}</Button><span className="text-xs text-muted-foreground">O dia atual aparece contornado no calendário.</span></div>
+      />}
+      workspace={workspace}
+    >
+
+      <div className="people-calendar-toolbar flex flex-wrap items-center gap-3"><Button variant="outline" onClick={() => { const today = civilToday(); filters.setFilter('year', today.slice(0, 4)); setMonth(today.slice(5, 7)); setView('month'); }}>Hoje · {civilDate(civilToday())}</Button><span className="text-xs text-muted-foreground">O dia atual aparece contornado no calendário.</span></div>
       <div
         role="tablist"
         aria-label="Visão do calendário"
@@ -300,6 +294,15 @@ function CalendarPage() {
         </div>
       )}
 
+      <details className="people-secondary-section"><summary>Conflitos de férias · {conflicts.length} coincidências no período</summary>
+      <PeoplePanel title={`Conflitos de férias · ${conflicts.length}`} description="Pessoas da mesma célula e turno com períodos sobrepostos. Confira a cobertura antes de aprovar.">
+        <PeopleTable rows={conflicts} columns={[
+          { key: 'names', label: 'Colaboradores' }, { key: 'cell', label: 'Célula' }, { key: 'shift', label: 'Turno' },
+          { key: 'start', label: 'Coincidência', render: row => `${civilDate(row.start)} a ${civilDate(row.end)}` },
+          { key: 'stage', label: 'Etapas' },
+        ]} empty="Nenhum conflito de férias nesta equipe e período." />
+      </PeoplePanel>
+      </details>
       {selectedDay && (
         <Dialog
           open

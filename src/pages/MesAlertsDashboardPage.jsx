@@ -1,3 +1,4 @@
+import '@/styles/settings-quality.css';
 import { useEffect, useMemo, useState } from 'react';
 import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
 import { useAuth } from '@/lib/AuthContext';
@@ -29,7 +30,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import PageHeader from '@/components/ui/PageHeader';
+import { ReferencePageHeader as PageHeader } from '@/components/design/ReferencePage';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -302,11 +303,11 @@ export default function MesAlertsDashboardPage() {
   };
 
   return (
-    <div className="mx-auto max-w-[1700px] space-y-6 p-4 sm:p-6 lg:p-8">
+    <div className="reference-page reference-alert-dashboard mx-auto max-w-[1700px] space-y-4 p-4 sm:p-6 lg:p-8">
       <div className="flex flex-col justify-between gap-4 xl:flex-row xl:items-end">
         <PageHeader
           title="Dashboard de Alertas MES"
-          subtitle="Visão executiva e interativa dos alertas ativos, críticos e resolvidos do chão de fábrica."
+          description="Visão executiva e interativa dos alertas ativos, críticos e resolvidos do chão de fábrica."
           icon={BarChart3}
         />
         <div className="flex flex-wrap gap-2">
@@ -392,10 +393,8 @@ export default function MesAlertsDashboardPage() {
               select={(alert) => alert.resolved === true}
               onOpen={openScope}
             />
-          </div>
 
-          <div className="grid grid-cols-1 gap-6 xl:grid-cols-5">
-            <Card className="border-border/60 p-5 xl:col-span-3">
+            <Card className="border-border/60 p-4">
               <div className="mb-4 flex items-start justify-between gap-3">
                 <div>
                   <h2 className="text-sm font-extrabold text-foreground">Alertas ativos por tipo</h2>
@@ -403,7 +402,7 @@ export default function MesAlertsDashboardPage() {
                 </div>
                 <Badge variant="outline" className="gap-1 text-[10px]"><Filter className="h-3 w-3" /> Interativo</Badge>
               </div>
-              <div className="h-80">
+              <div className="h-56">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={dashboard.byType} margin={{ top: 8, right: 16, bottom: 0, left: -18 }}>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} className="stroke-border/60" />
@@ -424,12 +423,12 @@ export default function MesAlertsDashboardPage() {
               </div>
             </Card>
 
-            <Card className="border-border/60 p-5 xl:col-span-2">
+            <Card className="border-border/60 p-4">
               <div className="mb-4">
                 <h2 className="text-sm font-extrabold text-foreground">Situação dos alertas</h2>
                 <p className="mt-1 text-xs text-muted-foreground">Clique na fatia para ver ativos ou resolvidos.</p>
               </div>
-              <div className="h-80">
+              <div className="h-56">
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
                     <Pie
@@ -468,8 +467,8 @@ export default function MesAlertsDashboardPage() {
             </Card>
           </div>
 
-          <div className="grid grid-cols-1 gap-6 xl:grid-cols-5">
-            <Card className="border-border/60 p-5 xl:col-span-2">
+          <div className="reference-alert-charts grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+            <Card className="border-border/60 p-4">
               <div className="mb-4">
                 <h2 className="text-sm font-extrabold text-foreground">Células com mais alertas</h2>
                 <p className="mt-1 text-xs text-muted-foreground">Use para enxergar onde o fluxo produtivo está prendendo.</p>
@@ -497,7 +496,7 @@ export default function MesAlertsDashboardPage() {
               </div>
             </Card>
 
-            <Card className="border-border/60 p-5 xl:col-span-3">
+            <Card className="border-border/60 p-4">
               <div className="mb-4 flex items-start justify-between gap-3">
                 <div>
                   <h2 className="text-sm font-extrabold text-foreground">Evolução dos alertas</h2>
@@ -505,7 +504,7 @@ export default function MesAlertsDashboardPage() {
                 </div>
                 <Badge variant="outline" className="gap-1 text-[10px]"><Clock3 className="h-3 w-3" /> 14 dias · Brasília</Badge>
               </div>
-              <div className="h-80">
+              <div className="h-56">
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={dashboard.trend} margin={{ top: 8, right: 16, bottom: 0, left: -18 }} onClick={(entry) => openChartScope(entry, 'Dia')}>
                     <defs>
@@ -541,11 +540,7 @@ export default function MesAlertsDashboardPage() {
             </div>
             {facetsError && <p role="alert">Os filtros disponíveis não puderam ser atualizados.</p>}
             {latestError ? <p role="alert">Falha ao consultar os últimos alertas. Clique em Atualizar.</p> : latestPending ? <p>Carregando últimos alertas…</p> : !latestPage?.alerts.length && <p className="py-8 text-center text-sm text-muted-foreground">Nenhum alerta encontrado para os filtros selecionados.</p>}
-            <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
-              {(latestError ? [] : latestPage?.alerts || []).slice(0, 8).map((alert) => (
-                <AlertCard key={alert.id || getAlertSignature(alert)} alert={alert} onOpen={setDetailAlert} />
-              ))}
-            </div>
+            <div className="lf-reference-table-wrap"><table aria-label="Últimos alertas MES"><thead><tr>{['Alerta / origem', 'Célula', 'Gravidade', 'Situação', 'Data', 'Ações'].map(label => <th key={label} className="text-left">{label}</th>)}</tr></thead><tbody>{(latestError ? [] : latestPage?.alerts || []).slice(0, 8).map(alert => <tr key={alert.id || getAlertSignature(alert)} className="border-t border-border/50"><td><p className="font-semibold">{getAlertTypeLabel(alertKind(alert))}</p><p className="max-w-md text-xs text-muted-foreground">{formatAlertMessage(alert.message) || 'Alerta operacional sem mensagem detalhada.'}</p><span className="text-[10px] text-muted-foreground">{getAlertSignature(alert)}</span></td><td>{getStageDisplayName(alert.cell)}</td><td><Badge variant="outline" className={getSeverityBadgeClass(alert.severity)}>{getSeverityLabel(alert.severity)}</Badge></td><td><Badge variant="outline">{isActiveAlert(alert) ? 'Ativo' : 'Resolvido'}</Badge></td><td className="whitespace-nowrap">{getAlertDate(alert) || 'Sem data'}</td><td><Button size="sm" variant="outline" onClick={() => setDetailAlert(alert)}>Detalhes</Button></td></tr>)}</tbody></table></div>
           </Card>
         </>
       )}

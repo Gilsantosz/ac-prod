@@ -1,3 +1,5 @@
+import { ReferencePageHeader } from '@/components/design/ReferencePage';
+import '@/styles/settings-quality.css';
 import { useMemo, useState } from 'react';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
@@ -30,22 +32,8 @@ export default function Gamification() {
     [],
   );
   return (
-    <div className="gamification-page mx-auto max-w-[1400px] space-y-5 p-4 text-foreground sm:p-6 lg:p-8">
-      <div className="gamification-heading flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-4">
-          <div className="gamification-title-icon flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl">
-            <Trophy className="h-7 w-7 text-amber-600 dark:text-amber-300" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
-              Gamificação
-            </h1>
-            <p className="mt-2 text-xs text-muted-foreground sm:text-sm">
-              Produção por célula e participantes, metas vigentes, pontos e
-              conquistas.
-            </p>
-          </div>
-        </div>
+    <div className="reference-page reference-gamification gamification-page mx-auto max-w-[1700px] space-y-5 p-4 text-foreground sm:p-6 lg:p-8">
+      <ReferencePageHeader eyebrow="Desempenho e reconhecimento" title="Gamificação" description="Produção por célula e participantes, metas vigentes, pontos e conquistas." icon={Trophy} filters={
         <div className="min-w-[190px] space-y-1.5">
           <label
             htmlFor="gamification-month"
@@ -73,9 +61,9 @@ export default function Gamification() {
             </SelectContent>
           </Select>
         </div>
-      </div>
-      <ProductionLeaderboard month={month} />
-      <GoalRanking month={month} />
+      } />
+      <section className="reference-gamification-production"><ProductionLeaderboard month={month} /></section>
+      <section className="reference-gamification-goals"><GoalRanking month={month} /></section>
     </div>
   );
 }

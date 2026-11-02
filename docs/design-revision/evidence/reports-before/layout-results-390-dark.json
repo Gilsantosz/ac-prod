@@ -1,0 +1,10 @@
+{
+  "phase": "before",
+  "width": 390,
+  "theme": "dark",
+  "screenshots": [
+    "dashboard-layout"
+  ],
+  "errors": [],
+  "business_writes": []
+}

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -18,7 +18,7 @@ import {
 } from '@/lib/mesAlertConfiguration';
 import { canonicalProductionStage } from '@/lib/productionStagePolicyService';
 
-export default function MesRuleEditor({ rule, cells, onClose, onSave, busy }) {
+export default function MesRuleEditor({ rule, cells, onClose, onSave, busy, embedded = false, confirmedUpdate = null }) {
   const [form, setForm] = useState(
     rule || {
       name: '',
@@ -34,6 +34,14 @@ export default function MesRuleEditor({ rule, cells, onClose, onSave, busy }) {
       active: true,
     }
   );
+  useEffect(() => {
+    if (!confirmedUpdate) return;
+    // Only our own successful toggle may advance the draft's optimistic version.
+    // Other refreshed revisions must still produce a conflict when the draft saves.
+    setForm(current => current.id === confirmedUpdate.id && current.revision === confirmedUpdate.previousRevision
+      ? { ...current, revision: confirmedUpdate.revision, active: confirmedUpdate.active }
+      : current);
+  }, [confirmedUpdate]);
   const [error, setError] = useState('');
   const wholeSector = ['late_lot', 'blocked_lot'].includes(form.kind);
   const applicableCells = cells.filter((cell) => {
@@ -131,22 +139,12 @@ export default function MesRuleEditor({ rule, cells, onClose, onSave, busy }) {
       setError(err.message || 'Não foi possível salvar a regra.');
     }
   }
-  return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open && !busy) onClose();
-      }}
-    >
-      <DialogContent className="max-w-xl max-h-[90dvh] overflow-y-auto">
-        <DialogTitle>
-          {rule?.id ? 'Editar regra' : 'Nova regra de alerta'}
-        </DialogTitle>
-        <DialogDescription>
-          {rule?.native_key
-            ? 'Regra nativa: ajuste o prazo, a gravidade ou a ativação.'
-            : 'Escolha uma condição do MES e personalize seus limites. A regra vale somente para o setor selecionado.'}
-        </DialogDescription>
+  const Heading = embedded ? 'h3' : DialogTitle;
+  const Description = embedded ? 'p' : DialogDescription;
+  const Footer = embedded ? 'div' : DialogFooter;
+  const content = <>
+        <Heading className="text-base font-bold">{rule?.id ? 'Editar regra' : 'Nova regra de alerta'}</Heading>
+        <Description className="text-xs text-muted-foreground">{rule?.native_key ? 'Regra nativa: ajuste o prazo, a gravidade ou a ativação.' : 'Escolha uma condição do MES e personalize seus limites. A regra vale somente para o setor selecionado.'}</Description>
         <form onSubmit={submit} className="space-y-4">
           <div className="space-y-1.5">
             <Label htmlFor="mes-name">Nome da regra</Label>
@@ -231,7 +229,7 @@ export default function MesRuleEditor({ rule, cells, onClose, onSave, busy }) {
               {error}
             </p>
           )}
-          <DialogFooter>
+          <Footer className="flex flex-wrap justify-end gap-2">
             <Button
               type="button"
               variant="outline"
@@ -243,9 +241,9 @@ export default function MesRuleEditor({ rule, cells, onClose, onSave, busy }) {
             <Button type="submit" disabled={busy}>
               {busy ? 'Salvando…' : 'Salvar regra'}
             </Button>
-          </DialogFooter>
+          </Footer>
         </form>
-      </DialogContent>
-    </Dialog>
-  );
+  </>;
+  if (embedded) return <section className="reference-rule-editor reference-surface space-y-4" aria-label="Editor da regra MES">{content}</section>;
+  return <Dialog open onOpenChange={open => { if (!open && !busy) onClose(); }}><DialogContent className="max-w-xl max-h-[90dvh] overflow-y-auto">{content}</DialogContent></Dialog>;
 }

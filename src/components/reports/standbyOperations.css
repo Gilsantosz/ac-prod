@@ -1,0 +1,27 @@
+/* Dedicated operational components. Public standby routing is configured separately. */
+.lf-reference-page.standby-operation-page { padding:20px; gap:16px; }
+.standby-operation-tabs { display:flex; flex-wrap:wrap; gap:5px; padding:4px; border:1px solid hsl(var(--border)); border-radius:9px; background:hsl(var(--card)); }
+.standby-operation-tabs button { min-height:32px; height:auto; border-radius:6px; padding:7px 12px; font-size:11px; font-weight:600; }
+.standby-operation-grid { display:grid; grid-template-columns:minmax(0,.9fr) minmax(0,1.5fr) minmax(0,1fr); gap:16px; align-items:start; }
+.standby-operation-grid >div { min-width:0; }
+.standby-operation-queue,.standby-operation-checklist { padding:14px; border:1px solid hsl(var(--border)); border-radius:11px; background:hsl(var(--card)); }
+.standby-operation-grid :is(h2,h3,h4) { letter-spacing:0; }
+.standby-operation-grid h3 { font-size:12px; text-transform:none; color:hsl(var(--foreground)); }
+.standby-operation-page :is(button,input,select) { border-radius:8px; }
+.standby-operation-context { padding:12px; border:1px solid hsl(var(--border)); border-radius:10px; background:hsl(var(--card)); }
+.standby-operation-context summary { cursor:pointer; font-size:12px; font-weight:600; color:hsl(var(--muted-foreground)); }
+.standby-operation-context >p { margin-top:12px; font-size:11px; color:hsl(var(--muted-foreground)); }
+.standby-operation-metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:10px; padding-top:12px; }
+.standby-manual-metrics { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
+.standby-manual-grid { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,.8fr) minmax(0,1.25fr); gap:16px; align-items:start; }
+.standby-manual-grid >* { min-width:0; }
+.standby-manual-grid :is(.rounded-2xl,.rounded-xl) { border-radius:10px; }
+.standby-manual-grid h3 { font-size:13px; }
+.standby-manual-preview { display:grid; gap:14px; }
+.standby-manual-preview dt { font-size:10px; color:hsl(var(--muted-foreground)); }
+.standby-manual-preview dd { margin-top:4px; font-size:14px; font-weight:650; overflow-wrap:anywhere; }
+.standby-manual-history table { min-width:680px; }
+.standby-manual-history :is(th,td) { padding:9px 10px; font-size:11px; }
+.standby-manual-history >div:first-child >div { align-items:start; }
+@media(max-width:1200px) { .standby-operation-grid { grid-template-columns:minmax(0,.9fr) minmax(0,1.5fr); } .standby-operation-checklist { grid-column:1/-1; } .standby-manual-grid { grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); } .standby-manual-history { grid-column:1/-1; } }
+@media(max-width:767px) { .lf-reference-page.standby-operation-page { padding:12px; } .standby-operation-grid,.standby-manual-grid { grid-template-columns:minmax(0,1fr); } .standby-manual-metrics { grid-template-columns:minmax(0,1fr); } .standby-operation-tabs button { min-height:40px; } }

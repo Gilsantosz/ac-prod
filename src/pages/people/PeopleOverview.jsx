@@ -176,6 +176,13 @@ function Overview() {
       title="Pessoas e capacidade"
       description="Equipe, férias e cobertura da produção"
       icon={Users}
+      filters={<PeopleFilters
+        filters={filters}
+        leading={<PeopleDashboardHorizon filters={filters} compact />}
+        cells={getWorkspaceContext()?.cells || []}
+        search={search}
+        onSearch={setSearch}
+      />}
       workspace={pageWorkspace}
       className="people-overview-design"
       sectorControl={<SectorSwitcher compact ariaLabel="Selecionar setor do painel" />}
@@ -213,13 +220,6 @@ function Overview() {
         </>
       }
     >
-      <PeopleFilters
-        filters={filters}
-        leading={<PeopleDashboardHorizon filters={filters} compact />}
-        cells={getWorkspaceContext()?.cells || []}
-        search={search}
-        onSearch={setSearch}
-      />
       {analysis && <Button variant="outline" onClick={() => filters.setFilter('pcp', params.get('pcp') === '1' ? '' : '1')}>{params.get('pcp') === '1' ? 'Ocultar integração com PCP' : 'Consultar integração com PCP'}</Button>}
       {sectorMismatch ? (
         <Notice warning title="O link pertence a outro setor" text="Selecione o setor de origem antes de abrir este indicador. O painel não mistura bases de setores diferentes.">
@@ -233,11 +233,54 @@ function Overview() {
           {detailId ? <PeopleDecisionDetail insights={insights} data={data} sources={sources} filters={filters} buildOriginUrl={link} detailId={detailId} onBack={() => filters.setFilter("detail", "")} loading={workspace.isLoading} error={workspace.error} />
             : <PeopleDecisionDashboard insights={insights} data={data} sources={sources} filters={filters} buildOriginUrl={link} loading={workspace.isLoading} error={workspace.error} compact referencesAction={(manage || scheduling) ? <Button variant="link" className="people-references-link" onClick={() => filters.setFilter("tab", "references")}>Referências e configurações <ArrowUpRight className="size-3.5" /></Button> : null} />}
           {!detailId && !workspace.error && <PeopleCharts data={data} filters={filters} buildOriginUrl={link} dashboard />}
-          {!detailId && !workspace.error && <PeopleIndustrialPlanningPanel workspace={pageWorkspace} filters={filters} production={sources.production} buildOriginUrl={link} />}
-          {!detailId && <PeopleLsmSourcePanel enabled={manage && !workspace.error} filters={filters} buildOriginUrl={link} />}
+          {!detailId && !workspace.error && <>
+      <PeoplePanel
+        title="Capacidade prevista e meta"
+        visualKind="capacity"
+        description="Prévia dos primeiros 12 recortes. Abra os indicadores ou Capacidade e cobertura para conferir o período completo por dia, turno, recurso e unidade."
+      >
+        <PeopleTable
+          rows={capacityRows.slice(0, 12)}
+          columns={[
+            { key: "date", label: "Dia", render: (row) => civilDate(row.date) },
+            {
+              key: "cell",
+              label: "Célula",
+              render: (row) => <CellLabel cell={row.cell || row.cell_name} />,
+            },
+            { key: "shift", label: "Turno", render: row => <ShiftLabel shift={row.shift} clock /> },
+            {
+              key: "unit",
+              label: "Unidade",
+              render: (row) => getUnitLabel(row.unit),
+            },
+            {
+              key: "estimated_capacity",
+              label: "Previsto",
+              numeric: true,
+              render: (row) => fmtNumber(row.estimated_capacity),
+            },
+            {
+              key: "goal",
+              label: "Meta vigente",
+              numeric: true,
+              render: (row) => fmtNumber(row.goal),
+            },
+            {
+              key: "comparison",
+              label: "Comparação",
+              render: (row) => <CapacityBar row={row} />,
+            },
+          ]}
+          empty="Cadastre e valide as escalas e os modelos para obter uma previsão comparável."
+        />
+      </PeoplePanel>
+          </>}
+          {!detailId && !workspace.error && <details className="people-secondary-section"><summary>Planejamento industrial e integração com a produção</summary><PeopleIndustrialPlanningPanel workspace={pageWorkspace} filters={filters} production={sources.production} buildOriginUrl={link} /></details>}
+          {!detailId && <details className="people-secondary-section"><summary>Fonte LSM e referências do planejamento</summary><PeopleLsmSourcePanel enabled={manage && !workspace.error} filters={filters} buildOriginUrl={link} /></details>}
         </>
       )}
-      {!detailId && !sectorMismatch && !filters.invalid && <>
+      {!detailId && !sectorMismatch && !filters.invalid && <details className="people-secondary-section"><summary>Cadastro, jornadas, vínculos e indicadores complementares</summary>
       <CompletenessNotice capacity={data.capacity} />
       {(operatorId || filters.employee) && (
         <Notice
@@ -310,47 +353,6 @@ function Overview() {
           </Link>
         ))}
       </div>
-      <PeoplePanel
-        title="Capacidade prevista e meta"
-        visualKind="capacity"
-        description="Prévia dos primeiros 12 recortes. Abra os indicadores ou Capacidade e cobertura para conferir o período completo por dia, turno, recurso e unidade."
-      >
-        <PeopleTable
-          rows={capacityRows.slice(0, 12)}
-          columns={[
-            { key: "date", label: "Dia", render: (row) => civilDate(row.date) },
-            {
-              key: "cell",
-              label: "Célula",
-              render: (row) => <CellLabel cell={row.cell || row.cell_name} />,
-            },
-            { key: "shift", label: "Turno", render: row => <ShiftLabel shift={row.shift} clock /> },
-            {
-              key: "unit",
-              label: "Unidade",
-              render: (row) => getUnitLabel(row.unit),
-            },
-            {
-              key: "estimated_capacity",
-              label: "Previsto",
-              numeric: true,
-              render: (row) => fmtNumber(row.estimated_capacity),
-            },
-            {
-              key: "goal",
-              label: "Meta vigente",
-              numeric: true,
-              render: (row) => fmtNumber(row.goal),
-            },
-            {
-              key: "comparison",
-              label: "Comparação",
-              render: (row) => <CapacityBar row={row} />,
-            },
-          ]}
-          empty="Cadastre e valide as escalas e os modelos para obter uma previsão comparável."
-        />
-      </PeoplePanel>
       <PeoplePanel
         title="Colaboradores"
         visualKind="employee"
@@ -567,7 +569,7 @@ function Overview() {
         title="Integração com a produção"
         text="Férias e ausências contextualizam a cobertura. Elas não alteram automaticamente a meta, a revisão publicada do PCP, a produção atribuída ou o cálculo oficial do OEE."
       />
-      </>}
+      </details>}
       {editor && canEditPeopleEntity(data.permissions, editor.entity) && (
         <PeopleRecordEditor
           key={`${editor.entity}:${editor.record?.id || "new"}`}

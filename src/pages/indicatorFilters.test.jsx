@@ -210,12 +210,16 @@ describe('filtros conectados aos indicadores e gráficos', () => {
   it('Quiosque aplica a célula escolhida e permite voltar a todas', async () => {
     const today = new Date().toLocaleDateString('en-CA');
     mocks.production.mockResolvedValue(entries.filter(e => e.date === '2026-08-01').map(e => ({ ...e, date: today })));
-    mount(() => <Dashboard kioskModeOverride />);
+    const user = mount(() => <Dashboard kioskModeOverride />);
     await screen.findByTestId('executive-kpis');
     // Production follows the chosen cell. The current operational lot panel
     // keeps its authorized sector scope independently of these time/unit filters.
     expect(screen.getByTestId('executive-kpis').querySelector('[data-kpi="produced"] .executive-kpi-value')).toHaveTextContent(/^40$/);
     fireEvent.click(screen.getByRole('button', { name: 'Próximo', exact: true }));
+    // The reference TV layout starts with production charts; the operational lot
+    // panel remains reachable through the same page controls.
+    for (let page = 0; page < 10 && !screen.queryByTestId('lot-scope'); page += 1)
+      await user.click(screen.getByRole('button', { name: 'Próximo', exact: true }));
     await waitFor(() => expect(data('lot-scope')).toEqual({ operational: true, scopeKey: 'filter-test-admin:all' }));
     await selectRadix('Célula do quiosque', 'Bordo');
     expect(screen.getByTestId('executive-kpis').querySelector('[data-kpi="produced"] .executive-kpi-value')).toHaveTextContent(/^200$/);
@@ -228,7 +232,7 @@ describe('filtros conectados aos indicadores e gráficos', () => {
     const today = new Date().toLocaleDateString('en-CA');
     mocks.production.mockResolvedValue([row(today, 'Corte', 40, '1º Turno', { metric_unit: 'pieces', pieces_quantity: 40, source: 'collection_fabric_v3' })]);
     mocks.external.mockResolvedValue({ version: 1, entries: [{ id: 'csv-tv', date: today, hour: '10:00', cell: 'Corte', shift: 'Não informado no arquivo', source: 'official_missing_csv', entry_mode: 'external_completion', produced: 100, pieces_quantity: 100, metric_unit: 'pieces', is_additive: true, _externalCompletion: true }], cutting: [], coverage: {}, warnings: ['Data da conciliação'] });
-    mount(() => <Dashboard kioskModeOverride />);
+    const user = mount(() => <Dashboard kioskModeOverride />);
     await waitFor(() => expect(screen.getByTestId('executive-kpis').querySelector('[data-kpi="produced"] .executive-kpi-value')).toHaveTextContent(/^140$/));
     expect(screen.queryByLabelText('Origem das baixas confirmadas')).not.toBeInTheDocument();
     expect(screen.queryByText('Informações das baixas por CSV')).not.toBeInTheDocument();

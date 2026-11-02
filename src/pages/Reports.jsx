@@ -1,3 +1,4 @@
+import ReportCellMetrics from '@/components/reports/ReportCellMetrics';
 import AnnualProductionHistoryPanel from '@/components/dashboard/AnnualProductionHistoryPanel';
 import ProductionOriginFilter from '@/components/reports/ProductionOriginFilter';
 import { normalizeProductionOrigin, productionOriginLabel } from '@/lib/productionOrigin';
@@ -23,7 +24,8 @@ import { filterProductionUnit, productionUnitOptions } from '@/lib/productionSel
 import ProductionAnalysisCharts from '@/components/reports/ProductionAnalysisCharts';
 import { Button } from '@/components/ui/button';
 import { normalizeAnalysisEntries } from '@/lib/operationalAnalysis';
-import PageHeader from '@/components/ui/PageHeader';
+import { ReferencePageHeader as PageHeader } from '@/components/design/ReferencePage';
+import '@/components/reports/referenceReports.css';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -102,30 +104,35 @@ export default function Reports() {
   const oeeTrendData = useMemo(() => buildTrendPivot('oee'), [byCellTrend]);
   const prodTrendData = useMemo(() => buildTrendPivot('productivity'), [byCellTrend]);
 
+  const headerFilters = <div className="report-header-filters">
+              <label className="text-xs font-medium text-muted-foreground space-y-1 min-w-0 flex-1 sm:flex-none">Célula<select aria-label="Célula do relatório" value={cell} onChange={(e) => { setCell(e.target.value); setSelectedUnit(''); }} className="block w-full sm:w-52 h-10 rounded-lg border border-border bg-background px-3 text-sm text-foreground"><option value="all">Todas as células</option>{activeCells.map((c) => <option key={c.id || c.name} value={c.name}>{c.name}</option>)}</select></label>
+              <label className="text-xs font-medium text-muted-foreground space-y-1">Turno<select aria-label="Turno do relatório" value={shift} onChange={(e) => setShift(e.target.value)} className="block h-10 rounded-lg border border-border bg-background px-3 text-sm text-foreground"><option value="all">Todos os turnos</option>{['1º Turno', '2º Turno', '3º Turno'].map((t) => <option key={t}>{t}</option>)}</select></label>
+              <ProductionOriginFilter value={origin} onChange={value => { setOrigin(value); setSelectedUnit(''); }} />
+{activeTab === 'trend' && <>            <div className="space-y-1.5 w-full sm:w-48 shrink-0">
+              <Label className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wider leading-none">Mês</Label>
+              <Input aria-label="Mês da tendência" type="month" value={month} onChange={(e) => { setMonth(e.target.value); setSelectedUnit(''); }} className="w-full bg-card border-border/80 text-foreground rounded-full pl-4 pr-10 shadow-sm [color-scheme:light] dark:[color-scheme:dark]" />
+            </div>
+</>}</div>;
   return (
-    <div className="p-4 sm:p-6 lg:p-8 space-y-5 sm:space-y-6">
+    <div className="lf-reference-page report-analytics-page">
       <PageHeader
         title="Relatórios Analíticos"
-        subtitle="Resultados por unidade, prioridades de investigação e evolução da produção."
+        description="Resultados por unidade, prioridades de investigação e evolução da produção."
         icon={LineChart}
-        actions={activeTab === 'production' ? <ExportReportMenu report={productionReport} disabled={!validRange || !filtered.length || productionQuery.isError} /> : null}
+        filters={headerFilters}
+        actions={activeTab === 'production' ? <ExportReportMenu report={productionReport} disabled={!validRange || !filtered.length || productionQuery.isError} /> : <>              <ExportTrendButton month={month} targetRef={reportRef} disabled={!trendPeriod.valid || trendQuery.isFetching || trendQuery.isError || monthEntries.length === 0} /></>}
       />
-      <AnnualProductionHistoryPanel />
+
       <Tabs
         value={activeTab}
         onValueChange={(value) => { setSelectedUnit(''); setSearchParams(previous => { const next = new URLSearchParams(previous); if (value === 'production') next.delete('tab'); else next.set('tab', value); return next; }, { replace: true }); }}
-        className="space-y-5"
+        className="report-analysis-body"
       >
         <TabsList className="h-auto p-1 bg-card border border-border rounded-md">
           <TabsTrigger value="production" className="h-9 gap-2"><LineChart className="w-4 h-4" /> Produção</TabsTrigger>
           <TabsTrigger value="trend" className="h-9 gap-2"><TrendingUp className="w-4 h-4" /> Tendência</TabsTrigger>
         </TabsList>
-        <div className="rounded-2xl border border-border/70 bg-card p-4">
-            <div className="flex flex-wrap items-end gap-3">
-              <label className="text-xs font-medium text-muted-foreground space-y-1 min-w-0 flex-1 sm:flex-none">Célula<select aria-label="Célula do relatório" value={cell} onChange={(e) => { setCell(e.target.value); setSelectedUnit(''); }} className="block w-full sm:w-52 h-10 rounded-lg border border-border bg-background px-3 text-sm text-foreground"><option value="all">Todas as células</option>{activeCells.map((c) => <option key={c.id || c.name} value={c.name}>{c.name}</option>)}</select></label>
-              <label className="text-xs font-medium text-muted-foreground space-y-1">Turno<select aria-label="Turno do relatório" value={shift} onChange={(e) => setShift(e.target.value)} className="block h-10 rounded-lg border border-border bg-background px-3 text-sm text-foreground"><option value="all">Todos os turnos</option>{['1º Turno', '2º Turno', '3º Turno'].map((t) => <option key={t}>{t}</option>)}</select></label>
-              <ProductionOriginFilter value={origin} onChange={value => { setOrigin(value); setSelectedUnit(''); }} />
-              <Button variant="outline" disabled={(activeTab === 'production' ? !validRange : !trendPeriod.valid) || productionQuery.isFetching || trendQuery.isFetching} onClick={() => activeTab === 'production' ? productionQuery.refetch() : trendQuery.refetch()} className="gap-2"><RefreshCw className={`h-4 w-4 ${productionQuery.isFetching || trendQuery.isFetching ? 'animate-spin' : ''}`} />Atualizar análise</Button>
+        <div className="report-analysis-actions">              <Button variant="outline" disabled={(activeTab === 'production' ? !validRange : !trendPeriod.valid) || productionQuery.isFetching || trendQuery.isFetching} onClick={() => activeTab === 'production' ? productionQuery.refetch() : trendQuery.refetch()} className="gap-2"><RefreshCw className={`h-4 w-4 ${productionQuery.isFetching || trendQuery.isFetching ? 'animate-spin' : ''}`} />Atualizar análise</Button>
               <PageInsightsButton title="Insights dos Relatórios" contextLabel={`${activeTab === 'production' ? `${formatDatePtBr(range.from)} a ${formatDatePtBr(range.to)}` : month} · ${cell === 'all' ? 'Todas as células' : cell} · ${shift === 'all' ? 'Todos os turnos' : shift}`} revision={JSON.stringify([activeTab, range, month, cell, shift, origin, selectedUnit])} disabled={activeTab === 'production' ? !validRange || !productionQuery.data || productionQuery.isError : !trendPeriod.valid || !trendQuery.data || trendQuery.isError} generate={() => {
                 const snapshot = activeTab === 'production' ? productionQuery.data : trendQuery.data;
                 const unit = activeTab === 'production' ? productionUnit : trendUnit;
@@ -133,8 +140,7 @@ export default function Reports() {
                 const items = report.metadata.analysis.insights;
                 return items.length ? items : [{ id: 'empty', title: 'Sem dados neste recorte', evidence: 'Não há registros válidos para os filtros do relatório.', action: 'Confira período, célula, turno e unidade antes de comparar resultados.' }];
               }} />
-            </div>
-        </div>
+</div>
         <TabsContent value="production" className="space-y-5">
           <div className="rounded-2xl border border-border/70 bg-card p-4 space-y-4">
             <DateRangeFilter range={range} setRange={setRange} />
@@ -162,16 +168,6 @@ export default function Reports() {
           )}
         </TabsContent>
         <TabsContent value="trend" className="space-y-5">
-          <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-end gap-2.5 w-full sm:w-auto">
-            <div className="space-y-1.5 w-full sm:w-48 shrink-0">
-              <Label className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wider leading-none">Mês</Label>
-              <Input aria-label="Mês da tendência" type="month" value={month} onChange={(e) => { setMonth(e.target.value); setSelectedUnit(''); }} className="w-full bg-card border-border/80 text-foreground rounded-full pl-4 pr-10 shadow-sm [color-scheme:light] dark:[color-scheme:dark]" />
-            </div>
-            <div className="w-full sm:w-auto shrink-0 flex">
-              <ExportTrendButton month={month} targetRef={reportRef} disabled={!trendPeriod.valid || trendQuery.isFetching || trendQuery.isError || monthEntries.length === 0} />
-            </div>
-          </div>
-
           <ProductionUnitFilter units={trendUnits} value={trendUnit} onChange={setSelectedUnit} />
           {!trendPeriod.valid ? <p role="status" className="p-6 text-muted-foreground">Informe um mês válido para consultar a tendência.</p> : trendQuery.isLoading ? (
             <div className="text-center py-20 text-muted-foreground border border-dashed border-border rounded-2xl">Carregando tendência do mês...</div>
@@ -183,15 +179,15 @@ export default function Reports() {
               {lastProduction.data?.newestDate && <div className="mt-3"><Button variant="outline" onClick={() => { setMonth(lastProduction.data.newestDate.slice(0, 7)); setSelectedUnit(''); }}>Ver último mês com produção</Button></div>}
             </div>
           ) : (
-            <div ref={reportRef} className="space-y-6 bg-background">
-              <p className="text-sm font-semibold">Origem: {origin === 'all' ? 'Todos os apontamentos registrados' : productionOriginLabel(origin)} · {cell === 'all' ? 'Todas as células' : cell} · {shift === 'all' ? 'Todos os turnos' : shift}</p><TrendSummaryCards byCell={byCellTrend} />
+            <div ref={reportRef} className="report-trend-results">
+              <p className="text-sm font-semibold">Origem: {origin === 'all' ? 'Todos os apontamentos registrados' : productionOriginLabel(origin)} · {cell === 'all' ? 'Todas as células' : cell} · {shift === 'all' ? 'Todos os turnos' : shift}</p><ReportCellMetrics byCell={byCellTrend} /><details className="report-support-context"><summary>Direção da tendência e base de comparação por célula</summary><TrendSummaryCards byCell={byCellTrend} /></details>
               <TrendLineChart title={`Produção diária (${trendUnits.find(u => u.key === trendUnit)?.unitLabel || ''})`} icon={TrendingUp} data={buildTrendPivot('produced')} cells={trendCells} unit={trendUnits.find(u => u.key === trendUnit)?.unitLabel || ''} />
-              <TrendLineChart title="Evolução do OEE (%)" icon={Gauge} data={oeeTrendData} cells={trendCells} unit="%" />
-              <TrendLineChart title="Evolução da Produtividade (%)" icon={Target} data={prodTrendData} cells={trendCells} unit="%" />
+              <div className="report-secondary-charts"><TrendLineChart title="Evolução do OEE (%)" icon={Gauge} data={oeeTrendData} cells={trendCells} unit="%" />
+              <TrendLineChart title="Evolução da Produtividade (%)" icon={Target} data={prodTrendData} cells={trendCells} unit="%" /></div>
             </div>
           )}
         </TabsContent>
-      </Tabs>
+      </Tabs><details className="report-support-context"><summary>Histórico anual de produção</summary><AnnualProductionHistoryPanel /></details>
     </div>
   );
 }

@@ -24,6 +24,8 @@ import { profileCellNames, visibleProfileCells } from '@/lib/selectedSectorPrese
 import UserList from '@/components/users/UserList';
 import ReportSchedulesManager from '@/components/users/ReportSchedulesManager';
 import PageHeader from '@/components/ui/PageHeader';
+import { ReferencePageHeader } from '@/components/design/ReferencePage';
+import '@/components/users/adminDesignRevision.css';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
@@ -326,14 +328,14 @@ export default function Users({ reportsOnly = false }) {
   const schedulesReady = enabledSchedules.length > 0 && enabledSchedules.every((schedule) => schedule.next_run_at);
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto space-y-6">
-      <PageHeader
+    <div className={reportsOnly ? "p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto space-y-6" : "lf-reference-page people-admin-users"}>
+      {reportsOnly ? <PageHeader
         title={reportsOnly ? "Envio de relatórios" : "Controle Operacional & Acessos"}
         subtitle={reportsOnly ? "Escolha os contatos ou um grupo, defina o horário e confira o relatório antes de enviar." : "Gerenciamento de contas e permissões de acesso por célula e setor."}
         icon={UsersIcon}
-      />
+      /> : <ReferencePageHeader title="Controle Operacional & Acessos" eyebrow="Usuários" description="Gerenciamento de contas e permissões de acesso por célula e setor." icon={UsersIcon} />}
 
-      {!reportsOnly && authorizationUser?.role === 'admin' && <AccountSectorAccessPanel users={users} focusProfileId={sectorProfileToReview} />}
+      {!reportsOnly && authorizationUser?.role === 'admin' && <details className="user-sector-disclosure" open={Boolean(sectorProfileToReview)}><summary>Escopos de setor · autorizações e revisão de acesso</summary><AccountSectorAccessPanel users={users} focusProfileId={sectorProfileToReview} /></details>}
 
       <Tabs value={activeTab} onValueChange={handleTabChange} className="space-y-6">
         <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1 bg-muted/60 p-1 rounded-xl">
@@ -376,6 +378,7 @@ export default function Users({ reportsOnly = false }) {
             />
           )}
           <UserList
+            loading={isLoadingUsers}
             users={users}
             currentUserId={authorizationUser?.id}
             currentUser={authorizationUser}

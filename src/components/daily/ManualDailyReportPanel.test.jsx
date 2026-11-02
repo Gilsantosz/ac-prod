@@ -208,7 +208,7 @@ describe('manual mobile report consolidation and safe recovery',()=>{
   expect(text).toContain('🔄 Turno: 1º\n👤 Supervisor: Nome histórico');expect(text).toContain('🔄 Turno: 2º\n👤 Supervisor: Responsável B');
   expect(text).toContain('Total: 3.368 peças');expect(text).toContain('Total: 586 un');
   expect(screen.getByLabelText('Peças embaladas · 1º Turno')).toHaveAttribute('inputmode','numeric');
-  expect(screen.getByLabelText('Peças embaladas · Total').closest('table')).toBeNull();
+  expect(screen.getByLabelText('Peças embaladas · Total').closest('table')).toHaveClass('manual-report-entry-table');
  });
  it('rebases disjoint shifts once and preserves an uncertain rebased request ID for a safe retry',async()=>{
   const original=mocks.command.getMockImplementation();const baseline=newDailyReport('2026-10-21',cells);

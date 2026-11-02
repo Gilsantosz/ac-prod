@@ -23,7 +23,8 @@ import '@/styles/dashboard-modern.css';
 import ExecutiveDashboard from '@/components/reports/ExecutiveDashboard';
 import { aggregateAnalysis } from '@/lib/operationalAnalysis';
 import { buildDashboardGoalAnalysis, aggregateGoalBuckets } from '@/lib/dashboardGoalAnalysis';
-import PageHeader from '@/components/ui/PageHeader';
+import { ReferencePageHeader as PageHeader } from '@/components/design/ReferencePage';
+import '@/components/reports/referenceReports.css';
 import PeopleCoverageSummary from '@/components/people/PeopleCoverageSummary';
 import TvBrandHeading from '@/components/dashboard/TvBrandHeading';
 import { useKiosk } from '@/lib/KioskContext';
@@ -70,7 +71,7 @@ import {
 import { fetchDashboardExternalCompletionMetrics } from '@/lib/dashboardExternalCompletion';
 import { DASHBOARD_EXTERNAL_COMPLETION_QUERY_ROOT, dashboardExternalCompletionRefreshOptions, dashboardExternalCompletionRanges } from '@/lib/dashboardExternalCompletionQuery';
 
-const PANEL_IDS = ['productivity', 'generalLotProgress', 'hourly', 'cellChart', 'productionMix', 'shiftChart', 'weeklyTrend', 'realtimeProgress', 'monthlyTracker', 'goalProgress'];
+const PANEL_IDS = ['cellChart', 'productionMix', 'hourly', 'generalLotProgress', 'shiftChart', 'productivity', 'weeklyTrend', 'realtimeProgress', 'monthlyTracker', 'goalProgress'];
 
 export default function Dashboard({ kioskModeOverride = false }) {
   const { user } = useAuth();
@@ -425,22 +426,23 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
   const displayedPanels = !selectedPeriod.valid ? [] : kiosk ? tvPages[currentTvPage] || [] : visiblePanels;
 
   return (
-    <div className={kiosk ? 'dashboard-modern dashboard-tv p-4 space-y-4' : 'dashboard-modern p-4 sm:p-6 lg:p-8 space-y-5 sm:space-y-6'}>
+    <div className={kiosk ? 'lf-reference-page report-dashboard dashboard-modern dashboard-tv' : 'lf-reference-page report-dashboard dashboard-modern'}>
       {!selectedPeriod.valid && <p role="alert" className="rounded-xl border border-destructive/40 p-4 text-destructive">{selectedPeriod.error}</p>}
       <LowEfficiencyAlertModal open={lowEff.open} alerts={lowEff.alerts} onDismiss={lowEff.dismiss} />
       {!kiosk && (
         <>
           <PageHeader
             title={`Painéis de Produtividade`}
-            subtitle={!selectedPeriod.valid ? 'Escolha um período válido para consultar os resultados.' : annualMode
+            description={!selectedPeriod.valid ? 'Escolha um período válido para consultar os resultados.' : annualMode
               ? `Resumo consolidado de janeiro a dezembro de ${filters.year}.`
               : dayMode ? 'Indicadores automáticos por turno, célula e hora.' : `Resultados de ${selectedPeriod.label}.`}
             icon={LayoutDashboard}
-            actions={
+            filters={
               <DashboardFilters filters={filters} setFilters={(update) => { const next = typeof update === 'function' ? update(filters) : update; if (next.cell !== filters.cell) setSelectedUnit(''); setFilters(next); }} cells={cells} years={availableYears} allowPeriods />
             }
           />
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="report-dashboard-toolbar">
+            <ProductionOriginFilter value={origin} onChange={value => { setOrigin(value); setSelectedUnit(''); }} includeExternal quickButton />
             {!scope.preparation && <SectorSelector sectors={scope.available} value={scope.id} onChange={onSectorChange} isAdmin={isAdmin} />}
             <CellReportButton
               cells={cells}
@@ -461,7 +463,7 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
           </div>
         </>
       )}
-      {!kiosk && selectedPeriod.valid && <PeopleCoverageSummary from={period.from} to={period.to} cells={activeCell && activeCell !== 'all' ? [activeCell] : []} compact />}
+
       {kiosk && (
         <div className="dashboard-shell-header bg-card/40 border border-border/40 p-4 sm:p-5 rounded-2xl flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <TvBrandHeading sectorName={scope.name} cellName={activeCell} />
@@ -489,11 +491,9 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
 
       {productionError && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">Não foi possível atualizar a produção. Os dados abaixo podem estar desatualizados.</p>}
       {goalsError && <div role="alert" className="rounded-xl border border-amber-500/40 bg-amber-500/5 p-4 text-sm">Não foi possível confirmar as metas ou o calendário. Isso não significa que não há metas cadastradas. Os percentuais estão suspensos.</div>}
-      {!kiosk && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/60 bg-card p-3"><ProductionOriginFilter value={origin} onChange={value => { setOrigin(value); setSelectedUnit(''); }} includeExternal quickButton /><p className="max-w-xl text-xs text-muted-foreground">{productionOriginLabel(origin)} · O volume selecionado usa as metas vigentes do período. Relatórios manuais não encerram peças rastreadas. <Button variant="link" className="h-auto p-0 text-xs" onClick={() => navigate('/resumo-diario?manual=1')}>Abrir lançamento manual</Button></p></div>}
-      {!kiosk && <AnnualProductionHistoryPanel />}
-      <div className="dashboard-status flex flex-wrap items-center justify-between gap-2"><p role="status" className="text-xs text-muted-foreground">{productionLoading || externalLoading ? 'Atualizando indicadores…' : dataUpdatedAt ? `Última consulta: ${new Date(dataUpdatedAt).toLocaleTimeString('pt-BR')}` : 'Aguardando dados de produção.'} {goalsLoading ? 'Consultando metas…' : goalsUpdatedAt ? `Metas consultadas: ${new Date(goalsUpdatedAt).toLocaleTimeString('pt-BR')}` : 'Aguardando metas.'} {needsExternal && externalRanges.history && !historyUpdatedAt ? (historyError ? 'Não foi possível consultar o histórico.' : 'Carregando histórico mensal…') : ''}</p><Button variant="outline" size="sm" disabled={!selectedPeriod.valid || manualRefreshing} onClick={refreshIndicators}>Atualizar produção e metas</Button></div>
-      {!kiosk && selectedPeriod.valid && needsExternal && <DashboardExternalCompletionNotice metrics={externalMetrics} period={period} filters={scopeFilters} error={externalError} loading={externalLoading} />}
+
       {selectedPeriod.valid && dataUpdatedAt > 0 && <ExecutiveDashboard analysis={analysis} />}
+      <div className="dashboard-status flex flex-wrap items-center justify-between gap-2"><p role="status" className="text-xs text-muted-foreground">{productionLoading || externalLoading ? 'Atualizando indicadores…' : dataUpdatedAt ? `Última consulta: ${new Date(dataUpdatedAt).toLocaleTimeString('pt-BR')}` : 'Aguardando dados de produção.'} {goalsLoading ? 'Consultando metas…' : goalsUpdatedAt ? `Metas consultadas: ${new Date(goalsUpdatedAt).toLocaleTimeString('pt-BR')}` : 'Aguardando metas.'} {needsExternal && externalRanges.history && !historyUpdatedAt ? (historyError ? 'Não foi possível consultar o histórico.' : 'Carregando histórico mensal…') : ''}</p><Button variant="outline" size="sm" disabled={!selectedPeriod.valid || manualRefreshing} onClick={refreshIndicators}>Atualizar produção e metas</Button></div>
       <div className="dashboard-unit-switcher flex flex-wrap items-center gap-3 rounded-2xl border border-border/70 bg-card p-4">
         <span className="text-sm font-medium">Unidade dos indicadores e gráficos</span>
         {chartUnits.map((unit) => <button type="button" key={unit.key} aria-pressed={unit.key === chartUnit?.key} onClick={() => setSelectedUnit(unit.key)} className={`rounded-full border px-4 py-2 text-sm capitalize ${unit.key === chartUnit?.key ? 'bg-primary text-primary-foreground border-primary' : 'border-border text-muted-foreground'}`}>{unit.unitLabel}</button>)}
@@ -508,6 +508,12 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
         <SortablePanels editable={layoutReady && !kiosk} panels={displayedPanels} order={order} sizes={sizes} grid={grid} onReorder={reorder} onToggleHide={toggleHidden} onToggleSize={toggleSize} onCommitGrid={commitGrid} onResetSize={resetSize} />
         {selectedPeriod.valid && !displayedPanels.length && <p className="rounded-xl border border-dashed border-border p-8 text-center text-muted-foreground">Nenhum gráfico visível. Selecione os painéis em Layout.</p>}
       </div>
+      {!kiosk && <details className="report-support-context"><summary>Contexto da equipe, origem e histórico de produção</summary><div className="space-y-4 pt-4">
+      {!kiosk && selectedPeriod.valid && <PeopleCoverageSummary from={period.from} to={period.to} cells={activeCell && activeCell !== 'all' ? [activeCell] : []} compact />}
+      {!kiosk && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/60 bg-card p-3"><p className="max-w-xl text-xs text-muted-foreground">{productionOriginLabel(origin)} · O volume selecionado usa as metas vigentes do período. Relatórios manuais não encerram peças rastreadas. <Button variant="link" className="h-auto p-0 text-xs" onClick={() => navigate('/resumo-diario?manual=1')}>Abrir lançamento manual</Button></p></div>}
+      {!kiosk && <AnnualProductionHistoryPanel />}
+      {!kiosk && selectedPeriod.valid && needsExternal && <DashboardExternalCompletionNotice metrics={externalMetrics} period={period} filters={scopeFilters} error={externalError} loading={externalLoading} />}
+      </div></details>}
     </div>
   );
 }

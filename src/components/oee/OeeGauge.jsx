@@ -79,7 +79,7 @@ function arcPath(cx, cy, r, startAngle, endAngle) {
 }
 
 /* ─── Component ─────────────────────────────────────────────────────── */
-export default function OeeGauge({ value = 0, title, subtitle, index = 0 }) {
+export default function OeeGauge({ value = 0, title, subtitle, index = 0, compact = false }) {
   const dark = useDark();
   const v = Math.max(0, Math.min(100, value));
   const cfg = CONFIGS[index] ?? CONFIGS[0];
@@ -104,6 +104,7 @@ export default function OeeGauge({ value = 0, title, subtitle, index = 0 }) {
   const dotBorder     = dark ? '#1e293b' : '#fff';
   const waveColor     = dark ? 'rgba(0,0,0,0.22)' : 'rgba(255,255,255,0.26)';
 
+  if (compact) return <article className="report-oee-metric" style={{ '--oee-color': cfg.statusText }}><div><h2>{title}</h2><strong>{value == null ? '—' : `${Number(value).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`}</strong><p>{subtitle}</p><span>{statusLabel}</span></div><svg viewBox="0 0 100 100" role="img" aria-label={`${title}: ${value == null ? 'sem base' : `${Number(value).toFixed(1)}%`}`}><circle cx="50" cy="50" r="38" fill="none" stroke="currentColor" strokeWidth="9" className="text-muted" /><circle cx="50" cy="50" r="38" fill="none" stroke="var(--oee-color)" strokeWidth="9" strokeDasharray={`${v * 2.3876} 238.76`} transform="rotate(-90 50 50)" strokeLinecap="round" /></svg></article>;
   return (
     <motion.div
       initial={{ opacity: 0, y: 16 }}

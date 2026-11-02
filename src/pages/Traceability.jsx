@@ -17,11 +17,11 @@ import {
   Clock,
   CheckCircle2,
   Lock,
-  ChevronDown,
   TrendingUp,
 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
+import { ReferencePage, ReferencePageHeader, ReferenceMetric } from '@/components/design/ReferencePage';
 import { cn } from '@/lib/utils';
 
 export default function Traceability() {
@@ -53,166 +53,22 @@ export default function Traceability() {
     totalLots > 0 ? Math.round((completedLots / totalLots) * 100) : 0;
 
   return (
-    <div className="kanban-page p-4 sm:p-6 lg:p-8 pb-24 max-w-[1600px] mx-auto space-y-4">
-      {/* ── Cabeçalho Principal ───────────────────────────────────────── */}
-      <div className="kanban-page-heading flex items-center justify-between gap-4 flex-wrap">
-        <div className="kanban-title">
-          <span className="kanban-title-icon">
-            <Layers size={25} />
-          </span>
-          <div>
-            <h1>Kanban</h1>
-            <p>
-              Acompanhe cada lote e peça em tempo real — do Promob à expedição.
-            </p>
-          </div>
+    <ReferencePage className="lf-kanban-workspace" data-reference-page="kanban">
+      <ReferencePageHeader eyebrow={activeTab === 'search' ? 'Kanban' : 'Produção'} title={activeTab === 'search' ? 'Buscar' : 'Kanban'}
+        description={activeTab === 'search' ? 'Localize peças, códigos, pedidos e lotes e acompanhe o roteiro produtivo.' : 'Acompanhe cada lote e peça em tempo real — do Promob à expedição.'} icon={Layers}
+        actions={<><span className="text-xs text-muted-foreground">{trace.lots.isFetching ? 'Atualizando…' : trace.lots.dataUpdatedAt ? `Atualizado às ${new Date(trace.lots.dataUpdatedAt).toLocaleTimeString('pt-BR')}` : 'Aguardando consulta'}</span>
+          <Button variant="outline" size="sm" disabled={trace.lots.isFetching} onClick={() => trace.refetch().catch(e => toast.error(e?.message || 'Falha ao atualizar indicadores.'))} aria-label="Atualizar dados agora"><RefreshCw className={cn('mr-2 h-4 w-4', trace.lots.isFetching && 'animate-spin')} />Atualizar</Button>
+          <Button size="sm" onClick={() => setIsKpiModalOpen(true)}><TrendingUp className="mr-2 h-4 w-4" />Atualizar KPIs</Button></>} />
+      {trace.lots.isError && <p role="alert" className="text-sm text-destructive">Falha na última atualização. Os valores podem estar desatualizados; tente atualizar novamente.</p>}
+      <details className="lf-kanban-summary" open={activeTab === 'kanban'} key={activeTab}>
+        <summary>Resumo dos lotes</summary>
+        <div className="lf-reference-metrics">
+          <ReferenceMetric label="Lotes no painel" value={boardConfirmed ? totalLots : '—'} icon={Layers} caption={!boardConfirmed ? trace.lots.isError ? 'Consulta indisponível' : 'Consultando lotes' : totalLots ? '100% dos lotes carregados' : 'Sem lotes carregados'} />
+          <ReferenceMetric label="Bloqueados" value={boardConfirmed ? blockedLots : '—'} icon={Lock} tone="rose" caption={boardConfirmed ? `${blockedPercent}% do total` : 'Aguardando consulta'} />
+          <ReferenceMetric label="Em Atraso" value={boardConfirmed ? lateLots : '—'} icon={Clock} tone="amber" caption={boardConfirmed ? `${latePercent}% do total` : 'Aguardando consulta'} />
+          <ReferenceMetric label="Concluídos" value={boardConfirmed ? completedLots : '—'} icon={CheckCircle2} tone="green" caption={boardConfirmed ? `${completedPercent}% do total` : 'Aguardando consulta'} />
         </div>
-
-        <div className="flex items-center gap-3 shrink-0 self-center">
-          <div className="flex items-center gap-2 text-xs text-muted-foreground bg-secondary/40 px-3 py-2 rounded-xl border border-border/40">
-            <span>
-              {trace.lots.isFetching
-                ? 'Atualizando…'
-                : trace.lots.dataUpdatedAt
-                  ? `Atualizado às ${new Date(trace.lots.dataUpdatedAt).toLocaleTimeString('pt-BR')}`
-                  : 'Aguardando consulta'}
-            </span>
-            <button
-              disabled={trace.lots.isFetching}
-              onClick={() =>
-                trace
-                  .refetch()
-                  .catch((e) =>
-                    toast.error(
-                      e?.message || 'Falha ao atualizar indicadores.',
-                    ),
-                  )
-              }
-              className="hover:text-foreground transition-colors"
-              title="Atualizar dados agora"
-              aria-label="Atualizar dados agora"
-            >
-              <RefreshCw
-                className={cn(
-                  'w-3.5 h-3.5',
-                  trace.lots.isFetching && 'animate-spin',
-                )}
-              />
-            </button>
-          </div>
-
-          <Button
-            onClick={() => setIsKpiModalOpen(true)}
-            className="bg-[#00522d] hover:bg-[#004022] text-white gap-2 rounded-xl px-4 h-10 text-xs font-bold shadow-md transition-all"
-          >
-            <TrendingUp className="w-4 h-4" />
-            Atualizar KPIs
-            <ChevronDown className="w-3.5 h-3.5 opacity-80" />
-          </Button>
-        </div>
-      </div>
-
-      {trace.lots.isError && (
-        <p role="alert" className="text-sm text-destructive">
-          Falha na última atualização. Os valores podem estar desatualizados;
-          tente atualizar novamente.
-        </p>
-      )}
-
-      {/* ── StatCards Superiores ─────────────────────────────────────── */}
-      <div className="kanban-stats grid grid-cols-2 lg:grid-cols-4 gap-3">
-        {/* Card 1: Total Lotes */}
-        <div className="bg-card border border-border/60 rounded-xl p-4 flex items-center justify-between shadow-sm hover:shadow-md transition-shadow relative overflow-hidden">
-          <div className="flex items-center gap-4">
-            <div className="w-12 h-12 rounded-2xl bg-emerald-500/10 text-[#2d9c4a] flex items-center justify-center shrink-0 border border-emerald-500/20">
-              <Layers className="w-6 h-6" />
-            </div>
-            <div>
-              <p className="text-xs font-medium text-muted-foreground">
-                Lotes no painel
-              </p>
-              <p className="text-2xl font-extrabold text-foreground mt-0.5">
-                {!boardConfirmed ? '—' : totalLots}
-              </p>
-              <p className="text-[11px] font-semibold text-muted-foreground mt-1">
-                {!boardConfirmed
-                  ? trace.lots.isError
-                    ? 'Consulta indisponível'
-                    : 'Consultando lotes'
-                  : totalLots
-                    ? '100% dos lotes carregados'
-                    : 'Sem lotes carregados'}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Card 2: Bloqueados */}
-        <div className="bg-card border border-border/60 rounded-xl p-4 flex items-center justify-between shadow-sm hover:shadow-md transition-shadow">
-          <div className="flex items-center gap-4">
-            <div className="w-12 h-12 rounded-2xl bg-red-500/10 text-red-600 dark:text-red-400 flex items-center justify-center shrink-0 border border-red-500/20">
-              <Lock className="w-6 h-6" />
-            </div>
-            <div>
-              <p className="text-xs font-medium text-muted-foreground">
-                Bloqueados
-              </p>
-              <p className="text-2xl font-extrabold text-foreground mt-0.5">
-                {!boardConfirmed ? '—' : blockedLots}
-              </p>
-              <p className="text-[11px] font-semibold text-muted-foreground mt-1">
-                {boardConfirmed
-                  ? `${blockedPercent}% do total`
-                  : 'Aguardando consulta'}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Card 3: Em Atraso */}
-        <div className="bg-card border border-border/60 rounded-xl p-4 flex items-center justify-between shadow-sm hover:shadow-md transition-shadow">
-          <div className="flex items-center gap-4">
-            <div className="w-12 h-12 rounded-2xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 border border-amber-500/20">
-              <Clock className="w-6 h-6" />
-            </div>
-            <div>
-              <p className="text-xs font-medium text-muted-foreground">
-                Em Atraso
-              </p>
-              <p className="text-2xl font-extrabold text-foreground mt-0.5">
-                {!boardConfirmed ? '—' : lateLots}
-              </p>
-              <p className="text-[11px] font-semibold text-muted-foreground mt-1">
-                {boardConfirmed
-                  ? `${latePercent}% do total`
-                  : 'Aguardando consulta'}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Card 4: Finalizados */}
-        <div className="bg-card border border-border/60 rounded-xl p-4 flex items-center justify-between shadow-sm hover:shadow-md transition-shadow">
-          <div className="flex items-center gap-4">
-            <div className="w-12 h-12 rounded-2xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 border border-emerald-500/20">
-              <CheckCircle2 className="w-6 h-6" />
-            </div>
-            <div>
-              <p className="text-xs font-medium text-muted-foreground">
-                Finalizados
-              </p>
-              <p className="text-2xl font-extrabold text-foreground mt-0.5">
-                {!boardConfirmed ? '—' : completedLots}
-              </p>
-              <p className="text-[11px] font-semibold text-muted-foreground mt-1">
-                {boardConfirmed
-                  ? `${completedPercent}% do total`
-                  : 'Aguardando consulta'}
-              </p>
-            </div>
-          </div>
-        </div>
-      </div>
+      </details>
 
       {/* ── Abas de Navegação ────────────────────────────────────────── */}
       <Tabs
@@ -221,7 +77,7 @@ export default function Traceability() {
         className="space-y-3"
       >
         <div className="kanban-tabs">
-          <TabsList className="bg-secondary/40 border border-border/60 h-auto p-1 rounded-2xl flex-wrap gap-1">
+          <TabsList className="lf-reference-tabs">
             <TabsTrigger
               value="kanban"
               className="gap-2 text-xs sm:text-sm px-4 py-2 rounded-xl data-[state=active]:bg-background data-[state=active]:shadow-sm"
@@ -273,6 +129,6 @@ export default function Traceability() {
         updatedAt={trace.lots.dataUpdatedAt}
         onRefresh={trace.refetch}
       />
-    </div>
+    </ReferencePage>
   );
 }

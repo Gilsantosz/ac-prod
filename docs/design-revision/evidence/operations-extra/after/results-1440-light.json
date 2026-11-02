@@ -1,0 +1,57 @@
+{
+  "passed": true,
+  "synthetic_backend": true,
+  "business_writes": 0,
+  "states": [
+    {
+      "key": "login",
+      "filename": "login-1440-light.png",
+      "phase": "after"
+    },
+    {
+      "key": "sector-selection",
+      "filename": "sector-selection-1440-light.png",
+      "phase": "after"
+    },
+    {
+      "key": "mes-entry-active",
+      "filename": "mes-entry-active-1440-light.png",
+      "phase": "after"
+    },
+    {
+      "key": "mes-entry-quick",
+      "filename": "mes-entry-quick-1440-light.png",
+      "phase": "after"
+    },
+    {
+      "key": "mes-entry-complete",
+      "filename": "mes-entry-complete-1440-light.png",
+      "phase": "after"
+    },
+    {
+      "key": "collection-active",
+      "filename": "collection-active-1440-light.png",
+      "phase": "after"
+    },
+    {
+      "key": "collection-focus",
+      "filename": "collection-focus-1440-light.png",
+      "phase": "after"
+    },
+    {
+      "key": "replacement-station-active",
+      "filename": "replacement-station-active-1440-light.png",
+      "phase": "after"
+    },
+    {
+      "key": "missing-csv-modal",
+      "filename": "missing-csv-modal-1440-light.png",
+      "phase": "after"
+    },
+    {
+      "key": "kanban-search-1100-expanded",
+      "filename": "kanban-search-1100-expanded.png",
+      "phase": "after"
+    }
+  ]
+}

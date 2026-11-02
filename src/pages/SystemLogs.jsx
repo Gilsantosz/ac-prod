@@ -3,12 +3,13 @@ import { useQuery } from '@tanstack/react-query';
 import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
 import { useDebouncedLogSearch } from '@/hooks/useDebouncedLogSearch';
 import { readSystemLogsPage, readSystemLogDetails, SYSTEM_LOG_PAGE_SIZE } from '@/lib/auditLogPageService';
-import PageHeader from '@/components/ui/PageHeader';
+import { ReferencePageHeader as PageHeader } from '@/components/design/ReferencePage';
 import { Button } from '@/components/ui/button';
 import {
   Shield, RefreshCw, Search, ChevronDown, ChevronUp,
   CheckCircle, XCircle,
 } from 'lucide-react';
+import '@/styles/settings-quality.css';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/lib/AuthContext';
 import ExportReportMenu from '@/components/reports/ExportReportMenu';
@@ -68,11 +69,11 @@ export default function SystemLogs({ embedded = false }) {
   const actionInfo = (action) => ACTION_LABELS[action] || { label: action, color: 'text-muted-foreground', bg: 'bg-secondary/60' };
 
   return (
-    <div className={embedded ? 'space-y-5 sm:space-y-6' : 'p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto space-y-5 sm:space-y-6'}>
+    <div className={embedded ? 'reference-page reference-system-logs space-y-4' : 'reference-page reference-system-logs p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto space-y-4'}>
       <div className="flex items-start justify-between gap-4 flex-wrap">
         <PageHeader
           title="Logs do Sistema"
-          subtitle="Histórico de auditoria completo — todas as ações registradas para rastreabilidade e conformidade."
+          description="Histórico de auditoria completo — todas as ações registradas para rastreabilidade e conformidade."
           icon={Shield}
         />
         <div className="flex gap-2">
@@ -84,10 +85,10 @@ export default function SystemLogs({ embedded = false }) {
       </div>
 
       {/* ── Filtros ────────────────────────────────────────────── */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
-          <input
+      <div className="reference-filter-row reference-surface grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-[1.3fr_1fr_1fr_1.6fr_auto] gap-3">
+        <div className="relative"><label className="mb-1.5 block text-xs font-semibold text-muted-foreground" htmlFor="system-log-search">Buscar por usuário ou ID</label>
+          <Search className="absolute left-3 bottom-3 w-3.5 h-3.5 text-muted-foreground" />
+          <input id="system-log-search"
             value={search}
             onChange={e => { setSearch(e.target.value); setPage(0); }}
             aria-label="Buscar logs por usuário ou ID"
@@ -95,7 +96,8 @@ export default function SystemLogs({ embedded = false }) {
             className="w-full pl-9 pr-3 h-9 rounded-lg border border-input bg-card text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
           />
         </div>
-        <select
+        <label className="space-y-1.5 text-xs font-semibold text-muted-foreground">Tipo de ação<select
+          aria-label="Ação dos logs"
           value={actionFilter}
           onChange={e => { setActionFilter(e.target.value); setPage(0); }}
           className="h-9 px-3 rounded-lg border border-input bg-card text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
@@ -104,8 +106,9 @@ export default function SystemLogs({ embedded = false }) {
           {Object.entries(ACTION_LABELS).map(([k, v]) => (
             <option key={k} value={k}>{v.label}</option>
           ))}
-        </select>
-        <select
+        </select></label>
+        <label className="space-y-1.5 text-xs font-semibold text-muted-foreground">Status<select
+          aria-label="Resultado dos logs"
           value={successFilter}
           onChange={e => { setSuccessFilter(e.target.value); setPage(0); }}
           className="h-9 px-3 rounded-lg border border-input bg-card text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
@@ -113,11 +116,12 @@ export default function SystemLogs({ embedded = false }) {
           <option value="">Sucesso e falhas</option>
           <option value="true">✓ Sucesso</option>
           <option value="false">✗ Falhas</option>
-        </select>
-        <div className="grid min-w-0 grid-cols-2 gap-2">
+        </select></label>
+        <div className="min-w-0 space-y-1.5"><span className="block text-xs font-semibold text-muted-foreground">Período</span><div className="grid min-w-0 grid-cols-2 gap-2">
           <input aria-label="Data inicial dos logs" type="date" value={dateFrom} max={dateTo || undefined} onChange={e => { setDateFrom(e.target.value); setPage(0); }} className="h-9 min-w-0 rounded-lg border border-input bg-card px-2 text-xs text-foreground" />
           <input aria-label="Data final dos logs" type="date" value={dateTo} min={dateFrom || undefined} onChange={e => { setDateTo(e.target.value); setPage(0); }} className="h-9 min-w-0 rounded-lg border border-input bg-card px-2 text-xs text-foreground" />
-        </div>
+        </div></div>
+        <Button variant="outline" size="sm" onClick={() => { setSearch(''); setActionFilter(''); setSuccessFilter(''); setDateFrom(''); setDateTo(''); setPage(0); setExpandedId(null); }}>Limpar filtros</Button>
       </div>
 
       {invalidPeriod && <p role="alert" className="text-sm text-destructive">A data final deve ser igual ou posterior à data inicial.</p>}
@@ -186,10 +190,7 @@ export default function SystemLogs({ embedded = false }) {
                           }
                         </td>
                         <td className="px-4 py-3">
-                          {isExpanded
-                            ? <ChevronUp className="w-4 h-4 text-muted-foreground" />
-                            : <ChevronDown className="w-4 h-4 text-muted-foreground" />
-                          }
+                          <Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label={`${isExpanded ? 'Recolher' : 'Detalhes do'} log de ${log.user_name || 'usuário'}`} aria-expanded={isExpanded} onClick={event => { event.stopPropagation(); setExpandedId(isExpanded ? null : log.id); }}>{isExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}</Button>
                         </td>
                       </tr>
                       {isExpanded && (

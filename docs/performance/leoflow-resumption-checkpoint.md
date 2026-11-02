@@ -1,3 +1,19 @@
+# Revisão completa das referências — 2026-11-02
+
+Objetivo atual: refazer a composição das páginas conforme as50referências do usuário, preservando funcionalidades e detalhes, e publicar pelo fluxo oficial emleoflow.net. O teste200sessões continua suspenso.
+
+- Repositório: Gilsantosz/ac-prod; checkout /private/tmp/leoflow-design-complete-20261102.
+- Branch: codex/leoflow-design-complete-20261102; base/main confirmada94f365f9a7d857a539ca0343ad7026e97f16c9ba.
+- Inventário:41rotas;38composições locais verificadas;3componentes em espera testados em harness, com redirects preservados;50referências;451PNGs pareados;zero pendências na matriz.
+- Fonte e evidências: docs/design-revision/route-coverage.json, comparison-gallery.html e checklists por área.
+- Local: lint/typecheck/build/limite de carregamento passaram. Provas de navegador usam dados sintéticos/rede isolada. Detalhes/modais e guardas comparados por hash. Testes iniciais sob concorrência tiveram timeouts, documentados com reexecução controlada; checks oficiais do SHA final ainda necessários.
+- Cloudflare: conta ba7c0b12a6721edd8f4395e4b49da264, Worker ac-prod2, trigger oficial6f393a53-9081-45ea-ade1-2b225f18c8ea. Comparar build-info público exatamente com mergeSHA após todos gates.
+- Supabase: produção uozuzdfvnufsjsonswag; capacity-test smnsihksrhzbkhcbdjfu. Nenhuma migration ou novo recurso nesta revisão. Única leitura adicional: limites de data de NC antes de range/count.
+- Restrições: sem novos créditos/infra pagos, sem contornar Actions/RLS/billing; não reativar testes de capacidade nem automação pausada. Não executar envios ou inserir dados reais durante QAvisual.
+- Próxima unidade: commit/PR desta revisão, checks oficiais do head, merge com expected_head_sha, gates do mergeSHA, Cloudflare oficial, prova pública e workflows após publicação.
+
+---
+
 # Checkpoint de retomada — LeoFlow, meta de 100 máquinas
 
 ## Estado atual — 01/11/2026, após a publicação dos PR293 e PR294

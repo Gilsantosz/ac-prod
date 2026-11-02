@@ -532,7 +532,7 @@ function StatusCard({ icon: Icon, label, value, caption, tone, spin = false }) {
     <div className="lf-operation-kpi flex items-start gap-3 rounded-xl border border-border/70 bg-card p-3 shadow-sm">
       <div className={`inline-flex shrink-0 rounded-xl border p-2.5 ${tones[tone] || tones.slate}`}><Icon className={`h-5 w-5 ${spin ? 'animate-spin' : ''}`} /></div>
       <div className="min-w-0"><p className="text-[11px] font-semibold text-muted-foreground">{label}</p>
-      <p className="mt-1 break-words text-2xl font-black tabular-nums text-foreground">{value}</p>
+      <p className={`mt-1 font-black tabular-nums text-foreground ${String(value).length > 8 ? 'text-lg leading-tight' : 'text-2xl'}`}>{value}</p>
       <p className="mt-1 text-[10px] text-muted-foreground">{caption}</p></div>
     </div>
   );

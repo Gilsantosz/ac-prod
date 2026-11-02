@@ -1,10 +1,11 @@
+import '@/components/entry/mesEntryRevision.css';
 import { getWorkspaceContext } from '@/lib/sectorWorkspaceRuntime.mjs';
 import { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { base44 } from '@/lib/localDb';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { PlusCircle, LogOut } from 'lucide-react';
+import { PlusCircle, LogOut, History } from 'lucide-react';
 import { useAuth } from '@/lib/AuthContext';
 import { useCells } from '@/hooks/useCells';
 import { isCritical } from '@/lib/productionMetrics';
@@ -15,7 +16,7 @@ import { useAutomationRunner } from '@/hooks/useAutomationRunner';
 import ManualProductionTabs from '@/components/entry/ManualProductionTabs';
 import ManualQuickEntryForm from '@/components/entry/ManualQuickEntryForm';
 import ManualCompleteEntryForm from '@/components/entry/ManualCompleteEntryForm';
-import HourSummaryCard from '@/components/entry/HourSummaryCard';
+import HourSummaryCard, { calculateHourEfficiency } from '@/components/entry/HourSummaryCard';
 import ProductionContextCard from '@/components/entry/ProductionContextCard';
 import EntryCorrectionDialog from '@/components/entry/EntryCorrectionDialog';
 import EntryDuplicateDialog from '@/components/entry/EntryDuplicateDialog';
@@ -23,7 +24,7 @@ import OccurrenceQuickDialog from '@/components/entry/OccurrenceQuickDialog';
 import RecentEntries from '@/components/entry/RecentEntries';
 import CriticalIssueDialog from '@/components/entry/CriticalIssueDialog';
 import SyncStatus from '@/components/entry/SyncStatus';
-import PageHeader from '@/components/ui/PageHeader';
+import { ReferencePageHeader as PageHeader } from '@/components/design/ReferencePage';
 import TraceabilityCollection from '@/pages/TraceabilityCollection';
 import OperationalLoginGate from '@/components/entry/OperationalLoginGate';
 import { useOperatorSession } from '@/hooks/useOperatorSession';
@@ -47,6 +48,16 @@ function getCurrentHour() {
 
 function getTodayStr() {
   return format(new Date(), 'yyyy-MM-dd');
+}
+
+function RecentEntryPreview({ entries, onShowAll }) {
+  const auditLabels = { valid: 'Registrado', corrected: 'Corrigido', cancelled: 'Cancelado', reversed: 'Estornado', pending_review: 'Sob revisão' };
+  const quantity = value => value == null ? '—' : Number(value).toLocaleString('pt-BR');
+  return <section className="mes-entry-recent-preview" aria-label="Histórico recente do apontamento">
+    <header><div><h2><History className="size-4" aria-hidden="true" />Histórico recente</h2><p>Últimos registros carregados</p></div><Button size="sm" variant="ghost" onClick={onShowAll}>Ver todos</Button></header>
+    {entries.length ? <div className="mes-entry-preview-table"><table><thead><tr>{['Hora', 'Produzido', 'Refugos', 'Parada', 'Situação'].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead><tbody>{entries.slice(0, 5).map(entry => <tr key={entry.id}><td><strong>{entry.hour || '—'}</strong><small>{entry.date || 'Data não informada'}</small></td><td>{quantity(entry.produced)}</td><td>{quantity(entry.scrap)}</td><td>{quantity(entry.downtime)}{entry.downtime != null ? ' min' : ''}</td><td><span data-status={entry.approval_status || 'unknown'}>{auditLabels[entry.approval_status] || 'Registro'}</span></td></tr>)}</tbody></table></div> : <p className="mes-entry-preview-empty">Nenhum apontamento carregado. Os registros aparecem aqui após a confirmação.</p>}
+    <div className="mes-entry-history-help"><h3>Conferência e tratamento</h3><p>Abra o histórico completo para filtrar, exportar e acessar correção, ocorrência ou estorno de cada registro autorizado.</p><Button variant="outline" size="sm" onClick={onShowAll}>Abrir central de apontamentos</Button></div>
+  </section>;
 }
 
 export default function Entry() {
@@ -372,7 +383,7 @@ export default function Entry() {
   }, [activeContext, getShiftHours]);
 
   const activeTarget = firstWithTarget ? Number(firstWithTarget.target) : suggestedTarget;
-  const activeEfficiency = activeTarget > 0 ? Math.round((totalProduced / activeTarget) * 100) : 100;
+  const activeEfficiency = calculateHourEfficiency(totalProduced, activeTarget, validMatchingActiveEntries.length);
 
   // Handler de correção na lista/resumo
   const triggerCorrection = (entry) => {
@@ -402,7 +413,7 @@ export default function Entry() {
   if (isDirectColetaRoute) {
     return (
       <OperationalLoginGate>
-        <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-5">
+        <div className="p-3 sm:p-5 max-w-7xl mx-auto space-y-5">
           <PageHeader
             title="Coleta / Bipagem MES"
             description="Registro de peças via coletores ópticos, leitores QR Code ou leituras físicas de RFID."
@@ -434,7 +445,7 @@ export default function Entry() {
 
   return (
     <OperationalLoginGate>
-      <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-5 sm:space-y-6">
+      <div className="mes-entry-workspace lf-reference-page">
         <PageHeader
           title="Apontamento MES"
           subtitle="Painel de lançamento manual, coletores, ocorrências e auditoria."
@@ -474,8 +485,8 @@ export default function Entry() {
 
           {/* Tab: Manual Rápido */}
           <TabsContent value="quick" className="space-y-5">
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              <div className="lg:col-span-2">
+            <div className="mes-entry-columns">
+              <div className="mes-entry-form-column">
                 <ManualQuickEntryForm
                 user={user || {}}
                 onSubmit={handleSubmit}
@@ -483,7 +494,7 @@ export default function Entry() {
                 onContextChange={setActiveContext}
               />
             </div>
-            <div className="lg:col-span-1">
+            <div className="mes-entry-hour-column">
               <HourSummaryCard
                 date={activeContext.date}
                 shift={activeContext.shift}
@@ -501,13 +512,14 @@ export default function Entry() {
                 onAddOccurrence={() => validMatchingActiveEntries[0] && triggerOccurrence(validMatchingActiveEntries[0])}
               />
             </div>
+            <RecentEntryPreview entries={entries} onShowAll={() => handleModeChange('history')} />
           </div>
         </TabsContent>
 
         {/* Tab: Manual Completo */}
         <TabsContent value="complete" className="space-y-5">
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div className="lg:col-span-2">
+          <div className="mes-entry-columns">
+            <div className="mes-entry-form-column">
               <ManualCompleteEntryForm
                 user={user || {}}
                 onSubmit={handleSubmit}
@@ -515,7 +527,7 @@ export default function Entry() {
                 onContextChange={setActiveContext}
               />
             </div>
-            <div className="lg:col-span-1">
+            <div className="mes-entry-hour-column">
               <HourSummaryCard
                 date={activeContext.date}
                 shift={activeContext.shift}
@@ -533,6 +545,7 @@ export default function Entry() {
                 onAddOccurrence={() => validMatchingActiveEntries[0] && triggerOccurrence(validMatchingActiveEntries[0])}
               />
             </div>
+            <RecentEntryPreview entries={entries} onShowAll={() => handleModeChange('history')} />
           </div>
         </TabsContent>
 

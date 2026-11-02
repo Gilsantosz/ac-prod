@@ -42,7 +42,7 @@ describe('Nome Kanban com rotas e acesso preservados', () => {
 
   it.each([['search', 'Buscar'], ['timeline', 'Histórico']])('preserva o favorito com tab=%s', (tab, label) => {
     render(<MemoryRouter initialEntries={[`/rastreabilidade?tab=${tab}`]}><Traceability /></MemoryRouter>);
-    expect(screen.getByRole('heading', { name: 'Kanban', exact: true })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: tab === 'search' ? 'Buscar' : 'Kanban', exact: true })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: label, exact: true })).toHaveAttribute('data-state', 'active');
   });
 });

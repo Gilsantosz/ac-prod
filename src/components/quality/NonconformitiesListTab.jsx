@@ -1,4 +1,4 @@
-import { useDeferredValue, useState } from 'react';
+import { Fragment, useDeferredValue, useState } from 'react';
 import { useAuth } from '@/lib/AuthContext';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -23,7 +23,7 @@ import {
 } from '@/lib/qualityService';
 import { toast } from 'sonner';
 
-export default function NonconformitiesListTab({ userPermissions = {} }) {
+export default function NonconformitiesListTab({ userPermissions = {}, dateFrom = '', dateTo = '' }) {
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const [searchParams] = useSearchParams();
@@ -32,6 +32,7 @@ export default function NonconformitiesListTab({ userPermissions = {} }) {
   const [search, setSearch] = useState('');
   const [expandedNcId, setExpandedNcId] = useState(null);
   const deferredSearch = useDeferredValue(search.trim());
+  const invalidDates = Boolean(dateFrom && dateTo && dateFrom > dateTo);
 
   // Modal 5W2H
   const [actionModal, setActionModal] = useState(null);
@@ -52,12 +53,15 @@ export default function NonconformitiesListTab({ userPermissions = {} }) {
     isFetching,
     refetch,
   } = useQuery({
-    queryKey: ['quality-nonconformities', user?.id, user?.permission_version, searchParams.get('sector'), statusFilter, dispositionFilter, deferredSearch],
+    queryKey: ['quality-nonconformities', user?.id, user?.permission_version, searchParams.get('sector'), statusFilter, dispositionFilter, deferredSearch, dateFrom, dateTo],
     queryFn: () => getNonconformities({
         status: statusFilter !== 'all' ? statusFilter : null,
         disposition: dispositionFilter !== 'all' ? dispositionFilter : null,
-        search: deferredSearch || null
+        search: deferredSearch || null,
+        dateFrom: dateFrom || null,
+        dateTo: dateTo || null,
       }),
+    enabled: !invalidDates,
     staleTime: 10_000,
     retry: 1,
     refetchInterval: 20_000,
@@ -139,19 +143,10 @@ export default function NonconformitiesListTab({ userPermissions = {} }) {
 
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <Filter className="w-3.5 h-3.5 text-muted-foreground" />
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="h-9 rounded-xl border border-input bg-background px-3 font-medium focus-visible:outline-none"
-            >
-              <option value="all">Todos os Status</option>
-              <option value="open">Abertas</option>
-              <option value="contained">Contidas</option>
-              <option value="analysis">Em Análise</option>
-              <option value="closed">Encerradas</option>
-            </select>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Situação das não conformidades">{[['all','Todas'],['open','Abertas'],['contained','Contidas'],['analysis','Em análise'],['closed','Encerradas']].map(([value,label]) => <Button key={value} type="button" size="sm" variant={statusFilter === value ? 'default' : 'outline'} className="h-9 rounded-lg text-xs" aria-pressed={statusFilter === value} onClick={() => setStatusFilter(value)}>{label}</Button>)}</div>
 
             <select
+              aria-label="Disposição das não conformidades"
               value={dispositionFilter}
               onChange={(e) => setDispositionFilter(e.target.value)}
               className="h-9 rounded-xl border border-input bg-background px-3 font-medium focus-visible:outline-none"
@@ -169,7 +164,7 @@ export default function NonconformitiesListTab({ userPermissions = {} }) {
               variant="outline"
               size="sm"
               onClick={() => refetch()}
-              disabled={isFetching}
+              disabled={isFetching || invalidDates}
               className="h-9 rounded-xl gap-1.5 text-xs font-bold"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? 'animate-spin' : ''}`} />
@@ -210,60 +205,20 @@ export default function NonconformitiesListTab({ userPermissions = {} }) {
           Nenhuma Não Conformidade encontrada para os filtros selecionados.
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="lf-reference-table-wrap"><table aria-label="Não conformidades e ações 5W2H" className="min-w-[900px]"><thead><tr>{['NC / detecção', 'Defeito', 'Lote / pedido', 'Posto / operador', 'Situação / disposição', 'Ações'].map(label => <th key={label} className="text-left">{label}</th>)}</tr></thead><tbody>
           {ncs.map((nc) => {
             const statusConfig = NC_STATUS_LABELS[nc.status] || { label: nc.status, color: 'bg-slate-500/10 text-slate-600' };
             const dispConfig = NC_DISPOSITION_LABELS[nc.disposition] || { label: nc.disposition, color: 'bg-slate-500/10 text-slate-600' };
             const isExpanded = expandedNcId === nc.id;
 
-            return (
-              <div key={nc.id} className="bg-card border border-border/70 rounded-2xl p-4 space-y-3 shadow-sm hover:shadow-md transition-all">
-                <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-border/40">
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono font-extrabold text-sm text-foreground">{nc.nc_code}</span>
-                    <Badge variant="outline" className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${statusConfig.color}`}>
-                      {statusConfig.label}
-                    </Badge>
-                    <Badge variant="outline" className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${dispConfig.color}`}>
-                      Disposição: {dispConfig.label}
-                    </Badge>
-                  </div>
-
-                  <div className="flex items-center gap-2 text-xs">
-                    <span className="text-muted-foreground">
-                      Detectado em: {new Date(nc.detected_at || nc.created_at).toLocaleString('pt-BR')}
-                    </span>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setExpandedNcId(isExpanded ? null : nc.id)}
-                      className="h-8 w-8 p-0 text-muted-foreground rounded-lg"
-                    >
-                      {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-                    </Button>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-                  <div className="bg-secondary/30 p-2.5 rounded-xl space-y-0.5">
-                    <p className="text-muted-foreground font-semibold">Defeito:</p>
-                    <p className="font-bold text-foreground">{nc.defect_name}</p>
-                    <p className="text-[11px] text-muted-foreground">Severidade: <strong className="capitalize text-foreground">{nc.severity}</strong></p>
-                  </div>
-
-                  <div className="bg-secondary/30 p-2.5 rounded-xl space-y-0.5">
-                    <p className="text-muted-foreground font-semibold">Lote & Pedido:</p>
-                    <p className="font-mono font-bold text-foreground">{nc.lot_code || 'LOTE N/A'}</p>
-                    <p className="text-[11px] text-muted-foreground">{nc.order_number ? `Pedido: ${nc.order_number}` : ''} {nc.customer_name ? `• ${nc.customer_name}` : ''}</p>
-                  </div>
-
-                  <div className="bg-secondary/30 p-2.5 rounded-xl space-y-0.5">
-                    <p className="text-muted-foreground font-semibold">Posto / Operador:</p>
-                    <p className="font-bold text-foreground">{nc.cell_name || 'Célula N/A'}</p>
-                    <p className="text-[11px] text-muted-foreground">Operador: {nc.operator_name || 'N/A'}</p>
-                  </div>
-                </div>
-
+            return <Fragment key={nc.id}>
+              <tr className="border-t border-border/50"><td><p className="font-mono font-bold">{nc.nc_code}</p><p className="text-[10px] text-muted-foreground">{new Date(nc.detected_at || nc.created_at).toLocaleString('pt-BR')}</p></td>
+                <td><p className="font-semibold">{nc.defect_name}</p><p className="text-[10px] text-muted-foreground">Severidade: {nc.severity}</p></td>
+                <td><p className="font-mono font-semibold">{nc.lot_code || 'LOTE N/A'}</p><p className="text-[10px] text-muted-foreground">{nc.order_number ? `Pedido: ${nc.order_number}` : ''} {nc.customer_name ? `· ${nc.customer_name}` : ''}</p></td>
+                <td><p className="font-semibold">{nc.cell_name || 'Célula N/A'}</p><p className="text-[10px] text-muted-foreground">{nc.operator_name || 'N/A'}</p></td>
+                <td><div className="flex flex-wrap gap-1"><Badge variant="outline" className={`text-[10px] ${statusConfig.color}`}>{statusConfig.label}</Badge><Badge variant="outline" className={`text-[10px] ${dispConfig.color}`}>{dispConfig.label}</Badge></div></td>
+                <td><Button type="button" variant="outline" size="sm" aria-expanded={isExpanded} aria-label={`${isExpanded ? 'Recolher' : 'Detalhes da'} NC ${nc.nc_code}`} onClick={() => setExpandedNcId(isExpanded ? null : nc.id)}>{isExpanded ? <ChevronUp className="mr-1 h-4 w-4" /> : <ChevronDown className="mr-1 h-4 w-4" />}{isExpanded ? 'Recolher' : 'Detalhes'}</Button></td></tr>
+              {isExpanded && <tr className="border-t border-border/50 bg-secondary/10"><td colSpan={6}><div className="space-y-3 p-2">
                 {/* Planos de Ação 5W2H Existentes */}
                 {isExpanded && nc.actions && nc.actions.length > 0 && (
                   <div className="bg-amber-500/5 border border-amber-500/20 rounded-xl p-3 space-y-2 text-xs">
@@ -335,10 +290,10 @@ export default function NonconformitiesListTab({ userPermissions = {} }) {
                     )}
                   </div>
                 </div>}
-              </div>
-            );
+              </div></td></tr>}
+            </Fragment>;
           })}
-        </div>
+        </tbody></table></div>
       )}
 
       {/* Modal 5W2H */}

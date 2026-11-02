@@ -24,6 +24,8 @@ import {
 } from "./peoplePresentation";
 import { peopleDashboardWindow, peoplePlanningWindow, validPeopleDateRange } from '@/lib/peopleDashboardNavigation';
 import "./peopleDesign.css";
+import "./peopleAdminRevision.css";
+import { ReferencePageHeader } from "@/components/design/ReferencePage";
 
 export function PeopleScope({ component: Component }) {
   const scope = getWorkspaceContext();
@@ -89,6 +91,7 @@ export function PeoplePageShell({
   actions,
   className = "",
   sectorControl,
+  filters,
   children,
 }) {
   const scope = getWorkspaceContext();
@@ -96,7 +99,7 @@ export function PeoplePageShell({
   const location = useLocation();
   const originSector = params.get("sector");
   if (originSector && originSector !== scope?.id) return (
-    <main className={`people-page ${className}`}>
+    <main className={`people-page people-reference-page ${className}`}>
       <header className="people-header"><h1>{title}</h1></header>
       <Notice warning title="O link pertence a outro setor" text="Selecione o setor de origem antes de abrir estes registros. Os cadastros do setor atual permanecem ocultos neste link.">
         <Button variant="outline" className="mt-2" onClick={() => setParams(current => {
@@ -108,32 +111,13 @@ export function PeoplePageShell({
     </main>
   );
   return (
-    <main className={`people-page ${className}`}>
-      <header className="people-header">
-        <div className="flex min-w-0 items-center gap-3">
-          <span className="people-header-icon">
-            <Icon className="size-6" aria-hidden="true" />
-          </span>
-          <div>
-            <h1>{title}</h1>
-            <p>{description}</p>
-          </div>
-        </div>
-        <div className="people-header-actions flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            className="people-button-outline"
-            disabled={workspace.isLoading || workspace.isSaving || workspace.isFetching}
-            onClick={() => workspace.refetch()}
-          >
-            <RefreshCw
-              className={`size-4 ${workspace.isLoading || workspace.isFetching ? "animate-spin motion-reduce:animate-none" : ""}`}
-            />
-            Atualizar
-          </Button>
-          {actions}
-        </div>
-      </header>
+    <main className={`people-page people-reference-page ${className}`}>
+      <ReferencePageHeader title={title} description={description} icon={Icon} filters={filters} actions={<>
+          <Button variant="outline" className="people-button-outline" disabled={workspace.isLoading || workspace.isSaving || workspace.isFetching} onClick={() => workspace.refetch()}>
+            <RefreshCw className={`size-4 ${workspace.isLoading || workspace.isFetching ? "animate-spin motion-reduce:animate-none" : ""}`} />Atualizar
+          </Button>{actions}
+        </>} />
+      <details className="people-workspace-navigation"><summary>Pessoas · {scope?.name || "Setor atual"}<span>Navegação e atualização da base</span></summary>
       <nav className="people-module-nav" aria-label="Pessoas e capacidade">
         {[
           ['/pessoas-capacidade', 'Pessoas'], ['/ferias', 'Férias'], ['/calendario-pessoas', 'Calendário'], ['/ausencias', 'Ausências'], ['/capacidade-pessoas', 'Capacidade'],
@@ -161,6 +145,7 @@ export function PeoplePageShell({
             : "Aguardando confirmação da base"}
         </span>
       </div>
+      </details>
       {workspace.error && !workspace.data ? (
         <div role="alert" className="people-notice people-notice-warning">
           <AlertTriangle className="mt-0.5 size-5 shrink-0" />
@@ -375,9 +360,9 @@ export function PeopleStatCard({
   );
 }
 
-export function PeoplePanel({ title, description, actions, children, visualKind }) {
+export function PeoplePanel({ title, description, actions, children, visualKind, className = "" }) {
   return (
-    <section className="people-panel">
+    <section className={`people-panel ${className}`}>
       <header className="people-panel-heading">
         <div>
           <h2>{visualKind && <VisualIcon kind={visualKind} name={typeof title === 'string' ? title : ''} />}{title}</h2>

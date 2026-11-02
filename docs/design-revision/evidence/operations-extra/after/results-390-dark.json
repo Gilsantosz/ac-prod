@@ -1,0 +1,52 @@
+{
+  "passed": true,
+  "synthetic_backend": true,
+  "business_writes": 0,
+  "states": [
+    {
+      "key": "login",
+      "filename": "login-390-dark.png",
+      "phase": "after"
+    },
+    {
+      "key": "sector-selection",
+      "filename": "sector-selection-390-dark.png",
+      "phase": "after"
+    },
+    {
+      "key": "mes-entry-active",
+      "filename": "mes-entry-active-390-dark.png",
+      "phase": "after"
+    },
+    {
+      "key": "mes-entry-quick",
+      "filename": "mes-entry-quick-390-dark.png",
+      "phase": "after"
+    },
+    {
+      "key": "mes-entry-complete",
+      "filename": "mes-entry-complete-390-dark.png",
+      "phase": "after"
+    },
+    {
+      "key": "collection-active",
+      "filename": "collection-active-390-dark.png",
+      "phase": "after"
+    },
+    {
+      "key": "collection-focus",
+      "filename": "collection-focus-390-dark.png",
+      "phase": "after"
+    },
+    {
+      "key": "replacement-station-active",
+      "filename": "replacement-station-active-390-dark.png",
+      "phase": "after"
+    },
+    {
+      "key": "missing-csv-modal",
+      "filename": "missing-csv-modal-390-dark.png",
+      "phase": "after"
+    }
+  ]
+}

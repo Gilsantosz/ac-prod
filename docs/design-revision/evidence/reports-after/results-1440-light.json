@@ -1,0 +1,23 @@
+{
+  "phase": "after",
+  "width": 1440,
+  "theme": "light",
+  "screenshots": [
+    "dashboard",
+    "tv",
+    "reports-production",
+    "reports-trend",
+    "oee",
+    "daily-summary",
+    "daily-manual",
+    "daily-manual-detail",
+    "manual-import",
+    "manual-preview",
+    "manual-preview-detail",
+    "daily-saved",
+    "ai-request",
+    "ai-preview"
+  ],
+  "errors": [],
+  "business_writes": []
+}

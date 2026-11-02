@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import '@/styles/operations-reference.css';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { KANBAN_STAGES, translateStage } from '@/hooks/useTraceability';
@@ -44,41 +45,22 @@ export default function LotSearch() {
   const results = changing ? [] : data?.pages.flatMap(page => mode === 'context' ? page.lots : page.pieces) || [];
 
   return (
-    <div className="space-y-5 max-w-4xl">
-      <div className="space-y-3">
-        <label className="flex flex-col gap-1 text-xs font-semibold">Pesquisar por
-          <select aria-label="Pesquisar rastreabilidade por" value={mode} onChange={event => setMode(event.target.value)} className="h-10 rounded-xl border border-border/60 bg-card px-3 text-sm">
-            <option value="piece">Código completo da peça ou usinagem</option>
-            <option value="traceability">Código de rastreabilidade</option>
-            <option value="machining">Código de usinagem A ou B</option>
-            <option value="context">Lote, pedido, cliente ou descrição</option>
-          </select>
-        </label>
-      <div className="relative">
-        <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-        <input
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          aria-label="Buscar na rastreabilidade" maxLength={80}
-          placeholder={mode === 'context' ? 'Buscar por lote, pedido, cliente ou descrição...' : 'Digite o código completo da peça ou da usinagem...'}
-          className="w-full pl-10 pr-4 h-10 rounded-xl border border-border/60 bg-card text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-[#76FB91]/40 focus:border-[#76FB91]/60"
-        />
-        {(isFetching || changing) && (
-          <RefreshCw className="absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground animate-spin" />
-        )}
+    <div className="lf-kanban-search">
+      <div className="lf-kanban-search-toolbar">
+        <fieldset><legend>Buscar por</legend>{[
+          ['piece', 'Código completo da peça ou usinagem'], ['traceability', 'Código de rastreabilidade'], ['machining', 'Código de usinagem A ou B'], ['context', 'Lote, pedido, cliente ou descrição'],
+        ].map(([value, label]) => <label key={value}><input type="radio" name="traceability-search-mode" value={value} checked={mode === value} onChange={() => setMode(value)} />{label}</label>)}</fieldset>
+        <div className="lf-kanban-search-term"><label htmlFor="traceability-search-term">Termo de busca</label><div className="relative"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><input id="traceability-search-term" value={query} onChange={event => setQuery(event.target.value)} aria-label="Buscar na rastreabilidade" maxLength={80} placeholder={mode === 'context' ? 'Digite lote, pedido, cliente ou descrição…' : 'Digite o código completo da peça ou usinagem…'} className="w-full rounded-lg border border-border bg-background py-2 pl-9 pr-9 text-sm" />{(isFetching || changing) && <RefreshCw className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground" />}</div></div>
+        <div className="lf-kanban-search-optional"><strong>Filtros opcionais</strong>{mode !== 'context' && <div><label>Lote (geral)<input aria-label="Filtrar peças pelo lote geral" placeholder="Todos os lotes" maxLength={80} value={lotCode} onChange={event => setLotCode(event.target.value)} /></label><label>Pedido<input aria-label="Filtrar peças pelo pedido" placeholder="Todos os pedidos" maxLength={80} value={orderCode} onChange={event => setOrderCode(event.target.value)} /></label></div>}
+          <button type="button" disabled={!enabled || isFetching || changing} onClick={() => refetch()}><Search className="h-4 w-4" />{enabled ? 'Atualizar busca' : 'Buscar'}</button>
+        </div>
       </div>
-      {mode !== 'context' && <div className="grid gap-3 sm:grid-cols-2">
-        <input aria-label="Filtrar peças pelo lote geral" placeholder="Lote geral (opcional)" maxLength={80} value={lotCode} onChange={event => setLotCode(event.target.value)} className="h-10 rounded-xl border border-border/60 bg-card px-3 text-sm" />
-        <input aria-label="Filtrar peças pelo pedido" placeholder="Pedido (opcional)" maxLength={80} value={orderCode} onChange={event => setOrderCode(event.target.value)} className="h-10 rounded-xl border border-border/60 bg-card px-3 text-sm" />
-      </div>}
-      {mode !== 'context' && <p className="text-xs text-muted-foreground">A busca exige o código completo. Programas de usinagem podem pertencer a várias peças; confira lote, pedido e rastreabilidade de cada resultado.</p>}
-      {enabled && <button disabled={isFetching || changing} onClick={() => refetch()} className="inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold"><RefreshCw className="h-3.5 w-3.5" />Atualizar busca</button>}
-      </div>
-
+      {mode !== 'context' && <p className="text-[11px] text-muted-foreground">A busca exige o código completo. Programas de usinagem podem pertencer a várias peças; confira lote, pedido e rastreabilidade de cada resultado.</p>}
       {isError && !changing && <div role="alert" className="rounded-xl border border-destructive/40 p-4 text-sm"><p>Não foi possível confirmar a rastreabilidade. {error?.message}</p><button className="mt-2 underline" onClick={() => refetch()}>Tentar novamente</button></div>}
 
       {results.length > 0 && (
-        <div className="grid md:grid-cols-2 gap-3">
+        <div className={mode === 'context' ? 'lf-kanban-context-results' : 'lf-kanban-piece-results'}>
+          {mode !== 'context' && <div className="lf-search-columns" aria-hidden="true"><span>Descrição da peça / vínculo produtivo</span><span>Identificação</span><span>Roteiro</span><span>Situação</span><span>Ações</span></div>}
           {results.map((lot) => (
             mode === 'context' ? <SearchResult key={lot.id} lot={lot} /> : <PieceSearchResult key={lot.id} piece={lot} canConsult={canUserViewRoute(user, '/consulta-pedidos')} />
           ))}
@@ -108,22 +90,13 @@ export default function LotSearch() {
 function PieceSearchResult({ piece, canConsult }) {
   const route = piece.route_progress || [];
   const latest = [...(piece.readings || [])].sort((a,b) => String(b.created_at).localeCompare(String(a.created_at)))[0];
-  return <article aria-label={`Rastreabilidade da peça ${piece.traceability_code || piece.piece_uid}`} className="space-y-3 rounded-xl border border-border/60 bg-card p-4">
-    <p className="text-xs font-semibold">Lote geral <strong>{piece.general_lot_code || 'Não informado'}</strong> · Pedido <strong>{piece.order_number || 'Não informado'}</strong></p>
-    <h3 className="text-sm font-bold">{piece.piece_name || piece.description || 'Peça sem descrição'}</h3>
-    <p className="text-xs text-muted-foreground">{piece.customer_name || 'Cliente não informado'}</p>
-    <dl className="space-y-2 text-xs">
-      <div><dt>Código de rastreabilidade</dt><dd className="break-all font-mono font-bold">{piece.traceability_code || piece.piece_uid || 'Não informado'}</dd></div>
-      <div><dt>Usinagem</dt><dd className="break-all font-mono font-bold">{pieceMachiningText(piece) || 'Não informada'}</dd></div>
-      {['piece_code','machining_code'].includes(piece.matched_by) && <div><dt>{piece.matched_by === 'piece_code' || piece.machining_code === piece.piece_code ? 'Item na origem' : 'Programa legado cadastrado'}</dt><dd className="break-all font-mono font-bold">{piece[piece.matched_by]}</dd></div>}
-      <div><dt>Situação registrada</dt><dd>{({ completed:'Concluída',shipped:'Expedida',replacement_requested:'Reposição solicitada',in_progress:'Em produção',planned:'Planejada',active:'Ativa',blocked:'Bloqueada',rejected:'Reprovada' })[piece.status] || piece.status || 'Não informada'}</dd></div>
-      <div><dt>Etapa atual registrada</dt><dd>{translateStage(piece.current_stage)}</dd></div>
-    </dl>
-    {piece.is_blocked && <p role="status" className="text-xs text-destructive">Bloqueada: {piece.block_reason || 'Conferir bloqueio da peça.'}</p>}
-    {route.length ? <ul aria-label="Etapas da peça" className="space-y-1 border-t pt-2 text-xs">{route.map(step => <li key={step.step_name} className="flex justify-between gap-2"><span>{translateStage(step.step_name)}</span><strong>{step.collected === step.total ? 'Concluída' : 'Pendente'}</strong></li>)}</ul> : <p className="text-xs text-muted-foreground">Roteiro não informado para esta peça.</p>}
-    <p className="text-xs text-muted-foreground">Etapas conforme registros da peça e leituras aprovadas; inclui conclusões por CSV.</p>
-    {latest && <p className="text-xs">Última leitura: {translateStage(latest.step_name)} · {latest.status === 'approved' ? 'Aprovada' : latest.status === 'rejected' ? 'Reprovada' : latest.status} · {latest.cell_name || 'Célula não informada'} · {new Date(latest.created_at).toLocaleString('pt-BR')}</p>}
-    {canConsult && <Link to={`/consulta-pedidos?kind=piece&id=${encodeURIComponent(piece.id)}`} className="inline-block text-xs font-semibold underline">Abrir detalhes desta peça</Link>}
+  return <article aria-label={`Rastreabilidade da peça ${piece.traceability_code || piece.piece_uid}`} className="lf-search-piece-row">
+    <div className="lf-search-piece-description"><h3>{piece.piece_name || piece.description || 'Peça sem descrição'}</h3><p>{piece.customer_name || 'Cliente não informado'}</p><p>Lote geral <strong>{piece.general_lot_code || 'Não informado'}</strong> · Pedido <strong>{piece.order_number || 'Não informado'}</strong></p></div>
+    <dl className="lf-search-piece-identification"><div><dt>Código de rastreabilidade</dt><dd>{piece.traceability_code || piece.piece_uid || 'Não informado'}</dd></div><div><dt>Usinagem</dt><dd>{pieceMachiningText(piece) || 'Não informada'}</dd></div>{['piece_code','machining_code'].includes(piece.matched_by) && <div><dt>{piece.matched_by === 'piece_code' || piece.machining_code === piece.piece_code ? 'Item na origem' : 'Programa legado cadastrado'}</dt><dd>{piece[piece.matched_by]}</dd></div>}</dl>
+    <div className="lf-search-piece-route">{route.length ? <ul aria-label="Etapas da peça">{route.map(step => <li key={step.step_name} data-complete={step.collected === step.total} title={`${translateStage(step.step_name)} · ${step.collected}/${step.total}`}><span aria-hidden="true" className="lf-route-state-dot" /><span>{translateStage(step.step_name)}</span><strong className="sr-only">{step.collected === step.total ? 'Concluída' : 'Pendente'}</strong></li>)}</ul> : <p>Roteiro não informado para esta peça.</p>}<small>Etapas conforme registros da peça e leituras aprovadas; inclui conclusões por CSV.</small></div>
+    <div className="lf-search-piece-status"><dl><div><dt>Situação registrada</dt><dd>{({ completed:'Concluída',shipped:'Expedida',replacement_requested:'Reposição solicitada',in_progress:'Em produção',planned:'Planejada',active:'Ativa',blocked:'Bloqueada',rejected:'Reprovada' })[piece.status] || piece.status || 'Não informada'}</dd></div><div><dt>Etapa atual registrada</dt><dd>{translateStage(piece.current_stage)}</dd></div></dl>{piece.is_blocked && <p role="status" className="text-destructive">Bloqueada: {piece.block_reason || 'Conferir bloqueio da peça.'}</p>}</div>
+    <div className="lf-search-piece-actions">{canConsult && <Link to={`/consulta-pedidos?kind=piece&id=${encodeURIComponent(piece.id)}`}>Abrir detalhes desta peça</Link>}</div>
+    {latest && <p className="lf-search-piece-latest">Última leitura: {translateStage(latest.step_name)} · {latest.status === 'approved' ? 'Aprovada' : latest.status === 'rejected' ? 'Reprovada' : latest.status} · {latest.cell_name || 'Célula não informada'} · {new Date(latest.created_at).toLocaleString('pt-BR')}</p>}
   </article>;
 }
 

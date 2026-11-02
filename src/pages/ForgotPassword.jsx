@@ -4,9 +4,8 @@ import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Card } from '@/components/ui/card';
 import { Loader2 } from 'lucide-react';
-import LeoLogo from '@/components/ui/LeoLogo';
+import AuthRecoveryLayout from '@/components/auth/AuthRecoveryLayout';
 
 export default function ForgotPassword() {
   const [email, setEmail] = useState('');
@@ -29,14 +28,10 @@ export default function ForgotPassword() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background p-4">
-      <Card className="w-full max-w-md p-8 shadow-xl border-border/60">
-        <div className="flex flex-col items-center mb-8">
-          <LeoLogo size="lg" className="mb-4" />
-          <h1 className="text-2xl font-bold">Recuperar senha</h1>
-        </div>
+    <AuthRecoveryLayout>
+        <header><h1>Recuperar senha</h1><p>Informe seu e-mail para receber o link de recuperação da sua conta.</p></header>
         {sent ? (
-          <p className="text-center text-sm text-muted-foreground">
+          <p className="lf-auth-success text-center text-sm" role="status">
             Se este e-mail estiver cadastrado, você receberá um link para redefinir sua senha.
           </p>
         ) : (
@@ -54,9 +49,8 @@ export default function ForgotPassword() {
           </form>
         )}
         <p className="text-center text-sm mt-6">
-          <Link to="/login" className="text-accent font-medium hover:underline">Voltar ao login</Link>
+          <Link to="/login" className="lf-auth-link">Voltar ao login</Link>
         </p>
-      </Card>
-    </div>
+    </AuthRecoveryLayout>
   );
 }
