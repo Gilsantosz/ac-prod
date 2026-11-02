@@ -1,0 +1,57 @@
+{
+  "recorded_at_utc": "2026-11-02T06:53:15.820528+00:00",
+  "repository": "https://github.com/Gilsantosz/ac-prod.git",
+  "base_head": "0e46f32709898acd10a414df7cad900ed3f74962",
+  "ci_job_id": 125130561814,
+  "ci_observed_result": "13 failed;24 passed in shard3. Ten production-management tests failed at the common cell-card fixture assertion. Three sector-switching cases failed on operator edit accessible name, TV sector-value hook, and selecting a user in master/detail.",
+  "owned_files_sha256": {
+    "tests/e2e/production-management.spec.js": "0440305cf8c147160df6390ab076d6abd8f82501d4ee62eab896fe3bb687b1a4",
+    "tests/e2e/sector-switching.spec.js": "f5a3a40de83940c48c81137e1547cd17366ddd0dac667c4cf2bb13d462621a1b"
+  },
+  "changes": [
+    "Explicit native Cards selection for existing cell-card scenarios, with aria-pressed assertion.",
+    "Explicit native Cartões selection for existing operator-card scenarios, with aria-pressed assertion.",
+    "Additional real empty-cell heading assertion after a sector change.",
+    "Operator List edit uses its operator-specific accessible name.",
+    "User test selects the shared account and Escopo setor before checking its authorized cells; global administrator assertion remains."
+  ],
+  "business_assertions": "All data/count/payload/status/mutation and authorization/sector boundary assertions retained; fixtures unchanged. No forced click, skip, soft assertion or direct DOM state mutation added.",
+  "product_changes_by_this_agent": false,
+  "coordinated_product_hook": "TvBrandHeading test id restoration by reports agent is included in this passing run; no changes to Trace/MES/Dashboard by this agent.",
+  "validation": {
+    "command": "npx playwright test tests/e2e/production-management.spec.js tests/e2e/sector-switching.spec.js --workers=1 --max-failures=1 --reporter=line,json",
+    "stats": {
+      "startTime": "2026-11-02T06:50:50.884Z",
+      "duration": 102761.732,
+      "expected": 15,
+      "skipped": 0,
+      "unexpected": 0,
+      "flaky": 0
+    },
+    "report": "management-sector-report.json",
+    "output_directory": "/private/tmp/leoflow-management-sector-final-20261102"
+  },
+  "runtime": {
+    "base_url": "http://127.0.0.1:4197/ac-prod/",
+    "browser": "Installed Playwright bundled Chromium headless",
+    "cache_dir": "/private/tmp/leoflow-sector-shard3-cache-20261102",
+    "wrapper": "/private/tmp/leoflow-sector-shard3-server-20261102.mjs",
+    "config": "Repository vite.config.js read without edits",
+    "feature_flags": {
+      "consultation_paging_v2": false,
+      "consultation_cache_v3": false,
+      "durable_file_jobs_v1": false
+    },
+    "APIs": "Original synthetic Supabase fixtures"
+  },
+  "earlier_diagnostics": {
+    "full_shard_chrome": "Stopped after a PDF popup download timeout in piece-drawing-legends, which passed on official CI; no PDF assertion/product changes were made. Evidence: /private/tmp/leoflow-sector-shard3-local-20261102",
+    "full_shard_headless": "Interrupted by parent instruction to narrow to the two failing specs; not counted as validation."
+  },
+  "limitations": "This receipt proves the selected 15 local cases with the current working tree, not a complete local shard3 run or a new official CI pass.",
+  "static_checks": [
+    "npx eslint tests/e2e/production-management.spec.js tests/e2e/sector-switching.spec.js",
+    "node --check both edited specs",
+    "git diff --check"
+  ]
+}

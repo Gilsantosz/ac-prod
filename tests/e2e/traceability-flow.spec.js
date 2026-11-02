@@ -446,7 +446,8 @@ test('exibe lote geral antes dos lotes de clientes e abre o dashboard preditivo'
   await page.goto('integridade-lote');
   await expect(page.getByRole('heading', { name: 'Painel de Integridade de Lote' })).toBeVisible();
   await expect(page.getByText('Lote geral', { exact: true })).toBeVisible();
-  await expect(page.getByText('15587', { exact: true })).toBeVisible();
+  const generalLotCard = page.getByRole('button').filter({ has: page.getByText('Lote geral', { exact: true }) });
+  await expect(generalLotCard.getByText('15587', { exact: true })).toBeVisible();
   await expect(page.getByText('143332', { exact: true })).toBeVisible();
   await expect(page.getByText('143403', { exact: true })).toBeVisible();
   await expect(page.getByText('2 pedidos na mesma capa')).toBeVisible();

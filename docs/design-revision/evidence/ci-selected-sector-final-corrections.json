@@ -1,0 +1,49 @@
+{
+  "base_sha": "0e46f32709898acd10a414df7cad900ed3f74962",
+  "shard_failures_accounted_for": {
+    "browser1": "Dashboard operational error was hidden in disclosure; source fix, unchanged2testsPASS",
+    "browser2": "MES editor became inline region; actual new/cancel/save andzero-write behavior3testsPASS",
+    "browser3": "Cards/list/user-scope journeys and TV context value hooks;15testsPASS",
+    "browser4": "General-lot code scoped to catalog and authorized access heading visible again;3testsPASS"
+  },
+  "additional_validation": {
+    "dashboard_sector_smoke": "complete PASS,28surface checks",
+    "tv_unit_tests": 2,
+    "tv_exact_case": "PASS"
+  },
+  "fixtures_and_business_assertions": "Preserved, no force/skip/soft introduced",
+  "files": [
+    {
+      "path": "src/components/entry/OperationalLoginGate.jsx",
+      "sha256": "d02c9e97213718ca63aaee91af88108d074361576f9889825f734887a2d98bb5"
+    },
+    {
+      "path": "src/pages/Dashboard.jsx",
+      "sha256": "ab543169d41d50709033b0d6b6515e112d1d49feb0d84d6bc7b325b37b3d14c7"
+    },
+    {
+      "path": "src/components/dashboard/TvBrandHeading.jsx",
+      "sha256": "73a31316cf3d9a3cd8303445c93c9cb4e99703cf3c523997caf1c4b5c9925c32"
+    },
+    {
+      "path": "scripts/dashboard-sector-smoke.mjs",
+      "sha256": "724c917d0454130f301feb56b6a72d4c16d608e97b1542547a11f72704e64bed"
+    },
+    {
+      "path": "tests/e2e/traceability-flow.spec.js",
+      "sha256": "a473726d7bf6ffb8fdd68e1828aeca27e6b21cc5f163b20705c4e231408b4ad8"
+    },
+    {
+      "path": "tests/e2e/mes-rule-settings.spec.js",
+      "sha256": "fe2c3d7ccc38b8a649d5241f5dd107a0be49a25fe899c4fb9603972dc34e5585"
+    },
+    {
+      "path": "tests/e2e/production-management.spec.js",
+      "sha256": "0440305cf8c147160df6390ab076d6abd8f82501d4ee62eab896fe3bb687b1a4"
+    },
+    {
+      "path": "tests/e2e/sector-switching.spec.js",
+      "sha256": "f5a3a40de83940c48c81137e1547cd17366ddd0dac667c4cf2bb13d462621a1b"
+    }
+  ]
+}

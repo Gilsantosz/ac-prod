@@ -1,0 +1,373 @@
+{
+  "maxActiveSourceFamilies": 1,
+  "maxActiveRequests": 1,
+  "sources": [
+    {
+      "sequence": 0,
+      "family": "production",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/production_entries"
+    },
+    {
+      "sequence": 1,
+      "family": "goals",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/production_daily_goals"
+    },
+    {
+      "sequence": 2,
+      "family": "goals",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/workday_calendar"
+    },
+    {
+      "sequence": 3,
+      "family": "external:2026-10-20/2026-10-20",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/rpc/get_dashboard_external_completion_manifest_v2"
+    },
+    {
+      "sequence": 4,
+      "family": "external:2026-10-20/2026-10-20",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/rpc/get_dashboard_external_completion_batch_v2"
+    },
+    {
+      "sequence": 5,
+      "family": "external:2026-10-20/2026-10-20",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/rpc/get_dashboard_external_completion_manifest_v2"
+    },
+    {
+      "sequence": 6,
+      "family": "external:2026-09-24/2026-10-19",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/rpc/get_dashboard_external_completion_manifest_v2"
+    },
+    {
+      "sequence": 7,
+      "family": "quality",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/quality_nonconformities"
+    },
+    {
+      "sequence": 8,
+      "family": "lots",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/promob_import_batches"
+    },
+    {
+      "sequence": 9,
+      "family": "years",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/production_entries"
+    },
+    {
+      "sequence": 10,
+      "family": "years",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/production_entries"
+    },
+    {
+      "sequence": 11,
+      "family": "external:2026-09-24/2026-10-19",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/rpc/get_dashboard_external_completion_batch_v2"
+    },
+    {
+      "sequence": 12,
+      "family": "goals",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/production_daily_goals"
+    },
+    {
+      "sequence": 13,
+      "family": "goals",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/workday_calendar"
+    },
+    {
+      "sequence": 14,
+      "family": "external:2026-09-24/2026-10-19",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/rpc/get_dashboard_external_completion_manifest_v2"
+    },
+    {
+      "sequence": 15,
+      "family": "production",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/production_entries"
+    },
+    {
+      "sequence": 16,
+      "family": "quality",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/quality_nonconformities"
+    },
+    {
+      "sequence": 17,
+      "family": "lots",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/promob_import_batches"
+    },
+    {
+      "sequence": 18,
+      "family": "external:2026-10-20/2026-10-20",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/rpc/get_dashboard_external_completion_manifest_v2"
+    },
+    {
+      "sequence": 19,
+      "family": "external:2026-09-24/2026-10-19",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/rpc/get_dashboard_external_completion_manifest_v2"
+    },
+    {
+      "sequence": 20,
+      "family": "external:2026-10-20/2026-10-20",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/rpc/get_dashboard_external_completion_batch_v2"
+    },
+    {
+      "sequence": 21,
+      "family": "external:2026-09-24/2026-10-19",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/rpc/get_dashboard_external_completion_batch_v2"
+    },
+    {
+      "sequence": 22,
+      "family": "external:2026-10-20/2026-10-20",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/rpc/get_dashboard_external_completion_manifest_v2"
+    },
+    {
+      "sequence": 23,
+      "family": "external:2026-09-24/2026-10-19",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/rpc/get_dashboard_external_completion_manifest_v2"
+    },
+    {
+      "sequence": 24,
+      "family": "lots",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/promob_import_batches"
+    },
+    {
+      "sequence": 25,
+      "family": "production",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/production_entries"
+    },
+    {
+      "sequence": 26,
+      "family": "years",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/production_entries"
+    },
+    {
+      "sequence": 27,
+      "family": "years",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/production_entries"
+    },
+    {
+      "sequence": 28,
+      "family": "production",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/production_entries"
+    },
+    {
+      "sequence": 29,
+      "family": "external:2026-10-20/2026-10-20",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/rpc/get_dashboard_external_completion_manifest_v2"
+    },
+    {
+      "sequence": 30,
+      "family": "external:2026-09-24/2026-10-19",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/rpc/get_dashboard_external_completion_manifest_v2"
+    },
+    {
+      "sequence": 31,
+      "family": "quality",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/quality_nonconformities"
+    },
+    {
+      "sequence": 32,
+      "family": "lots",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/promob_import_batches"
+    },
+    {
+      "sequence": 33,
+      "family": "production",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/production_entries"
+    },
+    {
+      "sequence": 34,
+      "family": "external:2026-10-20/2026-10-20",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/rpc/get_dashboard_external_completion_batch_v2"
+    },
+    {
+      "sequence": 35,
+      "family": "external:2026-09-24/2026-10-19",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/rpc/get_dashboard_external_completion_batch_v2"
+    },
+    {
+      "sequence": 36,
+      "family": "goals",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/production_daily_goals"
+    },
+    {
+      "sequence": 37,
+      "family": "goals",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/workday_calendar"
+    },
+    {
+      "sequence": 38,
+      "family": "external:2026-10-20/2026-10-20",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/rpc/get_dashboard_external_completion_manifest_v2"
+    },
+    {
+      "sequence": 39,
+      "family": "external:2026-09-24/2026-10-19",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/rpc/get_dashboard_external_completion_manifest_v2"
+    },
+    {
+      "sequence": 40,
+      "family": "quality",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/quality_nonconformities"
+    },
+    {
+      "sequence": 41,
+      "family": "production",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/production_entries"
+    },
+    {
+      "sequence": 42,
+      "family": "goals",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/production_daily_goals"
+    },
+    {
+      "sequence": 43,
+      "family": "goals",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/workday_calendar"
+    },
+    {
+      "sequence": 44,
+      "family": "external:2026-10-20/2026-10-20",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/rpc/get_dashboard_external_completion_manifest_v2"
+    },
+    {
+      "sequence": 45,
+      "family": "external:2026-09-24/2026-10-19",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/rpc/get_dashboard_external_completion_manifest_v2"
+    },
+    {
+      "sequence": 46,
+      "family": "external:2026-09-24/2026-10-19",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/rpc/get_dashboard_external_completion_batch_v2"
+    },
+    {
+      "sequence": 47,
+      "family": "external:2026-09-24/2026-10-19",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/rpc/get_dashboard_external_completion_manifest_v2"
+    },
+    {
+      "sequence": 48,
+      "family": "quality",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/quality_nonconformities"
+    },
+    {
+      "sequence": 49,
+      "family": "production",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/production_entries"
+    },
+    {
+      "sequence": 50,
+      "family": "goals",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/production_daily_goals"
+    },
+    {
+      "sequence": 51,
+      "family": "goals",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/workday_calendar"
+    },
+    {
+      "sequence": 52,
+      "family": "external:2026-10-20/2026-10-20",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/rpc/get_dashboard_external_completion_manifest_v2"
+    },
+    {
+      "sequence": 53,
+      "family": "external:2026-10-20/2026-10-20",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/rpc/get_dashboard_external_completion_batch_v2"
+    },
+    {
+      "sequence": 54,
+      "family": "quality",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/quality_nonconformities"
+    },
+    {
+      "sequence": 55,
+      "family": "lots",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/promob_import_batches"
+    },
+    {
+      "sequence": 56,
+      "family": "external:2026-10-20/2026-10-20",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/rpc/get_dashboard_external_completion_manifest_v2"
+    },
+    {
+      "sequence": 57,
+      "family": "external:2026-09-24/2026-10-19",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/rpc/get_dashboard_external_completion_manifest_v2"
+    },
+    {
+      "sequence": 58,
+      "family": "external:2026-09-24/2026-10-19",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/rpc/get_dashboard_external_completion_batch_v2"
+    },
+    {
+      "sequence": 59,
+      "family": "external:2026-09-24/2026-10-19",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/rpc/get_dashboard_external_completion_manifest_v2"
+    },
+    {
+      "sequence": 60,
+      "family": "quality",
+      "sector": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "path": "/rest/v1/quality_nonconformities"
+    }
+  ],
+  "notes": "Synthetic local HTTP concurrency only; no production capacity measurement."
+}

@@ -96,6 +96,6 @@ export default function OperationalLoginGate({
         <p className="mt-4 text-xs leading-relaxed text-muted-foreground">O leitor precisa estar conectado e configurado para entrada de texto. Você também pode preencher nome e matrícula manualmente.</p>
       </ReferencePanel>
     </div>
-    <details className="lf-identification-help"><summary><Shield className="h-4 w-4" />Acesso seguro e monitorado</summary><div><strong>{accessTitle}</strong><p>{accessDescription}</p><p>{pageDescription}</p><p>Ao iniciar o turno, você será responsável pelas movimentações registradas nesta estação.</p><p>Mantenha seu crachá em boas condições para garantir uma leitura rápida e precisa.</p></div></details>
+    <details className="lf-identification-help"><summary><Shield className="h-4 w-4" /><h2 className="font-semibold">{accessTitle}</h2></summary><div><p>{accessDescription}</p><p>{pageDescription}</p><p>Ao iniciar o turno, você será responsável pelas movimentações registradas nesta estação.</p><p>Mantenha seu crachá em boas condições para garantir uma leitura rápida e precisa.</p></div></details>
   </ReferencePage>;
 }

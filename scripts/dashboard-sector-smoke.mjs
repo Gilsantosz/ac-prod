@@ -172,10 +172,14 @@ try {
   await context.route('**/*.supabase.co/**', emptyDashboardAuditHttpFixture);
   const page = await context.newPage();
   await page.goto(`${url}#tv`); await page.getByRole('navigation', { name: 'Páginas do modo TV' }).waitFor();
-  const tvBrand = page.getByTestId('tv-brand-heading');
+  const tvBrand = page.getByRole('group', { name: 'Marca e contexto do modo TV', exact: true });
   await page.getByRole('heading', { name: 'Leo Madeiras — Preparação' }).waitFor();
   await tvBrand.waitFor();
+  assert.equal(await tvBrand.count(), 1);
+  assert.equal(await page.getByTestId('tv-brand-heading').innerText(), 'Preparação');
   assert.equal(await tvBrand.getByAltText('Leo Madeiras').count(), 1);
+  const originalLogo = await readFile(path.join(repo, 'src/assets/leo-madeiras-logo.png'));
+  assert.ok(await tvBrand.getByAltText('Leo Madeiras').getAttribute('src') === `data:image/png;base64,${originalLogo.toString('base64')}`, 'TV logo source must match the institutional PNG');
   await tvBrand.getByAltText('Leo Madeiras').evaluate((img) => {
     if (!img.complete || img.naturalWidth === 0) return img.decode();
   });

@@ -1,0 +1,536 @@
+[
+  {
+    "width": 390,
+    "sectorSwitchChangesProductionAndGoals": true,
+    "datePreserved": true,
+    "keyboardReorder": true,
+    "revocationHidesData": true,
+    "noOverflow": true
+  },
+  {
+    "width": 1280,
+    "sectorSwitchChangesProductionAndGoals": true,
+    "datePreserved": true,
+    "keyboardReorder": true,
+    "revocationHidesData": true,
+    "noOverflow": true
+  },
+  {
+    "tv": true,
+    "tvPagination": true,
+    "sectorSaveLinks": true,
+    "cellExclusivity": true,
+    "editConcurrencyVersion": true,
+    "preparationAndActivation": true,
+    "gripMouseDrag": true,
+    "contentInputsClickable": true
+  },
+  {
+    "themeChecks": [
+      {
+        "surface": "dashboard-390",
+        "theme": "light",
+        "colors": {
+          "background": "rgb(237, 237, 237)",
+          "foreground": "rgb(0, 0, 0)",
+          "card": "rgb(255, 255, 255)",
+          "muted": "rgb(108, 114, 127)"
+        },
+        "textContrast": 17.937464630197162,
+        "cardSecondaryContrast": 4.826459211701522,
+        "width": 390,
+        "height": 1000,
+        "scrollWidth": 390,
+        "scrollHeight": 4466,
+        "noOverflow": true,
+        "renderedCharts": 12
+      },
+      {
+        "surface": "dashboard-390",
+        "theme": "dark",
+        "colors": {
+          "background": "rgb(9, 9, 11)",
+          "foreground": "rgb(250, 250, 250)",
+          "card": "rgb(14, 14, 17)",
+          "muted": "rgb(161, 161, 170)"
+        },
+        "textContrast": 19.061142529601344,
+        "cardSecondaryContrast": 7.520148656609964,
+        "width": 390,
+        "height": 1000,
+        "scrollWidth": 390,
+        "scrollHeight": 4466,
+        "noOverflow": true,
+        "renderedCharts": 12
+      },
+      {
+        "surface": "dashboard-1280",
+        "theme": "light",
+        "colors": {
+          "background": "rgb(237, 237, 237)",
+          "foreground": "rgb(0, 0, 0)",
+          "card": "rgb(255, 255, 255)",
+          "muted": "rgb(108, 114, 127)"
+        },
+        "textContrast": 17.937464630197162,
+        "cardSecondaryContrast": 4.826459211701522,
+        "width": 1280,
+        "height": 1000,
+        "scrollWidth": 1280,
+        "scrollHeight": 3228,
+        "noOverflow": true,
+        "renderedCharts": 12
+      },
+      {
+        "surface": "dashboard-1280",
+        "theme": "dark",
+        "colors": {
+          "background": "rgb(9, 9, 11)",
+          "foreground": "rgb(250, 250, 250)",
+          "card": "rgb(14, 14, 17)",
+          "muted": "rgb(161, 161, 170)"
+        },
+        "textContrast": 19.061142529601344,
+        "cardSecondaryContrast": 7.520148656609964,
+        "width": 1280,
+        "height": 1000,
+        "scrollWidth": 1280,
+        "scrollHeight": 3228,
+        "noOverflow": true,
+        "renderedCharts": 12
+      },
+      {
+        "surface": "tv-1920-page-1",
+        "theme": "light",
+        "colors": {
+          "background": "rgb(237, 237, 237)",
+          "foreground": "rgb(0, 0, 0)",
+          "card": "rgb(255, 255, 255)",
+          "muted": "rgb(108, 114, 127)"
+        },
+        "textContrast": 17.937464630197162,
+        "cardSecondaryContrast": 4.826459211701522,
+        "width": 1920,
+        "height": 1080,
+        "scrollWidth": 1920,
+        "scrollHeight": 1080,
+        "noOverflow": true,
+        "renderedCharts": 4
+      },
+      {
+        "surface": "tv-1920-page-2",
+        "theme": "light",
+        "colors": {
+          "background": "rgb(237, 237, 237)",
+          "foreground": "rgb(0, 0, 0)",
+          "card": "rgb(255, 255, 255)",
+          "muted": "rgb(108, 114, 127)"
+        },
+        "textContrast": 17.937464630197162,
+        "cardSecondaryContrast": 4.826459211701522,
+        "width": 1920,
+        "height": 1080,
+        "scrollWidth": 1920,
+        "scrollHeight": 1080,
+        "noOverflow": true,
+        "renderedCharts": 7
+      },
+      {
+        "surface": "tv-1920-page-3",
+        "theme": "light",
+        "colors": {
+          "background": "rgb(237, 237, 237)",
+          "foreground": "rgb(0, 0, 0)",
+          "card": "rgb(255, 255, 255)",
+          "muted": "rgb(108, 114, 127)"
+        },
+        "textContrast": 17.937464630197162,
+        "cardSecondaryContrast": 4.826459211701522,
+        "width": 1920,
+        "height": 1080,
+        "scrollWidth": 1920,
+        "scrollHeight": 1080,
+        "noOverflow": true,
+        "renderedCharts": 0
+      },
+      {
+        "surface": "tv-1920-page-4",
+        "theme": "light",
+        "colors": {
+          "background": "rgb(237, 237, 237)",
+          "foreground": "rgb(0, 0, 0)",
+          "card": "rgb(255, 255, 255)",
+          "muted": "rgb(108, 114, 127)"
+        },
+        "textContrast": 17.937464630197162,
+        "cardSecondaryContrast": 4.826459211701522,
+        "width": 1920,
+        "height": 1080,
+        "scrollWidth": 1920,
+        "scrollHeight": 1080,
+        "noOverflow": true,
+        "renderedCharts": 1
+      },
+      {
+        "surface": "tv-1920-page-5",
+        "theme": "light",
+        "colors": {
+          "background": "rgb(237, 237, 237)",
+          "foreground": "rgb(0, 0, 0)",
+          "card": "rgb(255, 255, 255)",
+          "muted": "rgb(108, 114, 127)"
+        },
+        "textContrast": 17.937464630197162,
+        "cardSecondaryContrast": 4.826459211701522,
+        "width": 1920,
+        "height": 1080,
+        "scrollWidth": 1920,
+        "scrollHeight": 1080,
+        "noOverflow": true,
+        "renderedCharts": 0
+      },
+      {
+        "surface": "tv-1920-page-6",
+        "theme": "light",
+        "colors": {
+          "background": "rgb(237, 237, 237)",
+          "foreground": "rgb(0, 0, 0)",
+          "card": "rgb(255, 255, 255)",
+          "muted": "rgb(108, 114, 127)"
+        },
+        "textContrast": 17.937464630197162,
+        "cardSecondaryContrast": 4.826459211701522,
+        "width": 1920,
+        "height": 1080,
+        "scrollWidth": 1920,
+        "scrollHeight": 1080,
+        "noOverflow": true,
+        "renderedCharts": 0
+      },
+      {
+        "surface": "tv-1920-page-7",
+        "theme": "light",
+        "colors": {
+          "background": "rgb(237, 237, 237)",
+          "foreground": "rgb(0, 0, 0)",
+          "card": "rgb(255, 255, 255)",
+          "muted": "rgb(108, 114, 127)"
+        },
+        "textContrast": 17.937464630197162,
+        "cardSecondaryContrast": 4.826459211701522,
+        "width": 1920,
+        "height": 1080,
+        "scrollWidth": 1920,
+        "scrollHeight": 1080,
+        "noOverflow": true,
+        "renderedCharts": 0
+      },
+      {
+        "surface": "tv-1920-page-1",
+        "theme": "dark",
+        "colors": {
+          "background": "rgb(9, 9, 11)",
+          "foreground": "rgb(250, 250, 250)",
+          "card": "rgb(14, 14, 17)",
+          "muted": "rgb(161, 161, 170)"
+        },
+        "textContrast": 19.061142529601344,
+        "cardSecondaryContrast": 7.520148656609964,
+        "width": 1920,
+        "height": 1080,
+        "scrollWidth": 1920,
+        "scrollHeight": 1080,
+        "noOverflow": true,
+        "renderedCharts": 4
+      },
+      {
+        "surface": "tv-1920-page-2",
+        "theme": "dark",
+        "colors": {
+          "background": "rgb(9, 9, 11)",
+          "foreground": "rgb(250, 250, 250)",
+          "card": "rgb(14, 14, 17)",
+          "muted": "rgb(161, 161, 170)"
+        },
+        "textContrast": 19.061142529601344,
+        "cardSecondaryContrast": 7.520148656609964,
+        "width": 1920,
+        "height": 1080,
+        "scrollWidth": 1920,
+        "scrollHeight": 1080,
+        "noOverflow": true,
+        "renderedCharts": 7
+      },
+      {
+        "surface": "tv-1920-page-3",
+        "theme": "dark",
+        "colors": {
+          "background": "rgb(9, 9, 11)",
+          "foreground": "rgb(250, 250, 250)",
+          "card": "rgb(14, 14, 17)",
+          "muted": "rgb(161, 161, 170)"
+        },
+        "textContrast": 19.061142529601344,
+        "cardSecondaryContrast": 7.520148656609964,
+        "width": 1920,
+        "height": 1080,
+        "scrollWidth": 1920,
+        "scrollHeight": 1080,
+        "noOverflow": true,
+        "renderedCharts": 0
+      },
+      {
+        "surface": "tv-1920-page-4",
+        "theme": "dark",
+        "colors": {
+          "background": "rgb(9, 9, 11)",
+          "foreground": "rgb(250, 250, 250)",
+          "card": "rgb(14, 14, 17)",
+          "muted": "rgb(161, 161, 170)"
+        },
+        "textContrast": 19.061142529601344,
+        "cardSecondaryContrast": 7.520148656609964,
+        "width": 1920,
+        "height": 1080,
+        "scrollWidth": 1920,
+        "scrollHeight": 1080,
+        "noOverflow": true,
+        "renderedCharts": 1
+      },
+      {
+        "surface": "tv-1920-page-5",
+        "theme": "dark",
+        "colors": {
+          "background": "rgb(9, 9, 11)",
+          "foreground": "rgb(250, 250, 250)",
+          "card": "rgb(14, 14, 17)",
+          "muted": "rgb(161, 161, 170)"
+        },
+        "textContrast": 19.061142529601344,
+        "cardSecondaryContrast": 7.520148656609964,
+        "width": 1920,
+        "height": 1080,
+        "scrollWidth": 1920,
+        "scrollHeight": 1080,
+        "noOverflow": true,
+        "renderedCharts": 0
+      },
+      {
+        "surface": "tv-1920-page-6",
+        "theme": "dark",
+        "colors": {
+          "background": "rgb(9, 9, 11)",
+          "foreground": "rgb(250, 250, 250)",
+          "card": "rgb(14, 14, 17)",
+          "muted": "rgb(161, 161, 170)"
+        },
+        "textContrast": 19.061142529601344,
+        "cardSecondaryContrast": 7.520148656609964,
+        "width": 1920,
+        "height": 1080,
+        "scrollWidth": 1920,
+        "scrollHeight": 1080,
+        "noOverflow": true,
+        "renderedCharts": 0
+      },
+      {
+        "surface": "tv-1920-page-7",
+        "theme": "dark",
+        "colors": {
+          "background": "rgb(9, 9, 11)",
+          "foreground": "rgb(250, 250, 250)",
+          "card": "rgb(14, 14, 17)",
+          "muted": "rgb(161, 161, 170)"
+        },
+        "textContrast": 19.061142529601344,
+        "cardSecondaryContrast": 7.520148656609964,
+        "width": 1920,
+        "height": 1080,
+        "scrollWidth": 1920,
+        "scrollHeight": 1080,
+        "noOverflow": true,
+        "renderedCharts": 0
+      },
+      {
+        "surface": "sectors-1920",
+        "theme": "light",
+        "colors": {
+          "background": "rgb(237, 237, 237)",
+          "foreground": "rgb(0, 0, 0)",
+          "card": "rgb(255, 255, 255)",
+          "muted": "rgb(108, 114, 127)"
+        },
+        "textContrast": 17.937464630197162,
+        "cardSecondaryContrast": 4.826459211701522,
+        "width": 1920,
+        "height": 1080,
+        "scrollWidth": 1920,
+        "scrollHeight": 1080,
+        "noOverflow": true,
+        "renderedCharts": 0
+      },
+      {
+        "surface": "sectors-1920",
+        "theme": "dark",
+        "colors": {
+          "background": "rgb(9, 9, 11)",
+          "foreground": "rgb(250, 250, 250)",
+          "card": "rgb(14, 14, 17)",
+          "muted": "rgb(161, 161, 170)"
+        },
+        "textContrast": 19.061142529601344,
+        "cardSecondaryContrast": 7.520148656609964,
+        "width": 1920,
+        "height": 1080,
+        "scrollWidth": 1920,
+        "scrollHeight": 1080,
+        "noOverflow": true,
+        "renderedCharts": 0
+      },
+      {
+        "surface": "sector-editor-1920",
+        "theme": "light",
+        "colors": {
+          "background": "rgb(237, 237, 237)",
+          "foreground": "rgb(0, 0, 0)",
+          "card": "rgb(255, 255, 255)",
+          "muted": "rgb(108, 114, 127)"
+        },
+        "textContrast": 17.937464630197162,
+        "cardSecondaryContrast": 4.826459211701522,
+        "width": 1920,
+        "height": 1080,
+        "scrollWidth": 1920,
+        "scrollHeight": 1080,
+        "noOverflow": true,
+        "renderedCharts": 0
+      },
+      {
+        "surface": "sector-editor-1920",
+        "theme": "dark",
+        "colors": {
+          "background": "rgb(9, 9, 11)",
+          "foreground": "rgb(250, 250, 250)",
+          "card": "rgb(14, 14, 17)",
+          "muted": "rgb(161, 161, 170)"
+        },
+        "textContrast": 19.061142529601344,
+        "cardSecondaryContrast": 7.520148656609964,
+        "width": 1920,
+        "height": 1080,
+        "scrollWidth": 1920,
+        "scrollHeight": 1080,
+        "noOverflow": true,
+        "renderedCharts": 0
+      },
+      {
+        "surface": "sectors-390",
+        "theme": "light",
+        "colors": {
+          "background": "rgb(237, 237, 237)",
+          "foreground": "rgb(0, 0, 0)",
+          "card": "rgb(255, 255, 255)",
+          "muted": "rgb(108, 114, 127)"
+        },
+        "textContrast": 17.937464630197162,
+        "cardSecondaryContrast": 4.826459211701522,
+        "width": 390,
+        "height": 844,
+        "scrollWidth": 390,
+        "scrollHeight": 1019,
+        "noOverflow": true,
+        "renderedCharts": 0
+      },
+      {
+        "surface": "sector-editor-390",
+        "theme": "light",
+        "colors": {
+          "background": "rgb(237, 237, 237)",
+          "foreground": "rgb(0, 0, 0)",
+          "card": "rgb(255, 255, 255)",
+          "muted": "rgb(108, 114, 127)"
+        },
+        "textContrast": 17.937464630197162,
+        "cardSecondaryContrast": 4.826459211701522,
+        "width": 390,
+        "height": 844,
+        "scrollWidth": 390,
+        "scrollHeight": 1019,
+        "noOverflow": true,
+        "renderedCharts": 0
+      },
+      {
+        "surface": "sector-editor-footer-390",
+        "theme": "light",
+        "colors": {
+          "background": "rgb(237, 237, 237)",
+          "foreground": "rgb(0, 0, 0)",
+          "card": "rgb(255, 255, 255)",
+          "muted": "rgb(108, 114, 127)"
+        },
+        "textContrast": 17.937464630197162,
+        "cardSecondaryContrast": 4.826459211701522,
+        "width": 390,
+        "height": 844,
+        "scrollWidth": 390,
+        "scrollHeight": 1019,
+        "noOverflow": true,
+        "renderedCharts": 0
+      },
+      {
+        "surface": "sectors-390",
+        "theme": "dark",
+        "colors": {
+          "background": "rgb(9, 9, 11)",
+          "foreground": "rgb(250, 250, 250)",
+          "card": "rgb(14, 14, 17)",
+          "muted": "rgb(161, 161, 170)"
+        },
+        "textContrast": 19.061142529601344,
+        "cardSecondaryContrast": 7.520148656609964,
+        "width": 390,
+        "height": 844,
+        "scrollWidth": 390,
+        "scrollHeight": 1019,
+        "noOverflow": true,
+        "renderedCharts": 0
+      },
+      {
+        "surface": "sector-editor-390",
+        "theme": "dark",
+        "colors": {
+          "background": "rgb(9, 9, 11)",
+          "foreground": "rgb(250, 250, 250)",
+          "card": "rgb(14, 14, 17)",
+          "muted": "rgb(161, 161, 170)"
+        },
+        "textContrast": 19.061142529601344,
+        "cardSecondaryContrast": 7.520148656609964,
+        "width": 390,
+        "height": 844,
+        "scrollWidth": 390,
+        "scrollHeight": 1019,
+        "noOverflow": true,
+        "renderedCharts": 0
+      },
+      {
+        "surface": "sector-editor-footer-390",
+        "theme": "dark",
+        "colors": {
+          "background": "rgb(9, 9, 11)",
+          "foreground": "rgb(250, 250, 250)",
+          "card": "rgb(14, 14, 17)",
+          "muted": "rgb(161, 161, 170)"
+        },
+        "textContrast": 19.061142529601344,
+        "cardSecondaryContrast": 7.520148656609964,
+        "width": 390,
+        "height": 844,
+        "scrollWidth": 390,
+        "scrollHeight": 1019,
+        "noOverflow": true,
+        "renderedCharts": 0
+      }
+    ]
+  }
+]
