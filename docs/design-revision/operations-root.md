@@ -36,3 +36,7 @@ A revisão detectou e corrigiu2 riscos de CSS: explicação do modoCSV ocultada 
 Lint e typecheck passaram. Build Vite/PWA passou. A primeira execução concorrente de 4310 testes passou 4288 e falhou 22; 19 eram timeouts por contenção local e os demais revelaram exclusão de célula ausente na lista, explicação de conta/setor nas etiquetas e expectativa antiga de título na busca. As 3 falhas reais foram corrigidas. A reexecução controlada dos 10 arquivos envolvidos passou 157/157; permissões de células passaram 4/4. Os checks oficiais do commit final são a barreira de publicação.
 
 A inspeção do apontamento também corrigiu a eficiência sem base: exige registros válidos e meta positiva; a ausência dessas condições exibe — / Sem base, sem atribuir100% por padrão. Os testes cobrem ausência, zero registrado, metas inválidas e produção acima da meta.
+
+## Integração dos checks oficiais
+
+O primeiro ciclo oficial identificou o atributo numérico de Atingimento no cartão inteiro e botões de alerta com nomes acessíveis genéricos. A correção restaura `data-kpi` no valor e associa cada ação à mensagem real do alerta. Os scripts oficiais de sincronização de metas/temas/Excel (4 cenários com dois contextos) e dashboardMES (390/1280) passaram localmente, sem mudar suas assertions. Uma falha no teste de paginação de imagens do PCP não reproduziu no arquivo isolado nem nos3steps completos (108+142+13 testes); componente e teste não foram alterados por hipótese. A nova execução oficial continua obrigatória no head final.

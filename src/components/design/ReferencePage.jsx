@@ -16,10 +16,10 @@ export function ReferencePageHeader({ eyebrow, title, description, subtitle, ico
   </header>;
 }
 
-export function ReferenceMetric({ label, value, unit, caption, icon: Icon, tone = 'blue', children, className }) {
+export function ReferenceMetric({ label, value, unit, caption, icon: Icon, tone = 'blue', children, className, valueProps }) {
   return <section className={cn('lf-reference-metric', className)} data-tone={tone}>
     {Icon && <span className="lf-reference-metric-icon" aria-hidden="true"><Icon /></span>}
-    <div className="lf-reference-metric-content"><p className="lf-reference-metric-label">{label}</p><div className="lf-reference-metric-value">{value}{unit && <span>{unit}</span>}</div>{caption && <p className="lf-reference-metric-caption">{caption}</p>}{children}</div>
+    <div className="lf-reference-metric-content"><p className="lf-reference-metric-label">{label}</p><div className="lf-reference-metric-value" {...valueProps}>{value}{unit && <span>{unit}</span>}</div>{caption && <p className="lf-reference-metric-caption">{caption}</p>}{children}</div>
   </section>;
 }
 

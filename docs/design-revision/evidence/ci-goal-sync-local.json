@@ -1,0 +1,67 @@
+{
+  "passed": true,
+  "results": [
+    {
+      "width": 390,
+      "theme": "light",
+      "independentCaches": 2,
+      "updatedGoal": 200,
+      "preservedProduction": 100,
+      "attainment": 50,
+      "recalculatedPoints": 40,
+      "decimal": 12.75,
+      "excel": true,
+      "permissionFailure": true,
+      "participantRanking": true,
+      "singleChartPoint": true,
+      "monthMenu": true
+    },
+    {
+      "width": 390,
+      "theme": "dark",
+      "independentCaches": 2,
+      "updatedGoal": 200,
+      "preservedProduction": 100,
+      "attainment": 50,
+      "recalculatedPoints": 40,
+      "decimal": 12.75,
+      "excel": true,
+      "permissionFailure": true,
+      "participantRanking": true,
+      "singleChartPoint": true,
+      "monthMenu": true
+    },
+    {
+      "width": 1280,
+      "theme": "light",
+      "independentCaches": 2,
+      "updatedGoal": 200,
+      "preservedProduction": 100,
+      "attainment": 50,
+      "recalculatedPoints": 40,
+      "decimal": 12.75,
+      "excel": true,
+      "permissionFailure": true,
+      "participantRanking": true,
+      "singleChartPoint": true,
+      "monthMenu": true
+    },
+    {
+      "width": 1280,
+      "theme": "dark",
+      "independentCaches": 2,
+      "updatedGoal": 200,
+      "preservedProduction": 100,
+      "attainment": 50,
+      "recalculatedPoints": 40,
+      "decimal": 12.75,
+      "excel": true,
+      "permissionFailure": true,
+      "participantRanking": true,
+      "singleChartPoint": true,
+      "monthMenu": true
+    }
+  ],
+  "goalWrites": 4,
+  "productionWrites": 0
+}

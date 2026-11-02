@@ -26,7 +26,7 @@ export default function SummaryKpis({ total, summary, selectedUnit }) {
     { label: 'Atingimento', value: current?.efficiencyTarget == null ? '—' : `${fmt(current.efficiencyTarget)}%`, caption: current?.unitLabel || 'Selecione uma unidade', icon: ArrowUp, tone: 'violet' },
     { label: 'Paradas (min)', value: fmt(total?.downtime), caption: 'Registradas no período', icon: Clock, tone: 'amber' },
   ];
-  return <section className="space-y-3" aria-label="Resumo de produção e metas"><div className="report-four-metrics">{primary.map(kpi => <div key={kpi.label} data-kpi={kpi.label}><ReferenceMetric {...kpi} /></div>)}</div><details className="report-support-context"><summary>Produção nas demais unidades e cobertura das células</summary><div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">{kpis.filter(kpi => !['Atingimento', 'Paradas (min)'].includes(kpi.label)).map(kpi => {
+  return <section className="space-y-3" aria-label="Resumo de produção e metas"><div className="report-four-metrics">{primary.map(kpi => <ReferenceMetric key={kpi.label} {...kpi} valueProps={{ 'data-kpi': kpi.label }} />)}</div><details className="report-support-context"><summary>Produção nas demais unidades e cobertura das células</summary><div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">{kpis.filter(kpi => !['Atingimento', 'Paradas (min)'].includes(kpi.label)).map(kpi => {
     const Icon = kpi.icon;
     return <Card key={kpi.label} className="flex flex-col justify-between rounded-2xl border-border/60 bg-card p-3.5 shadow-sm">
       <div className="flex items-center gap-2"><Icon className="h-4 w-4 shrink-0 text-primary" /><span className="text-[11px] font-bold leading-tight text-muted-foreground">{kpi.label}</span></div>
