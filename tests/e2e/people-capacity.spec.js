@@ -395,20 +395,27 @@ async function openControlPage(page, route, query = params) {
   ).toHaveCount(0);
   return page.locator("main.people-page");
 }
-async function openPeopleSection(page, title) {
+async function openPeopleSection(page, title, content) {
   const summary = page.locator('main.people-page summary').filter({ hasText: title });
   const disclosure = summary.locator('..');
-  if (await disclosure.getAttribute('open') === null) await summary.click();
-  await expect(disclosure).toHaveAttribute('open', '');
+  // Closing another tab can start focus revalidation after the storage refresh.
+  // Re-read the current disclosure after focus returns.
+  await expect(async () => {
+    await expect(page.locator('main.people-page').getByRole('button', { name: 'Atualizar', exact: true })).toBeEnabled({ timeout: 500 });
+    if (await disclosure.getAttribute('open') === null) await summary.click({ timeout: 1000 });
+    await expect(disclosure).toHaveAttribute('open', '', { timeout: 250 });
+    if (content) await expect(content).toBeVisible({ timeout: 250 });
+  }).toPass({ timeout: 5000, intervals: [100, 250, 500] });
 }
-async function peopleNavigation(page) {
-  await openPeopleSection(page, /^Pessoas ·/);
+async function peopleNavigation(page, destination) {
   const navigation = page.getByRole('navigation', { name: 'Pessoas e capacidade' });
+  const content = destination ? navigation.getByRole('link', { name: destination, exact: true }) : navigation;
+  await openPeopleSection(page, /^Pessoas ·/, content);
   await expect(navigation).toBeVisible();
   return navigation;
 }
 async function navigatePeoplePage(page, name) {
-  const navigation = await peopleNavigation(page);
+  const navigation = await peopleNavigation(page, name);
   await navigation.getByRole('link', { name, exact: true }).click();
 }
 // Existing analytical scenarios explicitly open the secondary tools. The
@@ -520,6 +527,7 @@ test.describe("Pessoas e capacidade — integração nativa sintética", () => {
     await sender.evaluate(({sectorId})=>localStorage.setItem('leoflow:people-registry-refresh:v1',JSON.stringify({sectorId,profileId:'other-supervisor',nonce:crypto.randomUUID()})),{sectorId:LSM});
     await expect(panel(page,'Colaboradores')).toContainText(second.name);
     await sender.close();
+    await page.bringToFront();
     await navigatePeoplePage(page, 'Capacidade');
     await expect(page.locator('.people-kpi').filter({hasText:'Equipe cadastrada'}).locator('strong')).toHaveText('2');
     await navigatePeoplePage(page, 'Calendário');

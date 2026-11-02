@@ -1,0 +1,70 @@
+{
+  "recorded_at_utc": "2026-11-02T06:27:36.236207+00:00",
+  "repository": "https://github.com/Gilsantosz/ac-prod.git",
+  "base_head": "97e83791cd2745bc2f5f27d268d64aa2c515996d",
+  "spec": "tests/e2e/people-capacity.spec.js",
+  "spec_sha256": "67fc086cf896a3e5980a1a2a76c2c7be6aa7a25bd4e1eedec671d3e4dc242913",
+  "ci": {
+    "run_id": 41398770690,
+    "job_id": 125125778222,
+    "observed_result": "29 passed; only case2 failed in all three attempts on open attribute assertion after sender.close",
+    "artifacts_published": 0
+  },
+  "diagnosis": "A single read/click/assert in the test did not recover when the disclosure remained closed after cross-tab focus returned. Source inspection confirms multiple real focus/storage refresh paths. A product remount or product closing effect was not proved; the unchanged baseline passed twice locally on macOS.",
+  "change": "Only the E2E helper and explicit foreground transition: wait for the real Atualizar button enabled, re-read the disclosure, click its real summary only when closed, require open and the authorized destination link visible, retry this UI stabilization within five seconds. page.bringToFront follows sender.close. The employee storage-refresh assertion stays before both operations.",
+  "preserved": [
+    "product source",
+    "API fixture and mocked in-memory mutation behavior",
+    "all mutation payload/status and request id assertions",
+    "zero-write assertions",
+    "authorization/sector isolation assertions",
+    "visible open and destination link checks"
+  ],
+  "prohibited_shortcuts_added": false,
+  "validation": {
+    "baseline": {
+      "expected": 2,
+      "unexpected": 0,
+      "skipped": 0,
+      "flaky": 0,
+      "duration_ms": 22363.086,
+      "report": "baseline-report.json",
+      "output_directory": "/private/tmp/leoflow-people-disclosure-baseline-20261102"
+    },
+    "repeat6": {
+      "expected": 6,
+      "unexpected": 0,
+      "skipped": 0,
+      "flaky": 0,
+      "duration_ms": 70026.866,
+      "report": "repeat6-report.json",
+      "output_directory": "/private/tmp/leoflow-people-disclosure-repeat6-20261102"
+    },
+    "shared": {
+      "expected": 3,
+      "unexpected": 0,
+      "skipped": 0,
+      "flaky": 0,
+      "duration_ms": 47910.926999999996,
+      "report": "shared-report.json",
+      "output_directory": "/private/tmp/leoflow-people-disclosure-shared-20261102"
+    }
+  },
+  "runtime": {
+    "browser_executable": "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "base_url": "http://127.0.0.1:4174/ac-prod/",
+    "workers": 1,
+    "APIs": "fully intercepted synthetic Supabase fixture"
+  },
+  "limit": "These local results do not claim an official Linux CI pass or a newly executed full 30-case local pass. The full final spec must run in the next official CI head. The final post-validation change was comment wording only, with no logic change.",
+  "reviewers": [
+    "/root/design_function_inventory",
+    "/root/design_operations",
+    "/root"
+  ],
+  "static_checks": [
+    "npx eslint tests/e2e/people-capacity.spec.js",
+    "node --check tests/e2e/people-capacity.spec.js",
+    "git diff --check"
+  ]
+}
