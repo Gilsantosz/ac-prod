@@ -1,0 +1,24 @@
+{
+  "base_sha": "3e937a1df6af0911a84b9aa338266601b86ce9d8",
+  "local_checks_passed": true,
+  "lint": true,
+  "typecheck": true,
+  "build_pwa_manifest": true,
+  "loading_budget": {
+    "entry_bytes": 681216,
+    "entry_limit": 800000,
+    "initial_js_bytes": 1519281,
+    "initial_js_limit": 1700000
+  },
+  "manual_volume_tests": 12,
+  "root_legacy_consultation_tests": 13,
+  "root_new_atr_and_snapshot_tests": 6,
+  "root_final_export_snapshot_tests": 5,
+  "root_final_desktop_browser": 1,
+  "root_navigation_and_component_catalog_cases": 6,
+  "router_pages": 47,
+  "synthetic_only": true,
+  "real_business_writes": 0,
+  "migration_changes": 0,
+  "remote_release_pending": true
+}

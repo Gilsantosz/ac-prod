@@ -1,0 +1,323 @@
+--- parity-before/src/components/consultation/ConsultationPieceDetailContent.jsx
++++ src/components/consultation/ConsultationPieceDetailContent.jsx
+@@ -12,7 +12,7 @@
+ import PieceIdentificationCodes from './PieceIdentificationCodes';
+ import './consultation-reference-modals.css';
+ 
+-export const CONSULTATION_PIECE_DIALOG_CLASS = 'consultation-piece-dialog flex max-h-[calc(100dvh-2rem)] max-w-[1120px] flex-col gap-3 overflow-hidden p-4 sm:p-5';
++export const CONSULTATION_PIECE_DIALOG_CLASS = 'consultation-piece-dialog flex max-h-[calc(100dvh-2rem)] max-w-[1020px] flex-col gap-3 overflow-hidden p-4 sm:p-5';
+ 
+ // Both hosts retain their authorized reads, current-workspace barriers and actions.
+ export default function ConsultationPieceDetailContent({ piece, sector, drawingPiece = piece, detailPhysicalRows = [], sourceOrderPiece = null, feedback = null, children }) {
+@@ -39,7 +39,7 @@
+           {piece.is_documented_missing && <p className="piece-reference-source">Arquivo: <strong>{piece.source_file_name}</strong> · Linha {piece.source_row} · Item: <strong>{piece.source_item_code || 'Não informado'}</strong> · Cliente: <strong>{piece.source_customer || 'Não informado'}</strong></p>}
+           {sourceOrderPiece && <Link className="piece-reference-source text-primary underline" to={`/consulta-pedidos?kind=order&id=${encodeURIComponent(sourceOrderPiece.production_order_id)}&source=pcp`}>Consultar componentes do pedido {piece.order_number} no PCP</Link>}
+           <div className="piece-reference-specification">
+-            <div className="piece-reference-drawing">{drawingPiece ? <PieceDrawingPreview key={`${sector?.id}:${sector?.generation}:${drawingPiece.id}:${drawingPiece.pcp_import_batch_id}:${drawingPiece.traceability_code}`} piece={drawingPiece} sector={sector} />
++            <div className="piece-reference-drawing">{drawingPiece ? <PieceDrawingPreview key={`${sector?.id}:${sector?.generation}:${drawingPiece.id}:${drawingPiece.pcp_import_batch_id}:${drawingPiece.traceability_code}`} piece={drawingPiece} sector={sector} compact />
+               : <section className="rounded-xl border border-border/60 p-3 text-sm"><h4 className="font-semibold">Produto informado no CSV</h4><p className="mt-2 text-muted-foreground">O arquivo documenta este produto como faltante. Não há desenho de uma peça física única vinculado a este registro.</p>{detailPhysicalRows.length > 0 && <ul className="mt-2 space-y-2">{detailPhysicalRows.map(component => <li key={component.id}><Link className="text-primary underline" to={`/consulta-pedidos?kind=piece&id=${encodeURIComponent(component.id)}&source=pcp`}>{component.traceability_code || component.piece_name} · conferir componente do PCP</Link></li>)}</ul>}</section>}</div>
+             <dl className="piece-reference-facts">{[
+               ['Quantidade', piece.quantity ?? '—'],
+@@ -86,7 +86,7 @@
+ }
+ 
+ export function PieceTags({piece}) {
+-  return <div className="flex flex-wrap gap-1.5">{piece.classification.categories.map(tag => <Badge key={tag} variant="outline" className="gap-1 border-primary/30 bg-primary/10 text-[10px] text-primary"><VisualIcon kind={tag} category="product" className="size-5 rounded-md" iconClassName="size-3" />{CATEGORY_LABELS[tag] || tag}</Badge>)}{piece.classification.packaging && <Badge variant="outline" className="max-w-full items-start gap-1 whitespace-normal text-[10px]"><VisualIcon kind={piece.classification.packaging.code} category="product" className="size-5 rounded-md" iconClassName="size-3" /><span className="min-w-0">{piece.classification.packaging.label}</span></Badge>}{piece.needs_review && <Badge variant="outline" className="border-amber-500/30 text-[10px] text-amber-700 dark:text-amber-300">A revisar</Badge>}{piece.is_rework && <Badge variant="outline" className="text-[10px]">Retrabalho</Badge>}{!piece.classification.categories.length && !piece.needs_review && <span className="text-xs text-muted-foreground">Sem destaque especial</span>}</div>;
++  return <div className="flex flex-wrap gap-1.5">{piece.classification.categories.map(tag => <Badge key={tag} data-category={tag} variant="outline" className="piece-reference-tag gap-1 border-primary/30 bg-primary/10 text-[10px] text-primary"><VisualIcon kind={tag} category="product" className="size-5 rounded-md" iconClassName="size-3" />{CATEGORY_LABELS[tag] || tag}</Badge>)}{piece.classification.packaging && <Badge data-category="packaging" variant="outline" className="piece-reference-tag max-w-full items-start gap-1 whitespace-normal text-[10px]"><VisualIcon kind={piece.classification.packaging.code} category="product" className="size-5 rounded-md" iconClassName="size-3" /><span className="min-w-0">{piece.classification.packaging.label}</span></Badge>}{piece.needs_review && <Badge data-category="review" variant="outline" className="piece-reference-tag border-amber-500/30 text-[10px] text-amber-700 dark:text-amber-300">A revisar</Badge>}{piece.is_rework && <Badge data-category="rework" variant="outline" className="piece-reference-tag text-[10px]">Retrabalho</Badge>}{!piece.classification.categories.length && !piece.needs_review && <span className="text-xs text-muted-foreground">Sem destaque especial</span>}</div>;
+ }
+ 
+ export function PieceIdentity({ piece, horizontal=false, showLot=false }) {
+--- parity-before/src/components/consultation/consultation-reference-modals.css
++++ src/components/consultation/consultation-reference-modals.css
+@@ -1035,3 +1035,86 @@
+     padding:9px 0
+   }
+ }
++
++/* Reference parity refinement: opt in only the two sibling modal overlays. */
++[data-ui-layer="modal"]:not([role="dialog"]):has(+ .csv-reference-dialog),
++[data-ui-layer="modal"]:not([role="dialog"]):has(+ .consultation-piece-dialog) {
++  background:rgb(237 244 247 / .1);
++  backdrop-filter:none;
++}
++.dark [data-ui-layer="modal"]:not([role="dialog"]):has(+ .csv-reference-dialog),
++.dark [data-ui-layer="modal"]:not([role="dialog"]):has(+ .consultation-piece-dialog) {
++  background:rgb(5 15 23 / .18);
++}
++.consultation-piece-dialog {
++  max-width:1020px;
++  height:min(710px,calc(100dvh - 2rem));
++  padding:18px 22px;
++  gap:12px;
++}
++.consultation-piece-dialog .piece-reference-content { flex:1; gap:10px; }
++.consultation-piece-dialog .piece-reference-identifiers { padding:10px 0; }
++.consultation-piece-dialog .piece-reference-columns { gap:10px; grid-template-columns:minmax(0,1.36fr) minmax(0,1fr); }
++.consultation-piece-dialog .piece-reference-panel { padding:10px 12px; }
++.consultation-piece-dialog .piece-reference-identification h3 { margin:9px 0 4px; font-size:21px; }
++.consultation-piece-dialog .piece-reference-tags { gap:7px; }
++.consultation-piece-dialog .piece-reference-specification { gap:14px; margin-top:10px; }
++.consultation-piece-dialog .piece-reference-route-column { align-self:start; }
++.consultation-piece-dialog .piece-reference-route { flex:0; }
++.consultation-piece-dialog .piece-reference-route li { min-height:34px; }
++.consultation-piece-dialog .piece-reference-code-values { margin-top:10px; padding-top:9px; gap:7px; }
++.consultation-piece-dialog .piece-reference-facts>div { padding:7px 0; font-size:10px; line-height:1.4; }
++.consultation-piece-dialog .piece-reference-facts h5 { font:inherit; }
++.consultation-piece-dialog .piece-reference-drawing>section.piece-drawing-compact { position:relative; padding:7px; height:auto; }
++.consultation-piece-dialog .piece-drawing-tools { position:absolute; top:5px; right:5px; z-index:1; }
++.consultation-piece-dialog .piece-drawing-tools button { height:23px; padding:0 6px; font-size:9px; }
++.consultation-piece-dialog .piece-drawing-compact-figure { margin:0; }
++.consultation-piece-dialog .piece-drawing-compact-figure [role="note"] { align-items:center; padding:4px 5px; margin-bottom:4px; font-size:9px; line-height:1.3; }
++.consultation-piece-dialog .piece-drawing-compact-figure [role="note"] p { margin:0; }
++.consultation-piece-dialog .piece-drawing-compact-figure >div:not([role="note"])>svg { height:185px; min-height:0; max-height:185px; }
++.consultation-piece-dialog .piece-drawing-notes { margin-top:5px; color:hsl(var(--muted-foreground)); font-size:9px; line-height:1.4; }
++.consultation-piece-dialog .piece-drawing-notes summary { cursor:pointer; }
++.consultation-piece-dialog .piece-drawing-notes>div { display:grid; gap:6px; margin-top:7px; }
++.consultation-piece-dialog .piece-drawing-notes dl { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; font-size:9px; }
++.consultation-piece-dialog .piece-drawing-notes dd { font-weight:650; overflow-wrap:anywhere; }
++.consultation-piece-dialog .piece-reference-review-grid { gap:10px; }
++.consultation-piece-dialog .piece-reference-review-grid h4 { margin-bottom:6px; }
++.consultation-piece-dialog .piece-reference-reason { margin:4px 0; }
++.consultation-piece-dialog .piece-reference-reason>summary>span { min-width:67px; }
++.consultation-piece-dialog .piece-reference-reason>summary>strong { padding:4px 8px; font-size:9px; }
++.consultation-piece-dialog .piece-reference-source { font-size:10px; line-height:1.4; }
++.consultation-piece-dialog .piece-reference-footer>button,.consultation-piece-dialog .piece-reference-footer>a { height:42px; padding:0 11px; font-size:11px; }
++.consultation-piece-dialog .piece-reference-tags .piece-reference-tag { border:0; border-radius:999px; padding:4px 10px; line-height:1.3; font-size:10px; background:#d7eaff; color:#174c79; }
++.consultation-piece-dialog .piece-reference-tags .piece-reference-tag>[aria-hidden="true"] { display:none; }
++.consultation-piece-dialog .piece-reference-tag[data-category="joinery"],.consultation-piece-dialog .piece-reference-tag[data-category="sorrento"],.consultation-piece-dialog .piece-reference-tag[data-category="pivotante"] { background:#ddc9ff; color:#57338b; }
++.consultation-piece-dialog .piece-reference-tag[data-category="review"],.consultation-piece-dialog .piece-reference-tag[data-category="packaging"],.consultation-piece-dialog .piece-reference-tag[data-category="large"],.consultation-piece-dialog .piece-reference-tag[data-category="painel_grande"],.consultation-piece-dialog .piece-reference-tag[data-category="dimensao_especial"] { background:#ffe7bf; color:#7a5015; }
++.consultation-piece-dialog .piece-reference-tag[data-category="rework"] { background:#ffd3df; color:#872d49; }
++.consultation-piece-dialog .piece-reference-tag[data-category="regua"],.consultation-piece-dialog .piece-reference-tag[data-category="mao_amiga"],.consultation-piece-dialog .piece-reference-tag[data-category="mao_francesa"] { background:#e7edf4; color:#45576e; }
++.dark .consultation-piece-dialog .piece-reference-tags .piece-reference-tag { background:#143e68; color:#b1d7ff; }
++.dark .consultation-piece-dialog .piece-reference-tag[data-category="joinery"],.dark .consultation-piece-dialog .piece-reference-tag[data-category="sorrento"],.dark .consultation-piece-dialog .piece-reference-tag[data-category="pivotante"] { background:#423060; color:#ddcaff; }
++.dark .consultation-piece-dialog .piece-reference-tag[data-category="review"],.dark .consultation-piece-dialog .piece-reference-tag[data-category="packaging"],.dark .consultation-piece-dialog .piece-reference-tag[data-category="large"],.dark .consultation-piece-dialog .piece-reference-tag[data-category="painel_grande"],.dark .consultation-piece-dialog .piece-reference-tag[data-category="dimensao_especial"] { background:#624b25; color:#ffe2ac; }
++.dark .consultation-piece-dialog .piece-reference-tag[data-category="rework"] { background:#612e40; color:#ffc4d5; }
++.consultation-piece-dialog .piece-reference-replacement-confirmation { flex:none; display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:8px; align-items:end; padding:10px; border:1px solid var(--modal-line); border-radius:9px; background:hsl(var(--secondary)/.2); }
++.piece-reference-replacement-confirmation label { display:grid; gap:5px; font-size:11px; font-weight:650; }
++.piece-reference-replacement-confirmation p { grid-column:1/-1; font-size:11px; }
++@media(min-width:768px) and (max-width:1051px) {
++  .consultation-piece-dialog { width:calc(100vw - 8px); height:calc(100dvh - 8px); max-height:calc(100dvh - 8px); padding:16px 20px; }
++}
++@media(max-width:767px) {
++  .consultation-piece-dialog { width:calc(100vw - 1rem); height:calc(100dvh - 1rem); max-height:calc(100dvh - 1rem); padding:14px 12px; }
++  .consultation-piece-dialog .piece-reference-columns { grid-template-columns:1fr; }
++  .consultation-piece-dialog .piece-reference-specification { grid-template-columns:1fr; }
++  .consultation-piece-dialog .piece-reference-route-column { width:100%; }
++  .consultation-piece-dialog .piece-drawing-compact-figure >div:not([role="note"])>svg { height:180px; max-height:180px; }
++  .consultation-piece-dialog .piece-reference-facts>div { font-size:11px; }
++  .consultation-piece-dialog .piece-reference-footer>button,.consultation-piece-dialog .piece-reference-footer>a { height:39px; padding:0 7px; font-size:10px; }
++  .consultation-piece-dialog .piece-reference-replacement-confirmation { grid-template-columns:1fr 1fr; }
++  .piece-reference-replacement-confirmation label { grid-column:1/-1; }
++}
++.consultation-piece-dialog .piece-drawing-tools:has(>button) {
++  position:static;
++  display:flex;
++  justify-content:flex-end;
++  min-height:24px;
++  margin-bottom:3px;
++}
+--- parity-before/src/components/consultation/PieceDrawingPreview.jsx
++++ src/components/consultation/PieceDrawingPreview.jsx
+@@ -13,7 +13,7 @@
+   return number === null ? 'Não informada' : `${number.toLocaleString('pt-BR', { maximumFractionDigits: 2 })} mm`;
+ };
+ 
+-export default function PieceDrawingPreview({ piece, sector, replacementOrderId }) {
++export default function PieceDrawingPreview({ piece, sector, replacementOrderId, compact = false }) {
+   const [expanded, setExpanded] = useState(false);
+   const identity = [sector?.accountId, sector?.id, sector?.generation, piece.id, piece.pcp_import_batch_id, piece.traceability_code, replacementOrderId];
+   const enabled = Boolean(sector?.id && piece.id && (replacementOrderId || piece.pcp_import_batch_id && piece.traceability_code));
+@@ -33,14 +33,14 @@
+   const schematic = pieceDrawingSchematic(specification);
+   const box = schematic || (reference ? { x: 85, y: 50, width: 280, height: 150 } : null);
+   const title = vector ? 'Desenho da peça' : reference ? 'Esquema ilustrativo do produto do CSV' : 'Esquema dimensional';
+-  return <section aria-label="Desenho e medidas da peça" className="rounded-xl border border-border/60 p-3">
+-    <div className="flex flex-wrap items-center justify-between gap-2">
+-      <h4 className="text-sm font-semibold">{title}</h4>
+-      <span className="text-[11px] text-muted-foreground">{vector ? 'Origem: desenho importado no PCP' : reference ? 'Base: descrição do produto no CSV · conferir medidas' : specification.dimensionSource === 'description' ? 'Base: descrição do item · coluna L do PCP' : 'Base: medidas cadastradas da peça'} · Sem escala</span>
+-      {vector && <Button type="button" variant="outline" size="sm" className="gap-2" onClick={() => setExpanded(true)}><Maximize2 className="h-3.5 w-3.5" />Ampliar desenho</Button>}
++  return <section aria-label="Desenho e medidas da peça" data-compact={compact || undefined} className={compact ? "piece-drawing-compact rounded-xl border border-border/60" : "rounded-xl border border-border/60 p-3"}>
++    <div className={compact ? "piece-drawing-tools" : "flex flex-wrap items-center justify-between gap-2"}>
++      <h4 className={compact ? "sr-only" : "text-sm font-semibold"}>{title}</h4>
++      {!compact && <span className="text-[11px] text-muted-foreground">{vector ? 'Origem: desenho importado no PCP' : reference ? 'Base: descrição do produto no CSV · conferir medidas' : specification.dimensionSource === 'description' ? 'Base: descrição do item · coluna L do PCP' : 'Base: medidas cadastradas da peça'} · Sem escala</span>}
++      {vector && <Button type="button" variant="outline" size="sm" className="gap-2" onClick={() => setExpanded(true)}><Maximize2 className="h-3.5 w-3.5" />{compact ? 'Ampliar' : 'Ampliar desenho'}</Button>}
+     </div>
+-    <figure className="mt-3">
+-      {!vector && <div role="note" className="mb-2 flex items-start gap-2 rounded-lg border border-amber-500/35 bg-amber-500/10 p-2.5 text-xs text-amber-900 dark:text-amber-200"><AlertTriangle className="h-4 w-4 shrink-0" /><p><strong className="block">DESENHO NÃO OFICIAL</strong>Esquema gerado pelas medidas da peça. Não substitui o desenho de fabricação.</p></div>}
++    <figure className={compact ? "piece-drawing-compact-figure" : "mt-3"}>
++      {!vector && <div role="note" className="mb-2 flex items-start gap-2 rounded-lg border border-amber-500/35 bg-amber-500/10 p-2.5 text-xs text-amber-900 dark:text-amber-200"><AlertTriangle className="h-4 w-4 shrink-0" /><p><strong className={compact ? "" : "block"}>DESENHO NÃO OFICIAL</strong>{!compact && <>Esquema gerado pelas medidas da peça. Não substitui o desenho de fabricação.</>}</p></div>}
+       <div className="bg-white text-black">
+         {vector ? <svg role="img" aria-label="Desenho real da peça importado no PCP" viewBox={`0 0 ${vector.width} ${vector.height}`} preserveAspectRatio="xMidYMid meet" className="block h-auto max-h-[28rem] w-full p-2">
+           <path d={vector.path} fill="black" />
+@@ -52,22 +52,34 @@
+           </g>
+           <text x={box.x+box.width/2} y={box.y-24} textAnchor="middle" fontSize="12">{measure(specification.length)}</text>
+           <text transform={`translate(${box.x-24} ${box.y+box.height/2}) rotate(-90)`} textAnchor="middle" fontSize="12">{measure(specification.width)}</text></>}
+-          <text x="225" y="256" textAnchor="middle" fontSize="11">{reference ? 'Ilustrativo · conferir medidas e projeto' : 'Esquema dimensional · não representa furos ou usinagens'}</text>
++          {!compact && <text x="225" y="256" textAnchor="middle" fontSize="11">{reference ? 'Ilustrativo · conferir medidas e projeto' : 'Esquema dimensional · não representa furos ou usinagens'}</text>}
+         </svg> : <p className="p-6 text-center text-sm">Medidas insuficientes para apresentar um esquema proporcional.</p>}
+       </div>
+-      {specification.description && <p className="mt-2 whitespace-normal break-words text-sm font-semibold leading-relaxed">{specification.description}</p>}
+-      <figcaption className="mt-2 grid grid-cols-3 gap-2 text-xs">
++      {!compact && specification.description && <p className="mt-2 whitespace-normal break-words text-sm font-semibold leading-relaxed">{specification.description}</p>}
++      {!compact && <figcaption className="mt-2 grid grid-cols-3 gap-2 text-xs">
+         {[['Comprimento',specification.length],['Largura',specification.width],['Espessura',specification.thickness]].map(([label,value]) => <div key={label}><span className="text-muted-foreground">{label}</span><strong className="mt-1 block">{measure(value)}</strong></div>)}
+-      </figcaption>
+-      {specification.ambiguousDescription && <p role="note" className="mt-2 text-xs text-amber-800 dark:text-amber-200">{reference ? 'A descrição apresenta mais de uma sequência de medidas. Confira os eixos na revisão da etiqueta; o esquema é ilustrativo.' : 'A descrição contém medidas ambíguas ou inválidas. Exibindo as medidas individuais cadastradas da peça; confira o projeto.'}</p>}
+-      {(specification.machiningSideA || specification.machiningSideB) && <dl className="mt-3 grid grid-cols-2 gap-3 text-xs">{[['Usinagem lado A · coluna P',specification.machiningSideA],['Usinagem lado B · coluna Q',specification.machiningSideB]].map(([label,code]) => <div key={label}><dt className="text-muted-foreground">{label}</dt><dd className="mt-1 break-all font-mono font-bold">{code || 'Não informado'}</dd></div>)}</dl>}
++      </figcaption>}
++      {!compact && specification.ambiguousDescription && <p role="note" className="mt-2 text-xs text-amber-800 dark:text-amber-200">{reference ? 'A descrição apresenta mais de uma sequência de medidas. Confira os eixos na revisão da etiqueta; o esquema é ilustrativo.' : 'A descrição contém medidas ambíguas ou inválidas. Exibindo as medidas individuais cadastradas da peça; confira o projeto.'}</p>}
++      {!compact && (specification.machiningSideA || specification.machiningSideB) && <dl className="mt-3 grid grid-cols-2 gap-3 text-xs">{[['Usinagem lado A · coluna P',specification.machiningSideA],['Usinagem lado B · coluna Q',specification.machiningSideB]].map(([label,code]) => <div key={label}><dt className="text-muted-foreground">{label}</dt><dd className="mt-1 break-all font-mono font-bold">{code || 'Não informado'}</dd></div>)}</dl>}
+     </figure>
+     {state.loading ? <p role="status" className="mt-2 flex items-center gap-2 text-xs text-muted-foreground"><RefreshCw className="h-3.5 w-3.5 animate-spin" />Carregando desenho vinculado à peça…</p>
+-      : !vector && <p className="mt-2 text-xs text-muted-foreground">{reference ? 'Produto do CSV sem desenho físico individual vinculado. Você pode gerar sua etiqueta de identificação após conferir os dados; o esquema não substitui o projeto.' : 'Desenho técnico indisponível. O esquema usa as medidas da peça, com prioridade para sua descrição; não substitui o desenho de fabricação.'}</p>}
+-    {(state.error || state.result?.warnings?.length > 0) && <div className="mt-2 space-y-2 text-xs text-muted-foreground">
++      : !compact && !vector && <p className="mt-2 text-xs text-muted-foreground">{reference ? 'Produto do CSV sem desenho físico individual vinculado. Você pode gerar sua etiqueta de identificação após conferir os dados; o esquema não substitui o projeto.' : 'Desenho técnico indisponível. O esquema usa as medidas da peça, com prioridade para sua descrição; não substitui o desenho de fabricação.'}</p>}
++    {!compact && (state.error || state.result?.warnings?.length > 0) && <div className="mt-2 space-y-2 text-xs text-muted-foreground">
+       <p role="status">{state.error || 'Não foi possível carregar o desenho original. As informações da peça e a impressão continuam disponíveis.'}</p>
+       <Button variant="outline" size="sm" disabled={state.loading || drawing.isFetching} onClick={() => drawing.refetch()}>Tentar carregar desenho novamente</Button>
+     </div>}
++    {compact && <details className="piece-drawing-notes">
++      <summary>Notas e origem do desenho{specification.ambiguousDescription ? ' · conferir medidas' : state.error ? ' · indisponível' : ''}</summary>
++      <div>
++        <p>{vector ? 'Origem: desenho importado no PCP' : reference ? 'Base: descrição do produto no CSV · conferir medidas' : specification.dimensionSource === 'description' ? 'Base: descrição do item · coluna L do PCP' : 'Base: medidas cadastradas da peça'} · Sem escala</p>
++        {!vector && <p>{reference ? 'Produto do CSV sem desenho físico individual vinculado.' : 'Desenho técnico indisponível.'} O esquema usa as medidas da peça, não representa furos ou usinagens e não substitui o desenho de fabricação.</p>}
++        {specification.description && <p>{specification.description}</p>}
++        <dl>{[['Comprimento',specification.length],['Largura',specification.width],['Espessura',specification.thickness]].map(([label,value]) => <div key={label}><dt>{label}</dt><dd>{measure(value)}</dd></div>)}</dl>
++        {specification.ambiguousDescription && <p role="note">A descrição contém medidas ambíguas ou inválidas. Exibindo as medidas individuais cadastradas da peça; confira o projeto.</p>}
++        {(specification.machiningSideA || specification.machiningSideB) && <dl>{[['Usinagem lado A · coluna P',specification.machiningSideA],['Usinagem lado B · coluna Q',specification.machiningSideB]].map(([label,code]) => <div key={label}><dt>{label}</dt><dd>{code || 'Não informado'}</dd></div>)}</dl>}
++        {(state.error || state.result?.warnings?.length > 0) && <><p role="status">{state.error || 'Não foi possível carregar o desenho original. As informações da peça e a impressão continuam disponíveis.'}</p><Button variant="outline" size="sm" disabled={state.loading || drawing.isFetching} onClick={() => drawing.refetch()}>Tentar carregar desenho novamente</Button></>}
++      </div>
++    </details>}
+     <Dialog open={expanded && Boolean(vector)} onOpenChange={setExpanded}>
+       <DialogContent className="flex max-h-[94dvh] w-[calc(100vw_-_1rem)] max-w-5xl flex-col gap-3 overflow-y-auto p-4 sm:p-6">
+         <DialogHeader className="pr-6 text-left"><DialogTitle>Desenho completo da peça</DialogTitle><DialogDescription className="whitespace-normal break-words">{specification.description || 'Desenho importado no PCP'} · Sem escala</DialogDescription></DialogHeader>
+--- parity-before/src/components/traceability/MesAlertFullDetailDialog.jsx
++++ src/components/traceability/MesAlertFullDetailDialog.jsx
+@@ -1,6 +1,10 @@
+ import { useDeferredValue, useMemo, useRef, useState, useEffect } from 'react';
+-import { useQuery } from '@tanstack/react-query';
+-import { ChevronLeft, ChevronRight, FileDown, Printer, RefreshCw } from 'lucide-react';
++import { useQuery, useQueryClient } from '@tanstack/react-query';
++import { ChevronLeft, ChevronRight, FileDown, Printer, RefreshCw, RotateCcw, ArrowUpRight } from 'lucide-react';
++import { Link } from 'react-router-dom';
++import { canUserViewRoute } from '@/config/appRoutes';
++import { canRequestConsultationReplacements, requestConsultationReplacements } from '@/lib/consultationReplacementService';
++import { invalidateExternalPackagingQueries } from '@/lib/externalPackagingInvalidation.mjs';
+ import { Button } from '@/components/ui/button';
+ import { Input } from '@/components/ui/input';
+ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
+@@ -18,8 +22,9 @@
+ 
+ // Mounted only after an explicit alert click. The canonical read and view are
+ // shared with consultation, while navigation and the underlying alert stay put.
+-export default function MesAlertFullDetailDialog({ target, onClose, clientLotId = null, returnFocus = null, pieceDialogClassName = null }) {
++export default function MesAlertFullDetailDialog({ target, onClose, clientLotId = null, returnFocus = null, pieceDialogClassName = null, pieceActions = Boolean(pieceDialogClassName) }) {
+   const { user } = useAuth();
++  const queryClient = useQueryClient();
+   const { context: sector } = useSectorWorkspace() || {};
+   const [pieceId, setPieceId] = useState(null);
+   const [search, setSearch] = useState('');
+@@ -27,6 +32,11 @@
+   const [page, setPage] = useState(0);
+   const [exporting, setExporting] = useState(false);
+   const [feedback, setFeedback] = useState(null);
++  const [replacementDraft, setReplacementDraft] = useState(null);
++  const [replacementReason, setReplacementReason] = useState('Peça faltante identificada na consulta');
++  const [replacementBusy, setReplacementBusy] = useState(false);
++  const [refreshScope, setRefreshScope] = useState(null);
++  const replacementLock = useRef(false);
+   const lock = useRef(false);
+   const active = useRef(true);
+   const actionScope = useRef(null);
+@@ -58,7 +68,56 @@
+   const lastPage = Math.max(0, Math.ceil(filtered.length / PAGE_SIZE) - 1);
+   const currentPage = Math.min(page, lastPage);
+   actionScope.current = `${user?.id}:${user?.permission_version}:${sector?.id}:${sector?.generation}:${target?.kind}:${target?.id}:${selectedPiece?.id}`;
+-  const canExport = Boolean(selectedPiece && snapshot && !detail.isFetching && !exporting);
++  const replacementPermission = useQuery({
++    queryKey: ['consultation-replacement-permission', sector?.id, sector?.generation, user?.id, user?.permission_version],
++    queryFn: ({ signal }) => canRequestConsultationReplacements(sector, signal),
++    enabled: Boolean(pieceActions && selectedPiece && permitted && canUserViewRoute(user, '/reposicao')),
++    retry: false, staleTime: 0, refetchOnWindowFocus: false,
++  });
++  const needsRefresh = refreshScope === actionScope.current;
++  const canExport = Boolean(selectedPiece && snapshot && !detail.isFetching && !exporting && !replacementBusy && !needsRefresh);
++  const canReplace = canExport && pieceActions && replacementPermission.data === true && !replacementPermission.isFetching && !replacementPermission.isError
++    && canUserViewRoute(user, '/reposicao') && !snapshot.target?.production_closed
++    && !selectedPiece.is_documented_missing && selectedPiece.quantity === 1;
++  const draftIsCurrent = replacementDraft?.scope === actionScope.current;
++  const refreshSnapshot = async scope => {
++    try {
++      const refreshed = await detail.refetch({ throwOnError: true });
++      if (active.current && scope === actionScope.current && !refreshed.isError) setRefreshScope(null);
++    } catch { /* Keep actions fenced until the canonical snapshot can be confirmed. */ }
++  };
++  const openReplacement = () => {
++    if (!canReplace || replacementLock.current) return;
++    setReplacementReason('Peça faltante identificada na consulta');
++    setReplacementDraft({ scope: actionScope.current, pieceId: selectedPiece.id });
++    setFeedback(null);
++  };
++  const sendReplacement = async event => {
++    event.preventDefault();
++    if (!canReplace || !draftIsCurrent || replacementLock.current || !replacementReason.trim()) return;
++    const scope = actionScope.current, piece = selectedPiece;
++    replacementLock.current = true; setReplacementBusy(true); setFeedback(null); setRefreshScope(scope);
++    try {
++      const result = await requestConsultationReplacements({ sector, kind: 'piece', targetId: piece.id,
++        pieceIds: [piece.id], reason: replacementReason });
++      if (!active.current || scope !== actionScope.current) return;
++      setReplacementDraft(null);
++      setFeedback({ message: Number.isSafeInteger(result.requested_count) && Number.isSafeInteger(result.existing_count)
++        ? `${result.requested_count} reposição(ões) solicitada(s). ${result.existing_count} já estava(m) em reposição e foi(ram) mantida(s).`
++        : 'Solicitação de reposição confirmada. Confira o andamento em Reposição.' });
++      void invalidateExternalPackagingQueries(queryClient);
++    } catch (error) {
++      if (active.current && scope === actionScope.current) {
++        setFeedback({ error: true, message: error.message || 'Não foi possível confirmar a solicitação. Atualize antes de tentar novamente.' });
++      }
++    } finally {
++      replacementLock.current = false;
++      if (active.current) {
++        setReplacementBusy(false);
++        if (scope === actionScope.current) void refreshSnapshot(scope);
++      }
++    }
++  };
+   const choosePiece = value => { setPieceId(value); setFeedback(null); };
+   const generate = async (kind, print) => {
+     if (!canExport || lock.current) return;
+@@ -78,16 +137,24 @@
+       if (active.current && scope === actionScope.current) setFeedback({ error: true, message: error?.message || 'Não foi possível gerar o documento. Tente novamente.' });
+     } finally { lock.current = false; if (active.current) setExporting(false); }
+   };
+-  return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
+-    <DialogContent className={selectedPiece && pieceDialogClassName ? pieceDialogClassName : dialogClass} onCloseAutoFocus={event => { if (returnFocus?.isConnected) { event.preventDefault(); returnFocus.focus(); } }}>
++  return <Dialog open onOpenChange={open => { if (!open && !replacementBusy) onClose(); }}>
++    <DialogContent onEscapeKeyDown={event => { if (replacementBusy) event.preventDefault(); }} onPointerDownOutside={event => { if (replacementBusy) event.preventDefault(); }} className={selectedPiece && pieceDialogClassName ? pieceDialogClassName : dialogClass} onCloseAutoFocus={event => { if (returnFocus?.isConnected) { event.preventDefault(); returnFocus.focus(); } }}>
+       {selectedPiece ? <ConsultationPieceDetailContent piece={selectedPiece} sector={sector}
+         feedback={feedback && <p role={feedback.error ? 'alert' : 'status'} className={feedback.error ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'}>{feedback.message}</p>}>
+-        <DialogFooter className="shrink-0 flex-wrap gap-2 border-t border-border/60 pt-3 sm:space-x-0">
+-          {target.kind !== 'piece' && <Button variant="outline" disabled={exporting} onClick={() => choosePiece(null)}>Voltar às peças do alerta</Button>}
+-          <Button disabled={!canExport || selectedPiece.is_replacement || selectedPiece.is_documented_missing} onClick={() => generate('labels', true)} className="gap-2"><Printer className="size-4" />Imprimir etiqueta</Button>
+-          <Button variant="outline" disabled={!canExport} onClick={() => generate('pdf', false)} className="gap-2"><FileDown className="size-4" />Relatório PDF da peça</Button>
+-          <Button variant="outline" disabled={!canExport} onClick={() => generate('pdf', true)} className="gap-2"><Printer className="size-4" />Imprimir relatório da peça</Button>
+-          <Button variant="outline" onClick={onClose}>Voltar ao alerta</Button>
++        {pieceActions && draftIsCurrent && <form className="piece-reference-replacement-confirmation" onSubmit={sendReplacement} aria-label="Confirmar reposição desta peça">
++          <p>Enviar a peça {selectedPiece.traceability_code || selectedPiece.id} para o fluxo de Reposição. Solicitações abertas serão mantidas.</p>
++          <label>Motivo da reposição<Input aria-label="Motivo da reposição" maxLength={1000} value={replacementReason} disabled={replacementBusy} onChange={event => setReplacementReason(event.target.value)} /></label>
++          <Button type="button" variant="outline" disabled={replacementBusy} onClick={() => setReplacementDraft(null)}>Voltar</Button><Button type="submit" disabled={!canReplace || !replacementReason.trim() || replacementBusy}>Confirmar envio para reposição</Button>
++        </form>}
++        {needsRefresh && !replacementBusy && <p role="status" className="shrink-0 text-xs">Atualize os dados antes de continuar.<Button variant="outline" size="sm" onClick={() => refreshSnapshot(actionScope.current)}>Atualizar dados da peça</Button></p>}
++        <DialogFooter className={pieceActions ? "piece-reference-footer shrink-0" : "shrink-0 flex-wrap gap-2 border-t border-border/60 pt-3 sm:space-x-0"}>
++          {target.kind !== 'piece' && <Button variant="outline" disabled={exporting || replacementBusy} onClick={() => choosePiece(null)}>Voltar às peças do alerta</Button>}
++          <Button variant={pieceActions ? 'outline' : undefined} disabled={!canExport || selectedPiece.is_replacement || selectedPiece.is_documented_missing} onClick={() => generate('labels', true)} className="gap-2"><Printer className="size-4" />Imprimir etiqueta</Button>
++          <Button aria-label="Relatório PDF da peça" variant="outline" disabled={!canExport} onClick={() => generate('pdf', false)} className="gap-2"><FileDown className="size-4" />{pieceActions ? 'Relatório PDF' : 'Relatório PDF da peça'}</Button>
++          <Button variant="outline" aria-label="Imprimir relatório da peça" title="Imprimir relatório da peça" disabled={!canExport} onClick={() => generate('pdf', true)} className={pieceActions ? "piece-reference-report-print" : "gap-2"}><Printer className="size-4" /><span className={pieceActions ? "sr-only" : undefined}>Imprimir relatório da peça</span></Button>
++          {pieceActions && replacementPermission.data === true && canUserViewRoute(user, '/reposicao') && <Button aria-label="Enviar peça para reposição" variant="outline" disabled={!canReplace} onClick={openReplacement}><RotateCcw />Enviar para reposição</Button>}
++          {pieceActions && canUserViewRoute(user, '/rastreabilidade') && (!selectedPiece.is_documented_missing || selectedPiece.physical_identity_available) && <Button asChild variant="outline"><Link aria-label="Abrir na Rastreabilidade" aria-disabled={replacementBusy || undefined} tabIndex={replacementBusy ? -1 : undefined} onClick={event => { if (replacementBusy || replacementLock.current) { event.preventDefault(); return; } onClose(); }} to={`/rastreabilidade?tab=search&q=${encodeURIComponent(selectedPiece.traceability_code || selectedPiece.order_number || '')}`}><ArrowUpRight />Abrir rastreabilidade</Link></Button>}
++          <Button variant="outline" className={pieceActions ? "piece-reference-close" : undefined} aria-label={pieceActions ? "Fechar detalhes" : undefined} disabled={replacementBusy} onClick={onClose}>{pieceActions ? 'Fechar' : 'Voltar ao alerta'}</Button>
+         </DialogFooter>
+       </ConsultationPieceDetailContent> : <>
+         <DialogHeader className="shrink-0 pr-8 text-left"><DialogTitle>Detalhamento completo do alerta</DialogTitle><DialogDescription>Consulte as peças e seus detalhes sem sair dos alertas.</DialogDescription></DialogHeader>

@@ -1,13 +1,14 @@
 import { expect } from 'playwright/test';
 import { choosePcpSector, LSM, pcpFixture } from './pcp-fixture';
 import { batchManifest } from '../admin-completion-metrics/partition-fixtures.mjs';
+import { newDailyReport } from '../../supabase/functions/_shared/productionReports/manualDailyReport.js';
 
 // Empty, valid datasets exercise the real pages, providers, routing, lazy chunks
 // and shared controls. Rich piece/printing/import semantics remain in their
 // dedicated component and database suites; this fixture does not simulate them.
 export const PAGE_ROUTES = [
   ['/', 'Painéis de Produtividade'], ['/quiosque', /Leo Madeiras/],
-  ['/resumo-diario', 'Resumo Diário'], ['/oee', /OEE/], ['/entrada', 'Coleta / Bipagem'],
+  ['/resumo-diario', 'Resumo Diário'], ['/relatorio-producao-manual', 'Relatório de produção manual'], ['/oee', /OEE/], ['/entrada', 'Coleta / Bipagem'],
   ['/ocorrencias', /Ocorrências/], ['/celulas-metas', 'Células, Máquinas e Metas'],
   ['/setores', 'Setores'], ['/gamificacao', 'Gamificação'], ['/operadores', 'Gestão de Operadores'],
   ['/pessoas-capacidade', 'Pessoas e capacidade'], ['/ferias', 'Férias e planejamento'],
@@ -16,7 +17,8 @@ export const PAGE_ROUTES = [
   ['/envio-relatorios', 'Envio de relatórios'], ['/relatorios', 'Relatórios Analíticos'],
   ['/ia-operacional', 'Leo Flow Copilot Industrial'], ['/rastreabilidade', 'Kanban'],
   ['/consulta-pedidos', 'Consulta de Lotes e Pedidos'], ['/consulta-mobile', 'Localizar peça'],
-  ['/etiquetas-salvas', 'Etiquetas salvas'], ['/pcp', 'PCP / Retaguarda'],
+  ['/etiquetas-salvas', 'Etiquetas salvas'], ['/pcp', 'PCP / Retaguarda'], ['/pcp/historico', 'Histórico de importações'],
+  ['/baixa-manual', 'Baixas Manuais de Produção'],
   ['/coleta', 'Coleta / Bipagem'], ['/alertas-mes', 'Alertas MES Chão de Fábrica'],
   ['/alertas-mes/dashboard', 'Dashboard de Alertas MES'], ['/reposicao', 'Reposição MES'],
   ['/reposicao/posto', 'Posto de Reposição'], ['/qualidade', /Qualidade/],
@@ -26,7 +28,7 @@ export const PAGE_ROUTES = [
   ['/configuracoes', 'Configurações'],
 ];
 export const PUBLIC_ROUTES = ['/login', '/forgot-password', '/reset-password'];
-export const STANDBY_ROUTES = ['/baixa-manual', '/embalagem', '/expedicao'];
+export const STANDBY_ROUTES = ['/embalagem', '/expedicao'];
 export const SETTINGS_REDIRECT_ROUTES = [
   ['/logs-integridade', 'integrity-logs'], ['/logs-sistema', 'system-logs'],
   ['/downloads-backups', 'backups'], ['/backups', 'backups'],
@@ -38,8 +40,8 @@ export const REDIRECT_ROUTES = [
   ['/rastreabilidade/kanban','/rastreabilidade?tab=kanban'],['/rastreabilidade/buscar','/rastreabilidade?tab=search'],
   ['/rastreabilidade/historico','/rastreabilidade?tab=timeline'],['/rastreabilidade/marcenaria','/marcenaria'],
   ['/rastreabilidade/embalagem','/embalagem'],['/rastreabilidade/expedicao','/expedicao'],
-  ['/rastreabilidade/alertas','/alertas-mes'],['/pcp/importar','/pcp?tab=import'],
-  ['/pcp/historico','/pcp?tab=history'],['/pcp/ordens','/pcp?tab=orders'],['/pcp/logs','/pcp?tab=logs'],
+  ['/rastreabilidade/alertas','/alertas-mes'],['/integracoes/promob/historico','/pcp/historico'],['/pcp/importar','/pcp?tab=import'],
+  ['/pcp/ordens','/pcp?tab=orders'],['/pcp/logs','/pcp?tab=logs'],
   ['/pcp/backups','/pcp?tab=backup'],['/pcp/configuracoes','/pcp?tab=settings'],['/mes','/'],
   ['/integracoes/promob','/pcp'],['/ordens-producao','/pcp?tab=orders'],
   ['/coleta-codigo-rfid','/coleta'],['/entrada-manual','/baixa-manual'],
@@ -86,6 +88,12 @@ export async function pageInteractivityFixture(page, baseURL, { selectSector = t
       return json(route,{code:'SMOKE_MUTATION_DENIED',message:'Function mutation forbidden in route smoke.'},403);
     }
     if (isRpc) {
+      // This dual-purpose RPC reads when p_body is null. Its write form stays
+      // behind the mutation fence below, including on the newly visible page.
+      if (name === 'manual_daily_report_v1' && args.p_body == null) return json(route, {
+        sector_id: LSM, date: args.p_date, report: newDailyReport(args.p_date, []),
+        revision: 0, can_write: false, cells: [], machines: [], people: [], leaves: [], supervisors: [], preferences: {},
+      });
       if (name === 'saved_piece_labels_v1' && args.p_action === 'list') return json(route, {
         sector_id: LSM, rows: [], has_more: false, format: { width_mm: 105, height_mm: 90 },
         saved_count: 0, shared_count: 0, removed_count: 0,

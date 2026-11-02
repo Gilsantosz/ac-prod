@@ -30,7 +30,7 @@ for (const config of [{ width: 1440, height: 1000, theme: 'light' }, { width: 39
     await capture('kanban-search', 'rastreabilidade?tab=search&q=PROG_A', phase === 'before' ? 'Kanban' : 'Buscar', async () => { await expect(page.getByRole('article').first()).toBeVisible(); });
     await capture('kanban-history', 'rastreabilidade?tab=timeline', 'Kanban', async () => { await expect(page.getByRole('button', { name: /L1001/ })).toBeVisible({ timeout: 12000 }); await page.getByRole('button', { name: /L1001/ }).click(); await expect(page.getByText('Histórico de Coleta', { exact: true })).toBeVisible(); });
     await capture('pcp-import', 'pcp', 'PCP / Retaguarda');
-    await capture('pcp-history', 'pcp?tab=history', 'PCP / Retaguarda');
+    await capture('pcp-history', 'pcp?tab=history', phase === 'before' ? 'PCP / Retaguarda' : 'Histórico de importações');
     await capture('collection-identification', 'coleta', 'Coleta / Bipagem');
     await capture('entry', 'entrada', 'Coleta / Bipagem');
     await capture('replacement', 'reposicao', 'Reposição MES');

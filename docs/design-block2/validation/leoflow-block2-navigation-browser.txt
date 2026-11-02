@@ -1,0 +1,114 @@
+
+Running 6 tests using 1 worker
+
+
+(node:45482) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+[1/6] [chromium] › tests/e2e/block2-navigation-activation.spec.js:6:1 › bloco2 páginas novas e baixa reativada acessíveis pelo menu real
+  1) [chromium] › tests/e2e/block2-navigation-activation.spec.js:6:1 › bloco2 páginas novas e baixa reativada acessíveis pelo menu real 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('heading', { name: 'Relatório de produção manual', exact: true })
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" with timeout 5000ms
+      - waiting for getByRole('heading', { name: 'Relatório de produção manual', exact: true })
+
+
+      24 |     await expect(link).toBeVisible(); await link.click();
+      25 |     await expect(page).toHaveURL(url => url.pathname.endsWith(path));
+    > 26 |     await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
+         |                                                                             ^
+      27 |     await page.mouse.move(700, 180); await menu.hover();
+      28 |     await expect(link).toHaveAttribute('aria-current', 'page');
+      29 |     await page.screenshot({ path: `${output}/${path.split('/').at(-1)}-visible.png`, fullPage: true, animations: 'disabled' });
+        at /private/tmp/leoflow-reference-block2-20261102/tests/e2e/block2-navigation-activation.spec.js:26:77
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/block2-navigation-activati-ad25a-a-acessíveis-pelo-menu-real-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/block2-navigation-activati-ad25a-a-acessíveis-pelo-menu-real-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/block2-navigation-activati-ad25a-a-acessíveis-pelo-menu-real-chromium/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/block2-navigation-activati-ad25a-a-acessíveis-pelo-menu-real-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/block2-navigation-activati-ad25a-a-acessíveis-pelo-menu-real-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+
+(node:45488) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+[2/6] [chromium] › tests/e2e/design-revision-standby-components.spec.js:35:60 › standby component compositions after 1440 light
+[3/6] [chromium] › tests/e2e/design-revision-standby-components.spec.js:35:60 › standby component compositions after 390 dark
+[4/6] [chromium] › tests/e2e/page-interactivity.spec.js:18:1 › o catálogo smoke enumera todas as páginas reais do Router, sem substituir páginas por mocks
+[5/6] [chromium] › tests/e2e/page-interactivity.spec.js:52:1 › todas as páginas operacionais e administrativas renderizam o componente real e mantêm controles locais disponíveis
+  2) [chromium] › tests/e2e/page-interactivity.spec.js:52:1 › todas as páginas operacionais e administrativas renderizam o componente real e mantêm controles locais disponíveis 
+
+    Error: expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 6
+
+    - Array []
+    + Array [
+    +   Object {
+    +     "method": "POST",
+    +     "name": "manual_daily_report_v1",
+    +   },
+    + ]
+
+      101 |   await writeFile(evidencePath,JSON.stringify({routes:evidence,notes:'Local synthetic read-only opening/control smoke; not production capacity or complete business-flow verification.'},null,2));
+      102 |   await testInfo.attach('all-route-smoke.json',{path:evidencePath,contentType:'application/json'});
+    > 103 |   expect(state.businessWrites).toEqual([]);
+          |                                ^
+      104 |   expect(errors).toEqual([]);
+      105 |   expect(failures).toEqual([]);
+      106 | });
+        at /private/tmp/leoflow-reference-block2-20261102/tests/e2e/page-interactivity.spec.js:103:32
+
+    attachment #1: all-route-smoke.json (application/json) ─────────────────────────────────────────
+    test-results/page-interactivity-todas-a-e0d2c-ontroles-locais-disponíveis-chromium/attachments/all-route-smoke-json-617d292aa071925e4264d21495df9133e6fb8405.json
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/page-interactivity-todas-a-e0d2c-ontroles-locais-disponíveis-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #3: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/page-interactivity-todas-a-e0d2c-ontroles-locais-disponíveis-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/page-interactivity-todas-a-e0d2c-ontroles-locais-disponíveis-chromium/error-context.md
+
+    attachment #5: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/page-interactivity-todas-a-e0d2c-ontroles-locais-disponíveis-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/page-interactivity-todas-a-e0d2c-ontroles-locais-disponíveis-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+
+(node:45678) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+[6/6] [chromium] › tests/e2e/page-interactivity.spec.js:108:1 › lazy navigation continua subordinada à autorização explícita da página
+  2 failed
+    [chromium] › tests/e2e/block2-navigation-activation.spec.js:6:1 › bloco2 páginas novas e baixa reativada acessíveis pelo menu real 
+    [chromium] › tests/e2e/page-interactivity.spec.js:52:1 › todas as páginas operacionais e administrativas renderizam o componente real e mantêm controles locais disponíveis 
+  4 passed (1.6m)

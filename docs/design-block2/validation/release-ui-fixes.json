@@ -1,0 +1,38 @@
+{
+  "parent_sha": "64f6a14d27503984fbe842844f4e5d208c1094bf",
+  "local_checks_passed": true,
+  "official_head_checks_pending": true,
+  "runtime_fixes": {
+    "standalone_history_return": "explicit tab=import preserves component, resume file and allowedTabs;3/3 gallery passed at1600/390",
+    "manual_mobile_status": "normal-flow status and pointer-events none; original390import1/1 and report3901/1 passed;20px gap and native click proved",
+    "tab_focus": "stable keys preserve DOM identity;1/1 exact query-change focus test passed; Lotes/Histórico accessible names follow visible labels",
+    "drawing_zoom": "canonical accessible name keeps compact visual label;9/9 unit and2/2 original vector/zoom/PDF E2E passed"
+  },
+  "legacy_csv_spec": "2/2 original viewport/content/no-write checks adapted to reference1 step3 actions and row label",
+  "lint": true,
+  "typecheck": true,
+  "build_pwa": true,
+  "loading_budget": {
+    "entry_bytes": 681216,
+    "initial_js_bytes": 1519281,
+    "limits": [
+      800000,
+      1700000
+    ]
+  },
+  "migrations_added": 0,
+  "service_writers_changed": false,
+  "timeouts_guards_ci_changed": false,
+  "source_hashes": {
+    "src/pages/PromobIntegration.jsx": "6a71d8dc4ef45fc12887c59b8ed454915ca5ce3defebf38afea78867f0577af7",
+    "src/pages/Traceability.jsx": "0858999b6a1a3211fbb056e9d53607584916b23ab067dd9b0db4a02326960579",
+    "src/components/daily/ManualDailyReportPanel.jsx": "36d7002b2fabfca01c1d25c6841249118493d8ead53191579ea0d2669baed449",
+    "src/components/daily/reportBlock2.css": "e5286b78ab929d51e364564f5b1f6529e22ee66e0e9dddc97169d3f6754da65b",
+    "src/components/consultation/PieceDrawingPreview.jsx": "d2079ea15aced5242735981ce8979c42313eaba720f12c94424dcb2044123337"
+  },
+  "additional_local_checks": {
+    "manual_vite_base_prefix": "9/9 passed under /ac-prod/,194 backend responses intercepted,zero escapes",
+    "legacy_visual_parity": "5/5 passed;2/2 extras revalidated with quantity mapping3 enabled",
+    "kanban_mobile_full_journey": "1/1 passed,14.3s,cliques/atalhos/teclado preserved"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "phase": "parity-before",
+  "width": 390,
+  "theme": "dark",
+  "blockedMutations": [],
+  "pageErrors": [],
+  "loads": [
+    "00000000-0000-4000-8000-000000000801"
+  ],
+  "remoteBusinessRequestsAllowed": 0
+}

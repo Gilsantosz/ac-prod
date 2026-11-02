@@ -47,7 +47,7 @@ for (const config of fixtures) {
     await expect(dialog.getByText('Conferindo as colunas e quantidades do CSV…', { exact: true })).toHaveCount(0);
     const aside = dialog.getByRole('complementary', { name: 'Resumo e progresso do arquivo', exact: true });
     await expect(aside.getByText('faltantes-16001-sintetico.csv', { exact: true })).toBeVisible();
-    await expect(aside.getByText(/1 KB · 1 registros/)).toBeVisible();
+    await expect(aside.getByText('1 KB · 1 linhas', { exact: true })).toBeVisible();
     const steps = aside.getByRole('listitem');
     await expect(steps).toHaveCount(4);
     for (const label of ['Arquivo lido', 'Colunas conferidas']) await expect(steps.filter({ hasText: label })).toContainText('Concluído');
@@ -60,29 +60,36 @@ for (const config of fixtures) {
     await expect(apply).toBeEnabled();
     await aside.scrollIntoViewIfNeeded();
     await expect(aside).toBeInViewport();
+    const body = dialog.locator(':scope > .csv-reference-body');
+    const reviewScroll = await body.evaluate(element => ({ clientHeight: element.clientHeight, scrollHeight: element.scrollHeight, scrollTop: element.scrollTop }));
+    const actions = dialog.locator('.csv-reference-actions');
+    await expect(actions).toHaveCount(1);
+    await actions.scrollIntoViewIfNeeded();
     const geometry = await dialog.evaluate(element => {
-      const body = element.querySelector(':scope > .grid');
-      const footer = [...element.children].find(child => child.classList.contains('border-t'));
-      const rect = element.getBoundingClientRect(), footerRect = footer.getBoundingClientRect();
-      return { dialog: { x: rect.x, y: rect.y, right: rect.right, bottom: rect.bottom }, footer: { y: footerRect.y, bottom: footerRect.bottom }, body: { clientHeight: body.clientHeight, scrollHeight: body.scrollHeight, scrollTop: body.scrollTop }, viewport: { width: innerWidth, height: innerHeight }, scrollWidth: document.documentElement.scrollWidth };
+      const body = element.querySelector(':scope > .csv-reference-body');
+      const actions = element.querySelector('.csv-reference-actions');
+      const rect = element.getBoundingClientRect(), actionsRect = actions.getBoundingClientRect();
+      return { dialog: { x: rect.x, y: rect.y, right: rect.right, bottom: rect.bottom }, actions: { x: actionsRect.x, y: actionsRect.y, right: actionsRect.right, bottom: actionsRect.bottom }, body: { clientHeight: body.clientHeight, scrollHeight: body.scrollHeight, scrollTop: body.scrollTop }, viewport: { width: innerWidth, height: innerHeight }, scrollWidth: document.documentElement.scrollWidth };
     });
     expect(geometry.dialog.x).toBeGreaterThanOrEqual(0);
     expect(geometry.dialog.y).toBeGreaterThanOrEqual(0);
     expect(geometry.dialog.right).toBeLessThanOrEqual(config.width + 1);
     expect(geometry.dialog.bottom).toBeLessThanOrEqual(config.height + 1);
-    expect(geometry.footer.y).toBeGreaterThanOrEqual(geometry.dialog.y);
-    expect(geometry.footer.bottom).toBeLessThanOrEqual(config.height + 1);
+    expect(geometry.actions.x).toBeGreaterThanOrEqual(geometry.dialog.x);
+    expect(geometry.actions.right).toBeLessThanOrEqual(geometry.dialog.right);
+    expect(geometry.actions.y).toBeGreaterThanOrEqual(geometry.dialog.y);
+    expect(geometry.actions.bottom).toBeLessThanOrEqual(config.height + 1);
     expect(geometry.scrollWidth).toBeLessThanOrEqual(config.width + 1);
     if (config.width === 390) {
       expect(geometry.body.scrollHeight).toBeGreaterThan(geometry.body.clientHeight);
-      expect(geometry.body.scrollTop).toBeGreaterThan(0);
+      expect(reviewScroll.scrollTop).toBeGreaterThan(0);
     }
     const close = dialog.getByRole('button', { name: 'Fechar', exact: true });
     await expect(close).toBeInViewport();
     await expect(preview).toBeInViewport();
     await expect(apply).toBeInViewport();
     if (config.width === 1280) {
-      await dialog.evaluate(element => { element.querySelector(':scope > .grid').scrollTop = 0; });
+      await dialog.evaluate(element => { element.querySelector(':scope > .csv-reference-body').scrollTop = 0; });
       await expect(aside.getByText('faltantes-16001-sintetico.csv', { exact: true })).toBeInViewport();
     }
     await mkdir('docs/design/evidence', { recursive: true });

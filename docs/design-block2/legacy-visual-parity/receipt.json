@@ -1,0 +1,120 @@
+{
+  "recorded_at": "2026-11-02T21:39:49.109313+00:00",
+  "repository": "Gilsantosz/ac-prod",
+  "branch": "codex/leoflow-reference-block2-20261102",
+  "head": "64f6a14d27503984fbe842844f4e5d208c1094bf",
+  "scope": "Only two legacy E2E specs adapted to current headings; no product or workflow edits in this task.",
+  "changes": [
+    {
+      "file": "tests/e2e/design-operations-complete.spec.js",
+      "detail": "After-phase history heading is Histórico de importações; before-phase heading retains PCP / Retaguarda."
+    },
+    {
+      "file": "tests/e2e/design-operations-extra.spec.js",
+      "detail": "After-phase CSV mapping h3 asserted by accessible heading plus separate step badge 2. Before-phase selector preserved. Both phases assert Quantidade enabled and mapping value 3 so parsing readiness of the old conditional title is preserved."
+    }
+  ],
+  "invariants": [
+    "Existing CSV and operational fixtures preserved",
+    "All prior scenarios and business-write/page-error/overflow assertions preserved",
+    "No test or action timeout changed",
+    "No force click",
+    "No CI changes",
+    "No commit or push"
+  ],
+  "source_hashes": {
+    "tests/e2e/design-operations-complete.spec.js": "6bd667c0f427fee575af65897ca9eeeebaa7e988e5ce6b3d548b5c040763150b",
+    "tests/e2e/design-operations-extra.spec.js": "feb861a1de3424653f4b88294bf2e5ded8344a0cca715054eaac517f86f0db55"
+  },
+  "validation": {
+    "initial": {
+      "passed": 5,
+      "workers": 1,
+      "duration": "1.7m",
+      "log": "legacy-five-cases.log",
+      "command": "LEOFLOW_DESIGN_PHASE=after LEOFLOW_DESIGN_OUTPUT=docs/design-block2/legacy-visual-parity/operations-complete DESIGN_CAPTURE_PHASE=after PLAYWRIGHT_BASE_URL=http://127.0.0.1:4203/ac-prod/ PLAYWRIGHT_SKIP_WEBSERVER=1 npx playwright test tests/e2e/design-operations-complete.spec.js tests/e2e/design-operations-extra.spec.js tests/e2e/design-revision-reports.spec.js --grep 'operações completas|identidade e operação|report compositions after 390 dark' --workers=1 --output=/private/tmp/leoflow-legacy-visual-parity --reporter=line"
+    },
+    "final_extra_with_parsing_guard": {
+      "passed": 2,
+      "workers": 1,
+      "duration": "28.8s",
+      "log": "extra-parsing-guard.log",
+      "command": "LEOFLOW_DESIGN_PHASE=after PLAYWRIGHT_BASE_URL=http://127.0.0.1:4203/ac-prod/ PLAYWRIGHT_SKIP_WEBSERVER=1 npx playwright test tests/e2e/design-operations-extra.spec.js --workers=1 --output=/private/tmp/leoflow-legacy-extra-final --reporter=line"
+    },
+    "cases": [
+      {
+        "spec": "design-operations-complete.spec.js",
+        "width": 1440,
+        "theme": "light",
+        "passed": true,
+        "business_writes": 0,
+        "result": "docs/design-block2/legacy-visual-parity/operations-complete/after/results-1440-light.json",
+        "screenshots": 16
+      },
+      {
+        "spec": "design-operations-extra.spec.js",
+        "width": 1440,
+        "theme": "light",
+        "passed": true,
+        "business_writes": 0,
+        "result": "docs/design-block2/legacy-visual-parity/operations-extra/after/results-1440-light.json",
+        "screenshots": 10,
+        "csv_quantity_mapping": {
+          "enabled": true,
+          "value": "3"
+        }
+      },
+      {
+        "spec": "design-operations-complete.spec.js",
+        "width": 390,
+        "theme": "dark",
+        "passed": true,
+        "business_writes": 0,
+        "result": "docs/design-block2/legacy-visual-parity/operations-complete/after/results-390-dark.json",
+        "screenshots": 16
+      },
+      {
+        "spec": "design-operations-extra.spec.js",
+        "width": 390,
+        "theme": "dark",
+        "passed": true,
+        "business_writes": 0,
+        "result": "docs/design-block2/legacy-visual-parity/operations-extra/after/results-390-dark.json",
+        "screenshots": 9,
+        "csv_quantity_mapping": {
+          "enabled": true,
+          "value": "3"
+        }
+      },
+      {
+        "spec": "design-revision-reports.spec.js",
+        "width": 390,
+        "theme": "dark",
+        "passed": true,
+        "business_writes": 0,
+        "page_errors": [],
+        "result": "docs/design-block2/legacy-visual-parity/reports/after/results-390-dark.json",
+        "screenshots": 15,
+        "manual_import_summary_click": "normal click from existing scenario, no force"
+      }
+    ],
+    "backend": "Synthetic intercepted APIs; zero remote business writes",
+    "diff_check": "PASS"
+  },
+  "visual_inspection": [
+    "pcp-history-1440-light.png",
+    "pcp-history-390-dark.png",
+    "missing-csv-modal-1440-light.png",
+    "missing-csv-modal-390-dark.png",
+    "daily-manual-390-dark.png"
+  ],
+  "owned_server": {
+    "session_id": 75747,
+    "pid": 51964,
+    "port": 4203,
+    "stopped_by": "Ctrl+C",
+    "exit_code": 130,
+    "port_free_confirmed": true
+  },
+  "cpu_handoff": "Root and block2_history_search notified; no additional QA running"
+}

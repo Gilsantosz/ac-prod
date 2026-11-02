@@ -25,13 +25,13 @@ export const routeGroups = {
 // Hidden pages remain in appRoutes without becoming extra navigation entries.
 export const SIDEBAR_ROUTE_ORDER = Object.freeze({
   operation: Object.freeze([
-    '/', '/coleta', '/rastreabilidade', '/pcp', '/marcenaria', '/alertas-mes', '/alertas-mes/dashboard', '/reposicao',
+    '/', '/coleta', '/rastreabilidade', '/pcp', '/pcp/historico', '/baixa-manual', '/marcenaria', '/alertas-mes', '/alertas-mes/dashboard', '/reposicao',
   ]),
   consultation: Object.freeze([
     '/consulta-pedidos', '/consulta-mobile', '/etiquetas-salvas', '/integridade-lote', '/acompanhamento-lotes',
   ]),
   management: Object.freeze([
-    '/resumo-diario', '/oee', '/relatorios', '/ocorrencias', '/qualidade', '/ia-operacional', '/gamificacao',
+    '/resumo-diario', '/relatorio-producao-manual', '/oee', '/relatorios', '/ocorrencias', '/qualidade', '/ia-operacional', '/gamificacao',
   ]),
   people: Object.freeze([
     '/pessoas-capacidade', '/operadores', '/ferias', '/calendario-pessoas', '/ausencias', '/capacidade-pessoas',
@@ -44,7 +44,6 @@ export const SIDEBAR_ROUTE_ORDER = Object.freeze({
 // Páginas preservadas no código, mas temporariamente indisponíveis no produto.
 // Para reativar uma página, basta remover o caminho desta lista.
 export const STANDBY_PAGE_PATHS = Object.freeze([
-  '/baixa-manual',
   '/embalagem',
   '/expedicao',
 ]);
@@ -180,6 +179,17 @@ export const appRoutes = [
     tabTarget: 'import'
   },
   {
+    path: '/pcp/historico',
+    label: 'Histórico de importações',
+    description: 'Arquivos importados, lotes e desenhos originais do PCP',
+    icon: ClipboardList,
+    group: 'operation',
+    permission: 'view_pcp',
+    showInSidebar: true,
+    showInDashboardHub: true,
+    aliases: ['/integracoes/promob/historico'],
+  },
+  {
     path: '/pcp/ordens',
     label: 'Ordens de Produção',
     description: 'Status e gerenciamento de OPs ativas no chão de fábrica',
@@ -193,8 +203,9 @@ export const appRoutes = [
   },
   {
     path: '/baixa-manual',
-    label: 'Entradas Manuais',
-    description: 'Lançamento de produção manual quantitativa por Lote Geral e Célula com baixa em cascata',
+    label: 'Baixas Manuais de Produção',
+    sidebarLabel: 'Baixas manuais',
+    description: 'Baixa quantitativa autorizada por lote geral, célula e turno',
     icon: Edit3,
     group: 'operation',
     permission: 'register_manual_production',
@@ -293,6 +304,17 @@ export const appRoutes = [
     permission: 'view_dashboards',
     showInSidebar: true,
     showInDashboardHub: true
+  },
+  {
+    path: '/relatorio-producao-manual',
+    label: 'Relatório de produção manual',
+    sidebarLabel: 'Relatório manual',
+    description: 'Produção por turno, embalagem, ausências e relatório diário',
+    icon: ClipboardList,
+    group: 'management',
+    permission: 'view_dashboards',
+    showInSidebar: true,
+    showInDashboardHub: true,
   },
   {
     path: '/relatorios',
@@ -496,12 +518,14 @@ const PAGE_ACCESS_OVERRIDES = {
   '/pcp': { viewPermission: 'view_pcp', editPermission: 'manage_pcp' },
   '/pcp/importar': { viewPermission: 'view_pcp', editPermission: 'manage_pcp' },
   '/pcp/ordens': { viewPermission: 'view_pcp', editPermission: 'manage_pcp' },
+  '/pcp/historico': { viewPermission: 'view_pcp', editPermission: 'manage_pcp' },
   '/baixa-manual': { viewPermission: 'view_manual_production', editPermission: 'register_manual_production' },
   '/rotas-produtivas': { viewPermission: 'view_routes', editPermission: 'manage_routes' },
   '/embalagem': { viewPermission: 'view_packaging', editPermission: 'manage_packaging' },
   '/expedicao': { viewPermission: 'view_shipping', editPermission: 'manage_shipping' },
   '/alertas-mes': { viewPermission: 'view_mes_alerts', editPermission: 'resolve_mes_alerts' },
   '/resumo-diario': { viewPermission: 'view_daily_summary', editPermission: 'send_reports', legacyViewPermission: 'view_dashboards' },
+  '/relatorio-producao-manual': { viewPermission: 'view_daily_summary', editPermission: 'send_reports', legacyViewPermission: 'view_dashboards' },
   '/relatorios': { viewPermission: 'view_reports', editPermission: 'send_reports' },
   '/ocorrencias': { viewPermission: 'view_occurrences', editPermission: 'manage_occurrences' },
   '/ia-operacional': { viewPermission: 'view_ai', editPermission: 'ai_operations' },

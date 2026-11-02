@@ -99,7 +99,7 @@ describe('controle granular de acesso às páginas', () => {
   });
 
   it('mantém as páginas em standby fora da navegação e bloqueia acessos diretos e aliases', () => {
-    const standbyPaths = ['/baixa-manual', '/embalagem', '/expedicao'];
+    const standbyPaths = ['/embalagem', '/expedicao'];
     const admin = { role: 'admin', permissions: {} };
 
     standbyPaths.forEach((path) => {
@@ -110,9 +110,27 @@ describe('controle granular de acesso às páginas', () => {
       expect(pageAccessCatalog.some((route) => route.path === path)).toBe(false);
     });
 
-    expect(isRouteOnStandby('/entrada-manual')).toBe(true);
+    expect(isRouteOnStandby('/entrada-manual')).toBe(false);
     expect(isRouteOnStandby('/rastreabilidade/embalagem')).toBe(true);
     expect(isRouteOnStandby('/rastreabilidade/expedicao')).toBe(true);
+  });
+
+  it('ativa as páginas do segundo bloco sem ampliar permissões de leitura ou escrita', () => {
+    const pages = [
+      ['/pcp/historico', 'view_pcp', 'manage_pcp'],
+      ['/relatorio-producao-manual', 'view_daily_summary', 'send_reports'],
+      ['/baixa-manual', 'view_manual_production', 'register_manual_production'],
+    ];
+    for (const [path, view, edit] of pages) {
+      expect(activeAppRoutes.find(route => route.path === path)?.showInSidebar).toBe(true);
+      expect(pageAccessCatalog.some(route => route.path === path)).toBe(true);
+      expect(isRouteOnStandby(path)).toBe(false);
+      expect(canUserViewRoute({ role: 'viewer', permissions: { [view]: false, [edit]: true } }, path)).toBe(false);
+      expect(canUserViewRoute({ role: 'viewer', permissions: { [view]: true, [edit]: false } }, path)).toBe(true);
+      expect(canUserEditRoute({ role: 'viewer', permissions: { [view]: true, [edit]: false } }, path)).toBe(false);
+    }
+    expect(getRouteAccess('/integracoes/promob/historico').path).toBe('/pcp/historico');
+    expect(getRouteAccess('/entrada-manual').path).toBe('/baixa-manual');
   });
 
   it('preserva compatibilidade com a permissão operacional antiga', () => {

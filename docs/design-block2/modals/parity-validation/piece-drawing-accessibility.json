@@ -1,0 +1,49 @@
+{
+  "base_sha": "64f6a14",
+  "repository": "Gilsantosz/ac-prod",
+  "status": "passed",
+  "fix": "shared enlarge button exposes canonical accessible name Ampliar desenho; compact visual text remains Ampliar",
+  "runtime_file": "src/components/consultation/PieceDrawingPreview.jsx",
+  "unit_file": "src/components/consultation/PieceDrawingPreview.test.jsx",
+  "svg_vector_source_changed": false,
+  "title_or_handler_changed": false,
+  "e2e_assertions_changed": false,
+  "timeouts_changed": false,
+  "ci_modified": false,
+  "checks": [
+    {
+      "command": "npx vitest run src/components/consultation/PieceDrawingPreview.test.jsx --maxWorkers=1 --minWorkers=1",
+      "passed": 9,
+      "duration_seconds": 3.52
+    },
+    {
+      "command": "LEOFLOW_LABEL_OUTPUT=docs/design-block2/modals/parity-validation/piece-drawing-accessibility PLAYWRIGHT_BASE_URL=http://127.0.0.1:4203/ac-prod/ PLAYWRIGHT_SKIP_WEBSERVER=1 npx playwright test tests/e2e/piece-drawing-legends.spec.js --grep \"desenho inteiro e ampliação legível\" --workers=1",
+      "passed": 2,
+      "duration_seconds": 13.3
+    }
+  ],
+  "viewport_widths": [
+    1280,
+    390
+  ],
+  "visual_inspection_completed": true,
+  "original_vector_path_preserved_in_preview_and_enlargement": true,
+  "piece_pdf_downloaded_both_sizes": true,
+  "synthetic_business_mutations": 0,
+  "commit_created": false,
+  "push_performed": false,
+  "owned_server_stopped": {
+    "session_id": 89183,
+    "exit_code": 130
+  },
+  "sha256": {
+    "src/components/consultation/PieceDrawingPreview.jsx": "d2079ea15aced5242735981ce8979c42313eaba720f12c94424dcb2044123337",
+    "src/components/consultation/PieceDrawingPreview.test.jsx": "a7e3da33c342b7d6563afbc101c0531d4a2714b236f5933c5ee6f199522e47b7"
+  },
+  "artifacts": {
+    "desenho-ampliado-1280.png": "590b85e38fb61fa67039cb094b716e508506ce4900c6c8e89e18f1b79d575eea",
+    "desenho-ampliado-390.png": "65c653e216af17652ac42a1621c0fc3fcfb548e0741b3e672dd6cd28fd0be1eb",
+    "relatorio-com-desenho-1280.pdf": "a65a08d1e5550979596b810490dd308725b022c446d9f8b69ef0690cc8799989",
+    "relatorio-com-desenho-390.pdf": "71d65364f5870eea80d2ebdf0b2d6cb322580ec63bec5ff1fcfff8bd37deb554"
+  }
+}

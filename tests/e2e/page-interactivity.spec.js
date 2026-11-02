@@ -21,7 +21,7 @@ test('o catálogo smoke enumera todas as páginas reais do Router, sem substitui
     .filter(([,path,element]) => path !== '*' && !/<(?:Navigate|AcProdRedirect)\b/.test(element))
     .map(([,path]) => path).sort();
   expect([...PAGE_ROUTES.map(([path]) => path),...PUBLIC_ROUTES,...STANDBY_ROUTES,...SETTINGS_REDIRECT_ROUTES.map(([path])=>path)].sort()).toEqual(paths);
-  expect(paths).toHaveLength(45);
+  expect(paths).toHaveLength(47);
   const redirects=[...source.matchAll(/<Route path="([^"]+)" element=\{<Navigate to="([^"]+)"/g)]
     .map(([,from,to])=>[from,to]);
   expect(redirects).toEqual(REDIRECT_ROUTES);

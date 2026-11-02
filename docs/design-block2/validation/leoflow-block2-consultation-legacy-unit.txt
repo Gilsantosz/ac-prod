@@ -1,0 +1,68 @@
+
+ RUN  v3.2.7 /private/tmp/leoflow-reference-block2-20261102
+
+stderr | src/pages/OrderConsultation.documents.test.jsx
+[Leo Flow] Supabase não configurado. Crie um arquivo .env com VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY.
+
+stderr | src/pages/OrderConsultation.documents.test.jsx > exports exactly the checked IDs across table pages and keeps zeroes
+Error: Not implemented: window.open
+    at module.exports (/private/tmp/leoflow-100-machines-20261029/node_modules/jsdom/lib/jsdom/browser/not-implemented.js:9:17)
+    at /private/tmp/leoflow-100-machines-20261029/node_modules/jsdom/lib/jsdom/browser/Window.js:960:7
+    at reserveConsultationPdfViewer (/private/tmp/leoflow-reference-block2-20261102/src/lib/consultationPdfViewer.js:6:21)
+    at exportLabels (/private/tmp/leoflow-reference-block2-20261102/src/pages/OrderConsultation.jsx:422:28)
+    at onClick (/private/tmp/leoflow-reference-block2-20261102/src/pages/OrderConsultation.jsx:653:312)
+    at HTMLUnknownElement.callCallback (/private/tmp/leoflow-100-machines-20261029/node_modules/react-dom/cjs/react-dom.development.js:4164:14)
+    at HTMLUnknownElement.callTheUserObjectsOperation (/private/tmp/leoflow-100-machines-20261029/node_modules/jsdom/lib/jsdom/living/generated/EventListener.js:26:30)
+    at innerInvokeEventListeners (/private/tmp/leoflow-100-machines-20261029/node_modules/jsdom/lib/jsdom/living/events/EventTarget-impl.js:350:25)
+    at invokeEventListeners (/private/tmp/leoflow-100-machines-20261029/node_modules/jsdom/lib/jsdom/living/events/EventTarget-impl.js:286:3)
+    at HTMLUnknownElementImpl._dispatch (/private/tmp/leoflow-100-machines-20261029/node_modules/jsdom/lib/jsdom/living/events/EventTarget-impl.js:233:9) undefined
+
+stderr | src/pages/OrderConsultation.documents.test.jsx > detail drawing and print actions belong only to the viewed piece, not the checked set
+Error: Not implemented: window.open
+    at module.exports (/private/tmp/leoflow-100-machines-20261029/node_modules/jsdom/lib/jsdom/browser/not-implemented.js:9:17)
+    at /private/tmp/leoflow-100-machines-20261029/node_modules/jsdom/lib/jsdom/browser/Window.js:960:7
+    at reserveConsultationPdfViewer (/private/tmp/leoflow-reference-block2-20261102/src/lib/consultationPdfViewer.js:6:21)
+    at exportLabels (/private/tmp/leoflow-reference-block2-20261102/src/pages/OrderConsultation.jsx:422:28)
+    at onClick (/private/tmp/leoflow-reference-block2-20261102/src/pages/OrderConsultation.jsx:727:135)
+    at HTMLUnknownElement.callCallback (/private/tmp/leoflow-100-machines-20261029/node_modules/react-dom/cjs/react-dom.development.js:4164:14)
+    at HTMLUnknownElement.callTheUserObjectsOperation (/private/tmp/leoflow-100-machines-20261029/node_modules/jsdom/lib/jsdom/living/generated/EventListener.js:26:30)
+    at innerInvokeEventListeners (/private/tmp/leoflow-100-machines-20261029/node_modules/jsdom/lib/jsdom/living/events/EventTarget-impl.js:350:25)
+    at invokeEventListeners (/private/tmp/leoflow-100-machines-20261029/node_modules/jsdom/lib/jsdom/living/events/EventTarget-impl.js:286:3)
+    at HTMLUnknownElementImpl._dispatch (/private/tmp/leoflow-100-machines-20261029/node_modules/jsdom/lib/jsdom/living/events/EventTarget-impl.js:233:9) undefined
+
+stderr | src/pages/OrderConsultation.documents.test.jsx > keeps drawing failure and print failure isolated from the rest of the dialog
+Error: Not implemented: window.open
+    at module.exports (/private/tmp/leoflow-100-machines-20261029/node_modules/jsdom/lib/jsdom/browser/not-implemented.js:9:17)
+    at /private/tmp/leoflow-100-machines-20261029/node_modules/jsdom/lib/jsdom/browser/Window.js:960:7
+    at reserveConsultationPdfViewer (/private/tmp/leoflow-reference-block2-20261102/src/lib/consultationPdfViewer.js:6:21)
+    at exportLabels (/private/tmp/leoflow-reference-block2-20261102/src/pages/OrderConsultation.jsx:422:28)
+    at onClick (/private/tmp/leoflow-reference-block2-20261102/src/pages/OrderConsultation.jsx:727:135)
+    at HTMLUnknownElement.callCallback (/private/tmp/leoflow-100-machines-20261029/node_modules/react-dom/cjs/react-dom.development.js:4164:14)
+    at HTMLUnknownElement.callTheUserObjectsOperation (/private/tmp/leoflow-100-machines-20261029/node_modules/jsdom/lib/jsdom/living/generated/EventListener.js:26:30)
+    at innerInvokeEventListeners (/private/tmp/leoflow-100-machines-20261029/node_modules/jsdom/lib/jsdom/living/events/EventTarget-impl.js:350:25)
+    at invokeEventListeners (/private/tmp/leoflow-100-machines-20261029/node_modules/jsdom/lib/jsdom/living/events/EventTarget-impl.js:286:3)
+    at HTMLUnknownElementImpl._dispatch (/private/tmp/leoflow-100-machines-20261029/node_modules/jsdom/lib/jsdom/living/events/EventTarget-impl.js:233:9) undefined
+
+ ✓ src/pages/OrderConsultation.documents.test.jsx (7 tests) 6179ms
+   ✓ exports exactly the checked IDs across table pages and keeps zeroes  1615ms
+   ✓ detail drawing and print actions belong only to the viewed piece, not the checked set  1696ms
+   ✓ clears selection on a changed filter instead of exporting a stale hidden item  765ms
+   ✓ does not silently truncate selections above the existing label limit  900ms
+   ✓ keeps replacement labeling in the audited workflow while allowing its PDF  358ms
+   ✓ keeps drawing failure and print failure isolated from the rest of the dialog  819ms
+stderr | src/pages/OrderConsultation.replacements.test.jsx
+[Leo Flow] Supabase não configurado. Crie um arquivo .env com VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY.
+
+ ✓ src/pages/OrderConsultation.replacements.test.jsx (6 tests) 10696ms
+   ✓ reposição na Consulta de Lotes e Pedidos > sends selected physical pieces across pages in a single request and refreshes the saved state  2506ms
+   ✓ reposição na Consulta de Lotes e Pedidos > offers an individual request directly in piece details  1833ms
+   ✓ reposição na Consulta de Lotes e Pedidos > keeps an unsuccessful selection and reason available for correction  2472ms
+   ✓ reposição na Consulta de Lotes e Pedidos > prevents repeated sends while the transaction is pending  1949ms
+   ✓ reposição na Consulta de Lotes e Pedidos > preserves consultation and printing for profiles without request permission  542ms
+   ✓ reposição na Consulta de Lotes e Pedidos > also accepts a selected replacement piece while retaining audited replacement labels  1389ms
+
+ Test Files  2 passed (2)
+      Tests  13 passed (13)
+   Start at  17:29:38
+   Duration  21.53s (transform 775ms, setup 343ms, collect 2.84s, tests 16.88s, environment 741ms, prepare 127ms)
+

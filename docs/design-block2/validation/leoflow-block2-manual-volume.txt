@@ -1,0 +1,20 @@
+✔ transmits operational token only at RPC boundary and uses confirmed identity (5.175692ms)
+✔ preserves existing administrative entry without an operational session (0.647256ms)
+✔ rejects a different or unconfirmed workstation before network writes (0.829556ms)
+✔ rejects zero, fractions, negative and overflowing quantities (0.434269ms)
+✔ reuses the event after uncertain network result and creates a new one after confirmation (1.19389ms)
+✔ coalesces simultaneous submits into one RPC (1.595751ms)
+✔ preserves server business error messages (0.249361ms)
+✔ loads only the scoped manual-volume balance RPC (0.977579ms)
+✔ a timeout is reported rather than converted to zero balance (0.264873ms)
+✔ missing server response is not reported as an empty stage (0.311122ms)
+✔ filters completed and non-required stages (0.313239ms)
+✔ caps concurrent balance queries at three (11.255576ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 119.950704

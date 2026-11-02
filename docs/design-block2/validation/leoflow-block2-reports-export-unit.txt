@@ -1,0 +1,10 @@
+
+ RUN  v3.2.7 /private/tmp/leoflow-reference-block2-20261102
+
+ ✓ src/components/daily/SavedDailyReportView.test.jsx (5 tests) 474ms
+
+ Test Files  1 passed (1)
+      Tests  5 passed (5)
+   Start at  17:36:37
+   Duration  3.95s (transform 339ms, setup 377ms, collect 1.62s, tests 474ms, environment 685ms, prepare 93ms)
+

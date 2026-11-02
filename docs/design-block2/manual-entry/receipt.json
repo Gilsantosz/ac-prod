@@ -1,0 +1,107 @@
+{
+  "reference": 7,
+  "baseCommit": "3e937a1df6af0911a84b9aa338266601b86ce9d8",
+  "repository": "Gilsantosz/ac-prod",
+  "branch": "codex/leoflow-reference-block2-20261102",
+  "createdAt": "2026-11-02T18:20:26.309012+00:00",
+  "before": {
+    "worktree": "/private/tmp/leoflow-block1-release-3e937a1",
+    "commit": "3e937a1df6af0911a84b9aa338266601b86ce9d8",
+    "e2ePassed": 4,
+    "e2eTotal": 4,
+    "durationSeconds": 30.8
+  },
+  "after": {
+    "e2ePassed": 9,
+    "e2eTotal": 9,
+    "duration": "2.7m",
+    "unitPassed": 32,
+    "unitTotal": 32,
+    "unitFiles": 4,
+    "unitDurationSeconds": 81.2,
+    "viewports": [
+      1440,
+      390
+    ],
+    "themes": [
+      "light",
+      "dark"
+    ],
+    "remoteBusinessRequestsAllowed": 0,
+    "publications": 0,
+    "realBusinessWrites": 0
+  },
+  "assertedScenarios": [
+    "420 confirmed balance; 421 blocked; 120 sent as the exact quantitative payload",
+    "double click issues one synthetic RPC; remaining balance refreshes to 300",
+    "lost response preserves draft; explicit retry reuses the identical client event and creates one fixture effect",
+    "failed balance remains unknown and can be retried",
+    "view-only role cannot write and denied balance is not shown as zero",
+    "real workspace provider switch clears lot and quantity before a new write",
+    "live operational session expiry is checked again at write boundary",
+    "operator cell, shift and name are bound to its confirmed session",
+    "reads scoped to the selected lot, at most seven canonical stages, concurrency at most three",
+    "BRT date is used for history and payload; stale workspace/permission results are discarded"
+  ],
+  "readBounds": {
+    "batchListLimit": 50,
+    "perLotProgressBeforeSelection": 0,
+    "selectedLotStageLimit": 7,
+    "selectedLotReadConcurrency": 3,
+    "historyLimit": 30,
+    "fullRouteBrowserRpc": false
+  },
+  "writer": {
+    "rpc": "register_untraceable_stage_quantity",
+    "functionByteIdentical": true,
+    "entirePrefixThroughWriterByteIdentical": true,
+    "sha256": "61bd0f9a7705a4f977b1929bb2235336e5d84d940ab9f8bf83eec9a797971d40",
+    "syntheticPiecesCreated": false,
+    "cascadeAdded": false
+  },
+  "validation": [
+    "Targeted ESLint passed",
+    "git diff --check passed",
+    "No existing assertions removed; legacy harness updated for scope provider, UUID and accessible selector"
+  ],
+  "attempts": {
+    "initialE2E": "5/5 passed before visual refinements and added edge cases",
+    "contendedUnits": "29/31 passed; two 5000ms timeouts; isolated page then passed 10/10 with unchanged assertions and timeouts",
+    "interruptedE2E": "old full-App bootstrap navigated while Dashboard chunks were still pending; interrupted own runner; no application assertion relaxed",
+    "bootstrapCorrection": "component harness now restores synthetic credentials through real auth/workspace providers and does not boot App/Dashboard",
+    "final": "9/9 E2E and 32/32 unit cases passed"
+  },
+  "servers": {
+    "beforePort": 4205,
+    "afterPort": 4204,
+    "hmr": false,
+    "watchIgnored": [
+      "**/*"
+    ],
+    "cacheDirectories": [
+      "/private/tmp/leoflow-manual-before-cache",
+      "/private/tmp/leoflow-manual-after-cache"
+    ],
+    "bothStopped": true,
+    "temporaryHarnessRemoved": true
+  },
+  "sourceHashes": {
+    "src/pages/ManualProductionEntryPage.jsx": "3ef7cc20329215a2a1271691afac02ecf52a169787fcadfb66a1577b642958bc",
+    "src/pages/manualProductionReference.css": "ee13f3be49b1b57c80cb7b2360f6854638a8a22ee153add5b11dd1eaf9c2cf85",
+    "src/lib/manualProductionService.js": "820d6867d64815a5d0c156e127e8b8d9448ef82c79d04979d3d5543b68bbe552",
+    "src/pages/ManualProductionEntryPage.test.jsx": "45ffe6e44979692c6fe9e78f64fc8df03c65a0bb0578f725e68c3322aa14af27",
+    "src/lib/manualProductionService.reads.test.js": "88d9e7dbad678feb338aac596635d7c340600915acba17d13acc20fe6618574e",
+    "tests/e2e/block2-manual-entry.spec.js": "1827d4c5e68d0a2909004d40a69a6016225a358a14e804aa54aaf4b2358dcc1e",
+    "tests/e2e/design-revision-standby-components.spec.js": "948099b670c12dd07ad3bde9aa8cf01198347f07e544421205a0228be9838fa2"
+  },
+  "screenshots": {
+    "after/manual-1440-dark.png": "71b109c9a5641a63654328bf0208f602112f3a2ca277ff4aa3081c648940b4d4",
+    "after/manual-1440-light.png": "40f1e9a667583e9268a5bd6d7f7112389f7b6d67e48c96f7f976e5cfd4d1a16f",
+    "after/manual-390-dark.png": "2e0001a8bfca69a30c8b3e47a74c605ddcbe600315c0ad0253fe04724319443c",
+    "after/manual-390-light.png": "c181904db777090df706f82b35a3784fe96b2682638e7e6ac81b12cb3b8099ad",
+    "before/manual-1440-dark.png": "77997ba5e061278b9ce604682877c1f8bb26f7a367e66876319c388dbe40ae71",
+    "before/manual-1440-light.png": "b8cca7998c8f258af73864f081cfb55b263af560030b6f34ded4980ec90f816b",
+    "before/manual-390-dark.png": "177fa14fe7e04370b0809077046fef9bed2e7fdce22fe0c3476a2aae219287ea",
+    "before/manual-390-light.png": "dc108f42a0c92e5e93218aac04f0571e4c6b6b957177ef8c173ac6080458fb45"
+  }
+}

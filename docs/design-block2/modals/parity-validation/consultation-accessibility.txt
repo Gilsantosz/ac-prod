@@ -1,0 +1,53 @@
+
+ RUN  v3.2.7 /private/tmp/leoflow-reference-block2-20261102
+
+stderr | src/pages/OrderConsultation.test.jsx
+[Leo Flow] Supabase não configurado. Crie um arquivo .env com VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY.
+
+stderr | src/pages/OrderConsultation.test.jsx > Consulta de Lotes e Pedidos > generates vector labels for a chosen range within the full filtered composition
+Error: Not implemented: window.open
+    at module.exports (/private/tmp/leoflow-100-machines-20261029/node_modules/jsdom/lib/jsdom/browser/not-implemented.js:9:17)
+    at /private/tmp/leoflow-100-machines-20261029/node_modules/jsdom/lib/jsdom/browser/Window.js:960:7
+    at reserveConsultationPdfViewer (/private/tmp/leoflow-reference-block2-20261102/src/lib/consultationPdfViewer.js:6:21)
+    at exportLabels (/private/tmp/leoflow-reference-block2-20261102/src/pages/OrderConsultation.jsx:422:28)
+    at onClick (/private/tmp/leoflow-reference-block2-20261102/src/pages/OrderConsultation.jsx:719:177)
+    at HTMLUnknownElement.callCallback (/private/tmp/leoflow-100-machines-20261029/node_modules/react-dom/cjs/react-dom.development.js:4164:14)
+    at HTMLUnknownElement.callTheUserObjectsOperation (/private/tmp/leoflow-100-machines-20261029/node_modules/jsdom/lib/jsdom/living/generated/EventListener.js:26:30)
+    at innerInvokeEventListeners (/private/tmp/leoflow-100-machines-20261029/node_modules/jsdom/lib/jsdom/living/events/EventTarget-impl.js:350:25)
+    at invokeEventListeners (/private/tmp/leoflow-100-machines-20261029/node_modules/jsdom/lib/jsdom/living/events/EventTarget-impl.js:286:3)
+    at HTMLUnknownElementImpl._dispatch (/private/tmp/leoflow-100-machines-20261029/node_modules/jsdom/lib/jsdom/living/events/EventTarget-impl.js:233:9) undefined
+
+stderr | src/pages/OrderConsultation.test.jsx > Consulta de Lotes e Pedidos > exports the whole snapshot with active filters from page two and offers direct printing
+Error: Not implemented: window.open
+    at module.exports (/private/tmp/leoflow-100-machines-20261029/node_modules/jsdom/lib/jsdom/browser/not-implemented.js:9:17)
+    at /private/tmp/leoflow-100-machines-20261029/node_modules/jsdom/lib/jsdom/browser/Window.js:960:7
+    at reserveConsultationPdfViewer (/private/tmp/leoflow-reference-block2-20261102/src/lib/consultationPdfViewer.js:6:21)
+    at exportPdf (/private/tmp/leoflow-reference-block2-20261102/src/pages/OrderConsultation.jsx:402:28)
+    at onClick (/private/tmp/leoflow-reference-block2-20261102/src/pages/OrderConsultation.jsx:570:84)
+    at HTMLUnknownElement.callCallback (/private/tmp/leoflow-100-machines-20261029/node_modules/react-dom/cjs/react-dom.development.js:4164:14)
+    at HTMLUnknownElement.callTheUserObjectsOperation (/private/tmp/leoflow-100-machines-20261029/node_modules/jsdom/lib/jsdom/living/generated/EventListener.js:26:30)
+    at innerInvokeEventListeners (/private/tmp/leoflow-100-machines-20261029/node_modules/jsdom/lib/jsdom/living/events/EventTarget-impl.js:350:25)
+    at invokeEventListeners (/private/tmp/leoflow-100-machines-20261029/node_modules/jsdom/lib/jsdom/living/events/EventTarget-impl.js:286:3)
+    at HTMLUnknownElementImpl._dispatch (/private/tmp/leoflow-100-machines-20261029/node_modules/jsdom/lib/jsdom/living/events/EventTarget-impl.js:233:9) undefined
+
+ ✓ src/pages/OrderConsultation.test.jsx (24 tests) 16764ms
+   ✓ Consulta de Lotes e Pedidos > opens the canonical piece detail from an MES link once and preserves manual close  707ms
+   ✓ Consulta de Lotes e Pedidos > updates the open order by partial mixed-decimal measures and abbreviated descriptions, including PDF scope  1819ms
+   ✓ Consulta de Lotes e Pedidos > opens a unique code match as one piece and exports only that piece until the full order is requested  757ms
+   ✓ Consulta de Lotes e Pedidos > keeps later pages of a shared code available without automatically opening the last single result  311ms
+   ✓ Consulta de Lotes e Pedidos > preserves the audited replacement label workflow while retaining replacement reports  503ms
+   ✓ Consulta de Lotes e Pedidos > generates vector labels for a chosen range within the full filtered composition  2531ms
+   ✓ Consulta de Lotes e Pedidos > exports the whole snapshot with active filters from page two and offers direct printing  1554ms
+   ✓ Consulta de Lotes e Pedidos > blocks duplicate exports and recovers the buttons after a generation error  556ms
+   ✓ Consulta de Lotes e Pedidos > searches by the selected mode, filters pieces and preserves whole-order totals  543ms
+   ✓ Consulta de Lotes e Pedidos > shows manual Gallardo pieces and requires both oversize sides for dimensional highlighting  691ms
+   ✓ Consulta de Lotes e Pedidos > opens the full card population after a previous situation filter and keeps the card selected on repeat  656ms
+   ✓ Consulta de Lotes e Pedidos > filters each new product card and preserves the joinery exceptions and shared visual icons  1470ms
+   ✓ Consulta de Lotes e Pedidos > respects reduced motion and never scrolls an ancestor outside the application content  354ms
+   ✓ Consulta de Lotes e Pedidos > navigates directly to the correct summary and pagination for a 2676-piece general lot  1925ms
+   ✓ Consulta de Lotes e Pedidos > removes the French support card and displays packaging on product cards, rows and details  824ms
+
+ Test Files  1 passed (1)
+      Tests  24 passed (24)
+   Start at  17:58:13
+   Duration  21.26s (transform 859ms, setup 445ms, collect 2.73s, tests 16.76s, environment 971ms, prepare 104ms)

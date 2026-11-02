@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { Upload, RefreshCw, FileDown, PackageCheck, AlertTriangle, ChevronDown } from 'lucide-react';
+import { Upload, RefreshCw, FileDown, PackageCheck, AlertTriangle, ChevronDown, FileText, X, Eye, Play, Check } from 'lucide-react';
 import UploadProgress from '@/components/ui/UploadProgress';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -16,6 +16,7 @@ import {
   resolveExternalPackagingMany,
 } from '@/lib/externalPackagingService';
 import ExternalPackagingResolution from './ExternalPackagingResolution';
+import './consultation-reference-modals.css';
 import { useExternalPackagingSession } from '@/hooks/useExternalPackagingSession';
 import { assertExternalPackagingScope } from '@/lib/externalPackagingSession';
 import { durableFileProcessingRequested, fileJobPending, fileJobStateLabel, getFileJob, stopFileJob, resumeFileJob } from '@/lib/fileProcessingService';
@@ -74,6 +75,8 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
   const [file, setFile] = useState(null);
   const [parsed, setParsed] = useState(null);
   const [mapping, setMapping] = useState(null);
+  const [referenceMapping, setReferenceMapping] = useState({ location: -1, observation: -1 });
+  const [draggingFile, setDraggingFile] = useState(false);
   const [rowValidation, setRowValidation] = useState(null);
   const mappingKey = externalCsvMappingKey(mapping);
   const validationCurrent = rowValidation?.parsed === parsed && rowValidation?.key === mappingKey;
@@ -135,6 +138,7 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
     fileVersion.current += 1;
     fullReview.current = false; metadataOnly.current = false;
     setData(null); setDurableReceipt(null); setOpen(false); setStopOpen(false); setFile(null); setParsed(null); setMapping(null);
+    setReferenceMapping({ location: -1, observation: -1 }); setDraggingFile(false);
     setDeclared(false); setProgress(null); setRetryMessage(''); setError(''); setDraftDirty(false); setWorking(false); setReadingFile(false); setReadingName(''); setExpanded(false); setRowsExpanded(false);
     onDataLoadedRef.current?.(null);
     reload(0, controller.signal);
@@ -230,16 +234,21 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
   };
 
   const chooseFile = async event => {
+    if (working) return;
+    setReferenceMapping({ location: -1, observation: -1 });
     const selected = event.target.files?.[0];
     event.target.value = '';
     const version = ++fileVersion.current;
     setFile(null); setParsed(null); setMapping(null); setDeclared(false); setProgress(null); setError(''); setDraftDirty(true);
     if (!selected) { setReadingFile(false); return; }
+    if (!/\.(csv|tsv)$/i.test(selected.name)) { setReadingFile(false); setError('Selecione um arquivo CSV ou TSV.'); return; }
     setReadingFile(true); setReadingName(selected.name);
     try {
       const result = await readExternalPackagingFile(selected);
       if (version !== fileVersion.current) return;
       setFile(selected); setParsed(result.parsed); setMapping(result.mapping);
+      const headerKey = value => String(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      setReferenceMapping({ location: result.parsed.headers.findIndex(header => ['localizacao', 'setor', 'local'].includes(headerKey(header))), observation: result.parsed.headers.findIndex(header => ['observacao', 'observacoes', 'obs'].includes(headerKey(header))) });
     } catch (failure) { if (version === fileVersion.current) setError(failure.message); }
     finally { if (version === fileVersion.current) { setReadingFile(false); setReadingName(''); } }
   };
@@ -463,57 +472,58 @@ export default function ExternalPackagingPanel({ batchId, sectorId, onApplied, o
 
     </div>
     <Dialog open={open} onOpenChange={value => { if (!working) setOpen(value); }}>
-      <DialogContent className="leoflow-design-dialog flex max-h-[90dvh] w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-5xl">
-        <DialogHeader className="shrink-0 border-b border-border p-5 pr-10"><DialogTitle>Conciliar faltantes por CSV</DialogTitle>
-          <DialogDescription>Lote {data?.lot_code} · As peças listadas continuam faltantes. As ausentes recebem baixa externa até Embalagem.</DialogDescription></DialogHeader>
-        <div className="grid min-h-0 gap-5 overflow-y-auto p-5 md:grid-cols-[minmax(0,1fr)_250px]"><div className="min-w-0 space-y-4">
-          <h3 className="text-sm font-bold">1 · Selecionar arquivo</h3>
-          <label className="block space-y-3 rounded-2xl border border-dashed border-emerald-600/40 bg-emerald-500/5 p-4 text-sm font-medium"><span className="flex items-center gap-2"><Upload className="size-5 text-emerald-600" />CSV de peças ainda não embaladas</span>
-            <Input aria-label="CSV de peças ainda não embaladas" type="file" accept=".csv,.tsv,text/csv,text/tab-separated-values" disabled={working} onChange={chooseFile} /><span className="block text-xs font-normal text-muted-foreground">CSV ou TSV · até 2 MB · relatório completo do lote geral</span></label>
-          {readingFile && <UploadProgress title="Lendo e validando o CSV" description={readingName} />}
-          <details className="text-xs text-muted-foreground"><summary className="cursor-pointer font-medium">Como o sistema aplica este arquivo</summary><div className="mt-2 space-y-2"><p>A aplicação abrange o lote geral inteiro, independente dos filtros da consulta. As peças presentes continuam em reposição; as ausentes são concluídas e saem da fila ativa. O histórico é preservado.</p><p>A conclusão é registrada como conciliação externa. Não gera leitura fictícia de coletor, produção de operador, pontuação ou OEE.</p><p>O código de barras é opcional. O sistema busca código de barras, Lote + pedido + Item e grupos com cliente, descrição e especificações correspondentes. Peças repetidas são conciliadas por quantidade. Quando o produto não tem um Item correspondente no PCP, lote + pedido existentes bastam para aceitar a linha do relatório oficial. O produto continua faltante no pedido com os dados do CSV, sem atribuir um código físico de componente. Lote diferente, pedido inexistente, quantidade inválida e conflitos de peças físicas exigem correção.</p></div></details>
-          {parsed && <div className="space-y-3"><p className="text-sm">{file.name} · {number(parsed.rows.length)} registros · {parsed.encoding} · {parsed.delimiter} · {number(rowSummary.quantity)} peças faltantes declaradas</p>
-            {validatingRows && <p role="status" className="text-xs text-muted-foreground">Conferindo as colunas e quantidades do CSV…</p>}
-            <p className="text-xs text-muted-foreground">Quantidade por linha: inteiro positivo. Limite total do arquivo: 20.000 peças.</p>
-            {parsed.rows.length === 0 && <p className="text-sm font-medium text-amber-800">Este arquivo contém somente o cabeçalho: declara zero peças faltantes. Ao aplicar o relatório oficial, todas as peças deste lote serão consideradas no complemento para baixa até Embalagem.</p>}
-            <details open={Boolean(parsed)} className="rounded-xl border border-border p-3"><summary className="cursor-pointer text-sm font-semibold">2 · Conferir colunas do arquivo{invalidRows.length > 0 ? ' · revisão necessária' : ' · reconhecidas automaticamente'}</summary><div className="mt-3 grid gap-3 sm:grid-cols-2">{EXTERNAL_PACKAGING_MAPPING_FIELDS.map(field => <label key={field} className="space-y-1 text-sm">
-              <span>{EXTERNAL_CSV_FIELDS[field]}{['identifier', 'machining'].includes(field) ? ' (opcional)' : ['description', 'customer'].includes(field) ? ' (obrigatório sem código de barras e Item)' : ' *'}</span>
-              <select className="h-10 w-full rounded-xl border border-input bg-background px-2 text-sm" aria-label={`Coluna: ${EXTERNAL_CSV_FIELDS[field]}`} disabled={working} value={mapping?.[field] ?? -1}
-                onChange={event => { setMapping(previous => ({ ...previous, [field]: Number(event.target.value) })); setProgress(null); setDraftDirty(true); }}>
-                <option value={-1}>Não informada</option>{parsed.headers.map((header, index) => <option key={index} value={index}>{header}</option>)}
-              </select></label>)}</div></details>
-            {invalidRows.length > 0 && <div role="alert" className="rounded-xl border border-destructive/30 p-3 text-sm text-destructive"><p>{number(rowSummary.invalidCount)} linha(s) precisam de correção. Nenhuma baixa será confirmada.</p>
-              <ul className="mt-1 space-y-1">{invalidRows.slice(0, 5).map((row, index) => <li key={index}>{row.row_number ? `Linha ${row.row_number}: ` : ''}{row.errors.join(' ')}</li>)}</ul></div>}
-          </div>}
-          <h3 className="text-sm font-bold">3 · Declaração e processamento</h3>
-          <label className="flex items-start gap-3 rounded-xl border border-border p-3 text-sm">
-            <Checkbox aria-label="Declaro que o CSV contém a lista completa de peças ainda não embaladas deste lote geral" disabled={working} checked={declared} onCheckedChange={checked => setDeclared(checked === true)} />
-            <span>Declaro que o CSV é o relatório oficial com a lista completa de peças ainda não embaladas do lote geral {data?.lot_code}. Ao aplicar, autorizo a baixa externa até Embalagem somente das peças que não estiverem neste arquivo.</span>
-          </label>
-          {preview && <div className="space-y-3 rounded-xl border border-border p-3"><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">Prévia salva · {preview.file_name}</h3><Button variant="outline" disabled={working || !canMutate} onClick={() => resolve(null)}>Recalcular arquivo salvo</Button></div><Counts summary={preview} compact />
-            {preview.errors?.length > 0 && <div role="alert" className="space-y-1 text-sm text-destructive">{preview.errors.map((message, index) => <p key={index}>{message}</p>)}</div>}
-            {!preview.can_apply && <p className="flex gap-2 text-sm text-destructive"><AlertTriangle className="size-4 shrink-0" />Há conflitos ou linhas inválidas. Revise as associações abaixo ou corrija os dados de origem e gere uma nova prévia.</p>}
-            {preview.can_apply && <p className="text-sm">Ao clicar em <strong>Aplicar relatório oficial</strong>, o sistema confirma o lote {data?.lot_code} e processa as baixas do complemento e as reposições dos faltantes.</p>}
-          </div>}
-          {preview && canMutate && <ExternalPackagingResolution importId={preview.id} sectorId={sectorId} rows={data?.pending_rows} disabled={working} onResolve={resolve} />}
-          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-          {processing && <UploadProgress title={applying ? 'Aplicando relatório oficial' : 'Validando e enviando relatório'} completed={applying ? Number(applying.processed) : undefined} total={applying ? Number(applying.total) : undefined} description={applying ? `${number(applying.processed)} de ${number(applying.total)} peças confirmadas. Aguarde a conclusão.` : 'Conferindo o lote, as associações e as reposições antes da baixa.'} />}
-        </div>
-          <aside className="min-w-0 space-y-4" aria-label="Resumo e progresso do arquivo">
-            <section className="rounded-xl border bg-card p-4"><h3 className="text-sm font-bold">Resumo do arquivo</h3>{file ? <><p className="mt-3 break-all text-sm font-medium">{file.name}</p><p className="mt-1 text-xs text-muted-foreground">{number(Math.ceil(file.size / 1024))} KB{parsed ? ` · ${number(parsed.rows.length)} registros` : ''}</p><p className="mt-3 text-xs text-muted-foreground">Lote geral <strong>{data?.lot_code}</strong></p></> : latest?.file_name && !draftDirty ? <><p className="mt-3 break-all text-sm font-medium">{latest.file_name}</p><p className="mt-1 text-xs text-muted-foreground">Relatório salvo · situação confirmada pelo servidor</p></> : <p className="mt-3 text-sm text-muted-foreground">Selecione um CSV ou TSV para reconhecer as colunas.</p>}</section>
-            <section className="rounded-xl border bg-card p-4"><h3 className="text-sm font-bold">Progresso</h3><ol className="mt-3 space-y-3 text-xs">{[
+      <DialogContent className="csv-reference-dialog">
+        <DialogHeader className="csv-reference-header"><FileText aria-hidden="true" /><div><DialogTitle>Conciliar faltantes por CSV</DialogTitle><DialogDescription>Importe a lista de peças ainda não embaladas do lote geral completo.</DialogDescription></div><Button className="csv-reference-close" variant="ghost" disabled={working} aria-label="Fechar" onClick={() => setOpen(false)}><X aria-hidden="true" /></Button></DialogHeader>
+        <div className="csv-reference-body">
+          <div className="csv-reference-steps">
+            <section className="csv-reference-step"><h3><span className="csv-reference-step-number">1</span>Selecionar arquivo</h3>
+              <div className="csv-reference-upload-row">
+                <label className={`csv-reference-dropzone ${draggingFile ? 'is-dragging' : ''}`} onDragOver={event => { event.preventDefault(); if (!working) setDraggingFile(true); }} onDragLeave={() => setDraggingFile(false)} onDrop={event => { event.preventDefault(); setDraggingFile(false); if (!working) void chooseFile({ target: { files: event.dataTransfer.files, value: '' } }); }}>
+                  <Upload aria-hidden="true" /><span><strong>Selecione um arquivo CSV ou TSV</strong><small>Arraste e solte aqui ou clique para selecionar</small><small>Formatos aceitos: .csv, .tsv (até 2 MB)</small></span>
+                  <Input className="sr-only" aria-label="CSV de peças ainda não embaladas" type="file" accept=".csv,.tsv,text/csv,text/tab-separated-values" disabled={working} onChange={chooseFile} />
+                </label>
+                {file && <div className="csv-reference-selected-file"><FileText aria-hidden="true" /><div><strong>{file.name}</strong><small>{number(Math.ceil(file.size / 1024))} KB · {number(parsed?.rows.length)} linhas</small></div><Button variant="ghost" aria-label="Remover arquivo selecionado" disabled={working} onClick={() => chooseFile({ target: { files: [], value: '' } })}><X aria-hidden="true" /></Button></div>}
+              </div>
+              {readingFile && <UploadProgress title="Lendo e validando o CSV" description={readingName} />}
+            </section>
+            <section className="csv-reference-step"><h3><span className="csv-reference-step-number">2</span>Reconhecimento e mapeamento de colunas</h3><p className="csv-reference-step-note">Revise se as colunas do arquivo foram identificadas corretamente.</p>
+              <div className="csv-reference-primary-mapping">
+                {['machining', 'quantity'].map(field => <label key={field} className="csv-reference-mapping-field"><span>{field === 'machining' ? 'Código da peça' : 'Quantidade'}{field === 'quantity' && <span className="text-destructive"> *</span>}</span>{field === 'machining' && <span className="sr-only">Item / código da peça na origem (opcional)</span>}<select aria-label={`Coluna: ${EXTERNAL_CSV_FIELDS[field]}`} disabled={working || !parsed} value={mapping?.[field] ?? -1} onChange={event => { setMapping(previous => ({ ...previous, [field]: Number(event.target.value) })); setProgress(null); setDraftDirty(true); }}><option value={-1}>Não informada</option>{parsed?.headers.map((header, index) => <option key={index} value={index}>{header}</option>)}</select></label>)}
+                {['location', 'observation'].map(field => <label key={field} className="csv-reference-mapping-field"><span>{field === 'location' ? 'Localização' : 'Observação'} <em>(opcional)</em></span><select aria-label={`Coluna: ${field === 'location' ? 'Localização' : 'Observação'}`} disabled={working || !parsed} value={referenceMapping[field]} onChange={event => setReferenceMapping(previous => ({ ...previous, [field]: Number(event.target.value) }))}><option value={-1}>Não informada</option>{parsed?.headers.map((header, index) => <option key={index} value={index}>{header}</option>)}</select></label>)}
+              </div>
+              {parsed && <details className="csv-reference-extra-mapping"><summary>Conferir colunas do arquivo · lote, pedido e identificação{invalidRows.length > 0 ? ' · revisão necessária' : ' · reconhecidas automaticamente'}</summary><div className="csv-reference-extra-mapping-grid">{EXTERNAL_PACKAGING_MAPPING_FIELDS.filter(field => !['machining', 'quantity'].includes(field)).map(field => <label key={field} className="csv-reference-mapping-field"><span>{EXTERNAL_CSV_FIELDS[field]}{field === 'identifier' ? ' (opcional)' : ['description', 'customer'].includes(field) ? ' (obrigatório sem código de barras e Item)' : ' *'}</span><select aria-label={`Coluna: ${EXTERNAL_CSV_FIELDS[field]}`} disabled={working} value={mapping?.[field] ?? -1} onChange={event => { setMapping(previous => ({ ...previous, [field]: Number(event.target.value) })); setProgress(null); setDraftDirty(true); }}><option value={-1}>Não informada</option>{parsed.headers.map((header, index) => <option key={index} value={index}>{header}</option>)}</select></label>)}</div><p className="mt-2">{file.name} · {number(parsed.rows.length)} registros · {parsed.encoding} · {parsed.delimiter} · {number(rowSummary.quantity)} peças faltantes declaradas</p><p className="mt-1">Quantidade por linha: inteiro positivo. Limite total do arquivo: 20.000 peças.</p></details>}
+              <details className="csv-reference-extra-mapping"><summary>Localização e observação na prévia do arquivo</summary><p className="mt-2">Estes campos mostram referências de cada linha nesta prévia. As colunas originais são preservadas no CSV; não alteram o cadastro, a localização operacional ou a associação das peças.</p>{parsed && <div className="mt-2 overflow-x-auto"><table className="w-full text-left"><thead><tr>{['Linha', 'Código na origem', 'Localização', 'Observação'].map(label => <th key={label} className="p-1">{label}</th>)}</tr></thead><tbody>{parsed.rows.slice(0, 5).map((row, index) => <tr key={index}><td className="p-1">{index + 2}</td><td className="p-1">{row[mapping?.machining] || row[mapping?.identifier] || 'Não informado'}</td><td className="p-1">{row[referenceMapping.location] || 'Não informada'}</td><td className="p-1">{row[referenceMapping.observation] || 'Não informada'}</td></tr>)}</tbody></table>{parsed.rows.length > 5 && <p className="mt-1">Primeiras 5 linhas. O arquivo original preserva todas as linhas.</p>}</div>}</details>
+              {validatingRows && <p role="status" className="mt-2 text-xs text-muted-foreground">Conferindo as colunas e quantidades do CSV…</p>}
+              {parsed?.rows.length === 0 && <p className="mt-2 text-xs font-medium text-amber-800 dark:text-amber-200">Este arquivo contém somente o cabeçalho: declara zero peças faltantes. Ao aplicar o relatório oficial, todas as peças deste lote serão consideradas no complemento para baixa até Embalagem.</p>}
+              {invalidRows.length > 0 && <div role="alert" className="mt-3 rounded-xl border border-destructive/30 p-3 text-sm text-destructive"><p>{number(rowSummary.invalidCount)} linha(s) precisam de correção. Nenhuma baixa será confirmada.</p><ul className="mt-1 space-y-1">{invalidRows.slice(0, 5).map((row, index) => <li key={index}>{row.row_number ? `Linha ${row.row_number}: ` : ''}{row.errors.join(' ')}</li>)}</ul></div>}
+            </section>
+            <section className="csv-reference-step"><h3><span className="csv-reference-step-number">3</span>Declaração e processamento</h3>
+              <label className="csv-reference-declaration"><Checkbox aria-label="Declaro que o CSV contém a lista completa de peças ainda não embaladas deste lote geral" disabled={working} checked={declared} onCheckedChange={checked => setDeclared(checked === true)} /><span>Este arquivo contém a lista completa de peças ainda não embaladas do lote geral {data?.lot_code}.<small>Ao confirmar, as peças ausentes do arquivo receberão baixa externa até Embalagem.</small></span></label>
+              <div className="csv-reference-actions"><Button variant="outline" disabled={working || !file || !declared || invalidRows.length > 0 || !canMutate} onClick={() => reconcile({ previewOnly: true })}><Eye aria-hidden="true" />Gerar prévia sem aplicar</Button><Button disabled={working || !canMutate || !declared || (draftDirty || !preview ? !file || invalidRows.length > 0 : !preview.can_apply)} onClick={() => reconcile({ previewOnly: prepareOnly })}><Play aria-hidden="true" />{prepareOnly ? 'Preparar prévia do relatório' : 'Aplicar relatório oficial'}</Button></div>
+              <details className="csv-reference-method"><summary>Como o sistema aplica este arquivo</summary><p>A aplicação abrange o lote geral inteiro, independente dos filtros da consulta. As peças presentes continuam em reposição; as ausentes são concluídas e saem da fila ativa. O histórico é preservado.</p><p>A conclusão é registrada como conciliação externa. Não gera leitura fictícia de coletor, produção de operador, pontuação ou OEE.</p><p>O código de barras é opcional. O sistema busca código de barras, Lote + pedido + Item e grupos com cliente, descrição e especificações correspondentes. Peças repetidas são conciliadas por quantidade. Quando o produto não tem um Item correspondente no PCP, lote + pedido existentes bastam para aceitar a linha do relatório oficial. O produto continua faltante no pedido com os dados do CSV, sem atribuir um código físico de componente. Lote diferente, pedido inexistente, quantidade inválida e conflitos de peças físicas exigem correção.</p></details>
+            </section>
+            {preview && <div className="space-y-3 rounded-xl border border-border p-3"><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">Prévia salva · {preview.file_name}</h3><Button variant="outline" disabled={working || !canMutate} onClick={() => resolve(null)}>Recalcular arquivo salvo</Button></div><Counts summary={preview} compact />{preview.errors?.length > 0 && <div role="alert" className="space-y-1 text-sm text-destructive">{preview.errors.map((message, index) => <p key={index}>{message}</p>)}</div>}{!preview.can_apply && <p className="flex gap-2 text-sm text-destructive"><AlertTriangle className="size-4 shrink-0" />Há conflitos ou linhas inválidas. Revise as associações abaixo ou corrija os dados de origem e gere uma nova prévia.</p>}{preview.can_apply && <p className="text-sm">Ao clicar em <strong>Aplicar relatório oficial</strong>, o sistema confirma o lote {data?.lot_code} e processa as baixas do complemento e as reposições dos faltantes.</p>}</div>}
+            {preview && canMutate && <ExternalPackagingResolution importId={preview.id} sectorId={sectorId} rows={data?.pending_rows} disabled={working} onResolve={resolve} />}
+            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+            {processing && <UploadProgress title={applying ? 'Aplicando relatório oficial' : 'Validando e enviando relatório'} completed={applying ? Number(applying.processed) : undefined} total={applying ? Number(applying.total) : undefined} description={applying ? `${number(applying.processed)} de ${number(applying.total)} peças confirmadas. Aguarde a conclusão.` : 'Conferindo o lote, as associações e as reposições antes da baixa.'} />}
+          </div>
+          <aside className="csv-reference-aside" aria-label="Resumo e progresso do arquivo">
+            <section><h3>Resumo do arquivo</h3><div className="csv-reference-file-summary"><FileText aria-hidden="true" /><div><strong>{file?.name || !draftDirty && latest?.file_name || 'Nenhum arquivo selecionado'}</strong><p>{file ? `${number(Math.ceil(file.size / 1024))} KB · ${number(parsed?.rows.length)} linhas` : !draftDirty && latest?.id ? 'Relatório salvo no servidor' : 'CSV ou TSV · até 2 MB'}</p><p>{!file && !draftDirty && latest?.created_at ? new Date(latest.created_at).toLocaleString('pt-BR') : `Lote geral ${data?.lot_code || '—'}`}</p></div></div></section>
+            <section><h3>Progresso</h3><ol className="csv-reference-progress">{[
               ['Arquivo lido', Boolean(parsed || !file && !draftDirty && latest?.id), readingFile],
               ['Colunas conferidas', Boolean(parsed && !validatingRows && !invalidRows.length || !file && !draftDirty && ['preview', 'applying', 'completed'].includes(latest?.state)), validatingRows],
               ['Prévia geral', Boolean(preview && !draftDirty || !file && !draftDirty && ['applying', 'completed'].includes(latest?.state)), processing && !applying],
               ['Aplicação confirmada', !file && !draftDirty && latest?.state === 'completed', Boolean(applying)],
-            ].map(([label, done, active], index) => <li key={label} className="flex items-center gap-2"><span aria-hidden="true" className={`flex size-6 shrink-0 items-center justify-center rounded-full border font-bold ${done ? 'border-emerald-500 bg-emerald-500/10 text-emerald-600' : active ? 'border-blue-500 bg-blue-500/10 text-blue-600' : 'text-muted-foreground'}`}>{done ? '✓' : index + 1}</span><span className="flex-1">{label}</span><span className="text-muted-foreground">{done ? 'Concluído' : active ? 'Em processamento' : 'Pendente'}</span></li>)}</ol></section>
-            <p className="rounded-xl border border-blue-500/20 bg-blue-500/5 p-3 text-xs leading-relaxed text-muted-foreground">A prévia confere o lote e os conflitos. A aplicação exige a declaração e a confirmação do relatório oficial.</p>
+            ].map(([label, done, active]) => <li key={label} className={done ? 'is-done' : active ? 'is-active' : ''}><span className="csv-reference-progress-marker" aria-hidden="true">{done && <Check />}</span><span>{label}</span><strong>{done ? 'Concluído' : active ? 'Em processamento' : 'Pendente'}</strong></li>)}</ol></section>
+            <section className="csv-reference-preview"><h3>Prévia da conciliação</h3><dl>{[
+              ['metric-file', 'Peças no arquivo', parsed && !validatingRows ? rowSummary.quantity : !draftDirty ? latest?.declared_missing_quantity : undefined],
+              ['metric-packaged', 'Peças já embaladas (no lote)', preview?.packaged_count],
+              ['metric-completion', 'Peças a baixar até Embalagem', preview?.completion_count],
+              ['metric-conflict', 'Conflitos de associação', preview?.conflict_count],
+              ['metric-invalid', 'Linhas inválidas / não identificadas', preview?.invalid_count],
+            ].map(([kind, label, value]) => <div key={kind} className={kind}><dt>{label}</dt><dd>{value === undefined || value === null ? '—' : number(value)}</dd></div>)}</dl>{!preview && <p className="csv-reference-method">Gere a prévia para conferir as associações e baixas no lote. Nenhuma baixa foi aplicada.</p>}</section>
           </aside>
         </div>
-        <DialogFooter className="shrink-0 gap-2 border-t border-border bg-card p-4 sm:flex-wrap"><Button variant="outline" disabled={working} onClick={() => setOpen(false)}>Fechar</Button>
-          <Button variant="outline" disabled={working || !file || !declared || invalidRows.length > 0 || !canMutate} onClick={() => reconcile({ previewOnly: true })}>Gerar prévia sem aplicar</Button>
-          <Button disabled={working || !canMutate || !declared || (draftDirty || !preview ? !file || invalidRows.length > 0 : !preview.can_apply)} onClick={() => reconcile({ previewOnly: prepareOnly })}>{prepareOnly ? 'Preparar prévia do relatório' : 'Aplicar relatório oficial'}</Button>
-        </DialogFooter>
       </DialogContent>
     </Dialog>
     <Dialog open={stopOpen && Boolean(applying)} onOpenChange={value => { if (!working) setStopOpen(value); }}>

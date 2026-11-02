@@ -1,0 +1,13 @@
+
+ RUN  v3.2.7 /private/tmp/leoflow-reference-block2-20261102
+
+ ✓ src/components/daily/ManualDailyReportPanel.test.jsx (26 tests | 25 skipped) 507ms
+   ✓ manual production report interactions > shows only informed ATR columns and preserves the historical source text until Save  502ms
+ ✓ src/components/daily/SavedDailyReportView.test.jsx (5 tests) 539ms
+   ✓ saved daily report reference composition > keeps units separate and preserves the frozen snapshot while exporting its original content  309ms
+
+ Test Files  2 passed (2)
+      Tests  6 passed | 25 skipped (31)
+   Start at  17:29:18
+   Duration  5.34s (transform 565ms, setup 375ms, collect 2.31s, tests 1.05s, environment 811ms, prepare 145ms)
+

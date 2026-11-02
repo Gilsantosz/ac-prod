@@ -1,0 +1,64 @@
+{
+  "base_sha": "64f6a14",
+  "repository": "Gilsantosz/ac-prod",
+  "branch": "codex/leoflow-reference-block2-20261102",
+  "status": "passed",
+  "issue": "absolute full-width save status intercepted the mobile import summary",
+  "fix": "save status placed after actions in the document flow at max-width 600px; desktop position and status information preserved; noninteractive status does not receive pointer events",
+  "runtime_files": [
+    "src/components/daily/ManualDailyReportPanel.jsx",
+    "src/components/daily/reportBlock2.css"
+  ],
+  "test_file": "tests/e2e/block2-reports.spec.js",
+  "ci_modified": false,
+  "force_click_used": false,
+  "timeouts_changed": false,
+  "checks": [
+    {
+      "case": "manual-production-import.spec.js / em 390px",
+      "passed": 1,
+      "workers": 1,
+      "duration_seconds": 10.8
+    },
+    {
+      "case": "block2-reports.spec.js / block2 reports after 390 light",
+      "passed": 1,
+      "workers": 1,
+      "duration_seconds": 7.2
+    }
+  ],
+  "commands": [
+    "PLAYWRIGHT_BASE_URL=http://127.0.0.1:4203/ac-prod/ PLAYWRIGHT_SKIP_WEBSERVER=1 npx playwright test tests/e2e/manual-production-import.spec.js --grep \"em 390px\" --workers=1",
+    "DESIGN_CAPTURE_PHASE=after PLAYWRIGHT_BASE_URL=http://127.0.0.1:4203/ac-prod/ PLAYWRIGHT_SKIP_WEBSERVER=1 npx playwright test tests/e2e/block2-reports.spec.js --grep \"block2 reports after 390 light\" --workers=1"
+  ],
+  "status_hit_proof": {
+    "statusBounds": {
+      "x": 12,
+      "y": 638.5,
+      "width": 366,
+      "height": 16.5
+    },
+    "summaryBounds": {
+      "x": 23,
+      "y": 675,
+      "width": 344,
+      "height": 16.5
+    },
+    "hitIsSummary": true,
+    "normalClickOpenedTools": true
+  },
+  "vertical_gap_px": 20.0,
+  "screenshot": "after/manual-status-summary-390-light.png",
+  "page_errors": [],
+  "remote_requests": [],
+  "remote_business_writes": 0,
+  "synthetic_manual_saves_in_report_fixture": 1,
+  "commit_created": false,
+  "push_performed": false,
+  "sha256": {
+    "src/components/daily/ManualDailyReportPanel.jsx": "36d7002b2fabfca01c1d25c6841249118493d8ead53191579ea0d2669baed449",
+    "src/components/daily/reportBlock2.css": "e5286b78ab929d51e364564f5b1f6529e22ee66e0e9dddc97169d3f6754da65b",
+    "tests/e2e/block2-reports.spec.js": "c1b635d978bd887d07dce2eee6e9f6669123a3f69f3035803dfef6facefbca28",
+    "after/manual-status-summary-390-light.png": "877e1fcc32d26ac23fdf16c95186e64b7b53ae803a39f6a438c06327fa140271"
+  }
+}

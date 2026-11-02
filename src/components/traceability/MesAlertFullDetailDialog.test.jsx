@@ -1,14 +1,17 @@
-import { act, render, screen, within, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { decorateConsultationPieces } from '@/lib/orderConsultationModel.mjs';
 import MesAlertFullDetailDialog from './MesAlertFullDetailDialog';
+import { CONSULTATION_PIECE_DIALOG_CLASS } from '@/components/consultation/ConsultationPieceDetailContent';
 
-const mock = vi.hoisted(() => ({ workspace: { context: null }, auth: { user: null }, load: vi.fn(), pdf: vi.fn(), labels: vi.fn() }));
+const mock = vi.hoisted(() => ({ workspace: { context: null }, auth: { user: null }, load: vi.fn(), pdf: vi.fn(), labels: vi.fn(), canReplace:vi.fn(), request:vi.fn(), invalidate:vi.fn() }));
 vi.mock('@/components/sectors/SectorWorkspace', () => ({ useSectorWorkspace: () => mock.workspace }));
 vi.mock('@/lib/AuthContext', () => ({ useAuth: () => mock.auth }));
+vi.mock('@/lib/consultationReplacementService',()=>({canRequestConsultationReplacements:mock.canReplace,requestConsultationReplacements:mock.request}));
+vi.mock('@/lib/externalPackagingInvalidation.mjs',()=>({invalidateExternalPackagingQueries:mock.invalidate}));
 vi.mock('@/lib/orderConsultationService', () => ({ loadOrderConsultation: mock.load }));
 vi.mock('@/lib/exportOrderConsultation', () => ({ exportOrderConsultationPdf: mock.pdf }));
 vi.mock('@/lib/exportPieceLabels', () => ({ exportPieceLabels: mock.labels }));
@@ -41,6 +44,7 @@ beforeEach(() => {
   mock.workspace.context = { id: sectorId, generation: 1, name: 'LSM' };
   mock.auth.user = { id: 'operator', permission_version: 1, active: true };
   mock.load.mockReset().mockResolvedValue(snapshot());
+  mock.canReplace.mockReset().mockResolvedValue(true); mock.request.mockReset().mockResolvedValue({success:true,requested_count:1,existing_count:0,results:[{success:true}]}); mock.invalidate.mockReset().mockResolvedValue(true);
   mock.pdf.mockReset().mockResolvedValue({ records: 1, printed: false });
   mock.labels.mockReset().mockResolvedValue({ records: 1, printed: true });
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -56,7 +60,7 @@ describe('MES full details inside the alert page', () => {
     expect(dialog.getByRole('heading', { name: 'Roteiro e situação' })).toBeVisible();
     expect(dialog.getByRole('region', { name: 'Desenho da peça' })).toHaveTextContent('Desenho 00000001');
     expect(dialog.getByRole('group', { name: 'Lote geral da peça' })).toHaveTextContent('15921');
-    expect(dialog.getByRole('group', { name: 'Código de usinagem' })).toHaveTextContent('MOD.0001');
+    expect(dialog.getByRole('group', { name: 'Usinagem da peça' })).toHaveTextContent('MOD.0001');
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Página atual')).toHaveTextContent('/alertas-mes');
     expect(mock.load).toHaveBeenCalledWith(target, sectorId, expect.any(AbortSignal));
@@ -206,5 +210,57 @@ describe('MES full details inside the alert page', () => {
     await act(async () => reject(new Error('Não foi possível gerar o PDF')));
     expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível gerar o PDF');
     expect(download).toBeEnabled();
+  });
+});
+
+
+describe('opt-in actions in the reference piece modal',()=>{
+  const reference=()=>({pieceDialogClassName:CONSULTATION_PIECE_DIALOG_CLASS});
+  const openRequest=async()=>{await userEvent.click(await screen.findByRole('button',{name:'Enviar peça para reposição'}));return screen.getByRole('form',{name:'Confirmar reposição desta peça'});};
+  it('keeps the legacy host unchanged and requests no replacement permission unless opted in',async()=>{
+    mount();await screen.findByRole('heading',{name:'Detalhes da peça'});
+    expect(mock.canReplace).not.toHaveBeenCalled();expect(screen.queryByRole('button',{name:'Enviar peça para reposição'})).not.toBeInTheDocument();
+  });
+  it('opens the canonical workflow only after confirmation and refreshes the snapshot after the server response',async()=>{
+    mock.auth.user.role='admin';mount(reference());
+    const form=await openRequest();expect(mock.request).not.toHaveBeenCalled();
+    const reason=within(form).getByRole('textbox',{name:'Motivo da reposição'});await userEvent.clear(reason);
+    expect(within(form).getByRole('button',{name:'Confirmar envio para reposição'})).toBeDisabled();
+    await userEvent.type(reason,'Avaria conferida nesta peça');
+    await userEvent.click(within(form).getByRole('button',{name:'Confirmar envio para reposição'}));
+    expect(mock.request).toHaveBeenCalledExactlyOnceWith({sector:mock.workspace.context,kind:'piece',targetId:uuid(1),pieceIds:[uuid(1)],reason:'Avaria conferida nesta peça'});
+    expect(await screen.findByRole('status')).toHaveTextContent('1 reposição(ões) solicitada(s). 0 já estava(m) em reposição');
+    await waitFor(()=>expect(mock.load).toHaveBeenCalledTimes(2));expect(mock.invalidate).toHaveBeenCalledOnce();
+  });
+  it('coalesces repeated submits and suppresses a late response after the user changes',async()=>{
+    let finish;mock.auth.user.role='admin';mock.request.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+    const props={...reference(),target,onClose:vi.fn()};const view=render(content(props));const form=await openRequest();
+    fireEvent.submit(form);fireEvent.submit(form);expect(mock.request).toHaveBeenCalledOnce();
+    expect(screen.getByRole('button',{name:'Fechar detalhes'})).toBeDisabled();
+    await userEvent.click(screen.getByRole('link',{name:'Abrir na Rastreabilidade'}));expect(props.onClose).not.toHaveBeenCalled();expect(screen.getByLabelText('Página atual')).toHaveTextContent('/alertas-mes');
+    mock.auth.user={id:'other-account',role:'admin',permission_version:2,active:true};view.rerender(content(props));
+    await act(async()=>finish({success:true,requested_count:1,existing_count:0,results:[{success:true}]}));
+    expect(screen.queryByText(/1 reposição\(ões\) solicitada/)).not.toBeInTheDocument();expect(mock.request).toHaveBeenCalledOnce();
+  });
+  it('does not retry an uncertain mutation and keeps exports fenced until a canonical read completes',async()=>{
+    let finishRead;mock.auth.user.role='admin';mock.request.mockRejectedValueOnce(new Error('Resposta de reposição não confirmada'));
+    mock.load.mockResolvedValueOnce(snapshot()).mockImplementationOnce(()=>new Promise(resolve=>{finishRead=resolve;}));
+    mount(reference());const form=await openRequest();await userEvent.click(within(form).getByRole('button',{name:'Confirmar envio para reposição'}));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Resposta de reposição não confirmada');
+    expect(screen.getByRole('button',{name:'Relatório PDF da peça'})).toBeDisabled();
+    expect(screen.getByRole('button',{name:'Fechar detalhes'})).toBeEnabled();expect(mock.request).toHaveBeenCalledOnce();
+    await act(async()=>finishRead(snapshot()));await waitFor(()=>expect(screen.getByRole('button',{name:'Relatório PDF da peça'})).toBeEnabled());
+    expect(mock.request).toHaveBeenCalledOnce();
+  });
+  it('respects denied route and server permissions for replacement and traceability actions',async()=>{
+    mock.auth.user={...mock.auth.user,role:'operator',permissions:{view_replacements:false,view_traceability:false}};mount(reference());
+    await screen.findByRole('heading',{name:'Detalhes da peça'});
+    expect(screen.queryByRole('button',{name:'Enviar peça para reposição'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('link',{name:'Abrir na Rastreabilidade'})).not.toBeInTheDocument();expect(mock.canReplace).not.toHaveBeenCalled();
+  });
+  it('keeps traceability navigation real and closes the host before following the current physical code',async()=>{
+    mock.auth.user.role='admin';mock.canReplace.mockResolvedValue(false);const close=vi.fn();mount({...reference(),onClose:close});
+    const link=await screen.findByRole('link',{name:'Abrir na Rastreabilidade'});expect(link).toHaveAttribute('href','/rastreabilidade?tab=search&q=00000001');
+    await userEvent.click(link);expect(close).toHaveBeenCalledOnce();expect(screen.getByLabelText('Página atual')).toHaveTextContent('/rastreabilidade');expect(mock.request).not.toHaveBeenCalled();
   });
 });

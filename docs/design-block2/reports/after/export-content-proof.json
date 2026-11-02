@@ -1,0 +1,20 @@
+{
+  "passed": true,
+  "synthetic_downloaded_artifacts": true,
+  "verified_at": "2026-11-02T20:38:41.504Z",
+  "pdf": {
+    "pages": 2,
+    "verified_cell_shift_rows": 21,
+    "unit_column": true,
+    "realized_column": true,
+    "saved_generation_time": "2026-10-31T19:42:00Z",
+    "sha256": "950c63500dd983096d1584d681eb00e188b9306ca66a817988cc93ae6ac1ca5e"
+  },
+  "xlsx": {
+    "data_rows": 21,
+    "columns": 11,
+    "physical_unit": "peças",
+    "total_realized": 1810,
+    "sha256": "3d7e6cf027347481081e518f1857b7ccbdaa8c38a97636df1291103b1b2128a6"
+  }
+}
