@@ -1,0 +1,14 @@
+{
+  "revision": {
+    "planning_ms": 13.966,
+    "execution_ms": 8.493
+  },
+  "authority": {
+    "planning_ms": 5.545,
+    "execution_ms": 2.601
+  },
+  "ongoing_lots": {
+    "planning_ms": 3.507,
+    "execution_ms": 83.872
+  }
+}

@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
-import { assertReleaseGates, releaseIdentity } from './assert-leoflow-release-gates.mjs';
+import { assertReleaseGates, releaseIdentity, assertProductionConsultationApi } from './assert-leoflow-release-gates.mjs';
 
 // Configure this exact command in BOTH production deploy paths. No token is
 // written to dist, logs or evidence. An unavailable/failed Actions gate blocks.
@@ -9,6 +9,7 @@ try {
   const sha = releaseIdentity();
   const info = JSON.parse(await readFile(new URL('../dist/build-info.json', import.meta.url), 'utf8'));
   if (info.commit_sha !== sha) throw new Error('Built frontend does not match the release commit.');
+  assertProductionConsultationApi(info, process.env);
   await assertReleaseGates({ sha, token: process.env.GITHUB_TOKEN || process.env.GH_TOKEN,
     waitMs: Number(process.env.LEOFLOW_RELEASE_GATE_WAIT_MS || 0),
     onPending: pending => console.log(JSON.stringify({ release_gate: 'waiting', pending })),

@@ -24,7 +24,7 @@ function renderPage(entry = '/consulta-pedidos') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const tree = () => <QueryClientProvider client={client}><MemoryRouter initialEntries={[entry]}><OrderConsultation /></MemoryRouter></QueryClientProvider>;
   const result = render(tree());
-  return { ...result, rerenderPage: () => result.rerender(tree()) };
+  return { ...result, client, rerenderPage: () => result.rerender(tree()) };
 }
 beforeEach(() => {
   mocks.workspace.context = { id: sectorId, generation: 1, name: 'LSM' };
@@ -34,15 +34,22 @@ beforeEach(() => {
 });
 
 describe('ongoing lot quick access', () => {
-  it('lets the requested composition load before starting optional shortcut metadata', async () => {
+  it('loads optional lot shortcuts on demand and keeps collapsed metadata out of background refreshes', async () => {
     let finish;
     mocks.load.mockImplementation(target => new Promise(resolve => { finish = () => resolve(snapshot(target)); }));
-    renderPage(`/consulta-pedidos?kind=general_lot&id=${id(1)}`);
+    const user = userEvent.setup();
+    const { client } = renderPage(`/consulta-pedidos?kind=general_lot&id=${id(1)}`);
     await waitFor(() => expect(mocks.load).toHaveBeenCalledTimes(1));
     expect(mocks.ongoing).not.toHaveBeenCalled();
     await act(async () => finish());
     await screen.findByRole('heading', { name: 'Lote geral / carga 001234' });
+    await act(async () => client.invalidateQueries({ queryKey: ['order-consultation-ongoing-lots'] }));
+    expect(mocks.ongoing).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Mostrar outros lotes' }));
     await waitFor(() => expect(mocks.ongoing).toHaveBeenCalledTimes(1));
+    await user.click(screen.getByRole('button', { name: 'Ocultar outros lotes' }));
+    await act(async () => client.invalidateQueries({ queryKey: ['order-consultation-ongoing-lots'] }));
+    expect(mocks.ongoing).toHaveBeenCalledTimes(1);
   });
   it('runs an assistant search once, preserves leading zeros and applies its filters after selecting the canonical UUID', async () => {
     mocks.search.mockResolvedValue({ sector_id: sectorId, options: [card(1)], has_more: false });
@@ -141,7 +148,7 @@ describe('ongoing lot quick access', () => {
     expect(screen.queryByRole('button', { name: 'Lotes anteriores' })).not.toBeInTheDocument();
     expect(mocks.load).not.toHaveBeenCalled();
   });
-  it('requires a sector and loads only shortcut metadata alongside a direct detail link', async () => {
+  it('requires a sector and keeps direct detail links independent of optional shortcuts', async () => {
     mocks.workspace.context = null;
     const rendered = renderPage();
     expect(mocks.ongoing).not.toHaveBeenCalled();
@@ -150,7 +157,7 @@ describe('ongoing lot quick access', () => {
     mocks.workspace.context = { id: sectorId, generation: 1, name: 'LSM' };
     renderPage(`/consulta-pedidos?kind=general_lot&id=${id(1)}`);
     await screen.findByRole('heading', { name: 'Lote geral / carga 001234' });
-    expect(mocks.ongoing).toHaveBeenCalledTimes(1);
+    expect(mocks.ongoing).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Lote 001234 · em visualização' })).toHaveAttribute('aria-pressed', 'true');
     expect(mocks.load).toHaveBeenCalledTimes(1);
   });
@@ -161,6 +168,8 @@ describe('ongoing lot quick access', () => {
     expect(selected).toHaveClass('bg-blue-50');
     await user.click(selected);
     expect(mocks.load).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole('button', { name: 'Mostrar outros lotes' }));
+    await screen.findByRole('button', { name: 'Lote 009999', exact: true });
     await user.selectOptions(screen.getByLabelText('Situação'), 'completed');
     await user.click(screen.getByRole('button', { name: 'Lote 009999', exact: true }));
     await waitFor(() => expect(mocks.load).toHaveBeenLastCalledWith({ kind: 'general_lot', id: id(2) }, sectorId, expect.anything()));
@@ -174,6 +183,7 @@ describe('ongoing lot quick access', () => {
     renderPage(`/consulta-pedidos?kind=general_lot&id=${id(80)}`);
     expect(await screen.findByRole('heading', { name: 'Lote geral / carga 001234' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Lote 001234 · em visualização' })).toBeVisible();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Mostrar outros lotes' }));
     expect(await screen.findByRole('button', { name: 'Tentar carregar atalhos' })).toBeVisible();
     expect(mocks.load).toHaveBeenCalledTimes(1);
   });

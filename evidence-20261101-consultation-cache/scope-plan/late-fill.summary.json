@@ -1,0 +1,35 @@
+{
+  "status": "PASS",
+  "repository": "Gilsantosz/ac-prod",
+  "domain_target": "https://leoflow.net",
+  "git_head": "0ee9720b7dbe937adb100108313934caf3e86201",
+  "worktree_dirty": true,
+  "input_manifest_sha256": "6d0049e2f436089748c1bbc279482e1706933dfeeb31a77ac3977b52c3c389b9",
+  "proof_directory": "/private/tmp/leoflow-scope-plan-latefill-20261101",
+  "remote_calls": 0,
+  "capacity_claim": false,
+  "hot_path_source_sha256": "71ae1499f480648400101ed15f5e8228a798c0dd428dd8d2a1b7e34fd0812004",
+  "suites": [
+    {
+      "hot_path": {
+        "hot_path_sha256": "71ae1499f480648400101ed15f5e8228a798c0dd428dd8d2a1b7e34fd0812004",
+        "read_body_md5": "bbb9f7c3ff2c9c8bc8174e468c366de0",
+        "revision_body_md5": "decdfe0845c97b8a7f99f49b31333783",
+        "policy_compiled_md5": "6d033b1d4461eeb7ceaa15add2362f9c",
+        "catalog_body_md5": "b8117d10b844e7a1b4fb4c4c852c282d"
+      },
+      "catalog_only": false,
+      "suite": "late-fill",
+      "status": "PASS",
+      "all_clusters_stopped": true,
+      "result_file": "/private/tmp/leoflow-scope-plan-latefill-20261101/late-fill/native-late-fill-extended-result.json"
+    }
+  ],
+  "hot_path": {
+    "hot_path_sha256": "71ae1499f480648400101ed15f5e8228a798c0dd428dd8d2a1b7e34fd0812004",
+    "read_body_md5": "bbb9f7c3ff2c9c8bc8174e468c366de0",
+    "revision_body_md5": "decdfe0845c97b8a7f99f49b31333783",
+    "policy_compiled_md5": "6d033b1d4461eeb7ceaa15add2362f9c",
+    "catalog_body_md5": "b8117d10b844e7a1b4fb4c4c852c282d"
+  }
+}

@@ -1,0 +1,102 @@
+{
+  "purpose": "Local dirty-tree proof of shared hot path; not official CI or capacity certification",
+  "remote_calls": 0,
+  "capacity_certified": false,
+  "historical_prototype_sha256": "b238557a78a7a0089610943558e1a7329b06562f8d765361bc37f3f1513eddb8",
+  "guarded": {
+    "file": "/private/tmp/leoflow-hot-path-guarded-20261101-run2/guarded-reactivation-result.json",
+    "sha256": "9569eaf333083072443699f0cfffe6af2a6a60a34cfb172fb215b9061a32c7cf",
+    "phase": "PASS",
+    "checks": 22,
+    "check_names": [
+      "legacy-unterminated-install-fails-whole-wire-parse",
+      "legacy-unterminated-rollback-fails-whole-wire-parse",
+      "legacy-unterminated-roundtrip-fails-whole-wire-parse",
+      "complete-installer-rejects-partial-native-schema-before-DDL",
+      "complete-rollback-parses-before-full-schema-guard",
+      "complete-roundtrip-parses-before-full-schema-guard",
+      "compiled27-functions-match-full-manifest",
+      "all84-invalidation-and2-entry-triggers-match-manifest",
+      "installation-is-sealed-with-flags-off",
+      "sealed-cold-warm-all4-dtos-2actors-equal",
+      "authorization-function-body-rejects-owner-rearm-and-rolls-back",
+      "function-search-path-rejects-owner-rearm-and-rolls-back",
+      "production-rls-off-rejects-owner-rearm-and-rolls-back",
+      "payload-update-grant-rejects-owner-rearm-and-rolls-back",
+      "cache-trigger-disabled-rejects-owner-rearm-and-rolls-back",
+      "unexpected-trigger-rejects-owner-rearm-and-rolls-back",
+      "semantic-helper-replaced-rejects-owner-rearm-and-rolls-back",
+      "missing-trusted-seal-rejects-owner-rearm-and-rolls-back",
+      "identical-function-recreate-rearms-only-same-semantics",
+      "identical-trigger-restore-rearms-only-same-semantics",
+      "ANALYZE private.consultation_cache_entries_v3",
+      "VACUUM private.consultation_cache_entries_v3"
+    ],
+    "hot_path": {
+      "hot_path_sha256": "636795c9b8e3470ef14d2d81ffbd456016688abc1e09cdab816db86cf3388090",
+      "read_body_md5": "e49dba5cd42840f40678eaf7858bca0e",
+      "revision_body_md5": "decdfe0845c97b8a7f99f49b31333783",
+      "policy_compiled_md5": "6d033b1d4461eeb7ceaa15add2362f9c"
+    },
+    "all_clusters_stopped": true,
+    "revision_hot_path_checks": [
+      "cold revisions equal canonical for both actors without populating derived cache",
+      "warm revisions equal canonical and cached page hits reject obsolete tokens for both actors",
+      "resource revision change rejects old token and returns current canonical revision",
+      "permission loss denies cached and canonical revision identically",
+      "absent resource revision admits canonical zero stamp and warm cached DTO under INVOKER RLS",
+      "restrictive revision policy drift blocks cache scope and preserves canonical fallback and stale-token rejection"
+    ]
+  },
+  "late_fill": {
+    "file": "/private/tmp/leoflow-hot-path-late-fill-20261101-run1/late-fill/native-late-fill-extended-result.json",
+    "sha256": "f56d79397ed6b2360ec2b23fab59227154da849c4e461317522efef51b6d7f11",
+    "phase": "native-real-core-late-fill-extended-pass",
+    "races": 48,
+    "hot_path": {
+      "hot_path_sha256": "636795c9b8e3470ef14d2d81ffbd456016688abc1e09cdab816db86cf3388090",
+      "read_body_md5": "e49dba5cd42840f40678eaf7858bca0e",
+      "revision_body_md5": "decdfe0845c97b8a7f99f49b31333783",
+      "policy_compiled_md5": "6d033b1d4461eeb7ceaa15add2362f9c"
+    },
+    "hot_path_fixtures": [
+      {
+        "hot_path_sha256": "636795c9b8e3470ef14d2d81ffbd456016688abc1e09cdab816db86cf3388090",
+        "read_body_md5": "e49dba5cd42840f40678eaf7858bca0e",
+        "revision_body_md5": "decdfe0845c97b8a7f99f49b31333783",
+        "policy_compiled_md5": "6d033b1d4461eeb7ceaa15add2362f9c"
+      },
+      {
+        "hot_path_sha256": "636795c9b8e3470ef14d2d81ffbd456016688abc1e09cdab816db86cf3388090",
+        "read_body_md5": "e49dba5cd42840f40678eaf7858bca0e",
+        "revision_body_md5": "decdfe0845c97b8a7f99f49b31333783",
+        "policy_compiled_md5": "6d033b1d4461eeb7ceaa15add2362f9c"
+      }
+    ],
+    "all_clusters_stopped": true
+  },
+  "generated_contract": {
+    "purpose": "Staging candidate only; current production app unchanged",
+    "project_ref": "smnsihksrhzbkhcbdjfu",
+    "parent_project_ref": "uozuzdfvnufsjsonswag",
+    "guarded_candidate_sha256": "8384484d9cdf556481cc8bb930d1d4b5ace9c550b9eaa954672673887457dd4c",
+    "install_sha256": "fd394d4e9286cf9d81f72c17786e47611f7dab112b02750131a86213cb67acdb",
+    "rollback_sha256": "babd32b31ba675e183b15cdb502d416bc5a56a9ec39201347233fae59a729998",
+    "hot_path_sha256": "636795c9b8e3470ef14d2d81ffbd456016688abc1e09cdab816db86cf3388090",
+    "read_body_md5": "e49dba5cd42840f40678eaf7858bca0e",
+    "revision_body_md5": "decdfe0845c97b8a7f99f49b31333783",
+    "policy_compiled_md5": "6d033b1d4461eeb7ceaa15add2362f9c",
+    "baseline_functions": 86,
+    "baseline_relations": 57,
+    "baseline_triggers": 51,
+    "role_flags": 34,
+    "memberships": 28,
+    "resolver_body_md5": "1ec06e5c6b4fb7ff457b07415cd20bc6",
+    "resolver_source_sha256": "8221dafd7fa273d1973ef5f363e487ac4198176f0115b83e4b6545b1d44184e1",
+    "new_functions": 27,
+    "extra_revision_triggers": 12,
+    "new_cache_invalidation_triggers": 84,
+    "installed_flags": "OFF",
+    "remote_application": false
+  }
+}

@@ -1,0 +1,69 @@
+{
+  "format": "leoflow-native-lock-fix-evidence-v1",
+  "test_git_head": "40aaf35d8f421e54f70bf712a8676e1bb53c666f",
+  "test_worktree_dirty": true,
+  "candidate_hot_path_sha256": "225ec4510b3e96b0a2e44b8a886fe39e797cab07632a1d823c96d1facf08ec89",
+  "candidate_read_body_md5": "5d2005243beffc8c6d708efa77b51a75",
+  "baseline_hot_path_sha256": "636795c9b8e3470ef14d2d81ffbd456016688abc1e09cdab816db86cf3388090",
+  "baseline_read_body_md5": "e49dba5cd42840f40678eaf7858bca0e",
+  "remote_calls": 0,
+  "capacity_claim": false,
+  "secret_scan_passed": true,
+  "files": [
+    {
+      "path": "guarded.summary.json",
+      "sha256": "0628d067102a4c68d1aca25a73e666d9bfe261f28e16d6b942d5f1b7f0060bfd",
+      "bytes": 1366,
+      "byte_identical": true,
+      "source_label": "leoflow-lock-guarded-local-20261101/summary.json"
+    },
+    {
+      "path": "guarded.result.json",
+      "sha256": "80d1f4bc94d7bad4bd08b2d9a9c2592715e60e5a0a4d4f3eae3aa36e66fdefa3",
+      "bytes": 6572,
+      "byte_identical": true,
+      "source_label": "guarded/guarded-reactivation-result.json"
+    },
+    {
+      "path": "late-fill.summary.json",
+      "sha256": "f0cf77e42d5ccc086990544f8a0a7bfc6e05ee39fe598a1570c8f3d4255a0dde",
+      "bytes": 1377,
+      "byte_identical": true,
+      "source_label": "leoflow-lock-latefill-local-20261101/summary.json"
+    },
+    {
+      "path": "late-fill.result.json",
+      "sha256": "9cde2f299084e7ef3406b12a94c85e530594eebf7fab7c3dfd581a4fff8ce624",
+      "bytes": 18451,
+      "byte_identical": true,
+      "source_label": "late-fill/native-late-fill-extended-result.json"
+    },
+    {
+      "path": "cold-waiters-run2.result.json",
+      "sha256": "9d02088cfd3945c8e249dbe66d4b7d576a69e10a41eb24bd9cbdbd921c59ec78",
+      "bytes": 25529,
+      "byte_identical": true,
+      "source_label": "cold-waiters-run2/native-cold-waiters-result.json"
+    },
+    {
+      "path": "primitive.result.json",
+      "sha256": "7c0a63909a0e38bf7396837023eb70fcc04c92672012361cf951e2799f4b4559",
+      "bytes": 1642,
+      "byte_identical": true,
+      "source_label": "leoflow-hot-path-subtransaction-lock-proof-20261101/primitive-result.json"
+    },
+    {
+      "path": "baseline-own-cache-counterexample.result.json",
+      "sha256": "247be2003e4c91738214abd0f5f7a5e60f9c1a50d8824d55299797c73a2cf2a9",
+      "bytes": 10076,
+      "byte_identical": true,
+      "source_label": "leoflow-own-cache-drift-probe-20261101-run2/result.json"
+    },
+    {
+      "path": "README.md",
+      "sha256": "5730a948d681dbfa1a858e1078d12c670dd636f5a8e878f0b8f4c24939099197",
+      "bytes": 2852,
+      "role": "generated_provenance_and_limitations"
+    }
+  ]
+}

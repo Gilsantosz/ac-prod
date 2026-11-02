@@ -1,5 +1,5 @@
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import path from 'path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'url'
@@ -7,7 +7,11 @@ import { VitePWA } from 'vite-plugin-pwa'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
-export default defineConfig(() => {
+export default defineConfig(({ mode }) => {
+  const flags = loadEnv(mode, process.cwd(), 'VITE_');
+  const features = { consultation_paging_v2: flags.VITE_CONSULTATION_PAGING_V2 === 'true',
+    consultation_cache_v3: flags.VITE_CONSULTATION_CACHE_V3 === 'true',
+    durable_file_jobs_v1: flags.VITE_DURABLE_FILE_JOBS_V1 === 'true' };
   // Default de produção compatível com Cloudflare Pages/custom domains.
   // Hosts que publicam em subpath (ex.: GitHub Pages) devem definir VITE_APP_BASE explicitamente.
   const appBase = process.env.VITE_APP_BASE || '/';
@@ -23,7 +27,7 @@ export default defineConfig(() => {
     logLevel: 'info',
     plugins: [
       react(),
-      { name: 'release-proof', generateBundle() { this.emitFile({ type: 'asset', fileName: 'build-info.json', source: JSON.stringify({ commit_sha: commitSha, built_at: new Date().toISOString(), production_domain: 'https://leoflow.net' }) }); } },
+      { name: 'release-proof', generateBundle() { this.emitFile({ type: 'asset', fileName: 'build-info.json', source: JSON.stringify({ commit_sha: commitSha, built_at: new Date().toISOString(), production_domain: 'https://leoflow.net', features }) }); } },
       {
         name: 'spa-fallback',
         configureServer(server) {

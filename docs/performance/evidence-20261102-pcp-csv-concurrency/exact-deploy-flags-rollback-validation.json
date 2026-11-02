@@ -1,0 +1,19 @@
+{
+  "status": "PASS",
+  "engine": "PGlite PostgreSQL",
+  "checks": 248,
+  "admission_fix": true,
+  "readable_lots_supplement": true,
+  "readable_orders_supplement": true,
+  "actor_early_if_supplement": true,
+  "runtime_migrations_changed": false,
+  "fix": "Rollback newest admission journal writer before context/actor supplements; restore SET LOCAL settings because scenario combines normally separate transactions.",
+  "prior_official_failure": {
+    "run_id": 41368157918,
+    "job_id": 125035246854,
+    "message": "ACTOR_BRANCH_ROLLBACK_DRIFT"
+  },
+  "local_followup_caught": "FILE_JOB_DEPENDENCY_ROLLBACK_VIEW_DRIFT from leaked search_path in combined fixture transaction",
+  "application_http_error": false,
+  "production_writes": false
+}

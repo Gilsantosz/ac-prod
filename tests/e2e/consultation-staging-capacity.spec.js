@@ -1,12 +1,15 @@
 import { test, expect } from 'playwright/test';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { assertLoadTarget, readPrivateJson } from '../load/leoflow-load-core.mjs';
+import { getConsultationReadApi, consultationReadRequest } from '../../src/lib/consultationReadApi.mjs';
 
 // Explicit opt-in only. This suite authenticates real synthetic accounts and
 // reads real staging data. Traces/videos could retain a login payload.
 test.use({ trace: 'off', video: 'off', screenshot: 'off', serviceWorkers: 'block' });
 const stage = 'smnsihksrhzbkhcbdjfu';
 const enabled = process.env.LEOFLOW_STAGE_BROWSER_CONFIRM === `staging:${stage}`;
+const consultationApi = process.env.LEOFLOW_STAGE_CONSULTATION_API || 'paged-v2';
+const readApi = getConsultationReadApi(consultationApi);
 const percentile = (values, q) => values.length ? [...values].sort((a, b) => a - b)[Math.ceil(values.length * q) - 1] : null;
 const diagnostics = new Map();
 test.afterEach(async ({ page }, info) => {
@@ -121,6 +124,7 @@ for (const [width, alias, batchVariable] of [[1280, 'reader-101', 'LEOFLOW_STAGE
       project_ref: stage, alias, ...subjects, batch_id: batch, sector_id: sector.id, width,
       run_id: process.env.LEOFLOW_STAGE_BROWSER_RUN_ID || 'standalone',
       source_sha: process.env.LEOFLOW_STAGE_BROWSER_SOURCE_SHA || null,
+      consultation_api: consultationApi, technical_ui_probe: true,
       source_tree_dirty: process.env.LEOFLOW_STAGE_BROWSER_TREE_DIRTY !== 'false',
       source_fingerprint: process.env.LEOFLOW_STAGE_BROWSER_SOURCE_FINGERPRINT || null,
       frontend_mode: process.env.LEOFLOW_STAGE_BROWSER_DIST ? 'compiled_static_preview' : 'development_server',
@@ -139,6 +143,8 @@ for (const [width, alias, batchVariable] of [[1280, 'reader-101', 'LEOFLOW_STAGE
     expect(errors).toEqual([]);
     expect(report.eager_full_reads).toBe(0);
     expect(report.viewport_overflow).toBe(false);
-    expect(requests.some(record => record.endpoint === 'list_order_consultation_pieces_v2' && record.status === 200)).toBe(true);
+    expect(requests.some(record => record.endpoint === readApi.pieces && record.status === 200)).toBe(true);
+    expect(requests.filter(record => consultationReadRequest(`/rest/v1/rpc/${record.endpoint}`))
+      .every(record => consultationReadRequest(`/rest/v1/rpc/${record.endpoint}`).api === consultationApi)).toBe(true);
   });
 }

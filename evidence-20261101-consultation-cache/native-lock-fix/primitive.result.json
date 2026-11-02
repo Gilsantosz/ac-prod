@@ -1,0 +1,73 @@
+{
+  "phase": "PASS",
+  "source_sha": "40aaf35d8f421e54f70bf712a8676e1bb53c666f",
+  "remote_calls": 0,
+  "slo_claim": false,
+  "capacity_claim": false,
+  "checks": [
+    {
+      "case": "waiter blocks on holder K",
+      "state": [
+        {
+          "key": 913041001,
+          "pid": 24661,
+          "granted": true
+        },
+        {
+          "key": 913041001,
+          "pid": 24664,
+          "granted": false
+        },
+        {
+          "key": 913041002,
+          "pid": 24664,
+          "granted": true
+        },
+        {
+          "key": 913041003,
+          "pid": 24665,
+          "granted": true
+        }
+      ]
+    },
+    {
+      "case": "subtransaction rollback releases K while outer A survives and waiter is gated on B",
+      "state": [
+        {
+          "key": 913041002,
+          "pid": 24664,
+          "granted": true
+        },
+        {
+          "key": 913041003,
+          "pid": 24664,
+          "granted": false
+        },
+        {
+          "key": 913041003,
+          "pid": 24665,
+          "granted": true
+        }
+      ]
+    },
+    {
+      "case": "a different backend can acquire K while original waiter transaction stays open",
+      "passed": true
+    },
+    {
+      "case": "parent-owned K is reentrant and remains exclusive until parent COMMIT",
+      "passed": true
+    }
+  ],
+  "clusters": [
+    {
+      "engine": "native PostgreSQL17",
+      "network": "Unix socket only, TCP disabled",
+      "started": true,
+      "stopped": true,
+      "directory": "/private/tmp/leoflow-hr-postgres-real-cache-PhXttU",
+      "server_version_num": 170011
+    }
+  ],
+  "all_clusters_stopped": true
+}

@@ -1,0 +1,91 @@
+{
+  "at": "2026-11-01T06:15:12Z",
+  "source_head_at_local_validation": "6cd7adb485fe1e3bdee5383e1ffdc39e6daecb18",
+  "source_tree_dirty": true,
+  "previous_ci": {
+    "head": "3a04bae67a6f0c8a23607e128908216d284173be",
+    "run_id": 41278224203,
+    "maintenance_job_id": 124764649095,
+    "conclusion": "cancelled",
+    "configured_timeout_minutes": 20,
+    "completed_truncate_cases": 12,
+    "completed_truncate_assertions": "PASS",
+    "remaining_truncate_cases": 9,
+    "certified": false
+  },
+  "local_partitions": [
+    {
+      "part": "base",
+      "status": "PASS",
+      "input_manifest_sha256": "abae112c388d6aafad1cb84dc4f24fc5517907859556cdfa17f2a9a1cd4efb37",
+      "checks": 17,
+      "all_clusters_stopped": true,
+      "truncate_relations": []
+    },
+    {
+      "part": "truncate-a",
+      "status": "PASS",
+      "input_manifest_sha256": "abae112c388d6aafad1cb84dc4f24fc5517907859556cdfa17f2a9a1cd4efb37",
+      "checks": 15,
+      "all_clusters_stopped": true,
+      "truncate_relations": [
+        "private.external_packaging_decisions",
+        "private.external_packaging_evidence",
+        "private.external_packaging_imports",
+        "private.sector_access_control",
+        "private.ws_edges",
+        "private.ws_ownership",
+        "private.ws_relations"
+      ]
+    },
+    {
+      "part": "truncate-b",
+      "status": "PASS",
+      "input_manifest_sha256": "abae112c388d6aafad1cb84dc4f24fc5517907859556cdfa17f2a9a1cd4efb37",
+      "checks": 15,
+      "all_clusters_stopped": true,
+      "truncate_relations": [
+        "public.cells",
+        "public.production_collection_events",
+        "public.production_entries",
+        "public.production_lot_items",
+        "public.production_lots",
+        "public.production_orders",
+        "public.production_pieces"
+      ]
+    },
+    {
+      "part": "truncate-c",
+      "status": "PASS",
+      "input_manifest_sha256": "abae112c388d6aafad1cb84dc4f24fc5517907859556cdfa17f2a9a1cd4efb37",
+      "checks": 15,
+      "all_clusters_stopped": true,
+      "truncate_relations": [
+        "public.production_routes",
+        "public.production_stage_readings",
+        "public.profiles",
+        "public.promob_import_batches",
+        "public.sector_cells",
+        "public.sector_profiles",
+        "public.sectors"
+      ]
+    }
+  ],
+  "coverage": {
+    "distinct_original_checks": 38,
+    "observations_including_repeated_setup_and_rollback": 62,
+    "truncate_relations": 21,
+    "same_inputs": true,
+    "all_clusters_stopped": true,
+    "allow_dirty_local_validation": true
+  },
+  "preserved_attempts": [
+    "base: sandbox shared-memory initialization failure before PostgreSQL started",
+    "qualified partitions: installedCatalog scope error in test; all four clusters stopped; fixed before passing rerun"
+  ],
+  "production_changes": false,
+  "staging_changes": false,
+  "remote_load_arrivals": 0,
+  "capacity_certified": false,
+  "official_final_source_ci": "PENDING"
+}

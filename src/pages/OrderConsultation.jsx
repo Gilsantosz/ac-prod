@@ -63,11 +63,13 @@ export default function OrderConsultation() {
   const [codeCursors, setCodeCursors] = useState([]);
   const [lotNavigation, setLotNavigation] = useState({ scope: null, after: null, previous: [] });
   const [quickSelected, setQuickSelected] = useState(null);
+  const [shortcutScope, setShortcutScope] = useState(null);
   const [completionSelection, setCompletionSelection] = useState(null);
   const completionScope = `${sector?.accountId}:${sector?.id}:${sector?.generation}:${kind}:${id}`;
   const selectedCompletionBatch = completionSelection?.scope === completionScope ? completionSelection.batch : null;
   const selectCompletion = batch => setCompletionSelection({ scope: completionScope, batch });
   const lotScope = `${sector?.id || ''}:${sector?.generation ?? ''}`;
+  const shortcutsExpanded = shortcutScope === lotScope;
   // Do not carry a cursor (or its page history) into a different sector/session.
   const lotPage = lotNavigation.scope === lotScope ? lotNavigation : { scope: lotScope, after: null, previous: [] };
   const showOngoingLots = !validTarget && !search && !(navigation.searchMode && navigation.searchText);
@@ -157,7 +159,7 @@ export default function OrderConsultation() {
   const ongoing = useQuery({
     queryKey: ['order-consultation-ongoing-lots', sector?.id, sector?.generation, lotPage.after],
     queryFn: ({ signal }) => listOngoingConsultationLots({ after: lotPage.after }, sector.id, signal),
-    enabled: Boolean(sector?.id && (showOngoingLots || validTarget && detail.isSuccess)), retry: retryConsultationRead, retryDelay: consultationReadRetryDelay, staleTime: 30000, gcTime: 120000,
+    enabled: Boolean(sector?.id && (showOngoingLots || validTarget && detail.isSuccess && shortcutsExpanded)), retry: retryConsultationRead, retryDelay: consultationReadRetryDelay, staleTime: 30000, gcTime: 120000,
     refetchOnWindowFocus: false,
     meta: { manualRecoveryOnError: true, minRefreshIntervalMs: 10_000 },
   });
@@ -484,10 +486,11 @@ export default function OrderConsultation() {
         <Button type="submit" disabled={!text.trim() || !sector?.id || options.isFetching} className="h-10 gap-2 rounded-xl"><Search className="h-4 w-4" />Consultar</Button>
       </form>
       {!showOngoingLots && <Button type="button" variant="ghost" size="sm" onClick={showLotCards} className="mt-3 gap-2 rounded-xl"><PackageSearch className="h-4 w-4" />Ver lotes em andamento</Button>}
-      {validTarget && <QuickLotAccess options={ongoingData?.options || []}
+      {validTarget && <QuickLotAccess options={shortcutsExpanded ? ongoingData?.options || [] : []}
         current={kind === 'general_lot' ? { kind, id, code: ongoingData?.options.find(lot => lot.id === id)?.code || (quickSelected?.scope === lotScope && quickSelected.id === id ? quickSelected.code : null) || data?.target?.code,
           context: data?.target?.description } : null}
-        loading={ongoing.isFetching} error={ongoing.error} onChoose={choose} onRetry={() => ongoing.refetch()}/>}
+        expanded={shortcutsExpanded} onToggle={() => setShortcutScope(shortcutsExpanded ? null : lotScope)}
+        loading={shortcutsExpanded && ongoing.isFetching} error={shortcutsExpanded && ongoing.error} onChoose={choose} onRetry={() => ongoing.refetch()}/>}
       <p className="mt-3 flex items-start gap-2 text-xs leading-relaxed text-muted-foreground"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />{mode==='barcode' ? 'Busca exata por rastreabilidade ou usinagem no setor selecionado. Se o código pertencer a várias peças, escolha a peça pela rastreabilidade e pelo pedido.' : 'A busca respeita o setor selecionado. Quando houver mais de um resultado, escolha o lote ou pedido correto abaixo.'}</p>
     </section>
 

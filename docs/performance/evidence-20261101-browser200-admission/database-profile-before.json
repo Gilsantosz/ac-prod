@@ -1,0 +1,110 @@
+{
+  "status": 200,
+  "data": [
+    {
+      "ms": 1.082,
+      "round": 1,
+      "operation": "workspace"
+    },
+    {
+      "ms": 0.564,
+      "round": 1,
+      "operation": "sector_read"
+    },
+    {
+      "ms": 2.48,
+      "round": 1,
+      "operation": "permission"
+    },
+    {
+      "ms": 8.68,
+      "round": 1,
+      "operation": "target_exists"
+    },
+    {
+      "ms": 38.956,
+      "round": 1,
+      "operation": "revision"
+    },
+    {
+      "ms": 99.501,
+      "round": 1,
+      "operation": "readable_lots"
+    },
+    {
+      "ms": 46.06,
+      "round": 1,
+      "operation": "ongoing_lots"
+    },
+    {
+      "ms": 0.462,
+      "round": 2,
+      "operation": "workspace"
+    },
+    {
+      "ms": 0.777,
+      "round": 2,
+      "operation": "sector_read"
+    },
+    {
+      "ms": 1.171,
+      "round": 2,
+      "operation": "permission"
+    },
+    {
+      "ms": 3.533,
+      "round": 2,
+      "operation": "target_exists"
+    },
+    {
+      "ms": 30.305,
+      "round": 2,
+      "operation": "revision"
+    },
+    {
+      "ms": 19.565,
+      "round": 2,
+      "operation": "readable_lots"
+    },
+    {
+      "ms": 36.745,
+      "round": 2,
+      "operation": "ongoing_lots"
+    },
+    {
+      "ms": 0.424,
+      "round": 3,
+      "operation": "workspace"
+    },
+    {
+      "ms": 0.661,
+      "round": 3,
+      "operation": "sector_read"
+    },
+    {
+      "ms": 1.288,
+      "round": 3,
+      "operation": "permission"
+    },
+    {
+      "ms": 3.578,
+      "round": 3,
+      "operation": "target_exists"
+    },
+    {
+      "ms": 24.898,
+      "round": 3,
+      "operation": "revision"
+    },
+    {
+      "ms": 18.428,
+      "round": 3,
+      "operation": "readable_lots"
+    },
+    {
+      "ms": 33.768,
+      "round": 3,
+      "operation": "ongoing_lots"
+    }
+  ]
+}

@@ -1,0 +1,281 @@
+{
+  "phase": "PASS",
+  "remote_calls": 0,
+  "capacity_claim": false,
+  "industrial_write_equivalence": false,
+  "auth": "synthetic claims with captured Auth functions and full read RLS",
+  "checks": [
+    {
+      "case": "captured34-role-flags-and-database-owner",
+      "status": "PASS",
+      "roles": 34
+    },
+    {
+      "case": "original86-function-semantic-baseline",
+      "status": "PASS"
+    },
+    {
+      "case": "candidate-installs-disabled",
+      "status": "PASS"
+    },
+    {
+      "case": "all4-dtos-2actors-before-maintenance",
+      "status": "PASS"
+    },
+    {
+      "case": "TRUNCATE private.external_packaging_decisions CASCADE",
+      "status": "PASS",
+      "all4_dtos_2actors_equal": true,
+      "old_page_tokens_denied": true,
+      "business_change_rolled_back": true
+    },
+    {
+      "case": "TRUNCATE private.external_packaging_evidence CASCADE",
+      "status": "PASS",
+      "all4_dtos_2actors_equal": true,
+      "old_page_tokens_denied": true,
+      "business_change_rolled_back": true
+    },
+    {
+      "case": "TRUNCATE private.external_packaging_imports CASCADE",
+      "status": "PASS",
+      "all4_dtos_2actors_equal": true,
+      "old_page_tokens_denied": true,
+      "business_change_rolled_back": true
+    },
+    {
+      "case": "business-content-identical-after-maintenance-and-truncate-rollbacks",
+      "status": "PASS"
+    },
+    {
+      "case": "complete-cache-rollback-restores-exact-original-schema-and-business",
+      "status": "PASS",
+      "cache_functions_removed": 26,
+      "cache_triggers_removed": 84,
+      "extra_revision_triggers_removed": 12
+    },
+    {
+      "case": "original86-function-guard-after-rollback",
+      "status": "PASS"
+    },
+    {
+      "case": "candidate-reapply-disabled-returns-canonical-dtos",
+      "status": "PASS"
+    }
+  ],
+  "hot_path_fixtures": [
+    {
+      "hot_path_sha256": "225ec4510b3e96b0a2e44b8a886fe39e797cab07632a1d823c96d1facf08ec89",
+      "read_body_md5": "5d2005243beffc8c6d708efa77b51a75",
+      "revision_body_md5": "decdfe0845c97b8a7f99f49b31333783",
+      "policy_compiled_md5": "6d033b1d4461eeb7ceaa15add2362f9c"
+    },
+    {
+      "hot_path_sha256": "225ec4510b3e96b0a2e44b8a886fe39e797cab07632a1d823c96d1facf08ec89",
+      "read_body_md5": "5d2005243beffc8c6d708efa77b51a75",
+      "revision_body_md5": "decdfe0845c97b8a7f99f49b31333783",
+      "policy_compiled_md5": "6d033b1d4461eeb7ceaa15add2362f9c"
+    }
+  ],
+  "partition": "truncate-a1",
+  "omissions": [
+    {
+      "relation": "public.alert_logs",
+      "constraint": "alert_logs_rule_id_fkey",
+      "reason": "outside read-scope capture",
+      "reference": "public.automation_rules"
+    },
+    {
+      "relation": "public.occurrences",
+      "constraint": "occurrences_created_by_fkey",
+      "reason": "outside read-scope capture",
+      "reference": "auth.users"
+    },
+    {
+      "relation": "public.operator_sessions",
+      "constraint": "operator_sessions_auth_user_id_fkey",
+      "reason": "outside read-scope capture",
+      "reference": "auth.users"
+    },
+    {
+      "relation": "public.operator_sessions",
+      "constraint": "operator_sessions_operator_id_fkey",
+      "reason": "outside read-scope capture",
+      "reference": "public.operators"
+    },
+    {
+      "relation": "public.packing_volumes",
+      "constraint": "packing_volumes_closed_by_fkey",
+      "reason": "outside read-scope capture",
+      "reference": "auth.users"
+    },
+    {
+      "relation": "public.packing_volumes",
+      "constraint": "packing_volumes_created_by_fkey",
+      "reason": "outside read-scope capture",
+      "reference": "auth.users"
+    },
+    {
+      "relation": "public.production_collection_events",
+      "constraint": "production_collection_events_operator_id_fkey",
+      "reason": "outside read-scope capture",
+      "reference": "public.operators"
+    },
+    {
+      "relation": "public.production_entries",
+      "constraint": "production_entries_created_by_fkey",
+      "reason": "outside read-scope capture",
+      "reference": "auth.users"
+    },
+    {
+      "relation": "public.production_entries",
+      "constraint": "production_entries_operator_id_fkey",
+      "reason": "outside read-scope capture",
+      "reference": "public.operators"
+    },
+    {
+      "relation": "public.production_lots",
+      "constraint": "production_lots_created_by_fkey",
+      "reason": "outside read-scope capture",
+      "reference": "auth.users"
+    },
+    {
+      "relation": "public.production_orders",
+      "constraint": "production_orders_created_by_fkey",
+      "reason": "outside read-scope capture",
+      "reference": "auth.users"
+    },
+    {
+      "relation": "public.production_pieces",
+      "constraint": "production_pieces_blocked_by_fkey",
+      "reason": "outside read-scope capture",
+      "reference": "auth.users"
+    },
+    {
+      "relation": "public.production_pieces",
+      "constraint": "production_pieces_created_by_fkey",
+      "reason": "outside read-scope capture",
+      "reference": "auth.users"
+    },
+    {
+      "relation": "public.production_pieces",
+      "constraint": "production_pieces_route_template_id_fkey",
+      "reason": "outside read-scope capture",
+      "reference": "public.route_templates"
+    },
+    {
+      "relation": "public.production_stage_readings",
+      "constraint": "production_stage_readings_operator_id_fkey",
+      "reason": "outside read-scope capture",
+      "reference": "public.operators"
+    },
+    {
+      "relation": "public.production_stage_readings",
+      "constraint": "production_stage_readings_reader_id_fkey",
+      "reason": "outside read-scope capture",
+      "reference": "public.reader_devices"
+    },
+    {
+      "relation": "public.production_stage_readings",
+      "constraint": "production_stage_readings_user_id_fkey",
+      "reason": "outside read-scope capture",
+      "reference": "auth.users"
+    },
+    {
+      "relation": "public.profiles",
+      "constraint": "profiles_id_fkey",
+      "reason": "outside read-scope capture",
+      "reference": "auth.users"
+    },
+    {
+      "relation": "public.promob_import_batches",
+      "constraint": "promob_import_batches_imported_by_fkey",
+      "reason": "outside read-scope capture",
+      "reference": "auth.users"
+    },
+    {
+      "relation": "public.promob_import_batches",
+      "constraint": "promob_import_batches_integration_id_fkey",
+      "reason": "outside read-scope capture",
+      "reference": "public.promob_integrations"
+    },
+    {
+      "relation": "public.report_schedules",
+      "constraint": "report_schedules_created_by_fkey",
+      "reason": "outside read-scope capture",
+      "reference": "auth.users"
+    },
+    {
+      "relation": "public.report_schedules",
+      "constraint": "report_schedules_telegram_destination_id_fkey",
+      "reason": "outside read-scope capture",
+      "reference": "public.telegram_destinations"
+    },
+    {
+      "relation": "public.sector_operators",
+      "constraint": "sector_operators_operator_id_fkey",
+      "reason": "outside read-scope capture",
+      "reference": "public.operators"
+    },
+    {
+      "relation": "public.system_audit_logs",
+      "constraint": "system_audit_logs_user_id_fkey",
+      "reason": "outside read-scope capture",
+      "reference": "auth.users"
+    },
+    {
+      "relation": "public.production_stage_readings",
+      "constraint": "trg_sync_replacement_trail_from_reading",
+      "reason": "industrial mutation trigger omitted in read-only fixture"
+    }
+  ],
+  "original_catalog_sha256": "d7018a305780f6e55c21e5fefd123a01db6a3e0fd8b2d215aab5697dd9414312",
+  "business_sha256": "b6e615823b3c6914f47c5b08d449bfafdb8e99ad3901672b86046975a14eb9fc",
+  "candidate_sha256": "8f4eedfdf823b0cd7fbd42e63aedd9249679f9086a21afe6b42cb239a7e98ed3",
+  "hot_path": {
+    "hot_path_sha256": "225ec4510b3e96b0a2e44b8a886fe39e797cab07632a1d823c96d1facf08ec89",
+    "read_body_md5": "5d2005243beffc8c6d708efa77b51a75",
+    "revision_body_md5": "decdfe0845c97b8a7f99f49b31333783",
+    "policy_compiled_md5": "6d033b1d4461eeb7ceaa15add2362f9c"
+  },
+  "installed_catalog_sha256": "fa99a9c21a1fa3233b982e0033ad73210411ee0c16b2e0afedf6398698867eef",
+  "truncate_catalog": [
+    "private.external_packaging_decisions",
+    "private.external_packaging_evidence",
+    "private.external_packaging_imports",
+    "private.sector_access_control",
+    "private.ws_edges",
+    "private.ws_ownership",
+    "private.ws_relations",
+    "public.cells",
+    "public.production_collection_events",
+    "public.production_entries",
+    "public.production_lot_items",
+    "public.production_lots",
+    "public.production_orders",
+    "public.production_pieces",
+    "public.production_routes",
+    "public.production_stage_readings",
+    "public.profiles",
+    "public.promob_import_batches",
+    "public.sector_cells",
+    "public.sector_profiles",
+    "public.sectors"
+  ],
+  "truncate_partition": [
+    "private.external_packaging_decisions",
+    "private.external_packaging_evidence",
+    "private.external_packaging_imports"
+  ],
+  "clusters": [
+    {
+      "engine": "native PostgreSQL17",
+      "network": "Unix socket only, TCP disabled",
+      "started": true,
+      "stopped": true,
+      "directory": "/private/tmp/leoflow-hr-postgres-real-cache-tEGcag",
+      "server_version_num": 170011
+    }
+  ],
+  "all_clusters_stopped": true
+}

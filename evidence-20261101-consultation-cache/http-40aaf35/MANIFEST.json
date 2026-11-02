@@ -1,0 +1,115 @@
+{
+  "format": "leoflow-http40-repository-evidence-v1",
+  "source_sha": "40aaf35d8f421e54f70bf712a8676e1bb53c666f",
+  "fixture_marker_sha": "1383b71f4a5514e252989b5297e505c72f7f2771",
+  "capacity_certified": false,
+  "ten_initial_slo_passed": false,
+  "archive": {
+    "filename": "leoflow-cache-http-runtime-40aaf35-20261101.tar.gz",
+    "sha256": "9bdab50f22274d32399a9539f63278d7fe4af1993c4a4134add0f810c37efaef",
+    "bytes": 272055,
+    "verified_files": 38,
+    "post_extraction_hashes_verified": true,
+    "secret_pattern_matches": 0
+  },
+  "secret_scan_passed": true,
+  "financial_usage_included": false,
+  "credentials_included": false,
+  "files": [
+    {
+      "path": "one-a.report.json",
+      "sha256": "8f3532f1575f5796f7272c85d4dc52274e9c0725de6c63f230f0767d8e9e5dec",
+      "bytes": 51146,
+      "byte_identical": true,
+      "source_label": "one-a.report.json",
+      "role": "full_exact_report_with_isolation_and_integrity"
+    },
+    {
+      "path": "one-a.postflight.json",
+      "sha256": "69c5538df7ef833d66abcdae027c3adb077bad861ce4dc321473f0b2cfc26dbf",
+      "bytes": 2375,
+      "byte_identical": true,
+      "source_label": "leoflow-cache-one-a-postflight-40aaf35.json",
+      "role": "exact_postflight_proof"
+    },
+    {
+      "path": "ten-a.report.json",
+      "sha256": "72b5bb9fa568b93b6a33f2ff3cefcd92c77d808521b98b897ace230e9a214d85",
+      "bytes": 208773,
+      "byte_identical": true,
+      "source_label": "ten-a.report.json",
+      "role": "full_exact_report_with_isolation_and_integrity"
+    },
+    {
+      "path": "ten-a.postflight.json",
+      "sha256": "1e8feabcfb2690084bc05f5fbf772160e18ce70d58133ba11c518ad81e809e00",
+      "bytes": 22455,
+      "byte_identical": true,
+      "source_label": "leoflow-cache-ten-a-postflight-40aaf35.json",
+      "role": "exact_postflight_proof"
+    },
+    {
+      "path": "one-b.report.json",
+      "sha256": "8080eec2debee36f445a3b597de26c0cfd9b1ebb02716b01cf9a5cbb3889c36f",
+      "bytes": 51132,
+      "byte_identical": true,
+      "source_label": "one-b.report.json",
+      "role": "full_exact_report_with_isolation_and_integrity"
+    },
+    {
+      "path": "one-b.postflight.json",
+      "sha256": "8378e5cefc3b20a46f0762ff7304879ff49d0f0c7103bcad2df50aecb7e5831a",
+      "bytes": 2376,
+      "byte_identical": true,
+      "source_label": "leoflow-cache-one-b-postflight-40aaf35.json",
+      "role": "exact_postflight_proof"
+    },
+    {
+      "path": "ten-a.preflight.json",
+      "sha256": "cc91445d06c08f33006606b5de13217c8e17525bc54fb9947f3f0d9cd8505690",
+      "bytes": 9645,
+      "byte_identical": true,
+      "source_label": "leoflow-cache-ten-a-preflight-40aaf35.json",
+      "role": "exact_preflight_proof"
+    },
+    {
+      "path": "one-b.preflight.json",
+      "sha256": "bf9c680ab950bc0cbb7495370d4c72223a850ae7a799fc599273f9a8b351cf93",
+      "bytes": 1227,
+      "byte_identical": true,
+      "source_label": "leoflow-cache-one-b-preflight-40aaf35.json",
+      "role": "exact_preflight_proof"
+    },
+    {
+      "path": "lower-end-idle.json",
+      "sha256": "63ef1f2deab155310502485adee30cc3a02ed3f60f46719f5724846059f50fe6",
+      "bytes": 274,
+      "byte_identical": true,
+      "source_label": "leoflow-cache-lower-end-idle-40aaf35.json",
+      "role": "exact_final_idle_snapshot"
+    },
+    {
+      "path": "upgrade-off-result.json",
+      "sha256": "0167eed77b4531ae2fd83c26b91ddb94e69145b7c59b145153ee735411fb14d0",
+      "bytes": 807,
+      "byte_identical": true,
+      "source_label": "leoflow-cache-upgrade-off-result-40aaf35.json",
+      "role": "exact_upgrade_applied_proof"
+    },
+    {
+      "path": "summary.json",
+      "sha256": "c4c7d0520b86f6e7d0f7baa6a5f0d938fc7636d8857495cb93badd67479f4ea8",
+      "bytes": 61652,
+      "byte_identical": false,
+      "source_label": "leoflow-cache-http-runtime-40aaf35-20261101.committable-summary.json",
+      "source_sha256": "0718b9c688985b694256885a3a09094c7939ad8f2d7c9d69fca0eed07e06e636",
+      "role": "derived_committable_summary_with_historical_CI_and_current_upgrade_proof"
+    },
+    {
+      "path": "README.md",
+      "sha256": "9a142ede00c81e30dbd1c8ac28ef728f6916a9a26ba862a01d6b1264b14ea4e7",
+      "bytes": 3242,
+      "role": "generated_context_and_limitations"
+    }
+  ]
+}

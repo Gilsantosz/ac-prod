@@ -6,6 +6,9 @@ import { randomUUID } from 'node:crypto';
 import {calibrateDatabaseClock,deriveCheckpointVisibility} from './leoflow-progress-visibility.mjs';
 import {createScopedReadExecutor} from './leoflow-scoped-read-executor.mjs';
 import {createPairedArrivalController} from './leoflow-paired-arrival-controller.mjs';
+import {createFactoryArrivalController} from './leoflow-factory-arrival-controller.mjs';
+import {independentActors,SHARED_MACHINE_TOPOLOGY} from './leoflow-session-topology.mjs';
+import {getConsultationReadApi,consultationReadRequest} from '../../src/lib/consultationReadApi.mjs';
 import {
   MATRIX, assertLoadTarget, assertPublicKey, assertDistinctSessions, validatePlan,assertRelativeRequest,
   arrivalSchedule, dispatchArrivals, createSession, executePlan, summarize,
@@ -15,10 +18,12 @@ import {
 const authArrivalState=new WeakMap();
 
 export function validateManifest(manifest, profile) {
+  const api=getConsultationReadApi(manifest.consultationApi);
   if(manifest.bindingRequired===true)throw new Error('Bind the template to the real staging fixtures/contracts before enabling it.');
   if(manifest.contractVersion!==1 || !/^[a-zA-Z0-9_-]{1,64}$/.test(manifest.fixtureId||'') || !/^[a-f0-9]{40}$/.test(manifest.schemaSha||''))throw new Error('A versioned synthetic fixture manifest with the installed schema SHA is required.');
   if(!manifest.accountsFile || !Array.isArray(manifest.readers) || manifest.readers.length<profile.sessions)throw new Error('Not enough independent reader accounts in the fixture manifest.');
   if(manifest.pairedArrival){
+    if(manifest.factoryArrival)throw new Error('Paired and independent factory arrivals cannot be combined.');
     const options=manifest.pairedArrival;
     if(options.version!==1||profile.pcp!==profile.csv||typeof options.receiptFile!=='string'||manifest.originalArchiveMeasured!==true)throw new Error('Paired arrivals require equal PCP/CSV actors, a private receipt journal and measured originals.');
     const arrivals=Math.ceil(profile.durationMs/profile.producerPeriodMs);
@@ -31,17 +36,42 @@ export function validateManifest(manifest, profile) {
       }
     }
   }
+  if(manifest.factoryArrival){
+    const options=manifest.factoryArrival;
+    const requested200=options.measurementProfile==='simultaneous-200-15m-v1'&&profile.sessions===200&&profile.durationMs===900000&&profile.producerPeriodMs===1800000;
+    if(options.version!==1||options.finalOracleRequired!==true||typeof options.receiptFile!=='string'||manifest.originalArchiveMeasured!==true
+      ||manifest.machineTopology!==SHARED_MACHINE_TOPOLOGY||!(profile.sessions===100&&!options.measurementProfile||requested200)||profile.pcp!==3||profile.csv!==7)throw new Error('Factory arrivals require100 machines or the explicit200-machine/15-minute single burst, including3PCP+7CSV, measured originals, a receipt journal and an independent final oracle.');
+    const arrivals=Math.ceil(profile.durationMs/profile.producerPeriodMs),csvTargets=[];
+    for(const kind of ['pcp','csv'])for(let slot=0;slot<(kind==='pcp'?3:7);slot++){
+      const actor=manifest.producers?.[kind]?.actors?.[slot];
+      if(!actor)throw new Error('Factory producer is missing.');
+      for(let sequence=0;sequence<arrivals;sequence++){
+        const r=actor.resources?.[sequence],expected=`factory-${kind==='pcp'?'p':'c'}${slot+1}-n${String(sequence+1).padStart(4,'0')}`;
+        if(!r||r.arrivalKey!==expected||!r.contextFile||!/^[a-f0-9]{64}$/.test(r.contextSha256||'')
+          ||kind==='pcp'&&(r.id||r.jobId)||kind==='csv'&&!/^[a-f0-9]{8}-[a-f0-9-]{27}$/.test(r.id||''))throw new Error('Factory sources require immutable contexts, fresh PCP admission and seeded CSV targets.');
+        if(kind==='csv'&&sequence===0)csvTargets.push(r.id);
+        if(kind==='csv'&&r.id!==actor.resources[0].id)throw new Error('Each CSV machine must update its own same seeded target.');
+      }
+    }
+    if(new Set(csvTargets).size!==7)throw new Error('Seven CSV machines require seven distinct existing targets.');
+  }
   if(!manifest.observer?.credential || !manifest.environmentProbe || !manifest.queue || !manifest.integrity?.before || !manifest.integrity?.after)throw new Error('An independent observer, staging marker, canonical queue and before/after integrity checks are required.');
   if(!Array.isArray(manifest.actions) || manifest.actions.length===0)throw new Error('Real consultation HTTP actions are required.');
   if(profile.sessions>=100&&!manifest.openingPlan)throw new Error('100+ profiles must model the real one-RPC initial consultation opening.');
-  if(manifest.openingPlan){validatePlan(manifest.openingPlan,true);if(manifest.openingPlan.steps.length!==1||manifest.openingPlan.steps[0].path!=='/rest/v1/rpc/get_order_consultation_initial_v2')throw new Error('Opening must use the real initial snapshot RPC.');}
+  if(manifest.openingPlan){validatePlan(manifest.openingPlan,true);if(manifest.openingPlan.steps.length!==1||manifest.openingPlan.steps[0].path!==`/rest/v1/rpc/${api.initial}`)throw new Error('Opening must use the selected real initial snapshot RPC.');}
   if(new Set(manifest.actions.map(action=>action.name)).size!==manifest.actions.length)throw new Error('Read action names must be unique so mandatory SLOs cannot be merged.');
-  for(const plan of manifest.actions)validatePlan(plan,true);
+  for(const plan of manifest.actions){
+    validatePlan(plan,true);
+    for(const step of plan.steps){
+      const request=consultationReadRequest(step.path);
+      if(request&&request.api!==(manifest.consultationApi??'paged-v2'))throw new Error('Consultation actions must use the selected read API consistently.');
+    }
+  }
   if(profile.sessions>=100&&!manifest.revisionPolling)throw new Error('100+ reader profiles must include the visible browser resource-revision polling traffic.');
   if(manifest.revisionPolling){
     validatePlan(manifest.revisionPolling.plan,true);
     if(!(manifest.revisionPolling.intervalMs>=4000&&manifest.revisionPolling.intervalMs<=4200))throw new Error('Visible resource revision polling cannot be disabled or slowed in a measured profile.');
-    if(manifest.revisionPolling.plan.steps.length!==1||manifest.revisionPolling.plan.steps[0].path!=='/rest/v1/rpc/get_order_consultation_revision_v2')throw new Error('Recurring consultation polling must use only the lightweight resource revision RPC.');
+    if(manifest.revisionPolling.plan.steps.length!==1||manifest.revisionPolling.plan.steps[0].path!==`/rest/v1/rpc/${api.revision}`)throw new Error('Recurring consultation polling must use only the selected lightweight resource revision RPC.');
     arrivalSchedule({...profile,revisionPollMs:manifest.revisionPolling.intervalMs,revisionPollJitterMs:manifest.revisionPolling.jitterMs??0});
   }
   const coverage=new Set([...manifest.actions,...(manifest.openingPlan?[manifest.openingPlan]:[])].flatMap(plan=>plan.steps.map(step=>readOperation(step.path,step.body))));
@@ -70,7 +100,8 @@ export function validateManifest(manifest, profile) {
       actors.push(...producer.actors.slice(0,count));
     }
   }
-  if(actors.some(actor=>!actor.credential||!actor.sectorId) || new Set(actors.map(actor=>actor.credential)).size!==actors.length)throw new Error('Reader, producer and observer credentials must be distinct.');
+  independentActors(manifest,profile);
+  if(manifest.machineTopology===SHARED_MACHINE_TOPOLOGY&&(profile.pcp||profile.csv)&&![1800000,3600000].includes(profile.producerPeriodMs))throw new Error('The factory profile requires30-minute or60-minute file arrivals per machine.');
   for(const actor of actors.filter(actor=>actor!==manifest.observer))if(!Array.isArray(actor.resources)||!actor.resources.length)throw new Error('Each actor requires scoped synthetic resources.');
   if(profile.cacheMode!=='unprimed'&&profile.cacheMode!=='client-warmed')throw new Error('Cache mode must be unprimed or client-warmed.');
   if(!['popular','distributed'].includes(profile.resourceMode))throw new Error('Invalid resource concentration profile.');
@@ -109,8 +140,7 @@ export async function runLoad({manifest,manifestPath,profile,key,confirmation,fe
   const origin=assertLoadTarget(manifest.target,confirmation);assertPublicKey(key);
   const baseDir=resolveFixturePath(manifestPath,'.');
   const credentials=await readPrivateJson(resolveFixturePath(manifestPath,manifest.accountsFile));
-  const actors=[...manifest.readers.slice(0,profile.sessions),manifest.observer,
-    ...(manifest.producers?.pcp?.actors||[]).slice(0,profile.pcp),...(manifest.producers?.csv?.actors||[]).slice(0,profile.csv)];
+  const actors=independentActors(manifest,profile);
   const authStarted=performance.now(),sessions=[];
   let reusedSessions=0;
   // Auth admission is independent of the later 100-way read burst. A matrix
@@ -144,6 +174,14 @@ export async function runLoad({manifest,manifestPath,profile,key,confirmation,fe
     arrivalController=createPairedArrivalController({fixtureId:manifest.fixtureId,parentFixture:options.parentFixture,schemaSha:manifest.schemaSha,origin,key,observerSession,scenario:options.scenario,baseDir,fetcher,maxWaitMs:options.maxWaitMs??900000,
       onReceipt:receipt=>appendFile(receiptFile,JSON.stringify(receipt)+'\n',{mode:0o600})});
     if(!(await arrivalController.registerRun()).success)throw new Error('Staging arrival run registration failed before workload.');
+  }
+  if(manifest.factoryArrival){
+    const options=manifest.factoryArrival,receiptFile=resolveFixturePath(manifestPath,options.receiptFile);
+    if(!receiptFile.startsWith('/private/tmp/'))throw new Error('Factory receipts belong in the private temporary run directory.');
+    await writeFile(receiptFile,'',{mode:0o600,flag:'wx'});
+    arrivalController=createFactoryArrivalController({fixtureId:manifest.fixtureId,parentFixture:options.parentFixture,schemaSha:manifest.schemaSha,
+      origin,key,observerSession,baseDir,fetcher,onReceipt:receipt=>appendFile(receiptFile,JSON.stringify(receipt)+'\n',{mode:0o600})});
+    if(!(await arrivalController.registerRun()).success)throw new Error('Factory run registration failed before workload.');
   }
   const observe=async(plan,before={})=>{
     const started=performance.now();
@@ -255,8 +293,11 @@ export async function runLoad({manifest,manifestPath,profile,key,confirmation,fe
   return {format:'leoflow-100-machines-load-v1',recorded_at:new Date().toISOString(),productionWrites:false,target:{classification:manifest.target.classification,project_ref:manifest.target.projectRef},
     fixture_id:manifest.fixtureId,schema_sha:manifest.schemaSha,manifest_sha256:digest(JSON.stringify(manifest)),profile:{...profile,offered_read_actions_per_second:profile.sessions*1000/profile.periodMs},
     original_archive_measured:manifest.originalArchiveMeasured??null,
-    paired_arrival_receipts:arrivalController?.receipts||[],
-    independent_authenticated_readers:profile.sessions,independent_authenticated_actors:sessions.length,auth_setup_ms:Math.round(authSetupMs),reused_independent_auth_sessions:reusedSessions,warmup,
+    paired_arrival_receipts:manifest.pairedArrival?arrivalController?.receipts||[]:[],
+    factory_arrival_receipts:manifest.factoryArrival?arrivalController?.receipts||[]:[],
+    independent_factory_oracle_required:Boolean(manifest.factoryArrival),
+    factory_admissions_blocked:arrivalController?.admissionsBlocked?.()||false,
+    independent_authenticated_readers:profile.sessions,independent_authenticated_actors:sessions.length,independent_authenticated_machines:manifest.machineTopology===SHARED_MACHINE_TOPOLOGY?profile.sessions:sessions.length-1,technical_observer_sessions:1,machine_topology:manifest.machineTopology||'distinct-producers',uploaders_within_readers:manifest.machineTopology===SHARED_MACHINE_TOPOLOGY?profile.pcp+profile.csv:0,auth_setup_ms:Math.round(authSetupMs),reused_independent_auth_sessions:reusedSessions,warmup,
     revision_polling:revisionPolling?{included:true,base_interval_ms:revisionPolling.intervalMs,jitter_ms:revisionPolling.jitterMs??0,nominal_requests_per_second:profile.sessions/(revisionPolling.intervalMs+(revisionPolling.jitterMs??0)/2)*1000,
       offered_poll_arrivals:revisionSamples.length,gated_before_initial_revision:revisionSamples.filter(s=>s.gated).length,
       eligible_poll_arrivals:eligibleRevisionSamples.filter(s=>s.started).length,dropped_poll_arrivals:revisionSamples.filter(s=>!s.started).length,
@@ -274,15 +315,16 @@ export async function runLoad({manifest,manifestPath,profile,key,confirmation,fe
       baseline:observerEvidence(baseline),final:observerEvidence(canonical)},api_profile_passed:pass&&allReceiptPhasesPassed&&(!checkpointVisibility.required||checkpointVisibility.passed),
     isolation:{before:isolationBefore,after:isolationAfter},
     checkpoint_observations:checkpointObservations,database_clock:{calibrations:clockCalibrations},api_checkpoint_visibility:checkpointVisibility,
-    minimum_profile_exercised:profile.sessions>=100&&profile.durationMs>=1800000&&profile.pcp>=4&&profile.csv>=4,
+    consultation_api:manifest.consultationApi??'paged-v2',
+    minimum_profile_exercised:profile.sessions===100&&profile.durationMs>=1800000&&profile.pcp===3&&profile.csv===7&&manifest.machineTopology===SHARED_MACHINE_TOPOLOGY&&[1800000,3600000].includes(profile.producerPeriodMs),
     capacity_certification:'NOT_CERTIFIED_BY_API_HARNESS',
     limitations:['API generator; browser rendering/interaction/long tasks/memory require desktop and 390 px browser tests during the same run.','Unprimed does not flush database/CDN caches. Client-warmed measures explicit API warm-up only.','Canonical correctness is limited to the independent assertions and seeded scopes recorded in the manifest.','No automatic retry of mutation or lost acknowledgement; recovery/fault scenarios require explicit receipt/checkpoint plans.',...(manifest.profileLimitations||[])],samples:allSamples};
 }
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href) {
   try {
-    const {values}=parseArgs({options:{manifest:{type:'string'},output:{type:'string'},sessions:{type:'string',default:'100'},matrix:{type:'string'},'duration-seconds':{type:'string',default:'1800'},pcp:{type:'string',default:'4'},csv:{type:'string',default:'4'},cache:{type:'string',default:'unprimed'},resources:{type:'string',default:'distributed'},help:{type:'boolean',default:false}}});
-    if(values.help){console.log('node tests/load/leoflow-100-machines.mjs --manifest /secure/fixture.json --output /secure/evidence.json --sessions 100 --duration-seconds 1800 --pcp 4 --csv 4 [--matrix 1,10,25,50,100,150,200] [--cache client-warmed] [--resources popular]');}
+    const {values}=parseArgs({options:{manifest:{type:'string'},output:{type:'string'},sessions:{type:'string',default:'100'},matrix:{type:'string'},'duration-seconds':{type:'string',default:'1800'},pcp:{type:'string',default:'3'},csv:{type:'string',default:'7'},cache:{type:'string',default:'unprimed'},resources:{type:'string',default:'distributed'},help:{type:'boolean',default:false}}});
+    if(values.help){console.log('node tests/load/leoflow-100-machines.mjs --manifest /secure/fixture.json --output /secure/evidence.json --sessions 100 --duration-seconds 1800 --pcp 3 --csv 7 [--matrix 1,10,25,50,100,150,200] [--cache client-warmed] [--resources popular]');}
     else {
       if(!values.manifest||!values.output)throw new Error('Explicit fixture manifest and private output paths are required.');
       const manifestPath=resolve(values.manifest),manifest=JSON.parse(await readFile(manifestPath,'utf8'));

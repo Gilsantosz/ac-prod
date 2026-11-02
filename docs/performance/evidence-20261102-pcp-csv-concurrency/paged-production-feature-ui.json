@@ -1,0 +1,135 @@
+{
+  "source_sha": "afc406536687873ab3ab1baac65feafa6941c205",
+  "project_ref": "smnsihksrhzbkhcbdjfu",
+  "production_writes": false,
+  "backend_intercepted": false,
+  "read_api": "paged-v2",
+  "tested": [
+    {
+      "width": 1280,
+      "page_errors": 0,
+      "requests": [
+        {
+          "endpoint": "profiles",
+          "status": 200
+        },
+        {
+          "endpoint": "system_settings",
+          "status": 200
+        },
+        {
+          "endpoint": "list_sectors_v1",
+          "status": 200
+        },
+        {
+          "endpoint": "get_workspace_release_v1",
+          "status": 200
+        },
+        {
+          "endpoint": "get_active_sector_context_v1",
+          "status": 200
+        },
+        {
+          "endpoint": "get_production_refresh_transport_v1",
+          "status": 200
+        },
+        {
+          "endpoint": "get_external_packaging_status_v2",
+          "status": 200
+        },
+        {
+          "endpoint": "get_order_consultation_initial_v2",
+          "status": 200
+        },
+        {
+          "endpoint": "get_external_packaging_status_v2",
+          "status": 200
+        },
+        {
+          "endpoint": "get_order_consultation_revision_v2",
+          "status": 200
+        },
+        {
+          "endpoint": "can_request_consultation_replacements_v1",
+          "status": 200
+        },
+        {
+          "endpoint": "list_order_consultation_pieces_v2",
+          "status": 200
+        },
+        {
+          "endpoint": "list_order_consultation_pieces_v2",
+          "status": 200
+        }
+      ],
+      "official_completion_visible": 990,
+      "next_page_visible": true
+    },
+    {
+      "width": 390,
+      "page_errors": 0,
+      "requests": [
+        {
+          "endpoint": "profiles",
+          "status": 200
+        },
+        {
+          "endpoint": "system_settings",
+          "status": 200
+        },
+        {
+          "endpoint": "list_sectors_v1",
+          "status": 200
+        },
+        {
+          "endpoint": "get_workspace_release_v1",
+          "status": 200
+        },
+        {
+          "endpoint": "get_active_sector_context_v1",
+          "status": 200
+        },
+        {
+          "endpoint": "get_production_refresh_transport_v1",
+          "status": 200
+        },
+        {
+          "endpoint": "get_mes_dashboard_alerts_v1",
+          "status": 200
+        },
+        {
+          "endpoint": "get_external_packaging_status_v2",
+          "status": 200
+        },
+        {
+          "endpoint": "get_order_consultation_initial_v2",
+          "status": 200
+        },
+        {
+          "endpoint": "get_order_consultation_revision_v2",
+          "status": 200
+        },
+        {
+          "endpoint": "can_request_consultation_replacements_v1",
+          "status": 200
+        },
+        {
+          "endpoint": "get_external_packaging_status_v2",
+          "status": 200
+        },
+        {
+          "endpoint": "list_order_consultation_pieces_v2",
+          "status": 200
+        },
+        {
+          "endpoint": "list_order_consultation_pieces_v2",
+          "status": 200
+        }
+      ],
+      "official_completion_visible": 990,
+      "next_page_visible": true
+    }
+  ],
+  "passed": true,
+  "browsers_closed": true
+}

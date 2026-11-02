@@ -1,0 +1,116 @@
+name: Consultation cache native regression
+on:
+  pull_request:
+    branches: [main]
+    paths: ['tests/consultation-cache/**', 'tests/durable-file-jobs/**', 'tests/hr/postgres-client.mjs', 'supabase/migrations/*consultation_cache*', 'supabase/rollbacks/*consultation_cache*', 'supabase/migrations/*pcp_csv_admission*', 'supabase/rollbacks/*pcp_csv_admission*', '.github/workflows/consultation-cache-ci.yml']
+  push:
+    branches: [main]
+    paths: ['tests/consultation-cache/**', 'tests/durable-file-jobs/**', 'tests/hr/postgres-client.mjs', 'supabase/migrations/*consultation_cache*', 'supabase/rollbacks/*consultation_cache*', 'supabase/migrations/*pcp_csv_admission*', 'supabase/rollbacks/*pcp_csv_admission*', '.github/workflows/consultation-cache-ci.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  admission-concurrency:
+    name: PCP and consultation CSV admission concurrency
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: hr_test_owner
+          POSTGRES_DB: postgres
+          POSTGRES_PASSWORD: cache-fixture-only
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U hr_test_owner -d postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v6
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: node tests/durable-file-jobs/preview-wait-postgres.mjs
+        env:
+          CI: 'true'
+          HR_TEST_PGHOST: localhost
+          HR_TEST_PGPORT: '5432'
+          HR_TEST_PGUSER: hr_test_owner
+          HR_TEST_PGDATABASE: hr_fixture
+          HR_TEST_PGPASSWORD: cache-fixture-only
+          LEOFLOW_CACHE_PROOF_OUTPUT: ${{ runner.temp }}/admission-concurrency
+          LEOFLOW_ADMISSION_PROOF_OUTPUT: ${{ runner.temp }}/admission-concurrency
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: file-admission-concurrency
+          path: ${{ runner.temp }}/admission-concurrency/
+          retention-days: 14
+  native:
+    name: Native cache ${{ matrix.suite }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [ownership, configuration, scaled, late-fill, maintenance-base, maintenance-truncate-a1, maintenance-truncate-a2, maintenance-truncate-b, maintenance-truncate-c, auxiliary, guards, guarded, unmapped, cold-waiters]
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: hr_test_owner
+          POSTGRES_DB: postgres
+          POSTGRES_PASSWORD: cache-fixture-only
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U hr_test_owner -d postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v6
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Verify fixture metadata and owned native PostgreSQL
+        run: |
+          psql --version
+          node tests/consultation-cache/build-guarded-candidate.mjs --check
+          node tests/consultation-cache/build-staging-release.mjs --check
+          node tests/consultation-cache/build-safeupdate-upgrade.mjs --check
+          node tests/consultation-cache/build-revision-policy-upgrade.mjs --check
+          node tests/consultation-cache/check-catalog.mjs
+          node tests/consultation-cache/run-all.mjs --suite '${{ matrix.suite }}'
+          if [ '${{ matrix.suite }}' = guarded ]; then node tests/consultation-cache/native-revision-policy.test.mjs; fi
+        env:
+          HR_TEST_PGHOST: localhost
+          HR_TEST_PGPORT: '5432'
+          HR_TEST_PGUSER: hr_test_owner
+          HR_TEST_PGDATABASE: hr_fixture
+          HR_TEST_PGPASSWORD: cache-fixture-only
+          LEOFLOW_CACHE_PROOF_OUTPUT: ${{ runner.temp }}/consultation-cache-${{ matrix.suite }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: consultation-cache-${{ matrix.suite }}
+          path: ${{ runner.temp }}/consultation-cache-${{ matrix.suite }}/
+          retention-days: 14
+  maintenance-coverage:
+    name: Complete maintenance coverage
+    needs: [native]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v6
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: consultation-cache-*
+          path: ${{ runner.temp }}/maintenance-coverage
+      - run: |
+          node --test tests/consultation-cache/hot-path-proof.test.mjs tests/consultation-cache/maintenance-coverage.test.mjs tests/consultation-cache/native-hot-path-coverage.test.mjs
+          node tests/consultation-cache/check-maintenance-coverage.mjs '${{ runner.temp }}/maintenance-coverage' '${{ github.sha }}'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: consultation-cache-maintenance-coverage
+          path: ${{ runner.temp }}/maintenance-coverage/maintenance-coverage.json
+          retention-days: 14

@@ -6,6 +6,7 @@ import * as machining from '../../src/lib/pieceMachining.mjs';
 import * as lifecycle from '../../src/lib/orderConsultationLifecycle.mjs';
 import * as measures from '../../src/lib/pieceMeasureSearch.mjs';
 import * as readCache from '../../src/lib/consultationIdentifierReadCache.js';
+import * as readApi from '../../src/lib/consultationReadApi.mjs';
 
 let passed=0;
 const check=async(name,fn)=>{ await fn();passed++;console.log(`PASS ${name}`); };
@@ -187,6 +188,7 @@ await service.link(async spec=>{
   else if(spec==='./orderConsultationLifecycle.mjs') exports=lifecycle;
   else if(spec==='./pieceMeasureSearch.mjs') exports=measures;
   else if(spec==='./consultationIdentifierReadCache') exports=readCache;
+  else if(spec==='./consultationReadApi.mjs') exports=readApi;
   else throw new Error(`Unexpected import ${spec}`);
   return new vm.SyntheticModule(Object.keys(exports),function(){for(const [key,value] of Object.entries(exports))this.setExport(key,value);},{context});
 });

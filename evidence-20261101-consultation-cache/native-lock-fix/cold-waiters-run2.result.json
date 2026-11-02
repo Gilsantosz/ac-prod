@@ -1,0 +1,889 @@
+{
+  "phase": "PASS",
+  "source_sha": "40aaf35d8f421e54f70bf712a8676e1bb53c666f",
+  "remote_calls": 0,
+  "production_mutations": false,
+  "capacity_claim": false,
+  "slo_claim": false,
+  "independent_machine_claim": false,
+  "technical_reader_connections": 10,
+  "distinct_reader_actor_ids": 1,
+  "checks": [
+    {
+      "id": "cold-publisher-nine-waiters",
+      "passed": true,
+      "waiters": 9,
+      "entries_before_publication": 0
+    },
+    {
+      "id": "nine-post-publication-lookups-without-target-lock",
+      "passed": true,
+      "count": 9,
+      "post_publication_without_target_lock": 9,
+      "entry_count": 1
+    },
+    {
+      "id": "parent-owned-lock-remains-exclusive",
+      "passed": true
+    },
+    {
+      "id": "different-request-miss-reacquires-exclusive-lock",
+      "passed": true
+    },
+    {
+      "id": "aborted-publisher-follower-reacquires-exclusive-lock",
+      "passed": true
+    },
+    {
+      "id": "waiter-lock-timeout-propagates-without-residue",
+      "passed": true,
+      "sqlstate": "55P03"
+    },
+    {
+      "id": "waiter-cancellation-propagates-without-residue",
+      "passed": true,
+      "sqlstate": "57014"
+    },
+    {
+      "id": "lookup-marker-error-is-not-swallowed",
+      "passed": true,
+      "sqlstate": "ZC001",
+      "before_first_lookup": true,
+      "after_real_wait_barrier": true
+    },
+    {
+      "id": "canonical-marker-error-is-not-swallowed",
+      "passed": true,
+      "sqlstate": "ZC001"
+    },
+    {
+      "id": "waiting-page-revision-change-rejects-stale-token",
+      "passed": true,
+      "sqlstate": "40001"
+    },
+    {
+      "id": "permission-denials-match-canonical",
+      "passed": true,
+      "sqlstate": "42501",
+      "before_call_view_permission": false,
+      "access_revoked_while_waiting": true
+    },
+    {
+      "id": "admission-bounds-and-business-data-preserved",
+      "passed": true,
+      "tables": 40
+    }
+  ],
+  "observations": [
+    {
+      "phase": "publisher holds target while canonical is gated",
+      "polls": 16,
+      "state": {
+        "target": [
+          {
+            "pid": 26100,
+            "mode": "ExclusiveLock",
+            "objid": 1711923629,
+            "classid": 2299608513,
+            "granted": true,
+            "objsubid": 1
+          }
+        ],
+        "gate_waits": [
+          {
+            "pid": 26100,
+            "gate": "913040101"
+          }
+        ],
+        "entries": 0
+      }
+    },
+    {
+      "phase": "nine cold waiters block on publisher target transaction lock",
+      "polls": 11,
+      "state": {
+        "target": [
+          {
+            "pid": 26100,
+            "mode": "ExclusiveLock",
+            "objid": 1711923629,
+            "classid": 2299608513,
+            "granted": true,
+            "objsubid": 1
+          },
+          {
+            "pid": 26102,
+            "mode": "ExclusiveLock",
+            "objid": 1711923629,
+            "classid": 2299608513,
+            "granted": false,
+            "objsubid": 1
+          },
+          {
+            "pid": 26104,
+            "mode": "ExclusiveLock",
+            "objid": 1711923629,
+            "classid": 2299608513,
+            "granted": false,
+            "objsubid": 1
+          },
+          {
+            "pid": 26106,
+            "mode": "ExclusiveLock",
+            "objid": 1711923629,
+            "classid": 2299608513,
+            "granted": false,
+            "objsubid": 1
+          },
+          {
+            "pid": 26108,
+            "mode": "ExclusiveLock",
+            "objid": 1711923629,
+            "classid": 2299608513,
+            "granted": false,
+            "objsubid": 1
+          },
+          {
+            "pid": 26110,
+            "mode": "ExclusiveLock",
+            "objid": 1711923629,
+            "classid": 2299608513,
+            "granted": false,
+            "objsubid": 1
+          },
+          {
+            "pid": 26112,
+            "mode": "ExclusiveLock",
+            "objid": 1711923629,
+            "classid": 2299608513,
+            "granted": false,
+            "objsubid": 1
+          },
+          {
+            "pid": 26114,
+            "mode": "ExclusiveLock",
+            "objid": 1711923629,
+            "classid": 2299608513,
+            "granted": false,
+            "objsubid": 1
+          },
+          {
+            "pid": 26116,
+            "mode": "ExclusiveLock",
+            "objid": 1711923629,
+            "classid": 2299608513,
+            "granted": false,
+            "objsubid": 1
+          },
+          {
+            "pid": 26118,
+            "mode": "ExclusiveLock",
+            "objid": 1711923629,
+            "classid": 2299608513,
+            "granted": false,
+            "objsubid": 1
+          }
+        ],
+        "gate_waits": [
+          {
+            "pid": 26100,
+            "gate": "913040101"
+          }
+        ],
+        "entries": 0
+      }
+    },
+    {
+      "phase": "nine protected non-null lookups stay open together without target lock",
+      "polls": 5,
+      "state": {
+        "target": [],
+        "gate_waits": [
+          {
+            "pid": 26102,
+            "gate": "913040201"
+          },
+          {
+            "pid": 26104,
+            "gate": "913040202"
+          },
+          {
+            "pid": 26106,
+            "gate": "913040203"
+          },
+          {
+            "pid": 26108,
+            "gate": "913040204"
+          },
+          {
+            "pid": 26110,
+            "gate": "913040205"
+          },
+          {
+            "pid": 26112,
+            "gate": "913040206"
+          },
+          {
+            "pid": 26114,
+            "gate": "913040207"
+          },
+          {
+            "pid": 26116,
+            "gate": "913040208"
+          },
+          {
+            "pid": 26118,
+            "gate": "913040209"
+          }
+        ],
+        "entries": 1
+      }
+    },
+    {
+      "phase": "target has no remaining owners or waiters",
+      "polls": 1,
+      "state": {
+        "target": [],
+        "gate_waits": [],
+        "entries": 1
+      }
+    },
+    {
+      "phase": "target has no remaining owners or waiters",
+      "polls": 1,
+      "state": {
+        "target": [],
+        "gate_waits": [],
+        "entries": 2
+      }
+    },
+    {
+      "phase": "different-request publisher gated",
+      "polls": 16,
+      "state": {
+        "target": [
+          {
+            "pid": 26100,
+            "mode": "ExclusiveLock",
+            "objid": 1711923629,
+            "classid": 2299608513,
+            "granted": true,
+            "objsubid": 1
+          }
+        ],
+        "gate_waits": [
+          {
+            "pid": 26100,
+            "gate": "913040101"
+          }
+        ],
+        "entries": 0
+      }
+    },
+    {
+      "phase": "different request waits on publisher target",
+      "polls": 7,
+      "state": {
+        "target": [
+          {
+            "pid": 26100,
+            "mode": "ExclusiveLock",
+            "objid": 1711923629,
+            "classid": 2299608513,
+            "granted": true,
+            "objsubid": 1
+          },
+          {
+            "pid": 26102,
+            "mode": "ExclusiveLock",
+            "objid": 1711923629,
+            "classid": 2299608513,
+            "granted": false,
+            "objsubid": 1
+          }
+        ],
+        "gate_waits": [
+          {
+            "pid": 26100,
+            "gate": "913040101"
+          }
+        ],
+        "entries": 0
+      }
+    },
+    {
+      "phase": "different request reacquires exclusive target for canonical fill",
+      "polls": 10,
+      "state": {
+        "target": [
+          {
+            "pid": 26102,
+            "mode": "ExclusiveLock",
+            "objid": 1711923629,
+            "classid": 2299608513,
+            "granted": true,
+            "objsubid": 1
+          }
+        ],
+        "gate_waits": [
+          {
+            "pid": 26102,
+            "gate": "913040301"
+          }
+        ],
+        "entries": 1
+      }
+    },
+    {
+      "phase": "target has no remaining owners or waiters",
+      "polls": 1,
+      "state": {
+        "target": [],
+        "gate_waits": [],
+        "entries": 2
+      }
+    },
+    {
+      "phase": "abort publisher gated",
+      "polls": 15,
+      "state": {
+        "target": [
+          {
+            "pid": 26100,
+            "mode": "ExclusiveLock",
+            "objid": 1711923629,
+            "classid": 2299608513,
+            "granted": true,
+            "objsubid": 1
+          }
+        ],
+        "gate_waits": [
+          {
+            "pid": 26100,
+            "gate": "913040101"
+          }
+        ],
+        "entries": 0
+      }
+    },
+    {
+      "phase": "abort follower waits on publisher target",
+      "polls": 6,
+      "state": {
+        "target": [
+          {
+            "pid": 26100,
+            "mode": "ExclusiveLock",
+            "objid": 1711923629,
+            "classid": 2299608513,
+            "granted": true,
+            "objsubid": 1
+          },
+          {
+            "pid": 26102,
+            "mode": "ExclusiveLock",
+            "objid": 1711923629,
+            "classid": 2299608513,
+            "granted": false,
+            "objsubid": 1
+          }
+        ],
+        "gate_waits": [
+          {
+            "pid": 26100,
+            "gate": "913040101"
+          }
+        ],
+        "entries": 0
+      }
+    },
+    {
+      "phase": "aborted publisher follower owns exclusive fill",
+      "polls": 9,
+      "state": {
+        "target": [
+          {
+            "pid": 26102,
+            "mode": "ExclusiveLock",
+            "objid": 1711923629,
+            "classid": 2299608513,
+            "granted": true,
+            "objsubid": 1
+          }
+        ],
+        "gate_waits": [
+          {
+            "pid": 26102,
+            "gate": "913040301"
+          }
+        ],
+        "entries": 0
+      }
+    },
+    {
+      "phase": "target has no remaining owners or waiters",
+      "polls": 1,
+      "state": {
+        "target": [],
+        "gate_waits": [],
+        "entries": 1
+      }
+    },
+    {
+      "phase": "waiter cancellation occurs inside target barrier",
+      "polls": 7,
+      "state": {
+        "target": [
+          {
+            "pid": 26039,
+            "mode": "ExclusiveLock",
+            "objid": 1711923629,
+            "classid": 2299608513,
+            "granted": true,
+            "objsubid": 1
+          },
+          {
+            "pid": 26106,
+            "mode": "ExclusiveLock",
+            "objid": 1711923629,
+            "classid": 2299608513,
+            "granted": false,
+            "objsubid": 1
+          }
+        ],
+        "gate_waits": [],
+        "entries": 0
+      }
+    },
+    {
+      "phase": "target has no remaining owners or waiters",
+      "polls": 1,
+      "state": {
+        "target": [],
+        "gate_waits": [],
+        "entries": 0
+      }
+    },
+    {
+      "phase": "target has no remaining owners or waiters",
+      "polls": 1,
+      "state": {
+        "target": [],
+        "gate_waits": [],
+        "entries": 0
+      }
+    },
+    {
+      "phase": "post-barrier marker publisher gated",
+      "polls": 15,
+      "state": {
+        "target": [
+          {
+            "pid": 26100,
+            "mode": "ExclusiveLock",
+            "objid": 1711923629,
+            "classid": 2299608513,
+            "granted": true,
+            "objsubid": 1
+          }
+        ],
+        "gate_waits": [
+          {
+            "pid": 26100,
+            "gate": "913040101"
+          }
+        ],
+        "entries": 0
+      }
+    },
+    {
+      "phase": "post-barrier marker waiter actually waits on target",
+      "polls": 7,
+      "state": {
+        "target": [
+          {
+            "pid": 26100,
+            "mode": "ExclusiveLock",
+            "objid": 1711923629,
+            "classid": 2299608513,
+            "granted": true,
+            "objsubid": 1
+          },
+          {
+            "pid": 26108,
+            "mode": "ExclusiveLock",
+            "objid": 1711923629,
+            "classid": 2299608513,
+            "granted": false,
+            "objsubid": 1
+          }
+        ],
+        "gate_waits": [
+          {
+            "pid": 26100,
+            "gate": "913040101"
+          }
+        ],
+        "entries": 0
+      }
+    },
+    {
+      "phase": "target has no remaining owners or waiters",
+      "polls": 1,
+      "state": {
+        "target": [],
+        "gate_waits": [],
+        "entries": 1
+      }
+    },
+    {
+      "phase": "target has no remaining owners or waiters",
+      "polls": 1,
+      "state": {
+        "target": [],
+        "gate_waits": [],
+        "entries": 0
+      }
+    },
+    {
+      "phase": "old page waits before resource revision changes",
+      "polls": 8,
+      "state": {
+        "target": [
+          {
+            "pid": 26039,
+            "mode": "ExclusiveLock",
+            "objid": 1711923629,
+            "classid": 2299608513,
+            "granted": true,
+            "objsubid": 1
+          },
+          {
+            "pid": 26110,
+            "mode": "ExclusiveLock",
+            "objid": 1711923629,
+            "classid": 2299608513,
+            "granted": false,
+            "objsubid": 1
+          }
+        ],
+        "gate_waits": [],
+        "entries": 0
+      }
+    },
+    {
+      "phase": "target has no remaining owners or waiters",
+      "polls": 1,
+      "state": {
+        "target": [],
+        "gate_waits": [],
+        "entries": 0
+      }
+    },
+    {
+      "phase": "access revocation waiter actually waits on target",
+      "polls": 7,
+      "state": {
+        "target": [
+          {
+            "pid": 26039,
+            "mode": "ExclusiveLock",
+            "objid": 1711923629,
+            "classid": 2299608513,
+            "granted": true,
+            "objsubid": 1
+          },
+          {
+            "pid": 26112,
+            "mode": "ExclusiveLock",
+            "objid": 1711923629,
+            "classid": 2299608513,
+            "granted": false,
+            "objsubid": 1
+          }
+        ],
+        "gate_waits": [],
+        "entries": 0
+      }
+    },
+    {
+      "phase": "target has no remaining owners or waiters",
+      "polls": 1,
+      "state": {
+        "target": [],
+        "gate_waits": [],
+        "entries": 0
+      }
+    },
+    {
+      "phase": "target has no remaining owners or waiters",
+      "polls": 1,
+      "state": {
+        "target": [],
+        "gate_waits": [],
+        "entries": 1
+      }
+    }
+  ],
+  "instrumentation": [
+    {
+      "helper": "private.consultation_cache_canonical_v3",
+      "change": "publisher/fill gates and controlled marker injection outside read barrier; signature, STABLE/INVOKER unchanged",
+      "original_sha256": "fbf3932bcdf39cf6d6f60f9458193da35818994a18dd883d5eeca8ba73def02e",
+      "instrumented_sha256": "605c2dfa3fb41e7c838376dd8fe91def7df801530acecb313e6e23901d27ce64"
+    },
+    {
+      "helper": "private.consultation_cache_lookup_v3",
+      "change": "same SELECT under INVOKER/RLS; waiter gate only after non-null result without target lock; controlled marker injection; SQL becomes PLpgSQL locally",
+      "original_sha256": "4f21da06512b69e1d29108374728b4be2b682854300b00a91df98cce0f46a34c",
+      "instrumented_sha256": "43136b1c94f394daa0e0828190372e2675e0f2dc761cdf982b2ad84ea33b7788"
+    }
+  ],
+  "limitations": [
+    "Ten local technical connections use the same synthetic actor; this is not ten independent machines.",
+    "Deterministic lock gates alter wall-clock timing; there is no SLO or capacity claim.",
+    "Only lookup/canonical helpers are instrumented locally. The three hot-path fragments remain exact.",
+    "This is one native synthetic read fixture; complete industrial write parity is not claimed."
+  ],
+  "worktree_dirty": true,
+  "builder_sha256": "4c736322087dc4194beab062485346bd782bd700c4cdb9b0ffe38a1db3d85a85",
+  "remote": "https://github.com/Gilsantosz/ac-prod.git",
+  "source_input_manifest_sha256": "236c9d526ece4500cf9b7b3e96683d4397dadf3b138b69bd5274d414826fac62",
+  "target_lock": {
+    "key": "-8570000715059437139",
+    "classid": "2299608513",
+    "objid": "1711923629",
+    "objsubid": 1
+  },
+  "original_guarded_candidate_sha256": "acba409a6d7322f1212589e0e2c8e060e6fb37c9dd65514e96094cae621f2e71",
+  "instrumented_candidate_sha256": "5551c590a6fcb464fd615557ddd475441575ccdfa6378536f8052dbc0173c7bc",
+  "hot_path": {
+    "hot_path_sha256": "225ec4510b3e96b0a2e44b8a886fe39e797cab07632a1d823c96d1facf08ec89",
+    "read_body_md5": "5d2005243beffc8c6d708efa77b51a75",
+    "revision_body_md5": "decdfe0845c97b8a7f99f49b31333783",
+    "policy_compiled_md5": "6d033b1d4461eeb7ceaa15add2362f9c"
+  },
+  "core_fragments_before": {
+    "read_body_md5": "5d2005243beffc8c6d708efa77b51a75",
+    "revision_body_md5": "decdfe0845c97b8a7f99f49b31333783",
+    "policy_compiled_md5": "6d033b1d4461eeb7ceaa15add2362f9c"
+  },
+  "business_before": {
+    "tables": {
+      "private.external_packaging_decisions": "d751713988987e9331980363e24189ce",
+      "private.external_packaging_evidence": "d751713988987e9331980363e24189ce",
+      "private.external_packaging_imports": "d751713988987e9331980363e24189ce",
+      "private.file_job_context_v1": "d751713988987e9331980363e24189ce",
+      "private.file_job_contract_journal_v1": "d751713988987e9331980363e24189ce",
+      "private.file_job_function_journal_v1": "d751713988987e9331980363e24189ce",
+      "private.file_job_parts_v1": "d751713988987e9331980363e24189ce",
+      "private.file_job_settings_v1": "d751713988987e9331980363e24189ce",
+      "private.file_jobs_v1": "d751713988987e9331980363e24189ce",
+      "private.sector_access_control": "c97ffa52184040848bd79b979204718b",
+      "private.ws_edges": "5098c853f0c2aa16ea5dce009b206dbd",
+      "private.ws_ownership": "903e1af77c5448e90ac69d80ffaca635",
+      "private.ws_relations": "3d56cc88f309ab69c0ff30f1555e76cd",
+      "public.alert_logs": "d751713988987e9331980363e24189ce",
+      "public.cells": "f509d07269edb767be546f3f4e538617",
+      "public.customer_covers": "d751713988987e9331980363e24189ce",
+      "public.lot_items": "d751713988987e9331980363e24189ce",
+      "public.occurrences": "d751713988987e9331980363e24189ce",
+      "public.operator_sessions": "d751713988987e9331980363e24189ce",
+      "public.packing_volumes": "d751713988987e9331980363e24189ce",
+      "public.production_collection_events": "d751713988987e9331980363e24189ce",
+      "public.production_entries": "d751713988987e9331980363e24189ce",
+      "public.production_lot_items": "d751713988987e9331980363e24189ce",
+      "public.production_lots": "741dedc366f1f350aa7d0274dad60ea5",
+      "public.production_machines": "d751713988987e9331980363e24189ce",
+      "public.production_order_items": "d751713988987e9331980363e24189ce",
+      "public.production_orders": "44bbe59a2d992a87a04158cd7ddbe5b7",
+      "public.production_pieces": "efa459db154ccdc14d2f1f2965f7a3aa",
+      "public.production_routes": "d751713988987e9331980363e24189ce",
+      "public.production_stage_readings": "d751713988987e9331980363e24189ce",
+      "public.production_tags": "d751713988987e9331980363e24189ce",
+      "public.profiles": "315e94c1d5aff7f112da4923a266ced9",
+      "public.promob_import_batches": "ae69e9a03f87857845cc0def23815bda",
+      "public.report_schedules": "d751713988987e9331980363e24189ce",
+      "public.routing_steps": "d751713988987e9331980363e24189ce",
+      "public.sector_cells": "bec28695779e452135713c1ca4db6e3e",
+      "public.sector_operators": "d751713988987e9331980363e24189ce",
+      "public.sector_profiles": "99b90f5263e55c675038d72a895343cd",
+      "public.sectors": "88b64a1cbb64aa1507d63496853b6ad1",
+      "public.system_audit_logs": "d751713988987e9331980363e24189ce"
+    },
+    "sha256": "e67cb08e46e5c65742e331f2ea53903c0b4cc856914bd5bc1e1d4fdb653b2e11"
+  },
+  "observer": "hr_test_owner native fixture transport, used only to inspect pg_locks/derived entry counts",
+  "readers": [
+    {
+      "slot": 0,
+      "role": "publisher",
+      "gate": "913040101",
+      "pid": 26100
+    },
+    {
+      "slot": 1,
+      "role": "waiter",
+      "gate": "913040201",
+      "pid": 26102
+    },
+    {
+      "slot": 2,
+      "role": "waiter",
+      "gate": "913040202",
+      "pid": 26104
+    },
+    {
+      "slot": 3,
+      "role": "waiter",
+      "gate": "913040203",
+      "pid": 26106
+    },
+    {
+      "slot": 4,
+      "role": "waiter",
+      "gate": "913040204",
+      "pid": 26108
+    },
+    {
+      "slot": 5,
+      "role": "waiter",
+      "gate": "913040205",
+      "pid": 26110
+    },
+    {
+      "slot": 6,
+      "role": "waiter",
+      "gate": "913040206",
+      "pid": 26112
+    },
+    {
+      "slot": 7,
+      "role": "waiter",
+      "gate": "913040207",
+      "pid": 26114
+    },
+    {
+      "slot": 8,
+      "role": "waiter",
+      "gate": "913040208",
+      "pid": 26116
+    },
+    {
+      "slot": 9,
+      "role": "waiter",
+      "gate": "913040209",
+      "pid": 26118
+    }
+  ],
+  "synthetic_actor_id": "30000000-0000-4000-8000-000000000001",
+  "synthetic_sector_id": "30000000-0000-4000-8000-000000000005",
+  "synthetic_target_id": "30000000-0000-4000-8000-000000000009",
+  "cold_waiters": {
+    "count": 9,
+    "post_publication_without_target_lock": 9,
+    "entry_count": 1
+  },
+  "bounds": {
+    "bytes": 3828,
+    "slots": 1,
+    "entries": 1,
+    "last_slot": 0,
+    "first_slot": 0,
+    "largest_payload": 3828
+  },
+  "core_fragments_after": {
+    "read_body_md5": "5d2005243beffc8c6d708efa77b51a75",
+    "revision_body_md5": "decdfe0845c97b8a7f99f49b31333783",
+    "policy_compiled_md5": "6d033b1d4461eeb7ceaa15add2362f9c"
+  },
+  "business_after": {
+    "tables": {
+      "private.external_packaging_decisions": "d751713988987e9331980363e24189ce",
+      "private.external_packaging_evidence": "d751713988987e9331980363e24189ce",
+      "private.external_packaging_imports": "d751713988987e9331980363e24189ce",
+      "private.file_job_context_v1": "d751713988987e9331980363e24189ce",
+      "private.file_job_contract_journal_v1": "d751713988987e9331980363e24189ce",
+      "private.file_job_function_journal_v1": "d751713988987e9331980363e24189ce",
+      "private.file_job_parts_v1": "d751713988987e9331980363e24189ce",
+      "private.file_job_settings_v1": "d751713988987e9331980363e24189ce",
+      "private.file_jobs_v1": "d751713988987e9331980363e24189ce",
+      "private.sector_access_control": "c97ffa52184040848bd79b979204718b",
+      "private.ws_edges": "5098c853f0c2aa16ea5dce009b206dbd",
+      "private.ws_ownership": "903e1af77c5448e90ac69d80ffaca635",
+      "private.ws_relations": "3d56cc88f309ab69c0ff30f1555e76cd",
+      "public.alert_logs": "d751713988987e9331980363e24189ce",
+      "public.cells": "f509d07269edb767be546f3f4e538617",
+      "public.customer_covers": "d751713988987e9331980363e24189ce",
+      "public.lot_items": "d751713988987e9331980363e24189ce",
+      "public.occurrences": "d751713988987e9331980363e24189ce",
+      "public.operator_sessions": "d751713988987e9331980363e24189ce",
+      "public.packing_volumes": "d751713988987e9331980363e24189ce",
+      "public.production_collection_events": "d751713988987e9331980363e24189ce",
+      "public.production_entries": "d751713988987e9331980363e24189ce",
+      "public.production_lot_items": "d751713988987e9331980363e24189ce",
+      "public.production_lots": "741dedc366f1f350aa7d0274dad60ea5",
+      "public.production_machines": "d751713988987e9331980363e24189ce",
+      "public.production_order_items": "d751713988987e9331980363e24189ce",
+      "public.production_orders": "44bbe59a2d992a87a04158cd7ddbe5b7",
+      "public.production_pieces": "efa459db154ccdc14d2f1f2965f7a3aa",
+      "public.production_routes": "d751713988987e9331980363e24189ce",
+      "public.production_stage_readings": "d751713988987e9331980363e24189ce",
+      "public.production_tags": "d751713988987e9331980363e24189ce",
+      "public.profiles": "315e94c1d5aff7f112da4923a266ced9",
+      "public.promob_import_batches": "ae69e9a03f87857845cc0def23815bda",
+      "public.report_schedules": "d751713988987e9331980363e24189ce",
+      "public.routing_steps": "d751713988987e9331980363e24189ce",
+      "public.sector_cells": "bec28695779e452135713c1ca4db6e3e",
+      "public.sector_operators": "d751713988987e9331980363e24189ce",
+      "public.sector_profiles": "99b90f5263e55c675038d72a895343cd",
+      "public.sectors": "88b64a1cbb64aa1507d63496853b6ad1",
+      "public.system_audit_logs": "d751713988987e9331980363e24189ce"
+    },
+    "sha256": "e67cb08e46e5c65742e331f2ea53903c0b4cc856914bd5bc1e1d4fdb653b2e11"
+  },
+  "same_actor_exact_dto_results": 10,
+  "role_parity": [
+    {
+      "role_count": 34,
+      "membership_count": 28,
+      "membership_options_parity": true,
+      "effective_authenticated_roles": [
+        "authenticated"
+      ],
+      "postgres": {
+        "name": "postgres",
+        "login": true,
+        "super": false,
+        "inherit": true,
+        "create_db": true,
+        "bypass_rls": true,
+        "create_role": true
+      },
+      "authenticated": {
+        "name": "authenticated",
+        "login": false,
+        "super": false,
+        "inherit": true,
+        "create_db": false,
+        "bypass_rls": false,
+        "create_role": false
+      },
+      "database_owner": "postgres",
+      "postgres_public_create": true,
+      "authenticated_public_create": false,
+      "parity": true
+    }
+  ],
+  "clusters": [
+    {
+      "engine": "native PostgreSQL17",
+      "network": "Unix socket only, TCP disabled",
+      "started": true,
+      "stopped": true,
+      "directory": "/private/tmp/leoflow-hr-postgres-real-cache-KCJD4V",
+      "server_version_num": 170011
+    }
+  ],
+  "all_clusters_stopped": true
+}

@@ -1,0 +1,144 @@
+{
+  "source_sha": "71d50825c1f38d552597744dd39880feb7e4b11f",
+  "all_official_workflows_passed": true,
+  "expected_workflows": [
+    "Branding and export browser regression",
+    "Collection teams and production ranking",
+    "Conciliação externa de embalagem",
+    "Consulta de lotes e acesso rápido",
+    "Consultation cache native regression",
+    "Deploy AC.Prod2 — contrato banco/front no mesmo release",
+    "Encerramento administrativo de lotes",
+    "MES alerts dashboard interaction",
+    "Mobile consultation, saved labels and manual reports",
+    "PCP deletion and official completion metrics",
+    "Replacement and quality closure regression",
+    "Security Checks",
+    "Selected sector isolation",
+    "Telegram reports CI",
+    "Validate replacement flow"
+  ],
+  "workflows": [
+    {
+      "conclusion": "success",
+      "databaseId": 41363779482,
+      "event": "pull_request",
+      "headSha": "71d50825c1f38d552597744dd39880feb7e4b11f",
+      "name": "Branding and export browser regression",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "databaseId": 41363779481,
+      "event": "pull_request",
+      "headSha": "71d50825c1f38d552597744dd39880feb7e4b11f",
+      "name": "Collection teams and production ranking",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "databaseId": 41363779579,
+      "event": "pull_request",
+      "headSha": "71d50825c1f38d552597744dd39880feb7e4b11f",
+      "name": "Conciliação externa de embalagem",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "databaseId": 41363779492,
+      "event": "pull_request",
+      "headSha": "71d50825c1f38d552597744dd39880feb7e4b11f",
+      "name": "Consulta de lotes e acesso rápido",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "databaseId": 41363779527,
+      "event": "pull_request",
+      "headSha": "71d50825c1f38d552597744dd39880feb7e4b11f",
+      "name": "Consultation cache native regression",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "databaseId": 41363779499,
+      "event": "pull_request",
+      "headSha": "71d50825c1f38d552597744dd39880feb7e4b11f",
+      "name": "Deploy AC.Prod2 — contrato banco/front no mesmo release",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "databaseId": 41363779484,
+      "event": "pull_request",
+      "headSha": "71d50825c1f38d552597744dd39880feb7e4b11f",
+      "name": "Encerramento administrativo de lotes",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "databaseId": 41363779518,
+      "event": "pull_request",
+      "headSha": "71d50825c1f38d552597744dd39880feb7e4b11f",
+      "name": "MES alerts dashboard interaction",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "databaseId": 41363779568,
+      "event": "pull_request",
+      "headSha": "71d50825c1f38d552597744dd39880feb7e4b11f",
+      "name": "Mobile consultation, saved labels and manual reports",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "databaseId": 41363779486,
+      "event": "pull_request",
+      "headSha": "71d50825c1f38d552597744dd39880feb7e4b11f",
+      "name": "PCP deletion and official completion metrics",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "databaseId": 41363779480,
+      "event": "pull_request",
+      "headSha": "71d50825c1f38d552597744dd39880feb7e4b11f",
+      "name": "Replacement and quality closure regression",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "databaseId": 41363779477,
+      "event": "pull_request",
+      "headSha": "71d50825c1f38d552597744dd39880feb7e4b11f",
+      "name": "Security Checks",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "databaseId": 41363779585,
+      "event": "pull_request",
+      "headSha": "71d50825c1f38d552597744dd39880feb7e4b11f",
+      "name": "Selected sector isolation",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "databaseId": 41363779504,
+      "event": "pull_request",
+      "headSha": "71d50825c1f38d552597744dd39880feb7e4b11f",
+      "name": "Telegram reports CI",
+      "status": "completed"
+    },
+    {
+      "conclusion": "success",
+      "databaseId": 41363779495,
+      "event": "pull_request",
+      "headSha": "71d50825c1f38d552597744dd39880feb7e4b11f",
+      "name": "Validate replacement flow",
+      "status": "completed"
+    }
+  ],
+  "verified_at": "2026-11-02T00:04:37.391Z"
+}

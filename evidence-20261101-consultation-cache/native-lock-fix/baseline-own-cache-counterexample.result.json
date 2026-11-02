@@ -1,0 +1,227 @@
+{
+  "phase": "REPRODUCED",
+  "source_sha": "40aaf35d8f421e54f70bf712a8676e1bb53c666f",
+  "remote_calls": 0,
+  "production_mutations": false,
+  "capacity_claim": false,
+  "industrial_write_equivalence": false,
+  "observations": [
+    {
+      "phase": "baseline-denied",
+      "actor_kind": "active-sector-member-without-consultation-permission",
+      "canonical": {
+        "ok": false,
+        "code": "42501",
+        "message": "ERROR:  ORDER_CONSULTATION_ACCESS_DENIED"
+      },
+      "cached": {
+        "ok": false,
+        "code": "42501",
+        "message": "ERROR:  ORDER_CONSULTATION_ACCESS_DENIED"
+      }
+    },
+    {
+      "phase": "drift-probe",
+      "drift": "cache-policy-true",
+      "actor_kind": "active-sector-member-without-consultation-permission",
+      "identity": {
+        "actor": "30000000-0000-4000-8000-000000000002",
+        "scope": null,
+        "proven": false,
+        "sector": "30000000-0000-4000-8000-000000000005",
+        "current_user": "authenticated",
+        "session_user": "authenticator",
+        "target_eligible": true,
+        "cache_rls_active": true
+      },
+      "canonical": {
+        "ok": false,
+        "code": "42501",
+        "message": "ERROR:  ORDER_CONSULTATION_ACCESS_DENIED"
+      },
+      "cached": {
+        "ok": true,
+        "found": true,
+        "contains_piece": true,
+        "dto_sha256": "a9cc0ea581efb681707a60b82b86cdf3bf5b12641e66ea0cbdc18632c357611e",
+        "bytes": 3647,
+        "revision": "0.1.1.01093ded4b181e7681830f145f64fc8a"
+      },
+      "unauthorized_cached_dto_reproduced": true
+    },
+    {
+      "phase": "drift-probe",
+      "drift": "cache-rls-off",
+      "actor_kind": "active-sector-member-without-consultation-permission",
+      "identity": {
+        "actor": "30000000-0000-4000-8000-000000000002",
+        "scope": null,
+        "proven": false,
+        "sector": "30000000-0000-4000-8000-000000000005",
+        "current_user": "authenticated",
+        "session_user": "authenticator",
+        "target_eligible": true,
+        "cache_rls_active": false
+      },
+      "canonical": {
+        "ok": false,
+        "code": "42501",
+        "message": "ERROR:  ORDER_CONSULTATION_ACCESS_DENIED"
+      },
+      "cached": {
+        "ok": true,
+        "found": true,
+        "contains_piece": true,
+        "dto_sha256": "a9cc0ea581efb681707a60b82b86cdf3bf5b12641e66ea0cbdc18632c357611e",
+        "bytes": 3647,
+        "revision": "0.1.1.01093ded4b181e7681830f145f64fc8a"
+      },
+      "unauthorized_cached_dto_reproduced": true
+    }
+  ],
+  "repository": "https://github.com/Gilsantosz/ac-prod.git",
+  "guarded_candidate_sha256": "8384484d9cdf556481cc8bb930d1d4b5ace9c550b9eaa954672673887457dd4c",
+  "installed_hot_path": {
+    "hot_path_sha256": "636795c9b8e3470ef14d2d81ffbd456016688abc1e09cdab816db86cf3388090",
+    "read_body_md5": "e49dba5cd42840f40678eaf7858bca0e",
+    "revision_body_md5": "decdfe0845c97b8a7f99f49b31333783",
+    "policy_compiled_md5": "6d033b1d4461eeb7ceaa15add2362f9c"
+  },
+  "business_before": {
+    "tables": {
+      "private.external_packaging_decisions": "d751713988987e9331980363e24189ce",
+      "private.external_packaging_evidence": "d751713988987e9331980363e24189ce",
+      "private.external_packaging_imports": "d751713988987e9331980363e24189ce",
+      "private.file_job_context_v1": "d751713988987e9331980363e24189ce",
+      "private.file_job_contract_journal_v1": "d751713988987e9331980363e24189ce",
+      "private.file_job_function_journal_v1": "d751713988987e9331980363e24189ce",
+      "private.file_job_parts_v1": "d751713988987e9331980363e24189ce",
+      "private.file_job_settings_v1": "d751713988987e9331980363e24189ce",
+      "private.file_jobs_v1": "d751713988987e9331980363e24189ce",
+      "private.sector_access_control": "c97ffa52184040848bd79b979204718b",
+      "private.ws_edges": "5098c853f0c2aa16ea5dce009b206dbd",
+      "private.ws_ownership": "7a94a252aef6c9f9e20f5a7d96893207",
+      "private.ws_relations": "3d56cc88f309ab69c0ff30f1555e76cd",
+      "public.alert_logs": "d751713988987e9331980363e24189ce",
+      "public.cells": "8e7e7475cb40e5aae7bc66f816b66316",
+      "public.customer_covers": "d751713988987e9331980363e24189ce",
+      "public.lot_items": "d751713988987e9331980363e24189ce",
+      "public.occurrences": "d751713988987e9331980363e24189ce",
+      "public.operator_sessions": "d751713988987e9331980363e24189ce",
+      "public.packing_volumes": "d751713988987e9331980363e24189ce",
+      "public.production_collection_events": "d751713988987e9331980363e24189ce",
+      "public.production_entries": "d751713988987e9331980363e24189ce",
+      "public.production_lot_items": "d751713988987e9331980363e24189ce",
+      "public.production_lots": "23e8c5a352d5323d02acfae06d080a72",
+      "public.production_machines": "d751713988987e9331980363e24189ce",
+      "public.production_order_items": "d751713988987e9331980363e24189ce",
+      "public.production_orders": "742bf91a8f0b583e3a125b91f87de29c",
+      "public.production_pieces": "008c6b4eb55e971c09396dd792daa8f9",
+      "public.production_routes": "d751713988987e9331980363e24189ce",
+      "public.production_stage_readings": "d751713988987e9331980363e24189ce",
+      "public.production_tags": "d751713988987e9331980363e24189ce",
+      "public.profiles": "44d052a6bf7203a359b0146a01506a10",
+      "public.promob_import_batches": "b8eccdd5e7e6b3cfc2e47c5c8c1812a0",
+      "public.report_schedules": "d751713988987e9331980363e24189ce",
+      "public.routing_steps": "d751713988987e9331980363e24189ce",
+      "public.sector_cells": "bec28695779e452135713c1ca4db6e3e",
+      "public.sector_operators": "d751713988987e9331980363e24189ce",
+      "public.sector_profiles": "99b90f5263e55c675038d72a895343cd",
+      "public.sectors": "8f9934575224aab6d07324dfbf4efd8c",
+      "public.system_audit_logs": "d751713988987e9331980363e24189ce"
+    },
+    "sha256": "f400a46d659f219281f5eea1564653faef0c5a0a3028ffcf9262bea87b032062"
+  },
+  "business_after": {
+    "tables": {
+      "private.external_packaging_decisions": "d751713988987e9331980363e24189ce",
+      "private.external_packaging_evidence": "d751713988987e9331980363e24189ce",
+      "private.external_packaging_imports": "d751713988987e9331980363e24189ce",
+      "private.file_job_context_v1": "d751713988987e9331980363e24189ce",
+      "private.file_job_contract_journal_v1": "d751713988987e9331980363e24189ce",
+      "private.file_job_function_journal_v1": "d751713988987e9331980363e24189ce",
+      "private.file_job_parts_v1": "d751713988987e9331980363e24189ce",
+      "private.file_job_settings_v1": "d751713988987e9331980363e24189ce",
+      "private.file_jobs_v1": "d751713988987e9331980363e24189ce",
+      "private.sector_access_control": "c97ffa52184040848bd79b979204718b",
+      "private.ws_edges": "5098c853f0c2aa16ea5dce009b206dbd",
+      "private.ws_ownership": "7a94a252aef6c9f9e20f5a7d96893207",
+      "private.ws_relations": "3d56cc88f309ab69c0ff30f1555e76cd",
+      "public.alert_logs": "d751713988987e9331980363e24189ce",
+      "public.cells": "8e7e7475cb40e5aae7bc66f816b66316",
+      "public.customer_covers": "d751713988987e9331980363e24189ce",
+      "public.lot_items": "d751713988987e9331980363e24189ce",
+      "public.occurrences": "d751713988987e9331980363e24189ce",
+      "public.operator_sessions": "d751713988987e9331980363e24189ce",
+      "public.packing_volumes": "d751713988987e9331980363e24189ce",
+      "public.production_collection_events": "d751713988987e9331980363e24189ce",
+      "public.production_entries": "d751713988987e9331980363e24189ce",
+      "public.production_lot_items": "d751713988987e9331980363e24189ce",
+      "public.production_lots": "23e8c5a352d5323d02acfae06d080a72",
+      "public.production_machines": "d751713988987e9331980363e24189ce",
+      "public.production_order_items": "d751713988987e9331980363e24189ce",
+      "public.production_orders": "742bf91a8f0b583e3a125b91f87de29c",
+      "public.production_pieces": "008c6b4eb55e971c09396dd792daa8f9",
+      "public.production_routes": "d751713988987e9331980363e24189ce",
+      "public.production_stage_readings": "d751713988987e9331980363e24189ce",
+      "public.production_tags": "d751713988987e9331980363e24189ce",
+      "public.profiles": "44d052a6bf7203a359b0146a01506a10",
+      "public.promob_import_batches": "b8eccdd5e7e6b3cfc2e47c5c8c1812a0",
+      "public.report_schedules": "d751713988987e9331980363e24189ce",
+      "public.routing_steps": "d751713988987e9331980363e24189ce",
+      "public.sector_cells": "bec28695779e452135713c1ca4db6e3e",
+      "public.sector_operators": "d751713988987e9331980363e24189ce",
+      "public.sector_profiles": "99b90f5263e55c675038d72a895343cd",
+      "public.sectors": "8f9934575224aab6d07324dfbf4efd8c",
+      "public.system_audit_logs": "d751713988987e9331980363e24189ce"
+    },
+    "sha256": "f400a46d659f219281f5eea1564653faef0c5a0a3028ffcf9262bea87b032062"
+  },
+  "role_parity": [
+    {
+      "role_count": 34,
+      "membership_count": 28,
+      "membership_options_parity": true,
+      "effective_authenticated_roles": [
+        "authenticated"
+      ],
+      "postgres": {
+        "name": "postgres",
+        "login": true,
+        "super": false,
+        "inherit": true,
+        "create_db": true,
+        "bypass_rls": true,
+        "create_role": true
+      },
+      "authenticated": {
+        "name": "authenticated",
+        "login": false,
+        "super": false,
+        "inherit": true,
+        "create_db": false,
+        "bypass_rls": false,
+        "create_role": false
+      },
+      "database_owner": "postgres",
+      "postgres_public_create": true,
+      "authenticated_public_create": false,
+      "parity": true
+    }
+  ],
+  "baseline_entries": 1,
+  "entries_after": 1,
+  "proven_restored": true,
+  "reproduced_cases": 2,
+  "clusters": [
+    {
+      "engine": "native PostgreSQL17",
+      "network": "Unix socket only, TCP disabled",
+      "started": true,
+      "stopped": true,
+      "directory": "/private/tmp/leoflow-hr-postgres-real-cache-Dr9tMD",
+      "server_version_num": 170011
+    }
+  ],
+  "all_clusters_stopped": true
+}

@@ -1,0 +1,180 @@
+{
+  "phase": "PASS",
+  "remote_calls": 0,
+  "capacity_claim": false,
+  "industrial_write_equivalence": false,
+  "checks": [
+    {
+      "case": "legacy-unterminated-install-fails-whole-wire-parse",
+      "status": "PASS",
+      "transport": "single server command / SPI whole package",
+      "package_sha256": "49d8dca4e9bdc4c767334e8b7e96e3be7c940dead2a4927458ff6c8a4a7be08b",
+      "sqlstate": "42601",
+      "expected_guard": null,
+      "catalog_unchanged": true
+    },
+    {
+      "case": "legacy-unterminated-rollback-fails-whole-wire-parse",
+      "status": "PASS",
+      "transport": "single server command / SPI whole package",
+      "package_sha256": "8c3d0357fb6e1854e1c868b01d494160a236a52833eac35cda731e4f039c03af",
+      "sqlstate": "42601",
+      "expected_guard": null,
+      "catalog_unchanged": true
+    },
+    {
+      "case": "legacy-unterminated-roundtrip-fails-whole-wire-parse",
+      "status": "PASS",
+      "transport": "single server command / SPI whole package",
+      "package_sha256": "2dd20d8f98ae66d72ee3c0f96b5ec0526d385b0a9bf0fea77b6d92cda562f27c",
+      "sqlstate": "42601",
+      "expected_guard": null,
+      "catalog_unchanged": true
+    },
+    {
+      "case": "complete-installer-rejects-partial-native-schema-before-DDL",
+      "status": "PASS",
+      "transport": "single server command / SPI whole package",
+      "package_sha256": "f371175b3b6c6364117a8ff064bd6ec370a2d9ee42608cc11d3e54964678af21",
+      "sqlstate": "55000",
+      "expected_guard": "CONSULTATION_CACHE_RELATION_BASELINE_DRIFT",
+      "catalog_unchanged": true
+    },
+    {
+      "case": "complete-rollback-parses-before-full-schema-guard",
+      "status": "PASS",
+      "transport": "single server command / SPI whole package",
+      "package_sha256": "418e9816a60e67a349310765a094453e91de18c418e524d6d6d3d5f51c4d671c",
+      "sqlstate": "55000",
+      "expected_guard": "CONSULTATION_CACHE_POST_RELATION_DRIFT",
+      "catalog_unchanged": true
+    },
+    {
+      "case": "complete-roundtrip-parses-before-full-schema-guard",
+      "status": "PASS",
+      "transport": "single server command / SPI whole package",
+      "package_sha256": "30f9a6f18c6ed23ba188f7ee368b0db5efa4760d33c5f677c884923b159f027b",
+      "sqlstate": "55000",
+      "expected_guard": "CONSULTATION_CACHE_RELATION_BASELINE_DRIFT",
+      "catalog_unchanged": true
+    },
+    {
+      "case": "compiled27-functions-match-full-manifest",
+      "status": "PASS"
+    },
+    {
+      "case": "all84-invalidation-and2-entry-triggers-match-manifest",
+      "status": "PASS"
+    },
+    {
+      "case": "installation-is-sealed-with-flags-off",
+      "status": "PASS"
+    },
+    {
+      "case": "sealed-cold-warm-all4-dtos-2actors-equal",
+      "status": "PASS"
+    },
+    {
+      "case": "authorization-function-body-rejects-owner-rearm-and-rolls-back",
+      "status": "PASS"
+    },
+    {
+      "case": "function-search-path-rejects-owner-rearm-and-rolls-back",
+      "status": "PASS"
+    },
+    {
+      "case": "production-rls-off-rejects-owner-rearm-and-rolls-back",
+      "status": "PASS"
+    },
+    {
+      "case": "payload-update-grant-rejects-owner-rearm-and-rolls-back",
+      "status": "PASS"
+    },
+    {
+      "case": "cache-trigger-disabled-rejects-owner-rearm-and-rolls-back",
+      "status": "PASS"
+    },
+    {
+      "case": "unexpected-trigger-rejects-owner-rearm-and-rolls-back",
+      "status": "PASS"
+    },
+    {
+      "case": "semantic-helper-replaced-rejects-owner-rearm-and-rolls-back",
+      "status": "PASS"
+    },
+    {
+      "case": "missing-trusted-seal-rejects-owner-rearm-and-rolls-back",
+      "status": "PASS"
+    },
+    {
+      "case": "identical-function-recreate-rearms-only-same-semantics",
+      "status": "PASS"
+    },
+    {
+      "case": "identical-trigger-restore-rearms-only-same-semantics",
+      "status": "PASS"
+    },
+    {
+      "case": "ANALYZE private.consultation_cache_entries_v3",
+      "status": "PASS"
+    },
+    {
+      "case": "VACUUM private.consultation_cache_entries_v3",
+      "status": "PASS"
+    }
+  ],
+  "guarded_candidate_sha256": "fb10be24c05d21b1f8674b73c3d78edd72af2151b4b2671731adfa589edf8ac3",
+  "role_parity": [
+    {
+      "role_count": 34,
+      "membership_count": 28,
+      "membership_options_parity": true,
+      "effective_authenticated_roles": [
+        "authenticated"
+      ],
+      "postgres": {
+        "name": "postgres",
+        "login": true,
+        "super": false,
+        "inherit": true,
+        "create_db": true,
+        "bypass_rls": true,
+        "create_role": true
+      },
+      "authenticated": {
+        "name": "authenticated",
+        "login": false,
+        "super": false,
+        "inherit": true,
+        "create_db": false,
+        "bypass_rls": false,
+        "create_role": false
+      },
+      "database_owner": "postgres",
+      "postgres_public_create": true,
+      "authenticated_public_create": false,
+      "parity": true
+    }
+  ],
+  "clusters": [
+    {
+      "engine": "native PostgreSQL17",
+      "network": "Unix socket only, TCP disabled",
+      "started": true,
+      "stopped": true,
+      "directory": "/private/tmp/leoflow-hr-postgres-real-cache-dg5Vel",
+      "server_version_num": 170011
+    }
+  ],
+  "all_clusters_stopped": true,
+  "scope": "Native PostgreSQL only; full package parses before unchanged full-schema rejection in partial fixture. Not remote application or capacity certification.",
+  "remote_migration_attempt": {
+    "project_ref": "smnsihksrhzbkhcbdjfu",
+    "name": "leoflow_consultation_cache_v3_capacity_roundtrip_54d62ae",
+    "confirmation_received": true,
+    "sqlstate": "42601",
+    "applied": false,
+    "original_resolver_preserved": true,
+    "cache_installed": false
+  }
+}

@@ -1,0 +1,112 @@
+{
+  "project_ref": "uozuzdfvnufsjsonswag",
+  "repository": "Gilsantosz/ac-prod",
+  "source_sha": "afc406536687873ab3ab1baac65feafa6941c205",
+  "source_migrations": [
+    {
+      "file": "supabase/migrations/20261030024759_durable_file_jobs_v1.sql",
+      "sha256": "250cbe29cc53e2491b6d2c7708678b699225fd687819d77b05fea456784b83de",
+      "bytes": 64872
+    },
+    {
+      "file": "supabase/migrations/20261030024837_leoflow_consultation_paging_v2.sql",
+      "sha256": "4d7307514c1ff0e831c44968616e12540b4808072fe7913b3f78e9f8265aef60",
+      "bytes": 73178
+    },
+    {
+      "file": "supabase/migrations/20261030033016_consultation_zero_source_projection_v2.sql",
+      "sha256": "640c2c69cd9ba1a3f2f5aac2a5e79469266f67cde952d852e43121cb414eda24",
+      "bytes": 4000
+    },
+    {
+      "file": "supabase/migrations/20261030034415_durable_worker_principal_dependencies_v1.sql",
+      "sha256": "4370066b1b2e768aae75b993637fc890a4c450e406575c4c813c959d6edf13de",
+      "bytes": 7042
+    },
+    {
+      "file": "supabase/migrations/20261030035611_durable_job_audit_history_v1.sql",
+      "sha256": "b1aeeb500f05816aa91df1f7803d0245a4755ada42a8127d4ce9dee09eab401c",
+      "bytes": 10314
+    },
+    {
+      "file": "supabase/migrations/20261030132926_consultation_parent_reads_v2.sql",
+      "sha256": "49787f97f2d3f4ee0a2adab0b9d1a25f243fc2c72f133a8c134e33653f2b2732",
+      "bytes": 9371
+    },
+    {
+      "file": "supabase/migrations/20261030133315_consultation_workspace_predicate_v2.sql",
+      "sha256": "80a485613ae40532476add91f324006718f811ed84cfbea7eb67867650e968db",
+      "bytes": 19078
+    },
+    {
+      "file": "supabase/migrations/20261030134335_consultation_parent_id_arrays_v2.sql",
+      "sha256": "e1c73554089837cdc25f6ee6e8974d5f7e781dfdcd7b84d2ad39d45492685b20",
+      "bytes": 9573
+    },
+    {
+      "file": "supabase/migrations/20261030134618_consultation_readable_lots_plan_v2.sql",
+      "sha256": "2340e41a37a572f4b4d0f383873b2078fc267bd1cb4b45a4a4b32cec783360f2",
+      "bytes": 13068
+    },
+    {
+      "file": "supabase/migrations/20261030140009_consultation_initial_page_v2.sql",
+      "sha256": "5c5e55fcc0e7fd88f7016252c2cca0dffea2851463551fca80dab7c950028dec",
+      "bytes": 7443
+    },
+    {
+      "file": "supabase/migrations/20261030140421_durable_job_monitor_priority_v1.sql",
+      "sha256": "ad1a04359b4cc8ff6c9b4fe8d76edb89ed3104c9081714d220d17dccdaefdc13",
+      "bytes": 2328
+    },
+    {
+      "file": "supabase/migrations/20261030141128_consultation_context_id_arrays_v2.sql",
+      "sha256": "0962b34dd8ccab8f164dd485e07fe4ebd0201f74d6f469b9d9e4c48ea6baf0db",
+      "bytes": 5195
+    },
+    {
+      "file": "supabase/migrations/20261030141636_consultation_readable_orders_plan_v2.sql",
+      "sha256": "6c32a90f93dee380d8bc6bd7d606427c205ae45a38fc9d0cf9e783def26f0bce",
+      "bytes": 7572
+    },
+    {
+      "file": "supabase/migrations/20261030142355_durable_monitor_completion_window_v1.sql",
+      "sha256": "ff17d086a4d77dde9d853de2cc8c024363f6f14444bfeacdfff0bce6dcb14307",
+      "bytes": 3135
+    },
+    {
+      "file": "supabase/migrations/20261030151120_promob_batch_read_initplans_v1.sql",
+      "sha256": "042e0b2f2bea51d89551f63d1f2d2bd165cb856900509a6c649a46b8af17b415",
+      "bytes": 5847
+    },
+    {
+      "file": "supabase/migrations/20261030151930_durable_preview_wait_before_parent_lock_v1.sql",
+      "sha256": "6e3c375e5ca7a1f4590dbc05dcb4efb74bb45e2c0d6f0a80afb5dc3207e65263",
+      "bytes": 5677
+    },
+    {
+      "file": "supabase/migrations/20261030151951_actor_early_if_capacity_v3.sql",
+      "sha256": "5f4525c2194572c81759db1ca4e648868d0627d55b6bbe2d2e55832da12faeec",
+      "bytes": 17406
+    },
+    {
+      "file": "supabase/migrations/20261101210000_durable_context_plan_reuse_v1.sql",
+      "sha256": "495b7e92f6179956cbb9480833e027fb664b126ca0457cb9ff3d994d54ec0da5",
+      "bytes": 4750
+    },
+    {
+      "file": "supabase/migrations/20261102001500_pcp_csv_admission_parent_locks_v1.sql",
+      "sha256": "84bb16332d27ab2e5f9147c818987993063db31428aea8a80c47a61725417cef",
+      "bytes": 7327
+    }
+  ],
+  "application_flags_after_install": "OFF",
+  "consumer_workers_after_install": 0,
+  "synthetic_instrumentation": false,
+  "paid_resources": 0,
+  "install_file": "/Users/gil/.codex/visualizations/2026/10/30/01a18aae-92e5-7a20-9a5e-a13379efa4e3/leoflow-production-functional-install-afc4065.sql",
+  "install_sha256": "69511496cd3675384f01868e93e90a01c9471ef407a22d1c66cda33b7a51c36f",
+  "executed": true,
+  "migration_name": "leoflow_file_consultation_release_afc4065",
+  "flags_after_install": "OFF",
+  "workers_after_install": 0
+}

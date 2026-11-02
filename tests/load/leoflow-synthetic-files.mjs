@@ -39,7 +39,7 @@ export function syntheticPcpImageAnalysis(rows,options){
 }
 
 export function makeSyntheticFiles({runTag,volume,version=1}){
-  if(!/^[a-z0-9-]{6,40}$/.test(runTag||'')||![1000,5000,10000,20000].includes(volume)||!Number.isInteger(version)||version<1)throw new Error('Use a versioned synthetic 1k/5k/10k/20k fixture.');
+  if(!/^[a-z0-9-]{6,40}$/.test(runTag||'')||![1000,3500,5000,10000,20000].includes(volume)||!Number.isInteger(version)||version<1)throw new Error('Use a versioned synthetic 1k/3.5k/5k/10k/20k fixture.');
   const stamp=sha(`${runTag}:${volume}:${version}`).slice(0,8),generalLotCode=`L${stamp}`,orderCode=`P${stamp}`,customer='ST';
   const prefix=BigInt('0x'+sha(stamp).slice(0,15)).toString().padStart(20,'0');
   const rows=Array.from({length:volume},(_,index)=>{

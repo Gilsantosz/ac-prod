@@ -1,0 +1,333 @@
+{
+  "relations": [
+    {
+      "kind": "r",
+      "relation_name": "ai_action_runs"
+    },
+    {
+      "kind": "r",
+      "relation_name": "ai_requests"
+    },
+    {
+      "kind": "r",
+      "relation_name": "ai_system_logs"
+    },
+    {
+      "kind": "r",
+      "relation_name": "alert_action_history"
+    },
+    {
+      "kind": "r",
+      "relation_name": "alert_logs"
+    },
+    {
+      "kind": "r",
+      "relation_name": "automation_rules"
+    },
+    {
+      "kind": "r",
+      "relation_name": "backup_files"
+    },
+    {
+      "kind": "r",
+      "relation_name": "backup_policies"
+    },
+    {
+      "kind": "r",
+      "relation_name": "cells"
+    },
+    {
+      "kind": "r",
+      "relation_name": "coletas_producao"
+    },
+    {
+      "kind": "c",
+      "relation_name": "collection_dashboard_batch_snapshots"
+    },
+    {
+      "kind": "c",
+      "relation_name": "collection_shared_batch_stage_snapshots"
+    },
+    {
+      "kind": "v",
+      "relation_name": "collection_stage_facts"
+    },
+    {
+      "kind": "c",
+      "relation_name": "collection_tracking_group_snapshots"
+    },
+    {
+      "kind": "r",
+      "relation_name": "collection_work_teams"
+    },
+    {
+      "kind": "r",
+      "relation_name": "customer_covers"
+    },
+    {
+      "kind": "r",
+      "relation_name": "daily_goals"
+    },
+    {
+      "kind": "r",
+      "relation_name": "email_recipient_group_members"
+    },
+    {
+      "kind": "r",
+      "relation_name": "email_recipient_groups"
+    },
+    {
+      "kind": "r",
+      "relation_name": "lot_items"
+    },
+    {
+      "kind": "r",
+      "relation_name": "lot_step_events"
+    },
+    {
+      "kind": "r",
+      "relation_name": "manual_production_records"
+    },
+    {
+      "kind": "r",
+      "relation_name": "monthly_goals"
+    },
+    {
+      "kind": "r",
+      "relation_name": "occurrences"
+    },
+    {
+      "kind": "r",
+      "relation_name": "operator_access_attempts"
+    },
+    {
+      "kind": "r",
+      "relation_name": "operator_cell_assignments"
+    },
+    {
+      "kind": "r",
+      "relation_name": "operator_machine_assignments"
+    },
+    {
+      "kind": "r",
+      "relation_name": "operator_sessions"
+    },
+    {
+      "kind": "r",
+      "relation_name": "operators"
+    },
+    {
+      "kind": "r",
+      "relation_name": "packages"
+    },
+    {
+      "kind": "r",
+      "relation_name": "packing_volume_items"
+    },
+    {
+      "kind": "r",
+      "relation_name": "packing_volumes"
+    },
+    {
+      "kind": "r",
+      "relation_name": "pcp_import_logs"
+    },
+    {
+      "kind": "r",
+      "relation_name": "pcp_import_rows"
+    },
+    {
+      "kind": "r",
+      "relation_name": "piece_instances"
+    },
+    {
+      "kind": "r",
+      "relation_name": "production_cell_active_contexts"
+    },
+    {
+      "kind": "r",
+      "relation_name": "production_cell_lot_states"
+    },
+    {
+      "kind": "v",
+      "relation_name": "production_cell_progress"
+    },
+    {
+      "kind": "r",
+      "relation_name": "production_collection_events"
+    },
+    {
+      "kind": "r",
+      "relation_name": "production_daily_goals"
+    },
+    {
+      "kind": "r",
+      "relation_name": "production_entries"
+    },
+    {
+      "kind": "r",
+      "relation_name": "production_events"
+    },
+    {
+      "kind": "r",
+      "relation_name": "production_lot_items"
+    },
+    {
+      "kind": "r",
+      "relation_name": "production_lot_stage_aggregates"
+    },
+    {
+      "kind": "r",
+      "relation_name": "production_lot_stage_counter_shards"
+    },
+    {
+      "kind": "r",
+      "relation_name": "production_lots"
+    },
+    {
+      "kind": "r",
+      "relation_name": "production_machines"
+    },
+    {
+      "kind": "r",
+      "relation_name": "production_order_items"
+    },
+    {
+      "kind": "r",
+      "relation_name": "production_orders"
+    },
+    {
+      "kind": "r",
+      "relation_name": "production_pieces"
+    },
+    {
+      "kind": "r",
+      "relation_name": "production_realtime_counters"
+    },
+    {
+      "kind": "r",
+      "relation_name": "production_routes"
+    },
+    {
+      "kind": "r",
+      "relation_name": "production_search_index"
+    },
+    {
+      "kind": "r",
+      "relation_name": "production_stage_readings"
+    },
+    {
+      "kind": "r",
+      "relation_name": "production_tags"
+    },
+    {
+      "kind": "r",
+      "relation_name": "profiles"
+    },
+    {
+      "kind": "r",
+      "relation_name": "promob_import_batches"
+    },
+    {
+      "kind": "r",
+      "relation_name": "quality_actions"
+    },
+    {
+      "kind": "r",
+      "relation_name": "quality_nonconformities"
+    },
+    {
+      "kind": "r",
+      "relation_name": "replacement_label_prints"
+    },
+    {
+      "kind": "r",
+      "relation_name": "replacement_orders"
+    },
+    {
+      "kind": "r",
+      "relation_name": "replacement_report_exports"
+    },
+    {
+      "kind": "r",
+      "relation_name": "report_contacts"
+    },
+    {
+      "kind": "r",
+      "relation_name": "report_deliveries"
+    },
+    {
+      "kind": "v",
+      "relation_name": "report_delivery_history"
+    },
+    {
+      "kind": "r",
+      "relation_name": "report_email_logs"
+    },
+    {
+      "kind": "r",
+      "relation_name": "report_jobs"
+    },
+    {
+      "kind": "r",
+      "relation_name": "report_recipients"
+    },
+    {
+      "kind": "r",
+      "relation_name": "report_schedule_runs"
+    },
+    {
+      "kind": "r",
+      "relation_name": "report_schedules"
+    },
+    {
+      "kind": "r",
+      "relation_name": "rework_orders"
+    },
+    {
+      "kind": "r",
+      "relation_name": "scheduled_reports"
+    },
+    {
+      "kind": "r",
+      "relation_name": "shipment_exceptions"
+    },
+    {
+      "kind": "r",
+      "relation_name": "shipment_items"
+    },
+    {
+      "kind": "r",
+      "relation_name": "shipment_scans"
+    },
+    {
+      "kind": "r",
+      "relation_name": "shipments"
+    },
+    {
+      "kind": "r",
+      "relation_name": "system_audit_logs"
+    },
+    {
+      "kind": "r",
+      "relation_name": "telegram_destinations"
+    },
+    {
+      "kind": "r",
+      "relation_name": "traceability_logs"
+    },
+    {
+      "kind": "v",
+      "relation_name": "v_customer_cover_summary"
+    },
+    {
+      "kind": "r",
+      "relation_name": "workday_calendar"
+    },
+    {
+      "kind": "r",
+      "relation_name": "workstation_operator_authorizations"
+    }
+  ],
+  "captured_at": "2026-10-30T16:31:33.24174+00:00"
+}

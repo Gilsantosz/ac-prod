@@ -1,11 +1,17 @@
 import { ArrowUpRight, CheckCircle2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-export default function QuickLotAccess({ options = [], current, loading, error, onChoose, onRetry }) {
+export default function QuickLotAccess({ options = [], current, expanded = true, onToggle, loading, error, onChoose, onRetry }) {
   const lots = current && !options.some(lot => lot.id === current.id)
     ? [current, ...options] : options;
   return <section aria-label="Acesso rápido aos lotes" className="mt-4 space-y-2 border-t border-border/60 pt-3">
-    <p className="text-xs font-semibold text-muted-foreground">Acesso rápido aos lotes</p>
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <p className="text-xs font-semibold text-muted-foreground">Acesso rápido aos lotes</p>
+      {onToggle && <button type="button" aria-expanded={expanded} onClick={onToggle}
+        className="min-h-9 rounded-lg border border-border px-3 text-xs font-semibold hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        {expanded ? 'Ocultar outros lotes' : 'Mostrar outros lotes'}
+      </button>}
+    </div>
     <div className="flex flex-wrap gap-2">{lots.map(lot => {
       const selected = lot.id === current?.id;
       return <button type="button" key={lot.id} aria-pressed={selected}

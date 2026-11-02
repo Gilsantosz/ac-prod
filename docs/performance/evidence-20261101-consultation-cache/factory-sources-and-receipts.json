@@ -1,0 +1,50 @@
+{
+  "at": "2026-11-01T06:15:12Z",
+  "repository": "Gilsantosz/ac-prod",
+  "production_domain": "https://leoflow.net",
+  "source_head_at_validation": "6cd7adb485fe1e3bdee5383e1ffdc39e6daecb18",
+  "source_tree_dirty": true,
+  "local_tests": {
+    "load_and_maintenance_collector": 79,
+    "positive_100_machine_manifest_and_negative_bindings": "PASS",
+    "independent_csv_before_pcp": "PASS",
+    "pcp3500_original_and74_parts": "PASS",
+    "lost_create_acknowledgement_no_retry": "PASS",
+    "journal_failure_before_mutation": "PASS",
+    "real_pcp_and_csv_parsers": "PASS"
+  },
+  "corpus": {
+    "directory": "/private/tmp/leoflow-factory-corpus-20261101T0604Z",
+    "pcp_new_sources": 3,
+    "pcp_pieces_per_source": 3500,
+    "csv_seed_sources": 7,
+    "csv_update_versions_per_machine": 1,
+    "further_supported_missing_sets": [
+      350,
+      300,
+      250,
+      200
+    ],
+    "csv_seed_pieces": 24500,
+    "pcp_nominal_pieces": 10500,
+    "remote_calls": 0,
+    "precreated_batches": 0
+  },
+  "execution_checkout_for_preceding_source": "/private/tmp/leoflow-capacity-execution-6cd7adb",
+  "scope": "Local bytes, plans and simulated HTTP only; no capacity claim",
+  "staging_budget_baseline": {
+    "at": "2026-11-01T06:02:33.9567Z",
+    "database_bytes": 1066413203,
+    "storage_objects": 18,
+    "storage_metadata_bytes": 4490856,
+    "nonterminal_jobs": 0
+  },
+  "pending": [
+    "Official CI/security on updated source",
+    "Guarded staging installation/rollback then OFF install",
+    "LowerHTTP1/10/25/50/100",
+    "3500-piece canary, seven confirmed CSV seeds, final independent SQL/source oracle",
+    "Sustained100 machines with3PCP+7CSV and technical DOM probes; no paid credits/resources"
+  ],
+  "capacity_certified": false
+}

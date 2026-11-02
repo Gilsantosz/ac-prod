@@ -1,0 +1,33 @@
+{
+  "status": "PASS",
+  "repository": "Gilsantosz/ac-prod",
+  "domain_target": "https://leoflow.net",
+  "git_head": "8ec888922eabf41888801cdc8d95851641145104",
+  "worktree_dirty": true,
+  "input_manifest_sha256": "bc003063706c89ba4b01e07e9b1e12430af195f9d02f2bd566b8d010c1081b23",
+  "proof_directory": "/private/tmp/leoflow-maintenance-a1-20261101-FpDAkh",
+  "remote_calls": 0,
+  "capacity_claim": false,
+  "hot_path_source_sha256": "225ec4510b3e96b0a2e44b8a886fe39e797cab07632a1d823c96d1facf08ec89",
+  "suites": [
+    {
+      "hot_path": {
+        "hot_path_sha256": "225ec4510b3e96b0a2e44b8a886fe39e797cab07632a1d823c96d1facf08ec89",
+        "read_body_md5": "5d2005243beffc8c6d708efa77b51a75",
+        "revision_body_md5": "decdfe0845c97b8a7f99f49b31333783",
+        "policy_compiled_md5": "6d033b1d4461eeb7ceaa15add2362f9c"
+      },
+      "catalog_only": false,
+      "suite": "maintenance-truncate-a1",
+      "status": "PASS",
+      "all_clusters_stopped": true,
+      "result_file": "/private/tmp/leoflow-maintenance-a1-20261101-FpDAkh/maintenance-truncate-a1/native-maintenance-rollback-result.json"
+    }
+  ],
+  "hot_path": {
+    "hot_path_sha256": "225ec4510b3e96b0a2e44b8a886fe39e797cab07632a1d823c96d1facf08ec89",
+    "read_body_md5": "5d2005243beffc8c6d708efa77b51a75",
+    "revision_body_md5": "decdfe0845c97b8a7f99f49b31333783",
+    "policy_compiled_md5": "6d033b1d4461eeb7ceaa15add2362f9c"
+  }
+}

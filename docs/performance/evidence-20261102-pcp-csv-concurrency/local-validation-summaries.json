@@ -1,0 +1,98 @@
+{
+  "new-pglite": [
+    {
+      "status": "PASS",
+      "checks": 241,
+      "engine": "PGlite PostgreSQL",
+      "synthetic": true,
+      "productionWrites": false
+    }
+  ],
+  "native": [
+    {
+      "native_preview_wait_concurrency": "PASS",
+      "checks": 34,
+      "original_pcps": 1,
+      "paired_csv_receipt_reused": true,
+      "unchanged_lock_timeout_ms": 500,
+      "productionWrites": false,
+      "admission": {
+        "status": "PASS",
+        "remote_calls": 0,
+        "capacity_claim": false,
+        "legacy_sqlstate": "55P03",
+        "functions_after": [
+          {
+            "identity": "commit_pcp_import(uuid,text,text,text,text,text,integer,jsonb,boolean)",
+            "source_md5": "94a34629bc2272d55660142cb735fd68",
+            "definition_md5": "b6e49f74a100ee79e17614d60b568de6"
+          },
+          {
+            "identity": "queue_external_packaging_preview_v1(uuid,text,text,jsonb)",
+            "source_md5": "0820313fb52b9a4db55b970a8f0ff0a6",
+            "definition_md5": "e7b6016acbf2afeda399131b91212de1"
+          }
+        ],
+        "real_pcp_held_admission_ms": 18.87400499999785,
+        "pcp_writer_mutex_preserved": true,
+        "parent_delete_still_blocked": true,
+        "progress_update_compatible": true,
+        "rollback_reapply": true,
+        "checks": 34
+      }
+    },
+    {
+      "status": "PASS",
+      "checks": 241,
+      "engine": "Isolated native PostgreSQL",
+      "synthetic": true,
+      "productionWrites": false
+    }
+  ],
+  "ci-equivalent-native": [
+    {
+      "native_preview_wait_concurrency": "PASS",
+      "checks": 34,
+      "original_pcps": 1,
+      "paired_csv_receipt_reused": true,
+      "unchanged_lock_timeout_ms": 500,
+      "productionWrites": false,
+      "admission": {
+        "status": "PASS",
+        "remote_calls": 0,
+        "capacity_claim": false,
+        "legacy_sqlstate": "55P03",
+        "functions_after": [
+          {
+            "identity": "commit_pcp_import(uuid,text,text,text,text,text,integer,jsonb,boolean)",
+            "source_md5": "94a34629bc2272d55660142cb735fd68",
+            "definition_md5": "b6e49f74a100ee79e17614d60b568de6"
+          },
+          {
+            "identity": "queue_external_packaging_preview_v1(uuid,text,text,jsonb)",
+            "source_md5": "0820313fb52b9a4db55b970a8f0ff0a6",
+            "definition_md5": "e7b6016acbf2afeda399131b91212de1"
+          }
+        ],
+        "real_pcp_held_admission_ms": 17.82246899999882,
+        "pcp_writer_mutex_preserved": true,
+        "parent_delete_still_blocked": true,
+        "progress_update_compatible": true,
+        "rollback_reapply": true,
+        "checks": 34
+      }
+    },
+    {
+      "status": "PASS",
+      "checks": 241,
+      "engine": "Isolated native PostgreSQL",
+      "synthetic": true,
+      "productionWrites": false
+    },
+    {
+      "owned_local_ci_postgres_stopped": true,
+      "tcp_host": "127.0.0.1",
+      "production_access": false
+    }
+  ]
+}

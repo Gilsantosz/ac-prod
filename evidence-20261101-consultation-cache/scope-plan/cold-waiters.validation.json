@@ -1,0 +1,37 @@
+{
+  "status": "PASS",
+  "source_sha": "0ee9720b7dbe937adb100108313934caf3e86201",
+  "local_worktree_dirty": true,
+  "scope": "direct native cold-waiter result checked by current canonical proof validators; no full14-suite local claim",
+  "checks": 12,
+  "scope_reuse_window_checks": 5,
+  "cold_waiters": {
+    "count": 9,
+    "post_publication_without_target_lock": 9,
+    "entry_count": 1
+  },
+  "hot_path": {
+    "hot_path_sha256": "71ae1499f480648400101ed15f5e8228a798c0dd428dd8d2a1b7e34fd0812004",
+    "read_body_md5": "bbb9f7c3ff2c9c8bc8174e468c366de0",
+    "revision_body_md5": "decdfe0845c97b8a7f99f49b31333783",
+    "catalog_body_md5": "b8117d10b844e7a1b4fb4c4c852c282d",
+    "policy_compiled_md5": "6d033b1d4461eeb7ceaa15add2362f9c"
+  },
+  "core_fragments_before_after_equal": true,
+  "business_tables_unchanged": 40,
+  "all_clusters_stopped": true,
+  "remote_calls": 0,
+  "capacity_claim": false,
+  "result_file": "/private/tmp/leoflow-native-scope-reuse-20261101-GVLElK/native-cold-waiters-result.json",
+  "result_sha256": "9a12c4fcc2b94a6110131892bc7a0125ce7e3ef591664df1c7308a155a5ee10a",
+  "local_baseline_catalog_footprint": {
+    "functions": 94,
+    "relations": 52,
+    "policies": 67,
+    "triggers": 149,
+    "columns": 10,
+    "constraints": 8,
+    "indexes": 5
+  },
+  "footprint_limitation": "Local synthetic catalog has fewer functions, relations and triggers than capacity-test; local timing is not remote HTTP/SLO evidence"
+}

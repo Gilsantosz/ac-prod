@@ -1,18 +1,17 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { readFile, stat, writeFile } from 'node:fs/promises';
 import { resolve, dirname } from 'node:path';
+import { consultationReadRequest } from '../../src/lib/consultationReadApi.mjs';
 
 const PRODUCTION_REF = 'uozuzdfvnufsjsonswag';
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const MATRIX = [1, 10, 25, 50, 100, 150, 200];
 export const REQUIRED_READ_OPERATIONS=['summary','first_page','missing'];
 export function readOperation(path,body={}){
-  if(path==='/rest/v1/rpc/get_order_consultation_initial_v2')return 'initial';
-  if(path==='/rest/v1/rpc/get_order_consultation_revision_v2')return 'revision';
-  if(path==='/rest/v1/rpc/get_order_consultation_summary_v2')return 'summary';
-  if(path==='/rest/v1/rpc/list_order_consultation_pieces_v2'&&body?.p_after==null)return 'first_page';
-  if(path==='/rest/v1/rpc/list_order_consultation_missing_v2')return 'missing';
-  return null;
+  const request = consultationReadRequest(path);
+  if (!request) return null;
+  if (request.operation === 'pieces') return body?.p_after == null ? 'first_page' : null;
+  return request.operation;
 }
 export const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 export const digest = value => createHash('sha256').update(value).digest('hex');
@@ -186,6 +185,10 @@ export async function createSession({ origin, key, credential, sectorId, fetcher
   const session={...identity,sectorId,accessToken:login.access_token,refreshToken:login.refresh_token,expiresAt:Date.now()+Number(login.expires_in||3600)*1000,refreshing:null};
   const user=await auth('/auth/v1/user');
   if(user.id!==session.subject)throw new Error('Auth API identity verification failed.');
+  // The browser and its uploader use this same real session. Never serialize
+  // this payload in evidence, traces, command arguments or repository files.
+  session.browserStorage=()=>({access_token:session.accessToken,refresh_token:session.refreshToken,
+    expires_at:Math.floor(session.expiresAt/1000),expires_in:Math.max(0,Math.floor((session.expiresAt-Date.now())/1000)),token_type:'bearer',user});
   session.refresh=async()=>{
     if(session.expiresAt-Date.now()>60000)return;
     if(!session.refreshing)session.refreshing=(async()=>{

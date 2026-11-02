@@ -1,0 +1,780 @@
+{
+  "status": "PASS",
+  "engine": "native PostgreSQL17.11; captured Auth functions/read RLS;34captured role flags;postgres NOSUPERUSER/BYPASSRLS",
+  "remote_calls": 0,
+  "capacity_claim": false,
+  "industrial_write_equivalence": false,
+  "candidate_sha256": "b238557a78a7a0089610943558e1a7329b06562f8d765361bc37f3f1513eddb8",
+  "resolver_md5": "39eef1a01aa93910f0672c6016bf21ba",
+  "late_fill": {
+    "distinct_cases": 48,
+    "coverage": [
+      {
+        "type": "order-entry-update",
+        "operation": "initial",
+        "status": "pass",
+        "stale_physical_prefix_observed": true,
+        "page_abort_rolled_back_cache_insert": false,
+        "stale_payload_contained_piece": true,
+        "current_dto_and_token_preserved": true,
+        "old_token_rejected": "40001"
+      },
+      {
+        "type": "order-entry-update",
+        "operation": "summary",
+        "status": "pass",
+        "stale_physical_prefix_observed": true,
+        "page_abort_rolled_back_cache_insert": false,
+        "stale_payload_contained_piece": false,
+        "current_dto_and_token_preserved": true,
+        "old_token_rejected": "40001"
+      },
+      {
+        "type": "order-entry-update",
+        "operation": "pieces",
+        "status": "pass",
+        "stale_physical_prefix_observed": false,
+        "page_abort_rolled_back_cache_insert": true,
+        "stale_payload_contained_piece": false,
+        "current_dto_and_token_preserved": true,
+        "old_token_rejected": "40001"
+      },
+      {
+        "type": "order-entry-update",
+        "operation": "missing",
+        "status": "pass",
+        "stale_physical_prefix_observed": false,
+        "page_abort_rolled_back_cache_insert": true,
+        "stale_payload_contained_piece": false,
+        "current_dto_and_token_preserved": true,
+        "old_token_rejected": "40001"
+      },
+      {
+        "type": "evidence-ownership-update",
+        "operation": "initial",
+        "status": "pass",
+        "stale_physical_prefix_observed": true,
+        "page_abort_rolled_back_cache_insert": false,
+        "stale_payload_contained_piece": true,
+        "current_dto_and_token_preserved": true,
+        "old_token_rejected": "40001"
+      },
+      {
+        "type": "evidence-ownership-update",
+        "operation": "summary",
+        "status": "pass",
+        "stale_physical_prefix_observed": true,
+        "page_abort_rolled_back_cache_insert": false,
+        "stale_payload_contained_piece": false,
+        "current_dto_and_token_preserved": true,
+        "old_token_rejected": "40001"
+      },
+      {
+        "type": "evidence-ownership-update",
+        "operation": "pieces",
+        "status": "pass",
+        "stale_physical_prefix_observed": false,
+        "page_abort_rolled_back_cache_insert": true,
+        "stale_payload_contained_piece": false,
+        "current_dto_and_token_preserved": true,
+        "old_token_rejected": "40001"
+      },
+      {
+        "type": "evidence-ownership-update",
+        "operation": "missing",
+        "status": "pass",
+        "stale_physical_prefix_observed": false,
+        "page_abort_rolled_back_cache_insert": true,
+        "stale_payload_contained_piece": false,
+        "current_dto_and_token_preserved": true,
+        "old_token_rejected": "40001"
+      },
+      {
+        "type": "machine-ownership-update",
+        "operation": "initial",
+        "status": "pass",
+        "stale_physical_prefix_observed": true,
+        "page_abort_rolled_back_cache_insert": false,
+        "stale_payload_contained_piece": true,
+        "current_dto_and_token_preserved": true,
+        "old_token_rejected": "40001"
+      },
+      {
+        "type": "machine-ownership-update",
+        "operation": "summary",
+        "status": "pass",
+        "stale_physical_prefix_observed": true,
+        "page_abort_rolled_back_cache_insert": false,
+        "stale_payload_contained_piece": false,
+        "current_dto_and_token_preserved": true,
+        "old_token_rejected": "40001"
+      },
+      {
+        "type": "machine-ownership-update",
+        "operation": "pieces",
+        "status": "pass",
+        "stale_physical_prefix_observed": false,
+        "page_abort_rolled_back_cache_insert": true,
+        "stale_payload_contained_piece": false,
+        "current_dto_and_token_preserved": true,
+        "old_token_rejected": "40001"
+      },
+      {
+        "type": "machine-ownership-update",
+        "operation": "missing",
+        "status": "pass",
+        "stale_physical_prefix_observed": false,
+        "page_abort_rolled_back_cache_insert": true,
+        "stale_payload_contained_piece": false,
+        "current_dto_and_token_preserved": true,
+        "old_token_rejected": "40001"
+      },
+      {
+        "type": "control-update",
+        "operation": "initial",
+        "status": "pass",
+        "stale_physical_prefix_observed": true,
+        "page_abort_rolled_back_cache_insert": false,
+        "stale_payload_contained_piece": true,
+        "current_dto_and_token_preserved": true,
+        "old_token_rejected": "40001"
+      },
+      {
+        "type": "control-update",
+        "operation": "summary",
+        "status": "pass",
+        "stale_physical_prefix_observed": true,
+        "page_abort_rolled_back_cache_insert": false,
+        "stale_payload_contained_piece": false,
+        "current_dto_and_token_preserved": true,
+        "old_token_rejected": "40001"
+      },
+      {
+        "type": "control-update",
+        "operation": "pieces",
+        "status": "pass",
+        "stale_physical_prefix_observed": false,
+        "page_abort_rolled_back_cache_insert": true,
+        "stale_payload_contained_piece": false,
+        "current_dto_and_token_preserved": true,
+        "old_token_rejected": "40001"
+      },
+      {
+        "type": "control-update",
+        "operation": "missing",
+        "status": "pass",
+        "stale_physical_prefix_observed": false,
+        "page_abort_rolled_back_cache_insert": true,
+        "stale_payload_contained_piece": false,
+        "current_dto_and_token_preserved": true,
+        "old_token_rejected": "40001"
+      },
+      {
+        "type": "control-insert",
+        "operation": "initial",
+        "status": "pass",
+        "stale_physical_prefix_observed": true,
+        "page_abort_rolled_back_cache_insert": false,
+        "stale_payload_contained_piece": true,
+        "current_dto_and_token_preserved": true,
+        "old_token_rejected": "40001"
+      },
+      {
+        "type": "control-insert",
+        "operation": "summary",
+        "status": "pass",
+        "stale_physical_prefix_observed": true,
+        "page_abort_rolled_back_cache_insert": false,
+        "stale_payload_contained_piece": false,
+        "current_dto_and_token_preserved": true,
+        "old_token_rejected": "40001"
+      },
+      {
+        "type": "control-insert",
+        "operation": "pieces",
+        "status": "pass",
+        "stale_physical_prefix_observed": false,
+        "page_abort_rolled_back_cache_insert": true,
+        "stale_payload_contained_piece": false,
+        "current_dto_and_token_preserved": true,
+        "old_token_rejected": "40001"
+      },
+      {
+        "type": "control-insert",
+        "operation": "missing",
+        "status": "pass",
+        "stale_physical_prefix_observed": false,
+        "page_abort_rolled_back_cache_insert": true,
+        "stale_payload_contained_piece": false,
+        "current_dto_and_token_preserved": true,
+        "old_token_rejected": "40001"
+      },
+      {
+        "type": "control-delete",
+        "operation": "initial",
+        "status": "pass",
+        "stale_physical_prefix_observed": true,
+        "page_abort_rolled_back_cache_insert": false,
+        "stale_payload_contained_piece": true,
+        "current_dto_and_token_preserved": true,
+        "old_token_rejected": "40001"
+      },
+      {
+        "type": "control-delete",
+        "operation": "summary",
+        "status": "pass",
+        "stale_physical_prefix_observed": true,
+        "page_abort_rolled_back_cache_insert": false,
+        "stale_payload_contained_piece": false,
+        "current_dto_and_token_preserved": true,
+        "old_token_rejected": "40001"
+      },
+      {
+        "type": "control-delete",
+        "operation": "pieces",
+        "status": "pass",
+        "stale_physical_prefix_observed": false,
+        "page_abort_rolled_back_cache_insert": true,
+        "stale_payload_contained_piece": false,
+        "current_dto_and_token_preserved": true,
+        "old_token_rejected": "40001"
+      },
+      {
+        "type": "control-delete",
+        "operation": "missing",
+        "status": "pass",
+        "stale_physical_prefix_observed": false,
+        "page_abort_rolled_back_cache_insert": true,
+        "stale_payload_contained_piece": false,
+        "current_dto_and_token_preserved": true,
+        "old_token_rejected": "40001"
+      },
+      {
+        "type": "graph-edge-insert",
+        "operation": "initial",
+        "status": "pass",
+        "stale_physical_prefix_observed": true,
+        "page_abort_rolled_back_cache_insert": false,
+        "stale_payload_contained_piece": true,
+        "current_dto_and_token_preserved": true,
+        "old_token_rejected": "40001"
+      },
+      {
+        "type": "graph-edge-insert",
+        "operation": "summary",
+        "status": "pass",
+        "stale_physical_prefix_observed": true,
+        "page_abort_rolled_back_cache_insert": false,
+        "stale_payload_contained_piece": false,
+        "current_dto_and_token_preserved": true,
+        "old_token_rejected": "40001"
+      },
+      {
+        "type": "graph-edge-insert",
+        "operation": "pieces",
+        "status": "pass",
+        "stale_physical_prefix_observed": false,
+        "page_abort_rolled_back_cache_insert": true,
+        "stale_payload_contained_piece": false,
+        "current_dto_and_token_preserved": true,
+        "old_token_rejected": "40001"
+      },
+      {
+        "type": "graph-edge-insert",
+        "operation": "missing",
+        "status": "pass",
+        "stale_physical_prefix_observed": false,
+        "page_abort_rolled_back_cache_insert": true,
+        "stale_payload_contained_piece": false,
+        "current_dto_and_token_preserved": true,
+        "old_token_rejected": "40001"
+      },
+      {
+        "type": "graph-edge-update",
+        "operation": "initial",
+        "status": "pass",
+        "stale_physical_prefix_observed": true,
+        "page_abort_rolled_back_cache_insert": false,
+        "stale_payload_contained_piece": true,
+        "current_dto_and_token_preserved": true,
+        "old_token_rejected": "40001"
+      },
+      {
+        "type": "graph-edge-update",
+        "operation": "summary",
+        "status": "pass",
+        "stale_physical_prefix_observed": true,
+        "page_abort_rolled_back_cache_insert": false,
+        "stale_payload_contained_piece": false,
+        "current_dto_and_token_preserved": true,
+        "old_token_rejected": "40001"
+      },
+      {
+        "type": "graph-edge-update",
+        "operation": "pieces",
+        "status": "pass",
+        "stale_physical_prefix_observed": false,
+        "page_abort_rolled_back_cache_insert": true,
+        "stale_payload_contained_piece": false,
+        "current_dto_and_token_preserved": true,
+        "old_token_rejected": "40001"
+      },
+      {
+        "type": "graph-edge-update",
+        "operation": "missing",
+        "status": "pass",
+        "stale_physical_prefix_observed": false,
+        "page_abort_rolled_back_cache_insert": true,
+        "stale_payload_contained_piece": false,
+        "current_dto_and_token_preserved": true,
+        "old_token_rejected": "40001"
+      },
+      {
+        "type": "graph-edge-delete",
+        "operation": "initial",
+        "status": "pass",
+        "stale_physical_prefix_observed": true,
+        "page_abort_rolled_back_cache_insert": false,
+        "stale_payload_contained_piece": true,
+        "current_dto_and_token_preserved": true,
+        "old_token_rejected": "40001"
+      },
+      {
+        "type": "graph-edge-delete",
+        "operation": "summary",
+        "status": "pass",
+        "stale_physical_prefix_observed": true,
+        "page_abort_rolled_back_cache_insert": false,
+        "stale_payload_contained_piece": false,
+        "current_dto_and_token_preserved": true,
+        "old_token_rejected": "40001"
+      },
+      {
+        "type": "graph-edge-delete",
+        "operation": "pieces",
+        "status": "pass",
+        "stale_physical_prefix_observed": false,
+        "page_abort_rolled_back_cache_insert": true,
+        "stale_payload_contained_piece": false,
+        "current_dto_and_token_preserved": true,
+        "old_token_rejected": "40001"
+      },
+      {
+        "type": "graph-edge-delete",
+        "operation": "missing",
+        "status": "pass",
+        "stale_physical_prefix_observed": false,
+        "page_abort_rolled_back_cache_insert": true,
+        "stale_payload_contained_piece": false,
+        "current_dto_and_token_preserved": true,
+        "old_token_rejected": "40001"
+      },
+      {
+        "type": "relation-insert",
+        "operation": "initial",
+        "status": "pass",
+        "stale_physical_prefix_observed": true,
+        "page_abort_rolled_back_cache_insert": false,
+        "stale_payload_contained_piece": true,
+        "current_dto_and_token_preserved": true,
+        "old_token_rejected": "40001"
+      },
+      {
+        "type": "relation-insert",
+        "operation": "summary",
+        "status": "pass",
+        "stale_physical_prefix_observed": true,
+        "page_abort_rolled_back_cache_insert": false,
+        "stale_payload_contained_piece": false,
+        "current_dto_and_token_preserved": true,
+        "old_token_rejected": "40001"
+      },
+      {
+        "type": "relation-insert",
+        "operation": "pieces",
+        "status": "pass",
+        "stale_physical_prefix_observed": false,
+        "page_abort_rolled_back_cache_insert": true,
+        "stale_payload_contained_piece": false,
+        "current_dto_and_token_preserved": true,
+        "old_token_rejected": "40001"
+      },
+      {
+        "type": "relation-insert",
+        "operation": "missing",
+        "status": "pass",
+        "stale_physical_prefix_observed": false,
+        "page_abort_rolled_back_cache_insert": true,
+        "stale_payload_contained_piece": false,
+        "current_dto_and_token_preserved": true,
+        "old_token_rejected": "40001"
+      },
+      {
+        "type": "relation-update",
+        "operation": "initial",
+        "status": "pass",
+        "stale_physical_prefix_observed": true,
+        "page_abort_rolled_back_cache_insert": false,
+        "stale_payload_contained_piece": true,
+        "current_dto_and_token_preserved": true,
+        "old_token_rejected": "40001"
+      },
+      {
+        "type": "relation-update",
+        "operation": "summary",
+        "status": "pass",
+        "stale_physical_prefix_observed": true,
+        "page_abort_rolled_back_cache_insert": false,
+        "stale_payload_contained_piece": false,
+        "current_dto_and_token_preserved": true,
+        "old_token_rejected": "40001"
+      },
+      {
+        "type": "relation-update",
+        "operation": "pieces",
+        "status": "pass",
+        "stale_physical_prefix_observed": false,
+        "page_abort_rolled_back_cache_insert": true,
+        "stale_payload_contained_piece": false,
+        "current_dto_and_token_preserved": true,
+        "old_token_rejected": "40001"
+      },
+      {
+        "type": "relation-update",
+        "operation": "missing",
+        "status": "pass",
+        "stale_physical_prefix_observed": false,
+        "page_abort_rolled_back_cache_insert": true,
+        "stale_payload_contained_piece": false,
+        "current_dto_and_token_preserved": true,
+        "old_token_rejected": "40001"
+      },
+      {
+        "type": "relation-delete",
+        "operation": "initial",
+        "status": "pass",
+        "stale_physical_prefix_observed": true,
+        "page_abort_rolled_back_cache_insert": false,
+        "stale_payload_contained_piece": true,
+        "current_dto_and_token_preserved": true,
+        "old_token_rejected": "40001"
+      },
+      {
+        "type": "relation-delete",
+        "operation": "summary",
+        "status": "pass",
+        "stale_physical_prefix_observed": true,
+        "page_abort_rolled_back_cache_insert": false,
+        "stale_payload_contained_piece": false,
+        "current_dto_and_token_preserved": true,
+        "old_token_rejected": "40001"
+      },
+      {
+        "type": "relation-delete",
+        "operation": "pieces",
+        "status": "pass",
+        "stale_physical_prefix_observed": false,
+        "page_abort_rolled_back_cache_insert": true,
+        "stale_payload_contained_piece": false,
+        "current_dto_and_token_preserved": true,
+        "old_token_rejected": "40001"
+      },
+      {
+        "type": "relation-delete",
+        "operation": "missing",
+        "status": "pass",
+        "stale_physical_prefix_observed": false,
+        "page_abort_rolled_back_cache_insert": true,
+        "stale_payload_contained_piece": false,
+        "current_dto_and_token_preserved": true,
+        "old_token_rejected": "40001"
+      }
+    ],
+    "runs": [
+      {
+        "unit": "leoflow-native-late-fill-real-control-20261101T0456Z",
+        "passed": 28,
+        "later_failed_assertion": "The graph update preserved canonical visibility; corrected expected assertion, candidate unchanged."
+      },
+      {
+        "unit": "leoflow-native-late-fill-remaining-20261101T0500Z",
+        "passed": 20
+      }
+    ],
+    "uninterrupted_48_claim": false,
+    "statistics_observer": "fixture transport only; readers/writer retained captured roles",
+    "paged40001_cache_insert": "rolled back atomically"
+  },
+  "maintenance": {
+    "checks": [
+      {
+        "case": "captured34-role-flags-and-database-owner",
+        "status": "PASS",
+        "roles": 34
+      },
+      {
+        "case": "original86-function-semantic-baseline",
+        "status": "PASS"
+      },
+      {
+        "case": "candidate-installs-disabled",
+        "status": "PASS"
+      },
+      {
+        "case": "all4-dtos-2actors-before-maintenance",
+        "status": "PASS"
+      },
+      {
+        "case": "ANALYZE public.production_pieces",
+        "status": "PASS",
+        "runtime_seal_preserved": true,
+        "canonical_equal": true,
+        "rearmed_only_after_semantic_comparison": false
+      },
+      {
+        "case": "VACUUM public.production_pieces",
+        "status": "PASS",
+        "runtime_seal_preserved": true,
+        "canonical_equal": true,
+        "rearmed_only_after_semantic_comparison": false
+      },
+      {
+        "case": "ANALYZE private.consultation_cache_entries_v3",
+        "status": "PASS",
+        "runtime_seal_preserved": true,
+        "canonical_equal": true,
+        "rearmed_only_after_semantic_comparison": false
+      },
+      {
+        "case": "VACUUM private.consultation_cache_entries_v3",
+        "status": "PASS",
+        "runtime_seal_preserved": true,
+        "canonical_equal": true,
+        "rearmed_only_after_semantic_comparison": false
+      },
+      {
+        "case": "REINDEX TABLE public.production_pieces",
+        "status": "PASS",
+        "runtime_seal_preserved": true,
+        "canonical_equal": true,
+        "rearmed_only_after_semantic_comparison": false
+      },
+      {
+        "case": "VACUUM FULL public.production_pieces",
+        "status": "PASS",
+        "runtime_seal_preserved": true,
+        "canonical_equal": true,
+        "rearmed_only_after_semantic_comparison": false
+      },
+      {
+        "case": "REINDEX TABLE private.consultation_cache_entries_v3",
+        "status": "PASS",
+        "runtime_seal_preserved": true,
+        "canonical_equal": true,
+        "rearmed_only_after_semantic_comparison": false
+      },
+      {
+        "case": "update-privilege-plus-RLS-off-cannot-poison-payload",
+        "status": "PASS"
+      },
+      {
+        "case": "unexpected-trigger-blocks-cache-and-owner-rearm",
+        "status": "PASS"
+      },
+      {
+        "case": "TRUNCATE cells CASCADE",
+        "status": "PASS",
+        "all4_dtos_2actors_equal": true,
+        "old_page_tokens_denied": true,
+        "business_change_rolled_back": true
+      },
+      {
+        "case": "TRUNCATE private.external_packaging_decisions CASCADE",
+        "status": "PASS",
+        "all4_dtos_2actors_equal": true,
+        "old_page_tokens_denied": true,
+        "business_change_rolled_back": true
+      },
+      {
+        "case": "TRUNCATE private.external_packaging_evidence CASCADE",
+        "status": "PASS",
+        "all4_dtos_2actors_equal": true,
+        "old_page_tokens_denied": true,
+        "business_change_rolled_back": true
+      },
+      {
+        "case": "TRUNCATE private.external_packaging_imports CASCADE",
+        "status": "PASS",
+        "all4_dtos_2actors_equal": true,
+        "old_page_tokens_denied": true,
+        "business_change_rolled_back": true
+      },
+      {
+        "case": "TRUNCATE private.sector_access_control CASCADE",
+        "status": "PASS",
+        "all4_dtos_2actors_equal": true,
+        "old_page_tokens_denied": true,
+        "business_change_rolled_back": true
+      },
+      {
+        "case": "TRUNCATE private.ws_edges CASCADE",
+        "status": "PASS",
+        "all4_dtos_2actors_equal": true,
+        "old_page_tokens_denied": true,
+        "business_change_rolled_back": true
+      },
+      {
+        "case": "TRUNCATE private.ws_ownership CASCADE",
+        "status": "PASS",
+        "all4_dtos_2actors_equal": true,
+        "old_page_tokens_denied": true,
+        "business_change_rolled_back": true
+      },
+      {
+        "case": "TRUNCATE private.ws_relations CASCADE",
+        "status": "PASS",
+        "all4_dtos_2actors_equal": true,
+        "old_page_tokens_denied": true,
+        "business_change_rolled_back": true
+      },
+      {
+        "case": "TRUNCATE production_collection_events CASCADE",
+        "status": "PASS",
+        "all4_dtos_2actors_equal": true,
+        "old_page_tokens_denied": true,
+        "business_change_rolled_back": true
+      },
+      {
+        "case": "TRUNCATE production_entries CASCADE",
+        "status": "PASS",
+        "all4_dtos_2actors_equal": true,
+        "old_page_tokens_denied": true,
+        "business_change_rolled_back": true
+      },
+      {
+        "case": "TRUNCATE production_lot_items CASCADE",
+        "status": "PASS",
+        "all4_dtos_2actors_equal": true,
+        "old_page_tokens_denied": true,
+        "business_change_rolled_back": true
+      },
+      {
+        "case": "TRUNCATE production_lots CASCADE",
+        "status": "PASS",
+        "all4_dtos_2actors_equal": true,
+        "old_page_tokens_denied": true,
+        "business_change_rolled_back": true
+      },
+      {
+        "case": "TRUNCATE production_orders CASCADE",
+        "status": "PASS",
+        "all4_dtos_2actors_equal": true,
+        "old_page_tokens_denied": true,
+        "business_change_rolled_back": true
+      },
+      {
+        "case": "TRUNCATE production_pieces CASCADE",
+        "status": "PASS",
+        "all4_dtos_2actors_equal": true,
+        "old_page_tokens_denied": true,
+        "business_change_rolled_back": true
+      },
+      {
+        "case": "TRUNCATE production_routes CASCADE",
+        "status": "PASS",
+        "all4_dtos_2actors_equal": true,
+        "old_page_tokens_denied": true,
+        "business_change_rolled_back": true
+      },
+      {
+        "case": "TRUNCATE production_stage_readings CASCADE",
+        "status": "PASS",
+        "all4_dtos_2actors_equal": true,
+        "old_page_tokens_denied": true,
+        "business_change_rolled_back": true
+      },
+      {
+        "case": "TRUNCATE profiles CASCADE",
+        "status": "PASS",
+        "all4_dtos_2actors_equal": true,
+        "old_page_tokens_denied": true,
+        "business_change_rolled_back": true
+      },
+      {
+        "case": "TRUNCATE promob_import_batches CASCADE",
+        "status": "PASS",
+        "all4_dtos_2actors_equal": true,
+        "old_page_tokens_denied": true,
+        "business_change_rolled_back": true
+      },
+      {
+        "case": "TRUNCATE sector_cells CASCADE",
+        "status": "PASS",
+        "all4_dtos_2actors_equal": true,
+        "old_page_tokens_denied": true,
+        "business_change_rolled_back": true
+      },
+      {
+        "case": "TRUNCATE sector_profiles CASCADE",
+        "status": "PASS",
+        "all4_dtos_2actors_equal": true,
+        "old_page_tokens_denied": true,
+        "business_change_rolled_back": true
+      },
+      {
+        "case": "TRUNCATE sectors CASCADE",
+        "status": "PASS",
+        "all4_dtos_2actors_equal": true,
+        "old_page_tokens_denied": true,
+        "business_change_rolled_back": true
+      },
+      {
+        "case": "business-content-identical-after-maintenance-and-truncate-rollbacks",
+        "status": "PASS"
+      },
+      {
+        "case": "complete-cache-rollback-restores-exact-original-schema-and-business",
+        "status": "PASS",
+        "cache_functions_removed": 26,
+        "cache_triggers_removed": 84,
+        "extra_revision_triggers_removed": 12
+      },
+      {
+        "case": "original86-function-guard-after-rollback",
+        "status": "PASS"
+      },
+      {
+        "case": "candidate-reapply-disabled-returns-canonical-dtos",
+        "status": "PASS"
+      }
+    ],
+    "count": 38,
+    "truncate_relations": 21,
+    "rollback_complete": true,
+    "original_catalog_sha256": "0309ce708856e52a59e400eff4812bc8b8e8a7d8e40946172d01d26012dce422",
+    "business_sha256": "852ea6c61ec064a65bd287e3f0b123f2446d5cf2e9a715ce81878158124b5c09",
+    "reapply_starts_disabled": true
+  },
+  "auxiliary": {
+    "cases": 2,
+    "equivalence_pairs": 32,
+    "dependencies": [
+      "external_packaging_evidence",
+      "packing_volumes ownership"
+    ],
+    "operations": [
+      "initial",
+      "summary",
+      "pieces",
+      "missing"
+    ],
+    "actors": 2,
+    "before_and_after": true,
+    "unrelated_cache_retained": true
+  },
+  "all_clusters_stopped": true,
+  "omissions": "24outside FKs+1industrial constraint trigger; bootstrap only restores constraint indexes. Read-scope proof, not industrial writes/full57native schema parity.",
+  "remote_cache_installed": false,
+  "next": "Portable fixtures and guarded release/rollback before staging OFF and lower HTTP gates.",
+  "verified_at": "2026-11-01T05:01:00.053499+00:00"
+}

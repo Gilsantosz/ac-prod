@@ -1,0 +1,96 @@
+{
+  "capacity_claim": false,
+  "production_writes": false,
+  "profiles": [
+    {
+      "variant": "baseline",
+      "local_headless_context_profile": {
+        "first_50_row_pcp_ms": 1775.6473209999967,
+        "second_50_row_pcp_ms": 3320.284950000001,
+        "functions": [
+          {
+            "calls": 5332,
+            "funcname": "file_job_actor_v1",
+            "self_time": 1787.823,
+            "schemaname": "private",
+            "total_time": 3764.421
+          },
+          {
+            "calls": 18,
+            "funcname": "file_job_authorize_v1",
+            "self_time": 9.451,
+            "schemaname": "private",
+            "total_time": 142.839
+          },
+          {
+            "calls": 9127,
+            "funcname": "file_job_context_trusted_v1",
+            "self_time": 3371.858,
+            "schemaname": "private",
+            "total_time": 3371.858
+          },
+          {
+            "calls": 3878,
+            "funcname": "file_job_sector_v1",
+            "self_time": 148.314,
+            "schemaname": "private",
+            "total_time": 1541.64
+          },
+          {
+            "calls": 12,
+            "funcname": "process_file_job_v1",
+            "self_time": 32.278,
+            "schemaname": "private",
+            "total_time": 5848.049
+          }
+        ],
+        "scope": "Isolated local native PostgreSQL17 canonical100piecePCP and paired CSV regression; fixture triggers differ from production; no capacity inference."
+      }
+    },
+    {
+      "variant": "plan_reuse",
+      "local_headless_context_profile": {
+        "first_50_row_pcp_ms": 1036.7837749999999,
+        "second_50_row_pcp_ms": 2010.5835729999962,
+        "functions": [
+          {
+            "calls": 5332,
+            "funcname": "file_job_actor_v1",
+            "self_time": 1824.875,
+            "schemaname": "private",
+            "total_time": 2479.22
+          },
+          {
+            "calls": 18,
+            "funcname": "file_job_authorize_v1",
+            "self_time": 6.505,
+            "schemaname": "private",
+            "total_time": 118.044
+          },
+          {
+            "calls": 9127,
+            "funcname": "file_job_context_trusted_v1",
+            "self_time": 1063.168,
+            "schemaname": "private",
+            "total_time": 1063.168
+          },
+          {
+            "calls": 3878,
+            "funcname": "file_job_sector_v1",
+            "self_time": 125.535,
+            "schemaname": "private",
+            "total_time": 533.685
+          },
+          {
+            "calls": 12,
+            "funcname": "process_file_job_v1",
+            "self_time": 30.288,
+            "schemaname": "private",
+            "total_time": 3557.152
+          }
+        ],
+        "scope": "Isolated local native PostgreSQL17 canonical100piecePCP and paired CSV regression; fixture triggers differ from production; no capacity inference."
+      }
+    }
+  ]
+}

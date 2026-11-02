@@ -1,0 +1,433 @@
+{
+  "recorded_at": "2026-11-01T13:35:42.115Z",
+  "profile": {
+    "sessions": 1,
+    "durationMs": 60000,
+    "periodMs": 5000,
+    "burst": true,
+    "pcp": 0,
+    "csv": 0,
+    "producerPeriodMs": 1800000,
+    "cacheMode": "unprimed",
+    "resourceMode": "popular",
+    "offered_read_actions_per_second": 0.2
+  },
+  "independent_authenticated_readers": 1,
+  "independent_authenticated_machines": 1,
+  "technical_observer_sessions": 1,
+  "by_kind": {
+    "read": {
+      "scheduled": 12,
+      "started": 12,
+      "completed": 12,
+      "succeeded": 12,
+      "failed": 0,
+      "dropped": 0,
+      "delayed": 0,
+      "timeouts": 0,
+      "p95_ms": 1286.43,
+      "p99_ms": 1286.43,
+      "p95_unbounded": false,
+      "p99_unbounded": false,
+      "observed_all_started_p95_ms": 1286.43,
+      "observed_all_started_p99_ms": 1286.43,
+      "request_count": 12,
+      "request_bytes": 1837,
+      "response_bytes": 341508,
+      "http_429": 0,
+      "retry_count": 0,
+      "codes": {}
+    },
+    "revision": {
+      "scheduled": 14,
+      "started": 14,
+      "completed": 14,
+      "succeeded": 14,
+      "failed": 0,
+      "dropped": 0,
+      "delayed": 0,
+      "timeouts": 0,
+      "p95_ms": 228.27,
+      "p99_ms": 228.27,
+      "p95_unbounded": false,
+      "p99_unbounded": false,
+      "observed_all_started_p95_ms": 228.27,
+      "observed_all_started_p99_ms": 228.27,
+      "request_count": 14,
+      "request_bytes": 1078,
+      "response_bytes": 1904,
+      "http_429": 0,
+      "retry_count": 0,
+      "codes": {}
+    },
+    "pcp": {
+      "scheduled": 0,
+      "started": 0,
+      "completed": 0,
+      "succeeded": 0,
+      "failed": 0,
+      "dropped": 0,
+      "delayed": 0,
+      "timeouts": 0,
+      "p95_ms": null,
+      "p99_ms": null,
+      "p95_unbounded": false,
+      "p99_unbounded": false,
+      "observed_all_started_p95_ms": null,
+      "observed_all_started_p99_ms": null,
+      "request_count": 0,
+      "request_bytes": 0,
+      "response_bytes": 0,
+      "http_429": 0,
+      "retry_count": 0,
+      "codes": {}
+    },
+    "csv": {
+      "scheduled": 0,
+      "started": 0,
+      "completed": 0,
+      "succeeded": 0,
+      "failed": 0,
+      "dropped": 0,
+      "delayed": 0,
+      "timeouts": 0,
+      "p95_ms": null,
+      "p99_ms": null,
+      "p95_unbounded": false,
+      "p99_unbounded": false,
+      "observed_all_started_p95_ms": null,
+      "observed_all_started_p99_ms": null,
+      "request_count": 0,
+      "request_bytes": 0,
+      "response_bytes": 0,
+      "http_429": 0,
+      "retry_count": 0,
+      "codes": {}
+    }
+  },
+  "by_required_read_operation": {
+    "summary": {
+      "scheduled": 3,
+      "started": 3,
+      "completed": 3,
+      "succeeded": 3,
+      "failed": 0,
+      "dropped": 0,
+      "delayed": 0,
+      "timeouts": 0,
+      "p95_ms": 755.18,
+      "p99_ms": 755.18,
+      "p95_unbounded": false,
+      "p99_unbounded": false,
+      "observed_all_started_p95_ms": 755.18,
+      "observed_all_started_p99_ms": 755.18,
+      "request_count": 3,
+      "request_bytes": 231,
+      "response_bytes": 7308,
+      "http_429": 0,
+      "retry_count": 0,
+      "codes": {}
+    },
+    "first_page": {
+      "scheduled": 4,
+      "started": 4,
+      "completed": 4,
+      "succeeded": 4,
+      "failed": 0,
+      "dropped": 0,
+      "delayed": 0,
+      "timeouts": 0,
+      "p95_ms": 1286.43,
+      "p99_ms": 1286.43,
+      "p95_unbounded": false,
+      "p99_unbounded": false,
+      "observed_all_started_p95_ms": 1286.43,
+      "observed_all_started_p99_ms": 1286.43,
+      "request_count": 4,
+      "request_bytes": 796,
+      "response_bytes": 264608,
+      "http_429": 0,
+      "retry_count": 0,
+      "codes": {}
+    },
+    "missing": {
+      "scheduled": 4,
+      "started": 4,
+      "completed": 4,
+      "succeeded": 4,
+      "failed": 0,
+      "dropped": 0,
+      "delayed": 0,
+      "timeouts": 0,
+      "p95_ms": 739.96,
+      "p99_ms": 739.96,
+      "p95_unbounded": false,
+      "p99_unbounded": false,
+      "observed_all_started_p95_ms": 739.96,
+      "observed_all_started_p99_ms": 739.96,
+      "request_count": 4,
+      "request_bytes": 700,
+      "response_bytes": 960,
+      "http_429": 0,
+      "retry_count": 0,
+      "codes": {}
+    },
+    "initial": {
+      "scheduled": 1,
+      "started": 1,
+      "completed": 1,
+      "succeeded": 1,
+      "failed": 0,
+      "dropped": 0,
+      "delayed": 0,
+      "timeouts": 0,
+      "p95_ms": 1232.14,
+      "p99_ms": 1232.14,
+      "p95_unbounded": false,
+      "p99_unbounded": false,
+      "observed_all_started_p95_ms": 1232.14,
+      "observed_all_started_p99_ms": 1232.14,
+      "request_count": 1,
+      "request_bytes": 110,
+      "response_bytes": 68632,
+      "http_429": 0,
+      "retry_count": 0,
+      "codes": {}
+    }
+  },
+  "required_read_slos": {
+    "passed": true,
+    "actions": {
+      "summary": true,
+      "first-composition-page": true,
+      "documented-and-physical-missing": true,
+      "open-initial-snapshot": true
+    },
+    "operations": {
+      "summary": true,
+      "first_page": true,
+      "missing": true,
+      "initial": true
+    }
+  },
+  "revision_polling": {
+    "included": true,
+    "base_interval_ms": 4000,
+    "jitter_ms": 200,
+    "nominal_requests_per_second": 0.24390243902439024,
+    "offered_poll_arrivals": 14,
+    "gated_before_initial_revision": 0,
+    "eligible_poll_arrivals": 14,
+    "dropped_poll_arrivals": 0,
+    "actual_revision_http_requests": 14,
+    "scopes_with_initial_revision": 1,
+    "scopes_with_post_ready_poll": 1,
+    "initial_snapshot_coverage": [
+      {
+        "actor_slot": 0,
+        "scope_hash": "137cdab196c0d13e",
+        "resource_kind": "general_lot",
+        "initial_revision_ready": true,
+        "initial_without_revision_ms": 1231.8196520000001,
+        "initial_ready_after_ms": 1232.0176229999997,
+        "offered_polls": 14,
+        "gated_polls": 0,
+        "eligible_polls_after_ready": 14,
+        "poll_failures": 0
+      }
+    ],
+    "interval_plus_request_p95_ms": 4428.27,
+    "revision_detection_budget_passed": true,
+    "rendered_progress_slo_proven": false
+  },
+  "integrity": {
+    "baseline_passed": true,
+    "final_passed": true,
+    "baseline": {
+      "success": true,
+      "code": null,
+      "server_code": null,
+      "elapsed_ms": 436,
+      "requests": 1,
+      "operations": [
+        {
+          "index": 0,
+          "success": true,
+          "status": 200,
+          "code": null,
+          "server_code": null,
+          "elapsed_ms": 435
+        }
+      ]
+    },
+    "final": {
+      "success": true,
+      "code": null,
+      "server_code": null,
+      "elapsed_ms": 107,
+      "requests": 1,
+      "operations": [
+        {
+          "index": 0,
+          "success": true,
+          "status": 200,
+          "code": null,
+          "server_code": null,
+          "elapsed_ms": 107
+        }
+      ]
+    }
+  },
+  "isolation": {
+    "before": [
+      {
+        "name": "reader-001-foreign-paged-v2",
+        "passed": true,
+        "requests": 1,
+        "code": null
+      },
+      {
+        "name": "reader-001-foreign-cached-v3",
+        "passed": true,
+        "requests": 1,
+        "code": null
+      }
+    ],
+    "after": [
+      {
+        "name": "reader-001-foreign-paged-v2",
+        "passed": true,
+        "requests": 1,
+        "code": null
+      },
+      {
+        "name": "reader-001-foreign-cached-v3",
+        "passed": true,
+        "requests": 1,
+        "code": null
+      }
+    ]
+  },
+  "api_profile_passed": true,
+  "capacity_certification": "NOT_CERTIFIED_BY_API_HARNESS",
+  "limitations": [
+    "API generator; browser rendering/interaction/long tasks/memory require desktop and 390 px browser tests during the same run.",
+    "Unprimed does not flush database/CDN caches. Client-warmed measures explicit API warm-up only.",
+    "Canonical correctness is limited to the independent assertions and seeded scopes recorded in the manifest.",
+    "No automatic retry of mutation or lost acknowledgement; recovery/fault scenarios require explicit receipt/checkpoint plans.",
+    "Read-only lower diagnostic with existing1383 fixture marker; executed source bf2f70d is separate. Not integrated same-SHA certification.",
+    "Popular existing1k target only, no file uploads, no100-machine capacity claim.",
+    "Unprimed resets client cache only; clear the derived server cache explicitly before each cold case.",
+    "The current prototype admits at most2targets/2actorclasses; no distributed-capacity claim.",
+    "HTTP200 may be canonical fallback; inspect current authenticated scope and visible lookup rows as separate cache-path evidence."
+  ],
+  "execution_provenance": {
+    "executed_source_sha": "bf2f70d0e254ac10fa1afe033f6581ebc151afbe",
+    "fixture_marker_sha": "1383b71f4a5514e252989b5297e505c72f7f2771",
+    "cache_install_sha256": "f371175b3b6c6364117a8ff064bd6ec370a2d9ee42608cc11d3e54964678af21",
+    "diagnostic_only": true,
+    "same_sha_integrated_certification": false,
+    "capacity_certified": false
+  },
+  "cache_evidence": {
+    "before": {
+      "proven": true,
+      "sector": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "entries": {
+        "rows": [],
+        "count": 0,
+        "all_current": null,
+        "current_count": 0,
+        "payload_bytes": 0
+      },
+      "lookups": {
+        "pieces": false,
+        "initial": false,
+        "missing": false,
+        "summary": false
+      },
+      "actor_id": "ec9340d1-114f-4f11-a33b-7b796b609014",
+      "auth_role": "authenticated",
+      "target_id": "d457d08f-52a1-4685-98c4-2dd293981fb2",
+      "scope_hash": "a1bcc3ffc21f69d4e3f37970fd3d2dea",
+      "actor_alias": "reader-001",
+      "observed_at": "2026-11-01T13:34:27.244392+00:00",
+      "current_user": "authenticated",
+      "scope_nonnull": true,
+      "diagnostic_case": "one-a",
+      "scope_authority": 5,
+      "target_eligible": true,
+      "scope_generation": 1,
+      "transaction_read_only": "on"
+    },
+    "after": {
+      "proven": true,
+      "sector": "ee2a6636-4621-4f09-8e44-cb7bef090922",
+      "entries": {
+        "rows": [
+          {
+            "operation": "initial",
+            "created_at": "2026-11-01T13:34:41.376793+00:00",
+            "scope_hash": "a1bcc3ffc21f69d4e3f37970fd3d2dea",
+            "request_hash": "9ff894fc47ce03b8764d87a9a1b99bcc",
+            "current_entry": true,
+            "payload_bytes": 68524
+          },
+          {
+            "operation": "missing",
+            "created_at": "2026-11-01T13:34:51.374649+00:00",
+            "scope_hash": "a1bcc3ffc21f69d4e3f37970fd3d2dea",
+            "request_hash": "8f83a9e6679838c9d32b0fa6cecb61f0",
+            "current_entry": true,
+            "payload_bytes": 186
+          },
+          {
+            "operation": "pieces",
+            "created_at": "2026-11-01T13:34:46.730862+00:00",
+            "scope_hash": "a1bcc3ffc21f69d4e3f37970fd3d2dea",
+            "request_hash": "8f83a9e6679838c9d32b0fa6cecb61f0",
+            "current_entry": true,
+            "payload_bytes": 66098
+          },
+          {
+            "operation": "summary",
+            "created_at": "2026-11-01T13:34:56.371614+00:00",
+            "scope_hash": "a1bcc3ffc21f69d4e3f37970fd3d2dea",
+            "request_hash": "99914b932bd37a50b983c5e7c90ae93b",
+            "current_entry": true,
+            "payload_bytes": 2382
+          }
+        ],
+        "count": 4,
+        "all_current": true,
+        "current_count": 4,
+        "payload_bytes": 137190
+      },
+      "lookups": {
+        "pieces": true,
+        "initial": true,
+        "missing": true,
+        "summary": true
+      },
+      "actor_id": "ec9340d1-114f-4f11-a33b-7b796b609014",
+      "auth_role": "authenticated",
+      "target_id": "d457d08f-52a1-4685-98c4-2dd293981fb2",
+      "scope_hash": "a1bcc3ffc21f69d4e3f37970fd3d2dea",
+      "actor_alias": "reader-001",
+      "observed_at": "2026-11-01T13:35:50.403193+00:00",
+      "current_user": "authenticated",
+      "scope_nonnull": true,
+      "diagnostic_case": "one-a",
+      "scope_authority": 5,
+      "target_eligible": true,
+      "scope_generation": 1,
+      "transaction_read_only": "on"
+    },
+    "cold": {
+      "diagnostic_case": "one-a",
+      "emptied_at": "2026-11-01 13:33:30.892955+00",
+      "derived_entries": 0
+    }
+  },
+  "capacity_certified": false
+}

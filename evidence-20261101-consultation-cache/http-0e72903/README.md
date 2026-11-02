@@ -1,0 +1,1 @@
+Diagnostic10-reader cold opening with source0e72903:120reads/140polls complete, zero errors and passing integrity/isolation; cold opening SLO still fails. This is not a200-machine or production certification. The requested new profile is200already-authenticated browser contexts,15minutes,one3PCP+7CSV burst.

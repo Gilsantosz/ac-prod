@@ -1,10 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assertReleaseGates, evaluateReleaseRuns, releaseIdentity, RELEASE_WORKFLOW, REQUIRED_RELEASE_JOBS, REQUIRED_WORKFLOWS } from '../../scripts/assert-leoflow-release-gates.mjs';
+import { assertReleaseGates, evaluateReleaseRuns, releaseIdentity, assertProductionConsultationApi, RELEASE_WORKFLOW, REQUIRED_RELEASE_JOBS, REQUIRED_WORKFLOWS } from '../../scripts/assert-leoflow-release-gates.mjs';
 
 const sha = 'a'.repeat(40);
 const runs = () => REQUIRED_WORKFLOWS.map((path, i) => ({ id: 100 + i, path, head_sha: sha, head_branch: 'main', event: 'push', status: 'completed', conclusion: 'success', run_attempt: 1 }));
 const jobs = () => new Map([[100, REQUIRED_RELEASE_JOBS.map((name, i) => ({ id: 200 + i, name, status: 'completed', conclusion: 'success' }))]]);
+
+test('the unpromoted cached API cannot be enabled in a production artifact or deploy environment', () => {
+  assert.doesNotThrow(() => assertProductionConsultationApi({ features: { consultation_cache_v3: false } }));
+  assert.doesNotThrow(() => assertProductionConsultationApi({}));
+  assert.throws(() => assertProductionConsultationApi({ features: { consultation_cache_v3: true } }), /database release contract/);
+  assert.throws(() => assertProductionConsultationApi({ features: { consultation_cache_v3: 'false' } }), /database release contract/);
+  assert.throws(() => assertProductionConsultationApi({ features: { consultation_cache_v3: false } }, { VITE_CONSULTATION_CACHE_V3: 'true' }), /database release contract/);
+});
 
 function authenticatedTestOrigin(url, password) {
   const origin = new URL(url);

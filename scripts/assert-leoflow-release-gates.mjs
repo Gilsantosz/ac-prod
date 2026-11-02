@@ -20,6 +20,13 @@ const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 const shaPattern = /^[a-f0-9]{40}$/;
 const repositoryPathPattern = /^\/Gilsantosz\/ac-prod(?:\.git)?\/?$/i;
 
+export function assertProductionConsultationApi(info, env = {}) {
+  if (env.VITE_CONSULTATION_CACHE_V3 === 'true'
+    || info.features?.consultation_cache_v3 !== undefined && info.features.consultation_cache_v3 !== false) {
+    throw new Error('Consultation cache v3 requires its validated production database release contract before publication.');
+  }
+}
+
 function isReleaseRepositoryOrigin(remote) {
   // A private checkout may include HTTPS credentials. They are not part of
   // repository identity and must never be copied into diagnostics or errors.
