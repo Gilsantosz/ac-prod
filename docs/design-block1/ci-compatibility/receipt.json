@@ -1,0 +1,19 @@
+{
+  "initial_sha": "17e458dc616fe3a51c05933dcb72e836f56c265f",
+  "product_code_changes": 0,
+  "causes": [
+    "Four lookup expressions used the former combined lot/order label; exact contextual labels now asserted, including the unavailable-total negative assertion",
+    "Missing-lot scope test still used the former combined label; count20 and selection clearing assertions retained",
+    "The filter-data mock lacked Recharts LabelList and used the old chart DTO keys; it now checks exact measured hour/volume/accumulated and current category key without removing data checks",
+    "TV smoke read page count from the old navigation location and mounted Dashboard directly; it now reads the existing live counter and mounts the real KioskDashboard route"
+  ],
+  "consultation_tests_passed": 59,
+  "indicator_filter_tests_passed": 18,
+  "tv_smoke_surfaces_passed": 28,
+  "tv_pages_each_theme": 7,
+  "original_tv_asserts_preserved": 35,
+  "added_counter_asserts": 2,
+  "skipped_tests_added": 0,
+  "soft_asserts_added": 0,
+  "gates_changed": 0
+}

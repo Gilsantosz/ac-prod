@@ -17,17 +17,20 @@ export function normalizePanelGrid(source, ids) {
 }
 
 /** Preserve existing positions; pack new/legacy panels without overlapping them. */
-export function buildPanelGrid(ids, sizes = {}, saved = {}, repack = false) {
+export function buildPanelGrid(ids, sizes = {}, saved = {}, repack = false, options = {}) {
   const valid = normalizePanelGrid(saved, ids);
+  const presets = normalizePanelGrid(options.defaultGrid, ids);
   const placed = [];
   const overlaps = item => placed.some(other => item.x < other.x + other.w && item.x + item.w > other.x
     && item.y < other.y + other.h && item.y + item.h > other.y);
   for (const id of ids) {
     const previous = valid[id];
-    const item = { i: id, x: previous?.x ?? 0, y: previous?.y ?? 0,
-      w: previous?.w ?? (sizes[id] === 'half' ? 6 : 12), h: previous?.h ?? defaultHeight(id),
+    const preset = presets[id];
+    const item = { i: id, x: previous?.x ?? preset?.x ?? 0, y: previous?.y ?? preset?.y ?? 0,
+      w: previous?.w ?? (sizes[id] === 'half' ? clamp(options.normalWidth ?? 6, 3, 12) : 12), h: previous?.h ?? preset?.h ?? options.defaultHeight ?? defaultHeight(id),
       minW: 3, minH: 5, maxW: 12, maxH: 40 };
-    if (repack || !previous || overlaps(item)) {
+    item.x = Math.min(item.x, DASHBOARD_COLUMNS - item.w);
+    if (repack || (!previous && !preset) || overlaps(item)) {
       item.y = 0;
       outer: for (; item.y <= 10040; item.y++) {
         for (item.x = 0; item.x <= DASHBOARD_COLUMNS - item.w; item.x++) {

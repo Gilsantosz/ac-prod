@@ -1,0 +1,140 @@
+{
+  "recorded_at_utc": "2026-11-02T16:37:37.157523+00:00",
+  "source_head": "de64c191a6ae229f2c058e7b50c2f902fd6a2922",
+  "repository": "Gilsantosz/ac-prod",
+  "workflow": ".github/workflows/dashboard-goals-ci.yml",
+  "ci": {
+    "run_id": 41481815800,
+    "job_id": 125401812931,
+    "step": "Real dashboard and export tests with synthetic data only",
+    "checkout_merge_sha": "85ad5b28b404d48b2024a4a364e08e3d667a0426",
+    "failure": "locator.click: Timeout 30000ms exceeded waiting for getByRole(button,name:metros,exact:true), scripts/dashboard-goal-kpi-smoke.mjs:159",
+    "following_steps_were_skipped": [
+      "Sector access, editing, drag controls and all TV pages in light and dark themes",
+      "Global dark theme, real pages, portals and persistence"
+    ]
+  },
+  "local_reproduction": {
+    "command": "node scripts/dashboard-goal-kpi-smoke.mjs",
+    "before_exit_code": 1,
+    "same_failure_reproduced": true,
+    "log": "/Users/gil/.codex/visualizations/2026/10/30/01a18aae-92e5-7a20-9a5e-a13379efa4e3/leoflow-reference-block1-20261102/ci-compatibility/dash-goal-disclosure-de64c191-20261102T163737Z/goal-before.log"
+  },
+  "cause": "The unit controls legitimately moved into the closed production-origin disclosure. The legacy smoke attempted to click metros without opening the disclosure. Native clicks now open before switching units and close after the existing pieces assertions.",
+  "diff": {
+    "path": "scripts/dashboard-goal-kpi-smoke.mjs",
+    "added_lines": 3,
+    "removed_lines": 0,
+    "scope": "One comment and two native summary clicks; no product, CI, API, SQL, routes, permissions or detail-modal changes.",
+    "sha256": "440978d2f00735fc09e731baf559b573b9d7df36923277fb4c217bfde0962b47",
+    "all_other_bytes_identical": true,
+    "assertion_lines_unchanged": 25,
+    "fixture_and_payload_prefix_identical": true,
+    "independent_readonly_review": "design_operations: no findings; all 25 assertion lines preserved"
+  },
+  "commands": [
+    {
+      "command": "npx vitest run src/lib/dashboardGoalAnalysis.test.js src/lib/dashboardData.test.js src/lib/sectorService.test.js src/hooks/useSectors.test.jsx",
+      "exit_code": 0,
+      "result": "76/76 tests, 4/4 files passed",
+      "log": "/Users/gil/.codex/visualizations/2026/10/30/01a18aae-92e5-7a20-9a5e-a13379efa4e3/leoflow-reference-block1-20261102/ci-compatibility/dash-goal-disclosure-de64c191-20261102T163737Z/workflow-units.log"
+    },
+    {
+      "command": "node scripts/dashboard-goal-kpi-smoke.mjs",
+      "exit_code": 0,
+      "result": [
+        {
+          "width": 390,
+          "kpiTarget": 3000,
+          "readings": 2,
+          "targetCountedOnce": true,
+          "attainment": 33.33333333333333,
+          "registryInvalidation": true,
+          "queryFailureSafe": true,
+          "piecesNotMeters": true,
+          "productionUnitSelectedByDefault": true,
+          "sectorWrapperRendered": true,
+          "dateEditingSafe": true,
+          "annualRender": true,
+          "exportedTarget": 3000,
+          "noHorizontalOverflow": true
+        },
+        {
+          "width": 1280,
+          "kpiTarget": 3000,
+          "readings": 2,
+          "targetCountedOnce": true,
+          "attainment": 33.33333333333333,
+          "registryInvalidation": true,
+          "queryFailureSafe": true,
+          "piecesNotMeters": true,
+          "productionUnitSelectedByDefault": true,
+          "sectorWrapperRendered": true,
+          "dateEditingSafe": true,
+          "annualRender": true,
+          "exportedTarget": 3000,
+          "noHorizontalOverflow": true
+        }
+      ],
+      "log": "/Users/gil/.codex/visualizations/2026/10/30/01a18aae-92e5-7a20-9a5e-a13379efa4e3/leoflow-reference-block1-20261102/ci-compatibility/dash-goal-disclosure-de64c191-20261102T163737Z/goal-after.log"
+    },
+    {
+      "command": "node scripts/dashboard-sector-smoke.mjs",
+      "exit_code": 0,
+      "result": {
+        "theme_surfaces": 28,
+        "all_no_overflow": true,
+        "sector_switch_and_revocation": true,
+        "mouse_and_keyboard_drag": true,
+        "sector_edit_concurrency": true,
+        "activation_and_profile_links": true,
+        "all_tv_pages_both_themes": true
+      },
+      "log": "/Users/gil/.codex/visualizations/2026/10/30/01a18aae-92e5-7a20-9a5e-a13379efa4e3/leoflow-reference-block1-20261102/ci-compatibility/dash-goal-disclosure-de64c191-20261102T163737Z/sector-smoke.log",
+      "full_results": "/Users/gil/.codex/visualizations/2026/10/30/01a18aae-92e5-7a20-9a5e-a13379efa4e3/leoflow-reference-block1-20261102/ci-compatibility/dash-goal-disclosure-de64c191-20261102T163737Z/sector-results.json"
+    },
+    {
+      "command": "node scripts/global-theme-smoke.mjs",
+      "exit_code": 0,
+      "result": {
+        "scenarios": 28,
+        "portals": true,
+        "persistence": true,
+        "tabSync": true,
+        "legacyCards": true,
+        "semanticAlertColors": true,
+        "scopedWorkspace": true,
+        "originalDetails": true,
+        "contrast": true
+      },
+      "log": "/Users/gil/.codex/visualizations/2026/10/30/01a18aae-92e5-7a20-9a5e-a13379efa4e3/leoflow-reference-block1-20261102/ci-compatibility/dash-goal-disclosure-de64c191-20261102T163737Z/global-theme-smoke.log"
+    }
+  ],
+  "preserved_contracts": [
+    "Goal history, units, calendar, data query and sector service tests",
+    "Original 25 assertion lines and every existing wait/check/fixture",
+    "Excel DADOS 3 rows, RESUMO target 3000 and ANÁLISE history origin 2026-07-29",
+    "Registry invalidation, target 2000 and query failure with unavailable attainment/export disabled",
+    "Default pieces selection, meters A medir, pieces 1000 and Sem base without fabricated conversion",
+    "Date intermediates, invalid custom range, annual view and no horizontal overflow",
+    "Sector authorization/revocation, exclusive cells, edit version, activation and drag controls",
+    "Theme root/portal/detail tokens, contrast, persistence and cross-tab synchronization"
+  ],
+  "validation_environment": {
+    "local_node": "v24.13.1",
+    "local_platform": "macOS with installed Playwright Chromium",
+    "ci_environment": "Ubuntu 26.04, Node 22.23.4",
+    "setup_note": "Reused installed dependencies/browser; npm ci and browser installation were not rerun against the shared node_modules symlink. All four validation commands above ran verbatim."
+  },
+  "checks": {
+    "node_check": "PASS",
+    "scoped_eslint": "PASS",
+    "git_diff_check": "PASS"
+  },
+  "cleanup": {
+    "goal_kpi_artifacts_moved_to": "/Users/gil/.codex/visualizations/2026/10/30/01a18aae-92e5-7a20-9a5e-a13379efa4e3/leoflow-reference-block1-20261102/ci-compatibility/dash-goal-disclosure-de64c191-20261102T163737Z/goal-kpi-artifacts",
+    "goal_kpi_artifacts_absent_from_repo": true,
+    "sector_harness_mlf9CJ_removed_by_finally": true
+  },
+  "no_commit_or_push": true
+}

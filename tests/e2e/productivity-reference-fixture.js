@@ -1,0 +1,70 @@
+import { expect } from 'playwright/test';
+import { pcpFixture, choosePcpSector, LSM } from './pcp-fixture';
+import { localNetworkFence } from './page-interactivity-fixture';
+import { batchManifest } from '../admin-completion-metrics/partition-fixtures.mjs';
+
+export const PRODUCTIVITY_DATE = '2026-10-31';
+export const productivityCells = ['Embalagem', 'Montagem', 'Pintura', 'Usinagem'].map((name, index) => ({
+  id: `10000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`, name, active: true,
+}));
+const produced = [620, 410, 180, 30], targets = [800, 500, 250, 50];
+const entries = productivityCells.map((cell, index) => ({ id: `reference-production-${index}`, date: PRODUCTIVITY_DATE,
+  cell: cell.name, shift: index === 2 ? '2º Turno' : '1º Turno', hour: `${8 + index * 2}:00`,
+  metric_unit: 'pieces', produced: produced[index], pieces_quantity: produced[index], target: targets[index],
+  downtime: [5, 5, 4, 4][index], scrap: 0, source: 'collector', entry_mode: 'scan', approval_status: 'valid',
+  created_at: `${PRODUCTIVITY_DATE}T12:00:00Z`,
+}));
+const json = (route, body) => route.fulfill({ contentType: 'application/json', headers: {
+  'content-range': Array.isArray(body) ? body.length ? `0-${body.length - 1}/${body.length}` : '*/0' : '0-0/1',
+  'access-control-expose-headers': 'content-range',
+}, body: JSON.stringify(body) });
+
+export async function productivityReferenceFixture(page, baseURL) {
+  await page.clock.setFixedTime(new Date(`${PRODUCTIVITY_DATE}T12:00:00Z`));
+  const fence = await localNetworkFence(page, baseURL);
+  const state = await pcpFixture(page);
+  state.allowed = state.allowed.map(sector => sector.id === LSM ? { ...sector, cells: productivityCells } : sector);
+  const profile = { id: '00000000-0000-4000-8000-000000000001', email: 'admin.fixture@example.test',
+    name: 'Administrador de teste', role: 'admin', active: true, permissions: {}, dashboard_layout: null };
+  const preferenceWrites = [], businessWrites = [], requests = [];
+  await page.route('**://*.supabase.co/**', async route => {
+    const request = route.request(), url = new URL(request.url()), name = url.pathname.split('/').pop();
+    const args = request.method() === 'POST' || request.method() === 'PATCH' ? request.postDataJSON() : {};
+    requests.push({ name, method: request.method(), scope: request.headers()['x-client-info'] });
+    if (name === 'profiles') {
+      if (request.method() === 'PATCH') {
+        expect(Object.keys(args)).toEqual(['dashboard_layout']);
+        preferenceWrites.push(structuredClone(args.dashboard_layout));
+        profile.dashboard_layout = args.dashboard_layout;
+      }
+      return json(route, request.headers().accept?.includes('object+json') ? profile : [profile]);
+    }
+    if (name === 'cells') return json(route, productivityCells);
+    if (name === 'production_entries') {
+      if (url.searchParams.get('select') === 'date') return json(route, [{ date: PRODUCTIVITY_DATE }]);
+      const dates = url.searchParams.getAll('date');
+      return json(route, entries.filter(row => dates.every(value => value.startsWith('gte.') ? row.date >= value.slice(4) : value.startsWith('lte.') ? row.date <= value.slice(4) : value.startsWith('eq.') ? row.date === value.slice(3) : true)));
+    }
+    if (name === 'production_daily_goals') return json(route, Number(url.searchParams.get('offset')) > 0 ? [] : productivityCells.map((cell, index) => ({
+      id: `reference-goal-${index}`, date: '2026-01-01', cell_name: cell.name, metric_unit: 'pieces',
+      shift: index === 2 ? '2º Turno' : '1º Turno', target: targets[index], capacity: targets[index] + 100,
+    })));
+    if (name === 'workday_calendar') return json(route, [{ id: 'reference-saturday-shift', date: PRODUCTIVITY_DATE, cell: null, shift: null, is_workday: true }]);
+    if (['quality_nonconformities', 'quality_actions', 'occurrences'].includes(name)) return json(route, []);
+    if (name === 'promob_import_batches') return json(route, [800, 600, 400].map((total, index) => ({ id: `reference-lot-${index}`,
+      general_lot_code: String(1001 + index), status: 'processed', total_parts: total, completed_parts: [620, 410, 180][index],
+      pending_parts: total - [620, 410, 180][index], total_operations: total, completed_operations: [620, 410, 180][index],
+      progress_percent: [77.5, 68.33, 45][index], client_lots_count: 1, customers_count: 1, created_at: `${PRODUCTIVITY_DATE}T12:00:00Z`,
+    })));
+    if (name === 'get_dashboard_external_completion_manifest_v2') return json(route, batchManifest({ from: args.p_from, to: args.p_to, sectorId: LSM, batchIds: [] }));
+    if (name === 'get_dashboard_external_completion_metrics_v1') return json(route, { version: 1, entries: [], cutting: [], coverage: {}, warnings: [] });
+    if (name === 'get_production_refresh_revision_v1') return json(route, { version: 1, sector_id: LSM, enabled: false, tables: {} });
+    if (url.pathname.includes('/rest/v1/') && !url.pathname.includes('/rpc/') && !['GET', 'HEAD'].includes(request.method())) {
+      businessWrites.push({ name, method: request.method() });
+      return route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ message: 'Synthetic reference fixture rejects business writes.' }) });
+    }
+    return route.fallback();
+  });
+  await choosePcpSector(page, LSM);
+  return { state, profile, preferenceWrites, businessWrites, requests, fence };
+}

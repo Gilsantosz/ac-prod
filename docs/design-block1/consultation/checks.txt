@@ -1,0 +1,82 @@
+Vitest final
+   ✓ keeps every piece number with its own barcode when several pieces share a machining program  584ms
+   ✓ still selects the exact physical piece when clicking its barcode  340ms
+ ✓ src/pages/OrderConsultation.completion.test.jsx (5 tests) 1090ms
+   ✓ selects the exact import UUID, requires review and keeps the receipt after its card leaves the ongoing list  659ms
+
+ Test Files  10 passed (10)
+      Tests  159 passed (159)
+   Start at  11:49:12
+   Duration  63.79s (transform 1.77s, setup 2.62s, collect 17.26s, tests 96.69s, environment 5.76s, prepare 1.02s)
+
+
+Chromium final
+(node:11194) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+[1/6] [chromium] › tests/e2e/consultation-block1-reference.spec.js:53:96 › bloco1 consulta after 1440 light
+[2/6] [chromium] › tests/e2e/consultation-block1-reference.spec.js:53:96 › bloco1 consulta after 1440 dark
+[3/6] [chromium] › tests/e2e/consultation-block1-reference.spec.js:53:96 › bloco1 consulta after 390 light
+[4/6] [chromium] › tests/e2e/consultation-block1-reference.spec.js:53:96 › bloco1 consulta after 390 dark
+[5/6] [chromium] › tests/e2e/consultation-quick-lots.spec.js:5:33 › atalhos de lotes 1280: troca direta, destaque e leitura somente do escolhido
+[6/6] [chromium] › tests/e2e/consultation-quick-lots.spec.js:5:33 › atalhos de lotes 390: troca direta, destaque e leitura somente do escolhido
+  6 passed (38.3s)
+
+Latest CSS-only category palette refresh
+
+
+(node:12711) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+[1/4] [chromium] › tests/e2e/consultation-block1-reference.spec.js:53:96 › bloco1 consulta after 1440 light
+[2/4] [chromium] › tests/e2e/consultation-block1-reference.spec.js:53:96 › bloco1 consulta after 1440 dark
+[3/4] [chromium] › tests/e2e/consultation-block1-reference.spec.js:53:96 › bloco1 consulta after 390 light
+[4/4] [chromium] › tests/e2e/consultation-block1-reference.spec.js:53:96 › bloco1 consulta after 390 dark
+  4 passed (36.1s)
+Icon/tint contrast: minimum 3.83:1; all 14 light/dark tone pairs >=3:1.
+
+Final copy-only desktop refresh
+
+
+(node:13393) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+[1/2] [chromium] › tests/e2e/consultation-block1-reference.spec.js:53:96 › bloco1 consulta after 1440 light
+[2/2] [chromium] › tests/e2e/consultation-block1-reference.spec.js:53:96 › bloco1 consulta after 1440 dark
+  2 passed (19.0s)
+
+Final parity Vitest
+[Leo Flow] Supabase não configurado. Crie um arquivo .env com VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY.
+
+ ✓ src/pages/OrderConsultation.completion.test.jsx (5 tests) 1495ms
+   ✓ selects the exact import UUID, requires review and keeps the receipt after its card leaves the ongoing list  825ms
+
+ Test Files  10 passed (10)
+      Tests  159 passed (159)
+   Start at  13:12:48
+   Duration  58.89s (transform 2.16s, setup 2.68s, collect 18.29s, tests 84.74s, environment 5.47s, prepare 948ms)
+
+
+Final parity browser
+(node:28862) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+[1/6] [chromium] › tests/e2e/consultation-block1-reference.spec.js:53:96 › bloco1 consulta after 1440 light
+[2/6] [chromium] › tests/e2e/consultation-block1-reference.spec.js:53:96 › bloco1 consulta after 1440 dark
+[3/6] [chromium] › tests/e2e/consultation-block1-reference.spec.js:53:96 › bloco1 consulta after 390 light
+[4/6] [chromium] › tests/e2e/consultation-block1-reference.spec.js:53:96 › bloco1 consulta after 390 dark
+[5/6] [chromium] › tests/e2e/consultation-quick-lots.spec.js:5:33 › atalhos de lotes 1280: troca direta, destaque e leitura somente do escolhido
+[6/6] [chromium] › tests/e2e/consultation-quick-lots.spec.js:5:33 › atalhos de lotes 390: troca direta, destaque e leitura somente do escolhido
+  6 passed (28.2s)
+
+Final parity paging v2
+
+Running 2 tests using 1 worker
+
+
+(node:28893) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+[1/2] [chromium] › tests/e2e/consultation-paging.spec.js:14:34 › consulta paginada 1280: totais, cursor, seleção global e filtro sem composição integral
+[2/2] [chromium] › tests/e2e/consultation-paging.spec.js:14:34 › consulta paginada 390: totais, cursor, seleção global e filtro sem composição integral
+  2 passed (8.0s)

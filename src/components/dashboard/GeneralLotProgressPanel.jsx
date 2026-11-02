@@ -31,7 +31,7 @@ export async function fetchPcpBatchProgress(lotIds = [], { operational = false, 
   return [...batches.values()].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 20);
 }
 
-export default function GeneralLotProgressPanel({ lotIds = [], operational = false, scopeKey = '', querySchedule }) {
+export default function GeneralLotProgressPanel({ lotIds = [], operational = false, scopeKey = '', querySchedule, compact = false }) {
   const { data: batches = [], isLoading, isError } = useQuery({
     queryKey: ['pcp-batches', 'dashboard', operational ? 'current' : 'production-period', scopeKey, lotIds],
     queryFn: ({ signal }) => querySchedule
@@ -50,7 +50,7 @@ export default function GeneralLotProgressPanel({ lotIds = [], operational = fal
   const clientLots = visible.reduce((sum, batch) => sum + Number(batch.client_lots_count || 0), 0);
   const overallPercent = totalPieces > 0 ? ((completedPieces / totalPieces) * 100).toFixed(2) : '0.00';
 
-  return (
+  const detail = (
     <div className="general-lot-progress-panel rounded-2xl border border-white/60 dark:border-white/10 bg-white/80 dark:bg-card/75 backdrop-blur-md p-5 sm:p-6 space-y-5 shadow-[0_8px_30px_rgb(0,0,0,0.06)] dark:shadow-[0_8px_30px_rgb(0,0,0,0.25)] transition-all">
       {/* Cabeçalho com recuo à direita para não colidir com os controles flutuantes do painel */}
       <div>
@@ -147,6 +147,17 @@ export default function GeneralLotProgressPanel({ lotIds = [], operational = fal
       )}
     </div>
   );
+  if (!compact) return detail;
+  return <section className="productivity-lot-preview">
+    <header><h3>{operational ? 'Andamento atual dos lotes' : 'Andamento dos pedidos por célula produtiva'}</h3><p>Operações confirmadas · estado atual autorizado</p></header>
+    {isError ? <p role="alert" className="text-sm text-destructive">Não foi possível carregar os lotes do recorte.</p> : isLoading ? <p role="status" className="text-xs text-muted-foreground">Carregando lotes PCP…</p> : !visible.length ? <p className="text-xs text-muted-foreground">Nenhum lote PCP autorizado disponível neste setor.</p> : <div className="productivity-lot-preview-list">{visible.map(batch => {
+      const total = Number(batch.total_operations || 0), completed = Number(batch.completed_operations || 0);
+      const hasProgress = batch.progress_percent != null && Number.isFinite(Number(batch.progress_percent));
+      const percent = hasProgress ? Math.max(0, Math.min(100, Number(batch.progress_percent))) : null;
+      return <div key={batch.id} className="productivity-lot-row"><strong>Lote {batch.general_lot_code || batch.file_name || '—'}</strong><span>{total > 0 ? `${completed}/${total}` : 'Sem operações'}</span><i aria-hidden="true"><b style={{ width: `${percent ?? 0}%` }} /></i><strong>{percent == null ? '—' : `${percent.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`}</strong></div>;
+    })}</div>}
+    <details className="productivity-lot-details"><summary>Conferir peças, pedidos e operações</summary><div>{detail}</div></details>
+  </section>;
 }
 
 function Summary({ icon: Icon, label, value }) {

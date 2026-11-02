@@ -1,0 +1,19 @@
+{
+  "source_head": "17e458dc616fe3a51c05933dcb72e836f56c265f",
+  "checked_at_utc": "2026-11-02T15:23:02.913708+00:00",
+  "command": "node scripts/dashboard-sector-smoke.mjs",
+  "exit_code": 0,
+  "script_sha256": "40750922604e0ac5a7259f847a62b3b4b4d0550469a5a78b6b3c2d671d49f361",
+  "theme_surfaces": 28,
+  "tv_pages": 7,
+  "tv_page_theme_checks": 14,
+  "all_original_assertions_preserved": true,
+  "original_assert_count": 35,
+  "current_assert_count": 37,
+  "product_files_changed_by_patch": [],
+  "log": "/private/tmp/block1-dashboard-sector-ci-fix.log",
+  "results": "/private/tmp/leoflow-reference-block1-20261102/artifacts/dashboard-sectors/results.json",
+  "lint": "PASS",
+  "syntax": "PASS",
+  "diff_check": "PASS"
+}

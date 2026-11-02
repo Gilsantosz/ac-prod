@@ -25,7 +25,7 @@ export const routeGroups = {
 // Hidden pages remain in appRoutes without becoming extra navigation entries.
 export const SIDEBAR_ROUTE_ORDER = Object.freeze({
   operation: Object.freeze([
-    '/', '/coleta', '/rastreabilidade', '/pcp', '/marcenaria', '/alertas-mes', '/reposicao',
+    '/', '/coleta', '/rastreabilidade', '/pcp', '/marcenaria', '/alertas-mes', '/alertas-mes/dashboard', '/reposicao',
   ]),
   consultation: Object.freeze([
     '/consulta-pedidos', '/consulta-mobile', '/etiquetas-salvas', '/integridade-lote', '/acompanhamento-lotes',
@@ -248,7 +248,17 @@ export const appRoutes = [
     showInSidebar: true,
     showInDashboardHub: true,
     tabTarget: 'alerts',
-    aliases: ['/rastreabilidade/alertas', '/alertas-mes/dashboard']
+    aliases: ['/rastreabilidade/alertas']
+  },
+  {
+    path: '/alertas-mes/dashboard',
+    label: 'Dashboard MES',
+    description: 'Indicadores, evolução e análise dos alertas de produção',
+    icon: ChartNoAxesCombined,
+    group: 'operation',
+    permission: 'view_mes_alerts',
+    showInSidebar: true,
+    showInDashboardHub: true
   },
   {
     path: '/reposicao',

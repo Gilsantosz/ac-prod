@@ -29,6 +29,20 @@ describe('MES dashboard data', () => {
     await expect(fetchMesAlerts({ rpc: async () => ({ data: { groups: [] } }) })).rejects.toThrow('incompleto');
   });
 
+  it('uses explicit attribution from complete groups and filters the full row query before counting, never a capped page', async () => {
+    const assigned = { _count: 1200, metadata: { responsible_name: 'Responsável A' } };
+    const client = { rpc: vi.fn(async () => ({ data: { complete: true, groups: [assigned,
+      { _count: 2500, metadata: { responsible_name: 'Responsável B' } },
+      { _count: 9000, metadata: { last_operator: 'Responsável A' } },
+    ] } })) };
+    expect(await fetchMesAlerts(client, undefined, { cell: 'Corte', responsible: 'Responsável A' })).toEqual([assigned]);
+    expect(client.rpc).toHaveBeenCalledWith('get_mes_dashboard_summary_v1', { p_filters: { cell: 'Corte' } });
+    const query = { select: () => query, eq: vi.fn(() => query), order: () => query, range: () => query,
+      then: resolve => resolve({ data: [{ id: 'assigned-alert' }], count: 1200 }) };
+    expect((await fetchMesAlertPage({ rpc: () => query }, { responsible: 'Responsável A' })).count).toBe(1200);
+    expect(query.eq).toHaveBeenCalledWith('metadata->>responsible_name', 'Responsável A');
+  });
+
   it('pagina ocorrências completas preservando a identidade, mensagem e peças da retenção', async () => {
     const alert = { id: 'alert-1', signature: 'stuck_pieces_group:batch:lot:cut', message: 'Peças retidas', metadata: { piece_ids: ['piece-1'], order_number: '143547', customer_name: 'Cliente teste' } };
     const query = { select: vi.fn(() => query), order: vi.fn(() => query), range: vi.fn(() => query), abortSignal: vi.fn(() => query), then: resolve => resolve({ data: [alert], count: 81 }) };
@@ -72,6 +86,24 @@ describe('MES dashboard data', () => {
     expect(requests[0].url).toContain('offset=40');
     expect(requests[1].method).toBe('HEAD');
     expect(requests[1].prefer).toContain('count=exact');
+  });
+
+  it('filters the SETOF RPC date window on the server before paging and counting, including null triggered_at fallback', async () => {
+    let requested;
+    const client = createClient('https://synthetic.example.test', 'synthetic-public-key', {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { fetch: async (url, options) => {
+        requested = { url: new URL(url), prefer: new Headers(options.headers).get('prefer') };
+        return new Response(JSON.stringify([{ id: 'authorized-alert' }]), { status: 200,
+          headers: { 'content-type': 'application/json', 'content-range': '40-40/81' } });
+      } },
+    });
+    const period = { from: '2026-10-27T00:00:00-03:00', until: '2026-11-03T00:00:00-03:00' };
+    expect((await fetchMesAlertPage(client, { cell: 'Corte', resolved: false }, 1, undefined, period)).count).toBe(81);
+    expect(requested.url.searchParams.get('or')).toBe('(and(triggered_at.gte.2026-10-27T00:00:00-03:00,triggered_at.lt.2026-11-03T00:00:00-03:00),and(triggered_at.is.null,created_at.gte.2026-10-27T00:00:00-03:00,created_at.lt.2026-11-03T00:00:00-03:00))');
+    expect(requested.url.searchParams.get('offset')).toBe('40');
+    expect(requested.url.searchParams.get('limit')).toBe('40');
+    expect(requested.prefer).toContain('count=exact');
   });
 
   it('counts only retention quantities and ignores invalid values', () => {

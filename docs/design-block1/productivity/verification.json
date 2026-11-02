@@ -1,0 +1,332 @@
+{
+  "recorded_at_utc": "2026-11-02T16:22:16.821083+00:00",
+  "repository": "https://github.com/Gilsantosz/ac-prod.git",
+  "branch": "codex/leoflow-reference-block1-20261102",
+  "base_head": "50d48531877a8258e36d12fe015f5cc2eb7c620b",
+  "routes": [
+    "/",
+    "/quiosque"
+  ],
+  "references": [
+    "references/image2.png",
+    "references/image4.png"
+  ],
+  "browser": {
+    "command": "BLOCK1_CAPTURE_PHASE=after PLAYWRIGHT_SKIP_WEBSERVER=1 PLAYWRIGHT_BASE_URL=http://127.0.0.1:4202/ac-prod/ npx playwright test tests/e2e/block1-productivity.spec.js --workers=1 --max-failures=1 --reporter=line,json",
+    "stats": {
+      "startTime": "2026-11-02T16:20:18.330Z",
+      "duration": 50009.706,
+      "expected": 8,
+      "skipped": 0,
+      "unexpected": 0,
+      "flaky": 0
+    },
+    "report": "browser-results.json",
+    "executable": "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "cache_dir": "/private/tmp/block1-vite-cache-4202-final",
+    "source_readonly_vite_wrapper": "/private/tmp/leoflow-block1-vite-4202.mjs",
+    "distinct_scenarios_passed": 8,
+    "exact_reference_tv": {
+      "bounds": {
+        "width": 1298,
+        "height": 732,
+        "scrollHeight": 732,
+        "scrollWidth": 1298,
+        "chartTop": 361.5,
+        "kpiBottom": 345.5,
+        "chartBottom": 713.5
+      },
+      "errors": [],
+      "businessWrites": [],
+      "preferenceWrites": [],
+      "standaloneKiosk": true
+    },
+    "log": "browser-results.log"
+  },
+  "units": {
+    "passed": 89,
+    "failed": 0,
+    "files": [
+      "src/hooks/useDashboardLayout.test.jsx",
+      "src/lib/dashboardPanelLayout.test.js",
+      "src/components/dashboard/DashboardLayoutSettings.test.jsx",
+      "src/components/dashboard/SortablePanels.test.jsx",
+      "src/components/dashboard/ReferenceProductionCharts.test.jsx",
+      "src/components/dashboard/chartRendering.test.jsx",
+      "src/components/dashboard/ProductionMixChart.test.jsx",
+      "src/components/dashboard/GeneralLotProgressPanel.test.jsx",
+      "src/components/dashboard/TvBrandHeading.test.jsx",
+      "src/lib/dashboardGoalAnalysis.test.js",
+      "src/components/reports/ExecutiveDashboard.test.jsx"
+    ],
+    "command": "npm run test:unit -- src/hooks/useDashboardLayout.test.jsx src/lib/dashboardPanelLayout.test.js src/components/dashboard/DashboardLayoutSettings.test.jsx src/components/dashboard/SortablePanels.test.jsx src/components/dashboard/ReferenceProductionCharts.test.jsx src/components/dashboard/chartRendering.test.jsx src/components/dashboard/ProductionMixChart.test.jsx src/components/dashboard/GeneralLotProgressPanel.test.jsx src/components/dashboard/TvBrandHeading.test.jsx src/lib/dashboardGoalAnalysis.test.js src/components/reports/ExecutiveDashboard.test.jsx --maxWorkers=2 --minWorkers=1",
+    "report": "unit-results.log"
+  },
+  "checks": [
+    "Scoped ESLint of edited source and E2E files passed",
+    "git diff --check passed",
+    "Full lint/typecheck/build for the final integrated source are owned by root and not claimed by this scoped receipt"
+  ],
+  "coverage": [
+    "1440 light and dark dashboard/layout modal/TV",
+    "390 dark responsive dashboard/layout modal/TV; footer buttons inside viewport; no document horizontal overflow",
+    "1240 production /1600 target /77.5 percent /18 downtime derived by unchanged business analysis",
+    "Native keyboard DnD reorder, cancel without preference write, save, profile reload, hide/full-width, keyboard width and pointer height resize",
+    "Exact complete legacy default migrates automatically to five-panel preset; customized order/visibility/width/height remains; explicit reset applies only on Save",
+    "TV 20-second pages, pause, previous/next, three layout presets, selected cell reflected in KPI and brand context, existing 12-second cell rotation stop/start, theme, fullscreen, refresh reads, exit",
+    "TV donut SVG and overlay vertical centers differ by less than 2 px"
+  ],
+  "writes": "All APIs synthetic and fenced. Preference PATCH allowed only for dashboard_layout and retained in fixture memory. Operational writes and original fixture mutations asserted empty. No production data or mutations.",
+  "migration": "Preset version 2 is deterministic in-memory on load; there is no automatic profile write. A complete generated legacy default adopts new order, five-panel visibility and normal widths. A generated grid with user choices preserves order/hidden/sizes while normal width becomes 4 of 12 grid units (three columns). Any rectangle differing from legacy generated x/y/w/h preserves the entire custom geometry. The next intentional profile save records gridPresetVersion: 2.",
+  "limits": [
+    "Custom geometry intentionally retains its user-selected dimensions; explicit Restaurar grade de 3 colunas is available in Layout.",
+    "Unknown-time production stays in an explicit category and never enters a fabricated chronological cumulative series.",
+    "Browser evidence is synthetic local validation, not a production data or publication claim."
+  ],
+  "files": [
+    {
+      "path": "src/components/dashboard/DashboardLayoutSettings.jsx",
+      "sha256": "205d902663fefba0b56e27d6db7206c2828fd46bef713b25a06a3d9844bf61e7"
+    },
+    {
+      "path": "src/components/dashboard/DashboardLayoutSettings.test.jsx",
+      "sha256": "7a77a6b4cfbf9aee7717b9b8f3144e70ae96bacedcafb0235b52ce73fcde7a1a"
+    },
+    {
+      "path": "src/components/dashboard/GeneralLotProgressPanel.jsx",
+      "sha256": "04ca1b92956b99c8cc49584a126a1f52323ba522c1836e9a2f987b8752c78f50"
+    },
+    {
+      "path": "src/components/dashboard/HourlyChart.jsx",
+      "sha256": "01c0e4913ac20fef998808690b030250b1a82d534552a0a757e410fde70edb95"
+    },
+    {
+      "path": "src/components/dashboard/KioskCellControl.jsx",
+      "sha256": "cc5ba4adec5fdd1d13db477af01d5d0a5c91f977eb78ac9ffd375c4059e99b96"
+    },
+    {
+      "path": "src/components/dashboard/PanelResponsiveContainer.jsx",
+      "sha256": "d6d2420d6681def1992192127a9cf223916671929dde1e8f2c2538dd8366b1cc"
+    },
+    {
+      "path": "src/components/dashboard/ProductionMixChart.jsx",
+      "sha256": "e0199544d719dc759bdaac173fd6bb710b9545ef8781bb020bab210897a94c63"
+    },
+    {
+      "path": "src/components/dashboard/ProductionMixChart.test.jsx",
+      "sha256": "cc3ad1c72399e582d3e167f252436494d1a4be7100639c524b26818e03c58723"
+    },
+    {
+      "path": "src/components/dashboard/ReferenceProductionCharts.jsx",
+      "sha256": "c9b196d62e9f1e23045502381ce87f312f93918f0970dddb597c4d3c61efa6a4"
+    },
+    {
+      "path": "src/components/dashboard/ReferenceProductionCharts.test.jsx",
+      "sha256": "7a32ee6432a2fbf5c6dc739e1f1795eefe8ef651729e1ae112400b2a2ebb4623"
+    },
+    {
+      "path": "src/components/dashboard/ShiftCellPanel.jsx",
+      "sha256": "790779ca1db17d94a0c1e7f1fc827456d850bc94276aa72cd2e53beb1789e74c"
+    },
+    {
+      "path": "src/components/dashboard/SortablePanels.jsx",
+      "sha256": "fddc0cc1d5f6912083b0d92ac14fa748d349cff04d929124b29f75b7acaa88dc"
+    },
+    {
+      "path": "src/components/dashboard/productivityReference.css",
+      "sha256": "ad4eecae0de3bdf2ad453794fddd797682c059fd010ccb730e9f1ca4928da392"
+    },
+    {
+      "path": "src/components/reports/ExecutiveDashboard.jsx",
+      "sha256": "5395f43b27182de40a9ac9945d9d3f0b888662e280eeac30bbd3e8f52c214198"
+    },
+    {
+      "path": "src/components/reports/ExecutiveDashboard.test.jsx",
+      "sha256": "579329d9a8e172e8c77d4d9d6d71245d137ca13f62d80a034616d5b6b706b082"
+    },
+    {
+      "path": "src/hooks/useDashboardLayout.js",
+      "sha256": "85a1c59d5b4b82e9e6792f865ed7c2540e3468cdb4d336eeb2bff53f99f61c7b"
+    },
+    {
+      "path": "src/hooks/useDashboardLayout.test.jsx",
+      "sha256": "845bc0bc49d37a789f88e5987af5fa58487d5b0a6838dd85a551d1cd74b6036a"
+    },
+    {
+      "path": "src/lib/dashboardPanelLayout.js",
+      "sha256": "7af833b02a0efdd3e7a5238f1f8f1d6987f0424df080edbd0cecb61ea474ded4"
+    },
+    {
+      "path": "src/lib/dashboardPanelLayout.test.js",
+      "sha256": "2e9a64907667a752157689b60cd100901b176210a82311a020b70365ffe0bae4"
+    },
+    {
+      "path": "src/pages/Dashboard.jsx",
+      "sha256": "942f9342e460a238f78edee32defe217637c6be8ef5777cd754ae4201bd9aae8"
+    },
+    {
+      "path": "src/pages/KioskDashboard.jsx",
+      "sha256": "fe9d99995c9afeb9201a13b5975801d517d621b762dc71a9b2155cbd180f3c8e"
+    },
+    {
+      "path": "tests/e2e/block1-productivity.spec.js",
+      "sha256": "7cba663b04d2ba37fe9b7f56a8cebfff3a3564f10a59dc030dbcbccf10a8035f"
+    },
+    {
+      "path": "tests/e2e/productivity-reference-fixture.js",
+      "sha256": "c57b246c89d1ccfc084752f581c6dd32346d61694a0368b934f7c3bbbde44732"
+    }
+  ],
+  "images": [
+    {
+      "path": "evidence/after/dashboard-1440-dark.png",
+      "sha256": "6f251b78853af7971d159a6878c010ee318cccd3ef41a198445efa22f2c68aff",
+      "bytes": 192587
+    },
+    {
+      "path": "evidence/after/dashboard-1440-light.png",
+      "sha256": "77e51960b7222f3225a889ad99f89d4195079ac958e50472ec21a5d662316785",
+      "bytes": 191538
+    },
+    {
+      "path": "evidence/after/dashboard-390-dark.png",
+      "sha256": "fb0a1d4be04a00a027995cb384869636debfb65897bf6a6e7446ccc1652f11ba",
+      "bytes": 79958
+    },
+    {
+      "path": "evidence/after/dashboard-390-light.png",
+      "sha256": "72814f67fa06b16be7b25798509e2e20030c752981b810c3adc4aeeafd1783b3",
+      "bytes": 79041
+    },
+    {
+      "path": "evidence/after/layout-1440-dark.png",
+      "sha256": "06ae145305250ea0dc64f0248c126e2fa8ca7bbf0df4152e181d9995dd6ee5cc",
+      "bytes": 222217
+    },
+    {
+      "path": "evidence/after/layout-1440-light.png",
+      "sha256": "c54c906ae4854355ba92ae6d34f67ab60185f0ed46fafb8de46413fdb043cafa",
+      "bytes": 231111
+    },
+    {
+      "path": "evidence/after/layout-390-dark.png",
+      "sha256": "da1ae6df757e66363289bfad32c0af108154038a6f44d2ccb9610cb5f481da86",
+      "bytes": 76968
+    },
+    {
+      "path": "evidence/after/layout-390-light.png",
+      "sha256": "1c6e7f62d0d6d7ad62c8e8833290aa8e3bde27a2a76c495b8e2ff2831f863127",
+      "bytes": 80605
+    },
+    {
+      "path": "evidence/after/legacy-restored-1440-light.png",
+      "sha256": "9bce8a5642d74958044811ddf71ed60518bc3863cd190e1898ed7708e39393fd",
+      "bytes": 184310
+    },
+    {
+      "path": "evidence/after/tv-1298-light-reference.png",
+      "sha256": "77ebb2641148edce110e43275b5d81427faeb9d8a669d498f4205347fbfda21c",
+      "bytes": 143008
+    },
+    {
+      "path": "evidence/after/tv-1440-dark.png",
+      "sha256": "4ca3792e7a31b64b2612aa7eb49d4b8c85e69c51e60acef0e315e5d62911a0e0",
+      "bytes": 158382
+    },
+    {
+      "path": "evidence/after/tv-1440-light.png",
+      "sha256": "b412e8a320e05ec85827fd01c29968d3d398fa33144a01fdfc5f8ef69eeebccd",
+      "bytes": 160298
+    },
+    {
+      "path": "evidence/after/tv-390-dark.png",
+      "sha256": "5c624b3aa0e2fe66437c2d048c3b46b327964582408eff1b032d21a0765369c5",
+      "bytes": 66240
+    },
+    {
+      "path": "evidence/after/tv-390-light.png",
+      "sha256": "5046bc558c2c7434b7d20b8f7efdfb0f32c9655434810da5d4e076a258d6b70b",
+      "bytes": 65908
+    },
+    {
+      "path": "evidence/before/dashboard-1440-dark.png",
+      "sha256": "475351da8ab54dbbe49bdc83041c788d41dd0c38f005ccdcf3092bc2ad09b6cd",
+      "bytes": 197552
+    },
+    {
+      "path": "evidence/before/dashboard-1440-light.png",
+      "sha256": "81793adbdc288ee2de6c917ee2bc757d63aa6e2f5b44763ec882d975e963c831",
+      "bytes": 194345
+    },
+    {
+      "path": "evidence/before/dashboard-390-dark.png",
+      "sha256": "0d3de28a7d59a5fc24de911bf51307303cbfe8545360296826f7e1a939eb2431",
+      "bytes": 64182
+    },
+    {
+      "path": "evidence/before/layout-1440-dark.png",
+      "sha256": "53b14e38da1d13abbac3a942fe086d55f1cab0994d8733b0a4e47e3cc497d859",
+      "bytes": 262505
+    },
+    {
+      "path": "evidence/before/layout-1440-light.png",
+      "sha256": "a3c727087d69547e6811af5c998b691f77e7682682730c7cd2843dd939b14d95",
+      "bytes": 265439
+    },
+    {
+      "path": "evidence/before/layout-390-dark.png",
+      "sha256": "242a75aabc679d91a3a2fc7ba743875bd557cfab94ec12114c2193a1f1ab7672",
+      "bytes": 75681
+    },
+    {
+      "path": "evidence/before/tv-1440-dark.png",
+      "sha256": "620729bfe52cdbae0d9ed470520212f8743feb5c0c81826792190ac46dea3617",
+      "bytes": 158051
+    },
+    {
+      "path": "evidence/before/tv-1440-light.png",
+      "sha256": "58f7c841bfe09488fa4e5be33e44109b50df94c54ace90156912c443aed241fb",
+      "bytes": 160771
+    },
+    {
+      "path": "evidence/before/tv-390-dark.png",
+      "sha256": "07d115e2a3218078d5eca2d429ec2820f8df450813adcd7ab6d309584bc7b00d",
+      "bytes": 57393
+    },
+    {
+      "path": "references/image2.png",
+      "sha256": "9f04840c65b74ab624454a3e9820f31f07bf70a199fc5d1a095495b539e285b0",
+      "bytes": 1240416
+    },
+    {
+      "path": "references/image4.png",
+      "sha256": "8fe170ea3a925bf3b847a14daeccdaeb11b4b983a9afba3953cf9dc4f96a7d9d",
+      "bytes": 1146521
+    }
+  ],
+  "validated_worktree_head": "bbd49efa13c78f23844604c85a20a294ad0e0438",
+  "final_parity_files": [
+    "src/pages/Dashboard.jsx",
+    "src/components/dashboard/DashboardLayoutSettings.jsx",
+    "src/components/dashboard/ProductionMixChart.jsx",
+    "src/components/dashboard/ReferenceProductionCharts.jsx",
+    "src/components/dashboard/productivityReference.css",
+    "src/components/reports/ExecutiveDashboard.jsx",
+    "src/components/dashboard/ProductionMixChart.test.jsx",
+    "src/components/reports/ExecutiveDashboard.test.jsx",
+    "tests/e2e/block1-productivity.spec.js"
+  ],
+  "final_parity": {
+    "modal": "518 px desktop width; settled height <=400 px asserted; six visible rows; extra controls behind closed More options disclosure; no backdrop blur",
+    "composition": "Dashboard and TV graphs directly follow four KPIs; desktop gap <=18 px asserted",
+    "support": "Goal coverage reused through an optional UI prop defaulting true; status, units and help remain accessible in closed disclosures",
+    "charts": "Dashboard-only percentage legend; shift targets retained in tooltip with 1350 pieces asserted, visual markers/legend removed",
+    "tv": "Both charts end inside the viewport; TV shell does not scroll on desktop; SVG/total centers remain aligned",
+    "visual_review": [
+      "1440 light dashboard, layout, TV compared with original references 2 and 4 through view_image",
+      "1440 dark TV and 390 light/dark layout inspected through view_image"
+    ],
+    "scope_limits": "Data values, selected sector/cell, number of shifts/records and hourly trend follow the synthetic fixture; no formulas or production data changed. Original references are1286x726 and1298x732, after captures1440x1000 or390x844.",
+    "exact_reference_tv": "1298x732 standalone: shell scrollHeight732, chart top361.5, KPI bottom345.5, chart bottom713.5, gap16; all6TV controls and live numeric values asserted, zero business/preference writes."
+  }
+}

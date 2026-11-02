@@ -42,14 +42,14 @@ aliases.push({ find: '@', replacement: path.join(repo, 'src') });
 const html = await readFile(path.join(repo, 'index.html'), 'utf8');
 await writeFile(path.join(root, 'index.html'), html.replace('src="/src/main.jsx"', 'src="./main.jsx"'));
 await writeFile(path.join(root, 'main.jsx'), `
-import React from 'react';import {createRoot} from 'react-dom/client';import {MemoryRouter,Routes,Route} from 'react-router-dom';import {QueryClient,QueryClientProvider} from '@tanstack/react-query';import Dashboard from '@/pages/Dashboard';import Sectors from '@/pages/Sectors';import SortablePanels from '@/components/dashboard/SortablePanels';import {useTheme} from '@/hooks/useTheme';import '@/index.css';
+import React from 'react';import {createRoot} from 'react-dom/client';import {MemoryRouter,Routes,Route} from 'react-router-dom';import {QueryClient,QueryClientProvider} from '@tanstack/react-query';import Dashboard from '@/pages/Dashboard';import KioskDashboard from '@/pages/KioskDashboard';import Sectors from '@/pages/Sectors';import SortablePanels from '@/components/dashboard/SortablePanels';import {useTheme} from '@/hooks/useTheme';import '@/index.css';
 const f=window.fixture={user:{id:'admin',role:'admin',active:true},enforced:true,deny:false,saves:[],calls:[],reorders:[],cells:[{id:'c1',name:'Corte',active:true,shift_hours:{shift1:8}},{id:'c2',name:'Bordo',active:true,shift_hours:{shift1:8}},{id:'c3',name:'Montagem',active:true,shift_hours:{shift1:8}}],entries:[{id:'e1',cell:'Corte',date:'2026-09-21',shift:'1º Turno',hour:'08:00',metric_unit:'pieces',produced:800,target:0,scrap:20,downtime:30},{id:'e2',cell:'Bordo',date:'2026-09-21',shift:'1º Turno',hour:'09:00',metric_unit:'pieces',produced:300,target:0,scrap:10,downtime:10}],goals:[{id:'g1',date:'2026-01-01',cell_name:'Corte',shift:'1º Turno',metric_unit:'pieces',target:1000,capacity:1200},{id:'g2',date:'2026-01-01',cell_name:'Bordo',shift:'1º Turno',metric_unit:'pieces',target:500,capacity:800}],quality:[{id:'q1',cell_name:'Corte',quantity:2,status:'open',created_at:'2026-09-21T12:00:00Z'}]};
 f.sectors=[{id:'s1',name:'Preparação',active:true,cells:[f.cells[0]],operators:[],profile_ids:['p1'],updated_at:'2026-09-27T12:00:00Z'},{id:'s2',name:'Acabamento',active:true,cells:[f.cells[1]],operators:[],profile_ids:[],updated_at:'2026-09-27T12:00:00Z'}];
 const client=new QueryClient({defaultOptions:{queries:{retry:false,refetchOnWindowFocus:false}}});window.refreshFixture=()=>client.invalidateQueries();window.sectorClient=client;
 function DragFixture(){const [order,setOrder]=React.useState(['one','two','three']);return <div className="dashboard-modern p-8"><SortablePanels order={order} sizes={{}} panels={['one','two','three'].map(id=>({id,title:id,node:<div style={{height:180,padding:40}}><label>Controle {id}<input aria-label={'Controle '+id}/></label></div>}))} onReorder={next=>{window.fixture.reorders.push(next);setOrder(next)}}/></div>}
 const initial=location.hash==='#drag'?'/drag':location.hash==='#sectors'?'/setores':location.hash==='#tv'?'/quiosque?sector=s1':'/';
 function ThemeLifecycle({children}){useTheme();return children;}
-createRoot(document.getElementById('root')).render(<ThemeLifecycle><MemoryRouter initialEntries={[initial]}><QueryClientProvider client={client}><Routes><Route path="/" element={<Dashboard/>}/><Route path="/quiosque" element={<Dashboard kioskModeOverride/>}/><Route path="/setores" element={<Sectors/>}/><Route path="/drag" element={<DragFixture/>}/></Routes></QueryClientProvider></MemoryRouter></ThemeLifecycle>);
+createRoot(document.getElementById('root')).render(<ThemeLifecycle><MemoryRouter initialEntries={[initial]}><QueryClientProvider client={client}><Routes><Route path="/" element={<Dashboard/>}/><Route path="/quiosque" element={<KioskDashboard/>}/><Route path="/setores" element={<Sectors/>}/><Route path="/drag" element={<DragFixture/>}/></Routes></QueryClientProvider></MemoryRouter></ThemeLifecycle>);
 `);
 let server, browser;
 const results = [];
@@ -185,18 +185,22 @@ try {
   });
   assert.equal(await page.getByText(/AC\.Prod2/).count(), 0, 'TV must use the LEO logo, not the old system name');
   await page.getByRole('button', { name: 'Pausar alternância', exact: true }).click();
-  const totalTvPages = Number((await page.getByRole('navigation', { name: 'Páginas do modo TV' }).innerText()).match(/Painel \d+ de (\d+)/)[1]);
+  const tvPageIndicator = page.getByTestId('tv-page-indicator');
+  const tvPageCount = (await tvPageIndicator.innerText()).match(/Painel \d+ de (\d+)/);
+  assert.ok(tvPageCount, 'TV header must announce the current page and total');
+  const totalTvPages = Number(tvPageCount[1]);
+  assert.ok(totalTvPages > 0, 'TV must expose at least one page');
   for (const theme of ['light', 'dark']) {
     await setTheme(page, theme, { tvButton: true });
     for (let index = 1; index <= totalTvPages; index += 1) {
-      await page.getByRole('navigation', { name: 'Páginas do modo TV' }).getByText(new RegExp(`Painel ${index} de ${totalTvPages}`)).waitFor();
+      await tvPageIndicator.filter({ hasText: new RegExp(`Painel ${index} de ${totalTvPages}`) }).waitFor();
       await captureTheme(page, `tv-1920-page-${index}`, theme, { tv: true });
       await page.getByRole('button', { name: 'Próximo', exact: true }).click();
     }
   }
   assert.equal(await page.getByLabel('Setor do painel').inputValue(), 's1');
   await page.getByRole('button', { name: 'Próximo', exact: true }).click();
-  assert.match(await page.getByRole('navigation', { name: 'Páginas do modo TV' }).innerText(), /Painel 2/);
+  assert.match(await tvPageIndicator.innerText(), /Painel 2/);
   await page.goto(`${url}#sectors`); await page.reload();
   await page.evaluate(async () => { window.fixture.enforced = false; await window.refreshFixture(); });
   await page.getByRole('heading', { name: 'Prepare os setores antes de ativar' }).waitFor();

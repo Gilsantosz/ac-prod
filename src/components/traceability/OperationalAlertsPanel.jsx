@@ -252,7 +252,7 @@ function getIssueMessage(source) {
   );
 }
 
-export default function OperationalAlertsPanel({ detailAlert = null, onDetailClose, detailsOnly = false, contextScope = null }) {
+export default function OperationalAlertsPanel({ detailAlert = null, onDetailClose, detailsOnly = false, contextScope = null, presentation = null, heading = null, headerActions = null }) {
   const qc = useQueryClient();
   const { user } = useAuth();
   const workspace = useSectorWorkspace();
@@ -813,7 +813,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
   };
 
   return (
-    <div className="space-y-6">
+    <div className={presentation === 'reference' && !detailsOnly ? 'mes-operational-panel' : 'space-y-6'}>
       {!detailsOnly && <>
       {contextScope?.clientLot && (
         <div role="status" className="rounded-xl border border-amber-200 bg-amber-50/50 p-4 text-sm space-y-2">
@@ -826,14 +826,15 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
         </div>
       )}
       {/* Cabeçalho */}
-      <div className="flex items-center justify-between gap-4 flex-wrap pb-2">
-        <div>
+      <div className={cn("flex items-center justify-between gap-4 flex-wrap pb-2", presentation === 'reference' && "mes-operational-toolbar")}>
+        <div>{heading || <>
           <h3 className="text-lg font-bold text-foreground">Alertas de Rastreabilidade MES</h3>
           <p className="text-xs text-muted-foreground">
             Acompanhe peças paradas, falhas de coleta, lotes atrasados e retrabalhos pendentes no chão de fábrica.
           </p>
-        </div>
+        </>}</div>
         <div className="flex items-center gap-2 flex-wrap">
+          {headerActions}
           <Button variant="outline" className="gap-2 text-xs h-9" onClick={() => {
             void refetch();
             void qc.invalidateQueries({ queryKey: ['all-alerts-list', 'operational-summary', ...cacheScope] });
@@ -856,10 +857,10 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
         </div>
       </div>
 
-      <AlertDiagnosticStatus diagnostic={diagnostic} />
+      {(presentation !== 'reference' || diagnostic.error) && <AlertDiagnosticStatus diagnostic={diagnostic} />}
       {facetsError && <p role="alert" className="text-sm text-destructive">Não foi possível atualizar os filtros. Tente atualizar novamente.</p>}
       {/* Painel de Filtros */}
-      <div className="bg-slate-50 dark:bg-slate-900/30 p-4 border border-border/50 rounded-2xl grid grid-cols-2 md:grid-cols-5 gap-3">
+      <div className={cn("bg-slate-50 dark:bg-slate-900/30 p-4 border border-border/50 rounded-2xl grid grid-cols-2 md:grid-cols-5 gap-3", presentation === 'reference' && "mes-operational-filters")}>
         <div>
           <label htmlFor="filter-status" className="block text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1.5">
             Situação
@@ -949,10 +950,10 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
 
       {(filterSeverity !== 'all' || filterCell !== 'all' || filterType !== 'all' || filterGeneralLot !== 'all' || filterStatus !== 'unresolved') &&
         <Button variant="outline" size="sm" onClick={() => { setPage(0); setFilterSeverity('all'); setFilterCell('all'); setFilterType('all'); setFilterGeneralLot(contextScope?.generalLot || 'all'); setFilterStatus('unresolved'); }}>{contextScope?.clientLot ? 'Limpar filtros deste pedido' : 'Limpar filtros e ver todos os ativos'}</Button>}
-      <MesAlertOverview summary={summary} ready={!summaryError && !summaryPending && !isError}
+      <MesAlertOverview variant={presentation} summary={summary} ready={!summaryError && !summaryPending && !isError}
         onRetentions={() => { setPage(0); setFilterStatus('unresolved'); setFilterSeverity('all'); setFilterType('stuck_pieces_group'); }}
         onLot={lot => { setPage(0); setFilterStatus('unresolved'); setFilterSeverity('all'); setFilterType('stuck_pieces_group'); setFilterGeneralLot(lot || 'all'); }} />
-      <MesAlertRules />
+      {presentation === 'reference' ? <details className="mes-operational-info"><summary>Critérios e regras</summary><div><MesAlertRules />{!diagnostic.error && <AlertDiagnosticStatus diagnostic={diagnostic} />}</div></details> : <MesAlertRules />}
 
       {isLoading ? (
         <div className="flex items-center gap-3 p-8 justify-center text-sm text-muted-foreground">
@@ -972,9 +973,9 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className={cn("grid grid-cols-1 lg:grid-cols-3 gap-6", presentation === 'reference' && "mes-operational-workspace")}>
           {/* Estatísticas Rápidas de Alertas */}
-          <div className="lg:col-span-1 space-y-4">
+          <div className={cn("lg:col-span-1 space-y-4", presentation === 'reference' && "mes-operational-sidebar")}>
             <Card className="border-border/60 shadow-sm bg-card">
               <CardHeader className="pb-3">
                 <CardTitle className="text-sm font-bold flex items-center gap-2">
@@ -1078,7 +1079,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
           </div>
 
           {/* Lista de Alertas */}
-          <div className="min-w-0 lg:col-span-2 space-y-4">
+          <div className={cn("min-w-0 lg:col-span-2 space-y-4", presentation === 'reference' && "mes-operational-list")}>
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs" aria-label="Paginação dos alertas">
               <span>{totalAlerts} alerta(s) · Página {page + 1} de {Math.max(1, Math.ceil(totalAlerts / 40))}</span>
               <div className="flex gap-2">
@@ -1095,8 +1096,11 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
               return (
                 <div
                   key={alert.id || signature}
+                  data-critical={isCritical}
+                  data-resolved={isResolved}
                   className={cn(
                     'border rounded-2xl p-4 flex items-start gap-3.5 transition-all duration-150 relative bg-card shadow-sm',
+                    presentation === 'reference' && 'mes-operational-alert',
                     isResolved
                       ? 'border-emerald-100 bg-emerald-50/5 opacity-80'
                       : isCritical
@@ -1147,7 +1151,7 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
 
                     {/* Detalhes de Lote Geral / Pedido e Progresso */}
                     {alert.metadata && (
-                      <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-900/40 border border-border/40 text-[11px]">
+                      <div className="mes-alert-metadata mt-3 grid grid-cols-2 sm:grid-cols-3 gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-900/40 border border-border/40 text-[11px]">
                         {alert.metadata.general_lot_code && (
                           <div className="space-y-0.5">
                             <span className="text-muted-foreground block text-[9px] uppercase tracking-wider font-semibold">Lote Geral</span>
@@ -1207,10 +1211,10 @@ export default function OperationalAlertsPanel({ detailAlert = null, onDetailClo
                       </div>
                     )}
 
-                    <div className="flex flex-wrap items-center justify-between gap-3 pt-2.5">
-                      <span className="text-[10px] text-muted-foreground font-mono truncate max-w-[200px]">
+                    <div className="mes-alert-footer flex flex-wrap items-center justify-between gap-3 pt-2.5">
+                      {presentation === 'reference' ? <details className="mes-alert-source"><summary>Identificação do alerta</summary><p>Assinatura: {signature}</p></details> : <span className="text-[10px] text-muted-foreground font-mono truncate max-w-[200px]">
                         Assinatura: {signature}
-                      </span>
+                      </span>}
                       <div className="flex gap-2 shrink-0 flex-wrap">
                         <Button
                           size="sm"

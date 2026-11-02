@@ -18,14 +18,14 @@ it('cancela um rascunho sem gravar e reabre a configuração confirmada, incluin
   await waitFor(() => expect(screen.getByRole('button', { name: 'Layout', exact: true })).toBeEnabled());
   await user.click(screen.getByRole('button', { name: 'Layout', exact: true }));
   await user.click(screen.getByRole('checkbox', { name: 'Mostrar Segundo' }));
-  await user.selectOptions(screen.getByRole('combobox', { name: 'Largura de Primeiro' }), 'full');
+  await user.click(screen.getByRole('radio', { name: 'Largura total de Primeiro' }));
   await user.click(screen.getByRole('button', { name: 'Mover Segundo para cima' }));
   expect(base44.auth.updateMe).not.toHaveBeenCalled();
   await user.click(screen.getByRole('button', { name: 'Cancelar', exact: true }));
   expect(base44.auth.updateMe).not.toHaveBeenCalled();
   await user.click(screen.getByRole('button', { name: 'Layout', exact: true }));
   expect(screen.getByRole('checkbox', { name: 'Mostrar Segundo' })).not.toBeChecked();
-  expect(screen.getByRole('combobox', { name: 'Largura de Primeiro' })).toHaveValue('half');
+  expect(screen.getByRole('radio', { name: 'Normal de Primeiro' })).toBeChecked();
   expect(within(screen.getByLabelText('Organização dos painéis')).getAllByRole('checkbox').map(item => item.getAttribute('aria-label'))).toEqual(['Mostrar Primeiro', 'Mostrar Segundo']);
   await user.keyboard('{Escape}');
   expect(base44.auth.updateMe).not.toHaveBeenCalled();
@@ -35,7 +35,7 @@ it('salva visibilidade, largura e ordem em uma única gravação e mantém pain�
   await waitFor(() => expect(screen.getByRole('button', { name: 'Layout', exact: true })).toBeEnabled());
   await user.click(screen.getByRole('button', { name: 'Layout', exact: true }));
   await user.click(screen.getByRole('checkbox', { name: 'Mostrar Segundo' }));
-  await user.selectOptions(screen.getByRole('combobox', { name: 'Largura de Primeiro' }), 'full');
+  await user.click(screen.getByRole('radio', { name: 'Largura total de Primeiro' }));
   await user.click(screen.getByRole('button', { name: 'Mover Segundo para cima' }));
   expect(base44.auth.updateMe).not.toHaveBeenCalled();
   await user.click(screen.getByRole('button', { name: 'Salvar configuração' }));

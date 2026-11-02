@@ -1,5 +1,7 @@
 import { toast } from 'sonner';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { format } from 'date-fns';
+import '@/styles/block1-history.css';
 import { useSearchParams } from 'react-router-dom';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import '@/styles/kanban-design.css';
@@ -11,8 +13,8 @@ import UpdateKpiModal from '@/components/traceability/UpdateKpiModal';
 
 import {
   Layers,
+  LayoutGrid,
   Search,
-  GitBranch,
   RefreshCw,
   Clock,
   CheckCircle2,
@@ -28,8 +30,16 @@ export default function Traceability() {
   const trace = useTraceability();
   const [searchParams, setSearchParams] = useSearchParams();
   const [isKpiModalOpen, setIsKpiModalOpen] = useState(false);
+  const [historySector, setHistorySector] = useState('all');
+  const [historyShift, setHistoryShift] = useState('all');
+  const [historyShiftOptions, setHistoryShiftOptions] = useState([]);
+  const [historyUntil, setHistoryUntil] = useState(() => format(new Date(), 'yyyy-MM-dd'));
+  const sectors = [...new Map(trace.lots.data.filter(lot => lot.sector_id).map(lot => [lot.sector_id, { id: lot.sector_id, name: lot.sector_name || lot.sectors?.name || 'Setor atual' }])).values()];
+  const shifts = [...new Set([...historyShiftOptions, ...trace.lots.data.flatMap(lot => lot.production_stage_readings || []).map(reading => String(reading.shift_id ?? reading.shift_number ?? reading.shift ?? reading.turno ?? '')).filter(Boolean)])].sort();
+  const timelineTrace = { ...trace, lots: { ...trace.lots, data: historySector === 'all' ? trace.lots.data : trace.lots.data.filter(lot => lot.sector_id === historySector) } };
+  useEffect(() => { if (historyShift !== 'all' && !shifts.includes(historyShift)) setHistoryShift('all'); }, [historyShift, shifts]);
   const requestedTab = searchParams.get('tab');
-  const activeTab = ['kanban', 'search', 'timeline'].includes(requestedTab)
+  const activeTab = ['kanban', 'search', 'timeline', 'overview'].includes(requestedTab)
     ? requestedTab
     : 'kanban';
 
@@ -53,14 +63,15 @@ export default function Traceability() {
     totalLots > 0 ? Math.round((completedLots / totalLots) * 100) : 0;
 
   return (
-    <ReferencePage className="lf-kanban-workspace" data-reference-page="kanban">
+    <ReferencePage className={`lf-kanban-workspace ${activeTab === 'timeline' ? 'lf-block1-history-page' : ''}`} data-reference-page="kanban">
       <ReferencePageHeader eyebrow={activeTab === 'search' ? 'Kanban' : 'Produção'} title={activeTab === 'search' ? 'Buscar' : 'Kanban'}
-        description={activeTab === 'search' ? 'Localize peças, códigos, pedidos e lotes e acompanhe o roteiro produtivo.' : 'Acompanhe cada lote e peça em tempo real — do Promob à expedição.'} icon={Layers}
-        actions={<><span className="text-xs text-muted-foreground">{trace.lots.isFetching ? 'Atualizando…' : trace.lots.dataUpdatedAt ? `Atualizado às ${new Date(trace.lots.dataUpdatedAt).toLocaleTimeString('pt-BR')}` : 'Aguardando consulta'}</span>
+        description={activeTab === 'timeline' ? undefined : activeTab === 'search' ? 'Localize peças, códigos, pedidos e lotes e acompanhe o roteiro produtivo.' : 'Acompanhe cada lote e peça em tempo real — do Promob à expedição.'} icon={LayoutGrid}
+        filters={activeTab === 'timeline' && <><select aria-label="Setor do histórico" value={historySector} onChange={event => setHistorySector(event.target.value)}><option value="all">Todos os setores</option>{sectors.map(sector => <option key={sector.id} value={sector.id}>{sector.name}</option>)}</select><select aria-label="Turno do histórico" value={historyShift} onChange={event => setHistoryShift(event.target.value)}><option value="all">Todos os turnos</option>{shifts.map(shift => <option key={shift} value={shift}>{/^\d+$/.test(shift) ? `${shift}º Turno` : shift}</option>)}</select><input type="date" aria-label="Histórico até" value={historyUntil} onChange={event => setHistoryUntil(event.target.value)} /></>}
+        actions={activeTab !== 'timeline' && <><span className="text-xs text-muted-foreground">{trace.lots.isFetching ? 'Atualizando…' : trace.lots.dataUpdatedAt ? `Atualizado às ${new Date(trace.lots.dataUpdatedAt).toLocaleTimeString('pt-BR')}` : 'Aguardando consulta'}</span>
           <Button variant="outline" size="sm" disabled={trace.lots.isFetching} onClick={() => trace.refetch().catch(e => toast.error(e?.message || 'Falha ao atualizar indicadores.'))} aria-label="Atualizar dados agora"><RefreshCw className={cn('mr-2 h-4 w-4', trace.lots.isFetching && 'animate-spin')} />Atualizar</Button>
           <Button size="sm" onClick={() => setIsKpiModalOpen(true)}><TrendingUp className="mr-2 h-4 w-4" />Atualizar KPIs</Button></>} />
       {trace.lots.isError && <p role="alert" className="text-sm text-destructive">Falha na última atualização. Os valores podem estar desatualizados; tente atualizar novamente.</p>}
-      <details className="lf-kanban-summary" open={activeTab === 'kanban'} key={activeTab}>
+      {activeTab !== 'timeline' && <details className="lf-kanban-summary" open={activeTab === 'kanban' || activeTab === 'overview'} key={activeTab}>
         <summary>Resumo dos lotes</summary>
         <div className="lf-reference-metrics">
           <ReferenceMetric label="Lotes no painel" value={boardConfirmed ? totalLots : '—'} icon={Layers} caption={!boardConfirmed ? trace.lots.isError ? 'Consulta indisponível' : 'Consultando lotes' : totalLots ? '100% dos lotes carregados' : 'Sem lotes carregados'} />
@@ -68,7 +79,7 @@ export default function Traceability() {
           <ReferenceMetric label="Em Atraso" value={boardConfirmed ? lateLots : '—'} icon={Clock} tone="amber" caption={boardConfirmed ? `${latePercent}% do total` : 'Aguardando consulta'} />
           <ReferenceMetric label="Concluídos" value={boardConfirmed ? completedLots : '—'} icon={CheckCircle2} tone="green" caption={boardConfirmed ? `${completedPercent}% do total` : 'Aguardando consulta'} />
         </div>
-      </details>
+      </details>}
 
       {/* ── Abas de Navegação ────────────────────────────────────────── */}
       <Tabs
@@ -78,27 +89,30 @@ export default function Traceability() {
       >
         <div className="kanban-tabs">
           <TabsList className="lf-reference-tabs">
+            <TabsTrigger value="overview">Visão Geral</TabsTrigger>
             <TabsTrigger
-              value="kanban"
+              value="kanban" aria-label="Kanban"
               className="gap-2 text-xs sm:text-sm px-4 py-2 rounded-xl data-[state=active]:bg-background data-[state=active]:shadow-sm"
             >
-              <Layers className="w-4 h-4 text-emerald-600" /> Kanban
+              Quadro
             </TabsTrigger>
-            <TabsTrigger
-              value="search"
-              className="gap-2 text-xs sm:text-sm px-4 py-2 rounded-xl data-[state=active]:bg-background data-[state=active]:shadow-sm"
-            >
-              <Search className="w-4 h-4 text-blue-500" /> Buscar
-            </TabsTrigger>
+
             <TabsTrigger
               value="timeline"
               className="gap-2 text-xs sm:text-sm px-4 py-2 rounded-xl data-[state=active]:bg-background data-[state=active]:shadow-sm"
             >
-              <GitBranch className="w-4 h-4 text-purple-500" /> Histórico
+              Histórico
+            </TabsTrigger>
+            <TabsTrigger
+              value="search" aria-label="Buscar"
+              className="gap-2 text-xs sm:text-sm px-4 py-2 rounded-xl data-[state=active]:bg-background data-[state=active]:shadow-sm"
+            >
+              <Search className="w-4 h-4 text-blue-500" /><span className={activeTab === 'timeline' ? 'sr-only' : ''}>Buscar</span>
             </TabsTrigger>
           </TabsList>
         </div>
 
+<TabsContent value="overview"><div className="lf-reference-toolbar"><Button variant="outline" onClick={() => handleTabChange('search')}><Search className="mr-2 h-4 w-4" />Buscar peças e lotes</Button><Button variant="outline" onClick={() => handleTabChange('kanban')}>Abrir quadro de produção</Button></div></TabsContent>
         <TabsContent value="kanban">
           <LotKanban trace={trace} />
         </TabsContent>
@@ -108,7 +122,7 @@ export default function Traceability() {
         </TabsContent>
 
         <TabsContent value="timeline">
-          <LotTimeline trace={trace} />
+          <LotTimeline trace={timelineTrace} onAvailableShifts={setHistoryShiftOptions} filters={{ shift: historyShift, until: historyUntil }} />
         </TabsContent>
       </Tabs>
 

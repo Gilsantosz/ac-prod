@@ -1,0 +1,90 @@
+{
+  "repository": "Gilsantosz/ac-prod",
+  "source_sha": "de64c191a6ae229f2c058e7b50c2f902fd6a2922",
+  "workflow": {
+    "name": "MES alerts dashboard interaction",
+    "run_id": 41481815793,
+    "job_id": 125401813769,
+    "job_name": "dashboard",
+    "url": "https://github.com/Gilsantosz/ac-prod/actions/runs/41481815793/job/125401813769",
+    "failed_step": 10,
+    "command": "npx playwright test tests/e2e/alerts-visibility.spec.js --project=chromium",
+    "ci_result": {
+      "passed": 3,
+      "failed": 1,
+      "same_failure_attempts": 3
+    }
+  },
+  "cause": {
+    "file": "tests/e2e/alerts-visibility.spec.js",
+    "original_line": 56,
+    "locator": "getByText(/Detecção automática a cada 5 min/)",
+    "expected": "visible",
+    "received": "hidden",
+    "explanation": "The informational diagnostic status moved into the existing native Critérios e regras disclosure. The test still asserted visibility without opening it. Diagnostic counters had already passed. Operational errors remain outside the disclosure."
+  },
+  "fix": {
+    "file": "tests/e2e/alerts-visibility.spec.js",
+    "added_line": "await page.getByText('Critérios e regras',{exact:true}).click();",
+    "scope": "One native click on the actual disclosure before the original visibility assertion. No existing assertion or fixture line is changed.",
+    "source_sha256_before": "e9387d0ef84621725a7c6f4477e1f9227a167ad271ad5fe8ec22bafb531f1fc9",
+    "source_sha256_after": "7707a9fb88b7cba672ba0b4b8d33209802fb45acab030a52e0e5e579a9a040e9"
+  },
+  "assertions_preserved": {
+    "exact_base_plus_one_click": true,
+    "cases_before": 4,
+    "cases_after": 4,
+    "expect_calls_before": 23,
+    "expect_calls_after": 23,
+    "coverage": [
+      "bell counts 1205 and 7 with sector isolation",
+      "no production piece snapshot from shell bell",
+      "diagnostic and piece snapshot counts",
+      "successful diagnostic status visible after real disclosure click",
+      "failed diagnostic message visible and 1205 pendencies retained",
+      "40-row pagination and type beyond previous cap",
+      "dashboard scope pagination and retained latest alerts",
+      "query failure remains visible; bell never falsely reports zero"
+    ]
+  },
+  "local_verification": {
+    "command": "npx playwright test tests/e2e/alerts-visibility.spec.js --project=chromium",
+    "cwd": "/private/tmp/mes-ci-41481815793-local",
+    "environment": {
+      "PLAYWRIGHT_SKIP_WEBSERVER": "1",
+      "PLAYWRIGHT_BASE_URL": "http://127.0.0.1:4203/ac-prod/",
+      "PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH": "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+    },
+    "configuration": "Byte-identical copy of repository playwright.config.js; tests and node_modules symlinked to checkout, outputs isolated from other tasks.",
+    "configuration_sha256": "c10244c39726a93f6f31608e27ab1f45bd86c375c68f77108da4ee5c900b3e20",
+    "before": {
+      "passed": 3,
+      "failed": 1,
+      "exit_code": 1,
+      "same_locator_failure": true,
+      "artifacts": "/private/tmp/mes-ci-41481815793-local/before-results"
+    },
+    "after": {
+      "passed": 4,
+      "failed": 0,
+      "exit_code": 0,
+      "duration_seconds": 47.4
+    },
+    "eslint": "passed",
+    "git_diff_check": "passed"
+  },
+  "boundaries": {
+    "business_apis": "Synthetic pcpFixture intercepts every auth/rest request; WebSockets are closed. No business call reaches production.",
+    "server_cache": "/private/tmp/block1-mes-ci-vite-cache-4203",
+    "observed_product_sql_ci_diff_paths": [],
+    "not_changed": [
+      "product UI",
+      "API or services",
+      "SQL",
+      "permissions",
+      "detail modals",
+      "workflow or gates"
+    ],
+    "remote_actions": "Read GitHub job logs only; no rerun, commit, push or deployment."
+  }
+}

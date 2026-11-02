@@ -1,0 +1,10 @@
+{
+  "passed": true,
+  "synthetic_backend": true,
+  "phase": "before",
+  "width": 1440,
+  "theme": "light",
+  "page_errors": [],
+  "business_writes": [],
+  "no_overflow": true
+}

@@ -220,7 +220,7 @@ describe('Consulta de Lotes e Pedidos', () => {
     expect(screen.getByText('00000002')).toBeInTheDocument();
     expect(screen.queryByText('00000001')).not.toBeInTheDocument();
     expect(screen.queryByText('00000003')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Peças do pedido \/ lote/ })).toHaveTextContent('3');
+    expect(screen.getByRole('button', { name: /^Peças do pedido/ })).toHaveTextContent('3');
     await user.selectOptions(screen.getByLabelText('Composição'), 'replacement');
     expect(screen.getByText('00000004')).toBeInTheDocument();
     expect(screen.queryByText('00000002')).not.toBeInTheDocument();
@@ -269,7 +269,7 @@ describe('Consulta de Lotes e Pedidos', () => {
     mocks.load.mockRejectedValue(new Error('Não foi possível atualizar a consulta.'));
     renderPage(`/consulta-pedidos?kind=order&id=${orderId}`);
     expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível atualizar a consulta.');
-    expect(screen.queryByRole('button', { name: /Peças do pedido \/ lote/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Peças do (pedido|lote)/ })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Tentar novamente' })).toBeEnabled();
   });
 
@@ -344,7 +344,7 @@ describe('Consulta de Lotes e Pedidos', () => {
       await user.click(card);
       expect(card).toHaveAttribute('aria-pressed', 'true');
       expect(screen.getByText(String(index + 1).padStart(8, '0'))).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /Peças do pedido \/ lote/ })).toHaveTextContent('7');
+      expect(screen.getByRole('button', { name: /^Peças do pedido/ })).toHaveTextContent('7');
       expect(screen.getByText('1 peça · 1 registro no filtro')).toBeInTheDocument();
     }
     await user.click(screen.getByRole('button', { name: 'Marcenaria especial 5' }));
@@ -384,7 +384,7 @@ describe('Consulta de Lotes e Pedidos', () => {
     expect(mocks.scroll).not.toHaveBeenCalled();
     expect(within(result).getByText('60 peças · 60 registros no filtro')).toBeInTheDocument();
     expect(within(result).getByText('Exibindo 1–50 de 60 registros · Situação: Todas')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Peças do pedido \/ lote/ })).toHaveTextContent('2.676');
+    expect(screen.getByRole('button', { name: /^Peças do lote/ })).toHaveTextContent('2.676');
     await user.click(within(result).getByRole('button', { name: 'Próxima' }));
     expect(within(result).getByText('Exibindo 51–60 de 60 registros · Situação: Todas')).toBeInTheDocument();
     expect(screen.getByText('00000060')).toBeInTheDocument();

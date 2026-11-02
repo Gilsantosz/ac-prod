@@ -17,4 +17,13 @@ describe('participação no volume produzido', () => {
     expect(screen.getByText('Sem volume medido no recorte selecionado.')).toBeInTheDocument();
     expect(screen.queryByRole('list')).not.toBeInTheDocument();
   });
+  it('permite a legenda percentual da referência sem alterar o total medido', () => {
+    render(<ProductionMixChart percentLegend grouped={[{ key: 'Célula A', produced: 75 }, { key: 'Célula B', produced: 25 }]} unitLabel="peças" />);
+    const legend = screen.getByRole('list', { name: 'Distribuição de 100 peças por célula' });
+    expect(within(legend).getByText('75%')).toBeInTheDocument();
+    expect(within(legend).getByText('25%')).toBeInTheDocument();
+    expect(legend.querySelector('strong')).toBeNull();
+    expect(screen.getByText('100')).toBeInTheDocument();
+  });
+
 });

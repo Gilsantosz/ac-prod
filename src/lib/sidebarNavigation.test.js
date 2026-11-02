@@ -7,7 +7,7 @@ import {
 
 const admin = { id: 'admin-1', role: 'admin', permissions: {} };
 const pages = {
-  operation: ['/', '/coleta', '/rastreabilidade', '/pcp', '/marcenaria', '/alertas-mes', '/reposicao'],
+  operation: ['/', '/coleta', '/rastreabilidade', '/pcp', '/marcenaria', '/alertas-mes', '/alertas-mes/dashboard', '/reposicao'],
   consultation: ['/consulta-pedidos', '/consulta-mobile', '/etiquetas-salvas', '/integridade-lote', '/acompanhamento-lotes'],
   management: ['/resumo-diario', '/oee', '/relatorios', '/ocorrencias', '/qualidade', '/ia-operacional', '/gamificacao'],
   people: ['/pessoas-capacidade', '/operadores', '/ferias', '/calendario-pessoas', '/ausencias', '/capacidade-pessoas'],
@@ -16,11 +16,11 @@ const pages = {
 const allItems = groups => groups.flatMap(group => group.items);
 
 describe('organização e busca do menu lateral', () => {
-  it('apresenta as 30 páginas nos cinco grupos e na ordem de uso aprovada', () => {
+  it('apresenta as 31 páginas nos cinco grupos e na ordem de uso aprovada', () => {
     const groups = buildSidebarGroups(admin);
     expect(groups.map(group => group.label)).toEqual(['Operação', 'Consultas', 'Gestão', 'Pessoas e capacidade', 'Administração']);
     expect(Object.fromEntries(groups.map(group => [group.key, group.items.map(item => item.path)]))).toEqual(pages);
-    expect(new Set(allItems(groups).map(item => item.path)).size).toBe(30);
+    expect(new Set(allItems(groups).map(item => item.path)).size).toBe(31);
     expect(allItems(groups).map(item => item.path).sort()).toEqual(activeAppRoutes.filter(item => item.showInSidebar).map(item => item.path).sort());
     expect(groups.find(group => group.key === 'consultation').items.map(item => item.sidebarLabel)).toEqual([
       'Lotes e pedidos', 'Consulta pelo celular', 'Etiquetas salvas', 'Integridade do lote', 'Acompanhamento',
@@ -75,7 +75,7 @@ describe('página selecionada e subrotas do menu', () => {
     ['/', '/'], ['/painel', '/'], ['/pcp/importar', '/pcp'], ['/pcp/ordens', '/pcp'],
     ['/integracoes/promob', '/pcp'], ['/rotas-produtivas', '/pcp'],
     ['/rastreabilidade/marcenaria', '/marcenaria'], ['/rastreabilidade/alertas', '/alertas-mes'],
-    ['/alertas-mes/dashboard', '/alertas-mes'], ['/reposicao/posto', '/reposicao'],
+    ['/alertas-mes/dashboard', '/alertas-mes/dashboard'], ['/reposicao/posto', '/reposicao'],
     ['/coleta-rastreabilidade', '/coleta'], ['/logs-sistema', '/configuracoes'],
     ['/logs-integridade', '/configuracoes'], ['/downloads-backups', '/configuracoes'],
     ['/automacoes', '/configuracoes'], ['/configuracoes?tab=system-logs', '/configuracoes'],

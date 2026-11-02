@@ -1,0 +1,33 @@
+{
+  "results": [
+    {
+      "width": 1440,
+      "theme": "light",
+      "phase": "before",
+      "passed": true,
+      "pageErrors": []
+    },
+    {
+      "width": 1440,
+      "theme": "dark",
+      "phase": "before",
+      "passed": true,
+      "pageErrors": []
+    },
+    {
+      "width": 390,
+      "theme": "light",
+      "phase": "before",
+      "passed": true,
+      "pageErrors": []
+    },
+    {
+      "width": 390,
+      "theme": "dark",
+      "phase": "before",
+      "passed": true,
+      "pageErrors": []
+    }
+  ],
+  "blockedRequests": []
+}

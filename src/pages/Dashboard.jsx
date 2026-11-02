@@ -7,7 +7,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, isCancelledError } from '@tanstack/react-query';
 import { dashboardActorKey, refreshDashboardSources, useDashboardQuerySchedule } from '@/hooks/useDashboardQuerySchedule';
 import { format, subDays } from 'date-fns';
-import { Monitor, Minimize2, LayoutDashboard, Sun, Moon } from 'lucide-react';
+import { Monitor, Minimize2, Maximize2, LayoutDashboard, Sun, Moon, ChevronLeft, ChevronRight, Pause, Play, RefreshCw, LogOut, Info } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useTheme } from '@/hooks/useTheme';
 import { useAuth } from '@/lib/AuthContext';
@@ -20,11 +20,11 @@ import DashboardProductivityPanel from '@/components/dashboard/DashboardProducti
 import DashboardExternalCompletionNotice from '@/components/dashboard/DashboardExternalCompletionNotice';
 import '@/styles/dashboard-modern.css';
 
-import ExecutiveDashboard from '@/components/reports/ExecutiveDashboard';
+import ExecutiveDashboard, { ExecutiveGoalCoverage } from '@/components/reports/ExecutiveDashboard';
 import { aggregateAnalysis } from '@/lib/operationalAnalysis';
 import { buildDashboardGoalAnalysis, aggregateGoalBuckets } from '@/lib/dashboardGoalAnalysis';
-import { ReferencePageHeader as PageHeader } from '@/components/design/ReferencePage';
 import '@/components/reports/referenceReports.css';
+import '@/components/dashboard/productivityReference.css';
 import PeopleCoverageSummary from '@/components/people/PeopleCoverageSummary';
 import TvBrandHeading from '@/components/dashboard/TvBrandHeading';
 import { useKiosk } from '@/lib/KioskContext';
@@ -71,7 +71,13 @@ import {
 import { fetchDashboardExternalCompletionMetrics } from '@/lib/dashboardExternalCompletion';
 import { DASHBOARD_EXTERNAL_COMPLETION_QUERY_ROOT, dashboardExternalCompletionRefreshOptions, dashboardExternalCompletionRanges } from '@/lib/dashboardExternalCompletionQuery';
 
-const PANEL_IDS = ['cellChart', 'productionMix', 'hourly', 'generalLotProgress', 'shiftChart', 'productivity', 'weeklyTrend', 'realtimeProgress', 'monthlyTracker', 'goalProgress'];
+const PRIMARY_PANELS = ['cellChart', 'productionMix', 'hourly', 'shiftChart', 'generalLotProgress', 'weeklyTrend'];
+const PANEL_IDS = [...PRIMARY_PANELS, 'productivity', 'realtimeProgress', 'monthlyTracker', 'goalProgress'];
+const LAYOUT_OPTIONS = { presetVersion: 2, normalWidth: 4, defaultHeight: 8, defaultHalfPanels: PRIMARY_PANELS,
+  legacyOrder: ['cellChart', 'productionMix', 'hourly', 'generalLotProgress', 'shiftChart', 'productivity', 'weeklyTrend', 'realtimeProgress', 'monthlyTracker', 'goalProgress'],
+  defaultHidden: ['weeklyTrend', 'productivity', 'realtimeProgress', 'monthlyTracker', 'goalProgress'],
+  defaultGrid: { cellChart: { x: 0, y: 0, w: 4, h: 8 }, productionMix: { x: 0, y: 8, w: 4, h: 8 },
+    hourly: { x: 4, y: 0, w: 4, h: 16 }, generalLotProgress: { x: 8, y: 0, w: 4, h: 8 }, shiftChart: { x: 8, y: 8, w: 4, h: 8 } } };
 
 export default function Dashboard({ kioskModeOverride = false }) {
   const { user } = useAuth();
@@ -236,6 +242,18 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
   const kiosk = kioskModeOverride || contextKiosk;
   const [tvPage, setTvPage] = useState(0);
   const [tvCycling, setTvCycling] = useState(true);
+  const [tvLayout, setTvLayout] = useState('standard');
+  const [fullscreen, setFullscreen] = useState(isFullscreenActive);
+  useEffect(() => {
+    const update = () => setFullscreen(isFullscreenActive());
+    document.addEventListener('fullscreenchange', update);
+    document.addEventListener('webkitfullscreenchange', update);
+    return () => { document.removeEventListener('fullscreenchange', update); document.removeEventListener('webkitfullscreenchange', update); };
+  }, []);
+  const toggleFullscreen = async () => {
+    try { if (isFullscreenActive()) await exitFullscreen(); else await enterFullscreen(); }
+    catch (error) { console.warn('Não foi possível alterar a tela cheia:', error); }
+  };
   useEffect(() => {
     if (!kiosk) return undefined;
     const timer = setInterval(() => {
@@ -360,26 +378,26 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
   const lowEff = useLowEfficiencyAlert(lowEffAlerts);
 
   const chartsRef = useRef(null);
-  const { order, hidden, sizes, grid, configuration, configure, reorder, toggleHidden, toggleSize, commitGrid, resetSize, ready: layoutReady, saving: layoutSaving } = useDashboardLayout(PANEL_IDS);
+  const { order, hidden, sizes, grid, configuration, configure, reorder, toggleHidden, toggleSize, commitGrid, resetSize, ready: layoutReady, saving: layoutSaving } = useDashboardLayout(PANEL_IDS, LAYOUT_OPTIONS);
 
   const panels = useMemo(() => {
     const result = [
       { id: 'productivity', title: 'OEE produtivo e qualidade', node: <DashboardProductivityPanel analysis={physicalAnalysis} cells={activeCells} status={physicalAnalysisStatus} kiosk={kiosk} qualityRecords={scopedQualityRecords} qualityStatus={qualityStatus} /> },
-      { id: 'productionMix', title: 'Distribuição por célula', node: <ProductionMixChart grouped={byCell} unitLabel={chartUnit?.unitLabel} /> },
+      { id: 'productionMix', title: 'Distribuição por célula', node: <ProductionMixChart percentLegend grouped={byCell} unitLabel={chartUnit?.unitLabel} /> },
     ];
-    if (canReadLots && origin === 'all') result.push({ id: 'generalLotProgress', title: 'Lotes Gerais PCP', node: <GeneralLotProgressPanel operational scopeKey={`${userId}:${scope.id}`} querySchedule={lotQuerySchedule} /> });
+    if (canReadLots && origin === 'all') result.push({ id: 'generalLotProgress', title: 'Lotes Gerais PCP', node: <GeneralLotProgressPanel compact operational scopeKey={`${userId}:${scope.id}`} querySchedule={lotQuerySchedule} /> });
 
     if (dayMode) {
       result.push(
-        { id: 'hourly', title: 'Confirmações por hora', node: <HourlyChart title="Confirmações por hora" grouped={byHour} unitLabel={chartUnit?.unitLabel} subtitle="Apontamentos e baixas confirmadas · Baixas usam a hora da confirmação, sem inferir a hora de fabricação" /> },
-        { id: 'cellChart', title: 'Comparativo por célula', node: <ShiftCellPanel title="Volume registrado por célula" subtitle={`Apontamentos e baixas confirmadas · ${chartUnit?.unitLabel || ''}`} grouped={byCell} unitLabel={chartUnit?.unitLabel} /> },
-        { id: 'shiftChart', title: 'Comparativo por turno', node: <ShiftCellPanel title="Volume registrado por turno" subtitle={`Baixas sem turno permanecem identificadas · ${chartUnit?.unitLabel || ''}`} grouped={byShift} unitLabel={chartUnit?.unitLabel} /> },
+        { id: 'hourly', title: 'Confirmações por hora', node: <HourlyChart variant="reference" title="Confirmações por hora" grouped={byHour} unitLabel={chartUnit?.unitLabel} subtitle="Hora da confirmação · volume e acumulado medidos" /> },
+        { id: 'cellChart', title: 'Comparativo por célula', node: <ShiftCellPanel variant="reference" title="Volume registrado por célula" subtitle={`Apontamentos e baixas confirmadas · ${chartUnit?.unitLabel || ''}`} grouped={byCell} unitLabel={chartUnit?.unitLabel} /> },
+        { id: 'shiftChart', title: 'Comparativo por turno', node: <ShiftCellPanel variant="reference" columns title="Comparativo por turno" subtitle={`Produção · ${chartUnit?.unitLabel || ''}`} grouped={byShift} unitLabel={chartUnit?.unitLabel} /> },
         { id: 'weeklyTrend', title: 'Tendência Semanal', node: <WeeklyEfficiencyChart data={weeklyTrend} cellLabel={weeklyTrendLabel} /> },
       );
     } else {
       result.push(
-        { id: 'cellChart', title: 'Comparativo por célula', node: <ShiftCellPanel title="Volume registrado por célula" subtitle={`Apontamentos e baixas confirmadas · ${chartUnit?.unitLabel || ''}`} grouped={byCell} unitLabel={chartUnit?.unitLabel} /> },
-        { id: 'shiftChart', title: 'Comparativo por turno', node: <ShiftCellPanel title="Volume registrado por turno" subtitle={`Baixas sem turno permanecem identificadas · ${chartUnit?.unitLabel || ''}`} grouped={byShift} unitLabel={chartUnit?.unitLabel} /> },
+        { id: 'cellChart', title: 'Comparativo por célula', node: <ShiftCellPanel variant="reference" title="Volume registrado por célula" subtitle={`Apontamentos e baixas confirmadas · ${chartUnit?.unitLabel || ''}`} grouped={byCell} unitLabel={chartUnit?.unitLabel} /> },
+        { id: 'shiftChart', title: 'Comparativo por turno', node: <ShiftCellPanel variant="reference" columns title="Comparativo por turno" subtitle={`Baixas sem turno permanecem identificadas · ${chartUnit?.unitLabel || ''}`} grouped={byShift} unitLabel={chartUnit?.unitLabel} /> },
       );
     }
 
@@ -409,14 +427,15 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
 
   const visiblePanels = useMemo(() => order.map((id) => panels.find((panel) => panel.id === id)).filter((panel) => panel && !hidden.includes(panel.id)), [panels, order, hidden]);
   const tvPages = useMemo(() => {
+    if (tvLayout === 'all') return visiblePanels.length ? [visiblePanels] : [];
     const pages = [];
     visiblePanels.forEach((panel) => {
       const previous = pages.at(-1);
-      if (sizes[panel.id] === 'half' && previous?.length === 1 && sizes[previous[0].id] === 'half') previous.push(panel);
+      if (tvLayout !== 'single' && sizes[panel.id] === 'half' && previous?.length === 1 && sizes[previous[0].id] === 'half') previous.push(panel);
       else pages.push([panel]);
     });
     return pages;
-  }, [visiblePanels, sizes]);
+  }, [visiblePanels, sizes, tvLayout]);
   const currentTvPage = tvPages.length ? tvPage % tvPages.length : 0;
   useEffect(() => {
     if (!kiosk || !tvCycling || tvPages.length < 2) return undefined;
@@ -425,24 +444,31 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
   }, [kiosk, tvCycling, tvPages.length]);
   const displayedPanels = !selectedPeriod.valid ? [] : kiosk ? tvPages[currentTvPage] || [] : visiblePanels;
 
+  const indicatorSupport = (
+    <div className="productivity-meta">
+      <div className="dashboard-status flex flex-wrap items-center justify-between gap-2"><p role="status" className="text-xs text-muted-foreground">{productionLoading || externalLoading ? 'Atualizando indicadores…' : dataUpdatedAt ? `Última consulta: ${new Date(dataUpdatedAt).toLocaleTimeString('pt-BR')}` : 'Aguardando dados de produção.'} {goalsLoading ? 'Consultando metas…' : goalsUpdatedAt ? `Metas consultadas: ${new Date(goalsUpdatedAt).toLocaleTimeString('pt-BR')}` : 'Aguardando metas.'} {needsExternal && externalRanges.history && !historyUpdatedAt ? (historyError ? 'Não foi possível consultar o histórico.' : 'Carregando histórico mensal…') : ''}</p></div>
+      <div className="dashboard-unit-switcher flex flex-wrap items-center gap-3 rounded-2xl border border-border/70 bg-card p-4">
+        <span className="text-sm font-medium">Unidade dos indicadores e gráficos</span>
+        {chartUnits.map((unit) => <button type="button" key={unit.key} aria-pressed={unit.key === chartUnit?.key} onClick={() => setSelectedUnit(unit.key)} className={`rounded-full border px-4 py-2 text-sm capitalize ${unit.key === chartUnit?.key ? 'bg-primary text-primary-foreground border-primary' : 'border-border text-muted-foreground'}`}>{unit.unitLabel}</button>)}
+        {!kiosk && <details className="productivity-help"><summary>Como organizar</summary><p>Arraste as bordas ou os cantos para redimensionar; use a alça superior para mover. Pelo teclado, use Tab e as setas. O layout é salvo no seu perfil.</p></details>}
+      </div>
+      <ExecutiveGoalCoverage analysis={selectedPeriod.valid ? analysis : null} />
+      </div>
+  );
+
   return (
-    <div className={kiosk ? 'lf-reference-page report-dashboard dashboard-modern dashboard-tv' : 'lf-reference-page report-dashboard dashboard-modern'}>
+    <div className={`lf-reference-page report-dashboard dashboard-modern productivity-dashboard ${kiosk ? 'dashboard-tv productivity-tv' : ''}`}>
       {!selectedPeriod.valid && <p role="alert" className="rounded-xl border border-destructive/40 p-4 text-destructive">{selectedPeriod.error}</p>}
       <LowEfficiencyAlertModal open={lowEff.open} alerts={lowEff.alerts} onDismiss={lowEff.dismiss} />
       {!kiosk && (
         <>
-          <PageHeader
-            title={`Painéis de Produtividade`}
-            description={!selectedPeriod.valid ? 'Escolha um período válido para consultar os resultados.' : annualMode
+          <header className="productivity-header">
+            <div className="productivity-heading"><span className="productivity-heading-icon"><LayoutDashboard aria-hidden="true" /></span><div><p>{!selectedPeriod.valid ? 'Escolha um período válido para consultar os resultados.' : annualMode
               ? `Resumo consolidado de janeiro a dezembro de ${filters.year}.`
-              : dayMode ? 'Indicadores automáticos por turno, célula e hora.' : `Resultados de ${selectedPeriod.label}.`}
-            icon={LayoutDashboard}
-            filters={
-              <DashboardFilters filters={filters} setFilters={(update) => { const next = typeof update === 'function' ? update(filters) : update; if (next.cell !== filters.cell) setSelectedUnit(''); setFilters(next); }} cells={cells} years={availableYears} allowPeriods />
-            }
-          />
-          <div className="report-dashboard-toolbar">
-            <ProductionOriginFilter value={origin} onChange={value => { setOrigin(value); setSelectedUnit(''); }} includeExternal quickButton />
+              : dayMode ? 'Indicadores automáticos por turno, célula e hora.' : `Resultados de ${selectedPeriod.label}.`}</p><h1>Painéis de Produtividade</h1></div></div>
+            <DashboardFilters filters={filters} setFilters={(update) => { const next = typeof update === 'function' ? update(filters) : update; if (next.cell !== filters.cell) setSelectedUnit(''); setFilters(next); }} cells={cells} years={availableYears} allowPeriods />
+          </header>
+          <div className="report-dashboard-toolbar productivity-toolbar">
             {!scope.preparation && <SectorSelector sectors={scope.available} value={scope.id} onChange={onSectorChange} isAdmin={isAdmin} />}
             <CellReportButton
               cells={cells}
@@ -452,7 +478,7 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
               periodLabel={dayMode ? '' : selectedPeriod.label}
             />
             <ExportMenu entries={chartEntries} allEntries={volumeEntries} goalContext={goalContext} filters={{ ...filters, cell: activeCell, origin, metric_unit: chartUnit?.key }} chartsRef={chartsRef} />
-            <DashboardLayoutSettings disabled={!layoutReady} saving={layoutSaving} panels={panels} configuration={configuration} onApply={configure} />
+            <DashboardLayoutSettings normalColumns={3} disabled={!layoutReady} saving={layoutSaving} panels={panels} configuration={configuration} onApply={configure} />
             <Button
               variant="outline"
               className="gap-2 bg-card border-border/80 text-foreground hover:bg-secondary/60 rounded-full shadow-sm"
@@ -460,53 +486,39 @@ function DashboardContent({ kioskModeOverride, scope, onSectorChange, isAdmin, u
             >
               <Monitor className="w-4 h-4" /> Modo TV
             </Button>
+            <Button variant="outline" className="productivity-refresh" aria-label="Atualizar produção e metas" title="Atualizar produção e metas" disabled={!selectedPeriod.valid || manualRefreshing} onClick={refreshIndicators}><RefreshCw className={manualRefreshing ? 'animate-spin' : ''} /></Button>
+            <details className="productivity-origin"><summary>Origem da produção</summary><div className="productivity-support-popover"><ProductionOriginFilter value={origin} onChange={value => { setOrigin(value); setSelectedUnit(''); }} includeExternal quickButton />{indicatorSupport}</div></details>
           </div>
         </>
       )}
 
-      {kiosk && (
-        <div className="dashboard-shell-header bg-card/40 border border-border/40 p-4 sm:p-5 rounded-2xl flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <TvBrandHeading sectorName={scope.name} cellName={activeCell} />
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full sm:w-auto">
+      {kiosk && <header className="productivity-tv-header">
+        <div className="productivity-tv-brand"><TvBrandHeading sectorName={scope.name} cellName={activeCell} /><p>Acompanhe os indicadores da produção em tempo real.</p><button type="button" className="productivity-theme" onClick={() => setTheme(t => t === 'dark' ? 'light' : 'dark')} title={theme === 'dark' ? 'Ativar Modo Claro' : 'Ativar Modo Escuro'}>{theme === 'dark' ? <Sun /> : <Moon />}</button></div>
+        <div className="productivity-tv-tools">
+          <div className="productivity-tv-selectors">
             {!scope.preparation && <SectorSelector sectors={scope.available} value={scope.id} onChange={onSectorChange} isAdmin={isAdmin} />}
-            <button
-              className="flex items-center justify-center w-10 h-10 shrink-0 rounded-xl border border-border/80 bg-card text-muted-foreground hover:text-foreground active:scale-95 transition-all"
-              onClick={() => setTheme(t => t === 'dark' ? 'light' : 'dark')}
-              title={theme === 'dark' ? 'Ativar Modo Claro' : 'Ativar Modo Escuro'}
-            >
-              {theme === 'dark' ? (
-                <Sun className="w-4.5 h-4.5 text-amber-400" />
-              ) : (
-                <Moon className="w-4.5 h-4.5 text-indigo-400" />
-              )}
-            </button>
-            <DashboardLayoutSettings disabled={!layoutReady} saving={layoutSaving} panels={panels} configuration={configuration} onApply={configure} />
-            <KioskCellControl cells={cells} active={kioskCell} setActive={setKioskFilterCell} rotating={rotating} setRotating={setRotating} />
-            <Button variant="default" className="w-full sm:w-auto gap-2 min-h-[44px]" onClick={handleExitKiosk}>
-              <Minimize2 className="w-4 h-4" /> Sair do modo TV
-            </Button>
+            <KioskCellControl compact cells={cells} active={kioskCell} setActive={setKioskFilterCell} rotating={rotating} setRotating={setRotating} />
+            <div className="productivity-tv-layout"><label>Layout<select aria-label="Layout do modo TV" value={tvLayout} onChange={event => { setTvLayout(event.target.value); setTvPage(0); }}><option value="standard">Padrão TV</option><option value="single">Um painel por página</option><option value="all">Todos os painéis</option></select></label><DashboardLayoutSettings compact normalColumns={3} disabled={!layoutReady} saving={layoutSaving} panels={panels} configuration={configuration} onApply={configure} /><details className="productivity-tv-info"><summary aria-label="Informações dos indicadores" title="Informações dos indicadores"><Info aria-hidden="true" /></summary><div className="productivity-support-popover">{indicatorSupport}</div></details></div>
           </div>
+          <p className="productivity-tv-cycle">Alterna as páginas a cada 20 segundos.<span aria-live="polite" data-testid="tv-page-indicator">Painel {tvPages.length ? currentTvPage + 1 : 0} de {tvPages.length} · {format(new Date(`${filters.date}T12:00:00`), 'dd/MM/yyyy')}</span></p>
+          <nav aria-label="Páginas do modo TV" className="productivity-tv-actions">
+            <Button variant="outline" disabled={tvPages.length < 2} onClick={() => { setTvCycling(false); setTvPage((currentTvPage - 1 + tvPages.length) % tvPages.length); }}><ChevronLeft />Anterior</Button>
+            <Button variant="outline" aria-label={tvCycling ? 'Pausar alternância' : 'Alternar a cada 20 s'} aria-pressed={tvCycling} disabled={tvPages.length < 2} onClick={() => setTvCycling(!tvCycling)}>{tvCycling ? <Pause /> : <Play />}{tvCycling ? 'Pausar' : 'Continuar'}</Button>
+            <Button variant="outline" aria-label="Próximo" disabled={tvPages.length < 2} onClick={() => { setTvCycling(false); setTvPage((currentTvPage + 1) % tvPages.length); }}>Próxima<ChevronRight /></Button>
+            <Button variant="outline" disabled={!isFullscreenSupported()} onClick={toggleFullscreen}>{fullscreen ? <Minimize2 /> : <Maximize2 />}{fullscreen ? 'Sair da tela cheia' : 'Tela cheia'}</Button>
+            <Button variant="outline" aria-label="Atualizar produção e metas" disabled={!selectedPeriod.valid || manualRefreshing} onClick={refreshIndicators}><RefreshCw className={manualRefreshing ? 'animate-spin' : ''} />Atualizar</Button>
+            <Button className="productivity-tv-exit" onClick={handleExitKiosk}><LogOut />Sair do modo TV</Button>
+          </nav>
         </div>
-      )}
+      </header>}
 
       {productionError && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">Não foi possível atualizar a produção. Os dados abaixo podem estar desatualizados.</p>}
       {goalsError && <div role="alert" className="rounded-xl border border-amber-500/40 bg-amber-500/5 p-4 text-sm">Não foi possível confirmar as metas ou o calendário. Isso não significa que não há metas cadastradas. Os percentuais estão suspensos.</div>}
       {selectedPeriod.valid && needsExternal && externalError && <DashboardExternalCompletionNotice metrics={externalMetrics} period={period} filters={scopeFilters} error={externalError} loading={externalLoading} />}
 
-      {selectedPeriod.valid && dataUpdatedAt > 0 && <ExecutiveDashboard analysis={analysis} />}
-      <div className="dashboard-status flex flex-wrap items-center justify-between gap-2"><p role="status" className="text-xs text-muted-foreground">{productionLoading || externalLoading ? 'Atualizando indicadores…' : dataUpdatedAt ? `Última consulta: ${new Date(dataUpdatedAt).toLocaleTimeString('pt-BR')}` : 'Aguardando dados de produção.'} {goalsLoading ? 'Consultando metas…' : goalsUpdatedAt ? `Metas consultadas: ${new Date(goalsUpdatedAt).toLocaleTimeString('pt-BR')}` : 'Aguardando metas.'} {needsExternal && externalRanges.history && !historyUpdatedAt ? (historyError ? 'Não foi possível consultar o histórico.' : 'Carregando histórico mensal…') : ''}</p><Button variant="outline" size="sm" disabled={!selectedPeriod.valid || manualRefreshing} onClick={refreshIndicators}>Atualizar produção e metas</Button></div>
-      <div className="dashboard-unit-switcher flex flex-wrap items-center gap-3 rounded-2xl border border-border/70 bg-card p-4">
-        <span className="text-sm font-medium">Unidade dos indicadores e gráficos</span>
-        {chartUnits.map((unit) => <button type="button" key={unit.key} aria-pressed={unit.key === chartUnit?.key} onClick={() => setSelectedUnit(unit.key)} className={`rounded-full border px-4 py-2 text-sm capitalize ${unit.key === chartUnit?.key ? 'bg-primary text-primary-foreground border-primary' : 'border-border text-muted-foreground'}`}>{unit.unitLabel}</button>)}
-        {!kiosk && <span className="text-xs text-muted-foreground">Arraste as bordas ou os cantos para redimensionar; use a alça superior para mover. Pelo teclado, use Tab e as setas. O layout é salvo no seu perfil.</span>}
-      </div>
-
-      {kiosk && tvPages.length > 1 && <nav aria-label="Páginas do modo TV" className="flex flex-wrap items-center justify-between gap-3 text-sm">
-        <span className="text-muted-foreground">{format(new Date(`${filters.date}T12:00:00`), 'dd/MM/yyyy')} · Painel {currentTvPage + 1} de {tvPages.length}</span>
-        <div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => { setTvCycling(false); setTvPage((currentTvPage - 1 + tvPages.length) % tvPages.length); }}>Anterior</Button><Button size="sm" variant="outline" aria-pressed={tvCycling} onClick={() => setTvCycling(!tvCycling)}>{tvCycling ? 'Pausar alternância' : 'Alternar a cada 20 s'}</Button><Button size="sm" variant="outline" onClick={() => { setTvCycling(false); setTvPage((currentTvPage + 1) % tvPages.length); }}>Próximo</Button></div>
-      </nav>}
-      <div key="sortable-panels">
-        <SortablePanels editable={layoutReady && !kiosk} panels={displayedPanels} order={order} sizes={sizes} grid={grid} onReorder={reorder} onToggleHide={toggleHidden} onToggleSize={toggleSize} onCommitGrid={commitGrid} onResetSize={resetSize} />
+      {selectedPeriod.valid && dataUpdatedAt > 0 && <ExecutiveDashboard analysis={analysis} showCoverage={false} />}
+      <div key="sortable-panels" className="productivity-charts">
+        <SortablePanels fillHeight={kiosk} layoutOptions={LAYOUT_OPTIONS} editable={layoutReady && !kiosk} panels={displayedPanels} order={order} sizes={sizes} grid={grid} onReorder={reorder} onToggleHide={toggleHidden} onToggleSize={toggleSize} onCommitGrid={commitGrid} onResetSize={resetSize} />
         {selectedPeriod.valid && !displayedPanels.length && <p className="rounded-xl border border-dashed border-border p-8 text-center text-muted-foreground">Nenhum gráfico visível. Selecione os painéis em Layout.</p>}
       </div>
       {!kiosk && <details className="report-support-context"><summary>Contexto da equipe, origem e histórico de produção</summary><div className="space-y-4 pt-4">

@@ -34,16 +34,26 @@ export function retentionLotSummary(alerts) {
 }
 
 export async function fetchMesAlerts(client, signal, filters = {}) {
-  let query = client.rpc('get_mes_dashboard_summary_v1', { p_filters: filters });
+  const { responsible, ...rpcFilters } = filters;
+  let query = client.rpc('get_mes_dashboard_summary_v1', { p_filters: rpcFilters });
   if (signal) query = query.abortSignal(signal);
   const { data, error } = await query;
   if (error) throw error;
   if (data?.complete !== true || !Array.isArray(data.groups)) throw new Error('Resumo MES incompleto. Nenhum total parcial será exibido.');
-  return data.groups;
+  // Only offered when the complete facet summary actually includes attribution.
+  // Current MES producers do not populate it; never infer it from last_operator.
+  return responsible ? data.groups.filter(group => group.metadata?.responsible_name === responsible) : data.groups;
 }
 
-export async function fetchMesAlertPage(client, filters = {}, page = 0, signal) {
-  let query = client.rpc('get_mes_dashboard_alerts_v1', { p_filters: filters }, { count: 'exact' }).select('*');
+export async function fetchMesAlertPage(client, filters = {}, page = 0, signal, period = null) {
+  const { responsible, ...rpcFilters } = filters;
+  let query = client.rpc('get_mes_dashboard_alerts_v1', { p_filters: rpcFilters }, { count: 'exact' }).select('*');
+  if (responsible) query = query.eq('metadata->>responsible_name', responsible);
+  if (period) {
+    // Filter the existing SETOF RPC on the server, preserving invoker RLS,
+    // exact counts and one bounded page. Match the summary's coalesce date.
+    query = query.or(`and(triggered_at.gte.${period.from},triggered_at.lt.${period.until}),and(triggered_at.is.null,created_at.gte.${period.from},created_at.lt.${period.until})`);
+  }
   query = query.order('triggered_at', { ascending: false }).order('id').range(page * 40, page * 40 + 39);
   if (signal) query = query.abortSignal(signal);
   const { data, error, count } = await query;

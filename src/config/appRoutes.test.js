@@ -187,7 +187,10 @@ describe('controle granular de acesso às páginas', () => {
 
 describe('acesso ao dashboard MES', () => {
   it('herda a permissão da central MES no acesso direto', () => {
-    expect(getRouteAccess('/alertas-mes/dashboard').path).toBe('/alertas-mes');
+    expect(getRouteAccess('/alertas-mes/dashboard').path).toBe('/alertas-mes/dashboard');
+    expect(activeAppRoutes.find(route => route.path === '/alertas-mes/dashboard')).toMatchObject({
+      label: 'Dashboard MES', permission: 'view_mes_alerts', showInSidebar: true, showInDashboardHub: true,
+    });
     expect(canUserViewRoute({ role: 'viewer', permissions: { view_mes_alerts: false } }, '/alertas-mes/dashboard')).toBe(false);
     expect(canUserViewRoute({ role: 'viewer', permissions: { view_mes_alerts: true } }, '/alertas-mes/dashboard')).toBe(true);
   });

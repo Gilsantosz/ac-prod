@@ -53,6 +53,7 @@ test('o sino preserva a leitura leve e a central diagnostica sem zerar pendênci
  await expect(page.getByText('1205 alerta(s) · Página 1 de 31')).toBeVisible();
  await expect.poll(()=>state.diagnostics).toBe(1);
  expect(state.pieceSnapshots).toBe(1);
+ await page.getByText('Critérios e regras',{exact:true}).click();
  await expect(page.getByText(/Detecção automática a cada 5 min/)).toBeVisible();
  state.failDiag=true;await page.getByRole('button',{name:'Rodar Diagnóstico e Atualizar',exact:true}).click();
  await expect(page.getByText(/Os alertas registrados continuam visíveis; o diagnóstico está desatualizado/)).toBeVisible();

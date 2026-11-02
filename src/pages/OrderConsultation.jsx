@@ -3,11 +3,13 @@ import { pieceMachiningText } from '@/lib/pieceMachining.mjs';
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Search, RefreshCw, PackageSearch, ArrowUpRight, ChevronLeft, ChevronRight, Info, FileDown, Printer, RotateCcw } from 'lucide-react';
+import { Search, RefreshCw, PackageSearch, ArrowUpRight, ChevronLeft, ChevronRight, Info, FileDown, Printer, RotateCcw, Eye, ArrowRight, Camera } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import VisualIcon from '@/components/ui/VisualIcon';
+import ConsultationReferenceIcon from '@/components/consultation/ConsultationReferenceIcon';
+import ConsultationTableTags from '@/components/consultation/ConsultationTableTags';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
 import { useSectorWorkspace } from '@/components/sectors/SectorWorkspace';
 import { cn } from '@/lib/utils';
@@ -30,18 +32,20 @@ import { buildMissingConsultationSnapshot, physicalMissingConsultationRows } fro
 import { invalidateExternalPackagingQueries } from '@/lib/externalPackagingInvalidation.mjs';
 import { retryConsultationRead, consultationReadRetryDelay } from '@/lib/consultationReadRetry';
 import PieceSearchBarcode from '@/components/consultation/PieceSearchBarcode';
-import ConsultationPieceDetailContent, { PieceIdentity, PieceTags } from '@/components/consultation/ConsultationPieceDetailContent';
+import ConsultationPieceDetailContent, { PieceIdentity } from '@/components/consultation/ConsultationPieceDetailContent';
 import { buildSelectedConsultationInput, consultationSelectionKey, toggleConsultationSelection } from '@/lib/consultationDocumentSelection.mjs';
 import { MAX_PIECE_LABELS } from '@/lib/pieceLabelModel';
 import { isAuthAccessDeniedError } from '@/lib/authErrors';
 import { canRequestConsultationReplacements, requestConsultationReplacements, MAX_CONSULTATION_REPLACEMENTS } from '@/lib/consultationReplacementService';
 import { formatConsultationMeasures, parseConsultationMeasureSearch } from '@/lib/consultationMeasures.mjs';
 import { parsePieceMeasureSearch, splitPieceSearchQuery } from '@/lib/pieceMeasureSearch.mjs';
+import ConsultationActionMenu from '@/components/consultation/ConsultationActionMenu';
 import QuickLotAccess from '@/components/consultation/QuickLotAccess';
 import DocumentedLabelReview from '@/components/consultation/DocumentedLabelReview';
 import { consultationLabelRows, documentedReferencePreview } from '@/lib/documentedLabelReference.mjs';
 import ConsultationCardOrganizer, { ConsultationCardGrid, useConsultationCardLayout } from '@/components/consultation/ConsultationCardLayout';
 import '@/components/consultation/consultationDesign.css';
+import '@/components/consultation/consultationBlock1.css';
 import { moveConsultationCard } from '@/lib/consultationCardLayout.mjs';
 import { sanitizeConsultationSearch } from '../../shared/consultationSearchIntent.mjs';
 
@@ -68,16 +72,14 @@ export default function OrderConsultation() {
   const [codeCursors, setCodeCursors] = useState([]);
   const [lotNavigation, setLotNavigation] = useState({ scope: null, after: null, previous: [] });
   const [quickSelected, setQuickSelected] = useState(null);
-  const [shortcutScope, setShortcutScope] = useState(null);
   const [completionSelection, setCompletionSelection] = useState(null);
   const completionScope = `${sector?.accountId}:${sector?.id}:${sector?.generation}:${kind}:${id}`;
   const selectedCompletionBatch = completionSelection?.scope === completionScope ? completionSelection.batch : null;
   const selectCompletion = batch => setCompletionSelection({ scope: completionScope, batch });
   const lotScope = `${sector?.id || ''}:${sector?.generation ?? ''}`;
-  const shortcutsExpanded = shortcutScope === lotScope;
+  const currentQuickLot = quickSelected?.scope === lotScope && quickSelected.id === id ? quickSelected : null;
   // Do not carry a cursor (or its page history) into a different sector/session.
   const lotPage = lotNavigation.scope === lotScope ? lotNavigation : { scope: lotScope, after: null, previous: [] };
-  const showOngoingLots = !validTarget && !search && !(navigation.searchMode && navigation.searchText);
   const autoOpened = useRef(null);
   const [category, setCategory] = useState('all');
   const [status, setStatus] = useState('all');
@@ -164,7 +166,7 @@ export default function OrderConsultation() {
   const ongoing = useQuery({
     queryKey: ['order-consultation-ongoing-lots', sector?.id, sector?.generation, lotPage.after],
     queryFn: ({ signal }) => listOngoingConsultationLots({ after: lotPage.after }, sector.id, signal),
-    enabled: Boolean(sector?.id && (showOngoingLots || validTarget && detail.isSuccess && shortcutsExpanded)), retry: retryConsultationRead, retryDelay: consultationReadRetryDelay, staleTime: 30000, gcTime: 120000,
+    enabled: Boolean(sector?.id), retry: retryConsultationRead, retryDelay: consultationReadRetryDelay, staleTime: 30000, gcTime: 120000,
     refetchOnWindowFocus: false,
     meta: { manualRecoveryOnError: true, minRefreshIntervalMs: 10_000 },
   });
@@ -234,6 +236,7 @@ export default function OrderConsultation() {
     ? pagedReads ? paged.view : buildConsultationView(consultationSnapshot,{category,status,population,measureSearch:appliedMeasureSearch,descriptionSearch:appliedDescriptionSearch,page,pageSize:missingOnly && !missingExpanded ? 3 : 50}) : null,
     [snapshotMatchesTarget,pagedReads,paged.view,consultationSnapshot,category,status,population,appliedMeasureSearch,appliedDescriptionSearch,page,missingOnly,missingExpanded]);
   const summary = data?.summary;
+  const remainingCompletionBatches = data?.target?.completion_batches?.filter(batch => kind !== 'general_lot' || !ongoingData?.options.some(lot => lot.id === batch.id)) || [];
   const rows = data?.rows || [];
   const fullPiece = useQuery({
     queryKey: ['order-consultation-document-detail', sector?.accountId, sector?.id, sector?.generation, kind, id, detail.data?.revision, missingOnly, pieceId],
@@ -467,17 +470,18 @@ export default function OrderConsultation() {
     } finally { exportLock.current = false; setExporting(false); }
   };
 
-  return <div className="order-consultation-design lf-consultation-complete mx-auto max-w-[1600px] space-y-3 p-4 pb-24 sm:p-5" data-testid="order-consultation-page">
+  const currentLotClient = data?.found ? [...new Set((detail.data?.rows || []).map(row => row.customer_name).filter(Boolean))].join(' · ') : '';
+  return <div className="order-consultation-design lf-consultation-complete consultation-block1 mx-auto max-w-[1600px] space-y-3 p-4 pb-24 sm:p-5" data-testid="order-consultation-page">
     <header className="flex flex-wrap items-center justify-between gap-4">
       <div className="flex items-center gap-3">
         <VisualIcon kind="pieces" category="product" className="size-12 rounded-2xl" iconClassName="size-6" />
-        <div><h1 className="font-display text-xl font-bold sm:text-2xl">Consulta de Lotes e Pedidos</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Composição, peças especiais e pontos de atenção antes da produção.</p></div>
+        <div><p className="block1-eyebrow">CONSULTAS</p><h1 className="font-display text-xl font-bold sm:text-2xl">Consulta de Lotes e Pedidos</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Composição, peças especiais e pontos de atenção antes da produção. <span className="block1-sector-context">{sector?.name || 'Selecione o setor'}</span></p></div>
       </div>
-      <div className="flex flex-wrap items-center gap-2"><Button asChild variant="outline" className="min-h-11"><Link to="/consulta-mobile">Consultar pelo celular / câmera</Link></Button><Badge variant="outline" className="rounded-lg px-3 py-1.5">{sector?.name || 'Selecione o setor'} · Consulta de lotes</Badge></div>
+      <div className="block1-header-actions flex flex-wrap items-center gap-2"><Button asChild variant="outline" className="min-h-11"><Link aria-label="Consultar pelo celular / câmera" to="/consulta-mobile"><Camera aria-hidden="true" className="h-4 w-4" />Consultar pelo celular</Link></Button>{validTarget && <Button variant="outline" size="sm" disabled={detail.isFetching || exporting} onClick={refreshConsultation} className="gap-2 rounded-xl"><RefreshCw className={cn('h-4 w-4', detail.isFetching && 'animate-spin')} />Atualizar</Button>}</div>
     </header>
 
-    <section className="consultation-search-section lf-consultation-search-grid rounded-xl border border-border/60 bg-card p-3 shadow-sm">
+    <section className="consultation-search-section block1-search-band rounded-xl border border-border/60 bg-card p-3 shadow-sm">
       <form onSubmit={submit} className="flex flex-col gap-3 sm:flex-row sm:items-end">
         <label className="space-y-1.5 text-xs font-semibold">Consultar por
           <select aria-label="Consultar por" value={mode} onChange={e => setMode(e.target.value)} className={`${selectClass} block w-full sm:w-64`}>
@@ -490,13 +494,13 @@ export default function OrderConsultation() {
         </label>
         <Button type="submit" disabled={!text.trim() || !sector?.id || options.isFetching} className="h-10 gap-2 rounded-xl"><Search className="h-4 w-4" />Consultar</Button>
       </form>
-      {!showOngoingLots && <Button type="button" variant="ghost" size="sm" onClick={showLotCards} className="lf-consultation-ongoing-link gap-2 rounded-lg"><PackageSearch className="h-4 w-4" />Ver lotes em andamento</Button>}
-      {validTarget && <QuickLotAccess options={shortcutsExpanded ? ongoingData?.options || [] : []}
-        current={kind === 'general_lot' ? { kind, id, code: ongoingData?.options.find(lot => lot.id === id)?.code || (quickSelected?.scope === lotScope && quickSelected.id === id ? quickSelected.code : null) || data?.target?.code,
-          context: data?.target?.description } : null}
-        expanded={shortcutsExpanded} onToggle={() => setShortcutScope(shortcutsExpanded ? null : lotScope)}
-        loading={shortcutsExpanded && ongoing.isFetching} error={shortcutsExpanded && ongoing.error} onChoose={choose} onRetry={() => ongoing.refetch()}/>}
-      <p className="lf-consultation-search-help flex items-start gap-2 text-xs leading-relaxed text-muted-foreground"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />{mode==='barcode' ? 'Busca exata por rastreabilidade ou usinagem no setor selecionado. Se o código pertencer a várias peças, escolha a peça pela rastreabilidade e pelo pedido.' : 'A busca respeita o setor selecionado. Quando houver mais de um resultado, escolha o lote ou pedido correto abaixo.'}</p>
+
+      <div className="block1-search-links">
+      {(validTarget || search) && <Button type="button" variant="ghost" size="sm" onClick={showLotCards} className="lf-consultation-ongoing-link gap-2 rounded-lg">Ver lotes em andamento<ArrowRight aria-hidden="true" className="h-4 w-4" /></Button>}
+        <details className="block1-search-guidance"><summary>Como consultar</summary>      <p className="lf-consultation-search-help flex items-start gap-2 text-xs leading-relaxed text-muted-foreground"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />{mode==='barcode' ? 'Busca exata por rastreabilidade ou usinagem no setor selecionado. Se o código pertencer a várias peças, escolha a peça pela rastreabilidade e pelo pedido.' : 'A busca respeita o setor selecionado. Quando houver mais de um resultado, escolha o lote ou pedido correto abaixo.'}</p></details>
+      </div>
+      <label className="block1-quick-select">Acesso rápido<select aria-label="Acesso rápido ao lote" value={kind === 'general_lot' && validTarget ? id : ''} onChange={event => { const option = ongoingData?.options.find(lot => lot.id === event.target.value); if (option) choose(option); }}><option value="">Selecione um lote do setor</option>{kind === 'general_lot' && validTarget && !ongoingData?.options.some(lot => lot.id === id) && <option value={id}>{data?.target?.code || currentQuickLot?.code || 'Lote atual'} · {currentLotClient || 'em visualização'}</option>}{(ongoingData?.options || []).map(lot => <option key={lot.id} value={lot.id}>{lot.code} · {lot.id === id && currentLotClient || lot.context || 'Disponível no setor'}</option>)}</select></label>
+
     </section>
 
     {currentError && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm">
@@ -519,57 +523,58 @@ export default function OrderConsultation() {
           <Button variant="outline" disabled={!options.data.next_after || options.isFetching} onClick={()=>{setCodeCursors([...codeCursors,search.after||null]);setSearch({...search,after:options.data.next_after});}}>Próximas peças</Button></div>
       </div> : options.data.has_more && <p className="text-xs text-muted-foreground">Exibindo os primeiros 30 resultados. Digite mais números para restringir a busca.</p>}
     </section>}
-    {showOngoingLots && <section className="space-y-3" aria-labelledby="ongoing-lots-heading" aria-busy={ongoing.isFetching}>
+    <section className="block1-ongoing-panel" aria-labelledby="ongoing-lots-heading" aria-busy={ongoing.isFetching}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div><h2 id="ongoing-lots-heading" className="text-base font-semibold">Lotes em andamento</h2><p className="mt-1 text-xs text-muted-foreground">Lotes carregados no PCP, incluindo os ainda não iniciados e bloqueados. Produções encerradas ficam disponíveis pelo atalho Consultar lote no Histórico do PCP.</p></div>
         <Button type="button" variant="outline" size="sm" disabled={!sector?.id || ongoing.isFetching} onClick={refreshLots} className="gap-2 rounded-xl"><RefreshCw className={cn('h-4 w-4', ongoing.isFetching && 'animate-spin')} />Atualizar lotes</Button>
       </div>
       {ongoing.isError && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm"><p>{ongoing.error.message}</p><Button variant="outline" onClick={() => ongoing.refetch()}>Tentar carregar lotes novamente</Button></div>}
       {ongoing.isFetching && <p role="status" className="text-sm text-muted-foreground">Carregando lotes do setor {sector?.name}…</p>}
-      {ongoingData?.options?.length > 0 && <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{ongoingData.options.map(option =>
-        <div key={`${option.kind}:${option.id}`} className="rounded-2xl border border-border/60 bg-card p-4 shadow-sm"><button type="button" onClick={() => choose(option, true)} className="w-full text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          <span className="text-xs text-muted-foreground">{option.label}</span><span className="mt-2 flex items-center justify-between gap-3"><span className="break-all font-mono text-3xl font-extrabold leading-tight tracking-tight text-primary tabular-nums">{option.code}</span><ArrowUpRight className="h-4 w-4 shrink-0 text-primary" /></span>
-          <span className="mt-1 block break-words text-xs text-muted-foreground">{option.context || 'Sem descrição complementar'}</span>
-          <span className="mt-2 block text-xs text-muted-foreground">Criado em {new Date(option.created_at).toLocaleString('pt-BR')}</span>
-        </button><div className="mt-3"><ConsultationBatchCompletion context={sector} batch={{id:option.id,general_lot_code:option.code,file_name:option.context}} onSelect={selectCompletion} /></div></div>)}</div>}
+      <QuickLotAccess options={ongoingData?.options || []}
+        current={kind === 'general_lot' && validTarget && (data?.found || detail.isPending && (currentQuickLot || ongoingData?.options.some(lot => lot.id === id))) ? { kind, id, code: data?.target?.code || currentQuickLot?.code || ongoingData?.options.find(lot => lot.id === id)?.code,
+          context: data?.target?.description || currentQuickLot?.context || ongoingData?.options.find(lot => lot.id === id)?.context,
+          client: currentLotClient,
+          status: data?.target?.production_closed ? 'Produção encerrada' : data?.target?.archived ? 'Detalhes arquivados' : data?.found ? 'Consulta atual' : 'Carregando consulta' } : null}
+        onChoose={option => choose(option, true)}
+        renderActions={option => ongoingData?.options.some(lot => lot.id === option.id) ? <ConsultationBatchCompletion context={sector} batch={{id:option.id,general_lot_code:option.code,file_name:option.context}} onSelect={selectCompletion} /> : null} />
       {ongoingData && !ongoingData.options.length && !ongoing.isFetching && <div role="status" className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground"><PackageSearch className="mx-auto mb-3 h-9 w-9 opacity-50" /><p>{lotPage.previous.length ? 'Não há mais lotes em andamento nesta página. Volte à página anterior ou atualize a lista.' : 'Nenhum lote em andamento disponível neste setor.'}</p><p className="mt-2">Para produções encerradas, abra o Histórico do PCP e use Consultar lote.</p></div>}
       {(lotPage.previous.length > 0 || ongoingData?.has_more) && <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground"><span>Página {lotPage.previous.length + 1} de lotes em andamento</span><div className="flex gap-2">
         <Button type="button" variant="outline" size="sm" disabled={!lotPage.previous.length || ongoing.isFetching} onClick={() => setLotNavigation({ scope: lotScope, after: lotPage.previous.at(-1), previous: lotPage.previous.slice(0, -1) })}><ChevronLeft className="mr-1 h-4 w-4" />Lotes anteriores</Button>
         <Button type="button" variant="outline" size="sm" disabled={!ongoingData?.next_after || ongoing.isFetching} onClick={() => setLotNavigation({ scope: lotScope, after: ongoingData.next_after, previous: [...lotPage.previous, lotPage.after] })}>Próximos lotes<ChevronRight className="ml-1 h-4 w-4" /></Button>
       </div></div>}
-    </section>}
+    </section>
     {validTarget && (detail.isPending || pagedReads && paged.query.isFetching) && <p role="status" className="text-sm text-muted-foreground">Conferindo peças e classificações…</p>}
     {pagedReads && paged.revisionNotice && <p role="status" className="text-xs text-muted-foreground">{paged.revisionNotice}</p>}
     {data?.found === false && <div role="status" className="rounded-xl border border-border p-6 text-sm">{data.production_closed ? <>A produção deste lote está encerrada. Consulte os dados pelo atalho no Histórico do PCP. <Link className="font-semibold text-primary underline" to={`/pcp?tab=history&historySearch=${encodeURIComponent(data.history_search || '')}`}>Abrir Histórico do PCP</Link></> : 'Registro não disponível no setor atual. Faça uma nova busca ou selecione o setor autorizado correspondente.'}</div>}
     {data?.found && data.target.production_closed && <section aria-label="Consulta de produção encerrada" className="rounded-xl border border-border bg-secondary/20 p-4 text-sm"><p className="font-semibold">Produção encerrada · consulta pelo PCP</p><p className="mt-1 text-muted-foreground">O lote continua cadastrado no PCP. Esta visualização preserva o encerramento e permite consultar peças, relatórios e etiquetas.</p><Link className="mt-2 inline-block font-semibold text-primary underline" to={`/pcp?tab=history&historySearch=${encodeURIComponent(data.target.code || '')}`}>Voltar ao Histórico do PCP</Link></section>}
 
     {data?.found && summary && <>
-      <section className="lf-consultation-target-panel">
-      {kind==='general_lot' && <section className="consultation-view-options space-y-3 rounded-2xl border border-primary/25 bg-primary/5 p-4" aria-label="Visualização da consulta">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div><h3 className="text-sm font-semibold">{missingOnly ? 'Consulta das peças faltantes' : 'Consulta do lote completo'}</h3>
-            <p className="mt-1 text-xs text-muted-foreground">{missingOnly ? 'Cards, categorias e relatório mostram todos os produtos e quantidades do CSV. Etiquetas e reposições usam os vínculos físicos comprovados com o PCP.' : 'Cards, categorias, relatório e etiquetas consideram a composição completa do lote.'}</p></div>
-          <label className="space-y-1 text-xs font-semibold">Mostrar na consulta<select aria-label="Mostrar na consulta" value={consultationView} onChange={event => {
+      <section className="block1-target-panel">
+      <div className="block1-target-header">
+        <div><h2 className="text-lg font-bold">{KIND_LABELS[data.target.kind]} <span className="font-mono">{data.target.code}</span></h2><div className="block1-target-context"><p className="mt-1 break-words text-xs text-muted-foreground">{data.target.description}</p><span className="text-xs text-muted-foreground">{detail.isFetching ? `Atualizando… · dados confirmados às ${new Date(data.as_of).toLocaleTimeString('pt-BR')}` : `Atualizado às ${new Date(data.as_of).toLocaleTimeString('pt-BR')}`}</span></div></div>
+        <div className="block1-target-controls">
+          {kind==='general_lot' && <label className="space-y-1 text-xs font-semibold">Mostrar na consulta<select aria-label="Mostrar na consulta" value={consultationView} onChange={event => {
             setConsultationMode({ scope: reconciliationScope, value: event.target.value }); resetFilters(); setMissingExpanded(false);
           }} className={`${selectClass} ml-2`}>
             <option value="all">Lote completo</option><option value="missing" disabled={!missingSelection}>Faltantes do CSV</option>
-          </select></label>
-        </div>
-        {!reconciliationData && !pagedReads && <p role="status" className="text-xs text-muted-foreground">Conferindo o arquivo de faltantes antes de liberar a impressão…</p>}
-        {missingOnly && missingSelection && <p className="text-xs text-muted-foreground">{missingSelection.state === 'preview' ? 'Prévia salva; baixas ainda não aplicadas.' : missingSelection.state === 'completed' ? 'Arquivo confirmado.' : 'Conciliação em processamento ou interrompida.'} Arquivo: <strong>{missingSelection.file_name}</strong> · <strong>{number(missingProjection?.documented ? missingSelection.declared_missing_quantity : missingSelection.missing_count)}</strong> faltantes no arquivo.</p>}
-        {missingOnly && missingProjection?.documented && <p className="text-xs text-muted-foreground">Relação completa: {number(missingSelection.declared_missing_quantity)} peça(s) em {number(missingSelection.source_row_count)} registro(s) do arquivo. {pagedReads ? 'As etiquetas do filtro completo são preparadas ao solicitar o documento.' : `${number(printableRows.length)} etiqueta(s) disponíveis nos filtros atuais.`} Produtos sem vínculo físico geram etiquetas de identificação do CSV, após conferir os dados, com esquema ilustrativo.</p>}
-        {missingOnly && missingProjection?.error && <p role="alert" className="text-sm text-destructive">{missingProjection.error}</p>}
-        {missingOnly && missingProjection?.unavailableOriginals > 0 && <p role="alert" className="text-xs text-amber-800 dark:text-amber-300">{number(missingProjection.unavailableOriginals)} original(is) não está(ão) mais disponível(is) na composição ativa. Confira as reposições no fluxo de Reposição antes de etiquetar; nenhuma peça diferente foi incluída.</p>}
-        {missingOnly && (Number(missingSelection?.conflict_count) > 0 || Number(missingSelection?.invalid_count) > 0) && <p role="alert" className="text-xs text-amber-800 dark:text-amber-300">Há pendências sem associação. Os cards e as etiquetas mostram somente os faltantes identificados; confira as divergências na conciliação.</p>}
-      </section>}
-      <section className="lf-consultation-target-heading flex flex-wrap items-center justify-between gap-3">
-        <div><h2 className="text-lg font-bold">{KIND_LABELS[data.target.kind]} <span className="font-mono">{data.target.code}</span></h2><p className="mt-1 break-words text-xs text-muted-foreground">{data.target.description}</p></div>
-        <div className="flex flex-wrap items-center gap-3"><span className="text-xs text-muted-foreground">{detail.isFetching ? `Atualizando… · dados confirmados às ${new Date(data.as_of).toLocaleTimeString('pt-BR')}` : `Atualizado às ${new Date(data.as_of).toLocaleTimeString('pt-BR')}`}</span>
-          <Button variant="outline" size="sm" disabled={!canExport} onClick={() => exportPdf(false)} className="gap-2 rounded-xl"><FileDown className="h-4 w-4" />Baixar PDF</Button>
+          </select></label>}
+        <label className="flex items-center gap-2 text-xs font-medium">Composição
+          <select aria-label="Composição" value={population} disabled={kind==='piece'} onChange={e => { setPopulation(e.target.value); setCategory('all'); setStatus('all'); setPage(1); setPieceId(null); }} className={selectClass}>
+            <option value="original">{missingOnly && missingProjection?.documented ? 'Produtos do CSV' : 'Peças originais'} ({number(summary.original_quantity)})</option><option value="replacement">Reposições ({number(summary.replacement_quantity)})</option>
+          </select>
+        </label>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button aria-label="Baixar PDF" variant="outline" size="sm" disabled={!canExport} onClick={() => exportPdf(false)} className="gap-2 rounded-xl"><FileDown className="h-4 w-4" />Relatório PDF</Button>
+          <Button aria-label={`Etiquetas ${PIECE_LABEL_FORMAT.label}`} variant="outline" size="sm" disabled={!canExport || !(pagedReads ? data.filtered_records : printableRows.length) || population === 'replacement'} onClick={openLabels} className="gap-2 rounded-xl"><Printer className="h-4 w-4" />Etiquetas</Button>
+          <ConsultationActionMenu label="Mais ações do lote">
           <Button variant="outline" size="sm" disabled={!canExport} onClick={() => exportPdf(true)} className="gap-2 rounded-xl"><Printer className="h-4 w-4" />Imprimir PDF</Button>
-          <Button variant="outline" size="sm" disabled={!canExport || !(pagedReads ? data.filtered_records : printableRows.length) || population === 'replacement'} onClick={openLabels} className="gap-2 rounded-xl"><Printer className="h-4 w-4" />Etiquetas {PIECE_LABEL_FORMAT.label}</Button>
-          <Button variant="outline" size="sm" disabled={detail.isFetching || exporting} onClick={refreshConsultation} className="gap-2 rounded-xl"><RefreshCw className={cn('h-4 w-4', detail.isFetching && 'animate-spin')} />Atualizar</Button></div>
-      </section>
+          </ConsultationActionMenu>
+          </div>
+      <div className="flex flex-wrap items-center justify-end gap-2"><ConsultationCardOrganizer key={cards.scope} layout={cards.layout} onSave={cards.save} /></div>
+        </div>
+      </div>
+
+
       {kind==='piece' && <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/5 p-4 text-sm">
         <p>Consulta restrita à peça localizada. Pedido <strong>{detail.data.rows[0]?.order_number || 'Não informado'}</strong> · Usinagem <strong className="font-mono">{pieceMachiningText(detail.data.rows[0]) || 'Não informada'}</strong>.</p>
         {isConsultationTarget('order',data.target.order_id) && <Link className="font-semibold text-primary underline" to={`?kind=order&id=${data.target.order_id}${fromPcp ? '&source=pcp' : ''}`}>Ver pedido completo</Link>}
@@ -580,100 +585,114 @@ export default function OrderConsultation() {
       {population === 'replacement' && <p className="text-xs text-muted-foreground">Para etiquetar reposições, use o <Link to="/reposicao" className="font-medium underline">fluxo de Reposição</Link>, que registra a via e o motivo de reimpressão.</p>}
       {searchPending && <p role="status" className="text-xs text-muted-foreground">Atualizando filtro de peças…</p>}
       {exportFeedback && <p role={exportFeedback.error ? 'alert' : 'status'} className={cn('text-xs', exportFeedback.error ? 'text-destructive' : 'text-muted-foreground')}>{exportFeedback.message}</p>}
-      <div className="lf-consultation-population flex flex-wrap items-center gap-3">
-        <label className="flex items-center gap-2 text-xs font-medium">Composição
-          <select aria-label="Composição" value={population} disabled={kind==='piece'} onChange={e => { setPopulation(e.target.value); setCategory('all'); setStatus('all'); setPage(1); setPieceId(null); }} className={selectClass}>
-            <option value="original">{missingOnly && missingProjection?.documented ? 'Produtos do CSV' : 'Peças originais'} ({number(summary.original_quantity)})</option><option value="replacement">Reposições ({number(summary.replacement_quantity)})</option>
-          </select>
-        </label>
-        <p className="text-xs text-muted-foreground">Reposições separadas da composição original. Retrabalho não cria uma nova peça nesta contagem.</p>
-      </div>
-      <div className="flex flex-wrap items-center justify-end gap-2"><ConsultationCardOrganizer key={cards.scope} layout={cards.layout} onSave={cards.save} /></div>
       {cards.feedback && <p role="status" className="text-xs text-muted-foreground">{cards.feedback}</p>}
       <ConsultationCardGrid group="summary" order={cards.layout.summary} className="consultation-summary-grid grid grid-cols-2 gap-3 lg:grid-cols-4" onMove={(id, target) => cards.save(moveConsultationCard(cards.layout, 'summary', id, target))}>{card => {
         switch (card) {
-          case 'pieces': return <Metric kind="pieces" label={kind==='piece' ? 'Peça localizada' : missingOnly ? population === 'original' ? 'Peças faltantes do CSV' : 'Reposições dos faltantes' : population === 'original' ? 'Peças do pedido / lote' : 'Peças de reposição'} value={summary.quantity} note={`${number(summary.records)} ${missingOnly && missingProjection?.documented ? 'registros do arquivo completo' : 'registros ativos' + (missingOnly ? ' associados ao arquivo' : '')}`} onClick={() => applyCategory('all')} />;
+          case 'pieces': return <Metric kind="pieces" label={kind==='piece' ? 'Peça localizada' : missingOnly ? population === 'original' ? 'Peças faltantes do CSV' : 'Reposições dos faltantes' : population === 'original' ? (kind === 'order' ? 'Peças do pedido' : 'Peças do lote') : 'Peças de reposição'} value={summary.quantity} note={`${number(summary.records)} ${missingOnly && missingProjection?.documented ? 'registros do arquivo completo' : 'registros ativos' + (missingOnly ? ' associados ao arquivo' : '')}`} onClick={() => applyCategory('all')} />;
           case 'special': return <Metric kind="special" label="Peças especiais" value={summary.special_quantity} highlight={summary.special_quantity>0} note="Sem duplicar múltiplas categorias" onClick={() => applyCategory('special')} />;
           case 'pending': return <Metric kind="pending" label="Especiais não concluídas" value={summary.special_pending_quantity} highlight={summary.special_pending_quantity>0} note="Inclui bloqueios e roteiro a revisar" onClick={() => applyCategory('special', 'pending')} />;
           case 'review': return <Metric kind="review" label="Dados a revisar" value={summary.review_records} note="Quantidade de registros com atenção" onClick={() => applyCategory('all', 'review')} />;
           default: return null;
         }
       }}</ConsultationCardGrid>
+      <details className="block1-target-help"><summary>Como os totais e a composição são calculados</summary>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div><h3 className="text-sm font-semibold">{missingOnly ? 'Consulta das peças faltantes' : 'Consulta do lote completo'}</h3>
+            <p className="mt-1 text-xs text-muted-foreground">{missingOnly ? 'Cards, categorias e relatório mostram todos os produtos e quantidades do CSV. Etiquetas e reposições usam os vínculos físicos comprovados com o PCP.' : 'Cards, categorias, relatório e etiquetas consideram a composição completa do lote.'}</p></div>
+
+        </div>
+      <p className="block1-composition-note text-xs text-muted-foreground">Reposições separadas da composição original. Retrabalho não cria uma nova peça nesta contagem.</p>
+      </details>
+      {kind==='general_lot' && <section className="consultation-view-options space-y-3 rounded-2xl border border-primary/25 bg-primary/5 p-4" aria-label="Visualização da consulta">
+        {!reconciliationData && !pagedReads && <p role="status" className="text-xs text-muted-foreground">Conferindo o arquivo de faltantes antes de liberar a impressão…</p>}
+        {missingOnly && missingSelection && <p className="text-xs text-muted-foreground">{missingSelection.state === 'preview' ? 'Prévia salva; baixas ainda não aplicadas.' : missingSelection.state === 'completed' ? 'Arquivo confirmado.' : 'Conciliação em processamento ou interrompida.'} Arquivo: <strong>{missingSelection.file_name}</strong> · <strong>{number(missingProjection?.documented ? missingSelection.declared_missing_quantity : missingSelection.missing_count)}</strong> faltantes no arquivo.</p>}
+        {missingOnly && missingProjection?.documented && <p className="text-xs text-muted-foreground">Relação completa: {number(missingSelection.declared_missing_quantity)} peça(s) em {number(missingSelection.source_row_count)} registro(s) do arquivo. {pagedReads ? 'As etiquetas do filtro completo são preparadas ao solicitar o documento.' : `${number(printableRows.length)} etiqueta(s) disponíveis nos filtros atuais.`} Produtos sem vínculo físico geram etiquetas de identificação do CSV, após conferir os dados, com esquema ilustrativo.</p>}
+        {missingOnly && missingProjection?.error && <p role="alert" className="text-sm text-destructive">{missingProjection.error}</p>}
+        {missingOnly && missingProjection?.unavailableOriginals > 0 && <p role="alert" className="text-xs text-amber-800 dark:text-amber-300">{number(missingProjection.unavailableOriginals)} original(is) não está(ão) mais disponível(is) na composição ativa. Confira as reposições no fluxo de Reposição antes de etiquetar; nenhuma peça diferente foi incluída.</p>}
+        {missingOnly && (Number(missingSelection?.conflict_count) > 0 || Number(missingSelection?.invalid_count) > 0) && <p role="alert" className="text-xs text-amber-800 dark:text-amber-300">Há pendências sem associação. Os cards e as etiquetas mostram somente os faltantes identificados; confira as divergências na conciliação.</p>}
+      </section>}
+
       {summary.invalid_quantity_records > 0 && <p role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-sm">Existem registros sem quantidade válida. Os totais em peças não incluem essas quantidades; confira “Dados a revisar”.</p>}
       {data.target.archived && <p role="status" className="rounded-xl border border-border p-3 text-sm">Este lote possui detalhes arquivados. A consulta mostra somente as peças ativas disponíveis, não o total histórico arquivado.</p>}
       </section>
     </>}
-    {validTarget && kind==='general_lot' && sector?.id && detail.data?.found !== false && <ExternalPackagingPanel key={`${sector.id}:${sector.generation}:${id}`} batchId={id} sectorId={sector.id} lightweight={pagedReads} readOnly={detail.data?.found !== true || Boolean(detail.data?.target?.production_closed)} onApplied={onReconciliationApplied} onDataLoaded={onReconciliationLoaded} refreshToken={`${reconciliationRefresh}:${detail.dataUpdatedAt}`} />}
+    {validTarget && kind==='general_lot' && sector?.id && detail.data?.found !== false && <ExternalPackagingPanel title="Conciliação de faltantes por CSV" key={`${sector.id}:${sector.generation}:${id}`} batchId={id} sectorId={sector.id} lightweight={pagedReads} readOnly={detail.data?.found !== true || Boolean(detail.data?.target?.production_closed)} onApplied={onReconciliationApplied} onDataLoaded={onReconciliationLoaded} refreshToken={`${reconciliationRefresh}:${detail.dataUpdatedAt}`} />}
     {data?.found && summary && <>
-      {data.target.completion_batches?.length > 0 && <section aria-label="Baixa sem arquivo dos lotes desta consulta" className="space-y-2 rounded-xl border border-border p-4">
-        <p className="text-sm font-semibold">Lotes desta consulta</p><div className="flex flex-wrap gap-3">{data.target.completion_batches.map(batch => <div key={batch.id} className="flex flex-wrap items-center gap-2 text-sm"><span>Lote {batch.general_lot_code || batch.file_name}</span><ConsultationBatchCompletion context={sector} batch={batch} onSelect={selectCompletion} /></div>)}</div>
+      {remainingCompletionBatches.length > 0 && <section aria-label="Baixa sem arquivo dos lotes desta consulta" className="block1-completion-batches space-y-2 rounded-xl border border-border p-4">
+        <p className="text-sm font-semibold">Lotes desta consulta</p><div className="flex flex-wrap gap-3">{remainingCompletionBatches.map(batch => <div key={batch.id} className="flex flex-wrap items-center gap-2 text-sm"><span>Lote {batch.general_lot_code || batch.file_name}</span><ConsultationBatchCompletion context={sector} batch={batch} onSelect={selectCompletion} /></div>)}</div>
       </section>}
-      {kind!=='piece' && <section className="space-y-3" aria-label="Destaques de peças especiais">
+      {kind!=='piece' && <section className="block1-categories" aria-label="Destaques de peças especiais">
         <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-semibold">Peças que merecem atenção</h3><button type="button" onClick={() => applyCategory('all')} className="text-xs font-semibold text-primary underline-offset-4 hover:underline">Limpar filtros</button></div>
         <ConsultationCardGrid group="categories" order={cards.layout.categories} className="consultation-category-grid grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6" onMove={(id, target) => cards.save(moveConsultationCard(cards.layout, 'categories', id, target))}>{code => { const label = CATEGORY_LABELS[code]; return <button type="button" key={code} aria-pressed={category===code} aria-label={`${label} ${number(summary.categories?.[code])}`} aria-describedby={CONSULTATION_PACKAGING[code] ? `packaging-${code}` : undefined}
           onClick={() => applyCategory(code)} className={cn('rounded-2xl border bg-card p-4 text-left shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', category===code ? 'border-primary ring-1 ring-primary/30' : summary.categories?.[code]>0 ? 'border-primary/40 bg-primary/5 hover:border-primary/60' : 'border-border/60 hover:border-primary/40')}>
-          <VisualIcon kind={code} category="product" className="mb-3" />
+          <ConsultationReferenceIcon kind={code} className="mb-3" />
           <span className="block text-xs font-medium text-muted-foreground">{label}</span><span className={cn('mt-1 block text-2xl font-extrabold',summary.categories?.[code]>0 && 'text-primary')}>{number(summary.categories?.[code])}</span>
           {CONSULTATION_PACKAGING[code] && <span id={`packaging-${code}`} className="mt-2 flex items-start gap-1.5 text-[11px] font-medium"><VisualIcon kind={CONSULTATION_PACKAGING[code].code} category="product" className="size-5 rounded-md" iconClassName="size-3" /><span>{CONSULTATION_PACKAGING[code].label}</span></span>}
           {code==='large' && <span className="mt-2 block text-[11px] text-muted-foreground">Comprimento e largura</span>}
         </button>; }}</ConsultationCardGrid>
-        <p className="text-xs leading-relaxed text-muted-foreground">Categorias podem se sobrepor; o total de especiais conta cada peça uma vez. “Dimensões &gt; 1.200 mm” exige comprimento <strong>e</strong> largura acima de 1.200 mm. Os produtos especiais e as peças manuais ou com Marcenaria no cadastro/roteiro compõem “Marcenaria especial”. Mão amiga e tamanho acima do limite, isoladamente, não indicam Marcenaria. Componentes não equivalem a conjuntos montados.</p>
+        <div className="block1-category-note"><p>Categorias podem se sobrepor; o total de especiais conta cada peça uma vez.</p><details><summary>Critérios de classificação</summary><p>“Dimensões &gt; 1.200 mm” exige comprimento <strong>e</strong> largura acima de 1.200 mm. Os produtos especiais e as peças manuais ou com Marcenaria no cadastro/roteiro compõem “Marcenaria especial”. Mão amiga e tamanho acima do limite, isoladamente, não indicam Marcenaria. Componentes não equivalem a conjuntos montados.</p></details></div>
       </section>}
-      <section ref={resultRef} tabIndex={-1} aria-labelledby="consultation-results-heading" className="scroll-mt-28 overflow-hidden rounded-2xl border border-border/60 bg-card shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 p-4">
+      <section ref={resultRef} tabIndex={-1} aria-labelledby="consultation-results-heading" className="block1-piece-list scroll-mt-28 overflow-hidden rounded-2xl border border-border/60 bg-card shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <div className="block1-piece-toolbar">
           <div><h3 id="consultation-results-heading" className="text-sm font-semibold">Relação de peças{category!=='all' ? ` · ${category==='special' ? 'Especiais' : CATEGORY_LABELS[category]}` : ''}</h3><p aria-live="polite" aria-atomic="true" className="mt-1 text-xs text-muted-foreground">{number(data.filtered_quantity)} {data.filtered_quantity===1 ? 'peça' : 'peças'} · {number(data.filtered_records)} {data.filtered_records===1 ? 'registro' : 'registros'} no filtro</p><p className="mt-1 text-[11px] text-muted-foreground">Exibindo {data.filtered_records ? number((data.page-1)*data.page_size+1) : '0'}–{number(Math.min(data.page*data.page_size,data.filtered_records))} de {number(data.filtered_records)} registros · Situação: {status==='all' ? 'Todas' : status==='pending' ? 'Não concluídas' : status==='review' ? 'Dados a revisar' : STATE_LABELS[status]}</p></div>
           {(category!=='all' || status!=='all') && <Button variant="ghost" size="sm" onClick={() => applyCategory('all')}>Ver todas as peças</Button>}
+        <section className="block1-piece-search" aria-label="Busca de peças">
+      <label htmlFor="consultation-piece-search" className="sr-only">Buscar peças por descrição ou medidas</label>
+      <div className="mt-2 flex gap-2"><Input id="consultation-piece-search" aria-label="Buscar peças por descrição ou medidas" aria-describedby="consultation-piece-help" type="search" maxLength={200} placeholder="Ex.: painel, pra inf dir ou 500x150,75" value={pieceSearch} aria-invalid={measureSearch.trim() && parsePieceMeasureSearch(measureSearch) === null ? true : undefined} onChange={event => applyPieceSearch(event.target.value)} className="min-w-0 rounded-xl" />
+        {pieceSearch && <Button type="button" variant="outline" onClick={() => applyPieceSearch('')}>Limpar busca</Button>}</div>
+
+        </section>
           <label className="flex items-center gap-2 text-xs">Situação<select aria-label="Situação" value={status} onChange={e => applyStatus(e.target.value)} className={selectClass}>
             <option value="all">Todas</option><option value="pending">Não concluídas</option><option value="completed">Concluídas</option><option value="blocked">Bloqueadas</option><option value="review">Dados a revisar</option>
           </select></label>
-        </div>
-        <section className="rounded-2xl border border-border bg-card p-4" aria-label="Busca de peças">
-      <label htmlFor="consultation-piece-search" className="text-sm font-semibold">Buscar peças por descrição ou medidas</label>
-      <div className="mt-2 flex gap-2"><Input id="consultation-piece-search" aria-label="Buscar peças por descrição ou medidas" aria-describedby="consultation-piece-help" type="search" maxLength={200} placeholder="Ex.: painel, pra inf dir ou 500x150,75" value={pieceSearch} aria-invalid={measureSearch.trim() && parsePieceMeasureSearch(measureSearch) === null ? true : undefined} onChange={event => applyPieceSearch(event.target.value)} className="min-w-0 rounded-xl" />
-        {pieceSearch && <Button type="button" variant="outline" onClick={() => applyPieceSearch('')}>Limpar busca</Button>}</div>
-      <p id="consultation-piece-help" className="mt-2 text-xs text-muted-foreground">Os resultados atualizam enquanto você digita. Combine descrição e medidas, como painel 500x150.75x150,75mm. Aceita x, ×, espaços, mm e decimais com ponto ou vírgula. A busca acompanha o filtro do PDF.</p>
-        </section>
+          <label className="block1-category-filter flex items-center gap-2 text-xs">Categoria<select aria-label="Categoria das peças" value={category} onChange={event => applyCategory(event.target.value, status)} className={selectClass}><option value="all">Todas</option><option value="special">Especiais</option>{Object.entries(CATEGORY_LABELS).map(([code, label]) => <option key={code} value={code}>{label} ({number(summary.categories?.[code])})</option>)}</select></label>
 
-        <div aria-label="Seleção de peças" className="space-y-3 border-b border-border/60 bg-secondary/10 p-4">
-          <div className="flex flex-wrap items-center gap-3">
+          <div aria-label="Seleção de peças" className="block1-selection">
             <p role="status" className="text-sm font-semibold">{number(selectedCount)} item(ns) selecionado(s)</p>{missingOnly && missingProjection?.documented && !pagedReads && <p className="text-xs text-muted-foreground">Etiquetas: {number(selectedLabelRows.length)}. Peças físicas disponíveis para reposição: {number(selectedPhysicalRows.length)}.</p>}
+            {replacementPermission.data === true && <Button variant="outline" size="sm" className="gap-2 rounded-xl" disabled={!canRequestReplacement || !(pagedReads ? selectedCount : selectedPhysicalRows.length) || (pagedReads ? selectedCount : selectedPhysicalRows.length) > MAX_CONSULTATION_REPLACEMENTS} onClick={() => openReplacement(selectedRequest)}><RotateCcw className="h-4 w-4" />Enviar seleção para reposição</Button>}
+            <Button aria-label="Imprimir etiquetas selecionadas" size="sm" className="gap-2 rounded-xl" disabled={!canExport || !(pagedReads ? selectedCount : selectedLabelRows.length) || (pagedReads ? selectedCount : selectedLabelRows.length) > MAX_PIECE_LABELS || population === 'replacement'} onClick={() => exportLabels(true, selectedRequest)}><Printer className="h-4 w-4" />Etiquetas da seleção</Button>
+            <Button aria-label="Relatório PDF da seleção" variant="outline" size="sm" className="gap-2 rounded-xl" disabled={!canExport || !selectedCount} onClick={() => exportPdf(false, selectedRequest)}><FileDown className="h-4 w-4" />PDF da seleção</Button>
+            <ConsultationActionMenu>
+              <p className="block1-menu-title">Seleção de peças</p>
             <Button variant="outline" size="sm" disabled={!canSelect || !rows.length} onClick={() => changeSelection(rows.map(row => row.id), !pageSelected)}>{pageSelected ? 'Desmarcar página' : 'Selecionar página'}</Button>
             <Button variant="outline" size="sm" disabled={!canSelect || !data.filtered_records} onClick={() => pagedReads ? setSelection({ scope: selectionScope, ids: [], all: true, excluded: [] }) : changeSelection(availableRows.map(row => row.id), true)}>Selecionar todos do filtro</Button>
             <Button variant="ghost" size="sm" disabled={!canSelect || !selectedCount} onClick={() => setSelection({ scope: selectionScope, ids: [] })}>Limpar seleção</Button>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {replacementPermission.data === true && <Button variant="outline" size="sm" className="gap-2 rounded-xl" disabled={!canRequestReplacement || !(pagedReads ? selectedCount : selectedPhysicalRows.length) || (pagedReads ? selectedCount : selectedPhysicalRows.length) > MAX_CONSULTATION_REPLACEMENTS} onClick={() => openReplacement(selectedRequest)}><RotateCcw className="h-4 w-4" />Enviar seleção para reposição</Button>}
-            <Button size="sm" className="gap-2 rounded-xl" disabled={!canExport || !(pagedReads ? selectedCount : selectedLabelRows.length) || (pagedReads ? selectedCount : selectedLabelRows.length) > MAX_PIECE_LABELS || population === 'replacement'} onClick={() => exportLabels(true, selectedRequest)}><Printer className="h-4 w-4" />Imprimir etiquetas selecionadas</Button>
             <Button variant="outline" size="sm" className="gap-2 rounded-xl" disabled={!canExport || !(pagedReads ? selectedCount : selectedLabelRows.length) || (pagedReads ? selectedCount : selectedLabelRows.length) > MAX_PIECE_LABELS || population === 'replacement'} onClick={() => exportLabels(false, selectedRequest)}><FileDown className="h-4 w-4" />Baixar etiquetas selecionadas</Button>
-            <Button variant="outline" size="sm" className="gap-2 rounded-xl" disabled={!canExport || !selectedCount} onClick={() => exportPdf(false, selectedRequest)}><FileDown className="h-4 w-4" />Relatório PDF da seleção</Button>
             <Button variant="outline" size="sm" className="gap-2 rounded-xl" disabled={!canExport || !selectedCount} onClick={() => exportPdf(true, selectedRequest)}><Printer className="h-4 w-4" />Imprimir PDF da seleção</Button>
-          </div>
-          {replacementPermission.isError && <p role="alert" className="text-xs text-destructive">{replacementPermission.error.message}</p>}
-          {replacementFeedback && !replacementIds.length && <p role={replacementFeedback.error ? 'alert' : 'status'} className={cn('text-sm', replacementFeedback.error ? 'text-destructive' : 'text-emerald-700 dark:text-emerald-300')}>{replacementFeedback.message} {!replacementFeedback.error && <Link to="/reposicao" className="underline">Abrir Reposição</Link>}</p>}
+          <LabelFeedChoice value={feedOrientation} onChange={setFeedOrientation} disabled={exporting} />
+          <details className="block1-selection-help"><summary>Orientações de seleção, reposição e impressão</summary>
           {replacementPermission.data === true && <p className="text-xs text-muted-foreground">Reposição: até {MAX_CONSULTATION_REPLACEMENTS} peças por envio. Solicitações abertas são mantidas. Ao aplicar um novo CSV de faltantes deste lote, as peças presentes continuam em reposição e as ausentes são concluídas, com histórico.</p>}
           <p className="text-xs text-muted-foreground">Marque itens específicos, inclusive em páginas diferentes. Selecionar todos inclui também os resultados recolhidos. A seleção é limpa ao trocar de lote, pedido, setor, arquivo ou filtro. Etiquetas: {PIECE_LABEL_FORMAT.label}, até {MAX_PIECE_LABELS} por PDF, uma por página em sequência. Relatório: A4 vertical.</p>
-          <LabelFeedChoice value={feedOrientation} onChange={setFeedOrientation} disabled={exporting} />
+          </details>
+
+      <p id="consultation-piece-help" className="mt-2 text-xs text-muted-foreground">Os resultados atualizam enquanto você digita. Combine descrição e medidas, como painel 500x150.75x150,75mm. Aceita x, ×, espaços, mm e decimais com ponto ou vírgula. A busca acompanha o filtro do PDF.</p>
+            </ConsultationActionMenu>
+          {replacementPermission.isError && <p role="alert" className="text-xs text-destructive">{replacementPermission.error.message}</p>}
+          {replacementFeedback && !replacementIds.length && <p role={replacementFeedback.error ? 'alert' : 'status'} className={cn('text-sm', replacementFeedback.error ? 'text-destructive' : 'text-emerald-700 dark:text-emerald-300')}>{replacementFeedback.message} {!replacementFeedback.error && <Link to="/reposicao" className="underline">Abrir Reposição</Link>}</p>}
           {selectedLabelRows.length > MAX_PIECE_LABELS && <p role="alert" className="text-xs text-amber-700 dark:text-amber-300">Há mais de {MAX_PIECE_LABELS} itens selecionados. Reduza a seleção para etiquetas; o relatório PDF continua disponível.</p>}
+          </div>
         </div>
+
+
         <div className="md:overflow-x-auto"><table className="block w-full text-left text-sm md:table md:min-w-[820px]">
-          <thead className="hidden bg-secondary/40 text-xs text-muted-foreground md:table-header-group"><tr><th scope="col" className="px-4 py-3"><input type="checkbox" aria-label="Selecionar peças desta página" checked={pageSelected} disabled={!canSelect || !rows.length} onChange={e => changeSelection(rows.map(row => row.id), e.target.checked)} className="h-4 w-4 accent-primary" /></th>{['Pedido / Rastreabilidade','Peça / Ambiente','Medidas (mm)','Destaques','Situação',''].map((heading,index) => <th scope="col" key={index} className="px-4 py-3 font-medium">{heading || <span className="sr-only">Detalhes</span>}</th>)}</tr></thead>
+          <thead className="hidden bg-secondary/40 text-xs text-muted-foreground md:table-header-group"><tr><th scope="col" className="px-4 py-3"><input type="checkbox" aria-label="Selecionar peças desta página" checked={pageSelected} disabled={!canSelect || !rows.length} onChange={e => changeSelection(rows.map(row => row.id), e.target.checked)} className="h-4 w-4 accent-primary" /></th>{['Pedido / Rastreabilidade','Peça / Ambiente','Medidas (mm)','Destaques','Situação','Ações'].map((heading,index) => <th scope="col" key={index} className="px-4 py-3 font-medium">{heading || <span className="sr-only">Detalhes</span>}</th>)}</tr></thead>
           <tbody className="block divide-y divide-border/50 md:table-row-group">{rows.map(piece => <tr key={piece.id} className={cn('grid grid-cols-2 py-3 hover:bg-secondary/20 md:table-row md:py-0',piece.classification.categories.length>0 && 'bg-primary/5')}>
             <td className="col-span-2 block px-4 py-2 md:table-cell md:py-3"><label className="inline-flex items-center gap-2 text-xs"><input type="checkbox" aria-label={`Selecionar peça ${piece.is_documented_missing ? `${piece.source_item_code || 'CSV'} · linha ${piece.source_row}` : piece.traceability_code || piece.id}`} checked={selectedSet.has(piece.id)} disabled={!canSelect} onChange={e => changeSelection([piece.id], e.target.checked)} className="h-4 w-4 accent-primary" /><span className="md:sr-only">Selecionar peça</span></label></td>
             <td className="col-span-2 block min-w-0 px-4 py-2 md:table-cell md:py-3"><PieceIdentity piece={piece} /></td>
             <td className="col-span-2 block min-w-0 px-4 py-2 md:table-cell md:max-w-sm md:py-3"><p className="break-words font-medium md:line-clamp-2" title={piece.piece_name}>{piece.piece_name || piece.description || 'Sem descrição'}</p><p className="mt-1 text-xs text-muted-foreground">{piece.environment || 'Ambiente não informado'}</p>{piece.is_documented_missing && <p className="mt-1 break-words text-xs text-muted-foreground">Item: {piece.source_item_code || 'Não informado'} · Cliente: {piece.source_customer || 'Não informado'} · {piece.source_file_name}, linha {piece.source_row}</p>}</td>
             <td className="block px-4 py-2 text-xs md:table-cell md:whitespace-nowrap md:py-3">{formatConsultationMeasures(piece)}<p className="mt-1 text-muted-foreground">Qtd.: {piece.quantity ?? '—'}</p></td>
-            <td className="block min-w-0 px-4 py-2 md:table-cell md:max-w-xs md:py-3"><PieceTags piece={piece} /></td>
-            <td className="block px-4 py-2 md:table-cell md:py-3"><Badge variant="outline" className={cn('whitespace-nowrap',piece.progress.state==='blocked' && 'border-destructive/30 text-destructive',piece.progress.state==='completed' && 'border-emerald-500/30 text-emerald-700 dark:text-emerald-300')}>{piece.is_documented_missing ? 'Faltante informado no CSV' : STATE_LABELS[piece.progress.state]}</Badge></td>
-            <td className="block px-4 py-2 text-right md:table-cell md:py-3 md:text-left"><Button variant="ghost" size="sm" aria-label={`Ver detalhes da peça ${piece.is_documented_missing ? `${piece.source_item_code || 'CSV'} · linha ${piece.source_row}` : piece.traceability_code || piece.id}`} onClick={() => { setPieceDetailRevision(detail.data?.revision ?? null); setPieceId(piece.id); setExportFeedback(null); }}>Detalhes<ArrowUpRight className="ml-1 h-3.5 w-3.5" /></Button></td>
+            <td className="block min-w-0 px-4 py-2 md:table-cell md:max-w-xs md:py-3"><ConsultationTableTags piece={piece} /></td>
+            <td className="block px-4 py-2 md:table-cell md:py-3"><Badge data-state={piece.is_documented_missing ? 'documented' : piece.progress.state} variant="outline" className={cn('block1-piece-status whitespace-nowrap',piece.progress.state==='blocked' && 'border-destructive/30 text-destructive',piece.progress.state==='completed' && 'border-emerald-500/30 text-emerald-700 dark:text-emerald-300')}>{piece.is_documented_missing ? 'Faltante informado no CSV' : STATE_LABELS[piece.progress.state]}</Badge></td>
+            <td className="block px-4 py-2 text-right md:table-cell md:py-3 md:text-left"><Button variant="ghost" size="sm" aria-label={`Ver detalhes da peça ${piece.is_documented_missing ? `${piece.source_item_code || 'CSV'} · linha ${piece.source_row}` : piece.traceability_code || piece.id}`} onClick={() => { setPieceDetailRevision(detail.data?.revision ?? null); setPieceId(piece.id); setExportFeedback(null); }}><Eye aria-hidden="true" className="mr-1 h-3.5 w-3.5" />Detalhes<ChevronRight aria-hidden="true" className="ml-1 h-3.5 w-3.5" /></Button></td>
           </tr>)}</tbody>
         </table></div>
         {!rows.length && <p role="status" className="p-8 text-center text-sm text-muted-foreground">{data.page_pending ? 'Conferindo os resultados deste filtro na revisão selecionada…' : 'Nenhuma peça ativa neste filtro. Os totais acima consideram toda a composição selecionada.'}</p>}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 p-4 text-xs text-muted-foreground"><span>{missingOnly && !missingExpanded ? `Mostrando o início: ${number(rows.length)} de ${number(data.filtered_records)} registros` : `Página ${data.page} de ${pageCount}`}</span>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 p-4 text-xs text-muted-foreground"><span>{missingOnly && !missingExpanded ? `Mostrando o início: ${number(rows.length)} de ${number(data.filtered_records)} registros` : `Página ${data.page} de ${pageCount}`}</span>      <details className="block1-production-help"><summary>Critérios de conclusão produtiva</summary><p className="text-xs leading-relaxed text-muted-foreground">Conclusão produtiva considera o roteiro aplicável anterior à embalagem/expedição, módulos atualmente fora da operação. Não significa que o pedido foi entregue. Use Atualizar para conferir novas movimentações. Totais só são exibidos após a leitura completa da composição selecionada.</p></details>
           {missingOnly && data.filtered_records > 3 && <Button variant="outline" size="sm" aria-expanded={missingExpanded} onClick={() => { setMissingExpanded(value => !value); setPage(1); setPieceId(null); }}>{missingExpanded ? 'Recolher produtos' : 'Ver mais produtos'}</Button>}
           {(!missingOnly || missingExpanded) && <div className="flex gap-2"><Button variant="outline" size="sm" disabled={data.page<=1 || !canSelect} onClick={() => { setPage(data.page-1); setPieceId(null); }}><ChevronLeft className="mr-1 h-4 w-4" />Anterior</Button><Button variant="outline" size="sm" disabled={data.page>=pageCount || !canSelect} onClick={() => { setPage(data.page+1); setPieceId(null); }}>Próxima<ChevronRight className="ml-1 h-4 w-4" /></Button></div>}
         </div>
       </section>
-      <p className="text-xs leading-relaxed text-muted-foreground">Conclusão produtiva considera o roteiro aplicável anterior à embalagem/expedição, módulos atualmente fora da operação. Não significa que o pedido foi entregue. Use Atualizar para conferir novas movimentações. Totais só são exibidos após a leitura completa da composição selecionada.</p>
+
     </>}
     <Dialog open={replacementIds.length > 0} onOpenChange={open => { if (!open && !replacementBusy) setReplacementIds([]); }}>
       <DialogContent onEscapeKeyDown={event => { if (replacementBusy) event.preventDefault(); }} onPointerDownOutside={event => { if (replacementBusy) event.preventDefault(); }}>
@@ -729,5 +748,5 @@ function LabelFeedChoice({ value, onChange, disabled }) {
   </label>;
 }
 function Metric({kind,label,value,note,onClick,highlight=false}) {
-  return <button type="button" onClick={onClick} className={cn('consultation-metric rounded-2xl border bg-card p-4 text-left shadow-sm transition hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',highlight ? 'border-primary/40 bg-primary/5' : 'border-border/60')}><VisualIcon kind={kind} category="product" className="mb-3" /><span className="text-xs font-medium text-muted-foreground">{label}</span><span className={cn('mt-2 block text-3xl font-extrabold tracking-tight',highlight && 'text-primary')}>{number(value)}</span><span className="mt-2 block text-[11px] leading-relaxed text-muted-foreground">{note}</span></button>;
+  return <button type="button" onClick={onClick} className={cn('consultation-metric rounded-2xl border bg-card p-4 text-left shadow-sm transition hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',highlight ? 'border-primary/40 bg-primary/5' : 'border-border/60')}><ConsultationReferenceIcon kind={kind} className="mb-3" /><span className="text-xs font-medium text-muted-foreground">{label}</span><span className={cn('mt-2 block text-3xl font-extrabold tracking-tight',highlight && 'text-primary')}>{number(value)}</span><span className="mt-2 block text-[11px] leading-relaxed text-muted-foreground">{note}</span></button>;
 }

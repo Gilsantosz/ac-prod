@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import '@/styles/operations-reference.css';
+import '@/styles/block1-history.css';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabaseClient';
 import { KANBAN_STAGES } from '@/hooks/useTraceability';
@@ -7,9 +8,9 @@ import { cn } from '@/lib/utils';
 import { fetchExternalPackagingHistory } from '@/lib/externalPackagingHistory';
 import { getWorkspaceContext, workspaceError } from '@/lib/sectorWorkspaceRuntime.mjs';
 import {
-  GitBranch, Clock, User, Package,
+  GitBranch,
   CheckCircle, XCircle, AlertCircle, ArrowRightLeft,
-  Play, Square, RefreshCw, FileCheck,
+  Play, Square, RefreshCw, FileCheck, ChevronRight, Search, ArrowRight,
 } from 'lucide-react';
 
 const EVENT_ICONS = {
@@ -39,10 +40,13 @@ const READING_STATUS_CONFIG = {
   pending_review: { label: 'Em análise', color: 'text-sky-600',     bg: 'bg-sky-50 dark:bg-sky-900/20' },
 };
 
-export default function LotTimeline({ trace }) {
+const EMPTY_READINGS = [];
+
+export default function LotTimeline({ trace, filters = {}, onAvailableShifts }) {
   const [selectedLotId, setSelectedLotId] = useState(null);
   const [lotSearch, setLotSearch] = useState('');
   const [showAllReadings, setShowAllReadings] = useState(false);
+  const [showAllEvents, setShowAllEvents] = useState(false);
   const selectedLot = trace.lots.data.find(l => l.id === selectedLotId);
   const workspace = getWorkspaceContext();
   const cacheScope = [workspace?.id, workspace?.generation];
@@ -64,7 +68,7 @@ export default function LotTimeline({ trace }) {
   });
 
   // Busca TODAS as leituras do lote diretamente — sem depender do join do useTraceability
-  const { data: lotReadings = [], isLoading: readingsLoading, error: readingsError } = useQuery({
+  const { data: lotReadings = EMPTY_READINGS, isLoading: readingsLoading, error: readingsError } = useQuery({
     queryKey: ['lot-readings', selectedLotId, ...cacheScope],
     queryFn: async ({ signal }) => {
       const { data, error } = await supabase
@@ -82,186 +86,73 @@ export default function LotTimeline({ trace }) {
     retry: false,
   });
 
-  const stageInfo = (code) => KANBAN_STAGES.find(s => s.code === code);
-  const readingEvents = lotReadings.map((reading) => ({
-    id: `reading-${reading.id}`,
-    step_code: reading.step_name,
+  const availableShifts = useMemo(() => [...new Set(lotReadings.map(reading => String(reading.shift_id ?? reading.shift_number ?? reading.shift ?? reading.turno ?? '')).filter(Boolean))].sort(), [lotReadings]);
+  useEffect(() => { onAvailableShifts?.(availableShifts); }, [availableShifts, onAvailableShifts]);
+
+  const stageKey = code => String(code || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR');
+  const stageInfo = code => KANBAN_STAGES.find(stage => stage.code === stageKey(code) || stageKey(stage.label) === stageKey(code) || (stageKey(code) === 'borda' && stage.code === 'edge'));
+  const stageColor = code => stageColors[stageInfo(code)?.code || code] || '#758399';
+  const stageLabel = code => stageInfo(code)?.label || code || '—';
+  const stageColors = { cut: '#ff409d', edge: '#ff901b', drill: '#ffcf22', cnc: '#269bff', joinery: '#9553ed', separation: '#73869e', packaging: '#19c58c', completed: '#19c58c' };
+  const formatDate = value => { const date = /^\d{4}-\d{2}-\d{2}$/.test(value || '') ? new Date(`${value}T12:00:00`) : new Date(value); return value && Number.isFinite(date.getTime()) ? date.toLocaleDateString('pt-BR') : '—'; };
+  const formatTime = value => value && Number.isFinite(new Date(value).getTime()) ? new Date(value).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', '') : '—';
+  const inPeriod = row => {
+    if (filters.until && (!Number.isFinite(new Date(row.created_at).getTime()) || new Date(row.created_at).getTime() > new Date(`${filters.until}T23:59:59.999`).getTime())) return false;
+    return !filters.shift || filters.shift === 'all' || String(row.shift_id ?? row.shift_number ?? row.shift ?? row.turno ?? '') === filters.shift;
+  };
+  const filteredReadings = lotReadings.filter(inPeriod);
+  const readingEvents = filteredReadings.map(reading => ({
+    id: `reading-${reading.id}`, step_code: reading.step_name,
     event_type: reading.status === 'approved' ? 'finish' : reading.status === 'rejected' ? 'scrap' : 'note',
     notes: `${reading.status === 'approved' ? 'Baixa registrada' : 'Leitura registrada'} · ${reading.tag_value || 'sem tag'}`,
-    quantity: Number(reading.quantity) || 1,
-    created_at: reading.created_at,
-    operator: reading.operator,
-    source: 'reading',
+    quantity: Number(reading.quantity) || 1, created_at: reading.created_at, operator: reading.operator, source: 'reading',
   }));
-  const combinedEvents = [...events, ...readingEvents]
-    .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+  const combinedEvents = [...events.filter(inPeriod), ...readingEvents].sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+  const visibleEvents = showAllEvents ? combinedEvents : combinedEvents.slice(-5);
+  const visibleReadings = showAllReadings ? filteredReadings : filteredReadings.slice(0, 5);
+  const matchingLots = trace.lots.data.filter(lot => `${lot.lot_code || ''} ${lot.production_orders?.customer_name || lot.customer_name || ''}`.toLocaleLowerCase('pt-BR').includes(lotSearch.toLocaleLowerCase('pt-BR')));
+  const order = selectedLot?.production_orders;
+  const start = selectedLot?.started_at || selectedLot?.production_start_date || events.find(event => event.event_type === 'start')?.created_at;
+  const quantity = selectedLot?.planned_quantity ?? selectedLot?.total_quantity ?? selectedLot?.traceability_progress?.total;
 
-  // Leituras a exibir no painel de coleta (limite 30 se não expandido)
-  const visibleReadings = showAllReadings ? lotReadings : lotReadings.slice(0, 30);
-
-  return (
-    <div className="lf-timeline-workspace">
-      {/* ── Lista de lotes ───────────────────────────────────── */}
-      <div className="lf-timeline-catalog">
-        <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider px-1">
-          Selecionar Lote
-        </h3>
-        <input aria-label="Buscar lote ou cliente no histórico" value={lotSearch} onChange={event => setLotSearch(event.target.value)} placeholder="Buscar lote ou cliente…" /><div className="space-y-1.5 max-h-[60vh] overflow-y-auto pr-1">
-          {trace.lots.data.filter(lot => `${lot.lot_code || ''} ${lot.production_orders?.customer_name || lot.customer_name || ''}`.toLocaleLowerCase('pt-BR').includes(lotSearch.toLocaleLowerCase('pt-BR'))).map(lot => {
-            const s = stageInfo(lot.current_stage);
-            return (
-              <button
-                key={lot.id}
-                aria-pressed={selectedLotId === lot.id}
-                onClick={() => { setSelectedLotId(lot.id); setShowAllReadings(false); }}
-                className={cn(
-                  'w-full text-left px-4 py-3 rounded-xl border transition-all duration-150',
-                  selectedLotId === lot.id
-                    ? 'border-[#76FB91]/60 bg-[#76FB91]/5 shadow-sm'
-                    : 'border-border/50 bg-card hover:border-border/80 hover:bg-secondary/30'
-                )}
-              >
-                <p className="font-semibold text-sm text-foreground">{lot.lot_code}</p>
-                <p className="text-xs text-muted-foreground truncate">
-                  {lot.production_orders?.customer_name}
-                </p>
-                <span className={cn('text-xs font-medium', s?.color)}>{s?.label}</span>
-              </button>
-            );
-          })}
-        </div>
+  return <div className="lf-timeline-workspace lf-block1-history">
+    <aside className="lf-timeline-catalog" aria-label="Selecionar lote do histórico">
+      <h3>Selecionar Lote</h3>
+      <label className="lf-history-search"><span className="sr-only">Buscar lote ou cliente no histórico</span><input value={lotSearch} onChange={event => setLotSearch(event.target.value)} placeholder="Buscar lote ou cliente…" /><Search aria-hidden="true" /></label>
+      <div className="lf-history-lot-list">
+        {matchingLots.map(lot => <button type="button" key={lot.id} aria-pressed={selectedLotId === lot.id} onClick={() => { setSelectedLotId(lot.id); setShowAllReadings(false); setShowAllEvents(false); }}>
+          <span className="lf-history-lot-name"><strong>{lot.lot_code}</strong><small>{lot.production_orders?.customer_name || lot.customer_name || 'Cliente não informado'}</small></span>
+          <span className="lf-history-stage" style={{ '--history-stage': stageColor(lot.current_stage) }}><i aria-hidden="true" />{stageLabel(lot.current_stage)}</span><ChevronRight aria-hidden="true" />
+        </button>)}
+        {!matchingLots.length && <p className="lf-history-empty">Nenhum lote encontrado.</p>}
       </div>
-
-      {/* ── Timeline + Painel de Coleta ───────────────────────── */}
-      <div className="min-w-0 space-y-3">
-        {!selectedLot ? (
-          <div className="text-center py-20 text-muted-foreground border border-dashed border-border/40 rounded-2xl">
-            <GitBranch className="w-8 h-8 mx-auto mb-3 opacity-40" />
-            <p className="font-medium text-foreground">Selecione um lote para ver o histórico</p>
-            <p className="text-sm mt-1">O histórico mostra todos os eventos e movimentações do lote</p>
-          </div>
-        ) : (
-          <>
-            {selectedLot && (
-              <div className="bg-card border border-border/60 rounded-2xl p-4">
-                <p className="font-bold text-foreground">{selectedLot.lot_code}</p>
-                <p className="text-sm text-muted-foreground">
-                  {selectedLot.production_orders?.customer_name} · {selectedLot.production_orders?.order_code}
-                </p>
-              </div>
-            )}
-
-            {/* ── Painel completo de coleta ─────────────────── */}
-            <div className="bg-card border border-border/60 rounded-2xl overflow-hidden">
-              <div className="px-4 py-3 border-b border-border/60 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Package className="w-4 h-4 text-emerald-600" />
-                  <h4 className="font-semibold text-sm">Histórico de Coleta</h4>
-                  {lotReadings.length > 0 && (
-                    <span className="text-xs bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 px-2 py-0.5 rounded-full font-medium">
-                      {lotReadings.length} leituras
-                    </span>
-                  )}
-                </div>
-                {readingsLoading && <RefreshCw className="w-4 h-4 animate-spin text-muted-foreground" />}
-              </div>
-
-              {readingsLoading ? (
-                <div className="flex items-center gap-3 p-4 text-sm text-muted-foreground">
-                  <RefreshCw className="w-4 h-4 animate-spin" /> Carregando coletas…
-                </div>
-              ) : readingsError ? (
-                <p role="alert" className="p-4 text-sm text-destructive">Não foi possível carregar as coletas deste lote. {readingsError.message}</p>
-              ) : lotReadings.length === 0 ? (
-                <p className="p-5 text-sm text-muted-foreground text-center">Nenhuma coleta registrada para este lote.</p>
-              ) : (
-                <div className="lf-timeline-readings max-h-[45vh]">
-                  <table aria-label="Leituras do lote"><thead><tr><th>#</th><th>Código da leitura</th><th>Etapa</th><th>Célula</th><th>Operador</th><th>Máquina</th><th>Resultado</th><th>Data e hora</th></tr></thead><tbody>
-                    {visibleReadings.map((r, index) => { const sc = READING_STATUS_CONFIG[r.status] || READING_STATUS_CONFIG.pending_review; return <tr key={r.id}><td>{index + 1}</td><td className="font-mono font-semibold">{r.tag_value || '—'}</td><td>{r.step_name || '—'}</td><td>{r.cell_name || '—'}</td><td>{r.operator || '—'}</td><td>{r.machine_name || '—'}</td><td><span className={cn('whitespace-nowrap rounded-full px-2 py-1 text-[10px] font-semibold', sc.bg, sc.color)}>{sc.label}</span></td><td className="whitespace-nowrap">{new Date(r.created_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</td></tr>; })}
-                  </tbody></table>
-                  {!showAllReadings && lotReadings.length > 30 && <button onClick={() => setShowAllReadings(true)} className="w-full py-3 text-xs font-semibold text-primary">Exibir todas as {lotReadings.length} leituras ↓</button>}
-                </div>
-              )}
-            </div>
-
-            {/* ── Timeline de Eventos ───────────────────────── */}
-            <div className="lf-timeline-events">
-              <h4>Linha do Tempo de Eventos</h4>
-              {eventsLoading ? (
-                <div className="flex items-center gap-3 p-4 text-sm text-muted-foreground">
-                  <RefreshCw className="w-4 h-4 animate-spin" /> Carregando eventos…
-                </div>
-              ) : eventsError ? (
-                <p role="alert" className="rounded-xl border border-destructive/30 p-4 text-sm text-destructive">
-                  Histórico incompleto: não foi possível carregar os eventos deste lote. {eventsError.message}
-                </p>
-              ) : combinedEvents.length === 0 ? (
-                <div className="text-center py-8 text-muted-foreground">
-                  <GitBranch className="w-6 h-6 mx-auto mb-2 opacity-40" />
-                  <p className="text-sm">Nenhum evento de status registrado para este lote</p>
-                </div>
-              ) : (
-                <div className="relative space-y-0 pl-6">
-                  {/* Linha vertical */}
-                  <div className="absolute left-3 top-2 bottom-2 w-px bg-border/60" />
-
-                  {combinedEvents.map((event) => {
-                    const config = EVENT_ICONS[event.event_type] || EVENT_ICONS.note;
-                    const Icon = config.icon;
-                    const stageName = event.step_name || stageInfo(event.step_code)?.label || event.step_code;
-
-                    return (
-                      <div key={event.id} className="relative flex gap-3 pb-4">
-                        {/* Ícone do evento */}
-                        <div className={cn(
-                          'absolute -left-3 w-6 h-6 rounded-full flex items-center justify-center border-2 border-background shrink-0',
-                          config.bg
-                        )}>
-                          <Icon className={cn('w-3 h-3', config.color)} />
-                        </div>
-
-                        {/* Conteúdo */}
-                        <div className="bg-card border border-border/50 rounded-xl p-3 flex-1 min-w-0 space-y-1">
-                          <div className="flex items-center justify-between gap-2 flex-wrap">
-                            <p className="text-sm font-semibold text-foreground">{stageName}</p>
-                            <span className={cn(
-                              'text-[10px] px-2 py-0.5 rounded-full font-medium capitalize',
-                              config.bg, config.color
-                            )}>
-                              {event.event_label || EVENT_LABELS[event.event_type] || 'Registro'}
-                            </span>
-                          </div>
-                          {event.notes && (
-                            <p className="text-xs text-muted-foreground">{event.notes}</p>
-                          )}
-                          <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                            <span className="flex items-center gap-1">
-                              <Clock className="w-3 h-3" />
-                              {new Date(event.created_at).toLocaleString('pt-BR')}
-                            </span>
-                            {(event.profiles?.name || event.operator) && (
-                              <span className="flex items-center gap-1">
-                                <User className="w-3 h-3" />
-                                {event.profiles?.name || event.operator}
-                              </span>
-                            )}
-                            {event.quantity > 0 && (
-                              <span className="flex items-center gap-1">
-                                <Package className="w-3 h-3" />
-                                {event.quantity} pç
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          </>
-        )}
-      </div>
+    </aside>
+    <div className="lf-history-details">
+      {!selectedLot ? <div className="lf-history-placeholder"><GitBranch aria-hidden="true" /><p>Selecione um lote para ver o histórico</p><small>O histórico mostra todos os eventos e movimentações do lote</small></div> : <>
+        <section className="lf-history-context" aria-label="Identificação do lote acessado">
+          <h3>Lote {selectedLot.lot_code}<span className="lf-history-stage" style={{ '--history-stage': stageColor(selectedLot.current_stage) }}><i aria-hidden="true" />{stageLabel(selectedLot.current_stage)}</span>{(order?.order_code || order?.order_number) && <small className="lf-history-order">Pedido {order.order_code || order.order_number}</small>}</h3>
+          <dl><div><dt>Cliente</dt><dd>{order?.customer_name || selectedLot.customer_name || '—'}</dd></div><div><dt>Produto</dt><dd>{selectedLot.product_name || order?.product_name || '—'}</dd></div><div><dt>Qtd. planejada</dt><dd>{quantity !== undefined && quantity !== null && Number.isFinite(Number(quantity)) ? `${Number(quantity).toLocaleString('pt-BR')} peças` : '—'}</dd></div><div><dt>Início da produção</dt><dd>{formatDate(start)}</dd></div><div><dt>Previsão de término</dt><dd>{formatDate(selectedLot.expected_completion_date || order?.delivery_date || order?.finalization_date)}</dd></div></dl>
+        </section>
+        <section className="lf-history-collection">
+          <h4>Histórico de Coleta{readingsLoading && <RefreshCw className="animate-spin" aria-label="Carregando coletas" />}</h4>
+          {readingsLoading ? <p className="lf-history-empty">Carregando coletas…</p> : readingsError ? <p role="alert" className="lf-history-empty text-destructive">Não foi possível carregar as coletas deste lote. {readingsError.message}</p> : !filteredReadings.length ? <p className="lf-history-empty">{lotReadings.length ? 'Nenhuma coleta no período e turno selecionados.' : 'Nenhuma coleta registrada para este lote.'}</p> : <>
+            <div className="lf-timeline-readings"><table aria-label="Leituras do lote"><thead><tr><th>#</th><th>Código da leitura</th><th>Etapa</th><th>Célula</th><th>Operador</th><th>Máquina</th><th>Resultado</th><th>Data e hora</th></tr></thead><tbody>{visibleReadings.map((reading, index) => {
+              const config = READING_STATUS_CONFIG[reading.status] || READING_STATUS_CONFIG.pending_review;
+              const Icon = reading.status === 'approved' ? CheckCircle : reading.status === 'rejected' ? XCircle : AlertCircle;
+              return <tr key={reading.id}><td>{index + 1}</td><td>{reading.tag_value || '—'}</td><td><span className="lf-history-stage" style={{ '--history-stage': stageColor(reading.step_name) }}><i aria-hidden="true" />{stageLabel(reading.step_name)}</span></td><td>{reading.cell_name || '—'}</td><td>{reading.operator || '—'}</td><td>{reading.machine_name || '—'}</td><td><span data-status={reading.status} className={cn('lf-history-reading-result', config.color)}><Icon aria-hidden="true" />{config.label}</span></td><td>{formatTime(reading.created_at)}</td></tr>;
+            })}</tbody></table></div>
+            <footer><span>Mostrando {visibleReadings.length} de {filteredReadings.length} leituras.</span>{filteredReadings.length > 5 && <button type="button" onClick={() => setShowAllReadings(!showAllReadings)}>{showAllReadings ? 'Mostrar últimas 5 leituras' : 'Ver todas as leituras'}<ArrowRight aria-hidden="true" /></button>}</footer>
+          </>}
+        </section>
+        <section className="lf-timeline-events lf-history-event-panel">
+          <h4>Linha do Tempo de Eventos</h4>
+          {eventsLoading ? <p className="lf-history-empty">Carregando eventos…</p> : eventsError ? <p role="alert" className="lf-history-empty text-destructive">Histórico incompleto: não foi possível carregar os eventos deste lote. {eventsError.message}</p> : !combinedEvents.length ? <p className="lf-history-empty">{events.length || lotReadings.length ? 'Nenhum evento no período e turno selecionados.' : 'Nenhum evento de status registrado para este lote'}</p> : <ol>{visibleEvents.map(event => {
+            const config = EVENT_ICONS[event.event_type] || EVENT_ICONS.note, Icon = config.icon;
+            return <li key={event.id} style={{ '--history-stage': stageColor(event.step_code) }}><span className="lf-history-event-dot" aria-hidden="true" /><time dateTime={event.created_at}>{formatTime(event.created_at)}</time><Icon className={config.color} aria-hidden="true" /><div><p>{event.notes || `${EVENT_LABELS[event.event_type] || 'Registro'} na etapa de ${stageLabel(event.step_name || event.step_code)}.`}</p><small><span>{event.event_label || EVENT_LABELS[event.event_type] || 'Registro'}</span> · {stageLabel(event.step_name || event.step_code)}{event.quantity > 0 && <> · <span>{event.quantity} pç</span></>}</small></div><span className="lf-history-event-operator">{event.profiles?.name || event.operator || '—'}</span></li>;
+          })}</ol>}
+          {!eventsLoading && !eventsError && combinedEvents.length > 5 && <footer><span>Mostrando {visibleEvents.length} de {combinedEvents.length} eventos.</span><button type="button" onClick={() => setShowAllEvents(!showAllEvents)}>{showAllEvents ? 'Mostrar últimos 5 eventos' : 'Ver todos os eventos'}<ArrowRight aria-hidden="true" /></button></footer>}
+        </section>
+      </>}
     </div>
-  );
+  </div>;
 }

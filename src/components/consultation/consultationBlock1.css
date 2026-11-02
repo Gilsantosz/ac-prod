@@ -1,0 +1,387 @@
+/* Consultation reference composition. Every rule is confined to this page. */
+.consultation-block1 {
+  --consultation-surface: hsl(var(--card));
+  --consultation-line: hsl(var(--border) / .72);
+  --consultation-muted: hsl(var(--muted-foreground));
+  padding: 22px 24px 32px;
+  color: hsl(var(--foreground));
+  background: hsl(var(--background));
+  font-size: 13px;
+}
+.consultation-block1 > header { gap: 12px; margin-bottom: 20px; }
+.consultation-block1 > header h1 { font-size: 25px; line-height: 1.15; letter-spacing: -.045em; }
+.consultation-block1 > header p:not(.block1-eyebrow) { font-size: 12px; margin-top: 4px; }
+.consultation-block1 .block1-eyebrow { font-size: 10px; font-weight: 800; letter-spacing: .06em; color: var(--consultation-muted); margin-bottom: 3px; }
+.consultation-block1 > header > div:first-child > [aria-hidden] { width: 44px; height: 44px; background: var(--consultation-surface); border: 1px solid var(--consultation-line); border-radius: 10px; }
+.consultation-block1 :is(.block1-search-band,.block1-ongoing-panel,.block1-target-panel,.block1-csv-panel,.block1-categories,.block1-piece-list) { border: 1px solid var(--consultation-line); border-radius: 12px; background: var(--consultation-surface); box-shadow: 0 1px 2px hsl(215 50% 20% / .035); }
+.consultation-block1 button { font-size: 11px; }
+.consultation-block1 button:focus-visible, .consultation-block1 select:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 3px; }
+.consultation-block1 :is(input:not([type=checkbox]),select) { height: 36px; min-width: 0; border-radius: 7px; border: 1px solid hsl(var(--input)); background: hsl(var(--background)); font-size: 12px; padding: 0 10px; }
+.consultation-block1 .block1-search-band { display: grid; grid-template-columns: minmax(0,1fr) minmax(190px,250px) auto; gap: 10px 18px; padding: 14px; align-items: end; }
+.consultation-block1 .block1-search-band form { display: grid; grid-template-columns: minmax(130px, .8fr) minmax(180px,1fr) auto; gap: 10px; }
+.consultation-block1 .block1-search-band form label { width: auto; font-size: 11px; }
+.consultation-block1 .block1-search-band form select { width: 100%; }
+.consultation-block1 .block1-search-band form > button { height: 38px; padding: 0 18px; }
+.consultation-block1 .block1-search-band .lf-consultation-ongoing-link { grid-column: 3; grid-row: 1; min-height: 36px; color: hsl(var(--primary)); padding: 0; }
+.consultation-block1 .block1-quick-select { grid-column: 2; grid-row: 1; display: grid; gap: 6px; font-size: 11px; font-weight: 600; }
+.consultation-block1 .block1-quick-select select { width: 100%; }
+.consultation-block1 .lf-consultation-search-help { grid-column: 1 / -1; margin: 0; font-size: 10px; line-height: 1.35; }
+.consultation-block1 .block1-ongoing-panel { padding: 10px 14px; }
+.consultation-block1 .block1-ongoing-panel > div:first-child { gap: 8px; }
+.consultation-block1 .block1-ongoing-panel h2 { font-size: 12px; }
+.consultation-block1 .block1-ongoing-panel > div:first-child p { font-size: 10px; margin-top: 3px; }
+.consultation-block1 .block1-ongoing-panel > div:first-child button { min-height: 30px; height: 30px; }
+.consultation-block1 .block1-ongoing-panel [aria-label="Acesso rápido aos lotes"] { margin-top: 8px; padding: 0; border: 0; }
+.consultation-block1 .block1-ongoing-panel [aria-label="Acesso rápido aos lotes"] > div:first-child { display: none; }
+.consultation-block1 .block1-lot-cards { display: grid; grid-template-columns: repeat(auto-fit,minmax(170px,1fr)); gap: 8px; }
+.consultation-block1 .block1-lot-card { min-width: 0; border: 1px solid var(--consultation-line); border-radius: 8px; overflow: hidden; }
+.consultation-block1 .block1-lot-card-current { border-color: hsl(var(--primary) / .6); background: hsl(var(--primary) / .045); }
+.consultation-block1 .block1-lot-card > button { display: grid; width: 100%; gap: 3px; border: 0; border-radius: 0; min-height: 72px; padding: 8px 10px; box-shadow: none; }
+.consultation-block1 .block1-lot-card > button > span:first-child { font-size: 13px; }
+.consultation-block1 .block1-lot-client { display: block; overflow-wrap: anywhere; font-size: 11px; font-weight: 500; }
+.consultation-block1 .block1-lot-state { color: var(--consultation-muted); font-size: 10px; }
+.consultation-block1 .block1-lot-card > button > span:last-child { position: absolute; right: 10px; top: 9px; padding-right: 18px; font-size: 9px; }
+.consultation-block1 .block1-lot-card > button { position: relative; }
+.consultation-block1 .block1-lot-actions:not(:empty) { border-top: 1px solid var(--consultation-line); padding: 4px 8px; }
+.consultation-block1 .block1-lot-actions button { height: 24px; min-height: 24px; padding: 0 6px; font-size: 10px; }
+.consultation-block1 .block1-target-panel { padding: 12px 14px 10px; }
+.consultation-block1 .block1-target-header { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.consultation-block1 .block1-target-header > div:first-child { flex: 1; min-width: 190px; }
+.consultation-block1 .block1-target-header h2 { font-size: 18px; line-height: 1.2; }
+.consultation-block1 .block1-target-header > div:first-child p { font-size: 11px; margin-top: 4px; }
+.consultation-block1 .block1-target-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.consultation-block1 .block1-target-controls > label { display: grid; gap: 3px; font-size: 10px; }
+.consultation-block1 .block1-target-controls select { margin: 0; height: 31px; font-size: 11px; max-width: 175px; }
+.consultation-block1 .block1-target-controls > div { gap: 6px; }
+.consultation-block1 .block1-target-controls button { height: 31px; min-height: 31px; padding: 0 9px; border-radius: 7px; }
+.consultation-block1 .block1-target-controls > div > span { width: 100%; text-align: right; font-size: 9px; }
+.consultation-block1 .consultation-summary-grid { gap: 10px; }
+.consultation-block1 .consultation-summary-grid .consultation-card-slot > button { min-height: 94px; padding: 12px 24px 10px 14px; background: var(--consultation-surface); border-radius: 8px; display: grid; grid-template-columns: 38px 1fr; gap: 0 12px; }
+.consultation-block1 .consultation-summary-grid .consultation-metric > [aria-hidden] { width: 38px; height: 38px; grid-row: 1 / 4; margin: 0; border-radius: 9px; }
+.consultation-block1 .consultation-summary-grid .consultation-metric > span:not([aria-hidden]) { grid-column: 2; margin-top: 2px; }
+.consultation-block1 .consultation-summary-grid .consultation-metric > span:nth-last-child(2) { font-size: 27px; line-height: 1.1; color: hsl(var(--foreground)); }
+.consultation-block1 .consultation-summary-grid .consultation-metric > span:last-child { font-size: 10px; line-height: 1.3; margin-top: 4px; }
+.consultation-block1 .consultation-view-options { padding: 0; border: 0; background: transparent; margin-top: 7px; }
+.consultation-block1 .consultation-view-options > div:first-child > div { display: flex; gap: 6px; align-items: baseline; }
+.consultation-block1 .consultation-view-options :is(h3,p), .consultation-block1 .block1-composition-note { font-size: 10px; line-height: 1.3; margin-top: 3px; }
+.consultation-block1 .block1-csv-panel { padding: 12px 14px; }
+.consultation-block1 .block1-csv-panel > div:first-child { align-items: center; gap: 8px; }
+.consultation-block1 .block1-csv-panel h2 { font-size: 15px; }
+.consultation-block1 .block1-csv-panel > div:first-child p { font-size: 11px; margin-top: 3px; }
+.consultation-block1 .block1-csv-panel > div:first-child button { height: 32px; min-height: 32px; border-radius: 7px; font-size: 11px; padding: 0 10px; }
+.consultation-block1 .block1-csv-state { padding: 3px 7px; border-radius: 5px; background: hsl(155 65% 45% / .12); color: hsl(155 70% 28%); font-size: 10px; }
+.consultation-block1 .block1-csv-statistics { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); border: 1px solid var(--consultation-line); border-radius: 8px; padding: 10px 0; margin-top: 10px; }
+.consultation-block1 .block1-csv-statistics > div { display: flex; align-items: center; gap: 12px; padding: 0 14px; border-right: 1px solid var(--consultation-line); }
+.consultation-block1 .block1-csv-statistics > div:last-child { border-right: 0; }
+.consultation-block1 .block1-csv-statistics dd { font-size: 19px; line-height: 1.2; font-weight: 800; }
+.consultation-block1 .block1-csv-statistics dt { font-size: 11px; color: var(--consultation-muted); }
+.consultation-block1 .block1-categories { padding: 12px 14px 10px; }
+.consultation-block1 .block1-categories > div:first-child { margin-bottom: 10px; }
+.consultation-block1 .block1-categories h3 { font-size: 15px; }
+.consultation-block1 .consultation-category-grid { gap: 8px; }
+.consultation-block1 .consultation-category-grid .consultation-card-slot > button { display: grid; grid-template-columns: 32px 1fr; gap: 0 9px; min-height: 74px; padding: 10px 22px 8px 9px; border-radius: 7px; background: var(--consultation-surface); box-shadow: none; }
+.consultation-block1 .consultation-category-grid .consultation-card-slot > button[aria-pressed=true] { background: hsl(var(--primary) / .07); }
+.consultation-block1 .consultation-category-grid .consultation-card-slot > button > [aria-hidden] { width: 32px; height: 32px; grid-column: 1; grid-row: 1 / 4; margin: 0; border-radius: 8px; }
+.consultation-block1 .consultation-category-grid .consultation-card-slot > button > span:not([aria-hidden]) { grid-column: 2; font-size: 10px; margin-top: 0; }
+.consultation-block1 .consultation-category-grid .consultation-card-slot > button > span:nth-child(3) { font-size: 22px; font-weight: 800; color: hsl(var(--foreground)); }
+.consultation-block1 .consultation-category-grid .consultation-card-slot > button > span:nth-child(4) { font-size: 9px; gap: 3px; align-items: center; margin-top: 3px; }
+.consultation-block1 .block1-categories > p { font-size: 10px; line-height: 1.4; margin-top: 8px; }
+.consultation-block1 .block1-piece-toolbar { display: grid; grid-template-columns: minmax(0,1fr) 145px 145px; gap: 8px 12px; padding: 12px 14px 10px; }
+.consultation-block1 .block1-piece-toolbar > div:first-child { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 5px 12px; align-items: baseline; }
+.consultation-block1 .block1-piece-toolbar h3 { font-size: 15px; }
+.consultation-block1 .block1-piece-toolbar > div:first-child p { font-size: 10px; margin-top: 0; }
+.consultation-block1 .block1-piece-search { padding: 0; border: 0; min-width: 0; background: transparent; }
+.consultation-block1 .block1-piece-search > label { font-size: 10px; }
+.consultation-block1 .block1-piece-search > div { margin-top: 3px; }
+.consultation-block1 .block1-piece-search > p { margin-top: 3px; font-size: 9px; line-height: 1.3; }
+.consultation-block1 .block1-piece-toolbar > label { display: grid; gap: 3px; font-size: 10px; align-self: start; }
+.consultation-block1 .block1-selection { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 7px 12px; padding: 8px 14px 10px; background: transparent; }
+.consultation-block1 .block1-selection > div { grid-column: 1 / -1; gap: 7px; }
+.consultation-block1 .block1-selection > div:first-child p { font-size: 11px; }
+.consultation-block1 .block1-selection button { height: 29px; min-height: 29px; padding: 0 8px; border-radius: 6px; font-size: 10px; }
+.consultation-block1 .block1-selection-help { font-size: 10px; color: var(--consultation-muted); align-self: start; }
+.consultation-block1 .block1-selection-help summary { cursor: pointer; font-weight: 600; }
+.consultation-block1 .block1-selection-help p { font-size: 10px; line-height: 1.5; margin-top: 6px; }
+.consultation-block1 .block1-selection > label { display: flex; gap: 8px; align-items: center; font-size: 10px; margin: 0; }
+.consultation-block1 .block1-selection > label > select { width: auto; max-width: 310px; height: 29px; margin: 0; font-size: 10px; }
+.consultation-block1 .block1-piece-list table th { font-size: 10px; padding: 8px 10px; }
+.consultation-block1 .block1-piece-list table td { padding: 8px 10px; font-size: 11px; vertical-align: middle; }
+.consultation-block1 .block1-piece-list tbody tr { background: transparent; }
+.consultation-block1 .block1-piece-list tbody tr:has(input:checked) { background: hsl(var(--primary) / .035); }
+.consultation-block1 .block1-piece-list table td:nth-child(2) > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 5px; }
+.consultation-block1 .block1-piece-list table td:nth-child(2) > div > div { margin: 0; padding: 0; border: 0; background: transparent; color: hsl(var(--foreground)); }
+.consultation-block1 .block1-piece-list table td:nth-child(2) > div > div:first-child { display: flex; gap: 4px; align-items: baseline; }
+.consultation-block1 .block1-piece-list table td:nth-child(2) strong { font-size: 12px; font-weight: 650; }
+.consultation-block1 .block1-piece-list table td:nth-child(2) p { display: inline; font-size: 11px; font-weight: 500; }
+.consultation-block1 .block1-piece-list table td:nth-child(2) > div > div > p:first-child, .consultation-block1 .block1-piece-list table td:nth-child(2) > div > div:first-child > span { font-size: 8px; color: var(--consultation-muted); margin-right: 4px; }
+.consultation-block1 .block1-piece-list table td:nth-child(3) p { font-size: 11px; line-height: 1.2; }
+.consultation-block1 .block1-piece-list table td:nth-child(3) p + p { font-size: 10px; margin-top: 3px; }
+.consultation-block1 .block1-piece-list table td:nth-child(5) > div { gap: 3px; }
+.consultation-block1 .block1-piece-list table td:nth-child(5) > div > div { font-size: 9px; padding: 2px 5px; gap: 3px; border-radius: 5px; }
+.consultation-block1 .block1-piece-list table td:nth-child(5) [aria-hidden] { width: 16px; height: 16px; }
+.consultation-block1 .block1-piece-list table td:last-child button { height: 27px; min-height: 27px; padding: 0 8px; border: 1px solid var(--consultation-line); border-radius: 6px; font-size: 10px; }
+.consultation-block1 .block1-piece-list > div:last-child { padding: 9px 14px; font-size: 10px; }
+.consultation-block1 > p:last-of-type { font-size: 10px; line-height: 1.4; }
+.dark .consultation-block1 .block1-csv-state { color: hsl(155 70% 72%); }
+@media(min-width: 1100px) {
+  .consultation-block1 .block1-target-header { align-items: end; }
+  .consultation-block1 .block1-target-controls { max-width: 83%; }
+  .consultation-block1 .block1-target-controls > div:has(> span) { max-width: 540px; }
+}
+@media(max-width: 1100px) {
+  .consultation-block1 .block1-search-band { grid-template-columns: minmax(0,1fr) 210px; }
+  .consultation-block1 .block1-search-band .lf-consultation-ongoing-link { grid-column: 2; grid-row: 2; }
+  .consultation-block1 .lf-consultation-search-help { grid-column: 1; }
+  .consultation-block1 .block1-target-controls { width: 100%; }
+  .consultation-block1 .block1-target-controls > div > span { width: auto; }
+}
+@media(max-width: 767px) {
+  .consultation-block1 { padding: 16px 12px 28px; }
+  .consultation-block1 > header { margin-bottom: 14px; }
+  .consultation-block1 > header h1 { font-size: 21px; }
+  .consultation-block1 > header > div:last-child { gap: 6px; }
+  .consultation-block1 > header > div:last-child button { min-height: 36px; font-size: 10px; }
+  .consultation-block1 .block1-search-band { grid-template-columns: 1fr; gap: 10px; }
+  .consultation-block1 .block1-search-band form { grid-template-columns: 1fr 1fr; }
+  .consultation-block1 .block1-search-band form > button { grid-column: 1 / -1; }
+  .consultation-block1 .block1-quick-select { grid-row: auto; grid-column: 1; }
+  .consultation-block1 .block1-search-band .lf-consultation-ongoing-link { grid-row: auto; grid-column: 1; justify-self: start; }
+  .consultation-block1 .lf-consultation-search-help { grid-column: 1; }
+  .consultation-block1 .block1-lot-cards { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .consultation-block1 .block1-lot-card > button > span:last-child { position: static; padding: 0; }
+  .consultation-block1 .block1-lot-client { font-size: 10px; }
+  .consultation-block1 .block1-target-controls > div > span { width: 100%; text-align: left; }
+  .consultation-block1 .block1-target-controls > label { flex: 1; min-width: 130px; }
+  .consultation-block1 .block1-target-controls select { width: 100%; max-width: 100%; }
+  .consultation-block1 .consultation-summary-grid { gap: 7px; }
+  .consultation-block1 .consultation-summary-grid .consultation-card-slot > button { min-height: 110px; padding: 10px 18px 10px 10px; grid-template-columns: 25px 1fr; gap: 0 7px; }
+  .consultation-block1 .consultation-summary-grid .consultation-metric > [aria-hidden] { width: 25px; height: 25px; }
+  .consultation-block1 .consultation-summary-grid .consultation-metric > span:nth-last-child(2) { font-size: 24px; }
+  .consultation-block1 .consultation-summary-grid .consultation-metric > span { font-size: 10px; }
+  .consultation-block1 .consultation-view-options > div:first-child > div { display: block; }
+  .consultation-block1 .block1-csv-statistics { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px 0; }
+  .consultation-block1 .block1-csv-statistics > div { padding: 0 10px; gap: 8px; }
+  .consultation-block1 .block1-csv-statistics > div:nth-child(2) { border-right: 0; }
+  .consultation-block1 .block1-csv-statistics dd { font-size: 18px; }
+  .consultation-block1 .block1-csv-statistics dt { font-size: 10px; }
+  .consultation-block1 .block1-csv-panel > div:first-child > div:last-child { width: 100%; }
+  .consultation-block1 .block1-csv-panel > div:first-child button { flex: 1; }
+  .consultation-block1 .block1-categories { padding: 12px 10px; }
+  .consultation-block1 .consultation-category-grid { gap: 6px; }
+  .consultation-block1 .consultation-category-grid .consultation-card-slot > button { grid-template-columns: 25px 1fr; gap: 0 7px; padding-left: 8px; min-height: 82px; }
+  .consultation-block1 .consultation-category-grid .consultation-card-slot > button > [aria-hidden] { width: 25px; height: 25px; }
+  .consultation-block1 .block1-piece-toolbar { grid-template-columns: 1fr 1fr; gap: 8px; padding: 12px 10px 8px; }
+  .consultation-block1 .block1-piece-search { grid-column: 1 / -1; }
+  .consultation-block1 .block1-selection { grid-template-columns: 1fr; padding: 8px 10px; }
+  .consultation-block1 .block1-selection > label { flex-wrap: wrap; }
+  .consultation-block1 .block1-selection > label > select { width: 100%; max-width: 100%; }
+  .consultation-block1 .block1-piece-list table td { padding: 5px 10px; }
+  .consultation-block1 .block1-piece-list tbody tr { padding: 10px 0; }
+  .consultation-block1 .block1-piece-list td:nth-child(2) > div { gap: 4px 7px; }
+  .consultation-block1 .block1-piece-list table td:last-child button { min-height: 34px; }
+}
+
+.consultation-block1 .block1-completion-batches { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 7px 14px; background: var(--consultation-surface); }
+.consultation-block1 .block1-completion-batches p { font-size: 11px; }
+.consultation-block1 .block1-completion-batches > div { margin: 0; gap: 8px; }
+.consultation-block1 .block1-completion-batches > div > div { font-size: 11px; }
+.consultation-block1 .block1-completion-batches button { min-height: 28px; height: 28px; font-size: 10px; padding: 0 9px; }
+/* Dense reference toolbar with secondary controls in an accessible overflow. */
+.consultation-block1 :is(input:not([type=checkbox]),select) { background: var(--consultation-surface); }
+.consultation-block1 .block1-search-band form { grid-template-columns: 190px minmax(180px,1fr) auto; }
+.consultation-block1 .block1-target-header > div:first-child > span { display: inline-block; margin-top: 3px; font-size: 9px; color: var(--consultation-muted); }
+.consultation-block1 .block1-target-controls { align-items: end; }
+.consultation-block1 .block1-target-controls > div:has(> button) { max-width: none; }
+.consultation-block1 .block1-target-help { margin-top: 5px; font-size: 9px; color: var(--consultation-muted); }
+.consultation-block1 .block1-target-help summary { cursor: pointer; }
+.consultation-block1 .block1-target-help h3 { font-size: 10px; margin-top: 6px; }
+.consultation-block1 .block1-target-help p { margin-top: 4px; font-size: 10px; line-height: 1.5; }
+.consultation-block1 .consultation-view-options:empty { margin: 0; }
+.consultation-block1 .block1-lot-card > button { min-height: 72px; padding-bottom: 9px; }
+.consultation-block1 .block1-lot-card { position: relative; }
+.consultation-block1 .block1-lot-client { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.consultation-block1 .block1-lot-state { margin-right: 105px; }
+.consultation-block1 .block1-lot-actions:not(:empty) { position: absolute; bottom: 5px; right: 6px; padding: 0; border: 0; }
+.consultation-block1 .block1-lot-actions button { min-height: 22px; height: 22px; padding: 0 5px; font-size: 9px; background: var(--consultation-surface); }
+.consultation-block1 .block1-ongoing-panel > div:first-child p { max-width: 1050px; }
+.consultation-block1 .block1-piece-list { overflow: visible; }
+.consultation-block1 .block1-piece-toolbar { grid-template-columns: minmax(170px,1fr) 104px 110px auto; gap: 7px 10px; align-items: end; padding: 10px 14px 9px; }
+.consultation-block1 .block1-piece-toolbar > div:first-child { grid-column: 1 / -1; }
+.consultation-block1 .block1-piece-toolbar > label { align-self: end; font-size: 9px; gap: 3px; }
+.consultation-block1 .block1-piece-toolbar select { height: 34px; font-size: 11px; }
+.consultation-block1 .block1-piece-search > div { margin: 0; }
+.consultation-block1 .block1-piece-search input { height: 34px; font-size: 11px; }
+.consultation-block1 .block1-piece-toolbar .block1-selection { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; padding: 0; border: 0; margin: 0; background: transparent; }
+.consultation-block1 .block1-selection > p { font-size: 9px; margin-right: 3px; }
+.consultation-block1 .block1-selection > button { min-height: 34px; height: 34px; padding: 0 8px; font-size: 10px; }
+.consultation-block1 .block1-selection > button svg { width: 14px; height: 14px; }
+.consultation-block1 .block1-selection > p[role=alert] { flex-basis: 100%; font-size: 11px; }
+.consultation-block1 .block1-action-menu { position: relative; }
+.consultation-block1 .block1-action-menu > summary { display: flex; align-items: center; justify-content: center; list-style: none; cursor: pointer; border: 1px solid var(--consultation-line); border-radius: 6px; width: 30px; height: 34px; font-size: 13px; color: hsl(var(--foreground)); background: var(--consultation-surface); }
+.consultation-block1 .block1-action-menu > summary::-webkit-details-marker { display: none; }
+.consultation-block1 .block1-action-menu > summary:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 3px; }
+.consultation-block1 .block1-action-menu[open] > summary { background: hsl(var(--primary) / .08); border-color: hsl(var(--primary)); }
+.consultation-block1 .block1-action-menu-content { position: absolute; z-index: 40; right: 0; top: calc(100% + 6px); display: flex; flex-direction: column; align-items: stretch; gap: 7px; width: 340px; max-width: calc(100vw - 54px); max-height: 430px; overflow-y: auto; padding: 12px; border: 1px solid var(--consultation-line); border-radius: 9px; background: var(--consultation-surface); box-shadow: 0 8px 28px hsl(215 50% 10% / .18); }
+.consultation-block1 .block1-action-menu-content button { justify-content: start; width: 100%; min-height: 34px; height: auto; padding: 7px 9px; font-size: 11px; }
+.consultation-block1 .block1-action-menu-content label { font-size: 11px; margin-top: 3px; }
+.consultation-block1 .block1-action-menu-content select { width: 100%; margin-top: 5px; font-size: 10px; }
+.consultation-block1 .block1-action-menu-content p { font-size: 10px; line-height: 1.5; }
+.consultation-block1 .block1-action-menu-content .block1-menu-title { font-weight: 700; font-size: 12px; }
+.consultation-block1 .block1-piece-list table { border-top: 1px solid var(--consultation-line); }
+.consultation-block1 .block1-piece-list > div:last-child { border-radius: 0 0 12px 12px; }
+@media(max-width: 1200px) and (min-width: 768px) {
+  .consultation-block1 .block1-piece-toolbar { grid-template-columns: minmax(150px,1fr) 110px 120px; }
+  .consultation-block1 .block1-piece-toolbar .block1-selection { grid-column: 1 / -1; justify-content: end; }
+  .consultation-block1 .block1-piece-toolbar .block1-selection > p { margin-right: auto; }
+}
+@media(max-width: 767px) {
+  .consultation-block1 .block1-search-band form { grid-template-columns: 1fr 1fr; }
+  .consultation-block1 .block1-lot-card > button { min-height: 88px; padding-bottom: 32px; }
+  .consultation-block1 .block1-lot-state { margin-right: 0; }
+  .consultation-block1 .block1-lot-card > button > span:last-child { display: none; }
+  .consultation-block1 .block1-lot-actions:not(:empty) { left: 6px; right: auto; bottom: 6px; }
+  .consultation-block1 .block1-lot-client { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .consultation-block1 .block1-lot-actions button { min-height: 27px; height: 27px; font-size: 9px; }
+  .consultation-block1 .block1-piece-toolbar { grid-template-columns: 1fr 1fr; padding: 10px; }
+  .consultation-block1 .block1-piece-search { grid-column: 1 / -1; }
+  .consultation-block1 .block1-piece-toolbar .block1-selection { grid-column: 1 / -1; gap: 6px; }
+  .consultation-block1 .block1-piece-toolbar .block1-selection > p { width: 100%; font-size: 10px; }
+  .consultation-block1 .block1-selection > button { font-size: 10px; padding: 0 7px; }
+  .consultation-block1 .block1-selection > button:first-of-type { width: calc(100% - 38px); }
+  .consultation-block1 .block1-selection .block1-action-menu { margin-left: auto; }
+}
+.consultation-block1 .consultation-view-options { padding: 0; }
+.consultation-block1 .block1-category-note { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 5px 14px; margin-top: 8px; font-size: 10px; color: var(--consultation-muted); }
+.consultation-block1 .block1-category-note details { max-width: 100%; }
+.consultation-block1 .block1-category-note summary { cursor: pointer; font-weight: 600; }
+.consultation-block1 .block1-category-note details[open] { flex-basis: 100%; }
+.consultation-block1 .block1-category-note details p { margin-top: 6px; line-height: 1.5; }
+.consultation-block1 .block1-production-help { font-size: 10px; color: var(--consultation-muted); }
+.consultation-block1 .block1-production-help summary { cursor: pointer; }
+.consultation-block1 .block1-production-help p { margin-top: 6px; line-height: 1.5; }
+@media(min-width: 768px) {
+  .consultation-block1 .consultation-category-grid .consultation-card-slot > button { min-height: 64px; padding-top: 8px; padding-bottom: 7px; }
+  .consultation-block1 .consultation-category-grid .consultation-card-slot > button > span:nth-child(4) { line-height: 1.3; }
+  .consultation-block1 .consultation-category-grid .consultation-card-slot > button > span:nth-child(4) > [aria-hidden] { width: 14px; height: 14px; }
+  .consultation-block1 .block1-piece-list table td { padding: 5px 9px; }
+  .consultation-block1 .block1-piece-list table td:nth-child(4) p { display: inline; margin-left: 5px; font-size: 9px; }
+}
+.consultation-block1 { padding-bottom: 12px; }
+.consultation-block1 .block1-search-links { grid-column: 3; grid-row: 1; display: flex; flex-direction: column; align-items: end; justify-content: end; gap: 1px; }
+.consultation-block1 .block1-search-links .lf-consultation-ongoing-link { margin: 0; }
+.consultation-block1 .block1-search-guidance { position: relative; font-size: 9px; color: var(--consultation-muted); }
+.consultation-block1 .block1-search-guidance summary { cursor: pointer; text-align: right; }
+.consultation-block1 .block1-search-guidance p { position: absolute; z-index: 40; top: 100%; right: 0; width: 340px; max-width: calc(100vw - 60px); margin-top: 7px; padding: 12px; border: 1px solid var(--consultation-line); border-radius: 8px; background: var(--consultation-surface); box-shadow: 0 6px 20px hsl(215 50% 10% / .12); font-size: 11px; }
+.consultation-block1 .block1-target-context { display: flex; flex-wrap: wrap; align-items: baseline; gap: 1px 8px; }
+.consultation-block1 .block1-target-context > p { font-size: 11px; margin-top: 4px; }
+.consultation-block1 .block1-target-context > span { font-size: 9px; color: var(--consultation-muted); }
+@media(min-width: 768px) {
+  .consultation-block1 .block1-piece-list table td { padding: 4px 8px; }
+  .consultation-block1 .block1-piece-list table td:nth-child(3) p { line-height: 1.1; }
+  .consultation-block1 .block1-piece-list table td:nth-child(3) p + p { margin-top: 0; }
+}
+@media(max-width: 1100px) {
+  .consultation-block1 .block1-search-links { grid-column: 1 / -1; grid-row: auto; flex-direction: row; gap: 12px; align-items: center; }
+}
+@media(max-width: 767px) {
+  .consultation-block1 { padding-bottom: 16px; }
+  .consultation-block1 .block1-search-guidance p { position: static; margin-top: 6px; width: 100%; box-shadow: none; }
+  .consultation-block1 .block1-search-links { display: block; }
+  .consultation-block1 .block1-search-guidance { margin-top: 5px; }
+  .consultation-block1 .block1-search-guidance summary { text-align: left; }
+}
+/* Reference 1 category tones are local to these tiles, independent of quantity. */
+.consultation-block1 :is(.consultation-category-grid [data-card-id=tamburato],.block1-table-tags [data-category=tamburato]),
+.consultation-block1 :is(.consultation-category-grid [data-card-id=gallardo],.block1-table-tags [data-category=gallardo]) { --category-ink: #7136d5; --category-tint: #f1eaff; }
+.consultation-block1 :is(.consultation-category-grid [data-card-id=sorrento],.block1-table-tags [data-category=sorrento]),
+.consultation-block1 :is(.consultation-category-grid [data-card-id=large],.block1-table-tags [data-category=large]) { --category-ink: #bc5200; --category-tint: #fff0dd; }
+.consultation-block1 :is(.consultation-category-grid [data-card-id=pivotante],.block1-table-tags [data-category=pivotante]),
+.consultation-block1 :is(.consultation-category-grid [data-card-id=mao_amiga],.block1-table-tags [data-category=mao_amiga]) { --category-ink: #145bde; --category-tint: #eaf1ff; }
+.consultation-block1 :is(.consultation-category-grid [data-card-id=maranello],.block1-table-tags [data-category=maranello]) { --category-ink: #068342; --category-tint: #e8f8ee; }
+.consultation-block1 :is(.consultation-category-grid [data-card-id=regua],.block1-table-tags [data-category=regua]),
+.consultation-block1 :is(.consultation-category-grid [data-card-id=painel_edi],.block1-table-tags [data-category=painel_edi]) { --category-ink: #cb245c; --category-tint: #ffedf3; }
+.consultation-block1 :is(.consultation-category-grid [data-card-id=paileo],.block1-table-tags [data-category=paileo]) { --category-ink: #058b7f; --category-tint: #e5f9f4; }
+.consultation-block1 :is(.consultation-category-grid [data-card-id=joinery],.block1-table-tags [data-category=joinery]) { --category-ink: #526176; --category-tint: #eef1f5; }
+.consultation-block1 .consultation-category-grid .consultation-card-slot > button > [aria-hidden]:first-child { color: var(--category-ink); background: var(--category-tint); }
+.consultation-block1 .consultation-category-grid .consultation-card-slot > button:not([aria-pressed=true]) { border-color: var(--consultation-line); }
+.consultation-block1 .consultation-category-grid .consultation-card-slot > button[aria-pressed=true],
+.consultation-block1 .consultation-category-grid .consultation-card-slot > button:focus-visible { border-color: hsl(var(--primary)); }
+.dark .consultation-block1 :is(.consultation-category-grid [data-card-id=tamburato],.block1-table-tags [data-category=tamburato]),
+.dark .consultation-block1 :is(.consultation-category-grid [data-card-id=gallardo],.block1-table-tags [data-category=gallardo]) { --category-ink: #c7a4ff; --category-tint: #302147; }
+.dark .consultation-block1 :is(.consultation-category-grid [data-card-id=sorrento],.block1-table-tags [data-category=sorrento]),
+.dark .consultation-block1 :is(.consultation-category-grid [data-card-id=large],.block1-table-tags [data-category=large]) { --category-ink: #ffbc77; --category-tint: #3b2b1c; }
+.dark .consultation-block1 :is(.consultation-category-grid [data-card-id=pivotante],.block1-table-tags [data-category=pivotante]),
+.dark .consultation-block1 :is(.consultation-category-grid [data-card-id=mao_amiga],.block1-table-tags [data-category=mao_amiga]) { --category-ink: #9abaff; --category-tint: #1b2b4b; }
+.dark .consultation-block1 :is(.consultation-category-grid [data-card-id=maranello],.block1-table-tags [data-category=maranello]) { --category-ink: #85dba6; --category-tint: #173729; }
+.dark .consultation-block1 :is(.consultation-category-grid [data-card-id=regua],.block1-table-tags [data-category=regua]),
+.dark .consultation-block1 :is(.consultation-category-grid [data-card-id=painel_edi],.block1-table-tags [data-category=painel_edi]) { --category-ink: #ffa2bf; --category-tint: #402232; }
+.dark .consultation-block1 :is(.consultation-category-grid [data-card-id=paileo],.block1-table-tags [data-category=paileo]) { --category-ink: #76dec7; --category-tint: #173833; }
+.dark .consultation-block1 :is(.consultation-category-grid [data-card-id=joinery],.block1-table-tags [data-category=joinery]) { --category-ink: #c4cfdf; --category-tint: #293341; }
+/* Reference 1 final parity: fixed lookup proportions, native control order and pills. */
+.consultation-block1 .block1-header-actions :is(button,a) { min-height: 40px; height: 40px; border-radius: 8px; padding-inline: 13px; font-size: 12px; font-weight: 600; }
+.consultation-block1 .block1-sector-context { display: inline; margin-left: 8px; font-size: 10px; color: var(--consultation-muted); }
+.consultation-block1 .block1-search-links .lf-consultation-ongoing-link { text-decoration: underline; text-underline-offset: 2px; }
+.consultation-block1 .block1-search-band :is(input,select), .consultation-block1 .block1-search-band form > button { height: 40px; }
+.consultation-block1 .block1-target-controls .block1-action-menu > summary { height: 31px; }
+.consultation-block1 .block1-csv-header { align-items: center; }
+.consultation-block1 .block1-csv-primary { display: flex; justify-content: end; }
+.consultation-block1 .block1-csv-primary > button { min-height: 39px; height: 39px; }
+.consultation-block1 .block1-csv-panel .block1-csv-bottom { display: flex; align-items: center; gap: 14px; margin-top: 10px; }
+.consultation-block1 .block1-csv-bottom .block1-csv-statistics { flex: 1; min-width: 0; margin: 0; }
+.consultation-block1 .block1-csv-actions { display: flex; flex: none; gap: 9px; align-items: center; }
+.consultation-block1 .block1-csv-actions button { height: 40px; min-height: 40px; padding: 0 10px; border: 1px solid var(--consultation-line); border-radius: 8px; font-size: 11px; }
+.consultation-block1 .block1-piece-status { display: inline-flex; align-items: center; gap: 5px; border: 0; border-radius: 5px; padding: 4px 7px; font-size: 10px; font-weight: 650; }
+.consultation-block1 .block1-piece-status::before { content: ''; width: 9px; height: 9px; flex: none; border-radius: 50%; background: currentColor; }
+.consultation-block1 .block1-piece-status:is([data-state=pending],[data-state=unknown],[data-state=documented]) { color: #a66000; background: #fff3d7; }
+.consultation-block1 .block1-piece-status[data-state=completed] { color: #087f4f; background: #e4f8ed; }
+.consultation-block1 .block1-piece-status[data-state=blocked] { color: #c32b48; background: #ffedf1; }
+.dark .consultation-block1 .block1-piece-status:is([data-state=pending],[data-state=unknown],[data-state=documented]) { color: #ffd080; background: #40311b; }
+.dark .consultation-block1 .block1-piece-status[data-state=completed] { color: #84dfb4; background: #173b2d; }
+.dark .consultation-block1 .block1-piece-status[data-state=blocked] { color: #ffadc0; background: #452334; }
+.consultation-block1 .block1-table-tags > :is([data-category],[data-packaging]) { border: 0; border-radius: 5px; padding: 3px 6px; color: var(--category-ink,#526176); background: var(--category-tint,#eef1f5); }
+.consultation-block1 .block1-table-tags > :is([data-category],[data-packaging]) > [aria-hidden] { color: inherit; background: transparent; }
+.consultation-block1 .block1-table-tags [data-packaging=special_box] { --category-ink: #058b7f; --category-tint: #e5f9f4; }
+.consultation-block1 .block1-table-tags [data-packaging=standard_packaging] { --category-ink: #cb245c; --category-tint: #ffedf3; }
+.consultation-block1 .block1-table-tags [data-category=review] { --category-ink: #a66000; --category-tint: #fff3d7; }
+.dark .consultation-block1 .block1-table-tags [data-packaging=special_box] { --category-ink: #76dec7; --category-tint: #173833; }
+.dark .consultation-block1 .block1-table-tags [data-packaging=standard_packaging] { --category-ink: #ffa2bf; --category-tint: #402232; }
+.dark .consultation-block1 .block1-table-tags [data-category=review] { --category-ink: #ffd080; --category-tint: #40311b; }
+.dark .consultation-block1 .block1-table-tags [data-category=rework] { --category-ink: #c4cfdf; --category-tint: #293341; }
+@media(min-width:1200px) {
+  .consultation-block1 .block1-search-band { grid-template-columns: minmax(0,618px) minmax(230px,288px) minmax(150px,1fr); gap: 12px 18px; }
+  .consultation-block1 .block1-search-band form { grid-template-columns: minmax(180px,240px) minmax(180px,220px) 134px; gap: 12px; }
+  .consultation-block1 .block1-search-band form > button { padding-inline: 14px; }
+}
+@media(min-width:768px) {
+  .consultation-block1 .block1-piece-list table td:nth-child(2) > div > div:first-child > span,
+  .consultation-block1 .block1-piece-list table td:nth-child(2) > div > div:nth-child(2) > p:first-child { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; }
+  .consultation-block1 .block1-piece-list table td:nth-child(2) > div > div:nth-child(2)::before { content: '/'; margin-right: 5px; color: var(--consultation-muted); }
+}
+@media(max-width:1100px) {
+  .consultation-block1 .block1-csv-panel .block1-csv-bottom { flex-wrap: wrap; }
+  .consultation-block1 .block1-csv-bottom .block1-csv-statistics { flex-basis: 100%; }
+  .consultation-block1 .block1-csv-actions { margin-left: auto; }
+}
+@media(max-width:767px) {
+  .consultation-block1 .block1-sector-context { margin-left: 0; display: block; margin-top: 3px; }
+  .consultation-block1 .block1-header-actions :is(button,a) { font-size: 11px; }
+  .consultation-block1 .block1-csv-primary { width: 100%; }
+  .consultation-block1 .block1-csv-actions { width: 100%; margin: 0; flex-wrap: wrap; }
+  .consultation-block1 .block1-csv-actions button { flex: 1; font-size: 10px; }
+}
+
+.consultation-block1 .block1-table-tags :is([data-category=painel_grande],[data-category=dimensao_especial]) { --category-ink: #bc5200; --category-tint: #fff0dd; }
+.dark .consultation-block1 .block1-table-tags :is([data-category=painel_grande],[data-category=dimensao_especial]) { --category-ink: #ffbc77; --category-tint: #3b2b1c; }
+@media(max-width:767px) {
+  .consultation-block1 .block1-target-controls { position: relative; }
+  .consultation-block1 .block1-target-controls .block1-action-menu { position: static; }
+  .consultation-block1 .block1-target-controls .block1-action-menu-content { top: calc(100% + 6px); right: 0; max-width: 100%; }
+}
+.consultation-block1 .consultation-summary-grid .consultation-card-slot > button:not([aria-pressed=true]):not(:focus-visible) { border-top-color: var(--consultation-line); border-right-color: var(--consultation-line); border-bottom-color: var(--consultation-line); }
+/* Small table text uses a deeper shade of each reference hue (minimum 4.5:1). */
+.consultation-block1 .block1-table-tags :is([data-category=sorrento],[data-category=large],[data-category=painel_grande],[data-category=dimensao_especial]) { --category-ink: #a94700; }
+.consultation-block1 .block1-table-tags [data-category=maranello] { --category-ink: #057238; }
+.consultation-block1 .block1-table-tags :is([data-category=paileo],[data-packaging=special_box]) { --category-ink: #006f66; }
+.consultation-block1 .block1-table-tags [data-category=review] { --category-ink: #965300; }
+.consultation-block1 .block1-piece-status:is([data-state=pending],[data-state=unknown],[data-state=documented]) { color: #965300; }
+.dark .consultation-block1 .block1-piece-status:is([data-state=pending],[data-state=unknown],[data-state=documented]) { color: #ffd080; }

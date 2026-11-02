@@ -1,0 +1,15 @@
+{
+  "bounds": {
+    "width": 1298,
+    "height": 732,
+    "scrollHeight": 732,
+    "scrollWidth": 1298,
+    "chartTop": 361.5,
+    "kpiBottom": 345.5,
+    "chartBottom": 713.5
+  },
+  "errors": [],
+  "businessWrites": [],
+  "preferenceWrites": [],
+  "standaloneKiosk": true
+}

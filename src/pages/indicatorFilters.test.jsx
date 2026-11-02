@@ -40,7 +40,7 @@ vi.mock('recharts', () => {
   const Chart = ({ data }) => <output data-testid="chart-data">{JSON.stringify(data)}</output>;
   const Empty = () => null;
   return { ResponsiveContainer: ({ children }) => <div>{children}</div>, ComposedChart: Chart, BarChart: Chart, LineChart: Chart, AreaChart: Chart,
-    Bar: Empty, Line: Empty, Area: Empty, XAxis: Empty, YAxis: Empty, Tooltip: Empty, Legend: Empty, CartesianGrid: Empty, ReferenceLine: Empty, Rectangle: Empty, PieChart: Empty, Pie: Empty, Cell: Empty };
+    Bar: Empty, Line: Empty, Area: Empty, XAxis: Empty, YAxis: Empty, Tooltip: Empty, Legend: Empty, LabelList: Empty, CartesianGrid: Empty, ReferenceLine: Empty, Rectangle: Empty, PieChart: Empty, Pie: Empty, Cell: Empty };
 });
 
 import Dashboard from './Dashboard';
@@ -105,9 +105,9 @@ describe('filtros conectados aos indicadores e gráficos', () => {
     await waitFor(() => expect(data('dashboard-export').map((entry) => entry.produced)).toEqual([2096]));
     expect(screen.getByTestId('executive-kpis').querySelector('[data-kpi="produced"]')).toHaveTextContent('2.096');
     const hourly = JSON.parse(screen.getByTestId('hourly').querySelector('output').textContent);
-    expect(hourly).toEqual([expect.objectContaining({ hora: '10:00', Produzido: 2096, Meta: null })]);
+    expect(hourly).toEqual([{ hour: '10:00', volume: 2096, accumulated: 2096 }]);
     const shifts = JSON.parse(screen.getByTestId('shiftChart').querySelector('output').textContent);
-    expect(shifts.some((group) => group.nome === 'Não informado no arquivo' && group.Produzido === 2096)).toBe(true);
+    expect(shifts.some((group) => group.name === 'Não informado no arquivo' && group.Produzido === 2096)).toBe(true);
     expect(data('physical-analysis').some((entry) => entry.source === source)).toBe(false);
     expect(screen.getByTestId('executive-kpis').querySelector('[data-kpi="attainment"]')).toHaveTextContent('Baixa sem turno informado');
     expect(screen.getByLabelText('Origem das baixas confirmadas')).toHaveTextContent('hora indicam a confirmação');
@@ -170,7 +170,7 @@ describe('filtros conectados aos indicadores e gráficos', () => {
     await waitFor(() => expect(data('dashboard-export').reduce((s, e) => s + e.produced, 0)).toBe(40));
     expect(data('monthly-values').produced).toBe(40); // não inclui 90 do dia seguinte
     await waitFor(() => expect(data('monthly-values').target).toBe(80)); // dois turnos, uma meta por turno
-    expect(JSON.parse(screen.getByTestId('hourly').querySelector('output').textContent)[0].Produzido).toBe(40);
+    expect(JSON.parse(screen.getByTestId('hourly').querySelector('output').textContent)[0].volume).toBe(40);
     await selectRadix('Turno do painel', '1º Turno');
     await waitFor(() => expect(data('dashboard-export').map(e => e.produced)).toEqual([10]));
     await user.click(screen.getByRole('button', { name: 'metros', exact: true }));

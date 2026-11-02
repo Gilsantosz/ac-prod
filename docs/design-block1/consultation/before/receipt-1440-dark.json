@@ -1,0 +1,11 @@
+{
+  "phase": "before",
+  "width": 1440,
+  "theme": "dark",
+  "loads": [
+    "00000000-0000-4000-8000-000000000801"
+  ],
+  "catalogReads": 0,
+  "writes": [],
+  "errors": []
+}

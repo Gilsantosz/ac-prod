@@ -5,8 +5,9 @@ import GlassChartCard from '@/components/ui/GlassChartCard';
 import { Bar, XAxis, YAxis, Tooltip, Line, ComposedChart, CartesianGrid, Legend } from 'recharts';
 import ResponsiveContainer from './PanelResponsiveContainer';
 import { sortByHour } from '@/lib/productionMetrics';
+import { ReferenceHourlyChart } from './ReferenceProductionCharts';
 
-export default function HourlyChart({ grouped, unitLabel = '', subtitle, title = 'Produtividade por Hora' }) {
+export default function HourlyChart({ grouped, unitLabel = '', subtitle, title = 'Produtividade por Hora', variant }) {
   const id = useId().replace(/:/g, '');
   const isAnimated = useChartMotion();
   const data = sortByHour(grouped).map((g) => ({
@@ -15,6 +16,7 @@ export default function HourlyChart({ grouped, unitLabel = '', subtitle, title =
     Meta: g.target,
     Eficiência: g.efficiency,
   }));
+  if (variant === 'reference') return <ReferenceHourlyChart title={title} subtitle={subtitle} grouped={grouped} unitLabel={unitLabel} />;
 
   return (
     <GlassChartCard

@@ -136,7 +136,7 @@ it('switches to the complete lot deliberately and clears selections when the sco
   await screen.findByRole('button', { name: /Peças faltantes do CSV 7/ });
   await user.click(screen.getByRole('button', { name: 'Selecionar todos do filtro', exact: true }));
   await user.selectOptions(screen.getByLabelText('Mostrar na consulta'), 'all');
-  expect(screen.getByRole('button', { name: /Peças do pedido \/ lote 20/ })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /^Peças do lote 20/ })).toBeInTheDocument();
   expect(screen.getByText('0 item(ns) selecionado(s)')).toBeInTheDocument();
   await user.selectOptions(screen.getByLabelText('Mostrar na consulta'), 'missing');
   await user.click(screen.getByRole('button', { name: 'Selecionar todos do filtro', exact: true }));

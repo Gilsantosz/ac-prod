@@ -63,10 +63,12 @@ for (const width of [1280, 390]) test(`consulta paginada ${width}: totais, curso
     new PerformanceObserver(list => { window.__consultationLongTasks.push(...list.getEntries().map(entry => entry.duration)); }).observe({ type: 'longtask', buffered: false });
   });
   await expect(page.getByText('123 peças · 123 registros no filtro', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Mais ações da seleção', exact: true }).click();
   let started = Date.now();
   await page.getByRole('button', { name: 'Selecionar todos do filtro', exact: true }).click();
   await expect(page.getByText('123 item(ns) selecionado(s)', { exact: true })).toBeVisible();
   interactions.push({ action: 'select_all', milliseconds: Date.now() - started });
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Próxima', exact: true }).click();
   await expect(page.getByLabel('Selecionar peça 00000051', { exact: true })).toBeChecked();
   const input = page.getByLabel('Buscar peças por descrição ou medidas', { exact: true });
